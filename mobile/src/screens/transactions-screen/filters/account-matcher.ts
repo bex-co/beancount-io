@@ -170,10 +170,18 @@ export function makeAccountMatcher(
         ? pattern.test(foldForAccountMatch(account))
         : foldForAccountMatch(account) === search;
   }
-  const escaped = escapeRegExp(foldForAccountMatch(filter));
-  const pattern = isAnchoredRootAccount(filter, roots)
-    ? new RegExp(`^${escaped}(:|$)`, "i")
-    : new RegExp(`(^|:)${escaped}(:|$)`, "i");
+  // A colon at either end is the component boundary on that side, as the
+  // ledger's `makeComponentRunMatcher` reads it (w31-routine/481): wrapping
+  // the run anyway asked for an empty component next to the colon.
+  const folded = foldForAccountMatch(filter);
+  const escaped = escapeRegExp(folded);
+  const before = isAnchoredRootAccount(filter, roots)
+    ? "^"
+    : folded.startsWith(":")
+      ? ""
+      : "(^|:)";
+  const after = folded.endsWith(":") ? "" : "(:|$)";
+  const pattern = new RegExp(`${before}${escaped}${after}`, "i");
   return (account: string): boolean =>
     pattern.test(foldForAccountMatch(account));
 }

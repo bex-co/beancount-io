@@ -207,10 +207,13 @@ export function makeAccountMatcher(
         : foldLedgerAccountFilter(account) === search;
   }
   // Compared as a search is, so "Akaryakit" selects `Expenses:Akaryakıt`.
-  const component = new RegExp(
-    `(^|:)${escapeRegExp(foldLedgerAccountFilter(filter))}(:|$)`,
-    "i",
-  );
+  // A colon at either end is the component boundary on that side, as the
+  // ledger's `makeComponentRunMatcher` reads it (w31-routine/481): wrapping
+  // the run anyway asked for an empty component next to the colon.
+  const folded = foldLedgerAccountFilter(filter);
+  const before = folded.startsWith(":") ? "" : "(^|:)";
+  const after = folded.endsWith(":") ? "" : "(:|$)";
+  const component = new RegExp(`${before}${escapeRegExp(folded)}${after}`, "i");
   return (account: string): boolean =>
     component.test(foldLedgerAccountFilter(account));
 }

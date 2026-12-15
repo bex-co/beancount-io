@@ -248,6 +248,17 @@ describe("toFilterQuery", () => {
     expect(pattern.test("Assets:Bank:Checking-Old")).toBe(false);
   });
 
+  // w31-routine/481: a trailing colon is already the component boundary, so
+  // the anchored pattern drops its `(:|$)` suffix and selects the parent's
+  // sub-accounts, as the ledger reads the plain name.
+  it("anchors a trailing-colon path to its sub-accounts", () => {
+    const query = toFilterQuery(filters({ account: "Assets:Bank:" }), TODAY);
+    expect(query.account).toBe("^Assets:Bank:");
+    const pattern = new RegExp(query.account!, "i");
+    expect(pattern.test("Assets:Bank:Checking")).toBe(true);
+    expect(pattern.test("Assets:Bank")).toBe(false);
+  });
+
   it("honours a renamed root", () => {
     expect(
       toFilterQuery(filters({ account: "Gastos:Comida" }), TODAY, {
