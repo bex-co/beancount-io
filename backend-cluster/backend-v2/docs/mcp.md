@@ -1895,7 +1895,7 @@ against `-6.67 USD` leave `0.004 USD` there, not in the valuation line
 (w1/305). Every balance map the ledger service returns drops a currency that
 nets to zero, so a line with nothing in it is `{}` under every conversion;
 both are `null` under `units` and `units_by_cost`.
-`bea report trial-balance --json` spells the same zero `{"USD": "0"}` under a
+`bea --json report trial-balance` spells the same zero `{"USD": "0"}` under a
 currency conversion, the operating-currency default included, as it spells
 its other headline totals, and `{}` under `at_cost` and `at_value`. The two
 spellings are deliberate and mean the same zero: read a missing currency as

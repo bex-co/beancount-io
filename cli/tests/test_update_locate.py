@@ -126,7 +126,8 @@ def test_line_zero_is_not_a_location(ledger: Path) -> None:
 def test_drive_letter_without_a_file_is_metadata(ledger: Path) -> None:
     with pytest.raises(protocol.UsageError, match="No transaction with import-id, ref, or bank ID") as caught:
         updating.locate_transaction(_entries(ledger), "C:\\x.bean:12")
-    assert repr("C:\\x.bean:12") in str(caught.value)
+    # Quoted as typed, with one backslash, not through `repr` (w1/594).
+    assert "'C:\\x.bean:12'" in str(caught.value)
 
 
 def test_duplicated_location_is_ambiguous(ledger: Path) -> None:
