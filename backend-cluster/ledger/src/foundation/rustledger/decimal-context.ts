@@ -64,12 +64,6 @@ export function decimalTextWithPythonContext(text: string): string {
 }
 
 /**
- * A number the engine booked, or `undefined` where it booked none. The engine
- * gives a posting whose units it could not fill an empty number (`QAR {10 #
- * 5 USD}` beside a leg it cannot balance), and `BigNumber` throws on that, so
- * one such line failed every read of its ledger (w31-routine/218).
- */
-/**
  * Digits Python's `Decimal` drops when rounding an exact result to its
  * 28-digit context. The exact coefficient is an integer at exponent `-scale`,
  * so its digit count is `scale + exponent + 1`, trailing zeros included —
@@ -123,6 +117,12 @@ export function normalizeEnginePerUnit(parsed: {
   return { value: rounded, scale: rounded.decimalPlaces() ?? 0 };
 }
 
+/**
+ * A number the engine booked, or `undefined` where it booked none. The engine
+ * gives a posting whose units it could not fill an empty number (`QAR {10 #
+ * 5 USD}` beside a leg it cannot balance), and `BigNumber` throws on that, so
+ * one such line failed every read of its ledger (w31-routine/218).
+ */
 export function bookedNumber(text: string): BigNumber | undefined {
   if (text === "") return undefined;
   try {

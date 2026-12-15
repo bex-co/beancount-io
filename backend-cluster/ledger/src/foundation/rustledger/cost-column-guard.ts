@@ -84,7 +84,9 @@ export function costColumnError(query: string): QueryResult | undefined {
 
 function mentionsCostColumn(query: string): boolean {
   if (!/\bcost\b/.test(query)) return false;
-  const tokens = tokenize(stripBlockComments(query));
+  // Let the engine diagnose an unclosed comment. Its text can contain
+  // both a spurious cost token and quotes that hide an earlier column.
+  const tokens = tokenize(stripBlockComments(query, "drop"));
   if (tokens === undefined) return false;
   const significant = tokens.filter((token) => token.kind !== "space");
   const scopes = selectScopes(significant);
