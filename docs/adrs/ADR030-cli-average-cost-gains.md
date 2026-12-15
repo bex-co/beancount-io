@@ -1,7 +1,7 @@
 # ADR030: Average-cost gains are derived from the ledger's lots, never booked
 
-- Status: Draft
-- Status notes: Written 2026-12-14 from `/pm-brainstorm for w5`. Nothing is scheduled from it until the owner moves it to `Proposed`; the open questions at the end are for the owner.
+- Status: Proposed
+- Status notes: Proposed since 2026-12-14 (written as Draft the same day from `/pm-brainstorm for w5`). The owner approved the design and answered its three questions: the default pool stays per account, the CLI ships first with the hosted surfaces after it, and the work is scheduled now on the upstream evidence. See [Owner decisions](#owner-decisions-2026-12-14).
 - Date: 2026-12-14
 - Decision owners: CLI (`cli/`, which defines the method in `bea report capital-gains`); backend-v2 (`backend-cluster/backend-v2`, whose REST, GraphQL, and MCP capital-gains report follows it); customer skills (`skills/`, which call it)
 - Scope: How a ledger booked by lot reports realized gains at average cost: the pool, the arithmetic for each kind of posting, the output, and the surfaces that carry it. Also why booking itself stays per lot.
@@ -36,7 +36,7 @@ The ledger service and the CLI keep refusing `AVERAGE` exactly as Beancount 3 do
 - **REST and the MCP resource:** the query parameter `basis=average`.
 - **GraphQL:** a `basis` argument on `getLedgerCapitalGains`.
 
-All four give the same answer, and the parity tests grow to cover it ([ADR008](./ADR008-backend-v2-surface-parity.md)). `--account`, `--time`, `--from-date`, and `--to-date` keep their meaning: they choose which sales are reported, never which postings feed a pool. The dashboard and the mobile apps show no capital-gains report today, and this record adds none. The skills reach the figures through the command.
+The CLI ships first, in a `bea` release that needs no deploy; REST, GraphQL, and MCP follow as separate work, live after a backend-v2 deploy. Once both have shipped, all four give the same answer, and the parity tests grow to cover it ([ADR008](./ADR008-backend-v2-surface-parity.md)). `--account`, `--time`, `--from-date`, and `--to-date` keep their meaning: they choose which sales are reported, never which postings feed a pool. The dashboard and the mobile apps show no capital-gains report today, and this record adds none. The skills reach the figures through the command.
 
 ### D3. The pool
 
@@ -117,11 +117,13 @@ That would average tax-sheltered and taxable accounts together without the user 
 - `--pool` is a choice the user has to get right: the wrong pool gives the wrong average.
 - One verb gains parameters on three API surfaces, and the hosted half is live only after a backend-v2 deploy.
 
-## Open Questions
+## Owner decisions (2026-12-14)
 
-1. Should the default pool be per account, as proposed, or every account that holds the commodity?
-2. Should the CLI ship first (a `bea` release, no deploy) and the hosted surfaces follow, or should both ship in one milestone?
-3. Should this be scheduled before a Beancount.io user asks? The evidence so far is upstream. How much the capital-gains report and the `beancount-trade` skill are used today is not known.
+The owner answered the three open questions when moving this record to `Proposed`:
+
+1. **Default pool:** per account, as D3 states. Pooling every account that holds the commodity stays rejected as a default; `--pool` covers it on request.
+2. **Ship order:** the CLI ships first (a `bea` release, no deploy), and the hosted surfaces (REST, GraphQL, MCP) follow as separate work, live after a backend-v2 deploy (D2).
+3. **Timing:** scheduled now, on the upstream evidence in [The need](#the-need), before a Beancount.io user asks. How much the capital-gains report and the `beancount-trade` skill are used today is still not known.
 
 ## References
 
