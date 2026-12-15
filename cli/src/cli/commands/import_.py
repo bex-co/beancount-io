@@ -212,30 +212,16 @@ def _unread_header_hint(
     """
     from cli.csv_mapper import detect_delimiter, find_header_record, first_transaction, read_header, shown_header
 
+    # A QIF, OFX, MT940, HTML, JSON or PDF file's first line is no column
+    # list: it was read as "its columns" (w5/627, w1/593).
+    not_csv = _not_csv(source)
+    if not_csv is not None:
+        return not_csv
     try:
         headers = read_header(source, delimiter=delimiter, encoding=encoding, skip=skip)
         used = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding, skip=skip)
     except UsageError:
         headers, used = None, ","
-    # One cell is not a column list: a QIF or OFX file's first line, or a
-    # header the delimiter did not split, read as "its columns" (w5/627).
-    single = headers[0].lstrip("\ufeff") if headers and len(headers) == 1 else None
-    if single is not None and _NOT_CSV.match(single):
-        if single.startswith("!"):
-            kind = "a QIF"
-        elif _looks_like_ofx(source):
-            return (
-                f"{source.name} looks like an OFX file, not a CSV export, so it has no columns to map: "
-                "import it without --csv."
-            )
-        else:
-            # XML, but without OFX markers anywhere in the head: Camt.053
-            # and friends are not OFX content, so the OFX remedy would loop.
-            kind = "an XML"
-        return (
-            f"{source.name} looks like {kind} file, not a CSV export, so it has no columns to map: "
-            "use a Python importer that reads it."
-        )
     unsplit = _unsplit_header(headers, used)
     if unsplit is not None:
         return (
@@ -368,41 +354,79 @@ def _refuse_header_row(source: Path, spec: str, header: HeaderRow, account: str)
     )
 
 
-def _not_csv_kind(first: str) -> str | None:
-    """`a QIF` or `an OFX` when an export's first line says it is not CSV at all."""
-    first = first.lstrip("\ufeff").strip()
-    if not _NOT_CSV.match(first):
-        return None
-    return "a QIF" if first.startswith("!") else "an OFX"
+def _not_csv(source: Path) -> str | None:
+    """What an export is and what reads it, when its first non-blank line says it is not CSV at all.
 
-
-def _refuse_not_csv(source: Path) -> None:
-    """Refuse a QIF or OFX file under `--csv`, as the no-mapping path already does."""
+    QIF, OFX and XML were named first (w5/627, w5/846). An MT940 statement,
+    an HTML page saved as `.xls`, a JSON export and a PDF were still read as
+    a CSV whose one column was that line: "Its columns are: :20:STARTUMSE",
+    or a mapping the file "lacks", none of which could work (w1/593). The
+    raw line decides, not the cells a delimiter made of it.
+    """
     try:
         with source.open("rb") as stream:
-            first = next((line for line in stream if line.strip()), b"")
+            head = stream.read(_NOT_CSV_HEAD)
     except OSError:
-        return
-    kind = _not_csv_kind(first.decode("utf-8", errors="replace"))
-    if kind == "an OFX" and _looks_like_ofx(source):
-        raise UsageError(
+        return None
+    text = head.decode("utf-8", errors="replace").lstrip("\ufeff")
+    first = next((line.strip() for line in text.splitlines() if line.strip()), "")
+    found = next(((kind, remedy) for kind, pattern, remedy in _NOT_CSV_KINDS if pattern.match(first)), None)
+    if found is None:
+        return None
+    kind, remedy = found
+    if kind == "an XML file" and _looks_like_ofx(source):
+        return (
             f"{source.name} looks like an OFX file, not a CSV export, so it has no columns to map: "
             "import it without --csv."
         )
-    if kind is not None:
-        if kind == "an OFX":
-            # XML, but without OFX markers anywhere in the head: Camt.053
-            # and friends are not OFX content, so the OFX remedy would loop.
-            kind = "an XML"
-        raise UsageError(
-            f"{source.name} looks like {kind} file, not a CSV export, so it has no columns to map: "
-            "use a Python importer that reads it."
-        )
+    return f"{source.name} looks like {kind}, not a CSV export, so it has no columns to map: {remedy}."
 
 
-#: The first line of an export that is not CSV at all: QIF's `!Type:`, OFX 1's
-#: SGML header, OFX 2's XML declaration.
-_NOT_CSV = re.compile(r"!(?:Type|Account|Option)\b|OFXHEADER:|<\?xml|<OFX>", re.IGNORECASE)
+def _refuse_not_csv(source: Path) -> None:
+    """Refuse an export that is not CSV under `--csv`, as the no-mapping path already does."""
+    refusal = _not_csv(source)
+    if refusal is not None:
+        raise UsageError(refusal)
+
+
+#: How much of an export is read to find its first non-blank line.
+_NOT_CSV_HEAD = 65536
+
+#: The way past an export that is not CSV, after its kind's own first step.
+_PYTHON_IMPORTER = "use a Python importer that reads it (--config FILE)"
+
+#: The first line of an export that is not CSV at all, what it is, and what
+#: reads it. OFX 1's SGML header and OFX 2's root count as XML here: a bare
+#: XML declaration is not OFX (Camt.053 is XML too), so `_not_csv` asks
+#: `_looks_like_ofx` first, and the OFX remedy never loops on Camt.053.
+#: MT940 opens with its `:20:` field or a SWIFT `{1:` block. JSON opens with
+#: an array or object followed by a character JSON allows there, so a header
+#: cell such as `[Date]` stays CSV.
+_NOT_CSV_KINDS: tuple[tuple[str, re.Pattern[str], str], ...] = (
+    ("a QIF file", re.compile(r"!(?:Type|Account|Option)\b", re.IGNORECASE), "use a Python importer that reads it"),
+    ("an XML file", re.compile(r"OFXHEADER:|<\?xml|<OFX>", re.IGNORECASE), "use a Python importer that reads it"),
+    (
+        "an MT940 statement",
+        re.compile(r":20:|\{1:"),
+        f"export the statement from the bank as CSV instead, or {_PYTHON_IMPORTER}",
+    ),
+    (
+        "an HTML page",
+        re.compile(r"<!DOCTYPE\s+html|<html\b|<table\b", re.IGNORECASE),
+        "open it in a spreadsheet and save it as CSV UTF-8, export the statement from the bank as CSV instead, "
+        f"or {_PYTHON_IMPORTER}",
+    ),
+    (
+        "a JSON file",
+        re.compile(r"\[\s*(?:[\[{\"\]]|$)|\{\s*(?:[\"}]|$)"),
+        f"export the transactions as CSV instead, or {_PYTHON_IMPORTER}",
+    ),
+    (
+        "a PDF document",
+        re.compile(r"%PDF-"),
+        f"export the statement from the bank as CSV instead, or {_PYTHON_IMPORTER}",
+    ),
+)
 
 #: OFX by extension, and OFX by content: the SGML header block or the root
 #: tag. A bare XML declaration is not enough — Camt.053 is XML too.
@@ -592,6 +616,10 @@ def _inferred_mapping(
             ),
             details=notes,
         )
+    if not explicit and _not_csv(source) is not None:
+        # No header to read: the importer refusal says what the file is,
+        # where reading it reported a PDF's bytes as a CSV encoding (w1/593).
+        return None
     headers = read_header(source, delimiter=delimiter, encoding=encoding, skip=skip)
     directions = direction_word_columns(source, delimiter=delimiter, encoding=encoding, skip=skip)
     inferred = infer_mapping(headers, directions)

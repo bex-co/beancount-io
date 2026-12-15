@@ -236,7 +236,13 @@ missing pair, never for an encoding the spec already names.
 UTF-16 text (Excel's
 "Unicode Text", recognized by its byte-order mark or NUL bytes) is refused
 under any `encoding=` with a request to re-save it as UTF-8, and a `--rules`
-file may start with a UTF-8 BOM. Unknown fields, missing columns, bad dates, and bad amounts fail
+file may start with a UTF-8 BOM. An export that is not CSV at all is named
+for what it is, by its first line, with or without `--csv`, and never offered
+a column mapping: a QIF, OFX or XML (Camt.053) file, an MT940 statement, an
+HTML page saved as `.xls`, a JSON export, or a PDF. Import OFX without
+`--csv`; for the rest, export the statement as CSV (an HTML `.xls` can be
+saved as CSV UTF-8 from a spreadsheet) or select a Python importer with
+`--config`. Unknown fields, missing columns, bad dates, and bad amounts fail
 with the row number and column name, as `Row 2 (line 5)`: the row is the one
 the preview's `ROW` column shows, and the physical file line follows it for
 hand-editing. Rows whose mapped cells are all empty or
