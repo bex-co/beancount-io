@@ -1,21 +1,21 @@
 # w1 · m51 — Ledger pages respond sooner after they appear on a phone connection
 
-**Worker:** worker1 **Goal:** on a phone-class connection, a ledger page's header, sidebar and page controls accept a click seconds sooner after the page appears, because the JavaScript downloaded before hydration carries only what that page's first paint needs, and CI keeps it that way **Status:** todo
+**Worker:** worker1 **Goal:** on a phone-class connection, a ledger page's header, sidebar and page controls accept a click seconds sooner after the page appears, because the JavaScript downloaded before hydration carries only what that page's first paint needs, and CI keeps it that way **Status:** done
 
 ## Tasks (in order)
 
 | id   | title | est | depends_on |
 | ---- | ----- | --- | ---------- |
-| t001 | Profile the hydration window on a production build and record the baseline | 60m | — |
-| t002 | Add `yarn perf:interactive`: a repeatable "first handler attached" measurement | 60m | — |
-| t003 | Take the features no first paint needs out of the entry chunk | 60m | t001 |
-| t004 | Load the ledger layout's and routes' click-only code on demand | 60m | t001 |
-| t005 | Trim the critical-path libraries t001 shows matter | 45m | t001 |
-| t006 | Lower the initial-JS budget to the new size and gate the interactive time | 30m | t002, t003, t004, t005 |
-| t007 | Re-run w5/1438's control table before and after | 30m | t006 |
-| t008 | Simplify | 20m | t007 |
-| t009 | Test coverage | 30m | t007 |
-| t010 | Closeout | 15m | t008, t009 |
+| t001 | Profile the hydration window on a production build and record the baseline — **DONE** | 60m | — |
+| t002 | Add `yarn perf:interactive`: a repeatable "first handler attached" measurement — **DONE** | 60m | — |
+| t003 | Take the features no first paint needs out of the entry chunk — **DONE** | 60m | t001 |
+| t004 | Load the ledger layout's and routes' click-only code on demand — **DONE** | 60m | t001 |
+| t005 | Trim the critical-path libraries t001 shows matter — **DONE** | 45m | t001 |
+| t006 | Lower the initial-JS budget to the new size and gate the interactive time — **DONE** | 30m | t002, t003, t004, t005 |
+| t007 | Re-run w5/1438's control table before and after — **DONE** | 30m | t006 |
+| t008 | Simplify — **DONE** | 20m | t007 |
+| t009 | Test coverage — **DONE** | 30m | t007 |
+| t010 | Closeout — **DONE** | 15m | t008, t009 |
 
 ## Definition of done
 
