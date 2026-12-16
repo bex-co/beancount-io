@@ -37,10 +37,10 @@ jobs:
       run:
         working-directory: cli
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.4.0
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v5.4.2
         with:
           enable-cache: true
           cache-dependency-glob: cli/uv.lock
@@ -51,7 +51,7 @@ jobs:
 
       - name: Build installation artifacts
         run: make release-artifacts
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4.6.2
         with:
           name: cli-install
           path: |

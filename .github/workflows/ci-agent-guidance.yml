@@ -72,7 +72,7 @@ jobs:
     name: canonical links
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.4.0
         with:
           persist-credentials: false
       - run: python3 scripts/check-agent-guidance.py

@@ -40,7 +40,7 @@ jobs:
     name: bex Blueprint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.4.0
         with:
           persist-credentials: false
       - name: Blueprint writes no hostname, internal address or input
@@ -54,7 +54,7 @@ jobs:
     name: Docker targets
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.4.0
         with:
           persist-credentials: false
       - name: OAuth key from AUTH_SECRET, Git through the proxy

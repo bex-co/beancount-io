@@ -36,7 +36,7 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.4.0
         with:
           fetch-depth: 0 # tags + full history for release notes
           # The tag is created with the release below, through the API, so
@@ -61,7 +61,7 @@ jobs:
             echo "needs_release=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4.4.0
         with:
           # Node 22: a transitive dep (listr2@10.2.x) requires >=22.13.0 to install.
           # Keep deploy aligned with the mobile CI runtime.
