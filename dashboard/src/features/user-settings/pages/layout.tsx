@@ -77,7 +77,9 @@ function TopBarNavigation() {
         className="flex h-12 items-center gap-6 overflow-x-auto px-4 scroll-px-4 md:px-6 md:scroll-px-6"
       >
         {navItems.map((item) => {
-          const isActive = currentPath === item.path;
+          // The router matches routes in any case (#345), so an uppercase
+          // spelling of this page still marks its tab current.
+          const isActive = currentPath.toLowerCase() === item.path;
           return (
             <Link
               key={item.path}

@@ -1,7 +1,10 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import * as z from "zod/mini";
 import { searchString } from "@/common/lib/search-params/tolerant";
-import { legacyFilesRedirectHref } from "@/common/lib/router/files-workspace-path";
+import {
+  filesWorkspaceLedger,
+  legacyFilesRedirectHref,
+} from "@/common/lib/router/files-workspace-path";
 
 /**
  * Backward compatibility route for old query-based upload files URLs
@@ -21,13 +24,9 @@ export const Route = createFileRoute(
 )({
   validateSearch: searchSchema,
   beforeLoad: ({ params, search, location, buildLocation }) => {
-    // Don't redirect if already on the new format (child route with branch)
-    // New format: /ledger/owner/name/files/upload/main/path
-    // Pattern check: path contains /upload/ followed by more segments (branch)
-    const pathAfterUpload = location.pathname.split("/upload/")[1];
-    if (pathAfterUpload && pathAfterUpload.length > 0) {
-      return; // Already on new format, let child route handle it
-    }
+    // Only the legacy alias lacks a branch. Let the child route validate
+    // the branch even when the route literals are mixed case.
+    if (filesWorkspaceLedger(location.pathname)) return;
 
     const { ledgerOwner, ledgerName } = params;
     const target = buildLocation({
