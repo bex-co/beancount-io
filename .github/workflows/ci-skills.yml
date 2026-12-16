@@ -28,6 +28,9 @@ on:
       - ".agents/plugins/**"
       - ".github/workflows/ci-skills.yml"
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -40,6 +43,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -94,6 +98,8 @@ jobs:
       # No core.symlinks setting is needed: this job reads no committed link
       # (.claude/skills belongs to the Ubuntu gate) and creates its own.
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

@@ -28,6 +28,9 @@ on:
       - "scripts/test_check_docker_targets.py"
       - ".github/workflows/ci-deploy.yml"
 
+permissions:
+  contents: read
+
 concurrency:
   group: deploy-${{ github.ref }}
   cancel-in-progress: true
@@ -38,6 +41,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Blueprint writes no hostname, internal address or input
         run: python3 scripts/check-bex-blueprint.py
       - name: Blueprint guard tests
@@ -50,6 +55,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: OAuth key from AUTH_SECRET, Git through the proxy
         run: python3 scripts/check-docker-targets.py
       - name: Docker target guard tests

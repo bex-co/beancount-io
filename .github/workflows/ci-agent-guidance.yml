@@ -60,6 +60,9 @@ on:
       - "scripts/rt-pre-pr-check.test.sh"
       - ".github/workflows/ci-agent-guidance.yml"
 
+permissions:
+  contents: read
+
 concurrency:
   group: agent-guidance-${{ github.ref }}
   cancel-in-progress: true
@@ -70,6 +73,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: python3 scripts/check-agent-guidance.py
       - name: loopx stop-guard tests
         run: python3 scripts/test_loopx_guard.py
