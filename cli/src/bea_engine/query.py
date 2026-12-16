@@ -4775,6 +4775,29 @@ def _typed_number(number: str, text: str) -> str:
     return number
 
 
+#: The lexer's refusal of a number token holding a comma that is not grouping.
+_COMMA_NUMBER_FORMAT = re.compile(r"(?:ValueError: )?Invalid number format: '([^']*,[^']*)'")
+#: The digits of a number as typed beside a currency sign, without the sign.
+_DIGITS_TYPED = re.compile(r"[0-9.,]*[0-9]")
+
+
+def _decimal_comma_number(text: str) -> str | None:
+    """The first number in `text`, with its sign, whose comma does not group in threes, or None."""
+    for found in _SIGNED_NUMBER.finditer(text):
+        number = found[0].rstrip(",")
+        if "," in number and not re.fullmatch(r"[+\-\u2212]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", number):
+            return number
+    return None
+
+
+def _comma_refused(message: str, text: str) -> str | None:
+    """The number in `text` a parser `message` refuses for its comma, or None."""
+    lexed = _COMMA_NUMBER_FORMAT.fullmatch(message)
+    if lexed is not None:
+        return lexed[1]
+    return _decimal_comma_number(text) if "unexpected COMMA" in message else None
+
+
 def _unexpected_comma_message(text: str) -> str | None:
     """Name the comma the parser stopped at in one amount or posting `text`.
 
@@ -4787,10 +4810,10 @@ def _unexpected_comma_message(text: str) -> str | None:
     """
     from bea_engine.amounts import DECIMAL_COMMA_HELP
 
+    number = _decimal_comma_number(text)
+    if number is not None:
+        return f"Invalid amount {number!r}. {DECIMAL_COMMA_HELP}"
     numbers = [(found.start(), found[0].rstrip(",")) for found in _SIGNED_NUMBER.finditer(text)]
-    for _, number in numbers:
-        if "," in number and not re.fullmatch(r"[+\-\u2212]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", number):
-            return f"Invalid amount {number!r}. {DECIMAL_COMMA_HELP}"
     grouping = {start + offset for start, number in numbers for offset in range(len(number))}
     depth = 0
     for index, character in enumerate(text):
@@ -4900,14 +4923,25 @@ def _currency_sign_message(
     quoted `-$12.50` without its minus (w1/602). Only a refused token that
     holds the sign, in `text` at a number's end, is named; `bare` speaks only
     for the units, not for a number inside a cost or after a price's `@`.
+
+    The decimal comma of that number (`12,50 €`, `1.234,50€`) is refused
+    first, as a comma: answered by the comma rule, it was told to write a
+    point, then told about its sign. Its refusal is the sign's advice, whose
+    number already has the point (w1/603).
     """
     from bea_engine.amounts import currency_sign_advice, signed_amount
 
     refused = _INVALID_TOKEN.fullmatch(message)
-    if refused is None or not any(unicodedata.category(character) == "Sc" for character in refused["token"]):
+    comma = _comma_refused(message, text)
+    if comma is None and (
+        refused is None or not any(unicodedata.category(character) == "Sc" for character in refused["token"])
+    ):
         return None
     signed = signed_amount(text)
     if signed is None:
+        return None
+    digits = _DIGITS_TYPED.search(signed.typed)
+    if comma is not None and (digits is None or comma.lstrip("+-\u2212") != digits[0]):
         return None
     units = not re.search(r"[{@]", text[: signed.start])
     return currency_sign_advice(signed, operating, bare=bare if units else None)
@@ -4945,7 +4979,7 @@ def readable_parser_message(
         return miscased
     # Beancount's lexer relays a decimal comma as a bare ValueError; `add price`
     # already explains it, postings and balances now do too (w5/534).
-    comma = re.fullmatch(r"(?:ValueError: )?Invalid number format: '([^']*,[^']*)'", message)
+    comma = _COMMA_NUMBER_FORMAT.fullmatch(message)
     if comma is not None:
         from bea_engine.amounts import DECIMAL_COMMA_HELP
 

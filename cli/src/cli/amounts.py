@@ -261,10 +261,16 @@ _SIGN_MAY_BE: dict[str, tuple[str, ...]] = {
 }
 _QUOTED_TEXT = re.compile(r'"(?:[^"\\]|\\.)*"')
 _COMMODITY_AFTER = re.compile(r" +([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)(?![^\s{}@,~#;)])")
+#: A point between thousands and a comma before the fraction, as euro amounts
+#: are often written: `1.234,50` (w1/603).
+_POINT_GROUPED_DECIMAL_COMMA = r"[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]+"
 
 
 class SignedAmount(NamedTuple):
-    """A number typed with a currency sign at one end: `$12.50`, `-$12.50`, `$-12.50`, `12.50 $`, `€12.50`."""
+    """A number typed with a currency sign at one end: `$12.50`, `-$12.50`, `$-12.50`, `12.50 $`, `€12.50`.
+
+    `number` is the one `bea` reads as the typed amount (`€12,50` is 12.50).
+    """
 
     typed: str
     sign: str
@@ -273,10 +279,23 @@ class SignedAmount(NamedTuple):
     start: int
 
 
+def _number_bea_reads(number: str) -> str:
+    """A number typed beside a sign, written as `bea` reads the same amount: `12,50` as `12.50` (w1/603).
+
+    A comma that groups in threes (`1,000`, `1,234.50`) stays; a decimal comma
+    becomes a point, and a point between thousands before it is dropped
+    (`1.234,50` is 1234.50). Twin of `bea_engine.amounts`.
+    """
+    grouped = re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", number)
+    if not grouped and re.fullmatch(rf"[0-9]+,[0-9]+|{_POINT_GROUPED_DECIMAL_COMMA}", number):
+        return number.replace(".", "").replace(",", ".")
+    return number
+
+
 @functools.lru_cache(maxsize=32)
 def _signed_number(signs: str) -> re.Pattern[str]:
     sign = f"[{re.escape(signs)}]"
-    number = r"(?:[0-9](?:[0-9,]*[0-9])?(?:\.[0-9]*)?|\.[0-9]+)"
+    number = rf"(?:{_POINT_GROUPED_DECIMAL_COMMA}|[0-9](?:[0-9,]*[0-9])?(?:\.[0-9]*)?|\.[0-9]+)"
     minus = r"[+\-\u2212]?"
     start = r"(?<![^\s{}@~(])"
     return re.compile(
@@ -303,13 +322,13 @@ def signed_amount(text: str) -> SignedAmount | None:
     for found in _signed_number(signs).finditer(masked):
         start, end = found.span()
         if found["led"] is None:
-            number = found["minus"].replace("\u2212", "-") + found["trailed"]
+            number = found["minus"].replace("\u2212", "-") + _number_bea_reads(found["trailed"])
             return SignedAmount(text[start:end], found["trail"], number, None, start)
         if found["outer"] and found["inner"]:
             continue
         after = _COMMODITY_AFTER.match(masked, end)
         code = None if after is None else after[1]
-        number = (found["outer"] + found["inner"]).replace("\u2212", "-") + found["led"]
+        number = (found["outer"] + found["inner"]).replace("\u2212", "-") + _number_bea_reads(found["led"])
         return SignedAmount(text[start : end if after is None else after.end()], found["lead"], number, code, start)
     return None
 

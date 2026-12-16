@@ -1772,7 +1772,12 @@ is the commodity the sign names when it names one (`€` is EUR), else the
 ledger's sole operating currency when the sign may stand for it (`$` on a
 USD, CAD or AUD ledger, `¥` on a JPY or CNY ledger), else a `CURRENCY`
 placeholder. Where a number alone already takes the operating currency
-(`--posting` units, `init --opening-balance`), the refusal says so.
+(`--posting` units, `init --opening-balance`), the refusal says so. A number
+written with a decimal comma beside the sign (`€12,50`, `-€0,99`,
+`€1.234,50`, `1.234,50 €`) is quoted whole, in one refusal, and the number to
+write is the same amount with a decimal point and no point grouping (`write
+'1234.50 EUR'`), as `bea import` reads such a cell; a comma that groups in
+threes (`€1,000`, `$1,500.00`) is kept, because `bea` reads it that way.
 A no-break space (U+00A0),
 narrow no-break space (U+202F) or thin space (U+2009) between a number's
 digits is a thousands separator, as `bea import` reads it: grouping in threes

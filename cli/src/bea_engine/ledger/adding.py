@@ -2014,10 +2014,14 @@ def _parse_balance_amount(
     if errors or len(entries) != 1 or not isinstance(entries[0], Balance):
         raise protocol.UsageError(
             "Balance amount must be 'NUMBER [~ TOLERANCE] CURRENCY', for example '1538 ~ 1 EUR'.",
-            details=[
-                f"--amount: {readable_parser_message(error.message, text=text, reads=reads, operating=operating)}"
-                for error in errors
-            ],
+            # `12,50 €` is refused twice, for its comma and its sign, and both
+            # are answered by the one sign advice (w1/603).
+            details=list(
+                dict.fromkeys(
+                    f"--amount: {readable_parser_message(error.message, text=text, reads=reads, operating=operating)}"
+                    for error in errors
+                )
+            ),
         )
     entry = entries[0]
     if entry.amount.number is None:
@@ -2358,7 +2362,10 @@ def _transaction(
             if readable.startswith(STRAY_COMMA):
                 # `-p 'Expenses:Food 10 USD, Assets:Checking'` is two postings in one flag (w1/370).
                 readable += " Give each posting its own --posting."
-            details.append(f"{location}: {readable}")
+            detail = f"{location}: {readable}"
+            # `12,50 €` is refused for its comma and its sign, both answered by one advice (w1/603).
+            if detail not in details:
+                details.append(detail)
         if details and all(detail.startswith("Transaction options:") for detail in details):
             message = _HEADER_ERROR
         else:
