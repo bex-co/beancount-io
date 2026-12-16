@@ -830,63 +830,6 @@ export type AccountJournalQueryParams = {
   register?: boolean;
 };
 
-interface ILedgerJournalService {
-  getJournal(params: {
-    ledgerId: string;
-    userId: string | undefined;
-    query?: JournalQueryParams;
-  }): Promise<JournalResult>;
-
-  getContext(params: {
-    ledgerId: string;
-    userId: string | undefined;
-    entryHash: string;
-  }): Promise<EntryContextResult>;
-
-  plaintextJournal(params: {
-    ledgerId: string;
-    userId: string | undefined;
-    query?: {
-      account?: string;
-      filter?: string;
-      time?: string;
-    } & PlaintextPage;
-  }): Promise<PlaintextJournalResult>;
-
-  getAccountJournal(params: {
-    ledgerId: string;
-    userId: string | undefined;
-    query: AccountJournalQueryParams;
-  }): Promise<AccountJournalResult>;
-
-  deleteSourceSlice(params: {
-    ledgerId: string;
-    userId: string;
-    entryHash: string;
-    sha256sum: string;
-    /** Run every check and commit nothing (w23-routine/m7/t003). */
-    dryRun?: boolean;
-  }): Promise<DeleteSliceResult>;
-
-  deleteMultiSourceSlices(params: {
-    ledgerId: string;
-    userId: string;
-    entries: { entryHash: string; sha256sum: string }[];
-    /** Run every check and commit nothing (w23-routine/m7/t003). */
-    dryRun?: boolean;
-  }): Promise<DeleteMultiSlicesResult>;
-
-  updateSourceSlice(params: {
-    ledgerId: string;
-    userId: string;
-    entryHash: string;
-    sha256sum: string;
-    newContent: string;
-    /** Run every check and commit nothing (w23-routine/m7/t003). */
-    dryRun?: boolean;
-  }): Promise<UpdateSliceResult>;
-}
-
 /**
  * {@link clampDirectives} over a stream that may hold transactions the engine
  * could not book. Each one is clamped as a copy with no postings, as stock
@@ -986,7 +929,7 @@ function registerClosing(
   return balance === null ? null : { date, balance };
 }
 
-export class LedgerJournalService implements ILedgerJournalService {
+export class LedgerJournalService {
   constructor(
     private readonly giteaClientFactory: IGiteaClientFactory,
     private readonly cacheHelper: CacheHelper,

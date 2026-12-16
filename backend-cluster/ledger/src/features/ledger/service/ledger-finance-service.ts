@@ -53,22 +53,6 @@ type ConversionParams = {
   interval?: string;
 };
 
-interface ILedgerFinanceService {
-  getOverview(params: BaseParams & ConversionParams): Promise<OverviewPublic>;
-
-  getIncomeStatement(
-    params: BaseParams & ConversionParams,
-  ): Promise<IncomeStatementDataPublic>;
-
-  getBalanceSheet(
-    params: BaseParams & ConversionParams,
-  ): Promise<BalanceSheetDataPublic>;
-
-  getTrialBalance(
-    params: BaseParams & ConversionParams,
-  ): Promise<TrialBalanceDataPublic>;
-}
-
 /**
  * A statement's interval totals and account trees. Income and expenses are
  * flows: each posting is valued on its own date, in the trees and the rows
@@ -98,7 +82,7 @@ function statementBuilders(
   };
 }
 
-export class LedgerFinanceService implements ILedgerFinanceService {
+export class LedgerFinanceService {
   constructor(
     private readonly giteaClientFactory: IGiteaClientFactory,
     private readonly cacheHelper: CacheHelper,
