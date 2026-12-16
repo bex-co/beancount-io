@@ -93,6 +93,9 @@ def test_sys_exit_is_an_importer_failure(tmp_path: Path, config: str, said: str,
     stderr = " ".join(result.stderr.split())
     assert said in stderr
     assert (HINT in stderr) is (config == AT_LOAD)
+    # The hint fits a script whatever it names its importer list (w1/612).
+    assert ("an unguarded beangulp.Ingest(...)() does" in stderr) is (config == AT_LOAD)
+    assert "Ingest(CONFIG)" not in stderr
     assert printed in stderr
     assert "did not answer" not in stderr and "outcome is unknown" not in stderr
     assert (tmp_path / "main.bean").read_text() == LEDGER

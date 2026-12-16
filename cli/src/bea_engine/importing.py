@@ -7,6 +7,7 @@ Beangulp importer, deduplicates, validates, and optionally appends.
 
 from __future__ import annotations
 
+import ast
 import copy
 import datetime
 import functools
@@ -55,6 +56,9 @@ from bea_engine.paths import expand_path
 from bea_engine.protocol import ConflictError, EngineError, LedgerError, PluginExited, UsageError, capturing
 from bea_engine.query import format_errors
 
+#: The guide a refusal points to, by its public URL: an installed bea carries no `docs/` folder.
+_IMPORTING_GUIDE = "https://github.com/bex-co/beancount-io/blob/main/cli/docs/IMPORTING.md"
+
 _IDENTITY_KINDS = {
     "bank_id": "bank",
     "fitid": "ofx",
@@ -66,7 +70,7 @@ _IDENTITY_KINDS = {
 def _exited(exc: SystemExit, logs: io.StringIO) -> EngineError:
     """An importer configuration that called `sys.exit`, as the importer failure it is.
 
-    A Beangulp ingest script reused as `--config` runs `Ingest(CONFIG)()`
+    A Beangulp ingest script reused as `--config` runs `Ingest(...)()`
     when it is loaded, and Click exits. `SystemExit` is no `Exception`, so it
     passed the importer guard, the engine answered nothing, and the frontend
     said the engine "did not answer" and, for `--apply`, that the outcome was
@@ -76,7 +80,7 @@ def _exited(exc: SystemExit, logs: io.StringIO) -> EngineError:
     return _with_output(
         LedgerError(
             f"Importer failed (SystemExit{status}): the configuration called sys.exit, as an unguarded "
-            'beangulp.Ingest(CONFIG)() does. Put that call under if __name__ == "__main__": to use the '
+            'beangulp.Ingest(...)() does. Put that call under if __name__ == "__main__": to use the '
             "script with --config.",
             traceback=_traceback(exc),
         ),
@@ -87,7 +91,7 @@ def _exited(exc: SystemExit, logs: io.StringIO) -> EngineError:
 def _method_exited(exc: SystemExit, method: str) -> LedgerError:
     """An importer method that called `sys.exit`, named as the method it is.
 
-    The configuration's own `Ingest(CONFIG)()` hint was given for any exit,
+    The configuration's own `Ingest(...)()` hint was given for any exit,
     though a method exiting has nothing to do with how the module runs (w5/852).
     """
     status = "" if exc.code is None else f" ({exc.code})"
@@ -437,7 +441,7 @@ def answer(
                     f"Importer dependency is unavailable: {exc}. Importer configurations are executed by the "
                     "managed engine, not the environment you run bea from, so the package has to be installed "
                     "there; 'bea engine status' prints which engine serves and where it lives. "
-                    "See docs/IMPORTING.md.",
+                    f"See {_IMPORTING_GUIDE}#python-dependencies-and-metadata.",
                     traceback=_traceback(exc),
                 ),
                 logs,
@@ -1597,7 +1601,7 @@ def _importer(config: Path, source: Path, name: str | None) -> Any:
     namespace = runpy.run_path(str(config))
     configured = namespace.get("CONFIG")
     if not isinstance(configured, list | tuple):
-        raise UsageError("Importer configuration must export CONFIG = [importer, ...]. See docs/IMPORTING.md.")
+        raise UsageError(_no_config(config, namespace))
     # Two instances of one class share a name, so each also answers to NAME#N,
     # its position among the importers of that name.
     selectors = _selectors(configured)
@@ -1636,6 +1640,62 @@ def _importer(config: Path, source: Path, name: str | None) -> Any:
             details=[_described(selector, importer, source) for selector, importer in matches],
         )
     return matches[0][1]
+
+
+def _no_config(config: Path, namespace: dict[str, Any]) -> str:
+    """The refusal for a configuration without a `CONFIG` list, with the line that adds one.
+
+    A Beangulp ingest script names its list whatever it likes, `importers` in
+    Beangulp's own signature, and `bea ingest` runs it as it is; the same
+    script given to `--config` was refused with the bare contract and a
+    `docs/IMPORTING.md` the installed CLI does not ship (w1/612). The list is
+    named rather than adopted, since `CONFIG` is the documented contract.
+    """
+    lists: dict[int, str] = {}
+    for name, value in namespace.items():
+        if (
+            name != "CONFIG"
+            and isinstance(value, list | tuple)
+            and value
+            and all(_importer_like(item) for item in value)
+        ):
+            lists.setdefault(id(value), name)
+    if len(lists) == 1:
+        (name,) = lists.values()
+        return (
+            f"{config.name} keeps its importers in {name!r}, but bea import reads them from CONFIG: "
+            f"add CONFIG = {name} after that list."
+        )
+    if not lists and "CONFIG" not in namespace and _calls_ingest(config):
+        return (
+            f"{config.name} builds its importer list inside the beangulp.Ingest(...) call, where bea import cannot "
+            "read it: bind the list at module level, CONFIG = [importer, ...], and pass CONFIG to beangulp.Ingest."
+        )
+    return (
+        "Importer configuration must export CONFIG = [importer, ...]. "
+        f"See {_IMPORTING_GUIDE}#a-python-importer---config."
+    )
+
+
+def _importer_like(value: Any) -> bool:
+    """Whether a value has the methods an ingest script's importers have, asked without running them."""
+    try:
+        return callable(getattr(value, "identify", None)) and callable(getattr(value, "extract", None))
+    except Exception:
+        return False
+
+
+def _calls_ingest(config: Path) -> bool:
+    """Whether the configuration's code calls Beangulp's `Ingest`, not merely mentions it in a comment."""
+    try:
+        tree = ast.parse(config.read_bytes())
+    except (OSError, SyntaxError, ValueError):
+        return False
+    return any(
+        isinstance(node, ast.Call)
+        and (getattr(node.func, "id", None) == "Ingest" or getattr(node.func, "attr", None) == "Ingest")
+        for node in ast.walk(tree)
+    )
 
 
 def _selectors(configured: Sequence[Any]) -> list[str]:

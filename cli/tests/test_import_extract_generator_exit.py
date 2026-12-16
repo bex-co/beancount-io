@@ -61,7 +61,7 @@ def test_a_generator_exit_names_extract_not_the_configuration(tmp_path: Path, st
     assert result.returncode == 1, result.stdout
     message = _message(result)
     assert f"Importer Rows extract() called sys.exit ({status})" in message
-    assert "Ingest(CONFIG)" not in message
+    assert "Ingest(...)()" not in message
     assert (tmp_path / "main.bean").read_bytes() == before
 
 
@@ -82,4 +82,4 @@ def test_a_module_level_exit_keeps_the_configuration_hint(tmp_path: Path) -> Non
     result = _bea(tmp_path, "import", "statement.bank", "--config", "importer.py")
 
     assert result.returncode == 1, result.stdout
-    assert "Ingest(CONFIG)" in _message(result)
+    assert "Ingest(...)()" in _message(result)

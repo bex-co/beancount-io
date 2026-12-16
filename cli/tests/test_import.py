@@ -1074,7 +1074,11 @@ def test_a_missing_importer_dependency_names_the_engine_not_the_frontend(book: P
     assert "Importer dependency is unavailable" in message
     assert "managed engine" in message
     assert "bea engine status" in message
-    assert "docs/IMPORTING.md" in message
+    # The public guide, not a docs/ path the installed CLI does not carry (w1/612).
+    assert (
+        "See https://github.com/bex-co/beancount-io/blob/main/cli/docs/IMPORTING.md#python-dependencies-and-metadata."
+        in " ".join(message.split())
+    )
     # The advice this replaces: it sent the user to change the environment
     # running bea, which the engine never consults.
     assert "Run bea in an environment" not in message

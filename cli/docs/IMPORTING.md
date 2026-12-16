@@ -743,7 +743,11 @@ bea --file books/main.bean import statement.csv --config importers.py
 bea --file books/main.bean import statement.csv --apply
 ```
 
-The Python configuration must export `CONFIG = [importer, ...]`. An import
+The Python configuration must export `CONFIG = [importer, ...]`. A Beangulp
+ingest script that keeps its list under another name, as
+`beangulp.Ingest(importers)()` does, is refused (exit 2) with the line to add,
+`CONFIG = importers`; one that builds the list inside the `Ingest(...)` call
+is told to bind it to `CONFIG` at module level. An import
 executes this Python file, so select a trusted configuration with `--config`.
 After a successful run, bea remembers that selection per root ledger. Both this path and a `--csv` mapping
 belong to the ledger file, not to the spelling typed for it: on a
@@ -783,7 +787,7 @@ so it does not corrupt JSON. If the importer then raises, what it printed first
 is kept: human output shows it on stderr ahead of the error, and JSON carries
 it as `error.result.importer_output`.
 A configuration that calls `sys.exit` — a Beangulp ingest script whose
-`beangulp.Ingest(CONFIG)()` is not under `if __name__ == "__main__":` — is
+`beangulp.Ingest(...)()` is not under `if __name__ == "__main__":` — is
 reported the same way, as `Importer failed (SystemExit: N)` with that hint and
 exit 1, before anything is written.
 The importer's own duplicate rule is honored, as `bea ingest extract -e`

@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [612](./612.md) — `bea import --config ingest.py` refuses a Beangulp ingest script whose importer list is not named `CONFIG` with a bare "must export CONFIG … See docs/IMPORTING.md" (unshipped path), and w5/634's unguarded-script advice leads straight to it (A2; routine cli-qa, 2026-12-15)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 
