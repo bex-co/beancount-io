@@ -1675,6 +1675,12 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     # day, so it runs against no held lot of its own key, only against this
     # net, at the cost Beancount balanced it and booked its gain at (w1/323).
     held_nets: dict[tuple[str, str, str], Decimal] = {}
+    # Each lot bucket opened by a `{{total}}` cost: the written total, the
+    # units it was divided over, and how much of it reductions have taken.
+    # Booking keeps only the divided per-unit cost, so without the total a
+    # sale's basis carries the quotient's residue (1000.00 over three units
+    # read 999.999...9), as `_total_price_share` already avoids for `@@`.
+    cost_totals: dict[tuple[Any, ...], list[Decimal]] = {}
     for entry in filtered.entries:
         if not isinstance(entry, Transaction):
             continue
@@ -1691,6 +1697,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
             lots = held_lots.setdefault(posting.account, Inventory())
             existing = lots.get((units.currency, cost))
             before = existing.units.number if existing is not None else Decimal(0)
+            opening = not _runs_against(before, units.number)
             acquired: date | None = cost.date
             # A lot label tells apart lots with the same cost and date, such
             # as two grants vested on one day (w1/407).
@@ -1703,15 +1710,21 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
                 acquired = named.date if named is not None else None
                 label = named.label if named is not None else label
             lots.add_position(posting)
+            if opening:
+                _record_total_cost(cost_totals, posting, before)
             if not _runs_against(before, units.number):
-                continue
-            if (start is not None and entry.date < start) or (end is not None and entry.date > end):
-                continue
-            if matches is not None and not matches(posting.account):
                 continue
             # `abs()` rounds to the 28-digit context; `copy_abs()` keeps the
             # exact posted magnitudes so the clamp cannot overstate a close.
             quantity = min(before.copy_abs(), units.number.copy_abs())
+            # Taken here, before the window and account filters below can
+            # skip the row: the lot is consumed either way, and a later
+            # sale's share of the total depends on what this one took.
+            at_cost = _total_cost_share(cost_totals, posting.account, units.currency, cost, quantity)
+            if (start is not None and entry.date < start) or (end is not None and entry.date > end):
+                continue
+            if matches is not None and not matches(posting.account):
+                continue
             price = posting.price
             if price is None:
                 if not _offset_in_entry(entry.postings, units):
@@ -1743,11 +1756,12 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
                 at_price = quantity * price.number
             proceeds: dict[str, Any]
             basis: dict[str, Any]
+            at_cost_number = at_cost if at_cost is not None else quantity * cost.number
             if before > 0:
                 proceeds = {"number": at_price, "currency": price.currency}
-                basis = {"number": quantity * cost.number, "currency": cost.currency}
+                basis = {"number": at_cost_number, "currency": cost.currency}
             else:
-                proceeds = {"number": quantity * cost.number, "currency": cost.currency}
+                proceeds = {"number": at_cost_number, "currency": cost.currency}
                 basis = {"number": at_price, "currency": price.currency}
             if acquired is not None and acquired > entry.date:
                 dated_after.append(
@@ -1890,6 +1904,81 @@ def _total_price_share(entry: Any, posting: Any, quantity: Decimal) -> Decimal |
         return (total[0] * running / units).quantize(total[0], rounding=ROUND_HALF_EVEN)
 
     return through(earlier + quantity) - through(earlier)
+
+
+def _record_total_cost(buckets: dict[tuple[Any, ...], list[Decimal]], posting: Any, held_before: Decimal) -> None:
+    """Record the `{{total}}` a lot bucket opened with, for `_total_cost_share`.
+
+    The total counts only when it is the one the cost came from: in the
+    cost's currency, and divided by the opening's units the cost itself, as
+    `_total_price_share` checks for `@@`. An opening that states none leaves
+    no bucket to share from, and one added to a bucket a plain opening made
+    cannot be told apart from it, so neither records.
+    """
+    from bea_engine.amounts import split_total_cost
+    from bea_engine.ledger.reader import _source_lines
+
+    units, cost = posting.units, posting.cost
+    key = (posting.account, units.currency, cost)
+    bucket = buckets.get(key) if held_before else None
+    if held_before and bucket is None:
+        return
+    meta = posting.meta or {}
+    filename, lineno = meta.get("filename"), meta.get("lineno")
+    lines = _source_lines(filename) if isinstance(filename, str) else None
+    total = (
+        split_total_cost(lines[lineno - 1])
+        if lines is not None and isinstance(lineno, int) and not isinstance(lineno, bool) and 1 <= lineno <= len(lines)
+        else None
+    )
+    opened = units.number.copy_abs()
+    if (
+        total is None
+        or total[1] != cost.currency
+        or not opened
+        or total[0].copy_abs() / opened != cost.number.copy_abs()
+    ):
+        buckets.pop(key, None)
+        return
+    if bucket is None:
+        buckets[key] = [total[0].copy_abs(), opened, Decimal(0)]
+    else:
+        bucket[0] += total[0].copy_abs()
+        bucket[1] += opened
+
+
+def _total_cost_share(
+    buckets: dict[tuple[Any, ...], list[Decimal]], account: str, currency: str, cost: Any, quantity: Decimal
+) -> Decimal | None:
+    """`quantity`'s share of the `{{total}}` its lot opened with; None to multiply its cost back.
+
+    The twin of `_total_price_share` for basis: when the total divides into
+    the quantity exactly the share is `total × quantity ÷ opened`; when it
+    does not, the running quantity split it the same way — each share the
+    share through that quantity less the share before it, rounded half-even
+    to the total's written places — so partial sales of one `{{1000.00 USD}}`
+    lot read `333.33`, `333.34`, `333.33` and sum to the booked total. Every
+    reduction takes its share here, reported or not, as the lot is consumed
+    either way. A cost stated per-unit has no bucket and multiplies back.
+    """
+    bucket = buckets.get((account, currency, cost))
+    if bucket is None or len(cost.number.as_tuple().digits) < getcontext().prec:
+        return None
+    total, opened, sold = bucket
+    if not opened:
+        return None
+    with localcontext() as split:
+        split.clear_flags()
+        share = total * quantity / opened
+        divides = not split.flags[Inexact]
+    bucket[2] = sold + quantity
+    if divides:
+        return share
+
+    def through(running: Decimal) -> Decimal:
+        return (total * running / opened).quantize(total, rounding=ROUND_HALF_EVEN)
+
+    return through(sold + quantity) - through(sold)
 
 
 def _runs_against(held: Decimal, units: Decimal) -> bool:

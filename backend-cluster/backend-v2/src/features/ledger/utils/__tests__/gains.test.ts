@@ -1439,6 +1439,100 @@ describe("composeGains", () => {
       });
     });
 
+    describe("a lot opened at a {{total}} cost (the CLI's w1/613 twin)", () => {
+      // `3 HOOL {{1000.00 USD}}`: the journal carries only the divided
+      // per-unit cost, `1000.00 / 3` at full precision, so basis read
+      // `999.999...9` and gain `700.000...01` where the ledger books
+      // `1000.00` and `700.00`.
+      const DIVIDED = "333.3333333333333333333333333";
+      const totalCost = {
+        number: DIVIDED,
+        currency: "USD",
+        date: "2025-01-02",
+      };
+      const opening = (number: string, account: string) =>
+        txn("2025-01-02", [
+          { account, number, cost: totalCost },
+          { account: "Assets:Cash", number: "-1000.00", currency: "USD" },
+        ]);
+      const openingSource = (line: string) =>
+        new Map([
+          [
+            "h-2025-01-02",
+            `2025-01-02 * "buy three for a stated total"\n  ${line}\n  Assets:Cash  -1000.00 USD`,
+          ],
+        ]);
+      const sellAt = (
+        date: string,
+        number: string,
+        price: string,
+        account: string,
+      ) =>
+        txn(date, [
+          {
+            account,
+            number,
+            cost: totalCost,
+            price: { number: price, currency: "USD" },
+          },
+        ]);
+
+      it("takes the basis from the written total, not the divided cost", () => {
+        const result = composeGains({
+          ...base,
+          transactions: [
+            sellAt("2025-03-01", "-3", "500.00", "Assets:Broker"),
+            opening("3", "Assets:Broker"),
+          ],
+          sources: openingSource("Assets:Broker  3 HOOL {{1000.00 USD}}"),
+        });
+        expect(figures(result)).toEqual([["3", "1500", "1000", "500"]]);
+      });
+
+      it("shares the total across partial sales by running quantity", () => {
+        const result = composeGains({
+          ...base,
+          transactions: [
+            sellAt("2025-05-01", "-1", "600.00", "Assets:Broker"),
+            sellAt("2025-04-01", "-1", "600.00", "Assets:Broker"),
+            sellAt("2025-03-01", "-1", "600.00", "Assets:Broker"),
+            opening("3", "Assets:Broker"),
+          ],
+          sources: openingSource(
+            "Assets:Broker  3 HOOL {{1000.00 USD, 2025-01-02}}",
+          ),
+        });
+        expect(figures(result)).toEqual([
+          ["1", "600", "333.33", "266.67"],
+          ["1", "600", "333.34", "266.66"],
+          ["1", "600", "333.33", "266.67"],
+        ]);
+        expect(result.totals.one_year_or_less).toEqual({ USD: "800" });
+      });
+
+      it("takes a cover's proceeds from the short's written total", () => {
+        const result = composeGains({
+          ...base,
+          transactions: [
+            sellAt("2025-03-01", "3", "100.00", "Liabilities:Short"),
+            opening("-3", "Liabilities:Short"),
+          ],
+          sources: openingSource("Liabilities:Short  -3 HOOL {{1000.00 USD}}"),
+        });
+        expect(figures(result)).toEqual([["3", "1000", "300", "700"]]);
+      });
+
+      it("names the opening entry of a divided total cost for its source", () => {
+        const transactions = [
+          sellAt("2025-03-01", "-3", "500.00", "Assets:Broker"),
+          opening("3", "Assets:Broker"),
+        ];
+        expect(unevenTotalEntries({ ...base, transactions })).toContain(
+          "h-2025-01-02",
+        );
+      });
+    });
+
     it("does not pool two accounts' sales at one price", () => {
       const result = composeGains({
         ...base,
