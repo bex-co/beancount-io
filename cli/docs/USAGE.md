@@ -1778,6 +1778,14 @@ written with a decimal comma beside the sign (`€12,50`, `-€0,99`,
 write is the same amount with a decimal point and no point grouping (`write
 '1234.50 EUR'`), as `bea import` reads such a cell; a comma that groups in
 threes (`€1,000`, `$1,500.00`) is kept, because `bea` reads it that way.
+An amount is never reordered for you: one written with its commodity code
+first, as statements and invoices print it (`EUR 12.50`, `-EUR 12.50`, `EUR
+-12.50`, `CHF 1'234.50`), in `--posting` (units, `{EUR 100}`, `@ EUR 1.15`),
+`add balance --amount`, a bulk `amount`, `add price --amount`, `add custom
+--value amount:…` or `init --opening-balance` is refused with its usual exit
+code, quoting it as typed and the spelling to write (`write '-12.50 EUR'`,
+`write '{100 EUR}'`), with the number as `bea` reads it (`EUR 1.234,50` is
+`1234.50 EUR`).
 A no-break space (U+00A0),
 narrow no-break space (U+202F) or thin space (U+2009) between a number's
 digits is a thousands separator, as `bea import` reads it: grouping in threes

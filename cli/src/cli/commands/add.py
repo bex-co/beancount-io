@@ -22,6 +22,8 @@ import typer
 from cli import context, output
 from cli.amounts import (
     check_decimal_notation,
+    code_first_advice,
+    code_first_amounts,
     currency_sign_advice,
     json_float_default,
     parse_decimal_number,
@@ -69,6 +71,10 @@ def _parse_amount(amount_str: str) -> tuple[Decimal, str]:
     if signed is not None:
         # `$250.00` was refused for its shape, never for its sign (w1/602).
         raise typer.BadParameter(currency_sign_advice(signed, _operating_currencies))
+    code_first = code_first_amounts(amount_str)
+    if code_first and code_first[0].typed == amount_str.strip():
+        # `EUR 250` was refused as the invalid amount 'EUR' (w1/604).
+        raise typer.BadParameter(code_first_advice(code_first[0].typed, code_first[0].written))
     # `1<U+202F>234.5 USD` is one number grouped in threes, not three words (w1/399).
     parts = ungrouped(amount_str, f"Amount {amount_str.strip()!r}").split()
     if len(parts) != 2:

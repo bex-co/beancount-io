@@ -545,6 +545,70 @@ def _signed_number_advice(value: str) -> str | None:
     return f"Invalid amount {value!r}: write the number without its currency sign, such as '{signed.number}'."
 
 
+# --------------------------------------------------------------------------- #
+# A commodity code written before its number (w1/604)
+# --------------------------------------------------------------------------- #
+
+#: A commodity code typed before its number, as statements and invoices print
+#: amounts (`EUR 12.50`, `CHF 1'234.50`, `EUR 1.234,50`), with a sign before
+#: the code or the number. The code starts a field, after a space, `{` or `@`
+#: (`EUR12` is one commodity), and the number is one `bea` reads: grouped in
+#: threes, or with a decimal comma it reads as a point.
+_CODE_FIRST = re.compile(
+    r"(?<![^\s{@])(?P<outer>[+\-\u2212]?)(?P<code>[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)[ \t]+(?P<inner>[+\-\u2212]?)"
+    rf"(?P<number>{_POINT_GROUPED_DECIMAL_COMMA}|[0-9]{{1,3}}(?:,[0-9]{{3}})+(?:\.[0-9]*)?"
+    rf"|[0-9]{{1,3}}(?:[{GROUP_SEPARATORS}][0-9]{{3}})+(?:\.[0-9]*)?|[0-9]+,[0-9]+|[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
+    r"(?![\w.'\u2019/-]|,[0-9])"
+)
+
+
+class CodeFirstAmount(NamedTuple):
+    """A commodity code typed before its number: `EUR 12.50`, `-EUR 12.50`, `EUR -12.50` (w1/604).
+
+    `number` is the one `bea` reads as the typed amount, with its sign (`-EUR
+    1.234,50` is -1234.50); `start` and `end` span `typed` in the text.
+    """
+
+    typed: str
+    number: str
+    code: str
+    start: int
+    end: int
+
+    @property
+    def written(self) -> str:
+        """The amount as Beancount writes it, number first: `12.50 EUR`."""
+        return f"{self.number} {self.code}"
+
+
+def code_first_amounts(text: str) -> list[CodeFirstAmount]:
+    """Every amount in `text` typed with its commodity code before its number, outside quoted strings.
+
+    Beancount writes the commodity after the number, and its parser refused
+    `EUR 12.50` as `unexpected NUMBER` and `-EUR 12.50` as `unexpected
+    CURRENCY`, naming tokens and no remedy (w1/604). A sign may sit before the
+    code or the number, not both. Twin of `cli.amounts`, kept in step by a test.
+    """
+    masked = _QUOTED_TEXT.sub(lambda found: "x" * len(found[0]), text)
+    amounts = []
+    for found in _CODE_FIRST.finditer(masked):
+        if found["outer"] and found["inner"]:
+            continue
+        digits = "".join(character for character in found["number"] if character not in GROUP_SEPARATORS)
+        number = (found["outer"] + found["inner"]).replace("\u2212", "-") + _number_bea_reads(digits)
+        amounts.append(CodeFirstAmount(text[found.start() : found.end()], number, found["code"], *found.span()))
+    return amounts
+
+
+def code_first_advice(typed: str, written: str) -> str:
+    """`'EUR 12.50': Beancount writes the commodity after the number; write '12.50 EUR'.` (w1/604).
+
+    The amount is never reordered for you, as a currency sign is never
+    stripped (w1/602). Twin of `cli.amounts`, kept in step by a test.
+    """
+    return f"{typed!r}: Beancount writes the commodity after the number; write '{written}'."
+
+
 def require_plain_decimal(value: Any) -> Any:
     """`require_decimal_notation`, plus `parse_decimal_number`'s ASCII rule for text.
 

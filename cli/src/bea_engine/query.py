@@ -4947,6 +4947,37 @@ def _currency_sign_message(
     return currency_sign_advice(signed, operating, bare=bare if units else None)
 
 
+def _code_first_message(text: str, reads: Callable[[str], bool]) -> str | None:
+    """`'EUR 12.50': Beancount writes the commodity after the number; write '12.50 EUR'.`, or None.
+
+    Statements and invoices print the code first, and the parser refused it as
+    `unexpected NUMBER`, or `unexpected CURRENCY` with a sign before the code,
+    naming tokens and no remedy (w1/604). It is named only when `reads`, the
+    caller's parse of one `text`, refuses the text as typed and accepts it with
+    every such amount written number first, so text that is not a code and a
+    number (`EUR 12.50 lunch`) keeps the parser's message. The parser stops at
+    the first, which is quoted with the `@` or the braces it sits in.
+    """
+    from bea_engine.amounts import code_first_advice, code_first_amounts
+
+    amounts = code_first_amounts(text)
+    if not amounts:
+        return None
+    swapped = text
+    for amount in reversed(amounts):
+        swapped = swapped[: amount.start] + amount.written + swapped[amount.end :]
+    if reads(text) or not reads(swapped):
+        return None
+    first = amounts[0]
+    lead = re.search(r"(?:@@?[ \t]*|\{\{?)\Z", text[: first.start])
+    before = lead[0] if lead else ""
+    after = "}" * len(before) if before.startswith("{") else ""
+    if after and not text.startswith(after, first.end):
+        # `{EUR 100, 2026-01-01}`: the amount is not the whole cost.
+        before = after = ""
+    return code_first_advice(before + first.typed + after, before + first.written + after)
+
+
 def readable_parser_message(
     message: str,
     *,
@@ -4966,7 +4997,9 @@ def readable_parser_message(
     as one (`_miscased_commodity_message`). A currency sign on a number in
     `text` is named with the code to write, which `operating`, the ledger's
     operating currencies, may decide, and `bare`, the one a number alone
-    would take, may make unnecessary (`_currency_sign_message`).
+    would take, may make unnecessary (`_currency_sign_message`). A commodity
+    code typed before its number is named with the order to write
+    (`_code_first_message`).
     """
     dated = impossible_date_message(message, text)
     if dated is not None:
@@ -4977,6 +5010,10 @@ def readable_parser_message(
     miscased = None if reads is None else _miscased_commodity_message(message, text, reads)
     if miscased is not None:
         return miscased
+    # `EUR 12,50` is refused for its comma too; the advice writes its point.
+    code_first = None if reads is None else _code_first_message(text, reads)
+    if code_first is not None:
+        return code_first
     # Beancount's lexer relays a decimal comma as a bare ValueError; `add price`
     # already explains it, postings and balances now do too (w5/534).
     comma = _COMMA_NUMBER_FORMAT.fullmatch(message)

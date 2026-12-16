@@ -31,7 +31,14 @@ from cli.agent_guidance import (
     write_agent_files,
     write_existing_agent_files,
 )
-from cli.amounts import currency_sign_advice, parse_decimal_number, signed_amount, ungrouped
+from cli.amounts import (
+    code_first_advice,
+    code_first_amounts,
+    currency_sign_advice,
+    parse_decimal_number,
+    signed_amount,
+    ungrouped,
+)
 from cli.completion import fixed_values
 from cli.errors import AuthError, BeaError, ConflictError, UsageError
 from cli.paths import expand_path
@@ -395,6 +402,10 @@ def _opening_balance_parts(
         operating = [currency] if currency else []
         advice = currency_sign_advice(signed, lambda: operating, bare=lambda: currency)
         raise UsageError(f"{prefix} {advice}")
+    code_first = code_first_amounts(words[1]) if len(words) == 2 else []
+    if code_first and code_first[0].typed == words[1].strip():
+        # `EUR 100` was read as the number 'EUR' and the currency '100' (w1/604).
+        raise UsageError(f"{prefix} {code_first_advice(code_first[0].typed, code_first[0].written)}")
     # `ACCOUNT 1<U+202F>250.00` is an account and one number grouped in
     # threes: split there, the group after the space was read as the
     # currency (w1/399).
