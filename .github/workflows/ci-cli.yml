@@ -7,6 +7,8 @@ on:
       - "cli/**"
       # The CLI gate checks its pinned snapshot against this backend contract.
       - "backend-cluster/backend-v2/docs/openapi/v1.json"
+      # It also checks its header names against Smart Import's (w1/605).
+      - "dashboard/src/features/importer/utils/csv-validator.ts"
       - ".github/workflows/ci-cli.yml"
       - ".github/workflows/cli-install.yml"
       - ".github/workflows/release-cli.yml"
@@ -15,6 +17,7 @@ on:
     paths:
       - "cli/**"
       - "backend-cluster/backend-v2/docs/openapi/v1.json"
+      - "dashboard/src/features/importer/utils/csv-validator.ts"
       - ".github/workflows/ci-cli.yml"
       - ".github/workflows/cli-install.yml"
       - ".github/workflows/release-cli.yml"

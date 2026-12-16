@@ -124,5 +124,8 @@ def test_another_account_does_not_recall_the_mapping(tmp_path: Path) -> None:
 
     other = _bea(tmp_path, source, "--account", "Assets:Bank")
 
-    assert other.returncode == 2
+    # `Fecha` and `Importe` are header names bea reads (w1/605): the mapping
+    # comes from the header row afresh, never from the other account's record.
+    assert other.returncode == 0, other.stderr
+    assert "Read the column mapping from the header row" in other.stderr
     assert "remembered" not in other.stderr.replace("is remembered for this ledger", "")

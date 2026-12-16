@@ -332,7 +332,23 @@ text at all. The line names the column a bank usually
 means: `Description` before `Memo` or `Details`, `Transaction Date` (or a
 card export's `Trans. Date`, `Trans Date`, `Txn Date`) before `Post Date`.
 `Description`-style headers map to `narration`; `Payee` and
-`Merchant` map to `payee`. N26, which has no `Description` column, maps its
+`Merchant` map to `payee`. Besides English, bea reads the header names
+dashboard Smart Import reads in its other languages (Bulgarian, Catalan,
+Chinese, Dutch, French, German, Japanese, Korean, Persian, Portuguese,
+Russian, Slovak, Spanish and Ukrainian), whatever their case or accents. A
+Sparkasse export reads as
+`--csv date=Buchungstag,amount=Betrag,payee=Beguenstigter/Zahlungspflichtiger,narration=Verwendungszweck,currency=Waehrung`,
+and so do `Fecha`, `Concepto`, `Importe` and `Divisa`, `Date opération`,
+`Libellé`, `Montant` and `Devise`, or `Datum`, `Omschrijving`, `Bedrag` and
+`Munt`. A transaction date beside a booking date (`Datum` and `Buchungstag`)
+is ambiguous like `Transaction Date` beside `Post Date`, with the transaction
+date in the example. Sparkasse's `Buchungstext`, which names the kind of
+booking (`KARTENZAHLUNG`), is the narration only when no other column claims
+it. DKB's `Zahlungsempfänger*in` is the payee, and beside it
+`Zahlungspflichtige*r` maps to `payer=`. When a header is refused, the
+`--csv` line to fill in keeps a currency column bea recognizes
+(`currency=Moneda`), so the rows are not booked in the operating currency.
+N26, which has no `Description` column, maps its
 `Payment Reference` to `narration` and its `Partner Name` to `payee`.
 `Payment Reference` is the narration only when no other column claims it, so
 a Wise statement, which carries both, reads as

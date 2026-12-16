@@ -474,59 +474,248 @@ def _refuse_unknown_rule_keys(path: Path, raw: dict[str, Any]) -> None:
             )
 
 
-# Header names, lowercased, that identify a field beyond doubt. A role is only
-# inferred when exactly one column claims it, so a bank that ships both
-# "Description" and "Memo" is reported as ambiguous rather than
+#: Arabic letters a Persian keyboard types another way, and alef with hamza
+#: or madda, as Smart Import folds them (`account-search.ts`
+#: `ARABIC_LETTER_FOLDS`).
+_ARABIC_LETTERS = str.maketrans(
+    {
+        "\u064a": "\u06cc",  # yeh → Farsi yeh
+        "\u0649": "\u06cc",  # alef maksura → Farsi yeh
+        "\u0643": "\u06a9",  # kaf → keheh
+        "\u0629": "\u0647",  # teh marbuta → heh
+        "\u0623": "\u0627",  # alef with hamza above → alef
+        "\u0625": "\u0627",  # alef with hamza below → alef
+        "\u0622": "\u0627",  # alef with madda → alef
+    }
+)
+#: Harakat, the superscript alef and the tatweel: written or not, one word.
+_ARABIC_MARKS = re.compile("[\u064b-\u065f\u0670\u0640]")
+#: A German gender star after a letter, with its feminine ending (`*in`,
+#: `*innen`) or before an ending that completes the plain name (`*r`).
+_GENDER_STAR = re.compile(r"([^\W\d_])\*(?:(?:innen|in)(?![^\W\d_])|(?=[^\W\d_]))")
+
+
+def _header_name(header: str) -> str:
+    """A header cell as the synonym tables compare it, folded as Smart Import's `headerName` folds it.
+
+    Case, Latin accents (`Descripcion` is `Descripción`), full-width letters,
+    Arabic letter forms and invisible characters fold away, runs of white
+    space are one space, and a gender star reads as the plain name: DKB's
+    `Zahlungsempfänger*in` is `Zahlungsempfänger`, its `Zahlungspflichtige*r`
+    `Zahlungspflichtiger` (`csv-validator.ts`, w1/568, w1/605).
+    """
+    text = unicodedata.normalize("NFKC", header).casefold().replace("ı", "i")
+    text = _ARABIC_MARKS.sub("", text.translate(_ARABIC_LETTERS))
+    kept: list[str] = []
+    latin = False
+    for char in unicodedata.normalize("NFD", text):
+        category = unicodedata.category(char)
+        if category == "Cf":
+            continue
+        if category.startswith("M"):
+            if not latin:
+                kept.append(char)
+            continue
+        latin = unicodedata.name(char, "").startswith("LATIN ")
+        kept.append(char)
+    folded = " ".join(unicodedata.normalize("NFC", "".join(kept)).split())
+    return _GENDER_STAR.sub(r"\1", folded)
+
+
+def _names(*names: str) -> tuple[str, ...]:
+    return tuple(_header_name(name) for name in names)
+
+
+# Header names, folded by `_header_name`, that identify a field beyond doubt.
+# A role is only inferred when exactly one column claims it, so a bank that
+# ships both "Description" and "Memo" is reported as ambiguous rather than
 # guessed at. "Description"-style columns map to narration, never to payee.
 # Each role lists the name a bank means first: an ambiguity's example names
 # the claimant listed earliest (`Transaction Date` before `Post Date`).
+#
+# Beside the English names, each role reads the names dashboard Smart Import
+# reads in the catalogs' 15 languages (`csv-validator.ts` `HEADER_ALIASES`,
+# `CURRENCY_HEADERS` and `PAYER_HEADERS`, w5/1561), in Smart Import's order:
+# `Datum` before `Buchungstag`. `test_import_localized_header_names.py` keeps
+# the two readers' names and order in step (w1/605).
 _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     # Card exports abbreviate the purchase date (Discover's `Trans. Date`, w1/541).
-    "date": (
+    "date": _names(
         "date",
         "transaction date",
         "trans. date",
         "trans date",
         "txn date",
+        "datum",
+        "fecha",
+        "data",
+        "дата",
+        "日付",
+        "日期",
+        "날짜",
+        "تاریخ",
+        "fecha operación",
+        "fecha de operación",
+        "date opération",
+        "date d'opération",
+        "date de l'opération",
+        "取引日",
+        "利用日",
+        "交易日期",
+        "거래일",
+        "거래일자",
+        "дата операции",
+        "дата операції",
+        # The day the bank booked the row: a transaction date beside one is
+        # still ambiguous, with the transaction date in its example.
         "posting date",
         "post date",
         "posted date",
         "date posted",
         "booking date",
+        "buchungstag",
+        "buchungsdatum",
+        "boekdatum",
+        "记账日期",
     ),
     # NatWest, RBS and Ulster Bank head their money `Value` (w1/577).
-    "amount": ("amount", "transaction amount", "value"),
+    "amount": _names(
+        "amount",
+        "transaction amount",
+        "betrag",
+        "importe",
+        "monto",
+        "montant",
+        "金額",
+        "利用金額",
+        "金额",
+        "交易金额",
+        "금액",
+        "거래금액",
+        "bedrag",
+        "valor",
+        "import",
+        "suma",
+        "сумма",
+        "сума",
+        "сумма операции",
+        "сума операції",
+        "مبلغ",
+        "value",
+    ),
     # Lloyds heads its money out and in `Debit Amount` and `Credit Amount` (w1/572).
-    "debit": ("debit", "withdrawal", "withdrawals", "money out", "paid out", "debit amount"),
-    "credit": ("credit", "deposit", "deposits", "money in", "paid in", "credit amount"),
+    "debit": _names("debit", "withdrawal", "withdrawals", "money out", "paid out", "debit amount"),
+    "credit": _names("credit", "deposit", "deposits", "money in", "paid in", "credit amount"),
     # N26 heads its payee `Partner Name` (`Payee` before 2023) and its free
     # text `Payment Reference`, with no `Description` column (w1/562).
     # Starling writes `Counter Party` as two words (w1/572).
-    "payee": ("payee", "merchant", "merchant name", "name", "counterparty", "partner name", "counter party"),
-    "narration": (
+    "payee": _names(
+        "payee",
+        "merchant",
+        "merchant name",
+        "name",
+        "counterparty",
+        "partner name",
+        "counter party",
+        "empfänger",
+        "zahlungsempfänger",
+        "auftraggeber/empfänger",
+        "begünstigter/zahlungspflichtiger",
+        "beguenstigter/zahlungspflichtiger",
+        "beneficiario",
+        "bénéficiaire",
+        "支払先",
+        "利用店名",
+        "收款人",
+        "对方户名",
+        "수취인",
+        "begunstigde",
+        "tegenpartij",
+        "naam",
+        "beneficiari",
+        "príjemca",
+        "получатель",
+        "отримувач",
+        "одержувач",
+        "получател",
+        "دریافت‌کننده",
+    ),
+    # Who paid, where an export heads who paid and who was paid apart (DKB,
+    # w1/568). Read only beside a payee column, as `payer=` needs one.
+    "payer": _names("zahlungspflichtiger"),
+    "narration": _names(
         "description",
+        "narration",
+        "beschreibung",
+        "verwendungszweck",
+        "descripción",
+        "concepto",
+        "libellé",
+        "説明",
+        "摘要",
+        "描述",
+        "설명",
+        "적요",
+        "omschrijving",
+        "beschrijving",
+        "descrição",
+        "histórico",
+        "descripció",
+        "concepte",
+        "popis",
+        "описание",
+        "опис",
+        "призначення платежу",
+        "شرح",
+        "توضیحات",
         "memo",
         "details",
-        "narration",
         "particulars",
         "transaction description",
         "original description",
         "orig description",
+        "buchungstext",
+        "内容",
+        "mededelingen",
+        "lançamento",
         "payment reference",
     ),
-    "currency": ("currency", "currency code", "ccy"),
-    "id": ("id", "transaction id", "transaction_id", "reference number", "fitid", "txn id", "txnid", "bank id"),
-    "category": ("category",),
-    "status": ("status", "transaction status"),
+    "currency": _names(
+        "currency",
+        "currency code",
+        "ccy",
+        "währung",
+        "waehrung",
+        "moneda",
+        "divisa",
+        "devise",
+        "monnaie",
+        "munt",
+        "moeda",
+        "mena",
+        "валюта",
+        "通貨",
+        "货币",
+        "币种",
+        "통화",
+        "ارز",
+    ),
+    "id": _names("id", "transaction id", "transaction_id", "reference number", "fitid", "txn id", "txnid", "bank id"),
+    "category": _names("category"),
+    "status": _names("status", "transaction status"),
 }
 
 # Synonyms that claim their role only when no other column does. N26 writes
 # its free text under `Payment Reference` because it has no `Description`;
 # a Wise statement carries both, and its narration is `Description` (w1/574).
 # `Value` is NatWest's amount, and a header with `Amount` too means `Amount` (w1/577).
+# Sparkasse's `Buchungstext` says what kind of booking a row is
+# (`KARTENZAHLUNG`), so beside `Verwendungszweck` the narration is
+# `Verwendungszweck`; Smart Import ranks these names after the description
+# the same way (w1/605).
 _FALLBACK_SYNONYMS: dict[str, frozenset[str]] = {
-    "narration": frozenset({"payment reference"}),
-    "amount": frozenset({"value"}),
+    "narration": frozenset(_names("payment reference", "buchungstext", "内容", "mededelingen", "lançamento")),
+    "amount": frozenset(_names("value")),
 }
 
 # Ordered so the unambiguous ISO form wins before the day/month forms it could
@@ -610,12 +799,12 @@ _MONEY_ROLES = frozenset({"amount", "debit", "credit"})
 
 def _claimed_synonym(role: str, header: str) -> str | None:
     """The synonym by which `header` claims `role`, or None."""
-    name = header.strip().casefold()
+    name = _header_name(header)
     if name in _HEADER_SYNONYMS[role]:
         return name
     coded = _CODED_HEADER.fullmatch(header.strip()) if role in _MONEY_ROLES else None
-    if coded is not None and coded["name"].casefold() in _HEADER_SYNONYMS[role]:
-        return coded["name"].casefold()
+    if coded is not None and (name := _header_name(coded["name"])) in _HEADER_SYNONYMS[role]:
+        return name
     return None
 
 
@@ -649,6 +838,16 @@ def names_amount(headers: Sequence[str] | None) -> bool:
     return any(_claimed_synonym("amount", header) is not None for header in headers or ())
 
 
+def currency_column(headers: Sequence[str] | None) -> str | None:
+    """The one column a header names each row's currency in (`Currency`, `Waehrung`) as a `--csv` value, or None.
+
+    A refusal's `--csv` line keeps it: filled in without it, a Sparkasse
+    export's euro rows were written in the ledger's operating currency (w1/605).
+    """
+    claims = [header for header in headers or () if _claimed_synonym("currency", header) is not None]
+    return _spec_column(claims[0]) if len(claims) == 1 else None
+
+
 def split_money_columns(headers: Sequence[str] | None) -> str | None:
     """`debit=…,credit=…` for a header that splits money out from money in, for a refusal to name.
 
@@ -678,7 +877,8 @@ def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] 
     shows a paste-ready line: tied roles filled with the claimant whose name
     `_HEADER_SYNONYMS` lists first, so the ambiguity note can show the
     `--csv` line that resolves it. `direction_columns`
-    (`direction_word_columns`) never claim payee or narration.
+    (`direction_word_columns`) never claim payee or narration. Who paid is
+    read only beside a payee column, as `payer=` needs one.
     """
     if not headers:
         return None
@@ -686,6 +886,8 @@ def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] 
     ambiguities: list[str] = []
     first_claimant: dict[str, str] = {}
     for role, synonyms in _HEADER_SYNONYMS.items():
+        if role == "payer" and "payee" not in columns.keys() | first_claimant.keys():
+            continue
         claims = [
             (header, synonym)
             for header in headers
@@ -1697,7 +1899,7 @@ def find_header_record(source: Path, *, delimiter: str | None, encoding: str) ->
                     return None
                 cells = [_normalize_header(cell) for cell in record]
                 if any(cells):
-                    if any(cell.strip().casefold() in _TEXT_SYNONYMS for cell in cells):
+                    if any(_header_name(cell) in _TEXT_SYNONYMS for cell in cells):
                         directions = direction_word_columns(source, delimiter=delim, encoding=encoding, skip=index)
                         inferred = infer_mapping(cells, directions)
                     else:
@@ -1938,7 +2140,7 @@ def header_row(
     if any(_reads_as_date(cell) for cell in cells):
         return None
     position = int(mapping.columns["date"]) - 1
-    names_date = position < len(cells) and cells[position].casefold() in _HEADER_SYNONYMS["date"]
+    names_date = position < len(cells) and _header_name(cells[position]) in _HEADER_SYNONYMS["date"]
     inferred = infer_mapping(cells)
     if not names_date and (inferred is None or inferred.spec is None):
         return None

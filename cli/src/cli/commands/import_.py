@@ -252,16 +252,20 @@ def _name_them(headers: list[str] | None, account: str | None) -> str:
     Every refusal used to offer `amount=COLUMN`, so a Lloyds export's
     `Debit Amount` filled it in and every purchase booked as money in (w1/572).
     """
-    from cli.csv_mapper import names_amount, split_money_columns
+    from cli.csv_mapper import currency_column, names_amount, split_money_columns
 
     target = f"--account {shlex.quote(account) if account else 'ACCOUNT'}"
+    # A currency column the header names rides along: left out, its rows were
+    # written in the operating currency (w1/605).
+    currency = currency_column(headers)
+    keep = f",currency={currency}" if currency is not None else ""
     pair = split_money_columns(headers)
     if pair is not None:
         return (
             "Money out and in are separate columns, so name them with "
-            f"--csv {_shell_spec(f'date=COLUMN,{pair},narration=COLUMN')} {target}."
+            f"--csv {_shell_spec(f'date=COLUMN,{pair},narration=COLUMN{keep}')} {target}."
         )
-    line = f"Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN {target}."
+    line = f"Name them with --csv {_shell_spec(f'date=COLUMN,amount=COLUMN,narration=COLUMN{keep}')} {target}."
     if not names_amount(headers):
         line += (
             " When money out and in are separate columns, map them with debit=COLUMN,credit=COLUMN in place of "
