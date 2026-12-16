@@ -885,7 +885,10 @@ const aliases = (field: ImportColumnField, rank: number, names: string[]) =>
  * them (`cli/src/cli/csv_mapper.py` `_HEADER_SYNONYMS`). The others are the
  * names each catalog's upload hint and Preview columns tell the reader to
  * use, in all 15 languages, and the names common banks in those languages
- * export (w5/1561); the CLI reads English names only. When two columns could
+ * export (w5/1561). `bea import` reads every name here too, with the
+ * currency and payer names below, and its tests read this table so the two
+ * lists stay alike (`cli/tests/test_import_localized_header_names.py`,
+ * w1/605). When two columns could
  * fill one field the lower rank wins, so a card export's `Transaction Date`
  * or `Trans. Date` beats its `Post Date`, `Description` beats `Memo`,
  * `Verwendungszweck` beats `Buchungstext` and `Amount` beats `Value`; two of
