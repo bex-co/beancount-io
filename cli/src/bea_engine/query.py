@@ -4781,13 +4781,17 @@ _COMMA_NUMBER_FORMAT = re.compile(r"(?:ValueError: )?Invalid number format: '([^
 _DIGITS_TYPED = re.compile(r"[0-9.,]*[0-9]")
 
 
-def _decimal_comma_number(text: str) -> str | None:
-    """The first number in `text`, with its sign, whose comma does not group in threes, or None."""
+def _decimal_comma_numbers(text: str) -> Iterator[str]:
+    """Each number in `text`, with its sign, whose comma does not group in threes."""
     for found in _SIGNED_NUMBER.finditer(text):
         number = found[0].rstrip(",")
         if "," in number and not re.fullmatch(r"[+\-\u2212]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", number):
-            return number
-    return None
+            yield number
+
+
+def _decimal_comma_number(text: str) -> str | None:
+    """The first number in `text`, with its sign, whose comma does not group in threes, or None."""
+    return next(_decimal_comma_numbers(text), None)
 
 
 def _comma_refused(message: str, text: str) -> str | None:
@@ -4808,11 +4812,11 @@ def _unexpected_comma_message(text: str) -> str | None:
     user to a second refusal (w1/370). Commas inside a cost's braces are its
     own separators.
     """
-    from bea_engine.amounts import DECIMAL_COMMA_HELP
+    from bea_engine.amounts import decimal_comma_refusal
 
     number = _decimal_comma_number(text)
     if number is not None:
-        return f"Invalid amount {number!r}. {DECIMAL_COMMA_HELP}"
+        return decimal_comma_refusal(number, number)
     numbers = [(found.start(), found[0].rstrip(",")) for found in _SIGNED_NUMBER.finditer(text)]
     grouping = {start + offset for start, number in numbers for offset in range(len(number))}
     depth = 0
@@ -4822,6 +4826,33 @@ def _unexpected_comma_message(text: str) -> str | None:
         elif character == "," and depth == 0 and index not in grouping:
             before = text[:index].strip()
             return f"{STRAY_COMMA} after {before!r}; the text from the comma on is not part of it." if before else None
+    return None
+
+
+def _split_decimal_comma_message(message: str, text: str) -> str | None:
+    """The decimal-comma refusal of a number the lexer split at a point: `{1.234,50 EUR}`, `1.234.567,50`.
+
+    Beancount lexes `1.234,50` as `1.234`, `,` and `50`. Inside a cost the
+    comma is the cost's own separator, so the grammar refused `Duplicate cost:
+    '50 EUR'`, a cost nobody typed, and `1.234.567,50` stopped the lexer at
+    `.567,50`, relayed as a bare `Invalid token` (w1/606). Only a number whose
+    comma can be nothing but a decimal comma is named: one in a cost's braces
+    for the first, the one holding the refused token for the second.
+    """
+    from bea_engine.amounts import decimal_comma_reading, decimal_comma_refusal
+
+    refused = _INVALID_TOKEN.fullmatch(message)
+    if refused is not None:
+        split = re.match(r"\.[0-9.]*,[0-9]+", refused["token"])
+        lexed = "" if split is None else split[0]
+        numbers = [number for number in _decimal_comma_numbers(text) if lexed and lexed in number]
+    elif message.startswith("Duplicate cost: "):
+        numbers = [number for cost in _COST_BRACES.finditer(text) for number in _decimal_comma_numbers(cost[0])]
+    else:
+        return None
+    for number in numbers:
+        if decimal_comma_reading(number) is not None:
+            return decimal_comma_refusal(number, number)
     return None
 
 
@@ -5018,13 +5049,17 @@ def readable_parser_message(
     # already explains it, postings and balances now do too (w5/534).
     comma = _COMMA_NUMBER_FORMAT.fullmatch(message)
     if comma is not None:
-        from bea_engine.amounts import DECIMAL_COMMA_HELP
+        from bea_engine.amounts import decimal_comma_refusal
 
-        return f"Invalid amount {_typed_number(comma[1], text)!r}. {DECIMAL_COMMA_HELP}"
+        typed = _typed_number(comma[1], text)
+        return decimal_comma_refusal(typed, typed)
     if "unexpected COMMA" in message:
         unexpected = _unexpected_comma_message(text)
         if unexpected is not None:
             return unexpected
+    split = _split_decimal_comma_message(message, text)
+    if split is not None:
+        return split
     for pattern, kind in _PARSER_REPRS:
         match = pattern.match(message)
         if match is None:

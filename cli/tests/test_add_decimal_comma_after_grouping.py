@@ -147,20 +147,22 @@ def test_the_opening_balance_prompt_names_the_decimal_comma(mark: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("message", "text", "quoted"),
+    ("message", "text", "quoted", "number"),
     [
-        ("ValueError: Invalid number format: '1250,50'", "Expenses:Rent -1250,50 EUR", "-1250,50"),
-        ("Invalid number format: '1250,50'", "-1250,50 ~ 1 EUR", "-1250,50"),
-        ("Invalid number format: '1250,50'", "Expenses:Rent \u22121250,50 EUR", "\u22121250,50"),
-        ("Invalid number format: '1250,50'", "Expenses:Rent 1250,50 EUR", "1250,50"),
+        ("ValueError: Invalid number format: '1250,50'", "Expenses:Rent -1250,50 EUR", "-1250,50", "-1250.50"),
+        ("Invalid number format: '1250,50'", "-1250,50 ~ 1 EUR", "-1250,50", "-1250.50"),
+        ("Invalid number format: '1250,50'", "Expenses:Rent \u22121250,50 EUR", "\u22121250,50", "-1250.50"),
+        ("Invalid number format: '1250,50'", "Expenses:Rent 1250,50 EUR", "1250,50", "1250.50"),
         # A minus after a name character belongs to the name.
-        ("Invalid number format: '1250,50'", "Assets:A-1250,50 EUR", "1250,50"),
-        ("syntax error, unexpected COMMA", "Expenses:Rent -1.234,56 EUR", "-1.234,56"),
-        ("syntax error, unexpected COMMA", "Expenses:Rent -4,50 EUR", "-4,50"),
+        ("Invalid number format: '1250,50'", "Assets:A-1250,50 EUR", "1250,50", "1250.50"),
+        ("syntax error, unexpected COMMA", "Expenses:Rent -1.234,56 EUR", "-1.234,56", "-1234.56"),
+        ("syntax error, unexpected COMMA", "Expenses:Rent -4,50 EUR", "-4,50", "-4.50"),
     ],
 )
-def test_the_comma_refusal_quotes_the_sign_that_was_typed(message: str, text: str, quoted: str) -> None:
-    assert readable_parser_message(message, text=text).startswith(f"Invalid amount {quoted!r}. A comma is read")
+def test_the_comma_refusal_quotes_the_sign_that_was_typed(message: str, text: str, quoted: str, number: str) -> None:
+    # The number to write keeps that sign too, a U+2212 written as `-` (w1/606).
+    readable = readable_parser_message(message, text=text)
+    assert readable == f"Invalid amount {quoted!r}: it holds a decimal comma. {RULE.format(number)}"
 
 
 def test_a_correctly_grouped_signed_number_is_not_blamed_for_a_later_comma() -> None:
@@ -257,7 +259,7 @@ def test_the_balance_follow_up_refusal_quotes_the_minus(ledger: Path) -> None:
     )
 
     assert result.returncode == 2, result.stderr
-    assert "--amount: Invalid amount '-1250,50'. A comma is read only" in result.stderr
+    assert f"--amount: Invalid amount '-1250,50': it holds a decimal comma. {RULE.format('-1250.50')}" in result.stderr
     assert ledger.read_text() == BASE
 
 

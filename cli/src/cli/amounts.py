@@ -182,7 +182,7 @@ def parse_decimal_number(value: str) -> Decimal:
         raise UsageError(f"Invalid amount {value!r}: it {_misgrouping(text[misplaced[0]], misplaced[1])}")
     if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text):
         if _comma_is_the_obstacle(text):
-            raise UsageError(_GROUPING_MESSAGE.format(value))
+            raise UsageError(_decimal_comma_refusal(value, text))
         # `$1000` has ASCII digits; its sign is what Beancount does not read (w1/602).
         raise UsageError(
             _signed_number_advice(value)
@@ -290,6 +290,28 @@ def _number_bea_reads(number: str) -> str:
     if not grouped and re.fullmatch(rf"[0-9]+,[0-9]+|{_POINT_GROUPED_DECIMAL_COMMA}", number):
         return number.replace(".", "").replace(",", ".")
     return number
+
+
+#: A number whose comma can only be a decimal comma (`1.234,50`, `12,50`).
+#: Twin of `bea_engine.amounts._DECIMAL_COMMA_ONLY` (w1/606).
+_DECIMAL_COMMA_ONLY = re.compile(
+    rf"(?P<sign>[+\-\u2212]?)(?P<digits>{_POINT_GROUPED_DECIMAL_COMMA}|[0-9]+,[0-9]{{1,2}})"
+)
+
+
+def _decimal_comma_refusal(value: str, text: str) -> str:
+    """The refusal of `value`, whose number `text` holds a comma that does not group in threes.
+
+    A comma that can only be a decimal comma is named as one, with the number
+    to write (`1.234,50` is 1234.50), as `bea import` reads the same cell; a
+    number either reading fits (`1,5000`) keeps the two remedies (w1/606).
+    Twin of `bea_engine.amounts.decimal_comma_refusal`.
+    """
+    found = _DECIMAL_COMMA_ONLY.fullmatch(text)
+    if found is None:
+        return _GROUPING_MESSAGE.format(value)
+    reading = found["sign"].replace(TYPOGRAPHIC_MINUS, "-") + _number_bea_reads(found["digits"])
+    return f"Invalid amount {value!r}: it {_misgrouping(',', reading)}"
 
 
 @functools.lru_cache(maxsize=32)

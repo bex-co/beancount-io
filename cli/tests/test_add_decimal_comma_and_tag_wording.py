@@ -27,7 +27,12 @@ LEDGER = """option "operating_currency" "EUR"
 2026-01-01 open Assets:Checking EUR
 2026-01-01 open Expenses:Food EUR
 """
-COMMA = "A comma is read only as a thousands separator between groups of three digits"
+#: The refusal of a number whose comma can only be a decimal comma, naming the number to write (w1/606).
+DECIMAL = (
+    "Invalid amount {!r}: it holds a decimal comma. A comma is read only as a thousands separator between "
+    "groups of three digits, such as '1,538.25', so the fraction goes after a decimal point; "
+    "write this number as {}."
+)
 
 
 def _add(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -69,7 +74,7 @@ def test_a_decimal_comma_gets_the_shared_message(tmp_path: Path, args: tuple[str
     result = _add(tmp_path, *args)
 
     assert result.returncode == 2, result.stdout + result.stderr
-    assert f"Invalid amount '4,50'. {COMMA}" in result.stderr
+    assert DECIMAL.format("4,50", "4.50") in result.stderr
     assert "ValueError" not in result.stderr
 
 
@@ -111,7 +116,7 @@ def test_a_european_decimal_comma_gets_the_shared_message(tmp_path: Path, args: 
     result = _add(tmp_path, *args)
 
     assert result.returncode == 2, result.stdout + result.stderr
-    assert f"Invalid amount '1.234,56'. {COMMA}" in result.stderr
+    assert DECIMAL.format("1.234,56", "1234.56") in result.stderr
     assert "unexpected COMMA" not in result.stderr
 
 
@@ -125,8 +130,9 @@ def test_a_bulk_amount_comma_gets_the_shared_message(tmp_path: Path) -> None:
 
     assert result.returncode == 1, result.stdout + result.stderr
     assert (
-        f"Row 1, postings.0: Value error, Could not parse amount '4,50 EUR' as a posting fragment: "
-        f"Invalid amount '4,50'. {COMMA}" in result.stderr
+        "Row 1, postings.0: Value error, Could not parse amount '4,50 EUR' as a posting fragment: "
+        + DECIMAL.format("4,50", "4.50")
+        in result.stderr
     )
     assert "Invalid number format" not in result.stderr
 
@@ -191,7 +197,7 @@ def test_a_decimal_comma_after_a_grouped_amount_is_the_one_quoted(tmp_path: Path
     )
 
     assert result.returncode == 2, result.stdout + result.stderr
-    assert f"Invalid amount '1.234,56'. {COMMA}" in result.stderr
+    assert DECIMAL.format("1.234,56", "1234.56") in result.stderr
     assert "'1,000.00'" not in result.stderr
 
 

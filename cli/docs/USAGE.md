@@ -1778,6 +1778,19 @@ written with a decimal comma beside the sign (`€12,50`, `-€0,99`,
 write is the same amount with a decimal point and no point grouping (`write
 '1234.50 EUR'`), as `bea import` reads such a cell; a comma that groups in
 threes (`€1,000`, `$1,500.00`) is kept, because `bea` reads it that way.
+Without a sign, a number whose comma can only be a decimal comma, because
+points group its thousands in threes before it (`1.234,50`, `-1.234.567,50`)
+or one or two digits follow it (`12,50`, `12,5`, `0,99`), is refused the same
+way in `--posting` (units, `{…}` and `{{…}}` costs with or without a lot date,
+`@` prices), `add balance --amount` (tolerance included), a bulk `amount`,
+`add price --amount`, `add custom --value number:…`/`amount:…` and `init
+--opening-balance`, with its usual exit code: once per amount, quoting it as
+typed and naming the number `bea import` reads from the same text (`write
+this number as 1234.50`), never a cost's `Duplicate cost` or the lexer's
+`Invalid token`. A number either reading fits (`1,5000`, the Indian
+`1,00,000.00`) is told both ways to write it, a fraction after a decimal point
+or no separators; a comma grouping in threes (`1,000`, `1,234.50`, `12,500`)
+is read as one. The number is never rewritten for you.
 An amount is never reordered for you: one written with its commodity code
 first, as statements and invoices print it (`EUR 12.50`, `-EUR 12.50`, `EUR
 -12.50`, `CHF 1'234.50`), in `--posting` (units, `{EUR 100}`, `@ EUR 1.15`),

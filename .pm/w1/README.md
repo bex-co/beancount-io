@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [606](./606.md) — `1.234,50 EUR`, the plain point-grouped decimal-comma spelling, is never told its number: inside a cost it is `Duplicate cost: '50 EUR'`, with two groups `Invalid token: '.567,50'`, and elsewhere the two-way comma rule, whose "remove the separators" writes `1.23450 EUR` with exit 0, while `€1.234,50`, `EUR 1.234,50` and `1'234,50` are each told `1234.50` (A1/A2; routine cli-qa, 2026-12-15; gap in w1/413, w1/603, w1/604)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 

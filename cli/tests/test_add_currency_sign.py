@@ -360,7 +360,7 @@ def test_a_decimal_comma_is_read_whole_and_written_with_a_point(tmp_path: Path, 
 
 def test_another_numbers_comma_keeps_its_own_refusal(tmp_path: Path) -> None:
     ledger = _ledger(tmp_path, EUR)
-    comma = "Invalid amount '2,5'. A comma is read only as a thousands separator"
+    comma = "Invalid amount '2,5': it holds a decimal comma. A comma is read only as a thousands separator"
     details = _posting(ledger, "Assets:Broker 2,5 VTI {€12,50}", "Assets:Checking")
     assert len(details) == 2 and details[0].startswith(f"--posting 1: {comma}"), details
     assert details[1] == f"--posting 1: {_advice('€12,50', '12.50 EUR')}"

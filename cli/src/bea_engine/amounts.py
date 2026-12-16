@@ -347,7 +347,7 @@ def parse_decimal_number(value: str, *, grouping: bool = True) -> Decimal:
             )
     if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text):
         if grouping and _comma_is_the_obstacle(text):
-            raise ValueError(f"Invalid amount {value!r}. {DECIMAL_COMMA_HELP}")
+            raise ValueError(decimal_comma_refusal(value, text))
         # `$1000` has ASCII digits; its sign is what Beancount does not read (w1/602).
         raise ValueError(
             _signed_number_advice(value)
@@ -457,6 +457,37 @@ def _number_bea_reads(number: str) -> str:
     if not grouped and re.fullmatch(rf"[0-9]+,[0-9]+|{_POINT_GROUPED_DECIMAL_COMMA}", number):
         return number.replace(".", "").replace(",", ".")
     return number
+
+
+#: A number, with the sign typed before it, whose comma can only be a decimal
+#: comma: points group its thousands in threes before it (`1.234,50`), or one
+#: or two digits follow it (`12,50`, `0,9`) (w1/606).
+_DECIMAL_COMMA_ONLY = re.compile(
+    rf"(?P<sign>[+\-\u2212]?)(?P<digits>{_POINT_GROUPED_DECIMAL_COMMA}|[0-9]+,[0-9]{{1,2}})"
+)
+
+
+def decimal_comma_refusal(typed: str, number: str) -> str:
+    """The refusal of `typed`, whose `number` holds a comma that does not group in threes.
+
+    A comma that can only be a decimal comma is named as one, with the number
+    `bea import` reads from the same cell (w1/606): `Invalid amount
+    '1.234,50': it holds a decimal comma. …; write this number as 1234.50.`
+    The two remedies offered before, read literally, gave `1.234.50`, refused
+    next, and `1.23450`, a thousandth of the amount, written with exit 0. A
+    number either reading fits (`1,5000`, the Indian `1,00,000.00`) keeps
+    them. Twin of `cli.amounts._decimal_comma_refusal`.
+    """
+    reading = decimal_comma_reading(number)
+    if reading is None:
+        return f"Invalid amount {typed!r}. {DECIMAL_COMMA_HELP}"
+    return f"Invalid amount {typed!r}: it holds {misgrouping_name(',')}. {grouping_rule(',', reading)}"
+
+
+def decimal_comma_reading(number: str) -> str | None:
+    """`number` as `bea import` reads it when its comma can only be a decimal comma (`-1.234,50` is -1234.50)."""
+    found = _DECIMAL_COMMA_ONLY.fullmatch(number)
+    return None if found is None else found["sign"].replace("\u2212", "-") + _number_bea_reads(found["digits"])
 
 
 @functools.lru_cache(maxsize=32)
