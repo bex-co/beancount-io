@@ -1680,7 +1680,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     # Booking keeps only the divided per-unit cost, so without the total a
     # sale's basis carries the quotient's residue (1000.00 over three units
     # read 999.999...9), as `_total_price_share` already avoids for `@@`.
-    cost_totals: dict[tuple[Any, ...], list[Any]] = {}
+    cost_totals: dict[tuple[Any, ...], list[Decimal]] = {}
     for entry in filtered.entries:
         if not isinstance(entry, Transaction):
             continue
@@ -1906,7 +1906,7 @@ def _total_price_share(entry: Any, posting: Any, quantity: Decimal) -> Decimal |
     return through(earlier + quantity) - through(earlier)
 
 
-def _record_total_cost(buckets: dict[tuple[Any, ...], list[Any]], posting: Any, held_before: Decimal) -> None:
+def _record_total_cost(buckets: dict[tuple[Any, ...], list[Decimal]], posting: Any, held_before: Decimal) -> None:
     """Record the `{{total}}` a lot bucket opened with, for `_total_cost_share`.
 
     The total counts only when it is the one the cost came from: in the
@@ -1948,7 +1948,7 @@ def _record_total_cost(buckets: dict[tuple[Any, ...], list[Any]], posting: Any, 
 
 
 def _total_cost_share(
-    buckets: dict[tuple[Any, ...], list[Any]], account: str, currency: str, cost: Any, quantity: Decimal
+    buckets: dict[tuple[Any, ...], list[Decimal]], account: str, currency: str, cost: Any, quantity: Decimal
 ) -> Decimal | None:
     """`quantity`'s share of the `{{total}}` its lot opened with; None to multiply its cost back.
 
