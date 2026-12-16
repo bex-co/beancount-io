@@ -335,15 +335,42 @@ def test_setup_refuses_on_the_managed_service_and_points_at_ssh_keys(
     assert "Settings → SSH keys" in text
     assert "bea cloud ledger clone" in text
     assert "managed service" in result.stderr
-    # One read, no token, and Git untouched.
-    assert [r.method for r in httpx_mock.get_requests()] == ["GET"]
+    # One read, sent without the login, no token, and Git untouched.
+    assert [(r.method, r.headers.get("Authorization")) for r in httpx_mock.get_requests()] == [("GET", None)]
     assert git_config.read_text() == _SEEDED_CONFIG
     assert not helper.state_path().exists()
 
 
-def test_setup_refuses_a_server_that_does_not_say_it_is_self_hosted(
-    httpx_mock: HTTPXMock, signed_in: None, git_config: Path
+@pytest.mark.parametrize("json_output", [False, True], ids=["human", "json"])
+def test_setup_signed_out_on_the_managed_service_is_refused_before_any_login(
+    httpx_mock: HTTPXMock, git_config: Path, json_output: bool
 ) -> None:
+    """Not "Run 'bea cloud login'": after that login the same command would be refused (w1/608)."""
+    _flags(httpx_mock, selfHost=False)
+
+    result = _setup(json_output=json_output)
+
+    assert result.exit_code == 1, result.output
+    assert "bea cloud login" not in result.stderr
+    if json_output:
+        error = json.loads(result.stderr)["error"]
+        assert (error["category"], error["exit_code"]) == ("validation", 1)
+        text = "\n".join(error["details"])
+    else:
+        text = result.stderr
+    assert "managed service" in result.stderr
+    assert "Settings → SSH keys" in text
+    assert [(r.method, r.headers.get("Authorization")) for r in httpx_mock.get_requests()] == [("GET", None)]
+    assert git_config.read_text() == _SEEDED_CONFIG
+    assert not helper.state_path().exists()
+
+
+@pytest.mark.parametrize("with_login", [True, False], ids=["signed-in", "signed-out"])
+def test_setup_refuses_a_server_that_does_not_say_it_is_self_hosted(
+    httpx_mock: HTTPXMock, git_config: Path, with_login: bool
+) -> None:
+    if with_login:
+        save_credentials("session-token", "2099-01-01T00:00:00+00:00", api_url=_API)
     _flags(httpx_mock)  # a server from before the flag existed
 
     result = _setup()
@@ -353,12 +380,19 @@ def test_setup_refuses_a_server_that_does_not_say_it_is_self_hosted(
     assert git_config.read_text() == _SEEDED_CONFIG
 
 
-def test_setup_signed_out_is_an_auth_error_that_changes_nothing(git_config: Path) -> None:
+def test_setup_signed_out_on_a_self_hosted_server_is_an_auth_error_that_changes_nothing(
+    httpx_mock: HTTPXMock, git_config: Path
+) -> None:
+    # There the login is the next step, so it is what setup asks for.
+    _flags(httpx_mock, selfHost=True)
+
     result = _setup()
 
     assert result.exit_code == 3, result.output
     assert "bea cloud login" in result.stderr
+    assert [r.method for r in httpx_mock.get_requests()] == ["GET"]
     assert git_config.read_text() == _SEEDED_CONFIG
+    assert not helper.state_path().exists()
 
 
 def test_setup_without_a_ledger_says_how_to_get_an_address(

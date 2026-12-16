@@ -355,9 +355,14 @@ def remove_helper(git_url: str, configured: list[str] | None = None) -> bool:
     return True
 
 
-def require_self_hosted(client: AuthenticatedClient) -> None:
-    """Refuse on the managed service, where Git signs in with an SSH key."""
-    from cli.api.client import call, unwrap
+def require_self_hosted() -> None:
+    """Refuse on the managed service, where Git signs in with an SSH key.
+
+    Asked without a credential: the flags are public, so the refusal comes
+    before any login, and a signed-out user is not sent to sign in only to be
+    refused afterwards (w1/608).
+    """
+    from cli.api.client import call, make_client, unwrap
     from cli.api.rest_client.api.ledger_v_1 import get_api_gateway_v1_feature_flags as feature_flags
     from cli.config import settings
     from cli.errors import UnreadableSuccess
@@ -365,7 +370,7 @@ def require_self_hosted(client: AuthenticatedClient) -> None:
 
     server = single_line(settings().api_url)
     try:
-        flags = unwrap(call(feature_flags.sync_detailed, client=client))
+        flags = unwrap(call(feature_flags.sync_detailed, client=make_client()))
     except UnreadableSuccess as exc:
         raise BeaError(
             f"{server} does not say whether it is self-hosted, so it cannot be set up as Git's sign-in. "

@@ -60,7 +60,10 @@ class _Handler(BaseHTTPRequestHandler):
         self.rfile.read(int(self.headers.get("Content-Length") or 0))
         stub.requests.append((self.command, self.path, self.headers.get("Authorization")))
         status, body = 401, {"ok": False, "error": {"code": "UNAUTHORIZED", "message": "stub: unauthorized"}}
-        if stub.accepts:
+        if self.path == "/api-gateway/v1/feature-flags":
+            # Public on every server, so a foreign one answers it too: self-hosted.
+            status, body = 200, {"spendingReportSubscription": False, "emailDelivery": True, "selfHost": True}
+        elif stub.accepts:
             path = self.path.split("?")[0]
             answers: dict[str, object] = {
                 "/api-gateway/v1/user-profile": PROFILE,
@@ -158,7 +161,10 @@ def test_a_login_for_server_a_is_never_sent_to_server_b(
 
     result = CliRunner().invoke(app, _commands(ledger)[command])
 
-    assert other.requests == [], "the stored login travelled to another server"
+    # `cloud git setup` first asks whether the server is self-hosted: a public
+    # read, sent without the login (w1/608). Nothing else reaches either server.
+    public = [("GET", "/api-gateway/v1/feature-flags", None)] if command == "git-setup" else []
+    assert other.requests == public, "the stored login travelled to another server"
     assert issuer.requests == []
     assert result.exit_code == 3, result.output
     message = " ".join(result.stderr.split())

@@ -3983,12 +3983,16 @@ to disk, and `cloud status` reports `source: environment`.
 
 A stored login belongs to the server that issued it, and bea sends it to no
 other. `credentials.json` records that server (`apiUrl`) at login. When
-`BEA_API_URL` names a different one, hosted commands, `bea ask` and
-`cloud git setup` send nothing and exit **3** naming both servers: run
-`bea cloud login` to log in to the server `BEA_API_URL` names, or unset or
-correct `BEA_API_URL` to use the stored login. One server spelled two ways is
-still one server: the case of the scheme and host, an explicit default port
-(`:443`) and a trailing `/` make no difference. A login stored by bea 0.5.0 or
+`BEA_API_URL` names a different one, hosted commands and `bea ask` send
+nothing and exit **3** naming both servers: run `bea cloud login` to log in to
+the server `BEA_API_URL` names, or unset or correct `BEA_API_URL` to use the
+stored login. `cloud git setup` does the same once it has asked that server,
+without the login, whether it is self-hosted; the managed service is refused
+before any login (see
+[Cloud: Git sign-in on a self-hosted server](#cloud-git-sign-in-on-a-self-hosted-server)).
+One server spelled two ways is still one server: the case of the scheme and
+host, an explicit default port (`:443`) and a trailing `/` make no
+difference. A login stored by bea 0.5.0 or
 earlier records no server and counts as the managed service's
 (`https://api.v3.beancount.io`); if you logged in to a self-hosted server with
 one of those, run `bea cloud login` once more with `BEA_API_URL` set.
@@ -4084,7 +4088,11 @@ What it does, and the decisions behind it (w22/m12):
 - **The managed service is refused.** There Git signs in with an SSH key
   (Settings → SSH keys) and `bea cloud ledger clone` clones over SSH; `setup`
   exits **1**, writes nothing, and says so. A server too old to say whether it
-  is self-hosted is refused the same way.
+  is self-hosted is refused the same way. The refusal comes before any login:
+  whether a server is self-hosted is public, so `setup` asks that first and
+  sends no credential with it. Signed out, the managed service gets this
+  refusal rather than "Not logged in"; a self-hosted server gets exit **3**
+  and `bea cloud login`, the next step there.
 - **`bea cloud logout` signs Git out too**: it revokes the token before the
   session and removes it from this machine. If the server cannot be reached
   the local copy still goes, and the error names the token to revoke in the

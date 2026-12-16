@@ -53,8 +53,8 @@ def git_setup(
     from cli.servers import same_server, server_identity
     from cli.utils import single_line
 
+    helper.require_self_hosted()
     client = authenticated_client()
-    helper.require_self_hosted(client)
     git_url = helper.first_ledger_address(client)
     # Settings already refused a value that names no server.
     api_url = server_identity(settings().api_url) or settings().api_url
