@@ -131,20 +131,6 @@ export type ShellQueryResult = {
 
 export type ShellTextResult = { text: string; rowCount: number };
 
-interface ILedgerShellService {
-  queryShell(params: {
-    ledgerId: string;
-    userId: string | undefined;
-    query: string;
-  }): Promise<ShellQueryResult>;
-
-  queryShellText(params: {
-    ledgerId: string;
-    userId: string | undefined;
-    query: string;
-  }): Promise<ShellTextResult>;
-}
-
 /**
  * BQL query shell backed by the in-process rustledger WASM engine — replacing
  * the Python fava_api `shell.queryShell*` HTTP calls. Loads the ledger's
@@ -152,7 +138,7 @@ interface ILedgerShellService {
  * in-process. Access control is preserved: `getPublicApiClient(ledgerId,
  * userId)` resolves the same public/private access the fava path did.
  */
-export class LedgerShellService implements ILedgerShellService {
+export class LedgerShellService {
   constructor(
     private readonly giteaClientFactory: IGiteaClientFactory,
     private readonly cacheHelper: CacheHelper,

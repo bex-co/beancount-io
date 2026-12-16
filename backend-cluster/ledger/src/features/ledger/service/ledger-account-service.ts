@@ -41,26 +41,7 @@ export type LedgerAccountDirectiveItem = {
   closeEntryHash?: string;
 };
 
-interface ILedgerAccountService {
-  getAccounts(
-    ledgerOwner: string,
-    ledgerName: string,
-    status?: string,
-    userId?: string,
-  ): Promise<string[]>;
-  getAccountsDetail(
-    ledgerOwner: string,
-    ledgerName: string,
-    userId?: string,
-  ): Promise<LedgerAccountDetail[]>;
-  getAccountDirectives(
-    ledgerOwner: string,
-    ledgerName: string,
-    userId?: string,
-  ): Promise<LedgerAccountDirectiveItem[]>;
-}
-
-export class LedgerAccountService implements ILedgerAccountService {
+export class LedgerAccountService {
   private readonly logger = logger.child({ module: "ledger-account-service" });
 
   constructor(
