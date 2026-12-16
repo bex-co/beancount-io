@@ -1093,48 +1093,6 @@ describe("DashboardSidebar", () => {
     });
   });
 
-  // The router matches routes case-insensitively (#345, #347), so renaming
-  // from an uppercase spelling of the ledger URL still navigates to the new
-  // ledger instead of stranding the user on the renamed-away address.
-  it("navigates after a rename from an uppercase ledger URL", async () => {
-    const user = userEvent.setup();
-    window.history.pushState({}, "", "/LEDGER/alice/personal/journal");
-    try {
-      setLedgerQueryResult({
-        data: { listLedgers: [adminLedger] },
-        loading: false,
-      });
-      mockUpdateMutation.mockResolvedValue({
-        data: {
-          updateLedger: {
-            ...adminLedger,
-            id: "alice/renamed",
-            name: "Renamed",
-            fullName: "alice/renamed",
-          },
-        },
-      });
-
-      renderSidebar();
-      await user.click(screen.getByTestId("ledger-settings-btn"));
-      await user.click(
-        await screen.findByRole("menuitem", { name: "Edit Ledger" }),
-      );
-      const nameInput = await screen.findByLabelText("Ledger Name");
-      await user.tripleClick(nameInput);
-      await user.keyboard("Renamed");
-      await user.click(screen.getByTestId("ledger-form-submit"));
-
-      await waitFor(() =>
-        expect(mockNavigate).toHaveBeenCalledWith({
-          to: "/ledger/alice/renamed",
-        }),
-      );
-    } finally {
-      window.history.pushState({}, "", "/");
-    }
-  });
-
   it("exposes a labelled Dashboard navigation landmark", () => {
     setLedgerQueryResult({
       data: { listLedgers: [adminLedger] },

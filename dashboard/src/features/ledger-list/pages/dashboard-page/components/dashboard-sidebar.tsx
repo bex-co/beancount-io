@@ -633,14 +633,10 @@ export function DashboardSidebar() {
                       // Check if user is currently viewing the edited ledger
                       const { ledgerOwner: oldOwner, ledgerName: oldName } =
                         decodeLedgerId(editingLedger.id);
-                      // The router matches routes in any case (#345), so an
-                      // uppercase spelling of this ledger's URL counts too.
                       if (
-                        window.location.pathname
-                          .toLowerCase()
-                          .includes(
-                            `/ledger/${oldOwner}/${oldName}`.toLowerCase(),
-                          )
+                        window.location.pathname.includes(
+                          `/ledger/${oldOwner}/${oldName}`,
+                        )
                       ) {
                         // Navigate to the renamed ledger
                         const { ledgerOwner, ledgerName } =

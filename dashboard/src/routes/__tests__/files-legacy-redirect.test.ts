@@ -10,6 +10,7 @@ function runRoute(
   pathname: string,
   rawSearch: Record<string, unknown>,
   targetPath = pathname,
+  routeParams = params,
 ) {
   const schema = route.options.validateSearch as {
     parse: (input: unknown) => { dirPath?: string };
@@ -27,7 +28,7 @@ function runRoute(
   ).toString();
   try {
     beforeLoad({
-      params,
+      params: routeParams,
       search,
       location: { pathname, searchStr },
       buildLocation,
@@ -89,9 +90,23 @@ describe("legacy Files redirects", () => {
   it.each([
     "/ledger/alice/books/files/UPLOAD/main/accounts",
     "/ledger/alice/books/files/Upload/main",
+    // The child route must reject unsupported branches instead of opening main.
+    "/ledger/alice/books/FILES/UPLOAD/draft/accounts",
   ])("does not redirect the canonical upload URL %s", (pathname) => {
     const result = runRoute(uploadRoute, pathname, { lang: "de" });
     expect(result.redirect).toBeUndefined();
+  });
+
+  it("redirects a legacy upload even when the ledger is named files/upload", () => {
+    const target = "/ledger/files/upload/files/upload/main/accounts";
+    const result = runRoute(
+      uploadRoute,
+      "/ledger/files/upload/files/UPLOAD",
+      { dirPath: "accounts", lang: "de" },
+      target,
+      { ledgerOwner: "files", ledgerName: "upload" },
+    );
+    expect(result.redirect?.href).toBe(`${target}?lang=de`);
   });
 
   it("uses the router's encoded public path for a Unicode directory", () => {
