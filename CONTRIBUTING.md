@@ -124,6 +124,11 @@ contributing, you agree to the applicable license for the component you change.
 - Make sure the package's own checks pass locally before opening the PR; CI runs
   lint, typecheck, and tests per package on every pull request.
 - Never modify a `yarn.lock` by hand — let the package manager manage it.
+- A change that adds a workflow, or adds or changes a `uses:` line, under
+  `.github/workflows/` also updates `.github/workflows/actions.lock`: install the
+  GitHub CLI extension once (`gh extension install github/gh-actions-lock`), run
+  `gh actions-lock` at the repository root and commit the lockfile with the
+  change ([GitHub's guide](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies)).
 
 ## Have a question?
 
