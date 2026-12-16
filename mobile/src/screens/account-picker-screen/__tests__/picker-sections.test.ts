@@ -439,6 +439,17 @@ describe("showCreateBelowResults", () => {
     ).toBe(false);
   });
 
+  it("folds dotless ı only for partial paths", () => {
+    const names = ["Assets:Banka:Yapı"];
+    const offersCreate = (query: string) => {
+      const results = filterAccounts(query, names);
+      expect(results).toEqual(names);
+      return showCreateBelowResults(query, results, writer);
+    };
+    expect(offersCreate("banka:yapi")).toBe(false);
+    expect(offersCreate("Assets:Banka:Yapi")).toBe(true);
+  });
+
   it("is left to the empty state when there are no results", () => {
     expect(showCreateBelowResults("zzzz", [], writer)).toBe(false);
   });

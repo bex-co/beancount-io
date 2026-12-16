@@ -192,6 +192,21 @@ describe("filterAccounts", () => {
       ).toEqual(["Expenses:Rent", "Expenses:RENT-Car"]);
     });
 
+    test("keeps the typed i spelling ahead of a more-used match", () => {
+      const both = ["Assets:Yapi", "Assets:Yapı"];
+      const usage: AccountUsage = {
+        "Assets:Yapi": { count: 1, lastUsedAt: NOW },
+      };
+      const ranking = { usage, now: NOW };
+      expect(filterAccounts("yapı", both, ranking)).toEqual([
+        "Assets:Yapı",
+        "Assets:Yapi",
+      ]);
+      expect(filterAccounts("assets:yapı", both, ranking)[0]).toBe(
+        "Assets:Yapı",
+      );
+    });
+
     test("never lets usage outrank a better match", () => {
       const usage: AccountUsage = {
         "Expenses:Fun:Outdoors": { count: 99, lastUsedAt: NOW },

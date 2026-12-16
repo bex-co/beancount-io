@@ -21,6 +21,7 @@
 import { foldAccents } from "./accent-fold";
 import { foldArabicLetters } from "./arabic-script-fold";
 import { foldCase } from "./case-fold";
+import { foldDottedI } from "./merchant-key";
 import { SEGMENT_SEPARATOR } from "./account-util";
 import { frecencyScore, type RankingContext } from "./account-frecency";
 
@@ -48,17 +49,14 @@ const EXACT_MATCH_LENGTH_FACTOR = 3;
  */
 function lowerAligned(text: string): string {
   const whole = foldCase(text);
-  const lower =
-    whole.length === text.length
-      ? whole
-      : Array.from(
-          { length: text.length },
-          (_, index) => foldCase(text[index])[0],
-        ).join("");
-  // The dotless ı is one letter with i to the ledger fold, as İ is here
-  // unit by unit: "akaryakit" finds `Akaryakıt`, as `foldForSearch` does
-  // (w31-routine/279). One unit for one, so every index still holds.
-  return lower.replace(/ı/gu, "i");
+  if (whole.length === text.length) {
+    return whole;
+  }
+  let lower = "";
+  for (let index = 0; index < text.length; index += 1) {
+    lower += foldCase(text[index])[0];
+  }
+  return lower;
 }
 
 function toNfc(text: string): string {
@@ -67,6 +65,12 @@ function toNfc(text: string): string {
   // And the Arabic letters one way, keeping every character in place: an
   // account spelled with Arabic ي is found by a Persian ی (w21/836).
   return foldArabicLetters(text.normalize("NFC"));
+}
+
+// Search treats i and ı alike (w31-routine/279). Keep this fold out of
+// exactness so "yapı" puts Yapı ahead of a more frequently used Yapi.
+function foldForMatch(text: string): string {
+  return foldDottedI(foldAccents(toNfc(text)));
 }
 
 function isSegmentStart(text: string, index: number): boolean {
@@ -83,8 +87,8 @@ export function fuzzyMatch(pattern: string, text: string): number {
   // would find (w21/256). Plain ASCII, nearly every account, skips the work.
   // And without accents, so "cafe" finds `Expenses:Café` (w21/929). And
   // case-folded, so "VISA" finds `Liabilities:CreditCard:Visa`.
-  pattern = lowerAligned(foldAccents(toNfc(pattern)));
-  text = foldAccents(toNfc(text));
+  pattern = lowerAligned(foldForMatch(pattern));
+  text = foldForMatch(text);
   if (pattern.length === 0) {
     return 1;
   }
