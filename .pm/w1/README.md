@@ -87,6 +87,7 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
+- [608](./608.md) — Signed out on the managed service, `bea cloud git setup` says "Not logged in. Run 'bea cloud login'" (exit 3), and after that login it is refused because the managed service uses SSH keys (exit 1); the public feature-flags read answers `selfHost: false` with no login (A1; routine cli-qa, 2026-12-15)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 
