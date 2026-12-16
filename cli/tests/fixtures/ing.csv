@@ -1,0 +1,4 @@
+"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"
+"20260115";"Albert Heijn 1234";"NL00INGB0001234567";"";"BA";"Af";"23,45";"Betaalautomaat";"Pasvolgnr: 001 15-01-2026 12:34";"976,55";""
+"20260116";"Werkgever BV";"NL00INGB0001234567";"NL11RABO0123456789";"OV";"Bij";"2500,00";"Overschrijving";"Salaris januari";"3476,55";""
+"20260117";"NS Reizigers";"NL00INGB0001234567";"";"IC";"Af";"12,10";"Incasso";"Treinkaartje";"3464,45";""

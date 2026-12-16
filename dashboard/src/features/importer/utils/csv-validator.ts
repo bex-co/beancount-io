@@ -962,6 +962,9 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "begunstigde",
     "tegenpartij",
     "naam",
+    // ING's (Netherlands) shop or counterparty, beside its free text
+    // `Mededelingen`, as `bea import` reads it (w1/610).
+    "naam / omschrijving",
     "beneficiari",
     "príjemca",
     "получатель",

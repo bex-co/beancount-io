@@ -344,8 +344,12 @@ Sparkasse export reads as
 `--csv date=Buchungstag,amount=Betrag,payee=Beguenstigter/Zahlungspflichtiger,narration=Verwendungszweck,currency=Waehrung`,
 and so do `Fecha`, `Concepto`, `Importe` and `Divisa`, `Date opération`,
 `Libellé`, `Montant` and `Devise`, or `Datum`, `Omschrijving`, `Bedrag` and
-`Munt`. A transaction date beside a booking date (`Datum` and `Buchungstag`)
-is ambiguous like `Transaction Date` beside `Post Date`, with the transaction
+`Munt`. ING (Netherlands) heads the shop or counterparty
+`Naam / Omschrijving`, which maps to `payee`, so its export reads as
+`--csv 'date=Datum,amount=Bedrag (EUR),payee=Naam / Omschrijving,narration=Mededelingen',delimiter=';'`;
+its amounts carry no sign, so add `direction=Af Bij` to that line. A
+transaction date beside a booking date (`Datum` and `Buchungstag`) is
+ambiguous like `Transaction Date` beside `Post Date`, with the transaction
 date in the example. Sparkasse's `Buchungstext`, which names the kind of
 booking (`KARTENZAHLUNG`), is the narration only when no other column claims
 it. DKB's `Zahlungsempfänger*in` is the payee, and beside it

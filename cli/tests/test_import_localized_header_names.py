@@ -11,6 +11,7 @@ the two lists cannot drift apart again. All rows are synthetic.
 
 from __future__ import annotations
 
+import csv
 import json
 import re
 import shlex
@@ -20,10 +21,18 @@ from pathlib import Path
 import pytest
 
 from cli.csv_mapper import _FALLBACK_SYNONYMS, _HEADER_SYNONYMS, _header_name, infer_mapping
+from tests.test_import_amount_header_currency import _text_run
 from tests.test_import_source_facts import _bea
 
 VALIDATOR = Path(__file__).resolve().parents[2] / "dashboard/src/features/importer/utils/csv-validator.ts"
 DKB = Path(__file__).parent / "fixtures" / "dkb.csv"
+#: Synthetic rows in ING's (Netherlands) account export layout; the
+#: dashboard's parser tests read the same file
+#: (`dashboard/src/features/importer/hooks/__tests__/fixtures/ing.csv`).
+ING = Path(__file__).parent / "fixtures" / "ing.csv"
+ING_SPEC = "date=Datum,amount=Bedrag (EUR),payee=Naam / Omschrijving,narration=Mededelingen"
+#: The line bea reports for ING's header before asking for its `Af Bij` direction.
+ING_READ = f"--csv {shlex.quote(ING_SPEC)},delimiter=';' --date-format %Y%m%d."
 #: Smart Import's fields under the CLI's role names.
 ROLES = {"date": "date", "payee": "payee", "description": "narration", "amount": "amount"}
 #: English names `bea import` read before Smart Import had an alias table;
@@ -235,3 +244,66 @@ def test_a_refused_header_keeps_its_currency_column_in_the_line_to_fill_in(tmp_p
         "Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN,currency=Moneda --account Assets:Giro."
         in (payload["error"]["message"])
     )
+
+
+def test_ings_counterparty_column_is_the_payee() -> None:
+    # ING puts the shop or counterparty under `Naam / Omschrijving` and only a
+    # card's sequence number, date and terminal under `Mededelingen` (w1/610).
+    with ING.open(encoding="utf-8", newline="") as source:
+        header = next(csv.reader(source, delimiter=";"))
+
+    inferred = infer_mapping(header)
+
+    assert inferred is not None
+    assert inferred.spec == ING_SPEC
+    assert inferred.ambiguities == []
+
+
+@pytest.mark.parametrize("mapping", [["--csv", "auto"], []])
+def test_an_ing_export_reports_its_payee_before_asking_for_its_direction(tmp_path: Path, mapping: list[str]) -> None:
+    _ledger(tmp_path, "EUR")
+    shutil.copy(ING, tmp_path / ING.name)
+
+    shown = _text_run(tmp_path, "import", ING.name, *mapping, "--account", "Assets:Giro")
+    code, payload = _import(tmp_path, ING.name, *mapping)
+
+    assert shown.returncode == 2, shown.stdout
+    assert f"Read the column mapping from the header row: {ING_READ}" in shown.stdout + shown.stderr
+    assert "Add direction=Af Bij to the --csv mapping" in shown.stderr
+    assert code == 2
+    assert any(ING_READ in detail for detail in payload["error"]["details"])
+
+
+def _as_read_with_its_direction(tmp_path: Path) -> list[str]:
+    """The `--csv` and `--date-format` bea read off ING's header, plus the `direction=` its refusal asks for."""
+    _code, payload = _import(tmp_path, ING.name, "--csv", "auto")
+    read = next(detail for detail in payload["error"]["details"] if detail.startswith("Read the column mapping"))
+    advised = shlex.split(read.removeprefix("Read the column mapping from the header row: ").split(". Pass")[0])
+    assert advised[0] == "--csv"
+    advised[1] += ",direction=Af Bij"
+    return advised
+
+
+@pytest.mark.parametrize("output", ["text", "json"])
+def test_an_ing_export_writes_each_rows_counterparty_as_its_payee(tmp_path: Path, output: str) -> None:
+    _ledger(tmp_path, "EUR")
+    shutil.copy(ING, tmp_path / ING.name)
+    args = [ING.name, *_as_read_with_its_direction(tmp_path), "--apply"]
+
+    if output == "text":
+        shown = _text_run(tmp_path, "import", *args, "--account", "Assets:Giro")
+        assert shown.returncode == 0, shown.stderr
+        assert "Albert Heijn 1234 / Pasvolgnr: 001 15-01-2026 12:34" in shown.stdout
+    else:
+        code, payload = _import(tmp_path, *args)
+        assert code == 0, payload
+        assert _rows(payload) == [
+            ("2026-01-15", "Albert Heijn 1234", "Pasvolgnr: 001 15-01-2026 12:34", "-23.45 EUR"),
+            ("2026-01-16", "Werkgever BV", "Salaris januari", "2500.00 EUR"),
+            ("2026-01-17", "NS Reizigers", "Treinkaartje", "-12.10 EUR"),
+        ]
+    ledger = (tmp_path / "main.bean").read_text()
+    assert '2026-01-15 ! "Albert Heijn 1234" "Pasvolgnr: 001 15-01-2026 12:34"\n' in ledger
+    assert '2026-01-16 ! "Werkgever BV" "Salaris januari"\n' in ledger
+    assert '2026-01-17 ! "NS Reizigers" "Treinkaartje"\n' in ledger
+    assert _bea(tmp_path, "check").returncode == 0

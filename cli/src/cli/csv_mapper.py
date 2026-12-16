@@ -608,7 +608,9 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     "credit": _names("credit", "deposit", "deposits", "money in", "paid in", "credit amount"),
     # N26 heads its payee `Partner Name` (`Payee` before 2023) and its free
     # text `Payment Reference`, with no `Description` column (w1/562).
-    # Starling writes `Counter Party` as two words (w1/572).
+    # Starling writes `Counter Party` as two words (w1/572). ING (Netherlands)
+    # heads the shop or counterparty `Naam / Omschrijving`, beside its free
+    # text `Mededelingen` (w1/610).
     "payee": _names(
         "payee",
         "merchant",
@@ -632,6 +634,7 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "begunstigde",
         "tegenpartij",
         "naam",
+        "naam / omschrijving",
         "beneficiari",
         "príjemca",
         "получатель",

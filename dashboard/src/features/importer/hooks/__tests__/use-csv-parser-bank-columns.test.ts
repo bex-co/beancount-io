@@ -19,6 +19,9 @@ import wise from "./fixtures/wise.csv?raw";
 // Synthetic rows under NatWest's statement header, read by `bea import`'s
 // tests too (`cli/tests/fixtures/natwest.csv`).
 import natwest from "./fixtures/natwest.csv?raw";
+// Synthetic rows in ING's (Netherlands) account export layout, read by
+// `bea import`'s tests too (`cli/tests/fixtures/ing.csv`).
+import ing from "./fixtures/ing.csv?raw";
 
 /**
  * A bank export imports as downloaded: its own column names, no Payee column
@@ -795,6 +798,36 @@ describe("NatWest statements as downloaded (w1/579)", () => {
     expect(parsed.rows[0]).toMatchObject({
       payee: "Example Energy",
       description: "Gas bill",
+    });
+  });
+});
+
+/**
+ * ING (Netherlands) heads the shop or counterparty `Naam / Omschrijving`;
+ * its `Mededelingen` holds only a card's sequence number, date and terminal.
+ * No alias named the counterparty column, so neither Smart Import nor
+ * `bea import` read a payee from it (w1/610).
+ */
+describe("ING exports as downloaded (w1/610)", () => {
+  const [header, ...records] = ing
+    .trimEnd()
+    .split(/\r?\n/)
+    .map((line) => line.split(";").map((cell) => cell.replace(/^"|"$/g, "")));
+
+  it("maps Naam / Omschrijving as the payee and Mededelingen as the description", () => {
+    const { supported, fields } = detectHeaderRow(header, records);
+    expect(supported).toBe(true);
+    expect(
+      Object.fromEntries(
+        fields.flatMap((field, index) =>
+          field ? [[field, header[index]]] : [],
+        ),
+      ),
+    ).toEqual({
+      date: "Datum",
+      payee: "Naam / Omschrijving",
+      amount: "Bedrag (EUR)",
+      description: "Mededelingen",
     });
   });
 });
