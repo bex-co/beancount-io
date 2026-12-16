@@ -15,7 +15,7 @@ import re
 import unicodedata
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import date, timedelta
-from decimal import Context, Decimal, getcontext, localcontext
+from decimal import ROUND_HALF_EVEN, Context, Decimal, Inexact, getcontext, localcontext
 from itertools import chain, count
 from pathlib import Path
 from typing import Any
@@ -1835,6 +1835,19 @@ def _total_price_share(entry: Any, posting: Any, quantity: Decimal) -> Decimal |
     The line's total counts only when it is the one the price came from: in
     the price's currency, and divided by the units of every leg booking made
     of that line, the price itself.
+
+    The legs of one line share its total exactly. When every leg's share
+    divides, it is `total × quantity ÷ units` (two 0.333 lots of `@@ 10.00
+    USD` read `5.00` each). When one does not, each share was cut at 28
+    digits the same way down: three 1-unit lots of `@@ 1000.00 USD` read
+    `333.3333333333333333333333333` each, and their gains totalled `699.99`
+    against the booked `700.00` (w1/613). Then the line's running quantity
+    splits it: a leg's share is the line's share of the total through that
+    leg less its share before it, each rounded half-even to the total's
+    written decimal places. The shares sum to the total, each is within one
+    place of its exact figure, and the booking's leg order (FIFO, LIFO, HIFO
+    or the lots named) fixes which takes the odd cent: `333.33`, `333.34`,
+    `333.33`.
     """
     from bea_engine.amounts import split_total_price
     from bea_engine.ledger.reader import _source_lines
@@ -1849,20 +1862,34 @@ def _total_price_share(entry: Any, posting: Any, quantity: Decimal) -> Decimal |
     total = split_total_price(lines[lineno - 1]) if lines is not None and lineno <= len(lines) else None
     if total is None or total[1] != posting.price.currency:
         return None
-    units = sum(
-        (
-            leg.units.number
-            for leg in entry.postings
-            if (leg.meta or {}).get("filename") == filename
-            and (leg.meta or {}).get("lineno") == lineno
-            and leg.units is not None
-            and isinstance(leg.units.number, Decimal)
-        ),
-        Decimal(0),
-    ).copy_abs()
+    legs = [
+        leg
+        for leg in entry.postings
+        if (leg.meta or {}).get("filename") == filename
+        and (leg.meta or {}).get("lineno") == lineno
+        and leg.units is not None
+        and isinstance(leg.units.number, Decimal)
+    ]
+    units = sum((leg.units.number for leg in legs), Decimal(0)).copy_abs()
     if not units or total[0] / units != posting.price.number:
         return None
-    return total[0] * quantity / units
+    others: list[Decimal] = [leg.units.number.copy_abs() for leg in legs if leg is not posting]
+    with localcontext() as split:
+        split.clear_flags()
+        shares = [total[0] * number / units for number in (quantity, *others)]
+        divides = not split.flags[Inexact]
+    if divides:
+        return shares[0]
+    earlier = Decimal(0)
+    for leg in legs:
+        if leg is posting:
+            break
+        earlier += leg.units.number.copy_abs()
+
+    def through(running: Decimal) -> Decimal:
+        return (total[0] * running / units).quantize(total[0], rounding=ROUND_HALF_EVEN)
+
+    return through(earlier + quantity) - through(earlier)
 
 
 def _runs_against(held: Decimal, units: Decimal) -> bool:

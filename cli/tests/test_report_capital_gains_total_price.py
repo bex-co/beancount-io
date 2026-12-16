@@ -13,8 +13,11 @@ from __future__ import annotations
 import csv
 import io
 import json
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from tests.report_helpers import bea, engine_json, write_ledger
 
@@ -140,3 +143,91 @@ def test_each_lot_takes_its_share_of_the_total(tmp_path: Path) -> None:
         # A per-unit price is the posting's own figure, so it multiplies back as written.
         ("2021-10-02", "2021-01-01", "5.000000000000000000000000002", "3.330", "1.670000000000000000000000002"),
     ]
+
+
+def _lots(account: str, cost: str, sale: str, sizes: tuple[int, ...] = (1, 1, 1)) -> str:
+    """Lots of `sizes` units at `cost` in a `"FIFO"` `account`, then one line closing them all at `sale`."""
+    sign = -1 if account.startswith("Liabilities") else 1
+    lots = "".join(
+        f'\n2025-01-0{day} * "open a lot"\n  {account}  {sign * size} AAA {{{cost} USD}}\n  Assets:Cash\n'
+        for day, size in enumerate(sizes, start=2)
+    )
+    return f"""\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Cash USD
+2025-01-01 open {account} "FIFO"
+2025-01-01 open Income:Gains
+2025-01-01 open Equity:Opening
+
+2025-01-01 * "fund"
+  Assets:Cash  1000.00 USD
+  Equity:Opening
+{lots}
+2025-03-01 * "close the lots for one total"
+  {account}  {-sign * sum(sizes)} AAA {{}} @@ {sale} USD
+  Assets:Cash  {"-" if sign < 0 else ""}{sale} USD
+  Income:Gains
+"""
+
+
+UNEVEN = _lots("Assets:Broker", "100.00", "1000.00")
+
+
+def _stdout(tmp_path: Path, ledger: str, *args: str) -> str:
+    path = write_ledger(tmp_path, ledger)
+    proc = bea(["--file", str(path), *args], tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    return proc.stdout
+
+
+def test_lots_the_total_does_not_divide_share_it_to_the_cent_in_json(tmp_path: Path) -> None:
+    """Three 1-unit lots of `@@ 1000.00` read `333.3333333333333333333333333` each and totalled 699.99 (w1/613)."""
+    data = json.loads(_stdout(tmp_path, UNEVEN, "--json", "report", "capital-gains"))["data"]
+
+    assert [row["proceeds"]["number"] for row in data["rows"]] == ["333.33", "333.34", "333.33"]
+    assert [row["gain"]["number"] for row in data["rows"]] == ["233.33", "233.34", "233.33"]
+    assert sum(Decimal(row["proceeds"]["number"]) for row in data["rows"]) == Decimal("1000.00")
+    assert data["totals"]["one_year_or_less"] == {"USD": "700.00"}
+
+
+def test_lots_the_total_does_not_divide_share_it_to_the_cent_in_text_and_csv(tmp_path: Path) -> None:
+    out = _stdout(tmp_path, UNEVEN, "report", "capital-gains")
+    rows = list(csv.DictReader(io.StringIO(_stdout(tmp_path, UNEVEN, "report", "capital-gains", "--format", "csv"))))
+
+    assert "One year or less:    700.00 USD" in out
+    assert [(row["proceeds"], row["gain"]) for row in rows] == [
+        ("333.33", "233.33"),
+        ("333.34", "233.34"),
+        ("333.33", "233.33"),
+    ]
+    assert "-700.00 USD" in _stdout(tmp_path, UNEVEN, "balance", "Gains")
+
+
+@pytest.mark.parametrize(
+    ("ledger", "column", "shares", "total", "booked"),
+    [
+        # Three 1.00 lots sold for one 10.00: 3 × 2.33 read 6.99 against the booked 7.00.
+        (_lots("Assets:Broker", "1.00", "10.00"), "proceeds", ["3.33", "3.34", "3.33"], "7.00", "-7.00"),
+        # A cover pays the total, so the share is each lot's basis: 3 × 96.67 read 290.01.
+        (_lots("Liabilities:Short", "100.00", "10.00"), "basis", ["3.33", "3.34", "3.33"], "290.00", "-290.00"),
+    ],
+    ids=["sale", "cover"],
+)
+def test_the_shares_sum_to_the_total_and_the_gains_to_the_booked_gain(
+    tmp_path: Path, ledger: str, column: str, shares: list[str], total: str, booked: str
+) -> None:
+    data = json.loads(_stdout(tmp_path, ledger, "--json", "report", "capital-gains"))["data"]
+
+    assert [row[column]["number"] for row in data["rows"]] == shares
+    assert data["totals"]["one_year_or_less"] == {"USD": total}
+    assert f"One year or less:    {total} USD" in _stdout(tmp_path, ledger, "report", "capital-gains")
+    assert f"{booked} USD" in _stdout(tmp_path, ledger, "balance", "Gains")
+
+
+def test_unequal_lots_share_the_total_by_running_quantity(tmp_path: Path) -> None:
+    """A 1-unit and a 2-unit lot of one `@@ 10.00`: thirds, rounded where the running quantity lands."""
+    ledger = _lots("Assets:Broker", "100.00", "10.00", sizes=(1, 2))
+
+    rows = [(row["acquired"], row["quantity"]["number"], row["proceeds"]["number"]) for row in _gains(tmp_path, ledger)]
+
+    assert rows == [("2025-01-02", "1", "3.33"), ("2025-01-03", "2", "6.67")]

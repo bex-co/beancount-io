@@ -3152,7 +3152,15 @@ A sale priced with a `@@` total reads that total as written: `-0.333 AAA
 {100 USD} @@ 5.00 USD` has proceeds of `5.00 USD`, and a sale booked against
 several lots gives each its share by quantity. Beancount keeps only the
 total over the units, which `0.333` does not divide, so multiplying it back
-read `5.000000000000000000000000002`.
+read `5.000000000000000000000000002`. The lots of one `@@` line share its
+total exactly: when the units divide every share (two 0.333 lots of `@@
+10.00 USD` read `5.00` each) each lot's share is the total times its
+quantity over the line's units; when they do not, a lot's share is the
+line's share through that lot less its share before it, in booking order,
+each rounded half-even to the total's written decimal places. Three 1-unit
+lots sold `@@ 1000.00 USD` read `333.33`, `333.34` and `333.33 USD`, which
+sum to the total and so tie to the booked gain; a cover shares its total
+the same way as basis.
 A closed lot is whatever a priced posting actually reduced, long or short:
 covering a short (or settling a costed foreign-currency payable) reports the
 opening cost as proceeds and the cover price as basis, and opening a short
