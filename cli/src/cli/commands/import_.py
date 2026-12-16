@@ -2553,7 +2553,8 @@ def import_entries(
                         f"\nRow {row['row']}: {row['reason']}\nExisting entry at {match['filename']}:{match['lineno']}:"
                     )
                 typer.echo(match["entry"])
-            elif row["status"] == "blocked":
+            elif row["status"] in {"blocked", "possible_duplicate"}:
+                # An importer's duplicate rule may name no entry (w1/611).
                 typer.echo(f"\nRow {row['row']}: {row['reason']}")
         # The diff's context lines are the existing ledger's own tail, byte for
         # byte, so a hand-edited or third-party file's escape sequences would

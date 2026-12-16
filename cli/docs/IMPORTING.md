@@ -786,6 +786,22 @@ A configuration that calls `sys.exit` — a Beangulp ingest script whose
 `beangulp.Ingest(CONFIG)()` is not under `if __name__ == "__main__":` — is
 reported the same way, as `Importer failed (SystemExit: N)` with that hint and
 exit 1, before anything is written.
+The importer's own duplicate rule is honored, as `bea ingest extract -e`
+honors it. When the importer overrides Beangulp's `cmp()` or `deduplicate()`
+(or, not subclassing `beangulp.Importer`, has a `deduplicate()` of its own),
+bea calls `deduplicate(entries, existing)` on the extracted rows. A row it
+marks with `__duplicate__` metadata, or that `extract()` marked itself (as a
+`self.deduplicate(...)` call inside it does), is a
+[possible duplicate](#duplicate-decisions): "The duplicate rule of importer
+NAME matches the entry at FILE:LINE", or, for a mark of `True`, a reason
+naming no entry. bea cannot check that rule, so the row is never skipped as
+exact: `--apply` exits **4** until `--duplicates skip` leaves it out or
+`include` books it. An exact `import-id` or bank-ID match still takes
+precedence, and the mark itself is never written. For an importer that leaves
+both hooks alone, Beangulp's default comparator is not run: it pairs
+different payees with the same amount within two days, which bea's own
+matching rules out. A `deduplicate()` that raises or exits stops the import
+(exit 1, nothing written), naming that method.
 For importer exceptions, put `--debug` before the command to see the traceback:
 
 ```bash norun

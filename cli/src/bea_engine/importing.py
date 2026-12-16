@@ -11,6 +11,7 @@ import copy
 import datetime
 import functools
 import hashlib
+import inspect
 import io
 import os
 import re
@@ -451,6 +452,12 @@ def answer(
             sys.path.pop(0)
 
     entries = [_writable(entry, index + 1, importer, logs) for index, entry in enumerate(entries)]
+    if not nocode_mode:
+        # On rows proven to be directives, as the ledger would read them.
+        _deduplicate(importer, entries, existing, logs)
+    # The importer's own verdicts, a hook's or `extract()`'s, which bea reviews
+    # rather than trusts: possible duplicates unless its own matching says more.
+    marks = _importer_marks(entries)
     for index, entry in enumerate(entries):
         if isinstance(entry, Transaction) and not all(_has_explicit_units(p) for p in _source_legs(entry, account)):
             raise _with_output(
@@ -810,6 +817,8 @@ def answer(
                     _twin_reason(entry, twin, None, purchase_day="entry", keys=keys),
                     twin,
                 )
+            elif index in marks:
+                status, reason, match = _marked_duplicate(importer, marks[index])
             tails = ((p.account, managed_load.self_rate_tail(p)) for p in entry.postings)
             self_rate = next((f"{name} {tail}" for name, tail in tails if tail is not None), None)
             if self_rate is not None and status in {"new", "possible_duplicate"}:
@@ -871,6 +880,8 @@ def answer(
                         f"{_plain_amount(crossed.amount)} at {_quote_origin(crossed, batch_rows)}, the other "
                         f"direction of this pair; refusing {_plain_amount(entry.amount)}."
                     )
+                elif index in marks:
+                    status, reason, match = _marked_duplicate(importer, marks[index])
                 else:
                     recorded.append(entry)
                     batch_rows[id(entry)] = index + 1
@@ -896,9 +907,13 @@ def answer(
                         f"{_balance_declaration(clash)} at {_quote_origin(clash, batch_rows)}; "
                         f"refusing {_balance_declaration(entry)}."
                     )
+                elif index in marks:
+                    status, reason, match = _marked_duplicate(importer, marks[index])
                 else:
                     recorded_balances.append(entry)
                     batch_rows[id(entry)] = index + 1
+            elif index in marks:
+                status, reason, match = _marked_duplicate(importer, marks[index])
             other_entries.add(directive_key)
         include = status == "new" or (status == "possible_duplicate" and duplicates == "include")
         unblocked = (status, reason)
@@ -1360,6 +1375,76 @@ def _extracted(importer: Any, source: Path, existing: Any) -> list[Any]:
     except SystemExit as exc:
         raise _method_exited(exc, f"{_name(importer)} extract()") from exc
     return [_native_units_as_none(entry) for entry in copy.deepcopy(rows)]
+
+
+#: The metadata key a Beangulp importer marks a row it finds in the ledger with.
+_DUPLICATE = "__duplicate__"
+
+
+def _deduplicate(importer: Any, entries: list[Any], existing: Sequence[Any], logs: io.StringIO) -> None:
+    """Run the importer's own duplicate rule over its rows, as `bea ingest extract -e` does.
+
+    Beangulp's `deduplicate()` marks a row its `cmp()` matches with
+    `__duplicate__`; `bea import` never called it, so a row the importer's
+    author wrote `cmp` to recognize, a pending charge posted under another
+    description, was booked twice (w1/611). Only an importer that overrides
+    one of them is asked: Beangulp's default comparator meets different payees
+    with the same amount within two days, which bea's own matching rules out.
+    """
+    modern, _ = _importer_classes()
+    if not any(
+        (own := inspect.getattr_static(importer, method, None)) is not None
+        and own is not inspect.getattr_static(modern, method, None)
+        for method in ("cmp", "deduplicate")
+    ) or not callable(getattr(importer, "deduplicate", None)):
+        return
+    try:
+        with capturing(logs):
+            # A copy: Beangulp sorts the list it is given.
+            importer.deduplicate(entries, list(existing))
+    except SystemExit as exc:
+        raise _with_output(_method_exited(exc, f"{_name(importer)} deduplicate()"), logs) from exc
+    except Exception as exc:
+        raise _with_output(
+            LedgerError(
+                f"Importer {_name(importer)} deduplicate() raised {type(exc).__name__}: {exc}.",
+                traceback=_traceback(exc),
+            ),
+            logs,
+        ) from exc
+
+
+def _importer_marks(entries: Sequence[Any]) -> dict[int, Any]:
+    """Each row's `__duplicate__` mark, taken off the row: its index and the entry it repeats.
+
+    A mark that is a directive names that entry; `True` names none (None).
+    The loader's dunder keys are never written or refused, so a mark the
+    importer's `extract()` set itself was dropped unread (w1/611).
+    """
+    from beancount.core.data import ALL_DIRECTIVES
+
+    marks: dict[int, Any] = {}
+    for index, entry in enumerate(entries):
+        mark = entry.meta.pop(_DUPLICATE, None) if isinstance(entry.meta, dict) else None
+        # Truthy, as Beangulp's own printer reads it.
+        if mark:
+            marks[index] = mark if isinstance(mark, ALL_DIRECTIVES) else None
+    return marks
+
+
+def _marked_duplicate(importer: Any, repeated: Any) -> tuple[str, str, Any]:
+    """The status, reason and match of a row the importer's duplicate rule marks.
+
+    Only possible: bea cannot check the importer's rule, so the row waits for a
+    `--duplicates` choice instead of being skipped.
+    """
+    rule = f"The duplicate rule of importer {_name(importer)}"
+    if repeated is None:
+        return "possible_duplicate", f"{rule} marks this row as already in the ledger, naming no entry.", None
+    filename, lineno = (repeated.meta or {}).get("filename"), (repeated.meta or {}).get("lineno")
+    if not filename or lineno is None:
+        return "possible_duplicate", f"{rule} matches an entry dated {repeated.date}.", None
+    return "possible_duplicate", f"{rule} matches the entry at {filename}:{lineno}.", repeated
 
 
 def _type_name(value: Any) -> str:
