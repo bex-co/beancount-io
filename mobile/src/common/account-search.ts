@@ -21,6 +21,7 @@
 import { foldAccents } from "./accent-fold";
 import { foldArabicLetters } from "./arabic-script-fold";
 import { foldCase } from "./case-fold";
+import { foldDottedI } from "./merchant-key";
 import { SEGMENT_SEPARATOR } from "./account-util";
 import { frecencyScore, type RankingContext } from "./account-frecency";
 
@@ -66,6 +67,12 @@ function toNfc(text: string): string {
   return foldArabicLetters(text.normalize("NFC"));
 }
 
+// Search treats i and ı alike (w31-routine/279). Keep this fold out of
+// exactness so "yapı" puts Yapı ahead of a more frequently used Yapi.
+function foldForMatch(text: string): string {
+  return foldDottedI(foldAccents(toNfc(text)));
+}
+
 function isSegmentStart(text: string, index: number): boolean {
   return index === 0 || text[index - 1] === SEGMENT_SEPARATOR;
 }
@@ -80,8 +87,8 @@ export function fuzzyMatch(pattern: string, text: string): number {
   // would find (w21/256). Plain ASCII, nearly every account, skips the work.
   // And without accents, so "cafe" finds `Expenses:Café` (w21/929). And
   // case-folded, so "VISA" finds `Liabilities:CreditCard:Visa`.
-  pattern = lowerAligned(foldAccents(toNfc(pattern)));
-  text = foldAccents(toNfc(text));
+  pattern = lowerAligned(foldForMatch(pattern));
+  text = foldForMatch(text);
   if (pattern.length === 0) {
     return 1;
   }

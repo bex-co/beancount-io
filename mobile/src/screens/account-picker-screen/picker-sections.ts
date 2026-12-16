@@ -12,6 +12,7 @@ import {
 } from "../../common/account-close-dates";
 import { foldAccents } from "../../common/accent-fold";
 import { filterAccounts } from "../../common/account-search";
+import { foldDottedI } from "../../common/merchant-key";
 import {
   topAccounts,
   type RankingContext,
@@ -209,7 +210,10 @@ export function showCreateBelowResults(
   ) {
     return false;
   }
-  const words = nameKey(query.trim()).split(/\s+/).filter(Boolean);
+  // Words and partial paths follow the search fold for Turkish i (w31-routine/279).
+  // Whole paths below still use nameKey so Yapi and Yapı can coexist.
+  const searchKey = (text: string) => foldDottedI(nameKey(text));
+  const words = searchKey(query.trim()).split(/\s+/).filter(Boolean);
   if (words.length === 0) return false;
   // A query that starts at a root account ("Expenses:Food") is a whole name,
   // not a piece of one: it is a hit only when the ledger has exactly that
@@ -228,19 +232,17 @@ export function showCreateBelowResults(
   }
   if (wholeName.includes(":")) {
     return !results.some((account) => {
-      const name = nameKey(account);
+      const name = searchKey(account);
       return words.every((word) => name.includes(word));
     });
   }
   // A single word is a search, not a name: "cafe" is a hit on `Expenses:Café`,
   // while a path typed whole is compared exactly above (w21/929, w21/972).
-  const looseWords = foldAccents(nameKey(query.trim()))
-    .split(/\s+/)
-    .filter(Boolean);
+  const looseWords = words.map(foldAccents);
   const joined = looseWords.join("");
   return !results.some((account) => {
     // A hyphenated or underscored segment also offers its parts as names.
-    const segments = foldAccents(nameKey(account))
+    const segments = foldAccents(searchKey(account))
       .split(":")
       .flatMap((segment) => [segment, ...segment.split(/[-_]/)]);
     return (
