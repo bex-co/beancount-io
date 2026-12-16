@@ -1807,11 +1807,19 @@ digits is a thousands separator, as `bea import` reads it: grouping in threes
 included), a bulk `amount`, `add price --amount`, custom `number:`/`amount:`
 values and `init --opening-balance`, and the number is written without it.
 Anywhere else between digits (`12<U+202F>50.00`) it is refused, naming the
-character and showing the number without it (`1250.00`). Between fields in
+character and showing the number without it (`1250.00`, and `12.50` for
+`1<U+202F>2,50`). Between fields in
 `--posting` — after an account, or between a number and its currency — it is
 still refused, naming it, because Beancount separates fields only with an
-ordinary space or tab; an ordinary space inside a number (`1 250.00`) is
-still a syntax error. An apostrophe between digits, as Swiss and Liechtenstein
+ordinary space or tab. An ordinary space inside a number is not read as
+grouping, since Beancount ends a number at it: digits that single spaces group
+in threes (`1 250,50`, `-12 345 678,90`, `1 250.00`) are refused on the same
+paths quoting the whole number with its sign and showing the number `bea
+import` reads from the same text (`-1250.50`), never the group after the last
+space; a currency sign or code beside one is advised with all of it
+(`€1 250,50` and `EUR 1 250,50` write `1250.50 EUR`); and digits that spaces
+part otherwise (`1 2,50`, `1234 567,89`) are refused without a number, since no
+one reading fits them. An apostrophe between digits, as Swiss and Liechtenstein
 banks group thousands (`1'250.00`, `-12'345'678.90`), or the right single
 quotation mark (U+2019, `1’250.00`) smart punctuation turns it into, follows
 the same rule on the same paths: grouping in threes is written without it,

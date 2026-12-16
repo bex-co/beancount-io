@@ -228,7 +228,8 @@ def test_controls_plain_price_and_grouped_balance_are_unchanged(tmp_path: Path) 
     assert next(e for e in entries if isinstance(e, Balance)).amount.number == Decimal("70000.00")
 
 
-@pytest.mark.parametrize("number", ["1_000", "1e3", "٥٠", "1 000", "NaN"])
+# `1 000` is named with the number to write since w1/607 (test_add_space_split_number.py).
+@pytest.mark.parametrize("number", ["1_000", "1e3", "٥٠", "NaN"])
 def test_the_other_refused_spellings_keep_their_messages(number: str) -> None:
     with pytest.raises(UsageError) as raised:
         parse_decimal_number(number)

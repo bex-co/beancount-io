@@ -33,6 +33,10 @@ def _scientific_message(number: str) -> str:
 def _assert_notation_message(message: str, number: str) -> None:
     if number in {"1e3", "1E3"}:
         assert _scientific_message(number) in message
+    elif number == "1 000":
+        # Still refused, never read as grouping; since w1/607 the refusal names the number to write.
+        assert f"Invalid amount {number!r}: it holds a space between digits" in message
+        assert "write this number as 1000." in message
     elif number not in {"NaN", "Infinity"}:
         assert "decimal notation" in message
         assert "ASCII" in message

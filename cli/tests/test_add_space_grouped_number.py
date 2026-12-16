@@ -178,7 +178,8 @@ def test_a_structured_number_keeps_refusing_grouping() -> None:
 
 
 def test_ascii_spaces_inside_a_number_stay_refused() -> None:
-    with pytest.raises(UsageError, match="Use finite decimal notation"):
+    # Refused, never read as grouping; since w1/607 the refusal names the number to write.
+    with pytest.raises(UsageError, match="it holds a space between digits.*write this number as 1250.00"):
         frontend_parse_decimal_number("1 250.00")
     assert ungrouped("Assets:Checking 1 250.00", "x") == "Assets:Checking 1 250.00"
 
@@ -387,5 +388,7 @@ def test_ascii_spaces_inside_a_posting_number_stay_refused(ledger: Path) -> None
     )
 
     assert result.returncode == 2, result.stderr
-    assert "unexpected NUMBER" in result.stderr
+    # Since w1/607 the refusal names the number whole, never the grammar's `unexpected NUMBER`.
+    assert "Invalid amount '1 250.00': it holds a space between digits" in result.stderr
+    assert "unexpected NUMBER" not in result.stderr
     assert ledger.read_text() == BASE

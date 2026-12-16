@@ -4777,8 +4777,9 @@ def _typed_number(number: str, text: str) -> str:
 
 #: The lexer's refusal of a number token holding a comma that is not grouping.
 _COMMA_NUMBER_FORMAT = re.compile(r"(?:ValueError: )?Invalid number format: '([^']*,[^']*)'")
-#: The digits of a number as typed beside a currency sign, without the sign.
-_DIGITS_TYPED = re.compile(r"[0-9.,]*[0-9]")
+#: The digits of a number as typed beside a currency sign, without the sign,
+#: spaces or group separators included (`€1 250,50`, w1/607).
+_DIGITS_TYPED = re.compile(r"[0-9.,][0-9.,\u0020\u00a0\u202f\u2009'\u2019]*[0-9]|[0-9]")
 
 
 def _decimal_comma_numbers(text: str) -> Iterator[str]:
@@ -4958,24 +4959,63 @@ def _currency_sign_message(
     The decimal comma of that number (`12,50 €`, `1.234,50€`) is refused
     first, as a comma: answered by the comma rule, it was told to write a
     point, then told about its sign. Its refusal is the sign's advice, whose
-    number already has the point (w1/603).
+    number already has the point (w1/603). So is the grammar's refusal of the
+    group after an ordinary space in it (`1 250.50 €` is `unexpected
+    NUMBER`), which the lexer ends the number at (w1/607).
     """
     from bea_engine.amounts import currency_sign_advice, signed_amount
 
     refused = _INVALID_TOKEN.fullmatch(message)
     comma = _comma_refused(message, text)
-    if comma is None and (
-        refused is None or not any(unicodedata.category(character) == "Sc" for character in refused["token"])
+    parted = comma is None and message.startswith("syntax error")
+    if (
+        comma is None
+        and not parted
+        and (refused is None or not any(unicodedata.category(character) == "Sc" for character in refused["token"]))
     ):
         return None
     signed = signed_amount(text)
-    if signed is None:
+    if signed is None or (parted and not re.search(r"[0-9] [0-9]", signed.typed)):
         return None
     digits = _DIGITS_TYPED.search(signed.typed)
-    if comma is not None and (digits is None or comma.lstrip("+-\u2212") != digits[0]):
+    # The lexer ends a number at a space (`€1 250,50` is refused for its
+    # `250,50`) and reads one grouped by a no-break space without it
+    # (`€1<U+00A0>250,50` for its `1250,50`) (w1/607).
+    typed = re.split(r"[ \u00a0\u202f\u2009'\u2019]", digits[0]) if digits else []
+    lexed = comma.lstrip("+-\u2212") if comma is not None else None
+    if lexed is not None and lexed not in (typed[-1:] + ["".join(typed)]):
         return None
     units = not re.search(r"[{@]", text[: signed.start])
     return currency_sign_advice(signed, operating, bare=bare if units else None)
+
+
+def _space_joined_message(message: str, text: str) -> str | None:
+    """The refusal of a number in `text` that an ordinary space splits, for a parser `message` it caused, or None.
+
+    Beancount ends a number at a space, so `1 250,50` reached the user as the
+    lexer's `Invalid number format: '250,50'`, answered with that group alone
+    as the number to write (`250.50`, a thousand short, written with exit 0
+    when pasted, and the minus of `-1 250,50` dropped), and `12 345 678,90`
+    as `unexpected NUMBER` beside it (w1/607). Each error the number causes,
+    the comma refusal of one of its groups, a syntax error or a refused
+    currency sign beside it, is answered with one refusal of the whole number.
+    """
+    from bea_engine.amounts import space_joined_numbers, space_joined_refusal
+
+    split = space_joined_numbers(text)
+    if not split:
+        return None
+    comma = _COMMA_NUMBER_FORMAT.fullmatch(message)
+    refused = _INVALID_TOKEN.fullmatch(message)
+    if comma is not None:
+        joined = next((number for number in split if number.holds(comma[1])), None)
+    elif message.startswith("syntax error") or (
+        refused is not None and any(unicodedata.category(character) == "Sc" for character in refused["token"])
+    ):
+        joined = split[0]
+    else:
+        joined = None
+    return None if joined is None else space_joined_refusal(joined)
 
 
 def _code_first_message(text: str, reads: Callable[[str], bool]) -> str | None:
@@ -5045,6 +5085,10 @@ def readable_parser_message(
     code_first = None if reads is None else _code_first_message(text, reads)
     if code_first is not None:
         return code_first
+    # `1 250,50` was refused as its last group, `250,50`, told to write 250.50 (w1/607).
+    spaced = _space_joined_message(message, text)
+    if spaced is not None:
+        return spaced
     # Beancount's lexer relays a decimal comma as a bare ValueError; `add price`
     # already explains it, postings and balances now do too (w5/534).
     comma = _COMMA_NUMBER_FORMAT.fullmatch(message)

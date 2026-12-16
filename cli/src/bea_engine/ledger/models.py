@@ -31,6 +31,7 @@ from bea_engine.amounts import (
     refuse_scientific_notation,
     refuse_zero_divisor,
     require_plain_decimal,
+    space_joined_numbers,
     split_total_price,
     ungrouped,
 )
@@ -276,8 +277,12 @@ class Posting(BaseModel):
         # `1<U+202F>250.00 USD` is one number grouped in threes, not three
         # fields: `split` would part it at the no-break space (w1/399).
         words = ungrouped(amount).split()
-        # `12.50 $` is a number and a sign, not a currency: the grammar names it (w1/602).
-        if len(words) == 2 and not any(unicodedata.category(character) == "Sc" for character in words[1]):
+        # `12.50 $` is a number and a sign, not a currency: the grammar names it
+        # (w1/602). `1 250,50` is one number an ordinary space splits, not a
+        # number and the currency `250,50`: the grammar's refusal names it whole
+        # (w1/607).
+        number_and_currency = len(words) == 2 and not space_joined_numbers(amount)
+        if number_and_currency and not any(unicodedata.category(character) == "Sc" for character in words[1]):
             number, currency = words
             try:
                 Decimal(number)

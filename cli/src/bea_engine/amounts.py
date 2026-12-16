@@ -66,6 +66,15 @@ _GROUPED_IN_THREES = re.compile(
 _GROUPED_BEFORE_A_DECIMAL_COMMA = re.compile(
     r"[+\-\u2212]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*,[0-9]+"
 )
+#: A number grouped in threes by a group separator or an ordinary space, with
+#: any fraction after a point or a comma, as it is typed beside a currency
+#: sign or code (`€1 250,50`, `EUR 1<U+202F>250.50`). Never the start of a
+#: longer number (`1 234.567,50`). Advice names it whole (w1/607).
+_ANY_GROUPED = rf"[0-9]{{1,3}}(?:[ {GROUP_SEPARATORS}][0-9]{{3}})+(?:\.[0-9]*|,[0-9]+)?(?![.,]?[0-9])"
+#: Digits after spaces or a group separator: the number before them goes on.
+_MORE_DIGITS = re.compile(rf"[ \t{GROUP_SEPARATORS}]+[0-9]")
+#: Digits and spaces or a group separator before a position: a number ends there.
+_DIGITS_BEFORE = re.compile(rf"[0-9][ \t{GROUP_SEPARATORS}]+\Z")
 
 _ZERO_DIVISOR = re.compile(r"/\s*[-+]?(?:0+(?:\.0*)?|\.0+)(?![\d.]|[A-Z0-9'._-]*[A-Z])")
 #: Ledger text no amount arithmetic is in: strings, `;` comments, `#tag`
@@ -345,6 +354,10 @@ def parse_decimal_number(value: str, *, grouping: bool = True) -> Decimal:
                 f"Invalid amount {value!r}: it holds {misgrouping_name(text[index])}. "
                 f"{grouping_rule(text[index], number)}"
             )
+        # `1 250,50` is refused naming 1250.50, never the generic sentence (w1/607).
+        joined = space_joined_numbers(typed)
+        if joined and joined[0].typed == typed:
+            raise ValueError(space_joined_refusal(joined[0]))
     if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text):
         if grouping and _comma_is_the_obstacle(text):
             raise ValueError(decimal_comma_refusal(value, text))
@@ -453,6 +466,8 @@ def _number_bea_reads(number: str) -> str:
     groups in threes (`1,000`, `1,234.50`) is how `bea` reads it already and
     stays, as does any number no locale reads one way.
     """
+    # `1 250,50` and `1<U+202F>250,50` are 1250.50, as `bea import` reads them (w1/607).
+    number = "".join(character for character in number if character not in " " + GROUP_SEPARATORS)
     grouped = re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", number)
     if not grouped and re.fullmatch(rf"[0-9]+,[0-9]+|{_POINT_GROUPED_DECIMAL_COMMA}", number):
         return number.replace(".", "").replace(",", ".")
@@ -493,7 +508,7 @@ def decimal_comma_reading(number: str) -> str | None:
 @functools.lru_cache(maxsize=32)
 def _signed_number(signs: str) -> re.Pattern[str]:
     sign = f"[{re.escape(signs)}]"
-    number = rf"(?:{_POINT_GROUPED_DECIMAL_COMMA}|[0-9](?:[0-9,]*[0-9])?(?:\.[0-9]*)?|\.[0-9]+)"
+    number = rf"(?:{_ANY_GROUPED}|{_POINT_GROUPED_DECIMAL_COMMA}|[0-9](?:[0-9,]*[0-9])?(?:\.[0-9]*)?|\.[0-9]+)"
     minus = r"[+\-\u2212]?"
     start = r"(?<![^\s{}@~(])"
     return re.compile(
@@ -511,24 +526,36 @@ def signed_amount(text: str) -> SignedAmount | None:
     minus before or after it. A sign glued to a word (`US$12`) or away from
     a number (`12.50 USD $`) is not one, and neither is text inside a quoted
     string. A commodity typed after a leading-sign number (`$12.50 USD`) is
-    part of what was typed. Twin of `cli.amounts`, kept in step by a test.
+    part of what was typed. A number grouped in threes by a space or a group
+    separator is read whole (`€1 250,50` is 1250.50); one that spaces part
+    otherwise (`€12 50`) has no sign advice, since naming `€12` alone dropped
+    the rest of the digits (w1/607). Twin of `cli.amounts`, kept in step by a
+    test.
     """
+    return next(_signed_amounts(text), None)
+
+
+def _signed_amounts(text: str) -> Iterator[SignedAmount]:
+    """Every number in `text` written with a currency sign, as `signed_amount` reads the first."""
     signs = "".join(sorted({character for character in text if unicodedata.category(character) == "Sc"}))
     if not signs:
-        return None
+        return
     masked = _QUOTED_TEXT.sub(lambda found: "x" * len(found[0]), text)
     for found in _signed_number(signs).finditer(masked):
         start, end = found.span()
+        led_on = found["led"] is not None and _MORE_DIGITS.match(masked, found.end("led"))
+        if led_on or _DIGITS_BEFORE.search(masked, 0, start):
+            continue
         if found["led"] is None:
             number = found["minus"].replace("\u2212", "-") + _number_bea_reads(found["trailed"])
-            return SignedAmount(text[start:end], found["trail"], number, None, start)
+            yield SignedAmount(text[start:end], found["trail"], number, None, start)
+            continue
         if found["outer"] and found["inner"]:
             continue
         after = _COMMODITY_AFTER.match(masked, end)
         code = None if after is None else after[1]
         number = (found["outer"] + found["inner"]).replace("\u2212", "-") + _number_bea_reads(found["led"])
-        return SignedAmount(text[start : end if after is None else after.end()], found["lead"], number, code, start)
-    return None
+        yield SignedAmount(text[start : end if after is None else after.end()], found["lead"], number, code, start)
 
 
 def _sign_code(sign: str, operating: Callable[[], Sequence[str]]) -> str | None:
@@ -577,6 +604,82 @@ def _signed_number_advice(value: str) -> str | None:
 
 
 # --------------------------------------------------------------------------- #
+# A number an ordinary space splits (w1/607)
+# --------------------------------------------------------------------------- #
+
+#: Number tokens with only ordinary spaces or tabs between them, as French,
+#: Belgian, Polish, Czech, Swedish and Russian statements group thousands
+#: when typed by hand (`1 250,50`). It starts where `_SPACED_NUMBER` starts a
+#: number, with the sign typed before it, and each token starts and ends with
+#: a digit.
+_SPACE_JOINED = re.compile(
+    r"(?<![\w.,:#^'\u2019+\-\u2212])(?P<sign>[+\-\u2212]?)"
+    r"(?P<digits>[0-9](?:[0-9.,]*[0-9])?(?:[ \t]+[0-9](?:[0-9.,]*[0-9])?)+)"
+)
+#: The same digits grouped in threes by single spaces, with any fraction after a point or a comma.
+_SPACE_GROUPED = re.compile(r"[0-9]{1,3}(?: [0-9]{3})+(?:[.,][0-9]+)?")
+#: Why a space between digits is refused. Twin of `cli.amounts._SPACE_RULE`.
+_SPACE_RULE = "Beancount ends a number at a space, so a space between digits is not read as a thousands separator"
+
+
+class SpaceJoined(NamedTuple):
+    """Digits an ordinary space joins in typed text, with the sign typed before them: `-1 250,50` (w1/607).
+
+    `reading` is the number `bea import` reads from the same text when single
+    spaces group the digits in threes (`-1250.50`), else None: `1 2,50` and
+    `1234 567,89` have no one reading, so no number is named for them.
+    """
+
+    typed: str
+    reading: str | None
+
+    def holds(self, token: str) -> bool:
+        """Whether `token`, a number Beancount's lexer read, is one of those the spaces part this into."""
+        return token in re.split(r"[ \t]+", self.typed.lstrip("+-\u2212"))
+
+
+def space_joined_numbers(text: str) -> list[SpaceJoined]:
+    """Every number in `text` that an ordinary space splits, outside quoted strings and comments.
+
+    Beancount ends a number at a space, so its lexer quoted only the group
+    after it: `1 250,50` was refused as `'250,50'` and told to write
+    `250.50`, a thousand short, which then wrote with exit 0, and the minus
+    of `-1 250,50` was dropped too. Twin of `cli.amounts`, kept in step by a
+    test. The space is never read as grouping: these numbers are refused.
+    """
+    masked = _QUOTED_OR_COMMENT.sub(lambda found: "x" * len(found[0]), text)
+    joined = []
+    for found in _SPACE_JOINED.finditer(masked):
+        digits = found["digits"]
+        reading = None
+        if _SPACE_GROUPED.fullmatch(digits):
+            reading = found["sign"].replace("\u2212", "-") + digits.replace(" ", "").replace(",", ".")
+        joined.append(SpaceJoined(text[found.start() : found.end()], reading))
+    return joined
+
+
+def space_joined_refusal(joined: SpaceJoined) -> str:
+    """`Invalid amount '1 250,50': it holds a space between digits and a decimal comma. …; write … as 1250.50.`
+
+    w1/413's sentence for `1<U+202F>250,50`, with the space named as what
+    Beancount does not read between digits. The number named keeps the sign
+    typed before it. Digits that spaces part otherwise (`1 2,50`) are refused
+    without one. Twin of `cli.amounts`, kept in step by a test.
+    """
+    said = f"Invalid amount {joined.typed!r}: it holds a space between digits"
+    comma = "," in joined.typed
+    if joined.reading is None:
+        fraction = ", with its fraction after a decimal point" if comma else ""
+        return (
+            f"{said} that does not group them in threes. {_SPACE_RULE}; write the number you mean without it{fraction}."
+        )
+    if comma:
+        said += f" and a decimal comma. {_SPACE_RULE}. {_DECIMAL_COMMA_RULE}"
+        return f"{said}; write this number as {joined.reading}."
+    return f"{said}. {_SPACE_RULE}; write this number as {joined.reading}."
+
+
+# --------------------------------------------------------------------------- #
 # A commodity code written before its number (w1/604)
 # --------------------------------------------------------------------------- #
 
@@ -588,7 +691,7 @@ def _signed_number_advice(value: str) -> str | None:
 _CODE_FIRST = re.compile(
     r"(?<![^\s{@])(?P<outer>[+\-\u2212]?)(?P<code>[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)[ \t]+(?P<inner>[+\-\u2212]?)"
     rf"(?P<number>{_POINT_GROUPED_DECIMAL_COMMA}|[0-9]{{1,3}}(?:,[0-9]{{3}})+(?:\.[0-9]*)?"
-    rf"|[0-9]{{1,3}}(?:[{GROUP_SEPARATORS}][0-9]{{3}})+(?:\.[0-9]*)?|[0-9]+,[0-9]+|[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
+    rf"|{_ANY_GROUPED}|[0-9]+,[0-9]+|[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
     r"(?![\w.'\u2019/-]|,[0-9])"
 )
 
@@ -618,15 +721,17 @@ def code_first_amounts(text: str) -> list[CodeFirstAmount]:
     Beancount writes the commodity after the number, and its parser refused
     `EUR 12.50` as `unexpected NUMBER` and `-EUR 12.50` as `unexpected
     CURRENCY`, naming tokens and no remedy (w1/604). A sign may sit before the
-    code or the number, not both. Twin of `cli.amounts`, kept in step by a test.
+    code or the number, not both. The number is read whole when a space groups
+    it in threes (`EUR 1 250,50`), and not at all when spaces part it
+    otherwise (`EUR 12 50`), since naming `EUR 12` alone dropped digits
+    (w1/607). Twin of `cli.amounts`, kept in step by a test.
     """
     masked = _QUOTED_TEXT.sub(lambda found: "x" * len(found[0]), text)
     amounts = []
     for found in _CODE_FIRST.finditer(masked):
-        if found["outer"] and found["inner"]:
+        if (found["outer"] and found["inner"]) or _MORE_DIGITS.match(masked, found.end()):
             continue
-        digits = "".join(character for character in found["number"] if character not in GROUP_SEPARATORS)
-        number = (found["outer"] + found["inner"]).replace("\u2212", "-") + _number_bea_reads(digits)
+        number = (found["outer"] + found["inner"]).replace("\u2212", "-") + _number_bea_reads(found["number"])
         amounts.append(CodeFirstAmount(text[found.start() : found.end()], number, found["code"], *found.span()))
     return amounts
 
@@ -805,16 +910,23 @@ def misgrouped(text: str) -> tuple[int, str] | None:
     these flags read: refusing `1'250,50` for its well-placed apostrophe
     suggested `1250,50`, which the comma rule refused next (w1/413). A
     U+2212 sign is written as the `-` it reads as: left out, pasting the
-    suggestion booked the amount the other way (w1/414).
+    suggestion booked the amount the other way (w1/414). A number grouped in
+    threes beside a currency sign is left to the sign's advice, which names
+    the whole amount, the minus before the sign included: `-€1<U+00A0>250,50`
+    was told to write 1250.50 (w1/607).
     """
+    signed = [(found.start, found.start + len(found.typed)) for found in _signed_amounts(text)]
     for found, grouped in _spaced_numbers(text):
+        if any(start <= found.start() and found.end() <= end for start, end in signed):
+            continue
         token = found[0]
         number = with_ascii_sign(_without_group_separators(token))
         if _GROUPED_BEFORE_A_DECIMAL_COMMA.fullmatch(token):
             return found.start() + token.index(","), number.replace(",", ".")
         if not grouped:
             offset = next(index for index, character in enumerate(token) if character in GROUP_SEPARATORS)
-            return found.start() + offset, number
+            # `1<U+202F>2,50` is told 12.50: `12,50` was refused next (w1/607).
+            return found.start() + offset, decimal_comma_reading(number) or number
     return None
 
 

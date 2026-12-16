@@ -37,6 +37,8 @@ from cli.amounts import (
     currency_sign_advice,
     parse_decimal_number,
     signed_amount,
+    space_joined_numbers,
+    space_joined_refusal,
     ungrouped,
 )
 from cli.completion import fixed_values
@@ -309,6 +311,10 @@ def _prompted_opening_amount(currency: str) -> Callable[[str], Decimal]:
     """
 
     def parse(value: str) -> Decimal:
+        joined = space_joined_numbers(value)
+        if joined:
+            # `1 250,50` is one number an ordinary space splits, named whole (w1/607).
+            raise typer.BadParameter(space_joined_refusal(joined[0]))
         try:
             # `1<U+202F>250.00` is one number grouped in threes, not two words (w1/399).
             parts = ungrouped(value, repr(value.strip())).split()
@@ -406,6 +412,10 @@ def _opening_balance_parts(
     if code_first and code_first[0].typed == words[1].strip():
         # `EUR 100` was read as the number 'EUR' and the currency '100' (w1/604).
         raise UsageError(f"{prefix} {code_first_advice(code_first[0].typed, code_first[0].written)}")
+    joined = space_joined_numbers(words[1]) if len(words) == 2 else []
+    if joined:
+        # `ACCOUNT 1 250,50` took `250,50` for the currency (w1/607).
+        raise UsageError(f"{prefix} {space_joined_refusal(joined[0])}")
     # `ACCOUNT 1<U+202F>250.00` is an account and one number grouped in
     # threes: split there, the group after the space was read as the
     # currency (w1/399).

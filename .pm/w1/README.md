@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [607](./607.md) — `1 250,50 EUR` grouped with an ordinary space is told to "write this number as 250.50", which books 250.50 EUR with exit 0, a thousand short, and `-1 250,50` loses its minus; `init --opening-balance 'Assets:Checking 1 250,50'` calls `250,50` the currency, while `bea import` reads 1250.50 (A1/A2; routine cli-qa, 2026-12-15; gap in w1/413 and w1/606)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 

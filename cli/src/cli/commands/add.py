@@ -28,6 +28,8 @@ from cli.amounts import (
     json_float_default,
     parse_decimal_number,
     signed_amount,
+    space_joined_numbers,
+    space_joined_refusal,
     ungrouped,
 )
 from cli.completion import complete_transaction_flag, fixed_values
@@ -75,6 +77,10 @@ def _parse_amount(amount_str: str) -> tuple[Decimal, str]:
     if code_first and code_first[0].typed == amount_str.strip():
         # `EUR 250` was refused as the invalid amount 'EUR' (w1/604).
         raise typer.BadParameter(code_first_advice(code_first[0].typed, code_first[0].written))
+    # `1 250,50 EUR` is one number an ordinary space splits, named whole (w1/607).
+    joined = space_joined_numbers(amount_str)
+    if joined:
+        raise UsageError(space_joined_refusal(joined[0]))
     # `1<U+202F>234.5 USD` is one number grouped in threes, not three words (w1/399).
     parts = ungrouped(amount_str, f"Amount {amount_str.strip()!r}").split()
     if len(parts) != 2:
