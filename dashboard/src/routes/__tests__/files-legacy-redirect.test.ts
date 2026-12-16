@@ -84,6 +84,16 @@ describe("legacy Files redirects", () => {
     expect(result.search.dirPath).toBeUndefined();
   });
 
+  // The router matches `upload` in any case (#345), so a canonical
+  // uppercase upload URL keeps its branch instead of redirecting to main.
+  it.each([
+    "/ledger/alice/books/files/UPLOAD/main/accounts",
+    "/ledger/alice/books/files/Upload/main",
+  ])("does not redirect the canonical upload URL %s", (pathname) => {
+    const result = runRoute(uploadRoute, pathname, { lang: "de" });
+    expect(result.redirect).toBeUndefined();
+  });
+
   it("uses the router's encoded public path for a Unicode directory", () => {
     const path = "/ledger/alice/books/files/new/main/%E6%94%B6%E6%93%9A";
     const result = runRoute(

@@ -123,6 +123,19 @@ describe("SettingsLayout", () => {
     );
   });
 
+  // The router matches routes case-insensitively (#345, #347), so an
+  // uppercase spelling lands on the same page and its tab is current.
+  it("marks the current tab on an uppercase settings path", async () => {
+    await setup("/SETTINGS/BILLING");
+
+    const billing = screen.getByRole("link", { name: "Billing" });
+    expect(billing).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "General" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    expect(revealed()).toEqual([billing]);
+  });
+
   it("compiles a forced-colors underline for the current settings link", async () => {
     const { user } = await setup("/settings/billing");
     const nav = within(screen.getByRole("navigation"));

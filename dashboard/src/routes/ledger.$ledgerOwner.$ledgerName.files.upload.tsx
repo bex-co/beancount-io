@@ -24,7 +24,13 @@ export const Route = createFileRoute(
     // Don't redirect if already on the new format (child route with branch)
     // New format: /ledger/owner/name/files/upload/main/path
     // Pattern check: path contains /upload/ followed by more segments (branch)
-    const pathAfterUpload = location.pathname.split("/upload/")[1];
+    // Case-insensitive, as the router's own matching is (#345): an
+    // uppercase canonical URL keeps its branch instead of redirecting.
+    const uploadAt = location.pathname.toLowerCase().indexOf("/files/upload/");
+    const pathAfterUpload =
+      uploadAt === -1
+        ? undefined
+        : location.pathname.slice(uploadAt + "/files/upload/".length);
     if (pathAfterUpload && pathAfterUpload.length > 0) {
       return; // Already on new format, let child route handle it
     }
