@@ -77,7 +77,11 @@ def test_absent_column_is_still_refused(tmp_path: Path, header: str) -> None:
     lowercase = _bea(tmp_path, source, "--csv", _spec(COMPOSED.lower()), "--account", "Assets:Bank")
 
     assert unaccented.returncode == 2
-    assert "The mapping names column 'Descripcion' for narration, which bank.csv lacks." in unaccented.stderr
+    # The header row lacks it, not necessarily the file (w1/609).
+    assert (
+        "The mapping names column 'Descripcion' for narration, which bank.csv's header row (line 1) lacks."
+        in unaccented.stderr
+    )
     assert "Did you mean" not in unaccented.stderr
     # A case difference is still a different column, and still gets its hint.
     assert lowercase.returncode == 2

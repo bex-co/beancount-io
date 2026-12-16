@@ -13,10 +13,13 @@ identical column names get rename advice instead of an example.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 LEDGER = """option "operating_currency" "USD"
 2020-01-01 open Assets:Checking USD
@@ -195,12 +198,169 @@ def test_chase_preamble_hint_names_skip_that_imports(tmp_path: Path) -> None:
 
 def test_details_only_preamble_hint_does_not_loop(tmp_path: Path) -> None:
     # Details is the only narration word here, so no guarded mapping reads
-    # this header: suggesting its skip would refuse again on the same file.
+    # this header: suggesting its bare skip would refuse again on the same
+    # file. Its columns are listed with the skip instead (w1/609).
     ledger = _write(tmp_path, "main.bean", LEDGER)
     csv = _write(tmp_path, "detailsonly_pre.csv", DETAILSONLY_PREAMBLE)
     hint = _bea(tmp_path, "--file", str(ledger), "import", str(csv), "--account", "Assets:Checking", "--csv", "auto")
     assert hint.returncode == 2
-    assert "looks like the header row" not in hint.stderr
+    assert "Pass --csv skip=1" not in hint.stderr
+    assert (
+        "line 2 looks like the header row. Its columns are: Details, Posting Date, Amount. "
+        "Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN,skip=1 --account Assets:Checking."
+        in hint.stderr
+    )
+    followed = _bea(
+        tmp_path,
+        "--file",
+        str(ledger),
+        "import",
+        str(csv),
+        "--account",
+        "Assets:Checking",
+        "--csv",
+        "date=Posting Date,amount=Amount,narration=Details,skip=1",
+    )
+    assert followed.returncode == 0, followed.stderr
+    assert "2 ready" in followed.stderr + followed.stdout
+
+
+# ING's German export (Umsatzanzeige): 14 records of account details above
+# its header, more than the 10 both hints used to search (w1/609).
+ING_DE = """Umsatzanzeige;Datei erstellt am: 20.01.2026 10:00
+;Letztes Update: aktuell
+
+IBAN;DE00 5001 0517 0000 0000 00
+Kontoname;Girokonto
+Bank;ING
+Kunde;Erika Mustermann
+Zeitraum;01.01.2026 - 20.01.2026
+Saldo;3.464,45;EUR
+
+Sortierung;Datum absteigend
+
+In der CSV-Datei finden Sie alle bereits gebuchten Umsätze. Die vorgemerkten Umsätze werden nicht aufgenommen.
+
+Buchung;Wertstellungsdatum;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Saldo;Währung;Betrag;Währung
+17.01.2026;17.01.2026;Deutsche Bahn;Lastschrift;Fahrkarte;3.464,45;EUR;-12,10;EUR
+16.01.2026;16.01.2026;Arbeitgeber GmbH;Gehalt/Rente;Gehalt Januar;3.476,55;EUR;2.500,00;EUR
+15.01.2026;15.01.2026;REWE Markt;Lastschrift;REWE SAGT DANKE;976,55;EUR;-23,45;EUR
+"""
+
+ING_LEDGER = """option "operating_currency" "EUR"
+2026-01-01 open Assets:Bank:ING EUR
+2026-01-01 open Expenses:Uncategorized
+"""
+
+ING_SPEC = "date=Buchung,payee=Auftraggeber/Empfänger,narration=Verwendungszweck,amount=Betrag"
+
+ING_COLUMNS = (
+    "Its columns are: Buchung, Wertstellungsdatum, Auftraggeber/Empfänger, Buchungstext, Verwendungszweck, "
+    "Saldo, Währung, Betrag, Währung"
+)
+
+ING_NAME_THEM = "Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN,skip=14 --account Assets:Bank:ING."
+
+
+@pytest.mark.parametrize(
+    ("csv_args", "expected"),
+    [
+        (
+            ("--csv", ING_SPEC),
+            "The mapping names column 'Buchung' for date, which ingde.csv's header lacks — but ingde.csv has "
+            "'Buchung' on line 15. Pass --csv skip=14 to start the header there.",
+        ),
+        (
+            ("--csv", "auto"),
+            "Cannot read a column mapping from line 1 of ingde.csv: line 15 looks like the header row. "
+            f"{ING_COLUMNS} (delimiter ';'). {ING_NAME_THEM}",
+        ),
+        ((), f"Line 15 of ingde.csv looks like the header row. {ING_COLUMNS}. {ING_NAME_THEM}"),
+    ],
+    ids=["mapping", "auto", "no-importer"],
+)
+def test_ing_preamble_past_ten_records_names_line_15_and_skip_14(
+    tmp_path: Path, csv_args: tuple[str, ...], expected: str
+) -> None:
+    ledger = _write(tmp_path, "main.bean", ING_LEDGER)
+    csv = _write(tmp_path, "ingde.csv", ING_DE)
+    args = ("--file", str(ledger), "import", str(csv), "--account", "Assets:Bank:ING", *csv_args)
+    text = _bea(tmp_path, *args)
+    assert text.returncode == 2
+    assert expected in text.stderr
+    assert "Umsatzanzeige" not in text.stderr
+    as_json = _bea(tmp_path, "--json", *args)
+    assert as_json.returncode == 2
+    error = json.loads(as_json.stderr)["error"]
+    assert error["category"] == "usage"
+    assert expected in error["message"]
+    assert ledger.read_text() == ING_LEDGER
+
+
+def test_ing_skip_from_the_hint_previews_the_rows(tmp_path: Path) -> None:
+    ledger = _write(tmp_path, "main.bean", ING_LEDGER)
+    csv = _write(tmp_path, "ingde.csv", ING_DE)
+    proc = _bea(
+        tmp_path,
+        "--file",
+        str(ledger),
+        "import",
+        str(csv),
+        "--account",
+        "Assets:Bank:ING",
+        "--csv",
+        f"{ING_SPEC},skip=14",
+    )
+    assert proc.returncode == 0, proc.stderr
+    out = proc.stderr + proc.stdout
+    assert "3 ready" in out
+    for amount in ("-12.10 EUR", "2500.00 EUR", "-23.45 EUR"):
+        assert amount in out
+
+
+@pytest.mark.parametrize("records", [9, 10, 11, 40])
+def test_preamble_hints_reach_past_ten_records(tmp_path: Path, records: int) -> None:
+    ledger = _write(tmp_path, "main.bean", LEDGER)
+    preamble = "".join(f"Statement line {number},x\n" for number in range(1, records + 1))
+    csv = _write(tmp_path, "long.csv", f"{preamble}Date,Description,Amount\n2024-01-05,Salary,1995.50\n")
+    line = records + 1
+    base = ("--file", str(ledger), "import", str(csv), "--account", "Assets:Checking")
+    advice = _bea(tmp_path, *base)
+    auto = _bea(tmp_path, *base, "--csv", "auto")
+    mapping = _bea(tmp_path, *base, "--csv", SPEC)
+    assert f"Line {line} of long.csv looks like the header row. Pass --csv skip={records} to start there." in (
+        advice.stderr
+    )
+    assert (
+        f"Cannot read a column mapping from line 1 of long.csv: line {line} looks like the header row. "
+        f"Pass --csv skip={records} to start there." in auto.stderr
+    )
+    assert (
+        f"but long.csv has 'Date' on line {line}. Pass --csv skip={records} to start the header there."
+        in mapping.stderr
+    )
+    for proc in (advice, auto, mapping):
+        assert proc.returncode == 2
+        assert "Its columns are: Statement line 1" not in proc.stderr
+        assert "which long.csv lacks" not in proc.stderr
+
+
+def test_a_typed_skip_rides_along_in_the_columns_advice(tmp_path: Path) -> None:
+    # With the skip typed, the header is read but no mapping reads off it:
+    # the --csv line to fill in keeps the skip, or following it read line 1.
+    ledger = _write(tmp_path, "main.bean", ING_LEDGER)
+    csv = _write(tmp_path, "ingde.csv", ING_DE)
+    proc = _bea(tmp_path, "--file", str(ledger), "import", str(csv), "--account", "Assets:Bank:ING", "--csv", "skip=14")
+    assert proc.returncode == 2
+    assert f"Cannot read a column mapping from the header row of ingde.csv. {ING_COLUMNS}" in proc.stderr
+    assert ING_NAME_THEM in proc.stderr
+
+
+def test_the_frontend_and_engine_search_the_same_head() -> None:
+    from bea_engine import csv_mapper as engine
+    from cli import csv_mapper as frontend
+
+    assert frontend._HEADER_SEARCH_RECORDS == engine._HEADER_SEARCH_RECORDS
 
 
 def test_repeated_header_skipped_with_note(tmp_path: Path) -> None:

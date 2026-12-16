@@ -230,9 +230,13 @@ def _unread_header_hint(
             f"{_display_delimiter(unsplit[1])}, or omit --delimiter so bea detects it."
         )
     found = find_header_record(source, delimiter=used, encoding=encoding)
-    if found is not None and found[1] != skip:
-        line, index = found
-        return f"Line {line} of {source.name} looks like the header row. Pass --csv skip={index} to start there."
+    if found is not None and found.skip != skip:
+        lead = f"Line {found.line} of {source.name} looks like the header row."
+        if found.reads:
+            return f"{lead} Pass --csv skip={found.skip} to start there."
+        # No mapping reads off it, so a bare skip= would be refused again (w1/609).
+        shown = ", ".join(shown_header(cell) for cell in found.cells)
+        return f"{lead} Its columns are: {shown}. {_name_them(found.cells, account, skip=found.skip)}"
     transaction = first_transaction(source, delimiter=used, encoding=encoding, skip=skip)
     if transaction is not None:
         # Not "its columns": they are the first row's values, and naming them
@@ -243,14 +247,15 @@ def _unread_header_hint(
     shown = ", ".join(shown_header(header) for header in headers) if headers else ""
     columns = f" Its columns are: {shown}." if headers and len(headers) > 1 else ""
     lead = f"For a CSV export whose header row bea could not read, map the columns directly.{columns}"
-    return f"{lead} {_name_them(headers, account)}"
+    return f"{lead} {_name_them(headers, account, skip=skip)}"
 
 
-def _name_them(headers: list[str] | None, account: str | None) -> str:
+def _name_them(headers: list[str] | None, account: str | None, *, skip: int = 0) -> str:
     """The `--csv` line a header refusal ends with, keyed the way the header holds its money.
 
     Every refusal used to offer `amount=COLUMN`, so a Lloyds export's
     `Debit Amount` filled it in and every purchase booked as money in (w1/572).
+    A header further down carries the `skip=` that reaches it, found or typed (w1/609).
     """
     from cli.csv_mapper import currency_column, names_amount, split_money_columns
 
@@ -258,7 +263,7 @@ def _name_them(headers: list[str] | None, account: str | None) -> str:
     # A currency column the header names rides along: left out, its rows were
     # written in the operating currency (w1/605).
     currency = currency_column(headers)
-    keep = f",currency={currency}" if currency is not None else ""
+    keep = (f",currency={currency}" if currency is not None else "") + (f",skip={skip}" if skip else "")
     pair = split_money_columns(headers)
     if pair is not None:
         return (
@@ -652,12 +657,19 @@ def _inferred_mapping(
         # header must print visibly (w5/716).
         columns = ", ".join(shown_header(header) for header in headers) if headers else "(none)"
         used = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding, skip=skip)
+        clause = f" (delimiter {_display_delimiter(used)})" if used != "," else ""
         found = find_header_record(source, delimiter=used, encoding=encoding)
-        if found is not None and found[1] != skip:
-            line, index = found
+        if found is not None and found.skip != skip:
+            lead = (
+                f"Cannot read a column mapping from line {skip + 1} of {source.name}: line {found.line} looks like "
+                "the header row."
+            )
+            if found.reads:
+                raise UsageError(f"{lead} Pass --csv skip={found.skip} to start there.", details=notes)
+            # No mapping reads off it, so a bare skip= would be refused again (w1/609).
+            shown = ", ".join(shown_header(cell) for cell in found.cells)
             raise UsageError(
-                f"Cannot read a column mapping from line {skip + 1} of {source.name}: line {line} looks like "
-                f"the header row. Pass --csv skip={index} to start there.",
+                f"{lead} Its columns are: {shown}{clause}. " + _name_them(found.cells, account, skip=found.skip),
                 details=notes,
             )
         transaction = first_transaction(source, delimiter=used, encoding=encoding, skip=skip)
@@ -679,13 +691,12 @@ def _inferred_mapping(
                 f"Pass --delimiter {_display_delimiter(other)} — or omit the override so bea can detect it.",
                 details=notes,
             )
-        clause = f" (delimiter {_display_delimiter(used)})" if used != "," else ""
         # The columns this file has, never ones it lacks, and the account
         # that was typed: the fixed `Date,Amount,Description` failed when
         # pasted (w5/612), as w5/470 found for the no-importer refusal.
         raise UsageError(
             f"Cannot read a column mapping from the header row of {source.name}. "
-            f"Its columns are: {columns}{clause}. " + _name_them(headers, account),
+            f"Its columns are: {columns}{clause}. " + _name_them(headers, account, skip=skip),
             details=notes,
         )
     return inferred.spec

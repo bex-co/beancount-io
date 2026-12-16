@@ -1653,29 +1653,43 @@ def _lookalike_header(column: str, headers: list[str]) -> str | None:
     return matches[0] if len(matches) == 1 else None
 
 
-def _header_line_for(source: Path, column: str, delimiter: str | None, encoding: str) -> tuple[int, int] | None:
-    """First of the head records holding `column` as a field, as (line, record index).
+#: How many leading records the refusal for a column the header lacks
+#: searches for it. ING's German export puts 14 records of account details
+#: above its header, and a search of 10 told it the file lacked `Buchung`
+#: (w1/609). The frontend's `_HEADER_SEARCH_RECORDS` matches it.
+_HEADER_SEARCH_RECORDS = 100
+
+
+def _header_line_for(
+    source: Path, column: str, *, skip: int, delimiter: str | None, encoding: str
+) -> tuple[int | None, tuple[int, int] | None]:
+    """The line of the header row `skip` starts, and the first head record holding `column` as (line, record index).
 
     Only the refusal for a mapped column the header lacks calls this: when a
     preamble pushed the header down, the index is the `--csv skip=` value that
-    starts the header there. Anything unreadable misses, and the refusal stands
-    without its hint.
+    starts the header there, and when no record holds it, the refusal names
+    the header row's line rather than say the file lacks the column.
+    Anything unreadable misses, and the refusal stands without its hint.
     """
+    header: int | None = None
     try:
         delim = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding)
         with open(source, encoding=_read_codec(encoding), newline="") as stream:
             reader = csv.reader(stream, delimiter=delim, strict=True)
             start = 1
-            for index in range(10):
+            for index in range(_HEADER_SEARCH_RECORDS):
                 record = next(reader, None)
                 if record is None:
-                    return None
+                    break
+                # `open_records`' reading: `skip` records, then any blank lines.
+                if header is None and index >= skip and any(cell.strip() for cell in record):
+                    header = start
                 if any(_normalize_header(cell) == column for cell in record):
-                    return start, index
+                    return header, (start, index)
                 start = reader.line_num + 1
     except (OSError, UnicodeDecodeError, csv.Error, UsageError):
-        return None
-    return None
+        return header, None
+    return header, None
 
 
 class CsvImporter:
@@ -1879,7 +1893,9 @@ class CsvImporter:
                         f"{_shown_delimiter(self._delimiter)}, but it looks {_SEPARATOR_NAMES[other]}-separated. "
                         + remedy
                     )
-                found = _header_line_for(source, column, self._delimiter, self._encoding)
+                header, found = _header_line_for(
+                    source, column, skip=self._skip, delimiter=self._delimiter, encoding=self._encoding
+                )
                 if found is not None and found[1] != self._skip:
                     line, index = found
                     raise UsageError(
@@ -1892,7 +1908,13 @@ class CsvImporter:
                 if not hint and column.isdigit():
                     # A position names a column only in a file with no header row (w1/540).
                     hint = " To name columns by position in a file with no header row, add header=none to --csv."
-                raise UsageError(f"The mapping names column {column!r} for {role}, which {source.name} lacks.{hint}")
+                # The header row lacks it, not the file: past the search a
+                # preamble can still hide the header (w1/609).
+                where = f" (line {header})" if header is not None else ""
+                raise UsageError(
+                    f"The mapping names column {column!r} for {role}, which {source.name}'s header row{where} "
+                    f"lacks.{hint}"
+                )
             if counts[column] > 1:
                 raise UsageError(
                     f"Column {column!r} appears {counts[column]} times in the header of {source.name}, so {role} "

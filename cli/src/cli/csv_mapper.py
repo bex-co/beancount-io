@@ -1877,26 +1877,72 @@ def example_date_format(value: str) -> str | None:
 _TEXT_SYNONYMS = frozenset(synonym for role in _TEXT_ROLES for synonym in _HEADER_SYNONYMS[role])
 
 
-def find_header_record(source: Path, *, delimiter: str | None, encoding: str) -> tuple[int, int] | None:
-    """First head record that reads as a full header, as (line, record index).
+#: How many leading records the unread-header refusals search for the header.
+#: ING's German export puts 14 records of account details above its header,
+#: and a search of 10 told it the file had none (w1/609). The engine's
+#: `_HEADER_SEARCH_RECORDS` matches it.
+_HEADER_SEARCH_RECORDS = 100
+
+
+class HeaderRecord(NamedTuple):
+    """A head record that looks like the header row, with the `--csv skip=` value that starts the header there.
+
+    ``reads`` says whether the header inference reads a full mapping off it.
+    When it does not, a bare `skip=` would only be refused again, so the
+    refusal lists ``cells`` for a mapping to name instead.
+    """
+
+    line: int
+    skip: int
+    cells: list[str]
+    reads: bool
+
+
+def _heads(candidate: list[str], transaction: list[str]) -> bool:
+    """Whether a record directly above a transaction is that transaction's header row.
+
+    It names as many columns as the transaction has (trailing empty cells
+    aside), at least two, and none of its cells is a value: a header row
+    holds no date (w1/553) and no amount.
+    """
+
+    def width(cells: list[str]) -> int:
+        return len(cells) - next((index for index, cell in enumerate(reversed(cells)) if cell), len(cells))
+
+    named = [cell for cell in candidate if cell]
+    return (
+        len(named) >= 2
+        and width(candidate) == width(transaction)
+        and not any(_reads_as_date(cell) or _reads_as_amount(cell) for cell in named)
+    )
+
+
+def find_header_record(source: Path, *, delimiter: str | None, encoding: str) -> HeaderRecord | None:
+    """The head record that looks like the file's header row, or None.
 
     Only the unread-header refusals call this: when a preamble pushed the
-    header down, the index is the `--csv skip=` value that starts the header
-    there. A record counts only when it infers a complete mapping, judged the
-    way the import judges it: a column of direction words never claims the
-    narration or payee, so a header the guard leaves incomplete is not one,
-    and one it completes still is. Anything unreadable misses, and the
-    refusal stands without its hint.
+    header down, its record index is the `--csv skip=` value that starts the
+    header there. The first record that infers a complete mapping wins,
+    judged the way the import judges it: a column of direction words never
+    claims the narration or payee, so a header the guard leaves incomplete is
+    not one, and one it completes still is. Failing that, the first record
+    directly above a transaction (`_transaction_date`) that names that
+    transaction's columns (`_heads`) is the header, marked as reading none:
+    ING's `Buchung` is no date name, so its header line was missed and a
+    preamble line listed as the file's columns (w1/609). Anything unreadable
+    misses, and the refusal stands without its hint.
     """
+    fallback: HeaderRecord | None = None
     try:
         delim = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding)
         with open(source, encoding=_read_codec(encoding), newline="") as stream:
             reader = csv.reader(stream, delimiter=delim, strict=True)
             start = 1
-            for index in range(10):
+            above: HeaderRecord | None = None
+            for index in range(_HEADER_SEARCH_RECORDS):
                 record = next(reader, None)
                 if record is None:
-                    return None
+                    break
                 cells = [_normalize_header(cell) for cell in record]
                 if any(cells):
                     if any(_header_name(cell) in _TEXT_SYNONYMS for cell in cells):
@@ -1905,11 +1951,19 @@ def find_header_record(source: Path, *, delimiter: str | None, encoding: str) ->
                     else:
                         inferred = infer_mapping(cells)
                     if inferred is not None and inferred.spec is not None:
-                        return start, index
+                        return HeaderRecord(start, index, cells, reads=True)
+                    if (
+                        fallback is None
+                        and above is not None
+                        and _transaction_date(cells) is not None
+                        and _heads(above.cells, cells)
+                    ):
+                        fallback = above
+                    above = HeaderRecord(start, index, cells, reads=False)
                 start = reader.line_num + 1
     except (OSError, UnicodeDecodeError, csv.Error, UsageError):
         return None
-    return None
+    return fallback
 
 
 #: An amount cell once its currency symbols, sign, accounting parentheses and
@@ -2007,6 +2061,14 @@ def _amount_column(records: list[list[str]], date: int) -> tuple[int | None, lis
     return (candidates[0] if len(candidates) == 1 else None), candidates
 
 
+def _transaction_date(cells: list[str]) -> int | None:
+    """The position of a record's date cell when the record reads as a transaction: a date and another amount cell."""
+    date = next((index for index, cell in enumerate(cells) if _reads_as_date(cell)), None)
+    if date is None or not any(index != date and _reads_as_amount(cell) for index, cell in enumerate(cells)):
+        return None
+    return date
+
+
 def _transaction_example(records: list[list[str]]) -> tuple[str, int | None, tuple[int, ...]] | None:
     """The positional spec for a first record with a date cell and another amount cell.
 
@@ -2018,8 +2080,8 @@ def _transaction_example(records: list[list[str]]) -> tuple[str, int | None, tup
     amount (`_amount_column`).
     """
     cells = records[0]
-    date = next((index for index, cell in enumerate(cells) if _reads_as_date(cell)), None)
-    if date is None or not any(index != date and _reads_as_amount(cell) for index, cell in enumerate(cells)):
+    date = _transaction_date(cells)
+    if date is None:
         return None
     dated = [cells, *(record for record in records[1:] if _reads_as_date(record[date]))]
     amount, candidates = _amount_column(dated, date)
