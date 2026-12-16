@@ -1,7 +1,7 @@
 import { BadUserInputError } from "@/shared/errors";
 import { DirectiveType } from "@/foundation/fava";
 import type { JournalTransactionPublic } from "@/foundation/fava";
-import { composeGains, resolveGainsBounds } from "../gains";
+import { composeGains, resolveGainsBounds, unevenTotalEntries } from "../gains";
 
 const ROOTS = ["Assets", "Liabilities", "Equity", "Income", "Expenses"];
 
@@ -1151,10 +1151,11 @@ describe("composeGains", () => {
       expect(result.totals.one_year_or_less).toEqual({ USD: "-56.6" });
     });
 
-    it("shares a total the units do not divide by quantity, as Python divides", () => {
+    it("shares a total the units do not divide by quantity without its written places", () => {
       // `-3 QAAAB {} @@ 70.00 USD` over a 2-unit lot at 10 and a 1-unit lot
-      // at 12: the ledger books `Income:Gains -38.00`, and
-      // `bea report capital-gains` reads these two rows.
+      // at 12, with no source text to read the total's places from: each
+      // lot takes `total × quantity ÷ units` in Python's context (w1/614
+      // splits it when the source is read).
       const ten = { number: "10", currency: "USD", date: "2024-01-05" };
       const twelve = { number: "12", currency: "USD", date: "2024-01-06" };
       const price = "23.33333333333333333333333333";
@@ -1259,6 +1260,183 @@ describe("composeGains", () => {
         ],
       });
       expect(figures(result)).toEqual([["0.333", proceeds, "33.3", gain]]);
+    });
+
+    describe("lots of one total the units do not divide (w1/614, the CLI's w1/613)", () => {
+      // `-3 HOOL {} @@ 1000.00 USD` over three 1-unit lots at 100.00: the
+      // journal carries stock's per-unit price, and the ledger books
+      // `Income:Gains -700.00 USD`.
+      const PRICE_1000_OVER_3 = "333.3333333333333333333333333";
+      const lot = (date: string, number = "100.00") => ({
+        number,
+        currency: "USD",
+        date,
+      });
+      const lots = [lot("2025-01-02"), lot("2025-01-03"), lot("2025-01-04")];
+      const SALE = "h-2025-03-01";
+      const sale = (number: string, price: string, account: string) =>
+        txn(
+          "2025-03-01",
+          lots.map((cost) => ({
+            account,
+            number,
+            cost,
+            price: { number: price, currency: "USD" },
+          })),
+        );
+      const opened = (number: string, account: string) =>
+        lots.map((cost) => txn(cost.date, [{ account, number, cost }]));
+      const journal = (
+        number: string,
+        price: string,
+        account = "Assets:Broker",
+      ) => [
+        sale(number, price, account),
+        ...opened(number.startsWith("-") ? "1" : "-1", account).reverse(),
+      ];
+      const source = (line: string) =>
+        [
+          '2025-03-01 * "sell three lots for one total" ; @@ 1 USD',
+          '  memo: "@@ 2 USD"',
+          `  ${line}`,
+          "  Assets:Cash",
+          "  Income:Gains",
+        ].join("\n");
+      const sum = (numbers: string[]) =>
+        numbers.reduce((total, n) => total + Number(n) * 100, 0) / 100;
+
+      it.each([
+        ["1000.00 USD", ["333.33", "333.34", "333.33"]],
+        ["1,000.00 USD", ["333.33", "333.34", "333.33"]],
+        ["1000.00USD ; sold", ["333.33", "333.34", "333.33"]],
+        ["1000 USD", ["333", "334", "333"]],
+        ["1000.0 USD", ["333.3", "333.4", "333.3"]],
+      ])(
+        "splits `@@ %s` by running quantity at its written places",
+        (total, proceeds) => {
+          const result = composeGains({
+            ...base,
+            transactions: journal("-1", PRICE_1000_OVER_3),
+            sources: new Map([
+              [SALE, source(`Assets:Broker  -3 HOOL {} @@ ${total}`)],
+            ]),
+          });
+          const rows = result.rows.map((row) => row.proceeds.number);
+          expect(rows).toEqual(proceeds);
+          expect(sum(rows)).toBe(1000);
+          expect(result.rows.map((row) => row.basis.number)).toEqual([
+            "100",
+            "100",
+            "100",
+          ]);
+          expect(result.totals.one_year_or_less).toEqual({ USD: "700" });
+        },
+      );
+
+      it("takes a cover's share as its basis", () => {
+        // Three `-1 HOOL {100.00 USD}` shorts covered by
+        // `3 HOOL {} @@ 10.00 USD`: the ledger books `-290.00 USD`.
+        const result = composeGains({
+          ...base,
+          transactions: journal(
+            "1",
+            "3.333333333333333333333333333",
+            "Liabilities:Short",
+          ),
+          sources: new Map([
+            [SALE, source("Liabilities:Short  3 HOOL {} @@ 10.00 USD")],
+          ]),
+        });
+        expect(figures(result)).toEqual([
+          ["1", "100", "3.33", "96.67"],
+          ["1", "100", "3.34", "96.66"],
+          ["1", "100", "3.33", "96.67"],
+        ]);
+        expect(result.totals.one_year_or_less).toEqual({ USD: "290" });
+      });
+
+      it("splits lots of different sizes by running quantity", () => {
+        // `-3 QAAAB {} @@ 70.00 USD` over a 2-unit lot at 10 and a 1-unit
+        // lot at 12, which books `Income:Gains -38.00`.
+        const ten = { number: "10", currency: "USD", date: "2024-01-05" };
+        const twelve = { number: "12", currency: "USD", date: "2024-01-06" };
+        const price = "23.33333333333333333333333333";
+        const result = composeGains({
+          ...base,
+          transactions: [
+            sell("2024-06-03", [
+              { number: "-2", cost: ten, price },
+              { number: "-1", cost: twelve, price },
+            ]),
+            buy("1", twelve),
+            buy("2", ten),
+          ],
+          sources: new Map([
+            ["h-2024-06-03", source("Assets:Broker -3 HOOL {} @@ 70.00 USD")],
+          ]),
+        });
+        expect(figures(result)).toEqual([
+          ["2", "46.67", "20", "26.67"],
+          ["1", "23.33", "12", "11.33"],
+        ]);
+        expect(result.totals.one_year_or_less).toEqual({ USD: "38" });
+      });
+
+      it.each([
+        ["no source", undefined],
+        [
+          "a total written as arithmetic",
+          "Assets:Broker  -3 HOOL {} @@ (500.00 + 500.00) USD",
+        ],
+        ["another account's line", "Assets:Other  -3 HOOL {} @@ 1000.00 USD"],
+        [
+          "another commodity's line",
+          "Assets:Broker  -3 HOOLX {} @@ 1000.00 USD",
+        ],
+        [
+          "a total in another currency",
+          "Assets:Broker  -3 HOOL @@ 1000.00 EUR",
+        ],
+      ])("shares by quantity in Python's context with %s", (_, line) => {
+        const result = composeGains({
+          ...base,
+          transactions: journal("-1", PRICE_1000_OVER_3),
+          ...(line === undefined
+            ? {}
+            : { sources: new Map([[SALE, source(line)]]) }),
+        });
+        expect(result.rows.map((row) => row.proceeds.number)).toEqual([
+          PRICE_1000_OVER_3,
+          PRICE_1000_OVER_3,
+          PRICE_1000_OVER_3,
+        ]);
+      });
+
+      it("names only the reported entries whose lots a total does not divide", () => {
+        const transactions = [
+          ...journal("-1", PRICE_1000_OVER_3),
+          sell("2024-06-02", [
+            { number: "-0.333", cost: lotA, price: STOCK_10_OVER_0_666 },
+            { number: "-0.333", cost: lotB, price: STOCK_10_OVER_0_666 },
+          ]),
+          buy("0.333", lotB),
+          buy("0.333", lotA),
+        ];
+        expect(unevenTotalEntries({ ...base, transactions })).toEqual([SALE]);
+        expect(
+          unevenTotalEntries({ ...base, transactions, end: "2025-02-28" }),
+        ).toEqual([]);
+        expect(
+          unevenTotalEntries({ ...base, transactions, window: new Set() }),
+        ).toEqual([]);
+        expect(
+          unevenTotalEntries({
+            ...base,
+            transactions,
+            account: "Assets:Other",
+          }),
+        ).toEqual([]);
+      });
     });
 
     it("does not pool two accounts' sales at one price", () => {

@@ -23,6 +23,14 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
  * for the repro: a one-lot sale at the engine's 29-digit quotient, a sale
  * split over two lots at stock's 28-digit one (w31-routine/206), and
  * `-3 QAAAB {} @@ 70.00 USD` over a 2-unit lot at 10 and a 1-unit lot at 12.
+ *
+ * w1/614. A total its lots do not divide gave each the share Python's 28
+ * digits cut the same way down: `-3 QAAAC {} @@ 1000.00 USD` over three
+ * 1-unit lots read proceeds of `333.3333333333333333333333333` each and a
+ * total gain of `699.9999999999999999999999999` against the booked
+ * `700.00`. Every surface now splits it by running quantity at the total's
+ * written places, read from the entry's source, as `bea report
+ * capital-gains` does (w1/613): `333.33`, `333.34`, `333.33`.
  */
 const lot = (number: string, date: string) => ({
   number,
@@ -58,8 +66,40 @@ const lotA = lot("100", "2024-01-03");
 const lotB = lot("100", "2024-01-04");
 const ten = lot("10", "2024-01-05");
 const twelve = lot("12", "2024-01-06");
+const thirds = ["2024-01-07", "2024-01-08", "2024-01-09"].map((date) =>
+  lot("100.00", date),
+);
+
+/** Each uneven sale's source, which its context answers. */
+const sources = {
+  "5a1e0003": [
+    '2024-06-03 * "sell three for 70"',
+    "  Assets:Qa:Three  -3 QAAAB {} @@ 70.00 USD",
+    "  Assets:Qa:Cash  70.00 USD",
+    "  Income:Qa:Gains",
+  ].join("\n"),
+  "5a1e0004": [
+    '2024-06-04 * "sell three lots for a 1000.00 total"',
+    "  Assets:Qa:Thirds  -3 QAAAC {} @@ 1000.00 USD",
+    "  Assets:Qa:Cash  1000.00 USD",
+    "  Income:Qa:Gains",
+  ].join("\n"),
+};
 
 const journal = () => [
+  transaction("5a1e0004", "2024-06-04", "sell three lots for a 1000.00 total", [
+    ...thirds.map((cost) =>
+      sold(
+        "Assets:Qa:Thirds",
+        "-1",
+        "QAAAC",
+        cost,
+        "333.3333333333333333333333333",
+      ),
+    ),
+    leg("Assets:Qa:Cash", "1000.00", "USD"),
+    leg("Income:Qa:Gains", "-700.00", "USD"),
+  ]),
   transaction("5a1e0003", "2024-06-03", "sell three for 70", [
     sold(
       "Assets:Qa:Three",
@@ -107,6 +147,11 @@ const journal = () => [
     leg("Assets:Qa:Cash", "5.00", "USD"),
     leg("Income:Qa:Gains", "28.300", "USD"),
   ]),
+  ...thirds
+    .map((cost, at) =>
+      bought(`0e57000${6 + at}`, "Assets:Qa:Thirds", "1", "QAAAC", cost),
+    )
+    .reverse(),
   bought("0e570005", "Assets:Qa:Three", "1", "QAAAB", twelve),
   bought("0e570004", "Assets:Qa:Three", "2", "QAAAB", ten),
   bought("0e570003", "Assets:Qa:Two", "0.333", "QAAAA", lotB),
@@ -150,7 +195,7 @@ describe("capital gains on a sale priced with a `@@` total", () => {
   // One schema per suite: type-graphql's metadata is process-wide.
   let f: Awaited<ReturnType<typeof capitalGainsSurfaces>>;
   beforeAll(async () => {
-    f = await capitalGainsSurfaces(journal);
+    f = await capitalGainsSurfaces(journal, sources);
   });
   afterAll(async () => {
     await f.close();
@@ -175,18 +220,42 @@ describe("capital gains on a sale priced with a `@@` total", () => {
       [
         row("Assets:Qa:Three", "QAAAB", ten, "2024-06-03", [
           "2",
-          "46.66666666666666666666666667",
+          "46.67",
           "20",
-          "26.66666666666666666666666667",
+          "26.67",
         ]),
         row("Assets:Qa:Three", "QAAAB", twelve, "2024-06-03", [
           "1",
-          "23.33333333333333333333333333",
+          "23.33",
           "12",
-          "11.33333333333333333333333333",
+          "11.33",
         ]),
       ],
       "38",
+    ],
+    [
+      "Assets:Qa:Thirds",
+      [
+        row("Assets:Qa:Thirds", "QAAAC", thirds[0]!, "2024-06-04", [
+          "1",
+          "333.33",
+          "100",
+          "233.33",
+        ]),
+        row("Assets:Qa:Thirds", "QAAAC", thirds[1]!, "2024-06-04", [
+          "1",
+          "333.34",
+          "100",
+          "233.34",
+        ]),
+        row("Assets:Qa:Thirds", "QAAAC", thirds[2]!, "2024-06-04", [
+          "1",
+          "333.33",
+          "100",
+          "233.33",
+        ]),
+      ],
+      "700",
     ],
   ])(
     "read %s's proceeds as its share of the written total on REST, MCP and GraphQL",

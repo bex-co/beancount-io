@@ -64,15 +64,24 @@ type GraphqlGains = {
 
 /**
  * `journal` answers one journal read, newest first: `time` is the read's
- * time filter, undefined for the whole ledger.
+ * time filter, undefined for the whole ledger. `sources` answers an entry's
+ * context by its hash with that entry's source text.
  */
 export async function capitalGainsSurfaces(
   journal: (time: string | undefined) => unknown[],
+  sources: Record<string, string> = {},
 ) {
   const getJournal = jest.fn(
     async (_owner: string, _name: string, query: { time?: string }) => {
       const items = journal(query.time);
       return envelope({ items, total: items.length, is_empty: !items.length });
+    },
+  );
+  const getContext = jest.fn(
+    async (_owner: string, _name: string, hash: string) => {
+      const slice = sources[hash];
+      if (slice === undefined) throw new Error(`No source for ${hash}`);
+      return envelope({ entry: {}, sha256sum: "0".repeat(64), slice });
     },
   );
   const reports = {
@@ -89,7 +98,7 @@ export async function capitalGainsSurfaces(
   const factory = {
     getPublicApiClient: jest.fn().mockResolvedValue({
       reports,
-      journal: { getJournal },
+      journal: { getJournal, getContext },
     }),
   };
   const services = {
@@ -208,6 +217,7 @@ export async function capitalGainsSurfaces(
   return {
     gains,
     gainsError,
+    getContext,
     close: async () => {
       await client.close();
       await server.close();

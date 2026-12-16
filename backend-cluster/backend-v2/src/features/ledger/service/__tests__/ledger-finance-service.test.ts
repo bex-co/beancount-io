@@ -25,6 +25,7 @@ const mockShell = {
 const mockJournal = {
   getJournal: jest.fn(),
   getAccountJournal: jest.fn(),
+  getContext: jest.fn(),
 };
 const mockFavaApiClient = {
   reports: mockReports,
@@ -1361,5 +1362,77 @@ describe("LedgerFinanceService.getCapitalGains", () => {
     expect(result.rows.map((row) => [row.sold, row.basis.number])).toEqual([
       ["2024-03-15", "1000"],
     ]);
+    expect(mockJournal.getContext).not.toHaveBeenCalled();
+  });
+
+  it("reads the source of a sale whose lots its `@@` total does not divide (w1/614)", async () => {
+    // `-3 HOOL {} @@ 1000.00 USD` over three 1-unit lots: the journal
+    // carries only stock's per-unit price, the same for `@@ 1000`.
+    const lots = ["2023-01-10", "2023-01-11", "2023-01-12"].map((date) => ({
+      number: "100.00",
+      currency: "USD",
+      date,
+    }));
+    const posting = (cost: (typeof lots)[number], number: string) => ({
+      account: "Assets:Broker",
+      units: { number, currency: "HOOL" },
+      cost,
+      price:
+        number === "1"
+          ? null
+          : { number: "333.3333333333333333333333333", currency: "USD" },
+    });
+    const split = {
+      date: "2024-03-15",
+      entry_hash: "h-split",
+      directive_type: "Transaction",
+      flag: "*",
+      postings: lots.map((cost) => posting(cost, "-1")),
+    };
+    const bought = lots.map((cost) => ({
+      ...split,
+      date: cost.date,
+      entry_hash: `h-${cost.date}`,
+      postings: [posting(cost, "1")],
+    }));
+    mockJournal.getJournal.mockResolvedValue(
+      ok({
+        items: [split, sale("2024-03-16"), ...bought.reverse(), buy],
+        total: 6,
+        is_empty: false,
+      }),
+    );
+    mockJournal.getContext.mockResolvedValue(
+      ok({
+        entry: split,
+        sha256sum: "0".repeat(64),
+        slice: [
+          '2024-03-15 * "sell three lots"',
+          "  Assets:Broker  -3 HOOL {} @@ 1000.00 USD",
+          "  Assets:Cash  1000.00 USD",
+          "  Income:Gains",
+        ].join("\n"),
+      }),
+    );
+
+    const result = await service.getCapitalGains({
+      ledgerId: LEDGER_ID,
+      identity: IDENTITY,
+      fromDate: "2024-03-15",
+      toDate: "2024-03-15",
+    });
+
+    expect(mockJournal.getContext).toHaveBeenCalledTimes(1);
+    expect(mockJournal.getContext).toHaveBeenCalledWith(
+      "testowner",
+      "testledger",
+      "h-split",
+    );
+    expect(result.rows.map((row) => row.proceeds.number)).toEqual([
+      "333.33",
+      "333.34",
+      "333.33",
+    ]);
+    expect(result.totals.more_than_one_year).toEqual({ USD: "700" });
   });
 });

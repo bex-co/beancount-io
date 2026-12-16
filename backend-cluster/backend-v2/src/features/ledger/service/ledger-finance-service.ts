@@ -30,6 +30,7 @@ import type { RegisterResult } from "@/features/ledger/utils/register";
 import {
   composeGains,
   resolveGainsBounds,
+  unevenTotalEntries,
 } from "@/features/ledger/utils/gains";
 import type { GainsResult } from "@/features/ledger/utils/gains";
 import { assertValidAccountPattern } from "@/features/ledger/utils/account-matcher";
@@ -56,6 +57,9 @@ import {
 
 type ShellCell = string | number | boolean | null | Record<string, unknown>;
 type JournalEntry = JournalQueryResponsePublic["items"][number];
+
+/** Entry sources the capital-gains report reads at once. */
+const ENTRY_SOURCE_BATCH = 8;
 
 /**
  * Beancount 3 currency syntax (case-sensitive): uppercase-starting code or
@@ -718,7 +722,7 @@ export class LedgerFinanceService
         ? this.journalTransactions(favaApiClient, ledgerOwner, ledgerName, time)
         : null,
     ]);
-    return composeGains({
+    const gains = {
       transactions,
       window:
         windowed === null
@@ -728,7 +732,41 @@ export class LedgerFinanceService
       roots: this.rootsOf(options),
       start,
       end,
-    });
+    };
+    const sources = await this.entrySources(
+      favaApiClient,
+      ledgerOwner,
+      ledgerName,
+      unevenTotalEntries(gains),
+    );
+    return composeGains({ ...gains, sources });
+  }
+
+  /**
+   * The source text of each of `hashes`, for the `@@` totals whose written
+   * places the journal does not carry (w1/614). A few at a time: a report
+   * reads one per sale whose lots its total does not divide.
+   */
+  private async entrySources(
+    favaApiClient: Pick<FavaApiClient, "journal">,
+    ledgerOwner: string,
+    ledgerName: string,
+    hashes: readonly string[],
+  ): Promise<Map<string, string>> {
+    const sources = new Map<string, string>();
+    for (let at = 0; at < hashes.length; at += ENTRY_SOURCE_BATCH) {
+      const batch = hashes.slice(at, at + ENTRY_SOURCE_BATCH);
+      const contexts = await Promise.all(
+        batch.map((hash) =>
+          unwrapFavaResponse(
+            favaApiClient.journal.getContext(ledgerOwner, ledgerName, hash),
+            "get capital gains entry source",
+          ),
+        ),
+      );
+      batch.forEach((hash, index) => sources.set(hash, contexts[index]!.slice));
+    }
+    return sources;
   }
 
   /** The transactions in `time`'s window, or all of them; newest-first, all pages. */
