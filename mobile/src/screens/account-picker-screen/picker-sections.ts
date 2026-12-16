@@ -234,13 +234,15 @@ export function showCreateBelowResults(
   }
   // A single word is a search, not a name: "cafe" is a hit on `Expenses:Café`,
   // while a path typed whole is compared exactly above (w21/929, w21/972).
-  const looseWords = foldAccents(nameKey(query.trim()))
-    .split(/\s+/)
-    .filter(Boolean);
+  // The loose fold search reads by: accents off, and the dotless ı as i,
+  // as `foldForSearch` and the fuzzy matcher read it (w31-routine/279).
+  const looseFold = (text: string) =>
+    foldAccents(nameKey(text)).replace(/ı/gu, "i");
+  const looseWords = looseFold(query.trim()).split(/\s+/).filter(Boolean);
   const joined = looseWords.join("");
   return !results.some((account) => {
     // A hyphenated or underscored segment also offers its parts as names.
-    const segments = foldAccents(nameKey(account))
+    const segments = looseFold(account)
       .split(":")
       .flatMap((segment) => [segment, ...segment.split(/[-_]/)]);
     return (

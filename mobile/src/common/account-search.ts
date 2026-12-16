@@ -48,14 +48,17 @@ const EXACT_MATCH_LENGTH_FACTOR = 3;
  */
 function lowerAligned(text: string): string {
   const whole = foldCase(text);
-  if (whole.length === text.length) {
-    return whole;
-  }
-  let lower = "";
-  for (let index = 0; index < text.length; index += 1) {
-    lower += foldCase(text[index])[0];
-  }
-  return lower;
+  const lower =
+    whole.length === text.length
+      ? whole
+      : Array.from(
+          { length: text.length },
+          (_, index) => foldCase(text[index])[0],
+        ).join("");
+  // The dotless ı is one letter with i to the ledger fold, as İ is here
+  // unit by unit: "akaryakit" finds `Akaryakıt`, as `foldForSearch` does
+  // (w31-routine/279). One unit for one, so every index still holds.
+  return lower.replace(/ı/gu, "i");
 }
 
 function toNfc(text: string): string {

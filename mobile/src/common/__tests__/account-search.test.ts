@@ -412,6 +412,20 @@ describe("account search ignores case", () => {
     expect(filterAccounts("CAFE", both)[0]).toBe("Expenses:Cafe");
   });
 
+  // w31-routine/279: i, I, ı and İ are one letter to the ledger fold, so
+  // "yapi" and "akaryakit" find the dotless spellings here as they do in
+  // every other app search (`foldForSearch`).
+  it("finds the dotless ı as i, either way round", () => {
+    expect(filterAccounts("akaryakit", ["Expenses:Akaryakıt"])).toEqual([
+      "Expenses:Akaryakıt",
+    ]);
+    expect(filterAccounts("yapı", ["Assets:YapiKredi"])).toEqual([
+      "Assets:YapiKredi",
+    ]);
+    expect(fuzzyMatch("yapi", "Assets:YapıKredi") > 0).toBe(true);
+    expect(fuzzyMatch("akaryakıt", "Expenses:Akaryakıt") > 0).toBe(true);
+  });
+
   it("finds a Turkish İ in capitals", () => {
     expect(
       filterAccounts("İŞBANK", ["Assets:İşBank", "Assets:Ziraat"]),
