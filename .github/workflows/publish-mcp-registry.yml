@@ -63,7 +63,7 @@ jobs:
       version: ${{ steps.listing.outputs.version }}
       server_changed: ${{ steps.changed.outputs.server_changed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.4.0
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -118,7 +118,7 @@ jobs:
       NAME: ${{ needs.validate.outputs.name }}
       VERSION: ${{ needs.validate.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.4.0
         with:
           persist-credentials: false
 
