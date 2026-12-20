@@ -81,6 +81,7 @@ import {
   deleteEmptiesFolder,
   isolateFileName,
   listingHasFile,
+  listingSegmentVerdict,
   parentDirectory,
   isFolderGone,
   popPathStack,
@@ -477,15 +478,19 @@ export function LedgerFileBrowserScreen(): JSX.Element {
   const [createModalVisible, setCreateModalVisible] = useState(false);
   // Names into other folders found to exist already, shown as "already exists".
   const [knownExisting, setKnownExisting] = useState<string[]>([]);
+  // Files a typed path goes through as if they were folders, at any depth,
+  // spelled as they are there (w21/988): the same "already exists" refusal.
+  const [knownFiles, setKnownFiles] = useState<string[]>([]);
   // Whether the new file is added to main.bean, which the ledger reads from:
   // a file nothing includes never counts (w21/588). On each time the dialog
   // opens.
   const [includeNew, setIncludeNew] = useState(true);
   const openCreateDialog = useCallback(() => {
     setKnownExisting([]);
+    setKnownFiles([]);
     setIncludeNew(true);
     setCreateModalVisible(true);
-  }, [setKnownExisting, setIncludeNew, setCreateModalVisible]);
+  }, [setKnownExisting, setKnownFiles, setIncludeNew, setCreateModalVisible]);
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
   const isHere = useIsHere();
   const createInFlightRef = useRef(false);
@@ -556,14 +561,17 @@ export function LedgerFileBrowserScreen(): JSX.Element {
   const nameCheckLists = useMemo(
     () => ({
       names: [...entries.map((entry) => entry.name), ...knownExisting],
-      files: entries
-        .filter((entry) => entry.type !== "dir")
-        .map((entry) => entry.name),
+      files: [
+        ...entries
+          .filter((entry) => entry.type !== "dir")
+          .map((entry) => entry.name),
+        ...knownFiles,
+      ],
       folders: entries
         .filter((entry) => entry.type === "dir")
         .map((entry) => entry.name),
     }),
-    [entries, knownExisting],
+    [entries, knownExisting, knownFiles],
   );
 
   // Create is disabled with the reason under the field, never silently.
@@ -651,29 +659,80 @@ export function LedgerFileBrowserScreen(): JSX.Element {
       // A name into another folder is checked against that folder's listing
       // while the dialog is still open, so a clash shows under the field with
       // the typed name kept, instead of a failed create after it closed
-      // (w21/222). If the listing cannot be read, the server stays the judge.
+      // (w21/222). The walk goes level by level, descending by the spelling
+      // actually there, as the server walks every depth for a twin: listing
+      // the typed parent alone never sees a folder spelled another way
+      // below the first level. If a listing cannot be read, the server
+      // stays the judge.
       if (filename.includes("/")) {
         setLookingUp(true);
         try {
+          const segments = filename.split("/");
+          const relativeToCurrent = (path: string): string =>
+            currentPath && path.startsWith(`${currentPath}/`)
+              ? path.slice(currentPath.length + 1)
+              : path;
           // Bounded: a hung server must not hold the dialog open for the OS
           // request timeout. Past the bound the server stays the judge.
-          const lookup = await settleWithin(
-            client.query<GetLedgerDirContentQuery>({
-              query: GetLedgerDirContentDocument,
-              variables: { ledgerId, dirPath: parentDirectory(filePath) },
-              fetchPolicy: "network-only",
-            }),
-            CONNECTION_TIMEOUT_MS,
-          );
-          // Cancelled meanwhile: create nothing, open nothing (w21/376).
-          if (createAttemptRef.current !== attempt) return;
-          if (
-            lookup.status === "done" &&
-            listingHasFile(
-              lookup.value.data?.getLedgerDirContent ?? [],
-              filePath,
-            )
+          const fetchListing = async (dirPath: string) => {
+            const lookup = await settleWithin(
+              client.query<GetLedgerDirContentQuery>({
+                query: GetLedgerDirContentDocument,
+                variables: { ledgerId, dirPath: dirPath || undefined },
+                fetchPolicy: "network-only",
+              }),
+              CONNECTION_TIMEOUT_MS,
+            );
+            return lookup.status === "done"
+              ? (lookup.value.data?.getLedgerDirContent ?? null)
+              : null;
+          };
+          let listing: readonly { path: string; type: string }[] = entries;
+          let relDir = "";
+          let walked = true;
+          for (
+            let depth = 0;
+            depth < segments.length - 1 && walked;
+            depth += 1
           ) {
+            const wanted = buildLedgerFilePath(
+              currentPath,
+              segments.slice(0, depth + 1).join("/"),
+            );
+            const verdict = listingSegmentVerdict(listing, wanted);
+            if (verdict.kind === "absent") {
+              walked = false;
+              break;
+            }
+            if (verdict.kind === "clash") {
+              const existing = relativeToCurrent(verdict.path);
+              if (verdict.file) {
+                setKnownFiles((known) => [...known, existing]);
+              } else {
+                setKnownExisting((known) => [...known, existing]);
+              }
+              createInFlightRef.current = false;
+              setLookingUp(false);
+              return;
+            }
+            const actualDir = buildLedgerFilePath(currentPath, relDir);
+            const segment =
+              actualDir && verdict.path.startsWith(`${actualDir}/`)
+                ? verdict.path.slice(actualDir.length + 1)
+                : (verdict.path.split("/").pop() ?? verdict.path);
+            relDir = relDir ? `${relDir}/${segment}` : segment;
+            const next = await fetchListing(
+              buildLedgerFilePath(currentPath, relDir),
+            );
+            // Cancelled meanwhile: create nothing, open nothing (w21/376).
+            if (createAttemptRef.current !== attempt) return;
+            if (next === null) {
+              walked = false;
+              break;
+            }
+            listing = next;
+          }
+          if (walked && listingHasFile(listing, filePath)) {
             setKnownExisting((known) => [...known, filename]);
             createInFlightRef.current = false;
             setLookingUp(false);
@@ -782,6 +841,7 @@ export function LedgerFileBrowserScreen(): JSX.Element {
       includeNew,
       includeInEntryPoint,
       currentPath,
+      entries,
       nameCheckLists,
       ledgerId,
       refetch,

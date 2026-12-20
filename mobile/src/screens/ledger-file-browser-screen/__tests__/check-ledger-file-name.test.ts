@@ -5,6 +5,7 @@ import {
   checkLedgerFileName,
   clashingFileName,
   listingHasFile,
+  listingSegmentVerdict,
   clashIsFolder,
   createClash,
   parentDirectory,
@@ -459,6 +460,101 @@ describe("a plain conflict refusal", () => {
     expect(createClash(twin, "b.bean", "qa-2024/Q1/b.bean")).toEqual({
       name: "qa-2024/Q1",
       folder: true,
+    });
+  });
+});
+
+// The server walks every depth of a new path for a portable twin
+// (backend-v2 `assertNoPortableTwin`: "a/sub/y.bean already exists as
+// a/Sub"), so the dialog must refuse at depth two as it does at depth one
+// (w21/825), instead of closing and letting the create fail.
+describe("a twin or file below the first folder level", () => {
+  it("refuses a folder spelled another way at the second level", () => {
+    expect(checkLedgerFileName("a/sub/y", ["a/Sub"])).toEqual({
+      ok: false,
+      issue: "folderExists",
+      filename: "a/sub/y.bean",
+      existing: "a/Sub",
+    });
+  });
+
+  it("still goes into a folder spelled as it is at the second level", () => {
+    expect(checkLedgerFileName("a/Sub/y", ["a/Sub"])).toEqual({
+      ok: true,
+      filename: "a/Sub/y.bean",
+    });
+  });
+
+  it("refuses a path through a file at the second level", () => {
+    const kinds = { files: ["a/inner"] };
+    expect(checkLedgerFileName("a/inner/x", ["a/inner"], kinds)).toEqual({
+      ok: false,
+      issue: "exists",
+      filename: "a/inner/x.bean",
+      existing: "a/inner",
+    });
+  });
+
+  it("reports a case twin of a file at the second level as a file", () => {
+    const kinds = { files: ["a/Inner"] };
+    expect(checkLedgerFileName("a/inner/x", ["a/Inner"], kinds)).toEqual({
+      ok: false,
+      issue: "exists",
+      filename: "a/inner/x.bean",
+      existing: "a/Inner",
+    });
+  });
+});
+
+// The create handler walks a typed path level by level through listings
+// spelled as they are there; each level's verdict mirrors the server's.
+describe("listingSegmentVerdict", () => {
+  const listing = [
+    { path: "Sub", type: "dir" },
+    { path: "notes.bean", type: "file" },
+  ];
+
+  it("descends into the folder spelled as it is", () => {
+    expect(listingSegmentVerdict(listing, "Sub")).toEqual({
+      kind: "folder",
+      path: "Sub",
+    });
+  });
+
+  it("names a twin spelled another way, in case or form", () => {
+    expect(listingSegmentVerdict(listing, "sub")).toEqual({
+      kind: "clash",
+      path: "Sub",
+      file: false,
+    });
+    expect(
+      listingSegmentVerdict([{ path: "cafe\u0301", type: "dir" }], "caf\u00e9"),
+    ).toEqual({ kind: "clash", path: "cafe\u0301", file: false });
+  });
+
+  it("names a file used as a folder", () => {
+    expect(listingSegmentVerdict(listing, "notes.bean")).toEqual({
+      kind: "clash",
+      path: "notes.bean",
+      file: true,
+    });
+  });
+
+  it("names a twin even beside the folder spelled as it is", () => {
+    expect(
+      listingSegmentVerdict(
+        [
+          { path: "sub", type: "dir" },
+          { path: "Sub", type: "dir" },
+        ],
+        "sub",
+      ),
+    ).toEqual({ kind: "clash", path: "Sub", file: false });
+  });
+
+  it("finds nothing where the folder is not there yet", () => {
+    expect(listingSegmentVerdict(listing, "other")).toEqual({
+      kind: "absent",
     });
   });
 });
