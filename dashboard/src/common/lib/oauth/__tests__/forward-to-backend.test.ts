@@ -42,4 +42,19 @@ describe("OAuth backend forwarding", () => {
       "http://backend-v2:4104/api-gateway/oauth/interaction/abc/login",
     );
   });
+
+  it("forwards the visitor's address so the anonymous login is limited per visitor", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 303 }));
+
+    await proxyOauthInteractionLogin(
+      new Request("https://books.example.test/oauth/mobile-consent?uid=abc", {
+        method: "POST",
+        body: "decision=approve",
+        headers: { "x-forwarded-for": "203.0.113.7" },
+      }),
+    );
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.headers).toMatchObject({ "x-forwarded-for": "203.0.113.7" });
+  });
 });
