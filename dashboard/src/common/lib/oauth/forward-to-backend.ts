@@ -1,3 +1,4 @@
+import { forwardedForHeader } from "@/common/lib/http/forwarded-for";
 import { serverConfig } from "@/config/config.server";
 import { isOauthInteractionUid } from "./interaction-uid";
 
@@ -27,8 +28,8 @@ export function getBackendBase(): string {
 
 /**
  * The headers that let the backend resolve a forwarded OAuth interaction: the
- * browser's interaction cookie, and the public host and scheme it pins the
- * issuer from.
+ * browser's interaction cookie, the public host and scheme it pins the issuer
+ * from, and the visitor's address it rate-limits the anonymous login by.
  */
 export function interactionForwardHeaders(
   request: Request,
@@ -38,6 +39,7 @@ export function interactionForwardHeaders(
     cookie: request.headers.get("cookie") ?? "",
     "x-forwarded-host": url.host,
     "x-forwarded-proto": url.protocol.replace(":", ""),
+    ...forwardedForHeader(request.headers.get("x-forwarded-for")),
   };
 }
 

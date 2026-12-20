@@ -6,9 +6,10 @@ import {
   Observable,
 } from "@apollo/client";
 import { AUTH_SESSION_COOKIE } from "@/common/lib/auth/session-cookie";
+import { forwardedForHeader } from "@/common/lib/http/forwarded-for";
 import { serverConfig } from "@/config/config.server";
 
-import { getCookie } from "@tanstack/react-start/server";
+import { getCookie, getRequestHeader } from "@tanstack/react-start/server";
 
 // Dev-only SSR request logging (see the DEV-gated link wiring below).
 // Never log operation.variables: they can contain user financial data (PII)
@@ -35,13 +36,18 @@ const loggingLink = new ApolloLink((operation, forward) => {
 });
 
 /** Create an Apollo client for server-side rendering. Forwards the incoming
- *  request cookie to the backend so authenticated queries work on the server. */
+ *  request cookie to the backend so authenticated queries work on the server,
+ *  and the visitor's address so anonymous queries are rate-limited per visitor
+ *  rather than as this server (see forwardedForHeader). */
 export function createApolloSsrClient() {
   const token = getCookie(AUTH_SESSION_COOKIE);
   const httpLink = new HttpLink({
     uri: serverConfig.apiUrl,
     fetch,
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...forwardedForHeader(getRequestHeader("x-forwarded-for")),
+    },
   });
   return new ApolloClient({
     ssrMode: true,
