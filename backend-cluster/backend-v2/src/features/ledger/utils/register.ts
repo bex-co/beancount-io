@@ -119,10 +119,15 @@ export function resolveRegisterConversion(
  * them — NFC, the Turkish `İ` and `ı` read as `i`, then case-folded as
  * near as JavaScript gets to Python's `casefold`. `toLowerCase` spells
  * `İ` as `i` and a combining dot, so `assets:istanbul` never named
- * `Assets:İstanbul` (w31-routine/316, the CLI's w5/1034).
+ * `Assets:İstanbul` (w31-routine/316, the CLI's w5/1034), and it spells
+ * the capital sharp `ẞ` as `ß` where `casefold` spells it `ss`, so
+ * `assets:strasse` never named `Assets:STRAẞE` either.
  */
 function foldAccount(name: string): string {
-  const turkish = name.normalize("NFC").replace(/[\u0130\u0131]/gu, "i");
+  const turkish = name
+    .normalize("NFC")
+    .replace(/[\u0130\u0131]/gu, "i")
+    .replace(/\u1e9e/gu, "ss");
   return turkish
     .toUpperCase()
     .toLowerCase()
