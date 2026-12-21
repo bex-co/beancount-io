@@ -4,6 +4,7 @@ import { IContext } from "@/server/graphql/context";
 import type { IAssetStorageService } from "@/features/s3/service/asset-storage-service";
 import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
 import { TEMP_ASSET_SIZE_DESCRIPTION } from "@/features/s3/temp-asset-size-description";
+import { ASSET_VIEW_DESCRIPTION } from "@/features/s3/asset-view-description";
 import {
   TempAssetUploadUrlResponse,
   TempAssetDownloadUrlResponse,
@@ -34,8 +35,7 @@ export class AssetStorageResolver {
 
   @Authenticated()
   @Query(() => TempAssetDownloadUrlResponse, {
-    description:
-      "Generate a presigned download URL for a temporary asset uploaded by the current user. Foreign, malformed, and permanent keys are not exposed.",
+    description: `Generate a presigned download URL for a temporary asset uploaded by the current user. Foreign, malformed, and permanent keys are not exposed. ${ASSET_VIEW_DESCRIPTION}`,
   })
   async generateTempAssetDownloadUrl(
     @Arg("objectKey", () => String, {

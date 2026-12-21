@@ -168,7 +168,7 @@ type Query {
   getLedgerAccountDirectives(ledgerId: String!): [LedgerAccountItem!]!
 
   """
-  Get a presigned S3 download URL for a ledger asset. Validates ledger access — public ledgers require no auth; private ledgers require a valid session.
+  Get a presigned S3 download URL for a ledger asset. Validates ledger access — public ledgers require no auth; private ledgers require a valid session. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif, .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any other file as an attachment; a file without an extension previews when its stored content type is one of those formats.
   """
   getLedgerAssetDownloadUrl(filename: String!, ledgerRepoId: Int!): LedgerAssetDownloadUrlResult!
 
@@ -302,7 +302,7 @@ type Query {
   suggestTransactionCategories(transactions: [TransactionToCategorizeInput!]!, ledgerId: String!): [CategorySuggestion!]!
 
   """
-  Generate a presigned download URL for a temporary asset uploaded by the current user. Foreign, malformed, and permanent keys are not exposed.
+  Generate a presigned download URL for a temporary asset uploaded by the current user. Foreign, malformed, and permanent keys are not exposed. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif, .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any other file as an attachment; a file without an extension previews when its stored content type is one of those formats.
   """
   generateTempAssetDownloadUrl(
     """S3 object key returned by generateTempAssetUploadUrl"""

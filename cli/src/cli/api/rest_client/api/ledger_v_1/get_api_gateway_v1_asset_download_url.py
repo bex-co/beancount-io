@@ -112,7 +112,10 @@ def sync_detailed(
     """Get a ledger asset download URL
 
      Resolve the ledger by numeric repository ID, check current file-read access, and issue the same
-    presigned asset URL as GraphQL. filename is relative to that repository's asset directory.
+    presigned asset URL as GraphQL. filename is relative to that repository's asset directory. The URL
+    previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif,
+    .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any other file as an attachment; a
+    file without an extension previews when its stored content type is one of those formats.
 
     Args:
         ledger_repo_id (int):
@@ -147,7 +150,10 @@ def sync(
     """Get a ledger asset download URL
 
      Resolve the ledger by numeric repository ID, check current file-read access, and issue the same
-    presigned asset URL as GraphQL. filename is relative to that repository's asset directory.
+    presigned asset URL as GraphQL. filename is relative to that repository's asset directory. The URL
+    previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif,
+    .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any other file as an attachment; a
+    file without an extension previews when its stored content type is one of those formats.
 
     Args:
         ledger_repo_id (int):
@@ -177,7 +183,10 @@ async def asyncio_detailed(
     """Get a ledger asset download URL
 
      Resolve the ledger by numeric repository ID, check current file-read access, and issue the same
-    presigned asset URL as GraphQL. filename is relative to that repository's asset directory.
+    presigned asset URL as GraphQL. filename is relative to that repository's asset directory. The URL
+    previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif,
+    .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any other file as an attachment; a
+    file without an extension previews when its stored content type is one of those formats.
 
     Args:
         ledger_repo_id (int):
@@ -210,7 +219,10 @@ async def asyncio(
     """Get a ledger asset download URL
 
      Resolve the ledger by numeric repository ID, check current file-read access, and issue the same
-    presigned asset URL as GraphQL. filename is relative to that repository's asset directory.
+    presigned asset URL as GraphQL. filename is relative to that repository's asset directory. The URL
+    previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif,
+    .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any other file as an attachment; a
+    file without an extension previews when its stored content type is one of those formats.
 
     Args:
         ledger_repo_id (int):

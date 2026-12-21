@@ -45,6 +45,16 @@ const EXTENSION_TYPES: Readonly<Record<string, string>> = {
   ".htm": "text/html",
 };
 
+/**
+ * The extensions a download previews under, matched in any case, in the
+ * order above. The download-URL descriptions name them from this list.
+ */
+export const PREVIEW_EXTENSIONS: readonly string[] = Object.entries(
+  EXTENSION_TYPES,
+)
+  .filter(([, mediaType]) => Object.hasOwn(VIEW_TYPES, mediaType))
+  .map(([extension]) => extension);
+
 const DEFAULT_DOWNLOAD_NAME = "download";
 
 /** RFC 8187 `value-chars`: percent-encode everything outside `attr-char`. */

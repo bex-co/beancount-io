@@ -2611,7 +2611,7 @@ export type Query = {
   /** What the browser sign-in and sign-up pages need to know about this deployment before anyone is signed in. Part of the sign-up ceremony, so it has no REST or MCP twin. */
   deploymentInfo: DeploymentInfoResponse;
   featureFlags: Scalars['JSONObject']['output'];
-  /** Generate a presigned download URL for a temporary asset uploaded by the current user. Foreign, malformed, and permanent keys are not exposed. */
+  /** Generate a presigned download URL for a temporary asset uploaded by the current user. Foreign, malformed, and permanent keys are not exposed. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif, .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any other file as an attachment; a file without an extension previews when its stored content type is one of those formats. */
   generateTempAssetDownloadUrl: TempAssetDownloadUrl;
   /** Describe the CLI authentication request a user code names, so the consent screen can show who is asking before anyone approves. */
   getCliAuthRequest: GetCliAuthRequestResponse;
@@ -2634,7 +2634,7 @@ export type Query = {
   getLedgerAccounts: Array<Scalars['String']['output']>;
   /** Get a downloadable URL for a ledger Git archive (main.zip). Authenticated callers receive the standard token-authenticated v1 URL; public ledgers are readable without auth. */
   getLedgerArchiveDownloadUrl: LedgerAssetDownloadUrlResult;
-  /** Get a presigned S3 download URL for a ledger asset. Validates ledger access — public ledgers require no auth; private ledgers require a valid session. */
+  /** Get a presigned S3 download URL for a ledger asset. Validates ledger access — public ledgers require no auth; private ledgers require a valid session. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif, .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any other file as an attachment; a file without an extension previews when its stored content type is one of those formats. */
   getLedgerAssetDownloadUrl: LedgerAssetDownloadUrlResult;
   /** Get the filter options of a specific ledger */
   getLedgerAttributes: LedgerAttributes;
