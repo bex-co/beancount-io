@@ -87,6 +87,8 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
+- [616](./616.md) — `bea import` reads a NAB-style export's `Merchant Name` as the payee but not `Transaction Details`, so rows with no merchant (salary, transfers) are written with no payee and no narration, exit 0, and two same-day transfers of one amount preview as duplicates of each other; `--duplicates skip` then drops one (A2; routine cli-qa, 2026-12-20)
+- [617](./617.md) — `bea import` refuses Revolut (`Started Date`/`Completed Date`, `State`), Westpac (`Narrative`) and Up (`Time`, `Total (AUD)`) exports on first contact, does not infer NAB's `15 Jan 26`, and its refusal leaves `COLUMN` in roles it did read (A2; routine cli-qa, 2026-12-20)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 
