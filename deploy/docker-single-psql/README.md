@@ -41,7 +41,11 @@ chmod 600 .env
 ```
 
 Edit `.env`: set `APP_DOMAIN`, `API_DOMAIN`, `GIT_DOMAIN`, and `ACME_EMAIL`,
-then replace every `change-me` value including the new
+and set `AUTH_COOKIE_DOMAIN` to a parent domain that contains both
+`APP_DOMAIN` and `API_DOMAIN` (for example `.books.example.com`). Blank keeps
+the beancount.io default, which a browser rejects on your domain, so sign-up
+ends back on the login page; the backend logs a warning at boot when it is
+blank and `APP_DOMAIN` is not under beancount.io. Then replace every `change-me` value including the new
 `POSTGRES_SUPERUSER_PASSWORD`. `openssl rand -hex 32` produces values that are
 strong and safe inside the generated PostgreSQL URI. A new install refuses to
 start until every `change-me` is replaced: `docker compose logs preflight`
