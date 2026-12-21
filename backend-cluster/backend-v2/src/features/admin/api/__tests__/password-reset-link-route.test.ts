@@ -108,6 +108,7 @@ describe("POST /api/admin/password-reset-link", () => {
         emailToken,
         jwt: { deleteByUserId: jest.fn() },
         oauthGrant: { revokeAllForUser: jest.fn() },
+        magicLinkToken: { deleteByUserId: jest.fn() },
       } as never,
       db as never,
       {} as never,

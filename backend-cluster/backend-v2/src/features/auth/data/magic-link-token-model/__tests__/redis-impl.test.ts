@@ -67,6 +67,32 @@ describe("MagicLinkTokenRedisModel", () => {
     });
   });
 
+  describe("deleteByUserId", () => {
+    it("deletes every token in the user's index, then the index", async () => {
+      mockCache.get.mockResolvedValueOnce(JSON.stringify(["id1", "id2"]));
+
+      await model.deleteByUserId("user1");
+
+      expect(mockCache.del).toHaveBeenCalledWith(
+        "auth:magic_link_token:id:id1",
+      );
+      expect(mockCache.del).toHaveBeenCalledWith(
+        "auth:magic_link_token:id:id2",
+      );
+      expect(mockCache.del).toHaveBeenCalledWith(
+        "auth:magic_link_token:user:user1",
+      );
+    });
+
+    it("does nothing when the user has no pending tokens", async () => {
+      mockCache.get.mockResolvedValueOnce(null);
+
+      await model.deleteByUserId("user1");
+
+      expect(mockCache.del).not.toHaveBeenCalled();
+    });
+  });
+
   describe("findOneAndDelete", () => {
     const tokenData = {
       id: "id1",

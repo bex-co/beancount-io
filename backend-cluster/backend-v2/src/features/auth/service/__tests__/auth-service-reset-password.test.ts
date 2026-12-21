@@ -1,5 +1,7 @@
 import "reflect-metadata";
+import { createCache } from "cache-manager";
 import { AuthService } from "../auth-service";
+import { MagicLinkTokenRedisModel } from "@/features/auth/data/magic-link-token-model";
 import { BadUserInputError } from "@/shared/errors";
 import { PasswordPolicyError } from "@/features/auth/utils/password-policy";
 import type { IsPwnedPassword } from "@/features/auth/operations/is-pwned-password";
@@ -85,12 +87,14 @@ function createStore() {
       async () => ({ userId: "user-1" }) as { userId: string } | null,
     ),
   };
+  // The real model over an in-memory store, so a purged link truly cannot redeem.
+  const magicLinkToken = new MagicLinkTokenRedisModel({ cache: createCache() });
   const isPwnedPassword = jest.fn<ReturnType<IsPwnedPassword>, [string]>(
     async () => false,
   );
 
   const service = new AuthService(
-    { user, jwt, oauthGrant, emailToken } as any,
+    { user, jwt, oauthGrant, emailToken, magicLinkToken } as any,
     db as any,
     {} as any,
     {} as any,
@@ -109,6 +113,7 @@ function createStore() {
     oauthGrant,
     user,
     emailToken,
+    magicLinkToken,
     isPwnedPassword,
     verifies,
     passwordOf,
@@ -187,6 +192,43 @@ describe("resetPassword", () => {
     expect(verifies(browser)).toBe(true);
     expect(passwordOf("user-1")).toBe("old-password");
     expect(grantsOf("user-1")).toEqual(["mobile", "connector"]);
+  });
+
+  it("refuses a one-time sign-in link minted before the reset", async () => {
+    const { service } = createStore();
+    const { id: pending } = await service.createOneTimeToken("user-1");
+
+    await service.resetPassword("reset-token", "new-password");
+
+    await expect(
+      service.signInWithMagicLinkToken({ token: pending }),
+    ).rejects.toBeInstanceOf(BadUserInputError);
+  });
+
+  it("lets a link minted after the reset, or another user's link, sign in", async () => {
+    const { service, verifies } = createStore();
+    const { id: theirs } = await service.createOneTimeToken("user-2");
+
+    await service.resetPassword("reset-token", "new-password");
+    const { id: fresh } = await service.createOneTimeToken("user-1");
+
+    const mine = await service.signInWithMagicLinkToken({ token: fresh });
+    const other = await service.signInWithMagicLinkToken({ token: theirs });
+    expect(verifies(mine.token)).toBe(true);
+    expect(verifies(other.token)).toBe(true);
+  });
+
+  it("keeps the password when pending sign-in links could not be purged", async () => {
+    const { service, magicLinkToken, passwordOf } = createStore();
+    jest
+      .spyOn(magicLinkToken, "deleteByUserId")
+      .mockRejectedValueOnce(new Error("synthetic unavailable storage"));
+
+    await expect(
+      service.resetPassword("reset-token", "new-password"),
+    ).rejects.toThrow();
+
+    expect(passwordOf("user-1")).toBe("old-password");
   });
 
   it("revokes nothing for an unknown reset token", async () => {

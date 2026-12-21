@@ -121,6 +121,9 @@ describe("AccountService", () => {
       emailToken: {
         deleteByUserId: jest.fn(),
       },
+      magicLinkToken: {
+        deleteByUserId: jest.fn().mockResolvedValue(undefined),
+      },
       paidCustomer: {
         findByUserId: jest.fn().mockResolvedValue([]),
         deleteByUserId: jest.fn(),
@@ -573,6 +576,19 @@ describe("AccountService", () => {
         userId,
       );
       expect(mockModels.user.deleteByUserId).toHaveBeenCalledWith(tx, userId);
+    });
+
+    it("purges the user's pending one-time sign-in links", async () => {
+      const userId = "user-123";
+      mockModels.user.getById = jest
+        .fn()
+        .mockResolvedValue({ email: "test@example.com", ledger_username: "t" });
+
+      await accountService.deleteAccount(identity(userId));
+
+      expect(mockModels.magicLinkToken.deleteByUserId).toHaveBeenCalledWith(
+        userId,
+      );
     });
 
     // w21/157: Stripe and Plaid ran before the purge, so a failed purge left

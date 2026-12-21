@@ -120,6 +120,7 @@ export class AccountService implements IAccountService {
       | "jwt"
       | "oauthGrant"
       | "emailToken"
+      | "magicLinkToken"
       | "plaidItem"
       | "apiKey"
       | "oidcIdentity"
@@ -497,6 +498,7 @@ export class AccountService implements IAccountService {
 
     // Delete Redis data (separate storage, outside transaction)
     await this.models.emailToken.deleteByUserId(userId);
+    await this.models.magicLinkToken.deleteByUserId(userId);
     return true;
   };
 

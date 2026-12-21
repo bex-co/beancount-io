@@ -151,8 +151,9 @@ async function createStore(options: {
       tx.state!.grants = [];
     },
   };
+  const magicLinkToken = { deleteByUserId: async () => undefined };
   const service = new AuthService(
-    { user, jwt, emailToken, oauthGrant } as never,
+    { user, jwt, emailToken, oauthGrant, magicLinkToken } as never,
     db as never,
     {} as never,
     {} as never,

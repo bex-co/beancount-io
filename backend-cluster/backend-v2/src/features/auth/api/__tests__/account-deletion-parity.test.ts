@@ -53,6 +53,7 @@ async function fixture(
     expect(userId).toBe("usr_ada");
     effects.push(table);
     rows.delete(table);
+    "magic-link",
   };
   const getById = jest.fn(async () => ({
     id: "usr_ada",
@@ -93,6 +94,10 @@ async function fixture(
   });
   const publisher = {
     subscription: async () => ({
+    magicLinkToken: {
+      deleteByUserId: async (userId: string) =>
+        remove("magic-link")(null, userId),
+    },
       subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
       lineItems: [{ autoRenewingPlan: { autoRenewEnabled: true } }],
     }),
@@ -226,6 +231,7 @@ describe("account deletion through real transports and the existing cleanup serv
       } finally {
         await f.close();
       }
+          "magic-link",
     },
   );
   it.each(surfaces)(
@@ -257,6 +263,7 @@ describe("account deletion through real transports and the existing cleanup serv
       }
     },
   );
+          "magic-link",
   it.each(surfaces)(
     "%s stops at failed subscription cancellation",
     async (surface) => {
@@ -303,6 +310,7 @@ describe("account deletion through real transports and the existing cleanup serv
           "jwt",
           "oauth",
           "apikey",
+          "magic-link",
           "plaid",
           "store",
           "store-identity",
@@ -336,6 +344,7 @@ describe("account deletion through real transports and the existing cleanup serv
         expect(f.effects).toEqual(["ledger"]);
         expect(f.cancel).not.toHaveBeenCalled();
       } finally {
+          "magic-link",
         await f.close();
       }
     },
@@ -359,6 +368,7 @@ describe("account deletion through real transports and the existing cleanup serv
   it("rejects target selectors instead of deleting a different account", async () => {
     const f = await fixture();
     try {
+          "magic-link",
       const rest = await fetch(
         `${f.url}/api-gateway/v1/account?userId=other-user`,
         { method: "DELETE" },

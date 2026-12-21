@@ -613,6 +613,8 @@ export class AuthService implements IAuthService {
       // Other delivered links must not survive a completed password change.
       // Failure aborts the password/session transaction; a fresh link can retry.
       await this.models.emailToken.deleteByUserId(emailToken.userId);
+      // Nor may a pending one-time sign-in link mint a session after it.
+      await this.models.magicLinkToken.deleteByUserId(emailToken.userId);
     });
     // Whoever reset the password holds the account's email; let them sign in.
     await clearPasswordFailures(user.email);
