@@ -862,13 +862,14 @@ def _to_transaction(
     open_dates: Sequence[bool] = (),
     reported: Callable[[], Mapping[str, int]] | None = None,
     options: Mapping[str, Any] | None = None,
+    pads: frozenset[tuple[Any, Any]] = frozenset(),
 ) -> TransactionHeader:
     """A loaded transaction as its listing row; `open_dates` marks the lot dates left to booking (w1/406).
 
     `reported` returns the digits per currency the ledger's reports print, which
     bound the zeros a settled leg keeps (`report.settled_number`). `options`
     are the ledger's, whose tolerances say whether that leg reloads balanced
-    (`report.settled_unbalances`).
+    (`report.settled_unbalances`). `pads` are the ledger's `padding_locations`.
     """
     from bea_engine.report import settled_number, settled_unbalances
 
@@ -899,7 +900,7 @@ def _to_transaction(
             # transaction's own precision; JSON keeps the booked figure (w1/453,
             # w1/564, w1/569). `--details` leaves it open where that precision
             # leaves a residue the pasted text does not tolerate (w1/615).
-            units._settled = settled = settled_number(entry, p, reported=reported)
+            units._settled = settled = settled_number(entry, p, pads, reported=reported)
             units._reloads_open = (
                 settled is not None and options is not None and settled_unbalances(entry, p, settled, options)
             )
@@ -960,6 +961,8 @@ def list_transactions(
     what the ledger held before each one. `reported` is the ledger's report
     precision and `options` its options, read for a settled leg (`_to_transaction`).
     """
+    from bea_engine.query import padding_locations
+
     # The same fold account filters use, so Turkish `İ`/`ı` match `i` (w1/132).
     terms = [_search_key(term or "") for term in search or []]
     wanted_tags = {_nfc(tag.lstrip("#")) for tag in tags or []}
@@ -986,7 +989,8 @@ def list_transactions(
         if len(results) >= limit:
             break
     open_dates = _lot_dates_left_open(entries if ledger is None else ledger, results)
-    return [_to_transaction(entry, shared, open_dates.get(id(entry), ()), reported, options) for entry in results]
+    pads = padding_locations(entries if ledger is None else ledger)
+    return [_to_transaction(entry, shared, open_dates.get(id(entry), ()), reported, options, pads) for entry in results]
 
 
 def _search_key(text: str) -> str:

@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [618](./618.md) — A transaction the user flags `P` is read as Beancount's padding by its flag alone, which w1/283 ruled out. Report tables round the digits it writes (`1.005 USD` prints `1.01 USD` while `bea query` prints `98.995 USD`). A write it breaks gets "the proposed pad of …", or the "edit that assertion" advice w1/456 removed (A1; routine cli-qa, 2026-12-20; reintroduced by w1/456 and w1/576)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 

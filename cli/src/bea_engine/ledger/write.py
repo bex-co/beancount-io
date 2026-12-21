@@ -59,7 +59,14 @@ from bea_engine.protocol import (
     UsageError,
     notice,
 )
-from bea_engine.query import format_error, is_unlocated_include, same_file, unlocated_occurrences
+from bea_engine.query import (
+    format_error,
+    is_padding,
+    is_unlocated_include,
+    padding_locations,
+    same_file,
+    unlocated_occurrences,
+)
 
 if TYPE_CHECKING:
     from beancount.parser.lexer import LexBuilder
@@ -2194,7 +2201,6 @@ def _write_transactions(
     nothing (None).
     """
     from beancount.core.data import Transaction
-    from beancount.core.flags import FLAG_PADDING
 
     def content(entry: Any) -> tuple[Any, ...]:
         legs = sorted((posting.account, str(posting.units)) for posting in entry.postings)
@@ -2207,10 +2213,12 @@ def _write_transactions(
     rewritten = _rewritten_in_place(original_lines, written)
 
     def in_place(load: list[Any]) -> list[Any]:
+        # A transaction a ledger line flags `P` is rewritten in place like any other (w1/618).
+        pads = padding_locations(load)
         return [
             entry
             for entry in load
-            if isinstance(entry, Transaction) and entry.flag != FLAG_PADDING and original(entry) in rewritten
+            if isinstance(entry, Transaction) and not is_padding(entry, pads) and original(entry) in rewritten
         ]
 
     def unmatched(load: list[Any], other: list[Any]) -> list[Any]:
@@ -2254,11 +2262,13 @@ def _posts_to(entry: Any | None, *, account: str, commodity: str) -> bool:
     )
 
 
-def _described_change(entry: Any, appended: bool, filenames: dict[Path, Path]) -> str:
-    """A transaction a write adds or rewrites, as a hint names it: a pad's padding, or its location and title."""
-    from beancount.core.flags import FLAG_PADDING
+def _described_change(entry: Any, appended: bool, filenames: dict[Path, Path], pads: frozenset[tuple[Any, Any]]) -> str:
+    """A transaction a write adds or rewrites, as a hint names it: a pad's padding, or its location and title.
 
-    if entry.flag == FLAG_PADDING:
+    Only the padding at one of the load's `pads` is a pad's: a transaction
+    flagged `P` was called "the proposed pad of" its first leg (w1/618).
+    """
+    if is_padding(entry, pads):
         pad = entry.postings
         return f"the proposed pad of {pad[0].account} from {pad[1].account} dated {entry.date}"
     title = "".join(f' "{text}"' for text in (entry.payee, entry.narration) if text)
@@ -2267,7 +2277,11 @@ def _described_change(entry: Any, appended: bool, filenames: dict[Path, Path]) -
 
 
 def _broken_assertion_hint(
-    balance: Any, location: str, changes: list[tuple[Any, bool, Any]], filenames: dict[Path, Path]
+    balance: Any,
+    location: str,
+    changes: list[tuple[Any, bool, Any]],
+    filenames: dict[Path, Path],
+    pads: frozenset[tuple[Any, Any]],
 ) -> str | None:
     """What moves an assertion that held before the write, from the write's own `changes`, or None.
 
@@ -2283,9 +2297,10 @@ def _broken_assertion_hint(
     posting read "+3000.00 USD" under a "500.00 too much" error, and its
     remedy said to re-date an entry `bea update` cannot re-date, which would
     have moved those counted legs too (w1/464).
-    """
-    from beancount.core.flags import FLAG_PADDING
 
+    `pads` are the load's `padding_locations`: a transaction a ledger line
+    flags `P` is no pad, and read as one it was answered by that advice (w1/618).
+    """
     subaccount = f"{balance.account}:"
     currency = balance.amount.currency
 
@@ -2320,7 +2335,7 @@ def _broken_assertion_hint(
             net = was.copy_negate() if net is None else net - was
         if not net:
             continue
-        if entry.flag == FLAG_PADDING and entry.postings[0].account == balance.account:
+        if is_padding(entry, pads) and entry.postings[0].account == balance.account:
             return None
         onto = onto or (not appended and len(posted) > len(counted))
         moves.append((entry, appended, net))
@@ -2332,7 +2347,7 @@ def _broken_assertion_hint(
         )
 
     def described(entry: Any, appended: bool) -> str:
-        return _described_change(entry, appended, filenames)
+        return _described_change(entry, appended, filenames, pads)
 
     many = len(moves) > 1
     if not many:
@@ -4622,7 +4637,6 @@ def validate_candidate(
     """
     from beancount.core import interpolate
     from beancount.core.data import Balance, Close, Commodity, Document, Open, Pad, Transaction
-    from beancount.core.flags import FLAG_PADDING
     from beancount.plugins.unique_prices import UniquePricesError
 
     from bea_engine import managed_load
@@ -4803,7 +4817,7 @@ def validate_candidate(
             changed_transactions = _write_transactions(
                 entries, before_entries, filenames, original_lines, _written_lines()
             )
-        return _broken_assertion_hint(balance, location, changed_transactions, filenames)
+        return _broken_assertion_hint(balance, location, changed_transactions, filenames, _pads())
 
     # What the per-error hints below look up, each built on first use and then
     # shared (w5/124). One mis-dated `open` makes thousands of errors, and a
@@ -4816,8 +4830,15 @@ def validate_candidate(
     cost_holders: dict[str, set[int]] | None = None
     first_inactive_dates: dict[str, Any] | None = None
     last_inactive_dates: dict[str, Any] | None = None
-    pad_locations: set[tuple[Any, Any]] | None = None
+    pad_locations: frozenset[tuple[Any, Any]] | None = None
     source_line_counts: dict[Path, int] = {}
+
+    def _pads() -> frozenset[tuple[Any, Any]]:
+        # Where the load's pads book their padding: what a `P` transaction must sit at to be one (w1/283).
+        nonlocal pad_locations
+        if pad_locations is None:
+            pad_locations = padding_locations(entries)
+        return pad_locations
 
     # Each account's postings at a cost, in load order, and its booking
     # method: what a sale hint needs to name a lot `{}` cannot (w1/398).
@@ -5400,7 +5421,9 @@ def validate_candidate(
                 }
             )
 
-            shown = "; ".join(_described_change(entry, appended, filenames) for entry, appended, _ in causes[:3])
+            shown = "; ".join(
+                _described_change(entry, appended, filenames, _pads()) for entry, appended, _ in causes[:3]
+            )
             title = "".join(f' "{text}"' for text in (sale.payee, sale.narration) if text)
             quoted = f"{format(posting.units.number, 'f')} {commodity} {{}}"
             cause = (
@@ -5767,11 +5790,8 @@ def validate_candidate(
             # A `P` flag alone does not make one: any transaction may carry
             # it, so only the one at a pad's own line is that pad's (w1/283).
             noun = type(error.entry).__name__.lower() if error.entry is not None else "directive"
-            if isinstance(error.entry, Transaction) and error.entry.flag == FLAG_PADDING:
-                if pad_locations is None:
-                    pad_locations = {_meta_location(entry) for entry in entries if isinstance(entry, Pad)}
-                if _meta_location(error.entry) in pad_locations:
-                    noun = "pad"
+            if is_padding(error.entry, _pads()):
+                noun = "pad"
             discovered = _discovered_document(error.entry)
             if discovered is not None:
                 # No directive to edit: the file was auto-discovered, so name

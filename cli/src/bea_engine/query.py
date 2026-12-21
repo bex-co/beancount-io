@@ -2017,8 +2017,9 @@ def build_shell(
                     # unpadded machine cells so spreadsheets and Decimal() parse.
                     return _render_csv(description, rows, out, spreadsheet_safe=self.spreadsheet_safe)
                 if self.settings.format == "beancount":
+                    table = self.context.tables["entries"]
                     return _render_beancount(
-                        rows, out, file, self.context.tables["entries"].options, self._written_precision
+                        rows, out, file, table.options, self._written_precision, padding_locations(table.entries)
                     )
                 if self.settings.format == "text":
                     rows = [tuple(_inert_cell(_text_cell(value)) for value in row) for row in rows]
@@ -2157,6 +2158,29 @@ def _source_location(entry: Any) -> tuple[Any, Any]:
     return (meta.get("filename"), meta.get("lineno"))
 
 
+def padding_locations(entries: Iterable[Any]) -> frozenset[tuple[Any, Any]]:
+    """Each `pad`'s own `(filename, lineno)`: where Beancount books the padding it synthesizes (`is_padding`)."""
+    from beancount.core.data import Pad
+
+    return frozenset(_source_location(entry) for entry in entries if isinstance(entry, Pad))
+
+
+def is_padding(entry: Any, pads: frozenset[tuple[Any, Any]]) -> bool:
+    """Whether `entry` is the padding transaction Beancount synthesized for a pad at one of `pads`.
+
+    Beancount books it with the `P` flag at its pad's own location. The flag
+    alone does not make one: any transaction a ledger line writes may carry
+    it (w1/283). Read as padding, such an entry's written amounts were
+    rounded in every report, and a write that broke an assertion with it was
+    told "the proposed pad of …" or the advice for writing that assertion
+    (w1/618).
+    """
+    from beancount.core.data import Transaction
+    from beancount.core.flags import FLAG_PADDING
+
+    return isinstance(entry, Transaction) and entry.flag == FLAG_PADDING and _source_location(entry) in pads
+
+
 # The options a ledger's validity rests on: the root names its accounts are
 # checked against, and how its amounts book and balance (w5/474).
 _ROOT_OPTIONS = (
@@ -2256,12 +2280,18 @@ def _export_root_changes(rows: Any, options: Mapping[str, Any]) -> tuple[list[st
 
 
 def _render_beancount(
-    rows: Any, out: TextIO, file: Path, options: Mapping[str, Any], reported: Callable[[], Mapping[str, int]]
+    rows: Any,
+    out: TextIO,
+    file: Path,
+    options: Mapping[str, Any],
+    reported: Callable[[], Mapping[str, int]],
+    ledger_pads: frozenset[tuple[Any, Any]],
 ) -> None:
     """Use the writer's syntax fixes with upstream's grouping and exact precision.
 
     `reported` returns the digits per currency the ledger's reports print, which
-    bound the zeros a settled leg keeps (`report.settled_number`).
+    bound the zeros a settled leg keeps (`report.settled_number`). `ledger_pads`
+    are the whole ledger's `padding_locations`, whose padding legs settle too.
     """
     from beancount.core.data import Balance, Commodity, Document, Pad, Transaction
     from beancount.core.display_context import DisplayContext
@@ -2281,13 +2311,13 @@ def _render_beancount(
     # but drops one currency's assertion must keep that currency's amount, and
     # a pad none of whose padding is derived again is left out instead, so it
     # is not reported unused.
-    pads = {_source_location(entry) for (entry,) in rows if isinstance(entry, Pad)}
+    pads = padding_locations(entry for (entry,) in rows)
     balances = {_source_location(entry) for (entry,) in rows if isinstance(entry, Balance)}
     derived: set[tuple[Any, Any]] = set()
     printed: set[tuple[Any, Any]] = set()
     kept = []
     for (entry,) in rows:
-        if isinstance(entry, Transaction) and entry.flag == "P" and _source_location(entry) in pads:
+        if is_padding(entry, pads):
             if entry.postings and _source_location(entry.postings[0]) in balances:
                 derived.add(_source_location(entry))
                 continue
@@ -2307,7 +2337,11 @@ def _render_beancount(
     # reload would not tolerate prints open (w1/615).
     sources: dict[str, tuple[tuple[str, ...], list[int]]] = {}
     rows = [
-        (_with_settled_units(entry, sources, reported, options) if isinstance(entry, Transaction) else entry,)
+        (
+            _with_settled_units(entry, sources, reported, options, ledger_pads)
+            if isinstance(entry, Transaction)
+            else entry,
+        )
         for (entry,) in rows
     ]
     _refuse_undated_lots(rows)
@@ -2369,11 +2403,13 @@ def _with_settled_units(
     sources: dict[str, tuple[tuple[str, ...], list[int]]],
     reported: Callable[[], Mapping[str, int]],
     options: Mapping[str, Any],
+    pads: frozenset[tuple[Any, Any]],
 ) -> Any:
     """The transaction with each leg booking interpolated at its settled number (w1/453, w1/564, w1/569).
 
     Or with no number, where that number leaves a residue the reloaded
     transaction does not tolerate: booking infers the same quotient (w1/615).
+    `pads` are the ledger's `padding_locations`.
     """
     from typing import cast
 
@@ -2382,7 +2418,7 @@ def _with_settled_units(
 
     from bea_engine.report import settled_number, settled_unbalances
 
-    settled = [settled_number(entry, posting, sources, reported) for posting in entry.postings]
+    settled = [settled_number(entry, posting, pads, sources, reported) for posting in entry.postings]
     if all(number is None for number in settled):
         return entry
     # Not compared with `!=`: `-100.0150000000000000000000000` equals `-100.015`.

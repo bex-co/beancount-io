@@ -34,6 +34,8 @@ from bea_engine.query import (
     _significant_places,
     format_error,
     format_errors,
+    is_padding,
+    padding_locations,
 )
 
 KINDS = (
@@ -3266,6 +3268,7 @@ def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dic
     from bea_engine.ledger.reader import forget_source_lines
 
     forget_source_lines()
+    pads = padding_locations(entries)
     precision: dict[str, int] = {}
     # A leg Beancount interpolated holds units times cost or price, with that
     # rate's digits: an amount nobody wrote. Once the ledger writes fractional
@@ -3311,7 +3314,7 @@ def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dic
                 rate(posting.cost)
                 rate(posting.price)
                 if posting.units is not None:
-                    if _computed_units(entry, posting):
+                    if _computed_units(entry, posting, pads):
                         pending.append((entry, posting))
                     else:
                         # A plugin that divides or rewrites a posting leaves it
@@ -3363,7 +3366,7 @@ def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dic
     return precision
 
 
-def _computed_units(entry: Any, posting: Any) -> bool:
+def _computed_units(entry: Any, posting: Any, pads: frozenset[tuple[Any, Any]]) -> bool:
     """Whether Beancount computed this posting's units rather than a ledger line writing them.
 
     A leg booking interpolated carries `__automatic__`. A padding transaction
@@ -3375,10 +3378,12 @@ def _computed_units(entry: Any, posting: Any) -> bool:
     (w1/576). Both kinds count only where the ledger writes no subunits in
     their currency (`written_precision`), and print without their padded
     zeros (`settled_number`).
-    """
-    from beancount.core.flags import FLAG_PADDING
 
-    return bool((posting.meta or {}).get("__automatic__")) or entry.flag == FLAG_PADDING
+    Only the padding at one of the ledger's `pads` (`is_padding`): a
+    transaction a ledger line flags `P` writes its amounts, and read as
+    padding, a written `1.005 USD` printed `1.01 USD` in every report (w1/618).
+    """
+    return bool((posting.meta or {}).get("__automatic__")) or is_padding(entry, pads)
 
 
 def reported_number(number: Decimal, digits: int | None) -> Decimal:
@@ -3569,6 +3574,7 @@ def _written_transaction_precision(
 def settled_number(
     entry: Any,
     posting: Any,
+    pads: frozenset[tuple[Any, Any]],
     sources: dict[str, tuple[tuple[str, ...], list[int]]] | None = None,
     reported: Callable[[], Mapping[str, int]] | None = None,
 ) -> Decimal | None:
@@ -3608,7 +3614,9 @@ def settled_number(
 
     A padding transaction's legs are computed too (`_computed_units`): an
     asserted `965.50 USD` less a booked `970.000 USD` inserts `-4.500 USD`,
-    which prints `-4.50 USD` in a cents ledger (w1/576).
+    which prints `-4.50 USD` in a cents ledger (w1/576). `pads` are the
+    ledger's `padding_locations`, which tell it from a transaction a ledger
+    line flags `P` (w1/618).
 
     Only an interpolated leg whose weight is its units: an inferred lot
     quantity or a converted amount is a real quotient that its cost or price
@@ -3617,7 +3625,7 @@ def settled_number(
     units = posting.units
     number = getattr(units, "number", None)
     if (
-        not _computed_units(entry, posting)
+        not _computed_units(entry, posting, pads)
         or posting.cost is not None
         or posting.price is not None
         or not isinstance(number, Decimal)
