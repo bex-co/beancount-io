@@ -814,3 +814,103 @@ def test_a_ledger_that_never_writes_yen_still_prints_an_inferred_whole_yen_leg_w
     query = "SELECT account, sum(position) AS units WHERE account ~ 'Yen' GROUP BY account"
 
     assert _rows(tmp_path, text, query) == {"Assets:Yen": ["-25000", "JPY"]}
+
+
+# Converted at the inverse of a EUR quote, 2300.00 USD is
+# 2129.629629629629629629629630 EUR: a quotient whose 28th digit is 0. The
+# 8250.00 USD beside it ends in 9 (w1/629).
+INVERSE_QUOTE = """\
+option "operating_currency" "USD"
+2026-01-01 open Assets:Bank USD
+2026-01-01 open Assets:Savings USD
+2026-01-01 open Equity:Opening
+2026-01-02 * "Opening"
+  Assets:Bank      2300.00 USD
+  Assets:Savings   8250.00 USD
+  Equity:Opening
+2026-01-02 price EUR 1.08 USD
+"""
+IN_EUR_BY_ACCOUNT = (
+    "SELECT account, convert(sum(position), 'EUR') AS eur WHERE account ~ '{}' GROUP BY account ORDER BY account"
+)
+
+# 101.00 USD over 2.1 units is 48.09523809523809523809523810 USD a unit.
+TOTAL_COST_ENDING_IN_ZERO = """\
+option "operating_currency" "USD"
+2026-01-01 open Assets:Bank USD
+2026-01-01 open Assets:Fund FUND
+2026-01-01 open Equity:Opening
+2026-01-02 * "Opening"
+  Assets:Bank      1000.00 USD
+  Equity:Opening
+2026-01-03 * "Buy fund"
+  Assets:Fund      2.1 FUND {{101.00 USD}}
+  Assets:Bank     -101.00 USD
+"""
+
+
+@pytest.mark.parametrize("numberify", [False, True], ids=["amounts", "numberified"])
+def test_a_quotient_whose_last_digit_is_zero_reads_at_cents(tmp_path: Path, numberify: bool) -> None:
+    """`2129.62962962962962962962963 EUR` widened every EUR row to 23 decimals (w1/629)."""
+    flags = ["-m"] if numberify else []
+    unit = [] if numberify else ["EUR"]
+
+    assert _rows(tmp_path, INVERSE_QUOTE, *flags, IN_EUR_BY_ACCOUNT.format("Assets")) == {
+        "Assets:Bank": ["2129.63", *unit],
+        "Assets:Savings": ["7638.89", *unit],
+    }
+    # Each alone, beside the control whose quotient ends in 9.
+    assert _rows(tmp_path, INVERSE_QUOTE, *flags, IN_EUR_BY_ACCOUNT.format("Bank")) == {
+        "Assets:Bank": ["2129.63", *unit]
+    }
+    assert _rows(tmp_path, INVERSE_QUOTE, *flags, IN_EUR_BY_ACCOUNT.format("Savings")) == {
+        "Assets:Savings": ["7638.89", *unit]
+    }
+
+
+def test_a_per_unit_cost_whose_last_digit_is_zero_reads_at_cents(tmp_path: Path) -> None:
+    """`2.1 FUND { 48.0952380952380952380952381 USD}`, where `{{100.00 USD}}` read `{ 47.62 USD}` (w1/629)."""
+    summed = _rows(tmp_path, TOTAL_COST_ENDING_IN_ZERO, "SELECT account, sum(position) GROUP BY 1 ORDER BY 1")
+    posted = _cells(tmp_path, TOTAL_COST_ENDING_IN_ZERO, "SELECT position, balance WHERE account = 'Assets:Fund'")
+
+    assert summed["Assets:Fund"] == ["2.1", "FUND", "{", "48.10", "USD}"]
+    assert posted == [["2.1", "FUND", "{", "48.10", "USD}", "2.1", "FUND", "{", "48.10", "USD}"]]
+
+
+@pytest.mark.parametrize("numberify", [False, True], ids=["amounts", "numberified"])
+def test_json_and_csv_keep_a_quotients_last_zero(tmp_path: Path, numberify: bool) -> None:
+    ledger = write_ledger(tmp_path, INVERSE_QUOTE)
+    flags = ["-m"] if numberify else []
+    query = IN_EUR_BY_ACCOUNT.format("Bank")
+    shown = bea(["--json", "--file", str(ledger), "query", *flags, query], tmp_path)
+    csv = bea(["--file", str(ledger), "query", "--format", "csv", *flags, query], tmp_path)
+
+    assert shown.returncode == csv.returncode == 0, shown.stderr + csv.stderr
+    cell = json.loads(shown.stdout)["data"]["rows"][0][1]
+    assert (cell if numberify else cell[0]["units"]["number"]) == "2129.629629629629629629629630"
+    assert csv.stdout.splitlines()[1] == "Assets:Bank,2129.629629629629629629629630" + ("" if numberify else " EUR")
+
+
+@pytest.mark.parametrize(
+    ("number", "summed", "places"),
+    [
+        ("2129.629629629629629629629630", False, 2),
+        ("2129.629629629629629629629630", True, 2),
+        ("48.09523809523809523809523810", False, 2),
+        ("7638.888888888888888888888889", False, 2),
+        # Written values keep their digits, and lose only their trailing zeros.
+        ("-13.7500", False, 2),
+        ("0.12345000", False, 5),
+    ],
+)
+def test_a_currency_learns_no_digits_from_a_quotient(number: str, summed: bool, places: int) -> None:
+    from decimal import Decimal
+
+    from beancount.core.amount import Amount
+
+    from bea_engine.query import _Digits
+
+    digits = _Digits({"USD": 2, "EUR": 2})
+    digits.learn(Amount(Decimal(number), "EUR"), summed=summed)
+
+    assert digits.places("EUR") == places

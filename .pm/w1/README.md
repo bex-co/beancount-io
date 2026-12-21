@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [629](./629.md) — `bea query` text tables still print a division quotient to 23–25 decimals when its 28th digit is 0 (`convert(sum(position), 'EUR')` of 2300.00 USD at `price EUR 1.08 USD` reads `2129.62962962962962962962963 EUR`; a `2.1 FUND {{101.00 USD}}` lot reads `{ 48.0952380952380952380952381 USD}`). `_Digits.learn` strips trailing zeros before `_cost_digits` tests for a full-precision quotient; test the raw number (A1; routine cli-qa, 2026-12-21)
 - [622](./blocked/622.md) — Hosted capital gains (REST, GraphQL, MCP) have the same `{{total}}` running split and compound-cost gap from `203daf0be`; mirror whatever 621 settles (A1; routine cli-qa, 2026-12-20; hosted half of 621, read from code) — **blocked:** fixed in `4e6ae3c48`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 

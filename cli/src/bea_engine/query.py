@@ -6064,8 +6064,12 @@ class _Digits:
         if self.written is None:
             digits = -int(number.as_tuple().exponent)
         else:
+            # A quotient is told by its digits as computed: with its last 0
+            # gone, `2129.629629629629629629629630` is 27 digits long and
+            # read as a value written with 23 decimals (w1/629).
+            as_computed = _cost_digits(number)
             number = _without_trailing_zeros(number)
-            digits = _cost_digits(number)
+            digits = as_computed and _cost_digits(number)
             if summed and digits > places:
                 digits = _before_residue(number, digits)
             digits = _significant_places(number, max(digits, places), summed)
