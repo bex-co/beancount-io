@@ -3216,8 +3216,13 @@ unknown: main.bean:15 (correct the lot's date where the lot was acquired).`
 `--json` lists each such sale under `lots_dated_after_sale` (date, `file`,
 `line`, account, commodity, acquired and label). A reduction without a price states no
 proceeds, so it is never a row. Splits and own-account transfers are such reductions, and the
-same transaction takes the commodity back in, so they stay out. Any other
-one, such as a sale to cash written without `@ PRICE`, still booked its gain,
+same transaction takes the commodity back in, so they stay out. So do a
+ticker change, a share-class conversion and a stock-for-stock merger
+(`-10 OLDCO {100.00 USD, 2025-01-02}` beside `5 NEWCO {200.00 USD, 2025-01-02}`):
+every posting of the transaction is a lot held at cost and one runs the other
+way, so it balances lot for lot, carries the basis over and books no gain. Any other
+one has a leg outside the lots, such as a sale to cash written without `@ PRICE`
+or a merger paid partly in cash, and may have booked a gain,
 so the report names it instead of totalling short: text ends with
 `1 lot reduction without a price is not counted: main.bean:25 (add @ PRICE to
 report it as a sale).` (never a bare `No sales.`), `--json` lists each under

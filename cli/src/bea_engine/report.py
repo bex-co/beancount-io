@@ -1653,10 +1653,12 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
 
     A reduction without a price states no proceeds, so it is never a row.
     Splits and own-account transfers are such reductions, offset in the same
-    transaction by the same commodity coming back in. Any other one — a sale
-    to cash written without `@` — still booked its gain, so it is listed in
-    `unpriced_reductions` rather than dropped: the report says what it left
-    out instead of totalling short (w1/308).
+    transaction by the same commodity coming back in, and so are ticker
+    changes and stock-for-stock mergers, whose every posting is a lot held at
+    cost (`_offset_in_entry`). Any other one, such as a sale to cash written
+    without `@`, has a leg outside the lots and may have booked a gain, so it
+    is listed in `unpriced_reductions` rather than dropped: the report says
+    what it left out instead of totalling short (w1/308, w1/633).
 
     A lot dated after the sale that reduces it, which only a hand edit
     writes, has no holding period: a negative count filed the gain under one
@@ -2037,19 +2039,30 @@ def _named_lot(lots: Any, units: Any, cost: Any) -> Any:
 
 
 def _offset_in_entry(postings: Any, units: Any) -> bool:
-    """Whether the transaction takes `units`' commodity back in: a split or an own-account transfer, not a sale.
+    """Whether the transaction carries a reduction of `units` into other lots rather than selling it.
 
-    A transfer reduces one account and augments another; a split reduces
-    the old lot and augments the new one. Either way the same commodity
-    moves the other way within the one transaction.
+    Two shapes do, and neither books a gain:
+
+    - The same commodity moves the other way: a split reduces the old lot
+      and augments the new one, a transfer reduces one account and augments
+      another (w1/308).
+    - Every posting is a lot held at cost and one of them moves the other
+      way, in any commodity: a ticker change, a share-class conversion or a
+      stock-for-stock merger. With no leg outside the lots there is no cash
+      and no gains leg, so the transaction balances lot for lot at cost and
+      the basis carries over (w1/633). A cash or fee leg beside the lots, as
+      in a merger paid partly in cash, keeps the reduction listed.
     """
-    return any(
-        other.units is not None
-        and isinstance(other.units.number, Decimal)
-        and other.units.currency == units.currency
-        and other.units.number != 0
-        and (other.units.number > 0) != (units.number > 0)
-        for other in postings
+    from beancount.core.position import Cost
+
+    numbered = [other for other in postings if other.units is not None and isinstance(other.units.number, Decimal)]
+    back = [other for other in numbered if _runs_against(units.number, other.units.number)]
+    if any(other.units.currency == units.currency for other in back):
+        return True
+    return (
+        bool(back)
+        and len(numbered) == len(postings)
+        and all(isinstance(other.cost, Cost) and isinstance(other.cost.number, Decimal) for other in postings)
     )
 
 

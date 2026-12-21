@@ -34,7 +34,10 @@ the year's last day, where the queries below compare against the next
 year's first day (`$year_end`). A closed lot is a reducing posting that
 carries both cost and price. A reduction without a price states no proceeds,
 so it is never a row: splits and own-account transfers (the same transaction
-takes the commodity back in) stay out silently, and any other one is listed
+takes the commodity back in) stay out silently, as do ticker changes,
+share-class conversions and stock-for-stock mergers (every posting of the
+transaction is a lot held at cost, so the basis carries over and no gain is
+booked; `bea` 0.5.0 and earlier list these), and any other one is listed
 under `unpriced_reductions` with its `file` and `line`. `bea` 0.4.1 and
 earlier lack that field and drop such a sale without notice, so there the
 tie-out below is the only sign of one. An account booked `"NONE"` matches
@@ -63,8 +66,12 @@ bea --file "$ledger" --json --no-input query "SELECT -sum(number) AS booked_gain
 Quote both outputs. If they disagree, say so and show both figures — a
 difference means a gain was booked somewhere the lot rows do not explain
 (a typed-in gain, a missing price, a differently named account). Each entry
-in `unpriced_reductions` is one such sale: name its `file:line` and say that
-adding the sale price (`@ PRICE`) to that posting reports it. Never adjust a
+in `unpriced_reductions` names a transaction with a leg outside the lots
+(cash, a gains or a fee leg): name its `file:line` and read that transaction.
+If it books a gain, it is a sale, and adding the sale price (`@ PRICE`) to
+that posting reports it. If it books none (a merger paid partly in cash, or
+a ticker change or merger that `bea` 0.5.0 and earlier list), adding a price
+would report a gain the ledger never booked: say so instead. Never adjust a
 row or a total to force the tie.
 
 The queries behind the command, for windows it does not carve (a custom

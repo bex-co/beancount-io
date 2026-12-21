@@ -5,6 +5,8 @@ but the report skipped every reduction without a price, so its total no
 longer tied to the booked gains, and a ledger holding only that sale read
 `No sales.` A split or an own-account transfer, which takes the commodity
 back in within the same transaction, is still no sale and is not listed.
+Neither is a ticker change or a stock-for-stock merger, whose every posting
+is a lot held at cost, so it books no gain (w1/633).
 """
 
 from __future__ import annotations
@@ -256,3 +258,77 @@ def test_a_zero_posting_is_no_sale_priced_or_not(tmp_path: Path) -> None:
     proc = bea(["--file", str(ledger), "report", "capital-gains", "--allow-errors"], tmp_path)
     assert proc.returncode == 0, proc.stderr
     assert "No sales." in proc.stdout and "without a price" not in proc.stdout
+
+
+# A corporate action that swaps one commodity for another and carries the
+# basis over: every posting is a lot held at cost, so the transaction books
+# no gain and the report leaves it out like a split (w1/633). Line 15 is the
+# reduction in each.
+EXCHANGE_OPENING = """\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Cash USD
+2025-01-01 open Assets:Broker
+2025-01-01 open Income:Gains
+2025-01-01 open Equity:Opening-Balances
+
+2025-01-01 * "Opening"
+  Assets:Cash  10000.00 USD
+  Equity:Opening-Balances
+
+2025-01-02 * "Buy"
+  Assets:Broker  10 OLDCO {100.00 USD}
+  Assets:Cash
+
+"""
+
+MERGER = (
+    EXCHANGE_OPENING
+    + """\
+2025-08-01 * "Merger: 2 OLDCO become 1 NEWCO, basis carried over"
+  Assets:Broker  -10 OLDCO {100.00 USD, 2025-01-02}
+  Assets:Broker    5 NEWCO {200.00 USD, 2025-01-02}
+"""
+)
+
+TICKER_CHANGE = (
+    EXCHANGE_OPENING
+    + """\
+2025-08-01 * "Ticker change"
+  Assets:Broker  -4 OLDCO {100.00 USD, 2025-01-02}
+  Assets:Broker   4 NEWCO {100.00 USD, 2025-01-02}
+"""
+)
+
+# The cash leg sits outside the lots, so the report cannot tell this from a
+# sale and keeps naming it.
+MERGER_WITH_CASH = (
+    EXCHANGE_OPENING
+    + """\
+2025-08-01 * "Merger paid partly in cash"
+  Assets:Broker  -10 OLDCO {100.00 USD, 2025-01-02}
+  Assets:Broker    4 NEWCO {200.00 USD, 2025-01-02}
+  Assets:Cash    200.00 USD
+"""
+)
+
+
+@pytest.mark.parametrize("text", [MERGER, TICKER_CHANGE], ids=["merger", "ticker-change"])
+def test_a_ticker_change_or_merger_is_no_sale_and_is_not_listed(tmp_path: Path, text: str) -> None:
+    _, data = _data(tmp_path, text)
+    assert data["rows"] == [] and data["unpriced_reductions"] == []
+
+    _, out = _run(tmp_path, text)
+    assert "No sales." in out and "without a price" not in out
+
+    _, out = _run(tmp_path, text, "--format", "csv")
+    assert list(csv.DictReader(io.StringIO(out))) == []
+
+
+def test_a_merger_paid_partly_in_cash_is_still_listed(tmp_path: Path) -> None:
+    _, data = _data(tmp_path, MERGER_WITH_CASH)
+    assert [(item["line"], item["commodity"], item["quantity"]["number"]) for item in data["unpriced_reductions"]] == [
+        (15, "OLDCO", "10")
+    ]
+
+    ledger, out = _run(tmp_path, MERGER_WITH_CASH)
+    assert f"1 lot reduction without a price is not counted: {ledger}:15 (add @ PRICE to report it as a sale)." in out
