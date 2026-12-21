@@ -2610,6 +2610,11 @@ def _transaction(
         ) from None
     except write.UncostedLegRejected as refused:
         raise _uncosted_refusal(refused) from None
+    except write.CurrencyLessCostRejected as refused:
+        # `{250.00}` on a first purchase beside a leg with no amount: booking
+        # found no currency and upstream said only "Failed to categorize" (w1/637).
+        bare = refused.costs[0]
+        raise protocol.UsageError(f"--posting {bare.number}: {bare.tail} Nothing was written.") from None
     return {
         "written": 1,
         "directive": directive,
@@ -2782,9 +2787,12 @@ def _refuse_currency_less_total(number: int, posting: Any) -> None:
     `{{240}}` parses, but the writer renders it as `{0 # 240}`, which needs a
     currency and failed as "a value that is not one token". Bulk already
     refuses the same shape ("a total cost needs currency", w5/384); the flag
-    path refuses it here, before anything is rendered or written. A per-unit
-    cost without a currency (`{80}`) and an interpolated total (`{100 # USD}`)
-    are not total costs and pass through.
+    path refuses it here, before anything is rendered or written. An
+    interpolated total (`{100 # USD}`) is not a total cost and passes through,
+    as does a per-unit cost without a currency (`{80}`): booking gives that
+    the currency the other postings or the account's lots are in, and a write
+    where it finds none is refused naming the cost as this one is
+    (`CurrencyLessCostRejected`, w1/637).
     """
     from beancount.core.number import MISSING
 
@@ -3815,7 +3823,8 @@ def _misbooked_rows(
     (w1/437); one bought that way books with no cost basis beside them and
     is told the purchase form (w1/440). A purchase whose lot is dated after
     the row is named at its `cost.date` (w1/549), and a move that adds its
-    lots back with no date at that posting's `cost` (w1/555). The batch is
+    lots back with no date at that posting's `cost` (w1/555), as is a
+    purchase at a cost whose currency booking finds nowhere (w1/637). The batch is
     loaded once, as it would stand, and only when a row has one of those shapes; each marked
     posting is read back from its own line. One that does not book (the
     batch is refused for that) stands aside; ledger validation reports it.
@@ -3843,7 +3852,12 @@ def _misbooked_rows(
         if len(lines) == len(directive.postings):
             marked.extend((position, n, lines[n]) for n in stated)
     if not marked and not any(
-        _may_cost_in_itself(d) or _priced_without_cost(d) or _lot_after_row(d) or _may_move_undated(d) for _, d in rows
+        _may_cost_in_itself(d)
+        or _priced_without_cost(d)
+        or _lot_after_row(d)
+        or _may_move_undated(d)
+        or _may_leave_cost_currency(d)
+        for _, d in rows
     ):
         return {}
     target = write.destination(file, into)
@@ -3874,12 +3888,15 @@ def _misbooked_rows(
     self_costs: list[write.SelfCost] = []
     uncosted: list[write.UncostedLeg] = []
     moves: list[write.UndatedMove] = []
+    bare: list[write.CurrencyLessCost] = []
     try:
         write.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=collect)
     except write.SelfCostRejected as refused:
         self_costs = refused.refused
     except write.UndatedMoveRejected as refused:
         moves = refused.moves
+    except write.CurrencyLessCostRejected as refused:
+        bare = refused.costs
     except write.UncostedLegRejected as refused:
         uncosted = refused.legs
     except protocol.LedgerError:
@@ -3906,6 +3923,11 @@ def _misbooked_rows(
             problems.setdefault(index, []).append(
                 f"Row {index + 1}, postings.{move.number - 1}.cost: the posting {move.tail} {move.hint}"
             )
+    for cost in bare:
+        placed = next((p for p, (first, last) in enumerate(spans) if first <= cost.lineno <= last), None)
+        if placed is not None:
+            index = rows[placed][0]
+            problems.setdefault(index, []).append(f"Row {index + 1}, postings.{cost.number - 1}.cost: {cost.tail}")
     for position, n, line in marked:
         index, directive = rows[position]
         units = booked.get(spans[position][0] + line - 1)
@@ -3991,6 +4013,32 @@ def _may_move_undated(directive: Any) -> bool:
         )
         for posting in directive.postings
     )
+
+
+def _may_leave_cost_currency(directive: Any) -> bool:
+    """Whether a bulk row adds units at a cost with no currency that its other legs may not settle (w1/637).
+
+    Booking files each posting under its cost's currency, else its price's,
+    else its units' when it has neither, and gives a posting with none the
+    one currency the others are filed under when it is the only such posting.
+    Otherwise it looks at the account's lots, which only the ledger knows.
+    """
+    stated: set[str] = set()
+    unknown: list[Any] = []
+    for posting in directive.postings:
+        price = posting.price or posting.price_total
+        if (posting.units is None or posting.units.number is None) and price is None:
+            continue  # Left for booking to fill.
+        if posting.cost is not None and posting.cost.currency is not None:
+            stated.add(posting.cost.currency)
+        elif price is not None:
+            stated.add(price.currency)
+        elif posting.cost is None and posting.units is not None:
+            stated.add(posting.units.currency)
+        else:
+            unknown.append(posting)
+    adds = any(posting.units is not None and (posting.units.number or 0) > 0 for posting in unknown)
+    return adds and (len(unknown) != 1 or len(stated) != 1)
 
 
 def _may_cost_in_itself(directive: Any) -> bool:

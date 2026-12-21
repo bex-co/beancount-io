@@ -2644,6 +2644,13 @@ sum to the total exactly: all but one unit at the cost per unit rounded down to
 the total's decimal places, and one unit carrying the rest
 (`29 VTI {33.33 USD, 2025-02-03}` and `1 VTI {33.43 USD, 2025-02-03}`). Any
 other imbalance is reported in Beancount's words alone.
+A cost per unit that names no currency (`{250.00}`, `{}`) takes the one the
+other postings state, or the one the account's lots are held in. When neither
+gives one, as on an account's first purchase beside a cash leg left without an
+amount, the posting is refused (exit **2** for `--posting`, nothing written;
+`Row N, postings.<i>.cost` in bulk input, where `--partial` writes the other
+rows) with the cost to write (`{250.00 USD}`) or the leg to give its amount,
+instead of Beancount's `Failed to categorize posting 1`.
 A `@@` total is written back with `@@` and its exact total, never divided
 into a repeating unit price. A cost is written whole: a total cost keeps its
 total (`{0 # 250.00 USD}`, the same lot as `{{250.00 USD}}`), a currency-only

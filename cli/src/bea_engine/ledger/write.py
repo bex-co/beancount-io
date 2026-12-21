@@ -2758,6 +2758,201 @@ def late_lots(entries: list[Any], filenames: Mapping[Path, Path], target: Path, 
 
 
 @dataclass(frozen=True)
+class CurrencyLessCost:
+    """A new posting adding units at a cost that names no currency, which booking found nowhere else (w1/637)."""
+
+    account: str
+    number: int  # 1-based, in the transaction's posting order
+    cost: Any  # the parsed `CostSpec`: `{250.00}`, `{}` or `{250.00, "lot"}`
+    currency: str  # the currency the refusal writes the cost in
+    stated: tuple[str, ...]  # the currencies the other postings state
+    others: tuple[int, ...]  # the other postings at a cost that names no currency either
+    amountless: tuple[str, ...]  # the accounts of the postings left without an amount
+    purchase: bool  # no other posting takes the commodity out, so the posting buys it
+    source: Path
+    lineno: int
+
+    @property
+    def tail(self) -> str:
+        """What is missing and what to write, worded to follow the posting's name and a colon."""
+        alone = not self.stated and not self.others
+        if self.others:
+            numbers = " and ".join(str(number) for number in self.others)
+            if len(self.others) > 1:
+                why = f"the costs on postings {numbers} name none either"
+            else:
+                why = f"the cost on posting {numbers} names none either"
+        elif self.stated:
+            why = f"the other postings state more than one ({', '.join(self.stated)})"
+        else:
+            why = "no other posting states one"
+            if self.amountless:
+                why += f" ({' and '.join(self.amountless)} {'have' if len(self.amountless) > 1 else 'has'} no amount)"
+        remedy = f"write '{_cost_spec_text(self.cost, self.currency)}'"
+        if not isinstance(self.cost.number_per, Decimal):
+            remedy = f"{'a purchase records its cost, so ' if self.purchase else ''}{remedy} with the cost per unit"
+        if alone and self.amountless:
+            own = "their amounts" if len(self.amountless) > 1 else "its amount"
+            remedy += f", or give {' and '.join(self.amountless)} {own}"
+        return f"the cost {_cost_spec_text(self.cost)} has no currency, and {why}: {remedy}."
+
+
+class CurrencyLessCostRejected(CandidateRejected):
+    """New postings whose cost names no currency that booking could take from anywhere, which a write refuses (w1/637).
+
+    A per-unit or empty cost with no currency (`{250.00}`, `{}`) takes the one
+    the transaction's other postings state, or the one the account's lots are
+    held in. On a first purchase beside a leg left without an amount there is
+    neither, and upstream said only "Failed to categorize posting 1". The
+    locations place each posting for a batch writer.
+    """
+
+    def __init__(self, costs: list[CurrencyLessCost]) -> None:
+        records = [
+            _ErrorRecord(
+                "cost with no currency",
+                f"Proposed append (not written): {item.account}: {item.tail}",
+                item.lineno,
+                [],
+                item.source,
+            )
+            for item in costs
+        ]
+        super().__init__(
+            "A new posting's cost names no currency, and nothing else gives one; nothing was written.",
+            details=_collapse_repeats(records),
+            locations=[(item.source, item.lineno) for item in costs],
+            records=records,
+        )
+        self.costs = costs
+
+
+def currency_less_costs(
+    entries: list[Any],
+    errors: list[Any],
+    options: Mapping[str, Any],
+    filenames: Mapping[Path, Path],
+    target: Path,
+    lines: int,
+) -> list[CurrencyLessCost]:
+    """The postings appended past `target`'s first `lines` lines that add units at a cost booking gave no currency.
+
+    Booking takes a missing cost currency from the transaction's other
+    postings, when they state one currency and no other posting needs it, or
+    from the lots the account holds, and drops the transaction with "Failed to
+    categorize posting N" when neither gives one. Only a posting adding units
+    at a per-unit or empty cost is named: a total cost with no currency is
+    refused before it is written, and a sale that names no currency is another
+    mistake, left to upstream's words.
+    """
+    from beancount.core.data import Open
+    from beancount.core.number import MISSING
+    from beancount.parser.booking_full import CategorizationError
+
+    found: list[CurrencyLessCost] = []
+    opened: dict[str, list[str]] | None = None
+    for error in errors:
+        if not isinstance(error, CategorizationError):
+            continue
+        meta = error.source or {}
+        at = meta.get("lineno")
+        path = Path(str(meta.get("filename", "")))
+        source = filenames.get(path, path)
+        if not isinstance(at, int) or at <= lines or source.resolve() != target:
+            continue
+        postings: list[Any] = list(error.entry.postings)
+        number = next((n for n, p in enumerate(postings, start=1) if (p.meta or {}).get("lineno") == at), None)
+        if number is None:
+            continue
+        posting = postings[number - 1]
+        cost, units = posting.cost, posting.units
+        if cost is None or cost.currency is not MISSING or isinstance(cost.number_total, Decimal):
+            continue
+        if not isinstance(getattr(units, "number", None), Decimal) or units.number <= 0:
+            continue
+        stated: list[str] = []
+        others: list[int] = []
+        amountless: list[str] = []
+        for n, other in enumerate(postings, start=1):
+            if n == number:
+                continue
+            currency = _bucket_currency(other)
+            if isinstance(currency, str):
+                stated.append(currency)
+            elif other.units is MISSING and other.price is None:
+                amountless.append(other.account)
+            elif other.cost is not None:
+                others.append(n)
+        if opened is None:
+            opened = {entry.account: list(entry.currencies or []) for entry in entries if isinstance(entry, Open)}
+        allowed = [opened.get(account) or [] for account in amountless]
+        operating = list(options.get("operating_currency") or [])
+        suggested = [
+            *stated,
+            *(currencies[0] for currencies in allowed if len(currencies) == 1),
+            *operating,
+            "USD",
+        ][0]
+        purchase = not any(
+            other is not posting
+            and getattr(other.units, "currency", None) == units.currency
+            and isinstance(getattr(other.units, "number", None), Decimal)
+            and other.units.number < 0
+            for other in postings
+        )
+        found.append(
+            CurrencyLessCost(
+                posting.account,
+                number,
+                cost,
+                suggested,
+                tuple(dict.fromkeys(stated)),
+                tuple(others),
+                tuple(amountless),
+                purchase,
+                source,
+                at,
+            )
+        )
+    return found
+
+
+def _bucket_currency(posting: Any) -> str | None:
+    """The currency booking files a parsed posting under before it infers any, as upstream's categorizing does."""
+    from beancount.core.number import MISSING
+
+    cost = posting.cost.currency if posting.cost is not None else None
+    price = posting.price.currency if posting.price is not None and posting.price is not MISSING else None
+    if isinstance(cost, str):
+        return cost
+    if isinstance(price, str):
+        return price
+    if cost is None and price is None and posting.units is not MISSING:
+        currency = posting.units.currency
+        return currency if isinstance(currency, str) else None
+    return None
+
+
+def _cost_spec_text(spec: Any, currency: str | None = None) -> str:
+    """A parsed cost as written, `{250.00}` or `{}`, or written in `currency`: `{250.00 USD}`, `{NUMBER USD}`."""
+    from beancount.utils.misc_utils import escape_string
+
+    number = format(spec.number_per, "f") if isinstance(spec.number_per, Decimal) else None
+    parts = []
+    if currency is not None:
+        parts.append(f"{number or 'NUMBER'} {currency}")
+    elif number is not None:
+        parts.append(number)
+    if spec.date:
+        parts.append(spec.date.isoformat())
+    if spec.label:
+        parts.append(f'"{escape_string(spec.label)}"')  # type: ignore[no-untyped-call]
+    if spec.merge:
+        parts.append("*")
+    return "{" + ", ".join(parts) + "}"
+
+
+@dataclass(frozen=True)
 class MovedLot:
     """Units a move takes out of one lot: how many, from which account, and the lot's cost."""
 
@@ -4705,6 +4900,8 @@ def validate_candidate(
         # upstream's words for that blamed the wrong line (w1/402).
         if early := _early_sales(entries, errors, filenames, candidate, target, existing_lines):
             raise EarlySaleRejected(early, ledger)
+        if bare := currency_less_costs(entries, errors, options, filenames, target, existing_lines):
+            raise CurrencyLessCostRejected(bare)
     type_errors = managed_load.data_type_errors(entries, options)
     errors = _in_line_order([*errors, *type_errors])
     original_line_counts = {path: len(lines) for path, lines in original_lines.items()}

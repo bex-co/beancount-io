@@ -66,6 +66,10 @@ def answer(
         # and a purchase priced without its cost units with no cost basis (w1/440).
         leg = refused.legs[0]
         raise protocol.UsageError(f"Write rejected: {leg.leg} {leg.tail} {leg.hint}") from None
+    except ledger_write.CurrencyLessCostRejected as refused:
+        # A cost with no currency that neither the other legs nor the account's lots give one (w1/637).
+        bare = refused.costs[0]
+        raise protocol.UsageError(f"Write rejected: {bare.account}: {bare.tail}") from None
     if dry_run:
         seed = ledger_write.new_include_seed(snapshot, target)
         seeded = seed + snapshot.require_target(target, into=into)
