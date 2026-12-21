@@ -285,12 +285,11 @@ export function composeGains(params: GainsParams): GainsResult {
   // its own key, only against this net, at the cost the engine balanced it
   // and booked its gain at (w1/323).
   const nets = new Map<string, BigNumber>();
-  // Each lot opened by a `{{total}}` or `{per # total}` cost, with the
-  // decimal places it was written in. The journal carries only the divided
-  // per-unit cost, so a sale's basis carried the quotient's residue
-  // (1000.00 over three units read 999.999...9) until {@link atCostPlaces}
-  // rounded it as the sale's gain was booked.
-  const totalCosts = new Map<string, number>();
+  // Each lot opened by a `{{total}}` or `{per # total}` cost. The journal
+  // carries only the divided per-unit cost, so a sale's basis carried the
+  // quotient's residue (1000.00 over three units read 999.999...9) until
+  // {@link atCostPlaces} rounded it as the sale's gain was booked.
+  const totalCosts = new Set<string>();
   for (const entry of [...transactions].reverse()) {
     // The engine could not book it, so no lot moved (the journal lists it
     // only so it can be fixed).
@@ -377,7 +376,9 @@ export function composeGains(params: GainsParams): GainsResult {
         before,
         units,
         shares.get(posting),
-        atCostPlaces(entry.postings, cost, totalCosts.get(bucketKey)),
+        totalCosts.has(bucketKey)
+          ? atCostPlaces(entry.postings, cost, source)
+          : null,
       );
       if (row === null) continue;
       rows.push(row);
@@ -583,10 +584,12 @@ function totalShare(
  * which the journal does not carry: `1000.00` and `1000` divide into the
  * same per-unit price. A sale entry counts when its rows take a share of
  * a `@@` total its lots do not divide, and only inside the report's
- * window, sale dates and account, so most reports read none. An opening
- * entry counts when one of its postings carries a full-precision cost —
- * a `{{total}}` or `{per # total}` divided over its units — whatever the
- * window, as the inventory is followed from the first transaction.
+ * window, sale dates and account, so most reports read none. An entry
+ * counts when one of its postings carries a full-precision cost — a
+ * `{{total}}` or `{per # total}` divided over its units — whatever the
+ * window, as the inventory is followed from the first transaction: an
+ * opening for the total it writes, a sale for the amount it leaves to
+ * booking ({@link atCostPlaces}).
  */
 export function unevenTotalEntries(
   params: Omit<GainsParams, "sources">,
@@ -683,16 +686,11 @@ type WrittenTotalCost = {
   per: BigNumber;
   total: BigNumber;
   currency: string;
-  /** The most decimal places either number is written with. */
-  places: number;
 };
 
-/** A written number, its grouping commas dropped, and its decimal places. */
-function writtenNumber(text: string): { value: BigNumber; places: number } {
-  return {
-    value: new BigNumber(text.replace(/,/gu, "")),
-    places: text.split(".")[1]?.length ?? 0,
-  };
+/** A written number, its grouping commas dropped. */
+function writtenNumber(text: string): BigNumber {
+  return new BigNumber(text.replace(/,/gu, ""));
 }
 
 /**
@@ -732,24 +730,20 @@ function plainTotalCost(
     return null;
   }
   const [total, currency] = amount.slice(-2).map(([, text]) => text);
-  const perNumber = writtenNumber(per);
-  const totalNumber = writtenNumber(total!);
   return {
-    per: perNumber.value,
-    total: totalNumber.value,
+    per: writtenNumber(per),
+    total: writtenNumber(total!),
     currency: currency!,
-    places: Math.max(perNumber.places, totalNumber.places),
   };
 }
 
 /**
- * The decimal places of the total cost `posting` opened with in `source`,
- * or null when no line writes one plainly: the line of the posting's
- * account and commodity whose `{{T CUR}}`, `{P # T CUR}` or `{# T CUR}`
- * cost is in the cost's currency and books, as booking divides it,
- * `(T + P × units) ÷ units`, the posting's per-unit cost. This is the
- * CLI's `split_total_cost` read back. A total written as arithmetic is
- * left to the multiplied-back cost.
+ * Whether `posting` opened with a total cost written plainly in `source`:
+ * a line of the posting's account and commodity whose `{{T CUR}}`,
+ * `{P # T CUR}` or `{# T CUR}` cost is in the cost's currency and books,
+ * as booking divides it, `(T + P × units) ÷ units`, the posting's per-unit
+ * cost. This is the CLI's `split_total_cost` read back. A total written as
+ * arithmetic is left to the multiplied-back cost.
  */
 function writtenTotalCost(
   source: string,
@@ -757,8 +751,7 @@ function writtenTotalCost(
   cost: JournalCostPublic,
   costNumber: BigNumber,
   opened: BigNumber,
-): number | null {
-  const found = new Set<number>();
+): boolean {
   for (const line of source.split(/\r?\n/u)) {
     const parsed = POSTING_LINE.exec(line);
     if (parsed === null || parsed[1] !== posting.account) continue;
@@ -780,22 +773,21 @@ function writtenTotalCost(
         posting.units.currency &&
       booked.eq(costNumber.abs())
     ) {
-      found.add(written.places);
+      return true;
     }
   }
-  return found.size === 1 ? [...found][0]! : null;
+  return false;
 }
 
 /**
- * Record a lot opened by a `{{total}}` or `{per # total}` cost, with the
- * places {@link writtenTotalCost} finds it written in, for its later
- * sales' basis ({@link atCostPlaces}). An opening that states none records
- * nothing, and one added to a lot a plain opening made cannot be told
- * apart from it, so neither records. Two such openings of one lot keep the
- * finer places.
+ * Record a lot opened by a `{{total}}` or `{per # total}` cost
+ * ({@link writtenTotalCost}), for its later sales' basis
+ * ({@link atCostPlaces}). An opening that states none records nothing, and
+ * one added to a lot a plain opening made cannot be told apart from it, so
+ * neither records.
  */
 function recordTotalCost(
-  totalCosts: Map<string, number>,
+  totalCosts: Set<string>,
   bucketKey: string,
   source: string | undefined,
   posting: JournalPostingPublic,
@@ -804,34 +796,48 @@ function recordTotalCost(
   heldBefore: BigNumber,
   units: BigNumber,
 ): void {
-  const existing = heldBefore.isZero() ? undefined : totalCosts.get(bucketKey);
-  if (!heldBefore.isZero() && existing === undefined) return;
+  if (!heldBefore.isZero() && !totalCosts.has(bucketKey)) return;
   const opened = units.abs();
-  const places =
-    source === undefined || opened.isZero()
-      ? null
-      : writtenTotalCost(source, posting, cost, costNumber, opened);
-  if (places === null) {
+  if (
+    source !== undefined &&
+    !opened.isZero() &&
+    writtenTotalCost(source, posting, cost, costNumber, opened)
+  ) {
+    totalCosts.add(bucketKey);
+  } else {
     totalCosts.delete(bucketKey);
-    return;
   }
-  totalCosts.set(bucketKey, Math.max(existing ?? 0, places));
 }
 
 /**
  * The decimal places a reduction's amount at cost (a sale's basis, a
- * cover's proceeds) is rounded to, or null to multiply the cost back
- * exactly, as the CLI's `_at_cost` gives it (w1/621). Booking keeps only
- * the per-unit quotient of a `{{total}}` or `{per # total}` cost, and one
- * that does not terminate runs to full precision:
- * `{300.00 # 10.00 USD}` over three units read a basis of
- * `909.9999999999999999999999999`. Each sale books its own gain from that
- * quotient, rounded where its own amounts round ({@link bookedPlaces}), so
- * its basis is rounded there too: three separate 1-unit sales of a
- * `{{1000.00 USD}}` lot for `600.00` read `333.33` each, the basis behind
- * the `-266.67` each one books. A sale that rounded nothing rounds to
- * `written`, the places the cost was written in. Sharing the total across
- * those sales by running quantity read `333.34` for the middle one, a
+ * cover's proceeds) in a lot opened at a total cost is rounded to, or null
+ * to multiply the cost back exactly, as the CLI's `_at_cost` gives it
+ * (w1/631). Booking keeps only the per-unit quotient of a `{{total}}` or
+ * `{per # total}` cost, and one that does not terminate runs to full
+ * precision: `{300.00 # 10.00 USD}` over three units read a basis of
+ * `909.9999999999999999999999999`. Each sale weighs that quotient times
+ * its units unrounded, so the basis is that product, rounded only to keep
+ * it level with the gain the sale books:
+ *
+ * - When a line of the sale's `source` leaves an amount in the cost
+ *   currency to booking ({@link leavesAmountOpen}), the engine rounds the
+ *   amount it fills in, and the basis is rounded the same way
+ *   ({@link bookedPlaces}): three separate 1-unit sales of a
+ *   `{{1000.00 USD}}` lot for `600.00` read `333.33` each, the basis behind
+ *   the `-266.67` each one books. A sale written in whole numbers rounds
+ *   nothing, so its gain books the full-precision
+ *   `-266.6666666666666666666666667` and the basis stays unrounded beside
+ *   it. Rounded where `{{1000 USD}}` was written, it read `333` and `267`
+ *   per row (w1/632).
+ * - When the sale writes every amount, the engine rounds none, and the
+ *   basis is rounded to the most decimal places any of them is written
+ *   with ({@link finestPlaces}): a gain written `-266.667` beside `600.00`
+ *   reads `266.667`, not `266.67`.
+ *
+ * The journal does not say which amount booking filled in, so without the
+ * sale's source the cost multiplies back. Sharing the total across
+ * separate sales by running quantity read `333.34` for the middle one, a
  * `266.66` gain no posting holds (w1/622): only the legs of one `@@` line
  * meet in one booked gain ({@link totalShare}). A quotient that
  * terminates, or a cost written per unit, multiplies back exactly.
@@ -839,10 +845,65 @@ function recordTotalCost(
 function atCostPlaces(
   postings: readonly JournalPostingPublic[],
   cost: JournalCostPublic,
-  written: number | undefined,
+  source: string | undefined,
 ): number | null {
-  if (written === undefined || !runsFullPrecision(cost.number)) return null;
-  return bookedPlaces(postings, cost.currency) ?? written;
+  if (source === undefined || !runsFullPrecision(cost.number)) return null;
+  return leavesAmountOpen(source, postings, cost.currency)
+    ? bookedPlaces(postings, cost.currency)
+    : finestPlaces(postings, cost.currency);
+}
+
+/** A posting line that writes no number: its account, and a currency alone or nothing. */
+const OPEN_POSTING_LINE =
+  /^[ \t]+(?:[!*&#?%A-Z][ \t]+)?(\S+)(?:[ \t]+([A-Z][A-Z0-9'._-]*))?[ \t]*$/u;
+
+/**
+ * Whether a line of `source`, a transaction's text, leaves an amount in
+ * `currency` for booking to fill in: a posting of that currency whose line
+ * names its account bare (`Income:Gains`) or with the currency alone
+ * (`Income:Gains USD`). Beancount marks the posting it fills
+ * `__automatic__`, which the journal does not carry. A line that writes a
+ * number, even one whose price or cost booking fills in, leaves none.
+ */
+function leavesAmountOpen(
+  source: string,
+  postings: readonly JournalPostingPublic[],
+  currency: string,
+): boolean {
+  const accounts = new Set(
+    postings
+      .filter((posting) => posting.units.currency === currency)
+      .map((posting) => posting.account),
+  );
+  return source.split(/\r?\n/u).some((line) => {
+    const open = OPEN_POSTING_LINE.exec(
+      line.replace(QUOTED_OR_COMMENT, (match) =>
+        match.startsWith(";") ? "" : '""',
+      ),
+    );
+    return (
+      open !== null &&
+      accounts.has(open[1]!) &&
+      (open[2] === undefined || open[2] === currency)
+    );
+  });
+}
+
+/**
+ * The most decimal places any of a transaction's amounts in `currency` is
+ * written with, or null with none past the unit: where a sale that writes
+ * every amount keeps its basis.
+ */
+function finestPlaces(
+  postings: readonly JournalPostingPublic[],
+  currency: string,
+): number | null {
+  let places = 0;
+  for (const { units } of postings) {
+    if (units.currency !== currency) continue;
+    places = Math.max(places, units.number.split(".")[1]?.length ?? 0);
+  }
+  return places > 0 ? places : null;
 }
 
 /**
@@ -855,7 +916,10 @@ function atCostPlaces(
  * engine rounded carries the quantum it rounded to, an
  * `inferred_tolerance_default` included (`*:0.001` books a whole-number
  * sale's gain `-266.667`), and one it left unrounded runs to full
- * precision and is passed over.
+ * precision and is passed over. One that falls a digit short of it
+ * (`-33.3333333333333333333333333`, a cover of `{{1000 USD}}` at `300`)
+ * has as many places as the basis beside it, so rounding there changes
+ * nothing.
  */
 function bookedPlaces(
   postings: readonly JournalPostingPublic[],

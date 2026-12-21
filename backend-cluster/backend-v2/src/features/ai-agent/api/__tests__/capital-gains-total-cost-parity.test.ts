@@ -23,6 +23,12 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
  * as the sale booked its gain, as `bea report capital-gains` does. The stub
  * answers the journal and the entries' source as the ledger service does
  * for these ledgers.
+ *
+ * w1/632, the hosted twin of w1/631: a sale written in whole numbers books
+ * its gain unrounded, and rounding the basis where `{{1000 USD}}` was
+ * written read `333`/`267` per row and `801` against a booked `800`. A sale
+ * that writes a gain finer than its cash (`-266.667` beside `600.00`) read
+ * `333.33`/`266.67` and `800.01` against a booked `800.000`.
  */
 const thirds = {
   number: "333.3333333333333333333333333",
@@ -50,7 +56,35 @@ const SALES = [
   ["5a1e0101", "2025-03-01", "sell one"],
 ] as const;
 
+/** The same three sales of `{{1000 USD}}` in whole numbers, and of a gain written finer. */
+const WHOLE_SALES = SALES.map(([hash, date, narration]) => [
+  hash.replace("5a1e", "3a1e"),
+  date,
+  narration,
+]);
+const FINER_SALES = SALES.map(([hash, date, narration], index) => [
+  hash.replace("5a1e", "4a1e"),
+  date,
+  narration,
+  index === 0 ? "-266.666" : "-266.667",
+]);
+const WHOLE_GAIN = "-266.6666666666666666666666667";
+
 const journal = () => [
+  ...WHOLE_SALES.map(([hash, date, narration]) =>
+    transaction(hash!, date!, narration!, [
+      reduced("Assets:Qa:Whole", "-1", "QAWHL", thirds, "600"),
+      leg("Assets:Qa:Cash", "600", "USD"),
+      leg("Income:Qa:Gains", WHOLE_GAIN, "USD"),
+    ]),
+  ),
+  ...FINER_SALES.map(([hash, date, narration, gain]) =>
+    transaction(hash!, date!, narration!, [
+      reduced("Assets:Qa:Finer", "-1", "QAFIN", thirds, "600.00"),
+      leg("Assets:Qa:Cash", "600.00", "USD"),
+      leg("Income:Qa:Gains", gain!, "USD"),
+    ]),
+  ),
   ...SALES.map(([hash, date, narration]) =>
     transaction(hash, date, narration, [
       reduced("Assets:Qa:Thirds", "-1", "QATHR", thirds, "600.00"),
@@ -77,6 +111,14 @@ const journal = () => [
     { ...leg("Assets:Qa:Thirds", "3", "QATHR"), cost: thirds },
     leg("Assets:Qa:Cash", "-1000.00", "USD"),
   ]),
+  transaction("0e570103", "2025-01-02", "buy three in whole numbers", [
+    { ...leg("Assets:Qa:Whole", "3", "QAWHL"), cost: thirds },
+    leg("Assets:Qa:Cash", "-999.9999999999999999999999999", "USD"),
+  ]),
+  transaction("0e570104", "2025-01-02", "buy three to sell finer", [
+    { ...leg("Assets:Qa:Finer", "3", "QAFIN"), cost: thirds },
+    leg("Assets:Qa:Cash", "-1000.00", "USD"),
+  ]),
 ];
 
 /** Each entry's source, which its context answers. */
@@ -97,6 +139,38 @@ const sources: Record<string, string> = {
     "  Assets:Qa:Cash  1700.00 USD",
     "  Income:Qa:Gains",
   ].join("\n"),
+  "0e570103": [
+    '2025-01-02 * "buy three in whole numbers"',
+    "  Assets:Qa:Whole  3 QAWHL {{1000 USD}}",
+    "  Assets:Qa:Cash",
+  ].join("\n"),
+  "0e570104": [
+    '2025-01-02 * "buy three to sell finer"',
+    "  Assets:Qa:Finer  3 QAFIN {{1000.00 USD}}",
+    "  Assets:Qa:Cash  -1000.00 USD",
+  ].join("\n"),
+  ...Object.fromEntries(
+    WHOLE_SALES.map(([hash, date, narration]) => [
+      hash,
+      [
+        `${date} * "${narration}"`,
+        "  Assets:Qa:Whole  -1 QAWHL {} @ 600 USD",
+        "  Assets:Qa:Cash  600 USD",
+        "  Income:Qa:Gains",
+      ].join("\n"),
+    ]),
+  ),
+  ...Object.fromEntries(
+    FINER_SALES.map(([hash, date, narration, gain]) => [
+      hash,
+      [
+        `${date} * "${narration}"`,
+        "  Assets:Qa:Finer  -1 QAFIN {} @@ 600.00 USD",
+        "  Assets:Qa:Cash  600.00 USD",
+        `  Income:Qa:Gains  ${gain} USD`,
+      ].join("\n"),
+    ]),
+  ),
   ...Object.fromEntries(
     SALES.map(([hash, date, narration]) => [
       hash,
@@ -166,6 +240,30 @@ describe("capital gains on a lot opened at a written total cost", () => {
         ]),
       ],
       "790",
+    ],
+    [
+      "Assets:Qa:Whole",
+      ["2025-03-01", "2025-04-01", "2025-05-01"].map((sale) =>
+        row("Assets:Qa:Whole", "QAWHL", sale, [
+          "1",
+          "600",
+          "333.3333333333333333333333333",
+          "266.6666666666666666666666667",
+        ]),
+      ),
+      "800.0000000000000000000000001",
+    ],
+    [
+      "Assets:Qa:Finer",
+      ["2025-03-01", "2025-04-01", "2025-05-01"].map((sale) =>
+        row("Assets:Qa:Finer", "QAFIN", sale, [
+          "1",
+          "600",
+          "333.333",
+          "266.667",
+        ]),
+      ),
+      "800.001",
     ],
   ])(
     "reads %s's basis as each sale booked its gain on REST, MCP and GraphQL",
