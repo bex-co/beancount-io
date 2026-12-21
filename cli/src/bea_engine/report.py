@@ -1677,12 +1677,11 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     # day, so it runs against no held lot of its own key, only against this
     # net, at the cost Beancount balanced it and booked its gain at (w1/323).
     held_nets: dict[tuple[str, str, str], Decimal] = {}
-    # Each lot bucket opened by a `{{total}}` cost: the written total, the
-    # units it was divided over, and how much of it reductions have taken.
-    # Booking keeps only the divided per-unit cost, so without the total a
-    # sale's basis carries the quotient's residue (1000.00 over three units
-    # read 999.999...9), as `_total_price_share` already avoids for `@@`.
-    cost_totals: dict[tuple[Any, ...], list[Decimal]] = {}
+    # Each lot opened by a `{{T}}` or `{P # T}` cost, with the places it was
+    # written in. Booking keeps only the divided per-unit cost, so a sale's
+    # basis carried the quotient's residue (1000.00 over three units read
+    # 999.999...9) until `_at_cost` rounds it as the sale's gain was booked.
+    cost_quanta: dict[tuple[Any, ...], Decimal] = {}
     for entry in filtered.entries:
         if not isinstance(entry, Transaction):
             continue
@@ -1713,16 +1712,12 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
                 label = named.label if named is not None else label
             lots.add_position(posting)
             if opening:
-                _record_total_cost(cost_totals, posting, before)
+                _record_total_cost(cost_quanta, posting, before)
             if not _runs_against(before, units.number):
                 continue
             # `abs()` rounds to the 28-digit context; `copy_abs()` keeps the
             # exact posted magnitudes so the clamp cannot overstate a close.
             quantity = min(before.copy_abs(), units.number.copy_abs())
-            # Taken here, before the window and account filters below can
-            # skip the row: the lot is consumed either way, and a later
-            # sale's share of the total depends on what this one took.
-            at_cost = _total_cost_share(cost_totals, posting.account, units.currency, cost, quantity)
             if (start is not None and entry.date < start) or (end is not None and entry.date > end):
                 continue
             if matches is not None and not matches(posting.account):
@@ -1758,12 +1753,12 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
                 at_price = quantity * price.number
             proceeds: dict[str, Any]
             basis: dict[str, Any]
-            at_cost_number = at_cost if at_cost is not None else quantity * cost.number
+            at_cost = _at_cost(cost_quanta, entry, posting.account, units.currency, cost, quantity)
             if before > 0:
                 proceeds = {"number": at_price, "currency": price.currency}
-                basis = {"number": at_cost_number, "currency": cost.currency}
+                basis = {"number": at_cost, "currency": cost.currency}
             else:
-                proceeds = {"number": at_cost_number, "currency": cost.currency}
+                proceeds = {"number": at_cost, "currency": cost.currency}
                 basis = {"number": at_price, "currency": price.currency}
             if acquired is not None and acquired > entry.date:
                 dated_after.append(
@@ -1908,79 +1903,80 @@ def _total_price_share(entry: Any, posting: Any, quantity: Decimal) -> Decimal |
     return through(earlier + quantity) - through(earlier)
 
 
-def _record_total_cost(buckets: dict[tuple[Any, ...], list[Decimal]], posting: Any, held_before: Decimal) -> None:
-    """Record the `{{total}}` a lot bucket opened with, for `_total_cost_share`.
+def _record_total_cost(quanta: dict[tuple[Any, ...], Decimal], posting: Any, held_before: Decimal) -> None:
+    """Record a lot opened by a `{{T}}` or `{P # T}` cost, with the places it was written in, for `_at_cost`.
 
-    The total counts only when it is the one the cost came from: in the
-    cost's currency, and divided by the opening's units the cost itself, as
-    `_total_price_share` checks for `@@`. An opening that states none leaves
-    no bucket to share from, and one added to a bucket a plain opening made
-    cannot be told apart from it, so neither records.
+    The written cost counts only when it is the one the cost came from: in
+    the cost's currency, and `(T + P × units) ÷ units` over the opening's
+    units the cost itself, as booking divides it and as `_total_price_share`
+    checks for `@@`. Its places are the most either part was written with.
+    An opening that states none records nothing, and one added to a lot a
+    plain opening made cannot be told apart from it, so neither records; two
+    such openings of one lot keep the finer places.
     """
     from bea_engine.amounts import split_total_cost
     from bea_engine.ledger.reader import _source_lines
 
     units, cost = posting.units, posting.cost
     key = (posting.account, units.currency, cost)
-    bucket = buckets.get(key) if held_before else None
-    if held_before and bucket is None:
+    held = quanta.get(key) if held_before else None
+    if held_before and held is None:
         return
     meta = posting.meta or {}
     filename, lineno = meta.get("filename"), meta.get("lineno")
     lines = _source_lines(filename) if isinstance(filename, str) else None
-    total = (
+    written = (
         split_total_cost(lines[lineno - 1])
         if lines is not None and isinstance(lineno, int) and not isinstance(lineno, bool) and 1 <= lineno <= len(lines)
         else None
     )
     opened = units.number.copy_abs()
-    if (
-        total is None
-        or total[1] != cost.currency
-        or not opened
-        or total[0].copy_abs() / opened != cost.number.copy_abs()
-    ):
-        buckets.pop(key, None)
+    if written is None or written[2] != cost.currency or not opened:
+        quanta.pop(key, None)
         return
-    if bucket is None:
-        buckets[key] = [total[0].copy_abs(), opened, Decimal(0)]
-    else:
-        bucket[0] += total[0].copy_abs()
-        bucket[1] += opened
+    per, total, _ = written
+    if (total + per * opened) / opened != cost.number:
+        quanta.pop(key, None)
+        return
+    places = max(0, *(-int(number.as_tuple().exponent) for number in (per, total)))
+    quantum = Decimal(1).scaleb(-places)
+    quanta[key] = quantum if held is None else min(held, quantum)
 
 
-def _total_cost_share(
-    buckets: dict[tuple[Any, ...], list[Decimal]], account: str, currency: str, cost: Any, quantity: Decimal
-) -> Decimal | None:
-    """`quantity`'s share of the `{{total}}` its lot opened with; None to multiply its cost back.
+def _at_cost(
+    quanta: dict[tuple[Any, ...], Decimal], entry: Any, account: str, currency: str, cost: Any, quantity: Decimal
+) -> Decimal:
+    """`quantity` at its lot's `cost` in the reducing `entry`: a sale's basis, a cover's proceeds.
 
-    The twin of `_total_price_share` for basis: when the total divides into
-    the quantity exactly the share is `total × quantity ÷ opened`; when it
-    does not, the running quantity split it the same way — each share the
-    share through that quantity less the share before it, rounded half-even
-    to the total's written places — so partial sales of one `{{1000.00 USD}}`
-    lot read `333.33`, `333.34`, `333.33` and sum to the booked total. Every
-    reduction takes its share here, reported or not, as the lot is consumed
-    either way. A cost stated per-unit has no bucket and multiplies back.
+    Booking keeps only the per-unit quotient of a `{{T}}` or `{P # T}` cost,
+    and a quotient that does not terminate runs to the decimal context's 28
+    digits: `{300.00 # 10.00 USD}` over three units read a basis of
+    `909.9999999999999999999999999`. Each sale books its own gain from that
+    quotient times its units, rounded by `quantize_with_tolerance` to the
+    quantum its own amounts infer, so such a lot's basis is the same product
+    rounded there: a whole `{{1000.00 USD}}` lot sold for `1700.00` reads
+    `1000.00`, and each of three separate 1-unit sales for `600.00` reads
+    `333.33`, the basis behind the `-266.67` each of them books. A sale that
+    infers no quantum (whole numbers only) rounds to the places the cost was
+    written in. Sharing the total across those sales by running quantity
+    read `333.34` for the middle one, a `266.66` gain no posting holds and
+    none can balance (w1/621): only the legs of one `@@` line meet in one
+    booked gain (`_total_price_share`). A quotient that terminates, or a
+    cost written per unit, multiplies back exactly.
     """
-    bucket = buckets.get((account, currency, cost))
-    if bucket is None or len(cost.number.as_tuple().digits) < getcontext().prec:
-        return None
-    total, opened, sold = bucket
-    if not opened:
-        return None
-    with localcontext() as split:
-        split.clear_flags()
-        share = total * quantity / opened
-        divides = not split.flags[Inexact]
-    bucket[2] = sold + quantity
-    if divides:
-        return share
+    from beancount.core.interpolate import AUTOMATIC_TOLERANCES, quantize_with_tolerance
 
-    def through(running: Decimal) -> Decimal:
-        return (total * running / opened).quantize(total, rounding=ROUND_HALF_EVEN)
-
-    return through(sold + quantity) - through(sold)
+    at_cost: Decimal = quantity * cost.number
+    written = quanta.get((account, currency, cost))
+    if written is None or len(cost.number.as_tuple().digits) < getcontext().prec:
+        return at_cost
+    tolerances = (entry.meta or {}).get(AUTOMATIC_TOLERANCES)
+    if isinstance(tolerances, dict):
+        booked: Decimal = quantize_with_tolerance(tolerances, cost.currency, at_cost)  # type: ignore[no-untyped-call]
+        # It hands back the number itself when the entry infers no quantum.
+        if booked is not at_cost:
+            return booked
+    return at_cost.quantize(written, rounding=ROUND_HALF_EVEN)
 
 
 def _runs_against(held: Decimal, units: Decimal) -> bool:

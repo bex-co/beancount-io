@@ -1045,30 +1045,62 @@ def split_total_price(text: str) -> tuple[Decimal, str] | None:
     return _probed_amount(" ".join(tail))
 
 
-_TOTAL_COST = re.compile(r"\{\{\s*([^{}]*?)\s*\}\}")
+# A cost a lot's opening writes as a total: `{{…}}`, or a compound `{… # …}`.
+_TOTAL_COST = re.compile(r"\{\{[^{}]*\}\}|\{[^{}#]*#[^{}]*\}")
+# The same with its amount first and written plainly; a date or label may follow.
+_PLAIN_TOTAL_COST = re.compile(
+    rf"\{{\{{\s*(?P<total>{_PLAIN_DECIMAL.pattern})\s+(?P<currency>[^\s,{{}}#]+)\s*(?:,[^{{}}]*)?\}}\}}"
+    rf"|\{{\s*(?P<per>{_PLAIN_DECIMAL.pattern})?\s*#\s*(?P<part>{_PLAIN_DECIMAL.pattern})"
+    rf"\s+(?P<unit>[^\s,{{}}#]+)\s*(?:,[^{{}}]*)?\}}"
+)
 
 
-def split_total_cost(text: str) -> tuple[Decimal, str] | None:
-    """The `{{total}}` cost from a posting line as `(number, currency)`, or None.
+def split_total_cost(text: str) -> tuple[Decimal, Decimal, str] | None:
+    """The cost a posting line writes as a total, `(per-unit part, total part, currency)`, or None.
 
-    The twin of `split_total_price` for a lot's opening line: booking divides
-    the total by the posting's units and keeps only the per-unit cost, so a
-    total the units do not divide leaves a residue in every later sale's
-    basis. Only the amount head counts — a date or label may follow it
-    (`{{1000.00 USD, 2025-01-02}}`) — and a plain spelling is read directly,
-    any other (`1000USD`, arithmetic) by the parser probe, as for `@@`.
+    The twin of `split_total_price` for a lot's opening line. Booking divides
+    a `{{T}}` cost, or a compound `{P # T}` one, into `(T + P × units) ÷
+    units` and keeps only that per-unit cost, so a total the units do not
+    divide leaves a residue in every later sale's basis. `{{T}}` and `{# T}`
+    read a per-unit part of `0`. A plain spelling with its amount first
+    (`{{1000.00 USD, 2025-01-02}}`, `{300.00 # 10.00 USD}`) is read directly,
+    any other (`1000USD`, a date first, grouping, arithmetic) by Beancount's
+    own parser, as for `@@`.
     """
-    unquoted = _QUOTED_OR_COMMENT.sub("", text)
+    # A label's quotes stay, emptied, so the probe still reads the spec.
+    unquoted = _QUOTED_OR_COMMENT.sub(lambda found: '""' if found.group(0).startswith('"') else "", text)
     match = _TOTAL_COST.search(unquoted)
     if match is None:
         return None
-    head = match.group(1).split(",", 1)[0].strip()
-    tail = head.split()
-    if len(tail) == 2 and _PLAIN_DECIMAL.fullmatch(tail[0]):
-        return Decimal(tail[0]), tail[1]
-    if not tail:
+    spec = match.group(0)
+    plain = _PLAIN_TOTAL_COST.fullmatch(spec)
+    if plain is not None:
+        if plain["total"] is not None:
+            return Decimal(0), Decimal(plain["total"]), plain["currency"]
+        return Decimal(plain["per"] or 0), Decimal(plain["part"]), plain["unit"]
+    return _probed_cost(spec)
+
+
+def _probed_cost(spec: str) -> tuple[Decimal, Decimal, str] | None:
+    """A total cost spec as `split_total_cost` returns it, read by Beancount's own grammar, or None.
+
+    A total left to interpolation (`{300.00 # USD}`) is no written total. A
+    per-unit part left out (`{# 10.00 USD}`) is Beancount's MISSING, which
+    booking adds nothing for, so it reads `0`.
+    """
+    from beancount.core.position import CostSpec
+
+    entries, errors, _ = parse_exact(f'2026-01-02 * "probe"\n  Assets:Probe 1 PROBE {spec}\n  Equity:Probe\n')
+    entry: Any = entries[0] if len(entries) == 1 and not errors else None
+    cost: Any = entry.postings[0].cost if entry is not None and len(entry.postings) == 2 else None
+    if (
+        not isinstance(cost, CostSpec)
+        or not isinstance(cost.number_total, Decimal)
+        or not isinstance(cost.currency, str)
+    ):
         return None
-    return _probed_amount(head)
+    per = cost.number_per if isinstance(cost.number_per, Decimal) else Decimal(0)
+    return per, cost.number_total, cost.currency
 
 
 def _probed_amount(tail: str) -> tuple[Decimal, str] | None:

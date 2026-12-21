@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 
+from bea_engine.amounts import split_total_cost
 from tests.report_helpers import bea, engine_json, write_ledger
 
 REPRO = """\
@@ -298,6 +299,59 @@ option "operating_currency" "USD"
   Income:Gains
 """
 
+COMPOUND_COST = """\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Cash USD
+2025-01-01 open Assets:Broker "FIFO"
+2025-01-01 open Income:Gains
+
+2025-01-02 * "buy three, commission folded into the cost"
+  Assets:Broker   3 AAA {300.00 # 10.00 USD}
+  Assets:Cash   -910.00 USD
+
+2025-03-01 * "sell all"
+  Assets:Broker  -3 AAA {} @@ 1700.00 USD
+  Assets:Cash     1700.00 USD
+  Income:Gains
+"""
+
+COMPOUND_COST_COVER = """\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Cash USD
+2025-01-01 open Liabilities:Short "FIFO"
+2025-01-01 open Income:Gains
+
+2025-01-02 * "short three, commission folded into the cost"
+  Liabilities:Short  -3 AAA {300.00 # 10.00 USD}
+  Assets:Cash         910.00 USD
+
+2025-03-01 * "cover all"
+  Liabilities:Short   3 AAA {} @@ 300.00 USD
+  Assets:Cash        -300.00 USD
+  Income:Gains
+"""
+
+COMPOUND_COST_PARTIAL = """\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Cash USD
+2025-01-01 open Assets:Broker "FIFO"
+2025-01-01 open Income:Gains
+
+2025-01-02 * "buy three, commission folded into the cost"
+  Assets:Broker   3 AAA {300.00 # 10.00 USD}
+  Assets:Cash   -910.00 USD
+
+2025-03-01 * "sell one"
+  Assets:Broker  -1 AAA {} @@ 400.00 USD
+  Assets:Cash     400.00 USD
+  Income:Gains
+
+2025-04-01 * "sell the other two"
+  Assets:Broker  -2 AAA {} @@ 800.00 USD
+  Assets:Cash     800.00 USD
+  Income:Gains
+"""
+
 
 def test_a_total_cost_is_the_basis_not_its_divided_price(tmp_path: Path) -> None:
     """`{{1000.00 USD}}` over three units books basis 1000.00, as `_total_price_share` does for `@@` proceeds."""
@@ -308,12 +362,78 @@ def test_a_total_cost_is_the_basis_not_its_divided_price(tmp_path: Path) -> None
         assert row["gain"] == {"number": "700.00", "currency": "USD"}
 
 
-def test_partial_sales_share_a_total_cost_by_running_quantity(tmp_path: Path) -> None:
-    rows = _gains(tmp_path, TOTAL_COST_PARTIAL)
+@pytest.mark.parametrize(
+    ("ledger", "gains", "total"),
+    [
+        # A running share of the total read 333.34 for the middle sale, a
+        # 266.66 gain no posting holds, and the rows totalled 800.00 (w1/621).
+        (TOTAL_COST_PARTIAL, ["266.67", "266.67", "266.67"], "800.01"),
+        # Rounded where the cost was written, these read 333 and 267.00.
+        (TOTAL_COST_PARTIAL.replace("{{1000.00 USD}}", "{{1000 USD}}"), ["266.67", "266.67", "266.67"], "800.01"),
+        # A sale written finer books its gain finer, and rounding at cents read 266.670.
+        (TOTAL_COST_PARTIAL.replace("600.00 USD", "600.000 USD"), ["266.667", "266.667", "266.667"], "800.001"),
+        # The quotient multiplied back read 96.6666666666666666666666667.
+        (COMPOUND_COST_PARTIAL, ["96.67", "193.33"], "290.00"),
+    ],
+    ids=["total", "whole-number-total", "finer-sale", "compound"],
+)
+def test_separate_sales_of_a_lot_read_the_gain_each_one_booked(
+    tmp_path: Path, ledger: str, gains: list[str], total: str
+) -> None:
+    """Each sale books its gain from the divided cost, so its row is that gain and the rows foot to the account."""
+    data = json.loads(_stdout(tmp_path, ledger, "--json", "report", "capital-gains"))["data"]
+    booked = json.loads(
+        _stdout(tmp_path, ledger, "--json", "query", "SELECT date, number WHERE account = 'Income:Gains'")
+    )["data"]["rows"]
+    rows = list(csv.DictReader(io.StringIO(_stdout(tmp_path, ledger, "report", "capital-gains", "--format", "csv"))))
 
-    assert [row["basis"]["number"] for row in rows] == ["333.33", "333.34", "333.33"]
-    assert [row["gain"]["number"] for row in rows] == ["266.67", "266.66", "266.67"]
-    assert sum(Decimal(row["basis"]["number"]) for row in rows) == Decimal("1000.00")
+    assert [row["gain"]["number"] for row in data["rows"]] == gains
+    assert [[row["sold"], str(-Decimal(row["gain"]["number"]))] for row in data["rows"]] == booked
+    assert data["totals"]["one_year_or_less"] == {"USD": total}
+    assert -sum(Decimal(number) for _, number in booked) == Decimal(total)
+    assert [row["gain"] for row in rows] == gains
+
+
+@pytest.mark.parametrize(
+    ("ledger", "figures"),
+    [(COMPOUND_COST, ("1700.00", "910.00", "790.00")), (COMPOUND_COST_COVER, ("910.00", "300.00", "610.00"))],
+    ids=["sale", "cover"],
+)
+def test_a_compound_cost_reads_like_its_total_cost_twin(
+    tmp_path: Path, ledger: str, figures: tuple[str, str, str]
+) -> None:
+    """`{300.00 # 10.00 USD}` books as `{{910.00 USD}}` does; its basis read `909.99...9` to 28 digits (w1/621)."""
+    twin = ledger.replace("{300.00 # 10.00 USD}", "{{910.00 USD}}")
+    rows = list(csv.DictReader(io.StringIO(_stdout(tmp_path, ledger, "report", "capital-gains", "--format", "csv"))))
+
+    for written in (ledger, twin):
+        (row,) = _gains(tmp_path, written)
+        assert (row["proceeds"]["number"], row["basis"]["number"], row["gain"]["number"]) == figures
+    assert [(row["proceeds"], row["basis"], row["gain"]) for row in rows] == [figures]
+
+
+@pytest.mark.parametrize(
+    ("text", "written"),
+    [
+        ("3 AAA {{1000.00 USD}}", ("0", "1000.00", "USD")),
+        ('3 AAA {{1000.00 USD, 2025-01-02, "lot #1"}} ; {{5 USD}}', ("0", "1000.00", "USD")),
+        ("3 AAA {300.00 # 10.00 USD}", ("300.00", "10.00", "USD")),
+        ("3 AAA {300 #10.00 USD, 2025-01-02}", ("300", "10.00", "USD")),
+        ("3 AAA {# 10.00 USD}", ("0", "10.00", "USD")),
+        # Past the plain spelling, Beancount's own parser reads the spec.
+        ('3 AAA {2025-01-02, 300.00 # 10.00 USD, "x"}', ("300.00", "10.00", "USD")),
+        ("3 AAA {{2025-01-02, 1,000.00 USD}}", ("0", "1000.00", "USD")),
+        ("3 AAA {(100+200) # 10.00 USD}", ("300", "10.00", "USD")),
+        ("3 AAA {{1000USD}}", ("0", "1000", "USD")),
+        ("3 AAA {300.00 # USD}", None),
+        ("3 AAA {300.00 USD} ; {1 # 2 USD}", None),
+        ('3 AAA {"a # b", 300.00 USD}', None),
+    ],
+)
+def test_split_total_cost_reads_a_total_and_a_compound_cost(text: str, written: tuple[str, str, str] | None) -> None:
+    split = split_total_cost(text)
+
+    assert (None if split is None else (format(split[0], "f"), format(split[1], "f"), split[2])) == written
 
 
 def test_a_cover_reads_the_short_total_cost_as_proceeds(tmp_path: Path) -> None:
