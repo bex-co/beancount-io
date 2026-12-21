@@ -14,6 +14,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -1771,6 +1772,139 @@ class EnvTest(BoardTest):
         self.assertEqual(self.env("set", "codex-auth").returncode, 2)
         self.assertEqual(self.env("forget", "codex-auth").returncode, 2)
         self.assertEqual(self.run_guard("env", "../w2").returncode, 2)
+
+
+PRIVATE = ".internal/.pm/w1"
+GIT_GUARD = GUARD.parent / "git-guard.py"
+
+
+class PrivateBoardTest(RemoteFixture):
+    """A gitignored `.internal/.pm` board: read from the working tree, and never named by a public commit."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.write(".gitignore", ".internal\n")
+        self.push("ignore .internal")
+        self.pull()
+        self.private("README.md", "# private w1\n")
+        self.private("m3/README.md", "milestone\n")
+        self.private("m3/t001.md", task_text("w1/m3/t001.md"))
+        self.private("m4/README.md", "milestone\n")
+        self.private("m4/t001.md", task_text("w1/m4/t001.md", depends_on=["w1/m3"]))
+        self.private("005.md", "note\n")
+        self.private("blocked/007.md", "blocked: needs the owner\n")
+
+    def private(self, rel: str, text: str) -> pathlib.Path:
+        path = self.repo / PRIVATE / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def commit(self, rel: str, text: str, message: str, push: bool = True) -> str:
+        path = self.repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        self.git(self.repo, "add", "--", rel)
+        self.git(self.repo, "commit", "-q", "-m", message)
+        if push:
+            self.git(self.repo, "push", "-q", "origin", "HEAD:main")
+        return self.git(self.repo, "rev-parse", "HEAD").strip()
+
+    def json_of(self, *args: str, session: str | None = None) -> dict:
+        result = self.run_guard(*args, session=session)
+        self.assertIn(result.returncode, (0, 1), result.stderr)
+        return json.loads(result.stdout)
+
+    def test_board_reads_the_private_working_tree(self) -> None:
+        facts = self.json_of("board", PRIVATE)
+        self.assertTrue(facts["private"])
+        self.assertEqual(facts["ready"], ["m3", "005.md"])
+        self.assertEqual(facts["waiting"], {"m4": ["w1/m3"]})  # a dependency names work on the same board
+        self.assertEqual(facts["next"], f"{PRIVATE}/m3")
+        self.assertEqual(facts["blocked"]["review"], ["007.md"])
+        self.assertEqual(self.json_of("board", PRIVATE)["blocked"]["review"], [])
+        self.private("blocked/007.md", "blocked: the owner answered\n")
+        self.assertEqual(self.json_of("board", PRIVATE)["blocked"]["review"], ["007.md"])
+        self.assertEqual(self.json_of("board", "w1")["ready"], [])  # the public w1 is another queue
+        self.assertTrue((self.repo / ".git" / "loopx" / "board-internal-w1.state").exists())
+
+    def test_refuses_a_private_board_that_git_would_track(self) -> None:
+        (self.repo / ".gitignore").write_text("")
+        refused = self.run_guard("board", PRIVATE)
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn("not gitignored", refused.stderr)
+        self.assertEqual(self.run_guard("start", PRIVATE, session=A).returncode, 2)
+        self.assertEqual(self.run_guard("board", ".internal/.pm/../w1").returncode, 2)
+
+    def test_the_stop_hook_and_the_listener_follow_the_private_board(self) -> None:
+        self.run_guard("start", PRIVATE, session=A)
+        self.assertIn(f"the next pick is {PRIVATE}/m3", self.stop(A)["reason"])
+        self.assertIn(f"{PRIVATE}/m3 in flight", self.run_guard("dispatch", f"{PRIVATE}/m3", session=A).stdout)
+        self.assertEqual(self.stop(A), {})  # its worker is running
+        woke = self.run_guard("wait", PRIVATE, *FAST)
+        self.assertEqual(woke.returncode, 0, woke.stderr)
+        self.assertIn("on the private board", woke.stdout)
+
+    def test_outcome_reads_the_private_board_and_reports_leaks_already_public(self) -> None:
+        self.run_guard("start", PRIVATE, session=A)
+        self.run_guard("dispatch", f"{PRIVATE}/005.md", session=A)
+        clean = self.commit("cli/fix.py", "host = 'ledger.internal'\n", "fix(cli): tighten input handling")
+        self.assertEqual(self.json_of("outcome", PRIVATE, "005", clean, "--check", session=A)["where"], "open")
+        (self.repo / PRIVATE / "005.md").rename(self.private("done/005.md", ""))
+        checked = self.json_of("outcome", PRIVATE, "005", clean, "--check", session=A)
+        self.assertEqual((checked["ok"], checked["where"], checked["leaks"]), (True, "done", []))
+        leaky = self.commit("cli/notes.txt", "see .internal/.pm/w1/done/005.md\n", "fix(cli): the bug (w1/005)")
+        verified = self.json_of("outcome", PRIVATE, "005", clean, leaky, session=A)
+        self.assertTrue(verified["ok"])  # the outcome stands: the leak is reported, not undone
+        self.assertTrue(verified["settled"])
+        self.assertEqual([(leak["sha"], leak["in"]) for leak in verified["leaks"]], [(leaky[:9], "message"), (leaky[:9], "diff")])
+        self.assertNotIn("leaks", self.json_of("outcome", "w2", "001", clean))  # a public board is not checked
+
+    def test_leaks_checks_unpushed_commits_before_the_push(self) -> None:
+        self.run_guard("start", PRIVATE, session=A)
+        self.run_guard("dispatch", f"{PRIVATE}/m3", session=A)
+        self.commit("cli/fix.py", "x = 1\n", "fix(cli): a crash (w1/m3)", push=False)
+        leaked = self.run_guard("leaks", session=A)
+        self.assertEqual(leaked.returncode, 1, leaked.stderr)
+        self.assertEqual(json.loads(leaked.stdout)["leaks"][0]["in"], "message")
+        self.assertEqual(self.run_guard("leaks", PRIVATE, "m3").returncode, 1)
+        self.git(self.repo, "commit", "-q", "--amend", "-m", "fix(cli): handle an empty row")
+        self.assertEqual(self.run_guard("leaks", session=A).returncode, 0)
+        # Public loops, and sessions with no loop, are not checked; a public workstream is not a target.
+        self.run_guard("start", "w2", session=B)
+        self.assertFalse(json.loads(self.run_guard("leaks", session=B).stdout)["checked"])
+        self.assertEqual(self.run_guard("leaks", "w2").returncode, 2)
+
+    def test_git_guard_refuses_a_push_that_would_publish_the_private_board(self) -> None:
+        def push_verdict(session: str) -> dict:
+            result = subprocess.run(
+                [sys.executable, str(GIT_GUARD)], capture_output=True, text=True, env=self.guard_env(), check=False,
+                input=json.dumps({"session_id": session, "tool_name": "Bash", "tool_input": {"command": "git push origin main"}}),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout) if result.stdout.strip() else {}
+
+        self.run_guard("start", PRIVATE, session=A)
+        self.run_guard("start", "w2", session=B)
+        self.commit("cli/notes.txt", "evidence in .internal/qa-run/out.txt\n", "fix(cli): a crash", push=False)
+        refused = push_verdict(A)["hookSpecificOutput"]
+        self.assertEqual(refused["permissionDecision"], "deny")
+        self.assertIn("private board", refused["permissionDecisionReason"])
+        self.assertEqual(push_verdict(B), {})  # a public loop may cite .internal evidence, as it does today
+        (self.repo / "cli/notes.txt").write_text("evidence kept locally\n")
+        self.git(self.repo, "commit", "-q", "--amend", "-a", "-m", "fix(cli): a crash")
+        self.assertEqual(push_verdict(A), {})
+
+    def test_a_private_routine_list_is_read_from_the_working_tree(self) -> None:
+        shutil.rmtree(self.repo / PRIVATE / "m3")
+        shutil.rmtree(self.repo / PRIVATE / "m4")
+        (self.repo / PRIVATE / "005.md").unlink()
+        self.private("routine/README.md", "| name | command | every |\n| --- | --- | --- |\n| audit | review the auth paths | 1d |\n")
+        self.assertEqual(self.json_of("board", PRIVATE)["next"], "routine:audit")
+        done = self.run_guard("routine-done", PRIVATE, "audit", "empty")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIsNone(self.json_of("board", PRIVATE)["next"])
+        self.assertTrue((self.repo / ".git" / "loopx" / "routine-internal-w1.state").exists())
 
 
 if __name__ == "__main__":

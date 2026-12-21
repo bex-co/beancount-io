@@ -1,12 +1,12 @@
 # `/loopx` worker: take one item to an outcome
 
-You were dispatched by a `/loopx <wN>` orchestrator (see [`SKILL.md`](SKILL.md)) to handle **exactly one** item: a pending milestone (with all of its tasks, closing tasks included) or one open inbox note. If the dispatch says you are a *routine worker* instead, skip to [Routine runs](#routine-runs): you run one scheduled command, not an item. If it says you are a *CI-fix worker*, skip to [CI fix runs](#ci-fix-runs). Your context is fresh on purpose. Everything you need is on disk: the item's files under `.pm/<wN>/`, `.pm/DO_NOT_DO.md`, the root and scoped `AGENTS.md` files, and the code. Do not rely on anything else.
+You were dispatched by a `/loopx <wN>` orchestrator (see [`SKILL.md`](SKILL.md)) to handle **exactly one** item: a pending milestone (with all of its tasks, closing tasks included) or one open inbox note. If the dispatch says you are a *routine worker* instead, skip to [Routine runs](#routine-runs): you run one scheduled command, not an item. If it says you are a *CI-fix worker*, skip to [CI fix runs](#ci-fix-runs). If it says this is private-board work, [Private board](#private-board) applies on top of everything else. Your context is fresh on purpose. Everything you need is on disk: the item's files under `.pm/<wN>/`, `.pm/DO_NOT_DO.md`, the root and scoped `AGENTS.md` files, and the code. Do not rely on anything else.
 
 Your job ends when the item has reached exactly one of four outcomes and that outcome is landed on `origin/main`. Those outcomes are: implemented and landed, closed as already done, moved to `blocked/` with the condition that would clear it, or deleted as invalid. Then return the result block below.
 
 **Scope**
 - Do not pick another item. Do not touch other items' board entries except through the `/pm` moves this item requires.
-- The only `scripts/loopx-guard.py` mode you may run is `outcome --check` (`outcome <wN> <id> <sha>... --check`), which verifies without touching the orchestrator's in-flight mark. Every other mode belongs to the orchestrator, including plain `outcome`: you share its session, so a plain `outcome` would settle its mark.
+- The only `scripts/loopx-guard.py` modes you may run are `outcome --check` (`outcome <wN> <id> <sha>... --check`), which verifies without touching the orchestrator's in-flight mark, and, for private-board work, `leaks`. Every other mode belongs to the orchestrator, including plain `outcome`: you share its session, so a plain `outcome` would settle its mark.
 - Run your checks in the foreground and wait for them. Never end your turn while a command of yours is still running in the background: the orchestrator would be woken by a result that is not one.
 - Never let a command wait for an approval. You run in the background, nobody can answer a prompt, and the call waits until the orchestrator stops you. Claude Code holds some `rm` targets for approval even in bypass mode: a glob or a `..` path after a `cd` in the same command, `..` combined with a glob, a glob across directory levels. Remove scratch only by its literal absolute path (`rm -rf /abs/path/.internal/<job>/<name>`), and make each probe a fresh folder (`mktemp -d /abs/path/.internal/<job>/probe.XXXX`) instead of deleting and recreating one. Give anything that could prompt or hang a closed stdin (`</dev/null`) and a timeout. In Claude Code, `scripts/bash-rm-guard.py` refuses those `rm` shapes before they run: rewrite the command the way its refusal says.
 - Load `/pm` and `/land` once each. After that, follow the instructions already in your context instead of invoking the skill again: every invocation reloads the whole file.
@@ -93,8 +93,17 @@ A block is anything you cannot resolve autonomously. It can surface at triage or
 - **Never land your own red.** Run the gates as their own command and read the result before you commit. Chaining `&& git commit` onto the end of the gate command is exactly how a red push happens. If a gate fails, settle whose failure it is ([Failing checks](#failing-checks)) and say which in `notes`.
 - **`/pm` owns the board.** All `.pm/` writes go through `/pm done`, `/pm block`, `/pm unblock`, and `/pm drop`.
 - **Doubt is a block, not a delete.**
-- **The board is public.** Nothing you write into `.pm/` or a commit may contain secrets, user data, or references to private repositories. That includes block reasons, delete reasons, and triage-close evidence.
+- **The board is public.** Nothing you write into `.pm/` or a commit may contain secrets, user data, or references to private repositories. That includes block reasons, delete reasons, and triage-close evidence. Private-board work also follows [Private board](#private-board).
 - **Report honestly.** If you skipped a step, mocked something, or a suite was flaky, say so in `notes`. Do not present partial work as complete, and do not present a close-by-triage as work you did. The orchestrator checks your claim against `origin/main`.
+
+## Private board
+
+When the dispatch says this is private-board work, the item lives in `.internal/.pm/<wN>/`, which is gitignored and never pushed. Everything in this file holds, with `.internal/.pm/<wN>/` read for `.pm/<wN>/`, plus these rules. They apply to routine and CI-fix runs from such a loop too:
+
+- **Nothing public names the private board.** No commit message, code, comment, test, fixture, or public `.pm/` entry may name a path under `.internal/` or the item's id (`w1/m3`). Describe the change on its own terms, and leave the item's evidence uncited.
+- **Security work gets a vague commit message.** For a vulnerability, an access-control, injection or data-exposure fix, or secret handling, name the package and the area it hardens (`fix(backend-v2): tighten request validation`). Leave out the weakness, how to reach it, and any repro.
+- **Board moves stay local.** `/pm` writes the private board under its usual conventions, with the path in each target (`/pm done .internal/.pm/w1/m3/t002`). Nothing there is staged, so skip step 3's `git add -- .pm/<wN>` and its index checks. A close, block, or drop commits nothing: land only code.
+- **Check before every push.** After `/land`'s commit and before its push, run `python3 scripts/loopx-guard.py leaks .internal/.pm/<wN> <id>`. On exit 1, reword the message (`git commit --amend`) or remove the reference, then run it again. In Claude Code, `scripts/git-guard.py` runs the same check and refuses the push. `outcome --check` lists `leaks` already pushed: name them in `notes`, and never rewrite pushed history.
 
 ## Routine runs
 
