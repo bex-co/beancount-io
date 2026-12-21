@@ -45,15 +45,26 @@ def test_action_installs_check_matchers_and_unmatchers() -> None:
     assert action["inputs"]["file"]["default"] == "main.bean"
     steps = action["runs"]["steps"]
     assert any("setup-uv" in step.get("uses", "") for step in steps)
-    install = next(step["run"] for step in steps if step.get("name") == "Install bea")
-    assert "beancount-io==${{ inputs.version }}" in install
-    assert "GITHUB_PATH" in install
-    by_name = {step.get("name"): step.get("run", "") for step in steps}
-    assert "problem-matcher.json" in by_name["Register bea problem matchers"]
-    assert '--file "${{ inputs.file }}" check' in by_name["Validate ledger"]
-    assert 'format "${{ inputs.file }}" --check' in by_name["Check formatting"]
+    named = {step.get("name"): step for step in steps}
+    install = named["Install bea"]
+    assert install["env"] == {"ACTION_VERSION": "${{ inputs.version }}"}
+    assert '"beancount-io==${ACTION_VERSION}"' in install["run"]
+    assert "GITHUB_PATH" in install["run"]
+    by_name = {name: step.get("run", "") for name, step in named.items()}
+    assert "${GITHUB_ACTION_PATH}/problem-matcher.json" in by_name["Register bea problem matchers"]
+    for name in ("Validate ledger", "Check formatting"):
+        assert named[name]["env"] == {"ACTION_FILE": "${{ inputs.file }}"}
+    assert '--file "$ACTION_FILE" check' in by_name["Validate ledger"]
+    assert 'format "$ACTION_FILE" --check' in by_name["Check formatting"]
     assert "bea-check" in by_name["Remove bea problem matchers"]
     assert "bea-format" in by_name["Remove bea problem matchers"]
+
+
+def test_action_scripts_read_inputs_only_from_the_environment() -> None:
+    # A value spliced into a script by an expression becomes shell code; read
+    # through a quoted variable, a ledger path like `a"; b` stays one argument.
+    for step in _action()["runs"]["steps"]:
+        assert "${{" not in step.get("run", ""), step.get("name")
 
 
 def test_hooks_expose_check_and_format() -> None:

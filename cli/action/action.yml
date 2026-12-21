@@ -21,18 +21,24 @@ runs:
         enable-cache: false
     - name: Install bea
       shell: bash
+      env:
+        ACTION_VERSION: ${{ inputs.version }}
       run: |
-        uv tool install --python 3.12 "beancount-io==${{ inputs.version }}"
+        uv tool install --python 3.12 "beancount-io==${ACTION_VERSION}"
         echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
     - name: Register bea problem matchers
       shell: bash
-      run: echo "::add-matcher::${{ github.action_path }}/problem-matcher.json"
+      run: echo "::add-matcher::${GITHUB_ACTION_PATH}/problem-matcher.json"
     - name: Validate ledger
       shell: bash
-      run: bea --no-input --file "${{ inputs.file }}" check
+      env:
+        ACTION_FILE: ${{ inputs.file }}
+      run: bea --no-input --file "$ACTION_FILE" check
     - name: Check formatting
       shell: bash
-      run: bea --no-input format "${{ inputs.file }}" --check
+      env:
+        ACTION_FILE: ${{ inputs.file }}
+      run: bea --no-input format "$ACTION_FILE" --check
     - name: Remove bea problem matchers
       if: always()
       shell: bash
