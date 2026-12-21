@@ -62,6 +62,21 @@ const log = logger.child({ module: "ssh-proxy" });
 const MAX_REFUSALS_PER_CONNECTION = 10;
 
 /**
+ * Keys Gitea may accept on one connection that has not signed in. Past this,
+ * the next new key closes the connection before its lookup, whether or not it
+ * would have signed in.
+ *
+ * The address budget for unsigned keys cannot bound one connection: it is
+ * charged only once the connection has closed, and never if it signs in. A
+ * real client offers each key in its agent at most once and signs with the
+ * first one the agent will sign with, so only keys Gitea holds that the agent
+ * declines to sign with count here. Ten, matching the refusal cap, so an agent
+ * holding many of them still reaches the one it signs with. Together the two
+ * caps bound the lookups one connection causes to twenty.
+ */
+const MAX_ACCEPTED_KEYS_PER_CONNECTION = 10;
+
+/**
  * Refused keys one source address may present per window. Past this, further
  * keys from that address are refused before the Gitea lookup.
  *
@@ -81,9 +96,10 @@ const ADDRESS_REFUSAL_LIMIT = { max: 60, windowMs: TTL.MIN_1 };
  * Telling a client that a key is acceptable costs a lookup and proves nothing,
  * since a public key is no secret; only the signature that should follow does.
  * Normal git use never reaches this budget: a connection that signs in is not
- * charged, however many keys it offered first. An honest client is charged
- * only when its agent declines to sign (a hardware key left untouched, a
- * dismissed approval prompt), at the pace of a person. Generous for the same
+ * charged for the keys it offered first (`MAX_ACCEPTED_KEYS_PER_CONNECTION`
+ * bounds those). An honest client is charged only when its agent declines to
+ * sign (a hardware key left untouched, a dismissed approval prompt), at the
+ * pace of a person. Generous for the same
  * shared-address reason as the refusal limit, and kept apart from it so
  * neither budget eats into the other.
  */
@@ -103,6 +119,12 @@ const TOO_MANY_UNSIGNED_PROBES =
   "Too many SSH connections from this address had a key accepted and closed " +
   "without signing with it, which is what an agent that declines to sign does.";
 
+/** The same, for a connection past `MAX_ACCEPTED_KEYS_PER_CONNECTION`. */
+const TOO_MANY_ACCEPTED_KEYS =
+  "Too many SSH keys were accepted on one connection without a signature. A " +
+  "client whose agent declines to sign with several keys can set " +
+  "IdentitiesOnly yes and IdentityFile for this host in ~/.ssh/config.";
+
 /** What one connection's authentication has done so far. */
 interface AuthAttempts {
   readonly remote: string | undefined;
@@ -114,7 +136,7 @@ interface AuthAttempts {
    * Accounts Gitea attributed keys to on this connection, by key blob, so the
    * signed request for a key reuses the answer to its first request. Never
    * shared between connections: a key removed in Gitea stops working at the
-   * next one.
+   * next one. Its size is what `MAX_ACCEPTED_KEYS_PER_CONNECTION` caps.
    */
   readonly identified: Map<string, SshIdentity>;
   /**
@@ -329,6 +351,20 @@ export class SshProxyServer {
     // reuses the first one's lookup; only the signature is new.
     const keyBlob = Buffer.from(ctx.key.data);
     const keyId = keyBlob.toString("base64");
+    // Only a new key costs a lookup, so only a new key meets the cap: the
+    // signed request for a key already accepted is always answered.
+    if (
+      !attempts.identified.has(keyId) &&
+      attempts.identified.size >= MAX_ACCEPTED_KEYS_PER_CONNECTION
+    ) {
+      return this.hangUp(
+        ctx,
+        client,
+        attempts,
+        "too many accepted keys",
+        TOO_MANY_ACCEPTED_KEYS,
+      );
+    }
     const identity =
       attempts.identified.get(keyId) ??
       (await this.authenticator.identify(keyBlob));
@@ -456,6 +492,7 @@ export class SshProxyServer {
       remote: attempts.remote,
       why,
       refusals: attempts.refusals,
+      accepted: attempts.identified.size,
       hint,
     });
     ctx.reject();

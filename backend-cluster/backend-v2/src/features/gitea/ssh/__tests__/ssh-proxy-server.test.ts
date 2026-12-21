@@ -531,6 +531,53 @@ describe("SshProxyServer", () => {
           ).toBe(true);
         }
       }, 30_000);
+
+      describe("on one connection", () => {
+        /** `n` key pairs besides the client's, all held by the same user. */
+        async function startHolding(n: number) {
+          const others = Array.from({ length: n }, (_, i) =>
+            generateTestKeyPair(`held-${i}`),
+          );
+          const made = await start(
+            "user-1",
+            others.map((k) => k.publicKey),
+          );
+          return {
+            ...made,
+            // The client's key last, as the worst case for an agent.
+            agentKeys: [
+              ...others.map((k) => k.privateKey),
+              clientKey.privateKey,
+            ],
+          };
+        }
+
+        it("closes the connection at its eleventh accepted key before looking it up, even one its agent would sign with", async () => {
+          const { lookups, agentKeys } = await startHolding(10);
+
+          // Declines the first ten keys and would sign with the eleventh.
+          expect(await offerFromAgent(port, agentKeys, 10)).toBe(false);
+          expect(lookups).toHaveBeenCalledTimes(10);
+        }, 30_000);
+
+        it("signs in an agent whose tenth accepted key is the one it signs with", async () => {
+          const { lookups, agentKeys } = await startHolding(9);
+
+          expect(await offerFromAgent(port, agentKeys, 9)).toBe(true);
+          expect(lookups).toHaveBeenCalledTimes(10);
+        }, 30_000);
+
+        it("lets a user whose agent signs with the last of six held keys run ten git operations a minute", async () => {
+          const { lookups, agentKeys } = await startHolding(5);
+
+          for (let op = 0; op < 10; op++) {
+            expect(
+              await untilServerCloses(() => offerFromAgent(port, agentKeys, 5)),
+            ).toBe(true);
+          }
+          expect(lookups).toHaveBeenCalledTimes(60);
+        }, 30_000);
+      });
     });
   });
 });
