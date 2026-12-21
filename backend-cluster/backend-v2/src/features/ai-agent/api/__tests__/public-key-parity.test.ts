@@ -5,13 +5,14 @@ import { LedgerPublicKeyService } from "@/features/ledger/service/ledger-public-
 import { LedgerPublicKeyQueryResolver } from "@/features/ledger/api/resolvers/ledger-public-key-resolver.query";
 import { LedgerPublicKeyMutationResolver } from "@/features/ledger/api/resolvers/ledger-public-key-resolver.mutation";
 import {
+  AuthorizationDeniedError,
   AuthorizationService,
   SourceBackedRelationshipEvaluator,
   AUTHORIZATION_ACTIONS,
 } from "@/server/api/authorization";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
-import { NotFoundError, ConflictError } from "@/shared/errors";
+import { NotFoundError, ConflictError, ErrorCategory } from "@/shared/errors";
 import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
@@ -22,6 +23,21 @@ const identity: Identity = {
   scopes: new Set(["ledger.admin"]),
   tokenId: "tok_public_keys",
 };
+const accountWideKey: Identity = {
+  ...identity,
+  method: "apikey",
+  tokenId: "akey_public_keys",
+};
+const session: Identity = {
+  userId: "usr_alice",
+  method: "session",
+  scopes: new Set(),
+};
+// An SSH key reaches every ledger on the account, so a credential pinned to
+// one ledger may not manage them.
+const pin = { ledgerScope: "alice/books", ledgerScopeRepoId: 7 };
+const pinnedKey: Identity = { ...accountWideKey, ...pin };
+const pinnedOAuth: Identity = { ...identity, ...pin };
 const key = {
   id: 1,
   fingerprint: "SHA256:fixture",
@@ -193,32 +209,31 @@ async function fixture(caller = identity) {
   };
 }
 describe("SSH public keys through actual adapters and exact-self authorization", () => {
-  it.each([identity, { ...identity, ledgerScope: "someone/books" }])(
-    "reads the caller's keys, independent of a ledger pin",
-    async (caller) => {
-      const f = await fixture(caller);
-      try {
-        expect(await (await f.request()).json()).toEqual([expected]);
-        const g = await f.gql(`{listPublicKeys{${fields}}}`);
-        expect(g.errors).toBeUndefined();
-        expect(g.data?.listPublicKeys).toEqual([expected]);
-        expect(await (await f.request("/1")).json()).toEqual(expected);
-        const one = await f.gql(`{getPublicKey(keyId:1){${fields}}}`);
-        expect(one.errors).toBeUndefined();
-        expect(one.data?.getPublicKey).toEqual(expected);
-        expect(
-          f.authorize.mock.calls.every(
-            ([v]) => v.resource === "user:usr_alice",
-          ),
-        ).toBe(true);
-        expect(
-          f.getApiContext.mock.calls.every(([id]) => id === "usr_alice"),
-        ).toBe(true);
-      } finally {
-        await f.close();
-      }
-    },
-  );
+  it.each([
+    ["an account-wide OAuth grant", identity],
+    ["an unpinned API key", accountWideKey],
+    ["a session", session],
+  ])("reads the caller's keys with %s", async (_label, caller) => {
+    const f = await fixture(caller);
+    try {
+      expect(await (await f.request()).json()).toEqual([expected]);
+      const g = await f.gql(`{listPublicKeys{${fields}}}`);
+      expect(g.errors).toBeUndefined();
+      expect(g.data?.listPublicKeys).toEqual([expected]);
+      expect(await (await f.request("/1")).json()).toEqual(expected);
+      const one = await f.gql(`{getPublicKey(keyId:1){${fields}}}`);
+      expect(one.errors).toBeUndefined();
+      expect(one.data?.getPublicKey).toEqual(expected);
+      expect(
+        f.authorize.mock.calls.every(([v]) => v.resource === "user:usr_alice"),
+      ).toBe(true);
+      expect(
+        f.getApiContext.mock.calls.every(([id]) => id === "usr_alice"),
+      ).toBe(true);
+    } finally {
+      await f.close();
+    }
+  });
   // w23-routine/038: the host caps a page at 50 and answers more with 50.
   it("refuses a limit above the host's page size on REST and GraphQL", async () => {
     const f = await fixture();
@@ -257,7 +272,7 @@ describe("SSH public keys through actual adapters and exact-self authorization",
   it.each(surfaces)(
     "persists creation, readOnly values, uniqueness, and deletion via %s",
     async (surface) => {
-      const f = await fixture({ ...identity, ledgerScope: "someone/books" });
+      const f = await fixture(accountWideKey);
       try {
         for (const readOnly of [undefined, false, true, null]) {
           const input = {
@@ -346,6 +361,59 @@ describe("SSH public keys through actual adapters and exact-self authorization",
           ).toHaveLength(1);
         }
         expect(f.getApiContext).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    },
+  );
+  it.each([
+    ["API key", pinnedKey],
+    ["OAuth grant", pinnedOAuth],
+  ])(
+    "refuses a ledger-pinned %s every operation with 403 on REST and GraphQL, before upstream work",
+    async (_label, caller) => {
+      const f = await fixture(caller);
+      try {
+        const forbidden = {
+          ok: false,
+          error: {
+            code: ErrorCategory.FORBIDDEN,
+            metadata: {
+              reason: "credential_not_permitted",
+              hint: expect.stringContaining("ledger pin"),
+            },
+          },
+        };
+        for (const response of [
+          await f.request(),
+          await f.request("/1"),
+          await f.request("", "POST", {
+            key: "ssh-ed25519 fixture-new",
+            title: "new",
+          }),
+          await f.request("/1", "DELETE"),
+        ]) {
+          expect(response.status).toBe(403);
+          expect(await response.json()).toMatchObject(forbidden);
+        }
+        for (const source of [
+          `{listPublicKeys{${fields}}}`,
+          `{getPublicKey(keyId:1){${fields}}}`,
+          `mutation{createPublicKey(key:"ssh-ed25519 fixture-new",title:"new"){id}}`,
+          `mutation{deletePublicKey(keyId:1){id}}`,
+        ]) {
+          const g = await f.gql(source);
+          expect(g.errors).toHaveLength(1);
+          const denied = g.errors?.[0]?.originalError;
+          expect(denied).toBeInstanceOf(AuthorizationDeniedError);
+          expect(denied).toMatchObject({
+            category: ErrorCategory.FORBIDDEN,
+            metadata: { reason: "credential_not_permitted" },
+          });
+        }
+        expect(f.getApiContext).not.toHaveBeenCalled();
+        expect(f.records.has(1)).toBe(true);
+        expect(f.records.size).toBe(2);
       } finally {
         await f.close();
       }

@@ -181,9 +181,9 @@ beside `AuthorizationService`:
 | `user.profile.search`                  | `GQL Query.getUserByExactMatch`                | browser session only                                 | exact-self `user#can_read_profile`               |
 | `user.profile.update`                  | `GQL Mutation.updateUsername`, `updateProfile` | browser session only                                 | exact-self `user#can_write_profile`              |
 | `user.delete`                          | `GQL Mutation.deleteAccount`                   | browser session or OAuth                             | exact-self `user#can_write_lifecycle`            |
-| `user.credentials.list`                | GraphQL/REST/MCP API-key list                  | session, or OAuth/API key with `ledger.admin`        | exact-self `user#can_read_credentials`           |
+| `user.credentials.list`                | GraphQL/REST/MCP API-key list                  | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_read_credentials`           |
 | `user.credentials.create`              | GraphQL/REST/MCP API-key create                | session, or OAuth with `ledger.admin`; never API key | exact-self `user#can_write_credentials`          |
-| `user.credentials.revoke`              | GraphQL/REST/MCP API-key revoke                | session, or OAuth/API key with `ledger.admin`        | key owner has `user#can_write_credentials`       |
+| `user.credentials.revoke`              | GraphQL/REST/MCP API-key revoke                | session; account-wide OAuth/API key, `ledger.admin`  | key owner has `user#can_write_credentials`       |
 | `user.billing.status.read`             | `GQL Query.subscriptionStatus`                 | session, or the Beancount app's OAuth client         | exact-self `user#can_read_billing`               |
 | `user.billing.checkout.create`         | `GQL Mutation.createSubscriptionSession`       | browser session only                                 | exact-self `user#can_write_billing`              |
 | `user.billing.portal.create`           | `GQL Mutation.createStripePortalSession`       | browser session only                                 | exact-self `user#can_write_billing`              |
@@ -225,10 +225,10 @@ beside `AuthorizationService`:
 | `ledger.collaborators.update`          | `GQL Mutation.addOrUpdateLedgerCollaborator`   | session, or OAuth/API key with `ledger.admin`        | current `ledger#can_write_collaborators`         |
 | `ledger.collaborators.delete`          | `GQL Mutation.deleteLedgerCollaborator`        | session, or OAuth/API key with `ledger.admin`        | current `ledger#can_write_collaborators`         |
 | `ledger.collaborators.leave`           | `GQL Mutation.leaveLedger`                     | session, or OAuth/API key with `ledger.admin`        | current explicit collaborator `ledger#can_leave` |
-| `user.public_keys.list`                | `GQL Query.listPublicKeys`                     | session, or OAuth/API key with `ledger.admin`        | exact-self `user#can_read_public_keys`           |
-| `user.public_keys.read`                | `GQL Query.getPublicKey`                       | session, or OAuth/API key with `ledger.admin`        | exact-self `user#can_read_public_keys`           |
-| `user.public_keys.create`              | `GQL Mutation.createPublicKey`                 | session, or OAuth/API key with `ledger.admin`        | exact-self `user#can_write_public_keys`          |
-| `user.public_keys.delete`              | `GQL Mutation.deletePublicKey`                 | session, or OAuth/API key with `ledger.admin`        | exact-self `user#can_write_public_keys`          |
+| `user.public_keys.list`                | `GQL Query.listPublicKeys`                     | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_read_public_keys`           |
+| `user.public_keys.read`                | `GQL Query.getPublicKey`                       | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_read_public_keys`           |
+| `user.public_keys.create`              | `GQL Mutation.createPublicKey`                 | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_write_public_keys`          |
+| `user.public_keys.delete`              | `GQL Mutation.deletePublicKey`                 | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_write_public_keys`          |
 
 These actions are permissions; the `read`/`write` operational class in
 `op-class.ts` is only the stable rate-budget and legacy audit category. Every
@@ -446,6 +446,14 @@ half of creating a new ledger; it fabricates no ledger relation. Public-key
 list/get/create/delete use `user#can_read_public_keys` and
 `user#can_write_public_keys` and preserve the current key format and Fava
 ownership/not-found behavior.
+
+Managing SSH keys and listing or revoking API keys require an account-wide
+credential (`requireAccountWideCredential`): an SSH key or another API key
+reaches every ledger on the account, so a credential pinned to one ledger is
+refused with `credential_not_permitted` rather than allowed to widen its own
+reach. Minting stays open to a pinned OAuth grant, because the minted key
+inherits the pin, and introspection reports only on a token the caller already
+holds. Ledger creation refuses a pin in `LedgerWorkflow.createLedger`.
 
 ### Ledgers
 

@@ -33,7 +33,9 @@ old exemption prose or the operation's rate-limit class. In particular:
   only to a ledger its minter can read: a ledger that does not exist and one
   private to others both refuse with the concealed `NOT_FOUND` "Ledger not
   found" that reads give, so minting never confirms a ledger exists
-  (w31-routine/444). API-key management is not on MCP at all (exception 9).
+  (w31-routine/444). Listing and revoking keys need an account-wide
+  credential: a ledger-pinned one is refused 403 on REST and GraphQL. API-key
+  management is not on MCP at all (exception 9).
 - Ledger and bank calls select a target, then the protected service checks current
   relationships and the credential pin. Target selection never grants authority.
 - The public social reads `getUserProfile`, `getUserRepositories` and
@@ -625,7 +627,8 @@ behavior is preserved rather than replaced by a transport-specific fallback.
 
 SSH public-key list/get/create/delete now have REST and MCP bindings through
 `LedgerPublicKeyService`. They preserve exact-self administrative authorization
-and account behavior for ledger-pinned credentials. The `managePublicKeys`
+and need an account-wide credential: an SSH key reaches every ledger on the
+account, so a ledger-pinned credential is refused 403. The `managePublicKeys`
 create/delete branches retain separate canonical actions and validate their
 own inputs. `public-key-parity.test.ts` runs the actual adapters, service, PDP,
 and exact-self relationship evaluator with controlled per-user key storage;

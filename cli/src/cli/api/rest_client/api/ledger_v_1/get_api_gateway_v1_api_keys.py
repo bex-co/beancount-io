@@ -100,7 +100,8 @@ def sync_detailed(
     """List your API keys
 
      Every key you have minted, newest first, including revoked and expired ones. Keys are shown by
-    prefix — the key itself was returned once, when it was created.
+    prefix — the key itself was returned once, when it was created. A credential pinned to one ledger
+    gets 403.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -126,7 +127,8 @@ def sync(
     """List your API keys
 
      Every key you have minted, newest first, including revoked and expired ones. Keys are shown by
-    prefix — the key itself was returned once, when it was created.
+    prefix — the key itself was returned once, when it was created. A credential pinned to one ledger
+    gets 403.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -148,7 +150,8 @@ async def asyncio_detailed(
     """List your API keys
 
      Every key you have minted, newest first, including revoked and expired ones. Keys are shown by
-    prefix — the key itself was returned once, when it was created.
+    prefix — the key itself was returned once, when it was created. A credential pinned to one ledger
+    gets 403.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -172,7 +175,8 @@ async def asyncio(
     """List your API keys
 
      Every key you have minted, newest first, including revoked and expired ones. Keys are shown by
-    prefix — the key itself was returned once, when it was created.
+    prefix — the key itself was returned once, when it was created. A credential pinned to one ledger
+    gets 403.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

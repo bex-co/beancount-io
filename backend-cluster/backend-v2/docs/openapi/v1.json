@@ -8145,7 +8145,7 @@
     "/api-gateway/v1/public-keys": {
       "get": {
         "summary": "List the caller's SSH public keys",
-        "description": "Administrative account operation. Uses the authenticated user, including for ledger-pinned credentials. Pagination is passed to the key service.",
+        "description": "Administrative account operation; a credential pinned to one ledger gets 403. Uses the authenticated user. Pagination is passed to the key service.",
         "tags": [
           "Ledger v1"
         ],
@@ -8337,7 +8337,7 @@
       },
       "post": {
         "summary": "Create an SSH public key for the caller",
-        "description": "Administrative account operation. Key format and uniqueness are checked by the repository service. readOnly defaults to false.",
+        "description": "Administrative account operation; a credential pinned to one ledger gets 403. Key format and uniqueness are checked by the repository service. readOnly defaults to false.",
         "tags": [
           "Ledger v1"
         ],
@@ -8510,7 +8510,7 @@
     "/api-gateway/v1/public-keys/{keyId}": {
       "get": {
         "summary": "Read the caller's SSH public key",
-        "description": "Administrative account operation. The key is fetched using the authenticated user's key API.",
+        "description": "Administrative account operation; a credential pinned to one ledger gets 403. The key is fetched using the authenticated user's key API.",
         "tags": [
           "Ledger v1"
         ],
@@ -8666,7 +8666,7 @@
       },
       "delete": {
         "summary": "Delete the caller's SSH public key",
-        "description": "Administrative account operation. The repository service enforces key ownership.",
+        "description": "Administrative account operation; a credential pinned to one ledger gets 403. The repository service enforces key ownership.",
         "tags": [
           "Ledger v1"
         ],
@@ -25539,7 +25539,7 @@
     "/api-gateway/v1/api-keys": {
       "get": {
         "summary": "List your API keys",
-        "description": "Every key you have minted, newest first, including revoked and expired ones. Keys are shown by prefix — the key itself was returned once, when it was created.",
+        "description": "Every key you have minted, newest first, including revoked and expired ones. Keys are shown by prefix — the key itself was returned once, when it was created. A credential pinned to one ledger gets 403.",
         "tags": [
           "Ledger v1"
         ],
@@ -25787,7 +25787,7 @@
     "/api-gateway/v1/api-keys/{id}": {
       "delete": {
         "summary": "Revoke an API key",
-        "description": "Stops the key working from the next request onward. Revoking twice is not an error, and a key id you do not own reads as not found.",
+        "description": "Stops the key working from the next request onward. Revoking twice is not an error, and a key id you do not own reads as not found. A credential pinned to one ledger gets 403.",
         "tags": [
           "Ledger v1"
         ],

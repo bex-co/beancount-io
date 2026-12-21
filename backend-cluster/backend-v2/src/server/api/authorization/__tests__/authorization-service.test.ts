@@ -139,6 +139,37 @@ const USER_CONTROL_PLANE_ACTIONS = [
   ],
 ] as const;
 
+/** Managing the account's SSH keys and API keys, each with a target it takes. */
+const ACCOUNT_CREDENTIAL_ACTIONS = [
+  [AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_LIST, userResource("usr_alice")],
+  [AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_READ, userResource("usr_alice")],
+  [AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_CREATE, userResource("usr_alice")],
+  [AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_DELETE, userResource("usr_alice")],
+  [AUTHORIZATION_ACTIONS.USER_CREDENTIALS_LIST, userResource("usr_alice")],
+  [AUTHORIZATION_ACTIONS.USER_CREDENTIALS_REVOKE, apiKeyResource("akey_ci")],
+] as const;
+
+/** The relationships that put the account's SSH keys or API keys in reach. */
+const ACCOUNT_CREDENTIAL_RELATIONS: ReadonlySet<string> = new Set([
+  USER_RELATIONSHIPS.READ_CREDENTIALS,
+  USER_RELATIONSHIPS.WRITE_CREDENTIALS,
+  USER_RELATIONSHIPS.READ_PUBLIC_KEYS,
+  USER_RELATIONSHIPS.WRITE_PUBLIC_KEYS,
+]);
+
+/**
+ * Actions on those relationships that a ledger-pinned credential may still
+ * take, because neither reaches past the pin.
+ */
+const PIN_PRESERVING_CREDENTIAL_ACTIONS: Readonly<
+  Partial<Record<AuthorizationAction, string>>
+> = {
+  [AUTHORIZATION_ACTIONS.USER_CREDENTIALS_CREATE]:
+    "a key minted under a pin inherits that pin, and an API key cannot mint",
+  [AUTHORIZATION_ACTIONS.USER_CREDENTIALS_INTROSPECT]:
+    "reports only on a token whose plaintext the caller already holds",
+};
+
 const ASSISTED_ACTION_CASES = [
   {
     action: AUTHORIZATION_ACTIONS.ASSISTED_FILE_PARSE,
@@ -603,6 +634,133 @@ describe("AuthorizationService", () => {
       reason: "credential_not_permitted",
     });
     expect(relationships.check).not.toHaveBeenCalled();
+  });
+
+  describe("managing the account's SSH keys and API keys", () => {
+    const pinned = (method: "apikey" | "oauth"): Identity => ({
+      ...identity(method, "usr_alice", ["ledger.admin"]),
+      ledgerScope: "alice/books",
+      ledgerScopeRepoId: 7,
+    });
+
+    it.each(
+      ACCOUNT_CREDENTIAL_ACTIONS.flatMap(([action, resource]) =>
+        (["apikey", "oauth"] as const).map(
+          (method) => [action, method, resource] as const,
+        ),
+      ),
+    )(
+      "%s refuses a credential pinned to one ledger (%s) before any relationship read",
+      async (action, method, resource) => {
+        const relationships = { check: jest.fn(async () => true) };
+        const service = new AuthorizationService(relationships, jest.fn());
+        await expect(
+          service.authorize({ principal: pinned(method), action, resource }),
+        ).resolves.toMatchObject({
+          allowed: false,
+          reason: "credential_not_permitted",
+        });
+        expect(relationships.check).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(
+      ACCOUNT_CREDENTIAL_ACTIONS.flatMap(([action, resource]) =>
+        (["session", "apikey", "oauth"] as const).map(
+          (method) => [action, method, resource] as const,
+        ),
+      ),
+    )(
+      "%s admits an account-wide credential (%s)",
+      async (action, method, resource) => {
+        const service = new AuthorizationService(
+          { check: async () => true },
+          jest.fn(),
+        );
+        await expect(
+          service.authorize({
+            principal: identity(method, "usr_alice", ["ledger.admin"]),
+            action,
+            resource,
+          }),
+        ).resolves.toMatchObject({ allowed: true });
+      },
+    );
+
+    it("refuses a pinned credential as FORBIDDEN naming the pin, not a concealed not-found", async () => {
+      const service = new AuthorizationService(
+        { check: async () => true },
+        jest.fn(),
+      );
+      await expect(
+        service.authorizeOrThrow({
+          principal: pinned("apikey"),
+          action: AUTHORIZATION_ACTIONS.USER_CREDENTIALS_REVOKE,
+          resource: apiKeyResource("akey_ci"),
+        }),
+      ).rejects.toMatchObject({
+        category: ErrorCategory.FORBIDDEN,
+        metadata: {
+          reason: "credential_not_permitted",
+          hint: expect.stringContaining("ledger pin"),
+        },
+      });
+    });
+
+    // Derived from the catalog's behaviour, so an action added later on these
+    // relationships is held to the same rule without anyone listing it here.
+    it("lets no ledger-pinned credential act on the account's SSH keys or API keys", async () => {
+      const targeting = new Set<AuthorizationAction>();
+      for (const action of Object.values(AUTHORIZATION_ACTIONS)) {
+        for (const resource of [
+          userResource("usr_alice"),
+          apiKeyResource("akey_ci"),
+        ]) {
+          const relations: string[] = [];
+          await new AuthorizationService(
+            {
+              check: async ({ relation }) => {
+                relations.push(relation);
+                return true;
+              },
+            },
+            jest.fn(),
+          ).authorize({ principal: identity("session"), action, resource });
+          if (relations.some((each) => ACCOUNT_CREDENTIAL_RELATIONS.has(each)))
+            targeting.add(action);
+        }
+      }
+      expect([...targeting]).toEqual(
+        expect.arrayContaining([
+          ...ACCOUNT_CREDENTIAL_ACTIONS.map(([action]) => action),
+          ...Object.keys(PIN_PRESERVING_CREDENTIAL_ACTIONS),
+        ]),
+      );
+
+      const admittedUnderPin = new Set<AuthorizationAction>();
+      const service = new AuthorizationService(
+        { check: async () => true },
+        jest.fn(),
+      );
+      for (const action of targeting) {
+        for (const method of ["apikey", "oauth"] as const) {
+          for (const resource of [
+            userResource("usr_alice"),
+            apiKeyResource("akey_ci"),
+          ]) {
+            const decision = await service.authorize({
+              principal: pinned(method),
+              action,
+              resource,
+            });
+            if (decision.allowed) admittedUnderPin.add(action);
+          }
+        }
+      }
+      expect([...admittedUnderPin].sort()).toEqual(
+        Object.keys(PIN_PRESERVING_CREDENTIAL_ACTIONS).sort(),
+      );
+    });
   });
 
   it("conceals ledger administration and collaborator relationship denials", async () => {
@@ -1436,33 +1594,41 @@ describe("AuthorizationService", () => {
     );
   });
 
-  it("audits an allowed credential listing with its transport op and ledger pin", async () => {
+  it("audits a credential listing with its transport op, and a pinned refusal with its pin", async () => {
     const events: AuditEvent[] = [];
     setAuditSink(async (event) => {
       events.push(event);
     });
-    const principal = {
-      ...identity("oauth", "usr_alice", ["ledger.admin"]),
-      ledgerScope: "alice/main",
-    };
+    const principal = identity("oauth", "usr_alice", ["ledger.admin"]);
+    const pinned = { ...principal, ledgerScope: "alice/main" };
     const service = new AuthorizationService({ check: async () => true });
+    const list = (caller: Identity) =>
+      service.authorizeOrThrow({
+        principal: caller,
+        action: AUTHORIZATION_ACTIONS.USER_CREDENTIALS_LIST,
+        resource: userResource(caller.userId),
+      });
 
     await asyncContext.run({ requestId: "req_1" }, () =>
-      runWithOperationId("MCP listApiKeys", () =>
-        service.authorizeOrThrow({
-          principal,
-          action: AUTHORIZATION_ACTIONS.USER_CREDENTIALS_LIST,
-          resource: userResource(principal.userId),
-        }),
-      ),
+      runWithOperationId("Query.apiKeys", async () => {
+        await list(principal);
+        await expect(list(pinned)).rejects.toBeInstanceOf(
+          AuthorizationDeniedError,
+        );
+      }),
     );
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(events).toEqual([
       expect.objectContaining({
-        op: "MCP listApiKeys",
-        ledgerId: "alice/main",
+        op: "Query.apiKeys",
+        ledgerId: undefined,
         outcome: "allowed",
+      }),
+      expect.objectContaining({
+        op: "Query.apiKeys",
+        ledgerId: "alice/main",
+        outcome: "denied",
       }),
     ]);
   });

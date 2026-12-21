@@ -108,8 +108,8 @@ def sync_detailed(
 ) -> Response[PostApiGatewayV1PublicKeysResponse200 | V1Error]:
     """Create an SSH public key for the caller
 
-     Administrative account operation. Key format and uniqueness are checked by the repository service.
-    readOnly defaults to false.
+     Administrative account operation; a credential pinned to one ledger gets 403. Key format and
+    uniqueness are checked by the repository service. readOnly defaults to false.
 
     Args:
         body (PostApiGatewayV1PublicKeysBody | Unset):
@@ -140,8 +140,8 @@ def sync(
 ) -> PostApiGatewayV1PublicKeysResponse200 | V1Error | None:
     """Create an SSH public key for the caller
 
-     Administrative account operation. Key format and uniqueness are checked by the repository service.
-    readOnly defaults to false.
+     Administrative account operation; a credential pinned to one ledger gets 403. Key format and
+    uniqueness are checked by the repository service. readOnly defaults to false.
 
     Args:
         body (PostApiGatewayV1PublicKeysBody | Unset):
@@ -167,8 +167,8 @@ async def asyncio_detailed(
 ) -> Response[PostApiGatewayV1PublicKeysResponse200 | V1Error]:
     """Create an SSH public key for the caller
 
-     Administrative account operation. Key format and uniqueness are checked by the repository service.
-    readOnly defaults to false.
+     Administrative account operation; a credential pinned to one ledger gets 403. Key format and
+    uniqueness are checked by the repository service. readOnly defaults to false.
 
     Args:
         body (PostApiGatewayV1PublicKeysBody | Unset):
@@ -197,8 +197,8 @@ async def asyncio(
 ) -> PostApiGatewayV1PublicKeysResponse200 | V1Error | None:
     """Create an SSH public key for the caller
 
-     Administrative account operation. Key format and uniqueness are checked by the repository service.
-    readOnly defaults to false.
+     Administrative account operation; a credential pinned to one ledger gets 403. Key format and
+    uniqueness are checked by the repository service. readOnly defaults to false.
 
     Args:
         body (PostApiGatewayV1PublicKeysBody | Unset):

@@ -36,7 +36,7 @@ export const PUBLIC_KEY_ROUTES = [
     path: "/api-gateway/v1/public-keys",
     summary: "List the caller's SSH public keys",
     description:
-      "Administrative account operation. Uses the authenticated user, including for ledger-pinned credentials. Pagination is passed to the key service.",
+      "Administrative account operation; a credential pinned to one ledger gets 403. Uses the authenticated user. Pagination is passed to the key service.",
     query: publicKeyListQuery,
     pagedRead: "ledgerPublicKeys",
     responses: { 200: json("SSH public keys", z.array(publicKeySchema)) },
@@ -48,7 +48,7 @@ export const PUBLIC_KEY_ROUTES = [
     path: "/api-gateway/v1/public-keys/{keyId}",
     summary: "Read the caller's SSH public key",
     description:
-      "Administrative account operation. The key is fetched using the authenticated user's key API.",
+      "Administrative account operation; a credential pinned to one ledger gets 403. The key is fetched using the authenticated user's key API.",
     params: publicKeyIdQuery,
     responses: { 200: json("SSH public key", publicKeySchema) },
     handler: async ({ layers }, { identity, params }) =>
@@ -59,7 +59,7 @@ export const PUBLIC_KEY_ROUTES = [
     path: "/api-gateway/v1/public-keys",
     summary: "Create an SSH public key for the caller",
     description:
-      "Administrative account operation. Key format and uniqueness are checked by the repository service. readOnly defaults to false.",
+      "Administrative account operation; a credential pinned to one ledger gets 403. Key format and uniqueness are checked by the repository service. readOnly defaults to false.",
     body: publicKeyCreateInput,
     responses: { 200: json("Created SSH public key", publicKeySchema) },
     handler: async ({ layers }, { identity, body }) =>
@@ -73,7 +73,7 @@ export const PUBLIC_KEY_ROUTES = [
     path: "/api-gateway/v1/public-keys/{keyId}",
     summary: "Delete the caller's SSH public key",
     description:
-      "Administrative account operation. The repository service enforces key ownership.",
+      "Administrative account operation; a credential pinned to one ledger gets 403. The repository service enforces key ownership.",
     params: publicKeyIdQuery,
     responses: {
       200: json("Deleted key identifier", z.object({ id: z.number() })),

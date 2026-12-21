@@ -102,7 +102,8 @@ def sync_detailed(
 ) -> Response[DeleteApiGatewayV1PublicKeysKeyIdResponse200 | V1Error]:
     """Delete the caller's SSH public key
 
-     Administrative account operation. The repository service enforces key ownership.
+     Administrative account operation; a credential pinned to one ledger gets 403. The repository service
+    enforces key ownership.
 
     Args:
         key_id (int):
@@ -133,7 +134,8 @@ def sync(
 ) -> DeleteApiGatewayV1PublicKeysKeyIdResponse200 | V1Error | None:
     """Delete the caller's SSH public key
 
-     Administrative account operation. The repository service enforces key ownership.
+     Administrative account operation; a credential pinned to one ledger gets 403. The repository service
+    enforces key ownership.
 
     Args:
         key_id (int):
@@ -159,7 +161,8 @@ async def asyncio_detailed(
 ) -> Response[DeleteApiGatewayV1PublicKeysKeyIdResponse200 | V1Error]:
     """Delete the caller's SSH public key
 
-     Administrative account operation. The repository service enforces key ownership.
+     Administrative account operation; a credential pinned to one ledger gets 403. The repository service
+    enforces key ownership.
 
     Args:
         key_id (int):
@@ -188,7 +191,8 @@ async def asyncio(
 ) -> DeleteApiGatewayV1PublicKeysKeyIdResponse200 | V1Error | None:
     """Delete the caller's SSH public key
 
-     Administrative account operation. The repository service enforces key ownership.
+     Administrative account operation; a credential pinned to one ledger gets 403. The repository service
+    enforces key ownership.
 
     Args:
         key_id (int):
