@@ -19,15 +19,15 @@
     "format": "prettier . --cache --write",
     "format:check": "prettier . --cache --check",
     "codegen": "graphql-codegen",
-    "bump": "npx tsx ./src/scripts/bump-version.ts",
-    "bump-dummy": "npx tsx ./src/scripts/bump-version-dummy.ts",
-    "metadata:validate": "npx tsx ./src/scripts/validate-store-metadata.ts && asc metadata validate --dir ./metadata --output table",
-    "store:staging-check": "npx tsx ./src/scripts/check-store-staging.ts",
+    "bump": "tsx ./src/scripts/bump-version.ts",
+    "bump-dummy": "tsx ./src/scripts/bump-version-dummy.ts",
+    "metadata:validate": "tsx ./src/scripts/validate-store-metadata.ts && asc metadata validate --dir ./metadata --output table",
+    "store:staging-check": "tsx ./src/scripts/check-store-staging.ts",
     "screenshots:build": "./scripts/build-screenshots.sh",
-    "screenshots:validate": "npx tsx ./src/scripts/validate-screenshots.ts",
+    "screenshots:validate": "tsx ./src/scripts/validate-screenshots.ts",
     "deploy": "bash ./deploy.sh",
-    "play:baseline": "npx tsx ./src/scripts/pull-play-baseline.ts",
-    "play:generate": "npx tsx ./src/scripts/generate-play-metadata.ts"
+    "play:baseline": "tsx ./src/scripts/pull-play-baseline.ts",
+    "play:generate": "tsx ./src/scripts/generate-play-metadata.ts"
   },
   "dependencies": {
     "@ai-sdk/react": "^3.0.187",
@@ -123,6 +123,7 @@
     "expo-mcp": "~0.2.1",
     "knip": "6.34.0",
     "prettier": "^3.7.4",
+    "tsx": "4.23.12",
     "typescript": "~6.0.3"
   },
   "packageManager": "yarn@1.22.22",

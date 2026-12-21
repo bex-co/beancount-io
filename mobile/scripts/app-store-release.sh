@@ -109,10 +109,10 @@ case "$ACTION" in
       echo "target $VERSION must be PREPARE_FOR_SUBMISSION, DEVELOPER_REJECTED or REJECTED; found ${STATE:-missing}" >&2
       exit 1
     fi
-    npx tsx ./src/scripts/validate-store-metadata.ts
+    ./node_modules/.bin/tsx ./src/scripts/validate-store-metadata.ts
     "$ASC_BIN" metadata validate --dir ./metadata --output table
     ./scripts/build-screenshots.sh
-    npx tsx ./src/scripts/validate-screenshots.ts
+    ./node_modules/.bin/tsx ./src/scripts/validate-screenshots.ts
     validate_screenshots_with_asc
     mkdir -p "$METADATA_REVIEW" "$SCREENSHOT_REVIEW"
     "$ASC_BIN" metadata plan \
@@ -133,7 +133,7 @@ case "$ACTION" in
       --framed-dir ./metadata/screenshots \
       --output-dir "$SCREENSHOT_REVIEW" \
       --output table
-    npx tsx ./src/scripts/pin-screenshot-review-devices.ts "$SCREENSHOT_REVIEW"
+    ./node_modules/.bin/tsx ./src/scripts/pin-screenshot-review-devices.ts "$SCREENSHOT_REVIEW"
     echo "Review the metadata plan and $SCREENSHOT_REVIEW/index.html before approve."
     ;;
   approve)
@@ -148,7 +148,7 @@ case "$ACTION" in
   apply-metadata)
     require_confirmation
     STATE=$(version_state)
-    npx tsx ./src/scripts/check-release-gate.ts \
+    ./node_modules/.bin/tsx ./src/scripts/check-release-gate.ts \
       metadata \
       "$VERSION" \
       "$STATE" \
@@ -199,7 +199,7 @@ case "$ACTION" in
   apply-screenshots)
     require_confirmation
     STATE=$(version_state)
-    npx tsx ./src/scripts/check-release-gate.ts \
+    ./node_modules/.bin/tsx ./src/scripts/check-release-gate.ts \
       screenshots \
       "$VERSION" \
       "$STATE" \
@@ -238,7 +238,7 @@ case "$ACTION" in
       --platform IOS \
       --strict \
       --output table
-    ASC_BIN="$ASC_BIN" npx tsx ./src/scripts/verify-store-parity.ts \
+    ASC_BIN="$ASC_BIN" ./node_modules/.bin/tsx ./src/scripts/verify-store-parity.ts \
       "$VERSION" \
       "$VERSION_ID" \
       "tmp/asc-parity-$VERSION"
