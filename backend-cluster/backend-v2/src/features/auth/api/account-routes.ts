@@ -53,7 +53,7 @@ export const ACCOUNT_V1_ROUTES = [
     summary: "Delete the authenticated account",
     query: z.object({}).strict(),
     description:
-      "Permanently deletes the caller's account using the existing subscription, bank, credential, and ledger-user cleanup. Session or OAuth identity is required; API keys cannot delete an account. No user or ledger selector and no preview.",
+      "Permanently deletes the caller's account using the existing subscription, bank, credential, and ledger-user cleanup. Requires a session, or an OAuth token that holds ledger.admin and is not pinned to a ledger; any other credential (an OAuth token without ledger.admin, one pinned to a ledger, or an API key) gets 403 before the account is looked up or anything is cleaned up. No user or ledger selector and no preview.",
     responses: { 200: json("Account deleted", z.boolean()) },
     handler: async ({ layers }, { identity }) =>
       layers.services.account.deleteAccount(identity),
