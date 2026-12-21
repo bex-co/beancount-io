@@ -22,8 +22,25 @@ export interface WelcomeMailLinks {
   helpCenterUrl: string;
 }
 
-type WelcomeMailConfig = Pick<AppConfig, "dashboard"> &
+type AccountMailConfig = Pick<AppConfig, "dashboard"> &
   Partial<Pick<AppConfig, "env" | "sendGrid">>;
+
+/**
+ * Whether this deployment sends account mail nobody asked for (the welcome
+ * and the password-changed notice): the managed service always does; a
+ * self-hosted stack only when it can deliver mail.
+ */
+function sendsAccountMail(
+  config: AccountMailConfig,
+  selfHost: boolean,
+): boolean {
+  if (!selfHost) return true;
+  return (
+    !!config.env &&
+    !!config.sendGrid &&
+    deliversEmail({ env: config.env, sendGrid: config.sendGrid })
+  );
+}
 
 /**
  * The links of the welcome mail, or null when none should be sent. The managed
@@ -33,7 +50,7 @@ type WelcomeMailConfig = Pick<AppConfig, "dashboard"> &
  * for every deployment.
  */
 export function welcomeMailLinks(
-  config: WelcomeMailConfig,
+  config: AccountMailConfig,
   selfHost = isSelfHost(),
 ): WelcomeMailLinks | null {
   const shared = {
@@ -43,15 +60,22 @@ export function welcomeMailLinks(
   if (!selfHost) {
     return { dashboardUrl: "https://beancount.io/ledger", ...shared };
   }
-  if (
-    !config.env ||
-    !config.sendGrid ||
-    !deliversEmail({ env: config.env, sendGrid: config.sendGrid })
-  ) {
-    return null;
-  }
+  if (!sendsAccountMail(config, selfHost)) return null;
   return {
     dashboardUrl: `${config.dashboard.url.replace(/\/+$/, "")}/ledger`,
     ...shared,
   };
+}
+
+/**
+ * The dashboard address the password-changed notice links into, or null when
+ * none should be sent. Its links lead to the deployment's own settings pages,
+ * where a key is revoked, so they always use the configured dashboard.
+ */
+export function passwordChangedMailDashboardUrl(
+  config: AccountMailConfig,
+  selfHost = isSelfHost(),
+): string | null {
+  if (!sendsAccountMail(config, selfHost)) return null;
+  return config.dashboard.url.replace(/\/+$/, "");
 }

@@ -6,6 +6,7 @@ import { type AppConfig } from "@/config/config";
 import { isSelfHost } from "@/config/self-host";
 import {
   bannedUserMessage,
+  passwordChangedMailDashboardUrl,
   welcomeMailLinks,
 } from "@/features/auth/utils/deployment-copy";
 import { z } from "zod";
@@ -54,6 +55,7 @@ import {
   enforceVerifiedRecoveryAccountLimit,
 } from "@/features/auth/operations/auth-mail-limits";
 import { consumeSignInRecoveryProof } from "@/features/auth/operations/sign-in-recovery-proof";
+import { sendPasswordChangedMail } from "@/features/auth/operations/password-changed-mail";
 import type { IAuthMailService } from "./auth-mail-service";
 import { verifyPasswordWithCapacity } from "@/features/auth/utils/password-verifier";
 import type { User } from "@/features/auth/data/user-model/types";
@@ -69,6 +71,8 @@ import {
 } from "@/shared/email-templates";
 import type { MagicLinkToken } from "@/features/auth/data/magic-link-token-model";
 import type { SignupOtpSession } from "@/features/auth/data/signup-otp-session-model";
+
+const authLogger = logger.child({ module: "auth-service" });
 
 type RegisterUserParams = {
   email: string;
@@ -229,6 +233,7 @@ export class AuthService implements IAuthService {
       | "signupOtpSession"
       | "paidCustomer"
       | "oidcIdentity"
+      | "apiKey"
     >,
     private readonly db: DbExecutor,
     private readonly sendgrid: ISendGrid,
@@ -616,8 +621,42 @@ export class AuthService implements IAuthService {
       // Nor may a pending one-time sign-in link mint a session after it.
       await this.models.magicLinkToken.deleteByUserId(emailToken.userId);
     });
+    this.notifyPasswordChanged(user, new Date());
     // Whoever reset the password holds the account's email; let them sign in.
     await clearPasswordFailures(user.email);
+  };
+
+  /**
+   * The password-changed notice, sent after the reset has committed and not
+   * awaited, like the welcome mail: listing keys or delivering the mail never
+   * delays or fails the reset. A failure is logged and the mail is not retried.
+   */
+  private notifyPasswordChanged = (user: User, changedAt: Date): void => {
+    void delayRun(
+      async () => {
+        const dashboardUrl = passwordChangedMailDashboardUrl(this.config);
+        if (!dashboardUrl) return;
+        await sendPasswordChangedMail(
+          {
+            models: this.models,
+            db: this.db,
+            sendgrid: this.sendgrid,
+            favaClientFactory: this.favaClientFactory,
+            dashboardUrl,
+          },
+          user,
+          changedAt,
+        );
+      },
+      {
+        // Provider and database errors can carry the recipient; log neither.
+        logError: false,
+        onError: () =>
+          authLogger.warn("Password-changed notice not sent", {
+            userId: user.id,
+          }),
+      },
+    );
   };
 
   /**
