@@ -24,9 +24,10 @@ interface GrantPin {
  * the old name is never bound to it.
  *
  * The row carries the grant ID and the account, so revoking every grant a user
- * holds (`revokeAllForUser`) removes it too, and deleting a ledger revokes the
- * grants whose row names its repository (`revokePinnedToLedger`, which reads
- * `ledgerRepoId` from the stored payload); the provider's own revocation
+ * holds (`revokeAllForUser`) removes it too, and deleting a ledger, or the
+ * account that owns it, revokes the grants whose row names its repository
+ * (`revokePinnedToLedger`, which reads `ledgerRepoId` from the stored
+ * payload); the provider's own revocation
  * reaches only its token models, so `forget` is called when it revokes a
  * grant. `lifetimeSeconds` must be at least as long as a pinnable grant can
  * stand, so the row is never gone while its grant still mints tokens; after

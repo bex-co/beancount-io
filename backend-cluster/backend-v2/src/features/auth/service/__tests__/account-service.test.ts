@@ -24,8 +24,20 @@ jest.mock("@/features/stripe/operations/get-user-tier");
 jest.mock("@/features/plaid/utils/encryption", () => ({
   decryptToken: jest.fn().mockReturnValue("decrypted-access-token"),
 }));
+jest.mock("@/shared/logger", () => {
+  const logger = {
+    debug: jest.fn(),
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    child: jest.fn(),
+  };
+  logger.child.mockReturnValue(logger);
+  return { logger };
+});
 
 import { lock } from "@/shared/lock";
+import { logger } from "@/shared/logger";
 
 describe("AccountService", () => {
   let accountService: AccountService;
@@ -74,6 +86,11 @@ describe("AccountService", () => {
         favaUser: { username: "testuser", password: "testpass" },
       }),
       getAdminClient: jest.fn().mockReturnValue({
+        ledgers: {
+          listUserLedgers: jest.fn().mockResolvedValue({
+            data: { success: true, data: [] },
+          }),
+        },
         admin: {
           deleteUser: jest.fn().mockResolvedValue(undefined),
           renameUser: jest.fn().mockResolvedValue(undefined),
@@ -111,6 +128,7 @@ describe("AccountService", () => {
       },
       oauthGrant: {
         revokeAllForUser: jest.fn().mockResolvedValue(undefined),
+        revokePinnedToLedger: jest.fn().mockResolvedValue(undefined),
       },
       apiKey: {
         deleteByUserId: jest.fn().mockResolvedValue(undefined),
@@ -931,6 +949,132 @@ describe("AccountService", () => {
       expect(result).toBe(true);
       expect(mockStripe.deleteSubscription).not.toHaveBeenCalled();
       expect(mockPlaidClient.removeItem).toHaveBeenCalledTimes(1);
+    });
+
+    // w41 w1/m3/014: the account's ledgers go with it, but a collaborator's
+    // OAuth grant pinned to one of them stayed until it failed at use. Each
+    // owned ledger's pinned grants are now revoked once the deletion commits.
+    describe("OAuth grants pinned to the account's ledgers", () => {
+      const userId = "user-123";
+      const owned = {
+        data: {
+          success: true,
+          data: [
+            { id: 11, full_name: "testuser/personal" },
+            { id: 12, full_name: "testuser/household" },
+          ],
+        },
+      };
+      let ledgerAdmin: {
+        ledgers: { listUserLedgers: jest.Mock };
+        admin: { deleteUser: jest.Mock };
+      };
+
+      beforeEach(() => {
+        mockModels.user.getById = jest.fn().mockResolvedValue({
+          email: "test@example.com",
+          ledger_username: "testuser",
+        });
+        ledgerAdmin = mockFavaClientFactory.getAdminClient() as never;
+        ledgerAdmin.ledgers.listUserLedgers.mockResolvedValue(owned);
+      });
+
+      it("reads the owned repositories before the purge and revokes their pinned grants after the deletion commits", async () => {
+        const order: string[] = [];
+        ledgerAdmin.ledgers.listUserLedgers.mockImplementation(
+          async (owner: string) => {
+            order.push(`list ${owner}`);
+            return owned;
+          },
+        );
+        ledgerAdmin.admin.deleteUser.mockImplementation(async () => {
+          order.push("purge");
+        });
+        mockModels.user.deleteByUserId.mockImplementation(async () => {
+          order.push("user row");
+        });
+        mockModels.oauthGrant.revokePinnedToLedger.mockImplementation(
+          async (_db: unknown, ledgerRepoId: number) => {
+            order.push(`revoke ${ledgerRepoId}`);
+          },
+        );
+
+        await expect(
+          accountService.deleteAccount(identity(userId)),
+        ).resolves.toBe(true);
+
+        expect(order).toEqual([
+          "list testuser",
+          "purge",
+          "user row",
+          "revoke 11",
+          "revoke 12",
+        ]);
+        expect(mockModels.oauthGrant.revokePinnedToLedger).toHaveBeenCalledWith(
+          mockDb,
+          11,
+        );
+        expect(mockModels.oauthGrant.revokePinnedToLedger).toHaveBeenCalledWith(
+          mockDb,
+          12,
+        );
+      });
+
+      it("still deletes the account when its ledgers cannot be listed, revoking nothing", async () => {
+        const failure = new Error("Ledger service unavailable");
+        ledgerAdmin.ledgers.listUserLedgers.mockRejectedValue(failure);
+
+        await expect(
+          accountService.deleteAccount(identity(userId)),
+        ).resolves.toBe(true);
+
+        expect(ledgerAdmin.admin.deleteUser).toHaveBeenCalledWith("testuser");
+        expect(mockModels.user.deleteByUserId).toHaveBeenCalled();
+        expect(
+          mockModels.oauthGrant.revokePinnedToLedger,
+        ).not.toHaveBeenCalled();
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({ userId }),
+        );
+      });
+
+      it("still deletes the account when one ledger's revocation fails, and revokes the others", async () => {
+        const failure = new Error("storage unavailable");
+        mockModels.oauthGrant.revokePinnedToLedger.mockRejectedValueOnce(
+          failure,
+        );
+
+        await expect(
+          accountService.deleteAccount(identity(userId)),
+        ).resolves.toBe(true);
+
+        expect(
+          mockModels.oauthGrant.revokePinnedToLedger,
+        ).toHaveBeenCalledTimes(2);
+        expect(
+          mockModels.oauthGrant.revokePinnedToLedger,
+        ).toHaveBeenLastCalledWith(mockDb, 12);
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({ userId, ledgerRepoId: 11, error: failure }),
+        );
+        expect(mockModels.magicLinkToken.deleteByUserId).toHaveBeenCalledWith(
+          userId,
+        );
+      });
+
+      it("revokes nothing when the deletion does not commit", async () => {
+        mockDb.transaction.mockRejectedValueOnce(new Error("rolled back"));
+
+        await expect(
+          accountService.deleteAccount(identity(userId)),
+        ).rejects.toThrow("rolled back");
+
+        expect(
+          mockModels.oauthGrant.revokePinnedToLedger,
+        ).not.toHaveBeenCalled();
+      });
     });
   });
 

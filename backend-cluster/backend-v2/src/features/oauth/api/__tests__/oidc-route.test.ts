@@ -15,6 +15,7 @@ import {
   type Identity,
 } from "@/server/api/identity";
 import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
+import { AccountService } from "@/features/auth/service/account-service";
 import { gqlOpId, requireScopeClass } from "@/server/api/op-class";
 import {
   DISCOURSE_CLIENT_ID,
@@ -3154,6 +3155,107 @@ describe("oidc-route: unified MCP + identity provider", () => {
         expect(decodeJwt(accountWideToken).ledger_id).toBeUndefined();
         await expect(identityOf(accountWideToken)).resolves.toMatchObject({
           userId: TEST_USER.id,
+        });
+      });
+
+      // w41 w1/m3/014: deleting an account removes every ledger it owns, but
+      // only the account's own grants were revoked; a collaborator's grant
+      // pinned to one of those ledgers kept refreshing. It now goes too.
+      it("refuses a collaborator's refresh once the ledger's owner deletes the account", async () => {
+        const SHARED = "grace/household";
+        const SHARED_REPO = 21;
+        repoOfName.set(SHARED, SHARED_REPO);
+        nameOfRepo.set(SHARED_REPO, SHARED);
+        // The test user collaborates on Grace's ledger and owns PINNED.
+        const collaborator = await connect({
+          ledger: SHARED,
+          repoId: SHARED_REPO,
+        });
+        const ownLedger = await connect();
+        const grantIds = [collaborator.grantId, ownLedger.grantId];
+
+        const ledgersOf = (owner: string) =>
+          [...repoOfName].filter(([name]) => name.startsWith(`${owner}/`));
+        const nothing = {
+          findByUserId: async () => [],
+          getByUserId: async () => [],
+          deleteByUserId: async () => undefined,
+          releaseByUserId: async () => undefined,
+        };
+        const accounts = new AccountService(
+          {
+            user: {
+              getById: async () => ({
+                id: "user_grace",
+                ledger_username: "grace",
+              }),
+              deleteByUserId: nothing.deleteByUserId,
+            },
+            oauthGrant: {
+              revokeAllForUser: async () => undefined,
+              revokePinnedToLedger: (_db: unknown, repoId: number) =>
+                revokeGrantsPinnedTo(repoId, grantIds),
+            },
+            paidCustomer: nothing,
+            plaidItem: nothing,
+            jwt: nothing,
+            apiKey: nothing,
+            oidcIdentity: nothing,
+            storeSubscription: nothing,
+            billingIdentity: nothing,
+            emailToken: nothing,
+            magicLinkToken: nothing,
+          } as never,
+          {
+            transaction: async (run: (tx: unknown) => Promise<void>) => run({}),
+          } as never,
+          {} as never,
+          {
+            getAdminClient: () => ({
+              ledgers: {
+                listUserLedgers: async (owner: string) => ({
+                  data: {
+                    success: true,
+                    data: ledgersOf(owner).map(([full_name, id]) => ({
+                      id,
+                      full_name,
+                    })),
+                  },
+                }),
+              },
+              // The purge takes every ledger the user owns.
+              admin: {
+                deleteUser: async (owner: string) => {
+                  for (const [, repoId] of ledgersOf(owner))
+                    deleteLedger(repoId);
+                },
+              },
+            }),
+          } as never,
+          {} as never,
+          { authorizeOrThrow: async () => ({ allowed: true }) } as never,
+          { cancelGooglePlayRenewals: async () => undefined } as never,
+        );
+
+        await expect(
+          accounts.deleteAccount({
+            userId: "user_grace",
+            method: "session",
+            scopes: new Set(),
+          }),
+        ).resolves.toBe(true);
+
+        const refused = await collaborator.exchangeRefresh();
+        expect(refused.status).toBe(400);
+        expect((await refused.json()) as object).toMatchObject({
+          error: "invalid_grant",
+        });
+        await expect(pins.find(collaborator.grantId)).resolves.toBeUndefined();
+        await expect(
+          identityOf(await ownLedger.refresh()),
+        ).resolves.toMatchObject({
+          ledgerScope: PINNED,
+          ledgerScopeRepoId: APPROVED_REPO,
         });
       });
     });

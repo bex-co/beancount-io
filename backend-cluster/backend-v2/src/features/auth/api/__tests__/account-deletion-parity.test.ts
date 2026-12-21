@@ -73,7 +73,15 @@ async function fixture(
       deleteByUserId: remove("paid"),
     },
     jwt: { deleteByUserId: remove("jwt") },
-    oauthGrant: { revokeAllForUser: remove("oauth") },
+    oauthGrant: {
+      revokeAllForUser: remove("oauth"),
+      // w41 w1/m3/014: collaborators' grants pinned to a ledger the account
+      // owned go once the deletion commits.
+      revokePinnedToLedger: async (_db: unknown, ledgerRepoId: number) => {
+        expect(ledgerRepoId).toBe(7);
+        effects.push("pinned-oauth");
+      },
+    },
     // w21/156: a deleted account's API keys go with it.
     apiKey: { deleteByUserId: remove("apikey") },
     oidcIdentity: { deleteByUserId: remove("oidc") },
@@ -136,6 +144,15 @@ async function fixture(
     if (failure === "purged")
       throw Object.assign(new Error("Not Found"), { status: 404 });
   });
+  // The ledgers the account owns, read before the purge removes them.
+  const listOwnedLedgers = jest.fn(async (username: string) => {
+    expect(username).toBe("ada");
+    if (failure === "purged")
+      throw Object.assign(new Error("Not Found"), { status: 404 });
+    return {
+      data: { success: true, data: [{ id: 7, full_name: "ada/personal" }] },
+    };
+  });
   const service = new AccountService(
     models as never,
     db as never,
@@ -147,7 +164,10 @@ async function fixture(
       deleteSubscription: cancel,
     } as never,
     {
-      getAdminClient: () => ({ admin: { deleteUser: deleteLedgerUser } }),
+      getAdminClient: () => ({
+        ledgers: { listUserLedgers: listOwnedLedgers },
+        admin: { deleteUser: deleteLedgerUser },
+      }),
     } as never,
     {} as never,
     new AuthorizationService(
@@ -230,6 +250,7 @@ describe("account deletion through real transports and the existing cleanup serv
           "store",
           "store-identity",
           "user",
+          "pinned-oauth",
           "email",
           "magic-link",
         ]);

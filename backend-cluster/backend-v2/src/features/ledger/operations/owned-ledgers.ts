@@ -1,21 +1,23 @@
 import { type FavaApiClient, unwrapFavaResponse } from "@/foundation/fava";
 import { readGiteaPages } from "@/shared/gitea-pages";
 
+type OwnedLedgersRead = {
+  stopAt?: number;
+  makeError?: (cause?: unknown) => Error;
+};
+
 /**
- * How many ledgers `username` owns. It reads the owner's own list, every
- * page, so collaborated and organization ledgers never count and a
- * difference in letter case cannot hide one. With `stopAt`, it stops reading
- * once the count reaches it.
+ * The ledgers `username` owns, from the owner's own list, every page, so
+ * collaborated and organization ledgers are never included and a difference
+ * in letter case cannot hide one. With `stopAt`, it stops reading once it has
+ * that many.
  */
-export async function countOwnedLedgers(
+function readOwnedLedgers(
   favaApiClient: FavaApiClient,
   username: string,
-  {
-    stopAt = Infinity,
-    makeError,
-  }: { stopAt?: number; makeError?: (cause?: unknown) => Error } = {},
-): Promise<number> {
-  const owned = await readGiteaPages(
+  { stopAt = Infinity, makeError }: OwnedLedgersRead = {},
+) {
+  return readGiteaPages(
     (query) =>
       unwrapFavaResponse(
         favaApiClient.ledgers.listUserLedgers(username, query),
@@ -24,5 +26,23 @@ export async function countOwnedLedgers(
       ),
     { enough: (read) => read.length >= stopAt },
   );
+}
+
+/** How many ledgers `username` owns (see `readOwnedLedgers`). */
+export async function countOwnedLedgers(
+  favaApiClient: FavaApiClient,
+  username: string,
+  options: OwnedLedgersRead = {},
+): Promise<number> {
+  const owned = await readOwnedLedgers(favaApiClient, username, options);
   return owned.length;
+}
+
+/** The repository ID of every ledger `username` owns (see `readOwnedLedgers`). */
+export async function ownedLedgerRepoIds(
+  favaApiClient: FavaApiClient,
+  username: string,
+): Promise<number[]> {
+  const owned = await readOwnedLedgers(favaApiClient, username);
+  return owned.map((ledger) => ledger.id);
 }
