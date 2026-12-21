@@ -202,7 +202,12 @@ export function AccountEntryRow({
           row.changeExact,
           units.heldAtCost,
         )
-      : formatAccountJournalChange(row.change, currency, row.moneyScale ?? 2);
+      : formatAccountJournalChange(
+          row.change,
+          currency,
+          row.moneyScale ?? 2,
+          row.changeExact,
+        );
   const notInTotalText =
     otherChanges.length === 0
       ? null
@@ -232,6 +237,7 @@ export function AccountEntryRow({
             row.balance,
             currency,
             row.moneyScale ?? 2,
+            row.balanceExact,
           ),
         );
   // Open / Balance / Pad / … rows read as plain transactions otherwise: the

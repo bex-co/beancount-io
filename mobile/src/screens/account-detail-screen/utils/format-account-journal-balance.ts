@@ -7,6 +7,13 @@
  */
 import { formatAmount } from "../../../screens/transactions-screen/utils/transaction-display-utils";
 import { formatExactUnits, formatUnits } from "../../../common/number-utils";
+import { roundDecimal } from "../../../common/decimal-number";
+
+const places = (scale: number) => Math.min(100, Math.max(0, scale));
+
+/** "1.50" as "1.5" and "2.00" as "2"; a whole number as it is. */
+const withoutTrailingZeros = (decimal: string) =>
+  decimal.includes(".") ? decimal.replace(/\.?0+$/, "") : decimal;
 
 /**
  * `value` as it is shown at `scale`, so its sign is the shown figure's: a
@@ -14,26 +21,58 @@ import { formatExactUnits, formatUnits } from "../../../common/number-utils";
  * `+ 0` turns a rounded -0 into 0.
  */
 function roundedAtScale(value: number, scale: number): number {
-  return Number(value.toFixed(Math.min(100, Math.max(0, scale)))) + 0;
+  return Number(value.toFixed(places(scale))) + 0;
+}
+
+/**
+ * A money amount at `scale`, unsigned, and the figure it shows, whose sign the
+ * caller prints. `exact` is the ledger's decimal, kept when a double cannot
+ * hold it: printed from the double, a balance of 246914702.57654322 USD read
+ * "$246,914,702.5765432" (w23-routine/451). It is rounded where it runs past
+ * `scale`, so a `10/3 USD` balance still reads "$34.42" (w23-routine/330), and
+ * sheds the zeros rounding leaves, as the double's figure does.
+ */
+function moneyAtScale(
+  value: number,
+  currency: string,
+  scale: number,
+  exact?: string,
+): { shown: number; text: string } {
+  if (exact === undefined) {
+    return {
+      shown: roundedAtScale(value, scale),
+      text: formatAmount(value, currency, scale),
+    };
+  }
+  const decimal =
+    (exact.split(".")[1] ?? "").length > places(scale)
+      ? withoutTrailingZeros(roundDecimal(exact, places(scale)))
+      : exact;
+  const shown = Number(decimal);
+  return {
+    shown,
+    text: formatAmount(shown, currency, scale, false, undefined, decimal),
+  };
 }
 
 export function formatAccountJournalBalance(
   balance: number,
   currency: string,
   scale = 2,
+  exact?: string,
 ): string {
-  const sign = roundedAtScale(balance, scale) < 0 ? "-" : "";
-  return `${sign}${formatAmount(balance, currency, scale)}`;
+  const { shown, text } = moneyAtScale(balance, currency, scale, exact);
+  return `${shown < 0 ? "-" : ""}${text}`;
 }
 
 export function formatAccountJournalChange(
   change: number,
   currency: string,
   scale = 2,
+  exact?: string,
 ): string {
-  const shown = roundedAtScale(change, scale);
-  const sign = shown > 0 ? "+" : shown < 0 ? "-" : "";
-  return `${sign}${formatAmount(change, currency, scale)}`;
+  const { shown, text } = moneyAtScale(change, currency, scale, exact);
+  return `${shown > 0 ? "+" : shown < 0 ? "-" : ""}${text}`;
 }
 
 /**

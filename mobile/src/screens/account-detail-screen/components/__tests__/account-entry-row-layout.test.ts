@@ -722,6 +722,67 @@ describe("AccountEntryRow for an account read in units, from the journal to the 
   });
 });
 
+// w23-routine/451: a money row printed a double's digits once an amount passed
+// 15 significant digits: "Balance: $246,914,702.5765432" for a journal balance
+// of 246914702.57654322 USD, beside the header's "$246,914,702.58".
+describe("AccountEntryRow for money of more digits than a double holds", () => {
+  const journal = require("../../selectors/select-account-journal");
+  const RealRow = load({
+    "@/common/number-utils": require("../../../../common/number-utils"),
+    "@/screens/account-detail-screen/utils/format-account-journal-balance": require("../../utils/format-account-journal-balance"),
+    "@/screens/account-detail-screen/selectors/select-account-journal": journal,
+  });
+  const vault = (date: string, change: string, balance: string) => ({
+    entry: {
+      entry_hash: date,
+      date,
+      directive_type: "Transaction",
+      payee: "Vault",
+      postings: [
+        { account: "Assets:Vault", units: { number: change, currency: "USD" } },
+      ],
+    },
+    change: { USD: change },
+    balance: { USD: balance },
+  });
+  const drawn = (items: unknown[]) =>
+    journal
+      .selectAccountJournalRows("USD", items)
+      .map((row: Record<string, unknown>) => {
+        slots = [];
+        cursor = 0;
+        const node = RealRow({ row, currency: "USD" });
+        return String(node.props.accessibilityLabel).split(", ").slice(1);
+      });
+
+  it("prints the ledger's digits for the change and the balance", () => {
+    expect(
+      drawn([
+        vault("2026-12-19", "12345678901234.56", "12345925815937.13654322"),
+        vault("2026-12-18", "-0.12345678", "246914702.57654322"),
+        vault("2026-12-16", "-987654321.123456789", "246914702.70"),
+      ]),
+    ).toEqual([
+      ["+$12,345,678,901,234.56", "balance: $12,345,925,815,937.13654322"],
+      ["-$0.12345678", "balance: $246,914,702.57654322"],
+      ["-$987,654,321.123456789", "balance: $246,914,702.70"],
+    ]);
+  });
+
+  it("still rounds the ledger's computed 10/3 USD to the cents written", () => {
+    const third = "3.333333333333333333333333333";
+    expect(
+      drawn([
+        vault("2026-09-06", `-${third}`, "35.41666666666666666666666667"),
+        vault("2026-09-05", "-1.00", "38.75"),
+      ]),
+    ).toEqual([
+      ["-$3.33", "balance: $35.42"],
+      ["-$1.00", "balance: $38.75"],
+    ]);
+  });
+});
+
 // w23-routine/336: at the default text size an 18-decimal ETH change kept its
 // full width beside a one-line title, so the payee read "qa-2026…" on the
 // account's own page and "qa-202612…" on the Income page. A row whose change

@@ -69,7 +69,8 @@ export type AccountJournalRow = {
   /**
    * The change and balance as the ledger wrote them, kept only when they need
    * more digits than a double holds: 18 decimals of ETH read
-   * "1.234567890123460000" (w21/782).
+   * "1.234567890123460000" (w21/782), and 246914702.57654322 USD
+   * "$246,914,702.5765432" (w23-routine/451).
    */
   changeExact?: string;
   balanceExact?: string;
@@ -495,16 +496,12 @@ export function groupAccountJournalRowsToSections(
     // after Persian's "، ": a middle dot beside the total's digits read as its
     // zero `۰` (w23-routine/391).
     const others = sumOtherChanges(data);
-    // Sign is an explicit prefix; the amount carries the symbol (or code suffix).
-    const exactNet = units
-      ? exactSum(
-          data.map((r) => ({
-            number: r.change,
-            scale,
-            exact: r.changeExact,
-          })),
-        )
-      : undefined;
+    // Sign is an explicit prefix; the amount carries the symbol (or code
+    // suffix). Summed in the ledger's digits when a row carries them, money as
+    // well as units (w21/782, w23-routine/451).
+    const exactNet = exactSum(
+      data.map((r) => ({ number: r.change, scale, exact: r.changeExact })),
+    );
     const shown = units
       ? formatUnitsChange(
           net,
@@ -513,7 +510,7 @@ export function groupAccountJournalRowsToSections(
           exactNet,
           units.heldAtCost,
         )
-      : formatAccountJournalChange(net, currency, scale);
+      : formatAccountJournalChange(net, currency, scale, exactNet);
     const totalChange =
       others.length === 0
         ? shown

@@ -1234,10 +1234,17 @@ describe("money precision after an amount the ledger computed", () => {
       { USD: "39.75" },
     ),
   ];
+  // As the row formats them: the engine's quotient is kept as its decimal, a
+  // double cannot hold it, and is rounded to the row's scale (w23-routine/451).
   const texts = (rows: AccountJournalRow[]) =>
     rows.map((r) => [
-      formatAccountJournalChange(r.change, "USD", r.moneyScale),
-      formatAccountJournalBalance(r.balance, "USD", r.moneyScale),
+      formatAccountJournalChange(r.change, "USD", r.moneyScale, r.changeExact),
+      formatAccountJournalBalance(
+        r.balance,
+        "USD",
+        r.moneyScale,
+        r.balanceExact,
+      ),
     ]);
 
   it("reads the account's dollars at the cents its people wrote", () => {
@@ -1348,6 +1355,95 @@ describe("money precision after an amount the ledger computed", () => {
       ),
     ]);
     expect(row.moneyScale).toBe(18);
+  });
+});
+
+// w23-routine/451: account detail's money rows printed a double's digits once
+// an amount passed 15 significant digits: "Balance: $246,914,702.5765432"
+// where the journal said 246914702.57654322 USD, and later
+// "Balance: $12,345,925,815,937.137".
+describe("money rows of more digits than a double holds", () => {
+  const vault = (
+    date: string,
+    narration: string,
+    change: string,
+    balance: string,
+  ) =>
+    item(
+      {
+        entry_hash: date,
+        date,
+        directive_type: "Transaction",
+        narration,
+        postings: [
+          {
+            account: "Assets:Vault",
+            units: { number: change, currency: "USD" },
+          },
+        ],
+      },
+      { USD: change },
+      { USD: balance },
+    );
+  // `getLedgerAccountJournal` for Assets:Vault, newest first.
+  const rows = selectAccountJournalRows("USD", [
+    vault(
+      "2026-12-19",
+      "trillion",
+      "12345678901234.56",
+      "12345925815937.13654322",
+    ),
+    vault("2026-12-18", "decimals", "-0.12345678", "246914702.57654322"),
+    vault("2026-12-16", "huge expense", "-987654321.98", "246914702.70"),
+    vault("2026-12-15", "billion", "1234567890.12", "1234569024.68"),
+    vault("2026-12-01", "carried", "1134.56", "1134.56"),
+  ]);
+  const texts = rows.map((r) => [
+    formatAccountJournalChange(r.change, "USD", r.moneyScale, r.changeExact),
+    formatAccountJournalBalance(r.balance, "USD", r.moneyScale, r.balanceExact),
+  ]);
+
+  it("reads the ledger's digits on each row", () => {
+    expect(texts.slice(0, 3)).toEqual([
+      ["+$12,345,678,901,234.56", "$12,345,925,815,937.13654322"],
+      ["-$0.12345678", "$246,914,702.57654322"],
+      ["-$987,654,321.98", "$246,914,702.70"],
+    ]);
+  });
+
+  it("totals each day in them", () => {
+    const days = groupAccountJournalRowsToSections(rows, "USD");
+    expect(days.slice(0, 2).map((day) => day.totalChange)).toEqual([
+      "+$12,345,678,901,234.56",
+      "-$0.12345678",
+    ]);
+    const [day] = groupAccountJournalRowsToSections(
+      [rows[0], { ...rows[0], key: "again" }],
+      "USD",
+    );
+    expect(day.totalChange).toBe("+$24,691,357,802,469.12");
+  });
+
+  it("reads a change of more than 15 digits as written", () => {
+    const [row] = selectAccountJournalRows("USD", [
+      vault(
+        "2026-12-20",
+        "long",
+        "-987654321.123456789",
+        "-987654321.123456789",
+      ),
+    ]);
+    expect(
+      formatAccountJournalChange(
+        row.change,
+        "USD",
+        row.moneyScale,
+        row.changeExact,
+      ),
+    ).toBe("-$987,654,321.123456789");
+    expect(groupAccountJournalRowsToSections([row], "USD")[0].totalChange).toBe(
+      "-$987,654,321.123456789",
+    );
   });
 });
 
