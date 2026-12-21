@@ -50,10 +50,9 @@ export async function forgetSessionFromPreviousInstall(): Promise<void> {
   // outlive an uninstall, so the session is gone and the cookies are not
   // (w21/442).
   await markAccountChoiceNeeded().catch(() => undefined);
-  const stored = await SecureStore.getItemAsync("session").catch(() => null);
-  if (stored === null) return;
   try {
-    const session = deserializeSession(stored);
+    const stored = await SecureStore.getItemAsync("session");
+    const session = stored === null ? null : deserializeSession(stored);
     if (session?.kind === "oauth") {
       void revokeOAuthSession(session).catch(() => undefined);
     }

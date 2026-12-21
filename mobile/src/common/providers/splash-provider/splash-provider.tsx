@@ -12,7 +12,7 @@ import {
   loadSession,
   sessionVar,
 } from "@/common/vars/session";
-import { claimInstallMarker } from "@/common/install-marker";
+import { onFreshInstall } from "@/common/install-marker";
 import {
   getServerUrl,
   loadServerUrlOverride,
@@ -67,9 +67,7 @@ const SplashProviderComponent = ({
         // Nothing below can mount a query until this provider is ready.
         // A reinstall finds the previous account's session still in the
         // Keychain; drop it before anything restores it (w21/154).
-        if ((await claimInstallMarker(AsyncStorage)) === "fresh-install") {
-          await forgetSessionFromPreviousInstall().catch(() => undefined);
-        }
+        await onFreshInstall(AsyncStorage, forgetSessionFromPreviousInstall);
         await loadServerUrlOverride();
         const [, locale, loadedSession, loadedLedger] = await Promise.all([
           Font.loadAsync(Ionicons.font),
