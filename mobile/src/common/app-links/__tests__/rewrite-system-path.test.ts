@@ -6,7 +6,13 @@ import {
   hrefToPath,
   rewriteSystemPath,
 } from "../rewrite-system-path";
-import { clearPendingAppLink, takePendingAppLink } from "../pending-app-link";
+import {
+  clearPendingAppLink,
+  peekPendingAppLink,
+  routeIncomingAppLink,
+  takePendingAppLink,
+} from "../pending-app-link";
+import { resolveServerLink } from "../server-link";
 import { registerUnsavedEditsGuard } from "../../unsaved-edits-guard";
 
 describe("rewriteSystemPath", () => {
@@ -46,6 +52,35 @@ describe("rewriteSystemPath", () => {
     expect(hrefToPath(target!.href)).toBe(
       "/account-detail?account=Assets%3ACash&ledger=open_ledger%2Fexample",
     );
+  });
+});
+
+describe("an https ledger link on another host", () => {
+  const origin = "https://books.example.test";
+  const url = `${origin}/ledger/bob/household/journal`;
+
+  afterEach(() => {
+    clearPendingAppLink();
+  });
+
+  it("is rewritten to its screen and not kept", () => {
+    expect(rewriteSystemPath(url, origin)).toBe("/transactions");
+    expect(peekPendingAppLink()).toBe(null);
+  });
+
+  it("leaves a beancount.io link that is waiting for sign-in in place", () => {
+    const hosted = "https://beancount.io/ledger/alice/books/accounts";
+    rewriteSystemPath(hosted, "https://beancount.io");
+    rewriteSystemPath(url, origin);
+    expect(takePendingAppLink()?.sourceUrl).toBe(hosted);
+  });
+
+  it("waits for sign-in through the link handler when its server is selected", () => {
+    rewriteSystemPath(url, origin);
+    const link = resolveServerLink(url, `${origin}/`);
+    if (link.kind !== "open") throw new Error(`Unexpected ${link.kind}`);
+    expect(routeIncomingAppLink(link.target, link.url, false)).toBe(false);
+    expect(takePendingAppLink()?.sourceUrl).toBe(url);
   });
 });
 

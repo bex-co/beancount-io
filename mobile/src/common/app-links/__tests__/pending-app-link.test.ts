@@ -41,7 +41,7 @@ describe("a link opened while signed in", () => {
   const url = "https://beancount.io/ledger/alice/books/journal";
 
   it("opens now and leaves nothing to replay", () => {
-    // `+native-intent` stashes every link it resolves, session or not.
+    // `+native-intent` stashes every hosted link it resolves, session or not.
     rewriteSystemPath(url);
     const stashed = peekPendingAppLink();
     expect(stashed === null).toBe(false);

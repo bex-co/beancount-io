@@ -31,7 +31,11 @@ export function rewriteSystemPath(
     return path;
   }
 
-  setPendingAppLink(target, url);
+  // Only the hosted origin's links are kept here: the selected server may not
+  // be loaded yet, so the link handler keeps that server's own links.
+  if (new URL(url).origin === HOSTED_APP_ORIGIN) {
+    setPendingAppLink(target, url);
+  }
   // Expo Router's own navigation to the link drops the screens it replaces
   // without their unsaved-changes alert. While a screen holds unsaved edits the
   // app stays put, and the link handler (`openAppLinkTarget`) asks before it
