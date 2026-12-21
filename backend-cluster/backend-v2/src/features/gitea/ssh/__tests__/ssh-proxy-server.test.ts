@@ -1,5 +1,12 @@
-import { Client } from "ssh2";
-import type { ClientInfo, Connection, Server } from "ssh2";
+import { BaseAgent, Client, utils } from "ssh2";
+import type {
+  ClientInfo,
+  Connection,
+  IdentityCallback,
+  ParsedKey,
+  Server,
+  SignCallback,
+} from "ssh2";
 import { SshProxyServer } from "../ssh-proxy-server";
 import { generateTestKeyPair } from "./test-keys";
 import { sshFingerprint } from "../ssh-authenticator";
@@ -171,6 +178,71 @@ describe("SshProxyServer", () => {
     await start(null);
     const result = await connect(port, clientKey.privateKey);
     expect("error" in result).toBe(true);
+  });
+
+  describe("key lookups", () => {
+    it("asks Gitea about a key once per connection", async () => {
+      // ssh2 asks about the key twice: once to check it, then with a signature.
+      const { lookups } = await start("user-1");
+
+      for (const lookupsSoFar of [1, 2]) {
+        const result = await connect(port, clientKey.privateKey);
+        if (!("client" in result)) throw new Error("expected to connect");
+        result.client.end();
+        expect(lookups).toHaveBeenCalledTimes(lookupsSoFar);
+      }
+    });
+
+    it("refuses a key on the next connection once Gitea no longer holds it", async () => {
+      const { lookups } = await start("user-1");
+      const first = await connect(port, clientKey.privateKey);
+      if (!("client" in first)) throw new Error("expected to connect");
+      first.client.end();
+
+      lookups.mockResolvedValueOnce({ data: [] });
+      expect("error" in (await connect(port, clientKey.privateKey))).toBe(true);
+    });
+
+    it("still checks the signature on the request that reuses the lookup", async () => {
+      const { lookups } = await start("user-1");
+      const held = utils.parseKey(clientKey.publicKey) as ParsedKey;
+      const unrelated = utils.parseKey(
+        generateTestKeyPair("unrelated").privateKey,
+      ) as ParsedKey;
+
+      // Offers the held public key but signs with a different private key.
+      class MismatchedAgent extends BaseAgent<ParsedKey> {
+        getIdentities(cb: IdentityCallback<ParsedKey>): void {
+          cb(undefined, [held]);
+        }
+        sign(_key: ParsedKey, data: Buffer, ...rest: unknown[]): void {
+          (rest[rest.length - 1] as SignCallback)(
+            undefined,
+            unrelated.sign(data),
+          );
+        }
+      }
+
+      const accepted = await new Promise<boolean>((resolve) => {
+        const client = new Client();
+        client.once("ready", () => {
+          resolve(true);
+          client.end();
+        });
+        client.on("error", () => {});
+        client.once("close", () => resolve(false));
+        client.connect({
+          host: "127.0.0.1",
+          port,
+          readyTimeout: 5000,
+          username: "git",
+          agent: new MismatchedAgent(),
+        });
+      });
+
+      expect(accepted).toBe(false);
+      expect(lookups).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("rejects a shell request", async () => {

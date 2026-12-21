@@ -89,6 +89,13 @@ interface AuthAttempts {
   refusals: number;
   /** Set once the server decides to hang up; later requests are refused unread. */
   closing: boolean;
+  /**
+   * Accounts Gitea attributed keys to on this connection, by key blob, so the
+   * signed request for a key reuses the answer to its first request. Never
+   * shared between connections: a key removed in Gitea stops working at the
+   * next one.
+   */
+  readonly identified: Map<string, SshIdentity>;
 }
 
 export interface SshProxyOptions {
@@ -154,7 +161,12 @@ export class SshProxyServer {
 
   private onClient(client: Connection, remote: string | undefined): void {
     let identity: SshIdentity | null = null;
-    const attempts: AuthAttempts = { remote, refusals: 0, closing: false };
+    const attempts: AuthAttempts = {
+      remote,
+      refusals: 0,
+      closing: false,
+      identified: new Map(),
+    };
 
     client.on("authentication", (ctx: AuthContext) => {
       // Every path must answer the context. An unanswered auth request leaves
@@ -257,20 +269,22 @@ export class SshProxyServer {
       return this.hangUp(ctx, client, attempts, "address over its limit");
     }
 
-    const identity = await this.authenticator.identify(
-      Buffer.from(ctx.key.data),
-    );
+    // ssh2 asks twice: once to check the key is acceptable, then again with a
+    // signature to prove the client holds the private half. The second request
+    // reuses the first one's lookup; only the signature is new.
+    const keyBlob = Buffer.from(ctx.key.data);
+    const keyId = keyBlob.toString("base64");
+    const identity =
+      attempts.identified.get(keyId) ??
+      (await this.authenticator.identify(keyBlob));
     if (!identity)
       return this.refuse(ctx, client, attempts, "gitea does not have this key");
+    attempts.identified.set(keyId, identity);
 
-    // ssh2 asks twice: once to check the key is acceptable, then again with a
-    // signature to prove the client holds the private half. Accepting the first
-    // round without verifying the second would authenticate anyone who knows a
-    // public key.
+    // Accepting the first round without verifying the second would
+    // authenticate anyone who knows a public key.
     if (ctx.signature) {
-      const parsed = utils.parseKey(
-        `${ctx.key.algo} ${Buffer.from(ctx.key.data).toString("base64")}`,
-      );
+      const parsed = utils.parseKey(`${ctx.key.algo} ${keyId}`);
       if (parsed instanceof Error)
         return this.refuse(ctx, client, attempts, "unparseable key");
       if (!parsed.verify(ctx.blob as Buffer, ctx.signature, ctx.hashAlgo)) {
