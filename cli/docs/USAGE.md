@@ -2149,6 +2149,12 @@ account keeps; `amount` is `null` and no insertion is printed. In that mode it
 writes the assertion alone when the book already matches or when an existing
 pad from the same source is already waiting for the assertion, and refuses one
 from another source, so no second pad goes unused once the raw mode is dropped.
+Raw mode also skips the balance checks, so a plain `add balance` the book does
+not meet is written with a warning naming what the account holds (or the pad
+waiting for it, which inserts nothing). Raw mode runs exactly the `plugin`
+lines the ledger lists: with `plugin "beancount.ops.pad"` pads are processed
+and `add balance` answers as it does by default, and with
+`plugin "beancount.ops.balance"` assertions are checked.
 A staged pad still waiting for its balance refuses the write, naming it. A pad
 fills only the first later assertion in each currency, so an assertion between
 `--pad-date` and `--date` is named as the reason the pad went unused. Ordinary

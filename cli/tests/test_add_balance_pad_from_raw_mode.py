@@ -1,4 +1,4 @@
-"""`add balance --pad-from` in raw mode, where pads never process (w5/766, w1/636).
+"""`add balance` in raw mode, where pads never process (w5/766, w1/636, w1/638).
 
 `option "plugin_processing_mode" "raw"` skips pad processing with the
 balance checks, so the pad was recorded with exit 0 and silently inserted
@@ -6,6 +6,12 @@ nothing. The write still succeeds, but says so (w5/766). Beside that
 warning it still said "the pad inserts -88.00 USD", and `--json` carried
 the amount; beside a pad already waiting for the assertion it appended a
 second one, which fails as unused once the raw mode is dropped (w1/636).
+
+Raw mode runs exactly the plugins the ledger lists, so `plugin
+"beancount.ops.pad"` turns padding back on: bea still said the pad inserted
+nothing and skipped the at-cost refusal. A loan padded in raw mode was also
+said to be "padded to +5000 USD", and a plain assertion the book does not
+meet was written with no word (w1/638).
 """
 
 from __future__ import annotations
@@ -15,6 +21,8 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = 'option "plugin_processing_mode" "raw"\n'
@@ -180,3 +188,145 @@ def test_pad_from_in_default_mode_says_what_it_inserts(tmp_path: Path) -> None:
     assert "the pad inserts -88.00 USD into Assets:Checking from Equity:Opening" in result.stdout
     assert "inserts nothing" not in result.stderr + result.stdout
     assert "900.00 USD" in _bea(tmp_path, "balance", "Checking").stdout
+
+
+PAD_PLUGIN = 'plugin "beancount.ops.pad"\n'
+BALANCE_PLUGIN = 'plugin "beancount.ops.balance"\n'
+LOAN = "2026-01-01 open Liabilities:Loan USD\n"
+BROKER = """2026-01-01 open Assets:Broker
+
+2026-01-02 * "Buy"
+  Assets:Broker  5 ACME {10 USD}
+  Equity:Opening
+"""
+
+
+def _with_plugins(*plugins: str) -> str:
+    return LEDGER.replace(RAW, RAW + "".join(plugins))
+
+
+def _assert(tmp_path: Path, amount: str, *extra: str) -> subprocess.CompletedProcess[str]:
+    return _bea(tmp_path, *extra, "add", "balance", "--date", "2026-01-10", "-a", "Assets:Checking", "--amount", amount)
+
+
+def _pad_loan(tmp_path: Path) -> subprocess.CompletedProcess[str]:
+    return _bea(
+        tmp_path, "add", "balance", "--date", "2026-01-10", "-a", "Liabilities:Loan", "--amount", "5000 USD",
+        "--pad-from", "Equity:Opening",
+    )  # fmt: skip
+
+
+def test_a_loan_padded_in_raw_mode_is_not_said_to_be_padded(tmp_path: Path) -> None:
+    (tmp_path / "main.bean").write_text(LEDGER + LOAN)
+
+    result = _pad_loan(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert "Liabilities:Loan stays at 0 USD, not the asserted 5000 USD" in result.stderr
+    assert "an amount owed of 5000 USD is asserted as -5000 USD." in result.stderr
+    assert "was padded" not in result.stderr + result.stdout
+
+
+def test_a_loan_padded_in_default_mode_still_says_what_it_was_padded_to(tmp_path: Path) -> None:
+    (tmp_path / "main.bean").write_text(LEDGER.replace(RAW, "") + LOAN)
+
+    result = _pad_loan(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert "the pad inserts 5000 USD into Liabilities:Loan" in result.stdout
+    assert "Liabilities:Loan was padded to +5000 USD as asserted, which counts toward net worth." in result.stderr
+
+
+@pytest.mark.parametrize("plugins", [(PAD_PLUGIN, BALANCE_PLUGIN), (PAD_PLUGIN,)], ids=["pad+balance", "pad"])
+def test_pad_from_in_raw_mode_with_the_pad_plugin_says_what_it_inserts(tmp_path: Path, plugins: tuple[str]) -> None:
+    (tmp_path / "main.bean").write_text(_with_plugins(*plugins))
+
+    result = _pad_to(tmp_path, "900.00 USD", "--json")
+
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)["data"]
+    assert data["pad"]["amount"] == {"number": "-88.00", "currency": "USD"}
+    assert data["warnings"] == []
+    assert "900.00 USD" in _bea(tmp_path, "balance", "Checking").stdout
+
+
+def test_pad_from_in_raw_mode_with_the_pad_plugin_prints_what_it_inserts(tmp_path: Path) -> None:
+    (tmp_path / "main.bean").write_text(_with_plugins(PAD_PLUGIN, BALANCE_PLUGIN))
+
+    result = _pad_to(tmp_path, "900.00 USD")
+
+    assert result.returncode == 0, result.stderr
+    assert "the pad inserts -88.00 USD into Assets:Checking from Equity:Opening" in result.stdout
+    assert "inserts nothing" not in result.stderr
+
+
+def test_a_pad_beside_lots_at_cost_in_raw_mode_with_the_pad_plugin_is_refused_with_advice(tmp_path: Path) -> None:
+    before = _with_plugins(PAD_PLUGIN, BALANCE_PLUGIN) + BROKER
+    (tmp_path / "main.bean").write_text(before)
+
+    result = _bea(
+        tmp_path, "add", "balance", "--date", "2026-01-10", "-a", "Assets:Broker", "--amount", "7 ACME",
+        "--pad-from", "Equity:Opening",
+    )  # fmt: skip
+
+    assert result.returncode == 1, result.stderr
+    assert "Assets:Broker holds ACME in lots at cost (5 ACME {10 USD, 2026-01-02})" in result.stderr
+    assert "A pad would add the 2 ACME missing from the books" in result.stderr
+    assert "bea add transaction --date 2026-01-09" in result.stderr
+    assert (tmp_path / "main.bean").read_text() == before
+
+
+def test_an_assertion_raw_mode_does_not_check_is_written_with_a_warning(tmp_path: Path) -> None:
+    (tmp_path / "main.bean").write_text(LEDGER)
+
+    result = _assert(tmp_path, "900.00 USD")
+
+    assert result.returncode == 0, result.stderr
+    assert "Added 1 balance to" in result.stdout
+    assert "skips Beancount\u2019s balance checks, so this assertion is not checked" in result.stderr
+    assert "Assets:Checking holds 988.00 USD, not the asserted 900.00 USD." in result.stderr
+    assert "2026-01-10 balance Assets:Checking" in (tmp_path / "main.bean").read_text()
+
+
+def test_an_assertion_raw_mode_does_not_check_warns_under_json(tmp_path: Path) -> None:
+    (tmp_path / "main.bean").write_text(LEDGER)
+
+    result = _assert(tmp_path, "900.00 USD", "--json")
+
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)["data"]
+    assert data["written"] == 1
+    assert [w for w in data["warnings"] if "988.00 USD, not the asserted 900.00 USD" in w]
+
+
+def test_an_assertion_the_book_meets_in_raw_mode_warns_nothing(tmp_path: Path) -> None:
+    (tmp_path / "main.bean").write_text(LEDGER)
+
+    result = _assert(tmp_path, "988.00 USD", "--json")
+
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["data"]["warnings"] == []
+
+
+def test_an_assertion_over_a_raw_mode_pad_names_the_pad_that_inserts_nothing(tmp_path: Path) -> None:
+    (tmp_path / "main.bean").write_text(LEDGER + PAD)
+
+    result = _assert(tmp_path, "900.00 USD")
+
+    assert result.returncode == 0, result.stderr
+    assert "so the pad at " in result.stderr
+    assert "main.bean:16 inserts nothing: Assets:Checking stays at 988.00 USD, not the asserted 900.00 USD" in (
+        result.stderr
+    )
+
+
+def test_an_assertion_in_raw_mode_with_the_balance_plugin_is_still_refused(tmp_path: Path) -> None:
+    before = _with_plugins(BALANCE_PLUGIN)
+    (tmp_path / "main.bean").write_text(before)
+
+    result = _assert(tmp_path, "900.00 USD")
+
+    assert result.returncode == 1, result.stderr
+    assert "Balance failed for 'Assets:Checking'" in result.stderr
+    assert "not checked" not in result.stderr
+    assert (tmp_path / "main.bean").read_text() == before
