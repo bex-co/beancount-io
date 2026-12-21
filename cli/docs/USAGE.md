@@ -2861,8 +2861,11 @@ onto the entry's only other account (the queue leg of a row imported from
 `Assets:Checking`, moved to `Assets:Checking`) would post against its own
 source and cancel out, so it exits **2** and writes nothing, as `bea import`
 refuses that account; a batch rejects that row. Merging the leg into another
-account the entry splits to beside its source still writes. `--flag`,
-`--tag`, and `--narration` retouch the header. Every form previews a diff and
+account the entry splits to beside its source still writes. An entry with
+no postings, such as a dated reminder, has no leg to retarget: either form of
+`--account` on it exits **2** and writes nothing, and a batch rejects that
+row. `--flag`, `--tag`, and `--narration` retouch the header, of that entry
+too. Every form previews a diff and
 writes only with `--apply`, and only the entry's own lines change. A
 retargeted posting line is written the way `add` writes a new one: aligned
 where `bea format` would put it in the edited file, so a formatted file stays

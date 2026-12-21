@@ -935,8 +935,18 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
 
     `entry` is the entry as its lines write it (`_as_written`), so every name
     here is one the edit can find in the file (w1/508).
+
+    An entry with no postings, which Beancount accepts as a dated reminder,
+    has no leg for either form to move: it was told it "posts to ," and to
+    name OLD=NEW, which then found no OLD (w1/642).
     """
     assert changes.account is not None
+    if not entry.postings:
+        raise protocol.UsageError(
+            f"The entry at {_where(entry)} has no postings, so an account change has no leg to retarget. "
+            "Add its postings by editing the file; its flag, tags and narration can still be updated. "
+            "Nothing was written."
+        )
     held = [posting.account for posting in entry.postings]
     named = _named_posting(entry, changes)
     if "=" in changes.account:
