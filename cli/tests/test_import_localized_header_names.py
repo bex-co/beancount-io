@@ -241,7 +241,7 @@ def test_a_refused_header_keeps_its_currency_column_in_the_line_to_fill_in(tmp_p
 
     assert code == 2
     assert (
-        "Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN,currency=Moneda --account Assets:Giro."
+        "Name them with --csv date=Fecha,amount=COLUMN,narration=Concepto,currency=Moneda --account Assets:Giro."
         in (payload["error"]["message"])
     )
 

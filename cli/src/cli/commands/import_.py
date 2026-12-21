@@ -13,7 +13,7 @@ import os
 import re
 import shlex
 import unicodedata
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
 from enum import StrEnum
 from itertools import groupby
@@ -210,7 +210,14 @@ def _unread_header_hint(
     pasted command's savings rows into checking, on columns no file had
     (w5/470). The typed account is kept, and the header bea read is listed.
     """
-    from cli.csv_mapper import detect_delimiter, find_header_record, first_transaction, read_header, shown_header
+    from cli.csv_mapper import (
+        detect_delimiter,
+        direction_word_columns,
+        find_header_record,
+        first_transaction,
+        read_header,
+        shown_header,
+    )
 
     # A QIF, OFX, MT940, HTML, JSON or PDF file's first line is no column
     # list: it was read as "its columns" (w5/627, w1/593).
@@ -236,7 +243,10 @@ def _unread_header_hint(
             return f"{lead} Pass --csv skip={found.skip} to start there."
         # No mapping reads off it, so a bare skip= would be refused again (w1/609).
         shown = ", ".join(shown_header(cell) for cell in found.cells)
-        return f"{lead} Its columns are: {shown}. {_name_them(found.cells, account, skip=found.skip)}"
+        directions = direction_word_columns(source, delimiter=used, encoding=encoding, skip=found.skip)
+        return f"{lead} Its columns are: {shown}. " + _name_them(
+            found.cells, account, skip=found.skip, directions=directions
+        )
     transaction = first_transaction(source, delimiter=used, encoding=encoding, skip=skip)
     if transaction is not None:
         # Not "its columns": they are the first row's values, and naming them
@@ -250,28 +260,24 @@ def _unread_header_hint(
     return f"{lead} {_name_them(headers, account, skip=skip)}"
 
 
-def _name_them(headers: list[str] | None, account: str | None, *, skip: int = 0) -> str:
-    """The `--csv` line a header refusal ends with, keyed the way the header holds its money.
+def _name_them(
+    headers: list[str] | None, account: str | None, *, skip: int = 0, directions: Collection[str] = ()
+) -> str:
+    """The `--csv` line a header refusal ends with: the columns the header names, `COLUMN` in the rest.
 
-    Every refusal used to offer `amount=COLUMN`, so a Lloyds export's
-    `Debit Amount` filled it in and every purchase booked as money in (w1/572).
-    A header further down carries the `skip=` that reaches it, found or typed (w1/609).
+    Read the way the import reads the header (`refusal_roles`), with
+    `directions` (`direction_word_columns`) kept out of the text roles. A
+    header further down carries the `skip=` that reaches it, found or typed (w1/609).
     """
-    from cli.csv_mapper import currency_column, names_amount, split_money_columns
+    from cli.csv_mapper import names_amount, refusal_roles
 
     target = f"--account {shlex.quote(account) if account else 'ACCOUNT'}"
-    # A currency column the header names rides along: left out, its rows were
-    # written in the operating currency (w1/605).
-    currency = currency_column(headers)
-    keep = (f",currency={currency}" if currency is not None else "") + (f",skip={skip}" if skip else "")
-    pair = split_money_columns(headers)
-    if pair is not None:
-        return (
-            "Money out and in are separate columns, so name them with "
-            f"--csv {_shell_spec(f'date=COLUMN,{pair},narration=COLUMN{keep}')} {target}."
-        )
-    line = f"Name them with --csv {_shell_spec(f'date=COLUMN,amount=COLUMN,narration=COLUMN{keep}')} {target}."
-    if not names_amount(headers):
+    roles = refusal_roles(headers, directions)
+    spec = ",".join(f"{role}={column}" for role, column in roles.items()) + (f",skip={skip}" if skip else "")
+    if "debit" in roles:
+        return f"Money out and in are separate columns, so name them with --csv {_shell_spec(spec)} {target}."
+    line = f"Name them with --csv {_shell_spec(spec)} {target}."
+    if roles["amount"] == "COLUMN" and not names_amount(headers):
         line += (
             " When money out and in are separate columns, map them with debit=COLUMN,credit=COLUMN in place of "
             "amount=COLUMN."
@@ -668,8 +674,10 @@ def _inferred_mapping(
                 raise UsageError(f"{lead} Pass --csv skip={found.skip} to start there.", details=notes)
             # No mapping reads off it, so a bare skip= would be refused again (w1/609).
             shown = ", ".join(shown_header(cell) for cell in found.cells)
+            above = direction_word_columns(source, delimiter=used, encoding=encoding, skip=found.skip)
             raise UsageError(
-                f"{lead} Its columns are: {shown}{clause}. " + _name_them(found.cells, account, skip=found.skip),
+                f"{lead} Its columns are: {shown}{clause}. "
+                + _name_them(found.cells, account, skip=found.skip, directions=above),
                 details=notes,
             )
         transaction = first_transaction(source, delimiter=used, encoding=encoding, skip=skip)
@@ -696,7 +704,7 @@ def _inferred_mapping(
         # pasted (w5/612), as w5/470 found for the no-importer refusal.
         raise UsageError(
             f"Cannot read a column mapping from the header row of {source.name}. "
-            f"Its columns are: {columns}{clause}. " + _name_them(headers, account, skip=skip),
+            f"Its columns are: {columns}{clause}. " + _name_them(headers, account, skip=skip, directions=directions),
             details=notes,
         )
     _refuse_textless(

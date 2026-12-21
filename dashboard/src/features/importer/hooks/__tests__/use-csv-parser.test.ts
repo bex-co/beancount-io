@@ -198,7 +198,7 @@ describe("useCSVParser", () => {
       const { result } = renderHook(() => useCSVParser());
       const parsed = result.current.parseCSV(
         [
-          "Date,Payee,Description,Total",
+          "Date,Payee,Description,Sum",
           "2025-12-01,QA Coffee,Morning coffee,-4.50",
         ].join("\n"),
       );

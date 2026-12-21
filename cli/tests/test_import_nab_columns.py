@@ -32,8 +32,6 @@ NAB = (
     "17 Jan 26,-200.00,123456789,,TRANSFER DEBIT,TRANSFER TO J SMITH RENT,2287.50,Transfers out,\n"
 )
 SPEC = "date=Date,amount=Amount,payee=Merchant Name,narration=Transaction Details,category=Category"
-#: NAB's two-digit-year dates, which inference does not read yet (w1/617).
-DATES = ("--date-format", "%d %b %y")
 #: A payee-only header whose description column bea does not read.
 REMARKS = (
     "Date,Amount,Merchant Name,Remarks\n"
@@ -73,7 +71,7 @@ def test_the_nab_header_reads_transaction_details_as_the_narration() -> None:
 def test_a_nab_export_writes_every_row_with_its_details(tmp_path: Path, mapping: list[str]) -> None:
     ledger = _book(tmp_path, "nab.csv", NAB)
 
-    result = _import(tmp_path, "nab.csv", *mapping, *DATES, "--apply")
+    result = _import(tmp_path, "nab.csv", *mapping, "--apply")
 
     assert _written(result) == 3
     notes = " ".join(json.loads(result.stdout)["data"]["notes"])
@@ -94,7 +92,7 @@ def test_a_nab_export_writes_every_row_with_its_details(tmp_path: Path, mapping:
 def test_a_nab_export_says_in_text_which_column_it_read_as_the_narration(tmp_path: Path) -> None:
     _book(tmp_path, "nab.csv", NAB)
 
-    result = _text_run(tmp_path, "import", "nab.csv", "--account", "Assets:NAB", *DATES)
+    result = _text_run(tmp_path, "import", "nab.csv", "--account", "Assets:NAB")
 
     assert result.returncode == 0, result.stderr
     assert f"Read the column mapping from the header row: --csv {shlex.quote(SPEC)} " in result.stderr
@@ -110,7 +108,7 @@ def test_two_same_day_transfers_of_one_amount_are_no_duplicates(tmp_path: Path) 
         "17 Jan 26,-200.00,123456789,,TRANSFER DEBIT,TRANSFER TO A JONES LOAN,2087.50,Transfers out,\n",
     )
 
-    result = _import(tmp_path, "nab.csv", *DATES)
+    result = _import(tmp_path, "nab.csv")
 
     assert result.returncode == 0, result.stderr
     data = json.loads(result.stdout)["data"]
@@ -150,7 +148,7 @@ def test_the_refusal_names_every_unmapped_column_holding_text_and_leaves_the_cho
     # NAB's header with its description under a name bea does not read.
     _book(tmp_path, "nab.csv", NAB.replace("Transaction Details", "Remarks"))
 
-    result = _text_run(tmp_path, "import", "nab.csv", "--account", "Assets:NAB", *DATES)
+    result = _text_run(tmp_path, "import", "nab.csv", "--account", "Assets:NAB")
 
     assert result.returncode == 2, result.stdout
     # The account number, the balance and the blank unnamed column hold no text.

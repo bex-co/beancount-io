@@ -566,6 +566,9 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "거래일자",
         "дата операции",
         "дата операції",
+        # Revolut's transaction date, beside its booking date `Completed
+        # Date` (w1/617).
+        "started date",
         # The day the bank booked the row: a transaction date beside one is
         # still ambiguous, with the transaction date in its example.
         "posting date",
@@ -577,6 +580,9 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "buchungsdatum",
         "boekdatum",
         "记账日期",
+        "completed date",
+        # Up's only date column, `2026-01-15T10:23:45+11:00` (w1/617).
+        "time",
     ),
     # NatWest, RBS and Ulster Bank head their money `Value` (w1/577).
     "amount": _names(
@@ -602,6 +608,8 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "сума операції",
         "مبلغ",
         "value",
+        # Up's `Total (AUD)`, beside its `Subtotal (AUD)` and `Round Up (AUD)` (w1/617).
+        "total",
     ),
     # Lloyds heads its money out and in `Debit Amount` and `Credit Amount` (w1/572).
     "debit": _names("debit", "withdrawal", "withdrawals", "money out", "paid out", "debit amount"),
@@ -674,6 +682,8 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         # NAB's description, beside a `Merchant Name` it fills for card
         # purchases only (w1/616).
         "transaction details",
+        # Westpac's description (w1/617).
+        "narrative",
         "memo",
         "details",
         "particulars",
@@ -708,7 +718,8 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
     ),
     "id": _names("id", "transaction id", "transaction_id", "reference number", "fitid", "txn id", "txnid", "bank id"),
     "category": _names("category"),
-    "status": _names("status", "transaction status"),
+    # Revolut heads its status `State` (`COMPLETED`, `PENDING`, `REVERTED`, w1/617).
+    "status": _names("status", "transaction status", "state"),
 }
 
 # Synonyms that claim their role only when no other column does. N26 writes
@@ -718,10 +729,14 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
 # Sparkasse's `Buchungstext` says what kind of booking a row is
 # (`KARTENZAHLUNG`), so beside `Verwendungszweck` the narration is
 # `Verwendungszweck`; Smart Import ranks these names after the description
-# the same way (w1/605).
+# the same way (w1/605). Up's `Time` and `Total (AUD)` are its date and
+# amount, but Monzo's `Time` sits beside its `Date`; Revolut's `State` is its
+# status (w1/617).
 _FALLBACK_SYNONYMS: dict[str, frozenset[str]] = {
+    "date": frozenset(_names("time")),
     "narration": frozenset(_names("payment reference", "buchungstext", "内容", "mededelingen", "lançamento")),
-    "amount": frozenset(_names("value")),
+    "amount": frozenset(_names("value", "total")),
+    "status": frozenset(_names("state")),
 }
 
 # Ordered so the unambiguous ISO form wins before the day/month forms it could
@@ -740,6 +755,8 @@ _DATE_FORMATS = (
     # the same `%y` pivot (`csv-validator.ts` `readDateCell`).
     "%d.%m.%y",
     "%d %b %Y",
+    # NAB's `15 Jan 26` (w1/617), read by Smart Import the same way.
+    "%d %b %y",
     "%b %d, %Y",
     "%Y%m%d",
 )
@@ -843,6 +860,9 @@ class InferredMapping:
     spec: str | None
     ambiguities: list[str]
     example: str
+    #: Each role a column claims: the one column claiming it, or None where
+    #: several tie. Debit and credit are left out beside an amount.
+    roles: dict[str, str | None]
 
 
 #: The symbols that name a commodity, read as the engine reads them; a test
@@ -898,33 +918,6 @@ def names_amount(headers: Sequence[str] | None) -> bool:
     return any(_claimed_synonym("amount", header) is not None for header in headers or ())
 
 
-def currency_column(headers: Sequence[str] | None) -> str | None:
-    """The one column a header names each row's currency in (`Currency`, `Waehrung`) as a `--csv` value, or None.
-
-    A refusal's `--csv` line keeps it: filled in without it, a Sparkasse
-    export's euro rows were written in the ledger's operating currency (w1/605).
-    """
-    claims = [header for header in headers or () if _claimed_synonym("currency", header) is not None]
-    return _spec_column(claims[0]) if len(claims) == 1 else None
-
-
-def split_money_columns(headers: Sequence[str] | None) -> str | None:
-    """`debit=…,credit=…` for a header that splits money out from money in, for a refusal to name.
-
-    Only when no column claims the amount and exactly one column names each
-    side (`_money_side`). Refusals offered `amount=COLUMN` alone, and a
-    Lloyds export's `Debit Amount` filled it in: every purchase booked as
-    money in (w1/572).
-    """
-    if not headers or names_amount(headers):
-        return None
-    debits = [header for header in headers if _money_side(header) == "debit"]
-    credits = [header for header in headers if _money_side(header) == "credit"]
-    if len(debits) == 1 and len(credits) == 1:
-        return f"debit={_spec_column(debits[0])},credit={_spec_column(credits[0])}"
-    return None
-
-
 def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] = ()) -> InferredMapping | None:
     """Recognized columns and ambiguities, or None for an unrecognized header.
 
@@ -938,10 +931,14 @@ def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] 
     `_HEADER_SYNONYMS` lists first, so the ambiguity note can show the
     `--csv` line that resolves it. `direction_columns`
     (`direction_word_columns`) never claim payee or narration. Who paid is
-    read only beside a payee column, as `payer=` needs one.
+    read only beside a payee column, as `payer=` needs one. A fallback amount
+    (`Value`, `Total`) claims nothing beside columns naming money out and in
+    (`_money_side`) either: it would replace the pair, and a running total
+    would be booked as every row's amount.
     """
     if not headers:
         return None
+    paired = {"debit", "credit"} <= {_money_side(header) for header in headers}
     columns: dict[str, str] = {}
     ambiguities: list[str] = []
     first_claimant: dict[str, str] = {}
@@ -957,6 +954,8 @@ def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] 
         fallback = _FALLBACK_SYNONYMS.get(role, frozenset())
         if any(synonym not in fallback for _header, synonym in claims):
             claims = [claim for claim in claims if claim[1] not in fallback]
+        elif role == "amount" and paired:
+            claims = []
         matches = [header for header, _synonym in claims]
         if len(matches) == 1:
             columns[role] = matches[0]
@@ -966,25 +965,74 @@ def infer_mapping(headers: list[str] | None, direction_columns: Collection[str] 
     if not columns and not ambiguities:
         return None
     example_columns = {**columns, **first_claimant}
+    roles: dict[str, str | None] = {role: columns.get(role) for role in _HEADER_SYNONYMS if role in example_columns}
     if "amount" in example_columns:
-        example_columns.pop("debit", None)
-        example_columns.pop("credit", None)
+        for side in ("debit", "credit"):
+            example_columns.pop(side, None)
+            roles.pop(side, None)
     example = ",".join(
         f"{role}={_spec_column(example_columns[role])}" for role in _HEADER_SYNONYMS if role in example_columns
     )
+    incomplete = InferredMapping(spec=None, ambiguities=ambiguities, example=example, roles=roles)
     if "amount" in columns:
         columns.pop("debit", None)
         columns.pop("credit", None)
     elif "debit" not in columns or "credit" not in columns:
-        return InferredMapping(spec=None, ambiguities=ambiguities, example=example)
+        return incomplete
     if "date" not in columns or not _TEXT_ROLES & columns.keys() or _TEXT_ROLES & first_claimant.keys():
-        return InferredMapping(spec=None, ambiguities=ambiguities, example=example)
+        return incomplete
     order = [role for role in _HEADER_SYNONYMS if role in columns]
     return InferredMapping(
         spec=",".join(f"{role}={_spec_column(columns[role])}" for role in order),
         ambiguities=ambiguities,
         example=example,
+        roles=roles,
     )
+
+
+#: The roles a refusal's `--csv` line always names, read or not.
+_NEEDED_ROLES = frozenset({"date", "amount", "debit", "credit", *_TEXT_ROLES})
+
+
+def refusal_roles(headers: Sequence[str] | None, direction_columns: Collection[str] = ()) -> dict[str, str]:
+    """The `--csv` line a header refusal offers, role by role: the column the header names, or `COLUMN` to fill in.
+
+    Date, money and text are always named: a role no column claims, or two
+    tie on, reads `COLUMN` (the ambiguity note names the tied ones). A fixed
+    `date=COLUMN,amount=COLUMN,narration=COLUMN` asked for `date=COLUMN`
+    beside Westpac's `Date` (w1/617). Any other role is named where one
+    column claims it: filled in without its currency column, a Sparkasse
+    export's euro rows were written in the operating currency (w1/605).
+
+    Money is `amount=`, or the `debit=`/`credit=` pair when no column claims
+    the amount and exactly one column names each side (`_money_side`, wider
+    than the synonyms: `Debit Amt`); two money-out columns make no pair.
+    Refusals offered `amount=COLUMN` alone, and a Lloyds export's
+    `Debit Amount` filled it in: every purchase booked as money in (w1/572).
+    """
+    inferred = infer_mapping(list(headers) if headers else None, direction_columns)
+    roles = {
+        role: column
+        for role, column in (inferred.roles if inferred is not None else {}).items()
+        if column is not None or role in _NEEDED_ROLES
+    }
+    roles.setdefault("date", None)
+    if "amount" not in roles and not (roles.get("debit") and roles.get("credit")):
+        roles.pop("debit", None)
+        roles.pop("credit", None)
+        debits = [header for header in headers or () if _money_side(header) == "debit"]
+        credits = [header for header in headers or () if _money_side(header) == "credit"]
+        if len(debits) == 1 and len(credits) == 1:
+            roles.update(debit=debits[0], credit=credits[0])
+        else:
+            roles["amount"] = None
+    if not _TEXT_ROLES & roles.keys():
+        roles["narration"] = None
+    return {
+        role: "COLUMN" if (column := roles[role]) is None else _spec_column(column)
+        for role in _HEADER_SYNONYMS
+        if role in roles
+    }
 
 
 def _malformed(source: Path, line: int, exc: csv.Error) -> UsageError:

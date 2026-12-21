@@ -564,8 +564,9 @@ describe("csv-validator", () => {
     });
 
     it("should never infer an unknown column as the amount or the date", () => {
+      // `Total` is no longer unknown: Up's amount (w1/617).
       expect(
-        detectHeaderRow(["Date", "Payee", "Description", "Total"]).supported,
+        detectHeaderRow(["Date", "Payee", "Description", "Sum"]).supported,
       ).toBe(false);
       expect(
         detectHeaderRow(["Booked", "Payee", "Description", "Amount"]).supported,

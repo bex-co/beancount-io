@@ -322,8 +322,12 @@ cell naming it queues the row for review.
 With no `--csv`, no remembered mapping, and no Python importer configured, bea
 reads the mapping off the header row. `--csv auto` asks for the same reading
 outright and fails naming the file's actual columns when it cannot, with a
-`--csv` line to fill in: `amount=COLUMN`, or the `debit=`/`credit=` pair when
-one column names money out and another money in (`Debit Amt`, `Credit Amt`). A
+`--csv` line that names each column the header does name and leaves `COLUMN`
+only where it names none (or names two): a Westpac export whose description
+column bea does not read is offered
+`--csv 'date=Date,debit=Debit Amount,credit=Credit Amount,narration=COLUMN'`.
+The money is `amount=`, or the `debit=`/`credit=` pair when one column names
+money out and another money in (`Debit Amt`, `Credit Amt`). A
 row whose `amount=` cell is empty while such a column holds its figure is
 refused naming the pair too. A role is
 only filled when exactly one column claims it, so an export carrying both
@@ -339,7 +343,12 @@ counts the rows, names those columns, and gives the `--csv` line that adds
 `narration=`. An explicit `--csv` that writes rows with no payee and no
 narration writes them, with a note counting them. The line names the column a bank usually
 means: `Description` before `Memo` or `Details`, `Transaction Date` (or a
-card export's `Trans. Date`, `Trans Date`, `Txn Date`) before `Post Date`.
+card export's `Trans. Date`, `Trans Date`, `Txn Date`, or Revolut's
+`Started Date`) before `Post Date` (or Revolut's `Completed Date`). A Revolut
+export is therefore refused with that ambiguity and the line
+`--csv 'date=Started Date,amount=Amount,narration=Description,currency=Currency,status=State'`:
+its `State` column is read as the status, so rows still `PENDING` or
+`REVERTED` are left out.
 `Description`-style headers map to `narration`; `Payee` and
 `Merchant` map to `payee`. Besides English, bea reads the header names
 dashboard Smart Import reads in its other languages (Bulgarian, Catalan,
@@ -369,7 +378,9 @@ a Wise statement, which carries both, reads as
 (only card rows fill `Merchant`). NAB heads its description
 `Transaction Details`, which maps to `narration`, beside a `Merchant Name` it
 fills for card purchases only. Lloyds's
-`Debit Amount` and `Credit Amount` map as the `debit=`/`credit=` pair.
+`Debit Amount` and `Credit Amount` map as the `debit=`/`credit=` pair, and
+Westpac's export, beside them, heads its description `Narrative`, so it reads
+as `--csv 'date=Date,debit=Debit Amount,credit=Credit Amount,narration=Narrative'`.
 Starling's `Counter Party` maps to `payee`, and its export has no description
 column, so each row takes the payee alone. To keep the payment's reference as
 the narration, pass
@@ -379,7 +390,11 @@ bank reference beside `Description`. NatWest, RBS and Ulster Bank head their
 money `Value`, so their statements read as
 `--csv date=Date,amount=Value,narration=Description`. `Value` is the amount
 only when no other column claims it: a header with both `Amount` and `Value`
-maps `Amount`. Those exports also start every text cell with `'`, the guard
+maps `Amount`. Up has no `Date` or `Amount` column, so its `Time`
+(`2026-01-15T10:23:45+11:00`) is the date and its `Total (AUD)` the amount,
+each only when no other column claims the role: Monzo's `Date` beside its
+`Time` stays the date. Neither `Value` nor `Total` is the amount beside
+columns naming money out and in, which stay the pair. Those exports also start every text cell with `'`, the guard
 that keeps a spreadsheet from reading it as a number or formula. bea reads a
 payee, payer or narration cell without one leading `'`, so `'BRITISH GAS` is
 `BRITISH GAS` to `--rules`, the preview and the written entry, while an
@@ -395,8 +410,10 @@ checking export reads with `Description` as the narration.
 `strptime` format that parses every date in the column. A column whose days
 never pass the twelfth cannot distinguish `%m/%d/%Y` from `%d/%m/%Y`, and bea
 says so instead of choosing quietly. Dotted dates are read day first, with a
-four- or a two-digit year (`15.01.2026`, DKB's `15.01.26`); a two-digit year
-reads as `%y` reads it, so `69` to `99` are the 1900s, as in Smart Import.
+four- or a two-digit year (`15.01.2026`, DKB's `15.01.26`), and so are dates
+with the month's English abbreviation (`15 Jan 2026`, NAB's `15 Jan 26`); a
+two-digit year reads as `%y` reads it, so `69` to `99` are the 1900s, as in
+Smart Import.
 A date cell that also gives the time of
 day (`2026-03-01 09:15:00`, `2026-03-01T09:15:00Z`, `03/01/2026 09:15`) has
 its date read the same way and its time read row by row: `T` or a space after
@@ -521,7 +538,8 @@ bea --file books/main.bean import category.csv --csv date=Date,amount=Amount,nar
 Card and bank exports often carry a `Status` column (`Pending`/`Posted`), and
 a pending charge often posts days later at another amount (a tip, a hold, a
 currency conversion). Map that column with `status=Column`, as header
-inference does for a `Status` header, and a row whose status reads `Pending…`,
+inference does for a `Status` header (or Revolut's `State`, when no `Status`
+column is there), and a row whose status reads `Pending…`,
 an authorization (`Authorized`, `Pre-authorized`, `Authorization`), a hold
 (`Hold`, `Held`, `On-Hold`, `Temporary Hold`), `Processing`, `Not Posted`,
 DKB's `Vorgemerkt` or Sparkasse's `Umsatz vorgemerkt` (map its `Info` column)

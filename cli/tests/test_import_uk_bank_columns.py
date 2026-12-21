@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 import bea_engine.csv_mapper as engine
-from cli.csv_mapper import MONEY_SIDE_WORDS, split_money_columns
+from cli.csv_mapper import MONEY_SIDE_WORDS, refusal_roles
 from tests.test_import_source_facts import _bea
 
 LEDGER = """option "operating_currency" "GBP"
@@ -115,16 +115,21 @@ def test_amount_mapped_to_the_debit_column_names_the_pair_at_a_credit_row(books:
 
 
 @pytest.mark.parametrize(
-    ("header", "csv", "where"),
+    ("header", "csv", "where", "read"),
     [
-        ("Date,Description,Debit Amt,Credit Amt,Balance", ("--csv", "auto"), "Cannot read a column mapping"),
+        (
+            "Date,Description,Debit Amt,Credit Amt,Balance",
+            ("--csv", "auto"),
+            "Cannot read a column mapping",
+            ("Date", "Description"),
+        ),
         # No column claims a role, so this is the no-importer refusal.
-        ("When,What,Withdrawal Amt,Deposit Amt", (), "Choose a Python importer"),
+        ("When,What,Withdrawal Amt,Deposit Amt", (), "Choose a Python importer", ("COLUMN", "COLUMN")),
     ],
     ids=["inferred-mapping", "no-importer"],
 )
 def test_a_refusal_names_the_split_pair_the_header_has(
-    books: Path, header: str, csv: tuple[str, ...], where: str
+    books: Path, header: str, csv: tuple[str, ...], where: str, read: tuple[str, str]
 ) -> None:
     columns = header.split(",")
     debit, credit = columns[2:4]
@@ -136,7 +141,7 @@ def test_a_refusal_names_the_split_pair_the_header_has(
     assert where in message
     assert (
         "Money out and in are separate columns, so name them with "
-        f"--csv 'date=COLUMN,debit={debit},credit={credit},narration=COLUMN' --account Assets:Lloyds."
+        f"--csv 'date={read[0]},debit={debit},credit={credit},narration={read[1]}' --account Assets:Lloyds."
     ) in message
     assert "amount=COLUMN" not in message
 
@@ -147,7 +152,7 @@ def test_a_refusal_with_no_amount_column_names_both_forms(books: Path) -> None:
     message = _refusal(_bea(books, "import", "partial.csv", "--csv", "auto", "--account", "Assets:Lloyds"))
 
     assert (
-        "Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN --account Assets:Lloyds. "
+        "Name them with --csv date=Date,amount=COLUMN,narration=COLUMN --account Assets:Lloyds. "
         "When money out and in are separate columns, map them with debit=COLUMN,credit=COLUMN in place of "
         "amount=COLUMN."
     ) in message
@@ -158,7 +163,9 @@ def test_a_refusal_whose_header_has_an_amount_offers_amount_alone(books: Path) -
 
     message = _refusal(_bea(books, "import", "undated.csv", "--csv", "auto", "--account", "Assets:Lloyds"))
 
-    assert message.endswith("Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN --account Assets:Lloyds.")
+    assert message.endswith(
+        "Name them with --csv date=COLUMN,amount=Amount,narration=Description --account Assets:Lloyds."
+    )
 
 
 @pytest.mark.parametrize(
@@ -170,7 +177,7 @@ def test_a_refusal_whose_header_has_an_amount_offers_amount_alone(books: Path) -
     ],
 )
 def test_no_pair_is_named_unless_one_column_names_each_side(header: list[str]) -> None:
-    assert split_money_columns(header) is None
+    assert "debit" not in refusal_roles(header)
 
 
 def test_the_engine_reads_the_same_money_side_words() -> None:

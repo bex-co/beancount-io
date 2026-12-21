@@ -69,7 +69,7 @@ const YEAR_FIRST_COMPACT = /^(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})$/;
 const DAY_MONTH_YEAR = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})$/;
 const DAY_MONTH_SHORT_YEAR = /^(\d{1,2})([/.])(\d{1,2})\2(\d{2})$/;
 const DAY_NAMED_MONTH =
-  /^(?<day>\d{1,2})\s+(?<month>[a-z]{3})\s+(?<year>\d{4})$/i;
+  /^(?<day>\d{1,2})\s+(?<month>[a-z]{3})\s+(?<year>\d{4}|\d{2})$/i;
 const NAMED_MONTH_DAY =
   /^(?<month>[a-z]{3})\s+(?<day>\d{1,2}),\s*(?<year>\d{4})$/i;
 
@@ -108,15 +108,16 @@ function readDateCell(value: string): DateCell | null {
       orders: match[2] === "." ? DAY_FIRST_ONLY : EITHER_ORDER,
     };
   }
-  // `25 Aug 2026` and `Aug 25, 2026`.
+  // `25 Aug 2026`, NAB's `25 Aug 26` (w1/617), and `Aug 25, 2026`.
   const named = (DAY_NAMED_MONTH.exec(cell) ?? NAMED_MONTH_DAY.exec(cell))
     ?.groups;
   const month = named
     ? MONTH_ABBREVIATIONS.indexOf(named.month.toLowerCase()) + 1
     : 0;
-  return named && month > 0
-    ? { kind: "fixed", iso: isoDateOf(+named.year, month, +named.day) }
-    : null;
+  if (!named || month === 0) return null;
+  // A two-digit year pivots as `%y` does, like DKB's.
+  const year = named.year.length === 2 ? fullYear(+named.year) : +named.year;
+  return { kind: "fixed", iso: isoDateOf(year, month, +named.day) };
 }
 
 /** The orders a numeric date can be read in with a month from 1 to 12. */
@@ -891,8 +892,8 @@ const aliases = (field: ImportColumnField, rank: number, names: string[]) =>
  * w1/605). When two columns could
  * fill one field the lower rank wins, so a card export's `Transaction Date`
  * or `Trans. Date` beats its `Post Date`, `Description` beats `Memo`,
- * `Verwendungszweck` beats `Buchungstext` and `Amount` beats `Value`; two of
- * the same rank stay ambiguous. Balance columns (`Saldo`, `残高`) are named
+ * `Verwendungszweck` beats `Buchungstext`, `Amount` beats `Value` or `Total`
+ * and `Date` beats `Time`; two of the same rank stay ambiguous. Balance columns (`Saldo`, `残高`) are named
  * nowhere here, so they are ignored like `Balance`.
  */
 const HEADER_ALIASES = new Map<string, HeaderAlias>([
@@ -925,6 +926,8 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "거래일자",
     "дата операции",
     "дата операції",
+    // Revolut's transaction date, beside its `Completed Date` (w1/617).
+    "started date",
   ]),
   ...aliases("date", 1, [
     "posting date",
@@ -936,7 +939,12 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "buchungsdatum",
     "boekdatum",
     "记账日期",
+    "completed date",
   ]),
+  // Up's only date column. It fills the date only when no other column
+  // does, so Monzo's `Date` beside its `Time` is still the date, as
+  // `bea import` reads it (`_FALLBACK_SYNONYMS`, w1/617).
+  ...aliases("date", 2, ["time"]),
   ...aliases("payee", 0, [
     "payee",
     "merchant",
@@ -1001,6 +1009,8 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     // NAB's description, beside a `Merchant Name` it fills for card
     // purchases only, as `bea import` reads it (w1/616).
     "transaction details",
+    // Westpac's description (w1/617).
+    "narrative",
   ]),
   ...aliases("description", 1, [
     "memo",
@@ -1038,11 +1048,11 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "сума операції",
     "مبلغ",
   ]),
-  // NatWest, RBS and Ulster Bank head their money `Value`. It fills the
-  // amount only when no other column does, so `Amount` beside `Value` is
-  // still the amount, as `bea import` reads it (`_FALLBACK_SYNONYMS`,
-  // w1/577, w1/579).
-  ...aliases("amount", 1, ["value"]),
+  // NatWest, RBS and Ulster Bank head their money `Value`, and Up its
+  // `Total (AUD)`. Each fills the amount only when no other column does, so
+  // `Amount` beside `Value` is still the amount, as `bea import` reads it
+  // (`_FALLBACK_SYNONYMS`, w1/577, w1/579, w1/617).
+  ...aliases("amount", 1, ["value", "total"]),
 ]);
 
 /**

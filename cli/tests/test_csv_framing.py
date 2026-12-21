@@ -207,7 +207,7 @@ def test_details_only_preamble_hint_does_not_loop(tmp_path: Path) -> None:
     assert "Pass --csv skip=1" not in hint.stderr
     assert (
         "line 2 looks like the header row. Its columns are: Details, Posting Date, Amount. "
-        "Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN,skip=1 --account Assets:Checking."
+        "Name them with --csv 'date=Posting Date,amount=Amount,narration=COLUMN,skip=1' --account Assets:Checking."
         in hint.stderr
     )
     followed = _bea(
@@ -259,7 +259,11 @@ ING_COLUMNS = (
     "Saldo, Währung, Betrag, Währung"
 )
 
-ING_NAME_THEM = "Name them with --csv date=COLUMN,amount=COLUMN,narration=COLUMN,skip=14 --account Assets:Bank:ING."
+#: `Währung` twice is no one currency column, so it stays out.
+ING_NAME_THEM = (
+    "Name them with --csv 'date=COLUMN,amount=Betrag,payee=Auftraggeber/Empfänger,narration=Verwendungszweck,"
+    "skip=14' --account Assets:Bank:ING."
+)
 
 
 @pytest.mark.parametrize(
