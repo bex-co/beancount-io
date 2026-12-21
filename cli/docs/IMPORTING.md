@@ -332,7 +332,12 @@ columns, and a `--csv` line that resolves it — and leaves that
 role unmapped rather than guessing. A tied payee or narration refuses the
 import (exit **2**, nothing written or remembered) even when the other text
 column was read: the rows that column leaves empty would be booked with no
-text at all. The line names the column a bank usually
+text at all. For the same reason, a reading whose only text column is a payee
+that some rows leave blank is refused while a column bea left unmapped holds
+text on those rows (exit **2**, nothing written or remembered): the refusal
+counts the rows, names those columns, and gives the `--csv` line that adds
+`narration=`. An explicit `--csv` that writes rows with no payee and no
+narration writes them, with a note counting them. The line names the column a bank usually
 means: `Description` before `Memo` or `Details`, `Transaction Date` (or a
 card export's `Trans. Date`, `Trans Date`, `Txn Date`) before `Post Date`.
 `Description`-style headers map to `narration`; `Payee` and
@@ -361,7 +366,9 @@ N26, which has no `Description` column, maps its
 `Payment Reference` is the narration only when no other column claims it, so
 a Wise statement, which carries both, reads as
 `--csv date=Date,amount=Amount,payee=Merchant,narration=Description,currency=Currency`
-(only card rows fill `Merchant`). Lloyds's
+(only card rows fill `Merchant`). NAB heads its description
+`Transaction Details`, which maps to `narration`, beside a `Merchant Name` it
+fills for card purchases only. Lloyds's
 `Debit Amount` and `Credit Amount` map as the `debit=`/`credit=` pair.
 Starling's `Counter Party` maps to `payee`, and its export has no description
 column, so each row takes the payee alone. To keep the payment's reference as

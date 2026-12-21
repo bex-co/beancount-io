@@ -831,3 +831,32 @@ describe("ING exports as downloaded (w1/610)", () => {
     });
   });
 });
+
+/**
+ * NAB heads its description `Transaction Details` and fills `Merchant Name`
+ * for card purchases only. No alias named the description column, so a
+ * salary or a transfer kept no text at all, as `bea import` wrote it
+ * (w1/616).
+ */
+describe("NAB exports as downloaded (w1/616)", () => {
+  it("maps Transaction Details as the description beside Merchant Name", () => {
+    const header =
+      "Date,Amount,Account Number,,Transaction Type,Transaction Details,Balance,Category,Merchant Name".split(
+        ",",
+      );
+    const { supported, fields } = detectHeaderRow(header);
+    expect(supported).toBe(true);
+    expect(
+      Object.fromEntries(
+        fields.flatMap((field, index) =>
+          field ? [[field, header[index]]] : [],
+        ),
+      ),
+    ).toEqual({
+      date: "Date",
+      amount: "Amount",
+      description: "Transaction Details",
+      payee: "Merchant Name",
+    });
+  });
+});

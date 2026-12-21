@@ -671,6 +671,9 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "призначення платежу",
         "شرح",
         "توضیحات",
+        # NAB's description, beside a `Merchant Name` it fills for card
+        # purchases only (w1/616).
+        "transaction details",
         "memo",
         "details",
         "particulars",
@@ -777,6 +780,60 @@ def direction_word_columns(
     except (OSError, UsageError):
         return frozenset()
     return frozenset(header for header, only in only_words.items() if only)
+
+
+@dataclass(frozen=True)
+class TextlessRows:
+    """The data rows a mapping gives no payee and no narration, and the unmapped columns holding their text."""
+
+    count: int
+    rows: int
+    columns: list[str]
+
+    @property
+    def narration(self) -> str:
+        """The `--csv` part that maps their text: the one column holding it, or `COLUMN` to choose among several."""
+        return f"narration={_spec_column(self.columns[0])}" if len(self.columns) == 1 else "narration=COLUMN"
+
+
+def textless_rows(
+    source: Path,
+    columns: dict[str, str],
+    *,
+    ignore: Collection[str] = (),
+    delimiter: str | None = None,
+    encoding: str = "utf-8",
+    skip: int = 0,
+) -> TextlessRows:
+    """Count the rows whose mapped text cells are all blank, and name the unmapped columns with text on them.
+
+    `columns` is a mapping's role → column. Rows blank in every mapped column
+    and repeated headers are skipped, as the import skips them. Text is a
+    cell with a letter, so an account number or a balance is none, and
+    `ignore` (`direction_word_columns`) is never offered. An unreadable file
+    counts none; the import refuses it on its own terms.
+    """
+    text = [columns[role] for role in ("payee", "payer", "narration") if role in columns]
+    mapped = set(columns.values())
+    count = total = 0
+    holding: set[str] = set()
+    try:
+        with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip) as (headers, rows):
+            for _line, row in rows:
+                if _is_header_repeat(row, headers) or not any((row.get(column) or "").strip() for column in mapped):
+                    continue
+                total += 1
+                if any((row.get(column) or "").strip() for column in text):
+                    continue
+                count += 1
+                holding.update(
+                    header
+                    for header in headers
+                    if header not in mapped and header not in ignore and any(map(str.isalpha, row.get(header) or ""))
+                )
+    except (OSError, UsageError):
+        return TextlessRows(0, 0, [])
+    return TextlessRows(count, total, [header for header in headers if header in holding])
 
 
 @dataclass(frozen=True)

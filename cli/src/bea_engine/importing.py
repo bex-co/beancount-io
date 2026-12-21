@@ -373,6 +373,20 @@ def answer(
                 f"so they post to {default_account} with flag '!' instead of cancelling out. Categorize them with "
                 "--rules."
             )
+        if importer.textless_rows:
+            # Written as asked, but said: such a row has nothing to tell it
+            # from another of its day and amount (w1/616).
+            count = len(importer.textless_rows)
+            sampled = ", ".join(map(str, importer.textless_rows[:5])) + (", …" if count > 5 else "")
+            advice = (
+                ""
+                if "narration" in mapping.columns
+                else " Add narration=COLUMN to the --csv mapping, naming the column that describes them."
+            )
+            notes.append(
+                f"{count} row(s) have no payee and no narration ({'row' if count == 1 else 'rows'} {sampled}), so "
+                f"they are written with no text and only their date and amount tell them apart.{advice}"
+            )
     elif ofx_mode:
         if csv_account is None:
             raise UsageError("--ofx needs --account ACCOUNT, naming the account the export belongs to.")

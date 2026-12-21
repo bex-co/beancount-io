@@ -699,7 +699,61 @@ def _inferred_mapping(
             f"Its columns are: {columns}{clause}. " + _name_them(headers, account, skip=skip),
             details=notes,
         )
+    _refuse_textless(
+        source,
+        inferred.spec,
+        directions,
+        account=account,
+        notes=notes,
+        delimiter=delimiter,
+        encoding=encoding,
+        skip=skip,
+    )
     return inferred.spec
+
+
+def _refuse_textless(
+    source: Path,
+    spec: str,
+    directions: frozenset[str],
+    *,
+    account: str | None,
+    notes: list[str],
+    delimiter: str | None,
+    encoding: str,
+    skip: int,
+) -> None:
+    """Refuse a mapping read off the header whose only text is a payee that rows leave blank (w1/616).
+
+    NAB fills `Merchant Name` for card purchases only, and its description,
+    under a name bea did not read, never reached the ledger: every other row
+    was written with no payee and no narration, with exit 0, and two transfers
+    of one amount on one day were offered as each other's duplicates. Refused
+    while an unmapped column holds text on those rows; with none, the file has
+    no text for them, and the import's note counts them.
+    """
+    from cli.csv_mapper import parse_mapping, shown_header, textless_rows
+
+    columns = parse_mapping(spec).columns
+    if "payee" not in columns or "narration" in columns:
+        return
+    found = textless_rows(source, columns, ignore=directions, delimiter=delimiter, encoding=encoding, skip=skip)
+    if not found.count or not found.columns:
+        return
+    named = [repr(shown_header(column)) for column in found.columns]
+    holding = (
+        f"Column {named[0]} holds their text"
+        if len(named) == 1
+        else f"Columns {', '.join(named[:-1])} and {named[-1]} hold their text; map the one that describes each row"
+    )
+    line = f"{spec},{found.narration}" + (f",skip={skip}" if skip else "")
+    raise UsageError(
+        f"The column mapping read from the header row of {source.name} has no narration, and {found.count} of "
+        f"{found.rows} rows leave its payee column {shown_header(columns['payee'])!r} blank, so they would be "
+        f"written with no payee and no narration. {holding}: --csv {_shell_spec(line)} "
+        f"--account {shlex.quote(account) if account else 'ACCOUNT'}. Nothing was written.",
+        details=notes,
+    )
 
 
 def _remember_config(file: Path, config: Path, notes: list[str]) -> None:

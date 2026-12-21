@@ -998,6 +998,9 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "призначення платежу",
     "شرح",
     "توضیحات",
+    // NAB's description, beside a `Merchant Name` it fills for card
+    // purchases only, as `bea import` reads it (w1/616).
+    "transaction details",
   ]),
   ...aliases("description", 1, [
     "memo",

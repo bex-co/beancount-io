@@ -1793,6 +1793,9 @@ class CsvImporter:
         self.rejected_categories: Counter[str] = Counter()
         # Rows whose category names the source account itself (w5/468).
         self.source_categories = 0
+        # Rows written with no payee and no narration, by number, for the
+        # caller to count once (w1/616).
+        self.textless_rows: list[int] = []
 
     @property
     def constant_currency(self) -> str | None:
@@ -2221,6 +2224,8 @@ class CsvImporter:
                 paid_in = "payer" in columns and number > 0
                 payee = self._cell(row, where, "payer" if paid_in else "payee") or None
                 narration = self._cell(row, where, "narration")
+                if payee is None and not narration:
+                    self.textless_rows.append(row_number)
                 counter, flag, rule, attribution = self._categorize(row, where, payee, narration, category_header)
                 meta = new_metadata(filepath, line)
                 meta["_csv_rule"] = rule
