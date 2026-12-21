@@ -767,10 +767,15 @@ the field. Supplying both is also a bad request. When neither is present, the
 proxy sends `max_completion_tokens: 1500` instead of relying on an uncapped
 provider default. An explicit cap replaces this default.
 
-The route requires an authenticated credential with write capability and checks
-the caller's monthly AI allowance before contacting the model. Successful calls
-record the provider's reported total token usage. This wire-compatible endpoint
-retains its documented GraphQL and MCP transport exceptions.
+The route requires an authenticated credential with write capability. Right
+before contacting the model it holds the most the call can cost against the
+caller's monthly AI allowance: the forwarded body's bytes divided by 4, plus
+the output cap. The hold is admitted while the month's count, other holds
+included, is below the plan's limit. When the call returns, the hold is
+replaced with the provider's reported total token usage; a failed call
+releases it. Concurrent requests near the limit therefore pass it by at most
+one call. This wire-compatible endpoint retains its documented GraphQL and MCP
+transport exceptions.
 
 A recognized provider quota refusal returns HTTP 429 with
 `error.code: "RATE_LIMITED"` and `error.metadata.quotaScope: "shared_service"`. This limit

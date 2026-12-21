@@ -7,7 +7,12 @@ import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import { LLMService } from "@/features/llm/service/llm-service";
 import { AiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
-import type { IFeatureUsageService } from "@/features/feature-usage/service/feature-usage-service";
+import {
+  FeatureUsageService,
+  type IFeatureUsageService,
+  type UsageReservation,
+} from "@/features/feature-usage/service/feature-usage-service";
+import type { IFeatureUsageModel } from "@/features/feature-usage/data/feature-usage-model/types";
 import { getUserTier } from "@/features/stripe/operations/get-user-tier";
 import { SubscriptionTier } from "@/features/stripe/service/stripe";
 import {
@@ -57,11 +62,54 @@ const completion = {
   ],
   usage: { prompt_tokens: 30, completion_tokens: 7, total_tokens: 37 },
 };
+const reservation: UsageReservation = {
+  allowed: true,
+  currentCount: 2_400,
+  maxAllowed: 20_000,
+  billingMonth: "2026-12",
+  reservedTokens: 1_600,
+};
+
+/** What the proxy holds for a forwarded body: its bytes / 4, plus the cap. */
+const heldFor = (forwardedBody: unknown, cap: number) =>
+  Math.ceil(Buffer.byteLength(String(forwardedBody)) / 4) + cap;
+
+/**
+ * The month's usage row in memory. Every call yields before it touches the
+ * row, as a database round trip would, so concurrent requests interleave;
+ * each method then acts in one step, as its single SQL statement does.
+ */
+function memoryUsageRow(initialCount: number) {
+  let count = initialCount;
+  const roundTrip = () => new Promise((resolve) => setImmediate(resolve));
+  const model: IFeatureUsageModel = {
+    async getCount() {
+      await roundTrip();
+      return count;
+    },
+    async addAndGetCount(_db, _userId, _featureKey, _month, tokens) {
+      await roundTrip();
+      count += tokens;
+      return count;
+    },
+    async reserveAndGetCount(_db, _userId, _featureKey, _month, tokens, max) {
+      await roundTrip();
+      if (count >= max) return null;
+      count += tokens;
+      return count;
+    },
+    async releaseCount(_db, _userId, _featureKey, _month, tokens) {
+      await roundTrip();
+      count = Math.max(0, count - tokens);
+    },
+  };
+  return { model, count: () => count };
+}
 
 function dependencies() {
   const getById = jest.fn().mockResolvedValue({ id: writer.userId });
-  const quota = jest.fn().mockResolvedValue(undefined);
-  const charge = jest.fn().mockResolvedValue(undefined);
+  const reserve = jest.fn().mockResolvedValue(reservation);
+  const settle = jest.fn().mockResolvedValue(undefined);
   const authorization = new AuthorizationService(
     new SourceBackedRelationshipEvaluator(
       {} as never,
@@ -82,7 +130,7 @@ function dependencies() {
   const llm = new LLMService(
     {} as never,
     {} as never,
-    { assertQuotaAvailable: quota, addTokenUsage: charge } as never,
+    { reserveOrRefuse: reserve, settle } as never,
     config as never,
     authorization,
   );
@@ -93,7 +141,7 @@ function dependencies() {
         headers: { "Content-Type": "application/json" },
       }),
   );
-  return { getById, quota, charge, authorize, llm, upstream, config };
+  return { getById, reserve, settle, authorize, llm, upstream, config };
 }
 
 describe("OpenAI chat completions through HTTP and the real LLM service", () => {
@@ -162,7 +210,7 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
     ],
     ["omitted cap", {}, { max_completion_tokens: 1500 }],
   ] as const)(
-    "forwards the %s and records actual usage",
+    "forwards the %s and settles its hold to actual usage",
     async (_label, caps, expectedCap) => {
       const response = await post(caps);
 
@@ -185,16 +233,20 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
         action: AUTHORIZATION_ACTIONS.AI_MODEL_INVOKE,
         resource: `user:${writer.userId}`,
       });
-      expect(deps.quota).toHaveBeenCalledWith(writer.userId);
-      expect(deps.charge).toHaveBeenCalledWith(writer.userId, 37);
-      expect(deps.authorize.mock.invocationCallOrder[0]).toBeLessThan(
-        deps.quota.mock.invocationCallOrder[0],
+      // The hold covers the forwarded body and the full output cap.
+      expect(deps.reserve).toHaveBeenCalledWith(
+        writer.userId,
+        heldFor(init?.body, Object.values(expectedCap)[0]),
       );
-      expect(deps.quota.mock.invocationCallOrder[0]).toBeLessThan(
+      expect(deps.settle).toHaveBeenCalledWith(writer.userId, reservation, 37);
+      expect(deps.authorize.mock.invocationCallOrder[0]).toBeLessThan(
+        deps.reserve.mock.invocationCallOrder[0],
+      );
+      expect(deps.reserve.mock.invocationCallOrder[0]).toBeLessThan(
         deps.upstream.mock.invocationCallOrder[0],
       );
       expect(deps.upstream.mock.invocationCallOrder[0]).toBeLessThan(
-        deps.charge.mock.invocationCallOrder[0],
+        deps.settle.mock.invocationCallOrder[0],
       );
     },
   );
@@ -222,9 +274,9 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
             ok: false,
             error: { code: "BAD_USER_INPUT", metadata: { field } },
           });
-          expect(deps.quota).not.toHaveBeenCalled();
+          expect(deps.reserve).not.toHaveBeenCalled();
           expect(deps.upstream).not.toHaveBeenCalled();
-          expect(deps.charge).not.toHaveBeenCalled();
+          expect(deps.settle).not.toHaveBeenCalled();
         },
       );
     },
@@ -260,9 +312,9 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
         expect(payload.error.message).toContain("gpt-4o");
         expect(payload.error.metadata.hint).toContain("gpt-4o");
         expect(deps.authorize).not.toHaveBeenCalled();
-        expect(deps.quota).not.toHaveBeenCalled();
+        expect(deps.reserve).not.toHaveBeenCalled();
         expect(deps.upstream).not.toHaveBeenCalled();
-        expect(deps.charge).not.toHaveBeenCalled();
+        expect(deps.settle).not.toHaveBeenCalled();
       },
     );
 
@@ -319,9 +371,9 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
       ok: false,
       error: { code: "BAD_USER_INPUT" },
     });
-    expect(deps.quota).not.toHaveBeenCalled();
+    expect(deps.reserve).not.toHaveBeenCalled();
     expect(deps.upstream).not.toHaveBeenCalled();
-    expect(deps.charge).not.toHaveBeenCalled();
+    expect(deps.settle).not.toHaveBeenCalled();
   });
 
   it("requires authentication before user lookup, quota, or model work", async () => {
@@ -334,9 +386,9 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
       error: { code: "UNAUTHENTICATED" },
     });
     expect(deps.getById).not.toHaveBeenCalled();
-    expect(deps.quota).not.toHaveBeenCalled();
+    expect(deps.reserve).not.toHaveBeenCalled();
     expect(deps.upstream).not.toHaveBeenCalled();
-    expect(deps.charge).not.toHaveBeenCalled();
+    expect(deps.settle).not.toHaveBeenCalled();
   });
 
   it("keeps the real authorization write-capability ceiling", async () => {
@@ -349,9 +401,9 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
       error: { code: "FORBIDDEN" },
     });
     expect(deps.authorize).toHaveBeenCalledTimes(1);
-    expect(deps.quota).not.toHaveBeenCalled();
+    expect(deps.reserve).not.toHaveBeenCalled();
     expect(deps.upstream).not.toHaveBeenCalled();
-    expect(deps.charge).not.toHaveBeenCalled();
+    expect(deps.settle).not.toHaveBeenCalled();
   });
 
   // ADR029 D5: a deployment without the proxy key is an operator setup gap,
@@ -369,13 +421,13 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
       },
     });
     expect(deps.authorize).toHaveBeenCalledTimes(1);
-    expect(deps.quota).not.toHaveBeenCalled();
+    expect(deps.reserve).not.toHaveBeenCalled();
     expect(deps.upstream).not.toHaveBeenCalled();
-    expect(deps.charge).not.toHaveBeenCalled();
+    expect(deps.settle).not.toHaveBeenCalled();
   });
 
   it("preserves per-user quota refusal before any model call or charge", async () => {
-    deps.quota.mockRejectedValueOnce(
+    deps.reserve.mockRejectedValueOnce(
       new RateLimitedError(undefined, "Synthetic quota exhausted", {
         maxAllowed: 100,
         currentCount: 100,
@@ -391,27 +443,30 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
         metadata: { maxAllowed: 100, currentCount: 100 },
       },
     });
-    expect(deps.quota).toHaveBeenCalledWith(writer.userId);
+    expect(deps.reserve).toHaveBeenCalledWith(
+      writer.userId,
+      expect.any(Number),
+    );
     expect(deps.upstream).not.toHaveBeenCalled();
-    expect(deps.charge).not.toHaveBeenCalled();
+    expect(deps.settle).not.toHaveBeenCalled();
   });
 
   it("answers the real monthly refusal with the account's scope and reset, before any model call", async () => {
     (getUserTier as jest.Mock).mockResolvedValue(SubscriptionTier.FREE);
     const featureUsage = {
-      checkUsage: jest.fn().mockResolvedValue({
+      reserveUsage: jest.fn().mockResolvedValue({
         allowed: false,
         currentCount: 20_000,
         maxAllowed: 20_000,
         billingMonth: "2026-11",
+        reservedTokens: 0,
       }),
-      addTokenUsage: jest.fn(),
     } as unknown as IFeatureUsageService;
-    deps.quota.mockImplementationOnce((userId: string) =>
+    deps.reserve.mockImplementationOnce((userId: string, tokens: number) =>
       new AiCfoUsageService(featureUsage, {} as never, {
         authorize: jest.fn(),
         authorizeOrThrow: jest.fn(),
-      }).assertQuotaAvailable(userId),
+      }).reserveOrRefuse(userId, tokens),
     );
 
     const response = await post({ max_completion_tokens: 50 });
@@ -434,7 +489,63 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
       },
     });
     expect(deps.upstream).not.toHaveBeenCalled();
-    expect(deps.charge).not.toHaveBeenCalled();
+    expect(deps.settle).not.toHaveBeenCalled();
+  });
+
+  it("lets one of ten concurrent requests at 19,999 of 20,000 tokens reach the model and charges its actual usage", async () => {
+    (getUserTier as jest.Mock).mockResolvedValue(SubscriptionTier.FREE);
+    const row = memoryUsageRow(19_999);
+    const usage = new AiCfoUsageService(
+      new FeatureUsageService({ featureUsage: row.model }, {} as never),
+      {} as never,
+      { authorize: jest.fn(), authorizeOrThrow: jest.fn() },
+    );
+    deps.reserve.mockImplementation((userId: string, tokens: number) =>
+      usage.reserveOrRefuse(userId, tokens),
+    );
+    deps.settle.mockImplementation(
+      (userId: string, held: UsageReservation, tokens: number) =>
+        usage.settle(userId, held, tokens),
+    );
+    // The model answers slower than the usage store, so every request has
+    // been admitted or refused before the first one is charged.
+    deps.upstream.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return new Response(JSON.stringify(completion), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    const responses = await Promise.all(
+      Array.from({ length: 10 }, () => post({ max_completion_tokens: 1500 })),
+    );
+    const payloads = await Promise.all(responses.map((r) => r.json()));
+
+    expect(deps.upstream).toHaveBeenCalledTimes(1);
+    expect(responses.map((r) => r.status).sort((a, b) => a - b)).toEqual([
+      200,
+      ...Array(9).fill(429),
+    ]);
+    for (const payload of payloads.filter(
+      (_p, i) => responses[i].status === 429,
+    )) {
+      expect(payload.error).toMatchObject({
+        code: "RATE_LIMITED",
+        metadata: { quotaScope: "account_monthly", maxAllowed: 20_000 },
+      });
+    }
+    // The admitted call's hold was settled to the 37 tokens it used.
+    expect(row.count()).toBe(19_999 + 37);
+  });
+
+  it("releases the hold when the model cannot be reached", async () => {
+    deps.upstream.mockRejectedValueOnce(new TypeError("fetch failed"));
+    const response = await post({ max_completion_tokens: 50 });
+
+    expect(response.status).toBe(500);
+    expect(deps.reserve).toHaveBeenCalledTimes(1);
+    expect(deps.settle).toHaveBeenCalledWith(writer.userId, reservation, 0);
   });
 
   describe("provider failures", () => {
@@ -466,9 +577,10 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
       const response = await post({ max_completion_tokens: 50 });
       const payload = await response.json();
 
-      expect(deps.quota).toHaveBeenCalledWith(writer.userId);
+      expect(deps.reserve).toHaveBeenCalledTimes(1);
       expect(deps.upstream).toHaveBeenCalledTimes(1);
-      expect(deps.charge).not.toHaveBeenCalled();
+      // A failed call releases its whole hold.
+      expect(deps.settle).toHaveBeenCalledWith(writer.userId, reservation, 0);
       return { response, payload };
     }
 

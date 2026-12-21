@@ -63,6 +63,33 @@ const RECEIPT_CONTENT_TYPES = new Set([
 
 const llmServiceLogger = logger.child({ module: "llm-service" });
 
+/** About how many bytes of a forwarded request body make one input token. */
+const PROXY_BODY_BYTES_PER_TOKEN = 4;
+
+/**
+ * The most one proxy call can cost: its forwarded body as input tokens plus
+ * the output cap it names (the route caps that at 4,096).
+ */
+function proxyCallEstimate(
+  body: string,
+  request: Readonly<Record<string, unknown>>,
+): number {
+  const cap = request.max_completion_tokens ?? request.max_tokens;
+  return (
+    Math.ceil(Buffer.byteLength(body) / PROXY_BODY_BYTES_PER_TOKEN) +
+    (typeof cap === "number" ? cap : DEFAULT_PROXY_MAX_COMPLETION_TOKENS)
+  );
+}
+
+/** The provider's reported `usage.total_tokens`, or 0 when it reports none. */
+function reportedTotalTokens(response: unknown): number {
+  const total = (response as { usage?: { total_tokens?: unknown } } | null)
+    ?.usage?.total_tokens;
+  return typeof total === "number" && Number.isFinite(total) && total > 0
+    ? Math.ceil(total)
+    : 0;
+}
+
 /**
  * What to do about an upload stored as the wrong type (w1/231). REST, GraphQL
  * and MCP all parse an upload, so it names each surface's upload-URL request;
@@ -508,17 +535,21 @@ export class LLMService implements ILLMService {
             max_completion_tokens: DEFAULT_PROXY_MAX_COMPLETION_TOKENS,
           }
         : request;
-    const response = await this.invokeModelProxy(
+    return this.invokeModelProxy(
       identity,
       `${this.config.openai.baseUrl}/chat/completions`,
       boundedRequest,
       { Authorization: `Bearer ${this.config.openai.apiKey}` },
     );
-    const usage = (response as { usage?: { total_tokens?: number } }).usage;
-    await this.recordUsage(identity.userId, usage?.total_tokens ?? 0);
-    return response;
   }
 
+  /**
+   * Forward one request, metered against the caller's monthly allowance: the
+   * most the call can cost is held right before the upstream request, and the
+   * hold is settled to the provider's reported usage (0 when the call fails).
+   * The hold is atomic, so concurrent calls near the limit pass it by at most
+   * one call rather than each reading the same remaining allowance.
+   */
   private async invokeModelProxy(
     identity: Identity,
     url: string,
@@ -536,22 +567,37 @@ export class LLMService implements ILLMService {
         "Set OPENAI_API_KEY (see .env.example)",
       );
     }
-    await this.aiCfoUsageService.assertQuotaAvailable(identity.userId);
+    const body = JSON.stringify({ ...request, stream: false });
+    const reservation = await this.aiCfoUsageService.reserveOrRefuse(
+      identity.userId,
+      proxyCallEstimate(body, request),
+    );
 
-    const upstream = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify({ ...request, stream: false }),
-    });
-    if (!upstream.ok) {
-      const text = await upstream.text();
-      throw modelProxyError(
-        upstream.status,
-        text,
-        upstream.headers.get("retry-after"),
+    let usedTokens = 0;
+    try {
+      const upstream = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...headers },
+        body,
+      });
+      if (!upstream.ok) {
+        const text = await upstream.text();
+        throw modelProxyError(
+          upstream.status,
+          text,
+          upstream.headers.get("retry-after"),
+        );
+      }
+      const response: unknown = await upstream.json();
+      usedTokens = reportedTotalTokens(response);
+      return response;
+    } finally {
+      await this.aiCfoUsageService.settle(
+        identity.userId,
+        reservation,
+        usedTokens,
       );
     }
-    return upstream.json();
   }
 
   /** Charge what a completed, ungated call used, when it used anything. */

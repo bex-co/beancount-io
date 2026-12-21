@@ -16,13 +16,14 @@ const principal: Identity = {
 function makeService(authorization: IAuthorizationService) {
   const getObjectMetadata = jest.fn();
   const generateDownloadUrl = jest.fn();
-  const assertQuotaAvailable = jest.fn().mockResolvedValue(undefined);
-  const addTokenUsage = jest.fn().mockResolvedValue(undefined);
+  const reservation = { billingMonth: "2026-12", reservedTokens: 1_600 };
+  const reserveOrRefuse = jest.fn().mockResolvedValue(reservation);
+  const settle = jest.fn().mockResolvedValue(undefined);
   const check = jest.fn().mockResolvedValue({ allowed: true });
   const service = new LLMService(
     { getApiContext: jest.fn() } as never,
     { getObjectMetadata, generateDownloadUrl } as never,
-    { check, assertQuotaAvailable, addTokenUsage } as never,
+    { check, reserveOrRefuse, settle } as never,
     {
       openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
     } as never,
@@ -32,8 +33,9 @@ function makeService(authorization: IAuthorizationService) {
     service,
     getObjectMetadata,
     generateDownloadUrl,
-    assertQuotaAvailable,
-    addTokenUsage,
+    reservation,
+    reserveOrRefuse,
+    settle,
     check,
   };
 }
@@ -90,11 +92,15 @@ describe("LLMService centralized authorization", () => {
       expect(
         (authorization.authorizeOrThrow as jest.Mock).mock
           .invocationCallOrder[0],
-      ).toBeLessThan(deps.assertQuotaAvailable.mock.invocationCallOrder[0]);
-      expect(
-        deps.assertQuotaAvailable.mock.invocationCallOrder[0],
-      ).toBeLessThan(fetchSpy.mock.invocationCallOrder[0]);
-      expect(deps.addTokenUsage).toHaveBeenCalledWith("usr_1", expectedTokens);
+      ).toBeLessThan(deps.reserveOrRefuse.mock.invocationCallOrder[0]);
+      expect(deps.reserveOrRefuse.mock.invocationCallOrder[0]).toBeLessThan(
+        fetchSpy.mock.invocationCallOrder[0],
+      );
+      expect(deps.settle).toHaveBeenCalledWith(
+        "usr_1",
+        deps.reservation,
+        expectedTokens,
+      );
     },
   );
 

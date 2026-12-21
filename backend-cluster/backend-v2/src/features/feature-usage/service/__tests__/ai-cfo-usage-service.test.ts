@@ -97,6 +97,63 @@ describe("AiCfoUsageService", () => {
     });
   });
 
+  describe("reserveOrRefuse", () => {
+    it("returns the hold the tier's limit admitted", async () => {
+      mockGetUserTier.mockResolvedValue(SubscriptionTier.FREE);
+      const held = {
+        allowed: true,
+        currentCount: 21_499,
+        maxAllowed: FREE_TOKENS,
+        billingMonth: "2026-12",
+        reservedTokens: 1_500,
+      };
+      mockFeatureUsageService.reserveUsage.mockResolvedValue(held);
+
+      await expect(service.reserveOrRefuse("user-1", 1_500)).resolves.toBe(
+        held,
+      );
+      expect(mockFeatureUsageService.reserveUsage).toHaveBeenCalledWith(
+        "user-1",
+        FEATURE_KEY_AI_CFO,
+        FREE_TOKENS,
+        1_500,
+      );
+    });
+
+    it("refuses a spent allowance as the account's monthly quota", async () => {
+      mockGetUserTier.mockResolvedValue(SubscriptionTier.FREE);
+      mockFeatureUsageService.reserveUsage.mockResolvedValue({
+        allowed: false,
+        currentCount: 20_000,
+        maxAllowed: 20_000,
+        billingMonth: "2026-12",
+        reservedTokens: 0,
+      });
+
+      await expect(
+        service.reserveOrRefuse("user-1", 1_500),
+      ).rejects.toMatchObject({
+        category: "RATE_LIMITED",
+        metadata: {
+          quotaScope: "account_monthly",
+          blockedUntil: "2027-01-01T00:00:00.000Z",
+          limitOwner: "REQUESTER",
+        },
+      });
+    });
+
+    it("answers a usage-store failure as the AI service being unavailable", async () => {
+      mockGetUserTier.mockResolvedValue(SubscriptionTier.FREE);
+      mockFeatureUsageService.reserveUsage.mockRejectedValue(
+        new Error("connection refused"),
+      );
+
+      await expect(
+        service.reserveOrRefuse("user-1", 1_500),
+      ).rejects.toMatchObject({ category: "SERVICE_UNAVAILABLE" });
+    });
+  });
+
   describe("billingMonthReset", () => {
     it.each([
       ["2026-11", "2026-12-01T00:00:00.000Z"],

@@ -43,12 +43,42 @@ export interface IAiCfoUsageService {
   assertQuotaAvailable(userId: string): Promise<void>;
   addTokenUsage(userId: string, totalTokens: number): Promise<void>;
   reserve(userId: string, estimatedTokens: number): Promise<UsageReservation>;
+  reserveOrRefuse(
+    userId: string,
+    estimatedTokens: number,
+  ): Promise<UsageReservation>;
   settle(
     userId: string,
     reservation: Pick<UsageReservation, "billingMonth" | "reservedTokens">,
     actualTokens: number,
   ): Promise<void>;
   getUsage(identity: Identity): Promise<AiCfoUsageInfo>;
+}
+
+/** The account's spent monthly allowance, with when it resets. */
+function monthlyQuotaRefusal(
+  userId: string,
+  usage: UsageCheckResult,
+): RateLimitedError {
+  usageLogger.warn("AI CFO token limit reached", {
+    userId,
+    currentCount: usage.currentCount,
+    maxAllowed: usage.maxAllowed,
+    billingMonth: usage.billingMonth,
+  });
+  const blockedUntil = billingMonthReset(usage.billingMonth);
+  return new RateLimitedError(
+    undefined,
+    `This account's monthly AI quota is used up (${usage.currentCount} of ${usage.maxAllowed} tokens in ${usage.billingMonth}). It resets at ${blockedUntil}.`,
+    {
+      quotaScope: "account_monthly" satisfies QuotaScope,
+      blockedUntil,
+      currentCount: usage.currentCount,
+      maxAllowed: usage.maxAllowed,
+      billingMonth: usage.billingMonth,
+      limitOwner: "REQUESTER" satisfies LimitOwner,
+    },
+  );
 }
 
 export class AiCfoUsageService implements IAiCfoUsageService {
@@ -74,31 +104,34 @@ export class AiCfoUsageService implements IAiCfoUsageService {
   }
 
   async assertQuotaAvailable(userId: string): Promise<void> {
+    const result = await this.readUsageStore(userId, () => this.check(userId));
+    if (!result.allowed) throw monthlyQuotaRefusal(userId, result);
+  }
+
+  /**
+   * `reserve` for a caller that answers a spent allowance with the account's
+   * monthly refusal, as `assertQuotaAvailable` does: holds `estimatedTokens`
+   * until `settle`, or throws that refusal and holds nothing.
+   */
+  async reserveOrRefuse(
+    userId: string,
+    estimatedTokens: number,
+  ): Promise<UsageReservation> {
+    const reservation = await this.readUsageStore(userId, () =>
+      this.reserve(userId, estimatedTokens),
+    );
+    if (!reservation.allowed) throw monthlyQuotaRefusal(userId, reservation);
+    return reservation;
+  }
+
+  /** A tier or usage-store failure is the AI service being unavailable. */
+  private async readUsageStore<T>(
+    userId: string,
+    read: () => Promise<T>,
+  ): Promise<T> {
     try {
-      const result = await this.check(userId);
-      if (!result.allowed) {
-        usageLogger.warn("AI CFO token limit reached", {
-          userId,
-          currentCount: result.currentCount,
-          maxAllowed: result.maxAllowed,
-          billingMonth: result.billingMonth,
-        });
-        const blockedUntil = billingMonthReset(result.billingMonth);
-        throw new RateLimitedError(
-          undefined,
-          `This account's monthly AI quota is used up (${result.currentCount} of ${result.maxAllowed} tokens in ${result.billingMonth}). It resets at ${blockedUntil}.`,
-          {
-            quotaScope: "account_monthly" satisfies QuotaScope,
-            blockedUntil,
-            currentCount: result.currentCount,
-            maxAllowed: result.maxAllowed,
-            billingMonth: result.billingMonth,
-            limitOwner: "REQUESTER" satisfies LimitOwner,
-          },
-        );
-      }
+      return await read();
     } catch (err) {
-      if (err instanceof RateLimitedError) throw err;
       usageLogger.error("AI CFO usage check failed", {
         userId,
         error: err instanceof Error ? err.message : String(err),
