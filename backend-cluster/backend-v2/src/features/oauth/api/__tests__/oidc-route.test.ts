@@ -9,7 +9,12 @@ import type { AppConfig } from "@/config/config";
 import { SignJWT, decodeJwt, exportJWK, generateKeyPair } from "jose";
 import { getJwks } from "@/config/jwks";
 import { resolveOidcIdentity } from "@/features/oauth/utils/oidc-verify";
-import { resolveIdentity, type Identity } from "@/server/api/identity";
+import {
+  configureLedgerPinResolver,
+  resolveIdentity,
+  type Identity,
+} from "@/server/api/identity";
+import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
 import { gqlOpId, requireScopeClass } from "@/server/api/op-class";
 import {
   DISCOURSE_CLIENT_ID,
@@ -2816,6 +2821,201 @@ describe("oidc-route: unified MCP + identity provider", () => {
       "ledger.write",
       "ledger.admin",
     ]);
+  });
+
+  // w41 [14]: the grant kept only the ledger's name, so each refresh pinned
+  // whatever repository held that name then. A renamed ledger lost its
+  // connector, and a ledger recreated under a deleted one's name was handed
+  // to it. Consent now records the repository and every refresh replays it.
+  describe("a single-ledger grant stays bound to the repository approved at consent", () => {
+    const PINNED = "ada/personal";
+    const APPROVED_REPO = 7;
+    // What the ledger service reports for each name and repository right now.
+    let repoOfName: Map<string, number>;
+    let nameOfRepo: Map<number, string>;
+    const pins = new MemoryAdapter("LedgerPin");
+    const grants = new MemoryAdapter("Grant");
+    const database = {
+      db: {} as never,
+      models: {
+        user: { getById: async () => TEST_USER },
+        jwt: { verify: async () => null },
+        oauthGrant: {
+          isLive: async (_db: unknown, grantId: string) =>
+            Boolean(await grants.find(grantId)),
+        },
+      } as never,
+    };
+
+    beforeEach(() => {
+      repoOfName = new Map([[PINNED, APPROVED_REPO]]);
+      nameOfRepo = new Map([[APPROVED_REPO, PINNED]]);
+      configureLedgerPinResolver({
+        repoIdOf: async (name) => repoOfName.get(name),
+        nameOf: async (repoId) => nameOfRepo.get(repoId),
+      });
+    });
+    afterEach(() => configureLedgerPinResolver(undefined));
+
+    function rename(repoId: number, to: string): void {
+      repoOfName.delete(nameOfRepo.get(repoId)!);
+      repoOfName.set(to, repoId);
+      nameOfRepo.set(repoId, to);
+    }
+
+    function deleteAndRecreate(repoId: number, newRepoId: number): void {
+      const name = nameOfRepo.get(repoId)!;
+      nameOfRepo.delete(repoId);
+      nameOfRepo.set(newRepoId, name);
+      repoOfName.set(name, newRepoId);
+    }
+
+    /** A host connected to the pinned ledger, as consent leaves it. */
+    async function connect() {
+      jest.mocked(assertLedgerAccess).mockResolvedValueOnce({
+        permission: "admin",
+        ledgerRepoId: APPROVED_REPO,
+      });
+      const resource = `${ISSUER}/api-gateway/mcp`;
+      const { clientId, redirectUri } = await registerMcpClient();
+      const authorization = await driveAuthorizationCode({
+        clientId,
+        clientAuth: "",
+        scope: "openid offline_access ledger.read",
+        redirectUri,
+        loginBody: { ledgerId: PINNED },
+        prompt: "consent",
+        resource,
+      });
+      const tokens = await exchangeToken({
+        ...authorization,
+        clientId,
+        redirectUri,
+        resource,
+      });
+      const accessToken = tokens.access_token as string;
+      const grantId = decodeJwt(accessToken).grant_id as string;
+      expect(grantId).toEqual(expect.any(String));
+      let refreshToken = tokens.refresh_token as string;
+      return {
+        accessToken,
+        grantId,
+        async revoke(): Promise<void> {
+          const response = await fetch(`${ISSUER}/api-gateway/oauth/revoke`, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              token: refreshToken,
+              token_type_hint: "refresh_token",
+              client_id: clientId,
+            }),
+          });
+          expect(response.status).toBe(200);
+        },
+        async refresh(): Promise<string> {
+          const response = await fetch(`${ISSUER}/api-gateway/oauth/token`, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              grant_type: "refresh_token",
+              refresh_token: refreshToken,
+              client_id: clientId,
+              resource,
+            }),
+          });
+          expect(response.status).toBe(200);
+          const refreshed = (await response.json()) as {
+            access_token: string;
+            refresh_token: string;
+          };
+          refreshToken = refreshed.refresh_token;
+          return refreshed.access_token;
+        },
+      };
+    }
+
+    const identityOf = (accessToken: string) =>
+      resolveIdentity(
+        { headers: { authorization: `Bearer ${accessToken}` } },
+        database,
+        {
+          env: "test",
+          oauth: { issuer: ISSUER, jwks: getJwks("test" as AppConfig["env"]) },
+        } as AppConfig,
+        { oauthResource: "mcp" },
+      );
+
+    it("records the approved repository beside the grant at consent", async () => {
+      const connection = await connect();
+      await expect(pins.find(connection.grantId)).resolves.toMatchObject({
+        grantId: connection.grantId,
+        accountId: `${TEST_USER.id}:${PINNED}`,
+        ledgerRepoId: APPROVED_REPO,
+      });
+      expect(decodeJwt(connection.accessToken)).toMatchObject({
+        ledger_id: PINNED,
+        ledger_repo_id: APPROVED_REPO,
+      });
+      await expect(identityOf(connection.accessToken)).resolves.toMatchObject({
+        ledgerScope: PINNED,
+        ledgerScopeRepoId: APPROVED_REPO,
+      });
+    });
+
+    it("keeps working on the renamed ledger after a rename", async () => {
+      const connection = await connect();
+      rename(APPROVED_REPO, "ada/books");
+
+      const refreshed = await connection.refresh();
+      expect(decodeJwt(refreshed).ledger_repo_id).toBe(APPROVED_REPO);
+      await expect(identityOf(refreshed)).resolves.toMatchObject({
+        ledgerScope: "ada/books",
+        ledgerScopeRepoId: APPROVED_REPO,
+      });
+    });
+
+    it("does not reach a ledger recreated under the deleted one's name", async () => {
+      const connection = await connect();
+      deleteAndRecreate(APPROVED_REPO, 99);
+
+      const refreshed = await connection.refresh();
+      expect(decodeJwt(refreshed).ledger_repo_id).toBe(APPROVED_REPO);
+      await expect(identityOf(refreshed)).resolves.toBeUndefined();
+      await expect(identityOf(connection.accessToken)).resolves.toBeUndefined();
+    });
+
+    it("binds a grant approved before consent recorded a repository once, on its next refresh", async () => {
+      const connection = await connect();
+      // A grant from before this change has no stored repository.
+      await pins.destroy(connection.grantId);
+
+      const first = await connection.refresh();
+      expect(decodeJwt(first).ledger_repo_id).toBe(APPROVED_REPO);
+      await expect(identityOf(first)).resolves.toMatchObject({
+        ledgerScope: PINNED,
+      });
+      await expect(pins.find(connection.grantId)).resolves.toMatchObject({
+        ledgerRepoId: APPROVED_REPO,
+      });
+
+      // From then on it is bound like any other: a rename is followed and a
+      // recreated name is not.
+      rename(APPROVED_REPO, "ada/books");
+      await expect(
+        identityOf(await connection.refresh()),
+      ).resolves.toMatchObject({ ledgerScope: "ada/books" });
+      deleteAndRecreate(APPROVED_REPO, 99);
+      const afterRecreate = await connection.refresh();
+      expect(decodeJwt(afterRecreate).ledger_repo_id).toBe(APPROVED_REPO);
+      await expect(identityOf(afterRecreate)).resolves.toBeUndefined();
+    });
+
+    it("removes the stored repository when the grant is revoked", async () => {
+      const connection = await connect();
+      await connection.revoke();
+      await expect(grants.find(connection.grantId)).resolves.toBeUndefined();
+      await expect(pins.find(connection.grantId)).resolves.toBeUndefined();
+    });
   });
 
   // w31-routine/443: oidc-provider turns DPoP on by default, but no resource

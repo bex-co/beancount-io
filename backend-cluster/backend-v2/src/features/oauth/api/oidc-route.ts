@@ -1,4 +1,8 @@
-import { ledgerPinClaims } from "@/features/oauth/utils/ledger-pin-claims";
+import {
+  GRANT_LEDGER_PIN_MODEL,
+  grantLedgerPins,
+  ledgerPinClaims,
+} from "@/features/oauth/utils/ledger-pin-claims";
 import { resolveLedgerPin } from "@/server/api/identity";
 import type { IncomingMessage } from "node:http";
 import Router from "@koa/router";
@@ -222,17 +226,28 @@ export function setOidcRoutes(
     return resources[resource];
   };
 
+  // Postgres in every environment except automated tests — dev/staging both have
+  // a real Postgres available (docker-compose), and this app's Environment type
+  // has no "staging" value, so a production-only gate would silently leave a
+  // staging deploy on in-memory storage, losing all OAuth state on every restart.
+  const adapter = withRefreshReuseGrace(
+    config.env === "test"
+      ? (name: string) => new MemoryAdapter(name)
+      : createPostgresAdapterFactory(layers.database.db),
+  );
+  // The repository each single-ledger grant was approved for, in the same
+  // storage as the grant (consent writes it, every token mint replays it).
+  // Only a third-party host's grant is pinned (the native app is refused a
+  // pin, the identity client names no ledger), and none stands longer than
+  // the third-party ceiling after approval, so the row outlives its grant.
+  const ledgerPins = grantLedgerPins(
+    adapter(GRANT_LEDGER_PIN_MODEL),
+    OAUTH_CONFIG.thirdParty.grantCeilingSeconds,
+  );
+
   const provider = new Provider(config.oauth.issuer, {
     jwks,
-    // Postgres in every environment except automated tests — dev/staging both have
-    // a real Postgres available (docker-compose), and this app's Environment type
-    // has no "staging" value, so a production-only gate would silently leave a
-    // staging deploy on in-memory storage, losing all OAuth state on every restart.
-    adapter: withRefreshReuseGrace(
-      config.env === "test"
-        ? (name: string) => new MemoryAdapter(name)
-        : createPostgresAdapterFactory(layers.database.db),
-    ),
+    adapter,
 
     clients: buildStaticOAuthClients({
       apiScopes: API_SCOPES,
@@ -413,20 +428,25 @@ export function setOidcRoutes(
 
     // accountId is "userId:ledgerId" for MCP grants — split into a clean ledger_id
     // claim; identity grants have no ledger suffix, so this resolves to undefined.
+    // `ledger_repo_id` is the repository stored for the grant at consent, so a
+    // refresh replays it rather than re-reading whatever holds the name now.
     //
     // `grant_id` names the grant the token was issued under. A JWT access token
     // is never stored, so revoking its grant deleted nothing it depended on and
     // the token kept working until it expired; every surface now refuses a
     // token whose grant is gone (`resolveIdentity`, w31-routine/445).
-    extraTokenClaims: async (_ctx, token) => ({
-      ...(await ledgerPinClaims(
-        "accountId" in token ? (token.accountId ?? "") : "",
-        resolveLedgerPin,
-      )),
-      ...("grantId" in token && token.grantId
-        ? { grant_id: token.grantId }
-        : {}),
-    }),
+    extraTokenClaims: async (_ctx, token) => {
+      const accountId = "accountId" in token ? (token.accountId ?? "") : "";
+      const grantId = "grantId" in token ? token.grantId : undefined;
+      return {
+        ...(await ledgerPinClaims(
+          accountId,
+          grantId ? ledgerPins.of({ grantId, accountId }) : undefined,
+          resolveLedgerPin,
+        )),
+        ...(grantId ? { grant_id: grantId } : {}),
+      };
+    },
 
     // Not extra metadata: listing `redirect_uris` runs the validator over it
     // for every client — DCR registrations, CIMD documents and stored clients.
@@ -495,6 +515,17 @@ export function setOidcRoutes(
   // Provider extends Koa — proxy=true makes it read X-Forwarded-Host/Proto when
   // building absolute URLs (discovery endpoints, auth-flow redirects).
   provider.proxy = true;
+
+  // The provider revokes a grant's tokens model by model and never reaches the
+  // grant's stored ledger pin, so drop it here. A row left behind names a grant
+  // that can no longer mint a token, and expires on its own.
+  provider.on("grant.revoked", (_ctx, grantId) => {
+    void ledgerPins.forget(grantId).catch((error: unknown) =>
+      oidcLogger.warn("could not remove a revoked grant's ledger pin", {
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  });
 
   // ADR 019 D5: oidc-provider follows OIDC and drops `offline_access` from an
   // authorization request whose `prompt` lacks `consent`, and then issues no
@@ -743,13 +774,17 @@ export function setOidcRoutes(
           }
         }
 
-        if (ledgerId) {
-          await assertLedgerAccess(ledgerId, user.id, {
-            models: layers.database.models,
-            db: layers.database.db,
-            favaClientFactory: layers.clients.favaClientFactory,
-          });
-        }
+        // The repository the person approved, taken from the same lookup that
+        // checked their access, so the pin names the ledger they saw.
+        const pinnedRepoId = ledgerId
+          ? (
+              await assertLedgerAccess(ledgerId, user.id, {
+                models: layers.database.models,
+                db: layers.database.db,
+                favaClientFactory: layers.clients.favaClientFactory,
+              })
+            ).ledgerRepoId
+          : undefined;
 
         accountId = ledgerId ? `${user.id}:${ledgerId}` : user.id;
 
@@ -799,6 +834,11 @@ export function setOidcRoutes(
         }
 
         grantId = await grant.save();
+        // Before any code is issued, so the grant's first token already
+        // carries the approved repository.
+        if (pinnedRepoId !== undefined) {
+          await ledgerPins.of({ grantId, accountId }).bind(pinnedRepoId);
+        }
       }
 
       await provider.interactionFinished(
