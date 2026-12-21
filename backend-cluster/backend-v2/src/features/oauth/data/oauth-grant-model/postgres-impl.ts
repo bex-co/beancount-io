@@ -2,7 +2,7 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import { oauthAdapterStorage } from "../oauth-adapter-model/schema";
 import { PostgresAdapter } from "../oauth-adapter-model/postgres-impl";
-import type { IOauthGrantModel } from "./types";
+import type { IOauthGrantModel, LiveGrant } from "./types";
 
 /**
  * The user an adapter row belongs to. oidc-provider's `accountId` is the bare
@@ -28,8 +28,16 @@ export class OauthGrantPostgresModel implements IOauthGrantModel {
   }
 
   // The provider's own read of a Grant row, so "live" cannot mean something
-  // here that it does not mean at the token endpoint.
-  public async isLive(db: DbExecutor, grantId: string): Promise<boolean> {
-    return Boolean(await new PostgresAdapter(db, "Grant").find(grantId));
+  // here that it does not mean at the token endpoint. The row it reads already
+  // names the account and client, so holding a token to them costs no query.
+  public async findLive(
+    db: DbExecutor,
+    grantId: string,
+  ): Promise<LiveGrant | undefined> {
+    const grant = await new PostgresAdapter(db, "Grant").find(grantId);
+    const { accountId, clientId } = grant ?? {};
+    return typeof accountId === "string" && typeof clientId === "string"
+      ? { accountId, clientId }
+      : undefined;
   }
 }

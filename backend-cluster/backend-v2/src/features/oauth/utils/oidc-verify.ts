@@ -85,6 +85,11 @@ function isAsymmetricJwt(token: string): boolean {
 /** A verified OAuth access token, projected onto what the API cares about. */
 export interface OidcIdentity {
   userId: string;
+  /**
+   * The token's `sub` as issued: oidc-provider's accountId, `userId` or
+   * `userId:ledgerId`. `resolveIdentity` holds it to the grant's own.
+   */
+  accountId: string;
   /** OAuth client that received this token, as asserted by our issuer. */
   clientId?: string;
   /** Present only when the grant was pinned to one ledger at consent time. */
@@ -97,8 +102,9 @@ export interface OidcIdentity {
   tokenId?: string;
   /**
    * The grant the token was issued under (`grant_id`). A signature cannot say
-   * whether that grant was since revoked; `resolveIdentity` asks the grant
-   * store, and refuses a token that names none.
+   * whether that grant was since revoked, or that it was issued to this
+   * token's account and client; `resolveIdentity` asks the grant store, and
+   * refuses a token that names none.
    */
   grantId?: string;
   /**
@@ -162,7 +168,8 @@ export async function resolveOidcIdentity(
     // grant and `userId:ledgerId` for one pinned to a ledger. The `ledger_id`
     // claim carries the suffix separately (see extraTokenClaims in
     // oidc-route.ts); split `sub` regardless so the userId is clean either way.
-    const userId = (payload.sub as string).split(":")[0];
+    const accountId = payload.sub;
+    const userId = accountId.split(":")[0];
     if (!userId) return null;
 
     const ledgerId =
@@ -172,6 +179,7 @@ export async function resolveOidcIdentity(
 
     return {
       userId,
+      accountId,
       clientId:
         typeof payload.client_id === "string" && payload.client_id
           ? payload.client_id

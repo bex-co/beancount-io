@@ -74,8 +74,27 @@ const SESSION_EXPIRES_AT = 1_800_000_000;
 const LIVE_GRANT = "grant-live";
 
 /**
+ * The client `mintOAuth` names unless a test says otherwise: the native app,
+ * the client the API audience is issued to.
+ */
+const OAUTH_CLIENT = MOBILE_CLIENT_ID;
+
+/** Whom a grant was issued to: the fake store's `findLive` answer. */
+interface GrantHolder {
+  accountId: string;
+  clientId: string;
+}
+
+/** Whom the fake store's grants were issued to, unless a test says otherwise. */
+const GRANT_HOLDER: GrantHolder = {
+  accountId: "user-oauth",
+  clientId: OAUTH_CLIENT,
+};
+
+/**
  * A database layer whose JWT model accepts exactly one session token, and
- * whose grant store holds every grant except the revoked ones.
+ * whose grant store holds every grant except the revoked ones, each issued to
+ * {@link GRANT_HOLDER} unless `grants` names another holder.
  */
 function databaseAccepting(
   validSessionToken: string | null,
@@ -84,15 +103,17 @@ function databaseAccepting(
     blocked?: readonly string[];
     gone?: readonly string[];
     revokedGrants?: readonly string[];
+    grants?: Readonly<Record<string, GrantHolder>>;
   } = {},
 ): DatabaseLayer {
   return {
     db: {} as DatabaseLayer["db"],
     models: {
       oauthGrant: {
-        isLive: jest.fn(
-          async (_db: unknown, grantId: string) =>
-            !accounts.revokedGrants?.includes(grantId),
+        findLive: jest.fn(async (_db: unknown, grantId: string) =>
+          accounts.revokedGrants?.includes(grantId)
+            ? undefined
+            : (accounts.grants?.[grantId] ?? GRANT_HOLDER),
         ),
       },
       user: {
@@ -136,7 +157,11 @@ async function mintOAuth(
     subject?: string;
   } = {},
 ): Promise<string> {
-  const signer = new SignJWT({ grant_id: LIVE_GRANT, ...claims })
+  const signer = new SignJWT({
+    grant_id: LIVE_GRANT,
+    client_id: OAUTH_CLIENT,
+    ...claims,
+  })
     .setProtectedHeader({ alg: "ES256", kid: "test-key" })
     .setIssuer(issuer)
     .setSubject(subject)
@@ -329,7 +354,11 @@ describe("resolveIdentity — OAuth credential", () => {
     );
     const identity = await resolveIdentity(
       request({ authorization: `Bearer ${token}` }),
-      databaseAccepting(null),
+      databaseAccepting(null, "user-session", {
+        grants: {
+          [LIVE_GRANT]: { ...GRANT_HOLDER, accountId: "user-oauth:alice/main" },
+        },
+      }),
       config,
     );
     expect(identity?.userId).toBe("user-oauth");
@@ -642,7 +671,7 @@ describe("resolveIdentity — the grant behind an OAuth token", () => {
       await expect(
         resolveIdentity(req, live, config, { oauthResource }),
       ).resolves.toMatchObject({ method: "oauth" });
-      expect(live.models.oauthGrant.isLive).toHaveBeenCalledWith(
+      expect(live.models.oauthGrant.findLive).toHaveBeenCalledWith(
         live.db,
         "grant-revoked",
       );
@@ -674,6 +703,71 @@ describe("resolveIdentity — the grant behind an OAuth token", () => {
         config,
       ),
     ).resolves.toBeUndefined();
-    expect(database.models.oauthGrant.isLive).not.toHaveBeenCalled();
+    expect(database.models.oauthGrant.findLive).not.toHaveBeenCalled();
+  });
+
+  // w41 w1/m2/010: oidc-provider mints every access token from its grant, with
+  // the grant's account as `sub` and its client as `client_id`, and checks
+  // both on its own userinfo and introspection endpoints. A grant vouches
+  // only for the account and client it was issued to.
+  describe("holds the token to the account and client its grant was issued to", () => {
+    const PINNED_GRANT_HOLDER = {
+      accountId: "user-oauth:alice/main",
+      clientId: "mcp-host",
+    };
+    const MCP_AUDIENCE = `${ISSUER}/api-gateway/mcp`;
+    const resolveAgainstPinnedGrant = async (
+      claims: Record<string, unknown>,
+      subject: string,
+    ) => {
+      const database = databaseAccepting(null, "user-session", {
+        grants: { [LIVE_GRANT]: PINNED_GRANT_HOLDER },
+      });
+      const token = await mintOAuth(
+        {
+          scope: "ledger.read",
+          ledger_id: "alice/main",
+          client_id: PINNED_GRANT_HOLDER.clientId,
+          ...claims,
+        },
+        { audience: MCP_AUDIENCE, subject },
+      );
+      return resolveIdentity(
+        request({ authorization: `Bearer ${token}` }),
+        database,
+        config,
+        { oauthResource: "mcp" },
+      );
+    };
+
+    it("resolves a token whose sub and client_id are its grant's", async () => {
+      await expect(
+        resolveAgainstPinnedGrant({}, PINNED_GRANT_HOLDER.accountId),
+      ).resolves.toMatchObject({
+        userId: "user-oauth",
+        method: "oauth",
+        oauthClientId: "mcp-host",
+        ledgerScope: "alice/main",
+      });
+    });
+
+    it.each([
+      ["another account as its subject", {}, "user-other:alice/main"],
+      ["another account's bare user id", {}, "user-other"],
+      ["its own user id without the grant's ledger", {}, "user-oauth"],
+      [
+        "another client",
+        { client_id: "other-host" },
+        PINNED_GRANT_HOLDER.accountId,
+      ],
+      ["no client", { client_id: undefined }, PINNED_GRANT_HOLDER.accountId],
+    ])(
+      "refuses a token that names its grant but carries %s",
+      async (_case, claims, subject) => {
+        await expect(
+          resolveAgainstPinnedGrant(claims, subject),
+        ).resolves.toBeUndefined();
+      },
+    );
   });
 });

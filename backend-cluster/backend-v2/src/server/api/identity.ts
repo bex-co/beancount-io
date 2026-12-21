@@ -616,6 +616,12 @@ export async function resolveSessionIdentity(
  * account deletion all delete the grant, and a token issued under it stops
  * here on its next request instead of running out its hour (w31-routine/445).
  * A token that names no grant is refused, since nothing could revoke it.
+ *
+ * The grant must also be the token's own: issued to the account in `sub` and
+ * the client in `client_id`. oidc-provider mints every access token from its
+ * grant's account and client and checks both on its own userinfo and
+ * introspection endpoints; holding the token to them here means a grant
+ * vouches only for the account and client that hold it (w41 w1/m2/010).
  */
 async function resolveOAuthIdentity(
   token: string,
@@ -626,9 +632,15 @@ async function resolveOAuthIdentity(
   resource: OAuthResource,
 ): Promise<Identity | undefined> {
   const oidc = await resolveOidcIdentity(token, config, resource);
+  if (!oidc?.grantId) return undefined;
+  const grant = await database.models.oauthGrant.findLive(
+    database.db,
+    oidc.grantId,
+  );
   if (
-    !oidc?.grantId ||
-    !(await database.models.oauthGrant.isLive(database.db, oidc.grantId))
+    !grant ||
+    grant.accountId !== oidc.accountId ||
+    grant.clientId !== oidc.clientId
   ) {
     return undefined;
   }

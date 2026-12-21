@@ -19,13 +19,13 @@ function capturingDb(rows: unknown[][] = []) {
 
 // w31-routine/445: every OAuth request asks this, so it must read the row the
 // provider wrote, and treat an expired row as gone, exactly as the provider does.
-describe("OauthGrantPostgresModel.isLive", () => {
+describe("OauthGrantPostgresModel.findLive", () => {
   it("reads one unexpired Grant row by its id", async () => {
     const { db, queries } = capturingDb();
 
     await expect(
-      new OauthGrantPostgresModel().isLive(db, "grant_1"),
-    ).resolves.toBe(false);
+      new OauthGrantPostgresModel().findLive(db, "grant_1"),
+    ).resolves.toBeUndefined();
 
     expect(queries).toHaveLength(1);
     const [{ text, values }] = queries;
@@ -37,12 +37,37 @@ describe("OauthGrantPostgresModel.isLive", () => {
     expect(text).toMatch(/limit \$4$/);
   });
 
-  it("is live when the row is there", async () => {
-    const { db } = capturingDb([[{ accountId: "usr_alice" }]]);
+  // w41 w1/m2/010: the same row says whom the grant was issued to, so a
+  // token can be held to it without a second query.
+  it("returns the account and client the row was issued to", async () => {
+    const { db, queries } = capturingDb([
+      [
+        {
+          accountId: "usr_alice:alice/main",
+          clientId: "mcp_host",
+          openid: { scope: "openid" },
+        },
+      ],
+    ]);
 
     await expect(
-      new OauthGrantPostgresModel().isLive(db, "grant_1"),
-    ).resolves.toBe(true);
+      new OauthGrantPostgresModel().findLive(db, "grant_1"),
+    ).resolves.toEqual({
+      accountId: "usr_alice:alice/main",
+      clientId: "mcp_host",
+    });
+    expect(queries).toHaveLength(1);
+  });
+
+  it.each([
+    ["no account", { clientId: "mcp_host" }],
+    ["no client", { accountId: "usr_alice" }],
+  ])("is not live when the row names %s", async (_missing, payload) => {
+    const { db } = capturingDb([[payload]]);
+
+    await expect(
+      new OauthGrantPostgresModel().findLive(db, "grant_1"),
+    ).resolves.toBeUndefined();
   });
 });
 

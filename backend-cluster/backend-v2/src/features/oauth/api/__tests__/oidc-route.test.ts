@@ -1120,7 +1120,9 @@ describe("oidc-route: unified MCP + identity provider", () => {
   // w31-routine/445: a JWT access token is never stored, so revoking its grant
   // left it working on REST, GraphQL and MCP until it expired, and introspection
   // said so. Each token names its grant, and the resource side reads the grant
-  // the provider keeps on every request.
+  // the provider keeps on every request. w41 w1/m2/010: it also holds the token
+  // to the account and client the stored grant was issued to, which every token
+  // the provider mints from it, issued or refreshed, carries.
   it.each([
     ["the native app's API token", "api"],
     ["an MCP host's token", "mcp"],
@@ -1131,9 +1133,11 @@ describe("oidc-route: unified MCP + identity provider", () => {
       models: {
         user: { getById: async () => TEST_USER },
         jwt: { verify: async () => null },
+        // The Grant row the provider stored, which names the account and
+        // client it was issued to.
         oauthGrant: {
-          isLive: async (_db: unknown, grantId: string) =>
-            Boolean(await grants.find(grantId)),
+          findLive: async (_db: unknown, grantId: string) =>
+            grants.find(grantId),
         },
       } as never,
     };
@@ -1191,11 +1195,40 @@ describe("oidc-route: unified MCP + identity provider", () => {
       method: "oauth",
     });
 
+    const refreshRes = await fetch(`${ISSUER}/api-gateway/oauth/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token as string,
+        client_id: client.clientId,
+        resource: client.resource,
+      }),
+    });
+    expect(refreshRes.status).toBe(200);
+    const refreshed = (await refreshRes.json()) as {
+      access_token: string;
+      refresh_token?: string;
+    };
+    expect(decodeJwt(refreshed.access_token).grant_id).toBe(grantId);
+    const resolveRefreshed = () =>
+      resolveIdentity(
+        { headers: { authorization: `Bearer ${refreshed.access_token}` } },
+        database,
+        verificationConfig,
+        { oauthResource: surface },
+      );
+    await expect(resolveRefreshed()).resolves.toMatchObject({
+      userId: TEST_USER.id,
+      method: "oauth",
+      oauthClientId: client.clientId,
+    });
+
     const revokeRes = await fetch(`${ISSUER}/api-gateway/oauth/revoke`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
-        token: tokens.refresh_token as string,
+        token: refreshed.refresh_token ?? (tokens.refresh_token as string),
         token_type_hint: "refresh_token",
         client_id: client.clientId,
       }),
@@ -1203,6 +1236,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
     expect(revokeRes.status).toBe(200);
 
     await expect(resolve()).resolves.toBeUndefined();
+    await expect(resolveRefreshed()).resolves.toBeUndefined();
   });
 
   // ADR 019 D5: the app's refresh response can be lost after the server
@@ -2840,9 +2874,11 @@ describe("oidc-route: unified MCP + identity provider", () => {
       models: {
         user: { getById: async () => TEST_USER },
         jwt: { verify: async () => null },
+        // The Grant row the provider stored, which names the account and
+        // client it was issued to.
         oauthGrant: {
-          isLive: async (_db: unknown, grantId: string) =>
-            Boolean(await grants.find(grantId)),
+          findLive: async (_db: unknown, grantId: string) =>
+            grants.find(grantId),
         },
       } as never,
     };
