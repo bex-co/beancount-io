@@ -17,7 +17,7 @@
  */
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { sliceSha256 } from "@/foundation/rustledger";
-import { grown, SCALE } from "@/foundation/rustledger/__tests__/growth";
+import { CALLS, grown, SCALE } from "@/foundation/rustledger/__tests__/growth";
 import { singleFileRepoFactory } from "./single-file-repo";
 
 const N = 1000;
@@ -87,10 +87,10 @@ async function batches(n: number, count: number) {
 }
 
 export async function verifyBatchDeleteScale(): Promise<void> {
-  // `grown` runs the small batch up to three times, the full one up to twice.
+  // A batch for each call `grown` may make of each size.
   const { value: result, ms, limit } = await grown(
-    await batches(Math.floor(N / SCALE), 3),
-    await batches(N, 2),
+    await batches(Math.floor(N / SCALE), CALLS.small),
+    await batches(N, CALLS.large),
   );
   if (result.deletedHashes.length !== N) {
     throw new Error(
