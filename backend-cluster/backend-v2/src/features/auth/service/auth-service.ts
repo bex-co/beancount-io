@@ -6,7 +6,7 @@ import { type AppConfig } from "@/config/config";
 import { isSelfHost } from "@/config/self-host";
 import {
   bannedUserMessage,
-  passwordChangedMailDashboardUrl,
+  sendsPasswordChangedMail,
   welcomeMailLinks,
 } from "@/features/auth/utils/deployment-copy";
 import { z } from "zod";
@@ -55,7 +55,6 @@ import {
   enforceVerifiedRecoveryAccountLimit,
 } from "@/features/auth/operations/auth-mail-limits";
 import { consumeSignInRecoveryProof } from "@/features/auth/operations/sign-in-recovery-proof";
-import { sendPasswordChangedMail } from "@/features/auth/operations/password-changed-mail";
 import type { IAuthMailService } from "./auth-mail-service";
 import { verifyPasswordWithCapacity } from "@/features/auth/utils/password-verifier";
 import type { User } from "@/features/auth/data/user-model/types";
@@ -233,7 +232,6 @@ export class AuthService implements IAuthService {
       | "signupOtpSession"
       | "paidCustomer"
       | "oidcIdentity"
-      | "apiKey"
     >,
     private readonly db: DbExecutor,
     private readonly sendgrid: ISendGrid,
@@ -246,6 +244,7 @@ export class AuthService implements IAuthService {
       Partial<Pick<AppConfig, "jwt" | "env" | "sendGrid">>,
     private readonly isPwnedPassword: IsPwnedPassword,
     private readonly enqueueAuthMail?: IAuthMailService["enqueue"],
+    private readonly enqueuePasswordChanged?: IAuthMailService["enqueuePasswordChanged"],
   ) {}
 
   /** The breach lookup goes last, so a locally refused password never leaves. */
@@ -627,32 +626,21 @@ export class AuthService implements IAuthService {
   };
 
   /**
-   * The password-changed notice, sent after the reset has committed and not
-   * awaited, like the welcome mail: listing keys or delivering the mail never
-   * delays or fails the reset. A failure is logged and the mail is not retried.
+   * Queue the password-changed notice once the reset has committed. The
+   * auth-mail worker lists the keys, sends it and retries a failed send. The
+   * enqueue is not awaited, so neither it nor the mail delays or fails the
+   * reset; an enqueue that fails is logged and the notice is lost.
    */
   private notifyPasswordChanged = (user: User, changedAt: Date): void => {
+    const enqueue = this.enqueuePasswordChanged;
+    if (!enqueue || !sendsPasswordChangedMail(this.config)) return;
     void delayRun(
-      async () => {
-        const dashboardUrl = passwordChangedMailDashboardUrl(this.config);
-        if (!dashboardUrl) return;
-        await sendPasswordChangedMail(
-          {
-            models: this.models,
-            db: this.db,
-            sendgrid: this.sendgrid,
-            favaClientFactory: this.favaClientFactory,
-            dashboardUrl,
-          },
-          user,
-          changedAt,
-        );
-      },
+      () => enqueue({ id: user.id, email: user.email }, changedAt),
       {
-        // Provider and database errors can carry the recipient; log neither.
+        // A database error can carry the recipient; never log it.
         logError: false,
         onError: () =>
-          authLogger.warn("Password-changed notice not sent", {
+          authLogger.warn("Password-changed notice not queued", {
             userId: user.id,
           }),
       },

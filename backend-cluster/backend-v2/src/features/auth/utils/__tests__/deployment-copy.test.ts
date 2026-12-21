@@ -1,6 +1,6 @@
 import {
   bannedUserMessage,
-  passwordChangedMailDashboardUrl,
+  sendsPasswordChangedMail,
   welcomeMailLinks,
 } from "../deployment-copy";
 
@@ -54,26 +54,22 @@ describe("welcomeMailLinks", () => {
   });
 });
 
-describe("passwordChangedMailDashboardUrl", () => {
-  it("links the managed service's own dashboard whatever its mail setup", () => {
-    expect(passwordChangedMailDashboardUrl({ dashboard }, false)).toBe(
-      "https://books.example.com",
-    );
+describe("sendsPasswordChangedMail", () => {
+  it("sends it from the managed service whatever its mail setup", () => {
+    expect(sendsPasswordChangedMail({ dashboard }, false)).toBe(true);
   });
 
   it("sends none from a self-hosted stack that cannot deliver mail", () => {
-    expect(passwordChangedMailDashboardUrl({ dashboard }, true)).toBeNull();
+    expect(sendsPasswordChangedMail({ dashboard }, true)).toBe(false);
     expect(
-      passwordChangedMailDashboardUrl(
+      sendsPasswordChangedMail(
         { ...withMail, sendGrid: { apiKey: "" } as never },
         true,
       ),
-    ).toBeNull();
+    ).toBe(false);
   });
 
-  it("links a self-hosted stack that delivers mail to its own dashboard", () => {
-    expect(passwordChangedMailDashboardUrl(withMail, true)).toBe(
-      "https://books.example.com",
-    );
+  it("sends it from a self-hosted stack that delivers mail", () => {
+    expect(sendsPasswordChangedMail(withMail, true)).toBe(true);
   });
 });

@@ -68,14 +68,13 @@ export function welcomeMailLinks(
 }
 
 /**
- * The dashboard address the password-changed notice links into, or null when
- * none should be sent. Its links lead to the deployment's own settings pages,
- * where a key is revoked, so they always use the configured dashboard.
+ * Whether a completed password reset queues the password-changed notice. Its
+ * links lead to the deployment's own settings pages, where a key is revoked,
+ * so the auth-mail worker builds them from the configured dashboard.
  */
-export function passwordChangedMailDashboardUrl(
+export function sendsPasswordChangedMail(
   config: AccountMailConfig,
   selfHost = isSelfHost(),
-): string | null {
-  if (!sendsAccountMail(config, selfHost)) return null;
-  return config.dashboard.url.replace(/\/+$/, "");
+): boolean {
+  return sendsAccountMail(config, selfHost);
 }

@@ -217,6 +217,7 @@ export function buildServiceLayer(input: {
     input.clients.sendgrid,
     input.config.jwt.secret,
     input.config.dashboard.url,
+    input.clients.favaClientFactory,
   );
   const auth = new AuthService(
     input.database.models,
@@ -227,6 +228,7 @@ export function buildServiceLayer(input: {
     input.config,
     isPwnedPassword,
     authMail.enqueue,
+    authMail.enqueuePasswordChanged,
   );
   return {
     authMail,

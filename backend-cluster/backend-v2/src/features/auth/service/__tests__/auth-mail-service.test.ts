@@ -1,5 +1,6 @@
 import { AuthMailService } from "../auth-mail-service";
 import type { AuthMail } from "../../data/auth-mail-model";
+import type { ApiKey } from "@/features/apikeys/data/api-key-model";
 import { consumeMailDelivery } from "../../operations/auth-mail-limits";
 import { issueSignInRecoveryProof } from "../../operations/sign-in-recovery-proof";
 import { ServiceUnavailableError } from "@/shared/errors";
@@ -24,7 +25,26 @@ jest.mock("@/shared/logger", () => {
   return { logger: { child: () => logs } };
 });
 
-function fixture(secret = "synthetic-mail-test-secret") {
+const DAY = 24 * 60 * 60 * 1000;
+
+function apiKeyRow(overrides: Partial<ApiKey>): ApiKey {
+  return {
+    id: "key-id",
+    userId: "user_mail",
+    name: "key",
+    keyDigest: "synthetic-digest-value",
+    keyPrefix: "bcio_SYNTHETC",
+    scopes: ["ledger.read"],
+    createdAt: new Date("2026-10-17T09:00:00Z"),
+    updatedAt: new Date("2026-10-17T09:00:00Z"),
+    ...overrides,
+  };
+}
+
+function fixture(
+  secret = "synthetic-mail-test-secret",
+  dashboardUrl = "https://example.com",
+) {
   const rows = new Map<string, AuthMail>();
   let lease = 0;
   const db = {};
@@ -103,16 +123,58 @@ function fixture(secret = "synthetic-mail-test-secret") {
   };
   const sendgrid = {
     sendMail: jest.fn(
-      async (_mail: { to: string; text?: string; html?: string }) => undefined,
+      async (_mail: {
+        to: string;
+        subject?: string;
+        text?: string;
+        html?: string;
+      }) => undefined,
     ),
+  };
+  const now = Date.now();
+  const apiKey = {
+    listByUserId: jest.fn(
+      async (): Promise<ApiKey[]> => [
+        apiKeyRow({
+          name: "nightly import",
+          lastUsedAt: new Date("2026-12-20T08:00:00Z"),
+        }),
+        apiKeyRow({ name: "never touched" }),
+        apiKeyRow({ name: "revoked one", revokedAt: new Date(now - DAY) }),
+        apiKeyRow({ name: "expired one", expiresAt: new Date(now - DAY) }),
+      ],
+    ),
+  };
+  const listPublicKeys = jest.fn(
+    async (_query?: unknown, _params?: { signal?: AbortSignal }) => ({
+      data: {
+        success: true,
+        data: [
+          {
+            id: 7,
+            title: "work laptop",
+            fingerprint: "SHA256:synthetic-fingerprint",
+            key: "ssh-ed25519 SYNTHETIC-PUBLIC-KEY-BODY",
+            created_at: "2026-09-01T10:00:00Z",
+            last_used_at: null,
+          },
+        ],
+      },
+    }),
+  );
+  const favaClientFactory = {
+    getApiContext: jest.fn(async () => ({
+      favaApiClient: { keys: { listPublicKeys } },
+    })),
   };
   const service = () =>
     new AuthMailService(
-      { authMail, user, emailToken } as never,
+      { authMail, user, emailToken, apiKey } as never,
       db as never,
       sendgrid as never,
       secret,
-      "https://example.com",
+      dashboardUrl,
+      favaClientFactory as never,
     );
   return {
     rows,
@@ -120,6 +182,9 @@ function fixture(secret = "synthetic-mail-test-secret") {
     user,
     emailToken,
     sendgrid,
+    apiKey,
+    listPublicKeys,
+    favaClientFactory,
     service,
     readPayload: (id: string) => {
       const mail = rows.get(id)!;
@@ -479,4 +544,195 @@ it("revalidates an authenticated persisted continuation before constructing an e
   expect(f.sendgrid.sendMail).not.toHaveBeenCalled();
   expect(f.user.getByMail).not.toHaveBeenCalled();
   expect(f.authMail.retry).toHaveBeenCalledTimes(1);
+});
+
+describe("password-changed notice", () => {
+  // A completed password reset queues a notice listing the API keys and SSH
+  // keys that keep working after it, with links to revoke them (w41 [27]).
+  const owner = { id: "user_mail", email: "person@example.com" };
+  const changedAt = new Date("2026-12-21T14:03:00Z");
+
+  it("lists the account's live keys and links to revoke them, without spending delivery allowance or issuing a sign-in proof", async () => {
+    const f = fixture(undefined, "https://books.example.com/");
+    await f.service().enqueuePasswordChanged(owner, changedAt);
+    const [row] = [...f.rows.values()];
+    expect(row.kind).toBe("password-changed");
+    expect(row.payload).not.toContain("example.com");
+
+    await f.service().processBatch();
+
+    expect(f.sendgrid.sendMail).toHaveBeenCalledTimes(1);
+    const mail = f.sendgrid.sendMail.mock.calls[0][0];
+    expect(mail.to).toBe("person@example.com");
+    expect(mail.subject).toBe("Your Beancount.io password was changed");
+    for (const body of [mail.html!, mail.text!]) {
+      expect(body).toContain("December 21, 2026 at 14:03 UTC");
+      expect(body).toContain("nightly import");
+      expect(body).toContain(
+        "created October 17, 2026, last used December 20, 2026",
+      );
+      expect(body).toContain("never touched");
+      expect(body).toContain("work laptop");
+      expect(body).toContain("SHA256:synthetic-fingerprint");
+      expect(body).toContain("https://books.example.com/settings/api-keys");
+      expect(body).toContain("https://books.example.com/settings/ssh-keys");
+      expect(body).toContain("https://books.example.com/auth/forgot-password");
+      // Only keys that still work are listed.
+      expect(body).not.toContain("revoked one");
+      expect(body).not.toContain("expired one");
+      // Nothing of a key's secret, its prefix or its public body.
+      expect(body).not.toContain("bcio_");
+      expect(body).not.toContain("synthetic-digest-value");
+      expect(body).not.toContain("SYNTHETIC-PUBLIC-KEY-BODY");
+    }
+    expect(f.apiKey.listByUserId).toHaveBeenCalledWith({}, "user_mail");
+    expect(f.favaClientFactory.getApiContext).toHaveBeenCalledWith("user_mail");
+    expect(f.listPublicKeys).toHaveBeenCalledWith(
+      { page: 1, limit: 50 },
+      { signal: expect.any(AbortSignal) },
+    );
+    expect(consumeMailDelivery).not.toHaveBeenCalled();
+    expect(issueSignInRecoveryProof).not.toHaveBeenCalled();
+    expect(f.user.getByMail).not.toHaveBeenCalled();
+    expect(f.rows.size).toBe(0);
+  });
+
+  it("retries a notice the mail provider refused and completes it once sent", async () => {
+    const f = fixture();
+    await f.service().enqueuePasswordChanged(owner, changedAt);
+    f.sendgrid.sendMail.mockRejectedValueOnce(
+      new Error("recipient=person@example.com provider unavailable"),
+    );
+
+    await f.service().processBatch();
+
+    expect(f.sendgrid.sendMail).toHaveBeenCalledTimes(1);
+    expect(f.authMail.retry).toHaveBeenCalledTimes(1);
+    expect(f.rows.size).toBe(1);
+    f.retryNow();
+
+    await f.service().processBatch();
+
+    expect(f.sendgrid.sendMail).toHaveBeenCalledTimes(2);
+    expect(f.sendgrid.sendMail.mock.calls[1][0]).toEqual(
+      f.sendgrid.sendMail.mock.calls[0][0],
+    );
+    expect(f.rows.size).toBe(0);
+    expect(consumeMailDelivery).not.toHaveBeenCalled();
+    const logs = logger.child({ module: "test" });
+    expect(jest.mocked(logs.warn)).toHaveBeenCalledWith(
+      "Authentication mail delivery deferred",
+    );
+    expect(JSON.stringify(jest.mocked(logs.warn).mock.calls)).not.toContain(
+      "person@example.com",
+    );
+  });
+
+  it("still sends the notice, without the lists, when keys cannot be listed", async () => {
+    const f = fixture();
+    f.apiKey.listByUserId.mockRejectedValueOnce(new Error("database down"));
+    f.favaClientFactory.getApiContext.mockRejectedValueOnce(
+      new Error("ledger service down"),
+    );
+    await f.service().enqueuePasswordChanged(owner, changedAt);
+
+    await f.service().processBatch();
+
+    const mail = f.sendgrid.sendMail.mock.calls[0][0];
+    expect(mail.text).toContain("We couldn't list your API keys just now.");
+    expect(mail.text).toContain("We couldn't list your SSH keys just now.");
+    expect(mail.text).toContain("https://example.com/settings/api-keys");
+    expect(mail.text).not.toContain("nightly import");
+    expect(f.rows.size).toBe(0);
+    const logs = logger.child({ module: "test" });
+    expect(jest.mocked(logs.warn)).toHaveBeenCalledWith(
+      "Password-changed notice sent without its API keys",
+      { userId: "user_mail" },
+    );
+    expect(jest.mocked(logs.warn)).toHaveBeenCalledWith(
+      "Password-changed notice sent without its SSH keys",
+      { userId: "user_mail" },
+    );
+  });
+
+  it("lists the API keys when only the SSH keys cannot be listed", async () => {
+    const f = fixture();
+    f.listPublicKeys.mockResolvedValueOnce({
+      data: { success: false, data: [] },
+    } as never);
+    await f.service().enqueuePasswordChanged(owner, changedAt);
+
+    await f.service().processBatch();
+
+    const mail = f.sendgrid.sendMail.mock.calls[0][0];
+    expect(mail.text).toContain("nightly import");
+    expect(mail.text).toContain("We couldn't list your SSH keys just now.");
+  });
+
+  it.each([
+    ["SSH keys", "API keys"],
+    ["API keys", "SSH keys"],
+  ])(
+    "sends the notice without the %s when their listing never answers, and the reset link queued behind it goes out after the same three seconds",
+    async (hung, listed) => {
+      jest.useFakeTimers({ now: Date.now() });
+      try {
+        const f = fixture();
+        const never = () => new Promise<never>(() => undefined);
+        if (hung === "SSH keys") f.listPublicKeys.mockImplementationOnce(never);
+        else f.apiKey.listByUserId.mockImplementationOnce(never);
+        await f.service().enqueuePasswordChanged(owner, changedAt);
+        await f.service().enqueue("person@example.com", "reset");
+
+        const batch = f.service().processBatch();
+        await jest.advanceTimersByTimeAsync(2_999);
+        expect(f.sendgrid.sendMail).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(1);
+        await batch;
+
+        const [notice, reset] = f.sendgrid.sendMail.mock.calls.map(
+          ([mail]) => mail,
+        );
+        expect(notice.subject).toBe("Your Beancount.io password was changed");
+        expect(notice.text).toContain(
+          `We couldn't list your ${hung} just now.`,
+        );
+        expect(notice.text).not.toContain(
+          `We couldn't list your ${listed} just now.`,
+        );
+        expect(reset.text).toContain(
+          "https://example.com/auth/reset-password/?token=",
+        );
+        expect(f.rows.size).toBe(0);
+        const logs = logger.child({ module: "test" });
+        expect(jest.mocked(logs.warn)).toHaveBeenCalledWith(
+          `Password-changed notice sent without its ${hung}`,
+          { userId: "user_mail" },
+        );
+        // The deadline reaches the ledger request: it is ended, not abandoned.
+        expect(f.listPublicKeys.mock.calls[0][1]?.signal?.aborted).toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
+  it("does not send a notice whose lease was lost while listing keys", async () => {
+    const f = fixture();
+    await f.service().enqueuePasswordChanged(owner, changedAt);
+    f.authMail.savePayload.mockResolvedValueOnce(false);
+
+    await f.service().processBatch();
+
+    expect(f.apiKey.listByUserId).toHaveBeenCalledTimes(1);
+    expect(f.sendgrid.sendMail).not.toHaveBeenCalled();
+  });
+
+  it("refuses to queue the notice when the queue cannot persist it", async () => {
+    const f = fixture();
+    f.authMail.enqueue.mockRejectedValue(new Error("database detail"));
+    await expect(
+      f.service().enqueuePasswordChanged(owner, changedAt),
+    ).rejects.toBeInstanceOf(ServiceUnavailableError);
+  });
 });

@@ -294,6 +294,13 @@ Apply [the tracked migrations](../src/drizzle/migrations/), including
 authentication-mail scheduler automatically; an API process without that
 scheduler can accept jobs without delivering them.
 
+A completed password reset queues one more kind on the same outbox: the
+password-changed notice, listing the account's API keys and SSH keys. It is
+enqueued after the reset commits and not awaited, so it never delays or fails
+the reset. The worker sends it without charging delivery admission (the reset
+link may have just spent it) and retries it like any other job. A self-hosted
+stack that cannot deliver mail does not queue it.
+
 Reset/recovery jobs store an AES-256-GCM encrypted payload in PostgreSQL using
 a key derived from `AUTH_SECRET`, bound to the job ID/kind. All API/worker
 instances need the same non-empty deployment secret and correct public
