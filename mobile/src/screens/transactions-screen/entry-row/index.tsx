@@ -291,7 +291,11 @@ export const EntryRow: React.FC<EntryRowProps> = ({
 
   const leading = (
     <>
-      <View accessible={false} importantForAccessibility="no-hide-descendants">
+      <View
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         <AccountTypeIcon postings={getEntryPostings(entry)} payee={brandText} />
       </View>
 

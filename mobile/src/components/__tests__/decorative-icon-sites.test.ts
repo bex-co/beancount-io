@@ -34,12 +34,13 @@ describe("decorative icon glyphs", () => {
     }
   });
 
-  it("hides the merchant header icon's subtree", () => {
+  // w23-routine/440: iOS reads only accessibilityElementsHidden.
+  it("hides the merchant header icon's subtree on iOS and Android", () => {
     expect(
       compact(
         "screens/merchant-detail-screen/merchant-detail-screen.tsx",
       ).includes(
-        '<Viewaccessible={false}importantForAccessibility="no-hide-descendants"><AccountTypeIconpostings={[]}payee={payee}/>',
+        '<Viewaccessible={false}accessibilityElementsHiddenimportantForAccessibility="no-hide-descendants"><AccountTypeIconpostings={[]}payee={payee}/>',
       ),
     ).toBe(true);
   });

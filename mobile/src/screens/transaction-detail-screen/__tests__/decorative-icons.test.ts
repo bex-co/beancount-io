@@ -27,10 +27,12 @@ describe("the transaction detail's decorative icons", () => {
     }
   });
 
-  it("hides the hero icon's whole subtree", () => {
+  // w23-routine/440: importantForAccessibility is Android-only, so on iOS the
+  // glyph stayed an element until accessibilityElementsHidden joined it.
+  it("hides the hero icon's whole subtree on iOS and Android", () => {
     expect(
       compact.includes(
-        'style={styles.heroIcon}accessible={false}importantForAccessibility="no-hide-descendants"><AccountTypeIconpostings={iconPostings}payee={entryRowTitle(entry)}/>',
+        'style={styles.heroIcon}accessible={false}accessibilityElementsHiddenimportantForAccessibility="no-hide-descendants"><AccountTypeIconpostings={iconPostings}payee={entryRowTitle(entry)}/>',
       ),
     ).toBe(true);
   });

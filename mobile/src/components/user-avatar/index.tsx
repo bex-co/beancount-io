@@ -66,6 +66,7 @@ export function UserAvatar({
     <View
       testID={testID}
       accessible={false}
+      accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={[styles.base, circle, { backgroundColor: theme.controlSelected }]}
     >

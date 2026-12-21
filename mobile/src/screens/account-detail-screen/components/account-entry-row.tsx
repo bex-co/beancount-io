@@ -314,7 +314,11 @@ export function AccountEntryRow({
   const leading = (
     <>
       {/* Decorative: its glyph was a focus stop of its own (w21/141). */}
-      <View accessible={false} importantForAccessibility="no-hide-descendants">
+      <View
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         <AccountTypeIcon postings={row.postings} payee={row.payee} />
       </View>
 

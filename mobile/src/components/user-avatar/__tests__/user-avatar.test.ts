@@ -183,6 +183,7 @@ describe("UserAvatar", () => {
     expect(style.height).toBe(40);
     expect(style.borderRadius).toBe(20);
     expect(tree.props.accessible).toBe(false);
+    expect(tree.props.accessibilityElementsHidden).toBe(true);
     expect(tree.props.importantForAccessibility).toBe("no-hide-descendants");
   });
 });

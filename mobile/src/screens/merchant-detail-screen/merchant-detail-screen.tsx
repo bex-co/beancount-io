@@ -624,6 +624,7 @@ function MerchantDetailBody({
       <View style={styles.logoRow}>
         <View
           accessible={false}
+          accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
           <AccountTypeIcon postings={[]} payee={payee} />

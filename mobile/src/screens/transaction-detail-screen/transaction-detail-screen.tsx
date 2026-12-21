@@ -903,6 +903,7 @@ const TransactionDetailImpl = ({
           <View
             style={styles.heroIcon}
             accessible={false}
+            accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
             <AccountTypeIcon
