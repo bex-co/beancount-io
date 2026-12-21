@@ -249,6 +249,39 @@ describe("bank column names (w0/m11)", () => {
     });
   });
 
+  it("refuses Wise's OUT/IN and Alipay's 支出/收入 beside unsigned amounts, naming the column (w1/623)", () => {
+    expect(
+      parseLines([
+        "Date,Description,Amount,Direction",
+        "2026-01-15,Rent Jan,99.50,OUT",
+        "2026-01-16,Salary,2000.00,IN",
+        "2026-01-17,Convert,10.00,NEUTRAL",
+      ]).fileFailure,
+    ).toEqual({
+      kind: "posting-column",
+      column: "Direction",
+      role: "direction",
+    });
+    expect(
+      parseLines([
+        "日期,描述,金额,收/支",
+        "2026-01-15,房租,99.50,支出",
+        "2026-01-16,工资,2000.00,收入",
+      ]).fileFailure,
+    ).toEqual({ kind: "posting-column", column: "收/支", role: "direction" });
+    // In/Out under a header that names no direction is left alone.
+    const note = parseLines([
+      "Date,Description,Amount,Note",
+      "2026-01-15,Rent Jan,99.50,Out",
+      "2026-01-16,Salary,2000.00,In",
+    ]);
+    expect(note.fileFailure).toBeUndefined();
+    expect(note.rows.map((row) => row.amountInput)).toEqual([
+      "99.50",
+      "2000.00",
+    ]);
+  });
+
   it("refuses two payee columns rather than pick one", () => {
     expect(
       parseLines([

@@ -1244,6 +1244,8 @@ const AMOUNT_HEADERS = new Set(
     "واریز",
   ].map(headerName),
 );
+// The CLI's direction sets (`cli/src/bea_engine/csv_mapper.py`); a CLI test
+// pins that the two agree.
 const DIRECTION_HEADERS = new Set([
   "type",
   "transactiontype",
@@ -1252,18 +1254,29 @@ const DIRECTION_HEADERS = new Set([
   "drcr",
   "dc",
   "afbij",
+  "收支",
 ]);
+// DEBIT/CREDIT and abbreviations, ING's Af/Bij, Wise's OUT/IN, and Alipay's
+// and WeChat Pay's 支出/收入 (w1/623).
 const DIRECTION_WORDS = new Set([
   "debit",
   "d",
   "dr",
   "af",
+  "out",
+  "支出",
   "credit",
   "c",
   "cr",
   "bij",
+  "in",
+  "收入",
 ]);
-const FULL_DIRECTION_WORDS = new Set(["debit", "credit"]);
+const FULL_DIRECTION_WORDS = new Set(["debit", "credit", "支出", "收入"]);
+// A row that moves money neither way (Wise's NEUTRAL, Alipay's 不计收支,
+// WeChat Pay's `/`): beside direction words it still leaves the column a
+// direction column.
+const NEUTRAL_DIRECTION_WORDS = new Set(["neutral", "不计收支", "/"]);
 
 function postingRoleByName(column: string): "currency" | "amount" | null {
   // `Debit (EUR)` is a second amount as surely as `Debit` (w1/561).
@@ -1278,20 +1291,22 @@ const cellAt = (record: readonly string[], index: number) =>
   (record[index] ?? "").trim().toLowerCase();
 
 /**
- * Whether a column has a value and every value is a DEBIT/CREDIT word: a
+ * Whether a column has a value and every value is a direction word: a
  * direction, never a row's text, whatever its header says (Chase's
- * `Details`).
+ * `Details`). With `neutral`, rows that move money neither way
+ * (`NEUTRAL_DIRECTION_WORDS`) may sit among them.
  */
 function holdsOnlyDirectionWords(
   records: readonly string[][],
   index: number,
+  neutral = false,
 ): boolean {
   let found = false;
   for (const record of records) {
     const cell = cellAt(record, index);
     if (cell === "") continue;
-    if (!DIRECTION_WORDS.has(cell)) return false;
-    found = true;
+    if (DIRECTION_WORDS.has(cell)) found = true;
+    else if (!neutral || !NEUTRAL_DIRECTION_WORDS.has(cell)) return false;
   }
   return found;
 }
@@ -1309,9 +1324,10 @@ function holdsOnlyAmounts(records: readonly string[][], index: number) {
 
 /**
  * The first extra column the free reading must not ignore: a currency, a
- * second amount (Debit, Credit, Withdrawals…), or a column of DEBIT/CREDIT
- * words beside amounts that carry no sign, which the CLI refuses too. An
- * extra column with no value in any record changes nothing and is skipped.
+ * second amount (Debit, Credit, Withdrawals…), or a column of direction
+ * words (DEBIT/CREDIT, OUT/IN, 支出/收入…) beside amounts that carry no sign,
+ * which the CLI refuses too. An extra column with no value in any record
+ * changes nothing and is skipped.
  */
 export function findPostingColumn(
   header: string[],
@@ -1333,7 +1349,8 @@ export function findPostingColumn(
     const column = header[index].trim();
     const role = postingRoleByName(column);
     if (role) return { column, role };
-    if (!holdsOnlyDirectionWords(records, index) || amountsSigned()) continue;
+    if (!holdsOnlyDirectionWords(records, index, true) || amountsSigned())
+      continue;
     const named = DIRECTION_HEADERS.has(
       column.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
     );
@@ -1354,7 +1371,7 @@ export function findPostingColumn(
  * calendar date is data. Detection stays position-blind on purpose —
  * reordered exports are common — but the recognized order is reported so
  * values are mapped by name. `records`, the data rows when known, rule out
- * a text column whose values are only DEBIT/CREDIT words.
+ * a text column whose values are only direction words.
  */
 export function detectHeaderRow(
   columns: string[],

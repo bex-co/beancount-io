@@ -296,6 +296,34 @@ describe("findPostingColumn", () => {
     });
   });
 
+  it("refuses OUT/IN under a direction header and 支出/收入 under any (w1/623)", () => {
+    expect(find("Direction", ["OUT", "IN"])).toEqual({
+      column: "Direction",
+      role: "direction",
+    });
+    expect(find("收/支", ["支出", "收入"])).toEqual({
+      column: "收/支",
+      role: "direction",
+    });
+    expect(find("Flow", ["支出", "收入"])).toEqual({
+      column: "Flow",
+      role: "direction",
+    });
+    // Rows that move money neither way do not clear the column.
+    expect(find("Direction", ["OUT", "NEUTRAL"])).toEqual({
+      column: "Direction",
+      role: "direction",
+    });
+    expect(find("收/支", ["支出", "不计收支", "/"])).toEqual({
+      column: "收/支",
+      role: "direction",
+    });
+    expect(find("Direction", ["NEUTRAL", "NEUTRAL"])).toBeNull();
+    // OUT/IN alone need a direction-shaped header, as in the CLI.
+    expect(find("Note", ["In", "Out"])).toBeNull();
+    expect(find("Direction", ["OUT", "IN"], ["-12.50", "30.00"])).toBeNull();
+  });
+
   it("keeps a direction column the signed amounts make redundant", () => {
     expect(find("Type", ["DEBIT", "CREDIT"], ["-12.50", "30.00"])).toBeNull();
     // Abbreviations alone need a direction-shaped header, as in the CLI.

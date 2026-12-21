@@ -766,8 +766,9 @@ _DATE_FORMATS = (
 
 
 #: The engine's direction words (`bea_engine.csv_mapper._DIRECTION_WORDS`):
-#: DEBIT/CREDIT and their abbreviations. A test pins that the two agree.
-DIRECTION_WORDS = frozenset({"debit", "d", "dr", "af", "credit", "c", "cr", "bij"})
+#: DEBIT/CREDIT and their abbreviations, Af/Bij, OUT/IN and 支出/收入. A test
+#: pins that the two agree.
+DIRECTION_WORDS = frozenset({"debit", "d", "dr", "af", "out", "支出", "credit", "c", "cr", "bij", "in", "收入"})
 
 # Roles whose column holds a row's text: never one of only direction words.
 _TEXT_ROLES = frozenset({"payee", "narration"})
@@ -776,7 +777,7 @@ _TEXT_ROLES = frozenset({"payee", "narration"})
 def direction_word_columns(
     source: Path, *, delimiter: str | None = None, encoding: str = "utf-8", skip: int = 0, headerless: bool = False
 ) -> frozenset[str]:
-    """Headers whose cells hold a value, and only DEBIT/CREDIT words.
+    """Headers whose cells hold a value, and only direction words (`DIRECTION_WORDS`).
 
     Such a column says each row's direction, so `infer_mapping` never takes
     it for the narration: Chase's checking export heads its DEBIT/CREDIT

@@ -98,14 +98,22 @@ _COMMA_GROUPING = re.compile(r"[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d?(?:,\d{2})*,\d{3}
 # whole part is a valid first group, so `0,125` and `1613,030` are decimals.
 _SINGLE_COMMA_THREE = re.compile(r"\d+,\d{3}")
 # Direction words a `direction=` column may hold, case-insensitive (w5/755):
-# English full words and abbreviations, plus ING's Dutch Af/Bij.
-_DEBIT_WORDS = frozenset({"debit", "d", "dr", "af"})
-_CREDIT_WORDS = frozenset({"credit", "c", "cr", "bij"})
+# English full words and abbreviations, ING's Dutch Af/Bij, Wise's OUT/IN,
+# and Alipay's and WeChat Pay's 支出/收入 (w1/623).
+_DEBIT_WORDS = frozenset({"debit", "d", "dr", "af", "out", "支出"})
+_CREDIT_WORDS = frozenset({"credit", "c", "cr", "bij", "in", "收入"})
 _DIRECTION_WORDS = _DEBIT_WORDS | _CREDIT_WORDS
+# The accepted words, as the refusals list them.
+_DIRECTION_WORD_LIST = "DEBIT/CREDIT, D/C, Dr/Cr, Af/Bij, OUT/IN, 支出/收入"
 # Full words unambiguous enough to indict a column whatever its header.
-_FULL_DIRECTION_WORDS = frozenset({"debit", "credit"})
+_FULL_DIRECTION_WORDS = frozenset({"debit", "credit", "支出", "收入"})
+# A row that moves money neither way: Wise's NEUTRAL, Alipay's 不计收支 and
+# WeChat Pay's `/`. `direction=` refuses one by its row; beside direction
+# words it still leaves the column a direction column.
+_NEUTRAL_DIRECTION_WORDS = frozenset({"neutral", "不计收支", "/"})
+_DIRECTION_COLUMN_WORDS = _DIRECTION_WORDS | _NEUTRAL_DIRECTION_WORDS
 # Headers (alphanumerics only, casefolded) that name a direction column.
-_DIRECTION_HEADERS = frozenset({"type", "transactiontype", "direction", "debitcredit", "drcr", "dc", "afbij"})
+_DIRECTION_HEADERS = frozenset({"type", "transactiontype", "direction", "debitcredit", "drcr", "dc", "afbij", "收支"})
 # ISO 4217 commodities with no minor unit: a three-decimal reading in one of
 # these is almost certainly dot-grouped thousands instead (w5/753).
 _ZERO_DECIMAL_CURRENCIES = frozenset(
@@ -568,11 +576,10 @@ def _directed_number(number: Decimal, cell: str, where: str, column: str) -> Dec
         return number.copy_abs()
     if not word:
         raise UsageError(
-            f"{where}: empty direction in column {column!r}; every row needs one of DEBIT/CREDIT, D/C, Dr/Cr, Af/Bij."
+            f"{where}: empty direction in column {column!r}; every row needs one of {_DIRECTION_WORD_LIST}."
         )
     raise UsageError(
-        f"{where}: unknown direction {cell.strip()!r} in column {column!r}; "
-        "use one of DEBIT/CREDIT, D/C, Dr/Cr, Af/Bij."
+        f"{where}: unknown direction {cell.strip()!r} in column {column!r}; use one of {_DIRECTION_WORD_LIST}."
     )
 
 
@@ -582,9 +589,11 @@ def _refuse_unmapped_direction(
     """Refuse an unmapped direction-shaped column when the amounts carry no sign.
 
     Unsigned magnitudes beside a DEBIT/CREDIT column would otherwise book
-    every debit as money in, exit 0. Full DEBIT/CREDIT words indict a column
-    whatever its header; abbreviations need a direction-shaped header too, so
-    a Grade column of C/D stays silent. Signed amounts carry their own
+    every debit as money in, exit 0. Full words (DEBIT/CREDIT, 支出/收入)
+    indict a column whatever its header; abbreviations and OUT/IN need a
+    direction-shaped header too, so a Grade column of C/D or a Note column of
+    In/Out stays silent. Neutral rows (Wise's NEUTRAL) do not clear a column
+    that otherwise holds direction words. Signed amounts carry their own
     direction, making the column redundant. With `sign=ledger` already in the
     mapping the repair is a replacement, since `direction=` refuses the pair
     (w5/918).
@@ -598,21 +607,22 @@ def _refuse_unmapped_direction(
         if header in mapped:
             continue
         words = [cell.strip() for cell in (row.get(header, "") for row in rows) if cell.strip()]
-        if not words or any(word.casefold() not in _DIRECTION_WORDS for word in words):
+        directed = [word for word in words if word.casefold() in _DIRECTION_WORDS]
+        if not directed or any(word.casefold() not in _DIRECTION_COLUMN_WORDS for word in words):
             continue
         named = "".join(char for char in header.casefold() if char.isalnum()) in _DIRECTION_HEADERS
-        if named or any(word.casefold() in _FULL_DIRECTION_WORDS for word in words):
+        if named or any(word.casefold() in _FULL_DIRECTION_WORDS for word in directed):
             if ledger_sign:
                 raise UsageError(
-                    f"Column {header!r} looks like a direction column ({words[0]!r}, ...): its values are only "
-                    "DEBIT/CREDIT words, and the amounts carry no sign, so a column of words should decide each "
+                    f"Column {header!r} looks like a direction column ({directed[0]!r}, ...): its values are only "
+                    "direction words, and the amounts carry no sign, so a column of words should decide each "
                     f"row's direction. Replace sign=ledger with direction={header} in the --csv mapping "
-                    "(DEBIT/CREDIT, D/C, Dr/Cr, Af/Bij); the two cannot be combined."
+                    f"({_DIRECTION_WORD_LIST}); the two cannot be combined."
                 )
             raise UsageError(
-                f"Column {header!r} looks like a direction column ({words[0]!r}, ...): its values are only "
-                "DEBIT/CREDIT words, and the amounts carry no sign, so every debit would book as money in. "
-                f"Add direction={header} to the --csv mapping (DEBIT/CREDIT, D/C, Dr/Cr, Af/Bij)."
+                f"Column {header!r} looks like a direction column ({directed[0]!r}, ...): its values are only "
+                "direction words, and the amounts carry no sign, so every debit would book as money in. "
+                f"Add direction={header} to the --csv mapping ({_DIRECTION_WORD_LIST})."
             )
 
 

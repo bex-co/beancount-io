@@ -102,14 +102,20 @@ bank signed the cell, so a `Money Out` column printed `-4.50` still posts
 `-4.50`. A column that mixes non-zero signs is refused naming the column and
 the two disagreeing rows — map it as `amount=` instead, where the sign *is* the
 direction. When the export carries unsigned magnitudes with a direction column
-(`Type` holding DEBIT/CREDIT, D/C, Dr/Cr, or Af/Bij), map it with
-`direction=Column`: the column decides each row's sign and the cell supplies
-only the magnitude, as with the pair. Unknown or blank direction cells are
-refused with the row named. `direction=` combines with `amount=` only — not
-with the pair, which already decides the direction, and never with
-`sign=ledger`. An unmapped column whose values are only direction words is
-refused while the amounts carry no sign, naming the column and the mapping
-that reads it. Exactly one cell per row must be filled, and a cell that parses to
+(`Type` holding DEBIT/CREDIT, D/C, Dr/Cr, or Af/Bij; Wise's `Direction`
+holding OUT/IN; Alipay's and WeChat Pay's `收/支` holding 支出/收入), map it
+with `direction=Column`: the column decides each row's sign and the cell
+supplies only the magnitude, as with the pair. Unknown or blank direction
+cells are refused with the row named, and so is a row that moves money
+neither way (Wise's `NEUTRAL`, Alipay's `不计收支`, WeChat Pay's `/`).
+`direction=` combines with `amount=` only — not with the pair, which already
+decides the direction, and never with `sign=ledger`. An unmapped column whose
+values are only direction words is refused while the amounts carry no sign,
+naming the column and the mapping that reads it; neutral rows among them do
+not clear it. DEBIT/CREDIT and 支出/收入 count under any header, while the
+abbreviations and OUT/IN count only under a header that names a direction
+(`Type`, `Direction`, `收/支`), so a `Note` column of In/Out is left alone.
+Exactly one cell per row must be filled, and a cell that parses to
 zero counts as empty, so the `Debit=30.00,Credit=0.00` shape banks zero-fill
 imports as `-30.00`. Amount, debit, and credit cells must use decimal notation (`1000`,
 not `1e3`); a notation error names the row and column before anything is written.
@@ -404,9 +410,9 @@ apostrophe anywhere else (`McDonald's`) stays as written. An amount, debit or cr
 currency code or a symbol that names one in parentheses, so Apple Card's
 `Amount (USD)`, N26's `Amount (EUR)` and `Amount (€)` map as the amount, and
 the currency is then checked against each row's commodity (see the currency
-rules under `--csv` above). A column whose values are only DEBIT/CREDIT words
-(Chase heads one `Details`) never claims `narration` or `payee`, so Chase's
-checking export reads with `Description` as the narration.
+rules under `--csv` above). A column whose values are only direction words
+(Chase heads a DEBIT/CREDIT one `Details`) never claims `narration` or
+`payee`, so Chase's checking export reads with `Description` as the narration.
 
 `--date-format` is likewise read from the file when unset: bea keeps the one
 `strptime` format that parses every date in the column. A column whose days
