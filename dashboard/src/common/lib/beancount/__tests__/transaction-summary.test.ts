@@ -676,9 +676,7 @@ describe("summarizeTransaction", () => {
       expect(makeAccountMatcher("straße")("Assets:STRAẞE:Cash")).toBe(true);
       expect(makeAccountMatcher("straße")("Assets:Strasse:Cash")).toBe(true);
       expect(makeAccountMatcher("STRAẞE")("Assets:Strasse:Cash")).toBe(true);
-      expect(makeAccountMatcher("strasse")("Assets:Strassen:Cash")).toBe(
-        false,
-      );
+      expect(makeAccountMatcher("strasse")("Assets:Strassen:Cash")).toBe(false);
     });
   });
 });
