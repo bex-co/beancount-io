@@ -85,6 +85,11 @@ selected server before signing in or writing anything.
   tool exists.
 - Reach otherwise inaccessible screens with inspected Expo Router deep links:
   `xcrun simctl openurl <udid> 'beancount:///(app)/<route>?param=value'`.
+  iOS 27 asks "Open in “Beancount”?" before opening one until Open has been
+  accepted once on that device, and `automation_tap` lands in the app beneath
+  the alert, not on it. Record the approval that Open stores first, so the link
+  opens directly:
+  `xcrun simctl spawn <udid> defaults write com.apple.launchservices.schemeapproval 'com.apple.CoreSimulator.CoreSimulatorBridge-->beancount' -string io.beancount.ios`.
   Record that this proves the destination, not the navigation/scroll journey.
   Do not use malformed or fabricated ledger/transaction IDs as a valid control.
 - A development warning banner is not shipped UI. Inspect its underlying log,
