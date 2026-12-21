@@ -8,8 +8,8 @@ fewer thing to patch, back up, and monitor.
 
 Use `../docker/` unless you specifically want the shared server. Everything not
 described below is identical to that target, including TLS, the private
-network, the Git-over-SSH overlay, and the upgrade procedure — read its README
-alongside this one.
+network, Caddy's one route to Gitea (its avatar images), the Git-over-SSH
+overlay, and the upgrade procedure — read its README alongside this one.
 
 ## What is shared and what is not
 
@@ -60,8 +60,12 @@ Three one-shot services should finish with exit code 0, in this order:
 - `gitea-init` creates the Gitea administrator idempotently.
 - `backend-migrate` applies pending backend migrations before the API starts.
 
-Then open `https://<APP_DOMAIN>`, `https://<API_DOMAIN>/api-gateway/`, and
-`https://<GIT_DOMAIN>` as in `../docker/README.md`.
+Then open `https://<APP_DOMAIN>` and `https://<API_DOMAIN>/api-gateway/` as in
+`../docker/README.md`. `GIT_DOMAIN` serves only Gitea's avatar images and names
+the host in SSH clone addresses; Gitea's pages, its API and its sign-in page
+are not published ([Network and data model](../docker/README.md#network-and-data-model)).
+Administer Gitea from the host as in
+[Gitea administration](../docker/README.md#gitea-administration).
 
 The addresses and steps in `../docker/README.md` apply unchanged: the
 [OAuth signing key](../docker/README.md#oauth-signing-key), derived from

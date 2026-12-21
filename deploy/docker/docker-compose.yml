@@ -53,6 +53,7 @@ services:
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env}
       API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in .env}
+      # On GIT_DOMAIN Caddy serves Gitea's avatar images and nothing else.
       GIT_DOMAIN: ${GIT_DOMAIN:?Set GIT_DOMAIN in .env}
       ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
     volumes:
@@ -261,6 +262,8 @@ services:
     restart: unless-stopped
     logging: *default-logging
     networks:
+      # On edge for Caddy, whose only route to Gitea is /avatars/* (Caddyfile):
+      # Gitea's pages, API and sign-in page are not published.
       - edge
       - private
     expose:

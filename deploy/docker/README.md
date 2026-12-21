@@ -16,6 +16,8 @@ published on the host and obtains and renews TLS certificates automatically.
 - A checkout of this repository on the deployment host.
 - Three public DNS names pointing at the host, for example
   `books.example.com`, `api.books.example.com`, and `git.books.example.com`.
+  The third, `GIT_DOMAIN`, serves only Gitea's avatar images and names the
+  host in SSH clone addresses.
 - Inbound TCP 80 and 443. UDP 443 enables HTTP/3 but is optional.
 - Enough resources to build three Node images and run eight long-lived
   containers. Start with 4 GB RAM and monitor the host under your workload.
@@ -79,7 +81,11 @@ Once the health checks pass, open:
 | Mobile app server address | `https://<APP_DOMAIN>` ([Use the mobile app](#use-the-mobile-app)) |
 | MCP endpoint | `https://<APP_DOMAIN>/api-gateway/mcp` ([Connect an MCP host](#connect-an-mcp-host)) |
 | Git over HTTPS | `https://<API_DOMAIN>/git/<owner>/<ledger>.git` ([Git over HTTPS](#git-over-https)) |
-| Gitea | `https://<GIT_DOMAIN>` |
+
+`https://<GIT_DOMAIN>` is not a site to open: it serves the profile pictures
+the dashboard and the app show and answers 404 for everything else. Gitea's
+pages, its API and its sign-in page are not on the internet; see
+[Gitea administration](#gitea-administration) for admin work.
 
 If startup stops at either one-shot service, inspect it directly:
 
@@ -152,6 +158,18 @@ edge network but expose no host ports. Ledger, both PostgreSQL services, and
 Redis are reachable only on an internal Compose network. Gitea's SSH listener
 is also internal unless you explicitly enable the policy-enforcing SSH overlay.
 
+Caddy's one route to Gitea is `/avatars/*` on `GIT_DOMAIN`. Gitea links the
+avatar images it stores from its `ROOT_URL`, `https://<GIT_DOMAIN>/`, and
+backend-v2 hands those links to the dashboard and the app, so the pictures load
+from there. Every other
+path on `GIT_DOMAIN` answers 404: Gitea's pages, its API (`/api/v1`), its
+sign-in page and its user directory are not reachable from the internet, and
+Git over HTTPS goes through backend-v2 on the API domain instead.
+`scripts/check-docker-targets.py` fails when the Caddyfile routes anything else
+to Gitea. Stacks started from this file before 2026-12-21 served Gitea's whole
+site on `GIT_DOMAIN`; after pulling the update, run `docker compose restart caddy`
+to load the new Caddyfile.
+
 Persistent state lives in Docker named volumes:
 
 - `caddy_data` and `caddy_config` — certificates and Caddy state.
@@ -182,12 +200,38 @@ docker compose down                    # stop while preserving data
 For a repository upgrade, back up first, review the release diff, pull the
 desired commit, and run `docker compose up -d --build`. Compose recreates the
 changed app containers; `backend-migrate` reruns its idempotent migration before
-the new backend starts. Changing `API_DOMAIN` requires a dashboard rebuild
-because the browser-facing API URL is compiled into its bundle.
+the new backend starts. Compose does not notice a changed `Caddyfile`, which
+is mounted rather than built in: when a release changes it, also run
+`docker compose restart caddy`. Changing `API_DOMAIN` requires a dashboard
+rebuild because the browser-facing API URL is compiled into its bundle.
 
 The default dependency image tags follow patch releases within their selected
 major/minor lines. Pin full tags or image digests in `.env` if your rollout
 policy requires byte-for-byte repeatability.
+
+## Gitea administration
+
+Gitea's web pages are not published on this stack, and backend-v2 creates and
+manages its accounts. For the rare administrator task, run Gitea's command line inside its
+container as the `git` user:
+
+```zsh
+docker compose exec -u git gitea gitea admin user list --admin
+docker compose exec -u git gitea gitea admin --help
+```
+
+To change the password of the backend's Gitea administrator
+(`FAVA_API_ADMIN_USER`), set it in Gitea, then put the same value in `.env` as
+`FAVA_API_ADMIN_PASSWORD` and run `docker compose up -d` so backend-v2 uses it:
+
+```zsh
+docker compose exec -u git gitea gitea admin user change-password \
+  --username "<FAVA_API_ADMIN_USER>" --password "<new password>" \
+  --must-change-password=false
+```
+
+Without `--must-change-password=false`, Gitea marks the account to choose a new
+password at its next sign-in.
 
 ## Git over HTTPS
 
@@ -195,9 +239,11 @@ Git over HTTPS works by default, through backend-v2's Git proxy on the API
 domain: users clone and push `https://<API_DOMAIN>/git/<owner>/<ledger>.git`.
 This file sets `GIT_PUBLIC_URL` to `https://<API_DOMAIN>/git`, so ledgers'
 `httpUrl`, the dashboard's Git Clone menu and `bea cloud git setup` all use
-it. Gitea's own address, `https://<GIT_DOMAIN>`, takes neither a token nor the
-account password. A stack started from this file before 2026-11-25 gave ledgers that
-address; pull the update and run `docker compose up -d`.
+it. Gitea's own address is not published: `https://<GIT_DOMAIN>` serves only
+avatar images. A stack started from this file before 2026-11-25 gave ledgers
+`https://<GIT_DOMAIN>/<owner>/<ledger>.git`; pull the update, run
+`docker compose up -d`, and point an existing clone at the proxy with
+`git remote set-url origin https://<API_DOMAIN>/git/<owner>/<ledger>.git`.
 
 Git signs in one of two ways:
 
@@ -349,7 +395,7 @@ share it.
   paste its values into logs, issues, or Compose files.
 - The Gitea administrator is created only when absent. Changing
   `FAVA_API_ADMIN_PASSWORD` later does not change the existing Gitea password;
-  update both deliberately with Gitea's admin CLI.
+  update both deliberately ([Gitea administration](#gitea-administration)).
 - Set `AUTH_COOKIE_DOMAIN` in `.env` to a parent domain that contains both
   `APP_DOMAIN` and `API_DOMAIN` (for example `.books.example.com`). Blank keeps
   the beancount.io default, which a browser rejects on your domain, so sign-up

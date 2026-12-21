@@ -12,7 +12,11 @@ MCP hosts and Git over HTTPS work at all (w0/m10). For each of them this checks:
   * `.env.example` leaves `OAUTH_JWKS` empty: a committed signing key would make
     every clone of this public repository a token issuer;
   * backend-v2's `GIT_PUBLIC_URL` is `https://<API_DOMAIN>/git`, its own Git
-    proxy, because Gitea's address takes no Beancount.io credential.
+    proxy, because Gitea's address takes no Beancount.io credential;
+  * the Caddyfile's one route to Gitea is `reverse_proxy gitea:<port>`, alone in
+    `handle /avatars/*` of the `{$GIT_DOMAIN}` site. Gitea builds avatar links
+    from its ROOT_URL on that host, so the route stays; its pages, API and
+    sign-in page are not published.
 
 `deploy/docker-mac` signs OAuth with a development key, so only the Git check
 applies there: its `GIT_PUBLIC_URL` is `${SERVER_URL}/git`, the published
@@ -46,6 +50,11 @@ LOCAL_TARGET = ROOT / "deploy" / "docker-mac"
 DEFAULT_TARGETS = [*PRODUCTION_TARGETS, LOCAL_TARGET]
 BLUEPRINT = ROOT / "bex.yaml"
 NO_BACKEND = "docker-compose.yml: no `environment:` found for the backend-v2 service"
+
+# Caddy reaches Gitea only for its avatar images, on the host its ROOT_URL names.
+GITEA_SITE = "{$GIT_DOMAIN}"
+AVATAR_ROUTE = "handle /avatars/*"
+GITEA_UPSTREAM = re.compile(r"^(?:https?://)?gitea(?::\d+)?$")
 
 # The only services that may publish host ports. Anything else stays on the
 # Compose network (`expose:`); a new publisher needs a documented operational
@@ -232,6 +241,60 @@ def blueprint_problems(blueprint: str) -> list[str]:
     return problems
 
 
+def caddy_lines(caddyfile: str) -> list[tuple[tuple[str, ...], list[str], bool]]:
+    """Each comment-free Caddyfile line: the headers of the blocks around it, its tokens, and whether it opens a block.
+
+    A Caddyfile opens a block with `{` at the end of a line and closes it with
+    `}` on a line of its own, so reading line by line is exact.
+    """
+    found: list[tuple[tuple[str, ...], list[str], bool]] = []
+    blocks: list[str] = []
+    for raw in caddyfile.splitlines():
+        line = without_comment(raw).strip()
+        if not line:
+            continue
+        if line == "}":
+            if blocks:
+                blocks.pop()
+            continue
+        opens = line.endswith("{")
+        tokens = line.removesuffix("{").split()
+        found.append((tuple(blocks), tokens, opens))
+        if opens:
+            blocks.append(" ".join(tokens))
+    return found
+
+
+def gitea_route_problems(caddyfile: str) -> list[str]:
+    """Caddy's only route to Gitea is `reverse_proxy gitea:<port>`, alone in `handle /avatars/*` on GIT_DOMAIN."""
+    avatar_block = (GITEA_SITE, AVATAR_ROUTE)
+    only = f"`reverse_proxy gitea:3000` alone in `{AVATAR_ROUTE}` of the `{GITEA_SITE}` site"
+    problems: list[str] = []
+    routed = False
+    for blocks, tokens, opens in caddy_lines(caddyfile):
+        line = " ".join(tokens) + (" {" if opens else "")
+        to_gitea = any(GITEA_UPSTREAM.match(token) for token in tokens)
+        if blocks == avatar_block and to_gitea and tokens[0] == "reverse_proxy" and len(tokens) == 2 and not opens:
+            routed = True
+        elif to_gitea:
+            where = " > ".join(blocks) or "the top level"
+            problems.append(
+                f"Caddyfile: `{line}` under `{where}` routes to Gitea; its only route is {only}, so Gitea's "
+                "pages, API and sign-in page stay off the internet"
+            )
+        elif blocks[:2] == avatar_block:
+            problems.append(
+                f"Caddyfile: `{line}` in `{AVATAR_ROUTE}` of the `{GITEA_SITE}` site can send other paths to "
+                f"Gitea; keep {only}"
+            )
+    if not routed:
+        problems.append(
+            f"Caddyfile: no {only}; Gitea's avatar links name that host, so the profile pictures in the "
+            "dashboard and the app would not load"
+        )
+    return problems
+
+
 def env_example_values(text: str) -> dict[str, str]:
     """The uncommented `KEY=value` lines of an `.env` file."""
     values: dict[str, str] = {}
@@ -309,7 +372,11 @@ def main(argv: list[str]) -> int:
     for target in targets:
         compose = (target / "docker-compose.yml").read_text()
         local = target.name == LOCAL_TARGET.name
-        problems = check_local(compose) if local else check(compose, (target / ".env.example").read_text())
+        if local:
+            problems = check_local(compose)
+        else:
+            problems = check(compose, (target / ".env.example").read_text())
+            problems += gitea_route_problems((target / "Caddyfile").read_text())
         if problems:
             failed = True
             print(f"{target}: {len(problems)} problem(s)", file=sys.stderr)
@@ -320,7 +387,7 @@ def main(argv: list[str]) -> int:
         else:
             print(
                 f"OK: {target.name} derives its OAuth key from AUTH_SECRET, serves Git through its proxy, "
-                "publishes only Caddy's edge, and migrates before backend-v2 starts"
+                "publishes only Caddy's edge, routes only Gitea's avatars, and migrates before backend-v2 starts"
             )
     return 1 if failed else 0
 

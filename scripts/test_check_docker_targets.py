@@ -2,8 +2,9 @@
 """Tests for check-docker-targets.py: the real Docker targets pass, and each
 setting that keeps sign-in and Git working fails on its own when it is removed
 or changed, in either production target and, for Git, in docker-mac; so does a
-host port published by a service that must stay internal, and a backend-v2
-that can start before its migrations (Compose or bex.yaml) have run.
+host port published by a service that must stay internal, a backend-v2 that
+can start before its migrations (Compose or bex.yaml) have run, and a Caddyfile
+that routes anything but Gitea's avatar images to Gitea.
 
     python3 scripts/test_check_docker_targets.py
 """
@@ -29,10 +30,16 @@ PASS_LINE = "      OAUTH_JWKS_FROM_AUTH_SECRET: ${OAUTH_JWKS_FROM_AUTH_SECRET:-}
 GIT_LINE = "      GIT_PUBLIC_URL: https://${API_DOMAIN:?Set API_DOMAIN in .env}/git\n"
 LOCAL_GIT_LINE = "      GIT_PUBLIC_URL: ${SERVER_URL:-http://localhost:42601}/git\n"
 EXAMPLE_LINE = "OAUTH_JWKS_FROM_AUTH_SECRET=true\n"
+AVATAR_BLOCK = "\thandle /avatars/* {\n\t\treverse_proxy gitea:3000\n\t}\n"
+FALLBACK_BLOCK = "\thandle {\n\t\trespond 404\n\t}\n"
 
 
 def files(target: pathlib.Path) -> tuple[str, str]:
     return (target / "docker-compose.yml").read_text(), (target / ".env.example").read_text()
+
+
+def caddyfile(target: pathlib.Path) -> str:
+    return (target / "Caddyfile").read_text()
 
 
 def replaced(text: str, old: str, new: str) -> str:
@@ -235,6 +242,85 @@ class MigrationOrder(unittest.TestCase):
                     example,
                     f"{service} must wait for postgres-init",
                 )
+
+
+class GiteaOnlyServesAvatars(unittest.TestCase):
+    """Caddy reaches Gitea for /avatars/* on GIT_DOMAIN and nothing else."""
+
+    def test_both_caddyfiles_pass(self) -> None:
+        for target in TARGETS:
+            with self.subTest(target=target.name):
+                self.assertEqual(guard.gitea_route_problems(caddyfile(target)), [])
+
+    def test_both_targets_share_one_caddyfile(self) -> None:
+        self.assertEqual(caddyfile(TARGETS[0]), caddyfile(TARGETS[1]))
+
+    def test_proxying_the_whole_gitea_site_fails(self) -> None:
+        # The Caddyfile before w3/m1/002: every Gitea page, its API and its sign-in.
+        for target in TARGETS:
+            with self.subTest(target=target.name):
+                whole = replaced(caddyfile(target), AVATAR_BLOCK + FALLBACK_BLOCK, "\treverse_proxy gitea:3000\n")
+                found = guard.gitea_route_problems(whole)
+                self.assertEqual(len(found), 2, found)
+                self.assertIn("`reverse_proxy gitea:3000` under `{$GIT_DOMAIN}` routes to Gitea", found[0])
+                self.assertIn("profile pictures", found[1])
+
+    def test_another_route_to_gitea_fails(self) -> None:
+        site = "{$GIT_DOMAIN} {\n"
+        app = "\thandle /api-gateway/* {\n"
+        for old, new in (
+            (FALLBACK_BLOCK, "\thandle /api/* {\n\t\treverse_proxy gitea:3000\n\t}\n" + FALLBACK_BLOCK),
+            (FALLBACK_BLOCK, "\thandle {\n\t\treverse_proxy http://gitea:3000\n\t}\n"),
+            (site, site + "\treverse_proxy /user/* gitea:3000\n"),
+            (site, site + "\treverse_proxy {\n\t\tto gitea:3000\n\t}\n"),
+            (app, "\thandle /explore/* {\n\t\treverse_proxy gitea:3000\n\t}\n" + app),
+        ):
+            with self.subTest(new=new):
+                found = guard.gitea_route_problems(replaced(caddyfile(TARGETS[0]), old, new))
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("routes to Gitea", found[0])
+
+    def test_widening_the_avatar_route_fails(self) -> None:
+        for header in ("handle /avatars/* /explore/* {", "handle /* {", "handle {", "handle_path /avatars/* {"):
+            with self.subTest(header=header):
+                widened = replaced(caddyfile(TARGETS[1]), "handle /avatars/* {", header)
+                found = guard.gitea_route_problems(widened)
+                self.assertEqual(len(found), 2, found)
+                self.assertIn("routes to Gitea", found[0])
+                self.assertIn("profile pictures", found[1])
+
+    def test_rewriting_inside_the_avatar_route_fails(self) -> None:
+        route = "\t\treverse_proxy gitea:3000\n"
+        for new, needles in (
+            ("\t\trewrite * /explore/users\n" + route, ["`rewrite * /explore/users` in `handle /avatars/*`"]),
+            (
+                "\t\treverse_proxy gitea:3000 {\n\t\t\trewrite /user/login\n\t\t}\n",
+                ["`reverse_proxy gitea:3000 {` under", "`rewrite /user/login` in", "profile pictures"],
+            ),
+        ):
+            with self.subTest(new=new):
+                found = guard.gitea_route_problems(replaced(caddyfile(TARGETS[0]), route, new))
+                self.assertEqual(len(found), len(needles), found)
+                for problem, needle in zip(found, needles):
+                    self.assertIn(needle, problem)
+
+    def test_dropping_the_avatar_route_fails(self) -> None:
+        found = guard.gitea_route_problems(replaced(caddyfile(TARGETS[0]), AVATAR_BLOCK, ""))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("profile pictures in the dashboard and the app would not load", found[0])
+
+    def test_a_route_only_in_a_comment_passes(self) -> None:
+        commented = replaced(caddyfile(TARGETS[0]), FALLBACK_BLOCK, "\t# reverse_proxy gitea:3000\n" + FALLBACK_BLOCK)
+        self.assertEqual(guard.gitea_route_problems(commented), [])
+
+    def test_main_fails_a_target_whose_caddyfile_routes_gitea(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            broken = pathlib.Path(scratch) / "docker"
+            shutil.copytree(TARGETS[0], broken, ignore=shutil.ignore_patterns(".env"))
+            path = broken / "Caddyfile"
+            path.write_text(replaced(path.read_text(), AVATAR_BLOCK + FALLBACK_BLOCK, "\treverse_proxy gitea:3000\n"))
+            self.assertEqual(guard.main(["check-docker-targets.py", str(TARGETS[1])]), 0)
+            self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 1)
 
 
 class BexMigratesBeforeServing(unittest.TestCase):
