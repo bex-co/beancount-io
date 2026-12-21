@@ -1575,6 +1575,50 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     expect(filterDirectives([plain], { account: "STRAẞE" })).toEqual([plain]);
   });
 
+  // The rest of `casefold`'s one-letter spellings `bea`'s plain account
+  // filter folds with: the Latin ligatures U+FB00–U+FB06 spell out
+  // ff/fi/fl/ffi/ffl/st/st, the long s U+017F is s, and the Kelvin sign
+  // U+212A is k. The `i` flag folds none of them to their letters (a
+  // ligature matches neither its letters nor is matched by them), so no
+  // spelling of one found the other here.
+  it("reads ligatures, long s and Kelvin sign as casefold spells them in a plain account filter", () => {
+    const paid = (account: string): DirectiveJson => ({
+      type: "transaction",
+      date: "2026-11-28",
+      flag: "*",
+      payee: "Lunch",
+      narration: "",
+      tags: [],
+      links: [],
+      postings: [{ account, units: { number: "5", currency: "USD" } }],
+    });
+    const coffee = paid("Expenses:Coﬀee:Beans");
+    const plain = paid("Expenses:Coffee:Beans");
+    const profit = paid("Expenses:Proﬁt:Cash");
+    const sufficient = paid("Expenses:Suﬃcient:Cash");
+    const postal = paid("Expenses:Poﬆal:Cash");
+    const savings = paid("Assets:Savings");
+    const longSavings = paid("Assets:ſavings");
+    const kelvin = paid("Assets:Kash:Cash");
+    const kash = paid("Assets:Kash:Cash");
+    expect(filterDirectives([coffee], { account: "coffee" })).toEqual([coffee]);
+    expect(filterDirectives([plain], { account: "coﬀee" })).toEqual([plain]);
+    expect(filterDirectives([profit], { account: "profit" })).toEqual([profit]);
+    expect(filterDirectives([sufficient], { account: "sufficient" })).toEqual([
+      sufficient,
+    ]);
+    expect(filterDirectives([postal], { account: "postal" })).toEqual([postal]);
+    expect(filterDirectives([savings], { account: "ſavings" })).toEqual([
+      savings,
+    ]);
+    expect(filterDirectives([longSavings], { account: "savings" })).toEqual([
+      longSavings,
+    ]);
+    expect(filterDirectives([kelvin], { account: "kash" })).toEqual([kelvin]);
+    expect(filterDirectives([kash], { account: "Kash" })).toEqual([kash]);
+    expect(filterDirectives([coffee], { account: "coff" })).toEqual([]);
+  });
+
   it("compares only Amount-shaped metadata values", () => {
     const primitiveMeta = {
       type: "note",

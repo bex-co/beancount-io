@@ -11,15 +11,44 @@ function escapeRegExp(value: string): string {
 }
 
 /**
- * ß and the capital sharp S as "ss", as Python's `casefold` spells them —
- * the fold `bea`'s plain account filter compares with, so `strasse` names
- * `Assets:Straße` and `Assets:STRAẞE` there. JavaScript's `i` flag folds
- * neither spelling to the other, let alone to "ss". Plain names only: a
- * regex value keeps Python `re`'s reading, under which `ß` matches `ẞ` but
- * never "ss". The ledger's copy is `foldSharpS` in `directive-filter.ts`.
+ * The letters Python's `casefold` spells with other letters — the fold
+ * `bea`'s plain account filter compares with: ß and the capital sharp S
+ * as "ss" (so `strasse` names `Assets:Straße` and `Assets:STRAẞE` there),
+ * the Latin and Armenian ligatures as their letters (ﬀ is "ff", ﬃ is
+ * "ffi"), the long s as "s" and the Kelvin sign as "k". JavaScript's `i`
+ * flag folds none of these to their letters: a ligature matches neither
+ * its letters nor is matched by them, and ſ and K fold from neither or
+ * one side only. Plain names only: a regex value keeps Python `re`'s
+ * reading, under which `ß` matches `ẞ` but never "ss", and no ligature
+ * matches its letters. The ledger's copy is `foldCasefoldExpansions` in
+ * `directive-filter.ts`; keep the three in step.
  */
-function foldSharpS(text: string): string {
-  return text.replace(/[ßẞ]/gu, "ss");
+const CASEFOLD_EXPANSIONS: Readonly<Record<string, string>> = {
+  ß: "ss",
+  ẞ: "ss",
+  ſ: "s",
+  "\u212A": "k",
+  "\uFB00": "ff",
+  "\uFB01": "fi",
+  "\uFB02": "fl",
+  "\uFB03": "ffi",
+  "\uFB04": "ffl",
+  "\uFB05": "st",
+  "\uFB06": "st",
+  "\uFB13": "\u0574\u0576",
+  "\uFB14": "\u0574\u0565",
+  "\uFB15": "\u0574\u056B",
+  "\uFB16": "\u057E\u0576",
+  "\uFB17": "\u0574\u056D",
+  "\u0587": "\u0565\u0582",
+};
+const CASEFOLD_EXPANSION = /[ßẞſ\u212A\uFB00-\uFB06\uFB13-\uFB17\u0587]/gu;
+
+function foldCasefoldExpansions(text: string): string {
+  return text.replace(
+    CASEFOLD_EXPANSION,
+    (letter) => CASEFOLD_EXPANSIONS[letter]!,
+  );
 }
 
 /**
@@ -135,10 +164,10 @@ function translatePythonOnly(source: string): string {
 
 function compilePattern(pattern: string): RegExp {
   try {
-    return new RegExp(translatePythonOnly(pattern), "i");
+    return new RegExp(translatePythonOnly(pattern), "iu");
   } catch (originalError) {
     let source = pattern;
-    const flags = new Set(["i"]);
+    const flags = new Set(["i", "u"]);
     const inlineFlags = source.match(/^\(\?([ims]+)\)/u);
     if (inlineFlags) {
       for (const flag of inlineFlags[1]) flags.add(flag);
@@ -149,7 +178,14 @@ function compilePattern(pattern: string): RegExp {
       .replace(/\(\?P<([A-Za-z_][A-Za-z0-9_]*)>/gu, "(?<$1>")
       .replace(/\(\?P=([A-Za-z_][A-Za-z0-9_]*)\)/gu, "\\k<$1>");
     if (source === pattern) throw originalError;
-    return new RegExp(source, [...flags].join(""));
+    try {
+      return new RegExp(source, [...flags].join(""));
+    } catch {
+      // Unicode mode refuses identity escapes the `i`-only reading took
+      // as their letter (`\a` and friends); those keep the old reading.
+      flags.delete("u");
+      return new RegExp(source, [...flags].join(""));
+    }
   }
 }
 
@@ -185,7 +221,7 @@ export function makeAccountMatcher(
   // A colon at either end is the component boundary on that side, as the
   // ledger's `makeComponentRunMatcher` reads it (w31-routine/481): wrapping
   // the run anyway asked for an empty component next to the colon.
-  const folded = foldSharpS(foldForAccountMatch(filter));
+  const folded = foldCasefoldExpansions(foldForAccountMatch(filter));
   const escaped = escapeRegExp(folded);
   const before = isAnchoredRootAccount(filter, roots)
     ? "^"
@@ -195,5 +231,5 @@ export function makeAccountMatcher(
   const after = folded.endsWith(":") ? "" : "(:|$)";
   const pattern = new RegExp(`${before}${escaped}${after}`, "i");
   return (account: string): boolean =>
-    pattern.test(foldSharpS(foldForAccountMatch(account)));
+    pattern.test(foldCasefoldExpansions(foldForAccountMatch(account)));
 }
