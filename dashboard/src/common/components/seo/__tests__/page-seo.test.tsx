@@ -78,17 +78,6 @@ describe("PageSEO Component", () => {
   });
 
   describe("Basic Props", () => {
-    it("should render without errors", () => {
-      const { container } = render(
-        <PageSEO
-          titleKey="seo.login.title"
-          descriptionKey="seo.login.description"
-        />,
-      );
-
-      expect(container).toBeTruthy();
-    });
-
     it("should call translation function with titleKey", () => {
       render(
         <PageSEO
@@ -257,20 +246,6 @@ describe("PageSEO Component", () => {
         param2: "value2",
         param3: "value3",
       });
-    });
-  });
-
-  describe("Return Value Structure", () => {
-    it("should always return a valid React fragment", () => {
-      const { container } = render(
-        <PageSEO
-          titleKey="seo.test.title"
-          descriptionKey="seo.test.description"
-        />,
-      );
-
-      // Component should render without errors
-      expect(container).toBeDefined();
     });
   });
 
