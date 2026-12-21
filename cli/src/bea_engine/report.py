@@ -1197,7 +1197,7 @@ def _merged_holding(parts: list[dict[str, Any]], group_by: str) -> dict[str, Any
     return group
 
 
-def _cost_digits(number: Decimal) -> int:
+def _cost_digits(number: Decimal, largest: int | None = None) -> int:
     """The fractional digits a text table shows a per-unit cost in, beyond the display precision.
 
     The digits the cost is written with: 4 for `{0.0042 USD}`, 2 for `{0.30
@@ -1206,11 +1206,18 @@ def _cost_digits(number: Decimal) -> int:
     per-unit one; a quotient that does not come out even runs to the decimal
     context's full precision, and AVG COST printed `33.33333333333333333333333333
     USD` (w1/324). Those digits are division noise and count for nothing.
+
+    So are a sum's that run as far as a quotient of the largest value beside
+    it would, given that value's adjusted exponent as `largest`. Adding such
+    quotients keeps their exponent but can cancel leading digits:
+    `2129.629629629629629629629630` less `1851.851851851851851851851852` is
+    `277.777777777777777777777778`, 27 digits long (w1/630).
     """
     _, digits, exponent = number.as_tuple()
-    if not isinstance(exponent, int) or len(digits) >= getcontext().prec:
+    if not isinstance(exponent, int):
         return 0
-    return max(0, -exponent)
+    span = len(digits) if largest is None else max(largest, number.adjusted()) - exponent + 1
+    return 0 if span >= getcontext().prec else max(0, -exponent)
 
 
 def _money_currencies(ledger: Any) -> set[str]:

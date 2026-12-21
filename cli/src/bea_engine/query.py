@@ -2860,7 +2860,8 @@ def _text_renderers() -> dict[type, type]:
         {{100.00 USD}}` purchase read `-99.99999999999999999999999999` beside
         the `-100.00 USD` its position cell showed (w1/334). A value keeps its
         digits as written, `1000.00` two and `3` none, unless they are noise
-        (`_meaningful_digits`). A noisy value prints at the most digits the
+        (`_meaningful_digits`), a sum's judged beside the column's largest
+        value (w1/630). A noisy value prints at the most digits the
         column's other values have, or the ledger's finest written precision
         when they have none, and a zero without a sign. Those widen until
         each noisy value keeps two significant digits (`_significant_places`,
@@ -2870,6 +2871,7 @@ def _text_renderers() -> dict[type, type]:
 
         nintegral: int
         summed = False
+        largest: int | None = None
 
         def __init__(self, ctx: Any) -> None:
             super().__init__(ctx)
@@ -2884,11 +2886,12 @@ def _text_renderers() -> dict[type, type]:
         def prepare(self) -> int:
             clean = kept = 0
             noisy: list[Decimal] = []
+            self.largest = max((value.adjusted() for value in self.values if value.is_finite()), default=None)
             for value in self.values:
                 if value.is_finite():
                     value = _whole(value)
                     digits = -int(value.as_tuple().exponent)
-                    meaningful = _meaningful_digits(value, self.summed)
+                    meaningful = _meaningful_digits(value, self.summed, self.largest)
                     if meaningful < digits:
                         kept = max(kept, meaningful)
                         noisy.append(value)
@@ -2909,7 +2912,7 @@ def _text_renderers() -> dict[type, type]:
             if not value.is_finite():
                 return value
             value = _whole(value)
-            if _meaningful_digits(value, self.summed) < -int(value.as_tuple().exponent):
+            if _meaningful_digits(value, self.summed, self.largest) < -int(value.as_tuple().exponent):
                 value = _quantized(value, self.places)
             return value if value else value.copy_abs()
 
@@ -5949,7 +5952,7 @@ def _before_residue(number: Decimal, digits: int) -> int:
     return digits
 
 
-def _meaningful_digits(number: Decimal, summed: bool) -> int:
+def _meaningful_digits(number: Decimal, summed: bool, largest: int | None = None) -> int:
     """The fractional digits of a bare number a text table shows before any division noise (w1/334).
 
     Its digits as written, trailing zeros included, since no currency says
@@ -5958,8 +5961,10 @@ def _meaningful_digits(number: Decimal, summed: bool) -> int:
     of 3 costs `33.33333333333333333333333333` a unit, and its cash leg reads
     `-99.99999999999999999999999999`. In a sum, only those before a
     quotient's residue (`_before_residue`): the account that leg emptied
-    holds `0.00000000000000000000000001`. A number with fewer meaningful
-    digits than it has is noisy.
+    holds `0.00000000000000000000000001`. Nor any of a sum's that run as far
+    as a quotient of `largest`, its column's largest value's adjusted
+    exponent, would: one whose leading digits cancelled (w1/630). A number
+    with fewer meaningful digits than it has is noisy.
     """
     from bea_engine.report import _cost_digits
 
@@ -5968,7 +5973,7 @@ def _meaningful_digits(number: Decimal, summed: bool) -> int:
         before = _before_residue(number, digits)
         if before < digits:
             return before
-    return _cost_digits(number)
+    return _cost_digits(number, largest if summed else None)
 
 
 def _significant_places(number: Decimal, places: int, summed: bool) -> int:
@@ -6036,6 +6041,14 @@ class _Digits:
     without a sign. A lone amount keeps them: it is a posting's own value or
     a rate, which no sum has touched.
 
+    Nor does a sum of such quotients whose leading digits cancel (w1/630).
+    Converted at `price EUR 1.08 USD`, a `2300.00 USD` salary and a `2000.00
+    USD` rent are 28-digit quotients, and the checking account's sum of the
+    two, `277.777777777777777777777778 EUR`, is a digit shorter. Its digits
+    run as far as a quotient of the column's largest value, `-2129.63 EUR`,
+    would, so a text table sizes a currency once the column's last value is
+    in.
+
     A currency the ledger never writes, such as a `convert()` target it only
     quotes, takes the reports' two decimals, and a quotient keeps at least
     two significant digits (`_significant_places`, w1/385): converted at
@@ -6048,32 +6061,49 @@ class _Digits:
         self.written = written
         self.by_currency: dict[str, int] = dict(written or {})
         self.unwritten = 0 if written is None else _UNWRITTEN_DIGITS
+        # A text table's values per currency, and the currencies to size again.
+        self.learned: dict[str, list[tuple[Decimal, bool]]] = {}
+        self.unsized: set[str] = set()
 
     def places(self, currency: str) -> int:
         """The fractional digits the currency's values print at so far."""
+        if currency in self.unsized:
+            self.unsized.remove(currency)
+            self.by_currency[currency] = self._sized(currency)
         return self.by_currency.get(currency, self.unwritten)
 
     def learn(self, value: Any, summed: bool = False) -> None:
         """Widen the value's currency to its digits: an `Amount`'s, or a `Cost`'s per-unit number's."""
-        from bea_engine.report import _cost_digits, _without_trailing_zeros
-
         number = value.number
         if not isinstance(number, Decimal) or not number.is_finite():
             return
-        places = self.places(value.currency)
         if self.written is None:
-            digits = -int(number.as_tuple().exponent)
+            self.by_currency[value.currency] = max(self.places(value.currency), -int(number.as_tuple().exponent))
         else:
+            # A sum's digits are told beside the column's largest value (w1/630).
+            self.learned.setdefault(value.currency, []).append((number, summed))
+            self.unsized.add(value.currency)
+
+    def _sized(self, currency: str) -> int:
+        """A text table's digits for the currency: its written ones, widened by each value's meaningful ones."""
+        from bea_engine.report import _cost_digits, _without_trailing_zeros
+
+        learned = self.learned[currency]
+        largest = max(number.adjusted() for number, _ in learned)
+        places = (self.written or {}).get(currency, self.unwritten)
+        for number, summed in learned:
             # A quotient is told by its digits as computed: with its last 0
             # gone, `2129.629629629629629629629630` is 27 digits long and
-            # read as a value written with 23 decimals (w1/629).
-            as_computed = _cost_digits(number)
+            # read as a value written with 23 decimals (w1/629). A sum of
+            # them that lost a digit, `277.777777777777777777777778`, by the
+            # digits a quotient of the column's largest value has (w1/630).
+            as_computed = _cost_digits(number, largest if summed else None)
             number = _without_trailing_zeros(number)
             digits = as_computed and _cost_digits(number)
             if summed and digits > places:
                 digits = _before_residue(number, digits)
-            digits = _significant_places(number, max(digits, places), summed)
-        self.by_currency[value.currency] = max(places, digits)
+            places = _significant_places(number, max(digits, places), summed)
+        return places
 
     def visit(self, value: Any, *, costs: bool) -> None:
         """Learn every amount in a cell, a row or a result; and every per-unit cost, with `costs`."""
@@ -6116,11 +6146,11 @@ class _Digits:
                 return _Digits(digits.written)
 
         context = ResultContext()
-        for currency, places in self.by_currency.items():
+        for currency in dict.fromkeys([*self.by_currency, *self.learned]):
             # Every value in a currency receives the most digits learned.
             # Beanquery's per-column formatter can then neither infer whole
             # units from a majority nor discard calculated fractions.
-            context.update(Decimal(1).scaleb(-places), currency)
+            context.update(Decimal(1).scaleb(-self.places(currency)), currency)
         return context
 
 

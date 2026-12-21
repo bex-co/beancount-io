@@ -914,3 +914,115 @@ def test_a_currency_learns_no_digits_from_a_quotient(number: str, summed: bool, 
     digits.learn(Amount(Decimal(number), "EUR"), summed=summed)
 
     assert digits.places("EUR") == places
+
+
+# A salary and a rent of the same order: converted at the inverse of a EUR
+# quote, each is a 28-digit quotient, and the checking account's sum of the
+# two, 277.777777777777777777777778 EUR, has lost an integer digit (w1/630).
+CANCELLED = """\
+option "operating_currency" "USD"
+2026-01-01 open Assets:Checking USD
+2026-01-01 open Income:Salary USD
+2026-01-01 open Expenses:Rent USD
+2026-01-02 price EUR 1.08 USD
+2026-01-05 * "Salary"
+  Assets:Checking   2300.00 USD
+  Income:Salary
+2026-01-06 * "Rent"
+  Expenses:Rent     {rent} USD
+  Assets:Checking
+"""
+SUMMED_IN_EUR = "SELECT account, sum({}) AS eur GROUP BY account ORDER BY account"
+
+
+@pytest.mark.parametrize("numberify", [False, True], ids=["amounts", "numberified"])
+@pytest.mark.parametrize(
+    ("rent", "checking", "rent_in_eur"),
+    [("2000.00", "277.78", "1851.85"), ("2290.00", "9.26", "2120.37")],
+    ids=["one-digit-lost", "three-digits-lost"],
+)
+def test_a_sum_of_quotients_that_lost_leading_digits_reads_at_cents(
+    tmp_path: Path, numberify: bool, rent: str, checking: str, rent_in_eur: str
+) -> None:
+    """`277.777777777777777777777778 EUR` widened every EUR row to 24 decimals (w1/630)."""
+    flags = ["-m"] if numberify else []
+    unit = [] if numberify else ["EUR"]
+    text = CANCELLED.replace("{rent}", rent)
+
+    assert _rows(tmp_path, text, *flags, SUMMED_IN_EUR.format("convert(position, 'EUR')")) == {
+        "Assets:Checking": [checking, *unit],
+        "Expenses:Rent": [rent_in_eur, *unit],
+        "Income:Salary": ["-2129.63", *unit],
+    }
+
+
+def test_a_summed_number_of_quotients_that_lost_leading_digits_reads_at_cents(tmp_path: Path) -> None:
+    text = CANCELLED.replace("{rent}", "2000.00")
+
+    assert _rows(tmp_path, text, SUMMED_IN_EUR.format("number(convert(position, 'EUR'))")) == {
+        "Assets:Checking": ["277.78"],
+        "Expenses:Rent": ["1851.85"],
+        "Income:Salary": ["-2129.63"],
+    }
+
+
+@pytest.mark.parametrize("numberify", [False, True], ids=["amounts", "numberified"])
+def test_json_and_csv_keep_a_cancelled_sums_every_digit(tmp_path: Path, numberify: bool) -> None:
+    ledger = write_ledger(tmp_path, CANCELLED.replace("{rent}", "2000.00"))
+    flags = ["-m"] if numberify else []
+    query = SUMMED_IN_EUR.format("convert(position, 'EUR')")
+    shown = bea(["--json", "--file", str(ledger), "query", *flags, query], tmp_path)
+    csv = bea(["--file", str(ledger), "query", "--format", "csv", *flags, query], tmp_path)
+
+    assert shown.returncode == csv.returncode == 0, shown.stderr + csv.stderr
+    cell = dict(json.loads(shown.stdout)["data"]["rows"])["Assets:Checking"]
+    assert (cell if numberify else cell[0]["units"]["number"]) == "277.777777777777777777777778"
+    assert csv.stdout.splitlines()[1] == "Assets:Checking,277.777777777777777777777778" + ("" if numberify else " EUR")
+
+
+@pytest.mark.parametrize(
+    ("column", "places"),
+    [
+        # Beside the 28-digit quotients it was summed from.
+        (["277.777777777777777777777778", "1851.851851851851851851851852"], 2),
+        (["9.259259259259259259259260", "-2129.629629629629629629629630"], 2),
+        # In any order, the column's largest known once its last value is in;
+        # a value that rounds to nothing keeps two significant digits (w1/385).
+        (["0.009259259259259259259260", "-2129.629629629629629629629630"], 4),
+        # Real digits end long before a 28-digit quotient of the largest would.
+        (["30617.28394506", "-31617.28394506"], 8),
+        (["0.0006123456789012", "1000.00"], 16),
+    ],
+)
+def test_a_sums_digits_are_noise_where_a_quotient_of_its_columns_largest_would_end(
+    column: list[str], places: int
+) -> None:
+    from decimal import Decimal
+
+    from beancount.core.amount import Amount
+
+    from bea_engine.query import _Digits
+
+    digits = _Digits({"USD": 2})
+    for number in column:
+        digits.learn(Amount(Decimal(number), "EUR"), summed=True)
+
+    assert digits.places("EUR") == places
+
+
+@pytest.mark.parametrize(
+    ("number", "largest", "digits"),
+    [
+        ("277.777777777777777777777778", 3, 0),
+        ("277.777777777777777777777778", 2, 24),
+        ("0.009259259259259259259260", 3, 0),
+        ("30617.28394506", 4, 8),
+        ("-4.50000000000000000000000001", 4, 1),
+    ],
+)
+def test_a_summed_numbers_meaningful_digits_beside_its_columns_largest(number: str, largest: int, digits: int) -> None:
+    from decimal import Decimal
+
+    from bea_engine.query import _meaningful_digits
+
+    assert _meaningful_digits(Decimal(number), True, largest) == digits

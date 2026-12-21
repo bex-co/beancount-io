@@ -1415,7 +1415,12 @@ USD`, so `sum(weight)` over it and its `-100.00 USD` cash leg is
 `-0.00000000000000000000000001 USD`, and a `4.50 USD` coffee added on the same
 day makes it `-4.50000000000000000000000001 USD`. A summed amount's digits
 after a run of ten zeros or nines are that residue, so those read `0.00 USD`
-and `-4.50 USD`, and a zero prints without a sign. The rule applies only to
+and `-4.50 USD`, and a zero prints without a sign. Nor does a sum of such
+quotients whose leading digits cancel, once its digits run as far as a
+quotient of its column's largest value would: converted at `price EUR 1.08
+USD`, a `2300.00 USD` salary less a `2000.00 USD` rent is
+`277.777777777777777777777778 EUR`, which reads `277.78 EUR` beside the
+salary's `-2129.63 EUR`. The rule applies only to
 sums: a `0.000000000012 USD` price keeps its twelve decimals. A currency no
 posting names, such as a `convert()` target the ledger only quotes, shows two
 decimals. A quotient rounded to its column's decimals still keeps at least two
