@@ -306,11 +306,6 @@ describe("SessionSection", () => {
   });
 
   describe("Component Independence", () => {
-    it("should not rely on external state", () => {
-      // Session section should render without props
-      expect(() => render(<SessionSection />)).not.toThrow();
-    });
-
     it("should be self-contained", () => {
       render(<SessionSection />);
 
