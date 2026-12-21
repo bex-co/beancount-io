@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard the Docker targets' sign-in and Git wiring, published ports, migration order and price relay.
+"""Guard the Docker targets' sign-in, CORS and Git wiring, published ports, migration order and price relay.
 
 `deploy/docker` and `deploy/docker-single-psql` are what a self-hoster follows
 step by step, and two settings in them decide whether the mobile app, OAuth
@@ -13,6 +13,11 @@ MCP hosts and Git over HTTPS work at all (w0/m10). For each of them this checks:
     every clone of this public repository a token issuer;
   * backend-v2's `GIT_PUBLIC_URL` is `https://<API_DOMAIN>/git`, its own Git
     proxy, because Gitea's address takes no Beancount.io credential;
+  * backend-v2's `EXTRA_ALLOWED_ORIGINS` lists `https://<APP_DOMAIN>`. The
+    dashboard's browser code calls `https://<API_DOMAIN>/api-gateway/` with the
+    sign-in cookie, and backend-v2 answers CORS only for beancount.io,
+    localhost and `EXTRA_ALLOWED_ORIGINS` (`DASHBOARD_URL` does not count), so
+    without it the browser refuses every API answer on a self-hosted domain;
   * the Caddyfile's one route to Gitea is `reverse_proxy gitea:<port>`, alone in
     `handle /avatars/*` of the `{$GIT_DOMAIN}` site. Gitea builds avatar links
     from its ROOT_URL on that host, so the route stays; its pages, API and
@@ -103,6 +108,7 @@ ENV_ENTRY = re.compile(r"^      ([A-Z0-9_]+):\s*(.*?)\s*$")
 PASS_THROUGH = re.compile(r"^\$\{OAUTH_JWKS_FROM_AUTH_SECRET(:?-)?\}$")
 GIT_PROXY = re.compile(r"^https://\$\{API_DOMAIN(:?[?-][^}]*)?\}/git$")
 LOCAL_GIT_PROXY = re.compile(r"^\$\{SERVER_URL(:?-[^}]*)?\}/git$")
+DASHBOARD_ORIGIN = re.compile(r"^https://\$\{APP_DOMAIN(:?[?-][^}]*)?\}$")
 TOP_LEVEL = re.compile(r"^([A-Za-z0-9_.-]+):")
 
 
@@ -479,6 +485,18 @@ def git_problems(env: dict[str, str], pattern: re.Pattern[str], wanted: str) -> 
     ]
 
 
+def cors_problems(env: dict[str, str]) -> list[str]:
+    """backend-v2 must let the dashboard's origin, https://<APP_DOMAIN>, read API answers sent with the cookie."""
+    extra = env.get("EXTRA_ALLOWED_ORIGINS")
+    if extra is not None and any(DASHBOARD_ORIGIN.match(entry.strip()) for entry in extra.split(",")):
+        return []
+    return [
+        "docker-compose.yml: backend-v2's EXTRA_ALLOWED_ORIGINS must list `https://${APP_DOMAIN}`; the "
+        "dashboard's browser code calls API_DOMAIN with the sign-in cookie, and without it the browser "
+        f"refuses every answer on a domain outside beancount.io (DASHBOARD_URL does not count): {extra or 'unset'}"
+    ]
+
+
 def check_local(compose: str) -> list[str]:
     """docker-mac: the Git address, its three published development ports, and the ledger's price relay."""
     env = backend_environment(compose)
@@ -510,6 +528,7 @@ def check(compose: str, env_example: str) -> list[str]:
         )
 
     problems += git_problems(env, GIT_PROXY, "https://${API_DOMAIN}/git")
+    problems += cors_problems(env)
     problems += port_problems(compose, EDGE_PUBLISHERS, True)
     problems += migration_problems(compose)
     problems += compose_relay_problems(compose)
@@ -562,9 +581,10 @@ def main(argv: list[str]) -> int:
             )
         else:
             print(
-                f"OK: {target.name} derives its OAuth key from AUTH_SECRET, serves Git through its proxy, "
-                "publishes only Caddy's edge, routes only Gitea's avatars, migrates before backend-v2 starts, "
-                "keeps the ledger's price relay off, and starts nothing before its placeholder preflight"
+                f"OK: {target.name} derives its OAuth key from AUTH_SECRET, lets the dashboard call the API, "
+                "serves Git through its proxy, publishes only Caddy's edge, routes only Gitea's avatars, migrates "
+                "before backend-v2 starts, keeps the ledger's price relay off, and starts nothing before its "
+                "placeholder preflight"
             )
     return 1 if failed else 0
 

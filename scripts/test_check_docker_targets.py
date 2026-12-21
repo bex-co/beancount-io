@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Tests for check-docker-targets.py: the real Docker targets pass, and each
-setting that keeps sign-in and Git working fails on its own when it is removed
-or changed, in either production target and, for Git, in docker-mac; so does a
+setting that keeps sign-in, the dashboard's API calls and Git working fails on
+its own when it is removed or changed, in either production target and, for
+Git, in docker-mac; so does a
 host port published by a service that must stay internal, a backend-v2 that
 can start before its migrations (Compose or bex.yaml) have run, a Caddyfile
 that routes anything but Gitea's avatar images to Gitea, a ledger, in any
@@ -38,6 +39,7 @@ TARGETS = guard.PRODUCTION_TARGETS
 LOCAL = guard.LOCAL_TARGET
 PASS_LINE = "      OAUTH_JWKS_FROM_AUTH_SECRET: ${OAUTH_JWKS_FROM_AUTH_SECRET:-}\n"
 GIT_LINE = "      GIT_PUBLIC_URL: https://${API_DOMAIN:?Set API_DOMAIN in .env}/git\n"
+CORS_LINE = "      EXTRA_ALLOWED_ORIGINS: https://${APP_DOMAIN:?Set APP_DOMAIN in .env}\n"
 LOCAL_GIT_LINE = "      GIT_PUBLIC_URL: ${SERVER_URL:-http://localhost:42601}/git\n"
 EXAMPLE_LINE = "OAUTH_JWKS_FROM_AUTH_SECRET=true\n"
 AVATAR_BLOCK = "\thandle /avatars/* {\n\t\treverse_proxy gitea:3000\n\t}\n"
@@ -145,6 +147,37 @@ class EachSettingFailsAlone(unittest.TestCase):
                 with self.subTest(target=target.name, new=new):
                     compose, example = files(target)
                     self.assert_one_problem(replaced(compose, GIT_LINE, new), example, "GIT_PUBLIC_URL")
+
+    def test_not_allowing_the_dashboard_origin_fails(self) -> None:
+        # The dashboard's browser code calls API_DOMAIN with the sign-in cookie;
+        # backend-v2 does not count DASHBOARD_URL as an allowed origin.
+        for new in (
+            "",
+            "      # " + CORS_LINE.lstrip(),
+            "      EXTRA_ALLOWED_ORIGINS: ${EXTRA_ALLOWED_ORIGINS:-}\n",
+            "      EXTRA_ALLOWED_ORIGINS: https://${API_DOMAIN:?Set API_DOMAIN in .env}\n",
+            "      EXTRA_ALLOWED_ORIGINS: http://${APP_DOMAIN}\n",
+        ):
+            for target in TARGETS:
+                with self.subTest(target=target.name, new=new):
+                    compose, example = files(target)
+                    changed = replaced_in(compose, "backend-v2", CORS_LINE, new)
+                    self.assert_one_problem(changed, example, "EXTRA_ALLOWED_ORIGINS must list `https://${APP_DOMAIN}`")
+
+    def test_the_dashboard_origin_among_others_or_quoted_passes(self) -> None:
+        for new in (
+            '      EXTRA_ALLOWED_ORIGINS: "https://${APP_DOMAIN}"\n',
+            "      EXTRA_ALLOWED_ORIGINS: https://books.example.net, https://${APP_DOMAIN:?Set APP_DOMAIN in .env}\n",
+        ):
+            with self.subTest(new=new):
+                compose, example = files(TARGETS[0])
+                self.assertEqual(guard.check(replaced_in(compose, "backend-v2", CORS_LINE, new), example), [])
+
+    def test_the_dashboard_origin_on_another_service_fails(self) -> None:
+        compose, example = files(TARGETS[1])
+        moved = replaced_in(compose, "backend-v2", CORS_LINE, "")
+        moved = replaced(moved, "      MANAGED_PRICE_ORIGINS:", CORS_LINE + "      MANAGED_PRICE_ORIGINS:")
+        self.assert_one_problem(moved, example, "EXTRA_ALLOWED_ORIGINS must list")
 
     def test_a_compose_file_without_backend_v2_fails(self) -> None:
         no_backend = "services:\n  dashboard:\n    environment:\n      PORT: 3000\n"
