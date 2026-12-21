@@ -986,6 +986,8 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
     "narration",
     "beschreibung",
     "verwendungszweck",
+    // The cooperative banks' free text (w1/624).
+    "vorgang/verwendungszweck",
     "descripción",
     "concepto",
     "libellé",
@@ -1029,6 +1031,9 @@ const HEADER_ALIASES = new Map<string, HeaderAlias>([
   ...aliases("amount", 0, [
     "amount",
     "betrag",
+    // The cooperative banks' (Volksbank, Raiffeisenbank) unsigned money,
+    // beside its `Soll/Haben` direction (w1/624).
+    "umsatz",
     "importe",
     "monto",
     "montant",
@@ -1255,9 +1260,13 @@ const DIRECTION_HEADERS = new Set([
   "dc",
   "afbij",
   "收支",
+  "sollhaben",
+  "sh",
+  "sollhabenkennzeichen",
 ]);
-// DEBIT/CREDIT and abbreviations, ING's Af/Bij, Wise's OUT/IN, and Alipay's
-// and WeChat Pay's 支出/收入 (w1/623).
+// DEBIT/CREDIT and abbreviations, ING's Af/Bij, Wise's OUT/IN, Alipay's and
+// WeChat Pay's 支出/收入 (w1/623), and the Soll/Haben the cooperative banks'
+// (Volksbank, Raiffeisenbank) export marks S/H (w1/624).
 const DIRECTION_WORDS = new Set([
   "debit",
   "d",
@@ -1265,14 +1274,25 @@ const DIRECTION_WORDS = new Set([
   "af",
   "out",
   "支出",
+  "soll",
+  "s",
   "credit",
   "c",
   "cr",
   "bij",
   "in",
   "收入",
+  "haben",
+  "h",
 ]);
-const FULL_DIRECTION_WORDS = new Set(["debit", "credit", "支出", "收入"]);
+const FULL_DIRECTION_WORDS = new Set([
+  "debit",
+  "credit",
+  "支出",
+  "收入",
+  "soll",
+  "haben",
+]);
 // A row that moves money neither way (Wise's NEUTRAL, Alipay's 不计收支,
 // WeChat Pay's `/`): beside direction words it still leaves the column a
 // direction column.

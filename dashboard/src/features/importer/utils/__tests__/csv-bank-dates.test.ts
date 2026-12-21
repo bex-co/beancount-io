@@ -324,6 +324,25 @@ describe("findPostingColumn", () => {
     expect(find("Direction", ["OUT", "IN"], ["-12.50", "30.00"])).toBeNull();
   });
 
+  it.each([
+    ["Soll/Haben", ["S", "H"]],
+    ["S/H", ["s", "h"]],
+    ["Soll-/Haben-Kennzeichen", ["S", "H"]],
+    ["Soll/Haben", ["Soll", "Haben"]],
+    // The full words count under any header, as DEBIT/CREDIT do.
+    ["Buchungsart", ["SOLL", "haben"]],
+  ] as const)(
+    "refuses %s holding %j beside unsigned amounts (w1/624)",
+    (column, cells) => {
+      expect(find(column, [...cells])).toEqual({ column, role: "direction" });
+    },
+  );
+
+  it("leaves S/H alone under a header that names no direction (w1/624)", () => {
+    expect(find("Size", ["S", "H"])).toBeNull();
+    expect(find("Soll/Haben", ["S", "H"], ["-12,50", "2.500,00"])).toBeNull();
+  });
+
   it("keeps a direction column the signed amounts make redundant", () => {
     expect(find("Type", ["DEBIT", "CREDIT"], ["-12.50", "30.00"])).toBeNull();
     // Abbreviations alone need a direction-shaped header, as in the CLI.

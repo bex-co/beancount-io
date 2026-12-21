@@ -103,7 +103,8 @@ bank signed the cell, so a `Money Out` column printed `-4.50` still posts
 the two disagreeing rows — map it as `amount=` instead, where the sign *is* the
 direction. When the export carries unsigned magnitudes with a direction column
 (`Type` holding DEBIT/CREDIT, D/C, Dr/Cr, or Af/Bij; Wise's `Direction`
-holding OUT/IN; Alipay's and WeChat Pay's `收/支` holding 支出/收入), map it
+holding OUT/IN; Alipay's and WeChat Pay's `收/支` holding 支出/收入; a
+Volksbank or Raiffeisenbank `Soll/Haben` holding S/H or Soll/Haben), map it
 with `direction=Column`: the column decides each row's sign and the cell
 supplies only the magnitude, as with the pair. Unknown or blank direction
 cells are refused with the row named, and so is a row that moves money
@@ -112,9 +113,11 @@ neither way (Wise's `NEUTRAL`, Alipay's `不计收支`, WeChat Pay's `/`).
 decides the direction, and never with `sign=ledger`. An unmapped column whose
 values are only direction words is refused while the amounts carry no sign,
 naming the column and the mapping that reads it; neutral rows among them do
-not clear it. DEBIT/CREDIT and 支出/收入 count under any header, while the
-abbreviations and OUT/IN count only under a header that names a direction
-(`Type`, `Direction`, `收/支`), so a `Note` column of In/Out is left alone.
+not clear it. DEBIT/CREDIT, 支出/收入 and Soll/Haben count under any header,
+while the abbreviations, OUT/IN and S/H count only under a header that names
+a direction (`Type`, `Direction`, `收/支`, `Soll/Haben`, `S/H`,
+`Soll-/Haben-Kennzeichen`), so a `Note` column of In/Out or a `Size` column
+of S/H is left alone.
 Exactly one cell per row must be filled, and a cell that parses to
 zero counts as empty, so the `Debit=30.00,Credit=0.00` shape banks zero-fill
 imports as `-30.00`. Amount, debit, and credit cells must use decimal notation (`1000`,
@@ -370,6 +373,13 @@ and so do `Fecha`, `Concepto`, `Importe` and `Divisa`, `Date opération`,
 `Naam / Omschrijving`, which maps to `payee`, so its export reads as
 `--csv 'date=Datum,amount=Bedrag (EUR),payee=Naam / Omschrijving,narration=Mededelingen',delimiter=';'`;
 its amounts carry no sign, so add `direction=Af Bij` to that line. A
+Volksbank or Raiffeisenbank export that heads its direction `Soll/Haben`
+reads as
+`--csv 'date=Buchungstag,amount=Umsatz,payee=Zahlungsempfänger,narration=Vorgang/Verwendungszweck,currency=Währung',delimiter=';'`,
+plus the `skip=` and `encoding=cp1252` its preamble and Latin-1 text need;
+its `Umsatz` carries no sign either, so add `direction=Soll/Haben`. When
+that column's header is blank, no `--csv` name reaches it: map the file by
+position with `header=none` and `direction=` its column number. A
 transaction date beside a booking date (`Datum` and `Buchungstag`) is
 ambiguous like `Transaction Date` beside `Post Date`, with the transaction
 date in the example. Sparkasse's `Buchungstext`, which names the kind of

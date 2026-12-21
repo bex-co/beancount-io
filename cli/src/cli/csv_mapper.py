@@ -592,6 +592,9 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "amount",
         "transaction amount",
         "betrag",
+        # The cooperative banks' (Volksbank, Raiffeisenbank) unsigned money,
+        # beside its `Soll/Haben` direction (w1/624).
+        "umsatz",
         "importe",
         "monto",
         "montant",
@@ -662,6 +665,8 @@ _HEADER_SYNONYMS: dict[str, tuple[str, ...]] = {
         "narration",
         "beschreibung",
         "verwendungszweck",
+        # The cooperative banks' free text (w1/624).
+        "vorgang/verwendungszweck",
         "descripción",
         "concepto",
         "libellé",
@@ -766,9 +771,11 @@ _DATE_FORMATS = (
 
 
 #: The engine's direction words (`bea_engine.csv_mapper._DIRECTION_WORDS`):
-#: DEBIT/CREDIT and their abbreviations, Af/Bij, OUT/IN and 支出/收入. A test
-#: pins that the two agree.
-DIRECTION_WORDS = frozenset({"debit", "d", "dr", "af", "out", "支出", "credit", "c", "cr", "bij", "in", "收入"})
+#: DEBIT/CREDIT and their abbreviations, Af/Bij, OUT/IN, 支出/收入, and
+#: Soll/Haben with S/H. A test pins that the two agree.
+DIRECTION_WORDS = frozenset(
+    {"debit", "d", "dr", "af", "out", "支出", "soll", "s", "credit", "c", "cr", "bij", "in", "收入", "haben", "h"}
+)
 
 # Roles whose column holds a row's text: never one of only direction words.
 _TEXT_ROLES = frozenset({"payee", "narration"})

@@ -36,7 +36,7 @@ FILES = {
     "in-out.csv": (OUT_IN, "date=Date,amount=Amount,narration=Description", "Direction", "OUT"),
     "zh.csv": (CHINESE, "date=日期,amount=金额,narration=描述", "收/支", "支出"),
 }
-WORDS = "DEBIT/CREDIT, D/C, Dr/Cr, Af/Bij, OUT/IN, 支出/收入"
+WORDS = "DEBIT/CREDIT, D/C, Dr/Cr, Af/Bij, OUT/IN, 支出/收入, Soll/Haben, S/H"
 
 
 def _book(tmp_path: Path, name: str, body: str) -> Path:

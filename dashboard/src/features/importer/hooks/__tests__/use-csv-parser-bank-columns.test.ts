@@ -282,6 +282,29 @@ describe("bank column names (w0/m11)", () => {
     ]);
   });
 
+  it("refuses a Volksbank export's Soll/Haben beside its unsigned Umsatz, naming the column (w1/624)", () => {
+    // Without its `Währung` column, which the free reading stops at first.
+    expect(
+      parseLines([
+        "Buchungstag;Vorgang/Verwendungszweck;Umsatz;Soll/Haben",
+        "15.01.2025;REWE Markt;12,50;S",
+        "16.01.2025;Gehalt Januar;2.500,00;H",
+      ]).fileFailure,
+    ).toEqual({
+      kind: "posting-column",
+      column: "Soll/Haben",
+      role: "direction",
+    });
+    // S/H under a header that names no direction is left alone.
+    const size = parseLines([
+      "Date,Description,Amount,Size",
+      "2025-01-15,Shirt,12.50,S",
+      "2025-01-16,Coat,80.00,H",
+    ]);
+    expect(size.fileFailure).toBeUndefined();
+    expect(size.rows.map((row) => row.amountInput)).toEqual(["12.50", "80.00"]);
+  });
+
   it("refuses two payee columns rather than pick one", () => {
     expect(
       parseLines([
