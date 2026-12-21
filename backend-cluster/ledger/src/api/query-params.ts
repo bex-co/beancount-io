@@ -1,5 +1,6 @@
 /** Query-string coercion shared by all route families (FastAPI-equivalent). */
 
+import type Router from "@koa/router";
 import { BadUserInputError } from "@/shared/errors";
 
 type QueryValue = string | string[] | undefined;
@@ -44,6 +45,48 @@ export function usernamePathParam(value: string, name: string): string {
     );
   }
   return value;
+}
+
+/**
+ * `.`, `..`, or anything holding a `/` or `\`. No repository is named so:
+ * Gitea allows only letters, digits, `_`, `-` and `.` and reserves `.` and
+ * `..`. Encoding leaves a dot segment as it is, so the request URL would drop
+ * or climb a segment before it reached Gitea.
+ */
+const UNSAFE_REPO_NAME_RE = /^\.\.?$|[/\\]/u;
+
+/**
+ * A path param naming a ledger (`:repo_name`), refused only when it matches
+ * {@link UNSAFE_REPO_NAME_RE}. Every other name passes unchanged: backend-v2
+ * creates and addresses names in `[a-z0-9_-]`, and a wider name Gitea holds
+ * (capitals, dots) is still served.
+ */
+export function repoNamePathParam(value: string, name: string): string {
+  if (UNSAFE_REPO_NAME_RE.test(value)) {
+    throw new BadUserInputError(
+      `${name} must be a ledger name: not . or .., and without / or \\`,
+      name,
+    );
+  }
+  return value;
+}
+
+/**
+ * Holds `:owner` to {@link usernamePathParam} and `:repo_name` to
+ * {@link repoNamePathParam} on every route of `router`, including routes
+ * registered after this call. The check runs before the route's own
+ * middleware (authentication included), so a refused name is a 400 before
+ * any Gitea request.
+ */
+export function validateLedgerPathParams(router: Router): void {
+  router.param("owner", (value, _ctx, next) => {
+    usernamePathParam(value, "owner");
+    return next();
+  });
+  router.param("repo_name", (value, _ctx, next) => {
+    repoNamePathParam(value, "repo_name");
+    return next();
+  });
 }
 
 /**

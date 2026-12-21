@@ -17,6 +17,7 @@ import { setShellHandler } from "@/api/shell";
 import { setEntriesHandler } from "@/api/entries";
 import { setLegacyHandler } from "@/api/legacy";
 import { setMetricsHandler } from "@/api/metrics";
+import { validateLedgerPathParams } from "@/api/query-params";
 import { restErrorMiddleware } from "@/server/error-middleware";
 import { getRustledgerWorkerPool } from "@/foundation/rustledger";
 import { requestContextMiddleware } from "@/server/request-context-middleware";
@@ -32,17 +33,10 @@ import { MAX_PROJECTED_BYTES } from "@/features/ledger/service/ledger-data-servi
 export const JSON_BODY_LIMIT_BYTES =
   Math.ceil((MAX_PROJECTED_BYTES * 4) / 3) + 1024 * 1024;
 
-export function buildApp(): Koa {
-  const app = new Koa();
+/** Every route the service serves, with `:owner` and `:repo_name` checked. */
+export function buildRouter(): Router {
   const router = new Router();
-
-  // Outermost, so the error middleware's own logging carries the request ID.
-  app.use(requestContextMiddleware());
-  app.use(restErrorMiddleware());
-  // Before the parser, so no Brotli body reaches zlib's decoder.
-  app.use(brotliBodyRefusal());
-  app.use(bodyParser({ jsonLimit: String(JSON_BODY_LIMIT_BYTES) }));
-
+  validateLedgerPathParams(router);
   setHealthzHandler(router);
   setLedgersHandler(router);
   setFilesHandler(router);
@@ -57,6 +51,19 @@ export function buildApp(): Koa {
   setEntriesHandler(router);
   setLegacyHandler(router);
   setMetricsHandler(router);
+  return router;
+}
+
+export function buildApp(): Koa {
+  const app = new Koa();
+  const router = buildRouter();
+
+  // Outermost, so the error middleware's own logging carries the request ID.
+  app.use(requestContextMiddleware());
+  app.use(restErrorMiddleware());
+  // Before the parser, so no Brotli body reaches zlib's decoder.
+  app.use(brotliBodyRefusal());
+  app.use(bodyParser({ jsonLimit: String(JSON_BODY_LIMIT_BYTES) }));
 
   app.use(router.routes() as unknown as Koa.Middleware);
   app.use(router.allowedMethods() as unknown as Koa.Middleware);
