@@ -39,6 +39,7 @@ from bea_engine.ledger.text import (
     folder_document_refusal,
     ledger_roots,
     new_account_format_problem,
+    raw_skips,
     reports_unused_accounts,
     unified_file_diff,
     unknown_root_message,
@@ -607,6 +608,8 @@ def answer(
     # The rows this import writes so far, which an assertion after them counts.
     included: list[Any] = []
     balance_rows: list[tuple[dict[str, Any], Any]] = []
+    # Every row with the entry it proposes, for what raw mode leaves undone.
+    row_entries: list[tuple[dict[str, Any], Any]] = []
     for index, entry in enumerate(entries):
         entry = normalize_entry_strings(entry)
         status, reason, match = "new", None, None
@@ -978,6 +981,7 @@ def answer(
         if nocode_mode:
             row_dict["rule"] = rule
         rows.append(row_dict)
+        row_entries.append((row_dict, entry))
         if include and isinstance(entry, Balance):
             balance_rows.append((row_dict, entry))
         if status == "blocked":
@@ -1099,6 +1103,7 @@ def answer(
                 included[position].update(status="invalid", include=False, reason=" ".join(_unlocated(lines)))
             texts = [row["entry"] for row in rows if row["include"]]
             validation_errors = [f"Row {row['row']}: {row['reason']}" for row in rows if row["status"] == "invalid"]
+    validation_warnings = [*validation_warnings, *_raw_mode_warnings(row_entries, existing, options)]
 
     validation_errors = [*refused_quotes, *(error for error in validation_errors if error not in refused_quotes)]
     preview: dict[str, Any] = {
@@ -1235,6 +1240,41 @@ def answer(
         )
         preview["written"] = len(texts)
     return preview
+
+
+def _raw_mode_warnings(row_entries: list[tuple[dict[str, Any], Any]], existing: list[Any], options: Any) -> list[str]:
+    """What the rows an import writes leave undone because raw mode skips the step behind them (w1/639).
+
+    Under `option "plugin_processing_mode" "raw"` Beancount runs only the
+    plugins the ledger lists. Without `beancount.ops.balance` a balance row
+    the book does not meet was previewed `new` and written with no word, and
+    without `beancount.ops.pad` a pad row that inserts nothing, where
+    `add balance` and `add pad` warn. Each row is told in their words,
+    judged against the ledger and every row this import writes.
+    """
+    from beancount.core.data import Balance, Pad
+
+    from bea_engine.ledger.adding import _covering_pad, _raw_pad_warning, _unchecked_assertion_warning
+
+    unpadded = raw_skips(options, "beancount.ops.pad")
+    if not unpadded and not raw_skips(options, "beancount.ops.balance"):
+        return []
+    kept = [(row, entry) for row, entry in row_entries if row["include"]]
+    entries = [*existing, *(entry for _, entry in kept)]
+    numbers = {id(entry): row["row"] for row, entry in kept}
+    warnings = []
+    for row, entry in kept:
+        warning = None
+        if isinstance(entry, Pad) and unpadded:
+            warning = _raw_pad_warning("this pad")
+        elif isinstance(entry, Balance):
+            cover = _covering_pad(entries, entry.account, entry.date, entry.amount.currency)
+            padded_by = numbers.get(id(cover))
+            at = None if padded_by is None else f"in row {padded_by}"
+            warning = _unchecked_assertion_warning(entries, options, entry, cover, at)
+        if warning is not None:
+            warnings.append(f"Row {row['row']}: {warning}")
+    return warnings
 
 
 def _funded_close_advisories(candidate: list[Any], existing: list[Any]) -> list[str]:

@@ -2155,6 +2155,14 @@ waiting for it, which inserts nothing). Raw mode runs exactly the `plugin`
 lines the ledger lists: with `plugin "beancount.ops.pad"` pads are processed
 and `add balance` answers as it does by default, and with
 `plugin "beancount.ops.balance"` assertions are checked.
+With `plugin "beancount.ops.balance"` listed but not `beancount.ops.pad`,
+`--pad-from` on a book that does not meet the assertion is refused (exit
+**1**), naming the pad plugin it lacks, and a failed assertion's advice offers
+no `--pad-from` command. A lone `add pad` that raw mode does not process is no
+`Unused Pad` there: it is written with a warning that it inserts nothing (with
+the pad plugin listed it is refused as below). `bea import` warns the same
+way in `validation_warnings`, naming the row: a pad row inserts nothing, and a
+balance row the book does not meet stays `new` with what the account holds.
 A staged pad still waiting for its balance refuses the write, naming it. A pad
 fills only the first later assertion in each currency, so an assertion between
 `--pad-date` and `--date` is named as the reason the pad went unused. Ordinary

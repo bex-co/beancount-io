@@ -54,6 +54,8 @@ from bea_engine.ledger.text import (
     is_commodity,
     outside_ledger_tree,
     parse_account,
+    raw_mode_options,
+    raw_skips,
     root_names_of,
     single_line,
     without_root_name_errors,
@@ -337,7 +339,11 @@ def _unrepeated(file: Path, directive: Any, *, into: Path | None, allow_errors: 
             return repeat
         # Against the ledger the decision read: a copy another writer lands
         # in between is a conflict, not a second copy appended beside it.
-        return _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | _FRESH
+        written = _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | _FRESH
+        skipped = _raw_mode_warning(directive, snapshot)
+        if skipped is not None:
+            written["warnings"] = [*(written.get("warnings") or []), skipped]
+        return written
 
 
 def _recorded(
@@ -1236,6 +1242,7 @@ def _conflict_refusal(
 def _balance(
     file: Path, request: dict[str, Any], *, into: Path | None, allow_errors: bool, strict_read: bool
 ) -> dict[str, Any]:
+    from beancount.core.amount import Amount as BcAmount
     from beancount.core.data import Balance
 
     from bea_engine import managed_load
@@ -1350,9 +1357,8 @@ def _balance(
                 raise protocol.LedgerError(f"{at_cost[0]} Nothing was written.", details=at_cost[1:])
         if not request.get("force"):
             _refuse_used_pad_fill(before, date, account, number, currency, tolerance, before_options, cover)
-        unchecked = _unchecked_assertion_warning(
-            before, before_options, account, date, number, currency, tolerance, cover
-        )
+        asserted = Balance({}, date, account, BcAmount(number, currency), tolerance, None)
+        unchecked = _unchecked_assertion_warning(before, before_options, asserted, cover)
         # The snapshot the checks above read: a writer that landed since then
         # is a conflict, not a second assertion appended beside it (w5/115).
         result = _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | {"pad": None}
@@ -1360,7 +1366,6 @@ def _balance(
             result["warnings"] = [*(result.get("warnings") or []), unchecked]
         return result
 
-    from beancount.core.amount import Amount as BcAmount
     from beancount.core.data import Pad
 
     padded = _date(request, "pad_date")
@@ -1387,8 +1392,9 @@ def _balance(
         Pad({}, padded, account, parse_account(str(pad_from))),
         Balance({}, date, account, BcAmount(number, currency), tolerance, None),
     ]
-    unpadded = _raw_skips(before_options, "beancount.ops.pad")
+    unpadded = raw_skips(before_options, "beancount.ops.pad")
     if unpadded:
+        _refuse_unpadded_check(entries[1], held, before_options)
         alone = _raw_pad_unneeded(before, before_options, entries[0], entries[1], held)
         if alone is not None:
             return _wrote_assertion_alone(*alone)
@@ -1573,7 +1579,7 @@ def _pad_at_cost_advice(
 
     from bea_engine.scoped import _at_ledger_precision, _is_division_artifact
 
-    if _raw_skips(options, "beancount.ops.pad"):
+    if raw_skips(options, "beancount.ops.pad"):
         return None
     allowed = _balance_tolerance(Balance({}, date, account, BcAmount(number, currency), tolerance, None), options)
     if abs(number - held) <= allowed:
@@ -1916,67 +1922,97 @@ def _covering_pad(entries: list[Any], account: str, date: datetime.date, currenc
     return None
 
 
-def _raw_skips(options: dict[str, Any], plugin: str) -> bool:
-    """Whether Beancount skips one of its own steps, `beancount.ops.pad` or `beancount.ops.balance`, here (w1/638).
-
-    `option "plugin_processing_mode" "raw"` runs exactly the `plugin` lines
-    the ledger lists, so listing `plugin "beancount.ops.pad"` turns padding
-    back on and `plugin "beancount.ops.balance"` the assertion checks. Testing
-    the option alone said a pad inserted nothing while it inserted -88.00 USD.
-    """
-    if options.get("plugin_processing_mode") != "raw":
-        return False
-    return plugin not in {str(name) for name, _config in options.get("plugin") or ()}
-
-
 def _unchecked_assertion_warning(
-    entries: list[Any],
-    options: dict[str, Any],
-    account: str,
-    date: datetime.date,
-    number: Decimal,
-    currency: str,
-    tolerance: Decimal | None,
-    cover: Any | None,
+    entries: list[Any], options: dict[str, Any], balance: Any, cover: Any | None, cover_at: str | None = None
 ) -> str | None:
-    """What a plain `add balance` says when Beancount will not check it and the book disagrees, or None (w1/638).
+    """What an assertion Beancount will not check says when the book disagrees, or None (w1/638).
 
     Raw mode without `beancount.ops.balance` accepts any assertion, so one the
-    book does not meet was written with no word. A pad already waiting for it
-    fills the gap when pads run; when they do not, that pad is named instead.
+    book does not meet was written with no word, by a plain `add balance` or
+    an import (w1/639). A pad already waiting for it fills the gap when pads
+    run; when they do not, that pad is named instead, at its line or as
+    `cover_at` says.
     """
-    from beancount.core.amount import Amount as BcAmount
-    from beancount.core.data import Balance
-
-    if not _raw_skips(options, "beancount.ops.balance"):
+    if not raw_skips(options, "beancount.ops.balance"):
         return None
-    held = write.book_units(entries, account, currency, date)
-    balance = Balance({}, date, account, BcAmount(number, currency), tolerance, None)
+    account, number, currency = balance.account, balance.amount.number, balance.amount.currency
+    held = write.book_units(entries, account, currency, balance.date)
     if abs(number - held) <= _balance_tolerance(balance, options):
         return None
     if cover is not None:
-        if not _raw_skips(options, "beancount.ops.pad"):
+        if not raw_skips(options, "beancount.ops.pad"):
             return None
-        return _raw_pad_warning(f"the pad at {cover.meta.get('filename')}:{cover.meta.get('lineno')}", balance, held)
+        where = cover_at or f"at {cover.meta.get('filename')}:{cover.meta.get('lineno')}"
+        return _raw_pad_warning(f"the pad {where}", balance, held)
     return (
         'option "plugin_processing_mode" "raw" skips Beancount\u2019s balance checks, so this assertion is not '
         f"checked: {account} holds {_plain(held)} {currency}, not the asserted "
-        f"{_balance_amount(number, currency, tolerance)}."
+        f"{_balance_amount(number, currency, balance.tolerance)}."
     )
 
 
-def _raw_pad_warning(subject: str, balance: Any, held: Decimal) -> str:
+def _raw_pad_warning(subject: str, balance: Any | None = None, held: Decimal | None = None) -> str:
     """What a pad does under `option "plugin_processing_mode" "raw"`: nothing (w5/766).
 
     The warning names the book the assertion leaves where it is, since no
-    amount inserted is reported beside it (w1/636).
+    amount inserted is reported beside it (w1/636). A pad no assertion is
+    named for, from `add pad` or an import, gets the warning alone (w1/639).
     """
-    currency = balance.amount.currency
-    asserted = _balance_amount(balance.amount.number, currency, balance.tolerance)
+    stays = ""
+    if balance is not None:
+        currency = balance.amount.currency
+        asserted = _balance_amount(balance.amount.number, currency, balance.tolerance)
+        stays = f": {balance.account} stays at {_plain(held)} {currency}, not the asserted {asserted}"
     return (
         'option "plugin_processing_mode" "raw" skips Beancount\u2019s pad processing, so '
-        f"{subject} inserts nothing: {balance.account} stays at {_plain(held)} {currency}, not the asserted "
-        f"{asserted}; drop the raw mode to pad balances."
+        f'{subject} inserts nothing{stays}; list plugin "beancount.ops.pad" or drop the raw mode to pad balances.'
+    )
+
+
+def _raw_mode_warning(directive: Any, snapshot: write.LedgerSnapshot) -> str | None:
+    """What a directive `_unrepeated` wrote does not do because raw mode skips the step behind it, or None.
+
+    Under `option "plugin_processing_mode" "raw"` without `beancount.ops.pad`
+    a lone `add pad` is no `Unused Pad` (the error that refuses it otherwise)
+    and inserts nothing, and it was written without a word (w1/639). The
+    options are the root file's, read without loading the ledger.
+    """
+    from bea_engine.ledger.models import PadDirective
+    from bea_engine.ledger.reader import member_text
+
+    if not isinstance(directive, PadDirective):
+        return None
+    options = raw_mode_options(member_text(snapshot.root, snapshot.contents.get(snapshot.root, b"")) or "")
+    return _raw_pad_warning("this pad") if raw_skips(options, "beancount.ops.pad") else None
+
+
+def _refuse_unpadded_check(balance: Any, held: Decimal, options: dict[str, Any]) -> None:
+    """Refuse `--pad-from` where raw mode checks the assertion but pads nothing to meet it (w1/639).
+
+    With `plugin "beancount.ops.balance"` listed and not `beancount.ops.pad`,
+    the write met the bare `Balance failed` and advice to run the same
+    `--pad-from` again. A book that already meets the assertion needs no pad
+    and is left to write it alone.
+    """
+    number, currency = balance.amount.number, balance.amount.currency
+    if raw_skips(options, "beancount.ops.balance") or abs(number - held) <= _balance_tolerance(balance, options):
+        return
+    asserted = _balance_amount(number, currency, balance.tolerance)
+    details = [
+        'List plugin "beancount.ops.pad" before plugin "beancount.ops.balance", or drop the raw mode, to pad '
+        "balances; or record the missing transactions."
+    ]
+    owed = write.credit_root(balance.account, options)
+    if owed is not None and held == 0 and number > 0:
+        details.append(
+            f"{owed} balances are negative in Beancount, so an amount owed of {_plain(number)} {currency} is "
+            f"asserted as -{_plain(number)} {currency}."
+        )
+    raise protocol.LedgerError(
+        'option "plugin_processing_mode" "raw" runs plugin "beancount.ops.balance" but not "beancount.ops.pad", '
+        f"so the pad inserts nothing and {balance.account} stays at {_plain(held)} {currency}, not the asserted "
+        f"{asserted}, which the balance check refuses. Nothing was written.",
+        details=details,
     )
 
 

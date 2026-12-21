@@ -12,6 +12,10 @@ Raw mode runs exactly the plugins the ledger lists, so `plugin
 nothing and skipped the at-cost refusal. A loan padded in raw mode was also
 said to be "padded to +5000 USD", and a plain assertion the book does not
 meet was written with no word (w1/638).
+
+With `plugin "beancount.ops.balance"` alone the checks run and pads do not,
+so `--pad-from` met a bare `Balance failed`, and the refusal of an opening
+balance offered the same `--pad-from` command again (w1/639).
 """
 
 from __future__ import annotations
@@ -330,3 +334,88 @@ def test_an_assertion_in_raw_mode_with_the_balance_plugin_is_still_refused(tmp_p
     assert "Balance failed for 'Assets:Checking'" in result.stderr
     assert "not checked" not in result.stderr
     assert (tmp_path / "main.bean").read_text() == before
+
+
+def _assert_loan(tmp_path: Path, amount: str, *extra: str) -> subprocess.CompletedProcess[str]:
+    return _bea(
+        tmp_path, "add", "balance", "--date", "2026-01-10", "-a", "Liabilities:Loan", "--amount", amount, *extra
+    )  # fmt: skip
+
+
+def test_pad_from_where_raw_mode_checks_but_does_not_pad_is_refused_naming_the_pad_plugin(tmp_path: Path) -> None:
+    before = _with_plugins(BALANCE_PLUGIN)
+    (tmp_path / "main.bean").write_text(before)
+
+    result = _pad_to(tmp_path, "900.00 USD", "--json")
+
+    assert result.returncode == 1, result.stderr
+    error = json.loads(result.stderr)["error"]
+    assert error["message"] == (
+        'option "plugin_processing_mode" "raw" runs plugin "beancount.ops.balance" but not "beancount.ops.pad", so '
+        "the pad inserts nothing and Assets:Checking stays at 988.00 USD, not the asserted 900.00 USD, which the "
+        "balance check refuses. Nothing was written."
+    )
+    assert any('List plugin "beancount.ops.pad" before plugin "beancount.ops.balance"' in d for d in error["details"])
+    assert (tmp_path / "main.bean").read_text() == before
+
+
+def test_a_book_that_already_matches_where_raw_mode_checks_but_does_not_pad_writes_the_assertion(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "main.bean").write_text(_with_plugins(BALANCE_PLUGIN))
+
+    result = _pad_to(tmp_path, "988.00 USD")
+
+    assert result.returncode == 0, result.stderr
+    assert "Added 1 balance to" in result.stdout
+    assert _pads(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("-5000 USD",),
+        ("-5000 USD", "--pad-from", "Equity:Opening"),
+        ("5000 USD", "--pad-from", "Equity:Opening", "--force"),
+    ],
+    ids=["plain", "pad-from", "owed-forced"],
+)
+def test_a_loan_where_raw_mode_checks_but_does_not_pad_is_offered_no_pad_from_command(
+    tmp_path: Path, args: tuple[str, ...]
+) -> None:
+    before = _with_plugins(BALANCE_PLUGIN) + LOAN
+    (tmp_path / "main.bean").write_text(before)
+
+    result = _assert_loan(tmp_path, *args)
+
+    assert result.returncode == 1, result.stderr
+    assert "--pad-from SOURCE_ACCOUNT" not in result.stderr
+    assert "Opening adjustment command" not in result.stderr
+    assert "beancount.ops.pad" in result.stderr
+    assert "Liabilities:Loan" in result.stderr
+    assert (tmp_path / "main.bean").read_text() == before
+
+
+def test_a_plain_loan_refusal_where_raw_mode_checks_but_does_not_pad_says_why(tmp_path: Path) -> None:
+    (tmp_path / "main.bean").write_text(_with_plugins(BALANCE_PLUGIN) + LOAN)
+
+    result = _assert_loan(tmp_path, "5000 USD")
+
+    assert result.returncode == 1, result.stderr
+    assert "Balance failed for 'Liabilities:Loan'" in result.stderr
+    assert (
+        "skips Beancount\u2019s pad processing, so an opening adjustment with --pad-from would insert nothing"
+        in result.stderr
+    )
+    owed = "Liabilities balances are negative in Beancount, so an amount owed of 5000 USD is asserted as -5000 USD."
+    assert owed in result.stderr
+
+
+def test_a_loan_refusal_in_default_mode_still_offers_the_pad_from_command(tmp_path: Path) -> None:
+    (tmp_path / "main.bean").write_text(LEDGER.replace(RAW, "") + LOAN)
+
+    result = _assert_loan(tmp_path, "-5000 USD")
+
+    assert result.returncode == 1, result.stderr
+    assert "Opening adjustment command: bea --file" in result.stderr
+    assert "--amount '-5000 USD' --pad-from SOURCE_ACCOUNT" in result.stderr

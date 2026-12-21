@@ -501,32 +501,35 @@ def root_name_options(text: str) -> dict[str, str]:
     not rename an account root; an invalid value keeps the last valid value.
     The insertion order follows each option's first valid appearance.
     """
-    from beancount.parser.lexer import lex_iter_string
     from beancount.parser.options import options_validate_root_account
 
     named: dict[str, str] = {}
-
-    def accept(tokens: list[tuple[str, Any]]) -> None:
+    for tokens in _line_tokens(text):
         if [kind for kind, _ in tokens] != ["OPTION", "STRING", "STRING"]:
-            return
+            continue
         key, value = tokens[1][1], tokens[2][1]
         if key not in _ROOT_OPTIONS:
-            return
+            continue
         try:
             named[key] = options_validate_root_account(value)  # type: ignore[no-untyped-call]
         except ValueError:
             pass
+    return named
+
+
+def _line_tokens(text: str) -> Iterator[list[tuple[str, Any]]]:
+    """The first four `(kind, value)` tokens of each line, as the loader's lexer reads `text` after its BOM and NFC."""
+    from beancount.parser.lexer import lex_iter_string
 
     tokens: list[tuple[str, Any]] = []
     text = unicodedata.normalize("NFC", text.removeprefix("\ufeff"))
     for kind, _, _, value in lex_iter_string(text):  # type: ignore[no-untyped-call]
         if kind == "EOL":
-            accept(tokens)
-            tokens.clear()
+            yield tokens
+            tokens = []
         elif len(tokens) < 4:
             tokens.append((kind, value))
-    accept(tokens)
-    return named
+    yield tokens
 
 
 def root_names_of(file: Path) -> tuple[str, ...]:
@@ -597,6 +600,46 @@ def reports_unused_accounts(options: Mapping[str, object]) -> bool:
     """Whether the ledger loads `nounused`, under which an `open` is an error until something uses the account."""
     plugins = options.get("plugin")
     return isinstance(plugins, list) and any(plugin[0] in _UNUSED_ACCOUNT_PLUGINS for plugin in plugins)
+
+
+def raw_skips(options: Mapping[str, Any], plugin: str) -> bool:
+    """Whether Beancount skips one of its own steps here, such as `beancount.ops.pad` or `beancount.ops.balance`.
+
+    `option "plugin_processing_mode" "raw"` runs exactly the `plugin` lines
+    the ledger lists, so listing `plugin "beancount.ops.pad"` turns padding
+    back on and `plugin "beancount.ops.balance"` the assertion checks. Testing
+    the option alone said a pad inserted nothing while it inserted -88.00 USD
+    (w1/638). `options` are a load's, or `raw_mode_options` of the root file.
+    """
+    if options.get("plugin_processing_mode") != "raw":
+        return False
+    return plugin not in {str(name) for name, _config in options.get("plugin") or ()}
+
+
+def raw_mode_options(text: str) -> dict[str, Any]:
+    """The `plugin_processing_mode` option and `plugin` lines a root file's `text` declares, read without loading it.
+
+    What `raw_skips` reads, for a write that loads no ledger before it
+    decides (`add pad`, w1/639). Beancount takes both from the root file
+    alone; the last valid mode wins, as the loader's option converter rules.
+    Text that cannot spell the option, with neither its name nor a backslash
+    escape in it, is in the default mode, unlexed.
+    """
+    if "plugin_processing_mode" not in text and "\\" not in text:
+        return {}
+    from beancount.parser.options import options_validate_processing_mode
+
+    mode, plugins = "default", []
+    for tokens in _line_tokens(text):
+        kinds = [kind for kind, _ in tokens]
+        if kinds == ["OPTION", "STRING", "STRING"] and tokens[1][1] == "plugin_processing_mode":
+            try:
+                mode = options_validate_processing_mode(tokens[2][1])  # type: ignore[no-untyped-call]
+            except ValueError:
+                pass
+        elif kinds in (["PLUGIN", "STRING"], ["PLUGIN", "STRING", "STRING"]):
+            plugins.append((tokens[1][1], tokens[2][1] if len(tokens) == 3 else None))
+    return {"plugin_processing_mode": mode, "plugin": plugins}
 
 
 def without_root_name_errors(errors: list[Any]) -> list[Any]:

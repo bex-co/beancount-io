@@ -331,7 +331,13 @@ for the `--account` itself: a row posted against its own source cancels
 out, so `--default-account` naming it exits **2**, a rule naming it is left
 out of that import with a note naming the rule (see
 [Categorization rules](#categorization-rules---rules)), and a category cell
-naming it queues the row for review.
+naming it queues the row for review. Under
+`option "plugin_processing_mode" "raw"`, which runs only the plugins the
+ledger lists, a `balance` row the book does not meet is checked by nothing
+without `plugin "beancount.ops.balance"`, and a `pad` row inserts nothing
+without `plugin "beancount.ops.pad"`: such rows stay `new`, and
+`validation_warnings` names each one, as `bea add balance` and `bea add pad`
+warn.
 
 ### Reading the header row
 

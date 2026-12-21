@@ -43,6 +43,7 @@ from bea_engine.ledger.text import (
     is_encrypted_member,
     lexer_lines,
     new_account_format_problem,
+    raw_skips,
     root_name_options,
     single_line,
     undecodable_message,
@@ -2447,6 +2448,25 @@ def _balance_recovery_steps(
             "before this balance assertion (bea add open, or a later --date). "
             "Balance assertions run at the start of the day."
         ]
+    tolerance = f" ~ {balance.tolerance:f}" if balance.tolerance is not None else ""
+    amount = f"{balance.amount.number:f}{tolerance} {balance.amount.currency}"
+    owed = credit_root(balance.account, options)
+    negated = f"{-balance.amount.number:f}{tolerance} {balance.amount.currency}"
+    if raw_skips(options, "beancount.ops.pad"):
+        # Raw mode checks this assertion but pads nothing, so the `--pad-from`
+        # command met the very failure it was offered for (w1/639).
+        hints = [
+            date_hint,
+            'Review missing transactions first. option "plugin_processing_mode" "raw" skips Beancount\u2019s pad '
+            "processing, so an opening adjustment with --pad-from would insert nothing and the check would still "
+            'fail; list plugin "beancount.ops.pad" before plugin "beancount.ops.balance", or drop the raw mode, to '
+            "pad balances.",
+        ]
+        if owed is not None and balance.amount.number > 0:
+            hints.append(
+                f"{owed} balances are negative in Beancount, so an amount owed of {amount} is asserted as {negated}."
+            )
+        return hints
     source_account = f"{options['name_equity']}:OpeningBalances"
     allowed_currencies = active.get(source_account)
     if (
@@ -2455,8 +2475,6 @@ def _balance_recovery_steps(
         or (allowed_currencies and balance.amount.currency not in allowed_currencies)
     ):
         source_account = "SOURCE_ACCOUNT"
-    tolerance = f" ~ {balance.tolerance:f}" if balance.tolerance is not None else ""
-    amount = f"{balance.amount.number:f}{tolerance} {balance.amount.currency}"
     command = [
         "bea",
         "--file",
@@ -2478,15 +2496,13 @@ def _balance_recovery_steps(
         date_hint,
         "Review missing transactions first. The following command creates an intentional opening adjustment.",
     ]
-    owed = credit_root(balance.account, options)
     if owed is not None and balance.amount.number > 0:
         # Run verbatim, the positive command added a loan to net worth (w5/611).
-        negated = [*command]
-        negated[negated.index("--amount") + 1] = f"{-balance.amount.number:f}{tolerance} {balance.amount.currency}"
+        flipped = [*command]
+        flipped[flipped.index("--amount") + 1] = negated
         hints.append(
             f"{owed} balances are negative in Beancount, so an amount owed of {amount} is asserted as "
-            f"{-balance.amount.number:f}{tolerance} {balance.amount.currency}. Opening adjustment command for that: "
-            + shlex.join(negated)
+            f"{negated}. Opening adjustment command for that: " + shlex.join(flipped)
         )
         hints.append("Opening adjustment command as asserted: " + shlex.join(command))
     else:
