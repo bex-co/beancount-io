@@ -540,6 +540,16 @@ describe("listingSegmentVerdict", () => {
     });
   });
 
+  // A twin that is a file is named as a file, as the first level names it,
+  // so a path through `a/Inner` reads "A file named Inner", not a folder.
+  it("names a twin that is a file as a file", () => {
+    expect(listingSegmentVerdict(listing, "Notes.bean")).toEqual({
+      kind: "clash",
+      path: "notes.bean",
+      file: true,
+    });
+  });
+
   it("names a twin even beside the folder spelled as it is", () => {
     expect(
       listingSegmentVerdict(

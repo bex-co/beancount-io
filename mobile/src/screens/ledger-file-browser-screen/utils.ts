@@ -279,7 +279,8 @@ export function listingHasFile(
  * spelled as it is there, to descend into; nothing there, so nothing below
  * it can clash; or the entry it clashes with — a file used as a folder
  * (`file`), or a twin spelled another way (case, Unicode form, an invisible
- * character), which the create dialog names as the folder clash.
+ * character), which the create dialog names as the file clash when the twin
+ * is a file and as the folder clash otherwise, as it does at the first level.
  */
 export type ListingSegmentVerdict =
   | { kind: "absent" }
@@ -302,7 +303,7 @@ export function listingSegmentVerdict(
     (entry) => entry.path !== wanted && portableNameKey(entry.path) === key,
   );
   if (twin !== undefined)
-    return { kind: "clash", path: twin.path, file: false };
+    return { kind: "clash", path: twin.path, file: twin.type !== "dir" };
   const exact = paths.find((entry) => entry.path === wanted);
   if (exact !== undefined) {
     return exact.type === "dir"
