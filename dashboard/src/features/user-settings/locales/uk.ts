@@ -39,7 +39,7 @@ const ukUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "Обмеження книги (необов’язково)",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "Обмежте токен однією книгою у форматі owner/ledger.",
+      "Обмежте токен однією книгою у форматі owner/ledger. Обмежений токен не може керувати SSH-ключами та персональними токенами доступу.",
     "userSettings.apiKeyExpiration": "Дата завершення (необов’язково)",
     "userSettings.apiKeyExpirationDescription":
       "Токен діє до кінця цієї дати UTC.",

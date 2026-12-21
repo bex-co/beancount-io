@@ -40,7 +40,7 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "Grootboekbeperking (optioneel)",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "Beperk dit token met owner/ledger tot één grootboek.",
+      "Beperk dit token met owner/ledger tot één grootboek. Een beperkt token kan geen SSH-sleutels of persoonlijke toegangstokens beheren.",
     "userSettings.apiKeyExpiration": "Vervaldatum (optioneel)",
     "userSettings.apiKeyExpirationDescription":
       "Het token blijft geldig tot het einde van deze UTC-datum.",

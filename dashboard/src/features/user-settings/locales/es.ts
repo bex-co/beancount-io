@@ -40,7 +40,7 @@ const esUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "Restricción de libro (opcional)",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "Restringe el token a un libro con owner/ledger.",
+      "Restringe el token a un libro con owner/ledger. Un token restringido no puede gestionar claves SSH ni tokens de acceso personal.",
     "userSettings.apiKeyExpiration": "Fecha de vencimiento (opcional)",
     "userSettings.apiKeyExpirationDescription":
       "El token es válido hasta el final de esta fecha UTC.",

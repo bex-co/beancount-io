@@ -40,7 +40,7 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "Ограничение книги (необязательно)",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "Ограничьте токен одной книгой в формате owner/ledger.",
+      "Ограничьте токен одной книгой в формате owner/ledger. Ограниченный токен не может управлять SSH-ключами и персональными токенами доступа.",
     "userSettings.apiKeyExpiration": "Дата истечения (необязательно)",
     "userSettings.apiKeyExpirationDescription":
       "Токен действует до конца этой даты по UTC.",

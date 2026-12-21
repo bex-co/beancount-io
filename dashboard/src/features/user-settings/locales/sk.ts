@@ -40,7 +40,7 @@ const skUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "Obmedzenie knihy (voliteľné)",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "Obmedzte token na jednu knihu pomocou owner/ledger.",
+      "Obmedzte token na jednu knihu pomocou owner/ledger. Obmedzený token nemôže spravovať SSH kľúče ani osobné prístupové tokeny.",
     "userSettings.apiKeyExpiration": "Dátum vypršania (voliteľné)",
     "userSettings.apiKeyExpirationDescription":
       "Token platí do konca tohto dátumu UTC.",

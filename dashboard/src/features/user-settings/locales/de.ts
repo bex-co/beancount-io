@@ -41,7 +41,7 @@ const deUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "Hauptbuch-Beschränkung (optional)",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "Beschränken Sie das Token mit owner/ledger auf ein Hauptbuch.",
+      "Beschränken Sie das Token mit owner/ledger auf ein Hauptbuch. Ein beschränktes Token kann keine SSH-Schlüssel und keine persönlichen Zugriffstoken verwalten.",
     "userSettings.apiKeyExpiration": "Ablaufdatum (optional)",
     "userSettings.apiKeyExpirationDescription":
       "Das Token gilt bis zum Ende dieses UTC-Datums.",

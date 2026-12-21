@@ -34,7 +34,7 @@ const koUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "원장 제한(선택 사항)",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "owner/ledger로 하나의 원장에 제한합니다.",
+      "owner/ledger로 하나의 원장에 제한합니다. 제한된 토큰으로는 SSH 키나 개인 액세스 토큰을 관리할 수 없습니다.",
     "userSettings.apiKeyExpiration": "만료일(선택 사항)",
     "userSettings.apiKeyExpirationDescription":
       "이 UTC 날짜가 끝날 때까지 유효합니다.",

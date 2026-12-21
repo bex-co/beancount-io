@@ -33,7 +33,7 @@ const enMessages = {
   "userSettings.apiKeyLedgerScope": "Ledger restriction (optional)",
   "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
   "userSettings.apiKeyLedgerScopeDescription":
-    "Restrict this token to one ledger using owner/ledger.",
+    "Restrict this token to one ledger using owner/ledger. A restricted token cannot manage SSH keys or personal access tokens.",
   "userSettings.apiKeyExpiration": "Expiration date (optional)",
   "userSettings.apiKeyExpirationDescription":
     "The token remains valid until the end of this UTC date.",

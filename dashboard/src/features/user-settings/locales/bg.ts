@@ -39,7 +39,7 @@ const bgUserSettings: Record<string, TranslationEntry> = {
     "userSettings.apiKeyLedgerScope": "Ограничение до книга (по избор)",
     "userSettings.apiKeyLedgerScopePlaceholder": "owner/ledger",
     "userSettings.apiKeyLedgerScopeDescription":
-      "Ограничете токена до една книга чрез owner/ledger.",
+      "Ограничете токена до една книга чрез owner/ledger. Ограничен токен не може да управлява SSH ключове или лични токени за достъп.",
     "userSettings.apiKeyExpiration": "Дата на изтичане (по избор)",
     "userSettings.apiKeyExpirationDescription":
       "Токенът е валиден до края на тази UTC дата.",
