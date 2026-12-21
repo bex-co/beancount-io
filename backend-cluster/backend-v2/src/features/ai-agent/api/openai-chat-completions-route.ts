@@ -2,7 +2,6 @@ import Router from "@koa/router";
 import { z } from "zod";
 import { type AppLayers } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
-import { fallbackModelId } from "@/features/llm/utils/fallback-language-model";
 import { BadUserInputError } from "@/shared/errors";
 import { resolveAuthUser } from "../utils/route-guards";
 
@@ -23,8 +22,8 @@ const TOKEN_CAP_FIELDS = new Set(["max_tokens", "max_completion_tokens"]);
  * operator set it (a self-hosted gateway behind `OPENAI_BASE_URL` may serve
  * another model). Any other model is refused before quota or upstream work.
  */
-function proxyModels(): string[] {
-  return [...new Set([PROXY_DEFAULT_MODEL, fallbackModelId()])];
+function proxyModels(config: Pick<AppConfig, "llm">): string[] {
+  return [...new Set([PROXY_DEFAULT_MODEL, config.llm.fallbackModel])];
 }
 
 const outputTokenCapSchema = z
@@ -106,7 +105,7 @@ export function setOpenAIChatCompletionsRoute(
       }
       throw new BadUserInputError("Invalid request body");
     }
-    const allowedModels = proxyModels();
+    const allowedModels = proxyModels(config);
     if (!allowedModels.includes(parseResult.data.model)) {
       throw new BadUserInputError(
         `This model proxy forwards only ${allowedModels.join(", ")}`,

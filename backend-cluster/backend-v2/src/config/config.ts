@@ -139,6 +139,26 @@ interface OpenAIConfig {
   baseUrl: string;
 }
 
+// The primary default is an undated id. It still names one model, which the
+// provider retires on its own schedule, so bump it here when that happens.
+const DEFAULT_LLM_MODEL = "claude-sonnet-5";
+const DEFAULT_LLM_FALLBACK_MODEL = "gpt-4o";
+
+/**
+ * The provider models behind the Anthropic → OpenAI fallback model (ADR 0011
+ * Path B), so an upgrade is config, not a code change. A blank value means
+ * the default.
+ */
+interface LlmConfig {
+  /** `LLM_MODEL`: the Anthropic model id, else `claude-sonnet-5`. */
+  model: string;
+  /**
+   * `LLM_FALLBACK_MODEL`: the OpenAI model id, else `gpt-4o`. The `bea ask`
+   * model proxy also forwards requests naming it (ADR 0011 Path C).
+   */
+  fallbackModel: string;
+}
+
 interface StripeConfig {
   webhookSecret: string;
   publicKey: string;
@@ -330,6 +350,7 @@ export interface AppConfig {
   mcpRegistry: McpRegistryConfig;
   gitea: GiteaConfig;
   openai: OpenAIConfig;
+  llm: LlmConfig;
   stripe: StripeConfig;
   tempAssetS3: AssetS3Config;
   /**
@@ -642,6 +663,11 @@ export const config: AppConfig = {
   openai: {
     apiKey: process.env.OPENAI_API_KEY || "",
     baseUrl: parseOpenAIBaseUrl(process.env.OPENAI_BASE_URL),
+  },
+  llm: {
+    // `||`, not `??`: the Compose targets pass an unset variable as "".
+    model: process.env.LLM_MODEL || DEFAULT_LLM_MODEL,
+    fallbackModel: process.env.LLM_FALLBACK_MODEL || DEFAULT_LLM_FALLBACK_MODEL,
   },
   server: {
     trustedProxyHops: parseTrustedProxyHops(process.env.TRUSTED_PROXY_HOPS),

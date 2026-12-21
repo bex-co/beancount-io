@@ -60,6 +60,25 @@ describe("config", () => {
     );
   });
 
+  it.each([
+    [{}, "claude-sonnet-5", "gpt-4o"],
+    [{ LLM_MODEL: "", LLM_FALLBACK_MODEL: "" }, "claude-sonnet-5", "gpt-4o"],
+    [
+      { LLM_MODEL: "claude-custom-1", LLM_FALLBACK_MODEL: "gpt-custom-2" },
+      "claude-custom-1",
+      "gpt-custom-2",
+    ],
+  ])(
+    "takes the provider models from %j, defaulting to the undated alias",
+    async (env, model, fallbackModel) => {
+      delete process.env.LLM_MODEL;
+      delete process.env.LLM_FALLBACK_MODEL;
+      Object.assign(process.env, env);
+      const { config: loaded } = await import("./config");
+      expect(loaded.llm).toEqual({ model, fallbackModel });
+    },
+  );
+
   it("limits local premium-user overrides to development", () => {
     expect(
       getDevelopmentPremiumUserIds(" user-a, user-b,user-a ", "development"),

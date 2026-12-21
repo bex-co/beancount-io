@@ -5,6 +5,7 @@ import {
   type LanguageModelV4,
   type LanguageModelV4CallOptions,
 } from "@ai-sdk/provider";
+import { config } from "@/config/config";
 import { ConfigurationError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 
@@ -12,24 +13,6 @@ const fallbackLogger = logger.child({ module: "fallback-language-model" });
 
 function isNonRetriableError(err: unknown): boolean {
   return APICallError.isInstance(err) && !err.isRetryable;
-}
-
-// Model ids are env-configurable so an upgrade is config, not a code change
-// (w2/m30/t003). The primary default is an undated id. It still names one model, which the
-// provider retires on its own schedule, so bump it here when that happens.
-const DEFAULT_PRIMARY_MODEL = "claude-sonnet-5";
-const DEFAULT_FALLBACK_MODEL = "gpt-4o";
-
-function primaryModelId(): string {
-  return process.env.LLM_MODEL || DEFAULT_PRIMARY_MODEL;
-}
-
-/**
- * The OpenAI model id: `LLM_FALLBACK_MODEL`, else `gpt-4o`. The `bea ask`
- * model proxy also forwards requests naming it (ADR 0011 Path C).
- */
-export function fallbackModelId(): string {
-  return process.env.LLM_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL;
 }
 
 /**
@@ -59,11 +42,11 @@ export function isLlmConfigured(): boolean {
 
 /**
  * Creates an Anthropic → OpenAI fallback LanguageModel from direct provider
- * credentials: `ANTHROPIC_API_KEY` (primary) and `OPENAI_API_KEY` (fallback).
- * A provider is only included when its key is set, so the fallback order is
- * preserved. Connection-level failures (rate limits, server errors) are
- * caught before streaming begins, so the next provider is tried
- * transparently.
+ * credentials: `ANTHROPIC_API_KEY` (primary) and `OPENAI_API_KEY` (fallback),
+ * calling the models in `config.llm`. A provider is only included when its
+ * key is set, so the fallback order is preserved. Connection-level failures
+ * (rate limits, server errors) are caught before streaming begins, so the
+ * next provider is tried transparently.
  *
  * Construction never throws (ADR 0011): with no key set this returns a model
  * whose calls fail with {@link llmNotConfiguredError}, so services can be
@@ -76,10 +59,12 @@ export function createFallbackLanguageModel(): LanguageModel {
   const providers: LanguageModelV4[] = [];
 
   if (anthropicKey) {
-    providers.push(createAnthropic({ apiKey: anthropicKey })(primaryModelId()));
+    providers.push(createAnthropic({ apiKey: anthropicKey })(config.llm.model));
   }
   if (openaiKey) {
-    providers.push(createOpenAI({ apiKey: openaiKey })(fallbackModelId()));
+    providers.push(
+      createOpenAI({ apiKey: openaiKey })(config.llm.fallbackModel),
+    );
   }
 
   if (providers.length === 0) {
@@ -89,7 +74,7 @@ export function createFallbackLanguageModel(): LanguageModel {
     const unconfigured: LanguageModelV4 = {
       specificationVersion: "v4",
       provider: UNCONFIGURED_PROVIDER,
-      modelId: primaryModelId(),
+      modelId: config.llm.model,
       supportedUrls: {},
       doGenerate: async () => fail(),
       doStream: async () => fail(),

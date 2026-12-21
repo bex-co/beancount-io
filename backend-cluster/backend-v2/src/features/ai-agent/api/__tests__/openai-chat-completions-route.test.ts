@@ -146,12 +146,17 @@ function dependencies() {
 
 describe("OpenAI chat completions through HTTP and the real LLM service", () => {
   let deps: ReturnType<typeof dependencies>;
+  let routeConfig: Pick<AppConfig, "llm">;
   let caller: Identity | undefined;
   let server: http.Server;
   let url: string;
 
   beforeEach(async () => {
     deps = dependencies();
+    // The defaults; the route reads this object on every request.
+    routeConfig = {
+      llm: { model: "claude-sonnet-5", fallbackModel: "gpt-4o" },
+    };
     caller = writer;
     const app = new Koa();
     const router = new Router();
@@ -167,7 +172,7 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
         database: { models: { user: { getById: deps.getById } }, db: {} },
         services: { llm: deps.llm },
       } as unknown as AppLayers,
-      {} as AppConfig,
+      routeConfig as AppConfig,
     );
     app.use(router.routes()).use(router.allowedMethods());
     server = http.createServer(app.callback());
@@ -283,20 +288,6 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
   );
 
   describe("model allowlist", () => {
-    const savedFallbackModel = process.env.LLM_FALLBACK_MODEL;
-
-    beforeEach(() => {
-      delete process.env.LLM_FALLBACK_MODEL;
-    });
-
-    afterEach(() => {
-      if (savedFallbackModel === undefined) {
-        delete process.env.LLM_FALLBACK_MODEL;
-      } else {
-        process.env.LLM_FALLBACK_MODEL = savedFallbackModel;
-      }
-    });
-
     it.each(["o1", "gpt-4.1", "GPT-4O", ""])(
       "refuses model %j before authorization, quota, or upstream work",
       async (model) => {
@@ -333,7 +324,7 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
     });
 
     it("also forwards the operator's LLM_FALLBACK_MODEL", async () => {
-      process.env.LLM_FALLBACK_MODEL = "synthetic-gateway-model";
+      routeConfig.llm.fallbackModel = "synthetic-gateway-model";
       const allowed = await post({
         model: "synthetic-gateway-model",
         max_completion_tokens: 50,
