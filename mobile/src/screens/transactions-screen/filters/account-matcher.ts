@@ -11,6 +11,18 @@ function escapeRegExp(value: string): string {
 }
 
 /**
+ * ß and the capital sharp S as "ss", as Python's `casefold` spells them —
+ * the fold `bea`'s plain account filter compares with, so `strasse` names
+ * `Assets:Straße` and `Assets:STRAẞE` there. JavaScript's `i` flag folds
+ * neither spelling to the other, let alone to "ss". Plain names only: a
+ * regex value keeps Python `re`'s reading, under which `ß` matches `ẞ` but
+ * never "ss". The ledger's copy is `foldSharpS` in `directive-filter.ts`.
+ */
+function foldSharpS(text: string): string {
+  return text.replace(/[ßẞ]/gu, "ss");
+}
+
+/**
  * Search-equivalent folding that preserves ASCII case (and therefore regex
  * escapes like `\A`, `\Z`, `(?P<name>…)`). Case-insensitivity is handled by
  * the regex `i` flag, keeping parity with the ledger's `directive-filter.ts`
@@ -173,7 +185,7 @@ export function makeAccountMatcher(
   // A colon at either end is the component boundary on that side, as the
   // ledger's `makeComponentRunMatcher` reads it (w31-routine/481): wrapping
   // the run anyway asked for an empty component next to the colon.
-  const folded = foldForAccountMatch(filter);
+  const folded = foldSharpS(foldForAccountMatch(filter));
   const escaped = escapeRegExp(folded);
   const before = isAnchoredRootAccount(filter, roots)
     ? "^"
@@ -183,5 +195,5 @@ export function makeAccountMatcher(
   const after = folded.endsWith(":") ? "" : "(:|$)";
   const pattern = new RegExp(`${before}${escaped}${after}`, "i");
   return (account: string): boolean =>
-    pattern.test(foldForAccountMatch(account));
+    pattern.test(foldSharpS(foldForAccountMatch(account)));
 }

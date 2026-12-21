@@ -26,6 +26,19 @@ describe("makeAccountMatcher with a colon at either end", () => {
     expect(makeAccountMatcher(":Bank:")("Assets:FooBank:Main")).toBe(false);
   });
 
+  // Python's `casefold`, which `bea`'s account filter folds with, spells ß
+  // and the capital sharp S as "ss", so `strasse` names the same component
+  // as `Straße` and `STRAẞE` there, as the ledger's plain run reads it.
+  it("reads ß and ẞ as ss in a plain account filter, as bea's casefold does", () => {
+    expect(makeAccountMatcher("strasse")("Assets:Straße:Cash")).toBe(true);
+    expect(makeAccountMatcher("straße")("Assets:Straße:Cash")).toBe(true);
+    expect(makeAccountMatcher("strasse")("Assets:STRAẞE:Cash")).toBe(true);
+    expect(makeAccountMatcher("straße")("Assets:STRAẞE:Cash")).toBe(true);
+    expect(makeAccountMatcher("straße")("Assets:Strasse:Cash")).toBe(true);
+    expect(makeAccountMatcher("STRAẞE")("Assets:Strasse:Cash")).toBe(true);
+    expect(makeAccountMatcher("strasse")("Assets:Strassen:Cash")).toBe(false);
+  });
+
   it("leaves whole names as they were", () => {
     expect(makeAccountMatcher("Assets:Bank")("Assets:Bank:Checking")).toBe(
       true,
