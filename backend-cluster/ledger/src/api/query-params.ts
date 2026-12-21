@@ -23,6 +23,30 @@ export function boolQuery(value: QueryValue): boolean | undefined {
 }
 
 /**
+ * Letters, digits, dots, underscores and hyphens, and not `.` or `..`: every
+ * Gitea login fits (Gitea allows no other character), and backend-v2, the
+ * only caller, holds owners and collaborators to this same rule
+ * (`LEDGER_OWNER_PATTERN`) and otherwise sends a stored or Gitea-reported
+ * login. No length limit, as backend-v2 sets none.
+ */
+const USERNAME_SEGMENT_RE = /^(?!\.\.?$)[A-Za-z0-9_.-]+$/u;
+
+/**
+ * A path param naming an account (`:owner`, `:collaborator`, `:username`),
+ * refused when it cannot be one, so a `/`, `?`, `#` or dot segment never
+ * reaches Gitea, even as an encoded segment. The name is returned unchanged.
+ */
+export function usernamePathParam(value: string, name: string): string {
+  if (!USERNAME_SEGMENT_RE.test(value)) {
+    throw new BadUserInputError(
+      `${name} must be a username: letters, digits, dots, underscores, or hyphens, and not . or ..`,
+      name,
+    );
+  }
+  return value;
+}
+
+/**
  * A path param the OpenAPI contract types as an integer (`/keys/{key_id}`,
  * `/admin/ledgers/{id}`), refused — never coerced — when it is not one. The
  * Python service this one replaced let FastAPI validate these, so `3.5` and

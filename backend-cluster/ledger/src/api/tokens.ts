@@ -1,6 +1,7 @@
 import Router from "@koa/router";
 import { authMiddleware, giteaClientForRequest } from "@/server/auth";
 import { successResponse } from "@/server/envelope";
+import { usernamePathParam } from "./query-params";
 
 /** Python `TokenCreateResponse` — all fields, unset as null. */
 interface TokenCreateResponse {
@@ -20,8 +21,9 @@ export function setTokensHandler(router: Router): void {
       name: string;
       scopes?: string[] | null;
     };
+    const username = usernamePathParam(ctx.params.username, "username");
     const client = giteaClientForRequest(ctx);
-    const res = await client.users.userCreateToken(ctx.params.username, {
+    const res = await client.users.userCreateToken(username, {
       name: body.name,
       scopes: body.scopes ?? undefined,
     });

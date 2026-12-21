@@ -3627,7 +3627,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/admin/users/${username}`,
+        path: `/admin/users/${encodeURIComponent(username)}`,
         method: "DELETE",
         query: query,
         secure: true,
@@ -3649,7 +3649,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<User, any>({
-        path: `/admin/users/${username}`,
+        path: `/admin/users/${encodeURIComponent(username)}`,
         method: "PATCH",
         body: body,
         secure: true,
@@ -3668,7 +3668,7 @@ export class Api<
      */
     adminListUserBadges: (username: string, params: RequestParams = {}) =>
       this.request<Badge[], any>({
-        path: `/admin/users/${username}/badges`,
+        path: `/admin/users/${encodeURIComponent(username)}/badges`,
         method: "GET",
         secure: true,
         ...params,
@@ -3689,7 +3689,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/admin/users/${username}/badges`,
+        path: `/admin/users/${encodeURIComponent(username)}/badges`,
         method: "POST",
         body: body,
         secure: true,
@@ -3712,7 +3712,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/admin/users/${username}/badges`,
+        path: `/admin/users/${encodeURIComponent(username)}/badges`,
         method: "DELETE",
         body: body,
         secure: true,
@@ -3735,7 +3735,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<PublicKey, any>({
-        path: `/admin/users/${username}/keys`,
+        path: `/admin/users/${encodeURIComponent(username)}/keys`,
         method: "POST",
         body: key,
         secure: true,
@@ -3758,7 +3758,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/admin/users/${username}/keys/${id}`,
+        path: `/admin/users/${encodeURIComponent(username)}/keys/${id}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -3779,7 +3779,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Organization, any>({
-        path: `/admin/users/${username}/orgs`,
+        path: `/admin/users/${encodeURIComponent(username)}/orgs`,
         method: "POST",
         body: organization,
         secure: true,
@@ -3802,7 +3802,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/admin/users/${username}/rename`,
+        path: `/admin/users/${encodeURIComponent(username)}/rename`,
         method: "POST",
         body: body,
         secure: true,
@@ -3825,7 +3825,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Repository, any>({
-        path: `/admin/users/${username}/repos`,
+        path: `/admin/users/${encodeURIComponent(username)}/repos`,
         method: "POST",
         body: repository,
         secure: true,
@@ -4174,7 +4174,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Repository, any>({
-        path: `/org/${org}/repos`,
+        path: `/org/${encodeURIComponent(org)}/repos`,
         method: "POST",
         body: body,
         secure: true,
@@ -4239,7 +4239,7 @@ export class Api<
      */
     orgGet: (org: string, params: RequestParams = {}) =>
       this.request<Organization, any>({
-        path: `/orgs/${org}`,
+        path: `/orgs/${encodeURIComponent(org)}`,
         method: "GET",
         secure: true,
         ...params,
@@ -4256,7 +4256,7 @@ export class Api<
      */
     orgDelete: (org: string, params: RequestParams = {}) =>
       this.request<any, any>({
-        path: `/orgs/${org}`,
+        path: `/orgs/${encodeURIComponent(org)}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -4273,7 +4273,7 @@ export class Api<
      */
     orgEdit: (org: string, body: EditOrgOption, params: RequestParams = {}) =>
       this.request<Organization, any>({
-        path: `/orgs/${org}`,
+        path: `/orgs/${encodeURIComponent(org)}`,
         method: "PATCH",
         body: body,
         secure: true,
@@ -4292,7 +4292,7 @@ export class Api<
      */
     getOrgRunners: (org: string, params: RequestParams = {}) =>
       this.request<ActionRunnersResponse, any>({
-        path: `/orgs/${org}/actions/runners`,
+        path: `/orgs/${encodeURIComponent(org)}/actions/runners`,
         method: "GET",
         secure: true,
         ...params,
@@ -4309,7 +4309,7 @@ export class Api<
      */
     orgGetRunnerRegistrationToken: (org: string, params: RequestParams = {}) =>
       this.request<any, any>({
-        path: `/orgs/${org}/actions/runners/registration-token`,
+        path: `/orgs/${encodeURIComponent(org)}/actions/runners/registration-token`,
         method: "GET",
         secure: true,
         ...params,
@@ -4329,7 +4329,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/orgs/${org}/actions/runners/registration-token`,
+        path: `/orgs/${encodeURIComponent(org)}/actions/runners/registration-token`,
         method: "POST",
         secure: true,
         ...params,
@@ -4346,7 +4346,7 @@ export class Api<
      */
     getOrgRunner: (org: string, runnerId: string, params: RequestParams = {}) =>
       this.request<ActionRunner, any>({
-        path: `/orgs/${org}/actions/runners/${runnerId}`,
+        path: `/orgs/${encodeURIComponent(org)}/actions/runners/${runnerId}`,
         method: "GET",
         secure: true,
         ...params,
@@ -4367,7 +4367,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<void, any>({
-        path: `/orgs/${org}/actions/runners/${runnerId}`,
+        path: `/orgs/${encodeURIComponent(org)}/actions/runners/${runnerId}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -4393,7 +4393,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Secret[], any>({
-        path: `/orgs/${org}/actions/secrets`,
+        path: `/orgs/${encodeURIComponent(org)}/actions/secrets`,
         method: "GET",
         query: query,
         secure: true,
@@ -4416,7 +4416,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<void, any>({
-        path: `/orgs/${org}/actions/secrets/${secretname}`,
+        path: `/orgs/${encodeURIComponent(org)}/actions/secrets/${secretname}`,
         method: "PUT",
         body: body,
         secure: true,
@@ -4439,7 +4439,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<void, any>({
-        path: `/orgs/${org}/actions/secrets/${secretname}`,
+        path: `/orgs/${encodeURIComponent(org)}/actions/secrets/${secretname}`,
         method: "DELETE",
         secure: true,
         type: ContentType.Json,
@@ -4466,7 +4466,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<ActionVariable[], any>({
-        path: `/orgs/${org}/actions/variables`,
+        path: `/orgs/${encodeURIComponent(org)}/actions/variables`,
         method: "GET",
         query: query,
         secure: true,
@@ -4488,7 +4488,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<ActionVariable, any>({
-        path: `/orgs/${org}/actions/variables/${variablename}`,
+        path: `/orgs/${encodeURIComponent(org)}/actions/variables/${variablename}`,
         method: "GET",
         secure: true,
         ...params,
@@ -4510,7 +4510,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<void, any>({
-        path: `/orgs/${org}/actions/variables/${variablename}`,
+        path: `/orgs/${encodeURIComponent(org)}/actions/variables/${variablename}`,
         method: "PUT",
         body: body,
         secure: true,
@@ -4534,7 +4534,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<void, any>({
-        path: `/orgs/${org}/actions/variables/${variablename}`,
+        path: `/orgs/${encodeURIComponent(org)}/actions/variables/${variablename}`,
         method: "POST",
         body: body,
         secure: true,
@@ -4557,7 +4557,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<ActionVariable, any>({
-        path: `/orgs/${org}/actions/variables/${variablename}`,
+        path: `/orgs/${encodeURIComponent(org)}/actions/variables/${variablename}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -4588,7 +4588,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Activity[], any>({
-        path: `/orgs/${org}/activities/feeds`,
+        path: `/orgs/${encodeURIComponent(org)}/activities/feeds`,
         method: "GET",
         query: query,
         secure: true,
@@ -4610,7 +4610,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/orgs/${org}/avatar`,
+        path: `/orgs/${encodeURIComponent(org)}/avatar`,
         method: "POST",
         body: body,
         secure: true,
@@ -4629,7 +4629,7 @@ export class Api<
      */
     orgDeleteAvatar: (org: string, params: RequestParams = {}) =>
       this.request<any, any>({
-        path: `/orgs/${org}/avatar`,
+        path: `/orgs/${encodeURIComponent(org)}/avatar`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -4655,7 +4655,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<User[], any>({
-        path: `/orgs/${org}/blocks`,
+        path: `/orgs/${encodeURIComponent(org)}/blocks`,
         method: "GET",
         query: query,
         secure: true,
@@ -4677,7 +4677,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/orgs/${org}/blocks/${username}`,
+        path: `/orgs/${encodeURIComponent(org)}/blocks/${encodeURIComponent(username)}`,
         method: "GET",
         secure: true,
         ...params,
@@ -4702,7 +4702,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/orgs/${org}/blocks/${username}`,
+        path: `/orgs/${encodeURIComponent(org)}/blocks/${encodeURIComponent(username)}`,
         method: "PUT",
         query: query,
         secure: true,
@@ -4724,7 +4724,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/orgs/${org}/blocks/${username}`,
+        path: `/orgs/${encodeURIComponent(org)}/blocks/${encodeURIComponent(username)}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -4750,7 +4750,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Hook[], any>({
-        path: `/orgs/${org}/hooks`,
+        path: `/orgs/${encodeURIComponent(org)}/hooks`,
         method: "GET",
         query: query,
         secure: true,
@@ -4772,7 +4772,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Hook, any>({
-        path: `/orgs/${org}/hooks`,
+        path: `/orgs/${encodeURIComponent(org)}/hooks`,
         method: "POST",
         body: body,
         secure: true,
@@ -4791,7 +4791,7 @@ export class Api<
      */
     orgGetHook: (org: string, id: number, params: RequestParams = {}) =>
       this.request<Hook, any>({
-        path: `/orgs/${org}/hooks/${id}`,
+        path: `/orgs/${encodeURIComponent(org)}/hooks/${id}`,
         method: "GET",
         secure: true,
         ...params,
@@ -4808,7 +4808,7 @@ export class Api<
      */
     orgDeleteHook: (org: string, id: number, params: RequestParams = {}) =>
       this.request<any, any>({
-        path: `/orgs/${org}/hooks/${id}`,
+        path: `/orgs/${encodeURIComponent(org)}/hooks/${id}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -4830,7 +4830,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Hook, any>({
-        path: `/orgs/${org}/hooks/${id}`,
+        path: `/orgs/${encodeURIComponent(org)}/hooks/${id}`,
         method: "PATCH",
         body: body,
         secure: true,
@@ -4858,7 +4858,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Label[], any>({
-        path: `/orgs/${org}/labels`,
+        path: `/orgs/${encodeURIComponent(org)}/labels`,
         method: "GET",
         query: query,
         secure: true,
@@ -4880,7 +4880,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Label, any>({
-        path: `/orgs/${org}/labels`,
+        path: `/orgs/${encodeURIComponent(org)}/labels`,
         method: "POST",
         body: body,
         secure: true,
@@ -4899,7 +4899,7 @@ export class Api<
      */
     orgGetLabel: (org: string, id: number, params: RequestParams = {}) =>
       this.request<Label, any>({
-        path: `/orgs/${org}/labels/${id}`,
+        path: `/orgs/${encodeURIComponent(org)}/labels/${id}`,
         method: "GET",
         secure: true,
         ...params,
@@ -4916,7 +4916,7 @@ export class Api<
      */
     orgDeleteLabel: (org: string, id: number, params: RequestParams = {}) =>
       this.request<any, any>({
-        path: `/orgs/${org}/labels/${id}`,
+        path: `/orgs/${encodeURIComponent(org)}/labels/${id}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -4938,7 +4938,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Label, any>({
-        path: `/orgs/${org}/labels/${id}`,
+        path: `/orgs/${encodeURIComponent(org)}/labels/${id}`,
         method: "PATCH",
         body: body,
         secure: true,
@@ -4966,7 +4966,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<User[], any>({
-        path: `/orgs/${org}/members`,
+        path: `/orgs/${encodeURIComponent(org)}/members`,
         method: "GET",
         query: query,
         secure: true,
@@ -4984,7 +4984,7 @@ export class Api<
      */
     orgIsMember: (org: string, username: string, params: RequestParams = {}) =>
       this.request<void, void>({
-        path: `/orgs/${org}/members/${username}`,
+        path: `/orgs/${encodeURIComponent(org)}/members/${encodeURIComponent(username)}`,
         method: "GET",
         secure: true,
         ...params,
@@ -5005,7 +5005,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<void, any>({
-        path: `/orgs/${org}/members/${username}`,
+        path: `/orgs/${encodeURIComponent(org)}/members/${encodeURIComponent(username)}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -5031,7 +5031,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<User[], any>({
-        path: `/orgs/${org}/public_members`,
+        path: `/orgs/${encodeURIComponent(org)}/public_members`,
         method: "GET",
         query: query,
         secure: true,
@@ -5053,7 +5053,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<void, void>({
-        path: `/orgs/${org}/public_members/${username}`,
+        path: `/orgs/${encodeURIComponent(org)}/public_members/${encodeURIComponent(username)}`,
         method: "GET",
         secure: true,
         ...params,
@@ -5074,7 +5074,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<void, any>({
-        path: `/orgs/${org}/public_members/${username}`,
+        path: `/orgs/${encodeURIComponent(org)}/public_members/${encodeURIComponent(username)}`,
         method: "PUT",
         secure: true,
         ...params,
@@ -5095,7 +5095,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/orgs/${org}/public_members/${username}`,
+        path: `/orgs/${encodeURIComponent(org)}/public_members/${encodeURIComponent(username)}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -5116,7 +5116,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/orgs/${org}/rename`,
+        path: `/orgs/${encodeURIComponent(org)}/rename`,
         method: "POST",
         body: body,
         secure: true,
@@ -5144,7 +5144,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Repository[], any>({
-        path: `/orgs/${org}/repos`,
+        path: `/orgs/${encodeURIComponent(org)}/repos`,
         method: "GET",
         query: query,
         secure: true,
@@ -5166,7 +5166,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Repository, any>({
-        path: `/orgs/${org}/repos`,
+        path: `/orgs/${encodeURIComponent(org)}/repos`,
         method: "POST",
         body: body,
         secure: true,
@@ -5194,7 +5194,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Team[], any>({
-        path: `/orgs/${org}/teams`,
+        path: `/orgs/${encodeURIComponent(org)}/teams`,
         method: "GET",
         query: query,
         secure: true,
@@ -5216,7 +5216,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Team, any>({
-        path: `/orgs/${org}/teams`,
+        path: `/orgs/${encodeURIComponent(org)}/teams`,
         method: "POST",
         body: body,
         secure: true,
@@ -5254,7 +5254,7 @@ export class Api<
         },
         any
       >({
-        path: `/orgs/${org}/teams/search`,
+        path: `/orgs/${encodeURIComponent(org)}/teams/search`,
         method: "GET",
         query: query,
         secure: true,
@@ -6722,7 +6722,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators/${collaborator}`,
+        path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators/${encodeURIComponent(collaborator)}`,
         method: "GET",
         secure: true,
         ...params,
@@ -6745,7 +6745,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators/${collaborator}`,
+        path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators/${encodeURIComponent(collaborator)}`,
         method: "PUT",
         body: body,
         secure: true,
@@ -6769,7 +6769,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators/${collaborator}`,
+        path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators/${encodeURIComponent(collaborator)}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -6791,7 +6791,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<RepoCollaboratorPermission, any>({
-        path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators/${collaborator}/permission`,
+        path: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators/${encodeURIComponent(collaborator)}/permission`,
         method: "GET",
         secure: true,
         ...params,
@@ -12072,7 +12072,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<User, any>({
-        path: `/teams/${id}/members/${username}`,
+        path: `/teams/${id}/members/${encodeURIComponent(username)}`,
         method: "GET",
         secure: true,
         ...params,
@@ -12093,7 +12093,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/teams/${id}/members/${username}`,
+        path: `/teams/${id}/members/${encodeURIComponent(username)}`,
         method: "PUT",
         secure: true,
         ...params,
@@ -12114,7 +12114,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/teams/${id}/members/${username}`,
+        path: `/teams/${id}/members/${encodeURIComponent(username)}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -12163,7 +12163,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Repository, any>({
-        path: `/teams/${id}/repos/${org}/${encodeURIComponent(repo)}`,
+        path: `/teams/${id}/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}`,
         method: "GET",
         secure: true,
         ...params,
@@ -12185,7 +12185,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/teams/${id}/repos/${org}/${encodeURIComponent(repo)}`,
+        path: `/teams/${id}/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}`,
         method: "PUT",
         secure: true,
         ...params,
@@ -12207,7 +12207,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/teams/${id}/repos/${org}/${encodeURIComponent(repo)}`,
+        path: `/teams/${id}/repos/${encodeURIComponent(org)}/${encodeURIComponent(repo)}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -12673,7 +12673,7 @@ export class Api<
      */
     userCheckUserBlock: (username: string, params: RequestParams = {}) =>
       this.request<any, any>({
-        path: `/user/blocks/${username}`,
+        path: `/user/blocks/${encodeURIComponent(username)}`,
         method: "GET",
         secure: true,
         ...params,
@@ -12697,7 +12697,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/user/blocks/${username}`,
+        path: `/user/blocks/${encodeURIComponent(username)}`,
         method: "PUT",
         query: query,
         secure: true,
@@ -12715,7 +12715,7 @@ export class Api<
      */
     userUnblockUser: (username: string, params: RequestParams = {}) =>
       this.request<any, any>({
-        path: `/user/blocks/${username}`,
+        path: `/user/blocks/${encodeURIComponent(username)}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -12839,7 +12839,7 @@ export class Api<
      */
     userCurrentCheckFollowing: (username: string, params: RequestParams = {}) =>
       this.request<any, any>({
-        path: `/user/following/${username}`,
+        path: `/user/following/${encodeURIComponent(username)}`,
         method: "GET",
         secure: true,
         ...params,
@@ -12856,7 +12856,7 @@ export class Api<
      */
     userCurrentPutFollow: (username: string, params: RequestParams = {}) =>
       this.request<any, any>({
-        path: `/user/following/${username}`,
+        path: `/user/following/${encodeURIComponent(username)}`,
         method: "PUT",
         secure: true,
         ...params,
@@ -12873,7 +12873,7 @@ export class Api<
      */
     userCurrentDeleteFollow: (username: string, params: RequestParams = {}) =>
       this.request<any, any>({
-        path: `/user/following/${username}`,
+        path: `/user/following/${encodeURIComponent(username)}`,
         method: "DELETE",
         secure: true,
         ...params,
@@ -13548,7 +13548,7 @@ export class Api<
      */
     userGet: (username: string, params: RequestParams = {}) =>
       this.request<User, any>({
-        path: `/users/${username}`,
+        path: `/users/${encodeURIComponent(username)}`,
         method: "GET",
         secure: true,
         ...params,
@@ -13581,7 +13581,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Activity[], any>({
-        path: `/users/${username}/activities/feeds`,
+        path: `/users/${encodeURIComponent(username)}/activities/feeds`,
         method: "GET",
         query: query,
         secure: true,
@@ -13608,7 +13608,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<User[], any>({
-        path: `/users/${username}/followers`,
+        path: `/users/${encodeURIComponent(username)}/followers`,
         method: "GET",
         query: query,
         secure: true,
@@ -13635,7 +13635,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<User[], any>({
-        path: `/users/${username}/following`,
+        path: `/users/${encodeURIComponent(username)}/following`,
         method: "GET",
         query: query,
         secure: true,
@@ -13657,7 +13657,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/users/${username}/following/${target}`,
+        path: `/users/${encodeURIComponent(username)}/following/${encodeURIComponent(target)}`,
         method: "GET",
         secure: true,
         ...params,
@@ -13683,7 +13683,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<GPGKey[], any>({
-        path: `/users/${username}/gpg_keys`,
+        path: `/users/${encodeURIComponent(username)}/gpg_keys`,
         method: "GET",
         query: query,
         secure: true,
@@ -13701,7 +13701,7 @@ export class Api<
      */
     userGetHeatmapData: (username: string, params: RequestParams = {}) =>
       this.request<UserHeatmapData, any>({
-        path: `/users/${username}/heatmap`,
+        path: `/users/${encodeURIComponent(username)}/heatmap`,
         method: "GET",
         secure: true,
         ...params,
@@ -13729,7 +13729,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<PublicKey[], any>({
-        path: `/users/${username}/keys`,
+        path: `/users/${encodeURIComponent(username)}/keys`,
         method: "GET",
         query: query,
         secure: true,
@@ -13756,7 +13756,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Organization[], any>({
-        path: `/users/${username}/orgs`,
+        path: `/users/${encodeURIComponent(username)}/orgs`,
         method: "GET",
         query: query,
         secure: true,
@@ -13778,7 +13778,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<OrganizationPermissions, any>({
-        path: `/users/${username}/orgs/${org}/permissions`,
+        path: `/users/${encodeURIComponent(username)}/orgs/${encodeURIComponent(org)}/permissions`,
         method: "GET",
         secure: true,
         ...params,
@@ -13804,7 +13804,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Repository[], any>({
-        path: `/users/${username}/repos`,
+        path: `/users/${encodeURIComponent(username)}/repos`,
         method: "GET",
         query: query,
         secure: true,
@@ -13831,7 +13831,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Repository[], any>({
-        path: `/users/${username}/starred`,
+        path: `/users/${encodeURIComponent(username)}/starred`,
         method: "GET",
         query: query,
         secure: true,
@@ -13858,7 +13858,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<Repository[], any>({
-        path: `/users/${username}/subscriptions`,
+        path: `/users/${encodeURIComponent(username)}/subscriptions`,
         method: "GET",
         query: query,
         secure: true,
@@ -13885,7 +13885,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<AccessToken[], any>({
-        path: `/users/${username}/tokens`,
+        path: `/users/${encodeURIComponent(username)}/tokens`,
         method: "GET",
         query: query,
         secure: true,
@@ -13907,7 +13907,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<AccessToken, any>({
-        path: `/users/${username}/tokens`,
+        path: `/users/${encodeURIComponent(username)}/tokens`,
         method: "POST",
         body: body,
         secure: true,
@@ -13930,7 +13930,7 @@ export class Api<
       params: RequestParams = {},
     ) =>
       this.request<any, any>({
-        path: `/users/${username}/tokens/${token}`,
+        path: `/users/${encodeURIComponent(username)}/tokens/${token}`,
         method: "DELETE",
         secure: true,
         ...params,

@@ -2,7 +2,7 @@ import Router from "@koa/router";
 import type { User } from "@/features/gitea/client/gitea-api";
 import { authMiddleware, giteaClientForRequest } from "@/server/auth";
 import { successResponse } from "@/server/envelope";
-import { intPathParam } from "./query-params";
+import { intPathParam, usernamePathParam } from "./query-params";
 import { toLedgerPublic } from "./ledgers";
 import { EMPTY_USER_PUBLIC, type UserPublic } from "./serializers";
 
@@ -59,13 +59,15 @@ export function setAdminHandler(router: Router): void {
 
   // operationId: deleteUser — DELETE /admin/users/{username} (purge)
   router.delete("/admin/users/:username", authMiddleware, async (ctx) => {
+    const username = usernamePathParam(ctx.params.username, "username");
     const client = giteaClientForRequest(ctx);
-    await client.admin.adminDeleteUser(ctx.params.username, { purge: true });
+    await client.admin.adminDeleteUser(username, { purge: true });
     ctx.body = successResponse(null);
   });
 
   // operationId: editUser — PATCH /admin/users/{username}
   router.patch("/admin/users/:username", authMiddleware, async (ctx) => {
+    const username = usernamePathParam(ctx.params.username, "username");
     const body = (ctx.request.body ?? {}) as Record<string, unknown>;
     // Python: model_dump(exclude_none=True) → drop nulls before forwarding
     const editOption = Object.fromEntries(
@@ -73,7 +75,7 @@ export function setAdminHandler(router: Router): void {
     );
     const client = giteaClientForRequest(ctx);
     const res = await client.admin.adminEditUser(
-      ctx.params.username,
+      username,
       editOption as { login_name: string; source_id: number },
     );
     ctx.body = successResponse(editUserProjection(res.data as User));
@@ -81,9 +83,10 @@ export function setAdminHandler(router: Router): void {
 
   // operationId: renameUser — POST /admin/users/{username}/rename
   router.post("/admin/users/:username/rename", authMiddleware, async (ctx) => {
+    const username = usernamePathParam(ctx.params.username, "username");
     const body = (ctx.request.body ?? {}) as { new_username: string };
     const client = giteaClientForRequest(ctx);
-    await client.admin.adminRenameUser(ctx.params.username, {
+    await client.admin.adminRenameUser(username, {
       new_username: body.new_username,
     });
     ctx.body = successResponse(null);

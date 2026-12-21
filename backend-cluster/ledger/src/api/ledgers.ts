@@ -10,7 +10,12 @@ import { successResponse } from "@/server/envelope";
 import { countDirectivesForRepo } from "@/core/directive-limit";
 import { measureLedgerSize } from "@/core/ledger-size";
 import { slugify, validateLedgerName } from "@/shared/ledger-name";
-import { boolQuery, intQuery, strQuery } from "./query-params";
+import {
+  boolQuery,
+  intQuery,
+  strQuery,
+  usernamePathParam,
+} from "./query-params";
 import {
   literalSearchFragment,
   mightBeOwnerName,
@@ -219,8 +224,9 @@ export function setLedgersHandler(router: Router): void {
 
   // operationId: listUserLedgers — GET /ledgers/users/{username}
   router.get("/ledgers/users/:username", authMiddleware, async (ctx) => {
+    const username = usernamePathParam(ctx.params.username, "username");
     const client = giteaClientForRequest(ctx);
-    const res = await client.users.userListRepos(ctx.params.username, {
+    const res = await client.users.userListRepos(username, {
       page: intQuery(ctx.query.page),
       limit: intQuery(ctx.query.limit),
     });
