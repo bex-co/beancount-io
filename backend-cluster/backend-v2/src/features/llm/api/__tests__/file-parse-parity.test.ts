@@ -5,6 +5,7 @@ jest.mock("../../utils/extract-transactions-from-file", () => ({
 }));
 jest.mock("../../utils/call-llm", () => ({ callLLM: jest.fn() }));
 import { extractTransactionsFromFile } from "../../utils/extract-transactions-from-file";
+import { estimateFileParseTokens } from "../../utils/extract-transactions-from-file/estimate-tokens";
 import { callLLM } from "../../utils/call-llm";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -32,6 +33,7 @@ import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
+import { allowanceDouble } from "../../service/__tests__/helpers/allowance-double";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const identity: Identity = {
@@ -185,6 +187,7 @@ async function fixture(
     maxAllowed: 1000,
   }));
   const charge = jest.fn(async () => undefined);
+  const allowance = allowanceDouble({ check, charge });
   const authorization = new AuthorizationService(
     new SourceBackedRelationshipEvaluator(
       {} as never,
@@ -197,7 +200,7 @@ async function fixture(
   const service = new LLMService(
     {} as never,
     { getObjectMetadata: metadata, generateDownloadUrl: download } as never,
-    { check, addTokenUsage: charge } as never,
+    allowance as never,
     {
       openai: { apiKey: "fixture", baseUrl: "https://api.openai.com/v1" },
     } as never,
@@ -224,6 +227,8 @@ async function fixture(
     authorize,
     check,
     charge,
+    reserve: allowance.reserve,
+    settle: allowance.settle,
     metadata,
     download,
     rest: (body: unknown = input) =>
@@ -323,6 +328,24 @@ it.each([
       expect(result).toEqual({ rows });
     expect(f.charge).toHaveBeenCalledTimes(3);
     expect(f.charge).toHaveBeenCalledWith("usr_alice", 100);
+    // Each surface holds the parse's estimate before the model reads the
+    // upload and settles the hold to what the model used.
+    const estimate = estimateFileParseTokens({
+      format: "csv",
+      mediaType: "text/csv",
+      contentLength: 1,
+    });
+    expect(f.reserve).toHaveBeenCalledTimes(3);
+    expect(f.reserve).toHaveBeenCalledWith("usr_alice", estimate);
+    expect(f.reserve.mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(extractTransactionsFromFile).mock.invocationCallOrder[0],
+    );
+    expect(f.settle).toHaveBeenCalledTimes(3);
+    expect(f.settle).toHaveBeenCalledWith(
+      "usr_alice",
+      expect.objectContaining({ reservedTokens: estimate }),
+      100,
+    );
     expect(extractTransactionsFromFile).toHaveBeenCalledWith(
       expect.objectContaining({
         fileUrl: "https://storage.invalid/fixture",

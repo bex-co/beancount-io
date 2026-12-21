@@ -17,6 +17,7 @@ import { callLLM } from "../../utils/call-llm";
 import { recommendAccounts } from "../../utils/recommend-accounts";
 import { BadUserInputError } from "@/shared/errors";
 import { startStreamingObjectServer } from "@/shared/__tests__/helpers/streaming-object-server";
+import { allowanceDouble } from "./helpers/allowance-double";
 
 /**
  * The parse verbs turn a caller-supplied S3 key into object metadata plus a
@@ -52,7 +53,7 @@ describe("LLMService temp-asset ownership", () => {
     return new LLMService(
       { getApiContext: jest.fn() } as never,
       { getObjectMetadata, generateDownloadUrl } as never,
-      { check: usageCheck, addTokenUsage: jest.fn() } as never,
+      allowanceDouble({ check: usageCheck }) as never,
       {
         openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
       } as never,
@@ -127,10 +128,7 @@ describe("LLMService receipt formats", () => {
     return new LLMService(
       { getApiContext: jest.fn() } as never,
       { getObjectMetadata, generateDownloadUrl } as never,
-      {
-        check: jest.fn().mockResolvedValue({ allowed: true }),
-        addTokenUsage: jest.fn(),
-      } as never,
+      allowanceDouble() as never,
       {
         openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
       } as never,
@@ -225,10 +223,7 @@ describe("LLMService reads a signed type's format", () => {
     return new LLMService(
       { getApiContext: jest.fn() } as never,
       { getObjectMetadata, generateDownloadUrl } as never,
-      {
-        check: jest.fn().mockResolvedValue({ allowed: true }),
-        addTokenUsage,
-      } as never,
+      allowanceDouble({ charge: addTokenUsage }) as never,
       {
         openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
       } as never,
@@ -345,10 +340,7 @@ describe("LLMService statement formats", () => {
     return new LLMService(
       { getApiContext: jest.fn() } as never,
       { getObjectMetadata, generateDownloadUrl } as never,
-      {
-        check: jest.fn().mockResolvedValue({ allowed: true }),
-        addTokenUsage: jest.fn(),
-      } as never,
+      allowanceDouble() as never,
       {
         openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
       } as never,
@@ -458,7 +450,7 @@ describe("LLMService parseFile fileFormat validation", () => {
       const service = new LLMService(
         { getApiContext: jest.fn() } as never,
         { getObjectMetadata, generateDownloadUrl } as never,
-        { check, addTokenUsage: jest.fn() } as never,
+        allowanceDouble({ check }) as never,
         {
           openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
         } as never,
@@ -543,10 +535,7 @@ describe("LLMService decodes a text statement by what its bytes say", () => {
           expiresIn: 600,
         }),
       } as never,
-      {
-        check: jest.fn().mockResolvedValue({ allowed: true }),
-        addTokenUsage,
-      } as never,
+      allowanceDouble({ charge: addTokenUsage }) as never,
       {
         openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
       } as never,
@@ -677,7 +666,7 @@ describe("LLMService upload size cap", () => {
     return new LLMService(
       { getApiContext: jest.fn() } as never,
       { getObjectMetadata, generateDownloadUrl } as never,
-      { check: usageCheck, addTokenUsage } as never,
+      allowanceDouble({ check: usageCheck, charge: addTokenUsage }) as never,
       {
         openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
         tempAssetMaxBytes: maxBytes,

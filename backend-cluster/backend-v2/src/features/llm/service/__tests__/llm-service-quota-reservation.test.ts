@@ -1,9 +1,24 @@
 jest.mock("../../utils/categorize-transactions", () => ({
   categorizeTransactions: jest.fn(),
 }));
+jest.mock("../../utils/extract-transactions-from-file", () => ({
+  extractTransactionsFromFile: jest.fn(),
+}));
+jest.mock("../../utils/extract-receipt-from-file", () => ({
+  extractReceiptFromFile: jest.fn(),
+}));
+jest.mock("../../utils/recommend-accounts", () => ({
+  recommendAccounts: jest.fn(),
+}));
 jest.mock("@/features/stripe/operations/get-user-tier");
 import { categorizeTransactions } from "../../utils/categorize-transactions";
 import { estimateCategorizationTokens } from "../../utils/categorize-transactions/estimate-tokens";
+import { extractTransactionsFromFile } from "../../utils/extract-transactions-from-file";
+import { estimateFileParseTokens } from "../../utils/extract-transactions-from-file/estimate-tokens";
+import { extractReceiptFromFile } from "../../utils/extract-receipt-from-file";
+import { estimateReceiptParseTokens } from "../../utils/extract-receipt-from-file/estimate-tokens";
+import { recommendAccounts } from "../../utils/recommend-accounts";
+import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import { MAX_SUGGEST_TRANSACTIONS } from "../../utils/suggest-categories-cap";
 import { LLMService } from "../llm-service";
 import { AiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
@@ -68,7 +83,10 @@ function memoryUsageModel() {
   return { model, total: () => [...rows.values()].reduce((a, b) => a + b, 0) };
 }
 
-function makeServiceWithSpies(model: IFeatureUsageModel) {
+function makeServiceWithSpies(
+  model: IFeatureUsageModel,
+  assetStorage: unknown = {},
+) {
   const envelope = (data: unknown) => ({ data: { success: true, data } });
   const getJournal = jest.fn(async () => envelope({ items: [] }));
   const getLedgerPlugins = jest.fn(async () => envelope([]));
@@ -104,9 +122,12 @@ function makeServiceWithSpies(model: IFeatureUsageModel) {
   );
   const service = new LLMService(
     fava as never,
-    {} as never,
+    assetStorage as never,
     usage,
-    { openai: { apiKey: "", baseUrl: "" } } as never,
+    {
+      openai: { apiKey: "", baseUrl: "" },
+      tempAssetMaxBytes: 20 * 1024 * 1024,
+    } as never,
     allow as never,
   );
   return {
@@ -261,6 +282,182 @@ describe("concurrent category suggestions on a free plan", () => {
     expect(getJournal).not.toHaveBeenCalled();
     expect(getLedgerPlugins).not.toHaveBeenCalled();
     expect(categorizeTransactions).not.toHaveBeenCalled();
+    expect(usage.total()).toBe(0);
+  });
+});
+
+/** A stored upload of this type and size, and its download URL. */
+function storedUpload(contentType: string, contentLength: number) {
+  return {
+    getObjectMetadata: async () => ({ contentType, contentLength }),
+    generateDownloadUrl: async () => ({
+      downloadUrl: "https://storage.invalid/upload",
+      expiresIn: 600,
+    }),
+  };
+}
+
+const roundTrip = () => new Promise((resolve) => setImmediate(resolve));
+
+/**
+ * A burst of parses from a free account one token short of its allowance:
+ * each passes the up-front check together, then only one hold is admitted.
+ */
+async function burstAtLimit<T>(
+  aiCfoUsage: AiCfoUsageService,
+  parse: () => Promise<T>,
+) {
+  await aiCfoUsage.addTokenUsage(identity.userId, FREE_QUOTA - 1);
+  const results = await Promise.allSettled(Array.from({ length: 10 }, parse));
+  const refused = results.flatMap((r) =>
+    r.status === "rejected" ? [r.reason as unknown] : [],
+  );
+  return { admitted: results.length - refused.length, refused };
+}
+
+describe("concurrent statement parses on a free plan", () => {
+  const STATEMENT_BYTES = 2_048;
+  const estimate = estimateFileParseTokens({
+    format: "csv",
+    mediaType: "text/csv",
+    contentLength: STATEMENT_BYTES,
+  });
+  const parse = (service: LLMService) => () =>
+    service.parseFile(identity, "tmp/usr_alice/statement.csv", "csv");
+
+  beforeEach(() => jest.mocked(extractTransactionsFromFile).mockReset());
+
+  it("reach the model once at the limit, and charge what it used", async () => {
+    const usage = memoryUsageModel();
+    const { service, usage: aiCfoUsage } = makeServiceWithSpies(
+      usage.model,
+      storedUpload("text/csv", STATEMENT_BYTES),
+    );
+    const heldDuringCall: number[] = [];
+    jest.mocked(extractTransactionsFromFile).mockImplementation(async () => {
+      heldDuringCall.push(usage.total());
+      await roundTrip();
+      return {
+        transactions: [],
+        tokenUsage: { inputTokens: 1_000, outputTokens: 200 },
+      };
+    });
+
+    const { admitted, refused } = await burstAtLimit(
+      aiCfoUsage,
+      parse(service),
+    );
+
+    expect(admitted).toBe(1);
+    expect(extractTransactionsFromFile).toHaveBeenCalledTimes(1);
+    expect(heldDuringCall).toEqual([FREE_QUOTA - 1 + estimate]);
+    for (const reason of refused)
+      expect(reason).toBeInstanceOf(ResourceLimitReachedError);
+    expect(usage.total()).toBe(FREE_QUOTA - 1 + 1_200);
+  });
+
+  it("release a failed parse's hold without charging it", async () => {
+    const usage = memoryUsageModel();
+    const { service } = makeServiceWithSpies(
+      usage.model,
+      storedUpload("text/csv", STATEMENT_BYTES),
+    );
+    jest
+      .mocked(extractTransactionsFromFile)
+      .mockRejectedValue(new Error("fixture provider unavailable"));
+
+    await expect(parse(service)()).rejects.toThrow(
+      "fixture provider unavailable",
+    );
+    expect(usage.total()).toBe(0);
+  });
+});
+
+describe("concurrent receipt parses on a free plan", () => {
+  const estimate = estimateReceiptParseTokens({
+    format: "jpg",
+    mediaType: "image/jpeg",
+  });
+  const parse = (service: LLMService) => () =>
+    service.parseReceipt(identity, "tmp/usr_alice/receipt.jpg", "alice/main");
+
+  beforeEach(() => {
+    jest.mocked(extractReceiptFromFile).mockReset();
+    jest.mocked(recommendAccounts).mockReset();
+    jest
+      .spyOn(LedgerAccountService.prototype, "getAccountDirectives")
+      .mockResolvedValue(
+        ACCOUNTS.map((account) => ({ account, closedAt: null })) as never,
+      );
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it("reach the model once at the limit, and charge both calls' usage", async () => {
+    const usage = memoryUsageModel();
+    const { service, usage: aiCfoUsage } = makeServiceWithSpies(
+      usage.model,
+      storedUpload("image/jpeg", 50_000),
+    );
+    const heldDuringCall: number[] = [];
+    jest.mocked(extractReceiptFromFile).mockImplementation(async () => {
+      heldDuringCall.push(usage.total());
+      await roundTrip();
+      return {
+        transaction: {
+          date: "2026-08-01",
+          payee: "Coffee shop",
+          description: "Latte",
+          amount: -4.5,
+        },
+        tokenUsage: { inputTokens: 900, outputTokens: 60 },
+      };
+    });
+    jest.mocked(recommendAccounts).mockResolvedValue({
+      recommendation: {
+        sourceAccount: "Assets:Cash",
+        targetAccount: "Expenses:Coffee",
+        confidence: 0.9,
+        reasoning: "A coffee purchase paid in cash.",
+      },
+      tokenUsage: { inputTokens: 300, outputTokens: 40 },
+    });
+
+    const { admitted, refused } = await burstAtLimit(
+      aiCfoUsage,
+      parse(service),
+    );
+
+    expect(admitted).toBe(1);
+    expect(extractReceiptFromFile).toHaveBeenCalledTimes(1);
+    expect(recommendAccounts).toHaveBeenCalledTimes(1);
+    expect(heldDuringCall).toEqual([FREE_QUOTA - 1 + estimate]);
+    for (const reason of refused)
+      expect(reason).toBeInstanceOf(ResourceLimitReachedError);
+    expect(usage.total()).toBe(FREE_QUOTA - 1 + 1_300);
+  });
+
+  it("release the hold without charging when the recommendation fails after the extraction", async () => {
+    const usage = memoryUsageModel();
+    const { service } = makeServiceWithSpies(
+      usage.model,
+      storedUpload("image/jpeg", 50_000),
+    );
+    jest.mocked(extractReceiptFromFile).mockResolvedValue({
+      transaction: {
+        date: "2026-08-01",
+        payee: "Coffee shop",
+        description: "Latte",
+        amount: -4.5,
+      },
+      tokenUsage: { inputTokens: 900, outputTokens: 60 },
+    });
+    jest
+      .mocked(recommendAccounts)
+      .mockRejectedValue(new Error("fixture provider unavailable"));
+
+    await expect(parse(service)()).rejects.toThrow(
+      "fixture provider unavailable",
+    );
     expect(usage.total()).toBe(0);
   });
 });

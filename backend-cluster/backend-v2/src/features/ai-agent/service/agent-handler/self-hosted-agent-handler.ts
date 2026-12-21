@@ -8,6 +8,7 @@ import type { ServerResponse } from "node:http";
 import { logger } from "@/shared/logger";
 import { BadUserInputError } from "@/shared/errors";
 import type { IAiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
+import type { UsageReservation } from "@/features/feature-usage/service/feature-usage-service";
 import type { ILLMService } from "@/features/llm/service/llm-service";
 import {
   llmNotConfiguredError,
@@ -16,7 +17,7 @@ import {
 import type { ILedgerReceiptWorkflow } from "@/features/ledger/workflow/ledger-receipt-workflow";
 import type { IAuthorizationService } from "@/server/api/authorization";
 import { resolveAgentAccessMode } from "../../agent-access";
-import { BeancountAgent } from "./beancount-agent";
+import { BeancountAgent, estimateAgentStepTokens } from "./beancount-agent";
 import type { IAgentHandler, AgentHandlerContext } from "./agent-handler";
 import {
   settleApprovedToolCalls,
@@ -59,6 +60,61 @@ function enrichMessagesWithFileContext(messages: UIMessage[]): UIMessage[] {
 }
 
 /**
+ * Tools whose service holds its own share of the AI allowance. A turn hands
+ * its hold back before one runs, so the tool is admitted exactly as it is
+ * outside a turn rather than refused for the turn's own hold.
+ */
+const SELF_METERED_TOOLS: ReadonlySet<string> = new Set(["parseReceipt"]);
+
+/**
+ * A turn's hold on the AI allowance, settled once: to the turn's usage when
+ * it ends, or released (settled to 0) when the turn fails, its response
+ * closes first, or it runs a self-metered tool. A turn that released its hold
+ * is charged its usage when it ends, as every turn was before holds existed,
+ * and a turn that never ends is not charged.
+ */
+class TurnAllowance {
+  private held: UsageReservation | undefined;
+
+  constructor(
+    private readonly usage: IAiCfoUsageService,
+    private readonly userId: string,
+    reservation: UsageReservation,
+  ) {
+    this.held = reservation;
+  }
+
+  async release(): Promise<void> {
+    const held = this.held;
+    this.held = undefined;
+    if (!held) return;
+    try {
+      await this.usage.settle(this.userId, held, 0);
+    } catch (err) {
+      handlerLogger.error("Failed to release AI usage hold", {
+        userId: this.userId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  async charge(totalTokens: number): Promise<void> {
+    const held = this.held;
+    this.held = undefined;
+    try {
+      if (held) await this.usage.settle(this.userId, held, totalTokens);
+      else await this.usage.addTokenUsage(this.userId, totalTokens);
+    } catch (err) {
+      handlerLogger.error("Failed to record token usage", {
+        userId: this.userId,
+        totalTokens,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+}
+
+/**
  * The **in-process agent** (Path B) behind `POST /api-gateway/agent`: a bounded
  * tool-loop over the ledger services, running inside this process on the
  * fallback LanguageModel. This is the chat surface for mobile and the dashboard.
@@ -91,63 +147,78 @@ export class SelfHostedAgentHandler implements IAgentHandler {
     ) {
       throw llmNotConfiguredError();
     }
-    await this.aiCfoUsage.assertQuotaAvailable(userId);
-
-    const agent = new BeancountAgent(
-      this.model,
-      {
-        services,
-        identity,
-        ledgerId,
-        llmService: this.llmService,
-        ledgerReceiptWorkflow: this.ledgerReceiptWorkflow,
-        today: ctx.clock?.today,
-      },
-      accessMode,
-      ctx.clock,
+    // One step's worth of the allowance is held before any agent work. A turn
+    // is admitted while the month's count, holds included, is below the
+    // limit, so a burst of turns near the limit reaches the model once.
+    const allowance = new TurnAllowance(
+      this.aiCfoUsage,
+      userId,
+      await this.aiCfoUsage.reserveOrRefuse(
+        userId,
+        estimateAgentStepTokens(messages),
+      ),
     );
+    // A turn that errors or is cut off never finishes: the response closing
+    // releases its hold, which a finished turn has already settled.
+    res.once("close", () => void allowance.release());
 
-    // A Stop leaves tool calls with no result in the history the client
-    // re-sends, and the next turn must still reach the model (w31-routine/485).
-    let modelMessages;
+    let result;
     let settled;
     try {
-      const history = settleApprovedToolCalls(
-        messages,
-        agent.tools,
+      const agent = new BeancountAgent(
+        this.model,
+        {
+          services,
+          identity,
+          ledgerId,
+          llmService: this.llmService,
+          ledgerReceiptWorkflow: this.ledgerReceiptWorkflow,
+          today: ctx.clock?.today,
+        },
         accessMode,
+        ctx.clock,
       );
-      settled = history.inTrailingMessage;
-      modelMessages = await convertToModelMessages(
-        enrichMessagesWithFileContext(history.messages),
-        { ignoreIncompleteToolCalls: true },
-      );
-    } catch (err) {
-      handlerLogger.error("Failed to convert messages", { err });
-      throw new BadUserInputError("invalid message format");
-    }
 
-    const result = await agent.stream(modelMessages, {
-      onFinish: async ({ totalUsage }) => {
-        const totalTokens =
-          (totalUsage.inputTokens ?? 0) + (totalUsage.outputTokens ?? 0);
-        handlerLogger.debug("AI CFO token usage", {
-          userId,
-          inputTokens: totalUsage.inputTokens,
-          outputTokens: totalUsage.outputTokens,
-          totalTokens,
-        });
-        try {
-          await this.aiCfoUsage.addTokenUsage(userId, totalTokens);
-        } catch (err) {
-          handlerLogger.error("Failed to record token usage", {
+      // A Stop leaves tool calls with no result in the history the client
+      // re-sends, and the next turn must still reach the model (w31-routine/485).
+      let modelMessages;
+      try {
+        const history = settleApprovedToolCalls(
+          messages,
+          agent.tools,
+          accessMode,
+        );
+        settled = history.inTrailingMessage;
+        modelMessages = await convertToModelMessages(
+          enrichMessagesWithFileContext(history.messages),
+          { ignoreIncompleteToolCalls: true },
+        );
+      } catch (err) {
+        handlerLogger.error("Failed to convert messages", { err });
+        throw new BadUserInputError("invalid message format");
+      }
+
+      result = await agent.stream(modelMessages, {
+        onToolExecutionStart: async ({ toolCall }) => {
+          if (SELF_METERED_TOOLS.has(toolCall.toolName))
+            await allowance.release();
+        },
+        onFinish: async ({ totalUsage }) => {
+          const totalTokens =
+            (totalUsage.inputTokens ?? 0) + (totalUsage.outputTokens ?? 0);
+          handlerLogger.debug("AI CFO token usage", {
             userId,
+            inputTokens: totalUsage.inputTokens,
+            outputTokens: totalUsage.outputTokens,
             totalTokens,
-            error: err instanceof Error ? err.message : String(err),
           });
-        }
-      },
-    });
+          await allowance.charge(totalTokens);
+        },
+      });
+    } catch (err) {
+      await allowance.release();
+      throw err;
+    }
 
     ctx.onStreamReady?.();
     pipeUIMessageStreamToResponse({

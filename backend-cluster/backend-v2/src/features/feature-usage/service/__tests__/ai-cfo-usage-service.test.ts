@@ -50,53 +50,6 @@ describe("AiCfoUsageService", () => {
     });
   });
 
-  describe("assertQuotaAvailable", () => {
-    it("says the spent allowance is the requester's own plan", async () => {
-      mockGetUserTier.mockResolvedValue(SubscriptionTier.FREE);
-      mockFeatureUsageService.checkUsage.mockResolvedValue({
-        allowed: false,
-        currentCount: 20_000,
-        maxAllowed: 20_000,
-        billingMonth: "2026-11",
-      });
-
-      await expect(
-        service.assertQuotaAvailable("user-1"),
-      ).rejects.toMatchObject({
-        category: "RATE_LIMITED",
-        metadata: { limitOwner: "REQUESTER" },
-      });
-    });
-
-    it("names the account's monthly quota and when it resets", async () => {
-      mockGetUserTier.mockResolvedValue(SubscriptionTier.FREE);
-      mockFeatureUsageService.checkUsage.mockResolvedValue({
-        allowed: false,
-        currentCount: 20_000,
-        maxAllowed: 20_000,
-        billingMonth: "2026-12",
-      });
-
-      const error = await service
-        .assertQuotaAvailable("user-1")
-        .catch((e: unknown) => e);
-
-      expect(error).toMatchObject({
-        category: "RATE_LIMITED",
-        metadata: {
-          quotaScope: "account_monthly",
-          blockedUntil: "2027-01-01T00:00:00.000Z",
-        },
-      });
-      expect((error as Error).message).toBe(
-        "This account's monthly AI quota is used up (20000 of 20000 tokens in 2026-12). It resets at 2027-01-01T00:00:00.000Z.",
-      );
-      expect(
-        (error as { metadata: Record<string, unknown> }).metadata,
-      ).not.toHaveProperty("retryAfter");
-    });
-  });
-
   describe("reserveOrRefuse", () => {
     it("returns the hold the tier's limit admitted", async () => {
       mockGetUserTier.mockResolvedValue(SubscriptionTier.FREE);
@@ -130,9 +83,11 @@ describe("AiCfoUsageService", () => {
         reservedTokens: 0,
       });
 
-      await expect(
-        service.reserveOrRefuse("user-1", 1_500),
-      ).rejects.toMatchObject({
+      const error = await service
+        .reserveOrRefuse("user-1", 1_500)
+        .catch((e: unknown) => e);
+
+      expect(error).toMatchObject({
         category: "RATE_LIMITED",
         metadata: {
           quotaScope: "account_monthly",
@@ -140,6 +95,12 @@ describe("AiCfoUsageService", () => {
           limitOwner: "REQUESTER",
         },
       });
+      expect((error as Error).message).toBe(
+        "This account's monthly AI quota is used up (20000 of 20000 tokens in 2026-12). It resets at 2027-01-01T00:00:00.000Z.",
+      );
+      expect(
+        (error as { metadata: Record<string, unknown> }).metadata,
+      ).not.toHaveProperty("retryAfter");
     });
 
     it("answers a usage-store failure as the AI service being unavailable", async () => {

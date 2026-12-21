@@ -2,6 +2,7 @@ import { Output, type ModelMessage } from "ai";
 import { z } from "zod";
 import type { LLMClient } from "./llm-client";
 import type { ExtractTransactionsResult } from "../types";
+import { EXTRACTION_MAX_OUTPUT_TOKENS } from "./extraction-output-cap";
 
 const transactionSchema = z.object({
   date: z.string().describe("Transaction date in YYYY-MM-DD format"),
@@ -69,9 +70,7 @@ export async function callLLM({
   const result = await llmClient.generate({
     system,
     messages,
-    // Thinking counts toward this cap on current Claude models, and a long
-    // statement is thousands of tokens of JSON on its own.
-    maxOutputTokens: 16384,
+    maxOutputTokens: EXTRACTION_MAX_OUTPUT_TOKENS,
     output: Output.object({ schema }),
   });
 

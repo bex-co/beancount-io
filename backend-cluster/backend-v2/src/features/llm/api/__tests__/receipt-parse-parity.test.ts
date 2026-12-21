@@ -8,6 +8,7 @@ jest.mock("../../utils/recommend-accounts", () => ({
 }));
 import { recommendAccounts } from "../../utils/recommend-accounts";
 import { extractReceiptFromFile } from "../../utils/extract-receipt-from-file";
+import { estimateReceiptParseTokens } from "../../utils/extract-receipt-from-file/estimate-tokens";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { buildSchema } from "type-graphql";
@@ -31,6 +32,7 @@ import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
+import { allowanceDouble } from "../../service/__tests__/helpers/allowance-double";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 /** Each surface's own upload-URL request, which the key hints name (w31-routine/410). */
@@ -113,6 +115,7 @@ async function fixture(
     maxAllowed: 1000,
   }));
   const charge = jest.fn(async () => undefined);
+  const allowance = allowanceDouble({ check, charge });
   const state = { readable: true };
   const models = {
     user: {
@@ -183,7 +186,7 @@ async function fixture(
   const service = new LLMService(
     fava as never,
     { getObjectMetadata: metadata, generateDownloadUrl: download } as never,
-    { check, addTokenUsage: charge } as never,
+    allowance as never,
     {
       openai: { apiKey: "fixture", baseUrl: "https://api.openai.com/v1" },
     } as never,
@@ -218,6 +221,8 @@ async function fixture(
     state,
     check,
     charge,
+    reserve: allowance.reserve,
+    settle: allowance.settle,
     metadata,
     download,
     rest: (body: unknown = input, requestHeaders = headers) =>
@@ -329,6 +334,23 @@ it.each([
         });
       expect(f.charge).toHaveBeenCalledTimes(3);
       expect(f.charge).toHaveBeenCalledWith("usr_alice", 140);
+      // Each surface holds one estimate for both model calls before the
+      // extraction and settles it to what the two calls used together.
+      const estimate = estimateReceiptParseTokens({
+        format: "pdf",
+        mediaType: "application/pdf",
+      });
+      expect(f.reserve).toHaveBeenCalledTimes(3);
+      expect(f.reserve).toHaveBeenCalledWith("usr_alice", estimate);
+      expect(f.reserve.mock.invocationCallOrder[0]).toBeLessThan(
+        jest.mocked(extractReceiptFromFile).mock.invocationCallOrder[0],
+      );
+      expect(f.settle).toHaveBeenCalledTimes(3);
+      expect(f.settle).toHaveBeenCalledWith(
+        "usr_alice",
+        expect.objectContaining({ reservedTokens: estimate }),
+        140,
+      );
       expect(recommendAccounts).toHaveBeenCalledWith(
         expect.anything(),
         receipt,

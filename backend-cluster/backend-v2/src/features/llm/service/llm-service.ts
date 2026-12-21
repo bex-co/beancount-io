@@ -27,6 +27,8 @@ import { recommendAccounts } from "../utils/recommend-accounts";
 import { normalizeReceiptDate } from "../utils/normalize-receipt-date";
 import { categorizeTransactions } from "../utils/categorize-transactions";
 import { estimateCategorizationTokens } from "../utils/categorize-transactions/estimate-tokens";
+import { estimateFileParseTokens } from "../utils/extract-transactions-from-file/estimate-tokens";
+import { estimateReceiptParseTokens } from "../utils/extract-receipt-from-file/estimate-tokens";
 import { assertSuggestBatchSize } from "../utils/suggest-categories-cap";
 import { modelProxyError } from "../utils/model-proxy-error";
 import { UndecodableTextError } from "../utils/decode-text-upload";
@@ -41,7 +43,7 @@ import { parseLedgerId } from "@/shared/str";
 import { DirectiveType } from "@/foundation/fava";
 import { BadUserInputError, ConfigurationError } from "@/shared/errors";
 import { assertAssistedQuota, withAssistedQuota } from "./assisted-ai-quota";
-import type { RecentTransactionExample } from "../types";
+import type { RecentTransactionExample, TokenUsage } from "../types";
 import { logger } from "@/shared/logger";
 
 /** The output cap the raw proxy sends when a request names none (w3-routine/m52/t001). */
@@ -224,9 +226,36 @@ export class LLMService implements ILLMService {
     await assertAssistedQuota(this.aiCfoUsageService, userId);
   }
 
-  private async readUploadContentType(
+  /**
+   * One assisted model call, metered against the caller's AI allowance (ADR
+   * 0011 D4). The web holds `estimatedTokens` right before the call and
+   * settles the hold to what the call used, or 0 when it fails, so calls in
+   * flight together pass the allowance by at most one hold. Mobile is not
+   * gated and is charged what a completed call used.
+   */
+  private async meterAssistedCall<T extends { tokenUsage: TokenUsage }>(
+    userId: string,
+    platform: "web" | "mobile",
+    estimatedTokens: number,
+    call: () => Promise<T>,
+  ): Promise<T> {
+    if (platform !== "mobile") {
+      return withAssistedQuota(
+        this.aiCfoUsageService,
+        userId,
+        estimatedTokens,
+        call,
+      );
+    }
+    const result = await call();
+    const { inputTokens, outputTokens } = result.tokenUsage;
+    await this.recordUsage(userId, inputTokens + outputTokens);
+    return result;
+  }
+
+  private async readUpload(
     s3ObjectKey: string,
-  ): Promise<string | undefined> {
+  ): Promise<{ stored: string | undefined; contentLength: number }> {
     const { contentType, contentLength } =
       await this.assetStorage.getObjectMetadata(s3ObjectKey);
     if (contentLength === 0) {
@@ -244,7 +273,7 @@ export class LLMService implements ILLMService {
       this.config.tempAssetMaxBytes,
       "objectKey",
     );
-    return contentType;
+    return { stored: contentType, contentLength: contentLength ?? 0 };
   }
 
   async parseFile(
@@ -271,7 +300,7 @@ export class LLMService implements ILLMService {
     this.assertLlmConfigured();
     await this.assertAssistedQuotaAvailable(userId, platform);
 
-    const stored = await this.readUploadContentType(s3ObjectKey);
+    const { stored, contentLength } = await this.readUpload(s3ObjectKey);
     const mediaType = statementMediaType(stored, s3ObjectKey, format);
 
     // Only formats the models read, refused before the download, the model
@@ -296,15 +325,21 @@ export class LLMService implements ILLMService {
     // A text upload is decoded by its byte-order mark, the stored type's
     // charset, UTF-8, its own header's charset, or Windows-1252; bytes none
     // of those read are refused before the model and any charge (w31-routine/412).
-    const { transactions, tokenUsage, removedDescriptionCount } =
-      await extractTransactionsFromFile({
-        llmClient: this.llmClient,
-        fileUrl: downloadUrl,
-        format,
-        mediaType,
-        charset: mediaTypeCharset(stored),
-        maxBytes: this.config.tempAssetMaxBytes,
-      }).catch((error: unknown) => {
+    const { transactions, removedDescriptionCount } =
+      await this.meterAssistedCall(
+        userId,
+        platform,
+        estimateFileParseTokens({ format, mediaType, contentLength }),
+        () =>
+          extractTransactionsFromFile({
+            llmClient: this.llmClient,
+            fileUrl: downloadUrl,
+            format,
+            mediaType,
+            charset: mediaTypeCharset(stored),
+            maxBytes: this.config.tempAssetMaxBytes,
+          }),
+      ).catch((error: unknown) => {
         // The object grew past the cap after its size was checked.
         if (error instanceof BodyTooLargeError)
           throw tempAssetTooLargeError("objectKey", error.maxBytes);
@@ -321,11 +356,6 @@ export class LLMService implements ILLMService {
         removedDescriptionCount,
       });
     }
-
-    await this.aiCfoUsageService.addTokenUsage(
-      userId,
-      tokenUsage.inputTokens + tokenUsage.outputTokens,
-    );
 
     return {
       rows: transactions.map((txn) => ({
@@ -354,7 +384,7 @@ export class LLMService implements ILLMService {
     await this.assertAssistedQuotaAvailable(userId, platform);
 
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
-    const stored = await this.readUploadContentType(s3ObjectKey);
+    const { stored } = await this.readUpload(s3ObjectKey);
     const mediaType = uploadedMediaType(stored, s3ObjectKey);
 
     // Exactly the formats the models read. Any `image/*` used to pass, so an
@@ -374,38 +404,52 @@ export class LLMService implements ILLMService {
       await this.assetStorage.generateDownloadUrl(s3ObjectKey);
     const format = getFormatFromContentType(mediaType);
 
-    const [{ transaction: txn, tokenUsage: parseTokenUsage }, accountItems] =
-      await Promise.all([
-        extractReceiptFromFile({
-          llmClient: this.llmClient,
-          fileUrl: downloadUrl,
-          format,
-          mediaType,
-          maxBytes: this.config.tempAssetMaxBytes,
-        }),
-        this.ledgerAccountService.getAccountDirectives(
-          ledgerOwner,
-          ledgerName,
-          identity,
-        ),
-      ]);
+    // One hold covers both model calls, so a parse is never refused or
+    // charged between its extraction and its recommendation.
+    const { txn, recommendation } = await this.meterAssistedCall(
+      userId,
+      platform,
+      estimateReceiptParseTokens({ format, mediaType }),
+      async () => {
+        const [{ transaction, tokenUsage: parseUsage }, accountItems] =
+          await Promise.all([
+            extractReceiptFromFile({
+              llmClient: this.llmClient,
+              fileUrl: downloadUrl,
+              format,
+              mediaType,
+              maxBytes: this.config.tempAssetMaxBytes,
+            }),
+            this.ledgerAccountService.getAccountDirectives(
+              ledgerOwner,
+              ledgerName,
+              identity,
+            ),
+          ]);
 
-    const openAccounts = accountItems
-      .filter((item) => !item.closedAt)
-      .map((item) => item.account);
+        const openAccounts = accountItems
+          .filter((item) => !item.closedAt)
+          .map((item) => item.account);
 
-    // A refund reverses the same expense and payment accounts as its purchase.
-    // The recommender uses a positive amount to pick income accounts.
-    const purchase = txn.amount > 0 ? { ...txn, amount: -txn.amount } : txn;
-    const { recommendation, tokenUsage: recommendTokenUsage } =
-      await recommendAccounts(this.llmClient, purchase, openAccounts);
-
-    const totalTokens =
-      parseTokenUsage.inputTokens +
-      parseTokenUsage.outputTokens +
-      recommendTokenUsage.inputTokens +
-      recommendTokenUsage.outputTokens;
-    await this.aiCfoUsageService.addTokenUsage(userId, totalTokens);
+        // A refund reverses the same expense and payment accounts as its
+        // purchase. The recommender uses a positive amount to pick income
+        // accounts.
+        const purchase =
+          transaction.amount > 0
+            ? { ...transaction, amount: -transaction.amount }
+            : transaction;
+        const { recommendation, tokenUsage: recommendUsage } =
+          await recommendAccounts(this.llmClient, purchase, openAccounts);
+        return {
+          txn: transaction,
+          recommendation,
+          tokenUsage: {
+            inputTokens: parseUsage.inputTokens + recommendUsage.inputTokens,
+            outputTokens: parseUsage.outputTokens + recommendUsage.outputTokens,
+          },
+        };
+      },
+    );
 
     return {
       date: normalizeReceiptDate(txn.date),
@@ -496,23 +540,12 @@ export class LLMService implements ILLMService {
       recentExamples: recentExamples.slice(0, 30),
       autoAccounts,
     };
-    // The web holds the call's estimate against the quota and settles it to
-    // the real usage (0 when the call fails); mobile is not gated and is
-    // charged for what a completed call used.
-    const call = () => categorizeTransactions(this.llmClient, request);
-    const { suggestions } =
-      platform === "mobile"
-        ? await call().then(async (result) => {
-            const { inputTokens, outputTokens } = result.tokenUsage;
-            await this.recordUsage(userId, inputTokens + outputTokens);
-            return result;
-          })
-        : await withAssistedQuota(
-            this.aiCfoUsageService,
-            userId,
-            estimateCategorizationTokens(request),
-            call,
-          );
+    const { suggestions } = await this.meterAssistedCall(
+      userId,
+      platform,
+      estimateCategorizationTokens(request),
+      () => categorizeTransactions(this.llmClient, request),
+    );
 
     return suggestions.map((s) => ({
       rowIndex: s.rowIndex,

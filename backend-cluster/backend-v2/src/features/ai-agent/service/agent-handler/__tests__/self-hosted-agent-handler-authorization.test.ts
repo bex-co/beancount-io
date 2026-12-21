@@ -32,11 +32,11 @@ describe("SelfHostedAgentHandler authorization boundary", () => {
       authorize: jest.fn(),
       authorizeOrThrow: jest.fn().mockRejectedValue(unavailable),
     };
-    const assertQuotaAvailable = jest.fn();
+    const reserveOrRefuse = jest.fn();
     const model = { doStream: jest.fn() };
     const handler = new SelfHostedAgentHandler(
       model as never,
-      { assertQuotaAvailable } as never,
+      { reserveOrRefuse } as never,
       {} as never,
       {} as never,
       authorization,
@@ -68,7 +68,7 @@ describe("SelfHostedAgentHandler authorization boundary", () => {
       resource: "ledger:alice/main",
     });
     expect(authorization.authorize).not.toHaveBeenCalled();
-    expect(assertQuotaAvailable).not.toHaveBeenCalled();
+    expect(reserveOrRefuse).not.toHaveBeenCalled();
     expect(model.doStream).not.toHaveBeenCalled();
   });
 
@@ -80,11 +80,11 @@ describe("SelfHostedAgentHandler authorization boundary", () => {
       authorize: jest.fn().mockResolvedValue({ allowed: true }),
       authorizeOrThrow: jest.fn().mockResolvedValue(undefined),
     };
-    const assertQuotaAvailable = jest.fn();
+    const reserveOrRefuse = jest.fn();
     const res = { setHeader: jest.fn(), write: jest.fn() };
     const handler = new SelfHostedAgentHandler(
       createUnconfiguredModel(),
-      { assertQuotaAvailable } as never,
+      { reserveOrRefuse } as never,
       {} as never,
       {} as never,
       authorization,
@@ -112,7 +112,7 @@ describe("SelfHostedAgentHandler authorization boundary", () => {
         hint: "Set ANTHROPIC_API_KEY or OPENAI_API_KEY (see .env.example)",
       },
     });
-    expect(assertQuotaAvailable).not.toHaveBeenCalled();
+    expect(reserveOrRefuse).not.toHaveBeenCalled();
     expect(res.write).not.toHaveBeenCalled();
   });
 });

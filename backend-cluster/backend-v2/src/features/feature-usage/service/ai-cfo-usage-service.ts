@@ -40,7 +40,6 @@ export type AiCfoUsageInfo = {
  */
 export interface IAiCfoUsageService {
   check(userId: string): Promise<UsageCheckResult>;
-  assertQuotaAvailable(userId: string): Promise<void>;
   addTokenUsage(userId: string, totalTokens: number): Promise<void>;
   reserve(userId: string, estimatedTokens: number): Promise<UsageReservation>;
   reserveOrRefuse(
@@ -103,15 +102,11 @@ export class AiCfoUsageService implements IAiCfoUsageService {
     return result;
   }
 
-  async assertQuotaAvailable(userId: string): Promise<void> {
-    const result = await this.readUsageStore(userId, () => this.check(userId));
-    if (!result.allowed) throw monthlyQuotaRefusal(userId, result);
-  }
-
   /**
    * `reserve` for a caller that answers a spent allowance with the account's
-   * monthly refusal, as `assertQuotaAvailable` does: holds `estimatedTokens`
-   * until `settle`, or throws that refusal and holds nothing.
+   * monthly refusal (429 `account_monthly`: the model proxy and the agent):
+   * holds `estimatedTokens` until `settle`, or throws that refusal and holds
+   * nothing.
    */
   async reserveOrRefuse(
     userId: string,

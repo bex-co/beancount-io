@@ -7,6 +7,7 @@ import {
   type ModelMessage,
 } from "ai";
 import { logger } from "@/shared/logger";
+import { estimateModelCallTokens } from "@/features/llm/utils/estimate-model-call-tokens";
 import { createAgentTools, type AgentTools } from "../../tools";
 import type { ToolContext } from "../../tools/types";
 import type { AgentAccessMode } from "../../agent-access";
@@ -72,6 +73,31 @@ For uploaded receipts, invoices, or statements, analyze the file and report or d
 
 Work in at most 10 steps. Answer concisely, with concrete numbers.`;
 
+/**
+ * The most one step may write. Without a cap the provider defaults to the
+ * model's max (tens of thousands of tokens), which reserves a huge
+ * output-token budget on every request and trips rate limits immediately,
+ * especially on subscription/OAuth tokens. 8k is ample for chat + tool steps.
+ */
+const AGENT_STEP_MAX_OUTPUT_TOKENS = 8192;
+
+/**
+ * What a turn holds against the AI allowance while it runs (ADR 0011 D4): one
+ * model step, the instructions and the conversation as its prompt plus the
+ * step's output cap. The hold is settled to the whole turn's usage.
+ */
+export function estimateAgentStepTokens(
+  conversation: readonly unknown[],
+): number {
+  return (
+    estimateModelCallTokens(
+      AGENT_SYSTEM_PROMPT,
+      JSON.stringify(conversation),
+      0,
+    ) + AGENT_STEP_MAX_OUTPUT_TOKENS
+  );
+}
+
 export class BeancountAgent {
   private readonly agent: ToolLoopAgent<never, AgentTools>;
 
@@ -91,11 +117,7 @@ export class BeancountAgent {
       tools: createAgentTools(toolContext, accessMode),
       stopWhen: stepCountIs(10),
       maxRetries: 3,
-      // Cap output per step. Without this the provider defaults to the model's
-      // max (tens of thousands of tokens), which reserves a huge output-token budget on
-      // every request and trips rate limits immediately — especially on
-      // subscription/OAuth tokens. 8k is ample for chat + tool steps.
-      maxOutputTokens: 8192,
+      maxOutputTokens: AGENT_STEP_MAX_OUTPUT_TOKENS,
     });
   }
 
