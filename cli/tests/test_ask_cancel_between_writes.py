@@ -203,7 +203,6 @@ def test_ctrl_c_between_writes_names_the_landed_one_and_exits(
         ],
     )
 
-    Path("/tmp/731screen.txt").write_bytes(run.emitted)
     assert run.status == 0, run.screen
     assert stub_model.count == 1, "the cancelled turn sent a follow-up request"
     assert "(cancelled" in run.screen
