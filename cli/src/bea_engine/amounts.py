@@ -783,13 +783,16 @@ def refuse_repeating(subject: str, number: Any, currency: Any, instead: str = ""
     if not isinstance(number, Repeating):
         return
     unit = f" {currency}" if isinstance(currency, str) else ""
-    places = max(2, 1 - number.adjusted())
-    example = number.quantize(Decimal(1).scaleb(-places))
     raise ValueError(
         f"{subject} does not divide exactly: Beancount would store {format(number, 'f')}{unit}, and every report "
         f"in its currency would then print that many decimal places. Write the amount to the precision you mean, "
-        f"such as {format(example, 'f')}{unit}{instead}."
+        f"such as {format(written_example(number), 'f')}{unit}{instead}."
     )
+
+
+def written_example(number: Decimal) -> Decimal:
+    """A repeating `number` cut to what a person would write: cents, or its first significant digit if finer."""
+    return number.quantize(Decimal(1).scaleb(-max(2, 1 - number.adjusted())))
 
 
 def refuse_repeating_posting(subject: str, posting: Any, text: str) -> None:

@@ -32,6 +32,7 @@ from bea_engine import protocol
 from bea_engine.amounts import (
     TOO_LONG_FOR_BEANCOUNT,
     JsonFloat,
+    Repeating,
     exact_decimal_form,
     grammar_spelling,
     group_separator_indexes,
@@ -43,6 +44,7 @@ from bea_engine.amounts import (
     refuse_repeating,
     refuse_repeating_posting,
     space_name,
+    written_example,
 )
 from bea_engine.include_glob import typed_backslash
 from bea_engine.ledger import write, writer
@@ -2024,6 +2026,14 @@ def _parse_balance_amount(
         refuse_repeating(f"--amount {text!r}", entry.amount.number, entry.amount.currency)
     except ValueError as exc:
         raise protocol.UsageError(f"{exc} Nothing was written.") from None
+    if isinstance(entry.tolerance, Repeating):
+        # `~ 1/3` was written as 28 digits of tolerance at exit 0 (w1/628).
+        example = f"{entry.amount.number:f} ~ {written_example(entry.tolerance):f} {entry.amount.currency}"
+        raise protocol.UsageError(
+            f"The tolerance in --amount {text!r} does not divide exactly: Beancount would store "
+            f"~ {entry.tolerance:f} {entry.amount.currency}. Write the tolerance to the precision you mean, "
+            f"such as --amount '{example}'. Nothing was written."
+        )
     return entry.amount.number, entry.amount.currency, entry.tolerance
 
 

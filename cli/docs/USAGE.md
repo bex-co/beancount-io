@@ -1863,7 +1863,9 @@ quotient that does not terminate, such as `100/3 USD` in a `--posting`, a bulk
 `amount`, or `add balance --amount`, is refused and nothing is written:
 Beancount would store it rounded to 28 digits, and every report in that
 currency would print that many decimals. The refusal names an amount to write
-instead, such as `33.33 USD`. Costs and prices are judged the same way:
+instead, such as `33.33 USD`. So is a balance tolerance:
+`--amount '1000.00 ~ 1/3 USD'` is refused, naming `1000.00 ~ 0.33 USD`, while
+`~ 1/4` is written `~ 0.25`. Costs and prices are judged the same way:
 `{100/3 USD}`, `{{100/3 USD}}`, `@ 100/3 USD` and `@@ 100/3 USD` are refused
 too. A `@@` total is judged as typed, so an exact total over units it does not
 divide (`3 HOOL @@ 100 USD`) is still written. A zero divisor, literal (`100/0`,

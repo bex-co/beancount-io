@@ -12,6 +12,10 @@ or `{{...}}` total typed as `100/3 USD` were written as 28 digits at exit 0
 (w1/317). They are refused too; a `@@` total is judged as typed, so an exact
 `@@ 100 USD` over 3 units, which the grammar divides into a repeating price,
 is still written.
+
+A balance tolerance did the same: `--amount '1000.00 ~ 1/3 USD'` was written
+as `~ 0.3333333333333333333333333333 USD` at exit 0 (w1/628). It is refused,
+and an exact `~ 1/4` is still written as `~ 0.25`.
 """
 
 from __future__ import annotations
@@ -112,6 +116,26 @@ def test_a_balance_amount_that_does_not_divide_exactly_is_refused(tmp_path: Path
     message = " ".join(result.stderr.split())
     assert "--amount '100/3 USD' does not divide exactly" in message
     assert "such as 33.33 USD" in message
+
+
+def test_a_balance_tolerance_that_does_not_divide_exactly_is_refused(tmp_path: Path) -> None:
+    """`~ 1/3` was written as `~ 0.3333333333333333333333333333 USD` at exit 0 (w1/628)."""
+    amount = "1000.00 ~ 1/3 USD"
+    result = _bea(tmp_path, "balance", "-a", "Assets:Checking", "--date", "2026-01-11", "--amount", amount)
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert _ledger(tmp_path) == LEDGER
+    message = " ".join(result.stderr.split())
+    assert f"The tolerance in --amount '{amount}' does not divide exactly" in message
+    assert "such as --amount '1000.00 ~ 0.33 USD'" in message
+
+
+def test_an_exact_balance_tolerance_is_still_written_evaluated(tmp_path: Path) -> None:
+    result = _bea(tmp_path, "balance", "-a", "Assets:Checking", "--date", "2026-01-11", "--amount", "1000.00 ~ 1/4 USD")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    written = " ".join(_ledger(tmp_path).removeprefix(LEDGER).split())
+    assert written == "2026-01-11 balance Assets:Checking 1000.00 ~ 0.25 USD"
 
 
 def test_exact_arithmetic_is_still_written_evaluated(tmp_path: Path) -> None:
