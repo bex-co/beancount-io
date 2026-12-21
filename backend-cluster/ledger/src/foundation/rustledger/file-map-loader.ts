@@ -524,7 +524,7 @@ export function includeGlobMatches(
   return paths.filter((path) => budget.test(pattern, path)).sort();
 }
 
-/** Default ledger parse root (see the Python service's `clone_and_load_beanfile`). */
+/** Default ledger parse root. */
 export const DEFAULT_ENTRY_POINT = "main.bean";
 
 /** The narrow slice of the generated Gitea client this loader depends on. */
