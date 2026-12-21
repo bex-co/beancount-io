@@ -18,6 +18,7 @@ import { withAppMarker } from "@/common/site-url";
  */
 export function redirectSystemPath({
   path,
+  initial,
 }: {
   path: string;
   initial: boolean;
@@ -42,7 +43,7 @@ export function redirectSystemPath({
         serverUrl = HOSTED_APP_ORIGIN;
       }
     }
-    return rewriteSystemPath(path, serverUrl);
+    return rewriteSystemPath(path, serverUrl, initial);
   } catch {
     return "/";
   }

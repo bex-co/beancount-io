@@ -197,8 +197,11 @@ describe("useUnsavedChangesGuard", () => {
 // Transaction, which only the file editor had registered with the guard the
 // link asks first.
 describe("useUnsavedChangesGuard and app links", () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { confirmDiscardUnsavedEdits } = require("../../unsaved-edits-guard");
+  const {
+    confirmDiscardUnsavedEdits,
+    navigateDiscardingUnsavedEdits,
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+  } = require("../../unsaved-edits-guard");
 
   it("lets a link through when nothing is unsaved", async () => {
     useUnsavedChangesGuard(false);
@@ -245,5 +248,29 @@ describe("useUnsavedChangesGuard and app links", () => {
     const answer = confirmDiscardUnsavedEdits();
     expect(alerts).toEqual([]);
     expect(await answer).toBe(false);
+  });
+
+  // w23-routine/446: an incoming link asks first and then navigates itself,
+  // so Discard on its alert is the only answer the user gives.
+  it("lets the link's own navigation through after Discard, without a second alert", async () => {
+    useUnsavedChangesGuard(true);
+    const answer = confirmDiscardUnsavedEdits();
+    alerts[0].buttons.find((b) => b.style === "destructive").onPress();
+    expect(await answer).toBe(true);
+    await navigateDiscardingUnsavedEdits(async () => {
+      onPrevent!({ data: { action } });
+    });
+    expect(alerts.length).toBe(1);
+    expect(dispatched).toEqual([action]);
+  });
+
+  it("asks on Back again once the link's navigation is over", async () => {
+    useUnsavedChangesGuard(true);
+    await navigateDiscardingUnsavedEdits(async () => undefined);
+    onPrevent!({ data: { action } });
+    expect(alerts.map((alert) => alert.title)).toEqual([
+      "ledgerEditorUnsavedTitle",
+    ]);
+    expect(dispatched).toEqual([]);
   });
 });

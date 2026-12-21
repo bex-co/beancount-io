@@ -8,7 +8,11 @@ import {
 import { withAppMarker } from "@/common/site-url";
 import { ledgerVar } from "@/common/vars";
 import { setTransactionFiltersForLedger } from "@/screens/transactions-screen/filters/var";
-import { confirmDiscardUnsavedEdits } from "@/common/unsaved-edits-guard";
+import {
+  confirmDiscardUnsavedEdits,
+  hasUnsavedEdits,
+  navigateDiscardingUnsavedEdits,
+} from "@/common/unsaved-edits-guard";
 import type { AppLinkTarget } from "./resolve-app-link";
 export { isOAuthCallbackUrl } from "./oauth-callback-url";
 
@@ -85,6 +89,10 @@ export async function openAppLinkTarget(args: {
 }): Promise<OpenAppLinkResult> {
   const { client, sourceUrl, isCurrentSession } = args;
   let target = args.target;
+  const incoming = args.navigation !== "push";
+  // Read as the link arrives, as `rewriteSystemPath` did: an incoming link that
+  // found a screen with unsaved edits was left for this function to navigate.
+  const held = incoming && hasUnsavedEdits();
   if (recentlyHandedToBrowser(sourceUrl)) {
     return { ok: false, reason: "unreadable" };
   }
@@ -111,12 +119,14 @@ export async function openAppLinkTarget(args: {
     return { ok: false, reason: "aborted" };
   }
 
-  // Switching ledgers remounts the file editor clean before any navigation
-  // could ask about its draft, so ask first; Cancel keeps the editor, its
-  // draft and the ledger (w21/090). A same-ledger link reaches the editor's
-  // own beforeRemove guard.
+  // Ask before a link throws away unsaved edits. Switching ledgers remounts
+  // the file editor clean before any navigation could ask about its draft
+  // (w21/090), and an incoming link replaces the screen showing, whichever
+  // ledger it names, by a navigation that skips the screen's own guard
+  // (w23-routine/446). Cancel keeps the screen, its draft and the ledger. A
+  // link tapped inside the app to the same ledger pushes over the screen.
   if (
-    ledgerVar() !== target.ledgerFullName &&
+    (incoming || ledgerVar() !== target.ledgerFullName) &&
     !(await confirmDiscardUnsavedEdits())
   ) {
     return { ok: false, reason: "aborted" };
@@ -133,6 +143,24 @@ export async function openAppLinkTarget(args: {
   if (args.navigation === "push") {
     if (target.href !== "/") router.push(target.href as Href);
     return { ok: true };
+  }
+  if (held) {
+    // Expo Router left this link to us. `dismissTo` goes back to a tab or
+    // screen already in the stack, as its own navigation does, and `replace`
+    // then gives a form linked over itself a fresh start. The answer above was
+    // the only one: the screens' guards let both through.
+    let aborted = false;
+    await navigateDiscardingUnsavedEdits(async () => {
+      router.dismissTo(target.href as Href);
+      await afterNavigatorReady();
+      if (!isCurrentSession()) {
+        aborted = true;
+        return;
+      }
+      router.replace(target.href as Href);
+      await afterNavigatorReady();
+    });
+    return aborted ? { ok: false, reason: "aborted" } : { ok: true };
   }
   await afterNavigatorReady();
   if (!isCurrentSession()) {

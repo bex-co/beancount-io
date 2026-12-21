@@ -4,7 +4,10 @@ import { useNavigation } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { useIsHere } from "@/common/hooks/use-is-here";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { registerUnsavedEditsGuard } from "@/common/unsaved-edits-guard";
+import {
+  discardingUnsavedEdits,
+  registerUnsavedEditsGuard,
+} from "@/common/unsaved-edits-guard";
 
 /**
  * Ask before a screen with unsaved changes is left: Cancel stays with the
@@ -49,7 +52,11 @@ import { registerUnsavedEditsGuard } from "@/common/unsaved-edits-guard";
  * the link, which then opens its own target, so it moves no screen of its own
  * and is not tied to this one being shown: a dirty form under another is still
  * asked (w21/923). While a write is on its way the link is refused without
- * asking, since the screen it would replace is waiting for that write.
+ * asking, since the screen it would replace is waiting for that write. Every
+ * incoming link asks the same way, since Expo Router's own navigation to one
+ * removed the screen without `beforeRemove` (w23-routine/446). The link then
+ * navigates itself, and Discard there is the one answer: this guard lets that
+ * navigation through instead of asking again.
  */
 export function useUnsavedChangesGuard(
   hasUnsavedChanges: boolean,
@@ -100,6 +107,10 @@ export function useUnsavedChangesGuard(
       return;
     }
     if (writing) return;
+    if (discardingUnsavedEdits()) {
+      navigation.dispatch(data.action);
+      return;
+    }
     Alert.alert(
       t("ledgerEditorUnsavedTitle"),
       t("ledgerEditorUnsavedMessage"),

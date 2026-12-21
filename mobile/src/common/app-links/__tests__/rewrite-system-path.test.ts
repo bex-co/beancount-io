@@ -7,6 +7,7 @@ import {
   rewriteSystemPath,
 } from "../rewrite-system-path";
 import { clearPendingAppLink, takePendingAppLink } from "../pending-app-link";
+import { registerUnsavedEditsGuard } from "../../unsaved-edits-guard";
 
 describe("rewriteSystemPath", () => {
   afterEach(() => {
@@ -45,6 +46,57 @@ describe("rewriteSystemPath", () => {
     expect(hrefToPath(target!.href)).toBe(
       "/account-detail?account=Assets%3ACash&ledger=open_ledger%2Fexample",
     );
+  });
+});
+
+// w23-routine/446: Expo Router navigated to a link itself, and its navigation
+// skipped the dirty form's `beforeRemove`, so the draft went without a word.
+describe("a ledger link reaching a running app over unsaved edits", () => {
+  const link = "beancount:///ledger/alice/books/accounts";
+  let unregister: () => void = () => {};
+
+  beforeEach(() => {
+    unregister = registerUnsavedEditsGuard(async () => true);
+  });
+  afterEach(() => {
+    unregister();
+    clearPendingAppLink();
+  });
+
+  it("keeps the app where it is, the link still stashed for the handler", () => {
+    expect(rewriteSystemPath(link, undefined, false)).toBe(null);
+    expect(takePendingAppLink()?.target.href).toBe("/accounts");
+  });
+
+  it("is rewritten as before with nothing unsaved, or at a cold start", () => {
+    expect(rewriteSystemPath(link, undefined, true)).toBe("/accounts");
+    unregister();
+    expect(rewriteSystemPath(link, undefined, false)).toBe("/accounts");
+  });
+
+  it("leaves the OAuth callback and other paths alone", () => {
+    expect(
+      rewriteSystemPath(
+        "io.beancount.ios:/oauth/callback?code=x",
+        undefined,
+        false,
+      ),
+    ).toBe("io.beancount.ios:/oauth/callback?code=x");
+    expect(rewriteSystemPath("/auth/welcome", undefined, false)).toBe(
+      "/auth/welcome",
+    );
+  });
+
+  it("is told by the native intent whether the app was running", () => {
+    const intent = fs
+      .readFileSync(
+        path.join(__dirname, "../../../../app/+native-intent.tsx"),
+        "utf8",
+      )
+      .replace(/\s+/g, "");
+    expect(
+      intent.includes("returnrewriteSystemPath(path,serverUrl,initial);"),
+    ).toBe(true);
   });
 });
 

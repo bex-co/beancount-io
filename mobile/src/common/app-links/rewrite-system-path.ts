@@ -1,15 +1,18 @@
 import { setPendingAppLink } from "./pending-app-link";
 import { resolveAppLink, HOSTED_APP_ORIGIN } from "./resolve-app-link";
 import { isOAuthCallbackUrl } from "./oauth-callback-url";
+import { hasUnsavedEdits } from "../unsaved-edits-guard";
 import type { Href } from "expo-router";
 
 /**
  * Pure rewrite used by `app/+native-intent.tsx`. Kept free of server-url vars
- * so unit tests can load it under jest-lite.
+ * so unit tests can load it under jest-lite. `initial` is false for a link that
+ * reaches an app already running.
  */
 export function rewriteSystemPath(
   path: string,
   serverUrl: string = HOSTED_APP_ORIGIN,
+  initial = true,
 ): string | null {
   if (isOAuthCallbackUrl(path)) {
     return path;
@@ -29,6 +32,13 @@ export function rewriteSystemPath(
   }
 
   setPendingAppLink(target, url);
+  // Expo Router's own navigation to the link drops the screens it replaces
+  // without their unsaved-changes alert. While a screen holds unsaved edits the
+  // app stays put, and the link handler (`openAppLinkTarget`) asks before it
+  // navigates (w23-routine/446).
+  if (!initial && hasUnsavedEdits()) {
+    return null;
+  }
   return hrefToPath(target.href);
 }
 
