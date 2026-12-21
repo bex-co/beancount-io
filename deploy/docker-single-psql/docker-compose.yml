@@ -177,8 +177,9 @@ services:
       SERVER_URL: https://${API_DOMAIN:?Set API_DOMAIN in .env}
       DASHBOARD_URL: https://${APP_DOMAIN:?Set APP_DOMAIN in .env}
       # The dashboard's browser code calls API_DOMAIN with the sign-in cookie,
-      # a cross-origin request. backend-v2 lets only beancount.io, localhost
-      # and these origins read the answer; DASHBOARD_URL alone does not.
+      # a cross-origin request. Current backend-v2 lets the DASHBOARD_URL
+      # origin read the answer by itself; older images answer only
+      # beancount.io, localhost and these origins, so this line stays for them.
       EXTRA_ALLOWED_ORIGINS: https://${APP_DOMAIN:?Set APP_DOMAIN in .env}
       # Parent domain the sign-in cookie is shared across (blank keeps the
       # code default, beancount.io's own domain, which a browser rejects on
