@@ -5,8 +5,11 @@ name: Publish (mcp registry)
 # backend-cluster/backend-v2/server.json:
 # - Every run validates server.json with mcp-publisher. Pull requests, and
 #   pushes that touch only this workflow, validate and stop.
-# - A push to main whose commits changed server.json, or a manual dispatch with
-#   `publish` set, publishes.
+# - mcp-publisher is upstream's latest release. Each job checks the release
+#   tarball's Sigstore signature before unpacking it, so the registry key only
+#   ever reaches a binary built by upstream's release workflow.
+# - A push to main whose commits changed server.json, or a manual dispatch on
+#   main with `publish` set, publishes.
 # - A published version is immutable, so the publish job refuses a version the
 #   registry already has: a listing change must bump `version`.
 # - Authentication is the registry's domain proof. MCP_REGISTRY_PRIVATE_KEY,
@@ -49,8 +52,14 @@ env:
   PROOF_URL: https://beancount.io/.well-known/mcp-registry-auth
   # The latest release on purpose: the registry rejects stale publisher
   # binaries with "invalid audience", so a pin would be the first thing to
-  # break. Both jobs run on ubuntu-latest, so the platform is fixed.
-  PUBLISHER_URL: https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz
+  # break. Both jobs run on ubuntu-latest, so the platform is fixed. In place
+  # of a pin, the tarball must carry a Sigstore signature whose certificate
+  # GitHub Actions issued to the registry repository's release workflow
+  # running at a version tag.
+  PUBLISHER_RELEASES: https://github.com/modelcontextprotocol/registry/releases
+  PUBLISHER_ASSET: mcp-publisher_linux_amd64.tar.gz
+  PUBLISHER_IDENTITY: '^https://github\.com/modelcontextprotocol/registry/\.github/workflows/release\.yml@refs/tags/v[0-9.]+$'
+  PUBLISHER_ISSUER: https://token.actions.githubusercontent.com
 
 jobs:
   validate:
@@ -86,8 +95,30 @@ jobs:
           fi
           echo "server_changed=$changed" >> "$GITHUB_OUTPUT"
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
       - name: Install mcp-publisher
-        run: curl -sSfL "$PUBLISHER_URL" | tar xz mcp-publisher
+        run: |
+          set -euo pipefail
+          # Resolve "latest" once, so the tarball and its bundle are one release.
+          latest=$(curl -sSfL -o /dev/null -w '%{url_effective}' "${PUBLISHER_RELEASES}/latest")
+          tag=${latest##*/tag/}
+          if [[ ! "$tag" =~ ^v[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "::error::could not resolve the latest mcp-publisher release from ${latest}"
+            exit 1
+          fi
+          dl="${RUNNER_TEMP}/mcp-publisher-${tag}"
+          mkdir -p "$dl"
+          curl -sSfL -o "${dl}/${PUBLISHER_ASSET}" "${PUBLISHER_RELEASES}/download/${tag}/${PUBLISHER_ASSET}"
+          curl -sSfL -o "${dl}/${PUBLISHER_ASSET}.sigstore.json" "${PUBLISHER_RELEASES}/download/${tag}/${PUBLISHER_ASSET}.sigstore.json"
+          # Unpack only a tarball whose signature checks out.
+          cosign verify-blob --bundle "${dl}/${PUBLISHER_ASSET}.sigstore.json" \
+            --certificate-identity-regexp "$PUBLISHER_IDENTITY" \
+            --certificate-oidc-issuer "$PUBLISHER_ISSUER" \
+            "${dl}/${PUBLISHER_ASSET}"
+          tar xzf "${dl}/${PUBLISHER_ASSET}" mcp-publisher
+          echo "mcp-publisher ${tag}: Sigstore signature verified"
 
       - name: Validate the listing
         run: ./mcp-publisher validate "$SERVER_JSON"
@@ -103,10 +134,12 @@ jobs:
     needs: validate
     # Compare the pushed Git range rather than optional commit-path payload
     # fields. Workflow-only pushes still validate and stop; environment approval
-    # remains mandatory for actual publication.
+    # remains mandatory for actual publication. A publish dispatch from another
+    # branch is skipped here; the environment's main-only rule is what enforces
+    # it, since a branch's copy of this file is the one that runs.
     if: >-
       (github.event_name == 'push' && needs.validate.outputs.server_changed == 'true')
-      || (github.event_name == 'workflow_dispatch' && inputs.publish)
+      || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     # The private key lives only on this environment. In the repository
     # settings, restrict it to `main` and add a required reviewer; the
@@ -122,8 +155,30 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
       - name: Install mcp-publisher
-        run: curl -sSfL "$PUBLISHER_URL" | tar xz mcp-publisher
+        run: |
+          set -euo pipefail
+          # Resolve "latest" once, so the tarball and its bundle are one release.
+          latest=$(curl -sSfL -o /dev/null -w '%{url_effective}' "${PUBLISHER_RELEASES}/latest")
+          tag=${latest##*/tag/}
+          if [[ ! "$tag" =~ ^v[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "::error::could not resolve the latest mcp-publisher release from ${latest}"
+            exit 1
+          fi
+          dl="${RUNNER_TEMP}/mcp-publisher-${tag}"
+          mkdir -p "$dl"
+          curl -sSfL -o "${dl}/${PUBLISHER_ASSET}" "${PUBLISHER_RELEASES}/download/${tag}/${PUBLISHER_ASSET}"
+          curl -sSfL -o "${dl}/${PUBLISHER_ASSET}.sigstore.json" "${PUBLISHER_RELEASES}/download/${tag}/${PUBLISHER_ASSET}.sigstore.json"
+          # Unpack only a tarball whose signature checks out.
+          cosign verify-blob --bundle "${dl}/${PUBLISHER_ASSET}.sigstore.json" \
+            --certificate-identity-regexp "$PUBLISHER_IDENTITY" \
+            --certificate-oidc-issuer "$PUBLISHER_ISSUER" \
+            "${dl}/${PUBLISHER_ASSET}"
+          tar xzf "${dl}/${PUBLISHER_ASSET}" mcp-publisher
+          echo "mcp-publisher ${tag}: Sigstore signature verified"
 
       - name: Resolve this version's registry URL
         run: echo "VERSION_URL=${REGISTRY_URL}/v0.1/servers/$(jq -rn --arg n "$NAME" '$n | @uri')/versions/${VERSION}" >> "$GITHUB_ENV"
