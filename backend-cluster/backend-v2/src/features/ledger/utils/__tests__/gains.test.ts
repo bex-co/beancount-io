@@ -678,6 +678,98 @@ describe("composeGains", () => {
       expect(result.unpriced_reductions).toEqual([]);
     });
 
+    describe("a ticker change or a stock-for-stock merger (w1/634)", () => {
+      // The CLI's w1/633: a corporate action that swaps one commodity for
+      // another and carries the basis over. Every posting is a lot held at
+      // cost, so the transaction balances lot for lot and books no gain.
+      const bought = { number: "100.00", currency: "USD", date: "2025-01-02" };
+      const opening = txn("2025-01-02", [
+        {
+          account: "Assets:Broker",
+          number: "10",
+          currency: "OLDCO",
+          cost: bought,
+        },
+        leg("Assets:Cash", "-1000.00"),
+      ]);
+      const exchange = (
+        ...postings: Parameters<typeof txn>[1]
+      ): ReturnType<typeof composeGains> =>
+        composeGains({
+          ...base,
+          transactions: [txn("2025-08-01", postings), opening],
+        });
+      const oldco = (number: string) => ({
+        account: "Assets:Broker",
+        number,
+        currency: "OLDCO",
+        cost: bought,
+      });
+      const newco = (number: string, per: string) => ({
+        account: "Assets:Broker",
+        number,
+        currency: "NEWCO",
+        cost: { number: per, currency: "USD", date: "2025-01-02" },
+      });
+
+      it.each([
+        ["a stock-for-stock merger", [oldco("-10"), newco("5", "200.00")]],
+        ["a ticker change", [oldco("-4"), newco("4", "100.00")]],
+      ])("lists nothing for %s", (_, postings) => {
+        const result = exchange(...postings);
+        expect(result.rows).toEqual([]);
+        expect(result.unpriced_reductions).toEqual([]);
+      });
+
+      it.each([
+        [
+          "a merger paid partly in cash",
+          [oldco("-10"), newco("4", "200.00"), leg("Assets:Cash", "200.00")],
+        ],
+        [
+          "a fee leg",
+          [oldco("-10"), newco("5", "199.00"), leg("Expenses:Fees", "5.00")],
+        ],
+        [
+          "a gains leg",
+          [oldco("-10"), newco("5", "210.00"), leg("Income:Gains", "-50.00")],
+        ],
+        [
+          "a lot whose cost has no number",
+          [
+            oldco("-10"),
+            { ...newco("5", "200.00"), cost: { ...bought, number: "" } },
+          ],
+        ],
+      ])("still lists a reduction beside %s", (_, postings) => {
+        const result = exchange(...postings);
+        expect(result.rows).toEqual([]);
+        expect(result.unpriced_reductions).toEqual([
+          {
+            date: "2025-08-01",
+            entry_hash: "h-2025-08-01",
+            account: "Assets:Broker",
+            commodity: "OLDCO",
+            acquired: "2025-01-02",
+            label: null,
+            quantity: { number: "10", currency: "OLDCO" },
+            cost: { number: "100", currency: "USD" },
+          },
+        ]);
+      });
+
+      it("keeps a priced reduction a row, even in an exchange", () => {
+        const result = exchange(
+          { ...oldco("-10"), price: { number: "120.00", currency: "USD" } },
+          newco("5", "200.00"),
+        );
+        expect(result.rows.map((row) => row.gain)).toEqual([
+          { number: "200", currency: "USD" },
+        ]);
+        expect(result.unpriced_reductions).toEqual([]);
+      });
+    });
+
     it("lists a short cover written without a price", () => {
       const short = { number: "60", currency: "USD", date: "2024-03-01" };
       const result = composeGains({

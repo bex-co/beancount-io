@@ -21,6 +21,11 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
  * transaction, stays unlisted. The stub answers the journal with the
  * note's repro: buy 10 AAPL at 150 USD, move 2 to another account, sell 3
  * at 170 USD, then sell 5 for 900 USD with no price.
+ *
+ * w1/634. A stock-for-stock merger and a ticker change, whose every posting
+ * is a lot held at cost, book no gain either, so no surface lists them, as
+ * `bea report capital-gains` does not since w1/633. They sit in their own
+ * account in 2025, after the note's repro.
  */
 const lot = { number: "150.00", currency: "USD", date: "2024-01-10" };
 const unpricedSale = transaction("9f1c0d2e", "2024-03-11", "Sell", [
@@ -45,10 +50,41 @@ const buy = transaction("7e8f9a0b", "2024-01-10", "Buy", [
   { ...leg("Assets:Broker", "10", "AAPL"), cost: lot },
   leg("Assets:Bank", "-1500.00", "USD"),
 ]);
+const exchangeLot = { number: "100.00", currency: "USD", date: "2025-01-02" };
+const exchangeBuy = transaction("3b4c5d6e", "2025-01-02", "Buy", [
+  { ...leg("Assets:Exchange", "10", "OLDCO"), cost: exchangeLot },
+  { ...leg("Assets:Exchange", "4", "VTI"), cost: exchangeLot },
+  leg("Assets:Bank", "-1400.00", "USD"),
+]);
+const merger = transaction("6f7a8b9c", "2025-08-01", "Merger", [
+  { ...leg("Assets:Exchange", "-10", "OLDCO"), cost: exchangeLot },
+  {
+    ...leg("Assets:Exchange", "5", "NEWCO"),
+    cost: { ...exchangeLot, number: "200.00" },
+  },
+]);
+const tickerChange = transaction("d0e1f2a3", "2025-08-02", "Ticker change", [
+  { ...leg("Assets:Exchange", "-4", "VTI"), cost: exchangeLot },
+  { ...leg("Assets:Exchange", "4", "VTX"), cost: exchangeLot },
+]);
 
-/** Newest first, as the ledger's journal answers; `2024-03` keeps both sales. */
+/**
+ * Newest first, as the ledger's journal answers; `2024-03` keeps both sales
+ * and `2025-08` both exchanges.
+ */
 function journal(time: string | undefined) {
-  if (time === undefined) return [unpricedSale, pricedSale, ownTransfer, buy];
+  if (time === undefined) {
+    return [
+      tickerChange,
+      merger,
+      exchangeBuy,
+      unpricedSale,
+      pricedSale,
+      ownTransfer,
+      buy,
+    ];
+  }
+  if (time === "2025-08") return [tickerChange, merger];
   return time === "2024-03" ? [unpricedSale, pricedSale] : [];
 }
 
@@ -138,4 +174,28 @@ describe("capital gains with a sale written without a price", () => {
     expect(surfaces.mcp).toEqual(expected);
     expect(surfaces.graphql).toEqual(expected);
   });
+
+  it.each([
+    ["the account that holds them", { account: "Assets:Exchange" }],
+    ["the month of both", { time: "2025-08" }],
+    ["the merger's day", { fromDate: "2025-08-01", toDate: "2025-08-01" }],
+    [
+      "the ticker change's day",
+      { fromDate: "2025-08-02", toDate: "2025-08-02" },
+    ],
+  ])(
+    "list neither a merger nor a ticker change on REST, MCP and GraphQL for %s",
+    async (_, query: Record<string, string>) => {
+      const expected = {
+        rows: [],
+        totals: NO_TOTALS,
+        unpriced_reductions: [],
+        lots_dated_after_sale: [],
+      };
+      const surfaces = await f.gains(query);
+      expect(surfaces.rest).toEqual(expected);
+      expect(surfaces.mcp).toEqual(expected);
+      expect(surfaces.graphql).toEqual(expected);
+    },
+  );
 });

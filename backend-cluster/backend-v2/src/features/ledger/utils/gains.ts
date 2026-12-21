@@ -27,9 +27,12 @@ import type {
  * opening as a zero-gain sale (w1/307, the CLI's w5/1035). A reduction
  * without a price states no proceeds, so it is never a row. Splits and
  * own-account transfers are such reductions, offset in the same transaction
- * by the same commodity coming back in. Any other one — a sale to cash
- * written without `@` — still booked its gain, so it is listed in
- * `unpriced_reductions` by its entry hash rather than dropped (w1/308).
+ * by the same commodity coming back in, and so are ticker changes and
+ * stock-for-stock mergers, whose every posting is a lot held at cost
+ * ({@link offsetInEntry}). Any other one, such as a sale to cash written
+ * without `@`, has a leg outside the lots and may have booked a gain, so it
+ * is listed in `unpriced_reductions` by its entry hash rather than dropped
+ * (w1/308, w1/634).
  * FIFO vs specific-lot is the ledger's own booking, already resolved in
  * the posting's cost — except under `"NONE"`, which resolves nothing, so a
  * posting that runs against no lot of its own key reduces the account's
@@ -403,25 +406,40 @@ export function composeGains(params: GainsParams): GainsResult {
 }
 
 /**
- * Whether the transaction takes the reduced commodity back in — a split
- * (the old lot out, the new one in) or an own-account transfer (one
- * account out, another in) — rather than selling it, as
- * `_offset_in_entry` decides for the CLI.
+ * Whether the transaction carries a reduction of `units` into other lots
+ * rather than selling it, as `_offset_in_entry` decides for the CLI. Two
+ * shapes do, and neither books a gain:
+ *
+ * - The same commodity moves the other way: a split reduces the old lot and
+ *   augments the new one, a transfer reduces one account and augments
+ *   another (w1/308).
+ * - Every posting is a lot held at cost and one of them moves the other
+ *   way, in any commodity: a ticker change, a share-class conversion or a
+ *   stock-for-stock merger. With no leg outside the lots there is no cash
+ *   and no gains leg, so the transaction balances lot for lot at cost and
+ *   the basis carries over (w1/634, the CLI's w1/633). A cash, gains or fee
+ *   leg beside the lots, as in a merger paid partly in cash, keeps the
+ *   reduction listed. Cost currencies are not compared: lots alone balance
+ *   per cost currency anyway.
  */
 function offsetInEntry(
   postings: readonly JournalPostingPublic[],
   currency: string,
   units: BigNumber,
 ): boolean {
-  return postings.some((other) => {
+  const back = postings.filter((other) => {
     const number = decimal(other.units.number);
-    return (
-      number !== null &&
-      other.units.currency === currency &&
-      !number.isZero() &&
-      number.gt(0) !== units.gt(0)
-    );
+    return number !== null && runsAgainst(units, number);
   });
+  if (back.some((other) => other.units.currency === currency)) return true;
+  return (
+    back.length > 0 &&
+    postings.every(
+      (other) =>
+        decimal(other.units.number) !== null &&
+        decimal(other.cost?.number) !== null,
+    )
+  );
 }
 
 /** Gains per currency, bucketed by holding period. */
