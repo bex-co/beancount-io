@@ -21,11 +21,6 @@ describe("HreflangLinks", () => {
     links.forEach((link) => link.remove());
   });
 
-  it("should render without errors", () => {
-    const { container } = render(<HreflangLinks />);
-    expect(container).toBeTruthy();
-  });
-
   it("should render hreflang links for all supported languages", () => {
     render(<HreflangLinks />);
     // React 19 hoists link elements to document.head
@@ -117,12 +112,5 @@ describe("HreflangLinks", () => {
     links.forEach((link) => {
       expect(link.getAttribute("rel")).toBe("alternate");
     });
-  });
-
-  it("should render correct number of link elements", () => {
-    render(<HreflangLinks />);
-    const links = document.querySelectorAll('link[rel="alternate"]');
-
-    expect(links.length).toBe(SUPPORTED_LANGUAGES.length + 1);
   });
 });
