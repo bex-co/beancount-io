@@ -8,7 +8,6 @@ import {
   SAVINGS_ID,
   SHORTFALL_ID,
   cashFlowChartSummary,
-  cashFlowSpokenLabel,
   categorizeAccount,
   extractAccountAtDepth,
   unlabeledNodeNotes,
@@ -25,6 +24,7 @@ import {
   sankeyLabelWidth,
   truncateSankeyLabel,
 } from "../sankey-data";
+import { spokenWithNotes } from "../../../../common/number-locale";
 import { bg } from "../../../../translations/bg";
 import { ca } from "../../../../translations/ca";
 import { de } from "../../../../translations/de";
@@ -507,7 +507,7 @@ describe("cashFlowChartSummary", () => {
       read("components", "cash-flow-sankey.tsx")
         .replace(/\s+/gu, "")
         .includes(
-          "cashFlowSpokenLabel(cashFlowChartSummary(data,currency,t),unlabeled,locale,)",
+          "spokenWithNotes(cashFlowChartSummary(data,currency,t),unlabeled,locale,)",
         ),
     ).toBe(true);
     expect(
@@ -892,7 +892,7 @@ describe("unlabeledNodeNotes", () => {
 // w23-routine/445: every summary already ends in its language's full stop, so
 // joining the notes on with ". " read "savings $3,914.00.. Food $366.00",
 // Chinese "。. Food", and the last note had no stop of its own.
-describe("cashFlowSpokenLabel", () => {
+describe("the Cash flow chart's spoken label (spokenWithNotes)", () => {
   const locales = { bg, ca, de, en, es, fa, fr, nl, pt, ru, sk, uk, zh };
   const catalogT =
     (catalog: Record<string, unknown>) =>
@@ -919,7 +919,7 @@ describe("cashFlowSpokenLabel", () => {
     12,
   );
   const spoken = (locale: keyof typeof locales, expenses = 4086) =>
-    cashFlowSpokenLabel(
+    spokenWithNotes(
       cashFlowChartSummary(
         flow(expenses),
         "USD",
@@ -967,6 +967,6 @@ describe("cashFlowSpokenLabel", () => {
   });
 
   it("leaves a summary with no notes as it is", () => {
-    expect(cashFlowSpokenLabel("Summary.", [], "en")).toBe("Summary.");
+    expect(spokenWithNotes("Summary.", [], "en")).toBe("Summary.");
   });
 });

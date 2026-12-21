@@ -6,7 +6,20 @@ import {
   spendingWindow,
 } from "../select-spending-compare";
 import { setNumberLocale } from "../../../../common/number-locale";
+import { notInTotalNotes } from "../../../../common/balance-display";
+import { bg } from "../../../../translations/bg";
+import { ca } from "../../../../translations/ca";
+import { de } from "../../../../translations/de";
 import { en } from "../../../../translations/en";
+import { es } from "../../../../translations/es";
+import { fa } from "../../../../translations/fa";
+import { fr } from "../../../../translations/fr";
+import { nl } from "../../../../translations/nl";
+import { pt } from "../../../../translations/pt";
+import { ru } from "../../../../translations/ru";
+import { sk } from "../../../../translations/sk";
+import { uk } from "../../../../translations/uk";
+import { zh } from "../../../../translations/zh";
 
 // The card used to sum the newest 200 journal rows, so a month with more
 // transactions than that hid last month's spending and capped this month's
@@ -217,18 +230,66 @@ describe("selectSpendingCompare: other currencies", () => {
   });
 });
 
+// w23-routine/449: every summary already ends in its language's full stop, so
+// joining the note on with ". " read "this month $55.67.. Not in total: 3.10
+// EUR", Chinese "。. 未计入合计", and the note had no stop of its own.
 describe("spendingChartSummary: other currencies", () => {
-  it("speaks the not-in-total line after the amounts", () => {
-    const t = (_key: string, params: Record<string, string>) =>
-      `${params.lastMonth} then ${params.thisMonth}`;
+  const locales = { bg, ca, de, en, es, fa, fr, nl, pt, ru, sk, uk, zh };
+  const catalogT =
+    (catalog: Record<string, unknown>) =>
+    (key: string, params?: Record<string, unknown>) =>
+      String(catalog[key]).replace(/{{(\w+)}}/g, (_match, name: string) =>
+        String(params?.[name]),
+      );
+  const spoken = (locale: keyof typeof locales) => {
+    const t = catalogT(locales[locale] as Record<string, unknown>);
+    const [note] = notInTotalNotes(
+      [{ currency: "EUR", number: 3.1, scale: 2 }],
+      t,
+    );
+    return spendingChartSummary(
+      { lastMonth: 0, thisMonth: 55.67 },
+      "USD",
+      t,
+      note,
+    );
+  };
+
+  it("speaks the not-in-total line after the amounts, as its own sentence", () => {
+    expect(spoken("en")).toBe(
+      "Spending: last month $0.00, this month $55.67. Not in total: \u20663.10\u00a0EUR\u2069.",
+    );
+  });
+
+  it("keeps Chinese punctuation full-width, with no ASCII stop after 。", () => {
+    expect(spoken("zh")).toBe(
+      "支出：上月 $0.00，本月 $55.67。未计入合计：\u20663.10\u00a0EUR\u2069。",
+    );
+  });
+
+  it("doubles no stop in any language and ends with the language's own", () => {
+    for (const locale of Object.keys(locales) as (keyof typeof locales)[]) {
+      const label = spoken(locale);
+      const stop = locale === "zh" ? "。" : ".";
+      expect([locale, /\.\.|。\.|\.。|。。/u.test(label)]).toEqual([
+        locale,
+        false,
+      ]);
+      expect([locale, label.endsWith(`EUR\u2069${stop}`)]).toEqual([
+        locale,
+        true,
+      ]);
+    }
+  });
+
+  it("says nothing more without a note", () => {
     expect(
       spendingChartSummary(
         { lastMonth: 0, thisMonth: 12 },
         "USD",
-        t,
-        "Not in total: 50.00 EUR",
+        catalogT(en as Record<string, unknown>),
       ),
-    ).toBe("$0.00 then $12.00. Not in total: 50.00 EUR");
+    ).toBe("Spending: last month $0.00, this month $12.00.");
   });
 });
 
@@ -249,6 +310,30 @@ describe("the Spending card's notes", () => {
     expect(card.includes('t("spendingLastMonthNotInTotal"')).toBe(true);
     expect(card.includes('testID="spending-last-not-in-total"')).toBe(true);
     expect(card.includes("lastMonthNotInTotal")).toBe(true);
+  });
+
+  // w23-routine/449: the chart's label speaks this month's note, so the note
+  // read on its own as well was heard twice. Last month's is not in the label
+  // and stays readable.
+  it("hides this month's note from screen readers, not last month's", () => {
+    const card = fs
+      .readFileSync(
+        path.join(__dirname, "..", "..", "components", "spending-card.tsx"),
+        "utf8",
+      )
+      .replace(/\s+/g, "");
+    const hidden =
+      'accessibilityElementsHiddenimportantForAccessibility="no-hide-descendants"';
+    expect(
+      card.includes(
+        `testID="spending-not-in-total"style={styles.note}${hidden}>{note}</Text>`,
+      ),
+    ).toBe(true);
+    expect(
+      card.includes(
+        'testID="spending-last-not-in-total"style={styles.note}>{lastNote}</Text>',
+      ),
+    ).toBe(true);
   });
 });
 

@@ -4,7 +4,7 @@ import {
   formatSignedMoneyWithCurrency,
   keepAmountWhole,
 } from "../../../common/number-utils";
-import { partSeparator } from "../../../common/number-locale";
+import { partSeparator, spokenWithNotes } from "../../../common/number-locale";
 import { formatTimeFilter } from "../../transactions-screen/filters/select-filter-query";
 
 export type SpendingCompare = {
@@ -123,7 +123,10 @@ export function spendingChartSummary(
   { lastMonth, thisMonth }: Pick<SpendingCompare, "lastMonth" | "thisMonth">,
   currency: string,
   t: (key: "spendingChartSummary", params: Record<string, string>) => string,
-  /** The card's "Not in total" line, spoken after the amounts (w21/038). */
+  /**
+   * The card's "Not in total" line, spoken after the amounts (w21/038) as a
+   * sentence of its own, with no doubled full stop (w23-routine/449).
+   */
   note?: string,
 ): string {
   const summary = t("spendingChartSummary", {
@@ -131,7 +134,7 @@ export function spendingChartSummary(
     lastMonth: formatSignedMoneyWithCurrency(lastMonth, currency),
     thisMonth: formatSignedMoneyWithCurrency(thisMonth, currency),
   });
-  return note ? `${summary}. ${note}` : summary;
+  return spokenWithNotes(summary, note ? [note] : []);
 }
 
 /**

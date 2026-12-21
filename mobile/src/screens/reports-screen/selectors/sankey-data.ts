@@ -8,7 +8,6 @@ import {
   roundMoney,
 } from "../../../common/number-utils";
 import { getAccountRoot, type RootNames } from "../../../common/account-root";
-import { listSeparator } from "../../../common/number-locale";
 
 /**
  * Below half a cent a flow is float residue, not money: a month whose income
@@ -707,25 +706,6 @@ export function unlabeledNodeNotes(
           currency,
         )}`,
     );
-}
-
-/**
- * What the chart says: its summary (`cashFlowChartSummary`), then the nodes too
- * short to carry a label (`unlabeledNodeNotes`) as one more sentence, listed
- * the way `locale` lists things and ended the way the summary ends. Joined with
- * ". ", the summary's own full stop came out twice, "savings $3,914.00.. Food
- * $366.00", Chinese read "。. ", and the last note had no stop at all
- * (w23-routine/445). A full-width "。" carries its own space.
- */
-export function cashFlowSpokenLabel(
-  summary: string,
-  notes: readonly string[],
-  locale: string,
-): string {
-  if (notes.length === 0) return summary;
-  const stop = summary.endsWith("。") ? "。" : ".";
-  const gap = stop === "。" ? "" : " ";
-  return `${summary}${gap}${notes.join(listSeparator(locale))}${stop}`;
 }
 
 /**

@@ -279,10 +279,14 @@ export function SpendingCard({
             </>
           )}
           {note ? (
+            // The chart's label speaks it too: read on its own as well, it
+            // was heard twice (w23-routine/449). It only shows with the chart.
             <Text
               key={`note-${fontScale}`}
               testID="spending-not-in-total"
               style={styles.note}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
             >
               {note}
             </Text>

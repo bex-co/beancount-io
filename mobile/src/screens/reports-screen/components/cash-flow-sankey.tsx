@@ -18,7 +18,7 @@ import { fontSizes, gutter, space, useTheme } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { isolateParts } from "@/common/bidi";
-import { partSeparator } from "@/common/number-locale";
+import { partSeparator, spokenWithNotes } from "@/common/number-locale";
 import { LEADING_TEXT_ALIGN, LTR_PLOT } from "@/common/rtl";
 import { LoadingTile } from "@/components/loading-tile";
 import type { AccountNode } from "@/components/account-list/select-account-list";
@@ -39,7 +39,6 @@ import {
   sankeyLegendRoles,
   type SankeyLegendRole,
   cashFlowChartSummary,
-  cashFlowSpokenLabel,
   unlabeledNodeNotes,
 } from "../selectors/sankey-data";
 
@@ -349,7 +348,8 @@ function CashFlowSankeyPlot({
     currency,
     fontSizes.xs,
   );
-  const spokenSummary = cashFlowSpokenLabel(
+  // The nodes too short to carry a label, as one more sentence (w23-routine/445).
+  const spokenSummary = spokenWithNotes(
     cashFlowChartSummary(data, currency, t),
     unlabeled,
     locale,
