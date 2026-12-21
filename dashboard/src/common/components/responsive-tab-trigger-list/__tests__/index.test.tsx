@@ -30,11 +30,6 @@ describe("ResponsiveTabTriggerList", () => {
   };
 
   describe("Rendering", () => {
-    it("should render without crashing", () => {
-      const { container } = renderWithTabs();
-      expect(container).toBeInTheDocument();
-    });
-
     it("should render all tab options in both desktop and mobile views", () => {
       renderWithTabs();
 
