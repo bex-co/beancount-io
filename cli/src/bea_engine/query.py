@@ -529,14 +529,47 @@ def _metadata_key(meta: Mapping[str, Any]) -> str:
     return _metadata_cell({key: user[key] for key in sorted(user)})
 
 
+def _inventory_columns(name: str, rows: Sequence[Sequence[Any]], index: int) -> list[_PresentCell]:
+    """Upstream's `-m` split of an inventory column, a NULL cell left blank (w1/627).
+
+    A `PIVOT BY` over `sum(position)` holds NULL wherever a row key never met a
+    column key, such as an account with no postings in one of the pivoted years.
+    Upstream's numberify skips a NULL amount or position, but read
+    `.currencies()` off every inventory: `-m` on such a pivot stopped with a bare
+    AttributeError in text, CSV, `--json` and `--source` alike. A NULL cell now
+    names no currency and fills each currency's column as an empty inventory
+    would, blank.
+    """
+    from beanquery.numberify import convert_col_Inventory
+
+    present = [row for row in rows if row[index] is not None]
+    return [_PresentCell(converter) for converter in convert_col_Inventory(name, present, index)]
+
+
+class _PresentCell:
+    """A numberify converter that leaves a NULL cell blank instead of reading it."""
+
+    def __init__(self, converter: Any) -> None:
+        self.converter = converter
+        self.name = converter.name
+        self.dtype = converter.dtype
+
+    def __call__(self, row: Sequence[Any], dformat: Any) -> Any:
+        return None if row[self.converter.index] is None else self.converter(row, dformat)
+
+
 def _patch_beanquery() -> None:
     """bea's corrections to upstream's evaluation, in place before a query compiles."""
+    from beancount.core.inventory import Inventory
     from beanquery import query_compile, query_env, query_execute  # noqa: F401 - query_env registers functions
     from beanquery.compiler import Compiler
+    from beanquery.numberify import CONVERTING_TYPES
     from beanquery.parser import ast as bql
     from beanquery.parser.parser import BQLParser, tatsumasu
 
     _null_safe_ordering()
+    # Every `-m` path reads this table: bea's own calls and upstream's shell behind `--source`.
+    CONVERTING_TYPES[Inventory] = _inventory_columns
     for joinstr in query_compile.FUNCTIONS["joinstr"]:
         joinstr.__call__ = _joinstr
     for str_function in query_compile.FUNCTIONS["str"]:
