@@ -45,6 +45,7 @@ import {
   END_OF_YEAR,
   fiscalPeriodStart,
   isFiscalInterval,
+  writableFiscalIntervals,
   type FiscalYearEnd,
 } from "../../../common/fiscal-year";
 
@@ -186,6 +187,30 @@ const CADENCES = new Map<string, BudgetCadence>([
  */
 export function budgetCadence(interval: string): BudgetCadence | undefined {
   return CADENCES.get(interval.toLowerCase());
+}
+
+/**
+ * The cadence a directive is read at, or undefined when Fava does not read
+ * it: an unknown interval, or a fiscal one the ledger's year end does not
+ * offer (`get_interval` -> None; the dashboard's `budgetChartInterval`). A
+ * year end not given reads as the calendar year, as the dashboard's
+ * `availableChartIntervals` does, so a fiscal directive with no year end read
+ * yet is not read either. Fava ignores such a line and keeps any earlier
+ * readable one in effect.
+ */
+function readableBudgetCadence(
+  interval: string,
+  fiscalYearEnd: FiscalYearEnd = END_OF_YEAR,
+): BudgetCadence | undefined {
+  const cadence = budgetCadence(interval);
+  if (!cadence) return undefined;
+  if (
+    isFiscalInterval(cadence) &&
+    !writableFiscalIntervals(fiscalYearEnd).includes(cadence)
+  ) {
+    return undefined;
+  }
+  return cadence;
 }
 
 /**
@@ -340,7 +365,10 @@ function getBudgetFields(
 
 /**
  * Group raw budget directives into one history per account+currency, resolving
- * which entry is in effect on `activeDate`. Malformed directives are dropped.
+ * which entry is in effect on `activeDate`. Malformed directives are dropped,
+ * as are ones Fava does not read (`readableBudgetCadence`): no card is
+ * rendered for a line Fava ignores, and an earlier readable directive stays
+ * in effect behind a later unreadable one.
  * A group under `incomeRoot`, the ledger's `name_income`, is an income target
  * (see `BudgetGroup.income`); with no root given the signs decide. Every group
  * carries the ledger's `fiscalYearEnd` when one is given.
@@ -363,7 +391,7 @@ export function groupBudgetEntries(
   // chart's basis (w21/040; the dashboard's w4/232).
   for (const entry of [...(entries ?? [])].reverse()) {
     const fields = entry && getBudgetFields(entry, incomeRoot);
-    if (!fields) {
+    if (!fields || !readableBudgetCadence(fields.interval, fiscalYearEnd)) {
       continue;
     }
     const key = `${fields.account}::${fields.currency}`;
@@ -689,12 +717,18 @@ export function budgetForInterval(
 export function budgetForIntervalExact(
   intervalEnd: string,
   chartInterval: string,
-  ordered: PreparedBudgetHistory,
+  prepared: PreparedBudgetHistory,
   asOf?: string,
   windowStart?: string,
   endsOn?: string,
   fiscalYearEnd: FiscalYearEnd = END_OF_YEAR,
 ): string {
+  // Directives Fava does not read take no part, as the dashboard's
+  // calculation drops them: grouping already dropped them, and a caller
+  // handing a raw history here gets the same targets.
+  const ordered = prepared.filter((entry) =>
+    readableBudgetCadence(entry.interval, fiscalYearEnd),
+  );
   // The server starts a window's series on its first day, so a 1Y window's
   // first month (or a YTD's first week) holds only part of a period; budget it
   // for that part too, as `asOf` does for the end (w21/102).
