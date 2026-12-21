@@ -57,4 +57,83 @@ describe("OAuth backend forwarding", () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(init.headers).toMatchObject({ "x-forwarded-for": "203.0.113.7" });
   });
+
+  describe("where the consent POST came from", () => {
+    const consentUrl = "https://books.example.test/oauth/consent?uid=abc";
+
+    function post(headers: Record<string, string>, url = consentUrl) {
+      return proxyOauthInteractionLogin(
+        new Request(url, { method: "POST", body: "decision=approve", headers }),
+      );
+    }
+
+    it.each<[string, Record<string, string>]>([
+      [
+        "a page on another site",
+        { origin: "https://elsewhere.example", "sec-fetch-site": "cross-site" },
+      ],
+      [
+        "another host, named only by Origin",
+        { origin: "https://elsewhere.example" },
+      ],
+      [
+        "another site, reported only by Sec-Fetch-Site",
+        { "sec-fetch-site": "cross-site" },
+      ],
+      [
+        "a sibling host on the same site",
+        {
+          origin: "https://other.books.example.test",
+          "sec-fetch-site": "same-site",
+        },
+      ],
+      [
+        "a hidden origin from a sibling host",
+        { origin: "null", "sec-fetch-site": "same-site" },
+      ],
+    ])(
+      "refuses a POST from %s without contacting the backend",
+      async (_, headers) => {
+        const response = await post(headers);
+
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(response.status).toBe(303);
+        expect(response.headers.get("location")).toBe("/oauth/request-failed");
+      },
+    );
+
+    it.each<[string, Record<string, string>, string?]>([
+      [
+        "the consent page itself",
+        {
+          origin: "https://books.example.test",
+          "sec-fetch-site": "same-origin",
+        },
+      ],
+      ["a browser that sends neither header", {}],
+      [
+        "the consent page behind a proxy that ends TLS",
+        { origin: "https://books.example.test" },
+        "http://books.example.test/oauth/consent?uid=abc",
+      ],
+      [
+        "the consent page under a no-referrer policy",
+        { origin: "null", "sec-fetch-site": "same-origin" },
+      ],
+    ])("forwards a POST from %s", async (_, headers, url) => {
+      fetchMock.mockResolvedValue(
+        new Response(null, {
+          status: 303,
+          headers: { location: "https://books.example.test/done" },
+        }),
+      );
+
+      const response = await post(headers, url);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(response.headers.get("location")).toBe(
+        "https://books.example.test/done",
+      );
+    });
+  });
 });

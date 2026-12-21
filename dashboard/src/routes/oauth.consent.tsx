@@ -5,6 +5,7 @@ import OAuthConsentPage from "@/features/oauth/pages/consent";
 import { handleConsentPost } from "@/features/oauth/funcs/handle-consent-post";
 import { oauthConsentLoader } from "@/features/oauth/funcs/loader";
 import { createNoIndexHead } from "@/common/lib/seo/seo-helpers";
+import { denyFramingHeaders } from "@/common/lib/http/frame-headers";
 import { fetchDeploymentInfo } from "@/common/lib/deployment-info";
 
 const searchSchema = z.object({
@@ -34,6 +35,7 @@ export const Route = createFileRoute("/oauth/consent")({
   component: OAuthConsentPage,
   loader: oauthConsentLoader,
   head: createNoIndexHead,
+  headers: denyFramingHeaders,
   server: {
     handlers: {
       POST: handleConsentPost,

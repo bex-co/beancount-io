@@ -94,10 +94,38 @@ function consentFailureResponse(headers = new Headers()): Response {
   return new Response(null, { status: 303, headers });
 }
 
+/**
+ * Whether the browser reports that this consent POST came from a page on
+ * another host (`Origin`) or another site (`Sec-Fetch-Site: cross-site`).
+ * A POST carrying neither header (older browsers) is allowed, so no sign-in
+ * that worked before is refused.
+ *
+ * Only hosts are compared: behind a proxy that ends TLS without sending
+ * `X-Forwarded-Proto`, this server sees `http:` while the browser says
+ * `https:`. A page whose referrer policy is `no-referrer` sends `Origin: null`
+ * on its own form posts, so that value is accepted unless `Sec-Fetch-Site`
+ * names anything other than this origin.
+ */
+function isForeignConsentPost(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site")?.toLowerCase() ?? null;
+  if (site === "cross-site") return true;
+  const origin = request.headers.get("origin");
+  if (origin === null) return false;
+  if (origin === "null") return site !== null && site !== "same-origin";
+  try {
+    return new URL(origin).host !== new URL(request.url).host;
+  } catch {
+    return true;
+  }
+}
+
 /** Proxies the OIDC login POST, preserving cookies, the form, and Set-Cookie headers. */
 export async function proxyOauthInteractionLogin(
   request: Request,
 ): Promise<Response> {
+  if (isForeignConsentPost(request)) {
+    return consentFailureResponse();
+  }
   const uid = new URL(request.url).searchParams.get("uid") ?? "";
   if (!isOauthInteractionUid(uid)) {
     return consentFailureResponse();
