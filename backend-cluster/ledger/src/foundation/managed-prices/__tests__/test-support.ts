@@ -1,5 +1,6 @@
 import { createCache } from "cache-manager";
 import type { ManagedPricesConfig } from "@/config";
+import { asyncContext } from "@/shared/async-context";
 import { createCacheHelper, type CacheHelper } from "@/shared/cache";
 import type { GiteaCommitClient } from "@/foundation/clients/load-cached-ledger-file-map";
 import type { ManagedPriceFeedDeps } from "../managed-price-cache";
@@ -19,6 +20,18 @@ export const TEST_CONFIG: ManagedPricesConfig = {
   gatedPriceHost: "beancount.io",
   gatedPriceCookieName: "authSess:beancount.io",
 };
+
+/**
+ * Run `fn` as a signed-in caller: the request carries a relayed credential, as
+ * backend-v2 forwards one for a signed-in user. Under `TEST_CONFIG`, as on the
+ * hosted service, only such a load refreshes a beancount.io feed.
+ */
+export function asSignedIn<T>(
+  fn: () => Promise<T>,
+  sessionToken = "tok-signed-in",
+): Promise<T> {
+  return asyncContext.run({ requestId: "req-signed-in", sessionToken }, fn);
+}
 
 /** A controllable clock starting at a fixed instant. */
 export function fakeClock(start = Date.parse("2026-09-15T08:30:00Z")) {

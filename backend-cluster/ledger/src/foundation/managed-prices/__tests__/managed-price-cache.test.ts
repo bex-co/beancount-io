@@ -6,7 +6,13 @@ import {
   resolveManagedPriceFeed,
   type PriceFeedHead,
 } from "../managed-price-cache";
-import { feedDeps, feedResponse, feedText, TEST_CONFIG } from "./test-support";
+import {
+  asSignedIn,
+  feedDeps,
+  feedResponse,
+  feedText,
+  TEST_CONFIG,
+} from "./test-support";
 
 const URL_A = "https://beancount.io/prices/BTC-USD";
 const ALIAS = "BTC-USD";
@@ -16,8 +22,21 @@ const T2 = feedText([["2026-09-15", "77000", "2026-09-15T08:35:00Z"]], {
   revision: "r2",
 });
 
+/** A signed-in load of the gated feed, the kind that refreshes it. */
 const resolve = (deps: ReturnType<typeof feedDeps>["deps"]) =>
-  resolveManagedPriceFeed(URL_A, ALIAS, deps);
+  asSignedIn(() => resolveManagedPriceFeed(URL_A, ALIAS, deps));
+
+/** A request with no credential: a visitor reading a public ledger. */
+const resolveAnonymously = (
+  deps: ReturnType<typeof feedDeps>["deps"],
+  url = URL_A,
+) =>
+  asyncContext.run({ requestId: "req-anonymous" }, () =>
+    resolveManagedPriceFeed(url, ALIAS, deps),
+  );
+
+const headOf = (cache: ReturnType<typeof feedDeps>["cache"]) =>
+  cache.get<PriceFeedHead>(CACHE_KEYS.ledger.priceFeedHead(HASH));
 
 describe("resolveManagedPriceFeed", () => {
   it("fetches on first use, stores the blob and head, and re-arms five minutes ahead", async () => {
@@ -159,28 +178,100 @@ describe("resolveManagedPriceFeed", () => {
     expect(cookieFor(URL_B)).toBe("authSess:beancount.io=tok-bob");
   });
 
-  it("sends no cookie for a load that runs with no active request store", async () => {
-    // A background refresh runs alongside a request; it must not inherit the
-    // request's credential.
+  it("gives a load with no active request store no credential and no gated fetch", async () => {
+    // A background load runs alongside a request; it must not inherit the
+    // request's credential, so it cannot pass the gate either.
     const URL_B = "https://beancount.io/prices/BTC-USD.2";
+    const URL_C = "https://other.example/prices/BTC-USD";
     const { deps, calls } = feedDeps([feedResponse(T1), feedResponse(T1)]);
-    await Promise.all([
+    const [, gated] = await Promise.all([
       asCaller("tok-alice", () => resolveManagedPriceFeed(URL_A, ALIAS, deps)),
       resolveManagedPriceFeed(URL_B, ALIAS, deps),
+      resolveManagedPriceFeed(URL_C, ALIAS, deps),
     ]);
     const headersFor = (url: string) =>
       calls.find((c) => c.url === url)?.init.headers as Record<string, string>;
+    expect(calls.map((c) => c.url).sort()).toEqual([URL_A, URL_C].sort());
+    expect(gated.blob).toBeNull();
     expect(headersFor(URL_A)).toMatchObject({
       cookie: "authSess:beancount.io=tok-alice",
     });
-    expect(headersFor(URL_B)).not.toHaveProperty("cookie");
+    expect(headersFor(URL_C)).not.toHaveProperty("cookie");
   });
 
-  it("fetches anonymously when the request carried no credential", async () => {
-    const { deps, calls } = feedDeps([feedResponse(T1)]);
-    await resolve(deps);
-    expect(calls[0].init.headers).not.toHaveProperty("cookie");
+  it("never fetches a gated feed for a caller with no credential, and leaves a cold feed to the next signed-in load", async () => {
+    const { deps, cache, calls } = feedDeps([feedResponse(T1, '"e1"')]);
+    const anonymous = await resolveAnonymously(deps);
+    expect(anonymous).toEqual({
+      blob: null,
+      head: { revision: null, nextRefreshAt: 0, lastError: null },
+    });
+    expect(calls).toHaveLength(0);
+    await expect(headOf(cache)).resolves.toBeUndefined();
+
+    // No clock advance: nothing holds the signed-in load off.
+    const signedIn = await resolve(deps);
+    expect(signedIn.blob?.revision).toBe("e1");
+    expect(signedIn.head.lastError).toBeNull();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].init.headers).toMatchObject({
+      cookie: "authSess:beancount.io=tok-signed-in",
+    });
   });
+
+  it("serves a caller with no credential the last revision past its window, without fetching or re-arming", async () => {
+    const { deps, cache, calls, clock } = feedDeps([
+      feedResponse(T1, '"e1"'),
+      feedResponse(T2, '"e2"'),
+    ]);
+    await resolve(deps);
+    const armed = await headOf(cache);
+    clock.advance(TEST_CONFIG.refreshMs);
+
+    const anonymous = await resolveAnonymously(deps);
+    expect(anonymous.blob).toMatchObject({ revision: "e1", text: T1 });
+    expect(anonymous.head).toEqual(armed);
+    expect(calls).toHaveLength(1);
+    await expect(headOf(cache)).resolves.toEqual(armed);
+
+    // Still due, so the next signed-in load refreshes it.
+    const signedIn = await resolve(deps);
+    expect(signedIn.blob).toMatchObject({ revision: "e2", text: T2 });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("serves a caller with no credential a recorded failure without retrying it", async () => {
+    const { deps, cache, calls, clock } = feedDeps([
+      feedResponse("nope", null, 500),
+    ]);
+    await resolve(deps);
+    const failed = await headOf(cache);
+    clock.advance(TEST_CONFIG.retryMs);
+    const anonymous = await resolveAnonymously(deps);
+    expect(anonymous).toEqual({ blob: null, head: failed });
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    ["the relay is off", URL_A, { ...TEST_CONFIG, gatedPriceHost: "" }],
+    [
+      "the host is not gated",
+      "https://other.example/prices/BTC-USD",
+      TEST_CONFIG,
+    ],
+  ])(
+    "still fetches for a caller with no credential when %s",
+    async (_label, url, config) => {
+      const { deps, cache, calls } = feedDeps([feedResponse(T1, '"e1"')]);
+      const anonymous = await resolveAnonymously({ ...deps, config }, url);
+      expect(anonymous.blob?.revision).toBe("e1");
+      expect(calls).toHaveLength(1);
+      expect(calls[0].init.headers).not.toHaveProperty("cookie");
+      await expect(
+        cache.get(CACHE_KEYS.ledger.priceFeedHead(managedPriceUrlHash(url))),
+      ).resolves.toMatchObject({ revision: "e1" });
+    },
+  );
 
   it("sends a conditional GET after the window and treats 304 as a refresh", async () => {
     const { deps, calls, clock } = feedDeps([
@@ -252,7 +343,9 @@ describe("resolveManagedPriceFeed", () => {
   it("accepts a header alias that differs only in separators or case", async () => {
     // feedText writes the pre-rename `; alias: BTCUSD`; the URL alias is BTC-USD.
     const { deps } = feedDeps([feedResponse(T1, '"e1"')]);
-    const result = await resolveManagedPriceFeed(URL_A, "btc-usd", deps);
+    const result = await asSignedIn(() =>
+      resolveManagedPriceFeed(URL_A, "btc-usd", deps),
+    );
     expect(result.blob?.revision).toBe("e1");
     expect(result.head.lastError).toBeNull();
   });
@@ -343,9 +436,6 @@ describe("resolveManagedPriceFeed", () => {
 });
 
 describe("requestManagedPriceRefresh", () => {
-  const headOf = (cache: ReturnType<typeof feedDeps>["cache"]) =>
-    cache.get<PriceFeedHead>(CACHE_KEYS.ledger.priceFeedHead(HASH));
-
   it("makes a fresh feed due now, so the next load re-fetches inside the window", async () => {
     const { deps, cache, calls } = feedDeps([
       feedResponse(T1, '"e1"'),

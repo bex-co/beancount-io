@@ -13,7 +13,14 @@ import {
 } from "../managed-price-overlay";
 import { validateManagedPriceText } from "../managed-price-feed";
 import type { ManagedPriceFeedDeps } from "../managed-price-cache";
-import { fakeClock, feedDeps, feedResponse, feedText, TEST_CONFIG } from "./test-support";
+import {
+  asSignedIn,
+  fakeClock,
+  feedDeps,
+  feedResponse,
+  feedText,
+  TEST_CONFIG,
+} from "./test-support";
 
 const FIXTURE = readFileSync(
   join(__dirname, "fixtures", "btcusd.feed.txt"),
@@ -22,8 +29,11 @@ const FIXTURE = readFileSync(
 const URL_BTC = "https://beancount.io/prices/BTC-USD";
 const KEY_BTC = "https:/beancount.io/prices/BTC-USD";
 
+/** A signed-in load, the kind that refreshes a beancount.io feed. */
 const overlay = (files: FileMap, deps: ManagedPriceFeedDeps) =>
-  overlayManagedPrices(files, collectSourceFiles(files, "main.bean"), deps);
+  asSignedIn(() =>
+    overlayManagedPrices(files, collectSourceFiles(files, "main.bean"), deps),
+  );
 
 const price = (date: string, base: string, quote: string): DirectiveJson =>
   ({

@@ -120,12 +120,18 @@ const TARGETS: Array<[string, () => NodeJS.ProcessEnv]> = [
   ["bex.yaml", blueprintLedgerEnv],
 ];
 
-/** Resolve the beancount.io feed once, as a signed-in caller, under ENV. */
-async function fetchAsCaller(env: NodeJS.ProcessEnv) {
+/**
+ * Resolve the beancount.io feed once under ENV, as a signed-in caller or, with
+ * a null token, as a visitor reading a public ledger.
+ */
+async function fetchAsCaller(
+  env: NodeJS.ProcessEnv,
+  sessionToken: string | null = TOKEN,
+) {
   const { deps, calls } = feedDeps([feedResponse(TEXT)]);
   const config = loadConfig(env).managedPrices;
   await asyncContext.run(
-    { requestId: "req-self-host", sessionToken: TOKEN },
+    { requestId: "req-self-host", sessionToken: sessionToken ?? undefined },
     () => resolveManagedPriceFeed(FEED_URL, ALIAS, { ...deps, config }),
   );
   return calls;
@@ -148,6 +154,22 @@ describe("managed price fetches under each self-hosted target's ledger environme
       expect(calls).toHaveLength(1);
       expect(calls[0].url).toBe(FEED_URL);
       expect(calls[0].init.headers).not.toHaveProperty("cookie");
+    },
+  );
+
+  it("fetches nothing for a caller with no credential under the code defaults", async () => {
+    // The hosted gate would only redirect such a fetch to its login page.
+    await expect(fetchAsCaller({}, null)).resolves.toHaveLength(0);
+  });
+
+  it.each(TARGETS)(
+    "%s still fetches the beancount.io feed for a caller with no credential",
+    async (_target, ledgerEnv) => {
+      // With the relay off nothing is gated, so a public ledger's visitor
+      // loads the feed exactly as before.
+      const calls = await fetchAsCaller(ledgerEnv(), null);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].url).toBe(FEED_URL);
     },
   );
 });

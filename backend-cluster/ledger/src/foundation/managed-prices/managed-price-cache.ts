@@ -11,7 +11,10 @@ import {
   type ManagedPriceFeedSummary,
   type ManagedPriceValidation,
 } from "./managed-price-feed";
-import { managedPriceCookieFor } from "./managed-price-policy";
+import {
+  isGatedManagedPriceUrl,
+  managedPriceCookieFor,
+} from "./managed-price-policy";
 
 const log = logger.child({ module: "managed-prices" });
 const FEED_LOCK_PREFIX = "managed-price:";
@@ -185,6 +188,17 @@ export async function requestManagedPriceRefresh(
  * Serve the feed at `url` from the cache, refreshing it when its window has
  * elapsed. Never throws for a feed problem: every failure is recorded on the
  * head and the caller receives whatever revision last validated.
+ *
+ * A caller with no credential never refreshes a login-gated feed: the gate
+ * would only redirect it to sign in, and recording that failure on the shared
+ * head would hold the feed unavailable, or stale, for signed-in callers until
+ * the retry window passed. It is served whatever the cache holds, due or not,
+ * and the next signed-in load refreshes. A feed with no cached head comes back
+ * with no blob and an empty head, which nothing records.
+ *
+ * Whether a credential was relayed is caller-influenced (ADR 016), and this
+ * decides nothing a caller could gain from: leaving it out only limits that
+ * caller to the cache, and any value sent reaches the gate, which judges it.
  */
 export async function resolveManagedPriceFeed(
   url: string,
@@ -195,8 +209,14 @@ export async function resolveManagedPriceFeed(
   const now = deps.now ?? Date.now;
   const urlHash = managedPriceUrlHash(url);
   const headKey = CACHE_KEYS.ledger.priceFeedHead(urlHash);
+  // Read once, in this caller's own request context, so the gate decision
+  // below and the cookie the fetch presents come from the same credential.
+  const sessionToken = getSessionToken();
 
   const head = (await cache.get<PriceFeedHead>(headKey)) ?? EMPTY_HEAD;
+  if (!sessionToken && isGatedManagedPriceUrl(url, config.gatedPriceHost)) {
+    return { blob: await readBlob(cache, urlHash, head), head };
+  }
   if (now() < head.nextRefreshAt) {
     const blob = await readBlob(cache, urlHash, head);
     if (servable(head, blob, now())) return { blob, head };
@@ -210,12 +230,12 @@ export async function resolveManagedPriceFeed(
       return { blob: previous, head: current };
     }
 
-    // Read inside the lock, so the request that actually performs the fetch
-    // is the one whose credential is presented. Coalesced waiters share that
-    // result — the feed is public market data, identical for every caller.
+    // The request that actually performs the fetch presents its own
+    // credential. Coalesced waiters share that result — the feed is public
+    // market data, identical for every caller.
     const result = await fetchManagedPriceFeed(url, {
       etag: previous?.etag ?? null,
-      cookie: managedPriceCookieFor(url, getSessionToken(), {
+      cookie: managedPriceCookieFor(url, sessionToken, {
         host: config.gatedPriceHost,
         cookieName: config.gatedPriceCookieName,
       }),
