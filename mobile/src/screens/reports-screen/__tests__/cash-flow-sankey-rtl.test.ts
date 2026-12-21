@@ -228,6 +228,7 @@ function loadCashFlowSankey(unlabeledNotes: string[], locale = "en") {
       sankeyColorForRole: () => "#000000",
       sankeyLegendRoles: () => ["source", "savings"],
       cashFlowChartSummary: () => "Cash flow summary",
+      cashFlowSpokenLabel: (summary: string) => summary,
       unlabeledNodeNotes: () => unlabeledNotes,
     },
   };

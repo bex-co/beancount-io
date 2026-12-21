@@ -17,6 +17,8 @@ type NumberStyle = {
   percent: string;
   /** Between the parts of one line (`partSeparator`). */
   separator: string;
+  /** Between the items of a list in a sentence (`listSeparator`). */
+  list: string;
 };
 
 const EN: NumberStyle = {
@@ -27,6 +29,7 @@ const EN: NumberStyle = {
   localDigits: false,
   percent: "%",
   separator: " · ",
+  list: ", ",
 };
 
 const comma = (
@@ -41,6 +44,7 @@ const comma = (
   localDigits: false,
   percent: "%",
   separator: " · ",
+  list: ", ",
 });
 
 /**
@@ -61,7 +65,7 @@ const spacedPercent = (style: NumberStyle): NumberStyle => ({
  */
 const NUMBER_STYLES: Record<string, NumberStyle> = {
   en: EN,
-  zh: EN,
+  zh: { ...EN, list: "、" },
   bg: comma(" ", true, 2),
   ca: comma(".", true),
   de: spacedPercent(comma(".", true)),
@@ -74,6 +78,7 @@ const NUMBER_STYLES: Record<string, NumberStyle> = {
     localDigits: true,
     percent: "\u066a",
     separator: "\u060c ",
+    list: "\u060c ",
   },
   fr: spacedPercent(comma(" ", true)),
   nl: comma(".", false),
@@ -123,6 +128,14 @@ export const percentSign = (): string => activeStyle().percent;
  */
 export const partSeparator = (locale: string = activeLocale): string =>
   (NUMBER_STYLES[base(locale)] ?? EN).separator;
+
+/**
+ * What separates the items of a list inside a sentence in `locale`, after
+ * CLDR's list patterns: "Food $366.00, Transport $120.00". Chinese writes its
+ * enumeration comma `、`, Persian its comma `، ` (U+060C).
+ */
+export const listSeparator = (locale: string = activeLocale): string =>
+  (NUMBER_STYLES[base(locale)] ?? EN).list;
 
 export type SizeUnit = "MB" | "GB";
 

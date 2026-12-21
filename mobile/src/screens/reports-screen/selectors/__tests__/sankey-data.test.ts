@@ -8,6 +8,7 @@ import {
   SAVINGS_ID,
   SHORTFALL_ID,
   cashFlowChartSummary,
+  cashFlowSpokenLabel,
   categorizeAccount,
   extractAccountAtDepth,
   unlabeledNodeNotes,
@@ -506,7 +507,7 @@ describe("cashFlowChartSummary", () => {
       read("components", "cash-flow-sankey.tsx")
         .replace(/\s+/gu, "")
         .includes(
-          '[cashFlowChartSummary(data,currency,t),...unlabeled,].join(".")',
+          "cashFlowSpokenLabel(cashFlowChartSummary(data,currency,t),unlabeled,locale,)",
         ),
     ).toBe(true);
     expect(
@@ -885,5 +886,87 @@ describe("unlabeledNodeNotes", () => {
         12,
       ),
     ).toEqual([]);
+  });
+});
+
+// w23-routine/445: every summary already ends in its language's full stop, so
+// joining the notes on with ". " read "savings $3,914.00.. Food $366.00",
+// Chinese "。. Food", and the last note had no stop of its own.
+describe("cashFlowSpokenLabel", () => {
+  const locales = { bg, ca, de, en, es, fa, fr, nl, pt, ru, sk, uk, zh };
+  const catalogT =
+    (catalog: Record<string, unknown>) =>
+    (key: string, params?: Record<string, unknown>) =>
+      String(catalog[key]).replace(/{{(\w+)}}/g, (_match, name: string) =>
+        String(params?.[name]),
+      );
+  const flow = (expenses: number) =>
+    transformToSankeyData({
+      income: [node("Income:Salary", 8000)],
+      expenses: [
+        node("Expenses:Rent", expenses - 486),
+        node("Expenses:Food", 366),
+        node("Expenses:Transport", 120),
+      ],
+      ...labels,
+    });
+  const notes = unlabeledNodeNotes(
+    [
+      { label: "Food", role: "expenses", value: 366, height: 4 },
+      { label: "Transport", role: "expenses", value: 120, height: 1.3 },
+    ],
+    "USD",
+    12,
+  );
+  const spoken = (locale: keyof typeof locales, expenses = 4086) =>
+    cashFlowSpokenLabel(
+      cashFlowChartSummary(
+        flow(expenses),
+        "USD",
+        catalogT(locales[locale] as Record<string, unknown>),
+      ),
+      notes,
+      locale,
+    );
+
+  it("ends the notes with the summary's full stop, once", () => {
+    expect(spoken("en")).toBe(
+      "Cash flow from income to expenses. Income $8,000.00, expenses $4,086.00, savings $3,914.00. Food $366.00, Transport $120.00.",
+    );
+  });
+
+  it("keeps Chinese punctuation full-width, with no ASCII stop after 。", () => {
+    expect(spoken("zh")).toBe(
+      "从收入到支出的现金流。收入 $8,000.00，支出 $4,086.00，储蓄 $3,914.00。Food $366.00、Transport $120.00。",
+    );
+  });
+
+  it("lists Persian notes with the Persian comma", () => {
+    expect(spoken("fa").endsWith(" Food $366.00، Transport $120.00.")).toBe(
+      true,
+    );
+  });
+
+  it("doubles no stop in any language, after savings, a shortfall or neither", () => {
+    for (const locale of Object.keys(locales) as (keyof typeof locales)[]) {
+      for (const expenses of [4086, 8000, 9000]) {
+        const label = spoken(locale, expenses);
+        const stop = locale === "zh" ? "。" : ".";
+        expect([locale, expenses, /\.\.|。\.|\.。|。。/u.test(label)]).toEqual([
+          locale,
+          expenses,
+          false,
+        ]);
+        expect([
+          locale,
+          expenses,
+          label.endsWith(`Transport $120.00${stop}`),
+        ]).toEqual([locale, expenses, true]);
+      }
+    }
+  });
+
+  it("leaves a summary with no notes as it is", () => {
+    expect(cashFlowSpokenLabel("Summary.", [], "en")).toBe("Summary.");
   });
 });

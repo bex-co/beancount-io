@@ -39,6 +39,7 @@ import {
   sankeyLegendRoles,
   type SankeyLegendRole,
   cashFlowChartSummary,
+  cashFlowSpokenLabel,
   unlabeledNodeNotes,
 } from "../selectors/sankey-data";
 
@@ -348,10 +349,11 @@ function CashFlowSankeyPlot({
     currency,
     fontSizes.xs,
   );
-  const spokenSummary = [
+  const spokenSummary = cashFlowSpokenLabel(
     cashFlowChartSummary(data, currency, t),
-    ...unlabeled,
-  ].join(". ");
+    unlabeled,
+    locale,
+  );
 
   return (
     <View onLayout={onLayout} accessible accessibilityLabel={spokenSummary}>

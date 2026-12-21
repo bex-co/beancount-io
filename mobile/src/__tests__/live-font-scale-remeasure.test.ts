@@ -3223,6 +3223,7 @@ describe("CashFlowSankey live font-scale remeasurement", () => {
         sankeyColorForRole: () => "#000000",
         sankeyLegendRoles: () => ["source"],
         cashFlowChartSummary: () => "Cash flow summary",
+        cashFlowSpokenLabel: (summary: string) => summary,
         unlabeledNodeNotes: () => unlabeledNotes,
       },
     },
