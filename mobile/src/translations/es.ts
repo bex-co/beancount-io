@@ -845,6 +845,8 @@ export const es: Translations = {
   budgetPanelRowValueIncome:
     "{{actual}} de un objetivo de {{budget}}, {{percent}}% alcanzado, {{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} de {{budget}}, {{status}}",
+  budgetPercentUsed: "{{percent}}% utilizado",
+  budgetPercentReached: "{{percent}}% alcanzado",
   budgetStartsOn: "Empieza el {{date}}",
   budgetLoadFailed: "Error al cargar los presupuestos",
   budgetIntervalDaily: "Diario",

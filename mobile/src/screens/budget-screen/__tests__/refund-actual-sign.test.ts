@@ -11,7 +11,7 @@ describe("a refund month's Actual on the budget cards", () => {
   it("is formatted with its sign on the Budget page's card", () => {
     expect(
       read("budget-screen", "components", "budget-group-card.tsx").includes(
-        "{formatSignedMoneyWithCurrency(stats.actualExact,currency,false,scale,)}",
+        "formatSignedMoneyWithCurrency(stats.actualExact,currency,false,scale,)",
       ),
     ).toBe(true);
   });

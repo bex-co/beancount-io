@@ -850,6 +850,8 @@ export const sk: Translations = {
   budgetPanelRowValueIncome:
     "{{actual}} z cieľa {{budget}}, dosiahnuté {{percent}} %, {{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} z {{budget}}, {{status}}",
+  budgetPercentUsed: "Využité {{percent}} %",
+  budgetPercentReached: "Dosiahnuté {{percent}} %",
   budgetStartsOn: "Začína {{date}}",
   budgetLoadFailed: "Načítanie rozpočtov zlyhalo",
   budgetIntervalDaily: "Denne",

@@ -834,6 +834,8 @@ export const nl: Translations = {
   budgetPanelRowValueIncome:
     "{{actual}} van {{budget}} doel, {{percent}}% bereikt, {{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} van {{budget}}, {{status}}",
+  budgetPercentUsed: "{{percent}}% gebruikt",
+  budgetPercentReached: "{{percent}}% bereikt",
   budgetStartsOn: "Begint op {{date}}",
   budgetLoadFailed: "Budgetten konden niet worden geladen",
   budgetIntervalDaily: "Dagelijks",

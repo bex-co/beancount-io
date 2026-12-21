@@ -86,9 +86,8 @@ describe("Budget card stats at large text sizes", () => {
     ).toBe(true);
     // Budget, Actual and Variance each get the stacked variant.
     expect(
-      source.split(
-        "<View style={[styles.stat, stacked && styles.statStacked]}>",
-      ).length,
+      source.split("style={[styles.stat, stacked && styles.statStacked]}")
+        .length,
     ).toBe(4);
     // A flex: 1 stat would collapse to nothing in the column.
     expect(block("statStacked").includes("flex: 0")).toBe(true);

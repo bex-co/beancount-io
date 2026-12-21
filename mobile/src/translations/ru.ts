@@ -843,6 +843,8 @@ export const ru: Translations = {
   budgetPanelRowValueIncome:
     "{{actual}} из цели {{budget}}, достигнуто {{percent}}%, {{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} из {{budget}}, {{status}}",
+  budgetPercentUsed: "Использовано {{percent}}%",
+  budgetPercentReached: "Достигнуто {{percent}}%",
   budgetStartsOn: "Начинается {{date}}",
   budgetLoadFailed: "Не удалось загрузить бюджеты",
   budgetIntervalDaily: "Ежедневно",

@@ -851,6 +851,11 @@ export const en = {
   budgetPanelRowValueIncome:
     "{{actual}} of {{budget}} target, {{percent}}% reached, {{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} of {{budget}}, {{status}}",
+  // The Budget card's percent beside its meter, read as one stop: "25%"
+  // alone said nothing of what (w23-routine/441). Home's row says the same
+  // words inside budgetPanelRowValue / budgetPanelRowValueIncome.
+  budgetPercentUsed: "{{percent}}% used",
+  budgetPercentReached: "{{percent}}% reached",
   budgetStartsOn: "Starts {{date}}",
   budgetLoadFailed: "Failed to load budgets",
   budgetIntervalDaily: "Daily",

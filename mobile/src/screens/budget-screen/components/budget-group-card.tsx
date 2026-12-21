@@ -330,6 +330,36 @@ export function BudgetGroupCard({
     tone === null ? theme.text01 : tone ? theme.successText : theme.errorText;
   const [notInTotalNote] = notInTotalNotes(stats.notInTotal, t);
 
+  // Each stat is one accessibility element read "Budget, $40.00", with the
+  // strings it draws. As separate Texts the row read its three labels and
+  // then three bare amounts, the red Variance fifth (w23-routine/441).
+  const budgetText = formatAmount(stats.budgetExact);
+  const actualText =
+    stats.actualExact === null
+      ? null
+      : formatSignedMoneyWithCurrency(
+          stats.actualExact,
+          currency,
+          false,
+          scale,
+        );
+  const varianceText =
+    stats.varianceExact === null
+      ? null
+      : formatSignedMoneyWithCurrency(
+          stats.varianceExact,
+          currency,
+          true,
+          scale,
+        );
+  const statLabel = (label: string, value: string) => `${label}, ${value}`;
+  // Never "100%" beside "Above target", nor "0%" beside a spend
+  // (w23-routine/370): what Home's row speaks.
+  const wholePercent =
+    stats.progressPercent !== null && stats.budget > 0
+      ? wholeProgressPercent(stats.progressPercent)
+      : null;
+
   return (
     // `bleed`: every section below applies its own gutter so the chart and the
     // history rows can run edge to edge.
@@ -418,56 +448,68 @@ export function BudgetGroupCard({
         key={stacked ? "stats-stacked" : "stats-row"}
         style={[styles.stats, stacked && styles.statsStacked]}
       >
-        <View style={[styles.stat, stacked && styles.statStacked]}>
+        <View
+          style={[styles.stat, stacked && styles.statStacked]}
+          accessible
+          accessibilityLabel={statLabel(t("budget"), budgetText)}
+        >
           <Text key={`budget-${fontScale}`} style={styles.statLabel}>
             {t("budget")}
           </Text>
-          <AmountText style={styles.statValue}>
-            {formatAmount(stats.budgetExact)}
-          </AmountText>
+          <AmountText style={styles.statValue}>{budgetText}</AmountText>
         </View>
-        {stats.actualExact !== null && (
-          <View style={[styles.stat, stacked && styles.statStacked]}>
+        {actualText !== null && (
+          <View
+            style={[styles.stat, stacked && styles.statStacked]}
+            accessible
+            accessibilityLabel={statLabel(t("budgetActual"), actualText)}
+          >
             <Text key={`actual-${fontScale}`} style={styles.statLabel}>
               {t("budgetActual")}
             </Text>
-            <AmountText style={styles.statValue}>
-              {formatSignedMoneyWithCurrency(
-                stats.actualExact,
-                currency,
-                false,
-                scale,
-              )}
-            </AmountText>
+            <AmountText style={styles.statValue}>{actualText}</AmountText>
           </View>
         )}
-        {stats.varianceExact !== null && (
-          <View style={[styles.stat, stacked && styles.statStacked]}>
+        {varianceText !== null && (
+          <View
+            style={[styles.stat, stacked && styles.statStacked]}
+            accessible
+            accessibilityLabel={statLabel(t("budgetVariance"), varianceText)}
+          >
             <Text key={`variance-${fontScale}`} style={styles.statLabel}>
               {t("budgetVariance")}
             </Text>
             <AmountText style={[styles.statValue, { color: statusColor }]}>
-              {formatSignedMoneyWithCurrency(
-                stats.varianceExact,
-                currency,
-                true,
-                scale,
-              )}
+              {varianceText}
             </AmountText>
           </View>
         )}
       </View>
 
       {stats.progressPercent !== null && (
-        <View style={styles.progressWrap}>
+        <View
+          style={styles.progressWrap}
+          // One stop, "25% used" as Home's row says it: the meter is no
+          // element, so "25%" alone said nothing of what (w23-routine/441).
+          // An income target is reached, not used up (w21/790).
+          accessible={wholePercent !== null}
+          accessibilityLabel={
+            wholePercent === null
+              ? undefined
+              : t(
+                  direction === -1
+                    ? "budgetPercentReached"
+                    : "budgetPercentUsed",
+                  { percent: wholePercent },
+                )
+          }
+        >
           <View style={styles.meter}>
             <BudgetMeter percent={stats.progressPercent} favorable={tone} />
           </View>
-          {stats.budget > 0 && (
-            // Never "100%" beside "Above target", nor "0%" beside a spend
-            // (w23-routine/370): what Home's row speaks.
+          {wholePercent !== null && (
             <Text key={`percent-${fontScale}`} style={styles.percent}>
-              {formatPercentWhole(wholeProgressPercent(stats.progressPercent))}
+              {formatPercentWhole(wholePercent)}
             </Text>
           )}
         </View>

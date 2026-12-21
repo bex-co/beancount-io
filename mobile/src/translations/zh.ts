@@ -750,6 +750,8 @@ export const zh: Translations = {
   budgetPanelRowValueIncome:
     "{{actual}} / 目标 {{budget}}，已达成 {{percent}}%，{{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} / {{budget}}，{{status}}",
+  budgetPercentUsed: "已用 {{percent}}%",
+  budgetPercentReached: "已达成 {{percent}}%",
   budgetStartsOn: "{{date}} 开始",
   budgetLoadFailed: "加载预算失败",
   budgetIntervalDaily: "每日",

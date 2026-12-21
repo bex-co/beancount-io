@@ -819,6 +819,8 @@ export const fa: Translations = {
   budgetPanelRowValueIncome:
     "\u200F{{actual}} از هدف {{budget}}، {{percent}}٪ محقق‌شده، {{status}}",
   budgetPanelRowValueNoBudget: "\u200F{{actual}} از {{budget}}، {{status}}",
+  budgetPercentUsed: "{{percent}}٪ مصرف‌شده",
+  budgetPercentReached: "{{percent}}٪ محقق‌شده",
   budgetStartsOn: "شروع از {{date}}",
   budgetLoadFailed: "بارگذاری بودجه‌ها ناموفق بود",
   budgetIntervalDaily: "روزانه",

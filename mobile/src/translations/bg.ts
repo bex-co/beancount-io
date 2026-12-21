@@ -829,6 +829,8 @@ export const bg: Translations = {
   budgetPanelRowValueIncome:
     "{{actual}} от целта {{budget}}, постигнати {{percent}}%, {{status}}",
   budgetPanelRowValueNoBudget: "{{actual}} от {{budget}}, {{status}}",
+  budgetPercentUsed: "Използвани {{percent}}%",
+  budgetPercentReached: "Постигнати {{percent}}%",
   budgetStartsOn: "Започва на {{date}}",
   budgetLoadFailed: "Неуспешно зареждане на бюджетите",
   budgetIntervalDaily: "Дневно",
