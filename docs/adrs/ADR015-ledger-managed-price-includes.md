@@ -1,7 +1,7 @@
 # ADR015: Managed price includes in the ledger service
 
 - Status: Done
-- Status notes: Implementation reviewed 2026-09-27. Accepted 2026-09-15; section 3 amended 2026-09-16 (relayed caller credential, ADR 016 section 7); section 8 amended 2026-11-15 (freshness by price date). Implements the ledger-layer scope of `docs/prfaqs/PRFAQ002-include-live-price.md` (FAQ 16, "Ledger service" row).
+- Status notes: Implementation reviewed 2026-09-27. Accepted 2026-09-15; section 3 amended 2026-09-16 (relayed caller credential, ADR 016 section 7); section 8 amended 2026-11-15 (freshness by price date); section 3 amended again 2026-12-21 (a load with no credential is served the cached gated feed and never fetches it, ADR 016 section 7). Implements the ledger-layer scope of `docs/prfaqs/PRFAQ002-include-live-price.md` (FAQ 16, "Ledger service" row).
 - Decision owner: Ledger service (`backend-cluster/ledger`)
 
 ## Context
@@ -31,6 +31,8 @@ A URL is a managed price include only when its origin is in `MANAGED_PRICE_ORIGI
 Fetches use Node's global `fetch` with a 5-second timeout, `Accept: text/plain`, `redirect: "error"`, and a 1 MiB body cap read incrementally. A ledger may resolve at most 16 distinct managed URLs per load. Materialized bytes count against the existing file-map byte and file limits. No ledger credential, ledger name, or private content is sent with a price request.
 
 **Amended 2026-09-16 (ADR 016 section 7).** One exception to the last sentence: a request to `beancount.io/prices/<ALIAS>` carries the *caller's own* credential as a `Cookie: authSess:beancount.io=<token>` header, relayed from backend-v2 through the forwarded-context envelope. That route sits behind beancount.io's own login gate — a plain GET answers 302 to `/auth/login`, which this section's redirect rule correctly refuses — so without it every managed price include reports as unavailable. The sentence above still holds as written: no *ledger* credential, ledger name, or private content is sent. This service holds no credential of its own here, mints nothing, and does not verify what it relays; beancount.io verifies it, exactly as it would had the caller fetched the URL directly. The cookie is scoped to that host's `/prices/` paths, redirects remain unfollowed, and a request with no caller fetches anonymously. Mounting `/prices/<ALIAS>` as a public route retires the exception.
+
+**Amended 2026-12-21 (ADR 016 section 7).** This replaces "a request with no caller fetches anonymously" in the amendment above. Section 5's feed cache is shared by every caller on a node, so a gated fetch made without a credential took the login redirect and recorded the feed as failed for signed-in callers too until the one-minute retry window passed. A load that arrives with no relayed credential now never fetches a gated feed: a visitor reading a public ledger, a load outside a request, and, since backend-v2 relays a credential only once it resolves to a caller, a load whose credential is expired, unknown or belongs to a blocked account. "Gated" is `isGatedManagedPriceUrl`, the same host-and-path test that decides whether the cookie is attached. Such a load is served whatever the feed cache holds, due or not, and writes nothing to the head; a feed with no cached revision reports as unavailable to it, and the next load that carries a credential refreshes the feed. Where the gated host is empty, as on every self-hosted target, nothing is gated and a load with no credential fetches anonymously as before.
 
 ### 4. Price-only validation
 
