@@ -17,6 +17,7 @@
 export const SCALE = 16;
 const MAX_GROWTH = 64;
 const SLACK_MS = 50;
+const ATTEMPTS = 3;
 
 async function timed<T>(
   run: () => T,
@@ -29,17 +30,24 @@ async function timed<T>(
 /**
  * `large`, timed, with the most it may take: `MAX_GROWTH` times what `small`
  * took just before, plus `SLACK_MS`. A first run of `small` warms the code up.
- * A `large` run over its limit is measured once more, both runs again, so a
- * busy moment on a shared machine fails no linear reading, and a quadratic one
- * fails twice.
+ * A `large` run over its limit is measured again, both runs again, up to
+ * `ATTEMPTS` pairs, and the first pair under its limit passes: on the
+ * 2026-12-14 CI run a linear guard read 367 ms against a 362 ms limit on
+ * both of the two pairs then measured — sustained load and garbage
+ * collection from the parallel suites around it polluting back-to-back
+ * readings alike — and passed unchanged on the next run. A quadratic one
+ * is over its limit on every pair and still fails, on its cleanest pair.
  */
 export async function grown<T>(small: () => unknown, large: () => T) {
   await timed(small);
-  for (let attempt = 1; ; attempt += 1) {
+  let best: { value: Awaited<T>; ms: number; limit: number } | undefined;
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     const limit = MAX_GROWTH * (await timed(small)).ms + SLACK_MS;
-    const { value, ms } = await timed(large);
-    if (ms < limit || attempt === 2) return { value, ms, limit };
+    const candidate = { ...(await timed(large)), limit };
+    if (candidate.ms < candidate.limit) return candidate;
+    if (best === undefined || candidate.ms < best.ms) best = candidate;
   }
+  return best as { value: Awaited<T>; ms: number; limit: number };
 }
 
 /** `sized(full)` through {@link grown}, against `sized` at `1 / SCALE` of it. */
