@@ -57,6 +57,70 @@ describe("config", () => {
   });
 });
 
+describe("logoProxyUrl", () => {
+  const hosted = "https://opengraph-image.blockeden.xyz/api/logo";
+  const names = [
+    "EXPO_PUBLIC_SERVER_URL",
+    "EXPO_PUBLIC_LOGO_PROXY_URL",
+  ] as const;
+  const saved = names.map((name) => process.env[name]);
+
+  /** The value a build made with exactly these variables gets. */
+  const logoProxyUrlWith = (
+    env: Partial<Record<(typeof names)[number], string>>,
+  ): string => {
+    const configPath = require.resolve("../config");
+    names.forEach((name) => {
+      delete process.env[name];
+    });
+    Object.assign(process.env, env);
+    delete require.cache[configPath];
+    return require("../config").config.logoProxyUrl;
+  };
+
+  afterAll(() => {
+    names.forEach((name, index) => {
+      const value = saved[index];
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    });
+    delete require.cache[require.resolve("../config")];
+  });
+
+  it("is the hosted proxy when nothing is set", () => {
+    expect(logoProxyUrlWith({})).toBe(hosted);
+  });
+
+  it("is the hosted proxy when the build names Beancount.io itself", () => {
+    expect(
+      logoProxyUrlWith({ EXPO_PUBLIC_SERVER_URL: "https://beancount.io" }),
+    ).toBe(hosted);
+  });
+
+  it("is off when the proxy is set to an empty value", () => {
+    expect(logoProxyUrlWith({ EXPO_PUBLIC_LOGO_PROXY_URL: "" })).toBe("");
+  });
+
+  it("is off for a build whose server is not Beancount.io", () => {
+    expect(
+      logoProxyUrlWith({ EXPO_PUBLIC_SERVER_URL: "https://books.example/" }),
+    ).toBe("");
+    expect(
+      logoProxyUrlWith({ EXPO_PUBLIC_SERVER_URL: "http://localhost:4104/" }),
+    ).toBe("");
+  });
+
+  it("is the build's own proxy when one is set", () => {
+    const proxy = "https://logos.books.example/api/logo";
+    expect(
+      logoProxyUrlWith({
+        EXPO_PUBLIC_SERVER_URL: "https://books.example/",
+        EXPO_PUBLIC_LOGO_PROXY_URL: proxy,
+      }),
+    ).toBe(proxy);
+  });
+});
+
 describe("agent chat feature flag", () => {
   it("is off", () => {
     // The feature is gated off until approval cards ship (ADR002 P2): it can
