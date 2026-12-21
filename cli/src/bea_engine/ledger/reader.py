@@ -861,13 +861,16 @@ def _to_transaction(
     shared: frozenset[tuple[str, int]] = frozenset(),
     open_dates: Sequence[bool] = (),
     reported: Callable[[], Mapping[str, int]] | None = None,
+    options: Mapping[str, Any] | None = None,
 ) -> TransactionHeader:
     """A loaded transaction as its listing row; `open_dates` marks the lot dates left to booking (w1/406).
 
     `reported` returns the digits per currency the ledger's reports print, which
-    bound the zeros a settled leg keeps (`report.settled_number`).
+    bound the zeros a settled leg keeps (`report.settled_number`). `options`
+    are the ledger's, whose tolerances say whether that leg reloads balanced
+    (`report.settled_unbalances`).
     """
-    from bea_engine.report import settled_number
+    from bea_engine.report import settled_number, settled_unbalances
 
     # A loaded transaction may legitimately have no postings (Beancount accepts
     # one), so reads use the header model; only input requires a posting.
@@ -894,8 +897,12 @@ def _to_transaction(
             units = Units(number=Decimal(str(p.units.number)), currency=p.units.currency, inferred=inferred)
             # The table and `--details` read an interpolated leg at the
             # transaction's own precision; JSON keeps the booked figure (w1/453,
-            # w1/564, w1/569).
-            units._settled = settled_number(entry, p, reported=reported)
+            # w1/564, w1/569). `--details` leaves it open where that precision
+            # leaves a residue the pasted text does not tolerate (w1/615).
+            units._settled = settled = settled_number(entry, p, reported=reported)
+            units._reloads_open = (
+                settled is not None and options is not None and settled_unbalances(entry, p, settled, options)
+            )
         postings.append(
             Posting(
                 account=p.account,
@@ -944,13 +951,14 @@ def list_transactions(
     shared: frozenset[tuple[str, int]] = frozenset(),
     ledger: Sequence[Any] | None = None,
     reported: Callable[[], Mapping[str, int]] | None = None,
+    options: Mapping[str, Any] | None = None,
 ) -> list[TransactionHeader]:
     """The transactions the filters select, up to `limit`, in the order `entries` walks them.
 
     `ledger` is every loaded entry in booking order, when `entries` is a
     filtered or reversed walk of them: which postings reduce a lot depends on
     what the ledger held before each one. `reported` is the ledger's report
-    precision, read for a settled leg (`_to_transaction`).
+    precision and `options` its options, read for a settled leg (`_to_transaction`).
     """
     # The same fold account filters use, so Turkish `İ`/`ı` match `i` (w1/132).
     terms = [_search_key(term or "") for term in search or []]
@@ -978,7 +986,7 @@ def list_transactions(
         if len(results) >= limit:
             break
     open_dates = _lot_dates_left_open(entries if ledger is None else ledger, results)
-    return [_to_transaction(entry, shared, open_dates.get(id(entry), ()), reported) for entry in results]
+    return [_to_transaction(entry, shared, open_dates.get(id(entry), ()), reported, options) for entry in results]
 
 
 def _search_key(text: str) -> str:

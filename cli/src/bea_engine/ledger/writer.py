@@ -582,9 +582,12 @@ def format_transaction(directive: TransactionHeader, *, loaded: bool = False) ->
         # would date the lot natively (w5/1088). A booked quotient shows at
         # the transaction's own precision: as a literal, its 26 decimals became
         # the currency's in every report of the text pasted back (w1/453).
+        # Where that precision leaves a residue the pasted text does not
+        # tolerate, `-100 USD` beside `@@ 100 USD`, the leg is open (w1/615).
         left_open = p.units is not None and (
             p.units.number is None
             or (p.units.inferred and (not loaded or (p.cost is not None and p.cost.date is None)))
+            or p.units.reloads_open
         )
         number = p.units.number if p.units is not None else None
         if loaded and p.units is not None and p.units.settled is not None:

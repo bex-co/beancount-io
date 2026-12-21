@@ -3464,8 +3464,17 @@ def _written_transaction_precision(
     A `pad` line writes no amount. What it inserts is an asserted amount less
     a balance, figures the reports print, so it states each currency at the
     reports' digits, and nothing without `reported` (w1/576).
+
+    A per-unit rate that runs to the decimal context's precision is a quotient
+    booking divided, as `list --details` and `PRINT` write the rate of a
+    `@@ 100 USD` total or a `{{100 USD}}` cost: `@ 1.111111111111111111111111111
+    USD`. Its digits are division noise (`_cost_digits`), so it states only
+    those its product keeps before the residue (`query._before_residue`):
+    beside `90 EUR`, none. Counted whole, it stated USD to 27 places, and the
+    leg such text leaves open printed to 26 in every report (w1/615).
     """
     from bisect import bisect_left, bisect_right
+    from collections import Counter, defaultdict
 
     from beancount.core.data import Pad, Transaction
     from beancount.core.display_context import Precision
@@ -3489,11 +3498,6 @@ def _written_transaction_precision(
     end = starts[index] - 1 if index < len(starts) else len(lines)
     text = "\n".join(lines[lineno - 1 : end]) + "\n"
     entries, _, options = parser.parse_string(text)
-    written = {
-        currency: digits
-        for currency, context in options["dcontext"].ccontexts.items()
-        if (digits := context.get_fractional(Precision.MAXIMUM)) is not None
-    }
     # @@ has already become a per-unit price in the parser's Posting. The
     # lexer preserves which original posting carried a total price, without
     # mistaking a quoted/commented @@ for notation.
@@ -3503,6 +3507,19 @@ def _written_transaction_precision(
     def places(number: Any) -> int:
         exponent = number.as_tuple().exponent if isinstance(number, Decimal) else 0
         return max(0, -exponent) if isinstance(exponent, int) else 0
+
+    # The fractional digits of each quotient rate, per currency, which the
+    # parser's display context counted as written.
+    noise: defaultdict[str, Counter[int]] = defaultdict(Counter)
+
+    def product(units: Any, rate: Any, currency: str) -> int:
+        if not isinstance(rate, Decimal) or len(rate.as_tuple().digits) < getcontext().prec:
+            return places(units) + places(rate)
+        noise[currency][places(rate)] += 1
+        if not isinstance(units, Decimal):
+            return 0
+        weight = units * rate
+        return _before_residue(weight, places(weight))
 
     multiplied: dict[str, int] = {}
     for transaction in entries:
@@ -3519,7 +3536,8 @@ def _written_transaction_precision(
                     and isinstance(cost.currency, str)
                 ):
                     multiplied[cost.currency] = max(
-                        multiplied.get(cost.currency, 0), places(posting.units.number) + places(cost.number_per)
+                        multiplied.get(cost.currency, 0),
+                        product(posting.units.number, cost.number_per, cost.currency),
                     )
             elif posting.price is not None:
                 start = (posting.meta or {}).get("lineno", 0)
@@ -3532,8 +3550,15 @@ def _written_transaction_precision(
                 if total == len(totals) or totals[total] >= stop:
                     currency = posting.price.currency
                     multiplied[currency] = max(
-                        multiplied.get(currency, 0), places(posting.units.number) + places(posting.price.number)
+                        multiplied.get(currency, 0), product(posting.units.number, posting.price.number, currency)
                     )
+    written = {}
+    for currency, context in options["dcontext"].ccontexts.items():
+        digits = context.get_fractional(Precision.MAXIMUM)
+        if currency in noise:
+            digits = max(Counter(context.fractional_dist.hist) - noise[currency], default=None)
+        if digits is not None:
+            written[currency] = digits
     for currency, digits in multiplied.items():
         written[currency] = max(written.get(currency, 0), digits)
         if reported is not None:
@@ -3558,8 +3583,9 @@ def settled_number(
     It prints at the digits the transaction states the currency in
     (`_written_transaction_precision`), `-100.00 USD`, or at the digits before
     the quotient's residue (`query._before_residue`) where those are more. The
-    residue is all it drops, so the reloaded entry balances within its
-    tolerance and books the same position.
+    residue is all it drops, so the reloaded entry books the same position,
+    and balances wherever it has a tolerance for the residue: where it has
+    none, the leg prints open (`settled_unbalances`, w1/615).
 
     Booking also quantizes an interpolated number to its currency's tolerance,
     and a currency the entry writes only in whole numbers takes
@@ -3619,6 +3645,40 @@ def settled_number(
     # states; unread, or silent on the currency, it prints as booked.
     target = max(kept, (stated or {}).get(units.currency, 0 if quotient else places))
     return _quantized(number, target) if target < places else None
+
+
+def settled_unbalances(entry: Any, posting: Any, settled: Decimal, options: Mapping[str, Any]) -> bool:
+    """Whether `settled`, printed for this leg, leaves a residue its reloaded transaction does not tolerate.
+
+    Rounding a quotient drops its residue, and the reloaded entry balances
+    only within its tolerance. `-100.00 USD` brings its own, half a cent. A
+    transaction that states USD only in whole numbers (`90 EUR @@ 100 USD`)
+    prints `-100 USD`, which brings none, and the per-unit price Beancount
+    keeps, `@ 1.111111111111111111111111111 USD`, weighs
+    `99.99999999999999999999999999 USD` on reload. Unless the ledger's
+    `inferred_tolerance_default` covers the `1E-26` residue, the pasted text
+    failed `check` while the source passed (w1/615). Such a leg prints open
+    instead, so booking infers the same quotient again. Upstream's own
+    tolerance and residual, as `check` computes them, on the postings as
+    printed: the leg loses `__automatic__`, since a number it states counts.
+    """
+    from beancount.core.amount import Amount
+    from beancount.core.interpolate import AUTOMATIC_META, compute_residual, infer_tolerances
+    from beancount.core.number import ZERO
+
+    currency = posting.units.currency
+    if settled == posting.units.number:
+        return False
+    meta = {key: value for key, value in (posting.meta or {}).items() if key != AUTOMATIC_META}
+    printed = posting._replace(units=Amount(settled, currency), meta=meta)
+    # A leg printed open in another currency (an undated lot's quantity) weighs nothing here.
+    postings = [
+        printed if other is posting else other
+        for other in entry.postings
+        if other is posting or isinstance(getattr(other.units, "number", None), Decimal)
+    ]
+    residual = compute_residual(postings).get_currency_units(currency).number  # type: ignore[no-untyped-call]
+    return bool(abs(residual) > infer_tolerances(postings, options).get(currency, ZERO))  # type: ignore[no-untyped-call]
 
 
 def _substring_match(accounts: Iterable[str]) -> Callable[[str], bool]:

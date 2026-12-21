@@ -2303,10 +2303,11 @@ def _render_beancount(
     # A leg booking left a division quotient, or padded with a tolerance's or
     # a product's zeros, prints at the transaction's own precision: as a
     # literal, every report of the reload printed its currency to 26 (w1/453),
-    # three (w1/564) or four (w1/569) decimals.
+    # three (w1/564) or four (w1/569) decimals. A quotient whose rounding the
+    # reload would not tolerate prints open (w1/615).
     sources: dict[str, tuple[tuple[str, ...], list[int]]] = {}
     rows = [
-        (_with_settled_units(entry, sources, reported) if isinstance(entry, Transaction) else entry,)
+        (_with_settled_units(entry, sources, reported, options) if isinstance(entry, Transaction) else entry,)
         for (entry,) in rows
     ]
     _refuse_undated_lots(rows)
@@ -2364,21 +2365,34 @@ def _refuse_undated_lots(rows: Sequence[tuple[Any, ...]]) -> None:
 
 
 def _with_settled_units(
-    entry: Any, sources: dict[str, tuple[tuple[str, ...], list[int]]], reported: Callable[[], Mapping[str, int]]
+    entry: Any,
+    sources: dict[str, tuple[tuple[str, ...], list[int]]],
+    reported: Callable[[], Mapping[str, int]],
+    options: Mapping[str, Any],
 ) -> Any:
-    """The transaction with each leg booking interpolated at its settled number (w1/453, w1/564, w1/569)."""
-    from beancount.core.amount import Amount
+    """The transaction with each leg booking interpolated at its settled number (w1/453, w1/564, w1/569).
 
-    from bea_engine.report import settled_number
+    Or with no number, where that number leaves a residue the reloaded
+    transaction does not tolerate: booking infers the same quotient (w1/615).
+    """
+    from typing import cast
+
+    from beancount.core.amount import Amount
+    from beancount.core.number import MISSING
+
+    from bea_engine.report import settled_number, settled_unbalances
 
     settled = [settled_number(entry, posting, sources, reported) for posting in entry.postings]
     if all(number is None for number in settled):
         return entry
     # Not compared with `!=`: `-100.0150000000000000000000000` equals `-100.015`.
-    postings = [
-        posting if number is None else posting._replace(units=Amount(number, posting.units.currency))
-        for posting, number in zip(entry.postings, settled, strict=True)
-    ]
+    postings = []
+    for posting, number in zip(entry.postings, settled, strict=True):
+        if number is not None:
+            currency = posting.units.currency
+            unbalances = settled_unbalances(entry, posting, number, options)
+            posting = posting._replace(units=Amount(cast(Decimal, MISSING if unbalances else number), currency))
+        postings.append(posting)
     return entry._replace(postings=postings)
 
 

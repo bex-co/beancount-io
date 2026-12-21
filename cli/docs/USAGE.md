@@ -1277,7 +1277,10 @@ An amount booking inferred for an omitted leg as a division quotient prints at
 the precision its transaction states that currency in, as `list --details`
 shows it: `-100.00 USD` for the cash leg of `90.00 EUR @@ 100.00 USD`, not
 `-99.99999999999999999999999999 USD`, which would make every report of the
-reloaded export print USD to 26 decimals. So does one booking padded with
+reloaded export print USD to 26 decimals; where the transaction states that
+currency only in whole numbers and no `inferred_tolerance_default` covers
+the quotient's residue, the leg prints open with its currency instead, as
+`list --details` prints it. So does one booking padded with
 zeros to a tolerance: under `inferred_tolerance_default` `*:0.001`, which
 `bea init --preset` writes, the cash leg of `Expenses:Food 30 USD` prints
 `-30 USD`, not `-30.000 USD`. One that multiplies units by a per-unit price
@@ -1695,7 +1698,8 @@ the lot sold. The table and `--details` show every lot date as the ledger
 holds it. `--details`
 labels its output as transactions rendered in Beancount syntax and shows every
 posting and its metadata, including inferred amounts; only an undated lot's
-inferred quantity is left open, so the text reloads as the same lot. An
+inferred quantity is left open, so the text reloads as the same lot, and so
+is a quotient leg the pasted text could not balance (below). An
 inferred amount that booking left as a division quotient (the omitted cash
 leg of `90.00 EUR @@ 100.00 USD`, or of a `{{100.00 USD}}` purchase of 3
 units, books `-99.99999999999999999999999999 USD`) shows in the table and in
@@ -1711,7 +1715,13 @@ digit is never dropped. A padding transaction's amounts show the same way:
 the `-4.500 USD` a pad inserts after that `-30.000 USD` leg shows as
 `-4.50 USD` where the reports print cents. The pasted text balances within its tolerance, and
 its reports keep the ledger's precision instead of printing the currency to
-26, 4 or 3 decimals. Amounts on opposite sides are not combined into
+26, 4 or 3 decimals. A quotient whose transaction states that currency only
+in whole numbers (`90 EUR @@ 100 USD`, `{{10000 JPY}}`) shows as `-100 USD`
+in the table, but that literal brings no tolerance for the residue it drops,
+so unless the ledger's `inferred_tolerance_default` covers it
+(`bea init --preset` writes `*:0.001`), `--details` leaves the leg open with
+its currency, `Liabilities:CreditCard  USD`, and booking infers the same
+amount again. Amounts on opposite sides are not combined into
 a zero total.
 
 

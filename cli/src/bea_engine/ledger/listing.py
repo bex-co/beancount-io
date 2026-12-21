@@ -168,6 +168,8 @@ def answer(
         from bea_engine.report import written_precision
 
         filters["reported"] = cache(partial(written_precision, loaded, options))
+        # Whose tolerances say whether a settled leg reloads balanced (w1/615).
+        filters["options"] = options
     held: dict[int, str] = {}
     if on_disk_only:
         # Before the limit: truncation must count answerable rows, not rows
