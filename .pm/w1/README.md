@@ -87,6 +87,8 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
+- [631](./631.md) — `bea report capital-gains` rounds a `{{total}}` lot's basis to the cost's written places when a sale is written in whole numbers, so three 1-unit sales of `{{1000 USD}}` at `@ 600 USD` read `333.00`/`267.00` and `801.00 USD` against a booked `-800.00`; an all-written sale with a gains leg finer than its cash reads `266.670` against `-266.667` (A2; routine cli-qa, 2026-12-21; regression in `7f39b7faf`, w1/621's unverified case)
+- [632](./632.md) — Hosted capital gains (REST, GraphQL, MCP) have the same whole-number fallback from `4e6ae3c48`; mirror whatever 631 settles (A1; routine cli-qa, 2026-12-21; hosted half of 631, read from code)
 - [622](./blocked/622.md) — Hosted capital gains (REST, GraphQL, MCP) have the same `{{total}}` running split and compound-cost gap from `203daf0be`; mirror whatever 621 settles (A1; routine cli-qa, 2026-12-20; hosted half of 621, read from code) — **blocked:** fixed in `4e6ae3c48`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
