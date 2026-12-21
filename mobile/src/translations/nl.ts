@@ -1007,6 +1007,7 @@ export const nl: Translations = {
     "Weergegeven tot en met {{month}}, de laatste maand met boekingen.",
   merchantTotalAtRates: "{{amount}} tegen de geboekte koersen",
   merchantScheduledTotal: "{{amount}} gepland",
+  merchantTotalAsPaid: "{{amount}} zoals betaald",
   feedCommittedTo: "Commit in {{ledger}}",
   feedCreatedLedger: "Grootboek {{ledger}} aangemaakt",
   feedPushCommits: {

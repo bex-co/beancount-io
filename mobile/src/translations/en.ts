@@ -593,6 +593,7 @@ export const en = {
     "Showing through {{month}}, the latest month with entries.",
   merchantTotalAtRates: "{{amount}} at the recorded rates",
   merchantScheduledTotal: "{{amount}} scheduled",
+  merchantTotalAsPaid: "{{amount}} as paid",
   feedCommittedTo: "Committed to {{ledger}}",
   feedCreatedLedger: "Created repository {{ledger}}",
   feedPushCommits: {

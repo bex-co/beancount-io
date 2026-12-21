@@ -1026,6 +1026,7 @@ export const ca: Translations = {
     "Es mostra fins a {{month}}, l'últim mes amb entrades.",
   merchantTotalAtRates: "{{amount}} als tipus de canvi registrats",
   merchantScheduledTotal: "{{amount}} programat",
+  merchantTotalAsPaid: "{{amount}} tal com es va pagar",
   feedCommittedTo: "Canvi a {{ledger}}",
   feedCreatedLedger: "Llibre creat: {{ledger}}",
   feedPushCommits: {

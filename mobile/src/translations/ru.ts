@@ -1017,6 +1017,7 @@ export const ru: Translations = {
     "Показано по {{month}} — последний месяц с записями.",
   merchantTotalAtRates: "{{amount}} по записанным курсам",
   merchantScheduledTotal: "{{amount}} запланировано",
+  merchantTotalAsPaid: "{{amount}} как оплачено",
   feedCommittedTo: "Изменение в {{ledger}}",
   feedCreatedLedger: "Создана книга {{ledger}}",
   feedPushCommits: {

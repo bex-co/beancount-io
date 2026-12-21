@@ -999,6 +999,7 @@ export const bg: Translations = {
     "Показано до {{month}}, последния месец със записи.",
   merchantTotalAtRates: "{{amount}} по записаните курсове",
   merchantScheduledTotal: "{{amount}} планирано",
+  merchantTotalAsPaid: "{{amount}} както е платено",
   feedCommittedTo: "Промяна в {{ledger}}",
   feedCreatedLedger: "Създадена книга {{ledger}}",
   feedPushCommits: {

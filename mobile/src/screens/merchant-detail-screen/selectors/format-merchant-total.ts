@@ -112,6 +112,25 @@ export function formatMerchantTotals(
 }
 
 /**
+ * The header's total as paid, each amount labelled as the rows under it label
+ * theirs (`labelRowAmount`): USD by "$" where the rows use it, every other
+ * currency by its code. The line says what the rows add up to, so it reads
+ * "-7,000 JPY" as its row does, not "-¥7,000" (w23-routine/450).
+ */
+export function formatMerchantRowsTotals(
+  totals: readonly MerchantCurrencyTotal[],
+  primaryCurrency?: string,
+): string[] {
+  return totals.map((row) =>
+    row.currency === "USD"
+      ? formatMerchantAmount(row, primaryCurrency)
+      : asRowsRead(row.total, (value, includePlus) =>
+          formatSignedMoneyWithCode(value, row.currency, includePlus),
+        ),
+  );
+}
+
+/**
  * A header total set inside a sentence that wraps, "-1,234.50 CAD scheduled"
  * or "-120.00 $ at the recorded rates": isolated, so a right-to-left sentence
  * keeps its sign and code in place, and kept whole, so the line never breaks

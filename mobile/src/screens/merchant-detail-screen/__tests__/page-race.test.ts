@@ -300,6 +300,8 @@ async function mountMerchantDetail(count: number) {
       buildMerchantDailyMetaBql: () => "META",
       buildMerchantDailyTotalsBql: () => "TOTALS",
       buildMerchantDailyWeightsBql: () => "WEIGHTS",
+      buildMerchantDailyMoneyBql: () => "MONEY",
+      asPaidTotals: () => [],
       composeMerchantStats: () => ({
         transactionCount: count,
         totalsByCurrency: [],
@@ -315,7 +317,10 @@ async function mountMerchantDetail(count: number) {
     "@/common/hooks/use-ledger-read-context": {
       useLedgerReadContext: () => ({ primaryCurrency: "USD" }),
     },
-    "./selectors/format-merchant-total": { formatMerchantTotals: () => [] },
+    "./selectors/format-merchant-total": {
+      formatMerchantRowsTotals: () => [],
+      formatMerchantTotals: () => [],
+    },
     "./merchant-detail-skeleton": {
       MerchantDetailSkeleton: "MerchantDetailSkeleton",
     },

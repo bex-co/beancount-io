@@ -1025,6 +1025,7 @@ export const sk: Translations = {
     "Zobrazuje sa posledný mesiac so záznamami: {{month}}.",
   merchantTotalAtRates: "{{amount}} pri zapísaných kurzoch",
   merchantScheduledTotal: "{{amount}} naplánované",
+  merchantTotalAsPaid: "{{amount}} tak, ako bolo zaplatené",
   feedCommittedTo: "Commit do {{ledger}}",
   feedCreatedLedger: "Vytvorená kniha {{ledger}}",
   feedPushCommits: {

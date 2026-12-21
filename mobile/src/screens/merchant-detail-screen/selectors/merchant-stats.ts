@@ -133,6 +133,69 @@ export function pricedTotals(
     : [...weights].sort((a, b) => a.currency.localeCompare(b.currency));
 }
 
+/**
+ * The money the merchant's entries moved, by day: their Assets and Liabilities
+ * legs, in the currency each moved in, which is the amount a row shows. Legs
+ * held at cost are what a trade bought or sold, not the money it was paid
+ * with, so they are left out, as the rows leave them out. Same columns as the
+ * totals statement.
+ */
+export function buildMerchantDailyMoneyBql(
+  payees: string | readonly string[],
+  roots?: { assets?: string; liabilities?: string },
+): string {
+  const assets = roots?.assets || "Assets";
+  const liabilities = roots?.liabilities || "Liabilities";
+  return (
+    "SELECT date, currency, sum(number) as total " +
+    `WHERE ${anyPayee(payees)} ` +
+    `AND (account ~ '^${assets}' OR account ~ '^${liabilities}') ` +
+    "AND cost_number IS NULL " +
+    "GROUP BY date, currency ORDER BY date, currency"
+  );
+}
+
+const isZero = (total: number) => Math.abs(total) < 1e-9;
+
+/**
+ * What the rows add up to in the money they were paid with, when a currency
+ * of it is on none of the header's lines (`totals`, `priced`): else none. A
+ * dinner of 45.67 USD paid from a yen wallet (`-7000 JPY @ 0.006524 USD`) read
+ * "-$45.67" over its only row, "-7,000 JPY" (w23-routine/450). Signed as the
+ * totals are, spending positive, so the header's formatters sign it as the
+ * rows are signed.
+ *
+ * A day on which money moved in two currencies is an exchange between the
+ * merchant's own accounts (buying yen at Travelex): its row shows the fee, or
+ * an unsigned amount, never its two sides, so it adds nothing here. Only the
+ * days on or before `today` count, as in the totals.
+ */
+export function asPaidTotals(
+  totals: readonly MerchantCurrencyTotal[],
+  priced: readonly MerchantCurrencyTotal[],
+  moneyDays: readonly { date: string; currency: string; total: number }[],
+  today: string,
+): MerchantCurrencyTotal[] {
+  if (totals.length === 0) return [];
+  const byDay = new Map<string, { currency: string; total: number }[]>();
+  for (const { date, currency, total } of moneyDays) {
+    if (date > today || isZero(total)) continue;
+    byDay.set(date, [...(byDay.get(date) ?? []), { currency, total }]);
+  }
+  const sums = new Map<string, number>();
+  for (const legs of byDay.values()) {
+    if (legs.length !== 1) continue;
+    const { currency, total } = legs[0]!;
+    sums.set(currency, (sums.get(currency) ?? 0) + total);
+  }
+  const paid = [...sums]
+    .filter(([, total]) => !isZero(total))
+    .map(([currency, total]) => ({ currency, total: -total }))
+    .sort((a, b) => a.currency.localeCompare(b.currency));
+  const shown = new Set([...totals, ...priced].map((row) => row.currency));
+  return paid.some((row) => !shown.has(row.currency)) ? paid : [];
+}
+
 /** Map the meta (count/first/last) table — soft-fail to null. */
 export function mapMerchantMeta(
   table: QueryResultTableLike | null | undefined,

@@ -82,7 +82,9 @@ import {
   exactPayeeFilter,
 } from "./selectors/filter-exact-payee";
 import {
+  asPaidTotals,
   buildMerchantDailyMetaBql,
+  buildMerchantDailyMoneyBql,
   buildMerchantDailyTotalsBql,
   buildMerchantDailyWeightsBql,
   composeMerchantStats,
@@ -94,6 +96,7 @@ import {
 } from "./selectors/merchant-stats";
 import { useLedgerReadContext } from "@/common/hooks/use-ledger-read-context";
 import {
+  formatMerchantRowsTotals,
   formatMerchantTotals,
   totalInSentence,
 } from "./selectors/format-merchant-total";
@@ -291,7 +294,7 @@ function MerchantDetailBody({
     () => buildMerchantDailyMetaBql(spellings),
     [spellings],
   );
-  const { expenses, income } = useLedgerRootNames();
+  const { expenses, income, assets, liabilities } = useLedgerRootNames();
   const totalsBql = useMemo(
     () => buildMerchantDailyTotalsBql(spellings, { expenses, income }),
     [spellings, expenses, income],
@@ -306,6 +309,18 @@ function MerchantDetailBody({
     refetch: refetchWeights,
   } = useQueryShellQuery({
     variables: { ledgerId: ledgerId!, query: weightsBql },
+    skip: !ledgerId,
+  });
+  const moneyBql = useMemo(
+    () => buildMerchantDailyMoneyBql(spellings, { assets, liabilities }),
+    [spellings, assets, liabilities],
+  );
+  const {
+    data: moneyData,
+    error: moneyError,
+    refetch: refetchMoney,
+  } = useQueryShellQuery({
+    variables: { ledgerId: ledgerId!, query: moneyBql },
     skip: !ledgerId,
   });
 
@@ -361,6 +376,7 @@ function MerchantDetailBody({
   const metaTable = metaData?.queryShell?.table;
   const totalsTable = totalsData?.queryShell?.table;
   const weightsTable = weightsData?.queryShell?.table;
+  const moneyTable = moneyData?.queryShell?.table;
   const stats = useMemo(() => {
     const meta = splitMerchantMeta(
       mapMerchantDailyMeta(metaTable ?? null),
@@ -384,10 +400,21 @@ function MerchantDetailBody({
     splitMerchantTotals(mapMerchantDailyTotals(weightsTable ?? null), today)
       .paid,
   );
-  // A symbol is told apart across all three lines, not within each (w21/897).
-  const lineCurrencies = [...paidTotals, ...scheduledTotals, ...priced].map(
-    (row) => row.currency,
+  // What the rows add up to in the money they were paid with, when a currency
+  // of it is on none of the lines above (w23-routine/450).
+  const asPaid = asPaidTotals(
+    paidTotals,
+    priced,
+    mapMerchantDailyTotals(moneyTable ?? null),
+    today,
   );
+  // A symbol is told apart across all the lines, not within each (w21/897).
+  const lineCurrencies = [
+    ...paidTotals,
+    ...scheduledTotals,
+    ...priced,
+    ...asPaid,
+  ].map((row) => row.currency);
   const totalLines = formatMerchantTotals(
     paidTotals,
     primaryCurrency,
@@ -403,6 +430,7 @@ function MerchantDetailBody({
     primaryCurrency,
     lineCurrencies,
   );
+  const asPaidLines = formatMerchantRowsTotals(asPaid, primaryCurrency);
 
   const rawEntries = useMemo(
     () =>
@@ -561,6 +589,7 @@ function MerchantDetailBody({
         refetchMeta(),
         refetchTotals(),
         refetchWeights(),
+        refetchMoney(),
         refetchJournal(),
       ]);
     } catch {
@@ -569,7 +598,14 @@ function MerchantDetailBody({
     } finally {
       setIsRefreshing(false);
     }
-  }, [forgetDepth, refetchMeta, refetchTotals, refetchWeights, refetchJournal]);
+  }, [
+    forgetDepth,
+    refetchMeta,
+    refetchTotals,
+    refetchWeights,
+    refetchMoney,
+    refetchJournal,
+  ]);
 
   const handleEntryPress = useCallback(
     (entry: JournalDirectiveType) => {
@@ -612,6 +648,7 @@ function MerchantDetailBody({
       refetchMeta(),
       refetchTotals(),
       refetchWeights(),
+      refetchMoney(),
       listError ? retryList() : undefined,
     ]);
 
@@ -686,6 +723,12 @@ function MerchantDetailBody({
       {pricedLines.map((line) => (
         <Text key={`priced-${line}-${fontScale}`} style={styles.dateRange}>
           {t("merchantTotalAtRates", { amount: totalInSentence(line) })}
+        </Text>
+      ))}
+
+      {asPaidLines.map((line) => (
+        <Text key={`as-paid-${line}-${fontScale}`} style={styles.dateRange}>
+          {t("merchantTotalAsPaid", { amount: totalInSentence(line) })}
         </Text>
       ))}
 
@@ -768,10 +811,12 @@ function MerchantDetailBody({
         // The count, totals and date range a pull failed to refresh, as on
         // account detail's chart (w21/239). Only while the header is shown:
         // in its place, its tile says what failed (w23-routine/357). Weights
-        // feed the total at today's rates, also a figure on screen.
+        // feed the total at the recorded rates, and the money legs the total
+        // as paid: figures on screen too.
         { data: stats && metaData, error: metaError },
         { data: stats && totalsData, error: totalsError },
         { data: stats && weightsData, error: weightsError },
+        { data: stats && moneyData, error: moneyError },
       ]) ? (
         <StaleDataBanner />
       ) : null}

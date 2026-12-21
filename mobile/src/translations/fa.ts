@@ -984,6 +984,7 @@ export const fa: Translations = {
   reportsThroughLatestMonth: "نمایش تا {{month}}، آخرین ماهی که ثبت دارد.",
   merchantTotalAtRates: "\u200F{{amount}} با نرخ‌های ثبت‌شده",
   merchantScheduledTotal: "\u200F{{amount}} زمان‌بندی‌شده",
+  merchantTotalAsPaid: "\u200F{{amount}} به ارز پرداخت",
   feedCommittedTo: "تغییر در {{ledger}}",
   feedCreatedLedger: "دفتر {{ledger}} ساخته شد",
   feedPushCommits: {

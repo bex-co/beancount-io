@@ -96,7 +96,11 @@ function sentenceElement(key: string): SentenceElement {
 // that wrap. As AmountTexts they stopped growing at 1.4×, while the date line
 // under them, in the same style, reached 2.1× at AX2.
 describe("merchant header sentences at enlarged text sizes", () => {
-  for (const key of ["merchantScheduledTotal", "merchantTotalAtRates"]) {
+  for (const key of [
+    "merchantScheduledTotal",
+    "merchantTotalAtRates",
+    "merchantTotalAsPaid",
+  ]) {
     it(`draws ${key} as plain Text in the date line's style`, () => {
       const { tag, attributes } = sentenceElement(key);
       expect(tag).toBe("Text");

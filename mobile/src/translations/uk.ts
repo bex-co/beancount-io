@@ -1015,6 +1015,7 @@ export const uk: Translations = {
   reportsThroughLatestMonth: "Показано останній місяць із записами: {{month}}",
   merchantTotalAtRates: "{{amount}} за записаними курсами",
   merchantScheduledTotal: "{{amount}} заплановано",
+  merchantTotalAsPaid: "{{amount}} як сплачено",
   feedCommittedTo: "Зміна в {{ledger}}",
   feedCreatedLedger: "Створено книгу {{ledger}}",
   feedPushCommits: {

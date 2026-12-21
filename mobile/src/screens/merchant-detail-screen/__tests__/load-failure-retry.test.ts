@@ -67,7 +67,7 @@ function renderMerchantDetail({
 }: {
   stats: Read;
   journal: Read;
-  /** One header read (meta, totals or weights) apart from the others. */
+  /** One header read (meta, totals, weights or money) apart from the others. */
   reads?: Record<string, Read>;
   /** Reads whose refetch rejects, as Apollo's does when its request fails. */
   rejects?: string[];
@@ -81,6 +81,7 @@ function renderMerchantDetail({
     META: "meta",
     TOTALS: "totals",
     WEIGHTS: "weights",
+    MONEY: "money",
   };
   const modules: Record<string, unknown> = {
     react,
@@ -141,8 +142,11 @@ function renderMerchantDetail({
     "@/generated-graphql/graphql": {
       useQueryShellQuery: ({ variables }: { variables: { query: string } }) => {
         const name = queryShellReads[variables.query];
-        // The weights read feeds only the priced line, never the failure.
-        const state = reads[name] ?? (name === "weights" ? statsLoaded : stats);
+        // The weights and money reads feed only the priced and as-paid lines,
+        // never the failure.
+        const state =
+          reads[name] ??
+          (name === "weights" || name === "money" ? statsLoaded : stats);
         return { ...state, loading: false, refetch: read(name) };
       },
       useGetLedgerJournalQuery: () => ({
@@ -214,6 +218,8 @@ function renderMerchantDetail({
       buildMerchantDailyMetaBql: () => "META",
       buildMerchantDailyTotalsBql: () => "TOTALS",
       buildMerchantDailyWeightsBql: () => "WEIGHTS",
+      buildMerchantDailyMoneyBql: () => "MONEY",
+      asPaidTotals: () => [],
       composeMerchantStats: (meta: unknown) =>
         meta
           ? {
@@ -232,7 +238,10 @@ function renderMerchantDetail({
     "@/common/hooks/use-ledger-read-context": {
       useLedgerReadContext: () => ({ primaryCurrency: "USD" }),
     },
-    "./selectors/format-merchant-total": { formatMerchantTotals: () => [] },
+    "./selectors/format-merchant-total": {
+      formatMerchantRowsTotals: () => [],
+      formatMerchantTotals: () => [],
+    },
     "./merchant-detail-skeleton": {
       MerchantDetailSkeleton: "MerchantDetailSkeleton",
     },
@@ -367,7 +376,12 @@ describe("merchant detail when its header failed to load", () => {
     ).props.onRetry();
     expect(isThenable(retry)).toBe(true);
     await retry;
-    expect([...refetched].sort()).toEqual(["meta", "totals", "weights"]);
+    expect([...refetched].sort()).toEqual([
+      "meta",
+      "money",
+      "totals",
+      "weights",
+    ]);
     expect(stateWrites).toEqual([]);
   });
 
@@ -383,6 +397,7 @@ describe("merchant detail when its header failed to load", () => {
     expect([...refetched].sort()).toEqual([
       "journal",
       "meta",
+      "money",
       "totals",
       "weights",
     ]);
@@ -394,9 +409,10 @@ describe("merchant detail when a pull fails over what it shows", () => {
   const banners = (tree: Node): number =>
     findAll(tree, "StaleDataBanner").length;
 
-  // Count and date range (meta), the total (totals), the total at today's
-  // rates (weights): each is a figure the header keeps on screen.
-  for (const name of ["meta", "totals", "weights"]) {
+  // Count and date range (meta), the total (totals), the total at the
+  // recorded rates (weights) and as paid (money): each is a figure the header
+  // keeps on screen.
+  for (const name of ["meta", "totals", "weights", "money"]) {
     it(`keeps the header under the stale banner when its ${name} read failed`, () => {
       const { tree } = renderMerchantDetail({
         stats: statsLoaded,
@@ -448,7 +464,7 @@ describe("merchant detail when a pull fails over what it shows", () => {
     const { tree, refetched } = renderMerchantDetail({
       stats: statsLoaded,
       journal: journalLoaded,
-      rejects: ["meta", "totals", "weights", "journal"],
+      rejects: ["meta", "totals", "weights", "money", "journal"],
     });
     let rejection: unknown = null;
     await listOf(tree)
@@ -460,6 +476,7 @@ describe("merchant detail when a pull fails over what it shows", () => {
     expect([...refetched].sort()).toEqual([
       "journal",
       "meta",
+      "money",
       "totals",
       "weights",
     ]);

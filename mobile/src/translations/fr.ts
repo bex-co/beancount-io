@@ -1024,6 +1024,7 @@ export const fr: Translations = {
     "Affichage jusqu'à {{month}}, le dernier mois avec des écritures.",
   merchantTotalAtRates: "{{amount}} aux taux enregistrés",
   merchantScheduledTotal: "{{amount}} prévu",
+  merchantTotalAsPaid: "{{amount}} tel que payé",
   feedCommittedTo: "Commit dans {{ledger}}",
   feedCreatedLedger: "Livre {{ledger}} créé",
   feedPushCommits: {

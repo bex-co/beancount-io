@@ -907,6 +907,7 @@ export const zh: Translations = {
   reportsThroughLatestMonth: "显示至 {{month}}，即有记录的最近一个月。",
   merchantTotalAtRates: "按记录的汇率：{{amount}}",
   merchantScheduledTotal: "{{amount}} 已安排",
+  merchantTotalAsPaid: "按支付币种：{{amount}}",
   feedCommittedTo: "提交到 {{ledger}}",
   feedCreatedLedger: "已创建账本 {{ledger}}",
   feedPushCommits: {
