@@ -453,18 +453,30 @@ function refuseAccountPattern(value: string): UncompilableSearch {
  * Wrapped again, the run asked for an empty component next to it, which no
  * account has, and answered every read with nothing (w31-routine/481).
  */
+/**
+ * ß and the capital sharp S as "ss", as Python's `casefold` spells them —
+ * the fold `bea`'s plain account filter compares with, so `strasse` names
+ * `Assets:Straße` and `Assets:STRAẞE` there. JavaScript's `i` flag folds
+ * neither spelling to the other, let alone to "ss". Plain runs only: a
+ * regex value keeps Python `re`'s reading, under which `ß` matches `ẞ` but
+ * never "ss".
+ */
+function foldSharpS(text: string): string {
+  return text.replace(/[ßẞ]/gu, "ss");
+}
+
 function makeComponentRunMatcher(run: string): FilterValueMatcher {
   if (run.length > MAX_PATTERN_LENGTH) {
     throw new AdvancedFilterParseError(
       `Account filter exceeds ${MAX_PATTERN_LENGTH} characters`,
     );
   }
-  const folded = foldAccountName(run);
+  const folded = foldSharpS(foldAccountName(run));
   const before = folded.startsWith(":") ? "" : "(^|:)";
   const after = folded.endsWith(":") ? "" : "(:|$)";
   const regex = new RegExp(`${before}${escapeRegExp(folded)}${after}`, "i");
   return (value): boolean =>
-    regex.test(foldAccountName(stringifyFilterValue(value)));
+    regex.test(foldSharpS(foldAccountName(stringifyFilterValue(value))));
 }
 
 // ── Advanced filter (core/filters.py FilterSyntaxLexer + FilterSyntaxParser) ──

@@ -1545,6 +1545,36 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     ]);
   });
 
+  // Python's `casefold`, which `bea`'s account filter folds with, spells ß
+  // and the capital sharp S as "ss", so `strasse` names the same component as
+  // `Straße` and `STRAẞE` there. The plain run matcher folded with neither,
+  // so no spelling of one found the other here.
+  it("reads ß and ẞ as ss in a plain account filter, as bea's casefold does", () => {
+    const paid = (account: string): DirectiveJson => ({
+      type: "transaction",
+      date: "2026-11-28",
+      flag: "*",
+      payee: "Lunch",
+      narration: "",
+      tags: [],
+      links: [],
+      postings: [{ account, units: { number: "5", currency: "USD" } }],
+    });
+    const small = paid("Assets:Straße:Cash");
+    const capital = paid("Assets:STRAẞE:Cash");
+    const plain = paid("Assets:Strasse:Cash");
+    expect(filterDirectives([small], { account: "strasse" })).toEqual([small]);
+    expect(filterDirectives([small], { account: "straße" })).toEqual([small]);
+    expect(filterDirectives([capital], { account: "strasse" })).toEqual([
+      capital,
+    ]);
+    expect(filterDirectives([capital], { account: "straße" })).toEqual([
+      capital,
+    ]);
+    expect(filterDirectives([plain], { account: "straße" })).toEqual([plain]);
+    expect(filterDirectives([plain], { account: "STRAẞE" })).toEqual([plain]);
+  });
+
   it("compares only Amount-shaped metadata values", () => {
     const primitiveMeta = {
       type: "note",
