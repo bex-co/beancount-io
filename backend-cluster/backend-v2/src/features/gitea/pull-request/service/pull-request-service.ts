@@ -50,6 +50,7 @@ import {
   type IAuthorizationService,
 } from "@/server/api/authorization";
 import { createLedgerId } from "@/shared/str";
+import type { AppConfig } from "@/config/config";
 
 export interface CreatePullRequestInput {
   title: string;
@@ -205,8 +206,26 @@ function reviewFailure(
   return { success: false, message: describeClientFailure(error) };
 }
 
+/**
+ * The page of this deployment's dashboard that shows a pull request, or an
+ * empty string when there is no number to link to. Gitea's own page for it
+ * (`html_url`) is never handed out: self-hosted stacks do not publish Gitea's
+ * web pages, so that link would answer 404.
+ */
+function dashboardPullRequestUrl(
+  config: Pick<AppConfig, "dashboard">,
+  owner: string,
+  repo: string,
+  prNumber: number,
+): string {
+  if (!Number.isSafeInteger(prNumber) || prNumber < 1) return "";
+  const dashboard = config.dashboard.url.replace(/\/+$/, "");
+  return `${dashboard}/ledger/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pull/${prNumber}`;
+}
+
 export interface CreatedPullRequest {
   prNumber: number;
+  /** The dashboard page for the pull request; see `dashboardPullRequestUrl`. */
   prUrl: string;
   /** The PR's actual base/head refs, read back from the created PR. */
   baseBranch: string;
@@ -250,6 +269,7 @@ export class PullRequestService implements IPullRequestService {
     private readonly giteaClientFactory: IGiteaClientFactory,
     private readonly authorization: IAuthorizationService,
     private readonly ledgerLimits: MergeLedgerLimitDeps,
+    private readonly config: Pick<AppConfig, "dashboard">,
   ) {}
 
   async createPRFromPatch(
@@ -516,9 +536,10 @@ export class PullRequestService implements IPullRequestService {
       }
 
       // Route the created PR's actual refs through — never a default.
+      const prNumber = prResult.data.number || 0;
       return {
-        prNumber: prResult.data.number || 0,
-        prUrl: prResult.data.html_url || "",
+        prNumber,
+        prUrl: dashboardPullRequestUrl(this.config, owner, repo, prNumber),
         baseBranch: prResult.data.base?.ref || baseBranch,
         headBranch: prResult.data.head?.ref || headBranch,
       };

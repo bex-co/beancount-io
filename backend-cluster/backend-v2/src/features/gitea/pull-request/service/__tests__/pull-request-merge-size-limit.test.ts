@@ -69,6 +69,7 @@ function setup(sizes: { HEAD: number; head000: number; base000: number }) {
         getPublicApiClient: jest.fn(async () => ({ request })),
       },
     } as never,
+    { dashboard: { url: "https://app.example.test" } },
   );
   return { service, repos, request };
 }

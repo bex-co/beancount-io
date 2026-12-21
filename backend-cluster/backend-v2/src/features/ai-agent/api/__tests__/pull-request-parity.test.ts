@@ -221,8 +221,12 @@ async function fixture(caller = identity, appConfig = config) {
           base: { ref: input.base },
         };
         prs.set(1, pr);
+        // Gitea's own page, on GIT_DOMAIN: a Docker target does not serve it.
         return {
-          data: { ...pr, html_url: "https://example.com/alice/main/pulls/1" },
+          data: {
+            ...pr,
+            html_url: "https://git.example.com/alice/main/pulls/1",
+          },
         };
       },
     ),
@@ -255,6 +259,7 @@ async function fixture(caller = identity, appConfig = config) {
     { getUserApiClient } as never,
     authorization,
     NO_DIRECTIVE_LIMIT,
+    { dashboard: { url: "https://app.example.com" } },
   );
   const workflow = new PullRequestWorkflow(
     service,
@@ -419,7 +424,8 @@ describe("PR creation, inspection, and review through real adapters/workflow/ser
         expect(created.data).toMatchObject({
           success: true,
           prNumber: 1,
-          prUrl: "https://example.com/alice/main/pulls/1",
+          // The dashboard's page for it, the same on every surface.
+          prUrl: "https://app.example.com/ledger/alice/main/pull/1",
           message: "Pull request created successfully",
           baseBranch: "feature/base",
         });

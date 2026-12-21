@@ -346,6 +346,7 @@ export function buildServiceLayer(input: {
         ...ledgerLimitsDeps,
         favaClientFactory: input.clients.favaClientFactory,
       },
+      input.config,
     ),
     feed: new FeedService(
       input.clients.cacheHelper,
