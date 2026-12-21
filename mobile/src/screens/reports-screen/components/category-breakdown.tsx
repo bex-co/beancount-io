@@ -262,6 +262,15 @@ export function CategoryBreakdown({
       currency,
       false,
     );
+    // Every row is one element that reads "name, amount", whether it expands
+    // or not: a plain View let VoiceOver stop on its Texts one by one
+    // (w23-routine/444).
+    const rowAccessibility = {
+      accessibilityLabel: name,
+      accessibilityValue: {
+        text: breakdownRowAccessibilityValue(amountText, null, t),
+      },
+    };
 
     const rowContent = stacked ? (
       <>
@@ -297,10 +306,7 @@ export function CategoryBreakdown({
             style={[styles.childRow, { paddingStart }]}
             onPress={() => toggle(node.account, isExpanded)}
             accessibilityRole="button"
-            accessibilityLabel={name}
-            accessibilityValue={{
-              text: breakdownRowAccessibilityValue(amountText, null, t),
-            }}
+            {...rowAccessibility}
             {...disclosureAccessibility(isExpanded, t)}
           >
             {rowContent}
@@ -309,6 +315,8 @@ export function CategoryBreakdown({
           <View
             testID={`category-row-${node.account}${node.own ? "-own" : ""}`}
             style={[styles.childRow, { paddingStart }]}
+            accessible
+            {...rowAccessibility}
           >
             {rowContent}
           </View>
@@ -334,6 +342,15 @@ export function CategoryBreakdown({
       currency,
       false,
     );
+    // One element per row, expandable or not, read "Housing:Rent, $3,600.00,
+    // 88% of spending": a leaf row's three Texts were three stops ending in a
+    // bare "88%" (w23-routine/444).
+    const rowAccessibility = {
+      accessibilityLabel: node.name,
+      accessibilityValue: {
+        text: breakdownRowAccessibilityValue(amountText, printed, t, shareOf),
+      },
+    };
 
     const topChevron = hasChildren && (
       <Ionicons
@@ -398,22 +415,19 @@ export function CategoryBreakdown({
             style={styles.topRow}
             onPress={() => toggle(node.account, isExpanded)}
             accessibilityRole="button"
-            accessibilityLabel={node.name}
-            accessibilityValue={{
-              text: breakdownRowAccessibilityValue(
-                amountText,
-                printed,
-                t,
-                shareOf,
-              ),
-            }}
+            {...rowAccessibility}
             {...disclosureAccessibility(isExpanded, t)}
           >
             {line1}
             {line2}
           </TouchableOpacity>
         ) : (
-          <View testID={`category-row-${node.account}`} style={styles.topRow}>
+          <View
+            testID={`category-row-${node.account}`}
+            style={styles.topRow}
+            accessible
+            {...rowAccessibility}
+          >
             {line1}
             {line2}
           </View>
