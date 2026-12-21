@@ -499,12 +499,15 @@ def _header_name(header: str) -> str:
     """A header cell as the synonym tables compare it, folded as Smart Import's `headerName` folds it.
 
     Case, Latin accents (`Descripcion` is `Descripción`), full-width letters,
-    Arabic letter forms and invisible characters fold away, runs of white
-    space are one space, and a gender star reads as the plain name: DKB's
+    and Arabic letter forms fold away, runs of white space are one space,
+    and a gender star reads as the plain name: DKB's
     `Zahlungsempfänger*in` is `Zahlungsempfänger`, its `Zahlungspflichtige*r`
-    `Zahlungspflichtiger` (`csv-validator.ts`, w1/568, w1/605).
+    `Zahlungspflichtiger` (`csv-validator.ts`, w1/568, w1/605). The Persian
+    zero-width non-joiner reads as a space, as Smart Import folds it, so
+    `دریافت‌کننده` and `دریافت کننده` name one column; dropping it folded
+    the alias to `دریافتکننده`, which a space-spelled header never matched.
     """
-    text = unicodedata.normalize("NFKC", header).casefold().replace("ı", "i")
+    text = unicodedata.normalize("NFKC", header).casefold().replace("ı", "i").replace("\u200c", " ")
     text = _ARABIC_MARKS.sub("", text.translate(_ARABIC_LETTERS))
     kept: list[str] = []
     latin = False

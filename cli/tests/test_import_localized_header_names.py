@@ -123,6 +123,20 @@ def test_a_localized_header_infers_its_mapping(header: list[str], spec: str) -> 
     assert inferred.ambiguities == []
 
 
+def test_a_persian_payee_header_spelled_with_a_space_is_the_payee() -> None:
+    # Smart Import folds the zero-width non-joiner in `دریافت‌کننده` to a
+    # space (`csv-validator.ts` `headerName`, via `foldArabicScript`), so it
+    # also reads the same header spelled with an ordinary space. `_header_name`
+    # dropped the joiner instead, folding the alias to `دریافتکننده`, and a
+    # space-spelled header inferred no payee at all.
+    for header in ("دریافت کننده", "دریافت\u200cکننده"):
+        inferred = infer_mapping(["تاریخ", header, "مبلغ"])
+
+        assert inferred is not None
+        assert inferred.spec == f"date=تاریخ,amount=مبلغ,payee={header}"
+        assert inferred.ambiguities == []
+
+
 def test_a_transaction_date_beside_a_booking_date_stays_ambiguous_naming_the_transaction_date() -> None:
     inferred = infer_mapping(["Buchungstag", "Datum", "Verwendungszweck", "Betrag"])
 
