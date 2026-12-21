@@ -3112,17 +3112,6 @@ export interface SuccessResponseListReferencePublic {
   data: ReferencePublic[];
 }
 
-/** SuccessResponse[list[TokenPublic]] */
-export interface SuccessResponseListTokenPublic {
-  /**
-   * Success
-   * @default true
-   */
-  success?: boolean;
-  /** Data */
-  data: TokenPublic[];
-}
-
 /** SuccessResponse[list[UserPublic]] */
 export interface SuccessResponseListUserPublic {
   /**
@@ -3165,39 +3154,6 @@ export interface SuccessResponseListStr {
   success?: boolean;
   /** Data */
   data: string[];
-}
-
-/**
- * TokenPublic
- * Public schema for access token information
- */
-export interface TokenPublic {
-  /** Id */
-  id?: number | null;
-  /** Name */
-  name?: string | null;
-  /** Scopes */
-  scopes?:
-    | (
-        | "all"
-        | "read:activitypub"
-        | "read:issue"
-        | "write:misc"
-        | "read:notification"
-        | "read:organization"
-        | "read:package"
-        | "read:repository"
-        | "read:user"
-      )[]
-    | null;
-  /** Sha1 */
-  sha1?: string | null;
-  /** Token Last Eight */
-  token_last_eight?: string | null;
-  /** Created At */
-  created_at?: string | null;
-  /** Last Used At */
-  last_used_at?: string | null;
 }
 
 /**

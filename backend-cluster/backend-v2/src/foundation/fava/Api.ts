@@ -3280,17 +3280,6 @@ export interface SuccessResponseListReferencePublic {
   data: ReferencePublic[];
 }
 
-/** SuccessResponse[list[TokenPublic]] */
-export interface SuccessResponseListTokenPublic {
-  /**
-   * Success
-   * @default true
-   */
-  success?: boolean;
-  /** Data */
-  data: TokenPublic[];
-}
-
 /** SuccessResponse[list[UserPublic]] */
 export interface SuccessResponseListUserPublic {
   /**
@@ -3333,39 +3322,6 @@ export interface SuccessResponseListStr {
   success?: boolean;
   /** Data */
   data: string[];
-}
-
-/**
- * TokenPublic
- * Public schema for access token information
- */
-export interface TokenPublic {
-  /** Id */
-  id?: number | null;
-  /** Name */
-  name?: string | null;
-  /** Scopes */
-  scopes?:
-    | (
-        | "all"
-        | "read:activitypub"
-        | "read:issue"
-        | "write:misc"
-        | "read:notification"
-        | "read:organization"
-        | "read:package"
-        | "read:repository"
-        | "read:user"
-      )[]
-    | null;
-  /** Sha1 */
-  sha1?: string | null;
-  /** Token Last Eight */
-  token_last_eight?: string | null;
-  /** Created At */
-  created_at?: string | null;
-  /** Last Used At */
-  last_used_at?: string | null;
 }
 
 /**
@@ -7131,63 +7087,6 @@ export class Api<
         body: data,
         secure: true,
         type: ContentType.FormData,
-        format: "json",
-        ...params,
-      }),
-  };
-  tokens = {
-    /**
-     * @description List all access tokens for a specific user.
-     *
-     * @tags tokens
-     * @name ListUserTokens
-     * @summary List User Tokens
-     * @request GET:/tokens/{username}
-     * @secure
-     */
-    listUserTokens: (
-      username: string,
-      query?: {
-        /**
-         * Page
-         * Page number for pagination
-         */
-        page?: number | null;
-        /**
-         * Limit
-         * Number of items per page
-         */
-        limit?: number | null;
-      },
-      params: RequestParams = {},
-    ) =>
-      this.request<SuccessResponseListTokenPublic, ErrorResponse>({
-        path: `/tokens/${encodeURIComponent(username)}`,
-        method: "GET",
-        query: query,
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * @description Delete a specific access token for a user.
-     *
-     * @tags tokens
-     * @name DeleteUserToken
-     * @summary Delete User Token
-     * @request DELETE:/tokens/{username}/{token}
-     * @secure
-     */
-    deleteUserToken: (
-      username: string,
-      token: string,
-      params: RequestParams = {},
-    ) =>
-      this.request<SuccessResponseNoneType, ErrorResponse>({
-        path: `/tokens/${encodeURIComponent(username)}/${encodeURIComponent(token)}`,
-        method: "DELETE",
-        secure: true,
         format: "json",
         ...params,
       }),

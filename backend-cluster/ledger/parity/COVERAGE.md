@@ -117,10 +117,10 @@ Statuses: `green` (parity suite passing) · `pending` (no suite yet) ·
 
 | operationId                     | path                                         | status | suite                                         |
 | ------------------------------- | -------------------------------------------- | ------ | --------------------------------------------- |
-| createPublicKey                 | POST /keys                                   | green  | suites/tokens-keys.integration.test.ts        |
-| listPublicKeys                  | GET /keys                                    | green  | suites/tokens-keys.integration.test.ts        |
-| getPublicKey                    | GET /keys/{key_id}                           | green  | suites/tokens-keys.integration.test.ts        |
-| deletePublicKey                 | DELETE /keys/{key_id}                        | green  | suites/tokens-keys.integration.test.ts        |
+| createPublicKey                 | POST /keys                                   | green  | suites/keys.integration.test.ts               |
+| listPublicKeys                  | GET /keys                                    | green  | suites/keys.integration.test.ts               |
+| getPublicKey                    | GET /keys/{key_id}                           | green  | suites/keys.integration.test.ts               |
+| deletePublicKey                 | DELETE /keys/{key_id}                        | green  | suites/keys.integration.test.ts               |
 | listLedgerCollaborators         | GET /collaborators/{o}/{r}                   | green  | suites/collaborators-repo.integration.test.ts |
 | getLedgerCollaboratorPermission | GET /collaborators/{o}/{r}/{collaborator}    | green  | suites/collaborators-repo.integration.test.ts |
 | addOrUpdateLedgerCollaborator   | PUT /collaborators/{o}/{r}/{collaborator}    | green  | suites/collaborators-repo.integration.test.ts |
@@ -207,4 +207,3 @@ intentional, not an omission:
   updateWebhook, deleteWebhook
 - `user.getCurrentUserInfo` (GET /user/me), `user.searchUsers` (GET /user/search)
 - `repo.repoListAllGitRefs` (GET /repo/{o}/{r}/git/refs)
-- `tokens.listUserTokens`, `tokens.deleteUserToken`

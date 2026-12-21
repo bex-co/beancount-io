@@ -61,7 +61,7 @@ so every accepted divergence stays visible in a test.
 
 - One file per endpoint family: `parity/suites/<family>.integration.test.ts`
   (`healthz`, `ledgers`, `reports`, `journal`, `shell`, `entries`, `admin`,
-  `tokens`, `keys`, `collaborators`, `repo`, `legacy`).
+  `keys`, `collaborators`, `repo`, `legacy`).
 - Table-driven per endpoint: a corpus of `{name, request}` cases covering
   success, auth-failure (401), and not-found/error paths.
 - Suites are `*.integration.test.ts` — excluded from unit `yarn test`, run by
