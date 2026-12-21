@@ -11,6 +11,7 @@ import { restMetricsMiddleware } from "@/metrics/koa-middleware";
 import { logger } from "@/shared/logger";
 import { cookieDomainNeedsConfig } from "@/shared/cookie-utils";
 import { readSelfHost } from "@/config/self-host";
+import { checkPlaceholderSecrets } from "@/config/placeholder-secrets";
 import { asyncContextMiddleware } from "./middleware/async-context-middleware";
 import { bodyParserMiddleware } from "./middleware/body-parser-middleware";
 import { corsMiddleware } from "./middleware/cors-middleware";
@@ -32,6 +33,10 @@ import { learnExternalGitHost } from "@/shared/gitea-utils";
 const serverLogger = logger.child({ module: "start-server" });
 
 export async function startServer(): Promise<void> {
+  // Before anything listens or connects: a production server whose secrets are
+  // still the public .env.example placeholders exits here (w1/m1/003).
+  checkPlaceholderSecrets();
+
   const app = new Koa();
   const httpServer = http.createServer(app.callback());
   const router = new Router();
