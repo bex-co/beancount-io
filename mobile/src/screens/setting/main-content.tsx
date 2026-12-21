@@ -408,6 +408,7 @@ export const MainContent = () => {
           setLanguageModalVisible(false);
         }}
         selectedValue={locale}
+        title={t("currentLanguage")}
         confirmButtonText={t("confirm")}
         cancelButtonText={t("cancel")}
       />
@@ -426,6 +427,7 @@ export const MainContent = () => {
           setThemeModalVisible(false);
         }}
         selectedValue={currentTheme}
+        title={t("theme")}
         confirmButtonText={t("confirm")}
         cancelButtonText={t("cancel")}
       />

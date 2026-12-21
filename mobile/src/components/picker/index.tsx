@@ -427,15 +427,20 @@ export const Picker: React.FC<PickerProps> = ({
                 {cancelButtonText}
               </Text>
             </TouchableOpacity>
-            <Text
-              key={`title-${fontScale}`}
-              style={styles.title}
-              numberOfLines={1}
-              accessibilityRole="header"
-              maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
-            >
-              {title}
-            </Text>
+            {/* No title, no heading: an empty Text is still a VoiceOver stop.
+                The header's space-between keeps Cancel and Confirm at the
+                ends without it (w23-routine/442). */}
+            {title ? (
+              <Text
+                key={`title-${fontScale}`}
+                style={styles.title}
+                numberOfLines={1}
+                accessibilityRole="header"
+                maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
+              >
+                {title}
+              </Text>
+            ) : null}
             <TouchableOpacity
               testID="picker-confirm"
               accessibilityRole="button"
