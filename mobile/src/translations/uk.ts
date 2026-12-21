@@ -378,7 +378,7 @@ export const uk: Translations = {
   noDataCharts: "Швидко додайте для показу графіків",
   notEnoughChartData: "Поки що замало даних для графіка",
   chartSummary:
-    "Від {{start}}, {{startValue}}, до {{end}}, {{endValue}}. Мінімум {{low}}, максимум {{high}}.",
+    "Початковий баланс {{startValue}}. Від {{start}} до {{end}}, кінцевий баланс {{endValue}}. Мінімум {{low}}, максимум {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} від початку",
   chartAdjustHint: "Проведіть угору або вниз, щоб перемикати місяці",
   chartAdjustHintAndroid: "Відкрийте меню дій, щоб перемикати місяці",

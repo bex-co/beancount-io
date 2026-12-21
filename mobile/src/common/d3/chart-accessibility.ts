@@ -39,9 +39,14 @@ function periodAt(series: ChartAccessibilitySeries, index: number): string {
 }
 
 /**
- * The plot's label: the heading, then the opening balance and the last point
- * with their values, and the low and high. Null with fewer than two points, where there is
- * no curve to describe.
+ * The plot's label: the heading, then the opening balance, the months the curve
+ * covers and the last point's value, and the low and high. Null with fewer than
+ * two points, where there is no curve to describe.
+ *
+ * The opening balance is named as such and kept apart from the first month:
+ * "From JUL 2026, $12,984.51" gave July the close before the window, while
+ * stepping to July read its own $15,064.11, and the low then sat above the
+ * start (w23-routine/443). Low and high describe the plotted points.
  */
 export function chartSummaryLabel(
   heading: string | undefined,

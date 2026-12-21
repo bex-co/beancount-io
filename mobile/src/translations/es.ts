@@ -378,7 +378,7 @@ export const es: Translations = {
   noDataCharts: "Agrega datos para ver gráficos",
   notEnoughChartData: "Aún no hay datos suficientes para el gráfico",
   chartSummary:
-    "De {{start}}, {{startValue}}, a {{end}}, {{endValue}}. Mínimo {{low}}, máximo {{high}}.",
+    "Saldo inicial {{startValue}}. De {{start}} a {{end}}, saldo final {{endValue}}. Mínimo {{low}}, máximo {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} desde el inicio",
   chartAdjustHint: "Desliza hacia arriba o abajo para recorrer los meses",
   chartAdjustHintAndroid: "Abre el menú de acciones para recorrer los meses",

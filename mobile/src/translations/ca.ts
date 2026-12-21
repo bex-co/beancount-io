@@ -382,7 +382,7 @@ export const ca: Translations = {
   noDataCharts: "Afegir ràpid per mostrar gràfics",
   notEnoughChartData: "Encara no hi ha prou dades per al gràfic",
   chartSummary:
-    "De {{start}}, {{startValue}}, a {{end}}, {{endValue}}. Mínim {{low}}, màxim {{high}}.",
+    "Saldo inicial {{startValue}}. De {{start}} a {{end}}, saldo final {{endValue}}. Mínim {{low}}, màxim {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} des de l'inici",
   chartAdjustHint: "Llisqueu amunt o avall per recórrer els mesos",
   chartAdjustHintAndroid: "Obriu el menú d'accions per recórrer els mesos",

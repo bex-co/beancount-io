@@ -380,7 +380,7 @@ export const sk: Translations = {
   noDataCharts: "Rýchlo pridajte pre zobrazenie grafov",
   notEnoughChartData: "Zatiaľ nie je dosť údajov na graf",
   chartSummary:
-    "Od {{start}}, {{startValue}}, do {{end}}, {{endValue}}. Minimum {{low}}, maximum {{high}}.",
+    "Počiatočný zostatok {{startValue}}. Od {{start}} do {{end}}, konečný zostatok {{endValue}}. Minimum {{low}}, maximum {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} od začiatku",
   chartAdjustHint: "Potiahnutím nahor alebo nadol prechádzate mesiace",
   chartAdjustHintAndroid: "Otvorením ponuky akcií prechádzate mesiace",

@@ -379,7 +379,7 @@ export const de: Translations = {
   noDataCharts: "Schnell hinzufügen, um Diagramme anzuzeigen",
   notEnoughChartData: "Noch nicht genug Daten für ein Diagramm",
   chartSummary:
-    "Von {{start}}, {{startValue}}, bis {{end}}, {{endValue}}. Tiefstwert {{low}}, Höchstwert {{high}}.",
+    "Anfangsbestand {{startValue}}. Von {{start}} bis {{end}}, Endbestand {{endValue}}. Tiefstwert {{low}}, Höchstwert {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} seit Beginn",
   chartAdjustHint: "Nach oben oder unten wischen, um durch die Monate zu gehen",
   chartAdjustHintAndroid:

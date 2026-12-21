@@ -379,7 +379,7 @@ export const ru: Translations = {
   noDataCharts: "Быстро добавьте для отображения графиков",
   notEnoughChartData: "Пока недостаточно данных для графика",
   chartSummary:
-    "С {{start}}, {{startValue}}, по {{end}}, {{endValue}}. Минимум {{low}}, максимум {{high}}.",
+    "Начальный баланс {{startValue}}. С {{start}} по {{end}}, конечный баланс {{endValue}}. Минимум {{low}}, максимум {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} с начала",
   chartAdjustHint: "Проведите вверх или вниз, чтобы перебирать месяцы",
   chartAdjustHintAndroid: "Откройте меню действий, чтобы перебирать месяцы",

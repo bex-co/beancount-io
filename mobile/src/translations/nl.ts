@@ -372,7 +372,7 @@ export const nl: Translations = {
   noDataCharts: "Snel toevoegen om grafieken te tonen",
   notEnoughChartData: "Nog niet genoeg gegevens voor een grafiek",
   chartSummary:
-    "Van {{start}}, {{startValue}}, tot {{end}}, {{endValue}}. Laagste {{low}}, hoogste {{high}}.",
+    "Beginsaldo {{startValue}}. Van {{start}} tot {{end}}, eindsaldo {{endValue}}. Laagste {{low}}, hoogste {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} sinds het begin",
   chartAdjustHint: "Veeg omhoog of omlaag om door de maanden te gaan",
   chartAdjustHintAndroid: "Open het actiemenu om door de maanden te gaan",

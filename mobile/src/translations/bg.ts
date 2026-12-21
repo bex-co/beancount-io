@@ -371,7 +371,7 @@ export const bg: Translations = {
   noDataCharts: "Бързо добавяне за показване на графики",
   notEnoughChartData: "Все още няма достатъчно данни за графика",
   chartSummary:
-    "От {{start}}, {{startValue}}, до {{end}}, {{endValue}}. Минимум {{low}}, максимум {{high}}.",
+    "Начално салдо {{startValue}}. От {{start}} до {{end}}, крайно салдо {{endValue}}. Минимум {{low}}, максимум {{high}}.",
   chartPointValue: "{{period}}, {{value}}, {{change}} от началото",
   chartAdjustHint: "Плъзнете нагоре или надолу, за да преминете през месеците",
   chartAdjustHintAndroid:
