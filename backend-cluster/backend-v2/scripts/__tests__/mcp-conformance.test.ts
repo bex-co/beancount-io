@@ -126,10 +126,10 @@ beforeAll(async () => {
   const app = new Koa();
   const router = new Router();
   // The hosted service's CORS settings: check 18 probes from localhost, which
-  // production still answers with Access-Control-Allow-Origin.
+  // gets Access-Control-Allow-Origin under every NODE_ENV (only credentials
+  // depend on it, and check 18 reads none).
   app.use(
     corsMiddleware({
-      env: "production",
       dashboard: { url: "https://beancount.io" },
       gitea: { hostname: "git.beancount.io" },
     }),

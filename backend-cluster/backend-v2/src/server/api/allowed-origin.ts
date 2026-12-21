@@ -3,6 +3,7 @@ import {
   type AppConfig,
   type GiteaConfig,
 } from "@/config/config";
+import { isNodeEnvProduction } from "@/config/node-env";
 
 /**
  * The one rule for which browser origins the gateway trusts: any HTTPS
@@ -59,12 +60,12 @@ export function isAllowedOrigin(origin: string): boolean {
 }
 
 /**
- * What `isCredentialedOrigin` reads. `gitea.hostname` is read on every call
- * because a self-hosted stack learns its Git host after the server starts
- * (`learnExternalGitHost`).
+ * What `isCredentialedOrigin` reads besides NODE_ENV and
+ * `EXTRA_ALLOWED_ORIGINS`, which it takes from the environment. `gitea.hostname`
+ * is read on every call because a self-hosted stack learns its Git host after
+ * the server starts (`learnExternalGitHost`).
  */
 export interface CredentialedOriginConfig {
-  env: AppConfig["env"];
   dashboard: Pick<AppConfig["dashboard"], "url">;
   gitea: Pick<GiteaConfig, "hostname">;
 }
@@ -77,9 +78,12 @@ export interface CredentialedOriginConfig {
  *
  * - The `DASHBOARD_URL` origin and each `EXTRA_ALLOWED_ORIGINS` entry: named
  *   by the operator, so always credentialed.
- * - `localhost` / `127.0.0.1` on any port, only outside production (local
- *   development and the docker-mac stack, whose dashboard and API sit on
- *   different localhost ports).
+ * - `localhost` / `127.0.0.1` on any port, unless NODE_ENV is exactly
+ *   `production` (`isNodeEnvProduction`, the placeholder-secrets check's own
+ *   switch). So a plain local `yarn dev` / `yarn start`, which sets no NODE_ENV,
+ *   and the docker-mac stack, whose dashboard and API sit on different
+ *   localhost ports, keep the cookie; `config.env` would read unset as
+ *   production.
  * - Every `beancount.io` host `isAllowedOrigin` admits, except the Git host.
  */
 export function isCredentialedOrigin(
@@ -94,7 +98,7 @@ export function isCredentialedOrigin(
     return true;
   }
   const { hostname } = new URL(origin);
-  if (isLoopbackHost(hostname)) return cfg.env !== "production";
+  if (isLoopbackHost(hostname)) return !isNodeEnvProduction();
   // Keep the whole beancount.io family credentialed: first-party pages outside
   // the dashboard, such as https://beancount.io/prices, call the API with the
   // sign-in cookie. Do not narrow this to the dashboard origin. Only the Git

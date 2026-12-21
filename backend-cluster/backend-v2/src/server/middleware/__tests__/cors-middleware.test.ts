@@ -5,12 +5,11 @@ import { PAGE_RESPONSE_HEADERS } from "@/server/rest/page-headers";
 import { corsMiddleware } from "../cors-middleware";
 
 /**
- * What NODE_ENV=production with DASHBOARD_URL=https://beancount.io and no
- * EXTERNAL_GITEA_HOST_NAME parse to: the hosted service.
+ * What DASHBOARD_URL=https://beancount.io and no EXTERNAL_GITEA_HOST_NAME parse
+ * to: the hosted service, which also sets NODE_ENV=production.
  */
 function hostedConfig(): CredentialedOriginConfig {
   return {
-    env: "production",
     dashboard: { url: "https://beancount.io" },
     gitea: { hostname: "git.beancount.io" },
   };
@@ -29,6 +28,7 @@ describe("corsMiddleware", () => {
   // The middleware reads this per request, so a test may change it.
   const cfg = hostedConfig();
   const originalExtra = process.env.EXTRA_ALLOWED_ORIGINS;
+  const originalNodeEnv = process.env.NODE_ENV;
 
   beforeAll(async () => {
     const app = new Koa();
@@ -51,6 +51,8 @@ describe("corsMiddleware", () => {
   afterEach(() => {
     if (originalExtra === undefined) delete process.env.EXTRA_ALLOWED_ORIGINS;
     else process.env.EXTRA_ALLOWED_ORIGINS = originalExtra;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
   });
 
   /** The CORS answer to a plain request and to a preflight from `origin`. */
@@ -118,6 +120,10 @@ describe("corsMiddleware", () => {
   });
 
   describe("under NODE_ENV=production with DASHBOARD_URL=https://beancount.io", () => {
+    beforeEach(() => {
+      process.env.NODE_ENV = "production";
+    });
+
     it("keeps credentials for https://beancount.io, so the /prices page still calls the API with the sign-in cookie", async () => {
       expectCredentialed(
         await corsAnswers("https://beancount.io"),
@@ -177,18 +183,31 @@ describe("corsMiddleware", () => {
     });
   });
 
-  describe("under NODE_ENV=development", () => {
+  describe.each([
+    // A plain local `yarn dev` / `yarn start`, which sets no NODE_ENV.
+    ["unset", undefined],
+    ["development", "development"],
+  ])("with NODE_ENV %s", (_label, nodeEnv) => {
     beforeEach(() => {
-      cfg.env = "development";
+      if (nodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = nodeEnv;
+      // DASHBOARD_URL as backend-v2's .env.example sets it.
       cfg.dashboard = { url: "http://localhost:5173" };
     });
 
     it.each([
       "http://localhost:9999",
+      "http://127.0.0.1:5173",
       "https://localhost:3000",
       "http://127.0.0.1:42601",
     ])("keeps credentials for the loopback origin %s", async (origin) => {
       expectCredentialed(await corsAnswers(origin), origin);
+    });
+  });
+
+  describe("under NODE_ENV=development", () => {
+    beforeEach(() => {
+      process.env.NODE_ENV = "development";
     });
 
     it("keeps loopback credentials when the Git host is localhost, as on docker-mac", async () => {

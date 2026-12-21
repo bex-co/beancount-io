@@ -59,25 +59,36 @@ describe("isAllowedOrigin", () => {
   });
 });
 
+/** Sets NODE_ENV, or unsets it for `undefined`; `afterEach` restores it. */
+function setNodeEnv(value: string | undefined): void {
+  if (value === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = value;
+}
+
 describe("isCredentialedOrigin", () => {
   const originalExtra = process.env.EXTRA_ALLOWED_ORIGINS;
+  const originalNodeEnv = process.env.NODE_ENV;
   afterEach(() => {
     if (originalExtra === undefined) delete process.env.EXTRA_ALLOWED_ORIGINS;
     else process.env.EXTRA_ALLOWED_ORIGINS = originalExtra;
+    setNodeEnv(originalNodeEnv);
   });
   beforeEach(() => {
     delete process.env.EXTRA_ALLOWED_ORIGINS;
   });
 
-  // NODE_ENV=production, DASHBOARD_URL=https://beancount.io, and no
-  // EXTERNAL_GITEA_HOST_NAME: the hosted service.
+  // With NODE_ENV=production: DASHBOARD_URL=https://beancount.io and no
+  // EXTERNAL_GITEA_HOST_NAME, the hosted service.
   const hosted: CredentialedOriginConfig = {
-    env: "production",
     dashboard: { url: "https://beancount.io" },
     gitea: { hostname: "git.beancount.io" },
   };
 
-  describe("in production", () => {
+  describe("under NODE_ENV=production", () => {
+    beforeEach(() => {
+      setNodeEnv("production");
+    });
+
     it("credentials https://beancount.io, so the /prices page keeps its sign-in cookie, even when DASHBOARD_URL names another host", () => {
       expect(isCredentialedOrigin("https://beancount.io", hosted)).toBe(true);
       expect(
@@ -150,20 +161,38 @@ describe("isCredentialedOrigin", () => {
     });
   });
 
-  describe("outside production", () => {
+  describe("whenever NODE_ENV is not production", () => {
+    // DASHBOARD_URL as backend-v2's .env.example sets it.
     const dev: CredentialedOriginConfig = {
-      env: "development",
       dashboard: { url: "http://localhost:5173" },
       gitea: { hostname: "git.beancount.io" },
     };
+    beforeEach(() => {
+      setNodeEnv("development");
+    });
 
-    it.each([
-      "http://localhost:9999",
-      "https://localhost:3000",
-      "http://127.0.0.1:42601",
-    ])("credentials the loopback origin %s", (origin) => {
-      expect(isCredentialedOrigin(origin, dev)).toBe(true);
-      expect(isCredentialedOrigin(origin, { ...dev, env: "test" })).toBe(true);
+    describe.each([
+      // A plain local `yarn dev` / `yarn start`: neither the scripts nor
+      // .env.example set NODE_ENV.
+      ["unset", undefined],
+      ["development", "development"],
+      ["test", "test"],
+      // Any other value counts too, though `config.env` reads it as production.
+      ["staging", "staging"],
+    ])("NODE_ENV %s", (_label, nodeEnv) => {
+      beforeEach(() => {
+        setNodeEnv(nodeEnv);
+      });
+
+      it.each([
+        "http://localhost:9999",
+        "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "https://localhost:3000",
+        "http://127.0.0.1:42601",
+      ])("credentials the loopback origin %s", (origin) => {
+        expect(isCredentialedOrigin(origin, dev)).toBe(true);
+      });
     });
 
     it("keeps loopback credentials when the Git host is localhost, as on docker-mac", () => {
