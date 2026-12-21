@@ -46,9 +46,10 @@ import type {
  * quotes are read, so every figure is booked arithmetic, rounded as the
  * CLI's `Decimal` arithmetic rounds it, and a `@@` sale's proceeds are its
  * written total, which its lots share so that they sum to it
- * ({@link totalShare}), as is the basis of a lot opened at a `{{total}}`
- * cost. Number strings are normalized rather than scale-preserved, as in
- * holdings.
+ * ({@link totalShare}). A lot opened at a `{{total}}` or `{per # total}`
+ * cost reads each sale's basis as that sale booked its gain
+ * ({@link atCostPlaces}). Number strings are normalized rather than
+ * scale-preserved, as in holdings.
  */
 
 type GainsRow = {
@@ -284,13 +285,12 @@ export function composeGains(params: GainsParams): GainsResult {
   // its own key, only against this net, at the cost the engine balanced it
   // and booked its gain at (w1/323).
   const nets = new Map<string, BigNumber>();
-  // Each lot bucket opened by a `{{total}}` cost: the written total, the
-  // units it was divided over, and how much of it reductions have taken.
-  // The journal carries only the divided per-unit cost, so without the
-  // total a sale's basis carries the quotient's residue (1000.00 over
-  // three units read 999.999...9), as {@link totalShare} already avoids
-  // for `@@` proceeds.
-  const costBuckets = new Map<string, TotalPrice>();
+  // Each lot opened by a `{{total}}` or `{per # total}` cost, with the
+  // decimal places it was written in. The journal carries only the divided
+  // per-unit cost, so a sale's basis carried the quotient's residue
+  // (1000.00 over three units read 999.999...9) until {@link atCostPlaces}
+  // rounded it as the sale's gain was booked.
+  const totalCosts = new Map<string, number>();
   for (const entry of [...transactions].reverse()) {
     // The engine could not book it, so no lot moved (the journal lists it
     // only so it can be fixed).
@@ -337,7 +337,7 @@ export function composeGains(params: GainsParams): GainsResult {
       else lots.set(key, { currency, cost, number: costNumber, units: after });
       if (opening) {
         recordTotalCost(
-          costBuckets,
+          totalCosts,
           bucketKey,
           source,
           posting,
@@ -349,16 +349,6 @@ export function composeGains(params: GainsParams): GainsResult {
       }
       // An augmentation: opening or adding to a lot, long or short.
       if (!runsAgainst(before, units)) continue;
-      // Taken here, before the reported and account checks below can skip
-      // the row: the lot is consumed either way, and a later sale's share
-      // of the total depends on what this one took.
-      const bucket = costBuckets.get(bucketKey);
-      const costShare = bucket === undefined ? undefined : { ...bucket };
-      if (bucket !== undefined) {
-        bucket.earlier = bucket.earlier.plus(
-          BigNumber.min(before.abs(), units.abs()),
-        );
-      }
       if (!reported) continue;
       if (!inScope(posting.account)) continue;
       if (!posting.price) {
@@ -387,7 +377,7 @@ export function composeGains(params: GainsParams): GainsResult {
         before,
         units,
         shares.get(posting),
-        costShare,
+        atCostPlaces(entry.postings, cost, totalCosts.get(bucketKey)),
       );
       if (row === null) continue;
       rows.push(row);
@@ -595,8 +585,8 @@ function totalShare(
  * a `@@` total its lots do not divide, and only inside the report's
  * window, sale dates and account, so most reports read none. An opening
  * entry counts when one of its postings carries a full-precision cost —
- * a `{{total}}` divided over its units — whatever the window, as the
- * inventory is followed from the first transaction.
+ * a `{{total}}` or `{per # total}` divided over its units — whatever the
+ * window, as the inventory is followed from the first transaction.
  */
 export function unevenTotalEntries(
   params: Omit<GainsParams, "sources">,
@@ -674,16 +664,92 @@ function writtenPlaces(
   return found.size === 1 ? [...found][0]! : null;
 }
 
-/** A `{{total}}` cost spec, once quoted labels are emptied. */
-const TOTAL_COST_SPEC = /\{\{\s*([^{}]*?)\s*\}\}/u;
+/**
+ * A cost a posting line writes as a total, once quoted labels are emptied:
+ * the inside of a `{{…}}` spec, or of a compound `{… # …}` one.
+ */
+const TOTAL_COST_SPEC = /\{\{([^{}]*)\}\}|\{([^{}#]*#[^{}]*)\}/u;
 
 /**
- * The `{{total}}` `posting` opened with in `source`, as its value and
- * written decimal places, or null when no line writes it plainly: the
- * line of the posting's account and commodity whose plain total, divided
- * by the opening's units, is the posting's cost — the CLI's
- * `split_total_cost` read back, its written places included. A total
- * written as arithmetic is left to the multiplied-back cost.
+ * One token of a cost spec as Beancount's lexer reads it, with the space
+ * around it: a date, a number (grouped or not), an emptied label, `#`, `,`
+ * or a currency. Anything else, arithmetic included, is no plain spelling.
+ */
+const COST_TOKEN =
+  /\s*(?:(?<date>\d{4}[-/]\d{2}[-/]\d{2})|(?<number>(?:\d[\d,]*\d|\d)(?:\.\d*)?)|(?<label>"")|(?<hash>#)|(?<comma>,)|(?<currency>[A-Z][A-Z0-9'._-]*))\s*/uy;
+
+/** A total cost written plainly: `(total + per × units) ÷ units` per unit. */
+type WrittenTotalCost = {
+  per: BigNumber;
+  total: BigNumber;
+  currency: string;
+  /** The most decimal places either number is written with. */
+  places: number;
+};
+
+/** A written number, its grouping commas dropped, and its decimal places. */
+function writtenNumber(text: string): { value: BigNumber; places: number } {
+  return {
+    value: new BigNumber(text.replace(/,/gu, "")),
+    places: text.split(".")[1]?.length ?? 0,
+  };
+}
+
+/**
+ * The amount inside a total cost spec, or null when it is not written
+ * plainly: `T CUR` inside `{{…}}`, or `P # T CUR` inside `{…}` with `P`
+ * left out read as `0`, which booking adds nothing for. A date and a label
+ * may sit before or after it, as Beancount's grammar allows.
+ */
+function plainTotalCost(
+  inside: string,
+  compound: boolean,
+): WrittenTotalCost | null {
+  const parts: [string, string][][] = [[]];
+  const tokens = new RegExp(COST_TOKEN);
+  while (tokens.lastIndex < inside.length) {
+    const groups = tokens.exec(inside)?.groups;
+    if (groups === undefined) return null;
+    const [kind, text] = Object.entries(groups).find(
+      ([, value]) => value !== undefined,
+    )!;
+    if (kind === "comma") parts.push([]);
+    else parts[parts.length - 1]!.push([kind, text!]);
+  }
+  const amounts = parts.filter(
+    (part) =>
+      part.length !== 1 || (part[0]![0] !== "date" && part[0]![0] !== "label"),
+  );
+  if (amounts.length !== 1) return null;
+  const amount = amounts[0]!;
+  const shape = amount.map(([kind]) => kind).join(" ");
+  const per = shape === "number hash number currency" ? amount[0]![1] : "0";
+  if (
+    compound
+      ? !["hash number currency", "number hash number currency"].includes(shape)
+      : shape !== "number currency"
+  ) {
+    return null;
+  }
+  const [total, currency] = amount.slice(-2).map(([, text]) => text);
+  const perNumber = writtenNumber(per);
+  const totalNumber = writtenNumber(total!);
+  return {
+    per: perNumber.value,
+    total: totalNumber.value,
+    currency: currency!,
+    places: Math.max(perNumber.places, totalNumber.places),
+  };
+}
+
+/**
+ * The decimal places of the total cost `posting` opened with in `source`,
+ * or null when no line writes one plainly: the line of the posting's
+ * account and commodity whose `{{T CUR}}`, `{P # T CUR}` or `{# T CUR}`
+ * cost is in the cost's currency and books, as booking divides it,
+ * `(T + P × units) ÷ units`, the posting's per-unit cost. This is the
+ * CLI's `split_total_cost` read back. A total written as arithmetic is
+ * left to the multiplied-back cost.
  */
 function writtenTotalCost(
   source: string,
@@ -691,9 +757,8 @@ function writtenTotalCost(
   cost: JournalCostPublic,
   costNumber: BigNumber,
   opened: BigNumber,
-): { total: BigNumber; places: number } | null {
-  const found = new Set<string>();
-  let result: { total: BigNumber; places: number } | null = null;
+): number | null {
+  const found = new Set<number>();
   for (const line of source.split(/\r?\n/u)) {
     const parsed = POSTING_LINE.exec(line);
     if (parsed === null || parsed[1] !== posting.account) continue;
@@ -702,32 +767,35 @@ function writtenTotalCost(
     );
     const spec = TOTAL_COST_SPEC.exec(text);
     if (spec === null) continue;
-    const total = PLAIN_TOTAL.exec(spec[1]!.split(",")[0]!.trim());
-    if (total === null || total[3] !== cost.currency) continue;
-    const [, whole, fraction = ""] = total;
-    const value = new BigNumber(`${whole!.replace(/,/gu, "")}.${fraction}0`);
-    const units = text.slice(0, spec.index);
+    const written = plainTotalCost(spec[1] ?? spec[2]!, spec[1] === undefined);
+    if (written === null || written.currency !== cost.currency) continue;
+    const booked = pythonQuotient(
+      inPythonContext(
+        written.total.plus(inPythonContext(written.per.times(opened))),
+      ),
+      opened,
+    );
     if (
-      UNITS_COMMODITY.exec(units)?.[1] === posting.units.currency &&
-      pythonQuotient(value, opened).eq(costNumber.abs())
+      UNITS_COMMODITY.exec(text.slice(0, spec.index))?.[1] ===
+        posting.units.currency &&
+      booked.eq(costNumber.abs())
     ) {
-      found.add(`${value.toFixed()}|${fraction.length}`);
-      result = { total: value, places: fraction.length };
+      found.add(written.places);
     }
   }
-  return found.size === 1 ? result : null;
+  return found.size === 1 ? [...found][0]! : null;
 }
 
 /**
- * Record the `{{total}}` a lot bucket opened with, for its later sales'
- * basis. The total counts only as {@link writtenTotalCost} finds it: in
- * the cost's currency, divided by the opening's units the cost itself.
- * An opening that states none leaves no bucket to share from, and one
- * added to a bucket a plain opening made cannot be told apart from it,
- * so neither records.
+ * Record a lot opened by a `{{total}}` or `{per # total}` cost, with the
+ * places {@link writtenTotalCost} finds it written in, for its later
+ * sales' basis ({@link atCostPlaces}). An opening that states none records
+ * nothing, and one added to a lot a plain opening made cannot be told
+ * apart from it, so neither records. Two such openings of one lot keep the
+ * finer places.
  */
 function recordTotalCost(
-  buckets: Map<string, TotalPrice>,
+  totalCosts: Map<string, number>,
   bucketKey: string,
   source: string | undefined,
   posting: JournalPostingPublic,
@@ -736,29 +804,72 @@ function recordTotalCost(
   heldBefore: BigNumber,
   units: BigNumber,
 ): void {
-  const existing = heldBefore.isZero() ? undefined : buckets.get(bucketKey);
+  const existing = heldBefore.isZero() ? undefined : totalCosts.get(bucketKey);
   if (!heldBefore.isZero() && existing === undefined) return;
   const opened = units.abs();
-  const found =
+  const places =
     source === undefined || opened.isZero()
       ? null
       : writtenTotalCost(source, posting, cost, costNumber, opened);
-  if (found === null) {
-    buckets.delete(bucketKey);
+  if (places === null) {
+    totalCosts.delete(bucketKey);
     return;
   }
-  if (existing === undefined) {
-    buckets.set(bucketKey, {
-      total: found.total,
-      units: opened,
-      earlier: new BigNumber(0),
-      places: found.places,
-    });
-  } else {
-    existing.total = existing.total.plus(found.total);
-    existing.units = existing.units.plus(opened);
-    existing.places = Math.max(existing.places ?? 0, found.places);
+  totalCosts.set(bucketKey, Math.max(existing ?? 0, places));
+}
+
+/**
+ * The decimal places a reduction's amount at cost (a sale's basis, a
+ * cover's proceeds) is rounded to, or null to multiply the cost back
+ * exactly, as the CLI's `_at_cost` gives it (w1/621). Booking keeps only
+ * the per-unit quotient of a `{{total}}` or `{per # total}` cost, and one
+ * that does not terminate runs to full precision:
+ * `{300.00 # 10.00 USD}` over three units read a basis of
+ * `909.9999999999999999999999999`. Each sale books its own gain from that
+ * quotient, rounded where its own amounts round ({@link bookedPlaces}), so
+ * its basis is rounded there too: three separate 1-unit sales of a
+ * `{{1000.00 USD}}` lot for `600.00` read `333.33` each, the basis behind
+ * the `-266.67` each one books. A sale that rounded nothing rounds to
+ * `written`, the places the cost was written in. Sharing the total across
+ * those sales by running quantity read `333.34` for the middle one, a
+ * `266.66` gain no posting holds (w1/622): only the legs of one `@@` line
+ * meet in one booked gain ({@link totalShare}). A quotient that
+ * terminates, or a cost written per unit, multiplies back exactly.
+ */
+function atCostPlaces(
+  postings: readonly JournalPostingPublic[],
+  cost: JournalCostPublic,
+  written: number | undefined,
+): number | null {
+  if (written === undefined || !runsFullPrecision(cost.number)) return null;
+  return bookedPlaces(postings, cost.currency) ?? written;
+}
+
+/**
+ * The decimal places a transaction's interpolated amounts in `currency`
+ * were rounded to, or null when it rounded none: the fewest any of its
+ * non-integer amounts in that currency is written with. Beancount rounds
+ * to twice the largest tolerance those amounts infer
+ * (`quantize_with_tolerance` on the entry's `__tolerances__`, which `bea`
+ * reads). The journal does not mark the interpolated amount, but one the
+ * engine rounded carries the quantum it rounded to, an
+ * `inferred_tolerance_default` included (`*:0.001` books a whole-number
+ * sale's gain `-266.667`), and one it left unrounded runs to full
+ * precision and is passed over.
+ */
+function bookedPlaces(
+  postings: readonly JournalPostingPublic[],
+  currency: string,
+): number | null {
+  let places: number | null = null;
+  for (const { units } of postings) {
+    if (units.currency !== currency || runsFullPrecision(units.number)) {
+      continue;
+    }
+    const fraction = units.number.split(".")[1]?.length ?? 0;
+    if (fraction > 0) places = Math.min(places ?? fraction, fraction);
   }
+  return places;
 }
 
 /** Whether `leg` continues the run `first` starts: one written posting's lots. */
@@ -832,7 +943,8 @@ function writtenTotal(price: BigNumber, units: BigNumber): BigNumber | null {
  * cover into a short one swaps them, so the opening cost is the proceeds.
  * The quantity is what the lot held, at most: a posting can only close
  * what was there. A `@@` total is shared as `_total_price_share` shares it
- * for the CLI ({@link totalShare}).
+ * for the CLI ({@link totalShare}), and the amount at cost of a lot opened
+ * at a total cost is rounded to `costPlaces` ({@link atCostPlaces}).
  */
 function closedLot(
   posting: JournalPostingPublic,
@@ -842,7 +954,7 @@ function closedLot(
   before: BigNumber,
   units: BigNumber,
   share: TotalPrice | undefined,
-  costShare: TotalPrice | undefined,
+  costPlaces: number | null,
 ): GainsRow | null {
   const price = posting.price;
   const priceNumber = decimal(price?.number);
@@ -853,10 +965,11 @@ function closedLot(
     share === undefined
       ? inPythonContext(quantity.times(priceNumber))
       : totalShare(share, quantity);
+  const multiplied = inPythonContext(quantity.times(cost.number));
   const atCost =
-    costShare === undefined
-      ? inPythonContext(quantity.times(cost.number))
-      : totalShare(costShare, quantity);
+    costPlaces === null
+      ? multiplied
+      : multiplied.decimalPlaces(costPlaces, BigNumber.ROUND_HALF_EVEN);
   const [proceeds, basis] = before.gt(0)
     ? [atPrice, atCost]
     : [atCost, atPrice];

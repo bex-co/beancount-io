@@ -1439,20 +1439,25 @@ describe("composeGains", () => {
       });
     });
 
-    describe("a lot opened at a {{total}} cost (the CLI's w1/613 twin)", () => {
+    describe("a lot opened at a {{total}} or {P # T} cost (the CLI's w1/621 twin)", () => {
       // `3 HOOL {{1000.00 USD}}`: the journal carries only the divided
       // per-unit cost, `1000.00 / 3` at full precision, so basis read
       // `999.999...9` and gain `700.000...01` where the ledger books
       // `1000.00` and `700.00`.
-      const DIVIDED = "333.3333333333333333333333333";
       const totalCost = {
-        number: DIVIDED,
+        number: "333.3333333333333333333333333",
         currency: "USD",
         date: "2025-01-02",
       };
-      const opening = (number: string, account: string) =>
+      // `3 HOOL {300.00 # 10.00 USD}`, booked at `(10.00 + 300.00 × 3) ÷ 3`.
+      const compoundCost = {
+        number: "303.3333333333333333333333333",
+        currency: "USD",
+        date: "2025-01-02",
+      };
+      const opening = (number: string, account: string, cost = totalCost) =>
         txn("2025-01-02", [
-          { account, number, cost: totalCost },
+          { account, number, cost },
           { account: "Assets:Cash", number: "-1000.00", currency: "USD" },
         ]);
       const openingSource = (line: string) =>
@@ -1462,19 +1467,31 @@ describe("composeGains", () => {
             `2025-01-02 * "buy three for a stated total"\n  ${line}\n  Assets:Cash  -1000.00 USD`,
           ],
         ]);
+      /**
+       * A sale (or cover) as the hosted journal answers it: the reducing
+       * leg, then the cash and the gain the engine booked, in USD.
+       */
       const sellAt = (
         date: string,
         number: string,
         price: string,
         account: string,
+        [cash, gain]: string[] = [],
+        cost = totalCost,
       ) =>
         txn(date, [
           {
             account,
             number,
-            cost: totalCost,
+            cost,
             price: { number: price, currency: "USD" },
           },
+          ...(cash === undefined
+            ? []
+            : [{ account: "Assets:Cash", number: cash, currency: "USD" }]),
+          ...(gain === undefined
+            ? []
+            : [{ account: "Income:Gains", number: gain, currency: "USD" }]),
         ]);
 
       it("takes the basis from the written total, not the divided cost", () => {
@@ -1489,47 +1506,233 @@ describe("composeGains", () => {
         expect(figures(result)).toEqual([["3", "1500", "1000", "500"]]);
       });
 
-      it("shares the total across partial sales by running quantity", () => {
+      it.each([
+        [
+          // A running share of the total read 333.34 for the middle sale, a
+          // 266.66 gain no posting holds, and the rows totalled 800 (w1/622).
+          "{{1000.00 USD, 2025-01-02}} sold in cents",
+          "{{1000.00 USD, 2025-01-02}}",
+          ["600.00", "600.00", "-266.67"],
+          ["333.33", "266.67"],
+          "800.01",
+        ],
+        [
+          // Rounded where the cost was written, these read 333 and 267.
+          "{{1000 USD}} sold in cents",
+          "{{1000 USD}}",
+          ["600.00", "600.00", "-266.67"],
+          ["333.33", "266.67"],
+          "800.01",
+        ],
+        [
+          // A sale written finer books its gain finer; cents read 266.67.
+          "{{1000.00 USD}} sold in tenths of a cent",
+          "{{1000.00 USD}}",
+          ["600.000", "600.000", "-266.667"],
+          ["333.333", "266.667"],
+          "800.001",
+        ],
+        [
+          // Whole numbers under `*:0.001`: the engine rounds the gain there.
+          "{{1000.00 USD}} sold in whole numbers, gain rounded",
+          "{{1000.00 USD}}",
+          ["600", "600", "-266.667"],
+          ["333.333", "266.667"],
+          "800.001",
+        ],
+        [
+          // Whole numbers with no default leave the gain unrounded, so the
+          // basis rounds where the cost was written, as `bea` does.
+          "{{1000.00 USD}} sold in whole numbers, gain unrounded",
+          "{{1000.00 USD}}",
+          ["600", "600", "-266.6666666666666666666666667"],
+          ["333.33", "266.67"],
+          "800.01",
+        ],
+      ])(
+        "reads each separate sale of %s as the sale booked it",
+        (_, spec, [price, cash, gain], [basis, booked], total) => {
+          const sold = (date: string) =>
+            sellAt(date, "-1", price!, "Assets:Broker", [cash!, gain!]);
+          const result = composeGains({
+            ...base,
+            transactions: [
+              sold("2025-05-01"),
+              sold("2025-04-01"),
+              sold("2025-03-01"),
+              opening("3", "Assets:Broker"),
+            ],
+            sources: openingSource(`Assets:Broker  3 HOOL ${spec}`),
+          });
+          const row = ["1", "600", basis, booked];
+          expect(figures(result)).toEqual([row, row, row]);
+          expect(result.totals.one_year_or_less).toEqual({ USD: total });
+        },
+      );
+
+      it.each([
+        [
+          "a compound cost's sale",
+          "Assets:Broker  3 HOOL {300.00 # 10.00 USD}",
+          sellAt(
+            "2025-03-01",
+            "-3",
+            "566.6666666666666666666666667",
+            "Assets:Broker",
+            ["1700.00", "-790.00"],
+            compoundCost,
+          ),
+          ["3", "1700", "910", "790"],
+        ],
+        [
+          "its {{total}} twin's sale",
+          "Assets:Broker  3 HOOL {{910.00 USD}}",
+          sellAt(
+            "2025-03-01",
+            "-3",
+            "566.6666666666666666666666667",
+            "Assets:Broker",
+            ["1700.00", "-790.00"],
+            compoundCost,
+          ),
+          ["3", "1700", "910", "790"],
+        ],
+        [
+          "a compound cost's cover",
+          "Liabilities:Short  -3 HOOL {300.00 # 10.00 USD}",
+          sellAt(
+            "2025-03-01",
+            "3",
+            "100.00",
+            "Liabilities:Short",
+            ["-300.00", "-610.00"],
+            compoundCost,
+          ),
+          ["3", "910", "300", "610"],
+        ],
+      ])("reads %s without the quotient's residue", (_, line, sale, row) => {
+        // Multiplied back, the compound cost read 909.9999999999999999999999999.
+        const account = line.trim().split(/\s+/u)[0]!;
+        const number = line.includes("-3") ? "-3" : "3";
         const result = composeGains({
           ...base,
-          transactions: [
-            sellAt("2025-05-01", "-1", "600.00", "Assets:Broker"),
-            sellAt("2025-04-01", "-1", "600.00", "Assets:Broker"),
-            sellAt("2025-03-01", "-1", "600.00", "Assets:Broker"),
-            opening("3", "Assets:Broker"),
-          ],
-          sources: openingSource(
-            "Assets:Broker  3 HOOL {{1000.00 USD, 2025-01-02}}",
-          ),
+          transactions: [sale, opening(number, account, compoundCost)],
+          sources: openingSource(line),
         });
-        expect(figures(result)).toEqual([
-          ["1", "600", "333.33", "266.67"],
-          ["1", "600", "333.34", "266.66"],
-          ["1", "600", "333.33", "266.67"],
-        ]);
-        expect(result.totals.one_year_or_less).toEqual({ USD: "800" });
+        expect(figures(result)).toEqual([row]);
+        expect(result.totals.one_year_or_less).toEqual({ USD: row[3] });
       });
 
-      it("takes a cover's proceeds from the short's written total", () => {
+      it("reads separate sales of a compound cost as each booked its gain", () => {
         const result = composeGains({
           ...base,
           transactions: [
-            sellAt("2025-03-01", "3", "100.00", "Liabilities:Short"),
-            opening("-3", "Liabilities:Short"),
+            sellAt(
+              "2025-04-01",
+              "-2",
+              "400.00",
+              "Assets:Broker",
+              ["800.00", "-193.33"],
+              compoundCost,
+            ),
+            sellAt(
+              "2025-03-01",
+              "-1",
+              "400.00",
+              "Assets:Broker",
+              ["400.00", "-96.67"],
+              compoundCost,
+            ),
+            opening("3", "Assets:Broker", compoundCost),
           ],
-          sources: openingSource("Liabilities:Short  -3 HOOL {{1000.00 USD}}"),
+          sources: openingSource("Assets:Broker  3 HOOL {300.00 # 10.00 USD}"),
         });
-        expect(figures(result)).toEqual([["3", "1000", "300", "700"]]);
+        expect(figures(result)).toEqual([
+          ["1", "400", "303.33", "96.67"],
+          ["2", "800", "606.67", "193.33"],
+        ]);
+        expect(result.totals.one_year_or_less).toEqual({ USD: "290" });
+      });
+
+      it.each([
+        ["{{2025-01-02, 1000.00 USD}}", totalCost, "1000"],
+        ["{{1,000.00 USD}}", totalCost, "1000"],
+        ['{{1000.00 USD, "lot #1"}} ; {{5 USD}}', totalCost, "1000"],
+        ["{{1000USD}}", totalCost, "1000"],
+        ["{# 1000.00 USD}", totalCost, "1000"],
+        ["{0 # 1000.00 USD, 2025-01-02}", totalCost, "1000"],
+        ["{300 #10.00 USD, 2025-01-02}", compoundCost, "910"],
+        ['{2025-01-02, 300.00 # 10.00 USD, "x"}', compoundCost, "910"],
+      ])("reads the total written `3 HOOL %s`", (spec, cost, basis) => {
+        const result = composeGains({
+          ...base,
+          transactions: [
+            sellAt("2025-03-01", "-3", "500.00", "Assets:Broker", [], cost),
+            opening("3", "Assets:Broker", cost),
+          ],
+          sources: openingSource(`Assets:Broker  3 HOOL ${spec}`),
+        });
+        expect(result.rows.map((row) => row.basis.number)).toEqual([basis]);
+      });
+
+      it.each([
+        [
+          "a total written as arithmetic",
+          "Assets:Broker  3 HOOL {{(500 * 2) USD}}",
+          totalCost,
+        ],
+        [
+          "a total in another currency",
+          "Assets:Broker  3 HOOL {{1000.00 EUR}}",
+          totalCost,
+        ],
+        [
+          "a total the cost is not",
+          "Assets:Broker  3 HOOL {{999.00 USD}}",
+          totalCost,
+        ],
+        [
+          "another account's line",
+          "Assets:Other  3 HOOL {{1000.00 USD}}",
+          totalCost,
+        ],
+        [
+          "a total in a comment",
+          "Assets:Broker  3 HOOL {333.3333333333333333333333333 USD} ; {{1000.00 USD}}",
+          totalCost,
+        ],
+        [
+          "a total left to interpolation",
+          "Assets:Broker  3 HOOL {300.00 # USD}",
+          compoundCost,
+        ],
+      ])("multiplies the cost back for %s", (_, line, cost) => {
+        const result = composeGains({
+          ...base,
+          transactions: [
+            sellAt("2025-03-01", "-3", "500.00", "Assets:Broker", [], cost),
+            opening("3", "Assets:Broker", cost),
+          ],
+          sources: openingSource(line),
+        });
+        // Three units at the quotient, rounded to Python's 28 digits.
+        const residue =
+          cost === totalCost
+            ? "999.9999999999999999999999999"
+            : "909.9999999999999999999999999";
+        expect(result.rows.map((row) => row.basis.number)).toEqual([residue]);
       });
 
       it("names the opening entry of a divided total cost for its source", () => {
-        const transactions = [
-          sellAt("2025-03-01", "-3", "500.00", "Assets:Broker"),
-          opening("3", "Assets:Broker"),
-        ];
-        expect(unevenTotalEntries({ ...base, transactions })).toContain(
-          "h-2025-01-02",
-        );
+        for (const cost of [totalCost, compoundCost]) {
+          const transactions = [
+            sellAt("2025-03-01", "-3", "500.00", "Assets:Broker", [], cost),
+            opening("3", "Assets:Broker", cost),
+          ];
+          expect(unevenTotalEntries({ ...base, transactions })).toContain(
+            "h-2025-01-02",
+          );
+        }
       });
     });
 
