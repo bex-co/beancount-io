@@ -440,6 +440,10 @@ _PERIOD_START = re.compile(
     r"\d{4}|fy\d{4}|\(|(fiscal_year|fiscal_quarter|year|quarter|month|week|day)\b", re.IGNORECASE
 )
 
+#: The dashes smart punctuation and typesetting put where a range has ` - `
+#: (U+2010 to U+2015, and the minus sign U+2212). `--time` reads only `-`.
+_TYPESET_DASHES = frozenset("\u2010\u2011\u2012\u2013\u2014\u2015\u2212")
+
 
 def _refuse_split_range(terms: list[str], time: str | None) -> None:
     """Refuse a `--time` range the shell split into `bea balance` terms (w1/475).
@@ -449,15 +453,21 @@ def _refuse_split_range(terms: list[str], time: str | None) -> None:
     every `bea report` command refuses the same words (exit 2). A lone `-` or
     `to` between two ends of a period (`--time` counts as the first) is that
     range, whatever accounts the ledger holds; alone it stays a substring.
+    A lone en or em dash there is the same range as pasted from a document
+    (w1/635), and the range to pass spells it with the hyphen `--time` reads.
     """
     terms = [term.strip() for term in terms]
     for index, separator in enumerate(terms[:-1]):
         start = time.strip() if time is not None else (terms[index - 1] if index else "")
-        if separator.casefold() in ("-", "to") and _PERIOD_START.match(start) and _PERIOD_START.match(terms[index + 1]):
+        typeset = separator in _TYPESET_DASHES
+        if not (typeset or separator.casefold() in ("-", "to")):
+            continue
+        if _PERIOD_START.match(start) and _PERIOD_START.match(terms[index + 1]):
             period = f"{start} {separator} {terms[index + 1]}"
+            accepted = f"{start} - {terms[index + 1]}" if typeset else period
             raise UsageError(
                 f"{period} is one --time range, split by the shell into separate words; "
-                f"quote the range: -t {shlex.quote(period)}"
+                f"quote the range{' with a plain hyphen' if typeset else ''}: -t {shlex.quote(accepted)}"
             )
 
 

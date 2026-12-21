@@ -3062,7 +3062,10 @@ of a period — `--time` counting as the first — is refused (exit 2, before th
 ledger loads) with the quoted range to pass, as `bea report` refuses the same
 extra words. So `bea balance food -t 2026-01 - 2026-03` answers `quote the
 range: -t '2026-01 - 2026-03'`, and `bea balance 2026-01 to 2026-03` answers
-`-t '2026-01 to 2026-03'`, whatever accounts the ledger holds. Without a period
+`-t '2026-01 to 2026-03'`, whatever accounts the ledger holds. A lone en or em
+dash there (`2026-01 – 2026-03`, as a document or a chat reply types the range)
+is refused the same way, with the range spelled with the hyphen `--time` reads:
+`quote the range with a plain hyphen: -t '2026-01 - 2026-03'`. Without a period
 on both sides the term is an ordinary substring: `bea balance -- -` matches
 hyphenated accounts and `bea balance to` matches `Assets:Stock`.
 

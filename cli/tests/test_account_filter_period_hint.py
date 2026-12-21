@@ -123,6 +123,42 @@ def test_an_unquoted_range_is_refused_with_its_quoted_form(
     assert error["message"].endswith(f"quote the range: {quoted}")
 
 
+EN, EM, MINUS = "\u2013", "\u2014", "\u2212"
+
+
+# A range pasted from a document or a chat reply reaches the shell with the
+# dash smart punctuation typed: the same split range, which `--time` reads
+# only with a hyphen, so the range to pass is spelled with one (w1/635).
+@pytest.mark.parametrize(
+    ("args", "period", "quoted"),
+    [
+        (["balance", "food", "-t", "2026-01", EN, "2026-03"], f"2026-01 {EN} 2026-03", "'2026-01 - 2026-03'"),
+        (["balance", "food", "-t", "2026-01", EM, "2026-03"], f"2026-01 {EM} 2026-03", "'2026-01 - 2026-03'"),
+        (["balance", "food", "2026-01", EN, "2026-03"], f"2026-01 {EN} 2026-03", "'2026-01 - 2026-03'"),
+        (["balance", "2026-01", EM, "2026-03"], f"2026-01 {EM} 2026-03", "'2026-01 - 2026-03'"),
+        (["balance", "-t", "FY2026", MINUS, "(month)"], f"FY2026 {MINUS} (month)", "'FY2026 - (month)'"),
+    ],
+)
+def test_an_unquoted_range_with_a_typeset_dash_is_refused_with_a_hyphen(
+    tmp_path: Path, args: list[str], period: str, quoted: str
+) -> None:
+    message = (
+        f"{period} is one --time range, split by the shell into separate words; "
+        f"quote the range with a plain hyphen: -t {quoted}"
+    )
+    result = _bea(tmp_path, *args, ledger=_quarter("Equity:Opening"))
+    assert result.returncode == 2, result.stdout
+    assert result.stdout == ""
+    assert message in result.stderr
+
+    result = _bea(tmp_path, "--json", *args, ledger=_quarter("Equity:Opening"))
+    assert result.returncode == 2, result.stdout
+    assert result.stdout == ""
+    error = json.loads(result.stderr)["error"]
+    assert (error["category"], error["exit_code"]) == ("usage", 2)
+    assert error["message"] == message
+
+
 def _leaves(data: dict[str, Any]) -> dict[str, str | None]:
     """Each printed account without children, with its USD balance (None when it holds none)."""
     leaves: dict[str, str | None] = {}
@@ -146,6 +182,8 @@ def _leaves(data: dict[str, Any]) -> dict[str, str | None]:
         (["balance", "auto", "to", "stock"], {"Assets:Stock": None}),
         (["balance", "--", "-"], {"Equity:Opening-Balances": "-1000.00"}),
         (["balance", "-t", "2026-01", "--", "-"], {"Equity:Opening-Balances": "-1000.00"}),
+        (["balance", EN], {}),
+        (["balance", "-t", "2026-01", EM], {}),
     ],
 )
 def test_terms_that_are_not_a_split_range_filter_as_before(
