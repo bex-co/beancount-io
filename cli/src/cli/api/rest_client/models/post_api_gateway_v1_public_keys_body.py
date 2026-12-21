@@ -16,7 +16,8 @@ class PostApiGatewayV1PublicKeysBody:
     Attributes:
         key (str):
         title (str):
-        read_only (bool | None | Unset):  Default: False.
+        read_only (bool | None | Unset): Omit it or send false or null; true is refused because read-only SSH keys
+            aren't supported. Default: False.
     """
 
     key: str

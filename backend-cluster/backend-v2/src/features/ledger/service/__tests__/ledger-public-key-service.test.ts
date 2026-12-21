@@ -3,7 +3,7 @@ import {
   AUTHORIZATION_ACTIONS,
   userResource,
 } from "@/server/api/authorization";
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, ErrorCategory } from "@/shared/errors";
 
 const identity = {
   userId: "usr_alice",
@@ -71,7 +71,7 @@ describe("LedgerPublicKeyService authorization", () => {
         service.createPublicKey(identity, {
           key: key.key,
           title: key.title,
-          readOnly: true,
+          readOnly: false,
         }),
     ],
     [
@@ -127,13 +127,35 @@ describe("LedgerPublicKeyService authorization", () => {
     await service.createPublicKey(identity, {
       key: key.key,
       title: key.title,
-      readOnly: true,
+      readOnly: false,
     });
-    expect(createPublicKey).toHaveBeenCalledWith({
+    await service.createPublicKey(identity, { key: key.key, title: key.title });
+    expect(createPublicKey.mock.calls).toEqual([
+      [{ key: key.key, title: key.title, read_only: false }],
+      [{ key: key.key, title: key.title, read_only: undefined }],
+    ]);
+  });
+
+  // The Git host stores every account SSH key as writable, so a read-only
+  // request cannot be honoured and is refused instead of creating a key that
+  // can push.
+  it("refuses a read-only key as bad input before authorization or Fava work", async () => {
+    const refused = service.createPublicKey(identity, {
       key: key.key,
       title: key.title,
-      read_only: true,
+      readOnly: true,
     });
+    await expect(refused).rejects.toBeInstanceOf(BadUserInputError);
+    await expect(refused).rejects.toMatchObject({
+      category: ErrorCategory.BAD_USER_INPUT,
+      metadata: {
+        field: "readOnly",
+        hint: expect.stringContaining("ledger.read API key"),
+      },
+    });
+    expect(authorizeOrThrow).not.toHaveBeenCalled();
+    expect(getApiContext).not.toHaveBeenCalled();
+    expect(createPublicKey).not.toHaveBeenCalled();
   });
 
   // w31-routine/012: the page signal reads an omitted limit as a page of 30, so the

@@ -109,7 +109,9 @@ def sync_detailed(
     """Create an SSH public key for the caller
 
      Administrative account operation; a credential pinned to one ledger gets 403. Key format and
-    uniqueness are checked by the repository service. readOnly defaults to false.
+    uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner
+    can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For
+    read-only access, use a ledger.read API key over HTTPS.
 
     Args:
         body (PostApiGatewayV1PublicKeysBody | Unset):
@@ -141,7 +143,9 @@ def sync(
     """Create an SSH public key for the caller
 
      Administrative account operation; a credential pinned to one ledger gets 403. Key format and
-    uniqueness are checked by the repository service. readOnly defaults to false.
+    uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner
+    can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For
+    read-only access, use a ledger.read API key over HTTPS.
 
     Args:
         body (PostApiGatewayV1PublicKeysBody | Unset):
@@ -168,7 +172,9 @@ async def asyncio_detailed(
     """Create an SSH public key for the caller
 
      Administrative account operation; a credential pinned to one ledger gets 403. Key format and
-    uniqueness are checked by the repository service. readOnly defaults to false.
+    uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner
+    can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For
+    read-only access, use a ledger.read API key over HTTPS.
 
     Args:
         body (PostApiGatewayV1PublicKeysBody | Unset):
@@ -198,7 +204,9 @@ async def asyncio(
     """Create an SSH public key for the caller
 
      Administrative account operation; a credential pinned to one ledger gets 403. Key format and
-    uniqueness are checked by the repository service. readOnly defaults to false.
+    uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner
+    can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For
+    read-only access, use a ledger.read API key over HTTPS.
 
     Args:
         body (PostApiGatewayV1PublicKeysBody | Unset):

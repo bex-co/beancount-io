@@ -42,6 +42,19 @@ function assertKeyId(keyId: number): void {
   }
 }
 
+// The Git host stores every account SSH key as writable and ignores a
+// read-only flag, so a key asked for as read-only could still push. Refuse
+// the request instead of creating a key that does not match it.
+function assertWritableKey(readOnly: boolean | undefined): void {
+  if (readOnly === true) {
+    throw new BadUserInputError(
+      "Read-only SSH keys aren't supported; every SSH key can push to the ledgers its owner can write.",
+      "readOnly",
+      "Omit readOnly or send false. For read-only access, use a ledger.read API key over HTTPS.",
+    );
+  }
+}
+
 export class LedgerPublicKeyService implements ILedgerPublicKeyService {
   constructor(
     private readonly favaClientFactory: IFavaClientFactory,
@@ -110,6 +123,7 @@ export class LedgerPublicKeyService implements ILedgerPublicKeyService {
     identity: Identity,
     input: { key: string; title: string; readOnly?: boolean },
   ): Promise<PublicKeyData> {
+    assertWritableKey(input.readOnly);
     await this.authorization.authorizeOrThrow({
       principal: identity,
       action: AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_CREATE,

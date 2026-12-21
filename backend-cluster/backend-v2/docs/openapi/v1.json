@@ -8337,7 +8337,7 @@
       },
       "post": {
         "summary": "Create an SSH public key for the caller",
-        "description": "Administrative account operation; a credential pinned to one ledger gets 403. Key format and uniqueness are checked by the repository service. readOnly defaults to false.",
+        "description": "Administrative account operation; a credential pinned to one ledger gets 403. Key format and uniqueness are checked by the repository service. Every SSH key can push to the ledgers its owner can write: readOnly defaults to false, and readOnly: true is refused with 400 BAD_USER_INPUT. For read-only access, use a ledger.read API key over HTTPS.",
         "tags": [
           "Ledger v1"
         ],
@@ -8364,7 +8364,8 @@
                   "readOnly": {
                     "type": "boolean",
                     "nullable": true,
-                    "default": false
+                    "default": false,
+                    "description": "Omit it or send false or null; true is refused because read-only SSH keys aren't supported."
                   }
                 },
                 "required": [

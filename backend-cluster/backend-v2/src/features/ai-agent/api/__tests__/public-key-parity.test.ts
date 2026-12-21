@@ -12,7 +12,12 @@ import {
 } from "@/server/api/authorization";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
-import { NotFoundError, ConflictError, ErrorCategory } from "@/shared/errors";
+import {
+  BadUserInputError,
+  NotFoundError,
+  ConflictError,
+  ErrorCategory,
+} from "@/shared/errors";
 import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
@@ -270,7 +275,7 @@ describe("SSH public keys through actual adapters and exact-self authorization",
     }
   });
   it.each(surfaces)(
-    "persists creation, readOnly values, uniqueness, and deletion via %s",
+    "persists creation with readOnly unset, false or null, refuses true, and keeps uniqueness and deletion via %s",
     async (surface) => {
       const f = await fixture(accountWideKey);
       try {
@@ -281,6 +286,11 @@ describe("SSH public keys through actual adapters and exact-self authorization",
             ...(readOnly !== undefined && { readOnly }),
           };
           const result = await f.write(surface, "create", input);
+          if (readOnly === true) {
+            // The Git host cannot keep a key read-only, so none is created.
+            expect(result.failed).toBe(true);
+            continue;
+          }
           expect(result.failed).toBe(false);
           const data = result.data as { id: number };
           expect(data).toEqual({
@@ -289,7 +299,7 @@ describe("SSH public keys through actual adapters and exact-self authorization",
             key: input.key,
             title: input.title,
           });
-          expect(f.records.get(data.id)?.readOnly).toBe(readOnly ?? false);
+          expect(f.records.get(data.id)?.readOnly).toBe(false);
           expect((await f.write(surface, "create", input)).failed).toBe(true);
           expect(await f.write(surface, "delete", { keyId: data.id })).toEqual({
             failed: false,
@@ -306,6 +316,59 @@ describe("SSH public keys through actual adapters and exact-self authorization",
             AUTHORIZATION_ACTIONS.USER_PUBLIC_KEYS_DELETE,
           ]),
         );
+        expect(f.create).toHaveBeenCalledTimes(6);
+        expect(
+          f.create.mock.calls.every(([, input]) => input.read_only !== true),
+        ).toBe(true);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+  it.each([
+    ["an account-wide OAuth grant", identity],
+    ["an unpinned API key", accountWideKey],
+    ["a session", session],
+  ])(
+    "refuses a read-only key with %s as the same bad input on REST and GraphQL, before upstream work",
+    async (_label, caller) => {
+      const f = await fixture(caller);
+      try {
+        const input = { key: "ssh-ed25519 fixture-read-only", title: "backup" };
+        const rest = await f.request("", "POST", { ...input, readOnly: true });
+        expect(rest.status).toBe(400);
+        const restError = (
+          (await rest.json()) as {
+            ok: boolean;
+            error: {
+              code: string;
+              message: string;
+              metadata: Record<string, unknown>;
+            };
+          }
+        ).error;
+        expect(restError).toMatchObject({
+          code: ErrorCategory.BAD_USER_INPUT,
+          metadata: {
+            field: "readOnly",
+            hint: expect.stringContaining("ledger.read API key"),
+          },
+        });
+        const g = await f.gql(
+          `mutation{createPublicKey(key:"${input.key}",title:"${input.title}",readOnly:true){id}}`,
+        );
+        expect(g.errors).toHaveLength(1);
+        const refused = g.errors?.[0]?.originalError;
+        expect(refused).toBeInstanceOf(BadUserInputError);
+        expect(refused).toMatchObject({
+          category: ErrorCategory.BAD_USER_INPUT,
+          message: restError.message,
+          metadata: restError.metadata,
+        });
+        expect(f.authorize).not.toHaveBeenCalled();
+        expect(f.getApiContext).not.toHaveBeenCalled();
+        expect(f.create).not.toHaveBeenCalled();
+        expect(f.records.size).toBe(2);
       } finally {
         await f.close();
       }
