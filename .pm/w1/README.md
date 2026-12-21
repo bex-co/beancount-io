@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [615](./615.md) — `bea list transaction --details` and `query PRINT -f beancount` print a whole-number `@@`/`{{…}}` total's omitted leg as `-100 USD` beside the 28-digit per-unit figure, so on a plain `bea init` ledger the pasted copy or reloaded export fails `bea check` (`Transaction does not balance: (-0.00000000000000000000000001 USD)`); a gap in w1/453 (A1; routine cli-qa, 2026-12-20)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 
