@@ -49,6 +49,7 @@ import { editorFontSize } from "./editor-font";
 import { DRAFT_DEBOUNCE_MS } from "./editor-recovery";
 import { amountRuns, lineColumns } from "./amount-runs";
 import { EDITOR_LINE_SEPARATOR, editorText, pastedText } from "./editor-text";
+import { type InputChange, undoPeriodShortcut } from "./period-shortcut";
 import {
   beancountIndent,
   copyBeancountState,
@@ -198,6 +199,33 @@ const amountRunPlugin = ViewPlugin.fromClass(AmountRunView, {
     ),
 });
 
+// iOS's "." shortcut replaced the first of two typed spaces with a period, so
+// `Assets:Cash  -10.05 USD` read `Assets:Cash. -10.05 USD` (w23-routine/448).
+// Typed input only: a paste or the accessory bar's insert is left alone.
+const keepTypedSpaces = EditorState.transactionFilter.of((tr) => {
+  if (!tr.docChanged || !tr.isUserEvent("input.type")) return tr;
+  const { doc, selection } = tr.startState;
+  const changes: InputChange[] = [];
+  tr.changes.iterChanges((from, to, _fromB, _toB, inserted) =>
+    changes.push({ from, to, inserted: inserted.toString() }),
+  );
+  const undone = undoPeriodShortcut(
+    (from, to) => doc.sliceString(from, to),
+    selection.ranges.length === 1 && selection.main.empty
+      ? selection.main.head
+      : null,
+    changes,
+  );
+  if (!undone) return tr;
+  // The same length as the period it replaces, so the selection still fits.
+  return {
+    changes: { from: undone.from, to: undone.to, insert: undone.inserted },
+    selection: tr.newSelection,
+    scrollIntoView: tr.scrollIntoView,
+    userEvent: "input.type",
+  };
+});
+
 // Enter indents a posting under its header and puts a new date at column 0
 // (w21/338); without a rule the line's own indentation was copied, so a date
 // typed after a posting was indented and bean-check refused it ("unexpected
@@ -211,6 +239,7 @@ const beancountLanguage: Extension = [
   ),
   amountRunPlugin,
   EditorView.baseTheme({ ".cm-amount": { whiteSpace: "pre" } }),
+  keepTypedSpaces,
 ];
 
 // ─── Theme extensions ─────────────────────────────────────────────────────────
