@@ -87,6 +87,8 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
+- [619](./619.md) — One rules file for a whole ledger cannot import any of its accounts once it holds a transfer rule. `bea import` refuses the card's export over the rule naming `Liabilities:CreditCard` (meant for the checking export), and the checking export over the rule naming `Assets:Checking`, exit 2, even when no row matches the rule. A rule naming the account being imported should be skipped for that import with a note (A1; routine cli-qa, 2026-12-20; gap in w5/468)
+- [620](./620.md) — A grouped BQL query selecting a number (`2 AS weight`) is told to `GROUP BY account, 2`, which BQL reads as column 2 and refuses again. `0` gets "invalid GROUP-BY column index" and `1.5` a syntax error; the recipe should name the target's position or alias (A1; routine cli-qa, 2026-12-20; gap in w1/521)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 
