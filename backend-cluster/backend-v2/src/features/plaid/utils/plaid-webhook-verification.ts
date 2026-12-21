@@ -28,13 +28,39 @@ const KEY_CACHE_TTL = TTL.HOUR_24;
 const publicKeyCache = new Map<string, CachedVerificationKey>();
 
 /**
+ * How long a `kid` Plaid's key endpoint said it has no key for is refused
+ * without asking Plaid again, so repeated posts under one unknown kid cost one
+ * Plaid call per window. Only that answer is remembered: a failed fetch
+ * (network error, 5xx) is asked again on the next post.
+ *
+ * Plaid documents no rotation schedule. A genuine webhook's kid is one Plaid
+ * has issued, so it could land here only if Plaid's key endpoint briefly lagged
+ * behind a new key; the window is short (a token's own 5-minute validity) so
+ * such a kid is asked about again within minutes.
+ */
+const UNKNOWN_KID_TTL = TTL.MIN_5;
+
+/** At most this many unknown kids are remembered; the oldest is dropped first. */
+const MAX_UNKNOWN_KIDS = 1000;
+
+/** When Plaid answered that it has no key for each kid (ms), oldest first. */
+const unknownKids = new Map<string, number>();
+
+/** Key fetches in flight by `kid`, so concurrent posts share one Plaid call. */
+const pendingKeyFetches = new Map<
+  string,
+  Promise<CachedVerificationKey | null>
+>();
+
+/**
  * Validates a Plaid webhook by verifying its cryptographic signature
  *
  * Implements Plaid's webhook verification protocol:
  * 1. Extract JWT from Plaid-Verification header
  * 2. Decode JWT header to get kid (key ID)
  * 3. Fetch public key from Plaid API (cached for 24 h); refuse a key whose
- *    `expired_at` has passed
+ *    `expired_at` has passed, and for 5 minutes refuse without asking Plaid
+ *    a kid Plaid answered it has no key for
  * 4. Verify JWT signature with public key (ES256)
  * 5. Check timestamp (must be <5 minutes old)
  * 6. Verify request body SHA-256 hash
@@ -139,15 +165,7 @@ async function getVerificationKey(
   let entry = publicKeyCache.get(kid);
 
   if (!entry || Date.now() - entry.fetchedAt >= KEY_CACHE_TTL) {
-    verificationLogger.debug("Fetching public key from Plaid", { kid });
-    const jwk = await plaidClient.getWebhookVerificationKey(kid);
-    entry = {
-      key: await importJWK(jwk),
-      expiredAt: typeof jwk.expired_at === "number" ? jwk.expired_at : null,
-      fetchedAt: Date.now(),
-    };
-    publicKeyCache.set(kid, entry);
-    verificationLogger.debug("Public key cached", { kid });
+    entry = await fetchVerificationKey(plaidClient, kid);
   }
 
   if (entry.expiredAt !== null && entry.expiredAt * 1000 <= Date.now()) {
@@ -159,6 +177,70 @@ async function getVerificationKey(
   }
 
   return entry.key;
+}
+
+/**
+ * Fetches the key for `kid` from Plaid, sharing one call among concurrent
+ * requests. A kid Plaid answered it has no key for within `UNKNOWN_KID_TTL` is
+ * refused without a call.
+ */
+async function fetchVerificationKey(
+  plaidClient: IPlaidClient,
+  kid: string,
+): Promise<CachedVerificationKey> {
+  const unknownSince = unknownKids.get(kid);
+  if (unknownSince !== undefined) {
+    if (Date.now() - unknownSince < UNKNOWN_KID_TTL) {
+      verificationLogger.debug("Refusing a kid Plaid has no key for", { kid });
+      throw new UnauthenticatedError("Unknown verification key");
+    }
+    unknownKids.delete(kid);
+  }
+
+  let pending = pendingKeyFetches.get(kid);
+  if (!pending) {
+    pending = loadVerificationKey(plaidClient, kid).finally(() =>
+      pendingKeyFetches.delete(kid),
+    );
+    pendingKeyFetches.set(kid, pending);
+  }
+
+  const entry = await pending;
+  if (!entry) {
+    throw new UnauthenticatedError("Unknown verification key");
+  }
+  return entry;
+}
+
+/** One Plaid call for `kid`; caches the key, or remembers that it is unknown. */
+async function loadVerificationKey(
+  plaidClient: IPlaidClient,
+  kid: string,
+): Promise<CachedVerificationKey | null> {
+  verificationLogger.debug("Fetching public key from Plaid", { kid });
+  const jwk = await plaidClient.getWebhookVerificationKey(kid);
+
+  if (!jwk) {
+    verificationLogger.warn("Plaid has no verification key with this kid", {
+      kid,
+    });
+    publicKeyCache.delete(kid);
+    if (unknownKids.size >= MAX_UNKNOWN_KIDS) {
+      const oldest = unknownKids.keys().next().value;
+      if (oldest !== undefined) unknownKids.delete(oldest);
+    }
+    unknownKids.set(kid, Date.now());
+    return null;
+  }
+
+  const entry: CachedVerificationKey = {
+    key: await importJWK(jwk),
+    expiredAt: typeof jwk.expired_at === "number" ? jwk.expired_at : null,
+    fetchedAt: Date.now(),
+  };
+  publicKeyCache.set(kid, entry);
+  verificationLogger.debug("Public key cached", { kid });
+  return entry;
 }
 
 /**

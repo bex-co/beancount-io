@@ -12,6 +12,7 @@ import {
   type InstitutionsGetByIdRequest,
   type WebhookVerificationKeyGetRequest,
 } from "plaid";
+import { isAxiosError } from "axios";
 import type { PlaidConfig } from "@/config/config";
 import { logger } from "@/shared/logger";
 import type {
@@ -41,7 +42,13 @@ export interface IPlaidClient {
   ): Promise<PlaidTransactionsSyncResult>;
   getInstitution(institutionId: string): Promise<PlaidInstitutionDetails>;
   removeItem(accessToken: string): Promise<void>;
-  getWebhookVerificationKey(keyId: string): Promise<Record<string, unknown>>;
+  /**
+   * The JWK Plaid signs webhooks under `keyId`, or null when Plaid answers
+   * that it has no key with that id. Any other failure is thrown.
+   */
+  getWebhookVerificationKey(
+    keyId: string,
+  ): Promise<Record<string, unknown> | null>;
 }
 
 export class PlaidClient implements IPlaidClient {
@@ -276,19 +283,54 @@ export class PlaidClient implements IPlaidClient {
    * Used to verify the Plaid-Verification JWT header in webhook requests
    *
    * @param keyId - The kid (key ID) from the JWT header
-   * @returns JWK public key for signature verification
+   * @returns JWK public key for signature verification, or null when Plaid
+   *   answers that no key has this id. A network error, a 5xx or any other
+   *   Plaid error is thrown, so the caller can ask again.
    */
   async getWebhookVerificationKey(
     keyId: string,
-  ): Promise<Record<string, unknown>> {
+  ): Promise<Record<string, unknown> | null> {
     const request: WebhookVerificationKeyGetRequest = {
       key_id: keyId,
     };
 
-    const response = await this.client.webhookVerificationKeyGet(request);
+    let response;
+    try {
+      response = await this.client.webhookVerificationKeyGet(request);
+    } catch (error) {
+      if (isUnknownVerificationKeyError(error)) {
+        plaidLogger.debug(
+          "Plaid has no webhook verification key with this id",
+          {
+            keyId,
+          },
+        );
+        return null;
+      }
+      throw error;
+    }
     plaidLogger.debug("Webhook verification key retrieved", { keyId });
 
     // Convert JWKPublicKey to a plain object
     return response.data.key as unknown as Record<string, unknown>;
   }
+}
+
+/**
+ * Plaid's answer to `/webhook_verification_key/get` for a `key_id` it has no
+ * key for: HTTP 400, `INVALID_INPUT` / `INVALID_WEBHOOK_VERIFICATION_KEY_ID`.
+ *
+ * @see https://plaid.com/docs/errors/invalid-input/#invalid_webhook_verification_key_id
+ */
+function isUnknownVerificationKeyError(error: unknown): boolean {
+  if (!isAxiosError(error) || error.response?.status !== 400) {
+    return false;
+  }
+  const data: unknown = error.response.data;
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    (data as { error_code?: unknown }).error_code ===
+      "INVALID_WEBHOOK_VERIFICATION_KEY_ID"
+  );
 }
