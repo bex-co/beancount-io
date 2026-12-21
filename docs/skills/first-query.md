@@ -158,8 +158,14 @@ Codex CLI 0.163.0's own sandbox (`codex sandbox`, no model turn). Under the
 returned the three figures above, a write to `ledger.beancount` was refused,
 a network request failed, and the ledger checksum was unchanged. The same
 profile carried a full Codex CLI 0.171.0 answer turn on macOS on 2026-11-25 in
-the [existing-ledger guide](existing-ledger.md#tested-with). A Codex answer
-turn for this guide's question on macOS under the profile is not yet recorded.
+the [existing-ledger guide](existing-ledger.md#tested-with). On 2026-12-20 on
+macOS, Codex CLI 0.177.4 asked step 3's question in step 2's workspace, with a
+workspace install and published `bea` 0.5.0. Under `--sandbox read-only`,
+`bea query` stopped with `No usable temporary directory found`; Codex showed
+the error, said to allow scratch files, and stopped without trying another
+tool. Under step 3's Codex command it returned the three figures above through
+`beancount-ask` and `bea`, showing the query. The ledger checksum was unchanged
+both times.
 
 ## Continue through a first month
 
