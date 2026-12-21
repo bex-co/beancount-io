@@ -2873,17 +2873,6 @@ export interface SuccessResponseSerializableTreeNodePublic {
   data: SerializableTreeNodePublic;
 }
 
-/** SuccessResponse[TokenCreateResponse] */
-export interface SuccessResponseTokenCreateResponse {
-  /**
-   * Success
-   * @default true
-   */
-  success?: boolean;
-  /** Response schema for token creation (may include the actual token if returned by API) */
-  data: TokenCreateResponse;
-}
-
 /** SuccessResponse[TrialBalanceDataPublic] */
 export interface SuccessResponseTrialBalanceDataPublic {
   /**
@@ -3176,70 +3165,6 @@ export interface SuccessResponseListStr {
   success?: boolean;
   /** Data */
   data: string[];
-}
-
-/**
- * TokenCreate
- * Schema for creating a new access token
- */
-export interface TokenCreate {
-  /**
-   * Name
-   * Name of the access token
-   */
-  name: string;
-  /**
-   * Scopes
-   * List of scopes for the token.
-   *         Valid values: all, read:activitypub, read:issue, write:misc, read:notification,
-   *         read:organization, read:package, read:repository, read:user
-   */
-  scopes?:
-    | (
-        | "all"
-        | "read:activitypub"
-        | "read:issue"
-        | "write:misc"
-        | "read:notification"
-        | "read:organization"
-        | "read:package"
-        | "read:repository"
-        | "read:user"
-      )[]
-    | null;
-}
-
-/**
- * TokenCreateResponse
- * Response schema for token creation (may include the actual token if returned by API)
- */
-export interface TokenCreateResponse {
-  /** Id */
-  id?: number | null;
-  /** Name */
-  name?: string | null;
-  /** Scopes */
-  scopes?:
-    | (
-        | "all"
-        | "read:activitypub"
-        | "read:issue"
-        | "write:misc"
-        | "read:notification"
-        | "read:organization"
-        | "read:package"
-        | "read:repository"
-        | "read:user"
-      )[]
-    | null;
-  /** Sha1 */
-  sha1?: string | null;
-  /** Token Last Eight */
-  token_last_eight?: string | null;
-  /** Created At */
-  created_at?: string | null;
-  /** Last Used At */
-  last_used_at?: string | null;
 }
 
 /**

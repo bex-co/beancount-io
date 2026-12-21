@@ -5,7 +5,6 @@ import bodyParser from "koa-bodyparser";
 import { config } from "@/config";
 import { setAdminHandler } from "@/api/admin";
 import { setLedgersHandler } from "@/api/ledgers";
-import { setTokensHandler } from "@/api/tokens";
 import { usernamePathParam } from "@/api/query-params";
 import { restErrorMiddleware } from "@/server/error-middleware";
 import { clearMemoizedGiteaClients } from "@/features/gitea/service/gitea-client-factory";
@@ -83,7 +82,6 @@ describe("routes naming a user send it to the host as that one user", () => {
       };
       if (request.method === "GET") return json(200, []);
       if (request.method === "PATCH") return json(200, { id: 7 });
-      if (request.url!.endsWith("/tokens")) return json(201, { id: 1 });
       response.writeHead(204).end();
     });
     config.gitea.baseUrl = await listen(upstreamServer);
@@ -91,7 +89,6 @@ describe("routes naming a user send it to the host as that one user", () => {
     const app = new Koa();
     const router = new Router();
     setAdminHandler(router);
-    setTokensHandler(router);
     setLedgersHandler(router);
     app.use(restErrorMiddleware()).use(bodyParser()).use(router.routes());
     ledgerServer = http.createServer(app.callback());
@@ -133,12 +130,6 @@ describe("routes naming a user send it to the host as that one user", () => {
       upstream: (u: string) => `POST /api/v1/admin/users/${u}/rename`,
     },
     {
-      route: "POST /tokens/:username",
-      method: "POST",
-      path: (u: string) => `/tokens/${u}`,
-      upstream: (u: string) => `POST /api/v1/users/${u}/tokens`,
-    },
-    {
       route: "GET /ledgers/users/:username",
       method: "GET",
       path: (u: string) => `/ledgers/users/${u}`,
@@ -153,7 +144,7 @@ describe("routes naming a user send it to the host as that one user", () => {
       body:
         method === "GET" || method === "DELETE"
           ? undefined
-          : JSON.stringify({ name: "t", new_username: "carol" }),
+          : JSON.stringify({ new_username: "carol" }),
       signal: AbortSignal.timeout(5000),
     });
 

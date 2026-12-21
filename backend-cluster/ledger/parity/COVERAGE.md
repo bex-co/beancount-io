@@ -5,7 +5,8 @@ was deleted at ledger-v2 decommission, after ≥1 week of clean production
 bake-in (`docs/ledger-v2-cutover-runbook.md`). `yarn test:parity` can no
 longer run — the dual-target harness has no oracle left to compare against.
 This file is kept as the record that all 75 contract rows were green at
-cutover; it is not updated going forward. The rest of this document describes
+cutover; it is not updated going forward, except that an operation later
+removed from the contract loses its row. The rest of this document describes
 the harness as it operated before the oracle was retired.
 
 Every live operation of the pinned contract
@@ -112,11 +113,10 @@ Statuses: `green` (parity suite passing) · `pending` (no suite yet) ·
 | renameUser        | POST /admin/users/{username}/rename | green  | suites/admin.integration.test.ts |
 | getLedgerByRepoId | GET /admin/ledgers/{id}             | green  | suites/admin.integration.test.ts |
 
-## tokens / keys / collaborators / repo (10)
+## keys / collaborators / repo (9)
 
 | operationId                     | path                                         | status | suite                                         |
 | ------------------------------- | -------------------------------------------- | ------ | --------------------------------------------- |
-| createUserToken                 | POST /tokens/{username}                      | green  | suites/tokens-keys.integration.test.ts        |
 | createPublicKey                 | POST /keys                                   | green  | suites/tokens-keys.integration.test.ts        |
 | listPublicKeys                  | GET /keys                                    | green  | suites/tokens-keys.integration.test.ts        |
 | getPublicKey                    | GET /keys/{key_id}                           | green  | suites/tokens-keys.integration.test.ts        |

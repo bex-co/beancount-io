@@ -7,7 +7,6 @@ import { setHealthzHandler } from "@/api/healthz";
 import { setLedgersHandler } from "@/api/ledgers";
 import { setFilesHandler } from "@/api/files";
 import { setAdminHandler } from "@/api/admin";
-import { setTokensHandler } from "@/api/tokens";
 import { setKeysHandler } from "@/api/keys";
 import { setCollaboratorsHandler } from "@/api/collaborators";
 import { setRepoHandler } from "@/api/repo";
@@ -41,7 +40,6 @@ export function buildRouter(): Router {
   setLedgersHandler(router);
   setFilesHandler(router);
   setAdminHandler(router);
-  setTokensHandler(router);
   setKeysHandler(router);
   setCollaboratorsHandler(router);
   setRepoHandler(router);

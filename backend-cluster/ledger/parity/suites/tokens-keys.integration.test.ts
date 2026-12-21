@@ -1,13 +1,5 @@
 import { expectParity, GITEA_URL, userBasicAuthHeader } from "../expect-parity";
-import { PARITY_USER } from "../seed";
 
-const TOKEN_VOLATILE = [
-  "id",
-  "sha1",
-  "token_last_eight",
-  "created_at",
-  "last_used_at",
-];
 const KEY_VOLATILE = [
   "id",
   "fingerprint",
@@ -17,7 +9,6 @@ const KEY_VOLATILE = [
   "last_used_at",
 ];
 
-const TOKEN_VARS = { tok: { python: "parity-tok-py", v2: "parity-tok-v2" } };
 const KEY_VARS = {
   title: { python: "parity-key-py", v2: "parity-key-v2" },
   pubkey: {
@@ -26,23 +17,6 @@ const KEY_VARS = {
     v2: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC5uYJhAEBm0LN22uSNrBAnEBgxp/8BXhHJ/FJpkiEvD parity-v2",
   },
 };
-
-async function cleanupTokens(): Promise<void> {
-  const headers = { Authorization: userBasicAuthHeader() };
-  const res = await fetch(`${GITEA_URL}/api/v1/users/${PARITY_USER}/tokens`, {
-    headers,
-  });
-  if (!res.ok) return;
-  const tokens = (await res.json()) as Array<{ id: number; name: string }>;
-  for (const t of tokens) {
-    if (t.name.startsWith("parity-tok-")) {
-      await fetch(`${GITEA_URL}/api/v1/users/${PARITY_USER}/tokens/${t.id}`, {
-        method: "DELETE",
-        headers,
-      });
-    }
-  }
-}
 
 async function cleanupKeys(): Promise<void> {
   const headers = { Authorization: userBasicAuthHeader() };
@@ -60,33 +34,7 @@ async function cleanupKeys(): Promise<void> {
 }
 
 beforeAll(async () => {
-  await cleanupTokens();
   await cleanupKeys();
-});
-
-describe("parity: tokens", () => {
-  it("createUserToken — 201 with masked secret material", async () => {
-    const res = await expectParity({
-      operation: "createUserToken",
-      method: "POST",
-      path: `/tokens/${PARITY_USER}`,
-      body: { name: "{{tok}}", scopes: ["read:repository"] },
-      vars: TOKEN_VARS,
-      volatileFields: TOKEN_VOLATILE,
-    });
-    expect(res.status).toBe(201);
-    await cleanupTokens();
-  });
-
-  it("createUserToken — 403 creating a token for another user", async () => {
-    const res = await expectParity({
-      operation: "createUserToken",
-      method: "POST",
-      path: "/tokens/parityadmin",
-      body: { name: "should-fail" },
-    });
-    expect([403, 422]).toContain(res.status);
-  });
 });
 
 describe("parity: keys", () => {
