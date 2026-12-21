@@ -24,7 +24,11 @@ function primaryModelId(): string {
   return process.env.LLM_MODEL || DEFAULT_PRIMARY_MODEL;
 }
 
-function fallbackModelId(): string {
+/**
+ * The OpenAI model id: `LLM_FALLBACK_MODEL`, else `gpt-4o`. The `bea ask`
+ * model proxy also forwards requests naming it (ADR 0011 Path C).
+ */
+export function fallbackModelId(): string {
   return process.env.LLM_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL;
 }
 

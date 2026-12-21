@@ -752,12 +752,20 @@ takes `setup.operatingCurrency` instead (w3-routine/m62).
 
 ### OpenAI-compatible model proxy
 
-`POST /api-gateway/ai/openai/chat/completions` accepts either
-`max_completion_tokens` or the legacy `max_tokens` as a positive integer and
-forwards the supplied field unchanged. Supplying both is a bad request. When
-neither is present, the proxy sends `max_completion_tokens: 1500` instead of
-relying on an uncapped provider default. An explicit cap replaces this default;
-it remains subject to the selected model's limits.
+`POST /api-gateway/ai/openai/chat/completions` is the endpoint behind `bea ask`
+(which sends `model: "gpt-4o"` and `max_completion_tokens: 1500`). It forwards
+only `gpt-4o` and, when the operator sets it, `LLM_FALLBACK_MODEL` (for a
+gateway behind `OPENAI_BASE_URL` that serves another model). A request without
+`model` gets `gpt-4o`. Any other model is refused with HTTP 400
+`BAD_USER_INPUT` (`metadata.field: "model"`), and the message names the allowed
+models. The refusal happens before quota or model work.
+
+It accepts either `max_completion_tokens` or the legacy `max_tokens` as an
+integer from 1 to 4096 and forwards the supplied field unchanged. A larger
+value is refused with HTTP 400 `BAD_USER_INPUT`, with `metadata.field` naming
+the field. Supplying both is also a bad request. When neither is present, the
+proxy sends `max_completion_tokens: 1500` instead of relying on an uncapped
+provider default. An explicit cap replaces this default.
 
 The route requires an authenticated credential with write capability and checks
 the caller's monthly AI allowance before contacting the model. Successful calls

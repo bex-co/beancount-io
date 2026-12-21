@@ -148,7 +148,18 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
       { max_completion_tokens: 2048 },
       { max_completion_tokens: 2048 },
     ],
+    [
+      "modern cap at the 4,096 limit",
+      { max_completion_tokens: 4096 },
+      { max_completion_tokens: 4096 },
+    ],
     ["legacy cap", { max_tokens: 4096 }, { max_tokens: 4096 }],
+    // What `bea ask` sends (cli/src/cli/ask/agent.py MAX_OUTPUT_TOKENS).
+    [
+      "bea ask cap",
+      { max_completion_tokens: 1500 },
+      { max_completion_tokens: 1500 },
+    ],
     ["omitted cap", {}, { max_completion_tokens: 1500 }],
   ] as const)(
     "forwards the %s and records actual usage",
@@ -201,7 +212,7 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
   describe.each(["max_completion_tokens", "max_tokens"])(
     "invalid %s",
     (field) => {
-      it.each([0, -1, 1.5, "500", null])(
+      it.each([0, -1, 1.5, "500", null, 4097, 100_000])(
         "rejects %j before quota or upstream work",
         async (value) => {
           const response = await post({ [field]: value });
@@ -209,7 +220,7 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
           expect(response.status).toBe(400);
           expect(await response.json()).toMatchObject({
             ok: false,
-            error: { code: "BAD_USER_INPUT" },
+            error: { code: "BAD_USER_INPUT", metadata: { field } },
           });
           expect(deps.quota).not.toHaveBeenCalled();
           expect(deps.upstream).not.toHaveBeenCalled();
@@ -218,6 +229,84 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
       );
     },
   );
+
+  describe("model allowlist", () => {
+    const savedFallbackModel = process.env.LLM_FALLBACK_MODEL;
+
+    beforeEach(() => {
+      delete process.env.LLM_FALLBACK_MODEL;
+    });
+
+    afterEach(() => {
+      if (savedFallbackModel === undefined) {
+        delete process.env.LLM_FALLBACK_MODEL;
+      } else {
+        process.env.LLM_FALLBACK_MODEL = savedFallbackModel;
+      }
+    });
+
+    it.each(["o1", "gpt-4.1", "GPT-4O", ""])(
+      "refuses model %j before authorization, quota, or upstream work",
+      async (model) => {
+        const response = await post({ model, max_completion_tokens: 50 });
+
+        expect(response.status).toBe(400);
+        const payload = await response.json();
+        expect(payload).toMatchObject({
+          ok: false,
+          error: { code: "BAD_USER_INPUT", metadata: { field: "model" } },
+        });
+        // The refusal names the models the proxy does forward.
+        expect(payload.error.message).toContain("gpt-4o");
+        expect(payload.error.metadata.hint).toContain("gpt-4o");
+        expect(deps.authorize).not.toHaveBeenCalled();
+        expect(deps.quota).not.toHaveBeenCalled();
+        expect(deps.upstream).not.toHaveBeenCalled();
+        expect(deps.charge).not.toHaveBeenCalled();
+      },
+    );
+
+    it("forwards gpt-4o when the request names no model", async () => {
+      const { model: _model, ...withoutModel } = requestBody;
+      const response = await localFetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...withoutModel, max_completion_tokens: 50 }),
+      });
+
+      expect(response.status).toBe(200);
+      expect(
+        JSON.parse(String(deps.upstream.mock.calls[0][1]?.body)),
+      ).toMatchObject({ model: "gpt-4o" });
+    });
+
+    it("also forwards the operator's LLM_FALLBACK_MODEL", async () => {
+      process.env.LLM_FALLBACK_MODEL = "synthetic-gateway-model";
+      const allowed = await post({
+        model: "synthetic-gateway-model",
+        max_completion_tokens: 50,
+      });
+      const stillAllowed = await post({
+        model: "gpt-4o",
+        max_completion_tokens: 50,
+      });
+      const refused = await post({ model: "o1", max_completion_tokens: 50 });
+
+      expect(allowed.status).toBe(200);
+      expect(stillAllowed.status).toBe(200);
+      expect(
+        deps.upstream.mock.calls.map(
+          ([, init]) => JSON.parse(String(init?.body)).model,
+        ),
+      ).toEqual(["synthetic-gateway-model", "gpt-4o"]);
+      expect(refused.status).toBe(400);
+      const payload = await refused.json();
+      expect(payload.error.metadata).toMatchObject({ field: "model" });
+      expect(payload.error.metadata.hint).toContain("gpt-4o");
+      expect(payload.error.metadata.hint).toContain("synthetic-gateway-model");
+      expect(deps.upstream).toHaveBeenCalledTimes(2);
+    });
+  });
 
   it("rejects both cap spellings even when their values agree", async () => {
     const response = await post({
