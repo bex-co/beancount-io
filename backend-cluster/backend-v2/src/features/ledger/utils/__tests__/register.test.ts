@@ -181,6 +181,20 @@ describe("resolveRegisterRoot folds names as the CLI's fold_account", () => {
       "Assets:Σοφος",
     );
   });
+
+  // Python's casefold maps the capital sharp S (U+1E9E) to "ss", as it does
+  // ß; JavaScript's lower-casing maps it to ß, so ẞ and ß/ss named different
+  // parents here while `bea` reads them as one.
+  it("reads a capital sharp S as Python's casefold does", () => {
+    const capital = ["Assets:STRAẞE:A", "Assets:STRAẞE:B"];
+    const small = ["Assets:Straße:A", "Assets:Straße:B"];
+    expect(resolveRegisterRoot("assets:strasse", capital)).toBe(
+      "Assets:STRAẞE",
+    );
+    expect(resolveRegisterRoot("assets:straße", capital)).toBe("Assets:STRAẞE");
+    expect(resolveRegisterRoot("assets:STRAẞE", small)).toBe("Assets:Straße");
+    expect(resolveRegisterRoot("assets:STRASSE", small)).toBe("Assets:Straße");
+  });
 });
 
 describe("resolveRegisterConversion", () => {
