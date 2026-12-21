@@ -40,6 +40,29 @@ checks for conflicts: `lsof -iTCP:42600-42602 -sTCP:LISTEN`.
 | 42601     | backend-v2 | http://localhost:42601/api-gateway/ (GraphQL), `/healthz`, `/git/<owner>/<ledger>.git` ([Git over HTTP](#git-over-http)) |
 | 42602     | gitea      | http://localhost:42602 (web UI)            |
 
+These ports listen on every network interface, not only `localhost`, so other
+devices on the same network can reach the dashboard, the API and Gitea (and
+port 42607 once [Git over SSH](#git-over-ssh-optional) is on). The stack ships
+`change-me` secrets; replace them before using it on a shared network (see
+[Quick start](#quick-start)). To keep the stack to this Mac, rebind the ports
+to `127.0.0.1` in the gitignored override file described below. Mark each list
+`!override` (Docker Compose 2.24 or later): a plain `ports:` list in an
+override file is added to the published ports instead of replacing them.
+
+```yaml
+services:
+  dashboard:
+    ports: !override
+      - "127.0.0.1:42600:3000"
+  backend-v2:
+    ports: !override
+      - "127.0.0.1:42601:4104"
+      # - "127.0.0.1:42607:42607"   # with Git over SSH on
+  gitea:
+    ports: !override
+      - "127.0.0.1:42602:3000"
+```
+
 Everything else — both PostgreSQL instances, Redis, and the ledger service —
 is **not** published to the host. They are reachable only inside the compose
 network:
