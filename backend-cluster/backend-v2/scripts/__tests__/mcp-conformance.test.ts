@@ -125,7 +125,15 @@ beforeAll(async () => {
 
   const app = new Koa();
   const router = new Router();
-  app.use(corsMiddleware());
+  // The hosted service's CORS settings: check 18 probes from localhost, which
+  // production still answers with Access-Control-Allow-Origin.
+  app.use(
+    corsMiddleware({
+      env: "production",
+      dashboard: { url: "https://beancount.io" },
+      gitea: { hostname: "git.beancount.io" },
+    }),
+  );
   app.use(restErrorMiddleware());
   app.use(bodyParser());
   setMcpRoute(router, layers, config, (ctx) =>

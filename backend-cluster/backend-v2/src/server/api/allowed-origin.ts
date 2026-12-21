@@ -1,3 +1,9 @@
+import {
+  DEFAULT_EXTERNAL_GITEA_HOST,
+  type AppConfig,
+  type GiteaConfig,
+} from "@/config/config";
+
 /**
  * The one rule for which browser origins the gateway trusts: any HTTPS
  * `beancount.io` host (apex or subdomain, so a sibling subdomain such as the
@@ -10,6 +16,9 @@
  * `EXTRA_ALLOWED_ORIGINS` (comma-separated, exact origins such as
  * `https://app.example.com`) adds hosts outside `beancount.io`, for a
  * deployment whose dashboard lives on another domain (e.g. the bex target).
+ *
+ * Trusted is not the same as credentialed: `isCredentialedOrigin` below picks
+ * the subset that may call the API with the sign-in cookie.
  */
 function extraAllowedOrigins(): string[] {
   return (process.env.EXTRA_ALLOWED_ORIGINS ?? "")
@@ -18,25 +27,82 @@ function extraAllowedOrigins(): string[] {
     .filter(Boolean);
 }
 
+function isBeancountHost(hostname: string): boolean {
+  return (
+    hostname === "beancount.io" ||
+    (hostname.endsWith(".beancount.io") &&
+      !hostname.startsWith(".") &&
+      !hostname.includes(".."))
+  );
+}
+
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1";
+}
+
 export function isAllowedOrigin(origin: string): boolean {
   if (extraAllowedOrigins().includes(origin)) return true;
   try {
     const parsed = new URL(origin);
     if (parsed.origin !== origin) return false;
     const { protocol, hostname } = parsed;
-    if (
-      hostname === "beancount.io" ||
-      (hostname.endsWith(".beancount.io") &&
-        !hostname.startsWith(".") &&
-        !hostname.includes(".."))
-    ) {
+    if (isBeancountHost(hostname)) {
       return protocol === "https:";
     }
-    if (hostname === "localhost" || hostname === "127.0.0.1") {
+    if (isLoopbackHost(hostname)) {
       return protocol === "http:" || protocol === "https:";
     }
     return false;
   } catch {
     return false;
   }
+}
+
+/**
+ * What `isCredentialedOrigin` reads. `gitea.hostname` is read on every call
+ * because a self-hosted stack learns its Git host after the server starts
+ * (`learnExternalGitHost`).
+ */
+export interface CredentialedOriginConfig {
+  env: AppConfig["env"];
+  dashboard: Pick<AppConfig["dashboard"], "url">;
+  gitea: Pick<GiteaConfig, "hostname">;
+}
+
+/**
+ * Which trusted origins also get `Access-Control-Allow-Credentials`, so a
+ * browser page there may call the API with the sign-in cookie. Always a subset
+ * of `isAllowedOrigin`; the rest of the trusted set still reads responses but
+ * has to authenticate with a bearer token or API key (ADR 0007 D12).
+ *
+ * - The `DASHBOARD_URL` origin and each `EXTRA_ALLOWED_ORIGINS` entry: named
+ *   by the operator, so always credentialed.
+ * - `localhost` / `127.0.0.1` on any port, only outside production (local
+ *   development and the docker-mac stack, whose dashboard and API sit on
+ *   different localhost ports).
+ * - Every `beancount.io` host `isAllowedOrigin` admits, except the Git host.
+ */
+export function isCredentialedOrigin(
+  origin: string,
+  cfg: CredentialedOriginConfig,
+): boolean {
+  if (!isAllowedOrigin(origin)) return false;
+  if (
+    origin === new URL(cfg.dashboard.url).origin ||
+    extraAllowedOrigins().includes(origin)
+  ) {
+    return true;
+  }
+  const { hostname } = new URL(origin);
+  if (isLoopbackHost(hostname)) return cfg.env !== "production";
+  // Keep the whole beancount.io family credentialed: first-party pages outside
+  // the dashboard, such as https://beancount.io/prices, call the API with the
+  // sign-in cookie. Do not narrow this to the dashboard origin. Only the Git
+  // host is left out: it serves pages built from users' repositories, not
+  // first-party pages.
+  const gitHosts = [
+    DEFAULT_EXTERNAL_GITEA_HOST,
+    cfg.gitea.hostname.toLowerCase(),
+  ];
+  return isBeancountHost(hostname) && !gitHosts.includes(hostname);
 }

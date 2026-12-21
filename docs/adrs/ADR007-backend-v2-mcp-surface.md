@@ -68,6 +68,10 @@ WWW-Authenticate: Bearer resource_metadata="{issuer}/.well-known/oauth-protected
 
 The MCP authorization spec says a server SHOULD name the scopes there, and a client that follows it (SEP-835, as MCP TypeScript SDK 1.32.2 does) requests the challenge's scopes before the protected-resource metadata's `scopes_supported`. A client that skipped both sent no scope, reached the consent page, and after approval got `access_denied` (w31-routine/446). The challenge names the same set as `scopes_supported`, so a host gets the grant it got before, refresh token included; nothing on this endpoint asks for more scope later, so a narrower challenge would leave a host without write access. The authorization endpoint now refuses a third-party request without a ledger scope as `invalid_scope` before consent (RFC 6749 §3.3); the native app and the identity client are unchanged. D4's pointer and its discovery chain are otherwise unchanged.
 
+## Amendment (2026-12-21): only some trusted origins get CORS credentials
+
+The trusted-origin rule of D12 still decides the 403 and `Access-Control-Allow-Origin`. `Access-Control-Allow-Credentials` now goes to a subset that leaves out the Git host and, in production, `localhost` / `127.0.0.1`, while every other `beancount.io` site (such as the `/prices` page) keeps it. [D12](#d12--a-present-untrusted-origin-is-refused-with-403-2026-10-30) states the rule.
+
 ## Context
 
 ADR 0006 settled that GraphQL, REST, and MCP are three dialects of one decision: one identity gate (`resolveIdentity`), one op-class table (`op-class.ts`), one rate limiter, one audit hook, and per-feature fragments assembled by `composition-root.ts`. MCP's fragment is `MCP_TOOLS` — at the time of the probe below, seven tools (`runBqlQuery`, `listLedgerFiles`, `readLedgerFiles`, `editLedgerFiles`, `listApiKeys`, `createApiKey`, `revokeApiKey`) — turned into an `McpServer` named `beancount-mcp` by `assembleMcpRegistry`, and served over `StreamableHTTPServerTransport` by `mcp-route.ts`.
@@ -241,6 +245,14 @@ Three things blunt the remaining edge, none of which removes it: `editLedgerFile
 ### D12 — A present, untrusted `Origin` is refused with 403 (2026-10-30)
 
 The MCP transport spec says a server MUST answer `403` when `Origin` is present and invalid (DNS-rebinding defence). After the credential gate and before the method check, the route refuses such a request with a JSON-RPC error (`id: null`); requests with no `Origin` (native and server-side clients) are untouched, and an anonymous request still gets the `401` discovery hint first. The allow rule is the CORS middleware's own, shared through `isAllowedOrigin` so the two cannot drift: any `beancount.io` host (apex or subdomain) plus `localhost` / `127.0.0.1` on any port. That is wider than the single dashboard origin — a page on any sibling subdomain, such as the repository host, is trusted — and is deliberate for now; narrowing it is a change to that one function.
+
+**Amended 2026-12-21: trusted is not credentialed.** The allow rule above still decides this 403 and `Access-Control-Allow-Origin`, unchanged. `Access-Control-Allow-Credentials`, which lets a browser send the sign-in cookie, now goes only to the subset `isCredentialedOrigin` (same file) admits:
+
+- the `DASHBOARD_URL` origin and each `EXTRA_ALLOWED_ORIGINS` entry, which the operator named, so they always get it;
+- `localhost` / `127.0.0.1` on any port, only outside production (local development and the docker-mac stack, which runs with `NODE_ENV=development`);
+- every `beancount.io` host the allow rule admits, except the Git host: `git.beancount.io` and the configured `EXTERNAL_GITEA_HOST_NAME` (`GIT_DOMAIN` on the Docker targets).
+
+The `beancount.io` family stays credentialed on purpose: first-party pages outside the dashboard, such as `https://beancount.io/prices`, call the API with the sign-in cookie. A named test pins this; do not narrow the rule to the dashboard origin. The Git host serves pages built from users' repositories, so it is the one sibling with no reason to carry the cookie, and a production API has no reason to accept it from pages on a visitor's own machine. MCP never accepts the cookie, so every trusted browser client, a `localhost` inspector included, keeps working with its bearer token; only cookie-authenticated REST and GraphQL calls from the excluded origins stop.
 
 ## Architecture
 

@@ -76,7 +76,7 @@ export async function startServer(): Promise<void> {
   // Add cookie middleware
   app.use(cookie());
 
-  app.use(corsMiddleware());
+  app.use(corsMiddleware(config));
 
   // Add metrics middleware for REST API
   app.use(restMetricsMiddleware());
