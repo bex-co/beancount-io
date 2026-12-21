@@ -7,6 +7,7 @@ import {
 import { validatePlaidWebhook } from "@/features/plaid/utils/plaid-webhook-verification";
 import { safeParseWebhookEvent } from "@/features/plaid/utils/plaid-webhook-parser";
 import { PlaidWebhookService } from "@/features/plaid/service/plaid-webhook-service";
+import { ServiceUnavailableError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 
 const webhookLogger = logger.child({ module: "plaid-webhook-handler" });
@@ -14,7 +15,8 @@ const webhookLogger = logger.child({ module: "plaid-webhook-handler" });
 /**
  * Fast webhook receiver following Plaid best practices:
  *
- * 1. Verify signature (Plaid-Verification header); refuse unsigned requests
+ * 1. Verify signature (Plaid-Verification header); refuse unsigned requests,
+ *    and answer 503 when the signature cannot be checked yet
  * 2. Store raw event in database (idempotent)
  * 3. Return 200 quickly (< 10 seconds)
  * 4. Let scheduled job process asynchronously
@@ -40,10 +42,14 @@ export function setPlaidWebhookHandler(
 
   router.post("/api/plaid/webhook", async (ctx) => {
     // Step 1: Verify the Plaid-Verification signature. A request without a
-    // valid one is not a Plaid event: refuse it and store nothing. Storing it
-    // queued anyone's unsigned posts ahead of real events (w0/052). Plaid
-    // retries its own deliveries, so a signed event refused by a transient
-    // verification failure comes back.
+    // valid one is not a Plaid event: refuse it with 401 and store nothing.
+    // Storing it queued anyone's unsigned posts ahead of real events (w0/052).
+    //
+    // Plaid retries a non-2xx answer for up to 24 hours, except a 4xx other
+    // than 408, 425 or 429, which it treats as permanent
+    // (https://plaid.com/docs/api/webhooks/). So 401 is kept for a refusal
+    // about the request itself; when Plaid's key endpoint could not be asked
+    // for the key, answer 503 so Plaid delivers the event again.
     //
     // Plaid's body hash covers the bytes it sent, so hash the raw body the
     // body parser kept. Without one, re-serialize the parsed body in Plaid's
@@ -59,10 +65,14 @@ export function setPlaidWebhookHandler(
         signedBody,
       );
     } catch (err) {
-      webhookLogger.warn("Plaid webhook refused: verification failed", {
-        error: err instanceof Error ? err.message : String(err),
-      });
-      ctx.status = 401;
+      const keyUnavailable = err instanceof ServiceUnavailableError;
+      webhookLogger.warn(
+        keyUnavailable
+          ? "Plaid webhook deferred: verification key unavailable"
+          : "Plaid webhook refused: verification failed",
+        { error: err instanceof Error ? err.message : String(err) },
+      );
+      ctx.status = keyUnavailable ? 503 : 401;
       ctx.body = { received: false };
       return;
     }

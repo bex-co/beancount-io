@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from "crypto";
 import { logger } from "@/shared/logger";
 import { TTL } from "@/shared/cache";
 import type { IPlaidClient } from "@/features/plaid/service/plaid-client";
-import { UnauthenticatedError } from "@/shared/errors";
+import { ServiceUnavailableError, UnauthenticatedError } from "@/shared/errors";
 
 const verificationLogger = logger.child({
   module: "plaid-webhook-verification",
@@ -14,8 +14,8 @@ interface CachedVerificationKey {
   key: CryptoKey;
   /** Plaid's `expired_at` (Unix seconds), or null while the key is current. */
   expiredAt: number | null;
-  /** When it was fetched (ms); after `KEY_CACHE_TTL` it is fetched again. */
-  fetchedAt: number;
+  /** When to ask Plaid about this key again (ms). */
+  refreshAt: number;
 }
 
 /**
@@ -23,6 +23,13 @@ interface CachedVerificationKey {
  * `expired_at` on a key it has retired, so a refetch picks that up.
  */
 const KEY_CACHE_TTL = TTL.HOUR_24;
+
+/**
+ * When a refetch cannot reach Plaid, the cached key stays in use and Plaid is
+ * asked again after this long, so an outage delays one webhook a minute by a
+ * failed call rather than every webhook.
+ */
+const KEY_REFETCH_RETRY = TTL.MIN_1;
 
 /** Plaid verification keys by `kid`, to spare a Plaid API call per webhook. */
 const publicKeyCache = new Map<string, CachedVerificationKey>();
@@ -60,7 +67,8 @@ const pendingKeyFetches = new Map<
  * 2. Decode JWT header to get kid (key ID)
  * 3. Fetch public key from Plaid API (cached for 24 h); refuse a key whose
  *    `expired_at` has passed, and for 5 minutes refuse without asking Plaid
- *    a kid Plaid answered it has no key for
+ *    a kid Plaid answered it has no key for. When Plaid cannot be reached, a
+ *    cached key stays in use; with none, verification cannot be done yet
  * 4. Verify JWT signature with public key (ES256)
  * 5. Check timestamp (must be <5 minutes old)
  * 6. Verify request body SHA-256 hash
@@ -69,7 +77,9 @@ const pendingKeyFetches = new Map<
  * @param verificationHeader - The Plaid-Verification JWT header value
  * @param rawBody - The request body exactly as received; Plaid's
  *   `request_body_sha256` covers those bytes, whitespace included
- * @throws {UnauthenticatedError} If verification fails
+ * @throws {UnauthenticatedError} If the webhook fails verification
+ * @throws {ServiceUnavailableError} If Plaid could not be asked for the key
+ *   and none is cached, so the webhook could not be verified yet
  *
  * @see https://plaid.com/docs/api/webhooks/webhook-verification/
  */
@@ -144,7 +154,10 @@ export async function validatePlaidWebhook(
       iat: payload.iat,
     });
   } catch (error) {
-    if (error instanceof UnauthenticatedError) {
+    if (
+      error instanceof UnauthenticatedError ||
+      error instanceof ServiceUnavailableError
+    ) {
       throw error;
     }
 
@@ -164,8 +177,10 @@ async function getVerificationKey(
 ): Promise<CryptoKey> {
   let entry = publicKeyCache.get(kid);
 
-  if (!entry || Date.now() - entry.fetchedAt >= KEY_CACHE_TTL) {
+  if (!entry) {
     entry = await fetchVerificationKey(plaidClient, kid);
+  } else if (Date.now() >= entry.refreshAt) {
+    entry = await refreshVerificationKey(plaidClient, kid, entry);
   }
 
   if (entry.expiredAt !== null && entry.expiredAt * 1000 <= Date.now()) {
@@ -177,6 +192,30 @@ async function getVerificationKey(
   }
 
   return entry.key;
+}
+
+/**
+ * Asks Plaid about a cached key again. If Plaid cannot be reached, the cached
+ * key stays in use (its `expired_at` is still checked) and Plaid is asked again
+ * after `KEY_REFETCH_RETRY`. Plaid answering that it has no such key, or with
+ * an expired one, replaces the cached key as usual.
+ */
+async function refreshVerificationKey(
+  plaidClient: IPlaidClient,
+  kid: string,
+  cached: CachedVerificationKey,
+): Promise<CachedVerificationKey> {
+  try {
+    return await fetchVerificationKey(plaidClient, kid);
+  } catch (error) {
+    if (!(error instanceof ServiceUnavailableError)) throw error;
+    verificationLogger.warn(
+      "Plaid verification key refetch failed; using the cached key",
+      { kid },
+    );
+    cached.refreshAt = Date.now() + KEY_REFETCH_RETRY;
+    return cached;
+  }
 }
 
 /**
@@ -212,13 +251,27 @@ async function fetchVerificationKey(
   return entry;
 }
 
-/** One Plaid call for `kid`; caches the key, or remembers that it is unknown. */
+/**
+ * One Plaid call for `kid`; caches the key, or remembers that it is unknown.
+ * Any failure other than Plaid's "no such key" answer (network, timeout, a
+ * Plaid error) says nothing about the webhook, so it is a
+ * `ServiceUnavailableError`, not a refusal.
+ */
 async function loadVerificationKey(
   plaidClient: IPlaidClient,
   kid: string,
 ): Promise<CachedVerificationKey | null> {
   verificationLogger.debug("Fetching public key from Plaid", { kid });
-  const jwk = await plaidClient.getWebhookVerificationKey(kid);
+  let jwk: Record<string, unknown> | null;
+  try {
+    jwk = await plaidClient.getWebhookVerificationKey(kid);
+  } catch (error) {
+    verificationLogger.warn("Could not fetch a Plaid verification key", {
+      kid,
+      reason: error instanceof Error ? error.message : String(error),
+    });
+    throw new ServiceUnavailableError("Plaid webhook verification");
+  }
 
   if (!jwk) {
     verificationLogger.warn("Plaid has no verification key with this kid", {
@@ -236,7 +289,7 @@ async function loadVerificationKey(
   const entry: CachedVerificationKey = {
     key: await importJWK(jwk),
     expiredAt: typeof jwk.expired_at === "number" ? jwk.expired_at : null,
-    fetchedAt: Date.now(),
+    refreshAt: Date.now() + KEY_CACHE_TTL,
   };
   publicKeyCache.set(kid, entry);
   verificationLogger.debug("Public key cached", { kid });

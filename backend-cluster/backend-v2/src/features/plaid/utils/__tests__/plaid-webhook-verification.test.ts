@@ -15,7 +15,11 @@ jest.mock("@/shared/logger", () => ({
 import { validatePlaidWebhook } from "../plaid-webhook-verification";
 import type { IPlaidClient } from "@/features/plaid/service/plaid-client";
 import { TTL } from "@/shared/cache";
-import { UnauthenticatedError } from "@/shared/errors";
+import {
+  ErrorCategory,
+  ServiceUnavailableError,
+  UnauthenticatedError,
+} from "@/shared/errors";
 
 const BODY = JSON.stringify(
   {
@@ -280,7 +284,9 @@ describe("validatePlaidWebhook", () => {
     expect(getWebhookVerificationKey).toHaveBeenCalledTimes(1);
   });
 
-  it("asks Plaid again on the next post after a key fetch fails", async () => {
+  // A failed fetch says nothing about the webhook, so it is not a refusal:
+  // the caller answers a status Plaid retries.
+  it("reports a key fetch that failed as unavailable, and asks Plaid again on the next post", async () => {
     const kid = nextKid();
     const getWebhookVerificationKey = jest
       .fn()
@@ -288,12 +294,85 @@ describe("validatePlaidWebhook", () => {
       .mockResolvedValueOnce(plaidKey(kid));
     const client = { getWebhookVerificationKey } as unknown as IPlaidClient;
 
-    await expect(
-      validatePlaidWebhook(client, await signedHeader(kid), BODY),
-    ).rejects.toBeInstanceOf(UnauthenticatedError);
+    const failure = validatePlaidWebhook(client, await signedHeader(kid), BODY);
+    await expect(failure).rejects.toBeInstanceOf(ServiceUnavailableError);
+    await expect(failure).rejects.toMatchObject({
+      category: ErrorCategory.SERVICE_UNAVAILABLE,
+    });
     await expect(
       validatePlaidWebhook(client, await signedHeader(kid), BODY),
     ).resolves.toBeUndefined();
     expect(getWebhookVerificationKey).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps verifying with the cached key when the 24-hour refetch fails, and asks Plaid again a minute later", async () => {
+    useFakeClock();
+    const kid = nextKid();
+    const getWebhookVerificationKey = jest
+      .fn()
+      .mockResolvedValueOnce(plaidKey(kid))
+      .mockRejectedValueOnce(new Error("timeout of 5000ms exceeded"))
+      .mockResolvedValueOnce(plaidKey(kid));
+    const client = { getWebhookVerificationKey } as unknown as IPlaidClient;
+
+    await validatePlaidWebhook(client, await signedHeader(kid), BODY);
+    jest.setSystemTime(Date.now() + TTL.HOUR_24);
+
+    await expect(
+      validatePlaidWebhook(client, await signedHeader(kid), BODY),
+    ).resolves.toBeUndefined();
+    expect(getWebhookVerificationKey).toHaveBeenCalledTimes(2);
+
+    // The kept key still checks the signature over the body.
+    await expect(
+      validatePlaidWebhook(
+        client,
+        await signedHeader(kid),
+        BODY.replace("item-a", "item-b"),
+      ),
+    ).rejects.toBeInstanceOf(UnauthenticatedError);
+
+    jest.setSystemTime(Date.now() + TTL.MIN_1 - 1);
+    await expect(
+      validatePlaidWebhook(client, await signedHeader(kid), BODY),
+    ).resolves.toBeUndefined();
+    expect(getWebhookVerificationKey).toHaveBeenCalledTimes(2);
+
+    jest.setSystemTime(Date.now() + 1);
+    await expect(
+      validatePlaidWebhook(client, await signedHeader(kid), BODY),
+    ).resolves.toBeUndefined();
+    expect(getWebhookVerificationKey).toHaveBeenCalledTimes(3);
+  });
+
+  it("refuses a cached key past its expired_at even when the refetch fails", async () => {
+    useFakeClock();
+    const kid = nextKid();
+    const getWebhookVerificationKey = jest
+      .fn()
+      .mockResolvedValueOnce(plaidKey(kid, nowSeconds() + 3600))
+      .mockRejectedValueOnce(new Error("socket hang up"));
+    const client = { getWebhookVerificationKey } as unknown as IPlaidClient;
+
+    await validatePlaidWebhook(client, await signedHeader(kid), BODY);
+    jest.setSystemTime(Date.now() + TTL.HOUR_24);
+
+    await expect(
+      validatePlaidWebhook(client, await signedHeader(kid), BODY),
+    ).rejects.toBeInstanceOf(UnauthenticatedError);
+    expect(getWebhookVerificationKey).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops a cached key once the refetch says Plaid has no key with its kid", async () => {
+    useFakeClock();
+    const kid = nextKid();
+    const { client } = plaidClientServing(plaidKey(kid), null);
+
+    await validatePlaidWebhook(client, await signedHeader(kid), BODY);
+    jest.setSystemTime(Date.now() + TTL.HOUR_24);
+
+    await expect(
+      validatePlaidWebhook(client, await signedHeader(kid), BODY),
+    ).rejects.toBeInstanceOf(UnauthenticatedError);
   });
 });
