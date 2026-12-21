@@ -1684,11 +1684,11 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     # day, so it runs against no held lot of its own key, only against this
     # net, at the cost Beancount balanced it and booked its gain at (w1/323).
     held_nets: dict[tuple[str, str, str], Decimal] = {}
-    # Each lot opened by a `{{T}}` or `{P # T}` cost, with the places it was
-    # written in. Booking keeps only the divided per-unit cost, so a sale's
-    # basis carried the quotient's residue (1000.00 over three units read
-    # 999.999...9) until `_at_cost` rounds it as the sale's gain was booked.
-    cost_quanta: dict[tuple[Any, ...], Decimal] = {}
+    # Each lot opened by a `{{T}}` or `{P # T}` cost. Booking keeps only the
+    # divided per-unit cost, so a sale's basis carried the quotient's residue
+    # (1000.00 over three units read 999.999...9) until `_at_cost` rounds it
+    # as the sale's gain was booked.
+    total_costs: set[tuple[Any, ...]] = set()
     for entry in filtered.entries:
         if not isinstance(entry, Transaction):
             continue
@@ -1719,7 +1719,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
                 label = named.label if named is not None else label
             lots.add_position(posting)
             if opening:
-                _record_total_cost(cost_quanta, posting, before)
+                _record_total_cost(total_costs, posting, before)
             if not _runs_against(before, units.number):
                 continue
             # `abs()` rounds to the 28-digit context; `copy_abs()` keeps the
@@ -1760,7 +1760,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
                 at_price = quantity * price.number
             proceeds: dict[str, Any]
             basis: dict[str, Any]
-            at_cost = _at_cost(cost_quanta, entry, posting.account, units.currency, cost, quantity)
+            at_cost = _at_cost(total_costs, entry, posting.account, units.currency, cost, quantity)
             if before > 0:
                 proceeds = {"number": at_price, "currency": price.currency}
                 basis = {"number": at_cost, "currency": cost.currency}
@@ -1910,24 +1910,22 @@ def _total_price_share(entry: Any, posting: Any, quantity: Decimal) -> Decimal |
     return through(earlier + quantity) - through(earlier)
 
 
-def _record_total_cost(quanta: dict[tuple[Any, ...], Decimal], posting: Any, held_before: Decimal) -> None:
-    """Record a lot opened by a `{{T}}` or `{P # T}` cost, with the places it was written in, for `_at_cost`.
+def _record_total_cost(total_costs: set[tuple[Any, ...]], posting: Any, held_before: Decimal) -> None:
+    """Record a lot opened by a `{{T}}` or `{P # T}` cost, for `_at_cost`.
 
     The written cost counts only when it is the one the cost came from: in
     the cost's currency, and `(T + P × units) ÷ units` over the opening's
     units the cost itself, as booking divides it and as `_total_price_share`
-    checks for `@@`. Its places are the most either part was written with.
-    An opening that states none records nothing, and one added to a lot a
-    plain opening made cannot be told apart from it, so neither records; two
-    such openings of one lot keep the finer places.
+    checks for `@@`. An opening that states none records nothing, and one
+    added to a lot a plain opening made cannot be told apart from it, so
+    neither records.
     """
     from bea_engine.amounts import split_total_cost
     from bea_engine.ledger.reader import _source_lines
 
     units, cost = posting.units, posting.cost
     key = (posting.account, units.currency, cost)
-    held = quanta.get(key) if held_before else None
-    if held_before and held is None:
+    if held_before and key not in total_costs:
         return
     meta = posting.meta or {}
     filename, lineno = meta.get("filename"), meta.get("lineno")
@@ -1939,51 +1937,75 @@ def _record_total_cost(quanta: dict[tuple[Any, ...], Decimal], posting: Any, hel
     )
     opened = units.number.copy_abs()
     if written is None or written[2] != cost.currency or not opened:
-        quanta.pop(key, None)
+        total_costs.discard(key)
         return
     per, total, _ = written
     if (total + per * opened) / opened != cost.number:
-        quanta.pop(key, None)
+        total_costs.discard(key)
         return
-    places = max(0, *(-int(number.as_tuple().exponent) for number in (per, total)))
-    quantum = Decimal(1).scaleb(-places)
-    quanta[key] = quantum if held is None else min(held, quantum)
+    total_costs.add(key)
 
 
 def _at_cost(
-    quanta: dict[tuple[Any, ...], Decimal], entry: Any, account: str, currency: str, cost: Any, quantity: Decimal
+    total_costs: set[tuple[Any, ...]], entry: Any, account: str, currency: str, cost: Any, quantity: Decimal
 ) -> Decimal:
     """`quantity` at its lot's `cost` in the reducing `entry`: a sale's basis, a cover's proceeds.
 
     Booking keeps only the per-unit quotient of a `{{T}}` or `{P # T}` cost,
     and a quotient that does not terminate runs to the decimal context's 28
     digits: `{300.00 # 10.00 USD}` over three units read a basis of
-    `909.9999999999999999999999999`. Each sale books its own gain from that
-    quotient times its units, rounded by `quantize_with_tolerance` to the
-    quantum its own amounts infer, so such a lot's basis is the same product
-    rounded there: a whole `{{1000.00 USD}}` lot sold for `1700.00` reads
-    `1000.00`, and each of three separate 1-unit sales for `600.00` reads
-    `333.33`, the basis behind the `-266.67` each of them books. A sale that
-    infers no quantum (whole numbers only) rounds to the places the cost was
-    written in. Sharing the total across those sales by running quantity
-    read `333.34` for the middle one, a `266.66` gain no posting holds and
-    none can balance (w1/621): only the legs of one `@@` line meet in one
-    booked gain (`_total_price_share`). A quotient that terminates, or a
-    cost written per unit, multiplies back exactly.
+    `909.9999999999999999999999999`. Each sale weighs that quotient times its
+    units unrounded, so such a lot's basis is that product, rounded only to
+    keep it level with the gain the sale books:
+
+    - When a line of the sale leaves an amount in the cost currency to
+      booking, booking fills it and rounds it with `quantize_with_tolerance`
+      on the entry's `__tolerances__`, so the basis is rounded the same way:
+      a whole `{{1000.00 USD}}` lot sold for `1700.00` reads `1000.00`, and
+      each of three separate 1-unit sales for `600.00` reads `333.33`, the
+      basis behind the `-266.67` each one books. A sale written in whole
+      numbers infers no quantum, so booking rounds nothing and its gain is
+      the 28-digit `-266.6666666666666666666666667`; the basis stays
+      unrounded beside it. Rounding it to the places the cost was written in
+      read `333` and `267` per row for `{{1000 USD}}` (w1/631).
+    - When the sale writes every amount in the cost currency, booking rounds
+      none, and the basis is rounded to the most decimal places any of them
+      is written with, so a gain written `-266.667` beside `600.00` reads
+      `266.667`, not `266.670`; with none past the unit it stays unrounded.
+
+    Sharing the total across separate sales by running quantity read
+    `333.34` for the middle one, a `266.66` gain no posting holds and none
+    can balance (w1/621): only the legs of one `@@` line meet in one booked
+    gain (`_total_price_share`). A quotient that terminates, or a cost
+    written per unit, multiplies back exactly.
     """
-    from beancount.core.interpolate import AUTOMATIC_TOLERANCES, quantize_with_tolerance
+    from beancount.core.interpolate import AUTOMATIC_META, AUTOMATIC_TOLERANCES, quantize_with_tolerance
+
+    from bea_engine.ledger.reader import _number_left_open
 
     at_cost: Decimal = quantity * cost.number
-    written = quanta.get((account, currency, cost))
-    if written is None or len(cost.number.as_tuple().digits) < getcontext().prec:
+    if (account, currency, cost) not in total_costs or len(cost.number.as_tuple().digits) < getcontext().prec:
         return at_cost
-    tolerances = (entry.meta or {}).get(AUTOMATIC_TOLERANCES)
-    if isinstance(tolerances, dict):
+    legs = [
+        leg
+        for leg in entry.postings
+        if leg.units is not None and isinstance(leg.units.number, Decimal) and leg.units.currency == cost.currency
+    ]
+    # `__automatic__` also marks a leg whose price or cost booking filled in;
+    # only an amount the line leaves open is one booking rounds.
+    if any((leg.meta or {}).get(AUTOMATIC_META) and _number_left_open(leg) for leg in legs):
+        tolerances = (entry.meta or {}).get(AUTOMATIC_TOLERANCES)
+        if not isinstance(tolerances, dict):
+            return at_cost
         booked: Decimal = quantize_with_tolerance(tolerances, cost.currency, at_cost)  # type: ignore[no-untyped-call]
-        # It hands back the number itself when the entry infers no quantum.
-        if booked is not at_cost:
-            return booked
-    return at_cost.quantize(written, rounding=ROUND_HALF_EVEN)
+        return booked
+    exponents = [leg.units.number.as_tuple().exponent for leg in legs]
+    places = max((-exponent for exponent in exponents if isinstance(exponent, int) and exponent < 0), default=0)
+    # As many places as the product has, or more, round nothing (and past
+    # the context's digits, `quantize` raises).
+    if not places or places >= -int(at_cost.as_tuple().exponent):
+        return at_cost
+    return at_cost.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_EVEN)
 
 
 def _runs_against(held: Decimal, units: Decimal) -> bool:

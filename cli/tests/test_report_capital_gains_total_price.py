@@ -352,10 +352,75 @@ option "operating_currency" "USD"
   Income:Gains
 """
 
+# Sales written in whole numbers infer no quantum, so booking leaves each
+# filled-in gain at the 28-digit quotient (w1/631).
+WHOLE_NUMBER_SALES = """\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Cash USD
+2025-01-01 open Assets:Broker "FIFO"
+2025-01-01 open Income:Gains
+2025-01-01 open Equity:Opening-Balances
+
+2025-01-02 * "buy three for a stated total"
+  Assets:Broker   3 AAA {{1000 USD}}
+  Assets:Cash
+
+2025-03-01 * "sell one"
+  Assets:Broker  -1 AAA {} @ 600 USD
+  Assets:Cash     600 USD
+  Income:Gains
+
+2025-04-01 * "sell the second"
+  Assets:Broker  -1 AAA {} @ 600 USD
+  Assets:Cash     600 USD
+  Income:Gains
+
+2025-05-01 * "sell the last"
+  Assets:Broker  -1 AAA {} @ 600 USD
+  Assets:Cash     600 USD
+  Income:Gains
+"""
+
+# The one line in cents: reports print USD at two places.
+CENTS_OPENING = """
+2025-01-01 * "opening balance"
+  Assets:Cash   2500.00 USD
+  Equity:Opening-Balances
+"""
+
+# Every leg written: booking fills in and rounds nothing.
+WRITTEN_FINER_GAINS = """\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Cash USD
+2025-01-01 open Assets:Broker "FIFO"
+2025-01-01 open Income:Gains
+
+2025-01-02 * "buy three for a stated total"
+  Assets:Broker   3 AAA {{1000.00 USD}}
+  Assets:Cash   -1000.00 USD
+
+2025-03-01 * "sell one"
+  Assets:Broker  -1 AAA {} @@ 600.00 USD
+  Assets:Cash     600.00 USD
+  Income:Gains   -266.667 USD
+
+2025-04-01 * "sell the second"
+  Assets:Broker  -1 AAA {} @@ 600.00 USD
+  Assets:Cash     600.00 USD
+  Income:Gains   -266.667 USD
+
+2025-05-01 * "sell the last"
+  Assets:Broker  -1 AAA {} @@ 600.00 USD
+  Assets:Cash     600.00 USD
+  Income:Gains   -266.666 USD
+"""
+
 
 def test_a_total_cost_is_the_basis_not_its_divided_price(tmp_path: Path) -> None:
     """`{{1000.00 USD}}` over three units books basis 1000.00, as `_total_price_share` does for `@@` proceeds."""
-    for ledger in (TOTAL_COST, TOTAL_COST_EMPTY_SPEC):
+    # A gain the sale writes is rounded by no one, and the basis read 999.99...9 to 28 digits beside it.
+    written_gain = TOTAL_COST_EMPTY_SPEC.replace("  Income:Gains\n", "  Income:Gains  -700.00 USD\n")
+    for ledger in (TOTAL_COST, TOTAL_COST_EMPTY_SPEC, written_gain):
         (row,) = _gains(tmp_path, ledger)
         assert row["basis"] == {"number": "1000.00", "currency": "USD"}
         assert row["proceeds"] == {"number": "1700.00", "currency": "USD"}
@@ -374,8 +439,16 @@ def test_a_total_cost_is_the_basis_not_its_divided_price(tmp_path: Path) -> None
         (TOTAL_COST_PARTIAL.replace("600.00 USD", "600.000 USD"), ["266.667", "266.667", "266.667"], "800.001"),
         # The quotient multiplied back read 96.6666666666666666666666667.
         (COMPOUND_COST_PARTIAL, ["96.67", "193.33"], "290.00"),
+        # Booking rounds no gain of a sale in whole numbers, and rounding the
+        # basis where {{1000 USD}} was written read 267 per row and 801 (w1/631).
+        (WHOLE_NUMBER_SALES + CENTS_OPENING, ["266.6666666666666666666666667"] * 3, "800.0000000000000000000000001"),
+        (
+            WHOLE_NUMBER_SALES.replace("{{1000 USD}}", "{300 # 10 USD}"),
+            ["296.6666666666666666666666667"] * 3,
+            "890.0000000000000000000000001",
+        ),
     ],
-    ids=["total", "whole-number-total", "finer-sale", "compound"],
+    ids=["total", "whole-number-total", "finer-sale", "compound", "whole-number-sales", "whole-number-compound"],
 )
 def test_separate_sales_of_a_lot_read_the_gain_each_one_booked(
     tmp_path: Path, ledger: str, gains: list[str], total: str
@@ -394,10 +467,33 @@ def test_separate_sales_of_a_lot_read_the_gain_each_one_booked(
     assert [row["gain"] for row in rows] == gains
 
 
+def test_sales_in_whole_numbers_print_their_booked_gains_at_the_ledgers_places(tmp_path: Path) -> None:
+    """Each row read `333.00 USD  267.00 USD` and the total `801.00 USD` against a booked `-800.00` (w1/631)."""
+    out = _stdout(tmp_path, WHOLE_NUMBER_SALES + CENTS_OPENING, "report", "capital-gains")
+
+    assert out.count("600.00 USD  333.33 USD  266.67 USD") == 3
+    assert "One year or less:    800.01 USD" in out
+
+
+def test_a_sale_that_writes_its_gain_reads_it_at_its_finest_places(tmp_path: Path) -> None:
+    """Booking rounds no written leg; rounded at the cents of `600.00`, each row read `266.670` (w1/631)."""
+    data = json.loads(_stdout(tmp_path, WRITTEN_FINER_GAINS, "--json", "report", "capital-gains"))["data"]
+    out = _stdout(tmp_path, WRITTEN_FINER_GAINS, "report", "capital-gains")
+
+    assert [(row["basis"]["number"], row["gain"]["number"]) for row in data["rows"]] == [("333.333", "266.667")] * 3
+    assert data["totals"]["one_year_or_less"] == {"USD": "800.001"}
+    assert out.count("600.000 USD  333.333 USD  266.667 USD") == 3
+    assert "One year or less:    800.001 USD" in out
+
+
 @pytest.mark.parametrize(
     ("ledger", "figures"),
-    [(COMPOUND_COST, ("1700.00", "910.00", "790.00")), (COMPOUND_COST_COVER, ("910.00", "300.00", "610.00"))],
-    ids=["sale", "cover"],
+    [
+        (COMPOUND_COST, ("1700.00", "910.00", "790.00")),
+        (COMPOUND_COST_COVER, ("910.00", "300.00", "610.00")),
+        (COMPOUND_COST.replace("  Income:Gains\n", "  Income:Gains  -790.00 USD\n"), ("1700.00", "910.00", "790.00")),
+    ],
+    ids=["sale", "cover", "sale-written-gain"],
 )
 def test_a_compound_cost_reads_like_its_total_cost_twin(
     tmp_path: Path, ledger: str, figures: tuple[str, str, str]

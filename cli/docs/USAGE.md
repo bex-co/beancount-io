@@ -3181,14 +3181,20 @@ sum to the total and so tie to the booked gain; a cover shares its total
 the same way as basis.
 A lot bought at a total cost, `{{1000.00 USD}}` or a compound
 `{300.00 # 10.00 USD}`, keeps only the per-unit cost Beancount divided out
-of it, which three units do not divide. Each sale books its own gain from
-that cost, rounded to the decimal places its own amounts are written in,
-so a sale's basis (a cover's proceeds) is its quantity times the cost,
-rounded there too; a sale written in whole numbers only rounds to the
-places the cost was written in. A whole `{{1000.00 USD}}` lot sold for
-`1700.00` reads `1000.00`; three separate 1-unit sales for `600.00` read
-`333.33` each, and their `266.67` gains are the `-266.67` each sale books.
-The compound lot reads `910.00`, as `{{910.00 USD}}` does.
+of it, which three units do not divide. A sale's basis (a cover's
+proceeds) is its quantity times that cost, rounded only as the sale's own
+gain is booked. When the sale leaves an amount to booking (a bare
+`Income:Gains`), Beancount rounds it to the decimal places the sale's
+amounts are written in, and the basis is rounded there too. A sale written
+in whole numbers rounds nothing, so its basis and gain keep the 28 digits
+its gain is booked with (`266.6666666666666666666666667` in `--json` and
+CSV), and text prints them at the ledger's places. When the sale writes
+every amount, the basis is rounded to the most decimal places any of them
+is written with, so a gain written `-266.667` beside `600.00` reads
+`266.667`. A whole `{{1000.00 USD}}` lot sold for `1700.00` reads
+`1000.00`; three separate 1-unit sales for `600.00` read `333.33` each,
+and their `266.67` gains are the `-266.67` each sale books. The compound
+lot reads `910.00`, as `{{910.00 USD}}` does.
 A closed lot is whatever a priced posting actually reduced, long or short:
 covering a short (or settling a costed foreign-currency payable) reports the
 opening cost as proceeds and the cover price as basis, and opening a short
