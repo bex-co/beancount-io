@@ -140,6 +140,59 @@ function offerKeys(port: number, privateKeys: string[]): Promise<boolean> {
   });
 }
 
+/**
+ * An agent that declines to sign with its first `declines` keys, as one does
+ * when a hardware key is left untouched or an approval prompt is dismissed:
+ * the server has accepted the key, and the client never signs with it.
+ */
+class DecliningAgent extends BaseAgent<ParsedKey> {
+  constructor(
+    private readonly keys: ParsedKey[],
+    private readonly declines: number,
+  ) {
+    super();
+  }
+  getIdentities(cb: IdentityCallback<ParsedKey>): void {
+    cb(undefined, this.keys);
+  }
+  sign(key: ParsedKey, data: Buffer, ...rest: unknown[]): void {
+    const cb = rest[rest.length - 1] as SignCallback;
+    const index = this.keys.findIndex((k) =>
+      k.getPublicSSH().equals(key.getPublicSSH()),
+    );
+    if (index < this.declines) cb(new Error("declined to sign"));
+    else cb(undefined, this.keys[index].sign(data));
+  }
+}
+
+/**
+ * Connects with a `DecliningAgent` holding `privateKeys`. Resolves true if the
+ * connection signed in, false once it closes without.
+ */
+function offerFromAgent(
+  port: number,
+  privateKeys: string[],
+  declines: number,
+): Promise<boolean> {
+  const keys = privateKeys.map((key) => utils.parseKey(key) as ParsedKey);
+  return new Promise((resolve) => {
+    const client = new Client();
+    client.once("ready", () => {
+      resolve(true);
+      client.end();
+    });
+    client.on("error", () => {});
+    client.once("close", () => resolve(false));
+    client.connect({
+      host: "127.0.0.1",
+      port,
+      readyTimeout: 5000,
+      username: "git",
+      agent: new DecliningAgent(keys, declines),
+    });
+  });
+}
+
 describe("SshProxyServer", () => {
   let server: SshProxyServer;
   let port: number;
@@ -153,10 +206,19 @@ describe("SshProxyServer", () => {
     clearRateLimitStores();
   });
 
-  async function start(indexUser: string | null) {
+  /** `alsoHeld`: further public keys Gitea attributes to the same user. */
+  async function start(indexUser: string | null, alsoHeld: string[] = []) {
     clientKey = generateTestKeyPair("client");
-    const blob = Buffer.from(clientKey.publicKey.split(" ")[1], "base64");
-    const indexed = indexUser ? { [sshFingerprint(blob)]: indexUser } : {};
+    const fingerprintOf = (publicKey: string) =>
+      sshFingerprint(Buffer.from(publicKey.split(" ")[1], "base64"));
+    const indexed = indexUser
+      ? Object.fromEntries(
+          [clientKey.publicKey, ...alsoHeld].map((k) => [
+            fingerprintOf(k),
+            indexUser,
+          ]),
+        )
+      : {};
     const made = makeServer(indexed);
     server = made.server;
     await server.listen();
@@ -295,6 +357,29 @@ describe("SshProxyServer", () => {
         (_, i) => generateTestKeyPair(`unheld-${i}`).privateKey,
       );
 
+    /**
+     * Resolves once the server has finished with the next connection it
+     * accepts, which is when that connection's unsigned keys are charged.
+     */
+    function nextConnectionClosed(): Promise<void> {
+      const ssh = (server as unknown as { server: Server }).server;
+      return new Promise((resolve) =>
+        ssh.once("connection", (client: Connection) =>
+          client.once("close", () => resolve()),
+        ),
+      );
+    }
+
+    /** Runs `connectOnce` and waits for the server to finish with it too. */
+    async function untilServerCloses(
+      connectOnce: () => Promise<boolean>,
+    ): Promise<boolean> {
+      const closed = nextConnectionClosed();
+      const signedIn = await connectOnce();
+      await closed;
+      return signedIn;
+    }
+
     it("closes a connection after ten refused keys, before it offers more", async () => {
       const { lookups } = await start("user-1");
 
@@ -359,5 +444,93 @@ describe("SshProxyServer", () => {
         );
       }
     }, 30_000);
+
+    describe("keys accepted but never signed with", () => {
+      const acceptedButUnsigned = () =>
+        untilServerCloses(() =>
+          offerFromAgent(port, [clientKey.privateKey], 1),
+        );
+
+      it("stops looking keys up for an address past 60 connections that closed without signing", async () => {
+        const { lookups } = await start("user-1");
+
+        const restore = appearFrom("198.51.100.7");
+        for (let i = 0; i < 70; i++)
+          expect(await acceptedButUnsigned()).toBe(false);
+        expect(lookups).toHaveBeenCalledTimes(60);
+
+        // Until the window passes, that address is refused before any lookup,
+        // even for a client that would sign.
+        expect(await offerKeys(port, [clientKey.privateKey])).toBe(false);
+        restore();
+        expect(lookups).toHaveBeenCalledTimes(60);
+
+        // Another address is unaffected.
+        expect(await offerKeys(port, [clientKey.privateKey])).toBe(true);
+      }, 30_000);
+
+      it("charges a connection that closes while its key is still being looked up", async () => {
+        const { lookups } = await start("user-1");
+        for (let i = 0; i < 59; i++) await acceptedButUnsigned();
+
+        // The 60th connection closes before Gitea answers, so its key is
+        // accepted only after the close.
+        const answer = lookups.getMockImplementation() as (
+          query: unknown,
+        ) => Promise<unknown>;
+        const client = new Client();
+        const closed = nextConnectionClosed();
+        lookups.mockImplementationOnce(async (query: unknown) => {
+          client.end();
+          await closed;
+          return answer(query);
+        });
+        client.on("error", () => {});
+        client.connect({
+          host: "127.0.0.1",
+          port,
+          readyTimeout: 5000,
+          username: "git",
+          privateKey: clientKey.privateKey,
+        });
+        await closed;
+        expect(lookups).toHaveBeenCalledTimes(60);
+
+        expect(await offerKeys(port, [clientKey.privateKey])).toBe(false);
+        expect(lookups).toHaveBeenCalledTimes(60);
+      }, 30_000);
+
+      it("never charges a client that signs in, however many git operations it runs", async () => {
+        const { lookups } = await start("user-1");
+
+        for (let op = 0; op < 70; op++) {
+          expect(
+            await untilServerCloses(() =>
+              offerKeys(port, [clientKey.privateKey]),
+            ),
+          ).toBe(true);
+        }
+        expect(lookups).toHaveBeenCalledTimes(70);
+      }, 30_000);
+
+      it("never charges a client that signs in with a later key after declining an earlier one", async () => {
+        // An agent holding two keys Gitea knows, the first of which it
+        // declines to sign with: the connection still signs in.
+        const second = generateTestKeyPair("second");
+        await start("user-1", [second.publicKey]);
+
+        for (let op = 0; op < 70; op++) {
+          expect(
+            await untilServerCloses(() =>
+              offerFromAgent(
+                port,
+                [clientKey.privateKey, second.privateKey],
+                1,
+              ),
+            ),
+          ).toBe(true);
+        }
+      }, 30_000);
+    });
   });
 });

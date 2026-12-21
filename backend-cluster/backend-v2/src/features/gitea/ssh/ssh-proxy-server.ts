@@ -74,6 +74,22 @@ const MAX_REFUSALS_PER_CONNECTION = 10;
 const ADDRESS_REFUSAL_LIMIT = { max: 60, windowMs: TTL.MIN_1 };
 
 /**
+ * Keys one source address may have accepted without a signature, on
+ * connections that then closed without signing in, per window. Past this,
+ * further keys from that address are refused before the Gitea lookup.
+ *
+ * Telling a client that a key is acceptable costs a lookup and proves nothing,
+ * since a public key is no secret; only the signature that should follow does.
+ * Normal git use never reaches this budget: a connection that signs in is not
+ * charged, however many keys it offered first. An honest client is charged
+ * only when its agent declines to sign (a hardware key left untouched, a
+ * dismissed approval prompt), at the pace of a person. Generous for the same
+ * shared-address reason as the refusal limit, and kept apart from it so
+ * neither budget eats into the other.
+ */
+const ADDRESS_UNSIGNED_PROBE_LIMIT = { max: 60, windowMs: TTL.MIN_1 };
+
+/**
  * Why a connection was closed during authentication. Only the log carries it:
  * ssh2 can send text to a client before authentication only as the fixed
  * banner that every connection gets, and a disconnect carries no description.
@@ -81,6 +97,11 @@ const ADDRESS_REFUSAL_LIMIT = { max: 60, windowMs: TTL.MIN_1 };
 const TOO_MANY_REFUSALS =
   "Too many SSH keys were refused. A client whose agent holds several keys " +
   "can set IdentitiesOnly yes and IdentityFile for this host in ~/.ssh/config.";
+
+/** The same, for an address past `ADDRESS_UNSIGNED_PROBE_LIMIT`. */
+const TOO_MANY_UNSIGNED_PROBES =
+  "Too many SSH connections from this address had a key accepted and closed " +
+  "without signing with it, which is what an agent that declines to sign does.";
 
 /** What one connection's authentication has done so far. */
 interface AuthAttempts {
@@ -96,6 +117,16 @@ interface AuthAttempts {
    * next one.
    */
   readonly identified: Map<string, SshIdentity>;
+  /**
+   * Keys accepted on this connection without a signature, by key blob, whose
+   * signed request has not arrived. Each cost one lookup; they are charged to
+   * the address if the connection closes without signing in.
+   */
+  readonly unsigned: Set<string>;
+  /** Set once a signed request is accepted. */
+  signedIn: boolean;
+  /** Set once the connection has closed. */
+  closed: boolean;
 }
 
 export interface SshProxyOptions {
@@ -166,6 +197,9 @@ export class SshProxyServer {
       refusals: 0,
       closing: false,
       identified: new Map(),
+      unsigned: new Set(),
+      signedIn: false,
+      closed: false,
     };
 
     client.on("authentication", (ctx: AuthContext) => {
@@ -188,6 +222,13 @@ export class SshProxyServer {
             // Already answered; nothing to do.
           }
         });
+    });
+
+    // By the time a connection closes it has either signed in or never will,
+    // so this is where its keys accepted without a signature are charged.
+    client.on("close", () => {
+      attempts.closed = true;
+      this.chargeUnsignedProbes(attempts);
     });
 
     client.on("ready", () => {
@@ -261,12 +302,26 @@ export class SshProxyServer {
       return null;
     }
 
-    // Checked before the lookup, so an address past its limit stops costing
+    // Checked before the lookup, so an address past either limit stops costing
     // Gitea an admin API call per key. The edge cannot help here (Cloudflare
     // does not carry this port), and the per-connection cap does not limit a
     // client that opens a new connection for every key.
     if (isRateLimited(addressBucket(attempts.remote), ADDRESS_REFUSAL_LIMIT)) {
       return this.hangUp(ctx, client, attempts, "address over its limit");
+    }
+    if (
+      isRateLimited(
+        unsignedProbeBucket(attempts.remote),
+        ADDRESS_UNSIGNED_PROBE_LIMIT,
+      )
+    ) {
+      return this.hangUp(
+        ctx,
+        client,
+        attempts,
+        "address over its unsigned-probe limit",
+        TOO_MANY_UNSIGNED_PROBES,
+      );
     }
 
     // ssh2 asks twice: once to check the key is acceptable, then again with a
@@ -281,19 +336,66 @@ export class SshProxyServer {
       return this.refuse(ctx, client, attempts, "gitea does not have this key");
     attempts.identified.set(keyId, identity);
 
-    // Accepting the first round without verifying the second would
-    // authenticate anyone who knows a public key.
-    if (ctx.signature) {
-      const parsed = utils.parseKey(`${ctx.key.algo} ${keyId}`);
-      if (parsed instanceof Error)
-        return this.refuse(ctx, client, attempts, "unparseable key");
-      if (!parsed.verify(ctx.blob as Buffer, ctx.signature, ctx.hashAlgo)) {
-        return this.refuse(ctx, client, attempts, "bad signature");
-      }
+    if (!ctx.signature) {
+      // Free if this connection goes on to sign in; charged to the address if
+      // it closes first.
+      attempts.unsigned.add(keyId);
+      // A lookup still running when the connection closed ends here, after
+      // the close has settled the connection's other keys.
+      this.chargeUnsignedProbes(attempts);
+      ctx.accept();
+      return identity;
     }
 
+    // A signed request settles its key either way: it signs the connection
+    // in, or it is refused and charged as a refusal.
+    attempts.unsigned.delete(keyId);
+
+    // Accepting the first round without verifying the second would
+    // authenticate anyone who knows a public key.
+    const parsed = utils.parseKey(`${ctx.key.algo} ${keyId}`);
+    if (parsed instanceof Error)
+      return this.refuse(ctx, client, attempts, "unparseable key");
+    if (!parsed.verify(ctx.blob as Buffer, ctx.signature, ctx.hashAlgo)) {
+      return this.refuse(ctx, client, attempts, "bad signature");
+    }
+
+    attempts.signedIn = true;
     ctx.accept();
     return identity;
+  }
+
+  /**
+   * Charges the address once for each key this connection had accepted
+   * without a signature and never signed with, once the connection has closed
+   * without signing in. Runs at the close, and again when a lookup still
+   * running at the close finishes; each key is charged once.
+   */
+  private chargeUnsignedProbes(attempts: AuthAttempts): void {
+    if (!attempts.closed || attempts.signedIn || attempts.unsigned.size === 0)
+      return;
+    const probes = attempts.unsigned.size;
+    attempts.unsigned.clear();
+    log.info("an ssh connection closed without signing with an accepted key", {
+      remote: attempts.remote,
+      probes,
+    });
+    try {
+      for (let i = 0; i < probes; i++) {
+        checkRateLimit(unsignedProbeBucket(attempts.remote), {
+          ...ADDRESS_UNSIGNED_PROBE_LIMIT,
+          message: TOO_MANY_UNSIGNED_PROBES,
+        });
+      }
+    } catch (err) {
+      if (!(err instanceof RateLimitedError)) throw err;
+      // This connection is already gone; the address's next ones are refused
+      // before their lookup until the window passes.
+      log.info("an ssh address went over its unsigned-probe limit", {
+        remote: attempts.remote,
+        hint: TOO_MANY_UNSIGNED_PROBES,
+      });
+    }
   }
 
   /**
@@ -303,7 +405,9 @@ export class SshProxyServer {
    * Only refusals are charged to the address. ssh2 asks twice per accepted key
    * (once to check the key is acceptable, then again with a signature), so
    * charging every request would charge legitimate pushes too. Someone
-   * guessing keys fails every time and still reaches the limit.
+   * guessing keys fails every time and still reaches the limit. A key that is
+   * accepted but never signed with is charged to a separate budget when its
+   * connection closes (`chargeUnsignedProbes`).
    */
   private refuse(
     ctx: AuthContext,
@@ -343,6 +447,7 @@ export class SshProxyServer {
     client: Connection,
     attempts: AuthAttempts,
     why: string,
+    hint: string = TOO_MANY_REFUSALS,
   ): null {
     // Set before rejecting: the rejection can hand ssh2's next queued request
     // to the handler synchronously.
@@ -351,7 +456,7 @@ export class SshProxyServer {
       remote: attempts.remote,
       why,
       refusals: attempts.refusals,
-      hint: TOO_MANY_REFUSALS,
+      hint,
     });
     ctx.reject();
     client.end();
@@ -717,4 +822,9 @@ export class SshProxyServer {
 /** The rate-limit key for refusals from one source address. */
 function addressBucket(remote: string | undefined): string {
   return `ssh-auth:${remote ?? "unknown"}`;
+}
+
+/** The rate-limit key for keys from one source address never signed with. */
+function unsignedProbeBucket(remote: string | undefined): string {
+  return `ssh-unsigned:${remote ?? "unknown"}`;
 }
