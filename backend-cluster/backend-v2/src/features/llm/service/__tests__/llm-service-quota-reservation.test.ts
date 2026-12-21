@@ -299,6 +299,17 @@ function storedUpload(contentType: string, contentLength: number) {
 
 const roundTrip = () => new Promise((resolve) => setImmediate(resolve));
 
+/** Start `calls` parses together and sort out which were refused. */
+async function startTogether<T>(calls: number, parse: () => Promise<T>) {
+  const results = await Promise.allSettled(
+    Array.from({ length: calls }, parse),
+  );
+  const refused = results.flatMap((r) =>
+    r.status === "rejected" ? [r.reason as unknown] : [],
+  );
+  return { admitted: results.length - refused.length, refused };
+}
+
 /**
  * A burst of parses from a free account one token short of its allowance:
  * each passes the up-front check together, then only one hold is admitted.
@@ -308,11 +319,22 @@ async function burstAtLimit<T>(
   parse: () => Promise<T>,
 ) {
   await aiCfoUsage.addTokenUsage(identity.userId, FREE_QUOTA - 1);
-  const results = await Promise.allSettled(Array.from({ length: 10 }, parse));
-  const refused = results.flatMap((r) =>
-    r.status === "rejected" ? [r.reason as unknown] : [],
-  );
-  return { admitted: results.length - refused.length, refused };
+  return startTogether(10, parse);
+}
+
+/**
+ * Waits inside a model call until every parse started with it has its hold,
+ * and notes the most held at once.
+ */
+function holdsInPlace(usage: ReturnType<typeof memoryUsageModel>) {
+  let most = 0;
+  return {
+    async wait() {
+      for (let i = 0; i < 5; i++) await roundTrip();
+      most = Math.max(most, usage.total());
+    },
+    most: () => most,
+  };
 }
 
 describe("concurrent statement parses on a free plan", () => {
@@ -354,6 +376,30 @@ describe("concurrent statement parses on a free plan", () => {
     for (const reason of refused)
       expect(reason).toBeInstanceOf(ResourceLimitReachedError);
     expect(usage.total()).toBe(FREE_QUOTA - 1 + 1_200);
+  });
+
+  it("admit three small statements parsed together on a fresh month", async () => {
+    const usage = memoryUsageModel();
+    const { service } = makeServiceWithSpies(
+      usage.model,
+      storedUpload("text/csv", STATEMENT_BYTES),
+    );
+    const holds = holdsInPlace(usage);
+    jest.mocked(extractTransactionsFromFile).mockImplementation(async () => {
+      await holds.wait();
+      return {
+        transactions: [],
+        tokenUsage: { inputTokens: 1_000, outputTokens: 200 },
+      };
+    });
+
+    const { admitted, refused } = await startTogether(3, parse(service));
+
+    expect(refused).toEqual([]);
+    expect(admitted).toBe(3);
+    expect(extractTransactionsFromFile).toHaveBeenCalledTimes(3);
+    expect(holds.most()).toBe(3 * estimate);
+    expect(usage.total()).toBe(3 * 1_200);
   });
 
   it("release a failed parse's hold without charging it", async () => {
@@ -434,6 +480,45 @@ describe("concurrent receipt parses on a free plan", () => {
     for (const reason of refused)
       expect(reason).toBeInstanceOf(ResourceLimitReachedError);
     expect(usage.total()).toBe(FREE_QUOTA - 1 + 1_300);
+  });
+
+  it("admit five receipts parsed together on a fresh month", async () => {
+    const usage = memoryUsageModel();
+    const { service } = makeServiceWithSpies(
+      usage.model,
+      storedUpload("image/jpeg", 50_000),
+    );
+    const holds = holdsInPlace(usage);
+    jest.mocked(extractReceiptFromFile).mockImplementation(async () => {
+      await holds.wait();
+      return {
+        transaction: {
+          date: "2026-08-01",
+          payee: "Coffee shop",
+          description: "Latte",
+          amount: -4.5,
+        },
+        tokenUsage: { inputTokens: 900, outputTokens: 60 },
+      };
+    });
+    jest.mocked(recommendAccounts).mockResolvedValue({
+      recommendation: {
+        sourceAccount: "Assets:Cash",
+        targetAccount: "Expenses:Coffee",
+        confidence: 0.9,
+        reasoning: "A coffee purchase paid in cash.",
+      },
+      tokenUsage: { inputTokens: 300, outputTokens: 40 },
+    });
+
+    const { admitted, refused } = await startTogether(5, parse(service));
+
+    expect(refused).toEqual([]);
+    expect(admitted).toBe(5);
+    expect(extractReceiptFromFile).toHaveBeenCalledTimes(5);
+    expect(recommendAccounts).toHaveBeenCalledTimes(5);
+    expect(holds.most()).toBe(5 * estimate);
+    expect(usage.total()).toBe(5 * 1_300);
   });
 
   it("release the hold without charging when the recommendation fails after the extraction", async () => {

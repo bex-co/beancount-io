@@ -6,10 +6,13 @@ const PROMPT_CHARS_PER_TOKEN = 3;
 const OUTPUT_TOKENS_PER_ITEM = 60;
 /** The structured-output schema and the reply's framing. */
 const FIXED_OVERHEAD_TOKENS = 200;
-/** A large image as the models read it: they scale a photo down to a few thousand tokens. */
-const IMAGE_UPLOAD_TOKENS = 5_000;
-/** A PDF of a few pages: each page is read as its text plus a picture of the page. */
-const PDF_UPLOAD_TOKENS = 10_000;
+/**
+ * A photo as the models read it. Both scale a large photo down first: Claude
+ * to about 1.15 megapixels, about 1,600 tokens; GPT-4o to fewer.
+ */
+const IMAGE_UPLOAD_TOKENS = 1_600;
+/** One PDF page, read as its text plus a picture of the page. */
+const PDF_PAGE_TOKENS = 2_500;
 
 /**
  * A deliberately generous estimate of what one structured model call costs:
@@ -30,14 +33,18 @@ export function estimateModelCallTokens(
 
 /**
  * What an upload adds to the model call that reads it: a text upload is sent
- * whole (its bytes counted as prompt characters), an image or PDF as the
- * provider renders it.
+ * whole (its bytes counted as prompt characters), an image as the provider
+ * scales it, and a PDF page by page. A PDF's page count is unknown until the
+ * model reads it, so the caller names how many pages to expect.
  */
 export function estimateUploadTokens(
   category: FileCategory,
   contentLength: number,
+  pdfPages: number,
 ): number {
   if (category === "text")
     return Math.ceil(contentLength / PROMPT_CHARS_PER_TOKEN);
-  return category === "image" ? IMAGE_UPLOAD_TOKENS : PDF_UPLOAD_TOKENS;
+  return category === "image"
+    ? IMAGE_UPLOAD_TOKENS
+    : pdfPages * PDF_PAGE_TOKENS;
 }
