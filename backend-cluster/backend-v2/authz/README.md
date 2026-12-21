@@ -560,8 +560,10 @@ Only durable or source-derived domain facts enter the relationship evaluator:
   lookup, without persisting the result.
 - runtime administration rank and explicit self-collaborator membership from a
   fresh Gitea lookup for every control-plane decision.
-- temporary-asset owner from the current `tmp/{userId}/...` key binding. This
-  is a trusted ephemeral invariant, not a durable OpenFGA tuple.
+- temporary-asset owner from the current `tmp/{userId}/{name}` key binding,
+  for a key in exactly the shape the upload URL mints (`temp-asset-key.ts`);
+  any other key has no owner. This is a trusted ephemeral invariant, not a
+  durable OpenFGA tuple.
 
 Ledger relationships are resolved afresh from current Gitea/Fava facts for each
 authorization call. The `authorizeLedger` adapter supplies their decision to

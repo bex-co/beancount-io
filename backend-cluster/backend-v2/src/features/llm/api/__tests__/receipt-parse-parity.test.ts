@@ -375,6 +375,7 @@ it.each(
       "tmp/usr_other/statement.csv",
       "assets/usr_alice/statement.csv",
       "tmp/usr_alice/",
+      "tmp/usr_alice/../usr_other/receipt.pdf",
     ].map((s3ObjectKey) => ({ appId, s3ObjectKey })),
   ),
 )(

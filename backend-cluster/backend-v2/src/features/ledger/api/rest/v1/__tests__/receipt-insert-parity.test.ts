@@ -797,24 +797,26 @@ describe("written file and entry hashes", () => {
   });
 });
 
-it.each(["tmp/usr_other/receipt.pdf", "assets/usr_alice/receipt.pdf"])(
-  "conceals unowned key %s as not found before any effect",
-  async (key) => {
-    const f = await fixture();
-    const args = { receiptObjectKey: key, input };
-    try {
-      expect((await f.rest(args)).status).toBe(404);
-      expect((await f.gql(args)).errors).toHaveLength(1);
-      expect((await f.mcp(args)).isError).toBe(true);
-      expect(f.copy).not.toHaveBeenCalled();
-      expect(f.createFile).not.toHaveBeenCalled();
-      expect(f.write).not.toHaveBeenCalled();
-      expect(f.deleteTemp).not.toHaveBeenCalled();
-    } finally {
-      await f.close();
-    }
-  },
-);
+it.each([
+  "tmp/usr_other/receipt.pdf",
+  "assets/usr_alice/receipt.pdf",
+  "tmp/usr_alice/../usr_other/receipt.pdf",
+  "tmp/usr_alice/nested/receipt.pdf",
+])("conceals unowned key %s as not found before any effect", async (key) => {
+  const f = await fixture();
+  const args = { receiptObjectKey: key, input };
+  try {
+    expect((await f.rest(args)).status).toBe(404);
+    expect((await f.gql(args)).errors).toHaveLength(1);
+    expect((await f.mcp(args)).isError).toBe(true);
+    expect(f.copy).not.toHaveBeenCalled();
+    expect(f.createFile).not.toHaveBeenCalled();
+    expect(f.write).not.toHaveBeenCalled();
+    expect(f.deleteTemp).not.toHaveBeenCalled();
+  } finally {
+    await f.close();
+  }
+});
 
 // w5/054: an empty key is a malformed request, not an ownership question.
 it("refuses a blank receipt key as bad input on every surface, before any effect", async () => {

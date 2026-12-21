@@ -1,4 +1,4 @@
-import { S3Client } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import {
   AssetStorageService,
   S3_PREFIX_TMP,
@@ -281,6 +281,28 @@ describe("AssetStorageService", () => {
       await expect(
         s3Service.copyTempToPermanent({ objectKey: "assets/user123/file.pdf" }),
       ).rejects.toThrow(BadUserInputError);
+    });
+
+    // w41 [8]: S3 reads the copy source URL-encoded, so each key segment is
+    // encoded and a character in one cannot act as a separator or query.
+    it("sends the copy source encoded per key segment", async () => {
+      jest.spyOn(S3Client.prototype, "send").mockResolvedValue({} as never);
+
+      for (const objectKey of [
+        "tmp/user123/2026-03-30-testnanoi.pdf",
+        "tmp/user123/a b%2F#?+.pdf",
+      ]) {
+        await s3Service.copyTempToPermanent({ objectKey });
+      }
+
+      expect(
+        jest
+          .mocked(CopyObjectCommand)
+          .mock.calls.map(([input]) => [input.Bucket, input.CopySource]),
+      ).toEqual([
+        ["test-bucket", "test-bucket/tmp/user123/2026-03-30-testnanoi.pdf"],
+        ["test-bucket", "test-bucket/tmp/user123/a%20b%252F%23%3F%2B.pdf"],
+      ]);
     });
 
     it("should throw BadUserInputError for scope with path traversal", async () => {

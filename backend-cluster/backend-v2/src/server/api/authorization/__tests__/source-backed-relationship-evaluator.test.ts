@@ -469,8 +469,14 @@ describe("SourceBackedRelationshipEvaluator", () => {
     ["tmp/usr_bob/r.pdf", "usr_alice", false],
     ["assets/repo_1/r.pdf", "usr_alice", false],
     ["tmp/usr_alice/", "usr_alice", false],
+    ["tmp/usr_alice/../usr_bob/r.pdf", "usr_alice", false],
+    ["tmp/usr_alice/a/r.pdf", "usr_alice", false],
+    ["tmp/usr_alice/..%2Fusr_bob%2Fr.pdf", "usr_alice", false],
+    ["tmp/usr_alice/r.pdf?versionId=1", "usr_alice", false],
+    ["tmp/usr_alice/r.pdf#x", "usr_alice", false],
+    ["tmp/usr_alice/r\n.pdf", "usr_alice", false],
   ] as const)(
-    "resolves temp asset ownership from the key invariant (%s)",
+    "resolves temp asset ownership from the key invariant (%j)",
     async (key, userId, expected) => {
       const { evaluator } = makeEvaluator();
       await expect(
@@ -482,6 +488,48 @@ describe("SourceBackedRelationshipEvaluator", () => {
       ).resolves.toBe(expected);
     },
   );
+
+  // w41 [8]: a key outside the minted shape is refused exactly as a foreign
+  // key is, the concealed NOT_FOUND (w23-routine/066), never as a new error.
+  it.each([
+    "tmp/usr_alice/../usr_bob/r.pdf",
+    "tmp/usr_alice/../../assets/repo_7/r.pdf",
+    "tmp/usr_alice/a/r.pdf",
+    "tmp/usr_alice/..%2Fusr_bob%2Fr.pdf",
+    "tmp/usr_alice/r.pdf?versionId=1",
+    "tmp/usr_alice/r.pdf#x",
+    "tmp/usr_alice/r\x00.pdf",
+  ])("denies the malformed temp key %j as the foreign one", async (key) => {
+    const { evaluator } = makeEvaluator();
+    const service = new AuthorizationService(evaluator, jest.fn());
+    const principal = {
+      userId: "usr_alice",
+      method: "session" as const,
+      scopes: new Set<string>(),
+    };
+    const refusal = (objectKey: string) =>
+      service
+        .authorizeOrThrow({
+          principal,
+          action: AUTHORIZATION_ACTIONS.TEMP_ASSET_DOWNLOAD_READ,
+          resource: tempAssetResource(objectKey),
+        })
+        .then(
+          () => undefined,
+          (error: {
+            category: string;
+            message: string;
+            metadata: unknown;
+          }) => ({
+            category: error.category,
+            message: error.message,
+            metadata: error.metadata,
+          }),
+        );
+    const malformed = await refusal(key);
+    expect(malformed).toMatchObject({ category: ErrorCategory.NOT_FOUND });
+    expect(malformed).toEqual(await refusal("tmp/usr_bob/r.pdf"));
+  });
 
   it.each([
     ["usr_owner", "admin", LEDGER_RELATIONSHIPS.WRITE_AI, true],

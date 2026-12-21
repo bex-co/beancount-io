@@ -200,23 +200,35 @@ it.each([
   "assets/usr_alice/receipt.pdf",
   "tmp/usr_alice/",
   "garbage",
-])("refuses foreign or malformed key %s without signing", async (key) => {
+  // w41 [8]: only the exact shape the upload URL mints has an owner.
+  "tmp/usr_alice/../usr_other/receipt.pdf",
+  "tmp/usr_alice/nested/receipt.pdf",
+  "tmp/usr_alice/..%2Fusr_other%2Freceipt.pdf",
+  "tmp/usr_alice/receipt.pdf?versionId=1",
+  "tmp/usr_alice/receipt.pdf#page=2",
+  "tmp/usr_alice/receipt\x1f.pdf",
+  "tmp/usr_alice/receipt.pdf\n",
+])("refuses foreign or malformed key %j without signing", async (key) => {
   const f = await fixture();
   try {
     const rest = await f.rest(
       `download-url?objectKey=${encodeURIComponent(key)}`,
     );
     expect(rest.status).toBe(404);
+    expect(await rest.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
     const gql = await f.gql(
       "query($key:String!) { generateTempAssetDownloadUrl(objectKey:$key) { downloadUrl } }",
       { key },
     );
     expect(gql.errors).toHaveLength(1);
+    expect(gql.errors?.[0].originalError).toMatchObject({
+      category: "NOT_FOUND",
+    });
     await expect(
       f.client.readResource({
         uri: `beancount://temp-assets/download-url?objectKey=${encodeURIComponent(key)}`,
       }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ data: { code: "NOT_FOUND" } });
     expect(getSignedUrl).not.toHaveBeenCalled();
   } finally {
     await f.close();

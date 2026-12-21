@@ -20,6 +20,7 @@ import {
   promotedAssetFilename,
   S3_PREFIX_TMP,
   SAFE_EXTENSION_RE,
+  TEMP_ASSET_OWNER_RE,
 } from "@/features/s3/temp-asset-key";
 import { viewResponseOverrides } from "@/features/s3/asset-view-response";
 import { isMediaType } from "@/shared/media-type";
@@ -55,11 +56,6 @@ function refuseMissingObject(error: unknown): never {
   throw error;
 }
 export const S3_PREFIX_ASSETS = "assets";
-
-// Uploaders are addressed by one path segment: user ids are ObjectId hex or
-// prefixed base58 nanoids, so this charset covers every shape without
-// admitting separators that would break out of the segment.
-const OWNER_ID_RE = /^[A-Za-z0-9_-]+$/;
 
 const MAX_MIME_TYPE_LENGTH = 255;
 
@@ -242,7 +238,9 @@ export class AssetStorageService implements IAssetStorageService {
    * Generate presigned upload URL
    *
    * Generates a unique objectKey bound to the uploader under the tmp/ prefix:
-   * tmp/{ownerId}/{year}-{month}-{day}-{nanoid(8)}{.ext}
+   * tmp/{ownerId}/{year}-{month}-{day}-{nanoid(8)}{.ext}, built from the parts
+   * of the shape ownership accepts (`temp-asset-key.ts`), so every key it
+   * issues stays usable.
    *
    * @param params - Optional filename and mimeType; ownership comes from identity
    * @returns Presigned upload URL, generated objectKey, and expiry
@@ -258,7 +256,7 @@ export class AssetStorageService implements IAssetStorageService {
       resource: userResource(identity.userId),
     });
     const ownerId = identity.userId;
-    if (!OWNER_ID_RE.test(ownerId)) {
+    if (!TEMP_ASSET_OWNER_RE.test(ownerId)) {
       throw new BadUserInputError("ownerId must be a single path segment");
     }
 
@@ -336,7 +334,12 @@ export class AssetStorageService implements IAssetStorageService {
       .send(
         new CopyObjectCommand({
           Bucket: this.config.bucket,
-          CopySource: `${this.config.bucket}/${objectKey}`,
+          // Encoded per segment, as S3 reads it: the source names exactly
+          // the one object, never a path or query a store could reinterpret.
+          CopySource: `${this.config.bucket}/${objectKey
+            .split("/")
+            .map(encodeURIComponent)
+            .join("/")}`,
           Key: newObjectKey,
         }),
       )
