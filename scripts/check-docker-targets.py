@@ -18,6 +18,10 @@ MCP hosts and Git over HTTPS work at all (w0/m10). For each of them this checks:
     sign-in cookie, and backend-v2 answers CORS only for beancount.io,
     localhost and `EXTRA_ALLOWED_ORIGINS` (`DASHBOARD_URL` does not count), so
     without it the browser refuses every API answer on a self-hosted domain;
+  * backend-v2 is passed `AUTH_COOKIE_DOMAIN` from `.env`, with no default.
+    Unset, the sign-in cookie names `.beancount.io`, which a browser drops on
+    any other domain, so the dashboard on APP_DOMAIN cannot sign in however
+    `.env` sets it (docker-single-psql went without it until w3/m2/005);
   * the Caddyfile's one route to Gitea is `reverse_proxy gitea:<port>`, alone in
     `handle /avatars/*` of the `{$GIT_DOMAIN}` site. Gitea builds avatar links
     from its ROOT_URL on that host, so the route stays; its pages, API and
@@ -109,6 +113,8 @@ PASS_THROUGH = re.compile(r"^\$\{OAUTH_JWKS_FROM_AUTH_SECRET(:?-)?\}$")
 GIT_PROXY = re.compile(r"^https://\$\{API_DOMAIN(:?[?-][^}]*)?\}/git$")
 LOCAL_GIT_PROXY = re.compile(r"^\$\{SERVER_URL(:?-[^}]*)?\}/git$")
 DASHBOARD_ORIGIN = re.compile(r"^https://\$\{APP_DOMAIN(:?[?-][^}]*)?\}$")
+# From .env, blank or required, never a domain written into the Compose file.
+COOKIE_DOMAIN = re.compile(r"^\$\{AUTH_COOKIE_DOMAIN(:?-|:?\?[^}]*)?\}$")
 TOP_LEVEL = re.compile(r"^([A-Za-z0-9_.-]+):")
 
 
@@ -497,6 +503,18 @@ def cors_problems(env: dict[str, str]) -> list[str]:
     ]
 
 
+def cookie_domain_problems(env: dict[str, str]) -> list[str]:
+    """backend-v2 must take the sign-in cookie's Domain from .env; unset, it names .beancount.io."""
+    domain = env.get("AUTH_COOKIE_DOMAIN")
+    if domain is not None and COOKIE_DOMAIN.match(domain):
+        return []
+    return [
+        "docker-compose.yml: backend-v2 must be passed AUTH_COOKIE_DOMAIN from .env with no default "
+        "(`${AUTH_COOKIE_DOMAIN:-}`); without it the sign-in cookie names .beancount.io, the browser drops it, "
+        f"and the dashboard on APP_DOMAIN cannot sign in whatever .env sets: {domain or 'unset'}"
+    ]
+
+
 def check_local(compose: str) -> list[str]:
     """docker-mac: the Git address, its three published development ports, and the ledger's price relay."""
     env = backend_environment(compose)
@@ -529,6 +547,7 @@ def check(compose: str, env_example: str) -> list[str]:
 
     problems += git_problems(env, GIT_PROXY, "https://${API_DOMAIN}/git")
     problems += cors_problems(env)
+    problems += cookie_domain_problems(env)
     problems += port_problems(compose, EDGE_PUBLISHERS, True)
     problems += migration_problems(compose)
     problems += compose_relay_problems(compose)
@@ -582,9 +601,9 @@ def main(argv: list[str]) -> int:
         else:
             print(
                 f"OK: {target.name} derives its OAuth key from AUTH_SECRET, lets the dashboard call the API, "
-                "serves Git through its proxy, publishes only Caddy's edge, routes only Gitea's avatars, migrates "
-                "before backend-v2 starts, keeps the ledger's price relay off, and starts nothing before its "
-                "placeholder preflight"
+                "takes the sign-in cookie's domain from .env, serves Git through its proxy, publishes only Caddy's "
+                "edge, routes only Gitea's avatars, migrates before backend-v2 starts, keeps the ledger's price "
+                "relay off, and starts nothing before its placeholder preflight"
             )
     return 1 if failed else 0
 

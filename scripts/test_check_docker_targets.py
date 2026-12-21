@@ -40,6 +40,7 @@ LOCAL = guard.LOCAL_TARGET
 PASS_LINE = "      OAUTH_JWKS_FROM_AUTH_SECRET: ${OAUTH_JWKS_FROM_AUTH_SECRET:-}\n"
 GIT_LINE = "      GIT_PUBLIC_URL: https://${API_DOMAIN:?Set API_DOMAIN in .env}/git\n"
 CORS_LINE = "      EXTRA_ALLOWED_ORIGINS: https://${APP_DOMAIN:?Set APP_DOMAIN in .env}\n"
+COOKIE_LINE = "      AUTH_COOKIE_DOMAIN: ${AUTH_COOKIE_DOMAIN:-}\n"
 LOCAL_GIT_LINE = "      GIT_PUBLIC_URL: ${SERVER_URL:-http://localhost:42601}/git\n"
 EXAMPLE_LINE = "OAUTH_JWKS_FROM_AUTH_SECRET=true\n"
 AVATAR_BLOCK = "\thandle /avatars/* {\n\t\treverse_proxy gitea:3000\n\t}\n"
@@ -178,6 +179,38 @@ class EachSettingFailsAlone(unittest.TestCase):
         moved = replaced_in(compose, "backend-v2", CORS_LINE, "")
         moved = replaced(moved, "      MANAGED_PRICE_ORIGINS:", CORS_LINE + "      MANAGED_PRICE_ORIGINS:")
         self.assert_one_problem(moved, example, "EXTRA_ALLOWED_ORIGINS must list")
+
+    def test_not_passing_the_cookie_domain_from_env_fails(self) -> None:
+        # docker-single-psql went without it from November until w3/m2/005, so
+        # the cookie named .beancount.io whatever .env set.
+        for new in (
+            "",
+            "      # " + COOKIE_LINE.lstrip(),
+            "      AUTH_COOKIE_DOMAIN: .books.example.com\n",
+            "      AUTH_COOKIE_DOMAIN: ${AUTH_COOKIE_DOMAIN:-.beancount.io}\n",
+            "      AUTH_COOKIE_DOMAIN: .${APP_DOMAIN:?Set APP_DOMAIN in .env}\n",
+        ):
+            for target in TARGETS:
+                with self.subTest(target=target.name, new=new):
+                    compose, example = files(target)
+                    changed = replaced_in(compose, "backend-v2", COOKIE_LINE, new)
+                    self.assert_one_problem(changed, example, "must be passed AUTH_COOKIE_DOMAIN from .env")
+
+    def test_the_cookie_domain_quoted_or_required_passes(self) -> None:
+        for new in (
+            '      AUTH_COOKIE_DOMAIN: "${AUTH_COOKIE_DOMAIN:-}"\n',
+            "      AUTH_COOKIE_DOMAIN: ${AUTH_COOKIE_DOMAIN}\n",
+            "      AUTH_COOKIE_DOMAIN: ${AUTH_COOKIE_DOMAIN:?Set AUTH_COOKIE_DOMAIN in .env}\n",
+        ):
+            with self.subTest(new=new):
+                compose, example = files(TARGETS[1])
+                self.assertEqual(guard.check(replaced_in(compose, "backend-v2", COOKIE_LINE, new), example), [])
+
+    def test_the_cookie_domain_on_another_service_fails(self) -> None:
+        compose, example = files(TARGETS[0])
+        moved = replaced_in(compose, "backend-v2", COOKIE_LINE, "")
+        moved = replaced(moved, "      MANAGED_PRICE_ORIGINS:", COOKIE_LINE + "      MANAGED_PRICE_ORIGINS:")
+        self.assert_one_problem(moved, example, "must be passed AUTH_COOKIE_DOMAIN from .env")
 
     def test_a_compose_file_without_backend_v2_fails(self) -> None:
         no_backend = "services:\n  dashboard:\n    environment:\n      PORT: 3000\n"
@@ -480,6 +513,16 @@ class CommandLine(unittest.TestCase):
             compose = broken / "docker-compose.yml"
             compose.write_text(replaced(compose.read_text(), PASS_LINE, ""))
             self.assertEqual(guard.main(["check-docker-targets.py", str(TARGETS[1]), str(broken)]), 1)
+
+    def test_a_copy_without_the_cookie_domain_exits_one(self) -> None:
+        for target in TARGETS:
+            with self.subTest(target=target.name), tempfile.TemporaryDirectory() as scratch:
+                broken = pathlib.Path(scratch) / target.name
+                shutil.copytree(target, broken, ignore=shutil.ignore_patterns(".env"))
+                compose = broken / "docker-compose.yml"
+                self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 0)
+                compose.write_text(replaced_in(compose.read_text(), "backend-v2", COOKIE_LINE, ""))
+                self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 1)
 
     def test_a_broken_docker_mac_exits_one(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
