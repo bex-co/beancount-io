@@ -4349,6 +4349,10 @@ def _ungrouped_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None
     An ORDER BY expression no SELECT target names is compiled as a hidden
     target, whose name is None, and Beanquery's refusal printed that name.
     `order_spec` pairs each ORDER BY entry with its target, which finds it.
+
+    `GROUP BY` reads a leading integer as a target's position, so a target
+    written `2`, `1.5`, `2026-01-01` or `2 * number` is grouped by its own
+    position instead, which BQL accepts for every SELECT target (w1/620).
     """
     select, targets = scope.get("node"), scope.get("c_targets") or []
     grouped = list(scope.get("group_indexes") or [])
@@ -4358,10 +4362,13 @@ def _ungrouped_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None
     if not missing or len(order) != len(order_by) or any(index >= len(targets) for index in missing):
         return None
     selected: dict[str, None] = {}
+    regrouped: dict[str, None] = {}
     ordered: dict[str, None] = {}
     for index in missing:
         if getattr(targets[index], "name", None) is not None:
-            selected[_grouped_spelling(select, grouped, index) or targets[index].name] = None
+            spelled = _grouped_spelling(select, grouped, index) or targets[index].name
+            selected[spelled] = None
+            regrouped[str(index + 1) if re.match(r"[0-9]", spelled) else spelled] = None
             continue
         spelled = next((entry for entry, (at, _) in zip(order_by, order, strict=True) if at == index), None)
         if spelled is None:
@@ -4383,8 +4390,8 @@ def _ungrouped_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None
     known = [column for column in listed if isinstance(column, str)]
     if len(known) == len(listed):
         having = _spelled(getattr(group_by, "having", None))
-        clause = ", ".join(dict.fromkeys([*known, *selected, *ordered])) + (f" HAVING {having}" if having else "")
-        advice.append(f"Group by {them({**selected, **ordered})} as well: GROUP BY {clause}")
+        clause = ", ".join(dict.fromkeys([*known, *regrouped, *ordered])) + (f" HAVING {having}" if having else "")
+        advice.append(f"Group by {them({**regrouped, **ordered})} as well: GROUP BY {clause}")
     if selected:
         advice.append(
             f"Or select an aggregate of {them(selected)} instead: {', '.join(f'max({name})' for name in selected)}"

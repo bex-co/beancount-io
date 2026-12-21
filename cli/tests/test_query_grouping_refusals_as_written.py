@@ -44,6 +44,15 @@ AGGREGATE = "GROUP BY lists the columns rows are grouped on; an aggregate is com
 SUBQUERY = "Compare with each row of a subquery instead: account = ANY(SELECT account WHERE number > 0)"
 MEMBERSHIP = "Or test whether a set such as tags holds a value with IN: 'grocery' IN tags"
 
+#: Targets `GROUP BY` would read as a position, so its recipe lists them by their own (w1/620): name, text, alias.
+DIGIT_LEADING = [
+    ("integer", "2", "weight"),
+    ("zero", "0", "zero"),
+    ("decimal", "1.5", "rate"),
+    ("date", "2026-01-01", "day"),
+    ("product", "2 * number", "twice"),
+]
+
 #: Each refusal: the query, its message after "Cannot run this BQL query: ", and its advice.
 REFUSALS = {
     "order-by-ungrouped": (
@@ -88,6 +97,23 @@ REFUSALS = {
         "SELECT account, date, sum(position) GROUP BY account",
         "it selects date, which it does not group by.",
         [UNGROUPED, "Group by it as well: GROUP BY account, date", "Or select an aggregate of it instead: max(date)"],
+    ),
+    **{
+        f"selected-{name}": (
+            f"SELECT account, count(*), {written} AS {alias} GROUP BY account",
+            f"it selects {written}, which it does not group by.",
+            [
+                UNGROUPED,
+                "Group by it as well: GROUP BY account, 3",
+                f"Or select an aggregate of it instead: max({written})",
+            ],
+        )
+        for name, written, alias in DIGIT_LEADING
+    },
+    "selected-twice": (
+        "SELECT account, 2 AS a, 2 AS b, count(*) GROUP BY account",
+        "it selects 2, which it does not group by.",
+        [UNGROUPED, "Group by them as well: GROUP BY account, 2, 3", "Or select an aggregate of it instead: max(2)"],
     ),
 }
 
@@ -182,6 +208,7 @@ def _with(query: str, recipe: str) -> str:
         "group-by-aggregate",
         "group-by-aggregate-alias",
         "selected-ungrouped",
+        "selected-twice",
     ],
 )
 def test_each_clause_it_recommends_runs(tmp_path: Path, name: str) -> None:
@@ -191,6 +218,16 @@ def test_each_clause_it_recommends_runs(tmp_path: Path, name: str) -> None:
 
     for recipe in recipes:
         assert _rows(tmp_path, _with(query, recipe))
+
+
+@pytest.mark.parametrize(("name", "alias"), [(name, alias) for name, _, alias in DIGIT_LEADING])
+def test_a_target_that_starts_with_a_digit_is_grouped_by_its_position(tmp_path: Path, name: str, alias: str) -> None:
+    """`GROUP BY account, 2` named count(*), `0` no target, and `1.5` or `2026-01-01` did not parse (w1/620)."""
+    query, _, advice = REFUSALS[f"selected-{name}"]
+
+    rows = _rows(tmp_path, _with(query, advice[1]))
+    assert rows
+    assert rows == _rows(tmp_path, f"{query}, {alias}")
 
 
 def test_ordering_groups_by_an_aggregate_answers_newest_first(tmp_path: Path) -> None:
