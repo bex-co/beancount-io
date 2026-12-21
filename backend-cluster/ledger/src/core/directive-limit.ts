@@ -56,17 +56,27 @@ async function loadCommitted(
   ref?: string,
 ): Promise<CommittedLedger> {
   const commitClient = client as unknown as GiteaCommitClient;
+  const cacheHelper = getCacheHelper();
+  if (ref) {
+    // The loader looks the pinned commit up with the caller's client before
+    // its cache, which is their access check; HEAD plays no part.
+    const { files } = await loadCachedFileMapForRepo(
+      commitClient,
+      cacheHelper,
+      owner,
+      repoName,
+      { committedOnly: true, ref },
+    );
+    return { files, sha: ref };
+  }
   // One Gitea round trip: both resolve HEAD through the same coalesced call.
-  // With a pinned ref the loader may answer from cache without asking Gitea, so
-  // HEAD is still resolved with the caller's client: it is their access check.
   const [head, { files }] = await Promise.all([
     resolveHeadShaCoalesced(commitClient, owner, repoName),
-    loadCachedFileMapForRepo(commitClient, getCacheHelper(), owner, repoName, {
+    loadCachedFileMapForRepo(commitClient, cacheHelper, owner, repoName, {
       committedOnly: true,
-      ...(ref ? { ref } : {}),
     }),
   ]);
-  return { files, sha: ref ?? head ?? null };
+  return { files, sha: head ?? null };
 }
 
 export interface DirectiveCount {

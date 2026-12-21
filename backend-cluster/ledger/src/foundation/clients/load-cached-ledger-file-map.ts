@@ -17,6 +17,7 @@ import {
   type ManagedPriceSource,
 } from "@/foundation/managed-prices";
 import { CACHE_KEYS, TTL, type CacheHelper } from "@/shared/cache";
+import { NotFoundError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import { lock } from "@/shared/lock";
 
@@ -57,9 +58,11 @@ const MAX_CACHED_FILE_MAP_BYTES = 4 * 1024 * 1024;
  *
  * Access safety: the SHA is resolved with the SAME user-scoped client used for
  * the load, so an unauthorized caller cannot resolve the SHA for a private repo
- * and therefore cannot construct the cache key; and if resolution is skipped
- * (see below), the fallback load uses that same client. The cache never widens
- * who can read a repo.
+ * and therefore cannot construct the cache key; and if HEAD resolution is
+ * skipped (see below), the fallback load uses that same client. A caller that
+ * pins a ref already holds a key, so the pinned commit is looked up with their
+ * client before the cache is read, and that lookup's refusal propagates. The
+ * cache never widens who can read a repo.
  */
 
 /** The extra Gitea method the cached loader needs beyond {@link GiteaClientLike}. */
@@ -115,6 +118,34 @@ async function resolveHeadSha(
     });
     return null;
   }
+}
+
+/**
+ * Resolve a pinned `ref` to the full SHA of the commit it names, with the
+ * caller's own client. Unlike {@link resolveHeadSha} this throws: the cache
+ * key names a commit, not a caller, so this lookup is the only access check a
+ * pinned load gets before a cache hit. Gitea's refusal propagates unchanged.
+ * A ref must name a commit, in full or abbreviated; one that Gitea resolves
+ * to a different commit (a branch or tag spelled like a SHA) is NotFound.
+ */
+async function resolvePinnedSha(
+  client: GiteaCommitClient,
+  owner: string,
+  repo: string,
+  ref: string,
+): Promise<string> {
+  const res = await client.repos.repoGetAllCommits(owner, repo, {
+    sha: ref,
+    limit: 1,
+    stat: false,
+    verification: false,
+    files: false,
+  });
+  const sha = res.data?.[0]?.sha;
+  if (!sha || !sha.toLowerCase().startsWith(ref.toLowerCase())) {
+    throw new NotFoundError("Commit", ref);
+  }
+  return sha;
 }
 
 /**
@@ -246,9 +277,11 @@ export async function overlayProjectedManagedPrices(
 /**
  * Load a ledger repo's FileMap through the SHA-keyed Redis cache. On a cache
  * hit this serves the FileMap without any tree/contents round-trips (the single
- * commit lookup — shared across concurrent same-client loads — is the only
- * Gitea call); on a miss it fetches via {@link fetchBeanFileMap}, pinned to the
- * resolved SHA so the tree and file reads observe one consistent commit.
+ * commit lookup — for HEAD, shared across concurrent same-client loads — is
+ * the only Gitea call); on a miss it fetches via {@link fetchBeanFileMap},
+ * pinned to the resolved SHA so the tree and file reads observe one consistent
+ * commit. A pinned `ref` other than HEAD must name a commit (see
+ * {@link resolvePinnedSha}).
  *
  * The cached value (a plain `path → contents` record) round-trips through the
  * cache codec unchanged. `getOrSet` is read-through, stampede-guarded, and
@@ -266,20 +299,14 @@ export async function loadCachedFileMapForRepo(
 ): Promise<LoadedLedgerWithManagedPrices> {
   const entryPoint = options.entryPoint ?? DEFAULT_ENTRY_POINT;
 
-  // A caller that already pinned a concrete ref has a content address; otherwise
-  // resolve HEAD to one so the cache key is stable per commit.
-  //
-  // ⚠️ ACCESS-CHECK CAVEAT (internal-only branch): on the HEAD path the
-  // caller's OWN client resolves the SHA, so a cache hit still implies the
-  // caller could read the repo. On the pinned-ref path a cache HIT is served
-  // without ever touching the caller's client — no access check runs. Every
-  // current call site passes no ref; if you add one where `ref` derives from
-  // caller input, you MUST verify repo access first (e.g. resolve HEAD with
-  // the caller's client and discard the result).
-  const sha =
-    options.ref && options.ref !== "HEAD"
-      ? options.ref
-      : await resolveHeadShaCoalesced(client, owner, repo);
+  // Resolve the load to a commit with the caller's own client, so the cache key
+  // is stable per commit and a cache hit implies the caller could read it: the
+  // pinned commit when a ref is given (throwing), HEAD otherwise.
+  const pinnedRef =
+    options.ref && options.ref !== "HEAD" ? options.ref : undefined;
+  const sha = pinnedRef
+    ? await resolvePinnedSha(client, owner, repo, pinnedRef)
+    : await resolveHeadShaCoalesced(client, owner, repo);
 
   if (!sha) {
     return withManagedPrices(
@@ -300,7 +327,7 @@ export async function loadCachedFileMapForRepo(
   // single-Redis deployment — and even with `allkeys-lru`, bounding our own
   // footprint is deliberate. Best-effort + fail-open: a stale pointer or
   // failed delete only leaves an extra copy to age out by TTL.
-  if (!options.ref || options.ref === "HEAD") {
+  if (!pinnedRef) {
     await evictSupersededFileMap(client, cacheHelper, owner, repo, sha);
   }
 
