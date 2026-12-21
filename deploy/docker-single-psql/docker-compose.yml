@@ -43,6 +43,44 @@ volumes:
   redis_data:
 
 services:
+  # Stops the stack while .env holds a change-me placeholder from .env.example
+  # (preflight.sh; README.md, "First boot"). Every other service waits for it.
+  # It reads the data volumes, read-only, only to tell a new install from one
+  # that has already stored some of these values. A completed container is
+  # expected.
+  preflight:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: "no"
+    logging: *default-logging
+    network_mode: none
+    volumes:
+      - ./preflight.sh:/preflight.sh:ro
+      - postgres_data:/preflight/postgres/shared:ro
+      - gitea_data:/preflight/gitea:ro
+    environment:
+      # Applied from .env on every start: a new value there is the whole fix.
+      # postgres-init reapplies the two application passwords on every boot.
+      PREFLIGHT_ENV_ONLY: AUTH_SECRET COOKIE_SECRETS ADMIN_TOKEN METRICS_API_TOKEN GITEA_INTERNAL_TOKEN GITEA_LFS_JWT_SECRET GITEA_OAUTH2_JWT_SECRET GITEA_DB_PASSWORD BACKEND_DB_PASSWORD
+      # Stored in PostgreSQL or in Gitea on first boot: these only warn on an
+      # existing install, with how to rotate each where it is stored.
+      PREFLIGHT_PERSISTED: FAVA_API_ADMIN_PASSWORD POSTGRES_SUPERUSER_PASSWORD GITEA_SECRET_KEY
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      COOKIE_SECRETS: ${COOKIE_SECRETS:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      METRICS_API_TOKEN: ${METRICS_API_TOKEN:-}
+      GITEA_INTERNAL_TOKEN: ${GITEA_INTERNAL_TOKEN:-}
+      GITEA_LFS_JWT_SECRET: ${GITEA_LFS_JWT_SECRET:-}
+      GITEA_OAUTH2_JWT_SECRET: ${GITEA_OAUTH2_JWT_SECRET:-}
+      GITEA_DB_PASSWORD: ${GITEA_DB_PASSWORD:-}
+      BACKEND_DB_PASSWORD: ${BACKEND_DB_PASSWORD:-}
+      FAVA_API_ADMIN_PASSWORD: ${FAVA_API_ADMIN_PASSWORD:-}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-}
+      GITEA_SECRET_KEY: ${GITEA_SECRET_KEY:-}
+      # Names only, for the rotation commands it prints.
+      FAVA_API_ADMIN_USER: ${FAVA_API_ADMIN_USER:-}
+      POSTGRES_SUPERUSER: ${POSTGRES_SUPERUSER:-postgres}
+    entrypoint: ["/bin/sh", "/preflight.sh"]
+
   caddy:
     image: ${CADDY_IMAGE:-caddy:2-alpine}
     restart: unless-stopped
@@ -64,6 +102,8 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
+      preflight:
+        condition: service_completed_successfully
       dashboard:
         condition: service_healthy
       backend-v2:
@@ -90,6 +130,8 @@ services:
     expose:
       - "3000"
     depends_on:
+      preflight:
+        condition: service_completed_successfully
       backend-v2:
         condition: service_healthy
     healthcheck:
@@ -109,6 +151,8 @@ services:
     expose:
       - "4104"
     depends_on:
+      preflight:
+        condition: service_completed_successfully
       backend-migrate:
         condition: service_completed_successfully
       gitea-init:
@@ -218,6 +262,8 @@ services:
     networks:
       - private
     depends_on:
+      preflight:
+        condition: service_completed_successfully
       postgres-init:
         condition: service_completed_successfully
     environment:
@@ -236,6 +282,8 @@ services:
     expose:
       - "8000"
     depends_on:
+      preflight:
+        condition: service_completed_successfully
       gitea:
         condition: service_healthy
     environment:
@@ -276,6 +324,8 @@ services:
     volumes:
       - gitea_data:/data
     depends_on:
+      preflight:
+        condition: service_completed_successfully
       postgres-init:
         condition: service_completed_successfully
     environment:
@@ -328,6 +378,8 @@ services:
     volumes:
       - gitea_data:/data
     depends_on:
+      preflight:
+        condition: service_completed_successfully
       gitea:
         condition: service_healthy
     environment:
@@ -359,6 +411,9 @@ services:
       - private
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    depends_on:
+      preflight:
+        condition: service_completed_successfully
     command:
       - "postgres"
       - "-c"
@@ -387,6 +442,8 @@ services:
     volumes:
       - ./init-databases.sh:/init-databases.sh:ro
     depends_on:
+      preflight:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     environment:
@@ -411,6 +468,9 @@ services:
       - private
     volumes:
       - redis_data:/data
+    depends_on:
+      preflight:
+        condition: service_completed_successfully
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]

@@ -17,6 +17,12 @@ The post script is idempotent: it creates the Gitea admin user (from
 `FAVA_API_ADMIN_USER` / `FAVA_API_ADMIN_PASSWORD` in `.env`) and applies
 backend-v2's database migrations. Re-run it any time.
 
+It also lists every value in `.env` that still holds `change-me`, and backend-v2
+logs the same warning for its own secrets. Unlike the production targets, this
+development stack starts with them anyway, on a first boot and after an
+upgrade. Replace them if other devices can reach it: set new values before the
+first boot, since the Gitea admin's password is stored in Gitea once created.
+
 Then open the dashboard at **http://localhost:42600**.
 
 To exercise paid API-key creation without contacting Stripe, add the local

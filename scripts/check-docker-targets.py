@@ -38,6 +38,16 @@ target has one; on bex (the root `bex.yaml`, checked in the default run) the
 API's start command runs `scripts/migrate-deploy.js`, stopping on failure,
 before `yarn start`.
 
+In `docker` and `docker-single-psql` every service waits for the one-shot
+`preflight` service, which runs the target's `preflight.sh` to stop the stack
+while `.env` holds a `change-me` placeholder. It uses an image the stack
+already runs, and mounts read-only, at the paths the script reads, every
+volume a PostgreSQL service keeps its data in and Gitea's `/data` volume. Each
+`.env.example` key holding `change-me` is passed to it and listed once, in
+`PREFLIGHT_ENV_ONLY` (refused on every install) or `PREFLIGHT_PERSISTED`
+(refused on a new install, a warning on one that has stored it); the four that
+backend-v2 itself refuses in production are env-only.
+
     python3 scripts/check-docker-targets.py [target directory ...]
 
 It reads the files as text (the standard library has no YAML parser) and
@@ -74,6 +84,18 @@ MIGRATOR = "scripts/migrate-deploy.js"
 GATED_HOST = "MANAGED_PRICE_GATED_HOST"
 EMPTY_SCALARS = {'""', "''"}
 BLUEPRINT_LEDGER = "beancount-ledger"
+
+# The one-shot service every other service waits for, and what it must see.
+PREFLIGHT = "preflight"
+PREFLIGHT_SCRIPT = "preflight.sh"
+PREFLIGHT_ENTRYPOINT = '["/bin/sh", "/preflight.sh"]'
+PREFLIGHT_LISTS = ("PREFLIGHT_ENV_ONLY", "PREFLIGHT_PERSISTED")
+# backend-v2 refuses these in production by itself (src/config/placeholder-secrets.ts),
+# so the preflight refuses them on every install too.
+BACKEND_REFUSES = ("AUTH_SECRET", "COOKIE_SECRETS", "ADMIN_TOKEN", "METRICS_API_TOKEN")
+PLACEHOLDER = re.compile(r"change-me", re.IGNORECASE)
+POSTGRES_DATA = "/var/lib/postgresql/data"
+GITEA_DATA = "/data"
 
 SERVICE = re.compile(r"^  ([A-Za-z0-9_.-]+):\s*$")
 ENVIRONMENT = re.compile(r"^    environment:\s*$")
@@ -269,6 +291,98 @@ def migration_problems(compose: str) -> list[str]:
     return problems
 
 
+def mounts(body: list[str]) -> list[tuple[str, str, str]]:
+    """A service's short-syntax `volumes:` entries, each as (source, target, options)."""
+    found: list[tuple[str, str, str]] = []
+    for line in service_key(body, "volumes") or []:
+        source, _, rest = line.removeprefix("- ").strip().strip("'\"").partition(":")
+        target, _, options = rest.partition(":")
+        found.append((source, target, options))
+    return found
+
+
+def preflight_problems(compose: str, env_example: str) -> list[str]:
+    """Every service waits for `preflight`, which sees each placeholder and, read-only, each data volume."""
+    found = services(compose)
+    body = found.get(PREFLIGHT)
+    if body is None:
+        return [
+            f"docker-compose.yml: no `{PREFLIGHT}` service; a one-shot service running {PREFLIGHT_SCRIPT} must stop "
+            "the stack while .env holds a change-me placeholder from .env.example"
+        ]
+    others = {name: service for name, service in found.items() if name != PREFLIGHT}
+    problems: list[str] = []
+    for name, service in others.items():
+        condition = dependencies(service).get(PREFLIGHT)
+        if condition != "service_completed_successfully":
+            problems.append(
+                f"docker-compose.yml: {name} must wait for {PREFLIGHT} with `depends_on: {PREFLIGHT}: condition: "
+                f"service_completed_successfully` (found: {condition or 'no dependency'}), or it can start on a "
+                "change-me placeholder"
+            )
+
+    image = " ".join(service_key(body, "image") or [])
+    if not image or image not in {" ".join(service_key(other, "image") or []) for other in others.values()}:
+        problems.append(
+            f"docker-compose.yml: {PREFLIGHT} must use an image another service of the stack already runs, so it "
+            f"adds nothing to pull; found: {image or 'none'}"
+        )
+    entrypoint = " ".join(service_key(body, "entrypoint") or [])
+    own = mounts(body)
+    if entrypoint != PREFLIGHT_ENTRYPOINT or (f"./{PREFLIGHT_SCRIPT}", f"/{PREFLIGHT_SCRIPT}") not in {
+        (source, target) for source, target, _ in own
+    }:
+        problems.append(
+            f"docker-compose.yml: {PREFLIGHT} must mount ./{PREFLIGHT_SCRIPT} at /{PREFLIGHT_SCRIPT} and run "
+            f"`entrypoint: {PREFLIGHT_ENTRYPOINT}`; found: {entrypoint or 'no entrypoint'}"
+        )
+    for source, target, options in own:
+        if "ro" not in options.split(","):
+            problems.append(
+                f"docker-compose.yml: {PREFLIGHT} mounts {source} at {target} writable; it only reads, so add `:ro`"
+            )
+
+    # The volumes that tell a new install from an existing one, at the paths preflight.sh reads.
+    seen = {(source, target) for source, target, _ in own}
+    for name, service in others.items():
+        for source, target, _ in mounts(service):
+            if target == POSTGRES_DATA:
+                ok = any(s == source and re.fullmatch(r"/preflight/postgres/[A-Za-z0-9_.-]+", t) for s, t in seen)
+                where = "/preflight/postgres/<name>"
+            elif name == "gitea" and target == GITEA_DATA:
+                ok, where = (source, "/preflight/gitea") in seen, "/preflight/gitea"
+            else:
+                continue
+            if not ok:
+                problems.append(
+                    f"docker-compose.yml: {PREFLIGHT} must mount {name}'s {target} volume `{source}` read-only at "
+                    f"{where}; without it a stack that has stored its passwords looks like a new install"
+                )
+
+    env = service_environment(compose, PREFLIGHT)
+    env_only, persisted = (env.get(key, "").strip("'\"").split() for key in PREFLIGHT_LISTS)
+    listed = env_only + persisted
+    for key, value in env_example_values(env_example).items():
+        if PLACEHOLDER.search(value) and listed.count(key) != 1:
+            problems.append(
+                f".env.example: {key} holds a change-me placeholder, so {PREFLIGHT} must list it exactly once, in "
+                f"PREFLIGHT_ENV_ONLY or PREFLIGHT_PERSISTED (found {listed.count(key)} times)"
+            )
+    for key in listed:
+        if not re.fullmatch(rf"\$\{{{key}(:?[?-][^}}]*)?\}}", env.get(key, "")):
+            problems.append(
+                f"docker-compose.yml: {PREFLIGHT} lists {key} but is not passed it from .env "
+                f"(`{key}: ${{{key}:-}}`); found: {env.get(key) or 'unset'}"
+            )
+    for key in BACKEND_REFUSES:
+        if key not in env_only:
+            problems.append(
+                f"docker-compose.yml: {PREFLIGHT}'s PREFLIGHT_ENV_ONLY must list {key}: backend-v2 refuses its "
+                "placeholder in production on every install, so the preflight must not only warn"
+            )
+    return problems
+
+
 def blueprint_problems(blueprint: str) -> list[str]:
     """bex: the API migrates in its start command, stopping on failure, before it serves; the ledger relays no credential."""
     problems = relay_problems(blueprint_ledger_values(blueprint).get(GATED_HOST), "bex.yaml")
@@ -399,6 +513,7 @@ def check(compose: str, env_example: str) -> list[str]:
     problems += port_problems(compose, EDGE_PUBLISHERS, True)
     problems += migration_problems(compose)
     problems += compose_relay_problems(compose)
+    problems += preflight_problems(compose, env_example)
 
     values = env_example_values(env_example)
     if values.get("OAUTH_JWKS_FROM_AUTH_SECRET") != "true":
@@ -433,6 +548,8 @@ def main(argv: list[str]) -> int:
         else:
             problems = check(compose, (target / ".env.example").read_text())
             problems += gitea_route_problems((target / "Caddyfile").read_text())
+            if not (target / PREFLIGHT_SCRIPT).is_file():
+                problems.append(f"{PREFLIGHT_SCRIPT}: missing; the {PREFLIGHT} service mounts and runs it")
         if problems:
             failed = True
             print(f"{target}: {len(problems)} problem(s)", file=sys.stderr)
@@ -447,7 +564,7 @@ def main(argv: list[str]) -> int:
             print(
                 f"OK: {target.name} derives its OAuth key from AUTH_SECRET, serves Git through its proxy, "
                 "publishes only Caddy's edge, routes only Gitea's avatars, migrates before backend-v2 starts, "
-                "and keeps the ledger's price relay off"
+                "keeps the ledger's price relay off, and starts nothing before its placeholder preflight"
             )
     return 1 if failed else 0
 

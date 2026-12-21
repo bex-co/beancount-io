@@ -44,6 +44,9 @@ Edit `.env`:
 2. Replace every `change-me` value. `openssl rand -hex 32` produces values that
    are both strong and safe inside the generated PostgreSQL URI. Leave
    `OAUTH_JWKS_FROM_AUTH_SECRET=true` as it is ([OAuth signing key](#oauth-signing-key)).
+   A new install refuses to start until every `change-me` is replaced:
+   `docker compose logs preflight` names each one left. Nothing is stored
+   before then, so editing `.env` and starting again is the whole fix.
 3. Set `SELF_HOST=true` when you run the stack for yourself or your own users.
    Sign-up then asks for no email verification, no plan limits apply, and
    sign-up closes once the first account exists, so create yours right after
@@ -66,8 +69,11 @@ docker compose up -d --build
 docker compose ps --all
 ```
 
-Two one-shot services should finish with exit code 0:
+Three one-shot services should finish with exit code 0:
 
+- `preflight` runs before every other service and stops the stack while `.env`
+  holds a `change-me` placeholder ([Upgrade note](#upgrade-note-placeholder-secrets-and-giteas-site-2026-12-21)
+  says what it refuses on a stack that has already run).
 - `gitea-init` creates the Gitea administrator idempotently.
 - `backend-migrate` applies pending backend database migrations before the API
   is allowed to start.
@@ -87,10 +93,10 @@ the dashboard and the app show and answers 404 for everything else. Gitea's
 pages, its API and its sign-in page are not on the internet; see
 [Gitea administration](#gitea-administration) for admin work.
 
-If startup stops at either one-shot service, inspect it directly:
+If startup stops at a one-shot service, inspect it directly:
 
 ```zsh
-docker compose logs gitea-init backend-migrate
+docker compose logs preflight gitea-init backend-migrate
 docker compose logs backend-v2 ledger gitea
 ```
 
@@ -204,6 +210,65 @@ the new backend starts. Compose does not notice a changed `Caddyfile`, which
 is mounted rather than built in: when a release changes it, also run
 `docker compose restart caddy`. Changing `API_DOMAIN` requires a dashboard
 rebuild because the browser-facing API URL is compiled into its bundle.
+`preflight` runs first on every `up`: it stops the upgrade if `.env` still
+holds a placeholder the stack reads on every start, and leaves its warnings in
+`docker compose logs preflight`.
+
+### Upgrade note: placeholder secrets and Gitea's site (2026-12-21)
+
+From this release, the one-shot `preflight` service checks `.env` for the
+`change-me` placeholders of `.env.example` before anything else starts:
+
+- **Values applied from `.env` on every start** stop the stack: `AUTH_SECRET`,
+  `COOKIE_SECRETS`, `ADMIN_TOKEN`, `METRICS_API_TOKEN`, `GITEA_INTERNAL_TOKEN`,
+  `GITEA_LFS_JWT_SECRET` and `GITEA_OAUTH2_JWT_SECRET`. `docker compose up -d`
+  reports that `preflight` did not complete, and `docker compose logs preflight`
+  names each one; backend-v2 also refuses the first four by itself and names
+  them in `docker compose logs backend-v2`. Give each a new value
+  (`openssl rand -hex 32`; `COOKIE_SECRETS` stays a JSON array, `["<value>"]`)
+  and run `docker compose up -d`. Replacing `AUTH_SECRET` signs every user out
+  once and rotates the derived OAuth key, so the app and MCP hosts sign in
+  again; Plaid bank links, if configured, must be linked again. `ledger` shares
+  `ADMIN_TOKEN` and is recreated with it.
+- **Values the stack has already stored** only warn, in
+  `docker compose logs preflight`, and the stack starts: `FAVA_API_ADMIN_PASSWORD`
+  (in Gitea), `GITEA_DB_PASSWORD` and `BACKEND_DB_PASSWORD` (in PostgreSQL), and
+  `GITEA_SECRET_KEY` (Gitea's encrypted data). A new value in `.env` alone would
+  lock the services out of their own data; see
+  [Replace a stored placeholder](#replace-a-stored-placeholder).
+
+`preflight` tells the two apart by the PostgreSQL and Gitea data volumes, which
+it mounts read-only: empty volumes are a new install. If a Compose override
+keeps that data somewhere else, mount the same place into `preflight` too, or
+it takes the stack for a new install and refuses its stored placeholders.
+
+The same release stops serving Gitea's own pages on `GIT_DOMAIN`; only its
+avatar images stay ([Network and data model](#network-and-data-model)). After
+`docker compose up -d`, run `docker compose restart caddy` to load the new
+Caddyfile, and repoint any clone that still uses `https://<GIT_DOMAIN>/…`:
+`git remote set-url origin https://<API_DOMAIN>/git/<owner>/<ledger>.git`.
+
+### Replace a stored placeholder
+
+Change the value where the stack stored it, then put the same value in `.env`
+and run `docker compose up -d` straight away, which restarts the services that
+use it. Hex values from `openssl rand -hex 32` need no quoting.
+
+- `FAVA_API_ADMIN_PASSWORD`: `gitea admin user change-password`, as in
+  [Gitea administration](#gitea-administration).
+- `GITEA_DB_PASSWORD` and `BACKEND_DB_PASSWORD`: `ALTER ROLE` in each database
+  (with your `*_DB_USER` and `*_DB_NAME` if you changed them):
+
+  ```zsh
+  docker compose exec postgres-gitea psql -U gitea -d gitea \
+    -c "ALTER ROLE gitea PASSWORD '<new value>'"
+  docker compose exec postgres-backend psql -U beancount -d beancount \
+    -c "ALTER ROLE beancount PASSWORD '<new value>'"
+  ```
+
+- `GITEA_SECRET_KEY`: do not change it in place. Gitea has encrypted some of
+  the data it stores with this key, and a different key cannot read that data
+  back.
 
 The default dependency image tags follow patch releases within their selected
 major/minor lines. Pin full tags or image digests in `.env` if your rollout

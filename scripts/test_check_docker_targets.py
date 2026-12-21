@@ -4,8 +4,14 @@ setting that keeps sign-in and Git working fails on its own when it is removed
 or changed, in either production target and, for Git, in docker-mac; so does a
 host port published by a service that must stay internal, a backend-v2 that
 can start before its migrations (Compose or bex.yaml) have run, a Caddyfile
-that routes anything but Gitea's avatar images to Gitea, and a ledger, in any
-target or on bex, that does not set `MANAGED_PRICE_GATED_HOST` to "".
+that routes anything but Gitea's avatar images to Gitea, a ledger, in any
+target or on bex, that does not set `MANAGED_PRICE_GATED_HOST` to "", and a
+service that can start before the placeholder preflight, or a preflight that
+misses a placeholder or a data volume.
+
+It also runs each production target's `preflight.sh` with that target's
+variables against fake data volumes (every `sh`, `dash` and `bash` on PATH),
+and docker-mac's post-start script with Docker stubbed out.
 
     python3 scripts/test_check_docker_targets.py
 """
@@ -13,8 +19,11 @@ target or on bex, that does not set `MANAGED_PRICE_GATED_HOST` to "".
 from __future__ import annotations
 
 import importlib.util
+import os
 import pathlib
+import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 import unittest.mock
@@ -447,6 +456,323 @@ class CommandLine(unittest.TestCase):
             (broken / "docker-compose.yml").write_text(replaced(compose, LOCAL_GIT_LINE, ""))
             self.assertEqual(guard.main(["check-docker-targets.py", str(LOCAL)]), 0)
             self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 1)
+
+
+PREFLIGHT_WAIT = "      preflight:\n        condition: service_completed_successfully\n"
+PREFLIGHT_IMAGE = "    image: ${POSTGRES_IMAGE:-postgres:16-alpine}\n"
+
+
+class PreflightGuard(unittest.TestCase):
+    """Nothing starts before the preflight, which sees each placeholder and, read-only, each data volume."""
+
+    def assert_one_problem(self, compose: str, example: str, needle: str) -> None:
+        found = guard.check(compose, example)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn(needle, found[0])
+
+    def test_every_service_waiting_is_required_one_by_one(self) -> None:
+        for target in TARGETS:
+            compose, example = files(target)
+            names = [name for name in guard.services(compose) if name != "preflight"]
+            self.assertGreaterEqual(len(names), 10)
+            for name in names:
+                with self.subTest(target=target.name, service=name):
+                    changed = replaced_in(compose, name, PREFLIGHT_WAIT, "")
+                    self.assert_one_problem(changed, example, f"{name} must wait for preflight")
+
+    def test_waiting_only_for_its_start_fails(self) -> None:
+        for target in TARGETS:
+            with self.subTest(target=target.name):
+                compose, example = files(target)
+                started = PREFLIGHT_WAIT.replace("service_completed_successfully", "service_started")
+                changed = replaced_in(compose, "postgres-init" if "postgres-init:" in compose else "postgres-gitea",
+                                      PREFLIGHT_WAIT, started)
+                self.assert_one_problem(changed, example, "(found: service_started)")
+
+    def test_a_target_without_it_fails(self) -> None:
+        for target in TARGETS:
+            with self.subTest(target=target.name):
+                compose, example = files(target)
+                renamed = replaced(compose, "\n  preflight:\n", "\n  placeholder-check:\n")
+                self.assert_one_problem(renamed, example, "no `preflight` service")
+
+    def test_an_image_the_stack_does_not_run_fails(self) -> None:
+        compose, example = files(TARGETS[0])
+        changed = replaced_in(compose, "preflight", PREFLIGHT_IMAGE, "    image: alpine:3\n")
+        self.assert_one_problem(changed, example, "an image another service of the stack already runs")
+
+    def test_not_running_the_script_fails(self) -> None:
+        compose, example = files(TARGETS[1])
+        for old, new in (
+            ('entrypoint: ["/bin/sh", "/preflight.sh"]', 'entrypoint: ["/bin/true"]'),
+            ("      - ./preflight.sh:/preflight.sh:ro\n", ""),
+        ):
+            with self.subTest(new=new):
+                self.assert_one_problem(replaced_in(compose, "preflight", old, new), example, "./preflight.sh")
+
+    def test_a_writable_mount_fails(self) -> None:
+        for target in TARGETS:
+            with self.subTest(target=target.name):
+                compose, example = files(target)
+                changed = replaced_in(compose, "preflight", "gitea_data:/preflight/gitea:ro", "gitea_data:/preflight/gitea")
+                self.assert_one_problem(changed, example, "mounts gitea_data at /preflight/gitea writable")
+
+    def test_a_data_volume_it_does_not_see_fails(self) -> None:
+        for target, line, needle in (
+            (TARGETS[0], "      - postgres_backend_data:/preflight/postgres/backend:ro\n", "postgres-backend's"),
+            (TARGETS[0], "      - gitea_data:/preflight/gitea:ro\n", "gitea's /data volume"),
+            (TARGETS[1], "      - postgres_data:/preflight/postgres/shared:ro\n", "postgres's"),
+            (TARGETS[1], "      - gitea_data:/preflight/gitea:ro\n", "gitea's /data volume"),
+        ):
+            with self.subTest(target=target.name, line=line):
+                compose, example = files(target)
+                self.assert_one_problem(replaced_in(compose, "preflight", line, ""), example, needle)
+
+    def test_a_placeholder_it_is_not_told_about_fails(self) -> None:
+        for value in ("change-me-new-secret", '["CHANGE-ME"]'):
+            for target in TARGETS:
+                with self.subTest(target=target.name, value=value):
+                    compose, example = files(target)
+                    self.assert_one_problem(compose, example + f"NEW_SECRET={value}\n", "NEW_SECRET holds a change-me")
+
+    def test_listing_a_placeholder_twice_fails(self) -> None:
+        compose, example = files(TARGETS[0])
+        changed = replaced_in(compose, "preflight", "GITEA_OAUTH2_JWT_SECRET\n", "GITEA_OAUTH2_JWT_SECRET GITEA_SECRET_KEY\n")
+        self.assert_one_problem(changed, example, "GITEA_SECRET_KEY holds a change-me placeholder, so preflight must list it exactly once")
+
+    def test_a_listed_value_it_is_not_passed_fails(self) -> None:
+        for target in TARGETS:
+            for new in ("", "      GITEA_SECRET_KEY: change-me\n"):
+                with self.subTest(target=target.name, new=new):
+                    compose, example = files(target)
+                    changed = replaced_in(compose, "preflight", "      GITEA_SECRET_KEY: ${GITEA_SECRET_KEY:-}\n", new)
+                    self.assert_one_problem(changed, example, "lists GITEA_SECRET_KEY but is not passed it")
+
+    def test_only_warning_on_a_secret_backend_v2_refuses_fails(self) -> None:
+        # backend-v2 stops on these by itself; a preflight that only warned would disagree with it.
+        for target in TARGETS:
+            for key in guard.BACKEND_REFUSES:
+                with self.subTest(target=target.name, key=key):
+                    compose, example = files(target)
+                    env = guard.service_environment(compose, "preflight")
+                    env_only = env["PREFLIGHT_ENV_ONLY"]
+                    persisted = env["PREFLIGHT_PERSISTED"]
+                    moved = " ".join(name for name in env_only.split() if name != key)
+                    changed = replaced_in(compose, "preflight", f"PREFLIGHT_ENV_ONLY: {env_only}\n", f"PREFLIGHT_ENV_ONLY: {moved}\n")
+                    changed = replaced_in(changed, "preflight", f"PREFLIGHT_PERSISTED: {persisted}\n", f"PREFLIGHT_PERSISTED: {persisted} {key}\n")
+                    self.assert_one_problem(changed, example, f"PREFLIGHT_ENV_ONLY must list {key}")
+
+    def test_both_targets_share_one_script(self) -> None:
+        self.assertEqual((TARGETS[0] / "preflight.sh").read_text(), (TARGETS[1] / "preflight.sh").read_text())
+
+    def test_main_fails_a_target_without_the_script(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            broken = pathlib.Path(scratch) / "docker-single-psql"
+            shutil.copytree(TARGETS[1], broken, ignore=shutil.ignore_patterns(".env"))
+            (broken / "preflight.sh").unlink()
+            self.assertEqual(guard.main(["check-docker-targets.py", str(TARGETS[0])]), 0)
+            self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 1)
+
+
+SHELLS = [shell for shell in ("sh", "dash", "bash") if shutil.which(shell)]
+REAL = "0123456789abcdef0123456789abcdef"
+
+
+class PreflightScript(unittest.TestCase):
+    """Each target's preflight.sh, with that target's variables, against fake data volumes."""
+
+    @staticmethod
+    def target_setup(target: pathlib.Path) -> tuple[dict[str, str], list[str], list[str], list[str]]:
+        """The variables the preflight is passed, read from .env.example; its two lists; its Postgres mount names."""
+        compose, example = files(target)
+        env = guard.service_environment(compose, "preflight")
+        values = guard.env_example_values(example)
+        passed = {key: values.get(key, "") for key, written in env.items() if written.startswith("${")}
+        passed["PREFLIGHT_ENV_ONLY"] = env["PREFLIGHT_ENV_ONLY"]
+        passed["PREFLIGHT_PERSISTED"] = env["PREFLIGHT_PERSISTED"]
+        postgres = [path.rpartition("/")[2] for _, path, _ in guard.mounts(guard.services(compose)["preflight"])
+                    if path.startswith("/preflight/postgres/")]
+        return passed, env["PREFLIGHT_ENV_ONLY"].split(), env["PREFLIGHT_PERSISTED"].split(), postgres
+
+    @staticmethod
+    def real(env: dict[str, str], keep: tuple[str, ...] = ()) -> dict[str, str]:
+        """ENV with every placeholder outside KEEP replaced by a random-looking value."""
+        return {key: value if key in keep or not guard.PLACEHOLDER.search(value) else REAL for key, value in env.items()}
+
+    def run_preflight(
+        self, target: pathlib.Path, env: dict[str, str], volumes: dict[str, list[str] | None], every_shell: bool = True
+    ) -> subprocess.CompletedProcess[str]:
+        """Run the script against VOLUMES (mount → files in it; None: not mounted), under every shell on PATH
+        unless EVERY_SHELL is false; each must print the same."""
+        results = []
+        for shell in SHELLS if every_shell else SHELLS[:1]:
+            with tempfile.TemporaryDirectory() as scratch:
+                root = pathlib.Path(scratch)
+                for mount, entries in volumes.items():
+                    if entries is None:
+                        continue
+                    (root / mount).mkdir(parents=True)
+                    for entry in entries:
+                        (root / mount / entry).write_text("16\n")
+                results.append(subprocess.run(
+                    [shell, str(target / "preflight.sh"), str(root)],
+                    env={"PATH": os.environ["PATH"], **env}, capture_output=True, text=True, check=False,
+                ))
+        for result in results[1:]:
+            self.assertEqual((result.returncode, result.stdout), (results[0].returncode, results[0].stdout), SHELLS)
+        self.assertEqual(results[0].stderr, "")
+        return results[0]
+
+    @staticmethod
+    def item(stdout: str, key: str) -> str:
+        """KEY's entry in a warning: its `  KEY` line and the indented lines under it."""
+        lines = stdout.splitlines()
+        start = next(i for i, line in enumerate(lines) if line.startswith(f"  {key}"))
+        end = next((i for i in range(start + 1, len(lines)) if not lines[i].startswith("    ")), len(lines))
+        return "\n".join(lines[start:end])
+
+    @staticmethod
+    def new_volumes(postgres: list[str]) -> dict[str, list[str] | None]:
+        return {**{f"postgres/{name}": [] for name in postgres}, "gitea": []}
+
+    def existing_volumes(self, postgres: list[str]) -> dict[str, list[str] | None]:
+        return {**self.new_volumes(postgres), f"postgres/{postgres[0]}": ["PG_VERSION"]}
+
+    def test_a_new_install_with_any_placeholder_stops(self) -> None:
+        for target in TARGETS:
+            env, env_only, persisted, postgres = self.target_setup(target)
+            with self.subTest(target=target.name, placeholders="all shipped"):
+                result = self.run_preflight(target, env, self.new_volumes(postgres))
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn("This is a new install", result.stdout)
+                self.assertIn("openssl rand -hex 32", result.stdout)
+                for key in env_only + persisted:
+                    self.assertIn(f"\n  {key}\n", result.stdout)
+            for key in env_only + persisted:
+                with self.subTest(target=target.name, placeholder=key):
+                    result = self.run_preflight(target, self.real(env, keep=(key,)), self.new_volumes(postgres), False)
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertIn(f"\n  {key}\n", result.stdout)
+                    self.assertIn("a new value in .env is the whole fix", result.stdout)
+
+    def test_an_existing_install_with_a_placeholder_read_on_every_start_stops(self) -> None:
+        for target in TARGETS:
+            env, env_only, persisted, postgres = self.target_setup(target)
+            for key in env_only:
+                with self.subTest(target=target.name, placeholder=key):
+                    result = self.run_preflight(target, self.real(env, keep=(key,)), self.existing_volumes(postgres), False)
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertIn("refusing to start", result.stdout)
+                    self.assertNotIn("new install", result.stdout)
+                    self.assertIn(f"\n  {key}\n", result.stdout)
+                    self.assertEqual("signs everyone out once" in result.stdout, key == "AUTH_SECRET")
+
+    def test_an_existing_install_with_only_stored_placeholders_starts_with_warnings(self) -> None:
+        hints = {
+            "FAVA_API_ADMIN_PASSWORD": "admin user change-password",
+            "GITEA_DB_PASSWORD": "ALTER ROLE",
+            "BACKEND_DB_PASSWORD": "ALTER ROLE",
+            "POSTGRES_SUPERUSER_PASSWORD": "ALTER ROLE",
+            "GITEA_SECRET_KEY": "do not change it in place",
+        }
+        for target in TARGETS:
+            env, _, persisted, postgres = self.target_setup(target)
+            services = guard.services(files(target)[0])
+            # Postgres initialized, or only Gitea's volume used: either is an existing install.
+            for volumes in (self.existing_volumes(postgres), {**self.new_volumes(postgres), "gitea": ["gitea"]}):
+                with self.subTest(target=target.name, volumes=volumes):
+                    result = self.run_preflight(target, self.real(env, keep=tuple(persisted)), volumes)
+                    self.assertEqual(result.returncode, 0, result.stdout)
+                    self.assertIn("preflight: warning:", result.stdout)
+                    self.assertNotIn("refusing", result.stdout)
+                    self.assertNotIn("edit .env", result.stdout.lower())
+                    for key in persisted:
+                        self.assertIn(hints[key], self.item(result.stdout, key))
+                    for service in re.findall(r"docker compose exec (?:-u git )?([a-z-]+)", result.stdout):
+                        self.assertIn(service, services)
+
+    def test_real_values_start_silently(self) -> None:
+        for target in TARGETS:
+            env, _, _, postgres = self.target_setup(target)
+            for volumes in (self.new_volumes(postgres), self.existing_volumes(postgres)):
+                with self.subTest(target=target.name, volumes=volumes):
+                    result = self.run_preflight(target, self.real(env), volumes)
+                    self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+    def test_a_volume_it_cannot_read_counts_as_an_existing_install(self) -> None:
+        target = TARGETS[0]
+        env, _, persisted, postgres = self.target_setup(target)
+        stored_only = self.real(env, keep=tuple(persisted))
+        for volumes in ({"gitea": []}, {**self.new_volumes(postgres), "gitea": None}):
+            with self.subTest(volumes=volumes):
+                result = self.run_preflight(target, stored_only, volumes)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                self.assertIn("preflight: warning:", result.stdout)
+        if os.geteuid() == 0:
+            return  # root reads a mode-000 directory anyway
+        with tempfile.TemporaryDirectory() as scratch:
+            root = pathlib.Path(scratch)
+            for mount in [f"postgres/{name}" for name in postgres] + ["gitea"]:
+                (root / mount).mkdir(parents=True)
+            (root / "postgres" / postgres[0]).chmod(0)
+            try:
+                result = subprocess.run(["sh", str(target / "preflight.sh"), str(root)],
+                                        env={"PATH": os.environ["PATH"], **stored_only},
+                                        capture_output=True, text=True, check=False)
+            finally:
+                (root / "postgres" / postgres[0]).chmod(0o700)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("preflight: warning:", result.stdout)
+
+    def test_the_placeholder_test_matches_backend_v2s(self) -> None:
+        # change-me anywhere in the value, in any case; an empty value is not a placeholder.
+        target = TARGETS[1]
+        env, _, _, postgres = self.target_setup(target)
+        for value, refused in (('["real", "Change-Me-2"]', True), ("xCHANGE-MEx", True), ("", False), ("change_me", False)):
+            with self.subTest(value=value):
+                result = self.run_preflight(target, {**self.real(env), "COOKIE_SECRETS": value}, self.existing_volumes(postgres))
+                self.assertEqual(result.returncode, 1 if refused else 0, result.stdout)
+
+
+class DockerMacWarnsOnly(unittest.TestCase):
+    """docker-mac's post-start script names the placeholders left and carries on."""
+
+    def run_post_script(self, env_file: str | None) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = pathlib.Path(scratch)
+            stubs = root / "stubs"
+            stubs.mkdir()
+            for tool in ("docker", "curl"):
+                (stubs / tool).write_text("#!/bin/sh\nexit 1\n")
+                (stubs / tool).chmod(0o755)
+            shutil.copy(LOCAL / "post-docker-compose-up-build.sh", root)
+            if env_file is not None:
+                (root / ".env").write_text(env_file)
+            return subprocess.run(
+                ["bash", str(root / "post-docker-compose-up-build.sh")],
+                env={"PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}"}, capture_output=True, text=True, check=False,
+            )
+
+    def test_the_example_values_warn_and_the_script_goes_on(self) -> None:
+        result = self.run_post_script((LOCAL / ".env.example").read_text())
+        warning = result.stdout.split("change-me placeholder from .env.example:\n", 1)[1].split("\n\n", 1)[0]
+        self.assertEqual(
+            [line.strip() for line in warning.splitlines()][:-1],
+            ["ADMIN_TOKEN", "AUTH_SECRET", "COOKIE_SECRETS", "FAVA_API_ADMIN_PASSWORD"],
+        )
+        self.assertIn("starts anyway", warning)
+        # It went on to the next step, which the stubbed Docker fails.
+        self.assertIn("PostgreSQL (gitea) is not ready", result.stdout)
+
+    def test_the_compose_default_admin_password_warns_without_an_env_file(self) -> None:
+        result = self.run_post_script(None)
+        self.assertIn("   FAVA_API_ADMIN_PASSWORD\n", result.stdout)
+
+    def test_real_values_do_not_warn(self) -> None:
+        example = (LOCAL / ".env.example").read_text()
+        result = self.run_post_script(re.sub(r"change-me[^\"\n]*", REAL, example))
+        self.assertNotIn("change-me", result.stdout)
+        self.assertIn("PostgreSQL (gitea) is not ready", result.stdout)
 
 
 if __name__ == "__main__":
