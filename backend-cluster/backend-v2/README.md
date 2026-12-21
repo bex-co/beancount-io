@@ -289,10 +289,11 @@ https URL (http for localhost outside production) with no credentials, query or
 fragment, or the server refuses to start. With the SSH proxy off
 (`SSH_PROXY_ENABLED` and `SSH_PROXY_HOST_KEY` not both set), ledgers carry
 `sshUrl: null` on REST, GraphQL and MCP alike. The managed service
-(`SELF_HOST` unset) is unaffected by either rule. The AI assistant's
-pull-request tool leaves out its link whenever the address it would build on is
-the Git proxy (`GIT_PUBLIC_URL`) or one no browser can open, such as the
-loopback `ROOT_URL` a Gitea with no public address reports.
+(`SELF_HOST` unset) is unaffected by either rule. A pull request created on
+REST, GraphQL or MCP (the AI assistant's pull-request tool included) links to
+the dashboard's page for it, never to Gitea's own web page, on every
+deployment: `prUrl` is `<DASHBOARD_URL>/ledger/<owner>/<ledger>/pull/<number>`,
+and is empty only when Gitea returns no pull-request number.
 
 Production OAuth requires `OAUTH_JWKS`, a complete private P-256/ES256 signing
 JWKS provided by the deployment secret manager. It must never be committed or
