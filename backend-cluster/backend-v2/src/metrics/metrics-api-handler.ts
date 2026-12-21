@@ -2,6 +2,7 @@ import Router from "@koa/router";
 import fetch from "node-fetch";
 import { getMetrics } from "./index";
 import { AppConfig } from "@/config/config";
+import { secureStringEqual } from "@/features/auth/utils/secure-string-equal";
 import { logger } from "@/shared/logger";
 
 const metricsAuthRequired = (apiKey: string): Router.Middleware => {
@@ -17,7 +18,13 @@ const metricsAuthRequired = (apiKey: string): Router.Middleware => {
       ctx.headers["x-api-key"] ||
       ctx.headers["authorization"]?.replace(/^Bearer\s+/i, "");
 
-    if (!providedApiKey || providedApiKey !== apiKey) {
+    // A shared secret on a public route: compare in constant time, so response
+    // timing says nothing about how much of a guess was right. Anything but a
+    // single string is simply not the token.
+    if (
+      typeof providedApiKey !== "string" ||
+      !secureStringEqual(providedApiKey, apiKey)
+    ) {
       ctx.status = 401;
       ctx.body = "Unauthorized: Invalid or missing API token";
       return;

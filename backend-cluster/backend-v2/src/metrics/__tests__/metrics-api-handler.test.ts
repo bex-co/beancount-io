@@ -1,4 +1,6 @@
 import "reflect-metadata";
+import http from "node:http";
+import Koa from "koa";
 import Router from "@koa/router";
 import fetch from "node-fetch";
 import { setMetricHandler } from "../metrics-api-handler";
@@ -339,6 +341,103 @@ describe("Metrics API Handler", () => {
       expect(mockFetch).toHaveBeenCalledWith(
         "https://custom.example.com/metrics",
       );
+    });
+  });
+});
+
+// The token check through a real Koa app over HTTP, so each case proves the
+// status a Prometheus scraper actually sees.
+describe("metrics token check over HTTP", () => {
+  const TOKEN = "test-api-key";
+  const SAME_LENGTH_WRONG_TOKEN = "test-api-kez";
+  const servers: http.Server[] = [];
+
+  async function serve(metricsApiToken: string): Promise<string> {
+    const router = new Router();
+    setMetricHandler(router, {
+      metricsApiToken,
+      favaApi: { baseUrl: "http://localhost:5000" },
+    } as never);
+    const app = new Koa();
+    app.use(router.routes());
+    const server = http.createServer(app.callback());
+    servers.push(server);
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const { port } = server.address() as { port: number };
+    return `http://127.0.0.1:${port}`;
+  }
+
+  const get = (base: string, path: string, headers: Record<string, string>) =>
+    globalThis.fetch(`${base}${path}`, { headers });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetMetrics.mockResolvedValue("backend_metric 1");
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      text: async () => "ledger_metric 1",
+    } as never);
+  });
+
+  afterAll(async () => {
+    await Promise.all(
+      servers.map((server) => new Promise((resolve) => server.close(resolve))),
+    );
+  });
+
+  it("uses a wrong token that differs from the real one only in its last character", () => {
+    expect(SAME_LENGTH_WRONG_TOKEN).toHaveLength(TOKEN.length);
+    expect(SAME_LENGTH_WRONG_TOKEN).not.toBe(TOKEN);
+  });
+
+  describe.each(["/metrics/backend", "/metrics/ledger"])("%s", (path) => {
+    let base: string;
+
+    beforeAll(async () => {
+      base = await serve(TOKEN);
+    });
+
+    it.each([
+      ["an x-api-key header", { "x-api-key": TOKEN }],
+      ["a Bearer authorization header", { authorization: `Bearer ${TOKEN}` }],
+    ])(
+      "serves metrics to a caller sending the token in %s",
+      async (_label, headers) => {
+        const response = await get(base, path, headers);
+        expect(response.status).toBe(200);
+        expect(await response.text()).toMatch(/_metric 1$/);
+      },
+    );
+
+    it.each([
+      ["an x-api-key header", { "x-api-key": SAME_LENGTH_WRONG_TOKEN }],
+      [
+        "a Bearer authorization header",
+        { authorization: `Bearer ${SAME_LENGTH_WRONG_TOKEN}` },
+      ],
+    ])(
+      "refuses a same-length wrong token sent in %s",
+      async (_label, headers) => {
+        const response = await get(base, path, headers);
+        expect(response.status).toBe(401);
+        expect(mockGetMetrics).not.toHaveBeenCalled();
+        expect(mockFetch).not.toHaveBeenCalled();
+      },
+    );
+
+    it("refuses a request without a token", async () => {
+      const response = await get(base, path, {});
+      expect(response.status).toBe(401);
+    });
+
+    it("answers 404 when no metrics token is configured", async () => {
+      const unconfigured = await serve("");
+      const response = await get(unconfigured, path, { "x-api-key": TOKEN });
+      expect(response.status).toBe(404);
     });
   });
 });
