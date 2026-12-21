@@ -174,6 +174,25 @@ Keep `AUTH_SECRET` non-empty and consistent across API/worker processes and
 restarts: it signs sessions and derives authentication-mail encryption and
 recovery-proof keys. Never commit its real value.
 
+The `change-me` placeholders in `.env.example` are fine for local development
+only. With `NODE_ENV=production` the server refuses to start while
+`AUTH_SECRET`, any `COOKIE_SECRETS` entry, `ADMIN_TOKEN` or `METRICS_API_TOKEN`
+contains `change-me`; with any other or no `NODE_ENV` it logs a warning and
+starts. Give each its own random value (`openssl rand -hex 32`). Replacing
+`AUTH_SECRET` signs every user out once, OAuth clients sign in again, and Plaid
+bank links must be linked again.
+
+A browser page may call the API with the sign-in cookie only from the
+`DASHBOARD_URL` origin, a `beancount.io` host other than the Git host,
+`localhost` / `127.0.0.1` whenever `NODE_ENV` is not `production` (unset
+included, as for the `change-me` check above), or an origin listed in the
+optional `EXTRA_ALLOWED_ORIGINS` (comma-separated exact origins such as
+`https://app.example.com`). List a dashboard outside `beancount.io` there, or,
+under `NODE_ENV=production`, a local one other than `DASHBOARD_URL`.
+Other trusted origins still
+read responses but authenticate with a token; see
+[Failure codes](docs/mcp.md#failure-codes).
+
 4. Apply the database migrations before starting the server:
 
 ```bash
