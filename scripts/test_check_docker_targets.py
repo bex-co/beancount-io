@@ -3,8 +3,9 @@
 setting that keeps sign-in and Git working fails on its own when it is removed
 or changed, in either production target and, for Git, in docker-mac; so does a
 host port published by a service that must stay internal, a backend-v2 that
-can start before its migrations (Compose or bex.yaml) have run, and a Caddyfile
-that routes anything but Gitea's avatar images to Gitea.
+can start before its migrations (Compose or bex.yaml) have run, a Caddyfile
+that routes anything but Gitea's avatar images to Gitea, and a ledger, in any
+target or on bex, that does not set `MANAGED_PRICE_GATED_HOST` to "".
 
     python3 scripts/test_check_docker_targets.py
 """
@@ -32,6 +33,8 @@ LOCAL_GIT_LINE = "      GIT_PUBLIC_URL: ${SERVER_URL:-http://localhost:42601}/gi
 EXAMPLE_LINE = "OAUTH_JWKS_FROM_AUTH_SECRET=true\n"
 AVATAR_BLOCK = "\thandle /avatars/* {\n\t\treverse_proxy gitea:3000\n\t}\n"
 FALLBACK_BLOCK = "\thandle {\n\t\trespond 404\n\t}\n"
+GATED_LINE = '      MANAGED_PRICE_GATED_HOST: ""\n'
+BLUEPRINT_GATED = '      - key: MANAGED_PRICE_GATED_HOST\n        value: ""\n'
 
 
 def files(target: pathlib.Path) -> tuple[str, str]:
@@ -320,6 +323,76 @@ class GiteaOnlyServesAvatars(unittest.TestCase):
             path = broken / "Caddyfile"
             path.write_text(replaced(path.read_text(), AVATAR_BLOCK + FALLBACK_BLOCK, "\treverse_proxy gitea:3000\n"))
             self.assertEqual(guard.main(["check-docker-targets.py", str(TARGETS[1])]), 0)
+            self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 1)
+
+
+class LedgerPriceRelayOff(unittest.TestCase):
+    """No target's ledger presents a credential from its stack to beancount.io's price pages."""
+
+    RELAYING = (
+        "",
+        "      # " + GATED_LINE.lstrip(),
+        # No value: Compose takes it from the shell, and unset means the default host.
+        "      MANAGED_PRICE_GATED_HOST:\n",
+        "      MANAGED_PRICE_GATED_HOST: beancount.io\n",
+        # An `.env` line would turn the relay back on.
+        "      MANAGED_PRICE_GATED_HOST: ${MANAGED_PRICE_GATED_HOST:-}\n",
+    )
+
+    @staticmethod
+    def problems(target: pathlib.Path, compose: str) -> list[str]:
+        return guard.check_local(compose) if target == LOCAL else guard.check(compose, files(target)[1])
+
+    def test_every_target_sets_it_empty(self) -> None:
+        for target in [*TARGETS, LOCAL]:
+            with self.subTest(target=target.name):
+                self.assertEqual(guard.service_environment(files(target)[0], "ledger").get(guard.GATED_HOST), '""')
+        self.assertEqual(guard.blueprint_ledger_values(guard.BLUEPRINT.read_text()).get(guard.GATED_HOST), '""')
+
+    def test_dropping_or_changing_it_fails(self) -> None:
+        for target in [*TARGETS, LOCAL]:
+            for new in self.RELAYING:
+                with self.subTest(target=target.name, new=new):
+                    changed = replaced_in(files(target)[0], "ledger", GATED_LINE, new)
+                    found = self.problems(target, changed)
+                    self.assertEqual(len(found), 1, found)
+                    self.assertIn("the ledger must set MANAGED_PRICE_GATED_HOST", found[0])
+
+    def test_single_quotes_are_empty_too(self) -> None:
+        for target in [*TARGETS, LOCAL]:
+            with self.subTest(target=target.name):
+                quoted = replaced_in(files(target)[0], "ledger", GATED_LINE, "      MANAGED_PRICE_GATED_HOST: ''\n")
+                self.assertEqual(self.problems(target, quoted), [])
+
+    def test_setting_it_on_backend_v2_instead_fails(self) -> None:
+        compose, example = files(TARGETS[0])
+        moved = replaced(replaced(compose, GATED_LINE, ""), PASS_LINE, PASS_LINE + GATED_LINE)
+        found = guard.check(moved, example)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("the ledger must set MANAGED_PRICE_GATED_HOST", found[0])
+
+    def test_the_blueprint_dropping_or_changing_it_fails(self) -> None:
+        blueprint = guard.BLUEPRINT.read_text()
+        key = "      - key: MANAGED_PRICE_GATED_HOST\n"
+        for new in ("", key + "        value: beancount.io\n", key + "        value:\n"):
+            with self.subTest(new=new):
+                found = guard.blueprint_problems(replaced(blueprint, BLUEPRINT_GATED, new))
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("bex.yaml: the ledger must set MANAGED_PRICE_GATED_HOST", found[0])
+
+    def test_the_blueprint_setting_it_on_the_api_instead_fails(self) -> None:
+        blueprint = replaced(guard.BLUEPRINT.read_text(), BLUEPRINT_GATED, "")
+        api = "      - key: SSH_PROXY_ENABLED\n"
+        found = guard.blueprint_problems(replaced(blueprint, api, BLUEPRINT_GATED + api))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("bex.yaml: the ledger must set MANAGED_PRICE_GATED_HOST", found[0])
+
+    def test_main_fails_a_target_without_it(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            broken = pathlib.Path(scratch) / "docker-mac"
+            broken.mkdir()
+            (broken / "docker-compose.yml").write_text(replaced_in(files(LOCAL)[0], "ledger", GATED_LINE, ""))
+            self.assertEqual(guard.main(["check-docker-targets.py", str(LOCAL)]), 0)
             self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 1)
 
 

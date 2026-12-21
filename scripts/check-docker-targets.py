@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard the Docker targets' sign-in and Git wiring, published ports, and migration order.
+"""Guard the Docker targets' sign-in and Git wiring, published ports, migration order and price relay.
 
 `deploy/docker` and `deploy/docker-single-psql` are what a self-hoster follows
 step by step, and two settings in them decide whether the mobile app, OAuth
@@ -21,6 +21,12 @@ MCP hosts and Git over HTTPS work at all (w0/m10). For each of them this checks:
 `deploy/docker-mac` signs OAuth with a development key, so only the Git check
 applies there: its `GIT_PUBLIC_URL` is `${SERVER_URL}/git`, the published
 backend port, not Gitea's (w0/057).
+
+Every target, and the ledger on bex, sets `MANAGED_PRICE_GATED_HOST: ""`.
+Unset, the ledger presents the caller's credential to beancount.io's
+login-gated price pages (ADR 016 §7); a credential issued by a self-hosted
+stack is valid only on that stack, so it must not be sent there. Compose takes
+`KEY:` with no value from the shell, so only an explicit empty string counts.
 
 Every target keeps the ledger, PostgreSQL, Redis and the app services on the
 Compose network: in `docker` and `docker-single-psql` only Caddy publishes host
@@ -64,6 +70,11 @@ EDGE_PORTS = {"80", "443"}
 LOCAL_PUBLISHERS = {"dashboard", "backend-v2", "gitea"}
 MIGRATOR = "scripts/migrate-deploy.js"
 
+# The ledger's credential relay to the hosted price pages, off in every target.
+GATED_HOST = "MANAGED_PRICE_GATED_HOST"
+EMPTY_SCALARS = {'""', "''"}
+BLUEPRINT_LEDGER = "beancount-ledger"
+
 SERVICE = re.compile(r"^  ([A-Za-z0-9_.-]+):\s*$")
 ENVIRONMENT = re.compile(r"^    environment:\s*$")
 ENV_ENTRY = re.compile(r"^      ([A-Z0-9_]+):\s*(.*?)\s*$")
@@ -77,8 +88,8 @@ def without_comment(line: str) -> str:
     return re.sub(r"(^|\s)#.*$", "", line).rstrip()
 
 
-def backend_environment(compose: str) -> dict[str, str]:
-    """backend-v2's `environment:` mapping, as the text Compose interpolates."""
+def service_environment(compose: str, name: str) -> dict[str, str]:
+    """NAME's `environment:` mapping, each value as written, quotes included."""
     env: dict[str, str] = {}
     service: str | None = None
     in_environment = False
@@ -88,14 +99,54 @@ def backend_environment(compose: str) -> dict[str, str]:
             continue
         if match := SERVICE.match(line):
             service, in_environment = match.group(1), False
-        elif service == "backend-v2" and ENVIRONMENT.match(line):
+        elif service == name and ENVIRONMENT.match(line):
             in_environment = True
-        elif service == "backend-v2" and in_environment:
+        elif service == name and in_environment:
             if entry := ENV_ENTRY.match(line):
-                env[entry.group(1)] = entry.group(2).strip("'\"")
+                env[entry.group(1)] = entry.group(2)
             elif len(line) - len(line.lstrip()) <= 4:
                 in_environment = False
     return env
+
+
+def backend_environment(compose: str) -> dict[str, str]:
+    """backend-v2's `environment:` mapping, as the text Compose interpolates."""
+    return {key: value.strip("'\"") for key, value in service_environment(compose, "backend-v2").items()}
+
+
+def relay_problems(written: str | None, where: str) -> list[str]:
+    """The ledger's MANAGED_PRICE_GATED_HOST, as WRITTEN, must be an explicit empty string."""
+    if written in EMPTY_SCALARS:
+        return []
+    return [
+        f'{where}: the ledger must set {GATED_HOST}: "" so it never presents a user\'s credential from '
+        "this stack to beancount.io's price pages, where it is not valid (ADR 016 section 7); "
+        f"found: {written or 'unset'}"
+    ]
+
+
+def compose_relay_problems(compose: str) -> list[str]:
+    return relay_problems(service_environment(compose, "ledger").get(GATED_HOST), "docker-compose.yml")
+
+
+def blueprint_ledger_values(blueprint: str) -> dict[str, str]:
+    """The bex ledger service's `envVars` with a literal `value:`, each as written."""
+    values: dict[str, str] = {}
+    inside = False
+    key: str | None = None
+    for raw in blueprint.splitlines():
+        line = without_comment(raw)
+        if not line.strip():
+            continue
+        if resource := re.match(r"^  - name:\s*(\S+)\s*$", line):
+            inside, key = resource.group(1) == BLUEPRINT_LEDGER, None
+        elif TOP_LEVEL.match(line):
+            inside, key = False, None
+        elif inside and (entry := re.match(r"^\s+- key:\s*(\S+)\s*$", line)):
+            key = entry.group(1)
+        elif inside and key and (value := re.match(r"^\s+value:\s*(.*?)\s*$", line)):
+            values.setdefault(key, value.group(1))
+    return values
 
 
 def services(compose: str) -> dict[str, list[str]]:
@@ -219,16 +270,16 @@ def migration_problems(compose: str) -> list[str]:
 
 
 def blueprint_problems(blueprint: str) -> list[str]:
-    """bex: the API migrates in its start command, stopping on failure, before it serves."""
+    """bex: the API migrates in its start command, stopping on failure, before it serves; the ledger relays no credential."""
+    problems = relay_problems(blueprint_ledger_values(blueprint).get(GATED_HOST), "bex.yaml")
     lines = [without_comment(raw) for raw in blueprint.splitlines()]
     commands = [line.partition("dockerCommand:")[2] for line in lines if "dockerCommand:" in line]
     migrating = [command for command in commands if MIGRATOR in command]
     if not migrating:
-        return [
+        return problems + [
             f"bex.yaml: no dockerCommand runs `node {MIGRATOR}`; the API applies its schema in its start "
             "command, because bex's pre-deploy job cannot reach the database"
         ]
-    problems: list[str] = []
     for command in migrating:
         before, _, after = command.partition(MIGRATOR)
         if "yarn start" not in after:
@@ -315,11 +366,15 @@ def git_problems(env: dict[str, str], pattern: re.Pattern[str], wanted: str) -> 
 
 
 def check_local(compose: str) -> list[str]:
-    """docker-mac: the Git address and its three published development ports."""
+    """docker-mac: the Git address, its three published development ports, and the ledger's price relay."""
     env = backend_environment(compose)
     if not env:
         return [NO_BACKEND]
-    return git_problems(env, LOCAL_GIT_PROXY, "${SERVER_URL}/git") + port_problems(compose, LOCAL_PUBLISHERS, False)
+    return (
+        git_problems(env, LOCAL_GIT_PROXY, "${SERVER_URL}/git")
+        + port_problems(compose, LOCAL_PUBLISHERS, False)
+        + compose_relay_problems(compose)
+    )
 
 
 def check(compose: str, env_example: str) -> list[str]:
@@ -343,6 +398,7 @@ def check(compose: str, env_example: str) -> list[str]:
     problems += git_problems(env, GIT_PROXY, "https://${API_DOMAIN}/git")
     problems += port_problems(compose, EDGE_PUBLISHERS, True)
     problems += migration_problems(compose)
+    problems += compose_relay_problems(compose)
 
     values = env_example_values(env_example)
     if values.get("OAUTH_JWKS_FROM_AUTH_SECRET") != "true":
@@ -368,7 +424,7 @@ def main(argv: list[str]) -> int:
             for problem in problems:
                 print(f"  {problem}", file=sys.stderr)
         else:
-            print(f"OK: {BLUEPRINT.name} migrates before the API serves")
+            print(f"OK: {BLUEPRINT.name} migrates before the API serves and keeps the ledger's price relay off")
     for target in targets:
         compose = (target / "docker-compose.yml").read_text()
         local = target.name == LOCAL_TARGET.name
@@ -383,11 +439,15 @@ def main(argv: list[str]) -> int:
             for problem in problems:
                 print(f"  {problem}", file=sys.stderr)
         elif local:
-            print(f"OK: {target.name} serves Git through its proxy and publishes only its development ports")
+            print(
+                f"OK: {target.name} serves Git through its proxy, publishes only its development ports, and keeps "
+                "the ledger's price relay off"
+            )
         else:
             print(
                 f"OK: {target.name} derives its OAuth key from AUTH_SECRET, serves Git through its proxy, "
-                "publishes only Caddy's edge, routes only Gitea's avatars, and migrates before backend-v2 starts"
+                "publishes only Caddy's edge, routes only Gitea's avatars, migrates before backend-v2 starts, "
+                "and keeps the ledger's price relay off"
             )
     return 1 if failed else 0
 

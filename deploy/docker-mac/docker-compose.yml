@@ -210,6 +210,10 @@ services:
       # Managed price includes (ADR 015): origins the ledger may fetch price
       # feeds from. Only beancount.io unless overridden; "" disables the feature.
       MANAGED_PRICE_ORIGINS: ${MANAGED_PRICE_ORIGINS:-https://beancount.io}
+      # Off in every self-hosted stack: the relay presents the caller's sign-in
+      # to beancount.io's login-gated price pages, and a sign-in issued here is
+      # not valid there. Feeds are still fetched, without it (ADR 016 §7).
+      MANAGED_PRICE_GATED_HOST: ""
       LOG_LEVEL: ${LOG_LEVEL:-debug}
     healthcheck:
       test:

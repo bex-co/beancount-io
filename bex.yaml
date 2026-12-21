@@ -251,6 +251,11 @@ services:
       # Managed price includes (ADR 015) allow only https://beancount.io by
       # default; add MANAGED_PRICE_ORIGINS here only to widen, narrow, or
       # disable ("") remote price feeds.
+      # Off on a self-hosted stack: the relay presents the caller's sign-in to
+      # beancount.io's login-gated price pages, and a sign-in issued here is not
+      # valid there. Feeds are still fetched, without it (ADR 016 §7).
+      - key: MANAGED_PRICE_GATED_HOST
+        value: ""
 
   # -------------------------------------------------------------------- gitea
   # Ledger storage. Bare repos live on the disk; metadata lives in the SAME
