@@ -15,13 +15,18 @@ MCP hosts and Git over HTTPS work at all (w0/m10). For each of them this checks:
     proxy, because Gitea's address takes no Beancount.io credential;
   * backend-v2's `EXTRA_ALLOWED_ORIGINS` lists `https://<APP_DOMAIN>`. The
     dashboard's browser code calls `https://<API_DOMAIN>/api-gateway/` with the
-    sign-in cookie, and backend-v2 answers CORS only for beancount.io,
-    localhost and `EXTRA_ALLOWED_ORIGINS` (`DASHBOARD_URL` does not count), so
-    without it the browser refuses every API answer on a self-hosted domain;
+    sign-in cookie. Current backend-v2 also trusts the `DASHBOARD_URL` origin
+    by itself, but older images answer CORS only for beancount.io, localhost
+    and `EXTRA_ALLOWED_ORIGINS`, and on them, without it, the browser refuses
+    every API answer on a self-hosted domain;
   * backend-v2 is passed `AUTH_COOKIE_DOMAIN` from `.env`, with no default.
     Unset, the sign-in cookie names `.beancount.io`, which a browser drops on
     any other domain, so the dashboard on APP_DOMAIN cannot sign in however
     `.env` sets it (docker-single-psql went without it until w3/m2/005);
+  * `.env.example` sets `AUTH_COOKIE_DOMAIN` to a parent domain of both its
+    `APP_DOMAIN` and `API_DOMAIN`, under a domain reserved for examples
+    (example.com, .net, .org). A new install starts from a copy of it, and a
+    blank value there sends that install's sign-up back to the login page;
   * the Caddyfile's one route to Gitea is `reverse_proxy gitea:<port>`, alone in
     `handle /avatars/*` of the `{$GIT_DOMAIN}` site. Gitea builds avatar links
     from its ROOT_URL on that host, so the route stays; its pages, API and
@@ -115,6 +120,8 @@ LOCAL_GIT_PROXY = re.compile(r"^\$\{SERVER_URL(:?-[^}]*)?\}/git$")
 DASHBOARD_ORIGIN = re.compile(r"^https://\$\{APP_DOMAIN(:?[?-][^}]*)?\}$")
 # From .env, blank or required, never a domain written into the Compose file.
 COOKIE_DOMAIN = re.compile(r"^\$\{AUTH_COOKIE_DOMAIN(:?-|:?\?[^}]*)?\}$")
+# Reserved for documentation (RFC 2606), so an example names nobody's real host.
+EXAMPLE_DOMAINS = ("example.com", "example.net", "example.org")
 TOP_LEVEL = re.compile(r"^([A-Za-z0-9_.-]+):")
 
 
@@ -498,8 +505,9 @@ def cors_problems(env: dict[str, str]) -> list[str]:
         return []
     return [
         "docker-compose.yml: backend-v2's EXTRA_ALLOWED_ORIGINS must list `https://${APP_DOMAIN}`; the "
-        "dashboard's browser code calls API_DOMAIN with the sign-in cookie, and without it the browser "
-        f"refuses every answer on a domain outside beancount.io (DASHBOARD_URL does not count): {extra or 'unset'}"
+        "dashboard's browser code calls API_DOMAIN with the sign-in cookie, and a backend-v2 image older than "
+        "the one that also trusts DASHBOARD_URL's origin answers only the origins listed here, so without it the "
+        f"browser refuses every answer on a domain outside beancount.io: {extra or 'unset'}"
     ]
 
 
@@ -512,6 +520,34 @@ def cookie_domain_problems(env: dict[str, str]) -> list[str]:
         "docker-compose.yml: backend-v2 must be passed AUTH_COOKIE_DOMAIN from .env with no default "
         "(`${AUTH_COOKIE_DOMAIN:-}`); without it the sign-in cookie names .beancount.io, the browser drops it, "
         f"and the dashboard on APP_DOMAIN cannot sign in whatever .env sets: {domain or 'unset'}"
+    ]
+
+
+def within(host: str, domain: str) -> bool:
+    return host == domain or host.endswith(f".{domain}")
+
+
+def cookie_domain_example_problems(values: dict[str, str]) -> list[str]:
+    """.env.example's AUTH_COOKIE_DOMAIN must be a placeholder parent domain of its APP_DOMAIN and API_DOMAIN."""
+    written = values.get("AUTH_COOKIE_DOMAIN")
+    domain, app, api = (
+        without_comment(values.get(key, "")).strip("'\"").lower()
+        for key in ("AUTH_COOKIE_DOMAIN", "APP_DOMAIN", "API_DOMAIN")
+    )
+    parent = domain.removeprefix(".")
+    if (
+        parent
+        and within(app, parent)
+        and within(api, parent)
+        and any(within(parent, example) for example in EXAMPLE_DOMAINS)
+    ):
+        return []
+    found = "unset" if written is None else (written or "empty")
+    return [
+        f".env.example: must set AUTH_COOKIE_DOMAIN to a parent domain of both APP_DOMAIN ({app or 'unset'}) and "
+        f"API_DOMAIN ({api or 'unset'}) under {', '.join(EXAMPLE_DOMAINS)}; a new install copies the file, and "
+        "left blank the sign-in cookie names .beancount.io, the browser drops it, and sign-up ends on the login "
+        f"page: {found}"
     ]
 
 
@@ -532,6 +568,7 @@ def check(compose: str, env_example: str) -> list[str]:
     env = backend_environment(compose)
     if not env:
         return [NO_BACKEND]
+    values = env_example_values(env_example)
 
     flag = env.get("OAUTH_JWKS_FROM_AUTH_SECRET")
     if flag is None:
@@ -548,12 +585,12 @@ def check(compose: str, env_example: str) -> list[str]:
     problems += git_problems(env, GIT_PROXY, "https://${API_DOMAIN}/git")
     problems += cors_problems(env)
     problems += cookie_domain_problems(env)
+    problems += cookie_domain_example_problems(values)
     problems += port_problems(compose, EDGE_PUBLISHERS, True)
     problems += migration_problems(compose)
     problems += compose_relay_problems(compose)
     problems += preflight_problems(compose, env_example)
 
-    values = env_example_values(env_example)
     if values.get("OAUTH_JWKS_FROM_AUTH_SECRET") != "true":
         problems.append(
             ".env.example: must set OAUTH_JWKS_FROM_AUTH_SECRET=true, so a new install derives its "
@@ -601,9 +638,9 @@ def main(argv: list[str]) -> int:
         else:
             print(
                 f"OK: {target.name} derives its OAuth key from AUTH_SECRET, lets the dashboard call the API, "
-                "takes the sign-in cookie's domain from .env, serves Git through its proxy, publishes only Caddy's "
-                "edge, routes only Gitea's avatars, migrates before backend-v2 starts, keeps the ledger's price "
-                "relay off, and starts nothing before its placeholder preflight"
+                "takes the sign-in cookie's domain from .env and gives an example one, serves Git through its "
+                "proxy, publishes only Caddy's edge, routes only Gitea's avatars, migrates before backend-v2 starts, "
+                "keeps the ledger's price relay off, and starts nothing before its placeholder preflight"
             )
     return 1 if failed else 0
 

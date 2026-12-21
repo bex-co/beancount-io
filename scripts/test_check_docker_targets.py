@@ -41,6 +41,9 @@ PASS_LINE = "      OAUTH_JWKS_FROM_AUTH_SECRET: ${OAUTH_JWKS_FROM_AUTH_SECRET:-}
 GIT_LINE = "      GIT_PUBLIC_URL: https://${API_DOMAIN:?Set API_DOMAIN in .env}/git\n"
 CORS_LINE = "      EXTRA_ALLOWED_ORIGINS: https://${APP_DOMAIN:?Set APP_DOMAIN in .env}\n"
 COOKIE_LINE = "      AUTH_COOKIE_DOMAIN: ${AUTH_COOKIE_DOMAIN:-}\n"
+COOKIE_EXAMPLE_LINE = "AUTH_COOKIE_DOMAIN=.books.example.com\n"
+# A copy of .env.example that a new install would sign up with and land back on the login page.
+COOKIE_EXAMPLE_MISSING = ("", "# " + COOKIE_EXAMPLE_LINE, "AUTH_COOKIE_DOMAIN=\n")
 LOCAL_GIT_LINE = "      GIT_PUBLIC_URL: ${SERVER_URL:-http://localhost:42601}/git\n"
 EXAMPLE_LINE = "OAUTH_JWKS_FROM_AUTH_SECRET=true\n"
 AVATAR_BLOCK = "\thandle /avatars/* {\n\t\treverse_proxy gitea:3000\n\t}\n"
@@ -151,7 +154,8 @@ class EachSettingFailsAlone(unittest.TestCase):
 
     def test_not_allowing_the_dashboard_origin_fails(self) -> None:
         # The dashboard's browser code calls API_DOMAIN with the sign-in cookie;
-        # backend-v2 does not count DASHBOARD_URL as an allowed origin.
+        # current backend-v2 also trusts DASHBOARD_URL's origin, but older
+        # images allow only the origins this line lists.
         for new in (
             "",
             "      # " + CORS_LINE.lstrip(),
@@ -211,6 +215,31 @@ class EachSettingFailsAlone(unittest.TestCase):
         moved = replaced_in(compose, "backend-v2", COOKIE_LINE, "")
         moved = replaced(moved, "      MANAGED_PRICE_ORIGINS:", COOKIE_LINE + "      MANAGED_PRICE_ORIGINS:")
         self.assert_one_problem(moved, example, "must be passed AUTH_COOKIE_DOMAIN from .env")
+
+    def test_an_env_example_without_a_placeholder_cookie_domain_fails(self) -> None:
+        # A new install copies .env.example; blank, the cookie names .beancount.io.
+        for new in (
+            *COOKIE_EXAMPLE_MISSING,
+            "AUTH_COOKIE_DOMAIN=.beancount.io\n",
+            "AUTH_COOKIE_DOMAIN=.api.books.example.com\n",  # not a parent of APP_DOMAIN
+            "AUTH_COOKIE_DOMAIN=.com\n",  # a parent of both, but not a placeholder
+            "AUTH_COOKIE_DOMAIN=.notbooks.example.com\n",
+        ):
+            for target in TARGETS:
+                with self.subTest(target=target.name, new=new):
+                    compose, example = files(target)
+                    changed = replaced(example, COOKIE_EXAMPLE_LINE, new)
+                    self.assert_one_problem(compose, changed, ".env.example: must set AUTH_COOKIE_DOMAIN")
+
+    def test_an_env_example_cookie_domain_quoted_undotted_or_higher_passes(self) -> None:
+        for new in (
+            'AUTH_COOKIE_DOMAIN=".books.example.com"\n',
+            "AUTH_COOKIE_DOMAIN=books.example.com\n",
+            "AUTH_COOKIE_DOMAIN=.example.com  # the whole example zone\n",
+        ):
+            with self.subTest(new=new):
+                compose, example = files(TARGETS[0])
+                self.assertEqual(guard.check(compose, replaced(example, COOKIE_EXAMPLE_LINE, new)), [])
 
     def test_a_compose_file_without_backend_v2_fails(self) -> None:
         no_backend = "services:\n  dashboard:\n    environment:\n      PORT: 3000\n"
@@ -523,6 +552,17 @@ class CommandLine(unittest.TestCase):
                 self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 0)
                 compose.write_text(replaced_in(compose.read_text(), "backend-v2", COOKIE_LINE, ""))
                 self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 1)
+
+    def test_a_copy_whose_env_example_leaves_out_the_cookie_domain_exits_one(self) -> None:
+        for target in TARGETS:
+            for new in COOKIE_EXAMPLE_MISSING:
+                with self.subTest(target=target.name, new=new), tempfile.TemporaryDirectory() as scratch:
+                    broken = pathlib.Path(scratch) / target.name
+                    shutil.copytree(target, broken, ignore=shutil.ignore_patterns(".env"))
+                    example = broken / ".env.example"
+                    self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 0)
+                    example.write_text(replaced(example.read_text(), COOKIE_EXAMPLE_LINE, new))
+                    self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 1)
 
     def test_a_broken_docker_mac_exits_one(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:

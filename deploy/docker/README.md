@@ -132,8 +132,10 @@ ES256 key.
 `DASHBOARD_URL` and `SERVER_URL` are derived from `APP_DOMAIN` and
 `API_DOMAIN` in Compose. So is `EXTRA_ALLOWED_ORIGINS`
 (`https://<APP_DOMAIN>`): the dashboard in the browser calls the API domain
-with the sign-in cookie, and backend-v2 answers that cross-origin call only for
-the origins it lists. The OAuth issuer is `https://<APP_DOMAIN>`, so the
+with the sign-in cookie. Current backend-v2 answers that cross-origin call for
+the `DASHBOARD_URL` origin by itself; the `EXTRA_ALLOWED_ORIGINS` line stays so
+older backend-v2 images, which answer only the origins it lists, keep working.
+The OAuth issuer is `https://<APP_DOMAIN>`, so the
 Caddyfile also sends `/api-gateway/*` and `/.well-known/*` on the app domain to
 backend-v2; see the [`backend-v2` OAuth deployment contract](../../backend-cluster/backend-v2/README.md#oauth-deployment-contract)
 for the routes a different reverse proxy must forward.
