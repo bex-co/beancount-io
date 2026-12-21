@@ -1,4 +1,8 @@
 import { assertTempAssetKey } from "@/features/s3/temp-asset-key";
+import {
+  assertTempAssetSize,
+  tempAssetTooLargeError,
+} from "@/features/s3/temp-asset-size";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import type { IAssetStorageService } from "@/features/s3/service/asset-storage-service";
 import type { IAiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
@@ -27,6 +31,7 @@ import { assertSuggestBatchSize } from "../utils/suggest-categories-cap";
 import { modelProxyError } from "../utils/model-proxy-error";
 import { UndecodableTextError } from "../utils/decode-text-upload";
 import { mediaTypeCharset } from "@/shared/media-type";
+import { BodyTooLargeError } from "@/shared/read-capped-body";
 import {
   isUnreadableFile,
   statementMediaType,
@@ -165,7 +170,7 @@ export class LLMService implements ILLMService {
     private readonly favaClientFactory: IFavaClientFactory,
     private readonly assetStorage: IAssetStorageService,
     private readonly aiCfoUsageService: IAiCfoUsageService,
-    private readonly config: Pick<AppConfig, "openai">,
+    private readonly config: Pick<AppConfig, "openai" | "tempAssetMaxBytes">,
     private readonly authorization: IAuthorizationService,
   ) {
     this.llmClient = new LLMClient();
@@ -204,6 +209,14 @@ export class LLMService implements ILLMService {
         "Choose a non-empty file and upload it again.",
       );
     }
+    // Before the download, the model and any charge: a text upload is read
+    // whole into memory, and the upload URL signs no length, so a 5 GiB
+    // object passed here.
+    assertTempAssetSize(
+      contentLength,
+      this.config.tempAssetMaxBytes,
+      "objectKey",
+    );
     return contentType;
   }
 
@@ -263,7 +276,11 @@ export class LLMService implements ILLMService {
         format,
         mediaType,
         charset: mediaTypeCharset(stored),
+        maxBytes: this.config.tempAssetMaxBytes,
       }).catch((error: unknown) => {
+        // The object grew past the cap after its size was checked.
+        if (error instanceof BodyTooLargeError)
+          throw tempAssetTooLargeError("objectKey", error.maxBytes);
         if (!(error instanceof UndecodableTextError)) throw error;
         throw new BadUserInputError(
           `objectKey must name UTF-8 text, UTF-16 with a byte-order mark, or text in a charset its type or header names; ${error.message}`,
@@ -337,6 +354,7 @@ export class LLMService implements ILLMService {
           fileUrl: downloadUrl,
           format,
           mediaType,
+          maxBytes: this.config.tempAssetMaxBytes,
         }),
         this.ledgerAccountService.getAccountDirectives(
           ledgerOwner,

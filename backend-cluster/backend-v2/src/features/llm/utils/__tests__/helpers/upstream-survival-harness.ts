@@ -83,6 +83,7 @@ async function runMode(mode: Mode): Promise<void> {
       fileUrl: `${origin}/file.jpg`,
       format: "jpg",
       mediaType: "image/jpeg",
+      maxBytes: 1024 * 1024,
     });
     console.log(`UNEXPECTED_SUCCESS:${mode}`);
   } catch {
@@ -169,6 +170,7 @@ async function runOpenAIRescue(): Promise<void> {
       fileUrl: `${origin}/file.jpg`,
       format: "jpg",
       mediaType: "image/jpeg",
+      maxBytes: 1024 * 1024,
     });
     if (
       transaction.payee === "Rescue Mart" &&

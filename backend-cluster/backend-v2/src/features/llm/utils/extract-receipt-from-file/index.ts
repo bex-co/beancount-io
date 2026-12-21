@@ -13,16 +13,20 @@ export async function extractReceiptFromFile({
   fileUrl,
   format,
   mediaType,
+  maxBytes,
 }: {
   llmClient: LLMClient;
   fileUrl: string;
   format: string;
   mediaType?: string;
+  /** The most bytes of a text upload read; see `prepareLlmMessage`. */
+  maxBytes: number;
 }): Promise<{ transaction: ParsedTransaction; tokenUsage: TokenUsage }> {
   const { system, messages } = await prepareLlmMessage({
     fileUrl,
     format,
     mediaType,
+    maxBytes,
     prompts: {
       system: () => buildReceiptSystemPrompt(),
       text: () => {

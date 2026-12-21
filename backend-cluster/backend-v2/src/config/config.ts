@@ -339,6 +339,13 @@ export interface AppConfig {
   openai: OpenAIConfig;
   stripe: StripeConfig;
   tempAssetS3: AssetS3Config;
+  /**
+   * The largest temporary upload, in bytes, the API reads into memory: a
+   * statement to parse, a receipt to store in git. Checked against the stored
+   * size before the download and again while it streams. The upload URL signs
+   * no length, so this is the only cap.
+   */
+  tempAssetMaxBytes: number;
   loki: LokiConfig;
   plaid: PlaidConfig;
   metricsApiToken: string;
@@ -676,6 +683,7 @@ export const config: AppConfig = {
     uploadUrlExpiration: 300, // 5 minutes
     downloadUrlExpiration: 600, // 10 minutes
   },
+  tempAssetMaxBytes: 20 * 1024 * 1024, // 20 MiB
   loki: {
     host: process.env.LOKI_HOST || "",
   },

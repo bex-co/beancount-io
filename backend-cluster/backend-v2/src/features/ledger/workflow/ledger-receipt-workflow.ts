@@ -12,6 +12,10 @@ import {
   promotedAssetFilename,
   tempAssetKeyExtension,
 } from "@/features/s3/temp-asset-key";
+import {
+  assertTempAssetSize,
+  tempAssetTooLargeError,
+} from "@/features/s3/temp-asset-size";
 import { receiptExtensionOf } from "@/shared/media-type";
 import { parseLedgerId } from "@/shared/str";
 import { nanoidBase58 } from "@/shared/nanoid-base58";
@@ -169,7 +173,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     private readonly favaClientFactory: IFavaClientFactory,
     private readonly assetStorage: IAssetStorageService,
     private readonly ledgerEntryWriter: ILedgerEntryWriter,
-    private readonly config: Pick<AppConfig, "dashboard">,
+    private readonly config: Pick<AppConfig, "dashboard" | "tempAssetMaxBytes">,
     private readonly authorization: IAuthorizationService,
   ) {}
 
@@ -294,18 +298,26 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       bcioData,
     );
 
+    // The receipt is read whole and base64-encoded into the commit, so one
+    // over the cap is refused before the download; the download is capped
+    // too, since the upload URL can replace the object after this check.
+    // Issued but never uploaded is the same miss the S3 store reports (w1/190).
+    const maxBytes = this.config.tempAssetMaxBytes;
+    const { contentLength } =
+      await this.assetStorage.getObjectMetadata(receiptObjectKey);
+    assertTempAssetSize(contentLength, maxBytes, "receiptObjectKey");
     const { downloadUrl } =
       await this.assetStorage.generateDownloadUrl(receiptObjectKey);
-    // Issued but never uploaded: the same miss the S3 store reports (w1/190).
-    const receipt = await fetchAssetAsBase64(
-      downloadUrl,
-      () =>
+    const receipt = await fetchAssetAsBase64(downloadUrl, {
+      maxBytes,
+      missing: () =>
         new NotFoundError(
           "Temporary asset",
           undefined,
           TEMP_ASSET_NOT_FOUND_HINT,
         ),
-    );
+      tooLarge: () => tempAssetTooLargeError("receiptObjectKey", maxBytes),
+    });
     const receiptPath = buildReceiptPath(
       input.date,
       input.payee,

@@ -354,6 +354,7 @@ describe("grounding file descriptions in the actual downloaded source", () => {
         fileUrl: downloadUrl,
         format: "pdf",
         mediaType: "application/pdf",
+        maxBytes: 1024 * 1024,
       }),
     ).toEqual({ transaction: rows[0], tokenUsage });
     expect(callLLM).toHaveBeenCalledWith(
