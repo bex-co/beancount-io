@@ -49,7 +49,7 @@ jobs:
       tag: ${{ steps.release.outputs.tag }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # tag ancestry check needs main's history
           persist-credentials: false
@@ -75,7 +75,7 @@ jobs:
             exit 1
           }
 
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           enable-cache: true
           cache-dependency-glob: cli/uv.lock
@@ -104,7 +104,7 @@ jobs:
             exit 1
           }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cli-release
           path: cli/dist/*
@@ -133,11 +133,11 @@ jobs:
       IS_TEST_UPLOAD: ${{ github.event_name == 'workflow_dispatch' && inputs.test }}
       HAS_TAP_KEY: ${{ secrets.BEA_TAP_PUSH_KEY != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # tag history bounds the generated release notes
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: cli-release
           path: cli/dist
@@ -151,14 +151,14 @@ jobs:
 
       - name: Publish to PyPI
         if: ${{ env.IS_TAG_RELEASE == 'true' }}
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: cli/dist
           skip-existing: true
 
       - name: Publish to TestPyPI
         if: ${{ env.IS_TEST_UPLOAD == 'true' }}
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: cli/dist
           skip-existing: true
@@ -256,8 +256,8 @@ jobs:
         shell: bash
         working-directory: cli
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           python-version: "3.12"
       - name: Install the published version and exercise it
