@@ -979,8 +979,8 @@ def _parse(completed: subprocess.CompletedProcess[str], args: Sequence[str], *, 
                 name = f"signal {number}"
         else:
             refuse_unusable_engine(completed)
-        # A crash names the zero divisor that caused it, when the ledger holds one.
-        located = _crash_location(number, _ledger_argument(args)) if number > 0 else None
+        # A crash names the zero divisor that caused it, or says the ledger holds none.
+        cause = _crash_cause(number, _ledger_argument(args)) if number > 0 else None
         if writes:
             # A writer that produced no envelope may or may not have written.
             # Exit 4 says exactly that, and stops a caller from retrying a
@@ -989,7 +989,7 @@ def _parse(completed: subprocess.CompletedProcess[str], args: Sequence[str], *, 
                 raise ConflictError(
                     f"The Beancount engine was killed by {name} answering 'bea-engine {' '.join(args)}'; "
                     "the outcome is unknown. Inspect the file before retrying.",
-                    details=[located, *printed] if located else [*printed, _signal_hint(number)],
+                    details=[cause, *printed] if cause else [*printed, _signal_hint(number)],
                 ) from None
             raise ConflictError(
                 f"The Beancount engine did not answer 'bea-engine {' '.join(args)}' "
@@ -997,13 +997,13 @@ def _parse(completed: subprocess.CompletedProcess[str], args: Sequence[str], *, 
                 details=printed,
             ) from None
         if number > 0:
-            hint = located or _signal_hint(number)
+            hint = cause or _signal_hint(number)
             raise SignalError(
                 f"The Beancount engine was killed by {name} answering "
                 f"'bea-engine {' '.join(args)}' and produced no result.",
                 signal_name=name,
                 hint=hint,
-                details=[located, *printed] if located else [*printed, hint],
+                details=[cause, *printed] if cause else [*printed, hint],
             ) from None
         raise BeaError(
             f"The Beancount engine did not answer 'bea-engine {' '.join(args)}' (exit {completed.returncode}).",
@@ -1695,7 +1695,7 @@ def _died_on_signal(number: int, command: list[str], ledger: Path | str | None =
     program = Path(command[0]).name
     raise BeaError(
         f"The Beancount engine ({program}) was killed by {name} and produced no result.",
-        details=[_crash_location(number, ledger) or _signal_hint(number), f"Command: {' '.join(command)}"],
+        details=[_crash_cause(number, ledger) or _signal_hint(number), f"Command: {' '.join(command)}"],
     )
 
 
@@ -1709,15 +1709,18 @@ def _ledger_argument(args: Sequence[str]) -> str | None:
     return None
 
 
-def _crash_location(number: int, ledger: Path | str | None) -> str | None:
-    """`FILE:LINE` of the zero divisor a crashed load died on, when the ledger's files hold one.
+def _crash_cause(number: int, ledger: Path | str | None) -> str | None:
+    """What the ledger's files say about a crashed load: the zero divisor it died on, or that they hold none.
 
     Upstream's parser segfaults on a zero divisor in an amount expression,
     so the child says nothing about where; the hint to search for `/0`
     found nothing for `120/(3-3)` or `100 / 0` (w1/354). Read only on this
     failure path, so a healthy load pays nothing. Every reachable plaintext
-    file is scanned in include order with the scan `bea format` uses;
-    encrypted members are skipped, as format skips them, and nothing found
+    file is scanned in include order with the scan `bea format` uses. When
+    each was read and none divides by zero, the hint to search for `/0` sent
+    the user after a cause the scan had just ruled out (w1/626), so the
+    answer says so instead. A closure that cannot be walked, or a member
+    left unread (encrypted members are skipped, as format skips them),
     leaves the generic hint in place.
     """
     if number not in _CRASH_SIGNALS or not ledger:
@@ -1726,12 +1729,15 @@ def _crash_location(number: int, ledger: Path | str | None) -> str | None:
         members, _ = output.walk_closure(Path(ledger))
     except (OSError, ValueError, BeaError):
         return None
+    unread = False
     for member in members:
         if output.is_encrypted(member):
+            unread = True
             continue
         try:
             text = member.read_text(encoding="utf-8", errors="replace").removeprefix("\ufeff")
         except OSError:
+            unread = True
             continue
         line = crashing_divisor_line(text)
         if line is not None:
@@ -1739,7 +1745,12 @@ def _crash_location(number: int, ledger: Path | str | None) -> str | None:
                 f"{member}:{line}: Division by zero in an amount expression; Beancount's parser crashes on "
                 "a zero divisor, so fix that amount and re-run."
             )
-    return None
+    if unread:
+        return None
+    return (
+        "No amount in the ledger's files divides by zero, the crash Beancount's parser is known for, so this "
+        "is a bug in bea or Beancount: report it with the command that crashed."
+    )
 
 
 def _signal_hint(number: int) -> str:

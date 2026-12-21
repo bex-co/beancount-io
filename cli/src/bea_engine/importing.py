@@ -2845,20 +2845,18 @@ def _written_identities(
     selector, which agree with any lot and so are only evidence where the
     loaded view holds nothing under the ID (w5/974).
 
-    Parsed at full precision: the default 28 digits rounded a wide negative
-    amount on reload, so an unchanged re-import read as changed data.
+    Every literal is read exactly (`parse_authored`): the default 28 digits
+    rounded a wide negative amount on reload, so an unchanged re-import read
+    as changed data.
 
     A row that leaves a source amount to booking is held as the files book
     it, before any plugin runs: summing the other postings missed the
     tolerance booking rounds to (w5/1005), the lot an open selector takes,
     and a missing amount booking splits by currency (w5/974).
     """
-    from decimal import MAX_PREC, localcontext
-
     from beancount.core.data import Transaction
-    from beancount.parser import parser
 
-    from bea_engine.ledger.reader import member_text
+    from bea_engine.ledger.reader import member_text, parse_authored
 
     index: dict[tuple[str, str, str], list[Any]] = {}
     open_index: dict[tuple[str, str, str], list[Any]] = {}
@@ -2872,9 +2870,7 @@ def _written_identities(
         text = member_text(path, content)
         if text is None:
             continue
-        with localcontext() as exact:
-            exact.prec = MAX_PREC
-            parsed, _, _ = parser.parse_string(unicodedata.normalize("NFC", text), report_filename=str(path))
+        parsed = parse_authored(text, str(path))
         authored.extend(parsed)
         for raw in parsed:
             if not isinstance(raw, Transaction) or not _source_legs(raw, account):

@@ -567,19 +567,61 @@ def _annotations_held(entry: Any, spelled: Any) -> bool:
     return True
 
 
+#: What `parse_authored` measures: a string or a comment, which it skips whole,
+#: or a run of more than 28 characters an amount expression can hold.
+_WIDE_EXPRESSION = re.compile(r'"(?:[^"\\]|\\.)*"|;[^\n]*|(?:[0-9.,()+\-*/][ \t]*){29,}', re.DOTALL)
+
+
+def parse_authored(text: str, filename: str) -> list[Any]:
+    """The directives `text` spells, parsed without plugins, every number literal read digit for digit.
+
+    Under Python's default 28 digits the grammar's negation rounded a wider
+    literal (w5/881), and under unlimited precision a quotient that does not
+    terminate, `(100.00 / 3) USD` or `3 HOOL @@ 100 USD`, cannot be computed:
+    CPython's MemoryError killed the parser with SIGSEGV, or dropped the
+    entry, on a ledger `bea check` accepts (w1/626). So the text is parsed
+    as the loader parses it, at 28 digits, and again only when that rounded
+    a number and the text spells an expression of more than 28 characters,
+    at that expression's width: no literal, and no sum, difference, product
+    or negation of one expression's literals, has more digits than the
+    expression has characters. A quotient that does not terminate rounds,
+    as the loader books it unless the text spells so wide an expression.
+    """
+    from decimal import Rounded, localcontext
+
+    from beancount.parser import parser
+
+    text = unicodedata.normalize("NFC", text)
+    with localcontext() as context:
+        context.prec = 28
+        context.clear_flags()
+        parsed, _, _ = parser.parse_string(text, report_filename=filename)
+        if not context.flags[Rounded]:
+            return list(parsed)
+    widest = max(
+        (
+            len(run) - run.count(" ") - run.count("\t")
+            for run in (match.group() for match in _WIDE_EXPRESSION.finditer(text))
+            if run[0] not in '";'
+        ),
+        default=28,
+    )
+    if widest > 28:
+        with localcontext() as context:
+            context.prec = widest
+            parsed, _, _ = parser.parse_string(text, report_filename=filename)
+    return list(parsed)
+
+
 def authored_entries(snapshot: Any, kind: type) -> list[Any]:
     """The directives of one type the ledger's files declare, parsed without plugins (w5/992).
 
     A plugin may filter directives out of the loaded view or rewrite one, so
     the duplicate and conflict decisions for a price or a balance assertion
-    read what the files spell, at full precision. Each keeps its filename and
-    line. The managed quote cache is no part of the ledger's own files; an
-    encrypted member is, and is read decrypted (w1/503).
+    read what the files spell, every literal exact (`parse_authored`). Each
+    keeps its filename and line. The managed quote cache is no part of the
+    ledger's own files; an encrypted member is, and is read decrypted (w1/503).
     """
-    from decimal import MAX_PREC, localcontext
-
-    from beancount.parser import parser
-
     from bea_engine.managed_price_cache import managed_source_for_path
 
     found: list[Any] = []
@@ -589,10 +631,7 @@ def authored_entries(snapshot: Any, kind: type) -> list[Any]:
         text = member_text(path, content)
         if text is None:
             continue
-        with localcontext() as exact:
-            exact.prec = MAX_PREC
-            parsed, _, _ = parser.parse_string(unicodedata.normalize("NFC", text), report_filename=str(path))
-        found.extend(entry for entry in parsed if isinstance(entry, kind))
+        found.extend(entry for entry in parse_authored(text, str(path)) if isinstance(entry, kind))
     return found
 
 

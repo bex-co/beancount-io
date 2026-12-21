@@ -357,11 +357,7 @@ def _recorded(
     file. A document the `documents` option already lists is answered at that
     option's line, and refused with a tag or link it could not carry (w1/460).
     """
-    from decimal import MAX_PREC, localcontext
-
-    from beancount.parser import parser
-
-    from bea_engine.ledger.reader import authored_entries
+    from bea_engine.ledger.reader import authored_entries, parse_authored
 
     target = write.destination(file, into)
     snapshot.require_target(target, into=into)
@@ -370,11 +366,7 @@ def _recorded(
     named = snapshot.root
     if into is not None:
         named = Path(os.path.normpath(snapshot.root.parent / expand_path(into, "--into")))
-    with localcontext() as exact:
-        exact.prec = MAX_PREC
-        parsed, _, _ = parser.parse_string(
-            unicodedata.normalize("NFC", writer.retry_safe_text(directive)), report_filename=str(named)
-        )
+    parsed = parse_authored(writer.retry_safe_text(directive), str(named))
     if len(parsed) != 1:
         return None
     (wanted,) = parsed

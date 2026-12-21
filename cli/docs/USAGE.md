@@ -429,8 +429,9 @@ through as an undocumented status. Beancount's parser crashes this way on a
 zero divisor in an amount expression, literal (`100/0`, `100 / 0`) or computed
 (`120/(3-3)`), so when a load crashes, `bea check` and every read scan the
 ledger's include closure and name that amount's `FILE:LINE` first in the
-details; a write still exits 4. A zero divisor whose result feeds more
-arithmetic (`(30/0)*2`, `(1/0)+1`) is no crash: Beancount drops the entry that
+details; a write still exits 4. When every file was read and none divides by
+zero, the details say so instead of suggesting a search for `/0`. A zero
+divisor whose result feeds more arithmetic (`(30/0)*2`, `(1/0)+1`) is no crash: Beancount drops the entry that
 holds it and reports CPython's `SystemError` at its line, which `bea check`
 (without bean-check's own options), `--json check` and every read name as a
 division by zero at that `FILE:LINE`, exit 1. The exceptions are the two signals that mean

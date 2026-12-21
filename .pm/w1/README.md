@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [626](./626.md) — Any `bea import`, and every `bea add` except a transaction, dies with SIGSEGV (exit 4, "outcome unknown", a `/0` hint that finds nothing) on a ledger `bea check` passes once a file holds a non-terminating amount expression such as `(100.00 / 3) USD`: the engine re-parses the files at `MAX_PREC` and the division raises `MemoryError` in the C parser. Parse at a finite precision that keeps literals exact (A2; routine cli-qa, 2026-12-21)
 - [627](./627.md) — `bea query -m` on a `PIVOT BY` result with an empty cell fails with `AttributeError: 'NoneType' object has no attribute 'currencies'`, exit 1, in text, CSV, `--json` and `--source`; read a `NULL` inventory cell as empty before numberifying (A2; routine cli-qa, 2026-12-21)
 - [628](./628.md) — `bea add balance --amount '1000.00 ~ 1/3 USD'` exits 0 and writes a 28-digit `~` tolerance; refuse a non-terminating tolerance the way w1/313 refuses other repeating quotients (A2; routine cli-qa follow-up, 2026-12-21)
 - [622](./blocked/622.md) — Hosted capital gains (REST, GraphQL, MCP) have the same `{{total}}` running split and compound-cost gap from `203daf0be`; mirror whatever 621 settles (A1; routine cli-qa, 2026-12-20; hosted half of 621, read from code) — **blocked:** fixed in `4e6ae3c48`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
