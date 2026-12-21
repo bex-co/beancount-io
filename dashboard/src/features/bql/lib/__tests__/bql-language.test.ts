@@ -11,8 +11,9 @@ let editor: monacoType.editor.IStandaloneCodeEditor;
 let disposables: monacoType.IDisposable[] = [];
 
 beforeAll(async () => {
-  // jsdom has neither media queries nor a canvas; Monaco only measures with
-  // them, so inert stand-ins are enough to construct a real editor.
+  // jsdom has neither media queries nor a canvas; Monaco measures text with
+  // them, so inert stand-ins are enough to construct a real editor. Only the
+  // minimap paints pixels, so the editor below is created without one.
   window.matchMedia ??= ((media: string) => ({
     matches: false,
     media,
@@ -49,7 +50,14 @@ beforeAll(async () => {
   });
   const container = document.createElement("div");
   document.body.appendChild(container);
-  editor = monaco.editor.create(container, { language: BQL_LANGUAGE_ID });
+  editor = monaco.editor.create(container, {
+    language: BQL_LANGUAGE_ID,
+    minimap: { enabled: false },
+  });
+  // The editor otherwise renders on animation frames, which only fire before
+  // afterAll when the suite runs slowly. Rendering once now means a view part
+  // the stand-ins cannot draw fails this file on every run, not just under load.
+  editor.render(true);
   // Importing the real editor is slow under a loaded parallel suite.
 }, 60_000);
 
