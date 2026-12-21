@@ -1,0 +1,16 @@
+# Keeps the actions in .github/workflows current. For an action pinned to a
+# commit SHA with its version in a trailing comment (`@<sha> # v4.4.0`),
+# Dependabot moves the SHA and the comment together. All bumps land in one
+# weekly pull request. Package dependencies are deliberately not listed here.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
