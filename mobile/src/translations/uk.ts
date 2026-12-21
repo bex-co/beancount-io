@@ -466,6 +466,7 @@ export const uk: Translations = {
   ledgerWouldBreak: "Це додасть помилку до вашої книги: {{detail}}",
   ledgerRefusalLine: "рядок {{line}}",
   ledgerRefusalNearEntry: "поруч із цим записом",
+  ledgerRefusalUnbalanced: "проведення не збалансовані, залишок {{residual}}",
   ledgerRefusalQuoteHint:
     'Щоб поставити лапку всередині тексту, напишіть її як \\".',
   ledgerWriteOffline: "Немає підключення до мережі. Нічого не збережено.",

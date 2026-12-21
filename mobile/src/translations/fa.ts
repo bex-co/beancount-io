@@ -453,6 +453,7 @@ export const fa: Translations = {
   ledgerWouldBreak: "این کار یک خطا به دفتر شما اضافه می‌کند: {{detail}}",
   ledgerRefusalLine: "خط {{line}}",
   ledgerRefusalNearEntry: "نزدیک این ورودی",
+  ledgerRefusalUnbalanced: "ثبت‌ها تراز نیستند، {{residual}} باقی مانده است",
   ledgerRefusalQuoteHint:
     'برای گذاشتن گیومه درون متن، آن را به شکل \\" بنویسید.',
   ledgerWriteOffline: "آفلاین هستید. چیزی ذخیره نشد.",

@@ -467,6 +467,7 @@ export const es: Translations = {
   ledgerWouldBreak: "Esto añadiría un error a tu libro: {{detail}}",
   ledgerRefusalLine: "línea {{line}}",
   ledgerRefusalNearEntry: "cerca de esta entrada",
+  ledgerRefusalUnbalanced: "los apuntes no cuadran, sobran {{residual}}",
   ledgerRefusalQuoteHint:
     'Para poner unas comillas dentro de un texto, escríbelas como \\".',
   ledgerWriteOffline: "Estás sin conexión. No se guardó nada.",

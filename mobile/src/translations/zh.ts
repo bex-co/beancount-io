@@ -420,6 +420,7 @@ export const zh: Translations = {
   ledgerWouldBreak: "这会给你的账本带来一个错误：{{detail}}",
   ledgerRefusalLine: "第 {{line}} 行",
   ledgerRefusalNearEntry: "此条目附近",
+  ledgerRefusalUnbalanced: "分录不平衡，相差 {{residual}}",
   ledgerRefusalQuoteHint: '要在文本中使用引号，请写成 \\"。',
   ledgerWriteOffline: "你已离线，未保存任何内容。",
   ledgerWriteUnconfirmed: "服务器未确认保存。请先检查，再重试。",

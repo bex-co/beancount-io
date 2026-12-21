@@ -23,6 +23,41 @@ function newLedgerErrorDetail(error: unknown): string | null {
   return null;
 }
 
+/** The ` (file:line)` a refusal's message ends with. */
+const CITATION = / \(([^()]+):(\d+)\)$/;
+
+/**
+ * A refused write whose one new error is imbalance, or null. Since
+ * w23-routine/087 every write path answers it `UNBALANCED`, naming the
+ * residual (`"0.45 USD"`, `"0.003 EUR, 1 JPY"`) in `extensions.residual` and
+ * the entry's line at the end of its English message: "Transaction does not
+ * balance: residual 0.45 USD (main.bean:95)". `citation` is that
+ * ` (file:line)`, or "" when the message names none (a structured add's).
+ * An older server put its whole message in `residual`, which is no amount:
+ * that refusal keeps its own text.
+ */
+function unbalancedRefusal(
+  error: unknown,
+): { residual: string; citation: string } | null {
+  const gqlErrors = (error as { graphQLErrors?: unknown } | null)
+    ?.graphQLErrors;
+  if (!Array.isArray(gqlErrors)) return null;
+  for (const gqlError of gqlErrors) {
+    const { message, extensions } = (gqlError ?? {}) as {
+      message?: unknown;
+      extensions?: { code?: unknown; residual?: unknown } | null;
+    };
+    const residual = extensions?.residual;
+    if (extensions?.code !== "UNBALANCED" || typeof residual !== "string") {
+      continue;
+    }
+    if (!/^[-+]?\d/.test(residual.trim())) continue;
+    const cited = typeof message === "string" ? CITATION.exec(message) : null;
+    return { residual: residual.trim(), citation: cited?.[0] ?? "" };
+  }
+  return null;
+}
+
 /** Translates the keys this module uses. */
 type Translate = {
   t(key: string, params?: Record<string, string>): string;
@@ -84,6 +119,21 @@ function relocatedCitation(
   return ` (${i18n.t("ledgerRefusalNearEntry")})`;
 }
 
+/** `text` with the citation it ends with in the editor's words, if it can be. */
+function inEditorTerms(
+  text: string,
+  i18n: Translate,
+  where: EntryLocation | undefined,
+  leadingBlank: number,
+): string {
+  if (!where) return text;
+  return text.replace(
+    CITATION,
+    (cited, file: string, line: string) =>
+      relocatedCitation(file, line, where, leadingBlank, i18n) ?? cited,
+  );
+}
+
 /**
  * The refusal's detail as a person can use it (w21/369). The server joins its
  * errors with `message (file:line)` and a parse error often repeats, so the
@@ -103,13 +153,7 @@ function tidyRefusalDetail(
   const seen = new Set<string>();
   const parts: string[] = [];
   for (const part of detail.split("; ")) {
-    const text = where
-      ? part.replace(
-          / \(([^()]+):(\d+)\)$/,
-          (cited, file: string, line: string) =>
-            relocatedCitation(file, line, where, leadingBlank, i18n) ?? cited,
-        )
-      : part;
+    const text = inEditorTerms(part, i18n, where, leadingBlank);
     if (seen.has(text)) continue;
     seen.add(text);
     parts.push(text);
@@ -140,15 +184,25 @@ function headerQuotesUnbalanced(draft: string): boolean {
  * The refusal in the app's words — "This would add an error to your ledger:
  * …" — or null, so the caller keeps its own failure copy. Takes the
  * translator rather than importing it, so jest-lite can require this file.
+ * An imbalance is said in the user's language with its residual, and cited in
+ * the editor's lines like any other refusal: its message is the server's
+ * English, citing the file's line (w23-routine/447).
  */
 export function describeLedgerRefusal(
   error: unknown,
   i18n: Translate,
   context: RefusalContext = {},
 ): string | null {
+  const leadingBlank = leadingBlankLines(context.draft ?? "");
+  const unbalanced = unbalancedRefusal(error);
+  if (unbalanced) {
+    const { residual, citation } = unbalanced;
+    const cited = inEditorTerms(citation, i18n, context.where, leadingBlank);
+    const detail = `${i18n.t("ledgerRefusalUnbalanced", { residual })}${cited}`;
+    return i18n.t("ledgerWouldBreak", { detail });
+  }
   const raw = newLedgerErrorDetail(error);
   if (!raw) return null;
-  const leadingBlank = leadingBlankLines(context.draft ?? "");
   const detail = tidyRefusalDetail(raw, i18n, context.where, leadingBlank);
   const message = i18n.t("ledgerWouldBreak", { detail });
   if (

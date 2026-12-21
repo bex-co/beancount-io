@@ -472,6 +472,8 @@ export const de: Translations = {
     "Das würde Ihrem Hauptbuch einen Fehler hinzufügen: {{detail}}",
   ledgerRefusalLine: "Zeile {{line}}",
   ledgerRefusalNearEntry: "in der Nähe dieses Eintrags",
+  ledgerRefusalUnbalanced:
+    "die Buchungen sind nicht ausgeglichen, {{residual}} bleiben übrig",
   ledgerRefusalQuoteHint:
     'Ein Anführungszeichen im Text schreiben Sie als \\".',
   ledgerWriteOffline: "Sie sind offline. Es wurde nichts gespeichert.",

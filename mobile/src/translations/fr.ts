@@ -467,6 +467,8 @@ export const fr: Translations = {
     "Cela ajouterait une erreur à votre grand livre : {{detail}}",
   ledgerRefusalLine: "ligne {{line}}",
   ledgerRefusalNearEntry: "près de cette écriture",
+  ledgerRefusalUnbalanced:
+    "les écritures ne sont pas équilibrées, il reste {{residual}}",
   ledgerRefusalQuoteHint:
     'Pour mettre un guillemet dans un texte, écrivez-le \\".',
   ledgerWriteOffline: "Vous êtes hors ligne. Rien n'a été enregistré.",

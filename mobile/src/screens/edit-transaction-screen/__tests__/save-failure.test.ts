@@ -69,6 +69,46 @@ describe("selectOutcomeFailure", () => {
     });
   });
 
+  // w23-routine/447: the imbalance refusal read as the server's English with
+  // the file's line, the one refusal there not framed and numbered like these.
+  it("names an imbalance in the app's words, at the editor's line", () => {
+    const message =
+      "Transaction does not balance: residual 0.45 USD (main.bean:95)";
+    const error = Object.assign(new Error(message), {
+      graphQLErrors: [
+        {
+          message,
+          extensions: {
+            code: "UNBALANCED",
+            residual: "0.45 USD",
+            hint: "residual 0.45 USD; add a posting or pass allowInvalid: true",
+          },
+        },
+      ],
+    });
+    const words = {
+      t: (key: string, params?: Record<string, string>) =>
+        key === "ledgerRefusalUnbalanced"
+          ? `the postings don't balance, ${params?.residual} left over`
+          : key === "ledgerRefusalLine"
+            ? `line ${params?.line}`
+            : i18n.t(key, params),
+    };
+    expect(
+      selectOutcomeFailure(
+        { ok: false, message: "Couldn't save", error },
+        words,
+        {
+          where: { filename: "main.bean", lineno: 95, lineCount: 3 },
+        },
+      ),
+    ).toEqual({
+      kind: "rejected",
+      message:
+        "This would add an error to your ledger: the postings don't balance, 0.45 USD left over (line 1)",
+    });
+  });
+
   it("still recognizes a stale checksum from the server's message", () => {
     expect(
       selectOutcomeFailure(

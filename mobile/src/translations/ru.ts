@@ -468,6 +468,7 @@ export const ru: Translations = {
   ledgerWouldBreak: "Это добавит ошибку в вашу книгу: {{detail}}",
   ledgerRefusalLine: "строка {{line}}",
   ledgerRefusalNearEntry: "рядом с этой записью",
+  ledgerRefusalUnbalanced: "проводки не сбалансированы, остаток {{residual}}",
   ledgerRefusalQuoteHint:
     'Чтобы поставить кавычку внутри текста, напишите её как \\".',
   ledgerWriteOffline: "Нет подключения к сети. Ничего не сохранено.",

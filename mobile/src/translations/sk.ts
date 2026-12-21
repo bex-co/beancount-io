@@ -469,6 +469,7 @@ export const sk: Translations = {
   ledgerWouldBreak: "Toto by pridalo chybu do vašej knihy: {{detail}}",
   ledgerRefusalLine: "riadok {{line}}",
   ledgerRefusalNearEntry: "blízko tohto záznamu",
+  ledgerRefusalUnbalanced: "zápisy nie sú vyrovnané, zostáva {{residual}}",
   ledgerRefusalQuoteHint: 'Úvodzovku v texte zapíšte ako \\".',
   ledgerWriteOffline: "Ste offline. Nič sa neuložilo.",
   ledgerWriteUnconfirmed:

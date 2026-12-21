@@ -460,6 +460,8 @@ export const nl: Translations = {
   ledgerWouldBreak: "Dit zou een fout aan je grootboek toevoegen: {{detail}}",
   ledgerRefusalLine: "regel {{line}}",
   ledgerRefusalNearEntry: "in de buurt van deze boeking",
+  ledgerRefusalUnbalanced:
+    "de boekingen zijn niet in balans, er blijft {{residual}} over",
   ledgerRefusalQuoteHint: 'Een aanhalingsteken in tekst schrijf je als \\".',
   ledgerWriteOffline: "Je bent offline. Er is niets opgeslagen.",
   ledgerWriteUnconfirmed:

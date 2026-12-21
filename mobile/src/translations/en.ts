@@ -455,6 +455,7 @@ export const en = {
   ledgerWouldBreak: "This would add an error to your ledger: {{detail}}",
   ledgerRefusalLine: "line {{line}}",
   ledgerRefusalNearEntry: "near this entry",
+  ledgerRefusalUnbalanced: "the postings don't balance, {{residual}} left over",
   ledgerRefusalQuoteHint: 'To put a quote inside text, write it as \\".',
   ledgerWriteOffline: "You're offline. Nothing was saved.",
   ledgerWriteUnconfirmed:

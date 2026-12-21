@@ -467,6 +467,7 @@ export const pt: Translations = {
   ledgerWouldBreak: "Isso adicionaria um erro ao seu livro: {{detail}}",
   ledgerRefusalLine: "linha {{line}}",
   ledgerRefusalNearEntry: "perto deste lançamento",
+  ledgerRefusalUnbalanced: "os lançamentos não fecham, sobram {{residual}}",
   ledgerRefusalQuoteHint:
     'Para pôr aspas dentro de um texto, escreva-as como \\".',
   ledgerWriteOffline: "Você está offline. Nada foi salvo.",

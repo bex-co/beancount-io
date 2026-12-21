@@ -471,6 +471,7 @@ export const ca: Translations = {
   ledgerWouldBreak: "Això afegiria un error al vostre llibre: {{detail}}",
   ledgerRefusalLine: "línia {{line}}",
   ledgerRefusalNearEntry: "a prop d'aquesta entrada",
+  ledgerRefusalUnbalanced: "els apunts no quadren, en sobren {{residual}}",
   ledgerRefusalQuoteHint:
     "Per posar unes cometes dins d'un text, escriviu-les com \\\".",
   ledgerWriteOffline: "No teniu connexió. No s'ha desat res.",

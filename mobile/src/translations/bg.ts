@@ -461,6 +461,7 @@ export const bg: Translations = {
   ledgerWouldBreak: "Това ще добави грешка в книгата ви: {{detail}}",
   ledgerRefusalLine: "ред {{line}}",
   ledgerRefusalNearEntry: "близо до този запис",
+  ledgerRefusalUnbalanced: "редовете не са балансирани, остават {{residual}}",
   ledgerRefusalQuoteHint: 'За кавичка в текста я напишете като \\".',
   ledgerWriteOffline: "Няма връзка с мрежата. Нищо не е запазено.",
   ledgerWriteUnconfirmed:
