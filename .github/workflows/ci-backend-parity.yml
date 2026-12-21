@@ -28,6 +28,9 @@ on:
       - "dashboard/src/features/ai-agent/types/agent-tool-types.ts"
       - ".github/workflows/ci-backend-parity.yml"
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -40,8 +43,10 @@ jobs:
       run:
         working-directory: backend-cluster/backend-v2
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.4.0
         with:
           node-version: 22
       # backend-v2 uses Yarn Classic and has no tracked lockfile yet.

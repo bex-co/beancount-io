@@ -22,6 +22,9 @@ on:
       - "scripts/check-github-community.py"
       - ".github/workflows/ci-community-files.yml"
 
+permissions:
+  contents: read
+
 concurrency:
   group: community-files-${{ github.ref }}
   cancel-in-progress: true
@@ -31,5 +34,7 @@ jobs:
     name: issue forms and links
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
       - run: python3 scripts/check-github-community.py

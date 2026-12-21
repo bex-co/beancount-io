@@ -36,9 +36,12 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.4.0
         with:
           fetch-depth: 0 # tags + full history for release notes
+          # The tag is created with the release below, through the API, so
+          # no step needs the job token stored in .git/config.
+          persist-credentials: false
 
       - name: Determine release state
         id: state
@@ -58,7 +61,7 @@ jobs:
             echo "needs_release=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4.4.0
         with:
           # Node 22: a transitive dep (listr2@10.2.x) requires >=22.13.0 to install.
           # Keep deploy aligned with the mobile CI runtime.
@@ -133,8 +136,7 @@ jobs:
           LAST=$(git describe --tags --match 'mobile-v*' --abbrev=0 2>/dev/null || true)
           # First release has no prior tag and lists full mobile history — cap it.
           git log ${LAST:+$LAST..HEAD} --format='- %s (%h)' -- . | head -200 > "$RUNNER_TEMP/notes.md"
-          git tag "mobile-v$VERSION"
-          git push origin "mobile-v$VERSION"
-          gh release create "mobile-v$VERSION" \
+          # Creates the mobile-v tag on this commit when it does not exist yet.
+          gh release create "mobile-v$VERSION" --target "$GITHUB_SHA" \
             --title "Beancount mobile $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md"

@@ -28,6 +28,9 @@ on:
       - ".agents/plugins/**"
       - ".github/workflows/ci-skills.yml"
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -37,13 +40,14 @@ jobs:
     name: skills
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v4.4.0
         with:
           node-version: 22
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v5.4.2
         with:
           enable-cache: true
           cache-dependency-glob: cli/uv.lock
@@ -93,8 +97,10 @@ jobs:
     steps:
       # No core.symlinks setting is needed: this job reads no committed link
       # (.claude/skills belongs to the Ubuntu gate) and creates its own.
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5.6.0
         with:
           python-version: "3.12"
       - name: Record the host
