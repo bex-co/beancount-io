@@ -305,6 +305,23 @@ describe("bank column names (w0/m11)", () => {
     expect(size.rows.map((row) => row.amountInput)).toEqual(["12.50", "80.00"]);
   });
 
+  it("refuses a Volksbank export's S/H under a blank header, naming its position (w1/625)", () => {
+    for (const blank of [" ", "", '""']) {
+      expect(
+        parseLines([
+          `Buchungstag;Vorgang/Verwendungszweck;Umsatz;${blank}`,
+          "15.01.2025;REWE Markt;12,50;S",
+          "16.01.2025;Gehalt Januar;2.500,00;H",
+        ]).fileFailure,
+      ).toEqual({
+        kind: "posting-column",
+        column: "",
+        role: "direction",
+        position: 4,
+      });
+    }
+  });
+
   it("refuses two payee columns rather than pick one", () => {
     expect(
       parseLines([

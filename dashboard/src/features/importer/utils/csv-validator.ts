@@ -1347,7 +1347,7 @@ function holdsOnlyAmounts(records: readonly string[][], index: number) {
  * second amount (Debit, Credit, Withdrawals…), or a column of direction
  * words (DEBIT/CREDIT, OUT/IN, 支出/收入…) beside amounts that carry no sign,
  * which the CLI refuses too. An extra column with no value in any record
- * changes nothing and is skipped.
+ * changes nothing and is skipped. A blank-headed one is named by position.
  */
 export function findPostingColumn(
   header: string[],
@@ -1371,13 +1371,20 @@ export function findPostingColumn(
     if (role) return { column, role };
     if (!holdsOnlyDirectionWords(records, index, true) || amountsSigned())
       continue;
-    const named = DIRECTION_HEADERS.has(
-      column.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
-    );
+    // A blank header names a direction too: nothing says the column is
+    // anything else, as in the CLI (w1/625).
+    const named =
+      column === "" ||
+      DIRECTION_HEADERS.has(
+        column.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""),
+      );
     const fullWord = records.some((record) =>
       FULL_DIRECTION_WORDS.has(cellAt(record, index)),
     );
-    if (named || fullWord) return { column, role: "direction" };
+    if (named || fullWord)
+      return column
+        ? { column, role: "direction" }
+        : { column, role: "direction", position: index + 1 };
   }
   return null;
 }

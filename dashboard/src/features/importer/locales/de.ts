@@ -172,6 +172,12 @@ const deImporter: Record<string, TranslationEntry> = {
     description:
       "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
   },
+  "importer.aiOffer.reason.unnamedDirectionColumn": {
+    message:
+      "Spalte {position}, die keinen Namen hat, gibt an, ob jede Zeile eine Belastung oder eine Gutschrift ist, aber der kostenlose Import entnimmt das dem Vorzeichen des Betrags.",
+    description:
+      "Why the free reading refused a CSV: a column with a blank header holding debit/credit words (such as S/H) beside unsigned amounts; {position} is the column's place in the header, counting from 1",
+  },
   "importer.aiOffer.reason.amountColumn": {
     message:
       "Die Spalte {column} enthält einen weiteren Betrag, aber der kostenlose Import nimmt den Betrag jeder Zeile nur aus der Spalte Betrag.",

@@ -177,6 +177,12 @@ const caImporter: Record<string, TranslationEntry> = {
     description:
       "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
   },
+  "importer.aiOffer.reason.unnamedDirectionColumn": {
+    message:
+      "La columna {position}, que no té nom, indica si cada fila és un dèbit o un crèdit, però la importació gratuïta ho pren del signe de cada import.",
+    description:
+      "Why the free reading refused a CSV: a column with a blank header holding debit/credit words (such as S/H) beside unsigned amounts; {position} is the column's place in the header, counting from 1",
+  },
   "importer.aiOffer.reason.amountColumn": {
     message:
       "La columna {column} conté un altre import, però la importació gratuïta pren l'import de cada fila només de la columna Import.",

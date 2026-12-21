@@ -170,6 +170,12 @@ const nlImporter: Record<string, TranslationEntry> = {
     description:
       "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
   },
+  "importer.aiOffer.reason.unnamedDirectionColumn": {
+    message:
+      "Kolom {position}, die geen naam heeft, geeft aan of elke rij een debet of een credit is, maar het gratis importeren haalt dat uit het teken van elk bedrag.",
+    description:
+      "Why the free reading refused a CSV: a column with a blank header holding debit/credit words (such as S/H) beside unsigned amounts; {position} is the column's place in the header, counting from 1",
+  },
   "importer.aiOffer.reason.amountColumn": {
     message:
       "De kolom {column} bevat nog een bedrag, maar het gratis importeren haalt het bedrag van elke rij alleen uit de kolom Bedrag.",

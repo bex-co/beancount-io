@@ -37,7 +37,12 @@ function reasonText(
         }).format(reason.columns),
       });
     case "posting-column":
-      return t(POSTING_COLUMN_KEYS[reason.role], { column: reason.column });
+      // Only a direction column is found by its values under a blank header.
+      return reason.position === undefined
+        ? t(POSTING_COLUMN_KEYS[reason.role], { column: reason.column })
+        : t("importer.aiOffer.reason.unnamedDirectionColumn", {
+            position: formatCount(reason.position),
+          });
   }
 }
 

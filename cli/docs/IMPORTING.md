@@ -117,7 +117,12 @@ not clear it. DEBIT/CREDIT, 支出/收入 and Soll/Haben count under any header,
 while the abbreviations, OUT/IN and S/H count only under a header that names
 a direction (`Type`, `Direction`, `收/支`, `Soll/Haben`, `S/H`,
 `Soll-/Haben-Kennzeichen`), so a `Note` column of In/Out or a `Size` column
-of S/H is left alone.
+of S/H is left alone. A blank header counts as one that names a direction,
+since nothing says the column is anything else. No `--csv` name reaches such
+a column, so its refusal gives the mapping in use by position instead:
+`header=none`, a `skip=` that also passes the header row, each column by its
+number, and `direction=` the blank column's, keeping `encoding=`,
+`decimal=` and the delimiter.
 Exactly one cell per row must be filled, and a cell that parses to
 zero counts as empty, so the `Debit=30.00,Credit=0.00` shape banks zero-fill
 imports as `-30.00`. Amount, debit, and credit cells must use decimal notation (`1000`,
@@ -378,8 +383,9 @@ reads as
 `--csv 'date=Buchungstag,amount=Umsatz,payee=Zahlungsempfänger,narration=Vorgang/Verwendungszweck,currency=Währung',delimiter=';'`,
 plus the `skip=` and `encoding=cp1252` its preamble and Latin-1 text need;
 its `Umsatz` carries no sign either, so add `direction=Soll/Haben`. When
-that column's header is blank, no `--csv` name reaches it: map the file by
-position with `header=none` and `direction=` its column number. A
+that column's header is blank, no `--csv` name reaches it, and the import
+is refused with that mapping by position: `header=none`, the `skip=` one
+past the header row, and `direction=` the blank column's number. A
 transaction date beside a booking date (`Datum` and `Buchungstag`) is
 ambiguous like `Transaction Date` beside `Post Date`, with the transaction
 date in the example. Sparkasse's `Buchungstext`, which names the kind of

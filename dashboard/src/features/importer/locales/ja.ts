@@ -162,6 +162,12 @@ const jaImporter: Record<string, TranslationEntry> = {
     description:
       "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
   },
+  "importer.aiOffer.reason.unnamedDirectionColumn": {
+    message:
+      "名前のない {position} 列目は各行が借方か貸方かを示していますが、無料の読み取りではそれを金額の符号から判断します。",
+    description:
+      "Why the free reading refused a CSV: a column with a blank header holding debit/credit words (such as S/H) beside unsigned amounts; {position} is the column's place in the header, counting from 1",
+  },
   "importer.aiOffer.reason.amountColumn": {
     message:
       "{column} 列には別の金額がありますが、無料の読み取りでは各行の金額を金額列からのみ取ります。",

@@ -181,6 +181,12 @@ const ruImporter: Record<string, TranslationEntry> = {
     description:
       "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
   },
+  "importer.aiOffer.reason.unnamedDirectionColumn": {
+    message:
+      "Столбец {position} без названия указывает, дебет или кредит каждая строка, а бесплатный импорт берёт это из знака суммы.",
+    description:
+      "Why the free reading refused a CSV: a column with a blank header holding debit/credit words (such as S/H) beside unsigned amounts; {position} is the column's place in the header, counting from 1",
+  },
   "importer.aiOffer.reason.amountColumn": {
     message:
       "Столбец «{column}» содержит ещё одну сумму, а бесплатный импорт берёт сумму каждой строки только из столбца «Сумма».",

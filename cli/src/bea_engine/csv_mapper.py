@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 import re
+import shlex
 import time as host_time
 import unicodedata
 from collections import Counter
@@ -598,47 +599,33 @@ def _directed_number(number: Decimal, cell: str, where: str, column: str) -> Dec
     )
 
 
-def _refuse_unmapped_direction(
-    headers: list[str], rows: list[dict[str, str]], columns: dict[str, str], *, ledger_sign: bool = False
-) -> None:
-    """Refuse an unmapped direction-shaped column when the amounts carry no sign.
+def _blank_headed_cells(
+    source: Path, lines: Collection[int], *, skip: int, delimiter: str, encoding: str
+) -> tuple[int, dict[int, list[str]]]:
+    """The `skip=` that passes the header row, and each blank-headed column's cells by position from 1.
 
-    Unsigned magnitudes beside a DEBIT/CREDIT column would otherwise book
-    every debit as money in, exit 0. Full words (DEBIT/CREDIT, 支出/收入,
-    Soll/Haben) indict a column whatever its header; abbreviations, OUT/IN
-    and S/H need a direction-shaped header too, so a Grade column of C/D, a
-    Note column of In/Out or a Size column of S/H stays silent. Neutral rows
-    (Wise's NEUTRAL) do not clear a column that otherwise holds direction
-    words. Signed amounts carry their own direction, making the column
-    redundant. With `sign=ledger` already in the mapping the repair is a
-    replacement, since `direction=` refuses the pair (w5/918).
+    A blank header names no column a `--csv` mapping can reach, and two of
+    them share one name, so a row keyed by name holds only the last one's
+    cell. Read by position instead, in the data rows starting on `lines`:
+    the rows the import reads (w1/625).
     """
-    for row in rows:
-        sign, _core, negations = _split_amount_sign(row.get(columns["amount"], ""))
-        if sign == "-" or negations:
-            return
-    mapped = set(columns.values())
-    for header in headers:
-        if header in mapped:
-            continue
-        words = [cell.strip() for cell in (row.get(header, "") for row in rows) if cell.strip()]
-        directed = [word for word in words if word.casefold() in _DIRECTION_WORDS]
-        if not directed or any(word.casefold() not in _DIRECTION_COLUMN_WORDS for word in words):
-            continue
-        named = "".join(char for char in header.casefold() if char.isalnum()) in _DIRECTION_HEADERS
-        if named or any(word.casefold() in _FULL_DIRECTION_WORDS for word in directed):
-            if ledger_sign:
-                raise UsageError(
-                    f"Column {header!r} looks like a direction column ({directed[0]!r}, ...): its values are only "
-                    "direction words, and the amounts carry no sign, so a column of words should decide each "
-                    f"row's direction. Replace sign=ledger with direction={header} in the --csv mapping "
-                    f"({_DIRECTION_WORD_LIST}); the two cannot be combined."
-                )
-            raise UsageError(
-                f"Column {header!r} looks like a direction column ({directed[0]!r}, ...): its values are only "
-                "direction words, and the amounts carry no sign, so every debit would book as money in. "
-                f"Add direction={header} to the --csv mapping ({_DIRECTION_WORD_LIST})."
-            )
+    with open(source, encoding=_read_codec(encoding), newline="") as stream:
+        reader = csv.reader(stream, delimiter=delimiter, strict=True)
+        # `open_records`' reading: `skip` records, then any blank lines.
+        consumed = 0
+        record = next(reader, None)
+        while record is not None and (consumed < skip or not any(cell.strip() for cell in record)):
+            consumed += 1
+            record = next(reader, None)
+        blank = [index for index, cell in enumerate(record or []) if not _normalize_header(cell)]
+        cells: dict[int, list[str]] = {index + 1: [] for index in blank}
+        start = reader.line_num + 1
+        for record in reader:
+            if start in lines:
+                for index in blank:
+                    cells[index + 1].append(record[index] if index < len(record) else "")
+            start = reader.line_num + 1
+    return consumed + 1, cells
 
 
 @dataclass(frozen=True)
@@ -2082,6 +2069,107 @@ class CsvImporter:
                         f"carries the direction."
                     )
 
+    def _refuse_unmapped_direction(
+        self,
+        source: Path,
+        headers: list[str],
+        numbered: list[tuple[int, int, dict[str, str]]],
+        category_header: str | None,
+    ) -> None:
+        """Refuse an unmapped direction-shaped column when the amounts carry no sign.
+
+        Unsigned magnitudes beside a DEBIT/CREDIT column would otherwise book
+        every debit as money in, exit 0. Full words (DEBIT/CREDIT, 支出/收入,
+        Soll/Haben) indict a column whatever its header; abbreviations, OUT/IN
+        and S/H need a direction-shaped header too, so a Grade column of C/D, a
+        Note column of In/Out or a Size column of S/H stays silent. A blank
+        header counts as direction-shaped, since nothing names the column
+        anything else, and as no `--csv` name reaches it, its refusal gives
+        the whole mapping by position (w1/625). Neutral rows (Wise's NEUTRAL)
+        do not clear a column that otherwise holds direction words. Signed
+        amounts carry their own direction, making the column redundant. With
+        `sign=ledger` already in the mapping the repair is a replacement, since
+        `direction=` refuses the pair (w5/918).
+        """
+        columns = self._mapping.columns
+        rows = [row for _, _, row in numbered]
+        for row in rows:
+            sign, _core, negations = _split_amount_sign(row.get(columns["amount"], ""))
+            if sign == "-" or negations:
+                return
+        mapped = set(columns.values())
+        delimiter = self._delimiter or detect_delimiter(source, encoding=self._encoding, skip=self._skip)
+        header_skip, blank = (
+            _blank_headed_cells(
+                source, {line for _, line, _ in numbered}, skip=self._skip, delimiter=delimiter, encoding=self._encoding
+            )
+            if "" in headers
+            else (0, {})
+        )
+        ledger_sign = self._mapping.sign == "ledger"
+        for position, header in enumerate(headers, 1):
+            if header in mapped:
+                continue
+            cells = [row.get(header, "") for row in rows] if header else blank.get(position, [])
+            words = [cell.strip() for cell in cells if cell.strip()]
+            directed = [word for word in words if word.casefold() in _DIRECTION_WORDS]
+            if not directed or any(word.casefold() not in _DIRECTION_COLUMN_WORDS for word in words):
+                continue
+            named = not header or "".join(char for char in header.casefold() if char.isalnum()) in _DIRECTION_HEADERS
+            if not (named or any(word.casefold() in _FULL_DIRECTION_WORDS for word in directed)):
+                continue
+            reason = (
+                "a column of words should decide each row's direction"
+                if ledger_sign
+                else "every debit would book as money in"
+            )
+            found = (
+                f"looks like a direction column ({directed[0]!r}, ...): its values are only direction words, and "
+                f"the amounts carry no sign, so {reason}."
+            )
+            if not header:
+                spec = self._positional_spec(headers, category_header, header_skip, position, delimiter)
+                instead = " in place of sign=ledger" if ledger_sign else ""
+                raise UsageError(
+                    f"Column {position} {found} Its header is blank, so no --csv name reaches it: map the file by "
+                    f"position, counting from 1, with direction={position}{instead} ({_DIRECTION_WORD_LIST}): "
+                    f"--csv {spec}."
+                )
+            if ledger_sign:
+                raise UsageError(
+                    f"Column {header!r} {found} Replace sign=ledger with direction={header} in the --csv mapping "
+                    f"({_DIRECTION_WORD_LIST}); the two cannot be combined."
+                )
+            raise UsageError(
+                f"Column {header!r} {found} Add direction={header} to the --csv mapping ({_DIRECTION_WORD_LIST})."
+            )
+
+    def _positional_spec(
+        self, headers: list[str], category_header: str | None, skip: int, direction: int, delimiter: str
+    ) -> str:
+        """This run's `--csv`, each column named by its position under `header=none`, with `direction=` added.
+
+        What a blank-headed direction column needs (w1/625). `skip=` passes
+        the header row too, or `header=none` reads it as the first
+        transaction (w1/554); `sign=ledger` gives way to `direction=`, which
+        refuses the pair. A constant `currency=EUR` stays a commodity, and a
+        `Category` column read by its name gets its position.
+        """
+        roles = dict(self._mapping.columns)
+        if category_header is not None:
+            roles.setdefault("category", category_header)
+        parts = ["header=none", f"skip={skip}"]
+        for role, column in roles.items():
+            constant = role == "currency" and column == self._constant_currency
+            parts.append(f"{role}={column if constant else headers.index(column) + 1}")
+        parts.append(f"direction={direction}")
+        if self._encoding != "utf-8":
+            parts.append(f"encoding={self._encoding}")
+        if self._forced_decimal_comma is not None:
+            parts.append(f"decimal={'comma' if self._forced_decimal_comma else 'point'}")
+        spec = shlex.quote(",".join(parts))
+        return spec if delimiter == "," else f"{spec},delimiter={_shown_delimiter(delimiter)}"
+
     def _is_blank_row(self, row: dict[str, str], headers: set[str]) -> bool:
         """Whether every mapped cell in the row is empty or whitespace."""
         return all(not (row.get(header) or "").strip() for header in headers)
@@ -2161,9 +2249,7 @@ class CsvImporter:
             if "amount" not in columns:
                 self._check_pair_signs(numbered)
             elif "direction" not in columns:
-                _refuse_unmapped_direction(
-                    headers, [row for _, _, row in numbered], columns, ledger_sign=self._mapping.sign == "ledger"
-                )
+                self._refuse_unmapped_direction(source, headers, numbered, category_header)
             for row_number, line, row in numbered:
                 where = _at(row_number, line)
                 date_column = columns["date"]

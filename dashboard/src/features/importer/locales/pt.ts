@@ -175,6 +175,12 @@ const ptImporter: Record<string, TranslationEntry> = {
     description:
       "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
   },
+  "importer.aiOffer.reason.unnamedDirectionColumn": {
+    message:
+      "A coluna {position}, que não tem nome, indica se cada linha é um débito ou um crédito, mas a importação gratuita tira isso do sinal de cada valor.",
+    description:
+      "Why the free reading refused a CSV: a column with a blank header holding debit/credit words (such as S/H) beside unsigned amounts; {position} is the column's place in the header, counting from 1",
+  },
   "importer.aiOffer.reason.amountColumn": {
     message:
       "A coluna {column} contém outro valor, mas a importação gratuita usa o valor de cada linha somente da coluna Valor.",

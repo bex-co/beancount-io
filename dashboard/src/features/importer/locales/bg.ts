@@ -171,6 +171,12 @@ const bgImporter: Record<string, TranslationEntry> = {
     description:
       "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
   },
+  "importer.aiOffer.reason.unnamedDirectionColumn": {
+    message:
+      "Колона {position}, която няма име, показва дали всеки ред е дебит или кредит, а безплатният импорт взема това от знака на сумата.",
+    description:
+      "Why the free reading refused a CSV: a column with a blank header holding debit/credit words (such as S/H) beside unsigned amounts; {position} is the column's place in the header, counting from 1",
+  },
   "importer.aiOffer.reason.amountColumn": {
     message:
       "Колоната {column} съдържа още една сума, а безплатният импорт взема сумата на всеки ред само от колоната Сума.",

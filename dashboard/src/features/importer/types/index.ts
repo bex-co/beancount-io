@@ -27,9 +27,11 @@ export type MixedDateOrder = { dayFirst: string; monthFirst: string };
 
 /** A column beyond the four import fields that changes what a row posts. */
 export type PostingColumn = {
-  /** The column's name as the header writes it. */
+  /** The column's name as the header writes it; empty when it is blank. */
   column: string;
   role: "currency" | "direction" | "amount";
+  /** Where a blank-headed column stands, counting from 1 (w1/625). */
+  position?: number;
 };
 
 /**

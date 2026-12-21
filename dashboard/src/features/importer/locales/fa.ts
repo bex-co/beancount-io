@@ -170,6 +170,12 @@ const faImporter: Record<string, TranslationEntry> = {
     description:
       "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
   },
+  "importer.aiOffer.reason.unnamedDirectionColumn": {
+    message:
+      "ستون {position} که نامی ندارد، مشخص می‌کند هر ردیف بدهکار است یا بستانکار، اما ورود رایگان این را از علامت مبلغ می‌گیرد.",
+    description:
+      "Why the free reading refused a CSV: a column with a blank header holding debit/credit words (such as S/H) beside unsigned amounts; {position} is the column's place in the header, counting from 1",
+  },
   "importer.aiOffer.reason.amountColumn": {
     message:
       "ستون {column} مبلغ دیگری دارد، اما ورود رایگان مبلغ هر ردیف را فقط از ستون مبلغ می‌گیرد.",

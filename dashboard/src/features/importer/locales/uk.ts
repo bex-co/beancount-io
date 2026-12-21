@@ -180,6 +180,12 @@ const ukImporter: Record<string, TranslationEntry> = {
     description:
       "Why the free reading refused a CSV: a column of DEBIT/CREDIT words beside unsigned amounts; {column} is the column's name",
   },
+  "importer.aiOffer.reason.unnamedDirectionColumn": {
+    message:
+      "Стовпець {position} без назви вказує, дебет чи кредит кожен рядок, а безкоштовний імпорт бере це зі знака суми.",
+    description:
+      "Why the free reading refused a CSV: a column with a blank header holding debit/credit words (such as S/H) beside unsigned amounts; {position} is the column's place in the header, counting from 1",
+  },
   "importer.aiOffer.reason.amountColumn": {
     message:
       "Стовпець «{column}» містить ще одну суму, а безкоштовний імпорт бере суму кожного рядка лише зі стовпця «Сума».",

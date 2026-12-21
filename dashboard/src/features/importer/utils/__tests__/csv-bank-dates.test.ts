@@ -343,6 +343,27 @@ describe("findPostingColumn", () => {
     expect(find("Soll/Haben", ["S", "H"], ["-12,50", "2.500,00"])).toBeNull();
   });
 
+  it.each([
+    ["", ["S", "H"]],
+    [" ", ["S", "H"]],
+    ["", ["Soll", "Haben"]],
+    ["", ["D", "C"]],
+  ] as const)(
+    "refuses a blank header %j over %j beside unsigned amounts, by position (w1/625)",
+    (column, cells) => {
+      expect(find(column, [...cells])).toEqual({
+        column: "",
+        role: "direction",
+        position: 5,
+      });
+    },
+  );
+
+  it("leaves a blank header alone when the amounts are signed or its values are no direction (w1/625)", () => {
+    expect(find("", ["S", "H"], ["-12,50", "2.500,00"])).toBeNull();
+    expect(find("", ["X", "Y"])).toBeNull();
+  });
+
   it("keeps a direction column the signed amounts make redundant", () => {
     expect(find("Type", ["DEBIT", "CREDIT"], ["-12.50", "30.00"])).toBeNull();
     // Abbreviations alone need a direction-shaped header, as in the CLI.
