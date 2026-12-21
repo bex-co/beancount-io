@@ -93,3 +93,31 @@ describe("OauthGrantPostgresModel.revokeAllForUser", () => {
     expect(values).toEqual(["usr_alice", "Grant", "usr_alice"]);
   });
 });
+
+// w41 w1/m3/010: deleting a ledger ends the grants approved for it alone. The
+// statement was also run against Postgres (revoke-pinned-to-ledger
+// integration test) with grants pinned to that repository, to another one
+// and to none, held by two users.
+describe("OauthGrantPostgresModel.revokePinnedToLedger", () => {
+  it("deletes the grants whose stored pin names the repository, and every row issued under them, in one statement", async () => {
+    const { db, queries } = capturingDb();
+
+    await new OauthGrantPostgresModel().revokePinnedToLedger(db, 7);
+
+    expect(queries).toHaveLength(1);
+    const [{ text, values }] = queries;
+    expect(text).toMatch(/^delete from "oauth_adapter_storage"/);
+    // The grants are the ones a LedgerPin row names, matched on the whole
+    // stored repository id.
+    const pinnedGrants = `select "id" from "oauth_adapter_storage" where ("oauth_adapter_storage"."model" = $N and "oauth_adapter_storage"."payload"->>'ledgerRepoId' = $N)`;
+    const numbered = text.replace(/\$\d+/g, "$N");
+    expect(numbered).toContain(
+      `("oauth_adapter_storage"."model" = $N and "oauth_adapter_storage"."id" in (${pinnedGrants}))`,
+    );
+    expect(numbered).toContain(
+      `"oauth_adapter_storage"."grant_id" in (${pinnedGrants})`,
+    );
+    expect(text).not.toMatch(/like|accountId/i);
+    expect(values).toEqual(["Grant", "LedgerPin", "7", "LedgerPin", "7"]);
+  });
+});

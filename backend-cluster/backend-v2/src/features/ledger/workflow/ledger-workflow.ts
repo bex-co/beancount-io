@@ -678,7 +678,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     private readonly ledgerDataService: ILedgerDataService,
     private readonly models: Pick<
       IModels,
-      "user" | "paidCustomer" | "plaidItem"
+      "user" | "paidCustomer" | "plaidItem" | "oauthGrant"
     >,
     private readonly db: DbExecutor,
     private readonly config: Pick<AppConfig, "gitea">,
@@ -1150,10 +1150,11 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
     // Resolve the numeric Gitea repo id (the FK plaid_items.ledger_repo_id
-    // uses) while the repo still exists — getLedger 404s once it's gone, so
-    // this must happen before the delete call below. Best-effort: a failure
-    // here only skips local Plaid cleanup, it must not block ledger deletion
-    // itself (which never depended on this lookup before).
+    // uses, and the repository an OAuth grant is pinned to) while the repo
+    // still exists — getLedger 404s once it's gone, so this must happen before
+    // the delete call below. Best-effort: a failure here only skips local
+    // Plaid and OAuth grant cleanup, it must not block ledger deletion itself
+    // (which never depended on this lookup before).
     const ledgerRepoId = await this.resolveLedgerRepoId(
       favaApiClient,
       ledgerOwner,
@@ -1174,7 +1175,36 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       );
     });
 
+    if (ledgerRepoId !== null) {
+      await this.revokeOAuthGrantsPinnedTo(ledgerRepoId, ledgerId);
+    }
+
     return { ledgerId, dryRun: false };
+  }
+
+  /**
+   * End the OAuth connections approved for this one ledger, now that it is
+   * gone: each grant and its refresh tokens go, so the host's next refresh
+   * fails with invalid_grant and it asks the user to connect again. Without
+   * this a refresh kept succeeding with a token every call refused. Only
+   * grants pinned to this repository are touched, whoever holds them.
+   *
+   * Best-effort and after the delete: the ledger is already gone, so a
+   * failure here is logged and the deletion still succeeds; a grant left
+   * standing gets only tokens that name no ledger that exists.
+   */
+  private async revokeOAuthGrantsPinnedTo(
+    ledgerRepoId: number,
+    ledgerId: string,
+  ): Promise<void> {
+    try {
+      await this.models.oauthGrant.revokePinnedToLedger(this.db, ledgerRepoId);
+    } catch (error) {
+      workflowLogger.warn(
+        "Failed to revoke OAuth grants pinned to a deleted ledger",
+        { ledgerId, ledgerRepoId, error },
+      );
+    }
   }
 
   private async resolveLedgerRepoId(
@@ -1190,7 +1220,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       return data.id;
     } catch (error) {
       workflowLogger.warn(
-        "Failed to resolve ledgerRepoId before ledger delete; skipping local Plaid cleanup",
+        "Failed to resolve ledgerRepoId before ledger delete; skipping local Plaid and OAuth grant cleanup",
         { ledgerOwner, ledgerName, error },
       );
       return null;

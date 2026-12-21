@@ -2906,20 +2906,34 @@ describe("oidc-route: unified MCP + identity provider", () => {
       repoOfName.set(name, newRepoId);
     }
 
-    /** A host connected to the pinned ledger, as consent leaves it. */
-    async function connect() {
-      jest.mocked(assertLedgerAccess).mockResolvedValueOnce({
-        permission: "admin",
-        ledgerRepoId: APPROVED_REPO,
-      });
+    /**
+     * A host connected as consent leaves it: pinned to `ledger` (repository
+     * `repoId`), by default the pinned ledger, or to the whole account.
+     */
+    async function connect(
+      approval: { ledger: string; repoId: number } | { accountWide: true } = {
+        ledger: PINNED,
+        repoId: APPROVED_REPO,
+      },
+    ) {
+      const scope = "openid offline_access ledger.read";
+      if ("ledger" in approval) {
+        jest.mocked(assertLedgerAccess).mockResolvedValueOnce({
+          permission: "admin",
+          ledgerRepoId: approval.repoId,
+        });
+      }
       const resource = `${ISSUER}/api-gateway/mcp`;
       const { clientId, redirectUri } = await registerMcpClient();
       const authorization = await driveAuthorizationCode({
         clientId,
         clientAuth: "",
-        scope: "openid offline_access ledger.read",
+        scope,
         redirectUri,
-        loginBody: { ledgerId: PINNED },
+        loginBody:
+          "ledger" in approval
+            ? { ledgerId: approval.ledger }
+            : { accountWide: "true", scope },
         prompt: "consent",
         resource,
       });
@@ -2948,8 +2962,9 @@ describe("oidc-route: unified MCP + identity provider", () => {
           });
           expect(response.status).toBe(200);
         },
-        async refresh(): Promise<string> {
-          const response = await fetch(`${ISSUER}/api-gateway/oauth/token`, {
+        /** The token endpoint's answer to this host's refresh. */
+        exchangeRefresh(): Promise<Response> {
+          return fetch(`${ISSUER}/api-gateway/oauth/token`, {
             method: "POST",
             headers: { "content-type": "application/x-www-form-urlencoded" },
             body: new URLSearchParams({
@@ -2959,6 +2974,9 @@ describe("oidc-route: unified MCP + identity provider", () => {
               resource,
             }),
           });
+        },
+        async refresh(): Promise<string> {
+          const response = await this.exchangeRefresh();
           expect(response.status).toBe(200);
           const refreshed = (await response.json()) as {
             access_token: string;
@@ -3051,6 +3069,93 @@ describe("oidc-route: unified MCP + identity provider", () => {
       await connection.revoke();
       await expect(grants.find(connection.grantId)).resolves.toBeUndefined();
       await expect(pins.find(connection.grantId)).resolves.toBeUndefined();
+    });
+
+    // w41 w1/m3/010: once the approved ledger is deleted, a refresh used to
+    // succeed with a token every call then refused. Deleting a ledger now
+    // revokes the grants pinned to it, so the host is told invalid_grant and
+    // asks the user to connect again; no other grant is touched.
+    describe("when the pinned ledger is deleted", () => {
+      const OTHER = "ada/books";
+      const OTHER_REPO = 8;
+
+      beforeEach(() => {
+        repoOfName.set(OTHER, OTHER_REPO);
+        nameOfRepo.set(OTHER_REPO, OTHER);
+      });
+
+      /**
+       * What deleting a ledger does to the provider's rows: each grant whose
+       * stored pin names the repository goes, with every row issued under
+       * it (`OauthGrantPostgresModel.revokePinnedToLedger`, whose statement
+       * its integration test runs against Postgres). The in-memory store
+       * cannot be searched, so the grants to check are passed in.
+       */
+      async function revokeGrantsPinnedTo(repoId: number, grantIds: string[]) {
+        for (const grantId of grantIds) {
+          if ((await pins.find(grantId))?.ledgerRepoId !== repoId) continue;
+          await grants.destroy(grantId);
+          for (const model of [
+            "AccessToken",
+            "AuthorizationCode",
+            "RefreshToken",
+            "LedgerPin",
+          ]) {
+            await new MemoryAdapter(model).revokeByGrantId(grantId);
+          }
+        }
+      }
+
+      function deleteLedger(repoId: number): void {
+        repoOfName.delete(nameOfRepo.get(repoId)!);
+        nameOfRepo.delete(repoId);
+      }
+
+      it("refuses the next refresh with invalid_grant, and leaves other grants working", async () => {
+        const pinned = await connect();
+        const pinnedAgain = await connect();
+        const otherLedger = await connect({
+          ledger: OTHER,
+          repoId: OTHER_REPO,
+        });
+        const accountWide = await connect({ accountWide: true });
+        await expect(pins.find(accountWide.grantId)).resolves.toBeUndefined();
+
+        deleteLedger(APPROVED_REPO);
+        await revokeGrantsPinnedTo(
+          APPROVED_REPO,
+          [pinned, pinnedAgain, otherLedger, accountWide].map(
+            ({ grantId }) => grantId,
+          ),
+        );
+
+        for (const connection of [pinned, pinnedAgain]) {
+          const refused = await connection.exchangeRefresh();
+          expect(refused.status).toBe(400);
+          expect((await refused.json()) as object).toMatchObject({
+            error: "invalid_grant",
+          });
+          await expect(
+            identityOf(connection.accessToken),
+          ).resolves.toBeUndefined();
+          await expect(pins.find(connection.grantId)).resolves.toBeUndefined();
+        }
+
+        await expect(
+          identityOf(await otherLedger.refresh()),
+        ).resolves.toMatchObject({
+          ledgerScope: OTHER,
+          ledgerScopeRepoId: OTHER_REPO,
+        });
+        await expect(pins.find(otherLedger.grantId)).resolves.toMatchObject({
+          ledgerRepoId: OTHER_REPO,
+        });
+        const accountWideToken = await accountWide.refresh();
+        expect(decodeJwt(accountWideToken).ledger_id).toBeUndefined();
+        await expect(identityOf(accountWideToken)).resolves.toMatchObject({
+          userId: TEST_USER.id,
+        });
+      });
     });
   });
 

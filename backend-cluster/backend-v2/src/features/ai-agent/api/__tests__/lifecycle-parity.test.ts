@@ -252,6 +252,9 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
   const removeItem = jest.fn(async () => {
     events.push("bank-revoke");
   });
+  const revokePinnedGrants = jest.fn(async (_db: unknown, repoId: number) => {
+    events.push(`oauth-revoke:${repoId}`);
+  });
   const db = {
     transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
       const prior = bankRows;
@@ -273,6 +276,7 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
       getByLedgerRepoId: async () => bankRows,
       deleteByLedgerRepoId: deleteBankRows,
     },
+    oauthGrant: { revokePinnedToLedger: revokePinnedGrants },
   };
   // The strict store creation idempotency records live in (ADR026).
   const idempotencyRecords = new Map<string, unknown>();
@@ -1156,10 +1160,13 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
         );
         expect(f.records.size).toBe(0);
         expect(f.bankRows()).toEqual([]);
+        // w41 w1/m3/010: OAuth grants pinned to the repository go once it
+        // is gone.
         expect(f.events).toEqual([
           "bank-revoke",
           "local-bank-delete",
           "repository-delete",
+          "oauth-revoke:42",
         ]);
         expect(f.removeItem).toHaveBeenCalledWith("fixture-bank-token");
       } finally {
