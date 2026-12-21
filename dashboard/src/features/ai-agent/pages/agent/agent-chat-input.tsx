@@ -285,7 +285,11 @@ export function AgentChatInput({
               key={sf.id}
               stagedFile={sf}
               onRemove={() => onRemoveFile?.(sf.id)}
-              onRetry={onRetryFile ? () => onRetryFile(sf.id) : undefined}
+              onRetry={
+                onRetryFile && !sf.refused
+                  ? () => onRetryFile(sf.id)
+                  : undefined
+              }
             />
           ))}
         </div>

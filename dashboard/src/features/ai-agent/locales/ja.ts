@@ -182,6 +182,12 @@ const jaAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentTooLarge": {
+    message:
+      "添付ファイルは {limit} までです。期間を短くしてエクスポートするか、スキャンや写真を低い解像度で保存してください。",
+    description:
+      "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
   "aiAgent.scrollToBottom": {
     message: "一番下へスクロール",
     description: "Aria label for the scroll to bottom button in the chat",

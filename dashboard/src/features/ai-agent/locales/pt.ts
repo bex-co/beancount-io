@@ -185,6 +185,12 @@ const ptAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentTooLarge": {
+    message:
+      "Os anexos podem ter até {limit}. Exporte um período mais curto ou salve a digitalização ou a foto em uma resolução menor.",
+    description:
+      "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
   "aiAgent.scrollToBottom": {
     message: "Rolar até o fim",
     description: "Aria label for the scroll to bottom button in the chat",

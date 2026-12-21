@@ -183,6 +183,12 @@ const zhAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentTooLarge": {
+    message:
+      "附件最大为 {limit}。请导出较短的日期范围，或以较低的分辨率保存扫描件或照片。",
+    description:
+      "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
   "aiAgent.scrollToBottom": {
     message: "滚动到底部",
     description: "Aria label for the scroll to bottom button in the chat",

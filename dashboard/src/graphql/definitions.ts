@@ -65,6 +65,7 @@ export type AccountJournalQueryInput = {
   transactionSubtypes?: InputMaybe<Array<Scalars['String']['input']>>;
   /** Alias of with_children. */
   withChildren?: InputMaybe<Scalars['Boolean']['input']>;
+  /** Include the entries of the account's sub-accounts. Omitted, the ledger's `account-journal-include-children` Fava option decides, as in Fava's account report: true when the ledger does not set it. The response's with_children is the value applied. */
   with_children?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
@@ -435,6 +436,14 @@ export type ConfirmCliAuthSessionResponse = {
   success: Scalars['Boolean']['output'];
 };
 
+export type ConfirmStorePurchaseInput = {
+  provider: StoreProvider;
+  /** For Google Play: the purchase's purchaseToken from Play Billing. */
+  purchaseToken?: InputMaybe<Scalars['String']['input']>;
+  /** For the App Store: the transaction's jwsRepresentation from StoreKit 2. */
+  signedTransaction?: InputMaybe<Scalars['String']['input']>;
+};
+
 export type ConsumeCliAuthSessionResponse = {
   __typename: 'ConsumeCliAuthSessionResponse';
   expireAt: Scalars['String']['output'];
@@ -501,6 +510,8 @@ export type DateAndBalanceWithAccountBalance = {
   accountBalances: Scalars['JSONObject']['output'];
   balance: Scalars['JSONObject']['output'];
   date: Scalars['String']['output'];
+  /** Days a currency conversion left an amount in this row unconverted before its pair's first price. Absent when there are none; a pair with no price at any date is not listed. */
+  missingPriceDates: Maybe<Array<MissingPriceDate>>;
 };
 
 export type DeleteCollaboratorResponse = {
@@ -765,10 +776,25 @@ export type FollowUserResponse = {
 
 export type GainsData = {
   __typename: 'GainsData';
+  /** Sales of a lot dated after them, which only a hand edit writes: each one's row has no holding period (heldDays and longHeld null) and its gain totals under holding_unknown, never a negative hold. Correct the lot's date where the lot was acquired. */
+  lotsDatedAfterSale: Array<GainsLotDatedAfterSale>;
   rows: Array<GainsRow>;
   totals: Scalars['JSONObject']['output'];
-  /** Lot reductions without a price that the same transaction does not offset with the same commodity (a split or an own-account transfer does): sales the rows and totals leave out because no proceeds were stated. Adding @ PRICE to the posting reports one as a sale. */
+  /** Lot reductions without a price that the same transaction does not offset. A split or an own-account transfer takes the same commodity back in, and a ticker change or a stock-for-stock merger holds only lots at cost, so neither is listed. Any other one, such as a sale to cash or a merger paid partly in cash, has a leg outside the lots and may be a sale the rows and totals leave out because no proceeds were stated. Adding @ PRICE to the posting reports one as a sale. */
   unpricedReductions: Array<GainsUnpricedReduction>;
+};
+
+export type GainsLotDatedAfterSale = {
+  __typename: 'GainsLotDatedAfterSale';
+  account: Scalars['String']['output'];
+  /** The lot's date, which is after the sale. */
+  acquired: Scalars['String']['output'];
+  commodity: Scalars['String']['output'];
+  date: Scalars['String']['output'];
+  /** The sale's entry hash; getEntryContext returns its file, line and text. */
+  entryHash: Scalars['String']['output'];
+  /** The lot's label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day. */
+  label: Maybe<Scalars['String']['output']>;
 };
 
 export type GainsRow = {
@@ -885,12 +911,16 @@ export type IntervalTotalItem = {
   accountBalances: Scalars['JSONObject']['output'];
   balance: Scalars['JSONObject']['output'];
   date: Scalars['String']['output'];
+  /** Days a currency conversion left an amount in this row unconverted before its pair's first price. Absent when there are none; a pair with no price at any date is not listed. */
+  missingPriceDates: Maybe<Array<MissingPriceDate>>;
 };
 
 export type IntrospectionType = {
   __typename: 'IntrospectionType';
   /** Whether the credential is usable right now. False covers expired, malformed, revoked, never-issued, and belonging to another user — deliberately indistinguishable, and the only field set when false. */
   active: Scalars['Boolean']['output'];
+  /** For an OAuth access token, the one resource that accepts it: `{issuer}/v1` for REST and GraphQL, or `{issuer}/api-gateway/mcp` for the MCP endpoint. Absent for API keys and session tokens. */
+  aud: Maybe<Scalars['String']['output']>;
   /** `interactive`, `delegated`, or `workload` */
   bio_assurance: Maybe<Scalars['String']['output']>;
   /** `session`, `oauth`, or `apikey` */
@@ -1023,6 +1053,7 @@ export type Ledger = {
   /** The rendered current→new diff; present only on updateLedger previews. */
   preview: Maybe<LedgerUpdatePreview>;
   private: Scalars['Boolean']['output'];
+  /** The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree. */
   size: Scalars['Float']['output'];
   /** SSH clone address. Null when this deployment serves no Git over SSH. */
   sshUrl: Maybe<Scalars['String']['output']>;
@@ -1135,6 +1166,7 @@ export type LedgerDeletePreview = {
   ledgerId: Scalars['String']['output'];
   name: Scalars['String']['output'];
   private: Scalars['Boolean']['output'];
+  /** The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree. */
   size: Scalars['Float']['output'];
   warnings: Array<Scalars['String']['output']>;
 };
@@ -1368,12 +1400,12 @@ export type LedgerSetupValidationError = {
   source: Maybe<Scalars['String']['output']>;
 };
 
-/** A ledger's size against its owner's size limit. Each field is null when it cannot be known right now. */
+/** A ledger's size against its owner's size limit. Each field is null when it cannot be known right now, and the limit is null to a caller who cannot write to the ledger. */
 export type LedgerSize = {
   __typename: 'LedgerSize';
   /** Uncompressed bytes of every file in the ledger's main tree, ledger files and attached documents alike: what the size limit measures. */
   bytes: Maybe<Scalars['Float']['output']>;
-  /** The ledger owner's plan limit in KB (1 MB = 1024 KB); -1 means unlimited. */
+  /** The ledger owner's plan limit in KB (1 MB = 1024 KB); -1 means unlimited. Null to a caller who cannot write to the ledger, since the limit names the owner's plan. */
   maxRepoSizeKb: Maybe<Scalars['Float']['output']>;
   /** The commit measured. */
   sha: Maybe<Scalars['String']['output']>;
@@ -1466,6 +1498,18 @@ export type MintedApiKeyType = {
   plaintext: Scalars['String']['output'];
 };
 
+export type MissingPriceDate = {
+  __typename: 'MissingPriceDate';
+  /** The day the amount was valued on: an income or expenses posting's own date, or the row's end for a balance */
+  date: Scalars['String']['output'];
+  /** The first day the ledger has a `from` price in `to` */
+  firstPriceDate: Scalars['String']['output'];
+  /** The currency the amount stayed in */
+  from: Scalars['String']['output'];
+  /** The conversion currency it was not valued in */
+  to: Scalars['String']['output'];
+};
+
 export type MissingPriceLeg = {
   __typename: 'MissingPriceLeg';
   from: Scalars['String']['output'];
@@ -1525,6 +1569,8 @@ export type Mutation = {
   changePlan: PlanChangeResult;
   /** Authorize the pending CLI session a user code names. Issues a JWT for the CLI and stores it for the matching device code to collect. */
   confirmCliAuthSession: ConfirmCliAuthSessionResponse;
+  /** Verifies a store purchase with the store and records it for your account, which then has its plan. Also restores purchases and claims one made before sign-in. A purchase that belongs to another account is refused with a CONFLICT naming that account's masked email. Requires a full signed-in session or the Beancount app. */
+  confirmStorePurchase: StorePurchase;
   /** Retrieve and consume the token from an authorized CLI auth session. Single-use, and only redeemable by the device code the session was created with. */
   consumeCliAuthSession: ConsumeCliAuthSessionResponse;
   /** Mint an API key. Requires a paid plan; an API key cannot mint another. */
@@ -1570,6 +1616,7 @@ export type Mutation = {
   exchangePlaidPublicToken: PlaidItemType;
   /** Follow a user */
   followUser: FollowUserResponse;
+  /** Presign a PUT for a temporary upload the current user owns; expiresIn is seconds. A given mimeType is signed: PUT with the uploadHeaders returned (Content-Type: <mimeType>). The API reads at most 20 MiB (20,971,520 bytes) of an upload: parsing a larger one, or inserting it as a receipt kept in the ledger's git, fails with BAD_USER_INPUT. */
   generateTempAssetUploadUrl: TempAssetUploadUrl;
   /** Upload a receipt and insert a transaction entry. Storage strategy (S3 or git) is controlled by the `receipt_storage` beancountio-option. */
   insertReceiptTransaction: InsertReceiptResult;
@@ -1717,6 +1764,11 @@ export type MutationConfirmCliAuthSessionArgs = {
 };
 
 
+export type MutationConfirmStorePurchaseArgs = {
+  input: ConfirmStorePurchaseInput;
+};
+
+
 export type MutationConsumeCliAuthSessionArgs = {
   deviceCode: Scalars['String']['input'];
 };
@@ -1820,6 +1872,7 @@ export type MutationDeleteLedgerFileArgs = {
   message?: InputMaybe<Scalars['String']['input']>;
   path: Scalars['String']['input'];
   removeIncludes?: InputMaybe<Scalars['Boolean']['input']>;
+  remove_includes?: InputMaybe<Scalars['Boolean']['input']>;
   sha: Scalars['String']['input'];
 };
 
@@ -2604,7 +2657,7 @@ export type Query = {
   getLedgerEntriesCountPerType: Array<EntriesByType>;
   /** Get context for a specific journal entry */
   getLedgerEntryContext: EntryContext;
-  /** Get the ledger's errors: what bean-check fails on. The engine's warnings (a one-posting entry, closing an account with a balance) are not listed. */
+  /** Get the ledger's errors, in file and line order: what bean-check fails on. The engine's warnings (a one-posting entry, closing an account with a balance) are not listed. `limit` and `offset` read a page; `extensions.page.total` counts every error. */
   getLedgerErrors: Array<BeancountError>;
   /** Export events from a specific ledger with optional filtering */
   getLedgerEvents: Array<Event>;
@@ -2673,7 +2726,7 @@ export type Query = {
   getUserFollowing: UserListResponse;
   /** Get user profile by username */
   getUserProfile: PublicUserProfileResponse;
-  /** One page of a profile's ledgers that the caller may see: the owner's own view includes their private ledgers, everyone else sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty page. */
+  /** One page of a profile's ledgers that the caller may see: the owner's own view with an account-wide credential includes their private ledgers; everyone else, and a credential pinned to one ledger, sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty page. */
   getUserRepositories: UserRepositoryPage;
   /** Get user's starred repositories */
   getUserStarredRepos: RepositoryListResponse;
@@ -2900,6 +2953,8 @@ export type QueryGetLedgerEntryContextArgs = {
 
 export type QueryGetLedgerErrorsArgs = {
   ledgerId: Scalars['String']['input'];
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -3374,6 +3429,7 @@ export type RegisterRow = {
   date: Scalars['String']['output'];
   /** A failed balance assertion's accumulated minus asserted amount; null when the check passed and on transaction rows. */
   difference: Maybe<HoldingsMoney>;
+  /** A row's `entry` is `transaction`, `balance` (an assertion, which moves nothing) or `closing`. A time window opens with one summary per account, as `bea report register` lists them: each counts its own account's legs only, not its plug on the opening-balances account, so an equity register never runs through amounts the account did not hold. Each row is valued on its own date; when a quote moved the holdings after the last row, a last `closing` row, dated the as-of date (the window's last day, else the ledger's last dated entry) and moving nothing, carries their value then, so the register ends at the trial balance's figure. There is none under `units`, `at_cost` or `units_by_cost`, and none for an income or expenses register, whose postings keep the value they had on their own dates. */
   entry: Scalars['String']['output'];
   narration: Maybe<Scalars['String']['output']>;
   payee: Maybe<Scalars['String']['output']>;
@@ -3505,7 +3561,11 @@ export type RevertedFile = {
 export type ScheduledPlanChange = {
   __typename: 'ScheduledPlanChange';
   effectiveAt: Scalars['DateTimeISO']['output'];
+  /** The billing cycle the change moves to: `month` or `year`. Null for a price outside the catalog. */
+  interval: Maybe<Scalars['String']['output']>;
   priceId: Scalars['String']['output'];
+  /** The tier the change moves to, as `userProfile.tier` names it. Null for a price outside the catalog. */
+  tier: Maybe<Scalars['String']['output']>;
 };
 
 export type SearchUser = {
@@ -3584,6 +3644,30 @@ export type StorePlanOverlap = {
   /** When the store plan ends. */
   endsAt: Scalars['DateTimeISO']['output'];
   provider: BillingSource;
+};
+
+/** The store a purchase was made in. */
+export enum StoreProvider {
+  AppStore = 'APP_STORE',
+  GooglePlay = 'GOOGLE_PLAY'
+}
+
+/** A store purchase the server verified with the store and recorded for this account. */
+export type StorePurchase = {
+  __typename: 'StorePurchase';
+  /** When the paid or grace period ends. */
+  accessEndsAt: Maybe<Scalars['DateTimeISO']['output']>;
+  /** PRODUCTION, or SANDBOX for App Review, TestFlight and test purchases. */
+  environment: Scalars['String']['output'];
+  /** Whether the purchase gives this account its plan now. */
+  grantsPlan: Scalars['Boolean']['output'];
+  interval: Maybe<Scalars['String']['output']>;
+  productId: Scalars['String']['output'];
+  provider: StoreProvider;
+  /** ACTIVE, GRACE, PENDING, ON_HOLD, EXPIRED, REVOKED or UNKNOWN. */
+  status: Scalars['String']['output'];
+  tier: Maybe<Scalars['String']['output']>;
+  willRenew: Scalars['Boolean']['output'];
 };
 
 export type StoreSubscriptionSummary = {

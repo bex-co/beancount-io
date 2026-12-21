@@ -1,6 +1,8 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import {
-  createStagedEntries,
+  createStagedEntries as stage,
+  isStagedFileReady,
+  MAX_ATTACHMENT_BYTES,
   markStagedUploadFailed,
   markStagedUploadSucceeded,
   removeStagedFile,
@@ -11,6 +13,16 @@ import {
 function fakeFile(name: string): File {
   return new File(["col\n1"], name, { type: "text/csv" });
 }
+
+/** A file whose reported size is `size`, without allocating its bytes. */
+function sizedFile(name: string, size: number, type = "text/csv"): File {
+  const file = new File(["x"], name, { type });
+  Object.defineProperty(file, "size", { value: size });
+  return file;
+}
+
+const TOO_LARGE = "Attachments can be up to 20 MB.";
+const createStagedEntries = (files: File[]) => stage(files, TOO_LARGE);
 
 describe("staged attachment identity", () => {
   beforeEach(() => {
@@ -85,5 +97,38 @@ describe("staged attachment identity", () => {
     staged = markStagedUploadSucceeded(staged, c.id, "key-c");
 
     expect(staged.map((sf) => sf.objectKey)).toEqual(["key-b", "key-c"]);
+  });
+});
+
+describe("attachment size limit", () => {
+  beforeEach(() => {
+    resetStagedFileIdCounterForTests();
+  });
+
+  it("matches the 20 MiB the API reads", () => {
+    expect(MAX_ATTACHMENT_BYTES).toBe(20 * 1024 * 1024);
+  });
+
+  it("stages a file over the limit already refused, with the reason and no upload", () => {
+    const [over, atLimit] = stage(
+      [
+        sizedFile("scan.png", MAX_ATTACHMENT_BYTES + 1, "image/png"),
+        sizedFile("statement.csv", MAX_ATTACHMENT_BYTES),
+      ],
+      TOO_LARGE,
+    );
+
+    expect(over).toMatchObject({
+      uploading: false,
+      error: TOO_LARGE,
+      refused: true,
+    });
+    // Never shown, so never given an object URL to leak.
+    expect(over.previewObjectUrl).toBeUndefined();
+    expect(isStagedFileReady(over)).toBe(false);
+
+    expect(atLimit.uploading).toBe(true);
+    expect(atLimit.error).toBeUndefined();
+    expect(atLimit.refused).toBeUndefined();
   });
 });

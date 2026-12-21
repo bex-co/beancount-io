@@ -17,7 +17,18 @@ import { clearRateLimitShadows } from "@/server/api/rate-limit";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import type { Identity } from "@/server/api/identity";
-import type { AppConfig, AssetS3Config } from "@/config/config";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  config as appConfig,
+  type AppConfig,
+  type AssetS3Config,
+} from "@/config/config";
+import {
+  formatTempAssetLimit,
+  tempAssetTooLargeError,
+} from "../temp-asset-size";
+import { TEMP_ASSET_SIZE_DESCRIPTION } from "../temp-asset-size-description";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 
@@ -546,6 +557,50 @@ it("accepts parameterized mimeType and null inputs consistently across all adapt
     expect(
       (mNull.structuredContent as { result: Record<string, unknown> }).result,
     ).not.toHaveProperty("uploadHeaders");
+  } finally {
+    await f.close();
+  }
+});
+
+// w2/m3/003: the upload URL accepts any size, and the readers refuse an object
+// over `tempAssetMaxBytes`. Each surface's upload-URL description states that
+// limit in the words the refusal's hint uses, so a client learns it before it
+// uploads rather than from the refusal.
+it("states the size limit the readers enforce on every surface", async () => {
+  const limit = formatTempAssetLimit(appConfig.tempAssetMaxBytes);
+  expect(TEMP_ASSET_SIZE_DESCRIPTION).toContain(limit);
+  expect(TEMP_ASSET_SIZE_DESCRIPTION).toContain("BAD_USER_INPUT");
+  expect(
+    tempAssetTooLargeError("objectKey", appConfig.tempAssetMaxBytes).metadata,
+  ).toMatchObject({ hint: expect.stringContaining(limit) });
+
+  const spec = JSON.parse(
+    readFileSync(join(__dirname, "../../../../docs/openapi/v1.json"), "utf8"),
+  ) as { paths: Record<string, Record<string, { description?: string }>> };
+  const rest =
+    spec.paths["/api-gateway/v1/temp-assets/upload-url"]!.post!.description;
+
+  const introspection = await graphql({
+    schema,
+    source: '{ __type(name: "Mutation") { fields { name description } } }',
+  });
+  const gql = (
+    introspection.data!.__type as {
+      fields: { name: string; description: string | null }[];
+    }
+  ).fields.find(
+    (field) => field.name === "generateTempAssetUploadUrl",
+  )!.description;
+
+  const f = await fixture();
+  try {
+    const { tools } = await f.client.listTools();
+    const mcp = tools.find(
+      (tool) => tool.name === "generateTempAssetUploadUrl",
+    )!.description;
+    for (const description of [rest, gql, mcp]) {
+      expect(description).toContain(TEMP_ASSET_SIZE_DESCRIPTION);
+    }
   } finally {
     await f.close();
   }

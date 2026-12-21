@@ -182,6 +182,12 @@ const koAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentTooLarge": {
+    message:
+      "첨부 파일은 최대 {limit}까지 가능합니다. 더 짧은 기간으로 내보내거나 스캔본 또는 사진을 더 낮은 해상도로 저장하세요.",
+    description:
+      "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
   "aiAgent.scrollToBottom": {
     message: "맨 아래로 스크롤",
     description: "Aria label for the scroll to bottom button in the chat",

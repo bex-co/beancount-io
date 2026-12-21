@@ -1,3 +1,10 @@
+/**
+ * The largest attachment the API reads: backend-v2's `tempAssetMaxBytes`, which
+ * the upload-URL descriptions publish. The upload itself would succeed, and the
+ * parse would then refuse the file, so the page refuses it before uploading.
+ */
+export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+
 export interface StagedFile {
   /** Stable identity for upload callbacks and chip keys across removals. */
   id: string;
@@ -8,6 +15,8 @@ export interface StagedFile {
   previewObjectUrl?: string;
   uploading: boolean;
   error?: string;
+  /** Refused before upload (over `MAX_ATTACHMENT_BYTES`): trying again cannot help. */
+  refused?: boolean;
 }
 
 let stagedFileIdCounter = 0;
@@ -17,15 +26,28 @@ export function resetStagedFileIdCounterForTests(): void {
   stagedFileIdCounter = 0;
 }
 
-export function createStagedEntries(files: File[]): StagedFile[] {
-  return files.map((file) => ({
-    id: `staged-${++stagedFileIdCounter}`,
-    file,
-    uploading: true,
-    previewObjectUrl: file.type.startsWith("image/")
-      ? URL.createObjectURL(file)
-      : undefined,
-  }));
+/**
+ * Stage chosen files. One over `MAX_ATTACHMENT_BYTES` is staged already
+ * refused, with `tooLarge` as its reason, so it is never uploaded.
+ */
+export function createStagedEntries(
+  files: File[],
+  tooLarge: string,
+): StagedFile[] {
+  return files.map((file) => {
+    const id = `staged-${++stagedFileIdCounter}`;
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      return { id, file, uploading: false, error: tooLarge, refused: true };
+    }
+    return {
+      id,
+      file,
+      uploading: true,
+      previewObjectUrl: file.type.startsWith("image/")
+        ? URL.createObjectURL(file)
+        : undefined,
+    };
+  });
 }
 
 export function isStagedFileReady(

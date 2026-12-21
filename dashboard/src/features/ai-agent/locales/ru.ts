@@ -185,6 +185,12 @@ const ruAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentTooLarge": {
+    message:
+      "Вложения могут быть не больше {limit}. Экспортируйте более короткий период или сохраните скан или фото с меньшим разрешением.",
+    description:
+      "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
   "aiAgent.scrollToBottom": {
     message: "Прокрутить вниз",
     description: "Aria label for the scroll to bottom button in the chat",

@@ -112,7 +112,9 @@ def sync_detailed(
 
      Presign a PUT with optional filename and MIME type. The current user owns the generated key;
     expiresIn is seconds. A given mimeType is signed: PUT with `Content-Type: <mimeType>`, as
-    `uploadHeaders` returns it. No preview.
+    `uploadHeaders` returns it. The API reads at most 20 MiB (20,971,520 bytes) of an upload: parsing a
+    larger one, or inserting it as a receipt kept in the ledger's git, fails with BAD_USER_INPUT. No
+    preview.
 
     Args:
         body (PostApiGatewayV1TempAssetsUploadUrlBody | Unset):
@@ -145,7 +147,9 @@ def sync(
 
      Presign a PUT with optional filename and MIME type. The current user owns the generated key;
     expiresIn is seconds. A given mimeType is signed: PUT with `Content-Type: <mimeType>`, as
-    `uploadHeaders` returns it. No preview.
+    `uploadHeaders` returns it. The API reads at most 20 MiB (20,971,520 bytes) of an upload: parsing a
+    larger one, or inserting it as a receipt kept in the ledger's git, fails with BAD_USER_INPUT. No
+    preview.
 
     Args:
         body (PostApiGatewayV1TempAssetsUploadUrlBody | Unset):
@@ -173,7 +177,9 @@ async def asyncio_detailed(
 
      Presign a PUT with optional filename and MIME type. The current user owns the generated key;
     expiresIn is seconds. A given mimeType is signed: PUT with `Content-Type: <mimeType>`, as
-    `uploadHeaders` returns it. No preview.
+    `uploadHeaders` returns it. The API reads at most 20 MiB (20,971,520 bytes) of an upload: parsing a
+    larger one, or inserting it as a receipt kept in the ledger's git, fails with BAD_USER_INPUT. No
+    preview.
 
     Args:
         body (PostApiGatewayV1TempAssetsUploadUrlBody | Unset):
@@ -204,7 +210,9 @@ async def asyncio(
 
      Presign a PUT with optional filename and MIME type. The current user owns the generated key;
     expiresIn is seconds. A given mimeType is signed: PUT with `Content-Type: <mimeType>`, as
-    `uploadHeaders` returns it. No preview.
+    `uploadHeaders` returns it. The API reads at most 20 MiB (20,971,520 bytes) of an upload: parsing a
+    larger one, or inserting it as a receipt kept in the ledger's git, fails with BAD_USER_INPUT. No
+    preview.
 
     Args:
         body (PostApiGatewayV1TempAssetsUploadUrlBody | Unset):

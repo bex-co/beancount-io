@@ -32,7 +32,11 @@ vi.mock("@ai-sdk/react", () => ({
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
     t: (key: string, params?: Record<string, string>) =>
-      params?.ledgerName ? `${key}:${params.ledgerName}` : key,
+      params?.ledgerName
+        ? `${key}:${params.ledgerName}`
+        : params?.limit
+          ? `${key}:${params.limit}`
+          : key,
     i18n: { language: "en" },
   }),
 }));
@@ -148,6 +152,38 @@ it("checks the failed attachment again when submit is called directly", async ()
   await screen.findByText(/upload failed/i);
   fireEvent.click(screen.getByRole("button", { name: "Test submit" }));
 
+  expect(sendMessage).not.toHaveBeenCalled();
+});
+
+// The API reads at most 20 MiB of an upload: a larger file would upload, then
+// be refused when the agent parses it, so the page refuses it first.
+it("refuses an attachment over 20 MiB before uploading it, and sends nothing", async () => {
+  uploadFile.mockReset();
+  uploadFile.mockResolvedValue({ objectKey: "tmp/usr_alice/ok.csv" });
+  useSearchMock.mockReturnValue({ q: "Import this statement" });
+  render(<AgentPageImpl />);
+
+  const sized = (name: string, size: number) => {
+    const file = new File(["x"], name, { type: "text/csv" });
+    Object.defineProperty(file, "size", { value: size });
+    return file;
+  };
+  fireEvent.change(screen.getByLabelText("Test file"), {
+    target: {
+      files: [
+        sized("year.csv", 20 * 1024 * 1024 + 1),
+        sized("month.csv", 20 * 1024 * 1024),
+      ],
+    },
+  });
+
+  expect(
+    await screen.findByText("aiAgent.attachmentTooLarge:20 MB"),
+  ).toBeInTheDocument();
+  expect(uploadFile.mock.calls.map(([file]) => file.name)).toEqual([
+    "month.csv",
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Test submit" }));
   expect(sendMessage).not.toHaveBeenCalled();
 });
 

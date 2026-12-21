@@ -1673,6 +1673,10 @@ type Mutation {
     """S3 object key of the receipt (image or PDF only)"""
     s3ObjectKey: String!
   ): ReceiptParseResult!
+
+  """
+  Presign a PUT for a temporary upload the current user owns; expiresIn is seconds. A given mimeType is signed: PUT with the uploadHeaders returned (Content-Type: <mimeType>). The API reads at most 20 MiB (20,971,520 bytes) of an upload: parsing a larger one, or inserting it as a receipt kept in the ledger's git, fails with BAD_USER_INPUT.
+  """
   generateTempAssetUploadUrl(filename: String, mimeType: String): TempAssetUploadUrl!
 
   """Create a Plaid Link token for connecting bank accounts"""

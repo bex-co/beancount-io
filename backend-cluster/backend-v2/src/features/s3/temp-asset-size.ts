@@ -3,6 +3,14 @@ import { BadUserInputError } from "@/shared/errors";
 const MIB = 1024 * 1024;
 
 /**
+ * The cap as the refusal's hint and the upload-URL descriptions both spell it:
+ * `20 MiB (20,971,520 bytes)`.
+ */
+export function formatTempAssetLimit(maxBytes: number): string {
+  return `${maxBytes / MIB} MiB (${maxBytes.toLocaleString("en-US")} bytes)`;
+}
+
+/**
  * The refusal for an upload larger than the API reads (`tempAssetMaxBytes`).
  * The upload URL signs no length, so only the reader can enforce the cap;
  * the hint names it.
@@ -11,7 +19,7 @@ export function tempAssetTooLargeError(
   field: string,
   maxBytes: number,
 ): BadUserInputError {
-  const limit = `${maxBytes / MIB} MiB (${maxBytes.toLocaleString("en-US")} bytes)`;
+  const limit = formatTempAssetLimit(maxBytes);
   return new BadUserInputError(
     `${field} names a file larger than ${limit}`,
     field,

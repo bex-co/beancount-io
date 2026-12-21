@@ -21,6 +21,7 @@ import {
   getErrorMessageKey,
 } from "@/common/lib/errors/error-message";
 import { getConfigurationError } from "@/common/lib/errors/configuration-error";
+import { formatFileSize } from "@/common/lib/format/format-file-size";
 import { smoothScrollBehavior } from "@/common/lib/motion";
 import { toast } from "sonner";
 import { AiCfoUpgradePanel } from "@/common/components/ai-cfo-upgrade-panel";
@@ -41,6 +42,7 @@ import { useTempAssetDownloadUrl } from "./use-temp-asset-download-url";
 import {
   createStagedEntries,
   isStagedFileReady,
+  MAX_ATTACHMENT_BYTES,
   markStagedUploadFailed,
   markStagedUploadSucceeded,
   removeStagedFile,
@@ -254,18 +256,23 @@ export function AgentPageImpl() {
 
   const handleFilesSelected = (files: File[]) => {
     if (isSignedOut) return;
-    const newEntries = createStagedEntries(files);
+    const newEntries = createStagedEntries(
+      files,
+      t("aiAgent.attachmentTooLarge", {
+        limit: formatFileSize(MAX_ATTACHMENT_BYTES, i18n.language),
+      }),
+    );
     setStagedFiles((prev) => [...prev, ...newEntries]);
 
     for (const entry of newEntries) {
-      void uploadStagedFile(entry);
+      if (entry.uploading) void uploadStagedFile(entry);
     }
   };
 
   const handleRetryFile = (id: string) => {
     if (isSignedOut) return;
     const entry = stagedFiles.find((sf) => sf.id === id && sf.error);
-    if (!entry || entry.uploading) return;
+    if (!entry || entry.uploading || entry.refused) return;
     setStagedFiles((curr) =>
       curr.map((sf) =>
         sf.id === id ? { ...sf, uploading: true, error: undefined } : sf,

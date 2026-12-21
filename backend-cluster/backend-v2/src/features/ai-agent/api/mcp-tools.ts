@@ -10,6 +10,7 @@ import {
 import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
 import { assertValidReceiptInsertInput } from "@/features/ledger/utils/receipt-insert-validation";
 import { assertTempAssetKey } from "@/features/s3/temp-asset-key";
+import { TEMP_ASSET_SIZE_DESCRIPTION } from "@/features/s3/temp-asset-size-description";
 import { BQL_SIZE_DESCRIPTION } from "@/features/ledger/utils/bql-size-description";
 import { BQL_TODAY_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import {
@@ -672,8 +673,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     name: "generateTempAssetUploadUrl",
     title: "Create Temporary Asset Upload URL",
     annotations: { ...APPEND, openWorldHint: false },
-    description:
-      "Create a presigned PUT URL bound to the current user. Optional filename and mimeType preserve the upload metadata; a given mimeType is signed, so PUT with the uploadHeaders returned (Content-Type: <mimeType>). Upload the bytes to uploadUrl before using objectKey in an ingestion workflow.",
+    description: `Create a presigned PUT URL bound to the current user. Optional filename and mimeType preserve the upload metadata; a given mimeType is signed, so PUT with the uploadHeaders returned (Content-Type: <mimeType>). Upload the bytes to uploadUrl before using objectKey in an ingestion workflow. ${TEMP_ASSET_SIZE_DESCRIPTION}`,
     inputSchema: tempAssetUploadInput,
     outputSchema: mcpOutputSchema(toolOutputSchema(tempAssetUploadResult)),
     execute: async (context, input) => {

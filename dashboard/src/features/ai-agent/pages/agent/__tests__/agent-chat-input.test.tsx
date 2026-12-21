@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { MAIN_CONTENT_ID } from "@/common/lib/main-content";
 import { AgentChatInput } from "../agent-chat-input";
+import type { StagedFile } from "../attachment";
 
 function AgentChatInputHarness({
   initialValue = "",
@@ -282,5 +283,46 @@ describe("AgentChatInput type-to-focus", () => {
     ).not.toBeInTheDocument();
     await user.click(stop);
     expect(onStop).toHaveBeenCalledOnce();
+  });
+});
+
+describe("AgentChatInput attachment chips", () => {
+  const chip = (name: string, extra: Partial<StagedFile>): StagedFile => ({
+    id: name,
+    file: new File(["x"], name, { type: "text/csv" }),
+    uploading: false,
+    ...extra,
+  });
+
+  it("offers Try Again for a failed upload but not for a file refused as too large", () => {
+    render(
+      <AgentChatInput
+        value=""
+        onValueChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onRetryFile={vi.fn()}
+        onRemoveFile={vi.fn()}
+        stagedFiles={[
+          chip("dropped.csv", { error: "Connection problem" }),
+          chip("year.csv", {
+            error: "Attachments can be up to 20 MB.",
+            refused: true,
+          }),
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByText(/year\.csv.*Attachments can be up to 20 MB\./, {
+        selector: "p",
+      }),
+    ).toBeVisible();
+    const retries = screen.getAllByRole("button", { name: "Try Again" });
+    expect(retries).toHaveLength(1);
+    expect(retries[0]).toHaveAccessibleDescription(/dropped\.csv/);
+    expect(
+      screen.getByRole("button", { name: /Remove.*year\.csv/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
   });
 });
