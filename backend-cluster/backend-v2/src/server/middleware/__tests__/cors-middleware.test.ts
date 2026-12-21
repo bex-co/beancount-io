@@ -183,6 +183,43 @@ describe("corsMiddleware", () => {
     });
   });
 
+  describe("under NODE_ENV=production with a DASHBOARD_URL outside beancount.io and no EXTRA_ALLOWED_ORIGINS", () => {
+    // What the Docker targets' .env.example parses to.
+    beforeEach(() => {
+      process.env.NODE_ENV = "production";
+      cfg.dashboard = { url: "https://books.example.com" };
+      cfg.gitea.hostname = "git.books.example.com";
+    });
+
+    it("lets the dashboard call the API with the sign-in cookie, preflight included", async () => {
+      expectCredentialed(
+        await corsAnswers("https://books.example.com"),
+        "https://books.example.com",
+      );
+    });
+
+    it("keeps credentials for https://beancount.io, so the /prices page is unaffected", async () => {
+      expectCredentialed(
+        await corsAnswers("https://beancount.io"),
+        "https://beancount.io",
+      );
+    });
+
+    it.each([
+      "http://books.example.com",
+      "https://books.example.com:8443",
+      "https://x.books.example.com",
+      "https://example.com",
+    ])(
+      "gives %s, which is not the dashboard origin, no CORS headers",
+      async (origin) => {
+        for (const answer of await corsAnswers(origin)) {
+          expect(answer).toEqual({ allowOrigin: null, allowCredentials: null });
+        }
+      },
+    );
+  });
+
   describe.each([
     // A plain local `yarn dev` / `yarn start`, which sets no NODE_ENV.
     ["unset", undefined],

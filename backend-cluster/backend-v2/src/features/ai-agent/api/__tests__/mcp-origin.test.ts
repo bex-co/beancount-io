@@ -16,7 +16,11 @@ jest.mock("@/server/api/rate-limit", () => ({
   setRouteRateLimitPolicy: jest.fn(),
 }));
 
-const config = { oauth: { issuer: "https://beancount.io" } } as AppConfig;
+// A self-hosted stack whose dashboard lives outside beancount.io.
+const config = {
+  oauth: { issuer: "https://books.example.com" },
+  dashboard: { url: "https://books.example.com" },
+} as AppConfig;
 
 describe("isAllowedOrigin", () => {
   it.each([
@@ -26,7 +30,9 @@ describe("isAllowedOrigin", () => {
     "http://localhost:3000",
     "https://localhost:3000",
     "http://127.0.0.1:42601",
-  ])("trusts %s", (origin) => expect(isAllowedOrigin(origin)).toBe(true));
+  ])("trusts %s", (origin) =>
+    expect(isAllowedOrigin(origin, config)).toBe(true),
+  );
 
   it.each([
     "https://evil.example",
@@ -39,7 +45,9 @@ describe("isAllowedOrigin", () => {
     "https://beancount.io/",
     "null",
     "not a url",
-  ])("refuses %s", (origin) => expect(isAllowedOrigin(origin)).toBe(false));
+  ])("refuses %s", (origin) =>
+    expect(isAllowedOrigin(origin, config)).toBe(false),
+  );
 });
 
 describe("MCP route Origin validation", () => {
@@ -77,6 +85,8 @@ describe("MCP route Origin validation", () => {
     "https://evil@beancount.io",
     "https://beancount.io/evil?a=1",
     "https://beancount.io/",
+    "http://books.example.com",
+    "https://x.books.example.com",
   ])("answers 403 for Origin %s before any server is built", async (origin) => {
     const res = await post(origin);
     expect(res.status).toBe(403);
@@ -95,6 +105,8 @@ describe("MCP route Origin validation", () => {
     "http://localhost:3000",
     "https://localhost:3000",
     "http://127.0.0.1:42601",
+    // The operator's own dashboard, which is outside beancount.io here.
+    "https://books.example.com",
   ])("does not refuse Origin %s", async (origin) => {
     expect((await post(origin)).status).not.toBe(403);
   });

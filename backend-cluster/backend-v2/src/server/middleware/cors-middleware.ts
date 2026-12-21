@@ -40,7 +40,7 @@ export function corsMiddleware(
 
       // A rejected origin gets an empty string, which keeps the
       // Access-Control-Allow-Origin header from being set
-      return isAllowedOrigin(origin) ? origin : "";
+      return isAllowedOrigin(origin, cfg) ? origin : "";
     },
     credentials: (ctx) => {
       const origin = ctx.get("Origin");

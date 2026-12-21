@@ -187,7 +187,8 @@ A browser page may call the API with the sign-in cookie only from the
 `localhost` / `127.0.0.1` whenever `NODE_ENV` is not `production` (unset
 included, as for the `change-me` check above), or an origin listed in the
 optional `EXTRA_ALLOWED_ORIGINS` (comma-separated exact origins such as
-`https://app.example.com`). List a dashboard outside `beancount.io` there, or,
+`https://app.example.com`). The `DASHBOARD_URL` origin needs no entry
+wherever it is served; list any other page outside `beancount.io` there, or,
 under `NODE_ENV=production`, a local one other than `DASHBOARD_URL`.
 Other trusted origins still
 read responses but authenticate with a token; see

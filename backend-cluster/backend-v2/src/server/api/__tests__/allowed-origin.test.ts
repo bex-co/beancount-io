@@ -1,8 +1,19 @@
 import {
   isAllowedOrigin,
   isCredentialedOrigin,
+  type AllowedOriginConfig,
   type CredentialedOriginConfig,
 } from "../allowed-origin";
+
+/** DASHBOARD_URL as the hosted service sets it. */
+const hostedDashboard: AllowedOriginConfig = {
+  dashboard: { url: "https://beancount.io" },
+};
+
+/** A self-hosted dashboard outside beancount.io, served under a path. */
+const customDashboard: AllowedOriginConfig = {
+  dashboard: { url: "https://books.example.com/app" },
+};
 
 describe("isAllowedOrigin", () => {
   it.each([
@@ -18,7 +29,8 @@ describe("isAllowedOrigin", () => {
     "http://127.0.0.1:42601",
     "https://127.0.0.1:8443",
   ])("allows canonical trusted origin %s", (origin) => {
-    expect(isAllowedOrigin(origin)).toBe(true);
+    expect(isAllowedOrigin(origin, hostedDashboard)).toBe(true);
+    expect(isAllowedOrigin(origin, customDashboard)).toBe(true);
   });
 
   it.each([
@@ -55,7 +67,29 @@ describe("isAllowedOrigin", () => {
     "",
     "not a url",
   ])("rejects untrusted or non-canonical origin %s", (origin) => {
-    expect(isAllowedOrigin(origin)).toBe(false);
+    expect(isAllowedOrigin(origin, hostedDashboard)).toBe(false);
+    expect(isAllowedOrigin(origin, customDashboard)).toBe(false);
+  });
+
+  it("allows the DASHBOARD_URL origin outside beancount.io, path prefix and all", () => {
+    expect(isAllowedOrigin("https://books.example.com", customDashboard)).toBe(
+      true,
+    );
+    expect(isAllowedOrigin("https://books.example.com", hostedDashboard)).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    "http://books.example.com",
+    "https://books.example.com:8443",
+    "https://x.books.example.com",
+    "https://example.com",
+    "https://books.example.com/",
+    "https://books.example.com/app",
+    "https://evil@books.example.com",
+  ])("allows only the exact DASHBOARD_URL origin, not %s", (origin) => {
+    expect(isAllowedOrigin(origin, customDashboard)).toBe(false);
   });
 });
 
@@ -115,7 +149,7 @@ describe("isCredentialedOrigin", () => {
       "https://localhost:3000",
       "http://127.0.0.1:6274",
     ])("trusts %s but sends it no credentials", (origin) => {
-      expect(isAllowedOrigin(origin)).toBe(true);
+      expect(isAllowedOrigin(origin, hosted)).toBe(true);
       expect(isCredentialedOrigin(origin, hosted)).toBe(false);
     });
 
@@ -136,6 +170,23 @@ describe("isCredentialedOrigin", () => {
           dashboard: { url: "https://app.beancount.io/beancount" },
         }),
       ).toBe(true);
+    });
+
+    it("credentials a DASHBOARD_URL origin outside beancount.io with no EXTRA_ALLOWED_ORIGINS", () => {
+      const selfHosted = {
+        dashboard: { url: "https://books.example.com" },
+        gitea: { hostname: "git.books.example.com" },
+      };
+
+      expect(
+        isCredentialedOrigin("https://books.example.com", selfHosted),
+      ).toBe(true);
+      expect(
+        isCredentialedOrigin("https://other.example.com", selfHosted),
+      ).toBe(false);
+      expect(isCredentialedOrigin("https://beancount.io", selfHosted)).toBe(
+        true,
+      );
     });
 
     it("credentials every EXTRA_ALLOWED_ORIGINS entry, loopback included", () => {

@@ -254,6 +254,8 @@ The MCP transport spec says a server MUST answer `403` when `Origin` is present 
 
 The `beancount.io` family stays credentialed on purpose: first-party pages outside the dashboard, such as `https://beancount.io/prices`, call the API with the sign-in cookie. A named test pins this; do not narrow the rule to the dashboard origin. The Git host serves pages built from users' repositories, so it is the one sibling with no reason to carry the cookie, and a production API has no reason to accept it from pages on a visitor's own machine. MCP never accepts the cookie, so every trusted browser client, a `localhost` inspector included, keeps working with its bearer token; only cookie-authenticated REST and GraphQL calls from the excluded origins stop.
 
+**Amended 2026-12-21: the operator's dashboard is trusted wherever it is served.** The allow rule now also admits the `DASHBOARD_URL` origin, next to each `EXTRA_ALLOWED_ORIGINS` entry, `beancount.io` and loopback. Before, a dashboard outside `beancount.io` got no `Access-Control-Allow-Origin` unless `EXTRA_ALLOWED_ORIGINS` repeated it, so the credential rule above never reached it and every browser call from a self-hosted dashboard failed. It passes this 403 too: it is the operator's own first-party page, and the cookie still never authenticates MCP, so a page there needs a bearer token like any other trusted client. Nothing else moved in or out of either set.
+
 ## Architecture
 
 ### Request lifecycle — every gate, in order

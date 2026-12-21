@@ -254,7 +254,7 @@ async function handleMcpRequest(
   // server-side clients) are untouched. This runs after the credential gate so
   // an anonymous caller still gets the 401 discovery hint whatever it sends.
   const origin = ctx.get("Origin");
-  if (origin && !isAllowedOrigin(origin)) {
+  if (origin && !isAllowedOrigin(origin, config)) {
     ctx.status = 403;
     ctx.body = {
       jsonrpc: "2.0",
