@@ -44,12 +44,19 @@ export function setPlaidWebhookHandler(
     // queued anyone's unsigned posts ahead of real events (w0/052). Plaid
     // retries its own deliveries, so a signed event refused by a transient
     // verification failure comes back.
+    //
+    // Plaid's body hash covers the bytes it sent, so hash the raw body the
+    // body parser kept. Without one, re-serialize the parsed body in Plaid's
+    // two-space format, which matches what Plaid sends in the usual case.
+    const signedBody =
+      typeof ctx.request.rawBody === "string"
+        ? ctx.request.rawBody
+        : JSON.stringify(ctx.request.body, null, 2);
     try {
       await validatePlaidWebhook(
         layers.clients.plaidClient,
         ctx.headers["plaid-verification"] as string | undefined,
-        // validate the body as a JSON stringified object JSON.stringify(ctx.request.body, null, 2),
-        JSON.stringify(ctx.request.body, null, 2),
+        signedBody,
       );
     } catch (err) {
       webhookLogger.warn("Plaid webhook refused: verification failed", {

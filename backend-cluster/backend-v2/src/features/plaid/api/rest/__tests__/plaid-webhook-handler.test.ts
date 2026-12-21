@@ -62,10 +62,15 @@ function createMockRouter() {
   return router as unknown as Router & { _handlers: typeof handlers };
 }
 
-function createMockCtx(body: unknown = {}, verificationHeader?: string) {
+function createMockCtx(
+  body: unknown = {},
+  verificationHeader?: string,
+  rawBody?: string,
+) {
   return {
     request: {
       body,
+      ...(rawBody === undefined ? {} : { rawBody }),
     },
     headers: verificationHeader
       ? { "plaid-verification": verificationHeader }
@@ -148,6 +153,54 @@ describe("plaid-webhook-handler", () => {
       expect(ctx.body).toEqual({ received: false });
     },
   );
+
+  // Plaid's body hash covers the bytes it sent, which can differ from a
+  // re-serialization of the parsed body (number formats, escapes, spacing).
+  it("verifies the body exactly as received when the parser kept it", async () => {
+    mockValidatePlaidWebhook.mockResolvedValue(undefined);
+    mockSafeParseWebhookEvent.mockReturnValue({
+      webhookType: "TRANSACTIONS",
+      webhookCode: "SYNC_UPDATES_AVAILABLE",
+      itemId: "plaid-item-ext-id",
+    });
+    const rawBody = '{"webhook_type":"TRANSACTIONS","amount":1.0}';
+
+    const ctx = createMockCtx(
+      { webhook_type: "TRANSACTIONS", amount: 1 },
+      "jwt-token",
+      rawBody,
+    );
+
+    await invokeWebhookHandler(ctx);
+
+    expect(mockValidatePlaidWebhook).toHaveBeenCalledWith(
+      mockPlaidClient,
+      "jwt-token",
+      rawBody,
+    );
+    expect(ctx.status).toBe(200);
+  });
+
+  it("verifies Plaid's two-space serialization when no raw body was kept", async () => {
+    mockValidatePlaidWebhook.mockResolvedValue(undefined);
+    mockSafeParseWebhookEvent.mockReturnValue({
+      webhookType: "TRANSACTIONS",
+      webhookCode: "SYNC_UPDATES_AVAILABLE",
+      itemId: "plaid-item-ext-id",
+    });
+    const body = { webhook_type: "TRANSACTIONS", item_id: "plaid-item-ext-id" };
+
+    const ctx = createMockCtx(body, "jwt-token");
+
+    await invokeWebhookHandler(ctx);
+
+    expect(mockValidatePlaidWebhook).toHaveBeenCalledWith(
+      mockPlaidClient,
+      "jwt-token",
+      JSON.stringify(body, null, 2),
+    );
+    expect(ctx.status).toBe(200);
+  });
 
   it("still returns 200 when the service reports the store as lost", async () => {
     mockValidatePlaidWebhook.mockResolvedValue(undefined);
