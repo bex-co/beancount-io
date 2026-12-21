@@ -341,14 +341,27 @@ describe("AuthorizationService", () => {
     ).rejects.toBeInstanceOf(UnauthenticatedError);
   });
 
-  it.each(["session", "oauth"] as const)(
-    "allows an authenticated %s user to delete itself",
-    async (method) => {
-      const service = selfService();
+  describe("deleting the account", () => {
+    // What the Beancount app's sign-in always holds: every scope, account-wide.
+    const appToken = (overrides: Partial<Identity> = {}): Identity => ({
+      ...identity("oauth", "usr_alice", [
+        "openid",
+        "offline_access",
+        "ledger.read",
+        "ledger.write",
+        "ledger.admin",
+      ]),
+      oauthClientId: "beancount-mobile",
+      ...overrides,
+    });
 
+    it.each([
+      ["a browser session", identity("session")],
+      ["the Beancount app's sign-in", appToken()],
+    ])("allows %s to delete its own account", async (_label, principal) => {
       await expect(
-        service.authorize({
-          principal: identity(method),
+        selfService().authorize({
+          principal,
           action: AUTHORIZATION_ACTIONS.USER_DELETE,
           resource: userResource("usr_alice"),
         }),
@@ -357,8 +370,52 @@ describe("AuthorizationService", () => {
         action: AUTHORIZATION_ACTIONS.USER_DELETE,
         resource: "user:usr_alice",
       });
-    },
-  );
+    });
+
+    it.each([
+      ["an openid-only token", appToken({ scopes: new Set(["openid"]) })],
+      [
+        "a token without ledger.admin",
+        appToken({
+          scopes: new Set(["openid", "ledger.read", "ledger.write"]),
+        }),
+      ],
+      [
+        "a token pinned to one ledger",
+        appToken({ ledgerScope: "alice/books", ledgerScopeRepoId: 7 }),
+      ],
+      ["an API key", identity("apikey", "usr_alice", ["ledger.admin"])],
+    ])("refuses %s before any relationship read", async (_label, principal) => {
+      const relationships = { check: jest.fn(async () => true) };
+      await expect(
+        new AuthorizationService(relationships).authorize({
+          principal,
+          action: AUTHORIZATION_ACTIONS.USER_DELETE,
+          resource: userResource("usr_alice"),
+        }),
+      ).resolves.toMatchObject({
+        allowed: false,
+        reason: "credential_not_permitted",
+      });
+      expect(relationships.check).not.toHaveBeenCalled();
+    });
+
+    it("refuses a pinned token as FORBIDDEN naming the pin", async () => {
+      await expect(
+        selfService().authorizeOrThrow({
+          principal: appToken({ ledgerScope: "alice/books" }),
+          action: AUTHORIZATION_ACTIONS.USER_DELETE,
+          resource: userResource("usr_alice"),
+        }),
+      ).rejects.toMatchObject({
+        category: ErrorCategory.FORBIDDEN,
+        metadata: {
+          reason: "credential_not_permitted",
+          hint: expect.stringContaining("ledger pin"),
+        },
+      });
+    });
+  });
 
   it.each(ASSISTED_ACTION_CASES)(
     "declares the complete relationship composition for $action",
@@ -1292,7 +1349,7 @@ describe("AuthorizationService", () => {
 
   it("rejects an identity whose principal disagrees with its acting user", async () => {
     const malformed = {
-      ...identity("oauth", "usr_alice", []),
+      ...identity("oauth", "usr_alice", ["ledger.admin"]),
       principal: { type: "user" as const, id: "usr_mallory" },
     };
     const service = new AuthorizationService({ check: async () => true });
@@ -1330,7 +1387,7 @@ describe("AuthorizationService", () => {
 
     await expect(
       service.authorize({
-        principal: identity(),
+        principal: identity("oauth", "usr_alice", ["ledger.admin"]),
         action: AUTHORIZATION_ACTIONS.USER_DELETE,
         resource: userResource("usr_bob"),
       }),
@@ -1344,7 +1401,7 @@ describe("AuthorizationService", () => {
     [AUTHORIZATION_ACTIONS.USER_PROFILE_READ, "oauth", ["ledger.read"], "user"],
     [AUTHORIZATION_ACTIONS.USER_PROFILE_SEARCH, "session", [], "user"],
     [AUTHORIZATION_ACTIONS.USER_PROFILE_UPDATE, "session", [], "user"],
-    [AUTHORIZATION_ACTIONS.USER_DELETE, "oauth", [], "user"],
+    [AUTHORIZATION_ACTIONS.USER_DELETE, "oauth", ["ledger.admin"], "user"],
     [
       AUTHORIZATION_ACTIONS.USER_CREDENTIALS_LIST,
       "oauth",
@@ -1389,6 +1446,8 @@ describe("AuthorizationService", () => {
     [AUTHORIZATION_ACTIONS.USER_PROFILE_READ, "oauth", []],
     [AUTHORIZATION_ACTIONS.USER_PROFILE_SEARCH, "oauth", ["ledger.read"]],
     [AUTHORIZATION_ACTIONS.USER_PROFILE_UPDATE, "oauth", ["ledger.write"]],
+    [AUTHORIZATION_ACTIONS.USER_DELETE, "oauth", ["openid"]],
+    [AUTHORIZATION_ACTIONS.USER_DELETE, "oauth", ["ledger.write"]],
     [AUTHORIZATION_ACTIONS.USER_CREDENTIALS_LIST, "oauth", ["ledger.write"]],
     [AUTHORIZATION_ACTIONS.USER_CREDENTIALS_CREATE, "oauth", ["ledger.write"]],
     [AUTHORIZATION_ACTIONS.USER_CREDENTIALS_CREATE, "apikey", ["ledger.admin"]],
@@ -1455,7 +1514,7 @@ describe("AuthorizationService", () => {
     };
     const audit = jest.fn();
     const service = new AuthorizationService(relationships, audit);
-    const principal = identity();
+    const principal = identity("oauth", "usr_alice", ["ledger.admin"]);
 
     await expect(
       service.authorize({
@@ -1638,7 +1697,7 @@ describe("AuthorizationService", () => {
     setAuditSink(async (event) => {
       events.push(event);
     });
-    const principal = identity("oauth");
+    const principal = identity("oauth", "usr_alice", ["ledger.admin"]);
     const service = selfService();
 
     await service.authorizeOrThrow({

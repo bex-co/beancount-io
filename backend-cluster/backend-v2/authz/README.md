@@ -180,7 +180,7 @@ beside `AuthorizationService`:
 | `user.profile.read`                    | `GQL Query.userProfile`                        | session, or OAuth/API key with `ledger.read`         | `user#can_read_profile`                          |
 | `user.profile.search`                  | `GQL Query.getUserByExactMatch`                | browser session only                                 | exact-self `user#can_read_profile`               |
 | `user.profile.update`                  | `GQL Mutation.updateUsername`, `updateProfile` | browser session only                                 | exact-self `user#can_write_profile`              |
-| `user.delete`                          | `GQL Mutation.deleteAccount`                   | browser session or OAuth                             | exact-self `user#can_write_lifecycle`            |
+| `user.delete`                          | `GQL Mutation.deleteAccount`                   | session; account-wide OAuth, `ledger.admin`          | exact-self `user#can_write_lifecycle`            |
 | `user.credentials.list`                | GraphQL/REST/MCP API-key list                  | session; account-wide OAuth/API key, `ledger.admin`  | exact-self `user#can_read_credentials`           |
 | `user.credentials.create`              | GraphQL/REST/MCP API-key create                | session, or OAuth with `ledger.admin`; never API key | exact-self `user#can_write_credentials`          |
 | `user.credentials.revoke`              | GraphQL/REST/MCP API-key revoke                | session; account-wide OAuth/API key, `ledger.admin`  | key owner has `user#can_write_credentials`       |
@@ -510,16 +510,20 @@ The complete executed decision is intentionally small:
 
 ```text
 allow user.delete when
-  credential is a browser session or OAuth user token
+  credential is a browser session,
+    or an OAuth user token that holds ledger.admin and has no ledger pin
   AND resource == user:<subject>
   AND RelationshipCheck(user:<subject>, can_write_lifecycle, user:<subject>) is true
 ```
 
 The server derives the resource from the authenticated identity, so clients
 cannot select another user. The existing argument-free GraphQL mutation works
-unchanged for both dashboard sessions and the mobile OAuth session. This slice
-does not add step-up login, a deletion grant, Redis state, a new OAuth scope, or
-a mobile/dashboard contract change.
+unchanged for both dashboard sessions and the mobile OAuth session: the
+Beancount app's sign-in always holds every scope on an account-wide grant. An
+OAuth token without `ledger.admin`, or one pinned to a ledger, is refused with
+`credential_not_permitted`, as is every API key. This slice does not add step-up
+login, a deletion grant, Redis state, a new OAuth scope, or a mobile/dashboard
+contract change.
 
 ## Self-service billing
 

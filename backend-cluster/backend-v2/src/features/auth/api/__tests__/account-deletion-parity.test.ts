@@ -19,11 +19,18 @@ import { StoreBillingService } from "@/features/store-billing/service/store-bill
 import { aStoreSubscription } from "@/features/store-billing/service/__tests__/test-fixtures";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
+// The Beancount app's sign-in: every scope, on an account-wide grant.
 const caller: Identity = {
   userId: "usr_ada",
   method: "oauth",
-  scopes: new Set(),
-  ledgerScope: "ada/personal",
+  oauthClientId: "beancount-mobile",
+  scopes: new Set([
+    "openid",
+    "offline_access",
+    "ledger.read",
+    "ledger.write",
+    "ledger.admin",
+  ]),
 };
 // MCP withholds account deletion by directory policy (ADR 019, 2026-10-09
 // amendment); `mcp-tool-list.test.ts` proves it.
@@ -46,6 +53,7 @@ async function fixture(
     "store",
     "store-identity",
     "email",
+    "magic-link",
     "other-user",
   ]);
   const effects: string[] = [];
@@ -53,7 +61,6 @@ async function fixture(
     expect(userId).toBe("usr_ada");
     effects.push(table);
     rows.delete(table);
-    "magic-link",
   };
   const getById = jest.fn(async () => ({
     id: "usr_ada",
@@ -87,6 +94,10 @@ async function fixture(
     emailToken: {
       deleteByUserId: async (userId: string) => remove("email")(null, userId),
     },
+    magicLinkToken: {
+      deleteByUserId: async (userId: string) =>
+        remove("magic-link")(null, userId),
+    },
   };
   const cancel = jest.fn(async () => {
     effects.push("cancel");
@@ -94,10 +105,6 @@ async function fixture(
   });
   const publisher = {
     subscription: async () => ({
-    magicLinkToken: {
-      deleteByUserId: async (userId: string) =>
-        remove("magic-link")(null, userId),
-    },
       subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
       lineItems: [{ autoRenewingPlan: { autoRenewEnabled: true } }],
     }),
@@ -224,6 +231,7 @@ describe("account deletion through real transports and the existing cleanup serv
           "store-identity",
           "user",
           "email",
+          "magic-link",
         ]);
         expect([...f.rows]).toEqual(["other-user"]);
         expect(f.cancel).toHaveBeenCalledTimes(1);
@@ -231,7 +239,6 @@ describe("account deletion through real transports and the existing cleanup serv
       } finally {
         await f.close();
       }
-          "magic-link",
     },
   );
   it.each(surfaces)(
@@ -256,6 +263,7 @@ describe("account deletion through real transports and the existing cleanup serv
           "store",
           "store-identity",
           "email",
+          "magic-link",
           "other-user",
         ]);
       } finally {
@@ -263,7 +271,28 @@ describe("account deletion through real transports and the existing cleanup serv
       }
     },
   );
-          "magic-link",
+  it.each(
+    surfaces.flatMap((surface) =>
+      (
+        [
+          ["an openid-only", { scopes: new Set(["openid"]) }],
+          ["a ledger-pinned", { ledgerScope: "ada/personal" }],
+        ] as const
+      ).map(([label, narrowed]) => [surface, label, narrowed] as const),
+    ),
+  )(
+    "%s refuses %s OAuth token before any account lookup or cleanup",
+    async (surface, _label, narrowed) => {
+      const f = await fixture({ ...caller, ...narrowed });
+      try {
+        expect((await f.delete(surface)).success).toBe(false);
+        expect(f.effects).toEqual([]);
+        expect(f.getById).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    },
+  );
   it.each(surfaces)(
     "%s stops at failed subscription cancellation",
     async (surface) => {
@@ -281,6 +310,7 @@ describe("account deletion through real transports and the existing cleanup serv
           "store",
           "store-identity",
           "email",
+          "magic-link",
           "other-user",
         ]);
       } finally {
@@ -310,11 +340,11 @@ describe("account deletion through real transports and the existing cleanup serv
           "jwt",
           "oauth",
           "apikey",
-          "magic-link",
           "plaid",
           "store",
           "store-identity",
           "email",
+          "magic-link",
           "other-user",
         ]);
       } finally {
@@ -338,13 +368,13 @@ describe("account deletion through real transports and the existing cleanup serv
           "store",
           "store-identity",
           "email",
+          "magic-link",
           "other-user",
         ]);
         // w21/157: nothing irreversible ran before the purge failed.
         expect(f.effects).toEqual(["ledger"]);
         expect(f.cancel).not.toHaveBeenCalled();
       } finally {
-          "magic-link",
         await f.close();
       }
     },
@@ -368,7 +398,6 @@ describe("account deletion through real transports and the existing cleanup serv
   it("rejects target selectors instead of deleting a different account", async () => {
     const f = await fixture();
     try {
-          "magic-link",
       const rest = await fetch(
         `${f.url}/api-gateway/v1/account?userId=other-user`,
         { method: "DELETE" },

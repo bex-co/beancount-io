@@ -20,11 +20,11 @@ of complete behavioral parity.
 The current `AuthorizationService` action catalog is the authority, rather than
 old exemption prose or the operation's rate-limit class. In particular:
 
-- `user.delete` accepts session and OAuth credentials and checks the exact-self
-  user lifecycle relationship. It does not require a native OAuth client ID or
-  `ledger.admin`; API keys remain forbidden. The MCP OAuth audience can therefore
-  reach this action once the account-scoped adapter exists. No credential-policy
-  expansion is required to close this row.
+- `user.delete` accepts a session, or an OAuth credential holding `ledger.admin`
+  with no ledger pin (what the Beancount app's sign-in always holds), and checks
+  the exact-self user lifecycle relationship. It does not require a native OAuth
+  client ID; API keys remain forbidden. MCP withholds it by directory policy.
+  No credential-policy expansion is required to close this row.
 - User profile updates/search, follow/unfollow, billing, and authentication
   ceremonies retain their existing credential exclusions, apart from the app's
   billing reads under [Plan limits and store billing](#plan-limits-and-store-billing-adr-001).
@@ -95,9 +95,9 @@ none can dissolve into stale exemption prose:
    temp-upload creation permit read-capability credentials by existing policy,
    despite their write-class transport budgets; the operation class is
    rate-limit metadata, not a credential grant.
-6. **`user.delete` needs no admin scope.** Sessions and OAuth may delete the
-   exact-self account; API keys may not. No native-client or `ledger.admin`
-   requirement exists.
+6. **`user.delete` needs an account-wide admin credential.** Sessions, and
+   OAuth credentials holding `ledger.admin` with no ledger pin, may delete the
+   exact-self account; API keys may not. No native-client requirement exists.
 7. **Raw-byte and browser-ceremony exclusions.** Archive bytes have no GraphQL
    twin (bytes, not fields); login/OTP/billing/Plaid-Link ceremonies stay on
    their browser surfaces with written reasons in the op-class table.
@@ -717,11 +717,12 @@ retain the shared read capability and exact-self checks. MCP defaults an omitted
 userId to its authenticated caller and keeps the same protected service boundary.
 
 Account deletion now has REST and MCP bindings that retain the canonical
-USER_DELETE policy: interactive sessions and OAuth are eligible, API keys are
-not, and no extra admin scope or target selector is introduced. Real adapter
-tests run the account service against controlled external dependencies and local
-transaction state, checking cleanup order and its existing partial-failure
-boundaries. This is not live Stripe/Plaid/Gitea deletion evidence.
+USER_DELETE policy: interactive sessions and account-wide OAuth with
+`ledger.admin` are eligible, API keys are not, and no target selector is
+introduced. Real adapter tests run the account service against controlled
+external dependencies and local transaction state, checking cleanup order and
+its existing partial-failure boundaries. This is not live Stripe/Plaid/Gitea
+deletion evidence.
 
 Public follower, following, and starred-repository lists now have REST and MCP
 resource adapters. Real-adapter tests preserve pagination defaults, page-sized

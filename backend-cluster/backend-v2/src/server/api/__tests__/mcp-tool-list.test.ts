@@ -741,7 +741,7 @@ describe("MCP tool security schemes", () => {
         {
           mcp: "unscoped",
           class: "admin",
-          authorizationAction: AUTHORIZATION_ACTIONS.USER_DELETE,
+          authorizationAction: AUTHORIZATION_ACTIONS.USER_BILLING_STATUS_READ,
         },
       ]),
     ).toEqual([{ type: "oauth2" }]);

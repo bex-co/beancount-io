@@ -205,6 +205,20 @@ const ACCOUNT_CREDENTIAL_ADMIN: CredentialRequirement = {
     "A credential pinned to one ledger cannot manage the account's SSH keys or API keys",
 };
 
+/**
+ * Deleting the account: a browser session, or an OAuth token holding
+ * `ledger.admin` on an account-wide grant — what the Beancount app's sign-in
+ * always holds (Apple 5.1.1(v) in-app deletion). A narrower scope or a ledger
+ * pin carries no authority over the whole account, and API keys never did.
+ */
+const ACCOUNT_DELETION_CREDENTIAL: CredentialRequirement = {
+  methods: INTERACTIVE_OR_OAUTH,
+  capability: "admin",
+  requireAccountWideCredential: true,
+  accountWideMessage:
+    "A credential pinned to one ledger cannot delete the account",
+};
+
 const requiresLedgerAdmin = (doing: string) => (ledgerId: string) =>
   `${doing} ${ledgerId} requires admin access to it`;
 
@@ -315,7 +329,7 @@ const ACTION_REQUIREMENTS: Readonly<
   },
   [AUTHORIZATION_ACTIONS.USER_DELETE]: {
     relationships: userRelationship(USER_RELATIONSHIPS.WRITE_LIFECYCLE),
-    credential: { methods: INTERACTIVE_OR_OAUTH },
+    credential: ACCOUNT_DELETION_CREDENTIAL,
     auditClass: "admin",
   },
   [AUTHORIZATION_ACTIONS.USER_CREDENTIALS_LIST]: {

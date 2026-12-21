@@ -483,8 +483,9 @@ reads require `ledger.read`, ordinary mutations require
 managing collaborators, or managing public keys require `ledger.admin`. The
 scopes are cumulative: `ledger.write` includes read capability, and
 `ledger.admin` includes write and read capability. User-account lifecycle is
-outside it: no ledger scope, OAuth client id, or ledger relationship authorizes
-`user.delete`.
+outside it: an OAuth credential needs `ledger.admin` and no ledger pin to reach
+`user.delete`, but no ledger scope, OAuth client id, or ledger relationship
+authorizes it; the exact-self lifecycle relationship does.
 
 For ledger lifecycle, collaborator, leave, and SSH public-key operations,
 `ledger.admin` is only the delegated credential ceiling. The centralized PDP
