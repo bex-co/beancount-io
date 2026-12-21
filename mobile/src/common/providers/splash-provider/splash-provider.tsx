@@ -99,7 +99,10 @@ const SplashProviderComponent = ({
 
         // The scoped wrapper restores only a cache created by this exact
         // server. This must happen after the session-origin decision above.
-        await restoreApolloCache();
+        // The saved cache is the signed-in account's: signed out it stays on
+        // disk unread, not deleted, as a Keychain that could not be read at
+        // this launch also looks signed out.
+        if (session) await restoreApolloCache();
         if (locale) {
           setLocale(locale);
         }

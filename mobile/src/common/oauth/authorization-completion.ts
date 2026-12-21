@@ -2,6 +2,7 @@ import {
   holdPendingAppLinkForSignIn,
   releaseHeldAppLink,
 } from "../app-links/pending-app-link";
+import { apolloClient } from "../apollo/client";
 import { persistSession } from "../vars/session";
 import { clearAccountChoiceNeeded } from "./account-choice";
 import { createAuthorizationCompleter } from "./authorization-completer";
@@ -26,6 +27,9 @@ export const completeOAuthAuthorization = createAuthorizationCompleter({
     // waiting for sign-in is the finisher's to open, not that effect's.
     holdPendingAppLinkForSignIn();
     try {
+      // Every sign-in starts from an empty store. Before the session is set:
+      // clearing cancels running queries, and the new account's start then.
+      await apolloClient.clearStore().catch(() => undefined);
       await persistSession(session, isCurrent);
       if (isCurrent()) await clearAccountChoiceNeeded().catch(() => undefined);
     } catch (error) {
