@@ -1,7 +1,11 @@
 import "reflect-metadata";
 jest.mock("@aws-sdk/s3-request-presigner", () => ({ getSignedUrl: jest.fn() }));
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
+import {
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { buildSchema } from "type-graphql";
@@ -605,3 +609,60 @@ it("states the size limit the readers enforce on every surface", async () => {
     await f.close();
   }
 });
+
+// w41 [6]: a temporary download is opened by a person or client, so every
+// surface signs a type from the preview list, or an attachment. Only a key
+// without an extension reads its stored type, with one HEAD per signing.
+it.each([
+  [
+    "tmp/usr_alice/2026-12-21-abcdefgh.pdf",
+    { ResponseContentType: "application/pdf" },
+  ],
+  [
+    "tmp/usr_alice/2026-12-21-abcdefgh.svg",
+    {
+      ResponseContentType: "application/octet-stream",
+      ResponseContentDisposition:
+        'attachment; filename="2026-12-21-abcdefgh.svg"',
+    },
+  ],
+  ["tmp/usr_alice/2026-12-21-abcdefgh", { ResponseContentType: "image/png" }],
+])(
+  "signs the download of %s with the same response type on every surface",
+  async (objectKey, overrides) => {
+    const send = jest
+      .spyOn(S3Client.prototype, "send")
+      .mockResolvedValue({ ContentType: "image/png" } as never);
+    const f = await fixture();
+    try {
+      const key = encodeURIComponent(objectKey);
+      expect((await f.rest(`download-url?objectKey=${key}`)).status).toBe(200);
+      const gql = await f.gql(
+        "query($key:String!) { generateTempAssetDownloadUrl(objectKey:$key) { downloadUrl } }",
+        { key: objectKey },
+      );
+      expect(gql.errors).toBeUndefined();
+      await f.client.readResource({
+        uri: `beancount://temp-assets/download-url?objectKey=${key}`,
+      });
+      const inputs = jest
+        .mocked(getSignedUrl)
+        .mock.calls.map(([, command]) => command.input);
+      expect(inputs).toEqual(
+        Array(3).fill({ Bucket: "fixture", Key: objectKey, ...overrides }),
+      );
+      const heads = send.mock.calls.map(([command]) => [
+        command instanceof HeadObjectCommand,
+        (command as HeadObjectCommand).input,
+      ]);
+      expect(heads).toEqual(
+        objectKey.includes(".")
+          ? []
+          : Array(3).fill([true, { Bucket: "fixture", Key: objectKey }]),
+      );
+    } finally {
+      send.mockRestore();
+      await f.close();
+    }
+  },
+);

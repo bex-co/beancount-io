@@ -1,6 +1,7 @@
 import { LedgerArchiveService } from "@/features/ledger/service/ledger-archive-service";
 import "reflect-metadata";
 import http from "node:http";
+import { HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { buildSchema } from "type-graphql";
@@ -9,6 +10,7 @@ import { formatError } from "@/server/graphql/format-error";
 import { LedgerAssetService } from "@/features/ledger/service/ledger-asset-service";
 import { LedgerAssetQueryResolver } from "@/features/ledger/api/resolvers/ledger-asset-resolver";
 import { AuthorizationService } from "@/server/api/authorization";
+import { AssetStorageService } from "@/features/s3/service/asset-storage-service";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import {
@@ -17,7 +19,7 @@ import {
   pinnedReadToken,
 } from "@/server/rest/__tests__/v1-test-server";
 import type { Identity } from "@/server/api/identity";
-import type { AppConfig } from "@/config/config";
+import type { AppConfig, AssetS3Config } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
 const asset = Buffer.from("Café receipt\nAmount: 42.50 USD\n");
@@ -28,7 +30,10 @@ const archive = Buffer.from(
 const filename = "receipts/2026/café.txt";
 let resolver: LedgerAssetQueryResolver;
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
-async function fixture(identity: Identity = readOnlyToken) {
+async function fixture(
+  identity: Identity = readOnlyToken,
+  storage?: AssetStorageService,
+) {
   let now = 1000;
   const grants = new Map<string, { expires: number; key: string }>();
   const upstreamRequests: string[] = [];
@@ -98,7 +103,7 @@ async function fixture(identity: Identity = readOnlyToken) {
   });
   const service = new LedgerAssetService(
     factory as never,
-    { generateDownloadUrl } as never,
+    storage ?? ({ generateDownloadUrl } as never),
     config,
     authorization,
   );
@@ -222,7 +227,10 @@ describe("download URL discovery and authorized HTTP consumption", () => {
           expect(Buffer.from(await response.arrayBuffer())).toEqual(asset);
         }
         expect(f.generateDownloadUrl.mock.calls).toEqual(
-          Array(3).fill(["assets/repo_42/receipts/2026/café.txt"]),
+          Array(3).fill([
+            "assets/repo_42/receipts/2026/café.txt",
+            { view: true },
+          ]),
         );
         f.expire();
         for (const { downloadUrl } of urls)
@@ -488,9 +496,82 @@ describe("download URL discovery and authorized HTTP consumption", () => {
           expect(response.status).toBe(200);
         }
         expect(f.generateDownloadUrl.mock.calls).toEqual(
-          Array(3).fill([`assets/repo_42/${validFilename}`]),
+          Array(3).fill([`assets/repo_42/${validFilename}`, { view: true }]),
         );
       } finally {
+        await f.close();
+      }
+    },
+  );
+  it.each([
+    ["receipts/receipt.pdf", "text/html", "application/pdf", null],
+    ["receipts/e-receipt.html", "text/html", "text/html; charset=utf-8", null],
+    [
+      "receipts/logo.svg",
+      "image/png",
+      "application/octet-stream",
+      'attachment; filename="logo.svg"',
+    ],
+    ["receipts/scan", "image/jpeg", "image/jpeg", null],
+    [
+      "receipts/レシート",
+      "image/svg+xml",
+      "application/octet-stream",
+      `attachment; filename="____"; filename*=UTF-8''%E3%83%AC%E3%82%B7%E3%83%BC%E3%83%88`,
+    ],
+  ])(
+    "signs %s (stored as %s) with the same response type on all three surfaces",
+    async (assetFilename, storedType, type, disposition) => {
+      // Storage answers only the HEAD a key without an extension needs.
+      const send = jest
+        .spyOn(S3Client.prototype, "send")
+        .mockResolvedValue({ ContentType: storedType } as never);
+      const storage = new AssetStorageService(
+        {
+          region: "us-east-1",
+          bucket: "fixture",
+          accessKeyId: "fixture",
+          secretAccessKey: "fixture",
+          endpoint: "https://storage.example.test",
+          uploadUrlExpiration: 300,
+          downloadUrlExpiration: 600,
+        } as AssetS3Config,
+        new AuthorizationService({ check: async () => true }),
+      );
+      const f = await fixture(readOnlyToken, storage);
+      try {
+        const query = `ledgerRepoId=42&filename=${encodeURIComponent(assetFilename)}`;
+        const rest = await fetch(
+          `${f.restBase}/api-gateway/v1/asset-download-url?${query}`,
+        );
+        expect(rest.status).toBe(200);
+        const urls = [
+          (await rest.json()) as { downloadUrl: string },
+          await f.read(`beancount://assets/download-url?${query}`),
+          await f.gql(
+            "getLedgerAssetDownloadUrl",
+            `ledgerRepoId:42,filename:${JSON.stringify(assetFilename)}`,
+          ),
+        ];
+        for (const { downloadUrl } of urls) {
+          const params = new URL(downloadUrl).searchParams;
+          expect({
+            type: params.get("response-content-type"),
+            disposition: params.get("response-content-disposition"),
+          }).toEqual({ type, disposition });
+        }
+        const objectKey = `assets/repo_42/${assetFilename}`;
+        const heads = send.mock.calls.map(([command]) => [
+          command instanceof HeadObjectCommand,
+          (command as HeadObjectCommand).input,
+        ]);
+        expect(heads).toEqual(
+          assetFilename.includes(".")
+            ? []
+            : Array(3).fill([true, { Bucket: "fixture", Key: objectKey }]),
+        );
+      } finally {
+        send.mockRestore();
         await f.close();
       }
     },

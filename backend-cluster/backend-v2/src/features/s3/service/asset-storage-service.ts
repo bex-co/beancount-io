@@ -21,6 +21,7 @@ import {
   S3_PREFIX_TMP,
   SAFE_EXTENSION_RE,
 } from "@/features/s3/temp-asset-key";
+import { viewResponseOverrides } from "@/features/s3/asset-view-response";
 import { isMediaType } from "@/shared/media-type";
 import type { Identity } from "@/server/api/identity";
 import {
@@ -161,7 +162,18 @@ export interface IAssetStorageService {
   ): Promise<CopyTempToPermanentOutput>;
   /** Delete a temporary object (must live under the tmp/ prefix). */
   deleteTempAsset(objectKey: string): Promise<void>;
-  generateDownloadUrl(objectKey: string): Promise<{
+  /**
+   * Presign a GET for `objectKey`. With `view`, the URL is handed to a person
+   * or client to open: it is served with the type its extension names, or,
+   * for a key without one, its stored type read with one HEAD, when that type
+   * is on the preview list, and otherwise as an attachment
+   * ({@link viewResponseOverrides}). Without it, the stored type is served,
+   * for server paths that read the bytes themselves.
+   */
+  generateDownloadUrl(
+    objectKey: string,
+    options?: { view?: boolean },
+  ): Promise<{
     downloadUrl: string;
     expiresIn: number;
   }>;
@@ -169,6 +181,7 @@ export interface IAssetStorageService {
    * Presign a GET for a temporary asset after verifying the caller owns it.
    * The only presign path that accepts a caller-supplied key without a
    * ledger-authorization seam in front of it, so ownership is checked here.
+   * The URL is for opening, so it is presigned with `view`.
    */
   generateTempDownloadUrl(
     identity: Identity,
@@ -362,9 +375,13 @@ export class AssetStorageService implements IAssetStorageService {
    * Generate presigned download URL
    *
    * @param objectKey - S3 object key
+   * @param options.view - Serve a previewable type or an attachment
    * @returns Presigned download URL
    */
-  async generateDownloadUrl(objectKey: string): Promise<{
+  async generateDownloadUrl(
+    objectKey: string,
+    options: { view?: boolean } = {},
+  ): Promise<{
     downloadUrl: string;
     expiresIn: number;
   }> {
@@ -372,6 +389,14 @@ export class AssetStorageService implements IAssetStorageService {
     const command = new GetObjectCommand({
       Bucket: this.config.bucket,
       Key: objectKey,
+      // Signed into the URL as `response-content-*`, so the client cannot
+      // change them and a type off the preview list is never served.
+      ...(options.view
+        ? await viewResponseOverrides(
+            objectKey,
+            async () => (await this.getObjectMetadata(objectKey)).contentType,
+          )
+        : {}),
     });
 
     const downloadUrl = await getSignedUrl(this.s3Client, command, {
@@ -397,7 +422,7 @@ export class AssetStorageService implements IAssetStorageService {
       action: AUTHORIZATION_ACTIONS.TEMP_ASSET_DOWNLOAD_READ,
       resource: tempAssetResource(objectKey),
     });
-    return this.generateDownloadUrl(objectKey);
+    return this.generateDownloadUrl(objectKey, { view: true });
   }
 
   /**
