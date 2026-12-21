@@ -21,6 +21,7 @@ import { recommendAccounts } from "../../utils/recommend-accounts";
 import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import { MAX_SUGGEST_TRANSACTIONS } from "../../utils/suggest-categories-cap";
 import { LLMService } from "../llm-service";
+import { config } from "@/config/config";
 import { AiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
 import { FeatureUsageService } from "@/features/feature-usage/service/feature-usage-service";
 import type { IFeatureUsageModel } from "@/features/feature-usage/data/feature-usage-model/types";
@@ -162,14 +163,13 @@ const estimateFor = (transactions: ReturnType<typeof batchOf>) =>
     autoAccounts: false,
   });
 
-let priorAnthropic: string | undefined;
+let priorAnthropic: string;
 beforeAll(() => {
-  priorAnthropic = process.env.ANTHROPIC_API_KEY;
-  process.env.ANTHROPIC_API_KEY = "fixture";
+  priorAnthropic = config.anthropic.apiKey;
+  config.anthropic.apiKey = "fixture";
 });
 afterAll(() => {
-  if (priorAnthropic === undefined) delete process.env.ANTHROPIC_API_KEY;
-  else process.env.ANTHROPIC_API_KEY = priorAnthropic;
+  config.anthropic.apiKey = priorAnthropic;
 });
 beforeEach(() => {
   jest.mocked(getUserTier).mockResolvedValue(SubscriptionTier.FREE);

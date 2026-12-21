@@ -1,3 +1,4 @@
+import { config } from "@/config/config";
 import {
   AUTHORIZATION_ACTIONS,
   AuthorizationUnavailableError,
@@ -9,17 +10,16 @@ import { SelfHostedAgentHandler } from "../self-hosted-agent-handler";
 /** The model a deployment with no provider key builds. */
 function createUnconfiguredModel() {
   const prior = {
-    anthropic: process.env.ANTHROPIC_API_KEY,
-    openai: process.env.OPENAI_API_KEY,
+    anthropic: config.anthropic.apiKey,
+    openai: config.openai.apiKey,
   };
-  delete process.env.ANTHROPIC_API_KEY;
-  delete process.env.OPENAI_API_KEY;
+  config.anthropic.apiKey = "";
+  config.openai.apiKey = "";
   try {
     return createFallbackLanguageModel();
   } finally {
-    if (prior.anthropic !== undefined)
-      process.env.ANTHROPIC_API_KEY = prior.anthropic;
-    if (prior.openai !== undefined) process.env.OPENAI_API_KEY = prior.openai;
+    config.anthropic.apiKey = prior.anthropic;
+    config.openai.apiKey = prior.openai;
   }
 }
 

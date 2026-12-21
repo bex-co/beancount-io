@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { EventEmitter } from "node:events";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import type { UIMessage } from "ai";
+import { config } from "@/config/config";
 import { AiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
 import { FeatureUsageService } from "@/features/feature-usage/service/feature-usage-service";
 import type { IFeatureUsageModel } from "@/features/feature-usage/data/feature-usage-model/types";
@@ -272,14 +273,13 @@ const reply = (body: string, status = 200) =>
     },
   });
 
-let priorAnthropic: string | undefined;
+let priorAnthropic: string;
 beforeAll(() => {
-  priorAnthropic = process.env.ANTHROPIC_API_KEY;
-  process.env.ANTHROPIC_API_KEY = "fixture";
+  priorAnthropic = config.anthropic.apiKey;
+  config.anthropic.apiKey = "fixture";
 });
 afterAll(() => {
-  if (priorAnthropic === undefined) delete process.env.ANTHROPIC_API_KEY;
-  else process.env.ANTHROPIC_API_KEY = priorAnthropic;
+  config.anthropic.apiKey = priorAnthropic;
 });
 beforeEach(() => {
   jest.mocked(getUserTier).mockResolvedValue(SubscriptionTier.FREE);

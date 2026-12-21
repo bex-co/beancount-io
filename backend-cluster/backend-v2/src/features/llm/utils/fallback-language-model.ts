@@ -37,14 +37,15 @@ export const UNCONFIGURED_PROVIDER = "unconfigured";
  * this instead of waiting for the model to fail.
  */
 export function isLlmConfigured(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY);
+  return Boolean(config.anthropic.apiKey || config.openai.apiKey);
 }
 
 /**
  * Creates an Anthropic → OpenAI fallback LanguageModel from direct provider
- * credentials: `ANTHROPIC_API_KEY` (primary) and `OPENAI_API_KEY` (fallback),
- * calling the models in `config.llm`. A provider is only included when its
- * key is set, so the fallback order is preserved. Connection-level failures
+ * credentials: `config.anthropic.apiKey` (primary, `ANTHROPIC_API_KEY`) and
+ * `config.openai.apiKey` (fallback, `OPENAI_API_KEY`), calling the models in
+ * `config.llm`. A provider is only included when its key is set, so the
+ * fallback order is preserved. Connection-level failures
  * (rate limits, server errors) are caught before streaming begins, so the
  * next provider is tried transparently.
  *
@@ -53,8 +54,8 @@ export function isLlmConfigured(): boolean {
  * built — and the server can boot — without any LLM credential.
  */
 export function createFallbackLanguageModel(): LanguageModel {
-  const anthropicKey = process.env.ANTHROPIC_API_KEY;
-  const openaiKey = process.env.OPENAI_API_KEY;
+  const anthropicKey = config.anthropic.apiKey;
+  const openaiKey = config.openai.apiKey;
 
   const providers: LanguageModelV4[] = [];
 

@@ -79,6 +79,26 @@ describe("config", () => {
     },
   );
 
+  it.each([
+    [{}, "", ""],
+    [{ ANTHROPIC_API_KEY: "", OPENAI_API_KEY: "" }, "", ""],
+    [
+      { ANTHROPIC_API_KEY: "test-anthropic", OPENAI_API_KEY: "test-openai" },
+      "test-anthropic",
+      "test-openai",
+    ],
+  ])(
+    "takes the provider keys from %j, blank when unset",
+    async (env, anthropicKey, openaiKey) => {
+      delete process.env.ANTHROPIC_API_KEY;
+      delete process.env.OPENAI_API_KEY;
+      Object.assign(process.env, env);
+      const { config: loaded } = await import("./config");
+      expect(loaded.anthropic.apiKey).toBe(anthropicKey);
+      expect(loaded.openai.apiKey).toBe(openaiKey);
+    },
+  );
+
   it("limits local premium-user overrides to development", () => {
     expect(
       getDevelopmentPremiumUserIds(" user-a, user-b,user-a ", "development"),

@@ -249,7 +249,6 @@ describe("backend-v2 architecture", () => {
       found,
       // Pre-existing violations; this list may only shrink.
       [
-        "src/features/llm/utils/fallback-language-model.ts",
         "src/server/api/allowed-origin.ts",
         "src/server/start-server.ts",
         "src/shared/cookie-utils.ts",

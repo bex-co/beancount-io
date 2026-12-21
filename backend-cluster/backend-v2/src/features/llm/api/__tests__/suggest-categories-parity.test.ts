@@ -21,7 +21,7 @@ import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import type { Identity } from "@/server/api/identity";
-import type { AppConfig } from "@/config/config";
+import { config as processConfig, type AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 
@@ -492,10 +492,10 @@ it.each([undefined, "beancount-mobile"])(
   async (appId) => {
     // Provider configuration is checked at call time on every surface.
     const f = await fixture(identity, "", appId);
-    const priorAnthropic = process.env.ANTHROPIC_API_KEY;
-    const priorOpenai = process.env.OPENAI_API_KEY;
-    delete process.env.ANTHROPIC_API_KEY;
-    delete process.env.OPENAI_API_KEY;
+    const priorAnthropic = processConfig.anthropic.apiKey;
+    const priorOpenai = processConfig.openai.apiKey;
+    processConfig.anthropic.apiKey = "";
+    processConfig.openai.apiKey = "";
     try {
       // ADR029 D5: an operator setup gap, not a crash — one code, the
       // variables to set as the hint, and 503 rather than 500 on REST.
@@ -519,10 +519,8 @@ it.each([undefined, "beancount-mobile"])(
       expect(f.reserve).not.toHaveBeenCalled();
       expect(f.charge).not.toHaveBeenCalled();
     } finally {
-      if (priorAnthropic === undefined) delete process.env.ANTHROPIC_API_KEY;
-      else process.env.ANTHROPIC_API_KEY = priorAnthropic;
-      if (priorOpenai === undefined) delete process.env.OPENAI_API_KEY;
-      else process.env.OPENAI_API_KEY = priorOpenai;
+      processConfig.anthropic.apiKey = priorAnthropic;
+      processConfig.openai.apiKey = priorOpenai;
       await f.close();
     }
   },

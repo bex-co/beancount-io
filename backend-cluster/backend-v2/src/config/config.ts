@@ -130,13 +130,24 @@ export function parseOpenAIBaseUrl(value: string | undefined): string {
 
 /**
  * The OpenAI-compatible endpoint behind the `bea ask` model proxy
- * (`POST /api-gateway/ai/openai/chat/completions`). The same two variables the
- * AI SDK reads for the fallback model, so one pair configures both paths.
+ * (`POST /api-gateway/ai/openai/chat/completions`). The same two variables
+ * configure the fallback model's OpenAI leg: it takes `apiKey` from here, and
+ * the AI SDK reads `OPENAI_BASE_URL` itself.
  */
 interface OpenAIConfig {
+  /**
+   * `OPENAI_API_KEY`, blank when unset. Blank skips the fallback model's
+   * OpenAI leg and leaves the model proxy unconfigured.
+   */
   apiKey: string;
   /** No trailing slash; `/chat/completions` is appended to it. */
   baseUrl: string;
+}
+
+/** The fallback model's primary, Anthropic leg (ADR 0011 Path B). */
+interface AnthropicConfig {
+  /** `ANTHROPIC_API_KEY`, blank when unset. Blank skips the Anthropic leg. */
+  apiKey: string;
 }
 
 // The primary default is an undated id. It still names one model, which the
@@ -350,6 +361,7 @@ export interface AppConfig {
   mcpRegistry: McpRegistryConfig;
   gitea: GiteaConfig;
   openai: OpenAIConfig;
+  anthropic: AnthropicConfig;
   llm: LlmConfig;
   stripe: StripeConfig;
   tempAssetS3: AssetS3Config;
@@ -663,6 +675,9 @@ export const config: AppConfig = {
   openai: {
     apiKey: process.env.OPENAI_API_KEY || "",
     baseUrl: parseOpenAIBaseUrl(process.env.OPENAI_BASE_URL),
+  },
+  anthropic: {
+    apiKey: process.env.ANTHROPIC_API_KEY || "",
   },
   llm: {
     // `||`, not `??`: the Compose targets pass an unset variable as "".

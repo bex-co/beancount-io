@@ -11,6 +11,7 @@
  */
 import http from "http";
 import { AddressInfo } from "net";
+import { config } from "@/config/config";
 import { extractTransactionsFromFile } from "../../extract-transactions-from-file";
 import { extractReceiptFromFile } from "../../extract-receipt-from-file";
 import { LLMClient } from "../../llm-client";
@@ -72,9 +73,10 @@ async function runMode(mode: Mode): Promise<void> {
   const port = (server.address() as AddressInfo).port;
   const origin = `http://127.0.0.1:${port}`;
 
-  process.env.ANTHROPIC_API_KEY = "sk-ant-harness";
+  // The keys come from config; the AI SDK reads the base URLs itself.
+  config.anthropic.apiKey = "sk-ant-harness";
   process.env.ANTHROPIC_BASE_URL = `${origin}/v1`;
-  delete process.env.OPENAI_API_KEY;
+  config.openai.apiKey = "";
   delete process.env.OPENAI_BASE_URL;
 
   try {
@@ -159,9 +161,9 @@ async function runOpenAIRescue(): Promise<void> {
   const port = (server.address() as AddressInfo).port;
   const origin = `http://127.0.0.1:${port}`;
 
-  process.env.ANTHROPIC_API_KEY = "sk-ant-harness";
+  config.anthropic.apiKey = "sk-ant-harness";
   process.env.ANTHROPIC_BASE_URL = `${origin}/v1`;
-  process.env.OPENAI_API_KEY = "sk-oai-harness";
+  config.openai.apiKey = "sk-oai-harness";
   process.env.OPENAI_BASE_URL = `${origin}/openai/v1`;
 
   try {
