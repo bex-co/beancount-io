@@ -78,10 +78,17 @@ simulator's keychain, inject a made-up session, or count a browser login as a
 native login. If secure native text entry is needed, have a local helper type
 from its environment into a verified, focused secure field; never send the
 password as a literal to MCP or put it on the clipboard. The same helper's
-`--type-field email` / `--type-field password` modes use Simulator's hardware
-keyboard through AppleScript, reading values from the child environment. Verify
-the intended field is focused before each call. Capture no credential
-entry screen or authentication request body.
+`--type-field email` / `--type-field password` modes type through the Mac's
+hardware keyboard with System Events, reading values from the child
+environment. Xcode 27 and later show the simulator in DeviceHub, which routes
+keys to the device only after a click on its device canvas: the helper clicks
+the canvas just left of (else above) the device screen, never the screen
+itself, and types nothing unless DeviceHub is frontmost and that click gave the
+device keyboard focus. That spot must be on screen and uncovered; the helper
+never moves windows, and it names what is wrong when it refuses. Earlier Xcode
+uses Simulator.app, which needs no click. Verify the intended field is focused
+before each call. Capture no credential entry screen or authentication request
+body.
 
 Read-only journeys can proceed immediately.
 

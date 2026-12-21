@@ -73,10 +73,16 @@ selected server before signing in or writing anything.
   Sign In action, complete its browser OAuth/PKCE authorization, and verify that
   control returns to the app and survives a relaunch. Never inject a fabricated
   token/session into reactive variables to bypass the flow.
-- The pinned MCP has no typing or scrolling tool. For ordinary text, the local
-  Simulator hardware keyboard can be driven through `osascript` when macOS
-  Accessibility access is available. Credential typing must stay in a helper
-  and target a verified field. Do not assume an automation text tool exists.
+- The pinned MCP has no typing or scrolling tool. For ordinary text, the Mac
+  hardware keyboard can be driven through `osascript` when macOS Accessibility
+  access is available. Credential typing must stay in the shared helper's
+  `--type-field` modes and target a verified field. On Xcode 27 the simulator
+  lives in DeviceHub, not Simulator.app, and DeviceHub sends keys to the device
+  only once its device canvas has had a click; `automation_tap` is not one. The
+  helper makes that click beside the device screen and checks it took. The
+  focus stays until something else in DeviceHub takes it, so ordinary text
+  typed afterwards reaches the device too. Do not assume an automation text
+  tool exists.
 - Reach otherwise inaccessible screens with inspected Expo Router deep links:
   `xcrun simctl openurl <udid> 'beancount:///(app)/<route>?param=value'`.
   Record that this proves the destination, not the navigation/scroll journey.

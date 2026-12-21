@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { parseArgs, parseEnv } from "node:util";
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { typingScript } from "./qa-simulator-typing.mjs";
 
 function fail(message, code = 1) {
   console.error(message);
@@ -63,16 +64,32 @@ try {
     // Caller first focuses and verifies the native browser's intended field.
     // Values travel through the child environment, never argv or script text.
     const variable = field === "email" ? "QA_EMAIL" : "QA_PASSWORD";
-    const result = spawnSync("osascript", ["-"], {
-      input: `tell application "Simulator" to activate\ntell application "System Events" to keystroke (system attribute "${variable}")\n`,
+    const deviceHub = spawnSync("pgrep", ["-x", "DeviceHub"], {
       encoding: "utf8",
-      stdio: ["pipe", "pipe", "pipe"],
-      timeout: 15000,
+      timeout: 5000,
     });
-    if (result.status !== 0)
-      fail(
-        "Native typing failed; check Simulator focus and Accessibility access.",
+    const deviceHubPid =
+      deviceHub.status === 0 ? deviceHub.stdout.split("\n")[0].trim() : "";
+    const result = spawnSync(
+      "osascript",
+      ["-l", "JavaScript", "-", variable, deviceHubPid],
+      {
+        input: typingScript(),
+        encoding: "utf8",
+        stdio: ["pipe", "pipe", "pipe"],
+        timeout: 20000,
+      },
+    );
+    if (result.status !== 0) {
+      // Only the script's own QA_TYPING reasons are shown; they never hold a value.
+      const reason = /QA_TYPING: (.*?)(?: \(-?\d+\))?$/m.exec(
+        result.stderr || "",
       );
+      fail(
+        reason?.[1] ||
+          "Native typing failed; check that the simulator is on screen and Accessibility access.",
+      );
+    }
     console.log(`Typed QA ${field}.`);
     process.exit(0);
   }

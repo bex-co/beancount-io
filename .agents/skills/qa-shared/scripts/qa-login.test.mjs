@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { typeIntoSimulator } from "./qa-simulator-typing.mjs";
 
 const helper = fileURLToPath(new URL("./qa-login.mjs", import.meta.url));
 const email = "qa-fixture@example.test";
@@ -212,4 +213,176 @@ test("./.env wins over ambient variables and a half-supplied pair fails", async 
   const fallback = start(["--server-url", url], true, directory);
   assert.equal((await fallback.closed)[0], 1);
   assert.deepEqual(submitted, { email, password });
+});
+
+const deviceHub = "com.apple.dt.Devices";
+const simulator = "com.apple.iphonesimulator";
+
+// A Mac whose DeviceHub shows the device screen at `screen`. Clicking the
+// canvas beside it gives the device keyboard focus; `visible` says which canvas
+// points are on screen and uncovered.
+function fakeMac({
+  screen = { x: 100, y: 200, width: 300, height: 650 },
+  focused = false,
+  visible = () => true,
+  front = (activated) => activated,
+  simulatorRunning = false,
+} = {}) {
+  const calls = [];
+  let activated;
+  const onScreen = (x, y) =>
+    screen &&
+    x >= screen.x &&
+    x <= screen.x + screen.width &&
+    y >= screen.y &&
+    y <= screen.y + screen.height;
+  const mac = {
+    env: (name) => (name === "QA_PASSWORD" ? password : ""),
+    deviceHubScreen: () => screen,
+    running: (bundle) => bundle === simulator && simulatorRunning,
+    activate: (bundle) => {
+      activated = bundle;
+      calls.push(["activate", bundle]);
+    },
+    frontmost: () => front(activated),
+    canvasFocused: () => focused,
+    canvasAt: (x, y) => !onScreen(x, y) && visible(x, y),
+    click: (x, y) => {
+      calls.push(["click", x, y]);
+      assert.ok(!onScreen(x, y), "a click on the device screen is a touch in iOS");
+      if (visible(x, y)) focused = true;
+    },
+    keystroke: (value) => calls.push(["keystroke", value]),
+  };
+  return { mac, calls };
+}
+
+test("DeviceHub typing clicks the canvas beside the device screen, then types", () => {
+  const { mac, calls } = fakeMac();
+  typeIntoSimulator(mac, "QA_PASSWORD");
+  assert.deepEqual(calls, [
+    ["activate", deviceHub],
+    ["click", 92, 224],
+    ["keystroke", password],
+  ]);
+
+  // Left of the screen covered: the spot above it is used instead.
+  const above = fakeMac({ visible: (x) => x > 100 });
+  typeIntoSimulator(above.mac, "QA_PASSWORD");
+  assert.deepEqual(above.calls[1], ["click", 250, 192]);
+
+  // Keyboard focus already on the device: no click at all.
+  const focused = fakeMac({ focused: true });
+  typeIntoSimulator(focused.mac, "QA_PASSWORD");
+  assert.deepEqual(focused.calls, [
+    ["activate", deviceHub],
+    ["keystroke", password],
+  ]);
+});
+
+test("DeviceHub typing types nothing when the canvas or the front app is wrong", () => {
+  for (const [options, reason] of [
+    [{ visible: () => false }, /covered or off screen/],
+    [
+      { front: () => "com.example.terminal" },
+      /DeviceHub is not the frontmost app/,
+    ],
+  ]) {
+    const { mac, calls } = fakeMac(options);
+    assert.throws(() => typeIntoSimulator(mac, "QA_PASSWORD"), reason);
+    assert.ok(!calls.some(([kind]) => kind === "keystroke"));
+  }
+  // A click that lands but leaves the keyboard elsewhere.
+  const { mac, calls } = fakeMac();
+  mac.click = (x, y) => calls.push(["click", x, y]);
+  assert.throws(
+    () => typeIntoSimulator(mac, "QA_PASSWORD"),
+    /did not give DeviceHub's device keyboard focus/,
+  );
+  assert.ok(!calls.some(([kind]) => kind === "keystroke"));
+  assert.throws(
+    () => typeIntoSimulator(fakeMac().mac, "QA_EMAIL"),
+    /QA_EMAIL is empty/,
+  );
+});
+
+test("without a DeviceHub device, typing goes to a running Simulator.app or nowhere", () => {
+  const legacy = fakeMac({ screen: null, simulatorRunning: true });
+  typeIntoSimulator(legacy.mac, "QA_PASSWORD");
+  assert.deepEqual(legacy.calls, [
+    ["activate", simulator],
+    ["keystroke", password],
+  ]);
+  const none = fakeMac({ screen: null });
+  assert.throws(
+    () => typeIntoSimulator(none.mac, "QA_PASSWORD"),
+    /no simulator is open/,
+  );
+  assert.deepEqual(none.calls, []);
+});
+
+test("--type-field hands osascript the variable name and DeviceHub's pid, never the value", async (t) => {
+  const bin = await mkdtemp(
+    fileURLToPath(new URL("qa-type-bin-", scratchRoot)),
+  );
+  t.after(() => rm(bin, { recursive: true, force: true }));
+  const record = join(bin, "osascript.json");
+  await writeFile(join(bin, "pgrep"), "#!/bin/sh\necho 4242\n", {
+    mode: 0o755,
+  });
+  await writeFile(
+    join(bin, "osascript"),
+    `#!${process.execPath}
+const fs = require("node:fs");
+const script = fs.readFileSync(0, "utf8");
+fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ argv: process.argv.slice(2), script, email: process.env.QA_EMAIL }));
+if (process.env.FAKE_OSASCRIPT_ERROR) {
+  process.stderr.write(process.env.FAKE_OSASCRIPT_ERROR);
+  process.exit(1);
+}
+`,
+    { mode: 0o755 },
+  );
+  const run = (extra = {}) => {
+    const child = spawn(process.execPath, [helper, "--type-field", "email"], {
+      cwd: hermeticCwd,
+      env: {
+        ...process.env,
+        QA_EMAIL: email,
+        QA_PASSWORD: password,
+        PATH: `${bin}:${process.env.PATH}`,
+        ...extra,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const output = { stdout: "", stderr: "" };
+    child.stdout.on("data", (chunk) => (output.stdout += chunk));
+    child.stderr.on("data", (chunk) => (output.stderr += chunk));
+    return once(child, "close").then(([code]) => ({ code, ...output }));
+  };
+
+  const typed = await run();
+  assert.equal(typed.code, 0);
+  assert.equal(typed.stdout.trim(), "Typed QA email.");
+  const seen = JSON.parse(await readFile(record, "utf8"));
+  assert.deepEqual(seen.argv, ["-l", "JavaScript", "-", "QA_EMAIL", "4242"]);
+  assert.equal(seen.email, email);
+  assert.ok(!seen.script.includes(email));
+  assert.ok(seen.script.includes(deviceHub));
+  assert.doesNotThrow(() => new Function(seen.script));
+
+  // The script's own reason is shown without osascript's error number;
+  // any other failure text is replaced, since it may echo the value.
+  const reason = "DeviceHub is not the frontmost app; nothing was typed.";
+  const refused = await run({
+    FAKE_OSASCRIPT_ERROR: `-: execution error: Error: QA_TYPING: ${reason} (-2700)\n`,
+  });
+  assert.equal(refused.code, 1);
+  assert.equal(refused.stderr.trim(), reason);
+
+  const leaked = await run({
+    FAKE_OSASCRIPT_ERROR: `-: execution error: ${email} ${password} (-1002)\n`,
+  });
+  assert.equal(leaked.code, 1);
+  for (const secret of [email, password]) assert.ok(!leaked.stderr.includes(secret));
 });
