@@ -1103,7 +1103,7 @@ def answer(
                 included[position].update(status="invalid", include=False, reason=" ".join(_unlocated(lines)))
             texts = [row["entry"] for row in rows if row["include"]]
             validation_errors = [f"Row {row['row']}: {row['reason']}" for row in rows if row["status"] == "invalid"]
-    validation_warnings = [*validation_warnings, *_raw_mode_warnings(row_entries, existing, options)]
+    validation_warnings = [*validation_warnings, *_raw_mode_warnings(row_entries, existing, options, file, into)]
 
     validation_errors = [*refused_quotes, *(error for error in validation_errors if error not in refused_quotes)]
     preview: dict[str, Any] = {
@@ -1242,22 +1242,33 @@ def answer(
     return preview
 
 
-def _raw_mode_warnings(row_entries: list[tuple[dict[str, Any], Any]], existing: list[Any], options: Any) -> list[str]:
+def _raw_mode_warnings(
+    row_entries: list[tuple[dict[str, Any], Any]], existing: list[Any], options: Any, file: Path, into: Path | None
+) -> list[str]:
     """What the rows an import writes leave undone because raw mode skips the step behind them (w1/639).
 
     Under `option "plugin_processing_mode" "raw"` Beancount runs only the
     plugins the ledger lists. Without `beancount.ops.balance` a balance row
     the book does not meet was previewed `new` and written with no word, and
     without `beancount.ops.pad` a pad row that inserts nothing, where
-    `add balance` and `add pad` warn. Each row is told in their words,
-    judged against the ledger and every row this import writes.
+    `add balance` and `add pad` warn; without `beancount.ops.documents` a
+    document row whose path names no file, where `add document` warns
+    (w1/640). Each row is told in their words, judged against the ledger and
+    every row this import writes.
     """
-    from beancount.core.data import Balance, Pad
+    from beancount.core.data import Balance, Document, Pad
 
-    from bea_engine.ledger.adding import _covering_pad, _raw_pad_warning, _unchecked_assertion_warning
+    from bea_engine.ledger.adding import (
+        _covering_pad,
+        _document_folder,
+        _raw_pad_warning,
+        _unchecked_assertion_warning,
+        _unchecked_document_warning,
+    )
 
     unpadded = raw_skips(options, "beancount.ops.pad")
-    if not unpadded and not raw_skips(options, "beancount.ops.balance"):
+    undocumented = raw_skips(options, "beancount.ops.documents")
+    if not unpadded and not undocumented and not raw_skips(options, "beancount.ops.balance"):
         return []
     kept = [(row, entry) for row, entry in row_entries if row["include"]]
     entries = [*existing, *(entry for _, entry in kept)]
@@ -1267,6 +1278,8 @@ def _raw_mode_warnings(row_entries: list[tuple[dict[str, Any], Any]], existing: 
         warning = None
         if isinstance(entry, Pad) and unpadded:
             warning = _raw_pad_warning("this pad")
+        elif isinstance(entry, Document) and undocumented:
+            warning = _unchecked_document_warning(entry.filename, _document_folder(file, into))
         elif isinstance(entry, Balance):
             cover = _covering_pad(entries, entry.account, entry.date, entry.amount.currency)
             padded_by = numbers.get(id(cover))

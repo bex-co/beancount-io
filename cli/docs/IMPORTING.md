@@ -334,10 +334,11 @@ out of that import with a note naming the rule (see
 naming it queues the row for review. Under
 `option "plugin_processing_mode" "raw"`, which runs only the plugins the
 ledger lists, a `balance` row the book does not meet is checked by nothing
-without `plugin "beancount.ops.balance"`, and a `pad` row inserts nothing
-without `plugin "beancount.ops.pad"`: such rows stay `new`, and
-`validation_warnings` names each one, as `bea add balance` and `bea add pad`
-warn.
+without `plugin "beancount.ops.balance"`, a `pad` row inserts nothing
+without `plugin "beancount.ops.pad"`, and a `document` row whose path names
+no file is checked by nothing without `plugin "beancount.ops.documents"`:
+such rows stay `new`, and `validation_warnings` names each one, as
+`bea add balance`, `bea add pad` and `bea add document` warn.
 
 ### Reading the header row
 

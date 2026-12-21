@@ -2381,6 +2381,16 @@ under a name that does not start with the date. The same file under another
 account or date, an undated name, and a file outside the folder are written
 as before.
 
+Under `option "plugin_processing_mode" "raw"` Beancount runs
+`beancount.ops.documents`, which lists a documents folder's files and checks
+that each document's file exists, only when the ledger lists
+`plugin "beancount.ops.documents"`. Without it no read lists a folder's files,
+so `add document` writes the directive for one, with `--tag` or `--link` too,
+and a path that names no file is written (exit **0**) with a warning, in text
+and in `--json` `warnings`, naming the path it resolves to. `bea import` warns
+the same way in `validation_warnings`, naming the row. With the plugin listed,
+both answer as they do by default.
+
 Use repeated `--meta` options for native Beancount transaction metadata:
 
 ```bash

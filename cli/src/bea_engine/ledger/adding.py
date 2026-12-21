@@ -151,9 +151,7 @@ def _require_document_in_tree(file: Path, into: Path | None, filename: str) -> N
     refused too, since `check` accepts it but no viewer can open it (w1/350).
     """
     root = Path(os.path.abspath(file)).parent
-    # Beancount resolves paths beside the include as named, even when the
-    # include itself is a symlink to a file in another directory.
-    holder = root if into is None else Path(os.path.normpath(root / expand_path(into, "--into"))).parent
+    holder = _document_folder(file, into)
     if outside_ledger_tree(holder / filename, root):
         raise protocol.UsageError(
             f"Document path {filename!r} resolves outside the ledger directory {root.resolve()}, which "
@@ -171,6 +169,16 @@ def _require_document_in_tree(file: Path, into: Path | None, filename: str) -> N
         )
     if folder := folder_document_refusal(holder, filename):
         raise protocol.UsageError(f"{folder} Nothing was written.")
+
+
+def _document_folder(file: Path, into: Path | None) -> Path:
+    """The folder Beancount resolves a relative document path from: the one holding the file the directive goes to.
+
+    Beancount resolves paths beside the include as named, even when the
+    include itself is a symlink to a file in another directory.
+    """
+    root = Path(os.path.abspath(file)).parent
+    return root if into is None else Path(os.path.normpath(root / expand_path(into, "--into"))).parent
 
 
 _HEADER_ERROR = (
@@ -340,7 +348,7 @@ def _unrepeated(file: Path, directive: Any, *, into: Path | None, allow_errors: 
         # Against the ledger the decision read: a copy another writer lands
         # in between is a conflict, not a second copy appended beside it.
         written = _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | _FRESH
-        skipped = _raw_mode_warning(directive, snapshot)
+        skipped = _raw_mode_warning(directive, snapshot, _document_folder(file, into))
         if skipped is not None:
             written["warnings"] = [*(written.get("warnings") or []), skipped]
         return written
@@ -381,7 +389,7 @@ def _recorded(
     match = next((entry for entry in authored_entries(snapshot, type(wanted)) if _same_entry(entry, wanted)), None)
     if match is not None:
         source: dict[str, Any] = {"filename": match.meta.get("filename"), "lineno": match.meta.get("lineno")}
-    elif (listed := _listed_by_documents_option(snapshot.root, wanted, directive)) is not None:
+    elif (listed := _listed_by_documents_option(snapshot, wanted, directive)) is not None:
         source = listed
     else:
         return None
@@ -396,7 +404,7 @@ def _recorded(
     }
 
 
-def _listed_by_documents_option(root: Path, wanted: Any, directive: Any) -> dict[str, Any] | None:
+def _listed_by_documents_option(snapshot: write.LedgerSnapshot, wanted: Any, directive: Any) -> dict[str, Any] | None:
     """The `source` of the root's `option "documents"` that lists `wanted`'s file already, or None (w1/460).
 
     Beancount lists each `YYYY-MM-DD.*` file in an account-named folder under
@@ -407,15 +415,19 @@ def _listed_by_documents_option(root: Path, wanted: Any, directive: Any) -> dict
     the directive's own account: the write references that account, so the
     loader would list the file for it afterwards. A tag or link, which the
     listed file cannot carry, is refused instead, quoting `directive`'s path
-    as the caller gave it.
+    as the caller gave it. Raw mode without `beancount.ops.documents` lists
+    no folder's files, so the directive is the only thing that would list
+    one: it was answered "already listed" while `list document` found none
+    (w1/640).
     """
     from beancount.core.data import Document
     from beancount.ops.documents import find_documents
 
     from bea_engine.query import documents_options, same_file
 
-    if not isinstance(wanted, Document):
+    if not isinstance(wanted, Document) or raw_skips(_root_mode(snapshot), "beancount.ops.documents"):
         return None
+    root = snapshot.root
     for line, value, _ in documents_options(root):
         found, _ = find_documents(os.path.normpath(value), str(root), {wanted.account})  # type: ignore[no-untyped-call]
         if not any(
@@ -1969,21 +1981,47 @@ def _raw_pad_warning(subject: str, balance: Any | None = None, held: Decimal | N
     )
 
 
-def _raw_mode_warning(directive: Any, snapshot: write.LedgerSnapshot) -> str | None:
+def _raw_mode_warning(directive: Any, snapshot: write.LedgerSnapshot, folder: Path) -> str | None:
     """What a directive `_unrepeated` wrote does not do because raw mode skips the step behind it, or None.
 
     Under `option "plugin_processing_mode" "raw"` without `beancount.ops.pad`
     a lone `add pad` is no `Unused Pad` (the error that refuses it otherwise)
-    and inserts nothing, and it was written without a word (w1/639). The
-    options are the root file's, read without loading the ledger.
+    and inserts nothing, and it was written without a word (w1/639). Without
+    `beancount.ops.documents` a document whose path, resolved from `folder`,
+    names no file is no `File does not exist` either (w1/640).
     """
-    from bea_engine.ledger.models import PadDirective
+    from bea_engine.ledger.models import DocumentDirective, PadDirective
+
+    if isinstance(directive, PadDirective) and raw_skips(_root_mode(snapshot), "beancount.ops.pad"):
+        return _raw_pad_warning("this pad")
+    if isinstance(directive, DocumentDirective) and raw_skips(_root_mode(snapshot), "beancount.ops.documents"):
+        return _unchecked_document_warning(directive.filename, folder)
+    return None
+
+
+def _root_mode(snapshot: write.LedgerSnapshot) -> dict[str, Any]:
+    """The root file's `raw_mode_options` as `snapshot` holds it: a write decides on them without loading the ledger."""
     from bea_engine.ledger.reader import member_text
 
-    if not isinstance(directive, PadDirective):
+    return raw_mode_options(member_text(snapshot.root, snapshot.contents.get(snapshot.root, b"")) or "")
+
+
+def _unchecked_document_warning(filename: str, folder: Path) -> str | None:
+    """What a document raw mode does not check says when its path names no file, or None (w1/640).
+
+    Beancount's `File does not exist` comes from `beancount.ops.documents`,
+    which raw mode runs only when the ledger lists it, so `add document` and
+    `bea import` wrote a path naming nothing with no word. The path resolves
+    as the loader resolves it, from `folder`, the one holding the directive.
+    """
+    resolved = os.path.normpath(os.path.join(folder, filename))
+    if os.path.exists(resolved):
         return None
-    options = raw_mode_options(member_text(snapshot.root, snapshot.contents.get(snapshot.root, b"")) or "")
-    return _raw_pad_warning("this pad") if raw_skips(options, "beancount.ops.pad") else None
+    return (
+        'option "plugin_processing_mode" "raw" skips Beancount\u2019s document checks, so '
+        f"{json.dumps(filename, ensure_ascii=False)} is not checked: no file exists at {resolved}; "
+        'list plugin "beancount.ops.documents" or drop the raw mode to check document files.'
+    )
 
 
 def _refuse_unpadded_check(balance: Any, held: Decimal, options: dict[str, Any]) -> None:
