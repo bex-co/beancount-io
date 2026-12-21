@@ -25,6 +25,8 @@ export interface RequestContext {
   /**
    * The caller's own credential, relayed to the ledger service so it can reach
    * beancount.io's login-gated price routes on their behalf (ADR 016 §7).
+   * Set by `resolveIdentity` only once the credential has resolved to a caller,
+   * so one that is expired, revoked or unknown is never relayed.
    *
    * A live secret. It is not in the logger's `LOGGABLE_CONTEXT_KEYS`, and must
    * not be added there.

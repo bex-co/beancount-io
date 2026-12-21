@@ -11,6 +11,7 @@ import {
   isApiKeyLive,
 } from "@/features/apikeys/service/api-key-service";
 import { logger } from "@/shared/logger";
+import { updateRequestContext } from "@/shared/async-context";
 import { sameLedger } from "@/shared/str";
 import { ForbiddenError } from "@/shared/errors";
 import type { LedgerPinResolver } from "@/features/ledger/utils/ledger-pin-resolver";
@@ -275,6 +276,8 @@ export interface ResolveIdentityOptions {
   /**
    * Whether resolving counts as *using* the credential. Defaults to true,
    * because it normally does — a request arrived and the credential carried it.
+   * A used credential is stamped and becomes the one this request relays to
+   * the ledger service (ADR 016 §7).
    *
    * Token introspection (ADR 0017 D8) is the case where it does not: a third
    * party asking whether a key is live is not that key doing work, and stamping
@@ -423,12 +426,30 @@ export async function resolveIdentity(
     )) ??
     (await resolveSessionIdentity(token, database));
 
+  if (!identity) return undefined;
   // The key path already read the account row and refused it there. An OAuth
   // token or session outlives the moment its account is blocked or deleted, so
   // both are checked against the account on every request (w3-routine/651).
-  if (!identity || identity.method === "apikey") return identity;
-  const user = await database.models.user.getById(database.db, identity.userId);
-  return accountMayAuthenticate(user) ? identity : undefined;
+  if (identity.method !== "apikey") {
+    const user = await database.models.user.getById(
+      database.db,
+      identity.userId,
+    );
+    if (!accountMayAuthenticate(user)) return undefined;
+  }
+
+  // Only now, resolved, is the credential relayed to the ledger service for
+  // beancount.io's login-gated price routes (ADR 016 §7). A credential that
+  // resolves no caller is never relayed: an expired cookie on a public-ledger
+  // visit would make the ledger fetch a gated feed that can only fail, and
+  // that failure is cached for every caller. The kind is not narrowed — the
+  // far end resolves keys, OAuth tokens and sessions alike. A credential only
+  // being asked about (`recordUsage: false`) is not this request's and is
+  // never relayed.
+  if (options.recordUsage ?? true) {
+    updateRequestContext({ sessionToken: token });
+  }
+  return identity;
 }
 
 /**

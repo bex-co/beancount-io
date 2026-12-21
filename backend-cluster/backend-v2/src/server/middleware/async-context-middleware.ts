@@ -1,7 +1,6 @@
 import { Context, Next } from "koa";
 import { randomUUID } from "node:crypto";
 import { asyncContext } from "@/shared/async-context";
-import { getTokenFromCtx } from "@/features/auth/utils/auth";
 
 /**
  * Middleware that sets up AsyncLocalStorage context for each request.
@@ -36,16 +35,11 @@ export async function asyncContextMiddleware(
   // Set response header for client tracking
   ctx.set("X-Request-Id", requestId);
 
-  // The caller's credential, kept so the ledger service can present it to
-  // beancount.io's own login-gated price routes on this user's behalf
-  // (ADR 016 §7). `getTokenFromCtx` already collapses the three inlets —
-  // bearer, x-api-key, and the session cookie — into one string, and the kind
-  // is deliberately not narrowed: the far end resolves all three from that one
-  // cookie, so filtering here would only drop credentials that work.
-  const sessionToken = getTokenFromCtx(ctx as never) || undefined;
-
-  // Run the rest of the request within the async context
-  await asyncContext.run({ requestId, sessionToken }, async () => {
+  // No credential is stored here. The one relayed to the ledger service
+  // (ADR 016 §7) is added by `resolveIdentity` once it has resolved to a
+  // caller, so a presented credential that is expired, revoked or unknown
+  // never leaves this service.
+  await asyncContext.run({ requestId }, async () => {
     await next();
   });
 }

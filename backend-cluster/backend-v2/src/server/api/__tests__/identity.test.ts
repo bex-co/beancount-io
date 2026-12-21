@@ -8,7 +8,9 @@ import {
   identityHasCapability,
   resolveIdentity,
   type Identity,
+  type ResolveIdentityOptions,
 } from "../identity";
+import { asyncContext, getRequestContext } from "@/shared/async-context";
 import { ForbiddenError } from "@/shared/errors";
 import { MOBILE_CLIENT_ID } from "@/features/oauth/data/config";
 
@@ -769,5 +771,88 @@ describe("resolveIdentity — the grant behind an OAuth token", () => {
         ).resolves.toBeUndefined();
       },
     );
+  });
+});
+
+/**
+ * w41 w1/m3/017: the credential relayed to the ledger service (ADR 016 §7) is
+ * one that resolved for this request. A presented credential that resolves no
+ * caller would make the ledger fetch a login-gated feed that can only fail.
+ */
+describe("resolveIdentity — the credential relayed to the ledger service", () => {
+  /** Resolve inside a request context and report what it would relay. */
+  async function relayedBy(
+    req: ReturnType<typeof request>,
+    database: DatabaseLayer,
+    options?: ResolveIdentityOptions,
+  ): Promise<string | undefined> {
+    return asyncContext.run({ requestId: "req-relay" }, async () => {
+      await resolveIdentity(req, database, config, options);
+      return getRequestContext()?.sessionToken;
+    });
+  }
+
+  it("relays a session that resolved", async () => {
+    await expect(
+      relayedBy(
+        request({ authorization: "Bearer session-token" }),
+        databaseAccepting("session-token"),
+      ),
+    ).resolves.toBe("session-token");
+  });
+
+  it("relays an OAuth token that resolved", async () => {
+    const token = await mintOAuth({ scope: "ledger.read" });
+    await expect(
+      relayedBy(
+        request({ authorization: `Bearer ${token}` }),
+        databaseAccepting(null),
+      ),
+    ).resolves.toBe(token);
+  });
+
+  it("relays nothing for an expired or unknown session", async () => {
+    await expect(
+      relayedBy(
+        request({ authorization: "Bearer expired-session" }),
+        databaseAccepting("session-token"),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("relays nothing for an expired OAuth token", async () => {
+    const token = await mintOAuth(
+      { scope: "ledger.read" },
+      { expiresIn: "-1m" },
+    );
+    await expect(
+      relayedBy(
+        request({ authorization: `Bearer ${token}` }),
+        databaseAccepting(null),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("relays nothing for a valid session whose account is blocked", async () => {
+    await expect(
+      relayedBy(
+        request({ authorization: "Bearer session-token" }),
+        databaseAccepting("session-token", "user-session", {
+          blocked: ["user-session"],
+        }),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("relays nothing for a credential only being asked about", async () => {
+    // Token introspection resolves someone's token without it doing this
+    // request's work (ADR 0017 D8).
+    await expect(
+      relayedBy(
+        request({ authorization: "Bearer session-token" }),
+        databaseAccepting("session-token"),
+        { recordUsage: false },
+      ),
+    ).resolves.toBeUndefined();
   });
 });
