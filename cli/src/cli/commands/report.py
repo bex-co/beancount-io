@@ -952,8 +952,11 @@ def _row_cells(
     if row["entry"] == "balance":
         # The assertion moves nothing, so its figure sits in the description
         # with AMOUNT blank, and a failed one says so on its own row (w1/289).
+        # One raw plugin mode never checked claims neither (w1/641).
         asserted = _money(row["asserted"], conversion, precision)
-        if row["difference"] is None:
+        if row["checked"] is False:
+            description = f"Balance assertion (not checked): {asserted}"
+        elif row["difference"] is None:
             description = f"Balance check: {asserted}"
         else:
             description = f"Balance check failed: {asserted} asserted"

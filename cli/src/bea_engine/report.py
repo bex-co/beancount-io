@@ -25,6 +25,7 @@ from bea_engine.ledger.text import (
     checked_operating_currencies,
     fold_account,
     parse_iso_date,
+    raw_skips,
     regex_reads_otherwise,
 )
 from bea_engine.query import (
@@ -1375,7 +1376,8 @@ def _register(filtered: Any, conversion: str, allow_errors: bool, ledger_errors:
     account every other matched posting account sits under, refused when the
     pattern spans several trees. The rows are that subtree's postings (plus
     its balance assertions, which move nothing: no `amount`, the figure in
-    `asserted`), oldest first, each naming its own account. Each row's
+    `asserted`, and `checked` false where raw plugin mode skips the checks),
+    oldest first, each naming its own account. Each row's
     running balance is valued at that row's date (w1/252); when a later
     quote moves the value, a closing row dated the as-of date carries the
     end-date valuation, so the last row is still the trial-balance total
@@ -1461,6 +1463,10 @@ def _register(filtered: Any, conversion: str, allow_errors: bool, ledger_errors:
     # (w1/337).
     flows = root is not None and _under_roots(root, _flow_roots(filtered)) and _reads_prices(conversion)
     read_as = UNITS if flows else conversion
+    # Only `beancount.ops.balance` sets `diff_amount`, and raw plugin mode
+    # runs it only when the ledger lists it: there every assertion read as
+    # passed, however far off the account was (w1/641).
+    checked = not raw_skips(filtered.ledger.options, "beancount.ops.balance")
     for row, name in ordered:
         if isinstance(row, TransactionPosting):
             posting = row.posting
@@ -1493,6 +1499,7 @@ def _register(filtered: Any, conversion: str, allow_errors: bool, ledger_errors:
                     ),
                     "asserted": None,
                     "difference": None,
+                    "checked": None,
                 }
             )
         elif isinstance(row, Balance):
@@ -1512,6 +1519,7 @@ def _register(filtered: Any, conversion: str, allow_errors: bool, ledger_errors:
                     "cost": None,
                     "asserted": {"number": row.amount.number, "currency": row.amount.currency},
                     "difference": {"number": diff.number, "currency": diff.currency} if diff is not None else None,
+                    "checked": checked,
                 }
             )
         else:
@@ -1546,6 +1554,7 @@ def _register(filtered: Any, conversion: str, allow_errors: bool, ledger_errors:
                     "cost": None,
                     "asserted": None,
                     "difference": None,
+                    "checked": None,
                     "balance": closing,
                 }
             )

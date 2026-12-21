@@ -3178,10 +3178,15 @@ sums to the balance. The asserted figure is `asserted`; text reads
 `Balance check: 70.00 USD`. A failed assertion (shown with
 `--allow-errors`) reads `Balance check failed: 80.00 USD asserted`, and its
 `difference` is Beancount's accumulated minus asserted (`-10.00 USD` when the
-account held 10.00 USD less); a passing one has `difference: null`. CSV
-carries both in the trailing `asserted`, `asserted_currency` and
-`difference` columns. COST names the lot behind a posting as `list
-transaction` does: the per-unit cost, then its date and label
+account held 10.00 USD less); a passing one has `difference: null` and
+`checked: true`. Under `option "plugin_processing_mode" "raw"` without
+`plugin "beancount.ops.balance"`, Beancount checks no assertion, so each reads
+`Balance assertion (not checked): 70.00 USD` whether or not the account meets
+it, with `difference: null` and `checked: false`. CSV carries these in the
+trailing `asserted`, `asserted_currency`, `difference` and `checked` columns;
+rows that are not assertions have `checked: null` (an empty CSV cell). COST
+names the lot behind a posting as `list transaction` does: the per-unit cost,
+then its date and label
 (`100.00 USD (2024-02-01, "grant-1")`), so lots with the same cost and date,
 such as two grants vested on one day, read apart. `--json` carries
 `cost.date` and `cost.label` (`null` without a label), CSV `cost_date` and
