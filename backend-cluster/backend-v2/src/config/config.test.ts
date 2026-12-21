@@ -221,7 +221,6 @@ describe("config", () => {
       const { config: loaded } = await import("./config");
       expect(loaded.gitea.externalBaseUrl).toBe("https://api.example.test/git");
       expect(loaded.gitea.hostname).toBe("api.example.test");
-      expect(loaded.gitea.cloneBaseIsGitProxy).toBe(true);
     });
 
     it("leaves the managed defaults alone when GIT_PUBLIC_URL is unset or blank", async () => {
@@ -233,7 +232,6 @@ describe("config", () => {
         const { config: loaded } = await import("./config");
         expect(loaded.gitea.externalBaseUrl).toBeUndefined();
         expect(loaded.gitea.hostname).toBe("git.beancount.io");
-        expect(loaded.gitea.cloneBaseIsGitProxy).toBe(false);
       }
     });
 

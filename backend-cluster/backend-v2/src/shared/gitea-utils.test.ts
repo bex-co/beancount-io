@@ -344,7 +344,6 @@ describe("a stack that says where its Git proxy is (GIT_PUBLIC_URL)", () => {
     ...managedDefault(),
     hostname: "api.example.test",
     externalBaseUrl: "https://api.example.test/git",
-    cloneBaseIsGitProxy: true,
     sshUnavailable: true,
   });
 

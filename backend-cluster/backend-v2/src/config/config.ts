@@ -103,13 +103,6 @@ export interface GiteaConfig {
    */
   externalBaseUrl?: string;
   /**
-   * True when `externalBaseUrl` is this stack's own Git proxy (`GIT_PUBLIC_URL`,
-   * ending in `/git`) and not a page of Gitea. Gitea has no public address
-   * there, so its pages (a pull request's, say) are not reachable from outside
-   * and no link to one is built.
-   */
-  cloneBaseIsGitProxy?: boolean;
-  /**
    * True when nothing on this deployment serves Git over SSH: a self-hosted
    * stack whose SSH proxy is off. Ledgers then carry no `sshUrl`, rather than
    * an address no listener answers. The managed service is never marked.
@@ -619,7 +612,6 @@ export const config: AppConfig = {
       (gitPublicUrl ? new URL(gitPublicUrl).hostname : undefined) ||
       DEFAULT_EXTERNAL_GITEA_HOST,
     externalBaseUrl: gitPublicUrl,
-    cloneBaseIsGitProxy: gitPublicUrl !== undefined,
     internalHostname: giteaInternalHostname,
     httpPort: giteaHttpPort,
     internalBaseUrl: giteaInternalBaseUrl(giteaInternalHostname, giteaHttpPort),
