@@ -87,6 +87,8 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
+- [621](./621.md) — Since `203daf0be`, `bea report capital-gains` shares a `{{total}}` lot's cost across separate sales by running quantity. Three 1-unit sales of `{{1000.00 USD}}` read gains `266.67`, `266.66`, `266.67` (`800.00`), while each sale books `-266.67` (`-800.01`) and Beancount refuses a `-266.66`. A compound `{300.00 # 10.00 USD}` lot still reads basis `909.9999999999999999999999999` in `--json` and CSV. Rows should tie to the booked gains again (A2; routine cli-qa, 2026-12-20; regression in #360)
+- [622](./622.md) — Hosted capital gains (REST, GraphQL, MCP) have the same `{{total}}` running split and compound-cost gap from `203daf0be`; mirror whatever 621 settles (A1; routine cli-qa, 2026-12-20; hosted half of 621, read from code)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 
