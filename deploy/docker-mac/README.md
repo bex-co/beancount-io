@@ -81,8 +81,12 @@ To temporarily publish one for a GUI client, drop a gitignored
 services:
   postgres-backend:
     ports:
-      - "42605:5432"
+      - "127.0.0.1:42605:5432"
 ```
+
+Keep the `127.0.0.1` prefix: PostgreSQL here uses default passwords and Redis
+none, and a port without it listens on every interface. The base file publishes
+no port for these services, so a plain `ports:` list needs no `!override`.
 
 ## Common commands
 
