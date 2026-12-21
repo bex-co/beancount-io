@@ -2,6 +2,7 @@ import {
   createRateLimiter,
   clearRateLimitStores,
   checkRateLimit,
+  countRateLimitEntries,
   isRateLimited,
 } from "./rate-limiter";
 import { logger } from "./logger";
@@ -419,6 +420,70 @@ describe("rate-limiter", () => {
         false,
       );
       expect(isRateLimited("other-key", opts)).toBe(false);
+    });
+  });
+
+  describe("expired entry sweep", () => {
+    // The SSH proxy's per-address refusal bucket. No middleware is created in
+    // these tests, so nothing else sweeps it.
+    const sshOpts = { max: 60, windowMs: 60_000 };
+
+    it("clears a bucket that only checkRateLimit charges once its window ends", () => {
+      checkRateLimit("ssh-auth:203.0.113.7", sshOpts);
+      checkRateLimit("ssh-auth:203.0.113.8", sshOpts);
+      expect(countRateLimitEntries(sshOpts)).toBe(2);
+
+      jest.advanceTimersByTime(59_999);
+      expect(countRateLimitEntries(sshOpts)).toBe(2);
+
+      jest.advanceTimersByTime(1);
+      expect(countRateLimitEntries(sshOpts)).toBe(0);
+    });
+
+    it("keeps entries whose window is still open", () => {
+      const opts = { max: 2, windowMs: 1000 };
+      checkRateLimit("early-key", opts);
+      jest.advanceTimersByTime(500);
+      checkRateLimit("late-key", opts);
+      checkRateLimit("late-key", opts);
+
+      jest.advanceTimersByTime(500);
+      expect(countRateLimitEntries(opts)).toBe(1);
+      expect(isRateLimited("late-key", opts)).toBe(true);
+      expect(() => checkRateLimit("late-key", opts)).toThrow(RateLimitedError);
+    });
+
+    it("keeps sweeping each bucket on its own schedule", () => {
+      const short = { max: 2, windowMs: 1000 };
+      checkRateLimit("short-key", short);
+      checkRateLimit("long-key", sshOpts);
+
+      jest.advanceTimersByTime(1000);
+      expect(countRateLimitEntries(short)).toBe(0);
+      expect(countRateLimitEntries(sshOpts)).toBe(1);
+
+      checkRateLimit("short-key", short);
+      jest.advanceTimersByTime(1000);
+      expect(countRateLimitEntries(short)).toBe(0);
+    });
+
+    it("runs one sweep per bucket however many callers share it", () => {
+      checkRateLimit("ssh-auth:203.0.113.7", sshOpts);
+      createRateLimiter(sshOpts);
+      checkRateLimit("ssh-auth:203.0.113.8", sshOpts);
+      expect(jest.getTimerCount()).toBe(1);
+    });
+
+    it("still clears entries the middleware adds", async () => {
+      const limiter = createRateLimiter({ max: 2, windowMs: 1000 });
+      await limiter(
+        createMockContext("192.0.2.1") as RouterContext,
+        createMockNext(),
+      );
+      expect(countRateLimitEntries({ max: 2, windowMs: 1000 })).toBe(1);
+
+      jest.advanceTimersByTime(1000);
+      expect(countRateLimitEntries({ max: 2, windowMs: 1000 })).toBe(0);
     });
   });
 });
