@@ -314,8 +314,10 @@ with what `bea add balance` says for the same assertion: the pad's line, the
 `add transaction` that records the shares at cost, then the assertion (and, for
 a pad staged for that row alone, to delete the pad first). The same holds
 for the `--account` itself: a row posted against its own source cancels
-out, so a rule or `--default-account` naming it exits **2** and a category
-cell naming it queues the row for review.
+out, so `--default-account` naming it exits **2**, a rule naming it is left
+out of that import with a note naming the rule (see
+[Categorization rules](#categorization-rules---rules)), and a category cell
+naming it queues the row for review.
 
 ### Reading the header row
 
@@ -499,6 +501,17 @@ the category value, or `unmatched`), and JSON rows carry the same value in
 `bea list transaction --flag '!'`, categorize, and re-import only after
 opening any missing accounts: a rule naming an account the ledger does not
 open fails validation with the `bea add open` command to run.
+
+One rules file can serve every account of a ledger. A rule naming the
+`--account` being imported could only post a row against its own source, so
+that import leaves the rule out and says so in a note
+(`Rule 3 (match 'card autopay') names Liabilities:CreditCard, the account being imported; it was not applied to this import, …`),
+and its rows go to the rules after it, then the category column, then
+`--default-account`. That is what lets both sides of a card payment share a
+file: `payment thank you` → `Assets:Checking` categorizes the card export's
+row, `card autopay` → `Liabilities:CreditCard` the checking export's, and the
+second import finds the first one's entry as the other side of a transfer
+(see [Duplicate decisions](#duplicate-decisions)).
 
 Clear the queue with `bea update transaction`: point `--id` at a row's
 import-id, at the bank's own ID the row was imported with (`TX-1001` for a

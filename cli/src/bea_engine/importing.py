@@ -287,7 +287,7 @@ def answer(
         mapping = parse_mapping(csv_mapping)
         csv_id_mapped = mapping.column("id") is not None
         csv_account, default_account, rules = _nocode_settings(
-            csv_account, default_account, rules_file, roots, named_settings
+            csv_account, default_account, rules_file, roots, named_settings, notes
         )
         resolved_date_format = "%Y-%m-%d" if date_format is None else date_format
         resolved_delimiter = parse_delimiter(delimiter) if delimiter is not None else None
@@ -391,7 +391,7 @@ def answer(
         if csv_account is None:
             raise UsageError("--ofx needs --account ACCOUNT, naming the account the export belongs to.")
         csv_account, default_account, ofx_rules = _nocode_settings(
-            csv_account, default_account, rules_file, roots, named_settings
+            csv_account, default_account, rules_file, roots, named_settings, notes
         )
         importer = OfxImporter(account=csv_account, rules=ofx_rules, default_account=default_account)
         preview_config = "ofx"
@@ -1301,12 +1301,14 @@ def _nocode_settings(
     rules_file: Path | None,
     roots: tuple[str, ...],
     named_settings: list[str],
+    notes: list[str],
 ) -> tuple[str, str, Any]:
     """Validated source account, default account, and rules for a no-code import.
 
     Shared by the `--csv` and `--ofx` paths: the built-in default follows the
-    ledger's expenses root, a counter posting to the source account cancels
-    the bank movement, and a rule posting there would do it row by row.
+    ledger's expenses root, and a counter posting to the source account
+    cancels the bank movement, so such a default is refused and such a rule
+    is left out of this import with a note in ``notes``.
     """
     from bea_engine.csv_mapper import load_rules
 
@@ -1332,13 +1334,25 @@ def _nocode_settings(
             "own source and cancel out. Name the account its money goes to or comes from."
         )
     rules = load_rules(Path(rules_file), roots) if rules_file is not None else None
-    for number, listed in enumerate(rules or [], start=1):
-        if listed.account == csv_account:
-            raise UsageError(
-                f"Rules file {rules_file}: rule {number} (match {listed.pattern!r}) posts to {listed.account}, the "
-                "--account being imported; a matching row would post against its own source and cancel out. "
-                "Name the account its money goes to or comes from."
-            )
+    # One rules file serves a whole ledger: the card export's rule for its
+    # payment names the checking account, and the checking export's rule for
+    # the same payment names the card. A rule naming the account being
+    # imported can never categorize a row of its export, so it sits this
+    # import out instead of refusing the file (w1/619).
+    own = [
+        f"rule {number} (match {listed.pattern!r})"
+        for number, listed in enumerate(rules or [], start=1)
+        if listed.account == csv_account
+    ]
+    if own:
+        one = len(own) == 1
+        listing = own[0] if one else f"{', '.join(own[:-1])} and {own[-1]}"
+        notes.append(
+            f"{listing[:1].upper()}{listing[1:]} {'names' if one else 'name'} {csv_account}, the account being "
+            f"imported; {'it was' if one else 'they were'} not applied to this import, since a row "
+            f"{'it' if one else 'they'} matched would post against its own source and cancel out."
+        )
+        rules = [listed for listed in rules or [] if listed.account != csv_account]
     return csv_account, default_account, rules
 
 
