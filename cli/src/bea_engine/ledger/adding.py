@@ -1286,10 +1286,10 @@ def _balance(
             f"{source['filename']}:{source['lineno']})."
         )
 
-    def _wrote_assertion_alone(warning: str) -> dict[str, Any]:
+    def _wrote_assertion_alone(*warnings: str) -> dict[str, Any]:
         result = _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | {"pad": None}
         alone_warnings = list(result.get("warnings") or [])
-        alone_warnings.append(warning)
+        alone_warnings.extend(warnings)
         result["warnings"] = alone_warnings
         return result
 
@@ -1381,6 +1381,11 @@ def _balance(
         Pad({}, padded, account, parse_account(str(pad_from))),
         Balance({}, date, account, BcAmount(number, currency), tolerance, None),
     ]
+    raw = before_options.get("plugin_processing_mode") == "raw"
+    if raw:
+        alone = _raw_pad_unneeded(before, before_options, entries[0], entries[1], held)
+        if alone is not None:
+            return _wrote_assertion_alone(*alone)
     try:
         warnings = write.append(
             file,
@@ -1486,18 +1491,16 @@ def _balance(
     pad = PadDirective(date=padded, account=account, source_account=parse_account(str(pad_from)))
     # What the pad inserts was never said: a sign error padded twice the
     # balance with exit 0, found only by listing the padding entry (w5/611).
-    inserted = {
+    inserted: dict[str, str] | None = {
         "number": _padding(number - held, currency, [*before, entries[1]], before_options),
         "currency": currency,
     }
-    if before_options.get("plugin_processing_mode") == "raw":
+    if raw:
         # Raw mode skips pad processing with the balance checks, so the pad
         # is recorded but inserts nothing and the balance never moves (w5/766).
-        warnings = [
-            *warnings,
-            'option "plugin_processing_mode" "raw" skips Beancount\u2019s pad processing, so the pad '
-            "is recorded but inserts nothing; drop the raw mode to pad balances.",
-        ]
+        # No amount is reported beside that warning (w1/636).
+        inserted = None
+        warnings = [*warnings, _raw_pad_warning("the pad is recorded but", entries[1], held)]
     owed = write.credit_root(account, before_options)
     if owed is not None and held == 0 and number > 0:
         # No balance to compare with, so the negated-balance refusal cannot
@@ -1903,6 +1906,67 @@ def _covering_pad(entries: list[Any], account: str, date: datetime.date, currenc
         if not consumed:
             return entry
     return None
+
+
+def _raw_pad_warning(subject: str, balance: Any, held: Decimal) -> str:
+    """What a pad does under `option "plugin_processing_mode" "raw"`: nothing (w5/766).
+
+    The warning names the book the assertion leaves where it is, since no
+    amount inserted is reported beside it (w1/636).
+    """
+    currency = balance.amount.currency
+    asserted = _balance_amount(balance.amount.number, currency, balance.tolerance)
+    return (
+        'option "plugin_processing_mode" "raw" skips Beancount\u2019s pad processing, so '
+        f"{subject} inserts nothing: {balance.account} stays at {_plain(held)} {currency}, not the asserted "
+        f"{asserted}; drop the raw mode to pad balances."
+    )
+
+
+def _raw_pad_unneeded(
+    entries: list[Any], options: dict[str, Any], pad: Any, balance: Any, held: Decimal
+) -> list[str] | None:
+    """Why `--pad-from` writes the assertion without its pad in raw mode, or None to write both (w1/636).
+
+    In every other mode the write's retry on an unused pad decides this. Raw
+    mode reports no unused pad, so a pad was appended beside the one already
+    waiting for this assertion, and the ledger failed with `Unused Pad` once
+    the raw mode was dropped. The same cases are decided before writing: a
+    book that already matches needs no pad, and an existing pad not yet
+    consumed in this currency keeps the assertion, unless an assertion
+    between it and the new pad keeps that pad in use. One from another
+    source is refused, as the retry refuses it.
+    """
+    from beancount.core.data import Balance
+
+    account, number, currency = balance.account, balance.amount.number, balance.amount.currency
+    if abs(number - held) <= _balance_tolerance(balance, options):
+        return [
+            f"{_already_matches(held, number, currency, balance.tolerance)}; omitted the pad from --pad-from "
+            "and wrote the assertion alone."
+        ]
+    cover = _covering_pad(entries, account, balance.date, currency)
+    if cover is None or (
+        cover.date <= pad.date
+        and any(
+            isinstance(entry, Balance) and entry.account == account and cover.date < entry.date <= pad.date
+            for entry in entries
+        )
+    ):
+        return None
+    pad_at = f"{cover.meta.get('filename')}:{cover.meta.get('lineno')}"
+    if cover.source_account != pad.source_account:
+        raise protocol.LedgerError(
+            f"The existing pad at {pad_at} ({cover.date} from {cover.source_account}) is already waiting for this "
+            f"assertion, so a pad from {pad.source_account} would leave one of them unused once Beancount "
+            "processes pads; nothing was written.",
+            details=["Add the balance without --pad-from to keep that pad, or edit that pad first."],
+        )
+    return [
+        f"The existing pad at {pad_at} ({cover.date} from {cover.source_account}) is already waiting for this "
+        "assertion; omitted the pad from --pad-from and wrote the assertion alone.",
+        _raw_pad_warning(f"the pad at {pad_at}", balance, held),
+    ]
 
 
 def _unused_existing_pads(exc: protocol.LedgerError, entries: list[Any]) -> list[Any]:

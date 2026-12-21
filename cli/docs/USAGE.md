@@ -2143,6 +2143,12 @@ Under `--json` every `add balance` answer has one layout: `directive` is the
 assertion and `pad` the inserted pad (or `null` when none was written), each in
 the shape `list balance` and `list pad` return, beside `written`, `duplicate`
 and `source`. A written `pad` also carries `amount`, the units it inserts.
+Under `option "plugin_processing_mode" "raw"` Beancount processes no pads, so
+`--pad-from` warns that the pad inserts nothing and names the balance the
+account keeps; `amount` is `null` and no insertion is printed. In that mode it
+writes the assertion alone when the book already matches or when an existing
+pad from the same source is already waiting for the assertion, and refuses one
+from another source, so no second pad goes unused once the raw mode is dropped.
 A staged pad still waiting for its balance refuses the write, naming it. A pad
 fills only the first later assertion in each currency, so an assertion between
 `--pad-date` and `--date` is named as the reason the pad went unused. Ordinary
