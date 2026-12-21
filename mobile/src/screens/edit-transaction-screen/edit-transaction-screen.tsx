@@ -14,7 +14,9 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
-import { useApolloClient } from "@apollo/client";
+import { useApolloClient, useReactiveVar } from "@apollo/client";
+import { bindRouteLedger } from "@/common/route-ledger";
+import { ledgerVar } from "@/common/vars";
 import {
   fontSizes,
   headerActionMaxFontSizeMultiplier,
@@ -61,6 +63,7 @@ import { applySavedIdentity, resolveSaveExit } from "./save-exit";
 import { reloadOutcome } from "./reload-outcome";
 import { saveToastMessage, selectOutcomeFailure } from "./save-failure";
 import { editorWording } from "./editor-wording";
+import type { EditTransactionParams } from "./open-edit-transaction";
 import { isEntryGone } from "@/screens/transaction-detail-screen/selectors/select-entry-gone";
 import {
   isOtherSlice,
@@ -136,7 +139,13 @@ const getStyles = (theme: ColorTheme) =>
     },
   });
 
-export const EditTransactionScreen = (): JSX.Element => {
+const EditTransactionBody = ({
+  entryHash,
+  ledgerId,
+  originAccount,
+  sha256sum: shownSha,
+  kind: openedAs,
+}: EditTransactionParams): JSX.Element => {
   const { fontScale } = useWindowDimensions();
   const router = useRouter();
   const { t } = useTranslations();
@@ -147,19 +156,6 @@ export const EditTransactionScreen = (): JSX.Element => {
   const client = useApolloClient();
   const { canWrite } = useLedgerAccess();
   const { userId } = useSession();
-  const {
-    entryHash,
-    ledgerId,
-    originAccount,
-    sha256sum: shownSha,
-    kind: openedAs,
-  } = useRouteParams<{
-    entryHash: string;
-    ledgerId: string;
-    originAccount?: string;
-    sha256sum?: string;
-    kind?: string;
-  }>();
   const confirmWrite = useLedgerWrite(ledgerId);
   const { currencies: operatingCurrencies } = useLedgerMeta(userId, ledgerId);
 
@@ -782,4 +778,29 @@ export const EditTransactionScreen = (): JSX.Element => {
       </View>
     </SafeAreaView>
   );
+};
+
+/**
+ * The editor, only while its entry's ledger is the selected one: the detail
+ * screen a save returns to is bound the same way, so an edit made under another
+ * selection saved and then landed on "isn't available" (`common/route-ledger`).
+ *
+ * The route's `LedgerWriteGuard` mounts this once a ledger is selected and its
+ * permissions are read, so a selection still loading is never a mismatch here.
+ */
+export const EditTransactionScreen = (): JSX.Element => {
+  const { t } = useTranslations();
+  const params = useRouteParams<EditTransactionParams>();
+  const selectedLedgerId = useReactiveVar(ledgerVar) ?? "";
+  const binding = bindRouteLedger(params.ledgerId, selectedLedgerId);
+
+  if (binding.status === "mismatch") {
+    return (
+      <RouteLedgerUnavailable
+        title={t(editorWording(null, params.kind).title)}
+        message={t("transactionDetailUnavailable")}
+      />
+    );
+  }
+  return <EditTransactionBody {...params} />;
 };

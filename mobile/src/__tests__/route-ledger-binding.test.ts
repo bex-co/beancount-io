@@ -1,5 +1,7 @@
 import fs from "fs";
 import path from "path";
+import vm from "vm";
+import ts from "typescript";
 import { bindRouteLedger } from "../common/route-ledger";
 import { resolveAppLink } from "../common/app-links/resolve-app-link";
 import {
@@ -280,6 +282,198 @@ describe("commit detail is bound to its ledger (w2/049)", () => {
     expect(source.includes("ledgerId={binding.ledgerId}")).toBe(true);
   });
 });
+
+// Edit Transaction reads its ledger from the route, but only the selected one
+// was checked for write access. Revived under another ledger it still saved,
+// then returned to a detail screen that said the transaction isn't available.
+describe("Edit Transaction is bound to its ledger", () => {
+  const MINE = "alice/personal";
+  const OTHER = "alice/business";
+  const HASH = "aff1ee23d8f70c970c137b006b4d8a62";
+
+  it("shows the unavailable state under another ledger, reading nothing of the entry", () => {
+    const route = openEditRoute({ entryHash: HASH, ledgerId: MINE });
+    const shown = route.show({ selected: OTHER });
+    expect(shown.state).toBe("unavailable");
+    expect(shown.props).toEqual({
+      title: "editTransaction",
+      message: "transactionDetailUnavailable",
+    });
+    expect(shown.entryReads).toEqual([]);
+  });
+
+  it("titles it as the kind of entry it was opened for", () => {
+    const route = openEditRoute({
+      entryHash: HASH,
+      ledgerId: MINE,
+      kind: "pad",
+    });
+    expect(route.show({ selected: OTHER }).props.title).toBe("editEntry");
+  });
+
+  it("edits the entry in its own ledger, and again once that is reselected", () => {
+    const route = openEditRoute({ entryHash: HASH, ledgerId: MINE });
+    const shown = [MINE, OTHER, MINE].map((selected) =>
+      route.show({ selected }),
+    );
+    expect(shown.map(({ state }) => state)).toEqual([
+      "editor",
+      "unavailable",
+      "editor",
+    ]);
+    expect(shown.map(({ entryReads }) => entryReads)).toEqual([
+      [`${MINE} ${HASH}`],
+      [],
+      [`${MINE} ${HASH}`],
+    ]);
+  });
+
+  it("waits, not unavailable, while the selected ledger is still loading", () => {
+    const route = openEditRoute({ entryHash: HASH, ledgerId: MINE });
+    const states = [
+      route.show({ selected: null }),
+      route.show({ selected: MINE, loading: true }),
+      route.show({ selected: MINE }),
+    ].map((shown) => shown.state);
+    expect(states).toEqual(["guard", "guard", "editor"]);
+  });
+});
+
+/**
+ * Opens the real `/edit-transaction` route (its `LedgerWriteGuard`, permission
+ * read and screen) with React, the router and the server stubbed. `show`
+ * renders it under a selection and says which of the three it shows.
+ */
+function openEditRoute(params: Record<string, string>) {
+  type Node = { type: any; props: Record<string, any>; children: unknown[] };
+  let selection: { selected: string | null; loading?: boolean };
+  let entryReads: string[] = [];
+
+  const stub: any = new Proxy(function () {}, {
+    get: (_target, key) => (key === "__esModule" ? true : stub),
+    apply: () => stub,
+  });
+  const react = {
+    createElement: (type: any, props: any, ...children: unknown[]): Node => ({
+      type,
+      props: props ?? {},
+      children,
+    }),
+    useState: (initial: unknown) => [initial, () => undefined],
+    useRef: (current: unknown) => ({ current }),
+    useCallback: (fn: unknown) => fn,
+    useEffect: () => undefined,
+  };
+  const modules: Record<string, unknown> = {
+    react,
+    "react-native": {
+      ...Object.fromEntries(
+        ["ActivityIndicator", "Pressable", "Text", "View"].map((n) => [n, n]),
+      ),
+      Platform: { OS: "ios" },
+      StyleSheet: { create: (styles: unknown) => styles },
+      useWindowDimensions: () => ({ fontScale: 1 }),
+    },
+    "@apollo/client": {
+      useApolloClient: () => ({}),
+      useReactiveVar: (value: () => unknown) => value(),
+    },
+    "@/common/vars": { ledgerVar: () => selection.selected },
+    "@/common/guest/guest-context": { useGuest: () => null },
+    "@/common/hooks/use-route-params": { useRouteParams: () => params },
+    "@/common/hooks/use-translations": {
+      useTranslations: () => ({ t: (key: string) => key }),
+    },
+    "@/common/hooks/use-retry-busy": {
+      useRetryBusy: () => ({ busy: false, retry: () => undefined }),
+    },
+    "@/components/route-ledger-unavailable": {
+      RouteLedgerUnavailable: "RouteLedgerUnavailable",
+    },
+    "@/generated-graphql/graphql": {
+      useGetLedgerQuery: (options: { variables: { ledgerId: string } }) => ({
+        loading: Boolean(selection.loading),
+        refetch: () => undefined,
+        data:
+          selection.loading || !selection.selected
+            ? undefined
+            : {
+                getLedger: {
+                  id: options.variables.ledgerId,
+                  permissions: { push: true, admin: true },
+                },
+              },
+      }),
+      useGetLedgerEntryContextQuery: ({
+        variables,
+        skip,
+      }: {
+        variables: { ledgerId: string; entryHash: string };
+        skip: boolean;
+      }) => {
+        if (!skip)
+          entryReads.push(`${variables.ledgerId} ${variables.entryHash}`);
+        return { loading: true, refetch: () => undefined };
+      },
+      useUpdateLedgerEntrySourceSliceMutation: () => [() => undefined],
+    },
+    "@/components/keyboard-accessory-bar/use-keyboard-height": {
+      useKeyboardHeight: () => 0,
+    },
+    "@/screens/transaction-detail-screen/selectors/select-entry-gone": {
+      isEntryGone: () => false,
+    },
+    "@/screens/transaction-detail-screen/selectors/select-shown-checksum": {
+      isOtherSlice: () => false,
+    },
+    "@/common/route-ledger": require("../common/route-ledger"),
+    "@/common/ledger-access": require("../common/ledger-access"),
+    "@/common/graphql-error-codes": require("../common/graphql-error-codes"),
+    "./editor-wording": require("../screens/edit-transaction-screen/editor-wording"),
+  };
+  const load = (file: string): Record<string, any> => {
+    const exports: Record<string, any> = {};
+    const { outputText } = ts.transpileModule(read(file), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.React,
+      },
+    });
+    vm.runInNewContext(outputText, {
+      exports,
+      React: react,
+      require: (id: string) => (id in modules ? modules[id] : stub),
+    });
+    return exports;
+  };
+  modules["@/common/hooks/use-ledger-access"] = load(
+    "common/hooks/use-ledger-access.ts",
+  );
+  const { LedgerWriteGuard } = load("components/ledger-write-guard.tsx");
+  const { EditTransactionScreen } = load(
+    "screens/edit-transaction-screen/edit-transaction-screen.tsx",
+  );
+
+  return {
+    show(next: typeof selection) {
+      selection = next;
+      entryReads = [];
+      const screen = react.createElement(EditTransactionScreen, {});
+      const guarded: Node = LedgerWriteGuard({ children: screen });
+      if (guarded !== screen) {
+        return { state: "guard", props: {}, entryReads };
+      }
+      const node: Node = EditTransactionScreen({});
+      if (node.type === "RouteLedgerUnavailable") {
+        return { state: "unavailable", props: { ...node.props }, entryReads };
+      }
+      // The editor itself, run for the reads it sends.
+      if (typeof node.type === "function") node.type(node.props);
+      return { state: "editor", props: {}, entryReads };
+    },
+  };
+}
 
 /**
  * `route` resolves `bindRouteLedger` and returns early on a mismatch before it
