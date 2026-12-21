@@ -1,8 +1,10 @@
 import { Client } from "ssh2";
+import type { ClientInfo, Connection, Server } from "ssh2";
 import { SshProxyServer } from "../ssh-proxy-server";
 import { generateTestKeyPair } from "./test-keys";
 import { sshFingerprint } from "../ssh-authenticator";
 import { SshAuthenticator } from "../ssh-authenticator";
+import { clearRateLimitStores } from "@/shared/rate-limiter";
 
 jest.mock("@/shared/logger", () => ({
   logger: {
@@ -31,25 +33,20 @@ function rsaHostKey(): string {
 function makeServer(indexed: Record<string, string>) {
   // A stand-in for Gitea: it answers a fingerprint search with the owner, which
   // is the only thing the authenticator asks anyone.
+  const lookups = jest
+    .fn()
+    .mockImplementation(async ({ fingerprint }: { fingerprint: string }) => ({
+      data: indexed[fingerprint]
+        ? [
+            {
+              fingerprint,
+              user: { login: `login-${indexed[fingerprint]}` },
+            },
+          ]
+        : [],
+    }));
   const giteaFactory = {
-    getAdminApiClient: () => ({
-      user: {
-        userCurrentListKeys: jest
-          .fn()
-          .mockImplementation(
-            async ({ fingerprint }: { fingerprint: string }) => ({
-              data: indexed[fingerprint]
-                ? [
-                    {
-                      fingerprint,
-                      user: { login: `login-${indexed[fingerprint]}` },
-                    },
-                  ]
-                : [],
-            }),
-          ),
-      },
-    }),
+    getAdminApiClient: () => ({ user: { userCurrentListKeys: lookups } }),
   };
   const userModel = {
     getUserByUsername: jest
@@ -87,7 +84,7 @@ function makeServer(indexed: Record<string, string>) {
       cacheHelper: {},
     } as never,
   );
-  return { server };
+  return { server, lookups };
 }
 
 function connect(
@@ -108,13 +105,45 @@ function connect(
   });
 }
 
+/**
+ * Offers each key in turn on one connection, the way ssh offers the keys in an
+ * agent. Resolves true if one was accepted, false once the connection closes.
+ */
+function offerKeys(port: number, privateKeys: string[]): Promise<boolean> {
+  return new Promise((resolve) => {
+    const client = new Client();
+    client.once("ready", () => {
+      resolve(true);
+      client.end();
+    });
+    // A refusal surfaces as an error and then a close; only the close matters.
+    client.on("error", () => {});
+    client.once("close", () => resolve(false));
+    client.connect({
+      host: "127.0.0.1",
+      port,
+      readyTimeout: 5000,
+      username: "git",
+      authHandler: privateKeys.map((key) => ({
+        type: "publickey" as const,
+        username: "git",
+        key,
+      })),
+    });
+  });
+}
+
 describe("SshProxyServer", () => {
   let server: SshProxyServer;
   let port: number;
   let clientKey: { publicKey: string; privateKey: string };
 
+  // The per-address limit is module state that outlives a server.
+  beforeEach(() => clearRateLimitStores());
+
   afterEach(async () => {
     await server?.close();
+    clearRateLimitStores();
   });
 
   async function start(indexUser: string | null) {
@@ -176,4 +205,87 @@ describe("SshProxyServer", () => {
   // Accepting an exec and everything after it is covered in ssh-relay.test.ts,
   // against a real HTTP upstream. Repeating it here with an unreachable one
   // would assert nothing this file is about.
+
+  describe("authentication limits", () => {
+    /** Makes the next connections appear to come from `ip`. */
+    function appearFrom(ip: string): () => void {
+      const ssh = (server as unknown as { server: Server }).server;
+      const rewrite = (_client: Connection, info: ClientInfo) => {
+        info.ip = ip;
+      };
+      ssh.prependListener("connection", rewrite);
+      return () => ssh.removeListener("connection", rewrite);
+    }
+
+    const unheldKeys = (n: number) =>
+      Array.from(
+        { length: n },
+        (_, i) => generateTestKeyPair(`unheld-${i}`).privateKey,
+      );
+
+    it("closes a connection after ten refused keys, before it offers more", async () => {
+      const { lookups } = await start("user-1");
+
+      const accepted = await offerKeys(port, [
+        ...unheldKeys(15),
+        clientKey.privateKey,
+      ]);
+
+      expect(accepted).toBe(false);
+      expect(lookups).toHaveBeenCalledTimes(10);
+    });
+
+    it("stops looking keys up for an address past 60 refusals a minute", async () => {
+      // One key per connection, so the per-connection cap never applies.
+      const { lookups } = await start("user-1");
+      const [unheld] = unheldKeys(1);
+
+      for (let i = 0; i < 80; i++) await offerKeys(port, [unheld]);
+      expect(lookups).toHaveBeenCalledTimes(60);
+
+      // Until the window passes, the address is refused before any lookup,
+      // even for a key Gitea holds.
+      expect(await offerKeys(port, [clientKey.privateKey])).toBe(false);
+      expect(lookups).toHaveBeenCalledTimes(60);
+    }, 30_000);
+
+    it("serves an address again once the window has passed", async () => {
+      await start("user-1");
+      const [unheld] = unheldKeys(1);
+      for (let i = 0; i < 60; i++) await offerKeys(port, [unheld]);
+      expect(await offerKeys(port, [clientKey.privateKey])).toBe(false);
+
+      const later = Date.now() + 61_000;
+      jest.spyOn(Date, "now").mockReturnValue(later);
+      try {
+        expect(await offerKeys(port, [clientKey.privateKey])).toBe(true);
+      } finally {
+        jest.restoreAllMocks();
+      }
+    }, 30_000);
+
+    it("accepts a held key from a fresh address while another is over its limit", async () => {
+      const { lookups } = await start("user-1");
+      const [unheld] = unheldKeys(1);
+
+      const restore = appearFrom("198.51.100.7");
+      for (let i = 0; i < 61; i++) await offerKeys(port, [unheld]);
+      restore();
+      expect(lookups).toHaveBeenCalledTimes(60);
+
+      expect(await offerKeys(port, [clientKey.privateKey])).toBe(true);
+    }, 30_000);
+
+    it("lets a user with six keys in their agent run ten git operations a minute", async () => {
+      // The worst case: the held key is the last of the six the agent offers.
+      await start("user-1");
+      const others = unheldKeys(5);
+
+      for (let op = 0; op < 10; op++) {
+        expect(await offerKeys(port, [...others, clientKey.privateKey])).toBe(
+          true,
+        );
+      }
+    }, 30_000);
+  });
 });

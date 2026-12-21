@@ -1,7 +1,7 @@
 import { Server, utils } from "ssh2";
 import type { Connection, ServerChannel, AuthContext } from "ssh2";
 import { logger } from "@/shared/logger";
-import { checkRateLimit } from "@/shared/rate-limiter";
+import { checkRateLimit, isRateLimited } from "@/shared/rate-limiter";
 import { RateLimitedError } from "@/shared/errors";
 import {
   parseGitExecCommand,
@@ -10,7 +10,7 @@ import {
 } from "./ssh-command";
 import type { SshAuthenticator, SshIdentity } from "./ssh-authenticator";
 import { createFavaApiWithAuthorization } from "@/foundation/fava";
-import { invalidateUserFeed } from "@/shared/cache";
+import { invalidateUserFeed, TTL } from "@/shared/cache";
 import type { LedgerLimitsLookupDeps } from "@/features/ledger/operations/ledger-limits-lookup";
 import {
   evaluateDirectiveLimit,
@@ -52,6 +52,45 @@ import {
 
 const log = logger.child({ module: "ssh-proxy" });
 
+/**
+ * Refused attempts one connection may make before the server hangs up. This is
+ * the server's `MaxAuthTries`, which ssh2 does not provide, and the main guard
+ * on SSH auth, because it works whatever address the connection appears to
+ * come from. Ten rather than OpenSSH's six, so a client that tries every key in
+ * its agent still reaches the right one.
+ */
+const MAX_REFUSALS_PER_CONNECTION = 10;
+
+/**
+ * Refused keys one source address may present per window. Past this, further
+ * keys from that address are refused before the Gitea lookup.
+ *
+ * Deliberately generous. Each non-matching key in a user's agent costs one
+ * refusal on every git operation, so at 60 a user with six keys can still run
+ * about ten operations a minute. And the proxy can see many users behind one
+ * address (a NAT, Docker's userland proxy, a load balancer without PROXY
+ * protocol), where a tight limit would let one client lock out the rest.
+ */
+const ADDRESS_REFUSAL_LIMIT = { max: 60, windowMs: TTL.MIN_1 };
+
+/**
+ * Why a connection was closed during authentication. Only the log carries it:
+ * ssh2 can send text to a client before authentication only as the fixed
+ * banner that every connection gets, and a disconnect carries no description.
+ */
+const TOO_MANY_REFUSALS =
+  "Too many SSH keys were refused. A client whose agent holds several keys " +
+  "can set IdentitiesOnly yes and IdentityFile for this host in ~/.ssh/config.";
+
+/** What one connection's authentication has done so far. */
+interface AuthAttempts {
+  readonly remote: string | undefined;
+  /** Refused requests on this connection, other than the `none` probe. */
+  refusals: number;
+  /** Set once the server decides to hang up; later requests are refused unread. */
+  closing: boolean;
+}
+
 export interface SshProxyOptions {
   port: number;
   /** PEM or OpenSSH host key. Presented to every client, so changing it warns them. */
@@ -90,8 +129,9 @@ export class SshProxyServer {
   ) {}
 
   async listen(): Promise<void> {
-    const server = new Server({ hostKeys: this.options.hostKeys }, (client) =>
-      this.onClient(client),
+    const server = new Server(
+      { hostKeys: this.options.hostKeys },
+      (client, info) => this.onClient(client, info.ip),
     );
     this.server = server;
 
@@ -112,15 +152,16 @@ export class SshProxyServer {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
-  private onClient(client: Connection): void {
+  private onClient(client: Connection, remote: string | undefined): void {
     let identity: SshIdentity | null = null;
+    const attempts: AuthAttempts = { remote, refusals: 0, closing: false };
 
     client.on("authentication", (ctx: AuthContext) => {
       // Every path must answer the context. An unanswered auth request leaves
       // the client waiting forever, which is worse than a refusal and looks
       // like a hung server — so a thrown lookup (an unreachable database, a
       // missing migration) is caught here and refused.
-      void this.authenticate(ctx, client)
+      void this.authenticate(ctx, client, attempts)
         .then((resolved) => {
           identity = resolved;
         })
@@ -185,44 +226,42 @@ export class SshProxyServer {
   private async authenticate(
     ctx: AuthContext,
     client: Connection,
+    attempts: AuthAttempts,
   ): Promise<SshIdentity | null> {
+    // ssh2 queues requests that arrive while one is pending and hands the next
+    // one over as soon as the current one is refused, so requests can still
+    // arrive after the decision to hang up. They are answered unread.
+    if (attempts.closing) {
+      ctx.reject();
+      return null;
+    }
+
     if (ctx.method !== "publickey") {
       // Gitea's git SSH is publickey-only; offering anything else would just be
-      // a surface with no way to succeed.
+      // a surface with no way to succeed. `none` is how a client asks which
+      // methods exist, so it is not an attempt; any other method counts
+      // towards this connection's cap. Neither costs a lookup, so neither is
+      // charged to the address.
+      if (ctx.method !== "none") attempts.refusals += 1;
+      if (attempts.refusals >= MAX_REFUSALS_PER_CONNECTION)
+        return this.hangUp(ctx, client, attempts, "too many refusals");
       ctx.reject(["publickey"]);
       return null;
     }
 
-    const remote = (client as unknown as { _sock?: { remoteAddress?: string } })
-      ._sock?.remoteAddress;
-
-    // Only refusals are charged against the limit. The edge cannot help here —
-    // Cloudflare does not carry this port — so this is the only brute-force
-    // guard on SSH auth, but charging every attempt would police the wrong
-    // people: ssh2 asks twice per connection (once to check the key is
-    // acceptable, then again with a signature), so a legitimate push burned two
-    // of ten, and behind a shared egress IP colleagues would evict each other.
-    // Someone guessing keys fails every time and still trips it after ten.
-    const refuse = (reason: string) => {
-      try {
-        checkRateLimit(`ssh-auth:${remote ?? "unknown"}`, {
-          max: 10,
-          windowMs: 60_000,
-          message: "Too many SSH authentication attempts.",
-        });
-      } catch (err) {
-        // Already over the limit — the answer is the same refusal either way.
-        if (!(err instanceof RateLimitedError)) throw err;
-      }
-      log.info("refused an ssh key", { remote, reason });
-      ctx.reject();
-      return null;
-    };
+    // Checked before the lookup, so an address past its limit stops costing
+    // Gitea an admin API call per key. The edge cannot help here (Cloudflare
+    // does not carry this port), and the per-connection cap does not limit a
+    // client that opens a new connection for every key.
+    if (isRateLimited(addressBucket(attempts.remote), ADDRESS_REFUSAL_LIMIT)) {
+      return this.hangUp(ctx, client, attempts, "address over its limit");
+    }
 
     const identity = await this.authenticator.identify(
       Buffer.from(ctx.key.data),
     );
-    if (!identity) return refuse("gitea does not have this key");
+    if (!identity)
+      return this.refuse(ctx, client, attempts, "gitea does not have this key");
 
     // ssh2 asks twice: once to check the key is acceptable, then again with a
     // signature to prove the client holds the private half. Accepting the first
@@ -232,14 +271,77 @@ export class SshProxyServer {
       const parsed = utils.parseKey(
         `${ctx.key.algo} ${Buffer.from(ctx.key.data).toString("base64")}`,
       );
-      if (parsed instanceof Error) return refuse("unparseable key");
+      if (parsed instanceof Error)
+        return this.refuse(ctx, client, attempts, "unparseable key");
       if (!parsed.verify(ctx.blob as Buffer, ctx.signature, ctx.hashAlgo)) {
-        return refuse("bad signature");
+        return this.refuse(ctx, client, attempts, "bad signature");
       }
     }
 
     ctx.accept();
     return identity;
+  }
+
+  /**
+   * Refuses a key, and hangs up once this connection or its address has had
+   * enough.
+   *
+   * Only refusals are charged to the address. ssh2 asks twice per accepted key
+   * (once to check the key is acceptable, then again with a signature), so
+   * charging every request would charge legitimate pushes too. Someone
+   * guessing keys fails every time and still reaches the limit.
+   */
+  private refuse(
+    ctx: AuthContext,
+    client: Connection,
+    attempts: AuthAttempts,
+    reason: string,
+  ): null {
+    attempts.refusals += 1;
+    let addressOverLimit = false;
+    try {
+      checkRateLimit(addressBucket(attempts.remote), {
+        ...ADDRESS_REFUSAL_LIMIT,
+        message: TOO_MANY_REFUSALS,
+      });
+    } catch (err) {
+      if (!(err instanceof RateLimitedError)) throw err;
+      // Several connections from one address were looking keys up at once,
+      // and this refusal took it past the limit.
+      addressOverLimit = true;
+    }
+    log.info("refused an ssh key", { remote: attempts.remote, reason });
+
+    if (addressOverLimit)
+      return this.hangUp(ctx, client, attempts, "address over its limit");
+    if (attempts.refusals >= MAX_REFUSALS_PER_CONNECTION)
+      return this.hangUp(ctx, client, attempts, "too many refusals");
+    ctx.reject();
+    return null;
+  }
+
+  /**
+   * Refuses this request and closes the connection, as OpenSSH does past
+   * `MaxAuthTries`.
+   */
+  private hangUp(
+    ctx: AuthContext,
+    client: Connection,
+    attempts: AuthAttempts,
+    why: string,
+  ): null {
+    // Set before rejecting: the rejection can hand ssh2's next queued request
+    // to the handler synchronously.
+    attempts.closing = true;
+    log.info("closed an ssh connection during authentication", {
+      remote: attempts.remote,
+      why,
+      refusals: attempts.refusals,
+      hint: TOO_MANY_REFUSALS,
+    });
+    ctx.reject();
+    client.end();
+    return null;
   }
 
   /**
@@ -596,4 +698,9 @@ export class SshProxyServer {
       });
     }
   }
+}
+
+/** The rate-limit key for refusals from one source address. */
+function addressBucket(remote: string | undefined): string {
+  return `ssh-auth:${remote ?? "unknown"}`;
 }

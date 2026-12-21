@@ -2,6 +2,7 @@ import {
   createRateLimiter,
   clearRateLimitStores,
   checkRateLimit,
+  isRateLimited,
 } from "./rate-limiter";
 import { logger } from "./logger";
 import { RateLimitedError } from "@/shared/errors";
@@ -375,6 +376,49 @@ describe("rate-limiter", () => {
       } catch (error) {
         expect((error as RateLimitedError).category).toBe("RATE_LIMITED");
       }
+    });
+  });
+
+  describe("isRateLimited", () => {
+    const opts = { max: 3, windowMs: 1000 };
+
+    it("reports a key with no charges as not limited", () => {
+      expect(isRateLimited("fresh-key", opts)).toBe(false);
+    });
+
+    it("turns true exactly when the next checkRateLimit would throw", () => {
+      checkRateLimit("peek-key", opts);
+      checkRateLimit("peek-key", opts);
+      expect(isRateLimited("peek-key", opts)).toBe(false);
+
+      checkRateLimit("peek-key", opts);
+      expect(isRateLimited("peek-key", opts)).toBe(true);
+      expect(() => checkRateLimit("peek-key", opts)).toThrow(RateLimitedError);
+    });
+
+    it("does not count towards the limit", () => {
+      for (let i = 0; i < 10; i++) isRateLimited("peek-only-key", opts);
+      expect(() => {
+        checkRateLimit("peek-only-key", opts);
+        checkRateLimit("peek-only-key", opts);
+        checkRateLimit("peek-only-key", opts);
+      }).not.toThrow();
+    });
+
+    it("clears once the window has passed", () => {
+      for (let i = 0; i < 3; i++) checkRateLimit("peek-reset-key", opts);
+      expect(isRateLimited("peek-reset-key", opts)).toBe(true);
+
+      jest.advanceTimersByTime(1001);
+      expect(isRateLimited("peek-reset-key", opts)).toBe(false);
+    });
+
+    it("reads the bucket that the same options charge", () => {
+      for (let i = 0; i < 3; i++) checkRateLimit("peek-bucket-key", opts);
+      expect(isRateLimited("peek-bucket-key", { max: 4, windowMs: 1000 })).toBe(
+        false,
+      );
+      expect(isRateLimited("other-key", opts)).toBe(false);
     });
   });
 });

@@ -147,3 +147,23 @@ export function checkRateLimit(
     throw new RateLimitedError(resetInSeconds, message);
   }
 }
+
+/**
+ * Whether the next `checkRateLimit` call with this key and these options would
+ * throw. Counts nothing.
+ *
+ * For a caller that charges only some outcomes, such as a refusal, but must
+ * decide before doing the work that produces the outcome. Pass the same
+ * `windowMs` and `max` as the charging call: they select the bucket.
+ */
+export function isRateLimited(
+  key: string,
+  options: { windowMs?: number; max?: number } = {},
+): boolean {
+  const windowMs = options.windowMs || 60 * 1000;
+  const max = options.max || 100;
+  const entry = rateLimitStores.get(`rate-limiter-${windowMs}-${max}`)?.[key];
+  return (
+    entry !== undefined && entry.resetTime > Date.now() && entry.count >= max
+  );
+}
