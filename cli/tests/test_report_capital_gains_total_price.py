@@ -224,6 +224,106 @@ def test_the_shares_sum_to_the_total_and_the_gains_to_the_booked_gain(
     assert f"{booked} USD" in _stdout(tmp_path, ledger, "balance", "Gains")
 
 
+TOTAL_COST = """\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Cash USD
+2025-01-01 open Assets:Broker "FIFO"
+2025-01-01 open Income:Gains
+
+2025-01-02 * "buy three for a stated total"
+  Assets:Broker   3 AAA {{1000.00 USD}}
+  Assets:Cash   -1000.00 USD
+
+2025-03-01 * "sell all, naming the total cost"
+  Assets:Broker  -3 AAA {{1000.00 USD}} @@ 1700.00 USD
+  Assets:Cash     1700.00 USD
+  Income:Gains
+"""
+
+TOTAL_COST_EMPTY_SPEC = """\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Cash USD
+2025-01-01 open Assets:Broker "FIFO"
+2025-01-01 open Income:Gains
+
+2025-01-02 * "buy three for a stated total"
+  Assets:Broker   3 AAA {{1000.00 USD}}
+  Assets:Cash   -1000.00 USD
+
+2025-03-01 * "sell all, lot left to booking"
+  Assets:Broker  -3 AAA {} @@ 1700.00 USD
+  Assets:Cash     1700.00 USD
+  Income:Gains
+"""
+
+TOTAL_COST_PARTIAL = """\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Cash USD
+2025-01-01 open Assets:Broker "FIFO"
+2025-01-01 open Income:Gains
+
+2025-01-02 * "buy three for a stated total"
+  Assets:Broker   3 AAA {{1000.00 USD}}
+  Assets:Cash   -1000.00 USD
+
+2025-03-01 * "sell one"
+  Assets:Broker  -1 AAA {} @@ 600.00 USD
+  Assets:Cash     600.00 USD
+  Income:Gains
+
+2025-04-01 * "sell the second"
+  Assets:Broker  -1 AAA {} @@ 600.00 USD
+  Assets:Cash     600.00 USD
+  Income:Gains
+
+2025-05-01 * "sell the last"
+  Assets:Broker  -1 AAA {} @@ 600.00 USD
+  Assets:Cash     600.00 USD
+  Income:Gains
+"""
+
+TOTAL_COST_COVER = """\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Cash USD
+2025-01-01 open Liabilities:Short "FIFO"
+2025-01-01 open Income:Gains
+
+2025-01-02 * "short three for a stated total"
+  Liabilities:Short  -3 AAA {{1000.00 USD}}
+  Assets:Cash         1000.00 USD
+
+2025-03-01 * "cover all"
+  Liabilities:Short   3 AAA {} @@ 300.00 USD
+  Assets:Cash        -300.00 USD
+  Income:Gains
+"""
+
+
+def test_a_total_cost_is_the_basis_not_its_divided_price(tmp_path: Path) -> None:
+    """`{{1000.00 USD}}` over three units books basis 1000.00, as `_total_price_share` does for `@@` proceeds."""
+    for ledger in (TOTAL_COST, TOTAL_COST_EMPTY_SPEC):
+        (row,) = _gains(tmp_path, ledger)
+        assert row["basis"] == {"number": "1000.00", "currency": "USD"}
+        assert row["proceeds"] == {"number": "1700.00", "currency": "USD"}
+        assert row["gain"] == {"number": "700.00", "currency": "USD"}
+
+
+def test_partial_sales_share_a_total_cost_by_running_quantity(tmp_path: Path) -> None:
+    rows = _gains(tmp_path, TOTAL_COST_PARTIAL)
+
+    assert [row["basis"]["number"] for row in rows] == ["333.33", "333.34", "333.33"]
+    assert [row["gain"]["number"] for row in rows] == ["266.67", "266.66", "266.67"]
+    assert sum(Decimal(row["basis"]["number"]) for row in rows) == Decimal("1000.00")
+
+
+def test_a_cover_reads_the_short_total_cost_as_proceeds(tmp_path: Path) -> None:
+    (row,) = _gains(tmp_path, TOTAL_COST_COVER)
+
+    assert row["proceeds"] == {"number": "1000.00", "currency": "USD"}
+    assert row["basis"] == {"number": "300.00", "currency": "USD"}
+    assert row["gain"] == {"number": "700.00", "currency": "USD"}
+
+
 def test_unequal_lots_share_the_total_by_running_quantity(tmp_path: Path) -> None:
     """A 1-unit and a 2-unit lot of one `@@ 10.00`: thirds, rounded where the running quantity lands."""
     ledger = _lots("Assets:Broker", "100.00", "10.00", sizes=(1, 2))

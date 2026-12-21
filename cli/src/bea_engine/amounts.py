@@ -1045,6 +1045,32 @@ def split_total_price(text: str) -> tuple[Decimal, str] | None:
     return _probed_amount(" ".join(tail))
 
 
+_TOTAL_COST = re.compile(r"\{\{\s*([^{}]*?)\s*\}\}")
+
+
+def split_total_cost(text: str) -> tuple[Decimal, str] | None:
+    """The `{{total}}` cost from a posting line as `(number, currency)`, or None.
+
+    The twin of `split_total_price` for a lot's opening line: booking divides
+    the total by the posting's units and keeps only the per-unit cost, so a
+    total the units do not divide leaves a residue in every later sale's
+    basis. Only the amount head counts — a date or label may follow it
+    (`{{1000.00 USD, 2025-01-02}}`) — and a plain spelling is read directly,
+    any other (`1000USD`, arithmetic) by the parser probe, as for `@@`.
+    """
+    unquoted = _QUOTED_OR_COMMENT.sub("", text)
+    match = _TOTAL_COST.search(unquoted)
+    if match is None:
+        return None
+    head = match.group(1).split(",", 1)[0].strip()
+    tail = head.split()
+    if len(tail) == 2 and _PLAIN_DECIMAL.fullmatch(tail[0]):
+        return Decimal(tail[0]), tail[1]
+    if not tail:
+        return None
+    return _probed_amount(head)
+
+
 def _probed_amount(tail: str) -> tuple[Decimal, str] | None:
     """The tail after `@@` as `(number, currency)`, read by Beancount's own grammar, or None.
 
