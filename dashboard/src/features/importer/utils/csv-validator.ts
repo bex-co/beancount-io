@@ -178,13 +178,29 @@ function readDateCell(value: string): DateCell | null {
   return { kind: "fixed", iso: isoDateOf(year, month, +named.day) };
 }
 
-/** The orders a numeric date can be read in with a month from 1 to 12. */
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+/**
+ * The orders a numeric date can be read in: the month from 1 to 12 and the
+ * day on the calendar in it, as `bea import --csv auto`'s strptime reads a
+ * cell under an order or not at all. An off-calendar day (`31/04/2026`,
+ * `29/02/2026`) proves no order, though its row is still named a calendar
+ * mistake; counting it would let one mistyped date decide the whole column.
+ */
 function possibleOrders(
   cell: Extract<DateCell, { kind: "numeric" }>,
 ): DateOrder[] {
   return cell.orders.filter((order) => {
     const month = order === "mdy" ? cell.first : cell.second;
-    return month >= 1 && month <= 12;
+    const day = order === "mdy" ? cell.second : cell.first;
+    if (month < 1 || month > 12) return false;
+    const maxDay =
+      month === 2 && isLeapYear(cell.year) ? 29 : DAYS_IN_MONTH[month - 1];
+    return day >= 1 && day <= maxDay;
   });
 }
 
@@ -294,12 +310,6 @@ export function dateOrderOfPattern(pattern: string): DateOrder {
   const day = fields.indexOf("d");
   const month = fields.indexOf("M");
   return day !== -1 && month !== -1 && day < month ? "dmy" : "mdy";
-}
-
-const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
-function isLeapYear(year: number): boolean {
-  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
 /**
