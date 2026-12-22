@@ -88,6 +88,13 @@ describe("OAuth backend forwarding", () => {
         },
       ],
       [
+        "another host, behind a proxy that names the public one",
+        {
+          origin: "https://elsewhere.example",
+          "x-forwarded-host": "books.example.test",
+        },
+      ],
+      [
         "a hidden origin from a sibling host",
         { origin: "null", "sec-fetch-site": "same-site" },
       ],
@@ -115,6 +122,22 @@ describe("OAuth backend forwarding", () => {
         "the consent page behind a proxy that ends TLS",
         { origin: "https://books.example.test" },
         "http://books.example.test/oauth/consent?uid=abc",
+      ],
+      [
+        "the consent page behind a proxy that rewrites Host",
+        {
+          origin: "https://books.example.test",
+          "sec-fetch-site": "same-origin",
+        },
+        "http://dashboard.internal:3000/oauth/mobile-consent?uid=abc",
+      ],
+      [
+        "an older browser behind a proxy that rewrites Host",
+        {
+          origin: "https://books.example.test",
+          "x-forwarded-host": "books.example.test",
+        },
+        "http://dashboard.internal:3000/oauth/mobile-consent?uid=abc",
       ],
       [
         "the consent page under a no-referrer policy",

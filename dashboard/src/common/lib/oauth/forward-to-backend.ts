@@ -96,24 +96,32 @@ function consentFailureResponse(headers = new Headers()): Response {
 
 /**
  * Whether the browser reports that this consent POST came from a page on
- * another host (`Origin`) or another site (`Sec-Fetch-Site: cross-site`).
- * A POST carrying neither header (older browsers) is allowed, so no sign-in
- * that worked before is refused.
+ * another origin. `Sec-Fetch-Site` decides when present: the browser computes
+ * it against the address it really sent the form to, and no page can set it.
  *
- * Only hosts are compared: behind a proxy that ends TLS without sending
- * `X-Forwarded-Proto`, this server sees `http:` while the browser says
- * `https:`. A page whose referrer policy is `no-referrer` sends `Origin: null`
- * on its own form posts, so that value is accepted unless `Sec-Fetch-Site`
- * names anything other than this origin.
+ * Only browsers without it fall back to comparing hosts, because this server
+ * may not see its public host: a reverse proxy can rewrite `Host` to an
+ * internal name (beancount.io's does), so `X-Forwarded-Host` counts too. A
+ * cross-site form cannot set that header either. Schemes are not compared, as
+ * a proxy that ends TLS may not send `X-Forwarded-Proto`. A POST carrying
+ * neither header, or `Origin: null` alone, is allowed.
  */
 function isForeignConsentPost(request: Request): boolean {
   const site = request.headers.get("sec-fetch-site")?.toLowerCase() ?? null;
+  if (site === "same-origin") return false;
   if (site === "cross-site") return true;
   const origin = request.headers.get("origin");
   if (origin === null) return false;
-  if (origin === "null") return site !== null && site !== "same-origin";
+  if (origin === "null") return site !== null;
+  const forwardedHosts = (request.headers.get("x-forwarded-host") ?? "")
+    .split(",")
+    .map((host) => host.trim().toLowerCase());
   try {
-    return new URL(origin).host !== new URL(request.url).host;
+    const originHost = new URL(origin).host;
+    return (
+      originHost !== new URL(request.url).host &&
+      !forwardedHosts.includes(originHost)
+    );
   } catch {
     return true;
   }
