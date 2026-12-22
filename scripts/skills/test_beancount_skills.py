@@ -2451,6 +2451,134 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual(self.recipe("realized-gains-booked")["rows"], [["390.00"]])
         self.assertEqual(ledger.read_bytes(), before)
 
+    def option_entries(self, reference):
+        """Every transaction in a beancount-options reference, in document order."""
+        text = (SUITE / "beancount-options/references" / f"{reference}.md").read_text(encoding="utf-8")
+        blocks = "\n".join(re.findall(r"^```\n(.*?)^```$", text, re.DOTALL | re.MULTILINE))
+        return re.findall(r'^\d{4}-\d{2}-\d{2} \* "[^\n]*\n(?:  [^\n]+\n)+', blocks, re.MULTILINE)
+
+    def option_entry(self, reference, narration):
+        found = [entry for entry in self.option_entries(reference) if entry[14:].startswith(narration)]
+        self.assertEqual(len(found), 1, f"{narration} in {reference}.md")
+        return found[0]
+
+    def test_option_templates_price_expiries_but_not_assignments_or_exercises(self):
+        seen = Counter()
+        for path in sorted((SUITE / "beancount-options/references").glob("*.md")):
+            for entry in self.option_entries(path.stem):
+                kind = entry[14:].split()[0]
+                if kind not in ("ASSN", "EXER", "EXP"):
+                    continue
+                for option_leg in re.findall(r"^.*_(?:PUT|CALL)_.*$", entry, re.MULTILINE):
+                    seen[kind] += 1
+                    with self.subTest(reference=path.name, leg=option_leg.strip()):
+                        self.assertEqual("@" in option_leg, kind == "EXP")
+        self.assertEqual(set(seen), {"ASSN", "EXER", "EXP"})
+
+    def test_option_templates_report_the_gains_they_book(self):
+        """Run the reference templates to a flat position: what `capital-gains` reports,
+        what the income accounts book and the cash made before fees must all agree."""
+        def entry(date, *postings):
+            return f'{date} * "Test fixture"\n' + "".join(f"  {posting}\n" for posting in postings)
+
+        cash, stock, options = (f"Assets:Brokerage:Robinhood:{name}" for name in ("Cash", "Stock", "Options"))
+        gains = "Income:Trading:CapitalGains"
+
+        def buy(date, units, cost, total):
+            return entry(date, f"{stock} {units} {{{cost} USD}}", f"{cash} -{total} USD")
+
+        def sell(date, units, price, total):
+            return entry(date, f"{stock} -{units} {{}} @ {price} USD", f"{cash} {total} USD", gains)
+
+        def cover(date, units, proceeds, price, total):
+            return entry(date, f"{stock} {units} {{{proceeds} USD}} @ {price} USD", f"{cash} -{total} USD", gains)
+
+        def option(date, units, premium):
+            sign = "-" if not units.startswith("-") else ""
+            return entry(date, f"{options} {units} {{{premium} USD}}", f"{cash} {sign}{premium} USD")
+
+        example = self.option_entry
+        short_call = option("2026-05-01", "-1 AAPL_CALL_20260620_00160000", "200.00")
+        long_put = option("2026-05-01", "1 AAPL_PUT_20260620_00140000", "150.00")
+        held_since_2025 = buy("2025-01-15", "100 AAPL", "120.00", "12000.00")
+        # Scenario: its entries, and the gain of each closed lot, computed by hand.
+        scenarios = {
+            # Expired call 200; stock (167.50 - 148.50) x 100.
+            "Wheel": (self.option_entries("wheel"), ["200", "1900"]),
+            "PutAssigned": ([
+                option("2026-04-01", "-1 SPY_PUT_20260501_00480000", "210.00"),
+                example("assignment", "ASSN SPY 480P"), sell("2026-07-01", "100 SPY", "480.00", "48000.00"),
+            ], ["210"]),
+            "CoveredCallAssigned": ([
+                buy("2026-03-20", "100 AAPL", "148.00", "14800.00"), short_call,
+                example("assignment", "ASSN AAPL 160C 6/20 → sold"),
+            ], ["1400"]),
+            "NakedCallAssigned": ([
+                short_call, example("assignment", "ASSN AAPL 160C 6/20 → short"),
+                cover("2026-07-01", "100 AAPL", "162.00", "155.00", "15500.00"),
+            ], ["700"]),
+            "CallExercised": ([
+                option("2026-05-01", "1 AAPL_CALL_20260620_00150000", "200.00"),
+                example("exercise", "EXER AAPL 150C"), sell("2026-07-01", "100 AAPL", "160.00", "16000.00"),
+            ], ["800"]),
+            "PutExercised": ([
+                held_since_2025, long_put, example("exercise", "EXER AAPL 140P 6/20 → sold"),
+            ], ["1850"]),
+            "PutExercisedShort": ([
+                long_put, example("exercise", "EXER AAPL 140P 6/20 → short"),
+                cover("2026-07-01", "100 AAPL", "138.50", "130.00", "13000.00"),
+            ], ["850"]),
+            "ProtectivePut": ([
+                held_since_2025, example("stock-plus-option", "BTO AAPL 140P"),
+                example("stock-plus-option", "EXER AAPL 140P"),
+            ], ["1850"]),
+            # The assigned leg's 210 is in the stock's 477.90; the expired leg loses its 100.
+            "SpreadPartlyAssigned": ([
+                example("verticals", "STO bull put spread"), example("verticals", "ASSN SPY 480P"),
+                example("verticals", "EXP SPY 475P"), sell("2026-07-01", "100 SPY", "478.00", "47800.00"),
+            ], ["-100", "10"]),
+            "SpreadBoughtBack": ([
+                example("verticals", "STO bull put spread"), example("verticals", "BTC bull put spread"),
+            ], ["-90", "160"]),
+            "SpreadExpired": ([
+                example("verticals", "STO bull put spread"), example("verticals", "EXP bull put spread"),
+            ], ["-100", "210"]),
+        }
+        body = 'option "operating_currency" "USD"\n'
+        for name, (entries, _) in scenarios.items():
+            text = "".join(entries).replace(":Robinhood:", f":{name}:").replace("Trading:", f"Trading:{name}:")
+            accounts = sorted(set(re.findall(r"(?:Assets|Income|Expenses):[\w:]+", text)))
+            body += "".join(f"2025-01-01 open {account}\n" for account in accounts) + "\n" + text + "\n"
+
+        def read(ledger, *args):
+            result = subprocess.run(
+                [*self.bea, "--file", str(ledger), "--json", "--no-input", *args],
+                cwd=self.root, env=self.env, capture_output=True, text=True, timeout=90,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return json.loads(result.stdout)["data"]
+
+        for plugin in ("", 'plugin "beancount.plugins.sellgains"\n'):
+            ledger = self.books / "options.bean"
+            ledger.write_text(plugin + body, encoding="utf-8")
+            read(ledger, "check")
+            totals = {
+                account: Decimal(total) for account, total in
+                read(ledger, "query", "SELECT account, sum(number) WHERE currency = 'USD' GROUP BY account")["rows"]
+            }
+            # The published minimum bea has no `report capital-gains`.
+            report = None if self.published else read(
+                ledger, "report", "capital-gains", "--from-date", "2026-01-01", "--to-date", "2026-12-31")
+            for name, (_, lots) in scenarios.items():
+                with self.subTest(scenario=name, plugin=plugin.strip()):
+                    expected = sorted(map(Decimal, lots))
+                    booked = -sum(total for account, total in totals.items() if account.startswith(f"Income:Trading:{name}:"))
+                    made = totals[f"Assets:Brokerage:{name}:Cash"] + totals.get(f"Expenses:Trading:{name}:Fees", 0)
+                    self.assertEqual((booked, made), (sum(expected), sum(expected)))
+                    if report is not None:
+                        rows = [row for row in report["rows"] if f":{name}:" in row["account"]]
+                        self.assertEqual(sorted(Decimal(row["gain"]["number"]) for row in rows), expected)
+
     def property_example(self, heading):
         text = (SUITE / "beancount-property/SKILL.md").read_text(encoding="utf-8")
         self.assertIn(heading + "\n", text)

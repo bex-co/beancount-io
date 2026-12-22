@@ -65,14 +65,26 @@ bea --file "$ledger" --json --no-input query "SELECT -sum(number) AS booked_gain
 
 Quote both outputs. If they disagree, say so and show both figures — a
 difference means a gain was booked somewhere the lot rows do not explain
-(a typed-in gain, a missing price, a differently named account). Each entry
-in `unpriced_reductions` names a transaction with a leg outside the lots
-(cash, a gains or a fee leg): name its `file:line` and read that transaction.
-If it books a gain, it is a sale, and adding the sale price (`@ PRICE`) to
-that posting reports it. If it books none (a merger paid partly in cash, or
-a ticker change or merger that `bea` 0.5.0 and earlier list), adding a price
-would report a gain the ledger never booked: say so instead. Never adjust a
-row or a total to force the tie.
+(a typed-in gain, a missing price, a differently named account), or a row
+reports a gain that was not booked (an assigned option priced at zero).
+Never adjust a row or a total to force the tie.
+
+Each entry in `unpriced_reductions` names a transaction with a leg outside
+the lots (cash, a gains or a fee leg): name its `file:line` and read that
+transaction. Unless it is an assigned or exercised option (below), one that
+books a gain is a sale, and adding the sale price (`@ PRICE`) to that posting
+reports it. If it books none (a merger paid
+partly in cash, or a ticker change or merger that `bea` 0.5.0 and earlier
+list), adding a price would report a gain the ledger never booked: say so
+instead.
+
+**Options.** An option leg closed by assignment or exercise stays unpriced,
+even when its transaction books a gain: that gain is the stock leg's, whose
+cost or price already holds the premium. When such a leg is priced
+`@ 0.00 USD`, it has a row of its own and the premium is usually counted
+twice; beancount-options' `references/assignment.md` says how to correct it.
+Expiries and closes book to the premium account, so include it in
+`$gains_pattern` (`CapitalGains|OptionPremium`).
 
 The queries behind the command, for windows it does not carve (a custom
 predicate, a per-lot filter the flags cannot express) — the per-lot rows (on
@@ -98,4 +110,4 @@ position still held — those are beancount-ask's holdings recipes in its
 `references/bql-recipes.md`), positions without prices, wash sales, FX gains on
 cash balances, and any tax form or jurisdiction rule. A reduction whose
 posting carries no price is not counted as a sale here; it appears under
-`unpriced_reductions` for the user to price, never priced by guessing.
+`unpriced_reductions` for the user to resolve, never priced by guessing.

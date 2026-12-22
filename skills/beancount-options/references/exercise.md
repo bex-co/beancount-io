@@ -17,13 +17,13 @@ Example: paid $2.00 for AAPL 150C ($200 basis), exercise. Pay $15,000 for 100 AA
 ```
 2026-06-20 * "EXER AAPL 150C 6/20 → bought 100 AAPL @ 150" ^aapl-150c-20260620-long
   Assets:Brokerage:Robinhood:Cash                                  -15000.00 USD
-  Assets:Brokerage:Robinhood:Options    -1 AAPL_CALL_20260620_00150000 {200.00 USD} @ 0.00 USD
+  Assets:Brokerage:Robinhood:Options    -1 AAPL_CALL_20260620_00150000 {200.00 USD}
   Assets:Brokerage:Robinhood:Stock      100 AAPL {152.00 USD}
 ```
 
 Math: -15000 + (-200) + 15200 = 0 ✓
 
-The option closes at $0 disposal; its basis is rolled into the stock's basis (strike + premium per share).
+The option leaves at its original basis, which is rolled into the stock's basis (strike + premium per share). Its leg carries no `@` price in any exercise: a price states a sale, and `bea report capital-gains` would then count the premium as a loss of its own beside the stock that already holds it (see `assignment.md` § "The option leg carries no price", which also covers entries written the old way).
 
 ## Long put exercised (you sell 100 shares at strike)
 
@@ -34,7 +34,7 @@ If you held the underlying:
 ```
 2026-06-20 * "EXER AAPL 140P 6/20 → sold 100 AAPL @ 140" ^aapl-140p-20260620-long
   Assets:Brokerage:Robinhood:Cash                                  14000.00 USD
-  Assets:Brokerage:Robinhood:Options    -1 AAPL_PUT_20260620_00140000 {150.00 USD} @ 0.00 USD
+  Assets:Brokerage:Robinhood:Options    -1 AAPL_PUT_20260620_00140000 {150.00 USD}
   Assets:Brokerage:Robinhood:Stock     -100 AAPL {} @ 138.50 USD
   Income:Trading:CapitalGains
 ```
@@ -44,7 +44,7 @@ If you didn't (now short stock):
 ```
 2026-06-20 * "EXER AAPL 140P 6/20 → short 100 AAPL @ 140" ^aapl-140p-20260620-long
   Assets:Brokerage:Robinhood:Cash                                  14000.00 USD
-  Assets:Brokerage:Robinhood:Options    -1 AAPL_PUT_20260620_00140000 {150.00 USD} @ 0.00 USD
+  Assets:Brokerage:Robinhood:Options    -1 AAPL_PUT_20260620_00140000 {150.00 USD}
   Assets:Brokerage:Robinhood:Stock     -100 AAPL {138.50 USD}
 ```
 

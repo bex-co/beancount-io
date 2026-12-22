@@ -68,12 +68,12 @@ If the protective put is in the money at expiry and you exercise, you sell 100 s
 ```
 2026-06-20 * "EXER AAPL 140P 6/20 → sold 100 AAPL @ 140" ^aapl-140p-20260620-long
   Assets:Brokerage:Robinhood:Cash                                  14000.00 USD
-  Assets:Brokerage:Robinhood:Options    -1 AAPL_PUT_20260620_00140000 {150.00 USD} @ 0.00 USD
+  Assets:Brokerage:Robinhood:Options    -1 AAPL_PUT_20260620_00140000 {150.00 USD}
   Assets:Brokerage:Robinhood:Stock     -100 AAPL {} @ 138.50 USD
   Income:Trading:CapitalGains
 ```
 
-`{}` matches only when exactly one lot can match — name the lot when several are held (see the lot-selection step in `references/assignment.md`). `@ 138.50 USD` = strike − premium per share. CapitalGains auto-balances. On a `sellgains`/`pedantic` ledger, price at the strike (`@ 140.00 USD`) instead, as `references/assignment.md` explains.
+`{}` matches only when exactly one lot can match — name the lot when several are held (see the lot-selection step in `references/assignment.md`). `@ 138.50 USD` = strike − premium per share. CapitalGains auto-balances. The put's leg has no price because its premium is already in the stock's; `references/assignment.md` explains why.
 
 ### If expires worthless
 

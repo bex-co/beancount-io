@@ -1,6 +1,6 @@
 ;; Personal beancount ledger
 ;; Test fixture for beancount-options skill — eval 9 (covered call assigned under sellgains)
-;; sellgains refuses a strike+premium disposal price, so the sale prices the stock at the strike.
+;; sellgains accepts the strike+premium disposal price only when the option leg carries no price.
 
 plugin "beancount.plugins.sellgains"
 

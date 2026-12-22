@@ -84,7 +84,7 @@ Two separate transactions:
 ```
 2026-06-20 * "ASSN SPY 480P 6/20" ^spy-bps-480-475-20260620
   Assets:Brokerage:Robinhood:Cash                                  -48000.00 USD
-  Assets:Brokerage:Robinhood:Options    1 SPY_PUT_20260620_00480000 {210.00 USD} @ 0.00 USD
+  Assets:Brokerage:Robinhood:Options    1 SPY_PUT_20260620_00480000 {210.00 USD}
   Assets:Brokerage:Robinhood:Stock      100 SPY {477.90 USD}
 
 2026-06-20 * "EXP SPY 475P 6/20 worthless" ^spy-bps-480-475-20260620
@@ -92,7 +92,7 @@ Two separate transactions:
   Income:Trading:OptionPremium
 ```
 
-Long leg's premium realized as a loss on its own row (Income = +$100 debit, i.e. $100 loss). Short leg's premium adjusts stock basis (see `assignment.md`).
+Long leg's premium realized as a loss on its own row (Income = +$100 debit, i.e. $100 loss). Short leg's premium adjusts stock basis, so its leg carries no price while the expired leg does (see `assignment.md`).
 
 ## Common confusions
 

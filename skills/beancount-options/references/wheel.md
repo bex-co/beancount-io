@@ -34,7 +34,7 @@ When the user describes any wheel step:
 ```
 2026-06-20 * "ASSN AAPL 150P → bought 100 AAPL @ 150 (wheel)" ^aapl-150p-20260620 #wheel
   Assets:Brokerage:Robinhood:Cash                                  -15000.00 USD
-  Assets:Brokerage:Robinhood:Options    1 AAPL_PUT_20260620_00150000 {150.00 USD} @ 0.00 USD
+  Assets:Brokerage:Robinhood:Options    1 AAPL_PUT_20260620_00150000 {150.00 USD}
   Assets:Brokerage:Robinhood:Stock      100 AAPL {148.50 USD}
 ```
 
@@ -69,7 +69,7 @@ Realize +$200 income (full premium kept). Stock still held.
 
 2026-08-15 * "ASSN AAPL 165C → sold 100 AAPL @ 165 (wheel)" ^aapl-165c-20260815 #wheel
   Assets:Brokerage:Robinhood:Cash                                  16500.00 USD
-  Assets:Brokerage:Robinhood:Options    1 AAPL_CALL_20260815_00165000 {250.00 USD} @ 0.00 USD
+  Assets:Brokerage:Robinhood:Options    1 AAPL_CALL_20260815_00165000 {250.00 USD}
   Assets:Brokerage:Robinhood:Stock     -100 AAPL {} @ 167.50 USD
   Income:Trading:CapitalGains
 ```
@@ -84,5 +84,5 @@ A new `^link` and a new tag (`#wheel-cycle-2`) signal a new cycle.
 
 - **No "wheel" position in beancount.** The wheel is a workflow; each transaction stands alone.
 - **Stock basis decreases on CSP assignment**, increases (effectively) on CC assignment via proceeds adjustment. The premium is always inside cost basis at the moment it would otherwise become income.
-- **Don't double-count premium.** When a CSP is assigned, the put premium has already reduced stock basis — don't ALSO book it as income.
+- **Don't double-count premium.** When a CSP is assigned, the put premium has already reduced stock basis — don't ALSO book it as income, and don't price the assigned option leg: `@ 0.00 USD` belongs only on an expiry (step 4), and on an assignment it makes `bea report capital-gains` count the premium again (see `assignment.md`).
 - **Tagging discipline.** Consistent `#wheel` or `^wheel-aapl-cycle1` makes querying full-cycle P&L trivial.
