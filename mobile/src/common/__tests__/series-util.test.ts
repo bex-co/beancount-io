@@ -120,6 +120,17 @@ describe("filterBalanceSeriesByRange", () => {
     expect(filterBalanceSeriesByRange([], "1M")).toEqual([]);
     expect(filterBalanceSeriesByRange([], "ALL")).toEqual([]);
   });
+
+  it("windows a pre-1000 series instead of filtering it all out", () => {
+    // A ledger dated 0050 is one the ledger accepts (w21/043); its month
+    // keys are four-digit years, so the cutoff must be one too.
+    const ancient: SeriesPoint[] = [
+      { date: "0049-09-30", value: 100 },
+      { date: "0049-10-31", value: 200 },
+      { date: "0050-03-31", value: 300 },
+    ];
+    expect(filterSeriesByRange(ancient, "6M", 2026)).toEqual(ancient.slice(1));
+  });
 });
 
 describe("balanceSeriesBaseline", () => {
@@ -171,6 +182,12 @@ describe("rangeStartMonth", () => {
     expect(rangeStartMonth("6M", "2017-09", 2026)).toBe("2017-04");
     expect(rangeStartMonth("1Y", "2017-09", 2026)).toBe("2016-10");
     expect(rangeStartMonth("ALL", "2017-09", 2026)).toBe("");
+  });
+
+  it("pads a pre-1000 year to four digits, as a ledger writes it", () => {
+    expect(rangeStartMonth("6M", "0050-03", 2026)).toBe("0049-10");
+    expect(rangeStartMonth("1M", "0999-01", 2026)).toBe("0999-01");
+    expect(rangeStartMonth("1Y", "0050-03", 2026)).toBe("0049-04");
   });
 });
 
