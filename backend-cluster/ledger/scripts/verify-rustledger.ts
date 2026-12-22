@@ -86,6 +86,7 @@ import { isUnbookedDirective } from "@/foundation/rustledger/plugins/provenance"
 import { verifyBatchDeleteScale } from "./batch-delete-scale";
 import { verifyRefusedLineScale } from "./refused-line-scale";
 import { verifyPatternLimits } from "./pattern-limits";
+import { verifyWorkerHeapLimit } from "./worker-heap-limit";
 import {
   committingRepo,
   verifyDocumentEntryMove,
@@ -9676,6 +9677,7 @@ async function main(): Promise<void> {
 
   await verifyPoisonedWorkerRecovery();
   await verifyPatternLimits();
+  await verifyWorkerHeapLimit();
   await verifyTransactionLookups();
   await verifyBalanceSheetCurrentEarnings();
   await verifyTrialBalanceAdjustment();

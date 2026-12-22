@@ -22,6 +22,7 @@ import { createLedgerId } from "@/common/lib/utils/encode";
 import { isZeroStatementAmount } from "@/features/reports/export/presentation";
 import { invertDecimal } from "@/features/reports/export/model";
 import { boundConvertedCommodityAmount } from "../lib/display-amount";
+import { collapsedAccounts } from "./collapsed-accounts";
 import { useRecordedPlaces } from "../components/recorded-places-context";
 import {
   StatementBranchContext,
@@ -520,20 +521,13 @@ export function HierarchyList({
     branchTable && statementBranches
       ? statementBranches.tables[branchTable]
       : localChoices;
-  const patterns = useMemo(
-    () =>
-      collapsePatterns.flatMap((pattern) => {
-        try {
-          return [new RegExp(pattern)];
-        } catch {
-          return [];
-        }
-      }),
-    [collapsePatterns],
+  const collapsed = useMemo(
+    () => collapsedAccounts(data, collapsePatterns),
+    [data, collapsePatterns],
   );
 
   const isAccountExpanded = (account: string) =>
-    choices?.[account] ?? !patterns.some((pattern) => pattern.test(account));
+    choices?.[account] ?? !collapsed.has(account);
 
   const handleToggle = (account: string) => {
     const open = !isAccountExpanded(account);

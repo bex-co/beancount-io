@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { DirectiveJson } from "@rustledger/wasm";
 import {
   formatFiscalYearEnd,
@@ -272,6 +274,55 @@ describe("parseFavaOptions", () => {
         "Income:.*+",
         "Liabilities:Card",
       ],
+    });
+  });
+
+  describe("collapse-pattern limits", () => {
+    const published = (...patterns: string[]) =>
+      parseFavaOptions(
+        patterns.map((value) =>
+          option("collapse-pattern", { type: "string", value }),
+        ),
+      ).collapse_pattern;
+
+    it.each(["(.|.)*Z", String.raw`^(\w+:?)+$X`, "(a+)+$", ".*Trade.*:V.*"])(
+      "drops %s, too complex to match, and keeps the others",
+      (pattern) => {
+        expect(published("Income:.*", pattern, "Expenses:.*")).toEqual([
+          "Income:.*",
+          "Expenses:.*",
+        ]);
+      },
+    );
+
+    it("publishes Fava's depth idiom as written, at any depth", () => {
+      const patterns = [
+        ".*:.*:.*",
+        ".*:.*:.*:.*",
+        "^.*:.*:.*:.*:.*$",
+        "Assets:.*:.*:.*",
+        "[^:]+:[^:]+:[^:]+",
+      ];
+      expect(published(...patterns)).toEqual(patterns);
+    });
+
+    it("reads the first 32 entries", () => {
+      const patterns = Array.from({ length: 33 }, (_, i) => `Assets:Bank${i}`);
+      expect(published(...patterns)).toEqual(patterns.slice(0, 32));
+    });
+
+    it("matches the depth idiom as the dashboard does", () => {
+      const rewrite = (path: string) =>
+        /pattern\.replace\((.+)\);/u.exec(
+          readFileSync(join(__dirname, path), "utf8"),
+        )?.[1];
+      const own = rewrite("../fava-options.ts");
+      expect(own).toBeDefined();
+      expect(
+        rewrite(
+          "../../../../../../dashboard/src/features/reports/balance-sheet/collapsed-accounts.ts",
+        ),
+      ).toBe(own);
     });
   });
 

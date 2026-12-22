@@ -4,6 +4,12 @@ import type {
   DirectiveJson,
   LedgerOptions,
 } from "@rustledger/wasm";
+import {
+  newCopyBudget,
+  overBudgetErrors,
+  takeCopies,
+  type CopyBudget,
+} from "./copy-budget";
 import { pluginError, type PluginContext, type PluginResult } from "./types";
 import {
   getDirectiveSourceLocation,
@@ -26,7 +32,9 @@ import { utcDate } from "../utc-date";
  * passed through untransformed with a ledger error. Each such error
  * ({@link AMORTIZE_REFUSED_CODE}) is placed at the refused transaction's own
  * file and line, as `bea check` reports fava's `AmortizationError`, so two
- * refused transactions can be told apart (w31-routine/319).
+ * refused transactions can be told apart (w31-routine/319). A transaction whose
+ * copies do not fit the ledger's `copyBudget` stays as written too, and one
+ * error counts all of those.
  *
  * Fidelity notes vs. the Python original:
  * - `amortize_months` is read as `bea`'s copy reads it (`_whole_months`): a
@@ -73,26 +81,42 @@ export function amortizeOver(
 ): PluginResult {
   const out: DirectiveJson[] = [];
   const errors: BeancountError[] = [];
+  const budget = ctx.copyBudget ?? newCopyBudget();
+  const overBudget: DirectiveJson[] = [];
   directives.forEach((directive) => {
     if (
       directive.type === "transaction" &&
       directive.meta !== undefined &&
       META_KEY in directive.meta
     ) {
-      const { entries, errs } = amortizeTransaction(directive, ctx.today);
-      out.push(...entries);
-      errors.push(...errs);
+      const result = amortizeTransaction(directive, ctx.today, budget);
+      if (result === null) {
+        overBudget.push(directive);
+        out.push(directive);
+        return;
+      }
+      out.push(...result.entries);
+      errors.push(...result.errs);
     } else {
       out.push(directive);
     }
   });
+  errors.push(
+    ...overBudgetErrors(
+      "Transactions not amortized",
+      AMORTIZE_REFUSED_CODE,
+      overBudget,
+    ),
+  );
   return { directives: out, errors };
 }
 
+/** The transaction's copies, or null when they do not fit the budget. */
 function amortizeTransaction(
   txn: Transaction,
   today: string,
-): { entries: DirectiveJson[]; errs: BeancountError[] } {
+  budget: CopyBudget,
+): { entries: DirectiveJson[]; errs: BeancountError[] } | null {
   // Keep malformed input visible in reports while marking the ledger invalid:
   // dropping it would silently remove both sides from balances. The error
   // names the transaction's own line, which stays in the stream as written.
@@ -144,6 +168,8 @@ function amortizeTransaction(
     );
   }
   const periods = months.toNumber();
+  const copies = copiesDue(txn.date, periods, today);
+  if (!takeCopies(budget, copies)) return null;
 
   const dp = decimalPlacesOf(specifiedUnits.number);
   const currency = specifiedUnits.currency;
@@ -165,12 +191,8 @@ function amortizeTransaction(
       : !secondNeg;
 
   const entries: DirectiveJson[] = [];
-  for (const [n, magnitude] of magnitudes.entries()) {
+  for (const [n, magnitude] of magnitudes.slice(0, copies).entries()) {
     const date = addMonths(txn.date, n);
-    // Later copies only get later, so the first one after today ends the
-    // series, as in `bea`'s copy. A month past 9999-12-31 is after every
-    // today: it has no ISO date to compare (w31-routine/478).
-    if (date === null || date > today) break;
     const postings: Posting[] = [
       {
         ...first,
@@ -192,6 +214,20 @@ function amortizeTransaction(
     entries.push(amortized);
   }
   return { entries, errs: [] };
+}
+
+/**
+ * How many of a series' `periods` copies are dated up to today. Later copies
+ * only get later, so the first one after today ends the series, as in `bea`'s
+ * copy. The copy in today's own month is the last that can be due.
+ */
+function copiesDue(start: string, periods: number, today: string): number {
+  const monthOf = (iso: string): number =>
+    Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7));
+  const elapsed = monthOf(today) - monthOf(start);
+  if (elapsed < 0) return 0;
+  const due = addMonths(start, elapsed) <= today ? elapsed + 1 : elapsed;
+  return Math.min(due, periods);
 }
 
 /** Format a magnitude with the target sign + the original amount's decimals. */
@@ -251,16 +287,14 @@ function wholeMonths(value: unknown): BigNumber | null {
  * month's last day (matches `dateutil.relativedelta(months=n)`:
  * `2020-01-31 + 1mo → 2020-02-29`). Hand-rolled UTC math — the repo deliberately
  * avoids a date dependency (see `directive-filter.ts` / `time-clamp.ts`).
- * Null past 9999-12-31, where Python's `date` ends: a five-digit year would
- * sort before every four-digit one as text.
+ * Called only for months up to today's, so the year keeps its four digits.
  */
-function addMonths(iso: string, n: number): string | null {
+function addMonths(iso: string, n: number): string {
   const [year, month, day] = iso
     .split("-")
     .map((part) => Number.parseInt(part, 10));
   const monthIndex = month - 1 + n;
   const targetYear = year + Math.floor(monthIndex / 12);
-  if (targetYear > 9999) return null;
   const targetMonth = ((monthIndex % 12) + 12) % 12;
   const lastDay = utcDate(targetYear, targetMonth + 1, 0).getUTCDate();
   const jsDate = utcDate(targetYear, targetMonth, Math.min(day, lastDay));

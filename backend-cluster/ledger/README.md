@@ -1676,6 +1676,23 @@ with none opens with an empty slice. Its edit, delete or move is refused
 the journal does not list is still `NOT_FOUND`. `scripts/plugin-entry-context.ts`
 checks each plugin on the live engine.
 
+## Entries `forecast` and `amortize_over` generate
+
+The two plugins generate at most 100,000 entries in one ledger, counted across
+all of its `plugin` lines (`plugins/copy-budget.ts`). The first template or
+transaction whose copies do not fit, and every one after it, stays as written,
+and each pass that leaves some reports one error with their number. `bea`'s
+plugins keep the same limit and message, counted per `plugin` line. At most
+10,000 plugin errors are listed; a last one counts the rest.
+
+## `collapse-pattern` values
+
+The options read lists the ledger's `collapse-pattern` values as written, from
+the first 32 such entries. It leaves out one Python cannot compile, as Fava does,
+and one too complex to match (`pattern-complexity.ts`), such as
+`.*Trade.*:V.*`; `Trade.*:V` collapses the same accounts. Fava's idiom for a
+depth, `.*:.*:.*`, works at any depth.
+
 ## Metadata a `pushmeta` pushes
 
 Stock's grammar adds the `pushmeta` stack's metadata when it builds a

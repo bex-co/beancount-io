@@ -5,6 +5,7 @@ import type {
 } from "@rustledger/wasm";
 import { pluginError, type PluginContext, type PluginFn } from "./types";
 import { amortizeOver } from "./amortize-over";
+import { newCopyBudget } from "./copy-budget";
 import { forecast } from "./forecast";
 import { linkDocuments } from "./link-documents";
 import { tagDiscoveredDocuments } from "./tag-discovered-documents";
@@ -101,6 +102,13 @@ export function localTodayStr(): string {
 }
 
 /**
+ * The most errors the plugin passes list for one ledger. Every pass reports
+ * each entry it refuses, copies included, so the list would otherwise grow with
+ * the passes too; the last error counts the rest.
+ */
+export const MAX_PLUGIN_ERRORS = 10_000;
+
+/**
  * Apply the registered TS plugins to the parsed directive stream, in the order
  * the plugins were declared (beancount runs plugins ordered, threading each
  * output into the next). Declared names not in the registry are skipped here
@@ -112,6 +120,9 @@ export function localTodayStr(): string {
  * error (code `TS_PLUGIN_FAILED`) — never crash the report pipeline. A failed
  * plugin leaves the directive stream exactly as it was before that plugin ran;
  * subsequent plugins still run over that stream.
+ *
+ * The passes share one {@link newCopyBudget}: a copy one pass generates can be
+ * the source of the next one's, so a limit per pass would not bound the ledger.
  */
 export function applyPlugins(
   declared: string[],
@@ -122,23 +133,37 @@ export function applyPlugins(
 ): { directives: DirectiveJson[]; errors: BeancountError[] } {
   let current = directives;
   const errors: BeancountError[] = [];
+  let unlisted = 0;
+  const report = (found: BeancountError[]): void => {
+    const listed = found.slice(0, MAX_PLUGIN_ERRORS - errors.length);
+    errors.push(...listed);
+    unlisted += found.length - listed.length;
+  };
+  const ledgerCtx: PluginContext = { ...ctx, copyBudget: newCopyBudget() };
   declared.forEach((name) => {
     const fn = Object.hasOwn(registry, name) ? registry[name] : undefined;
     if (fn === undefined) return;
     try {
-      const result = fn(current, options, ctx);
+      const result = fn(current, options, ledgerCtx);
       current = sortPluginOutput(current, result.directives);
-      errors.push(...result.errors);
+      report(result.errors);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      errors.push(
+      report([
         pluginError(
           `Plugin "${name}" failed and was skipped; its effects were not applied. (${message})`,
           { code: "TS_PLUGIN_FAILED" },
         ),
-      );
+      ]);
     }
   });
+  if (unlisted > 0) {
+    errors.push(
+      pluginError(`Plugin errors not listed: ${unlisted}.`, {
+        code: "TS_PLUGIN_ERRORS_UNLISTED",
+      }),
+    );
+  }
   return { directives: current, errors };
 }
 

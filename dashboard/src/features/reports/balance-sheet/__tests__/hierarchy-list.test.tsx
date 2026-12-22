@@ -763,6 +763,32 @@ describe("HierarchyList", () => {
       ).toEqual(["false", "true", "false", "true"]);
     });
 
+    it("collapses a branch a pattern matches and keeps the others open", () => {
+      const tree = (account: string, ...children: SerializableTreeNode[]) =>
+        createNode({ account, children: children.map(toChild) });
+      render(
+        <HierarchyList
+          data={[
+            tree(
+              "Assets",
+              tree(
+                "Assets:US",
+                tree("Assets:US:Bank", tree("Assets:US:Bank:Checking")),
+              ),
+            ),
+          ]}
+          collapsePatterns={[".*:.*:.*"]}
+        />,
+      );
+      expect(
+        screen
+          .getAllByRole("button", { name: "common.toggleAccountChildren" })
+          .map((button) => button.getAttribute("aria-expanded")),
+      ).toEqual(["true", "true", "false"]);
+      expect(screen.getByText("Bank")).toBeInTheDocument();
+      expect(screen.queryByText("Checking")).not.toBeInTheDocument();
+    });
+
     it("restores a branch only in its table and history entry", () => {
       sessionStorage.clear();
       location.pathname = "/ledger/alice/book/cash-flow";

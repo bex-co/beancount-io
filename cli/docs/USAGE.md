@@ -1638,6 +1638,13 @@ answering exactly what `grep` would find in the file. `list pad` heads the
 funding account `FROM` (JSON `source_account`), so the provenance column is
 the only `SOURCE`.
 
+`fava.plugins.forecast` and `fava.plugins.amortize_over` each generate at most
+100,000 entries per `plugin` line; 100 items amortized over 120 months are
+12,000. The first template or transaction whose copies do not fit, and every one
+after it, stays as written, and `bea check` reports one error at the first with
+their number. The hosted ledger has the same limit, counted across all of its
+`plugin` lines.
+
 A plugin can also consume a written directive and keep no copy of it:
 `fava.plugins.amortize_over` keeps no part of a transaction dated after today,
 and `close_tree` drops the close of a parent account that was never opened.

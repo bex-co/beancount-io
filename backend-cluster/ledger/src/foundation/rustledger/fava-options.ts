@@ -3,6 +3,7 @@ import type { FavaOptionsPublic } from "@/foundation/ledger-api-types";
 import { readCrossFileSource } from "./cross-file-order";
 import { optionValue, unescapeStringLiteral } from "./custom-strings";
 import { parseFyeString, type FiscalYearEndOption } from "./fiscal-year";
+import { patternRefusal } from "./pattern-complexity";
 import {
   PythonPatternError,
   translatePythonPattern,
@@ -60,7 +61,9 @@ export type { FiscalYearEndOption } from "./fiscal-year";
  *     no client reads either option, so that check is not ported.
  *   - `collapse_pattern`: appended when Python's `re.compile` compiles it
  *     (`NotARegularExpressionError` otherwise, w31-routine/427); the endpoint
- *     returns the raw pattern strings.
+ *     returns the raw pattern strings. Fava has no limit on them; here one too
+ *     complex to match ({@link tooComplexToCollapse}) is dropped, and only the
+ *     first {@link MAX_COLLAPSE_PATTERNS} entries are read.
  *
  * NOTE ON NON-PUBLIC KEYS: `FavaOptions` also defines valid keys that
  * `FavaOptionsPublic` does not expose (`default_file`, `default_file`,
@@ -189,6 +192,29 @@ function compilesInPython(pattern: string): boolean {
   return true;
 }
 
+/** The most `collapse-pattern` entries read from one ledger. */
+const MAX_COLLAPSE_PATTERNS = 32;
+
+/**
+ * Whether the dashboard, which matches the pattern against account names in
+ * JavaScript, would find it too complex to run. It matches the pattern with
+ * Fava's idiom for a depth, `.*:.*:.*`, written as `[^:]*:[^:]*:.*`: the same
+ * accounts, read one way only. Keep the rewrite equal to the one in
+ * `dashboard/src/features/reports/balance-sheet/collapsed-accounts.ts`. A
+ * pattern JavaScript cannot compile is no cost: the dashboard skips it.
+ */
+function tooComplexToCollapse(pattern: string): boolean {
+  const matched = pattern.includes("[")
+    ? pattern
+    : pattern.replace(/(?<!\\)\.\*:(?=\.\*)/gu, "[^:]*:");
+  try {
+    new RegExp(matched);
+  } catch {
+    return false;
+  }
+  return patternRefusal(matched, "", pattern) !== undefined;
+}
+
 /**
  * Parse Fava's ledger options out of a parsed rustledger snapshot. Scans every
  * `Custom` directive whose type is `"fava-option"` and produces the
@@ -216,6 +242,7 @@ export function parseFavaOptions(
   defaultUnrealized = "Unrealized",
 ): FavaOptionsPublic {
   const options = defaultFavaOptions(defaultUnrealized);
+  let collapsePatterns = 0;
 
   directives.forEach((directive) => {
     if (directive.type !== "custom") return;
@@ -238,7 +265,14 @@ export function parseFavaOptions(
       // Python compiles the regex then appends it, and the endpoint returns
       // the raw pattern strings (`[p.pattern for p in ...]`). A pattern
       // Python cannot compile raises `NotARegularExpressionError`.
-      if (compilesInPython(rawValue)) options.collapse_pattern.push(rawValue);
+      collapsePatterns += 1;
+      if (
+        collapsePatterns <= MAX_COLLAPSE_PATTERNS &&
+        compilesInPython(rawValue) &&
+        !tooComplexToCollapse(rawValue)
+      ) {
+        options.collapse_pattern.push(rawValue);
+      }
       return;
     }
 

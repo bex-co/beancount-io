@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { availableParallelism } from "node:os";
 import { extname, join } from "node:path";
+import { getHeapStatistics } from "node:v8";
 import { Worker } from "node:worker_threads";
 import type { DirectiveJson, FileMap, QueryResult } from "@rustledger/wasm";
 import {
@@ -45,6 +46,16 @@ const DEFAULT_TASK_TIMEOUT_MS = 120_000;
 // bound frees the worker long before the parse budget would.
 const DEFAULT_FILTER_TIMEOUT_MS = 10_000;
 
+/**
+ * A worker's heap limit, clearly below the process's own: a task that reaches
+ * it ends its worker and fails alone, and the pool starts another. 768 MB
+ * parses a ledger of the loader's maximum size; a process with a small heap
+ * gives its workers less.
+ */
+const WORKER_HEAP_MB = Math.floor(
+  Math.min(768, (getHeapStatistics().heap_size_limit / 2 ** 20) * 0.75),
+);
+
 export interface WorkerLike {
   on(event: "message", listener: (value: unknown) => void): this;
   on(event: "error", listener: (error: Error) => void): this;
@@ -83,6 +94,7 @@ export function createNodeWorker(): WorkerLike {
   const sourceExtension = extname(__filename);
   const workerPath = join(__dirname, `rustledger-worker${sourceExtension}`);
   const worker = new Worker(workerPath, {
+    resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB },
     // Compiled production workers load `.js` directly. Development runs the
     // `.ts` entry through the same transpile-only/path-alias hooks as the
     // ts-node server process.

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime
 import textwrap
+from collections import Counter
 from decimal import Decimal
 
 import pytest
@@ -652,3 +653,36 @@ def test_marker_after_a_multiline_narration_expands(newline: str) -> None:
     txns = _txns(_run(source))
     assert [t.date for t in txns] == [datetime.date(2024, m, 5) for m in (1, 2, 3)]
     assert all(t.narration == f"Rent{newline}apartment" for t in txns)
+
+
+def _daily(name: str, clause: str) -> str:
+    return f"""\
+    2014-01-01 # "{name} [DAILY {clause}]"
+      Expenses:Electricity   1.00 USD
+      Assets:Checking       -1.00 USD
+"""
+
+
+def test_a_pass_makes_a_bounded_number_of_copies() -> None:
+    """The first template that does not fit, and all after it, stay as written."""
+    entries, options_map = _load(
+        OPENS
+        + "".join(_daily(name, "REPEAT 40000 TIMES") for name in ("A", "B", "C"))
+        + _daily("D", "UNTIL 2100-01-01")
+        + _daily("E", "REPEAT 2 TIMES")
+    )
+    new_entries, errors = forecast_plugin(entries, options_map)
+    counts = Counter(t.narration for t in _txns(new_entries))
+    assert counts == {
+        "A": 40_000,
+        "B": 40_000,
+        "C [DAILY REPEAT 40000 TIMES]": 1,
+        "D [DAILY UNTIL 2100-01-01]": 1,
+        "E [DAILY REPEAT 2 TIMES]": 1,
+    }
+    assert [e.message for e in errors] == [
+        "Forecast templates not expanded: 3. Plugins can generate at most 100000 entries in one ledger."
+    ]
+    # Placed at the first one left whole.
+    assert errors[0].entry in entries
+    assert errors[0].entry.narration.startswith("C ")
