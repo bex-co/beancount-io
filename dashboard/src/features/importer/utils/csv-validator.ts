@@ -74,13 +74,71 @@ const NAMED_MONTH_DAY =
   /^(?<month>[a-z]{3})\s+(?<day>\d{1,2}),\s*(?<year>\d{4})$/i;
 
 /**
+ * A time of day after a cell's date, the pattern `bea` reads timed cells
+ * with (`_TIME_OF_DAY` in both `cli` and `bea_engine` csv_mapper, pinned
+ * alike): `T` or a space, `HH:MM`, optional seconds and fraction, an
+ * optional AM/PM and a `Z`, `±HH`, `±HHMM` or `±HH:MM` offset, or a zone
+ * name after a space.
+ */
+const TIME_OF_DAY =
+  /(?<sep>T|\s+)(?<hour>\d{1,2}):(?<minute>\d{2})(?::(?<second>\d{2})(?:\.(?<fraction>\d{1,6}))?)?(?<meridiem>\s*[AaPp][Mm])?(?<zone>\s*(?:Z|[+-]\d{2}(?::?\d{2})?)|\s+[A-Z]{2,5})?$/;
+
+/** The zone names `bea` reads after a time of day, as its fixed offsets'
+ * table (`ZONE_NAMES` in both csv_mapper copies, pinned alike). */
+const ZONE_NAMES = new Set([
+  "UTC",
+  "GMT",
+  "EST",
+  "EDT",
+  "CST",
+  "CDT",
+  "MST",
+  "MDT",
+  "PST",
+  "PDT",
+  "AKST",
+  "AKDT",
+  "HST",
+]);
+
+/**
+ * Whether a `_TIME_OF_DAY` match states a time `bea` can read, judged as
+ * its `_clock` judges: a meridiem hour is 1–12, the clock fields are in
+ * range, a zone name is one `ZONE_NAMES` knows, and an offset's minutes
+ * and total are in range (`25:00`, `13:00 PM`, `XYZ` and `+24:00` state
+ * none). The time itself is never converted and never booked.
+ */
+function readsTimeOfDay(match: RegExpExecArray): boolean {
+  const groups = match.groups ?? {};
+  let hour = Number(groups.hour);
+  const minute = Number(groups.minute);
+  const second = Number(groups.second ?? 0);
+  const meridiem = (groups.meridiem ?? "").trim().toUpperCase();
+  if (meridiem) {
+    if (hour < 1 || hour > 12) return false;
+    hour = (hour % 12) + (meridiem === "PM" ? 12 : 0);
+  }
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  const zone = (groups.zone ?? "").trim();
+  if (zone === "" || zone === "Z") return true;
+  if (/^[A-Za-z]/.test(zone)) return ZONE_NAMES.has(zone);
+  const minutes = zone.length > 3 ? Number(zone.slice(-2)) : 0;
+  if (minutes > 59) return false;
+  return Number(zone.slice(1, 3)) * 60 + minutes < 24 * 60;
+}
+
+/**
  * Read one date cell in the spellings `bea import --csv auto` reads
  * (`cli/src/cli/csv_mapper.py` `_DATE_FORMATS`), plus one-digit month and
  * day in year-first dates as `strptime` allows (`2026-8-3`, `2026/08/02`).
- * Null when no accepted spelling reads it.
+ * A time of day after the date is read apart and left behind, as `bea`
+ * reads it (w1/415): the row books on the date written. Null when no
+ * accepted spelling reads it.
  */
 function readDateCell(value: string): DateCell | null {
-  const cell = value.trim();
+  let cell = value.trim();
+  const clock = TIME_OF_DAY.exec(cell);
+  if (clock && readsTimeOfDay(clock)) cell = cell.slice(0, clock.index);
   const yearFirst = (YEAR_FIRST.exec(cell) ?? YEAR_FIRST_COMPACT.exec(cell))
     ?.groups;
   if (yearFirst) {

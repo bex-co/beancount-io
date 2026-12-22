@@ -74,6 +74,46 @@ describe("readBankDate", () => {
     }
   });
 
+  // A cell that also gives the time of day (`2026-01-15 09:15:00`): `bea
+  // import --csv auto` reads the date and the time apart (w1/415), so Smart
+  // Import does too instead of refusing every timed row as a date format.
+  it.each([
+    ["2026-01-15 09:15:00", "mdy", "2026-01-15"],
+    ["2026-01-15T09:15:00Z", "mdy", "2026-01-15"],
+    ["2026-01-15 09:15", "dmy", "2026-01-15"],
+    ["15/01/2026 09:15", "dmy", "2026-01-15"],
+    ["01/15/2026 09:15:00 PM", "mdy", "2026-01-15"],
+    ["15 Jan 2026 09:15", "mdy", "2026-01-15"],
+    ["Jan 15, 2026 09:15 AM", "mdy", "2026-01-15"],
+    ["2026-01-15 09:15:00 EST", "mdy", "2026-01-15"],
+    ["2026-01-15 09:15:00 -05:00", "mdy", "2026-01-15"],
+    ["2026-01-15 09:15:00 -05", "mdy", "2026-01-15"],
+    ["2026-01-15 09:15:00.25", "mdy", "2026-01-15"],
+  ] as const)("reads the timed cell %s as %s", (cell, order, iso) => {
+    expect(readBankDate(cell, order)).toBe(iso);
+  });
+
+  it("keeps a timed cell whose time states no readable time as written", () => {
+    for (const cell of [
+      "2026-01-15 25:15:00",
+      "2026-01-15 09:60:00",
+      "01/15/2026 13:15 PM",
+      "2026-01-15 09:15:00 XYZ",
+      "2026-01-15 09:15:00 +24:00",
+      "2026-01-15 09:15:00.1234567",
+    ]) {
+      expect(readBankDate(cell, "mdy")).toBe(cell);
+    }
+  });
+
+  it("reads a timed column's dates in ISO form", () => {
+    const { dates } = readDateColumn(
+      ["2026-01-15 09:15:00", "2026-02-20 10:30:00"],
+      "mdy",
+    );
+    expect(dates.map((d) => d.date)).toEqual(["2026-01-15", "2026-02-20"]);
+  });
+
   it("writes an off-calendar day in ISO form, so it is named as a calendar mistake", () => {
     expect(readBankDate("31/02/2026", "dmy")).toBe("2026-02-31");
     expect(
