@@ -176,8 +176,16 @@ currency says the same of every cell in its column: when the header of the
 symbol (`€`), holds one in parentheses (N26's `Amount (EUR)`, DKB's
 `Betrag (€)`, `Betrag(€)`), or ends in one (`Amount EUR`, `Betrag €`), a row
 that would post a commodity it does not name is refused naming the column and
-the code or symbol, with the same remedies as a `€` cell: `--csv
-…,currency=EUR`, or a source account opened for EUR. A code counts when it is
+the code or symbol, with the same remedies as a `€` cell. The refusal prints
+options that run as pasted, in place of the ones you typed: the whole mapping
+in use with `currency=EUR` added (`--csv currency=EUR` alone is refused, since
+`currency=` needs its mapping beside it), and for a remembered mapping the
+remembered `--account`, `--date-format`, `--rules` and `--default-account` too.
+When the source account's `open` leaves EUR out, `currency=EUR` cannot succeed,
+so the refusal leads with importing into an account open for EUR (`--account`),
+then adding EUR to the `open`. When the file has a currency column with values
+in it, the refusal asks for the row's cell to be corrected, since a constant
+would relabel the other rows. A code counts when it is
 an ISO 4217 code or a commodity the ledger knows; a symbol counts as it does in
 a cell, so `Amount (£)` accepts any of GBP, GIP, FKP, SHP and EGP, and
 `Amount ($)` and `Amount (¥)` change nothing. A header naming no code or symbol
@@ -309,10 +317,11 @@ in the same batch, does not block its rows. On a ledger that loads
 it; the account staged that way does not block the import that first posts to
 it. A currency mismatch offers a fix the run can apply first and widening the
 `open` directive last, since widening it would book the foreign amounts as the
-wrong commodity: on a CSV run's source account, the `--csv currency=` setting,
-unless the export's own mapped currency column named the row's commodity, when
-it is importing those rows into an account open for that currency with
-`--account` instead, since `currency=` would relabel money the file states;
+wrong commodity: on a CSV run's source account, the whole `--csv` mapping with
+the `currency=` the account allows, unless the export itself named the row's
+commodity (a mapped currency column, or the amount's header or cell), when it
+is importing those rows into an account open for that currency with `--account`
+instead, since `currency=` would relabel money the file states;
 on a rule, category or `--default-account` account, choosing an account open
 for that currency; and for a Python importer, having the importer post a
 currency the account allows. An account under a root the ledger

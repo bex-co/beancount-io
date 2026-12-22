@@ -2209,7 +2209,7 @@ class TestCsvRowCurrency:
         result = csv_result(book, body, mapping=self.MAPPING)
 
         assert result.exit_code == 2, result.output
-        assert listing in result.stderr and "Open the source account for one of" in result.stderr
+        assert listing in result.stderr and "account open for one of" in result.stderr
         assert "currency=GBP" not in result.stderr and "currency=KRW" not in result.stderr
         assert book.read_bytes() == before
 

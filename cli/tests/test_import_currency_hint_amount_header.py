@@ -30,7 +30,7 @@ def test_following_the_currency_advice_books_the_real_currency(tmp_path: Path, s
     refused = _bea(tmp_path, *run, "--csv", mapping)
     message = json.loads(refused.stderr)["error"]["message"]
     assert refused.returncode == 2
-    assert f"--csv currency={code}" in message
+    assert f"--csv {mapping},currency={code}" in message
 
     followed = _bea(tmp_path, *run, "--csv", f"{mapping},currency={code}", "--apply")
     assert followed.returncode == 0, followed.stderr

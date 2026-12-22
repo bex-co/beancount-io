@@ -668,6 +668,10 @@ def import_entries(
             help="Read each --csv date cell's time of day on its own; --date-format's date reads the date.",
         ),
     ] = False,
+    recalled_settings: Annotated[
+        str | None,
+        typer.Option("--recalled-settings", help="On a remembered --csv run, the flags its advice must repeat."),
+    ] = None,
 ) -> None:
     """Extract bank-export entries, review duplicates, optionally append.
 
@@ -716,6 +720,7 @@ def import_entries(
                 config_source="--ofx" if ofx else config_source,
                 delimiter_source=delimiter_source,
                 time_per_row=time_per_row,
+                recalled_settings=recalled_settings,
             )
 
 

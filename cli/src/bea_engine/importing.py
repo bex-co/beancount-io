@@ -26,7 +26,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from decimal import Context, Decimal
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from bea_engine.ledger import write as ledger_write
 from bea_engine.ledger.prices import quote_refusal, reciprocal_agrees
@@ -57,6 +57,9 @@ from bea_engine.ledger.writer import (
 from bea_engine.paths import expand_path
 from bea_engine.protocol import ConflictError, EngineError, LedgerError, PluginExited, UsageError, capturing
 from bea_engine.query import format_errors
+
+if TYPE_CHECKING:
+    from bea_engine.csv_mapper import CsvImporter
 
 #: The guide a refusal points to, by its public URL: an installed bea carries no `docs/` folder.
 _IMPORTING_GUIDE = "https://github.com/bex-co/beancount-io/blob/main/cli/docs/IMPORTING.md"
@@ -214,6 +217,7 @@ def answer(
     delimiter_source: str = "--delimiter",
     time_per_row: bool = False,
     headerless: bool = False,
+    recalled_settings: str | None = None,
 ) -> dict[str, Any]:
     """Extract, review, optionally write, and answer with the preview payload.
 
@@ -283,6 +287,7 @@ def answer(
     # The accounts the run names itself (`--account`, an explicit
     # `--default-account`), which the frontend would remember as settings.
     named_settings: list[str] = []
+    csv_importer: CsvImporter | None = None
     if csv_mode:
         if csv_account is None or csv_mapping is None:
             raise UsageError("--csv needs --account ACCOUNT, naming the account the export belongs to.")
@@ -296,6 +301,7 @@ def answer(
         resolved_encoding = parse_encoding(encoding) if encoding is not None else "utf-8"
         resolved_decimal = parse_decimal(decimal) if decimal is not None else None
         operating = options.get("operating_currency") or []
+        source_opens = _open_currencies(existing, Open)
         importer: Any = CsvImporter(
             account=csv_account,
             mapping=mapping,
@@ -304,7 +310,8 @@ def answer(
             default_account=default_account,
             currency=_row_currency(existing, csv_account, options, checked="currency" not in mapping.columns),
             known_currencies=_known_currencies(existing, operating),
-            source_open=csv_account in _open_currencies(existing, Open),
+            source_open=csv_account in source_opens,
+            source_currencies=source_opens.get(csv_account),
             delimiter=resolved_delimiter,
             encoding=resolved_encoding,
             account_roots=roots,
@@ -314,7 +321,9 @@ def answer(
             ledger=file,
             time_per_row=time_per_row,
             headerless=headerless,
+            recalled_settings=recalled_settings,
         )
+        csv_importer = importer
         preview_config = csv_mapping
         account, entries = _extracted_rows(importer, source, existing, logs)
         skipped_blank = importer.skipped_blank_rows
@@ -949,6 +958,7 @@ def answer(
                 ledger=file,
                 source=account if nocode_mode else None,
                 currency_column=currency_column,
+                csv_importer=csv_importer,
                 windows=windows,
                 lifecycles=lifecycles,
                 opening_balances=opening_balances,
@@ -1034,6 +1044,7 @@ def answer(
                 ledger=file,
                 source=account if nocode_mode else None,
                 currency_column=currency_column,
+                csv_importer=csv_importer,
                 windows=windows_after,
                 lifecycles=lifecycles_after,
                 opening_balances=opening_balances,
@@ -3367,6 +3378,7 @@ def _blocked_reason(
     ledger: Path,
     source: str | None = None,
     currency_column: str | None = None,
+    csv_importer: CsvImporter | None = None,
     windows: dict[str, tuple[Any, Any]] | None = None,
     lifecycles: dict[str, list[Any]] | None = None,
     opening_balances: dict[tuple[str, Any], list[Any]] | None = None,
@@ -3380,7 +3392,8 @@ def _blocked_reason(
     open is refused until used unless staged with `--allow-errors`. An account
     under a root the ledger does not use (from a Python importer) gets no
     `add open` remedy: that command would refuse it too. `currency_column`
-    is the CSV column that named this row's commodity, if one did.
+    is the CSV column that named this row's commodity, if one did, and
+    `csv_importer` the CSV run's importer, which writes the options to paste.
     """
     invalid = _invalid_name(entry)
     if invalid is not None:
@@ -3436,17 +3449,19 @@ def _blocked_reason(
             # the source account (w5/318).
             blocked = f"Cannot post {currency} to '{name}' (open for {choices} only)."
             widen = f"or add {currency} to its open directive"
-            if source is not None and name == source and currency_column is not None:
+            if source is not None and name == source and (currency_column is not None or csv_importer is None):
                 # The export states the row's currency itself: `currency=CODE`
-                # would relabel that money, not correct it (w1/280).
+                # would relabel that money, not correct it (w1/280). An OFX
+                # export always does, and takes no `--csv` at all.
+                stated = "" if currency_column is None else f"{currency_column} column "
+                other = "--account ACCOUNT" if csv_importer is None else csv_importer.other_account(currency)
                 return (
-                    f"{blocked} The export's {currency_column} column names {currency} for this row; import "
-                    f"{currency} rows into an account open for {currency} with --account, {widen}."
+                    f"{blocked} The export's {stated}names {currency} for this row; import "
+                    f"{currency} rows into an account open for {currency} with {other}, {widen}."
                 )
-            if source is not None and name == source:
-                return (
-                    f"{blocked} Post {instead} instead — name the row's commodity with --csv currency=CODE — {widen}."
-                )
+            if csv_importer is not None and name == source:
+                naming = csv_importer.naming(choices if len(allowed) == 1 else None)
+                return f"{blocked} Post {instead} instead — {naming} — {widen}."
             if source is not None:
                 return (
                     f"{blocked} Book the row to an account open for {currency} — change the rule, category "

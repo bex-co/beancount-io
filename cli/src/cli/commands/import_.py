@@ -1572,6 +1572,19 @@ def import_entries(
     typed_keys: Any = None
     typed_key_names: set[str] = set()
 
+    def recalled_flags(date_format: str | None) -> list[str]:
+        """A remembered run's flags beside `--csv` and `--account`, which a pasted `--csv` does not replay."""
+        flags = []
+        # One read from this file is not a remembered setting: its own
+        # note states it (w1/379).
+        if date_format is not None and not date_format_inferred:
+            flags.append(shlex.join(["--date-format", date_format]))
+        if csv_rules_arg is not None and not rules_is_descriptor:
+            flags.append(shlex.join(["--rules", str(csv_rules_arg)]))
+        if default_account is not None:
+            flags.append(f"--default-account {default_account}")
+        return flags
+
     def settings_notes(date_format: str | None, *, refusal: bool = False) -> list[str]:
         """Resolved settings for output; only recalled or inferred settings enrich refusals."""
         if refusal and csv_origin == "--csv":
@@ -1591,14 +1604,7 @@ def import_entries(
             settings = [f"--csv {_shell_spec(columns_only)}"]
             if csv_run_account is not None:
                 settings.append(shlex.join(["--account", csv_run_account]))
-            # One read from this file is not a remembered setting: its own
-            # note states it (w1/379).
-            if date_format is not None and not date_format_inferred:
-                settings.append(shlex.join(["--date-format", date_format]))
-            if csv_rules_arg is not None and not rules_is_descriptor:
-                settings.append(shlex.join(["--rules", str(csv_rules_arg)]))
-            if default_account is not None:
-                settings.append(f"--default-account {default_account}")
+            settings += recalled_flags(date_format)
             if carried_delimiter is not None:
                 settings.append(f"--delimiter {_display_delimiter(carried_delimiter)}")
             if recalled_source is not None and recalled_source != source.name:
@@ -2245,7 +2251,10 @@ def import_entries(
                 argv += ["--delimiter-source", "--csv"]
         if csv_rules_arg is not None:
             argv += ["--rules", str(csv_rules_arg)]
-        if not remembered_run:
+        if remembered_run:
+            # Advice that offers a whole --csv repeats what memory supplied (w1/644).
+            argv.append(f"--recalled-settings={' '.join(recalled_flags(date_format))}")
+        else:
             # Sign is never remembered: a ledger-signed export must not flip
             # a later bank-signed file that merely shares its headers.
             # Nor a separator, which travels in its own field and only when chosen.

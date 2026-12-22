@@ -30,7 +30,7 @@ def test_the_advice_leads_to_an_import_that_reads(tmp_path: Path, start: bytes) 
     assert first.exit_code == 2, first.output
     said = " ".join(first.stderr.split())
     assert "the ledger knows no commodity yet. Open Assets:Cash for one currency first" in said
-    assert "--csv currency=CODE" not in said
+    assert "currency=CODE" not in said
     assert ledger.read_bytes() == start
 
     opened = runner.invoke(
@@ -54,7 +54,7 @@ def test_a_ledger_with_commodities_keeps_its_advice(tmp_path: Path) -> None:
     result = runner.invoke(app, ["--no-input", "--file", str(ledger), "import", str(tmp_path / "bank.csv"), *CSV])
 
     assert result.exit_code == 2, result.output
-    assert "Name the commodity with --csv currency=CODE" in " ".join(result.stderr.split())
+    assert f"Name the commodity with --csv {CSV[1]},currency=CODE," in " ".join(result.stderr.split())
 
 
 def test_an_already_open_source_is_told_to_declare_a_commodity(tmp_path: Path) -> None:
@@ -69,8 +69,8 @@ def test_an_already_open_source_is_told_to_declare_a_commodity(tmp_path: Path) -
 
     assert first.exit_code == 2, first.output
     said = " ".join(first.stderr.split())
-    assert "Declare one, then name it with --csv currency=CODE" in said
-    assert "add commodity --date YYYY-MM-DD --currency CODE" in said
+    assert "add commodity --date YYYY-MM-DD --currency CODE, then name the commodity with --csv " in said
+    assert f"{CSV[1]},currency=CODE." in said
     assert "Open Assets:Cash" not in said
     assert ledger.read_text() == start
 

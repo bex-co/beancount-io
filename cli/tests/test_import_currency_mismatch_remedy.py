@@ -116,7 +116,7 @@ def test_a_source_account_row_without_a_currency_column_offers_the_currency_sett
     # currency, which the account does not allow, so naming it is the fix.
     reason = _reason(books, "s.csv", "--csv", "date=Date,payee=Payee,amount=Amount", "--account", "Assets:Multi")
     assert reason.startswith("Cannot post USD to 'Assets:Multi'")
-    assert "--csv currency=CODE" in reason
+    assert "--csv date=Date,payee=Payee,amount=Amount,currency=CODE" in reason
 
 
 def test_a_source_account_row_whose_currency_column_names_it_is_not_told_to_relabel(books: Path) -> None:
