@@ -141,6 +141,108 @@ class ReportPack(unittest.TestCase):
         self.assertIn("| Balance sheet balances | pass", summary)
         self.assertIn("FAIL", done.stdout)
 
+    def swept(self, *entries: str, booking: str = "STRICT", name: str = "swept") -> Path:
+        """10,000.00 USD in the bank and a brokerage sweep account declared as cash, plus the entries given."""
+        ledger = self.root / f"{name}.beancount"
+        ledger.write_text(
+            textwrap.dedent(
+                f"""\
+                option "operating_currency" "USD"
+                2026-05-01 open Assets:Checking
+                2026-05-01 open Assets:Broker:Sweep "{booking}"
+                  cash-flow-role: "cash"
+                2026-05-01 open Income:Sales
+                2026-05-01 open Income:Gains
+                2026-06-02 * "Sale"
+                  Assets:Checking 10000.00 USD
+                  Income:Sales
+                2026-06-30 price VMFXX 1.00 USD
+                2026-06-30 price EUR 1.10 USD
+                """
+            )
+            + "".join(textwrap.dedent(entry) for entry in entries),
+            encoding="utf-8",
+        )
+        return ledger
+
+    FUND = """\
+        2026-06-03 * "Sweep"
+          Assets:Broker:Sweep 4000 VMFXX {1.00 USD}
+          Assets:Checking -4000.00 USD
+        """
+
+    def test_cash_held_at_cost_ties_out_at_what_it_cost(self) -> None:
+        # Hand-computed: money moved between two cash accounts leaves closing cash at the 10,000.00 USD sold.
+        euros = """\
+            2026-06-04 * "Euros"
+              Assets:Broker:Sweep 1000.00 EUR {1.08 USD}
+              Assets:Checking -1080.00 USD
+            """
+        ledger = self.swept(self.FUND, euros)
+        for extra in ((), ("--conversion", "at_cost")):
+            with self.subTest(extra=extra):
+                done = self.build(ledger, *extra)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                summary = (self.root / "pack" / "SUMMARY.md").read_text()
+                self.assertIn("**Status: RECONCILED**", summary)
+                self.assertRegex(summary, r"closing 10000\.0+ USD\)")
+                self.assertIn("| Closing cash is independently recomputed | pass |", summary)
+                self.assertNotIn("which holds none", summary)
+
+    def test_a_repeating_unit_cost_ties_out_exactly_in_a_later_quiet_month(self) -> None:
+        # Bought and partly sold before the period, so June discloses no rounding
+        # residual to hide behind: a sum of each posting's cost is 4E-23 USD off here.
+        lots = [(7, "98765.43"), (13, "1234.57"), (11, "55555.55"), (3, "20000.01"), (7, "31415.93"), (13, "77777.71")]
+        entries = [
+            f"2026-05-{day:02d} * \"Buy\"\n  Assets:Broker:Sweep {units} VMFXX {{{{{cost} USD}}}}\n  Assets:Checking\n"
+            for day, (units, cost) in enumerate(lots, start=2)
+        ]
+        entries += [
+            f"2026-05-{day} * \"Sell\"\n  Assets:Broker:Sweep -{units} VMFXX {{}}\n  Assets:Checking 10.11 USD\n  Income:Gains\n"
+            for day, units in ((20, "2"), (21, "1.37"), (22, "5"))
+        ]
+        done = self.build(self.swept(*entries, booking="FIFO"), "--conversion", "at_cost")
+        summary = (self.root / "pack" / "SUMMARY.md").read_text()
+        self.assertIn("| Closing cash is independently recomputed | pass |", summary, done.stdout)
+
+    def test_cash_held_at_cost_still_fails_on_a_real_difference(self) -> None:
+        ledger = self.swept(self.FUND)
+        cases = {
+            # The report's closing cash is off by 1.00 USD.
+            "shifted": ('"closing": {"USD": "10000.00"}', '"closing": {"USD": "10001.00"}', "difference 1.00 USD"),
+            # The report counts a cash account it does not list.
+            "unlisted": ('"account": "Assets:Broker:Sweep"', '"account": "Assets:Broker:Other"', "difference 4000.00 USD"),
+        }
+        for name, (replace, new, difference) in cases.items():
+            with self.subTest(name):
+                done = self.build(ledger, bea=self.tampering(replace, new), out=name)
+                self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
+                summary = (self.root / name / "SUMMARY.md").read_text()
+                self.assertIn("**Status: NOT RECONCILED**", summary)
+                self.assertIn(f"| Closing cash is independently recomputed | FAIL — {difference} |", summary)
+
+    def test_a_mistyped_lot_cost_is_refused_or_left_visible(self) -> None:
+        sold = """\
+            2026-06-20 * "Redeem"
+              Assets:Broker:Sweep -4000 VMFXX {1.10 USD}
+              Assets:Checking 4000.00 USD
+              Income:Gains 400.00 USD
+            """
+        for name, ledger in {
+            "purchase": self.swept(self.FUND.replace("1.00 USD}", "1.10 USD}"), name="purchase"),
+            "sale": self.swept(self.FUND, sold, name="sale"),
+        }.items():
+            with self.subTest(name):
+                done = self.build(ledger, out=name)
+                self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+                self.assertFalse((self.root / name).exists())
+        # `NONE` booking accepts the sale: the figures agree, on 400.00 USD less cash than there is.
+        done = self.build(self.swept(self.FUND, sold, booking="NONE", name="none"))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        summary = (self.root / "pack" / "SUMMARY.md").read_text()
+        self.assertIn("closing 9600.00 USD)", summary)
+        self.assertIn("- Closing cash counts -400.00 USD for VMFXX in Assets:Broker:Sweep, which holds none", summary)
+
     def valued(self) -> Path:
         """A June with a priced holding and a priced exchange: valued at market, its trial balance nets only through the adjustment line (w1/287)."""
         ledger = self.root / "valued.beancount"

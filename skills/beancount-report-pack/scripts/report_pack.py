@@ -215,17 +215,33 @@ def check_cash_roll(flow: dict[str, Any]) -> Check:
     return check
 
 
-def check_cash_independent(bea: Bea, flow: dict[str, Any]) -> Check:
-    check = Check("Closing cash is independently recomputed", "a BQL sum of the cash accounts' postings through the period end = closing cash")
+def cash_postings(flow: dict[str, Any]) -> str | None:
+    """The BQL condition for the cash accounts' postings through the period end, or None when there are none to read."""
     accounts = [entry["account"] for entry in flow["cash_accounts"]]
     end = flow["period"]["end_exclusive"]
     if not accounts or end is None:
+        return None
+    names = " OR ".join("account = '" + a.replace("'", "\\'") + "'" for a in accounts)
+    return f"({names}) AND date < {end}"
+
+
+def check_cash_independent(bea: Bea, flow: dict[str, Any]) -> Check:
+    check = Check("Closing cash is independently recomputed", "a BQL sum, at cost, of the cash accounts' postings through the period end = closing cash")
+    postings = cash_postings(flow)
+    if postings is None:
         check.status, check.detail = "skipped", "the ledger has no cash accounts or no dated activity"
         return check
-    names = " OR ".join("account = '" + a.replace("'", "\\'") + "'" for a in accounts)
-    rows = bea.data("query", "--", f"SELECT currency, sum(number) AS n WHERE ({names}) AND date < {end} GROUP BY currency")["rows"]
-    recomputed: dict[str, Decimal | None] = {currency: Decimal(number) for currency, number in rows}
-    negated = {c: None if v is None else -v for c, v in recomputed.items()}
+    # Cash flow reads every amount at cost, so a fund or foreign cash held in lots
+    # counts as what it cost (w1/667). The lots are netted before their cost is
+    # taken, as the report does: a sum of each posting's cost differs from it in
+    # the last digits once a `{{total}}` lot has a repeating unit cost.
+    rows = bea.data("query", "--", f"SELECT account, cost(sum(position)) AS held WHERE {postings} GROUP BY account")["rows"]
+    recomputed: dict[str, Decimal] = {}
+    for _, held in rows:
+        for amount in held:
+            currency, number = amount["units"]["currency"], Decimal(amount["units"]["number"])
+            recomputed[currency] = recomputed.get(currency, Decimal(0)) + number
+    negated: dict[str, Decimal | None] = {currency: -number for currency, number in recomputed.items()}
     diff, unvalued = residuals(dec(flow["closing"]), negated)
     check.settle(diff, unvalued, allowance=dec(flow["rounding_residual"]))  # type: ignore[arg-type]
     return check
@@ -241,6 +257,15 @@ def gaps(bea: Bea, flow: dict[str, Any], sheet: dict[str, Any], income: dict[str
         found.append("Cash-flow class chosen by account name, not declared with `cash-flow-role`: " + ", ".join(sorted(set(heuristic))))
     if flow["invalid_role_values"]:
         found.append("Unknown cash-flow-role values: " + ", ".join(f"{v['account']}={v['value']!r}" for v in flow["invalid_role_values"]))
+
+    postings = cash_postings(flow)
+    if postings is not None:
+        # `NONE` booking lets a lot be sold at a cost it was not bought at: the shares net to zero, their cost does not.
+        lots = f"SELECT account, currency, cost(sum(position)) AS left WHERE {postings} AND cost_number IS NOT NULL GROUP BY account, currency HAVING sum(number) = 0"
+        for account, commodity, left in bea.data("query", "--", lots)["rows"]:
+            cost = {a["units"]["currency"]: a["units"]["number"] for a in left if Decimal(a["units"]["number"])}
+            if cost:
+                found.append(f"Closing cash counts {show(cost)} for {commodity} in {account}, which holds none: it was sold at another cost than it was bought at")
 
     def walk(node: dict[str, Any] | None) -> list[tuple[str, dict[str, Any]]]:
         if not node:
