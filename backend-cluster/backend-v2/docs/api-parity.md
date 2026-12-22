@@ -588,6 +588,12 @@ the milestone open even if all currently implemented tests pass.
   count every error in the page signal's `total`; `checkLedger` also returns
   it as `errorCount` (w31-routine/470). `ledger-errors-page-parity.test.ts`
   reads the same page through each adapter.
+- Deliberate protocol difference: the `checkLedger` tool stops a page at
+  100 KB of serialized result (at least one error) as well as at `limit`, with
+  `page.returned`, `hasMore` and `nextOffset` following from the errors kept
+  and `errorCount` still every error (w31-routine/635). REST `…/errors`,
+  GraphQL `getLedgerErrors` and the `errors` resource return the whole page;
+  `ledger-errors-page-parity.test.ts` reads 1,000 long errors through all four.
 
 The live registry now has 0 REST and 0 MCP deferred operations. The frozen
 baseline remains unchanged; none of these changes closes the milestone or

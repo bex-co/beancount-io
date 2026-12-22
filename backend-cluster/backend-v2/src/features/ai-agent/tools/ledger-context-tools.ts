@@ -10,6 +10,11 @@ import type { ToolContext } from "./types";
 import type { McpRequestContext } from "../api/mcp-context";
 import { toolOutputSchema } from "./types";
 import { runToolSafely } from "../utils/run-tool";
+import {
+  CUT_AT_CEILING,
+  LEAD_LINE_BYTES,
+  pageWithin,
+} from "../utils/result-ceiling";
 
 const toolLogger = logger.child({ module: "tool:ledger-context" });
 
@@ -72,7 +77,7 @@ export async function executeListLedgers(
 
 // --- checkLedger ----------------------------------------------------------
 
-export const checkLedgerDescription = `Check one ledger's validity in one call: errorCount and bean-check errors with file and line (${MCP_ERROR_PAGE} per page; limit, offset), entry counts per directive type, and the latest commit.`;
+export const checkLedgerDescription = `Check a ledger's validity: errorCount, bean-check errors with file and line (${MCP_ERROR_PAGE} per page, ${CUT_AT_CEILING}; limit, offset), entry counts per directive type, and the latest commit.`;
 
 export const checkLedgerInputSchema = z.object({
   limit: z.number().int().min(1).max(ERROR_PAGE_MAX).optional(),
@@ -112,12 +117,21 @@ export async function executeCheckLedger(
         services.ledgerData.getEntriesCountPerType({ ledgerId, identity }),
         services.ledgerRepo.getLatestCommit({ ledgerId, identity }),
       ]);
-      return {
-        errorCount: page.total,
-        errors: page.errors,
-        entriesCount,
-        latestCommit,
-      };
+      // The tool's page also stops at 100 KB, keeping room for a lead line
+      // that names the first error (w31-routine/635): 1,000 errors of an
+      // import to an unopened account were 233 KB, so a host cut the result
+      // before the agent read `page.hasMore`. `errorCount` still counts them
+      // all; the errors resource, REST and GraphQL return the whole page.
+      return pageWithin(
+        {
+          errorCount: page.total,
+          errors: page.errors,
+          entriesCount,
+          latestCommit,
+        },
+        "errors",
+        LEAD_LINE_BYTES,
+      );
     },
   });
 }

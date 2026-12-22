@@ -21,6 +21,20 @@ export const CUT_AT_CEILING = `cut at ${MAX_TOOL_RESULT_BYTES / 1000} KB`;
  */
 export const CUT_AT_RESULT_CEILING = Symbol("cutAtResultCeiling");
 
+/**
+ * Room for the line a text block puts before the serialized result: a read's
+ * count line (at most 200 characters), a write's summary line, or a refusal's
+ * message, which is why a cut refusal's message keeps only the errors that fit
+ * in it.
+ */
+export const LEAD_LINE_BYTES = 1_000;
+
+/**
+ * Room for the `page` signal the MCP boundary adds beside a paged result (six
+ * integers and a boolean) and a count line as short as `listLedgerEntries'`.
+ */
+const PAGE_SIGNAL_BYTES = 256;
+
 export function serializedBytes(value: unknown): number {
   return Buffer.byteLength(JSON.stringify(value));
 }
@@ -45,4 +59,33 @@ export function leadingItemsWithin<T>(
     bytes += size;
   }
   return kept;
+}
+
+/**
+ * A paged read's payload under the ceiling (w31-routine/628,
+ * w31-routine/635): the leading `payload[key]` kept while
+ * `{ ok: true, result }`, its page signal and `leadBytes` more stay within
+ * `MAX_TOOL_RESULT_BYTES`, and the first always. The rest of the payload stays
+ * whole, so its count still names every item, and the page signal, built from
+ * the items kept, says more remain and where the next page starts. A cut page
+ * is marked `CUT_AT_RESULT_CEILING`; a page that fits is returned as it is.
+ */
+export function pageWithin<K extends string, P extends Record<K, unknown[]>>(
+  payload: P,
+  key: K,
+  leadBytes = 0,
+): P {
+  const items = payload[key];
+  const kept = leadingItemsWithin(
+    items,
+    serializedBytes({ ok: true, result: { ...payload, [key]: [] } }) +
+      PAGE_SIGNAL_BYTES +
+      leadBytes,
+  );
+  if (kept.length === items.length) return payload;
+  return Object.defineProperty(
+    { ...payload, [key]: kept },
+    CUT_AT_RESULT_CEILING,
+    { value: true },
+  );
 }

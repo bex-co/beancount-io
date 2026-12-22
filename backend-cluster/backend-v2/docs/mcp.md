@@ -339,7 +339,7 @@ the principal inputs; inspect the schema before constructing a call.
 | `runBqlQuery`                   | `{ "query": "BALANCES" }`; returns formatted query output as a string, cut at 1,000 rows or 100 KB with a closing `[truncated: …]` line.                                                                                                                                                                                                                                                                                  | Read               |
 | `runBqlQueryStructured`         | `{ "query": "BALANCES" }`; returns column metadata (`dtype` labels) and rows, or a structured text result, matching REST JSON and GraphQL `queryShell`, cut at 1,000 rows or 100 KB with `truncated: true`.                                                                                                                                                                                                               | Read               |
 | `listLedgers`                   | Optional `page`, `limit` (at most 100); omit both for every ledger. A pinned credential returns its one ledger. Start here, then `getLedgerContext`.                                                                                                                                                                                                                                                                      | Read               |
-| `checkLedger`                   | Optional `limit` (default 100, at most 1,000), `offset`; `errorCount` (every bean-check error), one page of the errors with file and line in file and line order, entry counts, and the latest commit, in one call. The text leads with the count and the first error, or `No bean-check errors.` Call after any write. | Read               |
+| `checkLedger`                   | Optional `limit` (default 100, at most 1,000), `offset`; `errorCount` (every bean-check error), one page of the errors with file and line in file and line order, entry counts, and the latest commit, in one call. A page also stops at 100 KB, so long errors return fewer than `limit`: `page.nextOffset` is where the next page starts. The text leads with the count and the first error, or `No bean-check errors.` Call after any write. | Read               |
 | `getLedgerContext`              | Optional `payeeLimit`; attributes, open accounts, currencies, payees, years, and source files with counts.                                                                                                                                                                                                                                                                                                                | Read               |
 | `listLedgerEntries`             | Optional `account`, `filter`, `time`, `directiveTypes`, `transactionSubtypes`, `documentSubtypes`, `customSubtypes`, `limit`, `offset`; journal entries with the `entry_hash` other tools take. `include_source` adds each entry's `source` (`path`, `lineno`, `text`, `sha256sum`, the text and checksum `getEntryContext` returns), or `null` for a copy or a managed price line; at most 200 entries per page with it. A page also stops at 100 KB, so wide entries return fewer than `limit`: `page.nextOffset` is where the next page starts. | Read               |
 | `getEntryContext`               | `entryHash` or `entry_hash` from `listLedgerEntries`; the source context around one entry — read before editing it. `generated_from` names the source of a plugin or pad copy. `document_file` names the file of a document the `option "documents"` folder supplies: its `slice` and `sha256sum` are empty and `updateEntrySource` and `deleteEntrySource` refuse it, so rename, move or delete that file instead. `not_booked: true` marks a transaction the ledger could not book; no balance counts it.                                                                                                                                                    | Read               |
@@ -2751,6 +2751,16 @@ result. REST `…/errors` and GraphQL `getLedgerErrors` keep returning every
 error without a `limit`, the list the dashboard and mobile read. Every surface
 counts all of them: `errorCount` on the tool, `total` in the page signal
 everywhere (w31-routine/470).
+
+`checkLedger` also stops a page at 100 KB of serialized result, because 1,000
+of those errors ran to 233 KB and a host cut the result before the agent read
+its `page`. It keeps errors in file and line order while the result fits, and
+always the first. `errorCount` still counts every error, so `page.returned` is
+the errors kept, `hasMore` is true and `nextOffset` names the first error left
+out. The text block leads with the cut, as in `1002 bean-check errors (showing
+1–427, cut at 100 KB; next offset 427): …`. REST `…/errors`, GraphQL
+`getLedgerErrors` and the `errors` resource return the whole page
+(w31-routine/635).
 
 `listLedgers` and `listStagedBankTransactions` called with neither `page` nor
 `limit` return every row and report `hasMore: false`; the dashboard's Bank

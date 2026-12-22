@@ -235,11 +235,18 @@ describe("renderToolText", () => {
       errorCount: number,
       errors: unknown[],
       page?: Record<string, unknown>,
+      cut = false,
     ) => {
-      const result = {
-        ok: true,
-        result: { errorCount, errors, entriesCount: [], latestCommit: null },
+      const check = {
+        errorCount,
+        errors,
+        entriesCount: [],
+        latestCommit: null,
       };
+      if (cut) {
+        Object.defineProperty(check, CUT_AT_RESULT_CEILING, { value: true });
+      }
+      const result = { ok: true, result: check };
       const text = renderToolText(
         "checkLedger",
         result,
@@ -268,6 +275,26 @@ describe("renderToolText", () => {
       );
       expect(lead(300, [], { offset: 300 })).toBe(
         "300 bean-check errors (none at offset 300)",
+      );
+      // A page that fits names no next offset, as it did before the ceiling.
+      expect(
+        lead(300, [error(40)], { offset: 0, hasMore: true, nextOffset: 1 }),
+      ).toBe(
+        "300 bean-check errors (showing 1–1): Account Expenses:Food was never opened (main.bean:40)",
+      );
+    });
+
+    // w31-routine/635: a page cut at 100 KB read like one cut at `limit`.
+    it("says the ceiling cut the page and where the next starts", () => {
+      expect(
+        lead(
+          1002,
+          [error(12), error(16)],
+          { offset: 430, hasMore: true, nextOffset: 432 },
+          true,
+        ),
+      ).toBe(
+        "1002 bean-check errors (showing 431–432, cut at 100 KB; next offset 432): Account Expenses:Food was never opened (main.bean:12)",
       );
     });
   });

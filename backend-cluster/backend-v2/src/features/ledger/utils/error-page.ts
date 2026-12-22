@@ -4,7 +4,8 @@
  * An import that posts to an account it never opened makes one error per
  * transaction, so a 1,000-line export gave a 208 KB `checkLedger` result,
  * past what an MCP client hands a model in one result. Every surface takes
- * the same `limit` and `offset` over the list in file and line order.
+ * the same `limit` and `offset` over the list in file and line order; the
+ * `checkLedger` tool's page also stops at 100 KB (w31-routine/635).
  */
 
 /** The most errors one page holds. */

@@ -2,6 +2,7 @@ import { splitLines } from "@/shared/unified-diff";
 import {
   CUT_AT_CEILING as CEILING,
   CUT_AT_RESULT_CEILING,
+  LEAD_LINE_BYTES,
   leadingItemsWithin,
   MAX_TOOL_RESULT_BYTES,
   serializedBytes,
@@ -20,13 +21,6 @@ import { renderErrorText, type McpErrorEnvelope } from "./mcp-errors";
  * `entryHashes`, `commit`) always arrives whole; the bulk is cut to fit, and
  * says so. REST and GraphQL return the whole preview and error list.
  */
-
-/**
- * Room for the line a text block puts before the serialized result: a write's
- * summary line, or a refusal's message, which is why a cut refusal's message
- * keeps only the errors that fit in it.
- */
-const LEAD_LINE_BYTES = 1_000;
 
 /** Room for the note a cut write's summary gains. */
 const CUT_NOTE_BYTES = 500;

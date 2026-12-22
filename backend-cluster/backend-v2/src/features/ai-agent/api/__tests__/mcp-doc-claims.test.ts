@@ -209,6 +209,19 @@ const CLAIMS: Claim[] = [
     },
   },
   {
+    // w31-routine/635: an errors page stops at the same byte ceiling, and the
+    // description that says how the errors are paged says so.
+    id: "checkLedger stops a page at 100 KB",
+    doc: "`checkLedger` also stops a page at 100 KB of serialized result",
+    violations: (s) =>
+      MAX_TOOL_RESULT_BYTES === 100_000 &&
+      s.tools
+        .get("checkLedger")
+        ?.description?.includes("(100 per page, cut at 100 KB; limit, offset)")
+        ? []
+        : ["checkLedger.description"],
+  },
+  {
     // w31-routine/009: the guide said there was no query-length ceiling after
     // MAX_BQL_QUERY_BYTES shipped; the served BQL tools state the same cap.
     id: "a BQL query is at most 262144 bytes",

@@ -7,12 +7,7 @@ import { logger } from "@/shared/logger";
 import type { ToolContext } from "../tools/types";
 import { toolOutputSchema } from "../tools/types";
 import { runToolSafely } from "../utils/run-tool";
-import {
-  CUT_AT_RESULT_CEILING,
-  leadingItemsWithin,
-  MAX_TOOL_RESULT_BYTES,
-  serializedBytes,
-} from "../utils/result-ceiling";
+import { MAX_TOOL_RESULT_BYTES, pageWithin } from "../utils/result-ceiling";
 
 /**
  * Read-only list tools for hosts that consume tools and not resources
@@ -217,42 +212,18 @@ export async function executeListLedgerEntries(
     execute: async () =>
       // The same service call as the `ledgerJournal` resource, REST
       // `journal`, and GraphQL `getLedgerJournal`; only the tool's page is
-      // cut to fit one result.
-      journalPageWithin(
+      // cut to fit one result (w31-routine/628). `limit` goes to 1,000 and an
+      // entry has no size bound of its own: 1,000 transactions of the demo
+      // ledger were a 640 KB result, and 200 with `include_source` 205 KB, so
+      // a host cut or refused the result before the agent read
+      // `page.hasMore`. `total` still counts every match.
+      pageWithin(
         await services.ledgerJournal.getJournal({
           ledgerId,
           identity,
           query: input,
         }),
+        "data",
       ),
-  });
-}
-
-/**
- * Room for the `page` signal the MCP boundary adds beside the result: six
- * integers and a boolean.
- */
-const PAGE_SIGNAL_BYTES = 256;
-
-/**
- * The journal page under the ceiling every MCP read shares (w31-routine/628).
- *
- * `limit` goes to 1,000 and an entry has no size bound of its own: 1,000
- * transactions of the demo ledger were a 640 KB result, and 200 with
- * `include_source` 205 KB, so a host cut or refused the result before the
- * agent read `page.hasMore`. Entries are kept while the serialized envelope
- * and its page signal stay within `MAX_TOOL_RESULT_BYTES`, and the first
- * always. `total` still counts every match, so the page signal, built from the
- * entries kept, says more remain and where the next page starts.
- */
-function journalPageWithin<J extends { data: unknown[] }>(journal: J): J {
-  const data = leadingItemsWithin(
-    journal.data,
-    serializedBytes({ ok: true, result: { ...journal, data: [] } }) +
-      PAGE_SIGNAL_BYTES,
-  );
-  if (data.length === journal.data.length) return journal;
-  return Object.defineProperty({ ...journal, data }, CUT_AT_RESULT_CEILING, {
-    value: true,
   });
 }

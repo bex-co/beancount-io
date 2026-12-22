@@ -1,8 +1,5 @@
 import { BQL_ROW_COUNT, BQL_TRUNCATED } from "../tools/bql-result-metadata";
-import {
-  CUT_AT_RESULT_CEILING,
-  MAX_TOOL_RESULT_BYTES,
-} from "../utils/result-ceiling";
+import { CUT_AT_CEILING, CUT_AT_RESULT_CEILING } from "../utils/result-ceiling";
 
 /**
  * What a tool result looks like as *text* (w2/m28:t001).
@@ -130,12 +127,12 @@ function summaryLine(
       : firstLine(record.summary);
   }
   if (typeof record.errorCount === "number" && Array.isArray(record.errors)) {
-    const offset = (structured as { page?: { offset?: unknown } } | null)?.page
-      ?.offset;
     return errorCountLine(
       record.errorCount,
       record.errors,
-      typeof offset === "number" ? offset : 0,
+      (structured as { page?: { offset?: unknown; nextOffset?: unknown } })
+        ?.page,
+      Reflect.get(record, CUT_AT_RESULT_CEILING) === true,
     );
   }
   if (typeof record.total === "number" && Array.isArray(record.data)) {
@@ -166,19 +163,27 @@ function summaryLine(
  * `checkLedger`'s lead (w31-routine/470): how many errors, which of them this
  * page shows, and the first one, the way a write preview leads. It read
  * `checkLedger: ok` for a clean ledger and for one with 1,000 errors alike.
+ * A page the result ceiling cut also says so and where the next page starts
+ * (w31-routine/635).
  */
 function errorCountLine(
   count: number,
   errors: unknown[],
-  offset: number,
+  page: { offset?: unknown; nextOffset?: unknown } | undefined,
+  cut: boolean,
 ): string {
   if (count === 0) return "No bean-check errors.";
   const total = countNoun(count, "bean-check error");
+  const offset = typeof page?.offset === "number" ? page.offset : 0;
   if (errors.length === 0) return `${total} (none at offset ${offset})`;
+  const ceiling =
+    cut && typeof page?.nextOffset === "number"
+      ? `, ${CUT_AT_CEILING}; next offset ${page.nextOffset}`
+      : "";
   const shown =
     errors.length === count
       ? ""
-      : ` (showing ${offset + 1}–${offset + errors.length})`;
+      : ` (showing ${offset + 1}–${offset + errors.length}${ceiling})`;
   return firstLine(`${total}${shown}: ${describeError(errors[0])}`);
 }
 
@@ -198,7 +203,7 @@ function entriesLine(
   if (returned === total) return count;
   const offset = typeof page?.offset === "number" ? page.offset : 0;
   if (returned === 0) return `${count} (none at offset ${offset})`;
-  const ceiling = cut ? `, cut at ${MAX_TOOL_RESULT_BYTES / 1000} KB` : "";
+  const ceiling = cut ? `, ${CUT_AT_CEILING}` : "";
   const next =
     typeof page?.nextOffset === "number"
       ? `; next offset ${page.nextOffset}`
