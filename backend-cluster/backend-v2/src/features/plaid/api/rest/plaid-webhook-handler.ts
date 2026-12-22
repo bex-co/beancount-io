@@ -9,6 +9,7 @@ import { safeParseWebhookEvent } from "@/features/plaid/utils/plaid-webhook-pars
 import { PlaidWebhookService } from "@/features/plaid/service/plaid-webhook-service";
 import { ServiceUnavailableError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 
 const webhookLogger = logger.child({ module: "plaid-webhook-handler" });
 
@@ -88,7 +89,9 @@ export function setPlaidWebhookHandler(
         ctx.request.body,
       ));
     } catch (err) {
-      webhookLogger.error("Webhook parse failed", { error: err });
+      webhookLogger.error("Webhook parse failed", {
+        error: summarizeHttpError(err),
+      });
     }
 
     // Step 3: Store the verified event (ID auto-generated), retrying once.

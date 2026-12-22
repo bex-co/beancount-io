@@ -1,4 +1,5 @@
 import { logger } from "@/shared/logger";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IModels } from "@/foundation/models";
 import { PlaidWebhookEventPostgresModel } from "../data/plaid-webhook-event-model";
@@ -84,7 +85,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
         return event;
       } catch (err) {
         webhookLogger.error("Webhook storage failed", {
-          error: err,
+          error: summarizeHttpError(err),
           attempt,
           webhookType: input.webhookType,
           webhookCode: input.webhookCode,
@@ -109,7 +110,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
       webhookLogger.error("Webhook bank ledger source unavailable", {
         itemId: item.id,
         ledgerRepoId: item.ledgerRepoId,
-        error,
+        error: summarizeHttpError(error),
       });
       throw new ServiceUnavailableError("Bank ledger source");
     }
@@ -181,7 +182,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
           .catch((err) => {
             webhookLogger.error("Webhook-triggered sync failed", {
               item_id,
-              error: err,
+              error: summarizeHttpError(err),
             });
           });
         break;
@@ -199,7 +200,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
           .catch((err) => {
             webhookLogger.error("Sync failed after transactions removed", {
               item_id,
-              error: err,
+              error: summarizeHttpError(err),
             });
           });
         break;

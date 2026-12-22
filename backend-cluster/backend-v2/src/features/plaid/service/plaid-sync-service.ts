@@ -5,6 +5,7 @@ import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IModels } from "@/foundation/models";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import { logger } from "@/shared/logger";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import {
   InternalServerError,
   BadUserInputError,
@@ -170,7 +171,7 @@ export class PlaidSyncService implements IPlaidSyncService {
       syncLogger.error("Authorized bank ledger source unavailable", {
         action,
         ledgerId,
-        error,
+        error: summarizeHttpError(error),
       });
       throw new ServiceUnavailableError("Bank ledger source");
     }
@@ -188,7 +189,7 @@ export class PlaidSyncService implements IPlaidSyncService {
     } catch (error) {
       syncLogger.error("Bank ledger binding source unavailable", {
         ledgerRepoId,
-        error,
+        error: summarizeHttpError(error),
       });
       throw new ServiceUnavailableError("Bank ledger source");
     }
@@ -206,7 +207,7 @@ export class PlaidSyncService implements IPlaidSyncService {
       syncLogger.error("Failed to record a failed transaction sync", {
         itemId: input.plaidItemId,
         userId: input.userId,
-        error: logError,
+        error: summarizeHttpError(logError),
       });
     }
   }
@@ -400,7 +401,7 @@ export class PlaidSyncService implements IPlaidSyncService {
       } catch (err) {
         syncLogger.warn("Failed to refresh accounts before sync; continuing", {
           itemId,
-          error: err,
+          error: summarizeHttpError(err),
         });
       }
 
@@ -679,7 +680,11 @@ export class PlaidSyncService implements IPlaidSyncService {
         message: `Synced ${totalAdded} new transactions`,
       };
     } catch (error) {
-      syncLogger.error("Transaction sync failed", { itemId, userId, error });
+      syncLogger.error("Transaction sync failed", {
+        itemId,
+        userId,
+        error: summarizeHttpError(error),
+      });
 
       // A preview writes nothing, its failure record included (w1/189).
       if (!dryRun) {

@@ -1,4 +1,5 @@
 import { logger } from "@/shared/logger";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import type { JobFactory } from "../types";
 import { PlaidWebhookEventPostgresModel } from "@/features/plaid/data/plaid-webhook-event-model";
 import { PlaidWebhookService } from "@/features/plaid/service/plaid-webhook-service";
@@ -92,7 +93,7 @@ export const createPlaidWebhookProcessorJob: JobFactory = (layers) => {
             eventId: event.id,
             webhookType: event.webhookType,
             webhookCode: event.webhookCode,
-            error: err,
+            error: summarizeHttpError(err),
           });
 
           // Continue processing other events

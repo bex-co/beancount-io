@@ -28,6 +28,7 @@ import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factor
 import type { IPlaidClient } from "@/features/plaid/service/plaid-client";
 import { decryptToken } from "@/features/plaid/utils/encryption";
 import { logger } from "@/shared/logger";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import { isSupportedCurrency } from "@/features/ledger/setup";
 import type { Identity } from "@/server/api/identity";
 import {
@@ -488,7 +489,7 @@ export class AccountService implements IAccountService {
           } catch (error) {
             accountLogger.warn(
               "Failed to remove Plaid Item during account deletion (may already be removed)",
-              { userId, itemId: item.id, error },
+              { userId, itemId: item.id, error: summarizeHttpError(error) },
             );
           }
         }),

@@ -22,6 +22,7 @@ import {
   type IAuthorizationService,
 } from "@/server/api/authorization";
 import { logger } from "@/shared/logger";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import { type IPlaidClient } from "./plaid-client";
 import { encryptToken, decryptToken } from "../utils/encryption";
 import { mapToCategorizationFormat } from "../utils/plaid-mapper";
@@ -343,7 +344,7 @@ export class PlaidItemService implements IPlaidItemService {
       itemServiceLogger.error("Authorized bank ledger source unavailable", {
         action,
         ledgerId,
-        error,
+        error: summarizeHttpError(error),
       });
       throw new ServiceUnavailableError("Bank ledger source");
     }
@@ -361,7 +362,7 @@ export class PlaidItemService implements IPlaidItemService {
     } catch (error) {
       itemServiceLogger.error("Bank ledger binding source unavailable", {
         ledgerRepoId,
-        error,
+        error: summarizeHttpError(error),
       });
       throw new ServiceUnavailableError("Bank ledger source");
     }
@@ -940,7 +941,7 @@ export class PlaidItemService implements IPlaidItemService {
       itemServiceLogger.warn("Failed to reconcile accounts", {
         userId,
         itemId,
-        error: err,
+        error: summarizeHttpError(err),
       });
       throw new BadUserInputError(
         "Could not read accounts from your bank. Reconnect this bank and try again.",
@@ -1064,7 +1065,7 @@ export class PlaidItemService implements IPlaidItemService {
     } catch (err) {
       itemServiceLogger.warn(
         "Failed to auto-suggest account mapping, accounts remain unmapped",
-        { itemId, error: err },
+        { itemId, error: summarizeHttpError(err) },
       );
     }
   }
@@ -1098,7 +1099,7 @@ export class PlaidItemService implements IPlaidItemService {
       } catch (err) {
         itemServiceLogger.warn("Failed to get institution name", {
           institutionId: itemDetails.institutionId,
-          error: err,
+          error: summarizeHttpError(err),
         });
       }
     }
@@ -1346,7 +1347,7 @@ export class PlaidItemService implements IPlaidItemService {
     } catch (err) {
       itemServiceLogger.warn(
         "Failed to remove Item from Plaid (may already be removed)",
-        { itemId, error: err },
+        { itemId, error: summarizeHttpError(err) },
       );
     }
     const deleted = await this.models.plaidItem.deleteForBinding(

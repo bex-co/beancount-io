@@ -1,6 +1,7 @@
 import { jwtVerify, decodeProtectedHeader } from "jose";
 import { createHash, timingSafeEqual } from "crypto";
 import { logger } from "@/shared/logger";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import { TTL } from "@/shared/cache";
 import type { IPlaidClient } from "@/features/plaid/service/plaid-client";
 import { ServiceUnavailableError, UnauthenticatedError } from "@/shared/errors";
@@ -162,7 +163,9 @@ export async function validatePlaidWebhook(
     }
 
     // Log unexpected errors
-    verificationLogger.error("Webhook verification failed", { error });
+    verificationLogger.error("Webhook verification failed", {
+      error: summarizeHttpError(error),
+    });
     throw new UnauthenticatedError("Webhook verification failed");
   }
 }

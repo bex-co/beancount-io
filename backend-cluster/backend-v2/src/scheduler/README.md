@@ -39,6 +39,7 @@ apply item-webhook mutations.
 
 ```typescript
 import { logger } from "@/shared/logger";
+import { summarizeHttpError } from "@/shared/http-error-summary";
 import type { JobFactory } from "../types";
 
 const jobLogger = logger.child({ module: "MyJob" });
@@ -50,7 +51,7 @@ export const createMyJob: JobFactory = (service, config) => ({
       await service.models.someModel.cleanup();
       jobLogger.info("Completed", { env: config.env });
     } catch (error) {
-      jobLogger.error("Failed", error);
+      jobLogger.error("Failed", { error: summarizeHttpError(error) });
       // Don't rethrow - prevents scheduler crash
     }
   },
@@ -112,7 +113,7 @@ Format: `minute hour day month weekday`
 
 ## Best Practices
 
-- **Error Handling**: Use try-catch, log with `logger.error()`, don't rethrow
+- **Error Handling**: Use try-catch, log with `logger.error()`, don't rethrow. Log `summarizeHttpError(error)`, never the error: an HTTP client's error holds the request it sent, credentials included
 - **Logging**: Always use `logger` (never `console.log`)
 - **Pattern**: Export as `const createJob: JobFactory = (service, config) => ({...})`
 - **Dependencies**: Access models/services via `service`, configuration via `config`
