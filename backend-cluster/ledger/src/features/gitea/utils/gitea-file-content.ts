@@ -93,6 +93,20 @@ export function decodeProjectedText(base64: string): string {
   return new TextDecoder("utf-8").decode(Buffer.from(base64, "base64"));
 }
 
+/**
+ * Base64 file bytes as the load reads a file some `include` reaches, whatever
+ * its extension, or `undefined` for bytes it refuses to read as ledger text (a
+ * PDF, an image, any invalid UTF-8).
+ */
+export function decodeIncludableText(base64: string): string | undefined {
+  try {
+    return decodeText(Buffer.from(base64, "base64"), { requireUtf8: true });
+  } catch (error) {
+    if (error instanceof UndecodableTextError) return undefined;
+    throw error;
+  }
+}
+
 function decodeInlineContent(
   response: GiteaTextContents,
   limits: GiteaTextReadLimits,
