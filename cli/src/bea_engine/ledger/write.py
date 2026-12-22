@@ -4794,6 +4794,7 @@ def validate_candidate(
     appended_costs: bool = False,
     appended_prices: bool = False,
     appended_fills: bool = False,
+    rounded: list[tuple[int, str]] | None = None,
 ) -> list[str]:
     """Refuse a candidate that fails validation, naming what it would break.
 
@@ -4824,6 +4825,10 @@ def validate_candidate(
     read sees them, so a caller can judge the write against the ledger as it
     would stand (which price wins a day) without loading it a second time,
     with each staged copy's path mapped to the file it stands for.
+
+    `rounded` collects, for an append that passes, the line of each of its
+    transactions with a filled-in amount Beancount rounded too coarsely, and
+    what to say about it (w1/657).
 
     `--allow-errors` tolerates errors the ledger already had — a failing
     balance assertion stays failing — but nothing the write itself introduces:
@@ -6482,6 +6487,12 @@ def validate_candidate(
         *_average_inheritance_warnings(entries, options, filenames, original_lines),
         *_held_back_warnings(options, filenames, original_lines),
     ]
+    if rounded is not None and appended_fills:
+        from bea_engine.ledger.rounded_legs import rounded_leg_notes
+
+        for entry in entries:
+            if isinstance(entry, Transaction) and _own(entry):
+                rounded.extend((entry.meta["lineno"], note) for note in rounded_leg_notes(entry, options))
     return messages
 
 
@@ -8347,6 +8358,7 @@ def append(
     validated: list[str] | None = None,
     stages_pad: bool = False,
     operating_defaults: dict[int, list[str] | None] | None = None,
+    rounded: list[tuple[int, str]] | None = None,
 ) -> list[str]:
     """Append `texts` to the ledger, validated and written under the lock.
 
@@ -8354,6 +8366,7 @@ def append(
     `operating_defaults` maps 1-based posting numbers to what their account
     allows (None when unconstrained), for postings whose currency fell back
     to the operating currency; hints name them when the guess fails (w5/804).
+    `rounded` collects the filled-in amounts booking rounded (see `validate_candidate`).
 
     `validated` is the answer `validate_append` already gave for these texts
     against this same `snapshot`. The snapshot is verified unchanged here, so
@@ -8417,6 +8430,7 @@ def append(
                     appended_costs=_holds_cost(texts),
                     appended_prices=_holds_price(texts),
                     appended_fills=_leaves_amount(texts),
+                    rounded=rounded,
                 )
             snapshot.verify()
             if original_stat is None:

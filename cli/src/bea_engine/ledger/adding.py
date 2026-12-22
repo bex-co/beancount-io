@@ -2726,6 +2726,7 @@ def _transaction(
         except protocol.LedgerError:
             pass
         raise protocol.UsageError(f"{_ZERO_NET_INFERRED} Nothing was written.")
+    rounded: list[tuple[int, str]] = []
     try:
         warnings = write.append(
             file,
@@ -2734,6 +2735,7 @@ def _transaction(
             into=into,
             snapshot=snapshot,
             operating_defaults=operating_defaults,
+            rounded=rounded,
         )
     except write.SelfCostRejected as refused:
         # `{}` on a deposit books as a lot costed in the units' own commodity,
@@ -2767,7 +2769,7 @@ def _transaction(
         "written": 1,
         "directive": directive,
         "entry": rendered,
-        "warnings": warnings,
+        "warnings": [*warnings, *(note for _, note in rounded)],
         "target": str(write.destination(file, into)),
     }
 
@@ -3456,8 +3458,13 @@ def _transactions(
                     rejected_rows.append(index)
         valid = accepted
 
-    warnings = writer.write_transactions(file, [d for _, d in valid], allow_errors=allow_errors, into=into)
+    rounded: list[tuple[int, str]] = []
+    warnings = writer.write_transactions(
+        file, [d for _, d in valid], allow_errors=allow_errors, into=into, rounded=rounded
+    )
     target = str(write.destination(file, into))
+    if rounded:
+        warnings = [*warnings, *_rounded_rows(Path(target), valid, rounded)]
 
     if rejected:
         count = len(rejected_rows)
@@ -4103,6 +4110,21 @@ def _placed_uncosted(
                 f"Row {index + 1}, postings.{leg.number - 1}: {shlex.quote(leg.leg)} {leg.tail} {leg.hint}"
             )
     return problems
+
+
+def _rounded_rows(target: Path, rows: list[tuple[int, Any]], rounded: list[tuple[int, str]]) -> list[str]:
+    """What `rounded` says about the batch just appended to `target`, each by its row (w1/657)."""
+    try:
+        content = target.read_bytes().decode("utf-8", "replace")
+    except OSError:
+        return [note for _, note in rounded]  # The rows are written: a retry would book them twice.
+    spans = _appended_spans(content, [writer.format_transaction(directive) for _, directive in rows])
+    return [
+        f"Row {index + 1}: {note}"
+        for (index, _), (first, last) in zip(rows, spans, strict=True)
+        for line, note in rounded
+        if first <= line <= last
+    ]
 
 
 def _uncosted_rows(

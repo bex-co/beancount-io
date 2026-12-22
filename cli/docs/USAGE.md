@@ -2299,7 +2299,11 @@ narration, so without `--date` a narration that is a date (`2026-01-05`,
 `01/05/2026`) is refused (exit 2) rather than written today, and one that is
 an account or an amount is written with a warning that postings go in `-p`.
 One posting may omit its amount;
-Beancount infers the balancing amount. When a numbered posting omits its
+Beancount infers the balancing amount, rounded to the coarsest amount with
+decimals that the entry writes in that currency: `12.34 USD` and `2.5 USD` leave
+`-14.8 USD`, not `-14.84 USD`. `add transaction` and `add transactions` write
+such an entry with a warning naming the leg, the exact amount and the amount to
+write out (`2.50 USD`). When a numbered posting omits its
 currency, the CLI uses the account's sole allowed currency, otherwise the
 ledger's sole operating currency. Ambiguous currencies require an explicit
 symbol, and so does a posting with a cost or a price when that default would be
