@@ -33,9 +33,15 @@ export function PlaidManagementState({
   const handleSyncAll = async () => {
     try {
       setIsSyncingAll(true);
-      const { transactionsAdded, institutionsSynced, skippedCount } =
-        await syncAllTransactions(ledgerId, items);
-      await Promise.all([refetchItems(), refetchTransactions()]);
+      let synced: Awaited<ReturnType<typeof syncAllTransactions>>;
+      try {
+        synced = await syncAllTransactions(ledgerId, items);
+      } finally {
+        // A refused sync refreshes too: the server may have marked a bank for
+        // Reconnect (its login expired), and the other banks may have synced.
+        await Promise.all([refetchItems(), refetchTransactions()]);
+      }
+      const { transactionsAdded, institutionsSynced, skippedCount } = synced;
       // Two independent counts: each fragment takes its own plural form, and
       // the sentence around them stays free to order them per language.
       const transactions = t("plaid.management.toast.syncAllTransactionsPart", {

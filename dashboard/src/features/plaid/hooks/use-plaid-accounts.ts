@@ -174,7 +174,10 @@ export function useUnlinkItem() {
 
 /** Syncs every active item in parallel with no per-call refetchQueries — the
  * caller refetches the ledger-wide unsynced-transactions/items queries once
- * after every mutation resolves, same discipline as useBatchUpdateAccountMapping. */
+ * after every mutation settles, same discipline as useBatchUpdateAccountMapping.
+ * A refused sync rejects only once every bank's sync has finished, so that
+ * refetch sees each bank as the server left it (one whose login expired is
+ * marked for Reconnect). */
 export function useSyncAllTransactions() {
   const [syncTransactions, { loading, error }] = useMutation(
     SyncPlaidTransactionsDocument,
@@ -183,11 +186,15 @@ export function useSyncAllTransactions() {
   return {
     syncAllTransactions: async (ledgerId: string, items: PlaidItem[]) => {
       const activeItems = items.filter((item) => item.status === "active");
-      const results = await Promise.all(
+      const outcomes = await Promise.allSettled(
         activeItems.map((item) =>
           syncTransactions({ variables: { itemId: item.id, ledgerId } }),
         ),
       );
+      const results = outcomes.map((outcome) => {
+        if (outcome.status === "rejected") throw outcome.reason;
+        return outcome.value;
+      });
       const transactionsAdded = results.reduce(
         (sum, result) =>
           sum + (result.data?.syncPlaidTransactions?.transactionsAdded || 0),
