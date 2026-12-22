@@ -24,6 +24,12 @@ import type { Identity } from "@/server/api/identity";
 import { config as processConfig, type AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
+import {
+  APP_CALLERS,
+  NON_APP_CALLERS,
+  sendingAppIds,
+  viaApp,
+} from "@/server/api/__tests__/helpers/plan-exemption-callers";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const identity: Identity = {
@@ -88,7 +94,7 @@ async function fixture(
   appId?: string,
 ) {
   const headers: Record<string, string> = appId ? { "x-app-id": appId } : {};
-  const platform = requestPlatform(headers, config);
+  const platform = requestPlatform(headers, caller, config);
   const check = jest.fn(async () => ({
     allowed: true,
     currentCount: 10,
@@ -337,7 +343,7 @@ it("reports auto_accounts plugins so suggestions may leave the account list", as
 it.each([undefined, "beancount-mobile"])(
   "refuses an empty batch identically on every surface before authorization, quota, ledger, or model work (%s)",
   async (appId) => {
-    const f = await fixture(identity, "fixture", appId);
+    const f = await fixture(viaApp(identity, appId), "fixture", appId);
     const message = "transactions must contain at least one transaction";
     try {
       const r = await f.rest({ transactions: [] });
@@ -381,7 +387,7 @@ it.each([undefined, "beancount-mobile"])(
   "refuses missing read capability before quota or ledger work (%s)",
   async (appId) => {
     const f = await fixture(
-      { ...identity, scopes: new Set() },
+      viaApp({ ...identity, scopes: new Set() }, appId),
       "fixture",
       appId,
     );
@@ -401,7 +407,7 @@ it.each([undefined, "beancount-mobile"])(
 it.each([undefined, "beancount-mobile"])(
   "refuses a caller without AI-write relationship before quota (%s)",
   async (appId) => {
-    const f = await fixture(identity, "fixture", appId);
+    const f = await fixture(viaApp(identity, appId), "fixture", appId);
     f.state.permission = "read";
     try {
       expect((await f.rest()).status).toBe(403);
@@ -419,7 +425,7 @@ it.each([undefined, "beancount-mobile"])(
   "refuses a different credential pin before ledger work (%s)",
   async (appId) => {
     const f = await fixture(
-      { ...identity, ledgerScope: "other/books" },
+      viaApp({ ...identity, ledgerScope: "other/books" }, appId),
       "fixture",
       appId,
     );
@@ -491,7 +497,7 @@ it.each([undefined, "beancount-mobile"])(
   "fails without a configured provider key instead of guessing (%s)",
   async (appId) => {
     // Provider configuration is checked at call time on every surface.
-    const f = await fixture(identity, "", appId);
+    const f = await fixture(viaApp(identity, appId), "", appId);
     const priorAnthropic = processConfig.anthropic.apiKey;
     const priorOpenai = processConfig.openai.apiKey;
     processConfig.anthropic.apiKey = "";
@@ -529,7 +535,7 @@ it.each([undefined, "beancount-mobile"])(
 it.each([undefined, "beancount-mobile"])(
   "propagates provider failure without charging, releasing any reservation (%s)",
   async (appId) => {
-    const f = await fixture(identity, "fixture", appId);
+    const f = await fixture(viaApp(identity, appId), "fixture", appId);
     jest
       .mocked(categorizeTransactions)
       .mockRejectedValue(new Error("fixture provider unavailable"));
@@ -597,10 +603,12 @@ it("rejects malformed structured input before any domain work", async () => {
   }
 });
 
-it.each(["beancount-mobile", "mobile-beancount"])(
-  "mobile %s bypasses exhausted plan quota while recording actual usage",
-  async (appId) => {
-    const f = await fixture(identity, "fixture", appId);
+// ADR 001 D2: the app reaches this through GraphQL and REST, never MCP, which
+// refuses sessions and is not the app OAuth client's audience.
+it.each(sendingAppIds(APP_CALLERS))(
+  "$name sending $appId bypasses exhausted plan quota while recording actual usage",
+  async ({ caller, appId }) => {
+    const f = await fixture(caller, "fixture", appId);
     f.check.mockResolvedValue({
       allowed: false,
       currentCount: 1000,
@@ -614,14 +622,49 @@ it.each(["beancount-mobile", "mobile-beancount"])(
       for (const result of [
         await r.json(),
         g.data!.suggestTransactionCategories,
-        await f.read(),
       ]) {
         expect(result).toEqual(expected);
       }
       expect(f.check).not.toHaveBeenCalled();
       expect(f.reserve).not.toHaveBeenCalled();
-      expect(f.charge).toHaveBeenCalledTimes(3);
+      expect(f.charge).toHaveBeenCalledTimes(2);
       expect(f.charge).toHaveBeenCalledWith("usr_alice", 140);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+it.each(sendingAppIds(NON_APP_CALLERS))(
+  "holds $name sending $appId to exhausted plan quota on every surface",
+  async ({ caller, appId }) => {
+    const f = await fixture(caller, "fixture", appId);
+    f.check.mockResolvedValue({
+      allowed: false,
+      currentCount: 1000,
+      maxAllowed: 1000,
+    });
+    try {
+      const r = await f.rest();
+      expect(r.status).toBe(403);
+      expect(await r.json()).toMatchObject({
+        ok: false,
+        error: {
+          code: "RESOURCE_LIMIT_REACHED",
+          metadata: { limitOwner: "REQUESTER" },
+        },
+      });
+      const g = await f.gql();
+      expect(g.errors?.[0].originalError).toMatchObject({
+        category: "RESOURCE_LIMIT_REACHED",
+      });
+      await expect(f.read()).rejects.toMatchObject({
+        data: { code: "RESOURCE_LIMIT_REACHED" },
+      });
+      expect(f.check).toHaveBeenCalledTimes(3);
+      expect(f.reserve).not.toHaveBeenCalled();
+      expect(categorizeTransactions).not.toHaveBeenCalled();
+      expect(f.charge).not.toHaveBeenCalled();
     } finally {
       await f.close();
     }
@@ -640,7 +683,7 @@ const batchOf = (length: number) =>
 it.each([undefined, "beancount-mobile"])(
   "refuses one transaction over the cap identically on every surface before any work (%s)",
   async (appId) => {
-    const f = await fixture(identity, "fixture", appId);
+    const f = await fixture(viaApp(identity, appId), "fixture", appId);
     const overCap = batchOf(MAX_SUGGEST_TRANSACTIONS + 1);
     const message = `transactions holds ${MAX_SUGGEST_TRANSACTIONS + 1} transactions; at most ${MAX_SUGGEST_TRANSACTIONS} may be categorized per call. Split them into several calls.`;
     try {

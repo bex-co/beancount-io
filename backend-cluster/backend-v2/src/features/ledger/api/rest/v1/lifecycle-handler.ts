@@ -284,7 +284,7 @@ export const LEDGER_LIFECYCLE_ROUTES = [
       layers.workflows.ledger.createLedger({
         identity,
         input: body,
-        platform: requestPlatform(ctx.headers, config),
+        platform: requestPlatform(ctx.headers, identity, config),
       }),
   }),
   v1Route({

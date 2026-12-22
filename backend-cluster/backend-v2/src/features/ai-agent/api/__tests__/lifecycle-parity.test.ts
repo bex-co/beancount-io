@@ -38,6 +38,12 @@ import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
+import {
+  APP_CALLERS,
+  NON_APP_CALLERS,
+  sendingAppIds,
+  viaApp,
+} from "@/server/api/__tests__/helpers/plan-exemption-callers";
 
 /**
  * The MCP tool for one manageLedgers operation (ADR 019, 2026-10-18; w1/m38):
@@ -93,7 +99,7 @@ beforeEach(() => {
 });
 async function fixture(caller = identity, appId?: string, rateLimited = false) {
   const headers: Record<string, string> = appId ? { "x-app-id": appId } : {};
-  const platform = requestPlatform(headers, config);
+  const platform = requestPlatform(headers, caller, config);
   const records = new Map<string, typeof seed>([["alice/main", { ...seed }]]);
   const existingContent =
     '2026-01-01 * "Existing entry"\n  Assets:Cash  25 USD\n  Equity:Initial  -25 USD\n';
@@ -1593,9 +1599,15 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
   });
 });
 
-it.each(surfaces)(
-  "mobile creates beyond the free ledger cap via %s without changing web limits",
-  async (surface) => {
+// ADR 001 D2: the app signs in through GraphQL and REST, never MCP, which
+// refuses sessions and is not the app OAuth client's audience.
+it.each(
+  (["rest", "gql"] as const).flatMap((surface) =>
+    APP_CALLERS.map(([name, caller]) => ({ surface, name, caller })),
+  ),
+)(
+  "$name creates beyond the free ledger cap via $surface only with the app's header",
+  async ({ surface, caller }) => {
     for (const [appId, mobile] of [
       [undefined, false],
       ["unknown-app", false],
@@ -1604,7 +1616,7 @@ it.each(surfaces)(
       ["beancount-mobile", true],
       ["mobile-beancount", true],
     ] as const) {
-      const f = await fixture(identity, appId);
+      const f = await fixture(caller, appId);
       f.subscriptions.mockResolvedValue([]);
       try {
         const result = await f.call(surface, "create", { name: "second" });
@@ -1623,11 +1635,34 @@ it.each(surfaces)(
     }
   },
 );
+it.each(
+  surfaces.flatMap((surface) =>
+    sendingAppIds(NON_APP_CALLERS).map((c) => ({ surface, ...c })),
+  ),
+)(
+  "holds $name sending $appId to the free ledger cap via $surface",
+  async ({ surface, caller, appId }) => {
+    const f = await fixture(caller, appId);
+    f.subscriptions.mockResolvedValue([]);
+    try {
+      const result = await f.call(surface, "create", { name: "second" });
+      expect(result.failed).toBe(true);
+      expect(result.error?.code).toBe("RESOURCE_LIMIT_REACHED");
+      expect(f.records.has("alice/second")).toBe(false);
+      expect(f.create).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  },
+);
 it.each(surfaces)(
   "mobile cannot create without administrative scope via %s",
   async (surface) => {
     const f = await fixture(
-      { ...identity, scopes: new Set(["ledger.read"]) },
+      viaApp(
+        { ...identity, scopes: new Set(["ledger.read"]) },
+        "beancount-mobile",
+      ),
       "beancount-mobile",
     );
     try {

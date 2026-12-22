@@ -62,6 +62,6 @@ export const suggestCategoriesRoute = v1Route({
       identity,
       ledgerIdOf(params),
       body.transactions,
-      requestPlatform(ctx.headers, config),
+      requestPlatform(ctx.headers, identity, config),
     ),
 });

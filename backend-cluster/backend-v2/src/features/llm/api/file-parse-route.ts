@@ -43,6 +43,6 @@ export const fileParseRoute = v1Route({
       identity,
       resolveObjectKey(body),
       body.fileFormat,
-      requestPlatform(ctx.headers, config),
+      requestPlatform(ctx.headers, identity, config),
     ),
 });

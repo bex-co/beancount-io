@@ -48,6 +48,6 @@ export const receiptParseRoute = v1Route({
       identity,
       resolveObjectKey(body),
       ledgerIdOf(params),
-      requestPlatform(ctx.headers, config),
+      requestPlatform(ctx.headers, identity, config),
     ),
 });

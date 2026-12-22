@@ -34,6 +34,12 @@ import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 import { allowanceDouble } from "../../service/__tests__/helpers/allowance-double";
+import {
+  APP_CALLERS,
+  NON_APP_CALLERS,
+  sendingAppIds,
+  viaApp,
+} from "@/server/api/__tests__/helpers/plan-exemption-callers";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const identity: Identity = {
@@ -175,7 +181,7 @@ async function fixture(
   }),
 ) {
   const headers: Record<string, string> = appId ? { "x-app-id": appId } : {};
-  const platform = requestPlatform(headers, config);
+  const platform = requestPlatform(headers, caller, config);
   const metadata = jest.fn(readMetadata);
   const download = jest.fn(async () => ({
     downloadUrl: "https://storage.invalid/fixture",
@@ -370,7 +376,7 @@ it.each(
 )(
   "rejects unowned key $s3ObjectKey before storage or provider access ($appId)",
   async ({ appId, s3ObjectKey }) => {
-    const f = await fixture(identity, appId);
+    const f = await fixture(viaApp(identity, appId), appId);
     const args = { ...input, s3ObjectKey };
     try {
       expect((await f.rest(args)).status).toBe(404);
@@ -389,7 +395,10 @@ it.each(
 it.each([undefined, "beancount-mobile"])(
   "refuses missing read capability before quota or storage access (%s)",
   async (appId) => {
-    const f = await fixture({ ...identity, scopes: new Set() }, appId);
+    const f = await fixture(
+      viaApp({ ...identity, scopes: new Set() }, appId),
+      appId,
+    );
     try {
       expect((await f.rest()).status).toBe(403);
       expect((await f.gql()).errors).toHaveLength(1);
@@ -725,7 +734,7 @@ it("refuses exhausted quota before downloading or parsing", async () => {
 it.each([undefined, "beancount-mobile"])(
   "propagates provider failure without charging a successful parse (%s)",
   async (appId) => {
-    const f = await fixture(identity, appId);
+    const f = await fixture(viaApp(identity, appId), appId);
     jest
       .mocked(extractTransactionsFromFile)
       .mockRejectedValue(new Error("fixture provider unavailable"));
@@ -740,10 +749,38 @@ it.each([undefined, "beancount-mobile"])(
   },
 );
 
-it.each(["beancount-mobile", "mobile-beancount"])(
-  "mobile %s bypasses exhausted plan quota while recording actual usage",
-  async (appId) => {
-    const f = await fixture(identity, appId);
+// ADR 001 D2: the app reaches this through GraphQL and REST, never MCP, which
+// refuses sessions and is not the app OAuth client's audience.
+it.each(sendingAppIds(APP_CALLERS))(
+  "$name sending $appId bypasses exhausted plan quota while recording actual usage",
+  async ({ caller, appId }) => {
+    const f = await fixture(caller, appId);
+    f.check.mockResolvedValue({
+      allowed: false,
+      currentCount: 1000,
+      maxAllowed: 1000,
+    });
+    try {
+      const r = await f.rest();
+      const g = await f.gql();
+      expect(r.status).toBe(200);
+      expect(g.errors).toBeUndefined();
+      for (const result of [await r.json(), g.data!.parseFile]) {
+        expect(result).toEqual({ rows });
+      }
+      expect(f.check).not.toHaveBeenCalled();
+      expect(f.charge).toHaveBeenCalledTimes(2);
+      expect(f.charge).toHaveBeenCalledWith("usr_alice", 100);
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+it.each(sendingAppIds(NON_APP_CALLERS))(
+  "holds $name sending $appId to exhausted plan quota on every surface",
+  async ({ caller, appId }) => {
+    const f = await fixture(caller, appId);
     f.check.mockResolvedValue({
       allowed: false,
       currentCount: 1000,
@@ -753,19 +790,21 @@ it.each(["beancount-mobile", "mobile-beancount"])(
       const r = await f.rest();
       const g = await f.gql();
       const m = await f.mcp();
-      expect(r.status).toBe(200);
-      expect(g.errors).toBeUndefined();
-      expect(m.isError).not.toBe(true);
-      for (const result of [
-        await r.json(),
-        g.data!.parseFile,
-        (m.structuredContent as { result: unknown }).result,
-      ]) {
-        expect(result).toEqual({ rows });
-      }
-      expect(f.check).not.toHaveBeenCalled();
-      expect(f.charge).toHaveBeenCalledTimes(3);
-      expect(f.charge).toHaveBeenCalledWith("usr_alice", 100);
+      expect(r.status).toBe(403);
+      expect((await r.json()).error).toMatchObject({
+        code: "RESOURCE_LIMIT_REACHED",
+        metadata: { limitOwner: "REQUESTER" },
+      });
+      expect(g.errors?.[0].originalError).toMatchObject({
+        category: "RESOURCE_LIMIT_REACHED",
+      });
+      expect(m.isError).toBe(true);
+      expect(m.structuredContent).toMatchObject({
+        error: { code: "RESOURCE_LIMIT_REACHED" },
+      });
+      expect(f.check).toHaveBeenCalledTimes(3);
+      expect(extractTransactionsFromFile).not.toHaveBeenCalled();
+      expect(f.charge).not.toHaveBeenCalled();
     } finally {
       await f.close();
     }
