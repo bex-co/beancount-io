@@ -511,7 +511,8 @@ def _find_packaged_file(name: str) -> Path | None:
     if not shipped:
         return None
     if isinstance(traversable, Path):
-        return traversable
+        # Absolute, because uv reads it from another directory (see `_run`).
+        return traversable.absolute()
     # A zipped install: uv needs a real file. Named by content, so a copy from
     # another bea version is never mistaken for this one, and written through
     # a temporary name so a reader never sees a partial file.
@@ -687,7 +688,11 @@ def _requirements() -> list[str]:
 
 
 def _find_uv() -> str:
-    """Locate uv, which builds the environment."""
+    """Locate uv, which builds the environment.
+
+    Always an absolute path: `_run` starts it in another directory, where a
+    relative `$BEA_UV` or `PATH` entry would name something else.
+    """
     override = os.environ.get(UV_ENV)
     if override:
         # Checked here rather than left to `subprocess`, whose FileNotFoundError
@@ -697,10 +702,10 @@ def _find_uv() -> str:
         expanded = expand_path(Path(override), f"${UV_ENV}")
         if not expanded.exists():
             raise EngineError(f"{UV_ENV} points at '{override}', which does not exist.")
-        return str(expanded)
+        return str(expanded.absolute())
     found = shutil.which("uv")
     if found:
-        return found
+        return os.path.abspath(found)
     raise EngineError(
         "The Beancount engine needs uv to install, and uv was not found on PATH. "
         "Install it from https://docs.astral.sh/uv/ or set BEA_UV to its path."
@@ -725,11 +730,16 @@ def _run(command: list[str], *, failure: str) -> None:
     what explains it, so it becomes the error's details. A stop aimed at bea
     alone still stops uv: a bare `subprocess.run` orphaned it, and a retry in
     that window left a partial directory that survived forever (w5/786).
+
+    uv starts beside the engine, not in the user's folder: it takes settings
+    from a `uv.toml` or `pyproject.toml` in its working directory, and a
+    project's settings are not meant for bea's engine. `--no-config` would
+    also drop the user's own mirror and proxy settings.
     """
     # Deferred: launch imports this module.
     from cli.engine.launch import run_captured
 
-    completed = run_captured(command)
+    completed = run_captured(command, cwd=paths.engine_root().parent)
     if completed.returncode != 0:
         details = [line for line in (completed.stderr or completed.stdout or "").splitlines() if line.strip()]
         raise EngineError(f"{failure} (uv exited {completed.returncode}).", details=[*details[-20:], RETRY_ONCE_ONLINE])

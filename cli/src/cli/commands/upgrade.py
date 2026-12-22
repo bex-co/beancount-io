@@ -207,7 +207,11 @@ def _refresh_engine(channel: Channel, before: str) -> bool:
     if package_version() == before:
         return False
     output.note("Installing the Beancount engine for the upgraded bea...")
-    completed = subprocess.run([sys.executable, "-c", _PROVISION_SCRIPT], capture_output=True, text=True, check=False)
+    # `-P`: the script must import the installed `cli`, not a `cli.py` in
+    # whatever folder bea ran from.
+    completed = subprocess.run(
+        [sys.executable, "-P", "-c", _PROVISION_SCRIPT], capture_output=True, text=True, check=False
+    )
     if completed.returncode != 0:
         lines = [line for line in completed.stderr.splitlines() if line.strip()]
         raise BeaError(
