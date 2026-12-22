@@ -611,6 +611,14 @@ the milestone open even if all currently implemented tests pass.
   `attributes` resources, REST `…/accounts` and `…/attributes` and GraphQL
   `getLedgerAttributes` return the whole list and document;
   `ledger-context-ceiling.test.ts` reads 3,000 accounts through each.
+- Deliberate protocol difference: the `getEntryContext` tool stops at 100 KB
+  of serialized result by cutting `balances_before` and `balances_after`, each
+  account's list keeping its leading positions, with `balances_counts` every
+  position per account and side; `entry`, `slice`, `sha256sum` and the
+  `managed_source`, `generated_from` and `document_file` markers stay whole
+  (w31-routine/639). REST `…/entry-context`, GraphQL `getLedgerEntryContext`
+  and the `entry-context` resource return every position;
+  `entry-context-ceiling.test.ts` reads an account of 1,400 lots through each.
 
 The live registry now has 0 REST and 0 MCP deferred operations. The frozen
 baseline remains unchanged; none of these changes closes the milestone or

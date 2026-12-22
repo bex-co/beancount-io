@@ -335,11 +335,11 @@ export async function executeGetLedgerContext(
 
 // --- getEntryContext ------------------------------------------------------
 
-export const getEntryContextDescription =
-  "Read the source context around one entry, by the entry_hash listLedgerEntries returns (as entryHash or entry_hash); updateEntrySource and deleteEntrySource take that hash and this result's sha256sum. Same data as the entry-context resource. `generated_from` marks a copy a plugin or pad made (amortize_over, forecast, padding): it shares its source's slice and sha256sum, so editing or deleting it changes the source and every copy; address the `generated_from` entry instead. `document_file` marks a file the documents folder supplies: it has no ledger line, so slice and sha256sum are empty and edits and deletes are refused; rename, move or delete that file instead. `not_booked: true` marks a transaction the ledger could not book (such as a sale with no matching lot): listed so it can be fixed, but no balance counts it.";
+export const getEntryContextDescription = `Read one entry's source context, by the entry_hash listLedgerEntries returns (as entryHash or entry_hash); updateEntrySource and deleteEntrySource take that hash and this result's sha256sum. Balances are ${CUT_AT_CEILING} (balances_counts counts all), never slice or sha256sum; the entry-context resource is whole. \`generated_from\` marks a copy a plugin or pad made (amortize_over, forecast, padding): it shares its source's slice and sha256sum, so editing or deleting it changes the source and every copy; address \`generated_from\` instead. \`document_file\` marks a file the documents folder supplies: it has no ledger line, so slice and sha256sum are empty and edits and deletes are refused; rename, move or delete that file. \`not_booked: true\` marks a transaction the ledger could not book (a sale with no matching lot): listed to be fixed; no balance counts it.`;
 
 export const getEntryContextInputSchema = z.object({
-  entryHash: z.string().optional().describe("The entry's hash."),
+  // Described by the tool: tools/list has no room to say it twice.
+  entryHash: z.string().optional(),
   entry_hash: z
     .string()
     .optional()
@@ -347,6 +347,97 @@ export const getEntryContextInputSchema = z.object({
 });
 
 export const getEntryContextOutputSchema = toolOutputSchema(z.unknown());
+
+type EntryContext = Awaited<
+  ReturnType<ToolContext["services"]["ledgerJournal"]["getContext"]>
+>;
+
+/** Each account's whole count of positions, before and after the entry. */
+type BalanceCounts = Record<string, { before: number; after: number }>;
+
+/**
+ * The context within `MAX_TOOL_RESULT_BYTES` with room for its lead line, or
+ * the context itself when it fits (w31-routine/639). Its balances list every
+ * position of each account the entry posts to, one per lot, before and after
+ * the entry, so an account of 1,400 lots made a 119 KB result whose
+ * `sha256sum` and `slice` came after the 100 KB a host hands a model.
+ *
+ * Everything but the balance lists stays whole. The lists share the room left,
+ * each keeping its leading positions in order: the shortest take their share
+ * first, and what they leave goes to the longer ones. A list whose first
+ * position is over its share is left empty, so an entry over the ceiling on
+ * its own keeps its text and no balances. `balances_counts` counts each
+ * account's whole lists, and the cut result carries the lead line that names
+ * the cut.
+ */
+function entryContextWithin(
+  context: EntryContext,
+): EntryContext & { balances_counts?: BalanceCounts } {
+  const bytes = (value: EntryContext) =>
+    serializedBytes({ ok: true, result: value }) + LEAD_LINE_BYTES;
+  if (bytes(context) <= MAX_TOOL_RESULT_BYTES) return context;
+  const { entry, balances_before, balances_after, ...rest } = context;
+  const lists = (["before", "after"] as const).flatMap((side) =>
+    Object.entries(
+      (side === "before" ? balances_before : balances_after) ?? {},
+    ).map(([account, positions]) => ({
+      side,
+      account,
+      positions,
+      kept: [] as string[],
+    })),
+  );
+  const counts: BalanceCounts = {};
+  for (const { side, account, positions } of lists)
+    (counts[account] ??= { before: 0, after: 0 })[side] = positions.length;
+  const keptOn = (side: "before" | "after") =>
+    Object.fromEntries(
+      lists
+        .filter((list) => list.side === side)
+        .map(({ account, kept }) => [account, kept]),
+    );
+  const cut = (): EntryContext & { balances_counts: BalanceCounts } => ({
+    entry,
+    // A side the ledger did not send stays as it came.
+    balances_before: balances_before && keptOn("before"),
+    balances_after: balances_after && keptOn("after"),
+    balances_counts: counts,
+    ...rest,
+  });
+  let room = MAX_TOOL_RESULT_BYTES - bytes(cut());
+  const bySize = [...lists].sort(
+    (a, b) => serializedBytes(a.positions) - serializedBytes(b.positions),
+  );
+  bySize.forEach((list, rank) => {
+    const share = Math.floor(room / (bySize.length - rank));
+    const items = leadingItemsWithin(
+      list.positions,
+      MAX_TOOL_RESULT_BYTES - share,
+    );
+    // Each list's `[]` is already counted. leadingItemsWithin always keeps
+    // the first position, which may alone be over the share.
+    const size = serializedBytes(items) - 2;
+    if (size > share) return;
+    list.kept = items;
+    room -= size;
+  });
+  const shortened = [
+    ...new Set(
+      lists
+        .filter(({ positions, kept }) => kept.length < positions.length)
+        .map(({ account }) => account),
+    ),
+  ];
+  // Only lists too short to cut: the rest of the result is over on its own.
+  if (shortened.length === 0) return context;
+  const [first, ...others] = shortened;
+  const also = others.length
+    ? ` (and ${others.length} more account${others.length === 1 ? "" : "s"})`
+    : "";
+  return Object.defineProperty(cut(), CUT_AT_RESULT_CEILING, {
+    value: `balances ${CUT_AT_CEILING}, slice and sha256sum whole: ${first} holds ${counts[first].before} positions before, ${counts[first].after} after${also}; the entry-context resource lists them all`,
+  });
+}
 
 export async function executeGetEntryContext(
   ctx: Pick<ToolContext, "services" | "identity" | "ledgerId">,
@@ -357,12 +448,15 @@ export async function executeGetEntryContext(
     logger: toolLogger,
     message: "Failed to read entry context",
     context: { ledgerId },
-    execute: () =>
-      // The same service call as the `ledgerEntryContext` resource twin.
-      services.ledgerJournal.getContext({
-        ledgerId,
-        identity,
-        entryHash: resolveEntryHash(input),
-      }),
+    execute: async () =>
+      // The same service call as the `ledgerEntryContext` resource twin,
+      // which returns the context whole.
+      entryContextWithin(
+        await services.ledgerJournal.getContext({
+          ledgerId,
+          identity,
+          entryHash: resolveEntryHash(input),
+        }),
+      ),
   });
 }

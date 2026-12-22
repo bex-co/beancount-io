@@ -250,6 +250,21 @@ const CLAIMS: Claim[] = [
         : ["getLedgerContext.description"],
   },
   {
+    // w31-routine/639: the entry read cuts only its balance lists at the
+    // same ceiling, and the description says the edit's inputs are whole.
+    id: "getEntryContext stops at 100 KB",
+    doc: "A result stops at 100 KB by cutting `balances_before` and `balances_after`, never `slice` or `sha256sum`",
+    violations: (s) =>
+      MAX_TOOL_RESULT_BYTES === 100_000 &&
+      s.tools
+        .get("getEntryContext")
+        ?.description?.includes(
+          "Balances are cut at 100 KB (balances_counts counts all), never slice or sha256sum; the entry-context resource is whole.",
+        )
+        ? []
+        : ["getEntryContext.description"],
+  },
+  {
     // w31-routine/009: the guide said there was no query-length ceiling after
     // MAX_BQL_QUERY_BYTES shipped; the served BQL tools state the same cap.
     id: "a BQL query is at most 262144 bytes",
