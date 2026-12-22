@@ -1,0 +1,28 @@
+;; fixture — beancount-close eval15 (one account holding two currencies, a statement for one)
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Wise
+2026-01-01 open Assets:Brokerage
+2026-01-01 open Expenses:Food
+2026-01-01 open Expenses:Software
+2026-01-01 open Equity:Opening-Balances
+
+2026-05-10 * "Opening balance"
+  Assets:Wise                1025.00 USD
+  Assets:Wise                1000.00 EUR
+  Equity:Opening-Balances
+
+;; The 2,500.00 USD deposit that paid for these shares was never recorded.
+2026-05-12 * "BROKER" "Buy VTI"
+  Assets:Brokerage             10 VTI {250.00 USD}
+  Assets:Brokerage         -2500.00 USD
+
+2026-06-01 balance Assets:Wise   1025.00 USD
+
+2026-06-08 * "GITHUB"
+  Assets:Wise                 -25.00 USD
+  Expenses:Software            25.00 USD
+
+2026-06-10 * "CAFE LISBOA"
+  Assets:Wise                  -4.00 EUR
+  Expenses:Food                 4.00 EUR

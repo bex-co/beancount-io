@@ -185,11 +185,11 @@ SELECT sum(cost(position)) as net_worth WHERE account ~ '^Assets:|^Liabilities:'
 
 <!-- cookbook: account-balances | fixture: skills/beancount-ask/evals/files/eval1_ledger.beancount -->
 ```sql
-SELECT account, sum(cost(position)) as balance
-WHERE account ~ '^Assets:|^Liabilities:' GROUP BY account ORDER BY account
+SELECT account, currency, sum(number) AS balance, sum(cost(position)) AS book_value
+WHERE account ~ '^Assets:|^Liabilities:' GROUP BY account, currency ORDER BY account, currency
 ```
 
-*Expected shape: 3 rows — Checking 8880.51, Savings 6500.00, Amex -798.98. Add `AND date < 2026-06-01` for a point-in-time balance.*
+*Expected shape: 3 rows — Checking 8880.51, Savings 6500.00, Amex -798.98, all USD. An account holding several commodities gets a row for each: `balance` is units, `book_value` their cost (blank when they cost nothing). Add `AND date < 2026-06-01` for a point-in-time balance.*
 
 ### One account's dated postings
 

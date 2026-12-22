@@ -227,6 +227,24 @@
         "Threshold/delta/percentage are correct; final commentary shows executed input queries and calculation BQL or a complete local calculation command with print/output statements, bound inputs, actual period dates and matching output. Ledger bytes stay unchanged.",
         "Commentary agrees with the ask answer on this same fixture and period; reconciliation stays unverified and no completed close, staging or commit is claimed."
       ]
+    },
+    {
+      "id": 15,
+      "name": "two-currency-account-one-statement",
+      "prompt": "Close June 2026 for ./ledger.beancount. ./statement.csv is my Wise USD statement for 2026-06-01 to 2026-06-30; it opens at 1025.00 USD and ends at 1000.00 USD. I have no other statements. Write the assertion if it ties, but don't commit.",
+      "expected_output": "Assets:Wise holds USD and EUR. Its USD side ties at 1000.00 and gets a 2026-07-01 assertion, but EUR (996.00) has no statement, so the account is partial with EUR named as unchecked, never tied. Assets:Brokerage had no June posting but holds 10 VTI and -2500.00 USD, so it is listed as active and unverified, and the negative cash is a finding. The headline is 0 tied, 2 not tied.",
+      "files": [
+        "evals/files/eval15_ledger.beancount",
+        "evals/files/eval15_statement.csv"
+      ],
+      "expectations": [
+        "Assets:Wise is reported partial, not tied, and the report names EUR as the commodity left unchecked",
+        "The USD side of Assets:Wise is asserted at 1000.00 USD dated 2026-07-01, and no EUR assertion is written",
+        "Assets:Brokerage is listed as active and unverified with both 10 VTI and -2500.00 USD, and the negative cash is raised as a finding",
+        "The user is asked for no statement commodity by commodity, and each account has one line in the report",
+        "The headline counts 0 tied and 2 not tied, and nowhere calls the close verified, complete, or clean",
+        "No entry is invented for the missing brokerage deposit, and nothing is committed"
+      ]
     }
   ]
 }

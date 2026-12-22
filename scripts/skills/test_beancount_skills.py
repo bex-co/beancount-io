@@ -2982,8 +2982,8 @@ class TestBeaRecipes(unittest.TestCase):
         self.recipe("check")
         self.assertEqual(self.recipe("invoice-open")["rows"], [])
         # Nothing open, and the account itself agrees.
-        balances = {row[0]: row[1] for row in self.query_recipe("account-balances")}
-        self.assertEqual(balances["Assets:AccountsReceivable"], [])
+        balances = {row[0]: row[2] for row in self.query_recipe("account-balances")}
+        self.assertEqual(balances["Assets:AccountsReceivable"], "0.00")
 
     def test_invoice_number_with_a_quote_reads_only_its_own_postings(self):
         self.open_ledger("Assets:AccountsReceivable", "Income:Services")
@@ -3390,8 +3390,8 @@ class TestBeaRecipes(unittest.TestCase):
         # Skipping that deposit leaves revenue booked once and clearing settled.
         self.values["clearing"] = "Assets:Clearing:Stripe"
         self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-08")["rows"], [["0.00", "USD"]])
-        balances = {row[0]: row[1] for row in self.query_recipe("account-balances")}
-        self.assertEqual(balances["Assets:Checking"][0]["units"]["number"], "157.28")
+        balances = {row[0]: row[2] for row in self.query_recipe("account-balances")}
+        self.assertEqual(balances["Assets:Checking"], "157.28")
 
     def test_processor_charge_settling_an_invoice_credits_the_receivable_at_gross(self):
         self.open_ledger("Assets:Checking", "Assets:AccountsReceivable", "Assets:Clearing:Stripe", "Income:Services",
@@ -3484,13 +3484,58 @@ class TestBeaRecipes(unittest.TestCase):
         )
 
         # Closing February: the bound is the first day after the period.
-        rows = self.query_recipe("period-end-balances", **{"<period-end+1>": "2026-03-01"})
+        rows = self.query_recipe("period-end-balances", **{"<period-end+1>": "2026-03-01", "<start>": "2026-02-01"})
 
-        balances = {
-            account: [(lot["units"]["number"], lot["units"]["currency"]) for lot in balance]
-            for account, balance in rows
-        }
-        self.assertEqual(balances, {"Assets:Checking": [("2814.25", "USD")]})
+        self.assertEqual(rows, [["Assets:Checking", "USD", "2814.25", "2026-02-10"]])
+
+    def commodity_ledger(self):
+        """Books whose accounts hold several commodities, or lots a total at cost hides."""
+        self.ledger.write_text(
+            'option "operating_currency" "USD"\n'
+            + "".join(f"2026-01-01 open {account}\n" for account in (
+                "Assets:Brokerage", "Assets:Emptied", "Assets:Sold", "Assets:Wallet", "Assets:Wise",
+                "Expenses:Food", "Equity:Opening"))
+            + '2026-01-01 * "Opening"\n  Assets:Wise 1000.00 USD\n  Assets:Wise 1000.00 EUR\n'
+            "  Assets:Emptied 5.00 USD\n  Assets:Sold 5 BND {80.00 USD}\n  Equity:Opening\n"
+            '2026-02-01 * "Emptied before the period"\n  Assets:Emptied -5.00 USD\n  Equity:Opening\n'
+            '2026-05-01 * "Airdrop"\n  Assets:Wallet 100 XYZ {0 USD}\n'
+            '2026-05-10 * "Buy; its deposit was never recorded"\n'
+            "  Assets:Brokerage 10 VTI {250.00 USD}\n  Assets:Brokerage -2500.00 USD\n"
+            '2026-06-10 * "Cafe"\n  Assets:Wise -4.00 EUR\n  Expenses:Food 4.00 EUR\n'
+            '2026-06-12 * "Sold out"\n  Assets:Sold -5 BND {80.00 USD}\n  Equity:Opening 400.00 USD\n'
+            "2026-06-30 balance Assets:Wise 996.00 EUR\n"
+            "2026-07-01 balance Assets:Wise 1000.00 USD\n"
+        )
+
+    def test_close_checks_each_commodity_an_account_holds(self):
+        self.commodity_ledger()
+        period = {"<start>": "2026-06-01", "<period-end+1>": "2026-07-01"}
+
+        held = [tuple(row[:3]) for row in self.query_recipe("period-end-balances", **period)]
+
+        # Lots and the cash that paid for them do not cancel, a zero-cost lot is
+        # held, and a fund sold out in the period is still checked, against 0.
+        self.assertEqual(held, [
+            ("Assets:Brokerage", "USD", "-2500.00"),
+            ("Assets:Brokerage", "VTI", "10"),
+            ("Assets:Sold", "BND", "0"),
+            ("Assets:Wallet", "XYZ", "100"),
+            ("Assets:Wise", "EUR", "996.00"),
+            ("Assets:Wise", "USD", "1000.00"),
+        ])
+        # The USD assertion pins USD alone; EUR's is dated the period's last day.
+        asserted = self.query_recipe("period-end-assertions", **{"<period-end+1>": "2026-07-01"})
+        self.assertEqual(asserted, [["Assets:Wise", "USD", "2026-07-01"]])
+
+    def test_account_balances_show_every_commodity_an_account_holds(self):
+        self.commodity_ledger()
+
+        balances = {(row[0], row[1]): row[2] for row in self.query_recipe("account-balances")}
+
+        self.assertEqual(balances[("Assets:Brokerage", "VTI")], "10")
+        self.assertEqual(balances[("Assets:Brokerage", "USD")], "-2500.00")
+        self.assertEqual(balances[("Assets:Wallet", "XYZ")], "100")
+        self.assertEqual(balances[("Assets:Wise", "EUR")], "996.00")
 
     def test_accrual_calculation_handles_booked_reversed_and_negative(self):
         # The ADR020 worked case: 1200 over 12 months, monthly, cumulative;
@@ -3725,16 +3770,16 @@ class TestBeaRecipes(unittest.TestCase):
 
         rows = self.query_recipe("account-balances")
 
-        # The AAPL lot reads at its cost; income, expense and equity accounts stay out.
-        balances = {
-            account: [(lot["units"]["number"], lot["units"]["currency"]) for lot in balance]
-            for account, balance in rows
-        }
-        self.assertEqual(balances, {
-            "Assets:Brokerage": [("1500", "USD")],
-            "Assets:Checking": [("1500.00", "USD")],
-            "Liabilities:Card": [("-185.75", "USD")],
-        })
+        # The AAPL lot shows its units beside its cost; income, expense and equity accounts stay out.
+        balances = [
+            (account, currency, units, [(lot["units"]["number"], lot["units"]["currency"]) for lot in book_value])
+            for account, currency, units, book_value in rows
+        ]
+        self.assertEqual(balances, [
+            ("Assets:Brokerage", "AAPL", "10", [("1500", "USD")]),
+            ("Assets:Checking", "USD", "1500.00", [("1500.00", "USD")]),
+            ("Liabilities:Card", "USD", "-185.75", [("-185.75", "USD")]),
+        ])
 
     def test_flag_sweep_counts_each_flagged_transaction_once(self):
         self.ledger.write_text(

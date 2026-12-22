@@ -59,14 +59,14 @@ Seven phases: **Scope → Reconcile → Assert → Recurring → Flags → Repor
 
 Local ledger files only. For a ledger hosted on Beancount.io, stop this skill and offer a separately requested hosted workflow or local clone (beancount-init's `references/bea-cli.md`, Hosted ledgers).
 
-Resolve the period (the user's words or the last complete month) and state it. Find the root ledger with the suite's discovery convention. Enumerate **active accounts**: any Assets/Liabilities account with postings in the period or a nonzero balance at period end (bounded by `date < <period-end+1>`, so later entries don't count). Run `bea --file "$ledger" --json --no-input check` first. On failure, report Scope as blocked and copy the validator's exact diagnostic line into a fenced text block in the final response; a paraphrase or numbers alone does not replace it. For a failed balance assertion, show the expected balance, actual balance and difference. State both possible causes to the user — missing or misdated entries, or an incorrect assertion — and ask for the statement to investigate which applies.
+Resolve the period (the user's words or the last complete month) and state it. Find the root ledger with the suite's discovery convention. Enumerate **active accounts**: any Assets/Liabilities account with postings in the period or a nonzero balance at period end (bounded by `date < <period-end+1>`, so later entries don't count). Use the checklist's `period-end-balances` query, which lists each account **per commodity**: a brokerage's shares and its cash are two balances to check, and an overdrawn cash row beside them is a finding. Run `bea --file "$ledger" --json --no-input check` first. On failure, report Scope as blocked and copy the validator's exact diagnostic line into a fenced text block in the final response; a paraphrase or numbers alone does not replace it. For a failed balance assertion, show the expected balance, actual balance and difference. State both possible causes to the user — missing or misdated entries, or an incorrect assertion — and ask for the statement to investigate which applies.
 
 ### 2. Reconcile
 
-For each active account, ask for the period statement (CSV, PDF, or pasted text). Per account **with** a statement, run the `beancount-reconcile` flow (its own confirm gate applies). Record the account's **evidence** — the statement file or files, the statement period, the coverage counts from reconcile's Coverage phase (source / included / excluded rows), and the residual — and exactly one **state**:
+For each active account, ask once for the period statement (CSV, PDF, or pasted text), however many commodities it holds. Per account **with** a statement, run the `beancount-reconcile` flow (its own confirm gate applies); it works in one currency, so an account with several needs the checklist's "Several commodities in one account". Record the account's **evidence** — the statement file or files, the statement period, the coverage counts from reconcile's Coverage phase (source / included / excluded rows), and the residual — and exactly one **state**:
 
-- **tied** — a passing assertion over the whole close period.
-- **partial** — reconcile withheld the assertion over unresolved suspects or mismatches (a reported finding with its residual, not a failure to retry).
+- **tied** — every commodity the enumeration lists for the account has its own passing assertion over the whole close period.
+- **partial** — reconcile withheld an assertion over unresolved suspects or mismatches (a reported finding with its residual, not a failure to retry), or only some of the account's commodities were checked. Name the commodities left unchecked: a USD assertion says nothing about the account's EUR.
 - **partly covered** — the statement period does not span the close period, even if it ties over its own span.
 - **unverified** — no statement.
 - **blocked** — the step could not run, with the reason (for example, reconcile is not installed, or the user stopped).
@@ -77,7 +77,7 @@ An owner or a due date may be attached to a step or an account **only when the u
 
 ### 3. Assert
 
-Every tied account now has a period-end `balance` assertion (reconcile appends them). Check that each active account has an assertion dated ≥ period end + 1 (the day-after rule — see beancount-reconcile; for 2026-06, on or after 2026-07-01). A `balance` assertion checks the balance at the start of its date, so one dated on the period's last day leaves out that day's postings and does not pin the period. Accounts without one are **unpinned** in the report. An assertion that pins only part of the close period (a partly covered account) does not pin the close — the account stays partly covered, not tied.
+Every tied account now has a period-end `balance` assertion for each commodity (reconcile appends them). A `balance` directive checks one commodity, so check that each account and commodity from the enumeration has an assertion (the checklist's `period-end-assertions` query) dated ≥ period end + 1 (the day-after rule — see beancount-reconcile; for 2026-06, on or after 2026-07-01). A `balance` assertion checks the balance at the start of its date, so one dated on the period's last day leaves out that day's postings and does not pin the period. An account missing one for any commodity is **unpinned** in the report. An assertion that pins only part of the close period (a partly covered account) does not pin the close — the account stays partly covered, not tied.
 
 ### 4. Recurring completeness
 
@@ -93,7 +93,7 @@ List every `!`-flagged entry dated in or before the period. Each is either resol
 
 ### 6. Report
 
-Generate the period's numbers with the `close-income-statement` and `close-balance-sheet` recipes in `references/close-checklist.md`, both at book value (`-x at_cost`) — the valuation the checklist's period-end balances use — so a cost-basis lot counts at cost and an unpriced commodity (an `@`-priced foreign charge, an option lot) appears in its own units. State that valuation in the report. Expense totals in the operating currency come from beancount-ask's `weight` recipes (`top-expenses` counts `300 EUR @ 1.10 USD` as the 330 USD paid); without beancount-ask installed, report the two statements only. A report that exits 1 with `result.missing_prices` is a valuation gap (beancount-init's `references/bea-cli.md`, Read and check): list the missing prices in the close report. When the ledger holds investments, the period's realized gains per closed lot come from beancount-trade's `references/realized-gains.md` (from this skill's folder, `../beancount-trade/references/realized-gains.md`), tied to the booked gain postings. Period commentary — why a category changed versus the prior period — uses beancount-ask's variance recipe (`references/bql-recipes.md` section 9 in beancount-ask, from this skill's folder `../beancount-ask/references/bql-recipes.md`) under the user's stated threshold policy: the same figures ask would give for the same fixture and period, each driver citing its postings, anything unsupported labelled unresolved. Close never restates a delta without that recipe behind it.
+Generate the period's numbers with the `close-income-statement` and `close-balance-sheet` recipes in `references/close-checklist.md`, both at book value (`-x at_cost`), so a cost-basis lot counts at cost and an unpriced commodity (an `@`-priced foreign charge, an option lot) appears in its own units. State that valuation in the report; the checklist's period-end balances are units per commodity, not book value. Expense totals in the operating currency come from beancount-ask's `weight` recipes (`top-expenses` counts `300 EUR @ 1.10 USD` as the 330 USD paid); without beancount-ask installed, report the two statements only. A report that exits 1 with `result.missing_prices` is a valuation gap (beancount-init's `references/bea-cli.md`, Read and check): list the missing prices in the close report. When the ledger holds investments, the period's realized gains per closed lot come from beancount-trade's `references/realized-gains.md` (from this skill's folder, `../beancount-trade/references/realized-gains.md`), tied to the booked gain postings. Period commentary — why a category changed versus the prior period — uses beancount-ask's variance recipe (`references/bql-recipes.md` section 9 in beancount-ask, from this skill's folder `../beancount-ask/references/bql-recipes.md`) under the user's stated threshold policy: the same figures ask would give for the same fixture and period, each driver citing its postings, anything unsupported labelled unresolved. Close never restates a delta without that recipe behind it.
 
 When native-unit book values differ from operating-currency weights, show both and quote the executed per-category weight query with its rows. A combined expense total does not replace the converted category amounts.
 
@@ -102,11 +102,12 @@ Compute deltas, percentages and bridge components with BQL or a local decimal ca
 Assemble the close report:
 
 ```
-Close: 2026-06 (2026-06-01 … 2026-06-30) — 1 tied, 1 not tied
+Close: 2026-06 (2026-06-01 … 2026-06-30) — 1 tied, 2 not tied
 Accounts:
   Assets:Bank:Checking — tied (june-checking.csv, 2026-06-01…06-30; coverage 42 source / 42 included / 0 excluded; residual 0.00; ties to 7,874.60)
+  Assets:Wise — partial (USD ties to 1,000.00: wise-usd.csv, 2026-06-01…06-30; coverage 3 source / 3 included / 0 excluded; residual 0.00. Unchecked: EUR 996.00, no statement)
   Liabilities:CreditCard:Amex — unverified (no statement)
-Assertions: 1 pinned, 1 unpinned
+Assertions: 1 pinned, 2 unpinned
 Recurring gaps: NETFLIX (present Apr, May — absent Jun)   Flags carried: 1 (2026-06-21 ! WHOLE FOODS)
 Income: 3,000.00        Expenses: 203.60        Net: +2,796.40
 check (ledger validity): PASS — the ledger is valid; that alone does not verify this close
@@ -114,7 +115,7 @@ check (ledger validity): PASS — the ledger is valid; that alone does not verif
 
 Write the `check (ledger validity):` line exactly as the template shows; a bare "`bea check` passed" does not replace it.
 
-The headline counts **tied accounts only** as reconciled and names the not-tied count; the account lines list every account that is not tied with its state. Never call the close "verified", "complete", or "clean" — in the headline, the report, or the commit message — unless every active account is tied over the whole period. This includes qualified labels such as "partially verified"; use the explicit account states and tied/not-tied counts instead. A green `check` line is ledger validity only.
+The headline counts **tied accounts only** as reconciled and names the not-tied count; the account lines list every account that is not tied with its state. Never call the close "verified", "complete", or "clean" — in the headline, the report, or the commit message — unless every active account is tied, in every commodity, over the whole period. This includes qualified labels such as "partially verified"; use the explicit account states and tied/not-tied counts instead. A green `check` line is ledger validity only.
 
 ### 7. Commit
 

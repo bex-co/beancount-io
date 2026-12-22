@@ -92,11 +92,11 @@ The threshold applies to each transaction's expense total in one currency, so a 
 
 <!-- recipe: account-balances -->
 ```sql
-SELECT account, sum(cost(position)) as balance
-WHERE account ~ '^Assets:|^Liabilities:' GROUP BY account ORDER BY account
+SELECT account, currency, sum(number) AS balance, sum(cost(position)) AS book_value
+WHERE account ~ '^Assets:|^Liabilities:' GROUP BY account, currency ORDER BY account, currency
 ```
 
-Point-in-time: add `AND date < 2026-07-01`. For "does this match my bank" → that's `beancount-reconcile`, not a query. For an account's dated postings with a running balance, run `bea report register ACCOUNT` instead of querying — its last row is the trial-balance total.
+One row per account and commodity: `balance` is the units held, `book_value` their cost (blank when they cost nothing). Do not drop `currency` from the grouping: at cost, shares and the negative cash that paid for them cancel, and the account reads as empty. A row at 0 has been emptied; add `HAVING sum(number) != 0` after the `GROUP BY` to leave those out. Point-in-time: add `AND date < 2026-07-01`. For "does this match my bank" → that's `beancount-reconcile`, not a query. For an account's dated postings with a running balance, run `bea report register ACCOUNT` instead of querying — its last row is the trial-balance total.
 
 ## 8. Holdings, market value, and unrealized gains (open lots)
 
