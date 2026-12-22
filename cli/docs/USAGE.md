@@ -1459,6 +1459,10 @@ them in the set's own order, which can list one combination twice. A list such
 as `other_accounts` joins in its own order. `str(tags)` and `str(links)` keep
 `bean-query`'s text, `frozenset({'bike', 'car'})`, with the members sorted the
 same way, so grouping by it also gives one count per combination.
+On `#notes` and `#documents`, BQL can compare `tags` and `links`, so
+`SELECT tags, count(*) FROM #notes GROUP BY tags` and `SELECT DISTINCT tags
+FROM #notes` run as written, with one row per combination; `joinstr` reads
+them there too. `bean-query` refuses that `GROUP BY` and that `joinstr`.
 Grouping by a column BQL cannot hash — `other_accounts`, `balance`, `meta`,
 `entry.meta`, or a directive such as `entry` — is a usage error (exit **2**)
 naming the column as the query writes it, with its type, whether `GROUP BY`

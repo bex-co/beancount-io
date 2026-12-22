@@ -558,6 +558,23 @@ class _PresentCell:
         return None if row[self.converter.index] is None else self.converter(row, dformat)
 
 
+def _plain_frozensets() -> None:
+    """Type a note's and a document's `tags` and `links` as the hashable `frozenset` they hold (w1/649).
+
+    Upstream types a transaction's as `set` but leaves `#notes` and
+    `#documents` with the annotation, `frozenset[str]`. `issubclass` raises on
+    that, so `GROUP BY tags` was refused as unhashable, and DISTINCT compared
+    pickled bytes, which follow the set's own order: `#car #bike` and
+    `#bike #car` stayed two rows.
+    """
+    from beanquery.sources.beancount import _TABLES
+
+    for table in _TABLES:
+        for column in table.columns.values():
+            if get_origin(column.dtype) is frozenset:
+                column.dtype = frozenset
+
+
 def _patch_beanquery() -> None:
     """bea's corrections to upstream's evaluation, in place before a query compiles."""
     from beancount.core.inventory import Inventory
@@ -570,6 +587,9 @@ def _patch_beanquery() -> None:
     _null_safe_ordering()
     # Every `-m` path reads this table: bea's own calls and upstream's shell behind `--source`.
     CONVERTING_TYPES[Inventory] = _inventory_columns
+    _plain_frozensets()
+    if [frozenset] not in [joinstr.__intypes__ for joinstr in query_compile.FUNCTIONS["joinstr"]]:
+        query_env.function([frozenset], str, name="joinstr")(",".join)
     for joinstr in query_compile.FUNCTIONS["joinstr"]:
         joinstr.__call__ = _joinstr
     for str_function in query_compile.FUNCTIONS["str"]:
@@ -615,8 +635,9 @@ def _any_or_all(self: Any, node: Any) -> Any:
     matched it: `'food' = ANY(tags)` was refused `operator "equal(str, object)"
     not supported` while `'food' IN tags` answered. Their members are text, as
     upstream types those of `accounts`. A note's or a document's tags, a
-    `frozenset[str]`, are a set too. An untyped left operand is cast to the
-    members' type, as upstream casts one side of a comparison to the other's.
+    `frozenset`, are a set too, of text under any alias: no other column has
+    that type. An untyped left operand is cast to the members' type, as
+    upstream casts one side of a comparison to the other's.
     """
     from beanquery import types
     from beanquery.compiler import CompilationError
@@ -643,7 +664,8 @@ def _any_or_all(self: Any, node: Any) -> Any:
         raise CompilationError(f"not a list or set but {right_dtype}", node.right)
     column = right.getter if isinstance(right, EvalGetter) else right
     name = getattr(column, "name", type(column).__name__)
-    untyped = str if isinstance(column, EvalColumn) and name in _TEXT_MEMBERS else object
+    text = right_dtype is frozenset or (isinstance(column, EvalColumn) and name in _TEXT_MEMBERS)
+    untyped = str if text else object
     (member,) = get_args(right.dtype) or (untyped,)
     left = self._compile(node.left)
     if left.dtype is object and (cast := types.MAP.get(member)) is not None:
@@ -2057,14 +2079,11 @@ def build_shell(
                 if self.settings.format == "text":
                     rows = [tuple(_inert_cell(_text_cell(value)) for value in row) for row in rows]
                     # Upstream renders `set` sorted and separated but has no
-                    # renderer for `frozenset[str]`, the type of `tags` and
+                    # renderer for `frozenset`, the type of `tags` and
                     # `links` on `#notes` and `#documents`: those cells printed
                     # the Python repr in hash order (w5/179).
                     description = [
-                        Column(column.name, set)
-                        if (get_origin(column.datatype) or column.datatype) is frozenset
-                        else column
-                        for column in description
+                        Column(column.name, set) if column.datatype is frozenset else column for column in description
                     ]
                     # A metadata cell is already its text (`_metadata_cell`);
                     # upstream's renderers for these columns expect the dict.
@@ -3371,9 +3390,9 @@ class _Ungroupable(NamedTuple):
 def _groupable(name: str, dtype: Any) -> str | None:
     """What `GROUP BY` takes for an expression of this type: itself, its text, or None when neither works.
 
-    `joinstr` reads a set and `str` the other values BQL cannot hash, a
-    note's `frozenset[str]` of tags included. No function reads the
-    `typing.Set[str]` behind `accounts`, whose type has no `__mro__`. A
+    `joinstr` reads a set and `str` the other values BQL cannot hash. A note's
+    or a document's `tags` is a `frozenset`, which hashes. No function reads
+    the `typing.Set[str]` behind `accounts`, which `issubclass` rejects. A
     directive compiles as hashable and fails on its metadata, and its text
     carries the ledger's path and line numbers (w1/520, w1/647).
     """
@@ -3382,12 +3401,12 @@ def _groupable(name: str, dtype: Any) -> str | None:
     try:
         hashable = issubclass(dtype, Hashable)
     except TypeError:
-        return f"str({name})" if hasattr(dtype, "__mro__") else None
+        return None
     if dtype.__name__ in {directive.__name__ for directive in ALL_DIRECTIVES}:
         return None
     if hashable:
         return name
-    return f"joinstr({name})" if issubclass(dtype, (set, frozenset)) else f"str({name})"
+    return f"joinstr({name})" if issubclass(dtype, set) else f"str({name})"
 
 
 def _ungroupable_columns(exc: TypeError, statement: str) -> tuple[list[_Ungroupable], bool] | None:

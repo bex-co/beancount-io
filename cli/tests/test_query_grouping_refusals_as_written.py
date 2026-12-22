@@ -354,7 +354,7 @@ def test_an_order_by_column_bql_cannot_hash_is_ordered_by_its_text(
             "SELECT date, tags, count(*) FROM #notes GROUP BY date",
             ("tags",),
             [
-                "Group by its text as well: SELECT str(tags), ... GROUP BY date, str(tags)",
+                "Group by it as well: GROUP BY date, tags",
                 "Or select an aggregate of it instead: max(tags)",
             ],
             id="note-tags",
