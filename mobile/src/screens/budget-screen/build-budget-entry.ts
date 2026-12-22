@@ -10,6 +10,7 @@ import type {
   BudgetInterval,
   LedgerEntryType,
 } from "../../generated-graphql/types";
+import { asIncomeTarget, isUnderRoot } from "./selectors/budget-selectors";
 
 export type BudgetEntryInput = {
   account: string;
@@ -101,20 +102,6 @@ export function refusesBudgetInterval(error: unknown): boolean {
   );
 }
 
-function isIncomeAccount(account: string, incomeRoot?: string): boolean {
-  return (
-    Boolean(incomeRoot) &&
-    (account === incomeRoot || account.startsWith(`${incomeRoot}:`))
-  );
-}
-
-/** A target typed as the positive amount someone hopes to earn, stored negative. */
-function asIncomeTarget(amount: string): string {
-  if (amount.startsWith("-")) return amount;
-  const unsigned = amount.replace(/^\+/u, "");
-  return Number(unsigned) === 0 ? unsigned : `-${unsigned}`;
-}
-
 /** A spending cap typed with a sign: stored as the positive amount. */
 function asSpendingCap(amount: string): string {
   return amount.replace(/^[+-]/u, "");
@@ -146,7 +133,7 @@ export function buildBudgetEntry({
       amount: {
         number: !incomeRoot
           ? amount
-          : isIncomeAccount(trimmedAccount, incomeRoot)
+          : isUnderRoot(trimmedAccount, incomeRoot)
             ? asIncomeTarget(amount)
             : asSpendingCap(amount),
         currency: code,
