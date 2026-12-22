@@ -156,6 +156,32 @@ describe("readDateColumn's order", () => {
     });
   });
 
+  // `31/04/2026` and `29/02/2026` are off the calendar: `bea import --csv
+  // auto`'s strptime reads them under no order, so they prove none (the row
+  // itself is still named a calendar mistake); a real day over 12 decides.
+  it("does not let a day off the calendar decide the order", () => {
+    expect(resolveDateOrder(["31/04/2026", "05/06/2026"], "mdy")).toEqual({
+      kind: "assumed",
+      order: "mdy",
+      example: "05/06/2026",
+    });
+    expect(resolveDateOrder(["29/02/2026", "05/06/2026"], "dmy")).toEqual({
+      kind: "assumed",
+      order: "dmy",
+      example: "05/06/2026",
+    });
+    expect(resolveDateOrder(["04/31/2026", "05/06/2026"], "dmy")).toEqual({
+      kind: "assumed",
+      order: "dmy",
+      example: "05/06/2026",
+    });
+    // Leap day in a leap year is a real date and still decides.
+    expect(resolveDateOrder(["29/02/2028", "05/06/2028"], "mdy")).toEqual({
+      kind: "decided",
+      order: "dmy",
+    });
+  });
+
   it("assumes the language's order when nothing decides, naming a date to check", () => {
     expect(resolveDateOrder(["03/03/2026", "03/04/2026"], "mdy")).toEqual({
       kind: "assumed",
