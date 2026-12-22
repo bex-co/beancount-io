@@ -588,8 +588,14 @@ def _patch_beanquery() -> None:
     # Every `-m` path reads this table: bea's own calls and upstream's shell behind `--source`.
     CONVERTING_TYPES[Inventory] = _inventory_columns
     _plain_frozensets()
-    if [frozenset] not in [joinstr.__intypes__ for joinstr in query_compile.FUNCTIONS["joinstr"]]:
-        query_env.function([frozenset], str, name="joinstr")(",".join)
+    # Every function upstream registers for `set` reads those columns too (w1/649, w1/650).
+    for intypes, outtype, function in (
+        ([frozenset], str, query_env.joinstr),
+        ([str, frozenset], str, query_env.findfirst),
+        ([frozenset], int, query_env.length),
+    ):
+        if intypes not in [known.__intypes__ for known in query_compile.FUNCTIONS[function.__name__]]:
+            query_env.function(intypes, outtype)(function)
     for joinstr in query_compile.FUNCTIONS["joinstr"]:
         joinstr.__call__ = _joinstr
     for str_function in query_compile.FUNCTIONS["str"]:

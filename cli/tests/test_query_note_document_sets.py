@@ -1,8 +1,9 @@
-"""`tags` and `links` on `#notes` and `#documents` group, deduplicate and join (w1/649).
+"""`tags` and `links` on `#notes` and `#documents` group, deduplicate and read as sets (w1/649, w1/650).
 
 Upstream types them `frozenset[str]`, so `GROUP BY tags` was refused with
 `joinstr(tags)` recipes that no function matched there, and `DISTINCT tags`
 listed one combination twice when two entries wrote it in another order.
+`findfirst` and `length`, registered for `set`, matched nothing there either.
 """
 
 from __future__ import annotations
@@ -100,6 +101,30 @@ def test_source_runs_the_same_queries(tmp_path: Path, table: str, column: str) -
         result = _bea(tmp_path, "query", "--source", "main.bean", query)
         assert result.returncode == 0, f"{query}\n{result.stderr}"
         assert len(result.stdout.splitlines()) == 2 + len(COUNTS[column]), result.stdout
+
+
+@pytest.mark.parametrize(
+    ("column", "pattern", "cells"),
+    [
+        ("tags", "car", [["car", 2], ["car", 2], [None, 0]]),
+        # Both members match, so the first in sorted order is the answer.
+        ("tags", ".", [["bike", 2], ["bike", 2], [None, 0]]),
+        ("links", "inv", [["inv-1", 1], [None, 0], [None, 0]]),
+    ],
+)
+def test_findfirst_and_length_read_the_members(
+    tmp_path: Path, table: str, column: str, pattern: str, cells: list[list[object]]
+) -> None:
+    query = f"SELECT findfirst('{pattern}', {column}) AS f, length({column}) AS n FROM {table} ORDER BY date"
+    result = _bea(tmp_path, "--json", "--file", "main.bean", "query", query)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["data"]["rows"] == cells
+
+    source = _bea(tmp_path, "query", "--source", "main.bean", query)
+    assert source.returncode == 0, source.stderr
+    assert [line.split() for line in source.stdout.splitlines()[2:]] == [
+        [str(cell) for cell in row if cell is not None] for row in cells
+    ]
 
 
 @both_columns
