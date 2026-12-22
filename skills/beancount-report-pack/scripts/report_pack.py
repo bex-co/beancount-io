@@ -34,7 +34,13 @@ STATEMENTS = (
     ("holdings", "holdings.csv", True),
 )
 INCLUDE = re.compile(r'^\s*include\s+"([^"]+)"', re.MULTILINE)
+OPERATING = re.compile(r'^\s*option\s+"operating_currency"\s+"([^"]+)"', re.MULTILINE)
+#: Valuations that leave amounts in more than one commodity.
+PER_COMMODITY = ("units", "at_cost", "at_value")
+#: bea computes to 28 significant digits; less than this share of what was summed is not an amount.
+DIGITS = Decimal("1e-24")
 Balance = dict[str, Any]
+Amounts = dict[str, Decimal]
 
 
 class PackError(Exception):
@@ -64,6 +70,13 @@ def closure(root: Path) -> list[Path]:
             target = pattern if os.path.isabs(pattern) else str(current.parent / pattern)
             pending.extend(Path(match).resolve() for match in sorted(glob.glob(target, recursive=True)))
     return sorted(seen)
+
+
+def operating_currencies(root: Path) -> list[str]:
+    """The ledger's operating currencies with the root file's first, as Beancount keeps them."""
+    files = [root, *(path for path in closure(root) if path != root)]
+    found = [currency for path in files for currency in OPERATING.findall(path.read_text(encoding="utf-8", errors="replace"))]
+    return list(dict.fromkeys(found))
 
 
 def digest_of(files: list[Path], base: Path) -> tuple[str, list[tuple[str, str]]]:
@@ -138,6 +151,136 @@ def show(balance: dict[str, Any]) -> str:
     return ", ".join(f"{value} {currency}" for currency, value in sorted(balance.items())) or "0"
 
 
+def add(into: Amounts, currency: str, number: Decimal) -> None:
+    into[currency] = into.get(currency, Decimal(0)) + number
+
+
+def tidy(balance: Amounts) -> Amounts:
+    """For prose: 1093.00, not 1093.000000000000000000000000."""
+    return {c: round(n, 12).normalize() if n.as_tuple().exponent < -12 else n for c, n in balance.items()}  # type: ignore[operator]
+
+
+def less(left: Amounts, right: Amounts) -> Amounts:
+    out = dict(left)
+    for currency, number in right.items():
+        add(out, currency, -number)
+    return out
+
+
+class Postings:
+    """What the ledger's postings leave unbalanced through the period's end, in the pack's valuation.
+
+    A posting with `@` balances by its price, so an exchange leaves both of its
+    currencies in the books (Beancount's conversion balance), and in units a lot
+    leaves itself and what it cost. A balance sheet that spans commodities cannot
+    cancel to zero then: it must leave exactly this. Read with BQL, never from a
+    statement (w1/669).
+    """
+
+    def __init__(self, bea: Bea, sheet: dict[str, Any], income: dict[str, Any], operating: list[str]) -> None:
+        self.bea, self.valued_as, self.operating = bea, sheet["conversion"], operating
+        self.start, self.end, self.as_of = sheet["period"]["start"], sheet["period"]["end_exclusive"], sheet["as_of"]
+        flows = {income["income"]["account"], income["expenses"]["account"]}
+        roots = flows | {sheet[name]["account"] for name in ("assets", "liabilities", "equity")}
+        self.rates: dict[tuple[str, str, str], Decimal | None] = {}
+        self.noise: Amounts = {}
+        everything: Amounts = {}
+        rooted: Amounts = {}
+        cost: Amounts = {}
+        cost_before: Amounts = {}
+        # Income and expenses are worth what they were on their own day, balances what
+        # they are at the period's end; only `at_value` reads prices, so only it needs days.
+        day = "date" if self.valued_as == "at_value" else "NULL"
+        rows = bea.data(
+            "query",
+            "--",
+            f"SELECT root(account, 1) AS root, date < {self.start} AS before, {day} AS day, currency, cost_number, cost_currency, "
+            f"sum(number) AS held WHERE date < {self.end} GROUP BY root, before, day, currency, cost_number, cost_currency",
+        )["rows"]
+        holdings = [
+            (root, before, on if on and root in flows and not before else self.as_of, currency, None if number is None else (Decimal(number), paid_in), Decimal(held))
+            for root, before, on, currency, number, paid_in, held in rows
+        ]
+        if self.valued_as == "at_value":
+            wanted = {(currency, lot[1], when) for _, _, when, currency, lot, _ in holdings if lot}
+            bare = {(currency, when) for _, _, when, currency, lot, _ in holdings if not lot} | {(lot[1], self.as_of) for *_, lot, _ in holdings if lot}
+            self.read_rates(sorted(wanted | {(currency, target, when) for currency, when in bare for target in operating}))
+        for root, before, when, currency, lot, units in holdings:
+            worth_in, worth = self.value(units, currency, lot, when)
+            cost_in, paid = (currency, units) if lot is None else (lot[1], units * lot[0])
+            add(everything, worth_in, worth)
+            add(cost, cost_in, paid)
+            add(self.noise, worth_in, abs(worth) * DIGITS)
+            add(self.noise, cost_in, abs(paid) * DIGITS)
+            if root in roots:
+                add(rooted, worth_in, worth)
+            if before:
+                add(cost_before, cost_in, paid)
+        # bea may open a period with entries that net the earlier postings at cost.
+        # Its sheet then leaves only what the period adds; the rest is on the opening line.
+        opening: Amounts = {}
+        for currency, number in cost_before.items():
+            worth_in, worth = self.value(number, currency, None, self.as_of)
+            add(opening, worth_in, worth)
+        #: (left in the books, left in the five roots, left at cost) for each way of opening the period.
+        self.ways = [(everything, rooted, cost), (less(everything, opening), less(rooted, opening), less(cost, cost_before))]
+        self.chosen = self.ways[0]
+
+    def read_rates(self, wanted: list[tuple[str, str, str]]) -> None:
+        for at in range(0, len(wanted), 100):
+            some = wanted[at : at + 100]
+            columns = ", ".join(f"getprice('{base}', '{quote}', {when}) AS r{n}" for n, (base, quote, when) in enumerate(some))
+            rows = self.bea.data("query", "--", f"SELECT {columns} LIMIT 1")["rows"]
+            self.rates.update((key, None if rate is None else Decimal(rate)) for key, rate in zip(some, rows[0] if rows else []))
+
+    def value(self, units: Decimal, currency: str, lot: tuple[Decimal, str] | None, when: str) -> tuple[str, Decimal]:
+        """One holding in the pack's valuation, as bea documents each: (currency, number)."""
+        if self.valued_as == "units" or (lot is None and self.valued_as == "at_cost"):
+            return currency, units
+        if lot is not None:
+            rate = self.rates.get((currency, lot[1], when)) if self.valued_as == "at_value" else None
+            return lot[1], units * (lot[0] if rate is None else rate)
+        if currency not in self.operating:
+            for target in self.operating:
+                rate = self.rates.get((currency, target, when))
+                if rate is not None:
+                    return target, units * rate
+        return currency, units
+
+    def real(self, differences: Amounts) -> Amounts:
+        """`differences` without what only the last digits of a long decimal make."""
+        return {c: d for c, d in differences.items() if abs(d) > self.noise.get(c, Decimal(0))}
+
+    def settle_sheet(self, held: dict[str, Decimal | None]) -> tuple[Amounts, bool]:
+        """What the sheet leaves beyond the postings, by the way of opening the period that fits it best."""
+        tried = []
+        for way in self.ways:
+            diff, unvalued = residuals(held, {c: -n for c, n in way[1].items()})
+            tried.append((self.real(diff), unvalued, way))
+        diff, unvalued, self.chosen = min(tried, key=lambda one: (len(one[0]), sum(map(abs, one[0].values()))))
+        return diff, unvalued
+
+    def disclosed(self) -> str | None:
+        """The Left visible line for what the balance sheet leaves, or None when it cancels."""
+        left = self.real(self.chosen[0])
+        if not left:
+            return None
+        why = {
+            "units": "currency exchanges booked with a price and lots held at cost",
+            "at_cost": "currency exchanges booked with a price",
+            "at_value": "currency exchanges booked with a price and changes in market value",
+        }[self.valued_as]
+        rows = self.bea.data("query", "--", f"SELECT sum(weight) AS accepted WHERE date < {self.end}")["rows"]
+        accepted = self.real({a["units"]["currency"]: Decimal(a["units"]["number"]) for (held,) in rows for a in held or []})
+        rounding = f", with {show(tidy(accepted))} of rounding the ledger's tolerance accepted" if accepted else ""
+        if not self.real(less(left, accepted)):
+            why, rounding = "rounding the ledger's tolerance accepted", ""
+        return (
+            f"The balance sheet does not cancel to zero in `{self.valued_as}`: {show(tidy(left))} is left by {why}{rounding}. "
+            "The ledger's own postings leave the same amounts"
+        )
+
+
 class Check:
     def __init__(self, name: str, claim: str) -> None:
         self.name, self.claim, self.status, self.detail = name, claim, "pass", ""
@@ -153,10 +296,12 @@ class Check:
             self.status, self.detail = "pass", "difference within disclosed rounding residual " + show(differences)
 
 
-def check_balance_sheet(sheet: dict[str, Any]) -> Check:
+def check_balance_sheet(sheet: dict[str, Any], postings: Postings | None) -> Check:
     check = Check(
         "Balance sheet balances",
-        "assets + liabilities + equity (with current earnings) + what accounts outside the five roots hold = 0, in Beancount signs",
+        "assets + liabilities + equity (with current earnings) + what accounts outside the five roots hold = 0, in Beancount signs"
+        if postings is None
+        else "assets + liabilities + equity (with current earnings) = what a BQL sum of the ledger's postings leaves in those accounts, in Beancount signs",
     )
     assets, liabilities = total(sheet["assets"]), total(sheet["liabilities"])
     if sheet.get("equity_reconciled"):
@@ -169,6 +314,9 @@ def check_balance_sheet(sheet: dict[str, Any]) -> Check:
     # 686). Older bea has no such line and counts it in total equity.
     left, bad2 = residuals(left, dec(sheet.get("unrooted_balance")))
     diff, bad3 = residuals(left, equity)
+    if postings is not None:
+        diff, bad4 = postings.settle_sheet(dict(diff))
+        bad3 = bad3 or bad4
     check.settle(diff, bad1 or bad2 or bad3 or any(v is None for v in equity.values()))
     return check
 
@@ -180,10 +328,12 @@ def check_profit(sheet: dict[str, Any], income: dict[str, Any]) -> Check:
     return check
 
 
-def check_trial_balance(trial: dict[str, Any], sheet: dict[str, Any], income: dict[str, Any]) -> Check:
+def check_trial_balance(trial: dict[str, Any], sheet: dict[str, Any], income: dict[str, Any], postings: Postings | None) -> Check:
     check = Check(
         "Trial balance agrees with the statements",
-        "each root total in the trial balance equals the same root in its statement, and its valuation adjustment and rounding residual the balance sheet's",
+        "each root total in the trial balance equals the same root in its statement, and its valuation adjustment and rounding residual the balance sheet's"
+        if postings is None
+        else "each root total in the trial balance equals the same root in its statement, and what its other lines (in units, its conversions row) net is what the ledger's postings leave",
     )
     pairs = [(total(trial[r]), total(sheet[r])) for r in ("assets", "liabilities", "equity")]
     pairs += [(total(trial[r]), total(income[r])) for r in ("income", "expenses")]
@@ -191,27 +341,53 @@ def check_trial_balance(trial: dict[str, Any], sheet: dict[str, Any], income: di
     # lines; the sheet withholds them when it spans commodities. bea 0.4.1 and older
     # have no adjustment line, and older releases than w1/304 no separate rounding line.
     if sheet.get("equity_reconciled"):
-        for line in ("valuation_adjustment", "rounding_residual"):
-            if trial.get(line) is not None:
+        for line in ("valuation_adjustment", "rounding_residual", "unrooted_balance"):
+            if trial.get(line) is not None and sheet.get(line) is not None:
                 pairs.append((dec(trial[line]), dec(sheet[line])))
+    elif postings is not None:
+        _, rooted, cost = postings.chosen
+        if postings.valued_as == "units":
+            # In units the trial balance keeps the entry Beancount closes a period
+            # with, which books the conversion balance at cost out through equity
+            # (`Equity:Conversions:Current`). The sheet leaves that entry out.
+            pairs[2] = (pairs[2][0], residuals(pairs[2][1], {c: -n for c, n in cost.items()})[0])  # type: ignore[assignment]
+        elif trial.get("valuation_adjustment") is not None:
+            lines: dict[str, Decimal | None] = {}
+            for line in ("valuation_adjustment", "rounding_residual", "unrooted_balance"):
+                lines = dict(residuals(lines, dec(trial.get(line)))[0])
+            pairs.append((lines, {c: -n for c, n in rooted.items()}))
     differences: dict[str, Decimal] = {}
     unvalued = False
     for one, other in pairs:
         negated = {c: None if v is None else -v for c, v in other.items()}
         diff, bad = residuals(one, negated)
         unvalued = unvalued or bad
-        for currency, value in diff.items():
+        for currency, value in (postings.real(diff) if postings else diff).items():
             differences[currency] = differences.get(currency, Decimal(0)) + abs(value)
     check.settle(differences, unvalued)
     return check
+
+
+def cash_digits(flow: dict[str, Any]) -> Amounts:
+    """What bea's 28-digit sums can lose in the last digits, on a lot with a repeating unit cost."""
+    lost: Amounts = {}
+    for line in ("opening", "net_change", "closing"):
+        for currency, number in dec(flow[line]).items():
+            add(lost, currency, abs(number or Decimal(0)) * DIGITS)
+    return lost
 
 
 def check_cash_roll(flow: dict[str, Any]) -> Check:
     check = Check("Cash rolls forward", "opening cash + net change = closing cash (any gap equals the disclosed rounding residual)")
     moved, bad1 = residuals(dec(flow["opening"]), dec(flow["net_change"]))
     negative_closing = {c: None if v is None else -v for c, v in dec(flow["closing"]).items()}
-    diff, bad2 = residuals(moved, negative_closing)
-    check.settle(diff, bad1 or bad2, allowance=dec(flow["rounding_residual"]))  # type: ignore[arg-type]
+    gap, bad2 = residuals(moved, negative_closing)
+    # The residual is what closing cash holds beyond opening and net change, so it
+    # must cancel the gap. Allowing any gap up to its size would pass a wrong cent.
+    diff, bad3 = residuals(dict(gap), dec(flow["rounding_residual"]))
+    check.settle(diff, bad1 or bad2 or bad3, allowance=cash_digits(flow))
+    if check.status == "pass":
+        check.detail = "difference is the disclosed rounding residual " + show(gap) if any(gap.values()) else ""
     return check
 
 
@@ -243,7 +419,10 @@ def check_cash_independent(bea: Bea, flow: dict[str, Any]) -> Check:
             recomputed[currency] = recomputed.get(currency, Decimal(0)) + number
     negated: dict[str, Decimal | None] = {currency: -number for currency, number in recomputed.items()}
     diff, unvalued = residuals(dec(flow["closing"]), negated)
-    check.settle(diff, unvalued, allowance=dec(flow["rounding_residual"]))  # type: ignore[arg-type]
+    allowance = cash_digits(flow)
+    for currency, residual in dec(flow["rounding_residual"]).items():
+        add(allowance, currency, abs(residual or Decimal(0)))
+    check.settle(diff, unvalued, allowance=allowance)
     return check
 
 
@@ -329,14 +508,19 @@ def write_pack(args: argparse.Namespace) -> int:
 
     sheet, income = json_reports["balance-sheet"], json_reports["income-statement"]
     trial, flow = json_reports["trial-balance"], json_reports["cash-flow"]
+    postings = None
+    if not sheet.get("equity_reconciled") and sheet["conversion"] in PER_COMMODITY and sheet["period"]["start"] and sheet["period"]["end_exclusive"]:
+        postings = Postings(bea, sheet, income, operating_currencies(root))
     checks = [
-        check_balance_sheet(sheet),
+        check_balance_sheet(sheet, postings),
         check_profit(sheet, income),
-        check_trial_balance(trial, sheet, income),
+        check_trial_balance(trial, sheet, income, postings),
         check_cash_roll(flow),
         check_cash_independent(bea, flow),
     ]
     visible = omitted + gaps(bea, flow, sheet, income)
+    if postings is not None and checks[0].status == "pass" and (left := postings.disclosed()):
+        visible.append(left)
 
     files = closure(root)
     after, rows = digest_of(files, root.parent)

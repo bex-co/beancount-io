@@ -372,6 +372,134 @@ class ReportPack(unittest.TestCase):
             self.assertIn("rounding_residual,rounding_residual,,USD,0", report)
             self.assertNotIn("rounding_residual,rounding_residual,,USD,3000", report)
 
+    def exchanged(self, *entries: str, options: str = "", name: str = "exchanged") -> Path:
+        """1,000.00 EUR bought at 1.08 in May, and a June with sales alone: correct books that leave 1000.00 EUR, -1080.00 USD (w1/669)."""
+        ledger = self.root / f"{name}.beancount"
+        ledger.write_text(
+            'option "operating_currency" "USD"\n'
+            + options
+            + textwrap.dedent(
+                """\
+                2026-05-01 open Assets:Checking
+                2026-05-01 open Assets:Euro
+                2026-05-01 open Assets:Broker
+                2026-05-01 open Income:Sales
+                2026-05-01 open Expenses:Food
+                2026-05-05 * "Sale"
+                  Assets:Checking 5000.00 USD
+                  Income:Sales
+                2026-05-10 * "Exchange"
+                  Assets:Euro 1000.00 EUR @ 1.08 USD
+                  Assets:Checking -1080.00 USD
+                2026-05-31 price EUR 1.08 USD
+                2026-06-10 * "Sale"
+                  Assets:Checking 100.00 USD
+                  Income:Sales
+                2026-06-30 price EUR 1.10 USD
+                """
+            )
+            + "".join(textwrap.dedent(entry) for entry in entries),
+            encoding="utf-8",
+        )
+        return ledger
+
+    TWO_CURRENCIES = 'option "operating_currency" "EUR"\n'
+    LOT = """\
+        2026-06-11 * "Buy"
+          Assets:Broker 5 ACME {100.00 USD}
+          Assets:Checking -500.00 USD
+        2026-06-30 price ACME 120.00 USD
+        """
+
+    def test_an_exchange_ties_out_at_what_the_postings_leave(self) -> None:
+        exchange = "1000.00 EUR, -1080.00 USD is left by"
+        # Hand-computed. In units the lot adds 5 ACME and the 500.00 USD paid for it;
+        # at market it adds its gain of 5 * 20.00 USD.
+        cases = {
+            "default": ((), "", (), None),
+            "at-cost": ((), "", ("--conversion", "at_cost"), exchange),
+            "units": ((), "", ("--conversion", "units"), exchange),
+            "two-currencies": ((), self.TWO_CURRENCIES, (), exchange),
+            "lot-at-cost": ((self.LOT,), "", ("--conversion", "at_cost"), exchange),
+            "lot-units": ((self.LOT,), "", ("--conversion", "units"), "5 ACME, 1000.00 EUR, -1580.00 USD is left by"),
+            "lot-at-value": ((self.LOT,), self.TWO_CURRENCIES, ("--conversion", "at_value"), "1000.00 EUR, -980.00 USD is left by"),
+        }
+        for name, (entries, options, extra, left) in cases.items():
+            with self.subTest(name):
+                done = self.build(self.exchanged(*entries, options=options, name=name), *extra, out=name)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                summary = (self.root / name / "SUMMARY.md").read_text()
+                self.assertIn("**Status: RECONCILED**", summary)
+                if left is None:
+                    self.assertNotIn("does not cancel to zero", summary)
+                else:
+                    self.assertIn(left, summary)
+
+    def test_a_wrong_figure_beside_an_exchange_still_fails(self) -> None:
+        ledger = self.exchanged()
+        assets = '"balance_children": {"USD": "4020.00", "EUR": "1000.00"}'
+        sheet, trial = "Balance sheet balances", "Trial balance agrees with the statements"
+        cases = {
+            "sheet-usd": ("balance-sheet", assets, assets.replace("4020", "4021"), "at_cost", sheet, "1.00 USD"),
+            "sheet-eur": ("balance-sheet", assets, assets.replace("1000", "1001"), "at_cost", sheet, "1.00 EUR"),
+            "trial-usd": ("trial-balance", assets, assets.replace("4020", "4021"), "at_cost", trial, "1.00 USD"),
+            "trial-line": ("trial-balance", '"valuation_adjustment": {"USD": "1080.00"', '"valuation_adjustment": {"USD": "1081.00"', "at_cost", trial, "1.00 USD"),
+            "trial-units": ("trial-balance", '"USD": "-3920.00"', '"USD": "-3921.00"', "units", trial, "1.00 USD"),
+        }
+        for name, (kind, replace, new, conversion, check, difference) in cases.items():
+            with self.subTest(name):
+                done = self.build(ledger, "--conversion", conversion, bea=self.tampering(replace, new, kind=kind), out=name)
+                self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
+                summary = (self.root / name / "SUMMARY.md").read_text()
+                self.assertIn("**Status: NOT RECONCILED**", summary)
+                self.assertIn(f"| {check} | FAIL — difference {difference} |", summary)
+
+    def test_foreign_earnings_changed_before_the_period_tie_out(self) -> None:
+        # Nothing but May's earnings holds the francs in June, so bea keeps the entries that
+        # net May at cost, and the sheet leaves June's own exchange alone: 10.00 EUR for 11.00 USD.
+        ledger = self.exchanged(
+            """\
+            2026-05-11 * "Paid in francs"
+              Assets:Euro 700.00 CHF
+              Income:Sales
+            2026-05-12 * "Changed in full"
+              Assets:Euro -700.00 CHF @ 1.12 USD
+              Assets:Checking 784.00 USD
+            2026-06-12 * "Exchange"
+              Assets:Euro 10.00 EUR @ 1.10 USD
+              Assets:Checking -11.00 USD
+            """
+        )
+        for conversion in ("at_cost", "units"):
+            with self.subTest(conversion):
+                done = self.build(ledger, "--conversion", conversion, out=conversion)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertIn("10.00 EUR, -11.00 USD is left by", (self.root / conversion / "SUMMARY.md").read_text())
+
+    def test_a_balance_outside_the_roots_ties_out_beside_an_exchange(self) -> None:
+        # The sheet withholds `unrooted_balance` when it spans commodities, so its 30.00 USD comes from the postings.
+        ledger = self.exchanged('include "outside.beancount"\n')
+        (self.root / "outside.beancount").write_text(
+            'option "name_assets" "Aktiva"\n2026-06-01 open Aktiva:X\n2026-06-10 * "Bonus"\n  Aktiva:X 30.00 USD\n  Income:Sales\n',
+            encoding="utf-8",
+        )
+        for conversion in ("at_cost", "units"):
+            with self.subTest(conversion):
+                done = self.build(ledger, "--conversion", conversion, out=conversion)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertIn("1000.00 EUR, -1080.00 USD is left by", (self.root / conversion / "SUMMARY.md").read_text())
+
+    def test_a_wrong_cent_does_not_hide_in_the_cash_rounding(self) -> None:
+        # Two splits accept -0.008 USD. Opening cash one cent low leaves a gap of -0.002, inside that size but not that figure.
+        split = '2026-06-1{} * "Split"\n  Expenses:Food 3.333 USD\n  Expenses:Food 3.333 USD\n  Assets:Checking -6.67 USD\n'
+        ledger = self.exchanged(split.format(2), split.format(3))
+        done = self.build(ledger, out="right")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        opening = '"opening": {"USD": "3920.00"'
+        done = self.build(ledger, bea=self.tampering(opening, opening.replace("3920.00", "3919.99")), out="wrong")
+        self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
+        self.assertIn("| Cash rolls forward | FAIL", (self.root / "wrong" / "SUMMARY.md").read_text())
+
     def test_an_unpriced_holding_stops_the_build_unless_book_value_is_chosen(self) -> None:
         done = self.build(FILES / "eval3_ledger.beancount")
         self.assertEqual(done.returncode, 1)
