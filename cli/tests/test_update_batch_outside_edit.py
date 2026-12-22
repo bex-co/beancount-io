@@ -6,7 +6,7 @@ in whatever it found. An entry saved above the row's own while the batch was
 judged moved the lines down: a `*` meant for one transaction replaced the
 header of the one above it, exit 0, and `bea check` passed.
 
-Each edit here is saved from inside a ledger load or a replace, never by timing.
+Each edit here is saved from inside a call the batch makes, never by timing.
 """
 
 from __future__ import annotations
@@ -82,10 +82,11 @@ def _next_run(root: Path, rows: list[dict[str, str]]) -> dict[str, Any]:
     [
         pytest.param(managed_load, "load_file", 1, id="planning"),
         pytest.param(ledger_write, "validate_candidate", 1, id="judging"),
-        pytest.param(ledger_write, "validate_candidate", 2, id="writing"),
+        # The write loop's first call past its re-read; it loads nothing the rows' judging already loaded (w1/661).
+        pytest.param(ledger_write, "require_writable", 1, id="writing"),
     ],
 )
-def test_an_edit_saved_during_a_load_is_a_conflict_and_is_kept(
+def test_an_edit_saved_during_the_batch_is_a_conflict_and_is_kept(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, owner: Any, name: str, nth: int, row: dict[str, str]
 ) -> None:
     root = _ledger(tmp_path, inc=_entry(1, "Rent") + _entry(2, "Cafe") + _entry(3, "Fuel"))

@@ -95,7 +95,8 @@ class TestLoads:
         assert caught.value.result is not None
         assert caught.value.result["rejected_rows"] == [5]
         assert ledger.read_text().count("Expenses:Groceries       5.00 USD") == ROWS - 1
-        assert validations.call_count == 4
+        # As the preview's: the write loads nothing the last of them accepted (w1/661).
+        assert validations.call_count == 3
 
     def test_a_row_breaking_an_assertion_elsewhere_is_found_by_halving(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
