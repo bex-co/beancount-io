@@ -60,13 +60,21 @@ async function reserveAssistedQuota(
 
 /**
  * One metered model call: hold `estimatedTokens`, run `call`, then settle the
- * hold to the tokens it reports, tagged with the `surface` and `model` it was
- * held for. A call that fails settles to 0, releasing its hold.
+ * hold to the tokens it reports, tagged with its `surface` and the model that
+ * answered: the `modelId` the call reports (a provider fallback's when the
+ * primary failed), else the `model` it asked for. A call that fails settles
+ * to 0, releasing its hold.
  */
-export async function withAssistedQuota<T extends { tokenUsage: TokenUsage }>(
+export async function withAssistedQuota<
+  T extends { tokenUsage: TokenUsage; modelId?: string },
+>(
   allowance: Pick<AssistedAiAllowance, "reserve" | "settle">,
   userId: string,
-  { estimatedTokens, ...metered }: AiUsageCall & { estimatedTokens: number },
+  {
+    estimatedTokens,
+    surface,
+    model,
+  }: AiUsageCall & { estimatedTokens: number },
   call: () => Promise<T>,
 ): Promise<T> {
   const reservation = await reserveAssistedQuota(
@@ -75,11 +83,17 @@ export async function withAssistedQuota<T extends { tokenUsage: TokenUsage }>(
     estimatedTokens,
   );
   let usedTokens = 0;
+  let answeredBy = model;
   try {
     const result = await call();
     usedTokens = result.tokenUsage.inputTokens + result.tokenUsage.outputTokens;
+    answeredBy = result.modelId ?? model;
     return result;
   } finally {
-    await allowance.settle(userId, { ...reservation, ...metered }, usedTokens);
+    await allowance.settle(
+      userId,
+      { ...reservation, surface, model: answeredBy },
+      usedTokens,
+    );
   }
 }

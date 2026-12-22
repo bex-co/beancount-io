@@ -15,6 +15,8 @@ export type ParsedTransaction = {
 export type ExtractTransactionsResult = {
   transactions: ParsedTransaction[];
   tokenUsage: TokenUsage;
+  /** The model that answered, as its provider reports it. */
+  modelId?: string;
 };
 
 export type AccountRecommendation = {

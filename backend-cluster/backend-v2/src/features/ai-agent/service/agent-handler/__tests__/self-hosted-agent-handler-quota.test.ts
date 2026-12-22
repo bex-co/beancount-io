@@ -1,13 +1,14 @@
 import "reflect-metadata";
 import { EventEmitter } from "node:events";
 import { createAnthropic } from "@ai-sdk/anthropic";
-import type { UIMessage } from "ai";
+import type { LanguageModel, UIMessage } from "ai";
 import { config } from "@/config/config";
 import { AiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
 import { FeatureUsageService } from "@/features/feature-usage/service/feature-usage-service";
 import type { IFeatureUsageModel } from "@/features/feature-usage/data/feature-usage-model/types";
 import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import { LLMService } from "@/features/llm/service/llm-service";
+import { createFallbackLanguageModel } from "@/features/llm/utils/fallback-language-model";
 import { extractReceiptFromFile } from "@/features/llm/utils/extract-receipt-from-file";
 import { recommendAccounts } from "@/features/llm/utils/recommend-accounts";
 import { getUserTier } from "@/features/stripe/operations/get-user-tier";
@@ -172,6 +173,41 @@ function step(content: "text" | "parseReceipt"): string {
   ]);
 }
 
+/** One OpenAI Responses API step of text, as `model` reports it. */
+function openAiStep(model: string): string {
+  return [
+    {
+      type: "response.created",
+      response: { id: "resp_1", created_at: 0, model },
+    },
+    {
+      type: "response.output_item.added",
+      output_index: 0,
+      item: { type: "message", id: "msg_1" },
+    },
+    {
+      type: "response.output_text.delta",
+      item_id: "msg_1",
+      output_index: 0,
+      delta: "About $4.50.",
+    },
+    {
+      type: "response.output_item.done",
+      output_index: 0,
+      item: { type: "message", id: "msg_1" },
+    },
+    {
+      type: "response.completed",
+      response: {
+        incomplete_details: null,
+        usage: { input_tokens: 120, output_tokens: 30 },
+      },
+    },
+  ]
+    .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+    .join("");
+}
+
 /** A response that closes as Node's does, after its end. */
 function fakeResponse() {
   let text = "";
@@ -214,9 +250,14 @@ async function drain() {
     await new Promise((resolve) => setImmediate(resolve));
 }
 
+/** The Anthropic model alone, calling `fetch`. */
+const anthropicOnly = (fetch: typeof globalThis.fetch) =>
+  createAnthropic({ apiKey: "test", fetch })("claude-sonnet-5");
+
 function setup(
   initialCount: number,
-  replies: (requestIndex: number) => Response,
+  replies: (requestIndex: number, url: string) => Response,
+  model: (fetch: typeof globalThis.fetch) => LanguageModel = anthropicOnly,
 ) {
   const row = memoryUsageRow(initialCount);
   const allow = {
@@ -248,12 +289,12 @@ function setup(
     allow as never,
   );
   const requests: { countWhenSent: number }[] = [];
-  const fetch = (async () => {
+  const fetch = (async (input: string | URL | Request) => {
     requests.push({ countWhenSent: row.count() });
-    return replies(requests.length - 1);
+    return replies(requests.length - 1, String(input));
   }) as typeof globalThis.fetch;
   const handler = new SelfHostedAgentHandler(
-    createAnthropic({ apiKey: "test", fetch })("claude-sonnet-5"),
+    model(fetch),
     aiCfoUsage,
     llm,
     {} as never,
@@ -448,5 +489,61 @@ describe("the agent turn's AI allowance on a free plan", () => {
     const written = JSON.stringify(mockLines);
     expect(written).not.toContain("What did I spend on coffee?");
     expect(written).not.toContain("About $4.50.");
+  });
+
+  it("records a turn the fallback provider answered against the fallback's model, as it reports it", async () => {
+    /** The model OpenAI reports it ran (config asks for `gpt-4o`). */
+    const FALLBACK_MODEL = "gpt-4o-2024-08-06";
+    const priorOpenAi = config.openai.apiKey;
+    config.openai.apiKey = "fixture";
+    try {
+      const answeredBy: string[] = [];
+      // The primary (Anthropic) is overloaded; the fallback (OpenAI) answers.
+      const f = setup(
+        5_000,
+        (_index, url) => {
+          if (url.endsWith("/messages")) {
+            answeredBy.push("primary refused");
+            return new Response(
+              JSON.stringify({
+                type: "error",
+                error: { type: "overloaded_error", message: "Overloaded" },
+              }),
+              { status: 529, headers: { "content-type": "application/json" } },
+            );
+          }
+          answeredBy.push("fallback");
+          return reply(openAiStep(FALLBACK_MODEL));
+        },
+        // The production fallback model reads the global fetch.
+        (fetch) => {
+          jest.spyOn(global, "fetch").mockImplementation(fetch);
+          return createFallbackLanguageModel();
+        },
+      );
+
+      const stream = await f.ask();
+      await drain();
+
+      expect(stream).toContainEqual(
+        expect.objectContaining({ type: "text-delta", delta: "About $4.50." }),
+      );
+      expect(answeredBy).toEqual(["primary refused", "fallback"]);
+      const recorded = mockLines
+        .filter(([, message]) => message === "AI usage hold settled")
+        .map(([, , meta]) => meta);
+      expect(recorded).toEqual([
+        {
+          userId: identity.userId,
+          surface: "agent",
+          model: FALLBACK_MODEL,
+          outcome: "charged",
+          reservedTokens: turnHold,
+          actualTokens: STEP_TOKENS,
+        },
+      ]);
+    } finally {
+      config.openai.apiKey = priorOpenAi;
+    }
   });
 });

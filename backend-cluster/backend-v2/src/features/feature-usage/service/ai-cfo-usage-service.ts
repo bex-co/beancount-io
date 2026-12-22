@@ -46,7 +46,11 @@ export type AiUsageSurface =
 /** The metered call a hold is taken for. */
 export type AiUsageCall = {
   surface: AiUsageSurface;
-  /** The model the call asks for; a provider fallback may answer instead. */
+  /**
+   * The model that answered the call, as its provider reports it (a
+   * fallback provider's when the primary failed); the model it asked for
+   * when it reports none, failed or was cut off.
+   */
   model?: string;
 };
 

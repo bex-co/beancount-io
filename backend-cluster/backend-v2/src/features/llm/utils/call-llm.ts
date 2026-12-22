@@ -85,5 +85,7 @@ export async function callLLM({
       inputTokens: result.usage.inputTokens || 0,
       outputTokens: result.usage.outputTokens || 0,
     },
+    // The provider that answered: the fallback one when the primary failed.
+    modelId: result.response.modelId,
   };
 }

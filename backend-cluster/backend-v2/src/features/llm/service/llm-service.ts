@@ -233,7 +233,8 @@ export class LLMService implements ILLMService {
    * One assisted model call, metered against the caller's AI allowance (ADR
    * 0011 D4). The web holds `estimatedTokens` right before the call and
    * settles the hold to what the call used, or 0 when it fails, so calls in
-   * flight together pass the allowance by at most one hold. Mobile is not
+   * flight together pass the allowance by at most one hold, recorded with the
+   * model that answered (`modelId`, when the call reports one). Mobile is not
    * gated and is charged what a completed call used.
    */
   private async meterAssistedCall<T extends { tokenUsage: TokenUsage }>(
@@ -424,7 +425,7 @@ export class LLMService implements ILLMService {
         estimatedTokens: estimateReceiptParseTokens({ format, mediaType }),
       },
       async () => {
-        const [{ transaction, tokenUsage: parseUsage }, accountItems] =
+        const [{ transaction, tokenUsage: parseUsage, modelId }, accountItems] =
           await Promise.all([
             extractReceiptFromFile({
               llmClient: this.llmClient,
@@ -460,6 +461,9 @@ export class LLMService implements ILLMService {
             inputTokens: parseUsage.inputTokens + recommendUsage.inputTokens,
             outputTokens: parseUsage.outputTokens + recommendUsage.outputTokens,
           },
+          // The extraction, which reads the receipt, holds most of the
+          // tokens, so the hold names the model that answered it.
+          modelId,
         };
       },
     );

@@ -100,11 +100,20 @@ class TurnAllowance {
     }
   }
 
-  async charge(totalTokens: number): Promise<void> {
+  /**
+   * Charge the finished turn's usage, recording its hold against the model
+   * that answered: a provider fallback's when the primary failed.
+   */
+  async charge(totalTokens: number, answeredBy: string): Promise<void> {
     const held = this.held;
     this.held = undefined;
     try {
-      if (held) await this.usage.settle(this.userId, held, totalTokens);
+      if (held)
+        await this.usage.settle(
+          this.userId,
+          { ...held, model: answeredBy },
+          totalTokens,
+        );
       else await this.usage.addTokenUsage(this.userId, totalTokens);
     } catch (err) {
       handlerLogger.error("Failed to record token usage", {
@@ -205,7 +214,7 @@ export class SelfHostedAgentHandler implements IAgentHandler {
           if (SELF_METERED_TOOLS.has(toolCall.toolName))
             await allowance.release();
         },
-        onFinish: async ({ totalUsage }) => {
+        onFinish: async ({ totalUsage, finalStep }) => {
           const totalTokens =
             (totalUsage.inputTokens ?? 0) + (totalUsage.outputTokens ?? 0);
           handlerLogger.debug("AI CFO token usage", {
@@ -214,7 +223,9 @@ export class SelfHostedAgentHandler implements IAgentHandler {
             outputTokens: totalUsage.outputTokens,
             totalTokens,
           });
-          await allowance.charge(totalTokens);
+          // The model that answered the turn's last step, as its provider
+          // reports it.
+          await allowance.charge(totalTokens, finalStep.response.modelId);
         },
       });
     } catch (err) {

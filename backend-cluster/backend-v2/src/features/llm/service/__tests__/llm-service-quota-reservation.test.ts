@@ -730,3 +730,186 @@ describe("each settled hold is recorded", () => {
       expect(written).not.toContain(carried);
   });
 });
+
+describe("a parse the fallback provider answers", () => {
+  const STATEMENT_KEY = "tmp/usr_alice/statement.csv";
+  const RECEIPT_KEY = "tmp/usr_alice/receipt.jpg";
+  /** The model the fallback provider reports it ran (config asks for `gpt-4o`). */
+  const FALLBACK_MODEL = "gpt-4o-2024-08-06";
+  const uploads = {
+    getObjectMetadata: async (key: string) =>
+      key === STATEMENT_KEY
+        ? { contentType: "text/csv", contentLength: 2_048 }
+        : { contentType: "image/jpeg", contentLength: 50_000 },
+    generateDownloadUrl: async (key: string) => ({
+      downloadUrl: `https://storage.invalid/${key}`,
+      expiresIn: 600,
+    }),
+  };
+  const transaction = {
+    date: "2026-08-01",
+    payee: "Corner Bakery",
+    description: "Sourdough loaf",
+    amount: -6.25,
+  };
+
+  /** One OpenAI Responses API reply whose text is `output` as JSON. */
+  const fallbackReply = (
+    output: unknown,
+    usage: { input_tokens: number; output_tokens: number },
+  ) =>
+    Response.json({
+      id: "resp_fixture",
+      object: "response",
+      created_at: 0,
+      status: "completed",
+      model: FALLBACK_MODEL,
+      output: [
+        {
+          type: "message",
+          id: "msg_fixture",
+          status: "completed",
+          role: "assistant",
+          content: [
+            {
+              type: "output_text",
+              text: JSON.stringify(output),
+              annotations: [],
+            },
+          ],
+        },
+      ],
+      usage: {
+        ...usage,
+        total_tokens: usage.input_tokens + usage.output_tokens,
+      },
+    });
+
+  let priorOpenAi: string;
+  let modelRequests: string[];
+  beforeEach(() => {
+    mockLines.length = 0;
+    modelRequests = [];
+    // The fallback model takes its keys from config when the service is built.
+    priorOpenAi = config.openai.apiKey;
+    config.openai.apiKey = "fixture";
+    jest
+      .mocked(extractTransactionsFromFile)
+      .mockImplementation(
+        jest.requireActual<
+          typeof import("../../utils/extract-transactions-from-file")
+        >("../../utils/extract-transactions-from-file")
+          .extractTransactionsFromFile,
+      );
+    jest
+      .mocked(extractReceiptFromFile)
+      .mockImplementation(
+        jest.requireActual<
+          typeof import("../../utils/extract-receipt-from-file")
+        >("../../utils/extract-receipt-from-file").extractReceiptFromFile,
+      );
+    jest
+      .mocked(recommendAccounts)
+      .mockImplementation(
+        jest.requireActual<typeof import("../../utils/recommend-accounts")>(
+          "../../utils/recommend-accounts",
+        ).recommendAccounts,
+      );
+    jest
+      .spyOn(LedgerAccountService.prototype, "getAccountDirectives")
+      .mockResolvedValue(
+        ACCOUNTS.map((account) => ({ account, closedAt: null })) as never,
+      );
+    // The primary (Anthropic) is overloaded; the fallback (OpenAI) answers.
+    jest.spyOn(global, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.startsWith("https://storage.invalid/"))
+        return new Response(
+          "Date,Payee,Description,Amount\n2026-08-01,Corner Bakery,Sourdough loaf,-6.25\n",
+        );
+      if (url.endsWith("/messages")) {
+        modelRequests.push("primary");
+        return Response.json(
+          {
+            type: "error",
+            error: { type: "overloaded_error", message: "Overloaded" },
+          },
+          { status: 529 },
+        );
+      }
+      if (url.endsWith("/responses")) {
+        modelRequests.push("fallback");
+        return String(init?.body).includes("sourceAccount")
+          ? fallbackReply(
+              {
+                sourceAccount: "Assets:Cash",
+                targetAccount: "Expenses:Coffee",
+                confidence: 0.9,
+                reasoning: "A bakery purchase paid in cash.",
+              },
+              { input_tokens: 300, output_tokens: 40 },
+            )
+          : fallbackReply(
+              // The receipt's schema adds a currency; the statement's drops it.
+              { transactions: [{ ...transaction, currency: "USD" }] },
+              { input_tokens: 900, output_tokens: 60 },
+            );
+      }
+      throw new Error(`unexpected request to ${url}`);
+    });
+  });
+  afterEach(() => {
+    config.openai.apiKey = priorOpenAi;
+    jest.mocked(extractTransactionsFromFile).mockReset();
+    jest.mocked(extractReceiptFromFile).mockReset();
+    jest.mocked(recommendAccounts).mockReset();
+    jest.restoreAllMocks();
+  });
+
+  it("records each hold against the fallback's model, as it reports it", async () => {
+    const usage = memoryUsageModel();
+    const { service } = makeServiceWithSpies(usage.model, uploads);
+
+    await expect(
+      service.parseFile(identity, STATEMENT_KEY, "csv"),
+    ).resolves.toMatchObject({ rows: [{ payee: "Corner Bakery" }] });
+    await expect(
+      service.parseReceipt(identity, RECEIPT_KEY, "alice/main"),
+    ).resolves.toMatchObject({ payee: "Corner Bakery" });
+
+    // Every model call reached the primary first, and the fallback answered.
+    expect(modelRequests).toEqual([
+      ...["primary", "fallback"],
+      ...["primary", "fallback"],
+      ...["primary", "fallback"],
+    ]);
+    const recorded = mockLines
+      .filter(([, message]) => message === "AI usage hold settled")
+      .map(([, , meta]) => meta);
+    expect(recorded).toEqual([
+      {
+        userId: identity.userId,
+        surface: "parseFile",
+        model: FALLBACK_MODEL,
+        outcome: "charged",
+        reservedTokens: estimateFileParseTokens({
+          format: "csv",
+          mediaType: "text/csv",
+          contentLength: 2_048,
+        }),
+        actualTokens: 960,
+      },
+      {
+        userId: identity.userId,
+        surface: "parseReceipt",
+        model: FALLBACK_MODEL,
+        outcome: "charged",
+        reservedTokens: estimateReceiptParseTokens({
+          format: "jpg",
+          mediaType: "image/jpeg",
+        }),
+        actualTokens: 1_300,
+      },
+    ]);
+  });
+});
