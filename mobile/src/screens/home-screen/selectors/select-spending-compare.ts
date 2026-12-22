@@ -33,7 +33,7 @@ export type MonthTotal = {
 
 /** Format a year + 1-based month as a "YYYY-MM" key. */
 function toMonthKey(year: number, month: number): string {
-  return `${year}-${String(month).padStart(2, "0")}`;
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
 }
 
 function monthKeys(referenceDate: Date) {
