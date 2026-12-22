@@ -738,7 +738,11 @@ export class PlaidItemService implements IPlaidItemService {
       const result = await withAssistedQuota(
         this.aiAllowance,
         userId,
-        estimateCategorizationTokens(request),
+        {
+          surface: "bankSuggestCategories",
+          model: this.llmClient.modelId,
+          estimatedTokens: estimateCategorizationTokens(request),
+        },
         () => categorizeTransactions(this.llmClient, request),
       );
       for (const suggestion of result.suggestions) {
@@ -986,7 +990,11 @@ export class PlaidItemService implements IPlaidItemService {
     return withAssistedQuota(
       this.aiAllowance,
       userId,
-      estimateAccountMappingTokens(params),
+      {
+        surface: "bankAccountMapping",
+        model: this.llmClient.modelId,
+        estimatedTokens: estimateAccountMappingTokens(params),
+      },
       () => suggestAccountMappingWithLLM(this.llmClient, params),
     );
   }

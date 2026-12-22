@@ -98,7 +98,7 @@ describe("LLMService centralized authorization", () => {
       );
       expect(deps.settle).toHaveBeenCalledWith(
         "usr_1",
-        deps.reservation,
+        { ...deps.reservation, surface: "proxy" },
         expectedTokens,
       );
     },

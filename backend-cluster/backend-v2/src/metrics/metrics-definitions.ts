@@ -172,3 +172,20 @@ export const billingRefundsTotal = new Counter({
   help: "Refunded or revoked plan purchases by billing source",
   labelNames: ["source"],
 });
+
+/**
+ * AI allowance holds as each is settled (ADR 0011 D4): the tokens the call
+ * used over the tokens held for it, so hold estimates can be tuned from real
+ * traffic. Above 1 the call used more than its hold. `surface` names the
+ * metered call (`proxy`, `parseFile`, `parseReceipt`, `suggestCategories`,
+ * `bankSuggestCategories`, `bankAccountMapping`, `agent`); `outcome` is
+ * `charged` when the call reported usage, or `released` when its hold was
+ * settled to 0 because it failed, was cut off or reported none. A hold of 0
+ * (an unlimited plan) is not observed.
+ */
+export const aiQuotaHoldUsageRatio = new Histogram({
+  name: "ai_quota_hold_usage_ratio",
+  help: "Tokens a metered AI call used over the tokens held for it, by surface and outcome",
+  labelNames: ["surface", "outcome"],
+  buckets: [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4],
+});

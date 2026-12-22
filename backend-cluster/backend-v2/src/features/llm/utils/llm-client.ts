@@ -22,6 +22,11 @@ export class LLMClient {
     this.model = createFallbackLanguageModel();
   }
 
+  /** The model a call asks for first; the fallback provider may answer. */
+  get modelId(): string {
+    return typeof this.model === "string" ? this.model : this.model.modelId;
+  }
+
   async generate<OUTPUT extends OutputType>(
     params: BaseParams & { output?: OUTPUT },
   ): Promise<GenerateTextResult<ToolSet, Record<string, unknown>, OUTPUT>> {

@@ -6,7 +6,10 @@ import Router from "@koa/router";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import { LLMService } from "@/features/llm/service/llm-service";
-import { AiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
+import {
+  AiCfoUsageService,
+  type AiUsageHold,
+} from "@/features/feature-usage/service/ai-cfo-usage-service";
 import {
   FeatureUsageService,
   type IFeatureUsageService,
@@ -68,6 +71,12 @@ const reservation: UsageReservation = {
   maxAllowed: 20_000,
   billingMonth: "2026-12",
   reservedTokens: 1_600,
+};
+/** The hold as the proxy settles it: tagged with its surface and model. */
+const proxyHold: AiUsageHold = {
+  ...reservation,
+  surface: "proxy",
+  model: "gpt-4o",
 };
 
 /** What the proxy holds for a forwarded body: its bytes / 4, plus the cap. */
@@ -243,7 +252,7 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
         writer.userId,
         heldFor(init?.body, Object.values(expectedCap)[0]),
       );
-      expect(deps.settle).toHaveBeenCalledWith(writer.userId, reservation, 37);
+      expect(deps.settle).toHaveBeenCalledWith(writer.userId, proxyHold, 37);
       expect(deps.authorize.mock.invocationCallOrder[0]).toBeLessThan(
         deps.reserve.mock.invocationCallOrder[0],
       );
@@ -495,7 +504,7 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
       usage.reserveOrRefuse(userId, tokens),
     );
     deps.settle.mockImplementation(
-      (userId: string, held: UsageReservation, tokens: number) =>
+      (userId: string, held: AiUsageHold, tokens: number) =>
         usage.settle(userId, held, tokens),
     );
     // The model answers slower than the usage store, so every request has
@@ -536,7 +545,7 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
 
     expect(response.status).toBe(500);
     expect(deps.reserve).toHaveBeenCalledTimes(1);
-    expect(deps.settle).toHaveBeenCalledWith(writer.userId, reservation, 0);
+    expect(deps.settle).toHaveBeenCalledWith(writer.userId, proxyHold, 0);
   });
 
   describe("provider failures", () => {
@@ -571,7 +580,7 @@ describe("OpenAI chat completions through HTTP and the real LLM service", () => 
       expect(deps.reserve).toHaveBeenCalledTimes(1);
       expect(deps.upstream).toHaveBeenCalledTimes(1);
       // A failed call releases its whole hold.
-      expect(deps.settle).toHaveBeenCalledWith(writer.userId, reservation, 0);
+      expect(deps.settle).toHaveBeenCalledWith(writer.userId, proxyHold, 0);
       return { response, payload };
     }
 

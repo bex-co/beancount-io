@@ -7,8 +7,10 @@ import type { LanguageModel } from "ai";
 import type { ServerResponse } from "node:http";
 import { logger } from "@/shared/logger";
 import { BadUserInputError } from "@/shared/errors";
-import type { IAiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
-import type { UsageReservation } from "@/features/feature-usage/service/feature-usage-service";
+import type {
+  AiUsageHold,
+  IAiCfoUsageService,
+} from "@/features/feature-usage/service/ai-cfo-usage-service";
 import type { ILLMService } from "@/features/llm/service/llm-service";
 import {
   llmNotConfiguredError,
@@ -74,14 +76,14 @@ const SELF_METERED_TOOLS: ReadonlySet<string> = new Set(["parseReceipt"]);
  * and a turn that never ends is not charged.
  */
 class TurnAllowance {
-  private held: UsageReservation | undefined;
+  private held: AiUsageHold | undefined;
 
   constructor(
     private readonly usage: IAiCfoUsageService,
     private readonly userId: string,
-    reservation: UsageReservation,
+    hold: AiUsageHold,
   ) {
-    this.held = reservation;
+    this.held = hold;
   }
 
   async release(): Promise<void> {
@@ -150,14 +152,14 @@ export class SelfHostedAgentHandler implements IAgentHandler {
     // One step's worth of the allowance is held before any agent work. A turn
     // is admitted while the month's count, holds included, is below the
     // limit, so a burst of turns near the limit reaches the model once.
-    const allowance = new TurnAllowance(
-      this.aiCfoUsage,
-      userId,
-      await this.aiCfoUsage.reserveOrRefuse(
+    const allowance = new TurnAllowance(this.aiCfoUsage, userId, {
+      ...(await this.aiCfoUsage.reserveOrRefuse(
         userId,
         estimateAgentStepTokens(messages),
-      ),
-    );
+      )),
+      surface: "agent",
+      model: typeof this.model === "string" ? this.model : this.model.modelId,
+    });
     // A turn that errors or is cut off never finishes: the response closing
     // releases its hold, which a finished turn has already settled.
     res.once("close", () => void allowance.release());

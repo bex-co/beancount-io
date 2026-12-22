@@ -11,6 +11,25 @@ jest.mock("../../utils/recommend-accounts", () => ({
   recommendAccounts: jest.fn(),
 }));
 jest.mock("@/features/stripe/operations/get-user-tier");
+/** Every log line written, as `[level, message, meta]`. */
+const mockLines: unknown[][] = [];
+jest.mock("@/shared/logger", () => {
+  const record =
+    (level: string) =>
+    (...args: unknown[]) =>
+      mockLines.push([level, ...args]);
+  const logger = {
+    debug: record("debug"),
+    info: record("info"),
+    warn: record("warn"),
+    error: record("error"),
+    child: () => logger,
+  };
+  return { logger };
+});
+import { register } from "prom-client";
+import { aiQuotaHoldUsageRatio } from "@/metrics/metrics-definitions";
+import { observed } from "@/metrics/__tests__/metric-values";
 import { categorizeTransactions } from "../../utils/categorize-transactions";
 import { estimateCategorizationTokens } from "../../utils/categorize-transactions/estimate-tokens";
 import { extractTransactionsFromFile } from "../../utils/extract-transactions-from-file";
@@ -87,6 +106,7 @@ function memoryUsageModel() {
 function makeServiceWithSpies(
   model: IFeatureUsageModel,
   assetStorage: unknown = {},
+  openai = { apiKey: "", baseUrl: "" },
 ) {
   const envelope = (data: unknown) => ({ data: { success: true, data } });
   const getJournal = jest.fn(async () => envelope({ items: [] }));
@@ -126,7 +146,7 @@ function makeServiceWithSpies(
     assetStorage as never,
     usage,
     {
-      openai: { apiKey: "", baseUrl: "" },
+      openai,
       tempAssetMaxBytes: 20 * 1024 * 1024,
     } as never,
     allow as never,
@@ -544,5 +564,169 @@ describe("concurrent receipt parses on a free plan", () => {
       "fixture provider unavailable",
     );
     expect(usage.total()).toBe(0);
+  });
+});
+
+describe("each settled hold is recorded", () => {
+  const STATEMENT_KEY = "tmp/usr_alice/hollowbrook-statement.csv";
+  const RECEIPT_KEY = "tmp/usr_alice/hollowbrook-receipt.jpg";
+  const PROMPT = "How much does Hollowbrook Trust owe me?";
+  const REPLY = "Hollowbrook Trust owes you 412.50.";
+  /** Uploads by key; each download URL carries a signature. */
+  const uploads = {
+    getObjectMetadata: async (key: string) =>
+      key === STATEMENT_KEY
+        ? { contentType: "text/csv", contentLength: 2_048 }
+        : { contentType: "image/jpeg", contentLength: 50_000 },
+    generateDownloadUrl: async (key: string) => ({
+      downloadUrl: `https://storage.invalid/${key}?signature=synthetic-signature`,
+      expiresIn: 600,
+    }),
+  };
+  const transaction = {
+    date: "2026-08-01",
+    payee: "Hollowbrook Bakery",
+    description: "Sourdough loaf",
+    amount: -6.25,
+  };
+
+  beforeEach(() => {
+    mockLines.length = 0;
+    register.resetMetrics();
+    jest.mocked(extractTransactionsFromFile).mockReset();
+    jest.mocked(extractReceiptFromFile).mockResolvedValue({
+      transaction,
+      tokenUsage: { inputTokens: 900, outputTokens: 60 },
+    });
+    jest.mocked(recommendAccounts).mockResolvedValue({
+      recommendation: {
+        sourceAccount: "Assets:Cash",
+        targetAccount: "Expenses:Coffee",
+        confidence: 0.9,
+        reasoning: "A bakery purchase paid in cash.",
+      },
+      tokenUsage: { inputTokens: 300, outputTokens: 40 },
+    });
+    jest
+      .spyOn(LedgerAccountService.prototype, "getAccountDirectives")
+      .mockResolvedValue(
+        ACCOUNTS.map((account) => ({ account, closedAt: null })) as never,
+      );
+    jest.spyOn(global, "fetch").mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { role: "assistant", content: REPLY } }],
+            usage: { total_tokens: 37 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it("with the call's surface, model, held and used tokens, and logs nothing the call carried", async () => {
+    const usage = memoryUsageModel();
+    const { service } = makeServiceWithSpies(usage.model, uploads, {
+      apiKey: "synthetic-proxy-key",
+      baseUrl: "https://api.invalid/v1",
+    });
+    const proxyRequest = {
+      model: "gpt-4o",
+      messages: [{ role: "user", content: PROMPT }],
+      max_completion_tokens: 100,
+    };
+    jest.mocked(extractTransactionsFromFile).mockResolvedValueOnce({
+      transactions: [transaction],
+      tokenUsage: { inputTokens: 1_000, outputTokens: 200 },
+    });
+
+    await service.invokeOpenAI(identity, proxyRequest);
+    await service.parseFile(identity, STATEMENT_KEY, "csv");
+    await service.parseReceipt(identity, RECEIPT_KEY, "alice/main");
+    jest
+      .mocked(extractTransactionsFromFile)
+      .mockRejectedValueOnce(new Error("fixture provider unavailable"));
+    await expect(
+      service.parseFile(identity, STATEMENT_KEY, "csv"),
+    ).rejects.toThrow("fixture provider unavailable");
+
+    const statementHold = estimateFileParseTokens({
+      format: "csv",
+      mediaType: "text/csv",
+      contentLength: 2_048,
+    });
+    const recorded = mockLines
+      .filter(([, message]) => message === "AI usage hold settled")
+      .map(([, , meta]) => meta);
+    expect(recorded).toEqual([
+      {
+        userId: identity.userId,
+        surface: "proxy",
+        model: "gpt-4o",
+        outcome: "charged",
+        reservedTokens:
+          Math.ceil(
+            Buffer.byteLength(
+              JSON.stringify({ ...proxyRequest, stream: false }),
+            ) / 4,
+          ) + 100,
+        actualTokens: 37,
+      },
+      {
+        userId: identity.userId,
+        surface: "parseFile",
+        model: config.llm.model,
+        outcome: "charged",
+        reservedTokens: statementHold,
+        actualTokens: 1_200,
+      },
+      {
+        userId: identity.userId,
+        surface: "parseReceipt",
+        model: config.llm.model,
+        outcome: "charged",
+        reservedTokens: estimateReceiptParseTokens({
+          format: "jpg",
+          mediaType: "image/jpeg",
+        }),
+        actualTokens: 1_300,
+      },
+      // A failed parse is released, not charged.
+      {
+        userId: identity.userId,
+        surface: "parseFile",
+        model: config.llm.model,
+        outcome: "released",
+        reservedTokens: statementHold,
+        actualTokens: 0,
+      },
+    ]);
+    for (const [surface, outcome, count] of [
+      ["proxy", "charged", 1],
+      ["parseFile", "charged", 1],
+      ["parseReceipt", "charged", 1],
+      ["parseFile", "released", 1],
+      ["proxy", "released", 0],
+    ] as const) {
+      await expect(
+        observed(aiQuotaHoldUsageRatio, { surface, outcome }),
+      ).resolves.toMatchObject({ count });
+    }
+
+    const written = JSON.stringify(mockLines);
+    for (const carried of [
+      STATEMENT_KEY,
+      RECEIPT_KEY,
+      PROMPT,
+      REPLY,
+      "Hollowbrook",
+      "Sourdough loaf",
+      "synthetic-signature",
+      "synthetic-proxy-key",
+      "Expenses:Coffee",
+      "alice/main",
+    ])
+      expect(written).not.toContain(carried);
   });
 });

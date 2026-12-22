@@ -1,4 +1,28 @@
-import { AiCfoUsageService, FEATURE_KEY_AI_CFO } from "../ai-cfo-usage-service";
+/** Every log line written, as `[level, message, meta]`. */
+const mockLines: unknown[][] = [];
+jest.mock("@/shared/logger", () => {
+  const record =
+    (level: string) =>
+    (...args: unknown[]) =>
+      mockLines.push([level, ...args]);
+  const logger = {
+    debug: record("debug"),
+    info: record("info"),
+    warn: record("warn"),
+    error: record("error"),
+    child: () => logger,
+  };
+  return { logger };
+});
+
+import { register } from "prom-client";
+import { aiQuotaHoldUsageRatio } from "@/metrics/metrics-definitions";
+import { observed } from "@/metrics/__tests__/metric-values";
+import {
+  AiCfoUsageService,
+  type AiUsageHold,
+  FEATURE_KEY_AI_CFO,
+} from "../ai-cfo-usage-service";
 import { billingMonthReset } from "../feature-usage-service";
 import type { IFeatureUsageService } from "../feature-usage-service";
 import { SubscriptionTier } from "@/features/stripe/service/stripe";
@@ -34,6 +58,8 @@ describe("AiCfoUsageService", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockLines.length = 0;
+    register.resetMetrics();
 
     mockFeatureUsageService = {
       checkUsage: jest.fn(),
@@ -234,17 +260,100 @@ describe("AiCfoUsageService", () => {
   });
 
   describe("settle", () => {
-    it("settles the reservation under the AI CFO key", async () => {
-      const reservation = { billingMonth: "2026-11", reservedTokens: 700 };
+    const hold: AiUsageHold = {
+      billingMonth: "2026-11",
+      reservedTokens: 700,
+      surface: "parseReceipt",
+      model: "claude-test-model",
+    };
+    const settledLines = () =>
+      mockLines.filter(([, message]) => message === "AI usage hold settled");
 
-      await service.settle("user1", reservation, 640);
+    it("settles the reservation under the AI CFO key", async () => {
+      await service.settle("user1", hold, 640);
 
       expect(mockFeatureUsageService.settleUsage).toHaveBeenCalledWith(
         "user1",
         FEATURE_KEY_AI_CFO,
-        reservation,
+        hold,
         640,
       );
+    });
+
+    it("records the call's surface, model, held and used tokens: one log line and the ratio", async () => {
+      await service.settle("user1", hold, 875);
+
+      // Exactly these fields: counts and fixed names, nothing from the call.
+      expect(settledLines()).toEqual([
+        [
+          "info",
+          "AI usage hold settled",
+          {
+            userId: "user1",
+            surface: "parseReceipt",
+            model: "claude-test-model",
+            outcome: "charged",
+            reservedTokens: 700,
+            actualTokens: 875,
+          },
+        ],
+      ]);
+      await expect(
+        observed(aiQuotaHoldUsageRatio, {
+          surface: "parseReceipt",
+          outcome: "charged",
+        }),
+      ).resolves.toEqual({ count: 1, sum: 1.25 });
+    });
+
+    it("records a failed call, settled to 0, as released rather than charged", async () => {
+      await service.settle("user1", { ...hold, surface: "proxy" }, 0);
+
+      expect(settledLines()).toEqual([
+        [
+          "info",
+          "AI usage hold settled",
+          expect.objectContaining({
+            surface: "proxy",
+            outcome: "released",
+            reservedTokens: 700,
+            actualTokens: 0,
+          }),
+        ],
+      ]);
+      await expect(
+        observed(aiQuotaHoldUsageRatio, {
+          surface: "proxy",
+          outcome: "released",
+        }),
+      ).resolves.toEqual({ count: 1, sum: 0 });
+      await expect(
+        observed(aiQuotaHoldUsageRatio, { outcome: "charged" }),
+      ).resolves.toEqual({ count: 0, sum: 0 });
+    });
+
+    it("logs a call that held nothing (an unlimited plan) without a ratio", async () => {
+      await service.settle(
+        "user1",
+        { ...hold, surface: "agent", reservedTokens: 0 },
+        900,
+      );
+
+      expect(settledLines()).toEqual([
+        [
+          "info",
+          "AI usage hold settled",
+          expect.objectContaining({
+            surface: "agent",
+            reservedTokens: 0,
+            actualTokens: 900,
+          }),
+        ],
+      ]);
+      await expect(observed(aiQuotaHoldUsageRatio)).resolves.toEqual({
+        count: 0,
+        sum: 0,
+      });
     });
   });
 

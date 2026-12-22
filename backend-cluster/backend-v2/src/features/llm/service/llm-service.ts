@@ -5,7 +5,10 @@ import {
 } from "@/features/s3/temp-asset-size";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import type { IAssetStorageService } from "@/features/s3/service/asset-storage-service";
-import type { IAiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
+import type {
+  AiUsageSurface,
+  IAiCfoUsageService,
+} from "@/features/feature-usage/service/ai-cfo-usage-service";
 import type { AppConfig } from "@/config/config";
 import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import type { Identity } from "@/server/api/identity";
@@ -236,14 +239,14 @@ export class LLMService implements ILLMService {
   private async meterAssistedCall<T extends { tokenUsage: TokenUsage }>(
     userId: string,
     platform: "web" | "mobile",
-    estimatedTokens: number,
+    metered: { surface: AiUsageSurface; estimatedTokens: number },
     call: () => Promise<T>,
   ): Promise<T> {
     if (platform !== "mobile") {
       return withAssistedQuota(
         this.aiCfoUsageService,
         userId,
-        estimatedTokens,
+        { ...metered, model: this.llmClient.modelId },
         call,
       );
     }
@@ -329,7 +332,14 @@ export class LLMService implements ILLMService {
       await this.meterAssistedCall(
         userId,
         platform,
-        estimateFileParseTokens({ format, mediaType, contentLength }),
+        {
+          surface: "parseFile",
+          estimatedTokens: estimateFileParseTokens({
+            format,
+            mediaType,
+            contentLength,
+          }),
+        },
         () =>
           extractTransactionsFromFile({
             llmClient: this.llmClient,
@@ -409,7 +419,10 @@ export class LLMService implements ILLMService {
     const { txn, recommendation } = await this.meterAssistedCall(
       userId,
       platform,
-      estimateReceiptParseTokens({ format, mediaType }),
+      {
+        surface: "parseReceipt",
+        estimatedTokens: estimateReceiptParseTokens({ format, mediaType }),
+      },
       async () => {
         const [{ transaction, tokenUsage: parseUsage }, accountItems] =
           await Promise.all([
@@ -543,7 +556,10 @@ export class LLMService implements ILLMService {
     const { suggestions } = await this.meterAssistedCall(
       userId,
       platform,
-      estimateCategorizationTokens(request),
+      {
+        surface: "suggestCategories",
+        estimatedTokens: estimateCategorizationTokens(request),
+      },
       () => categorizeTransactions(this.llmClient, request),
     );
 
@@ -627,7 +643,11 @@ export class LLMService implements ILLMService {
     } finally {
       await this.aiCfoUsageService.settle(
         identity.userId,
-        reservation,
+        {
+          ...reservation,
+          surface: "proxy",
+          model: typeof request.model === "string" ? request.model : undefined,
+        },
         usedTokens,
       );
     }

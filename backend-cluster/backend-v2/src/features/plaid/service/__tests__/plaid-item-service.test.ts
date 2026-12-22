@@ -955,7 +955,11 @@ describe("PlaidItemService", () => {
         );
         expect(mockAiAllowance.settle).toHaveBeenCalledWith(
           "user_owner",
-          RESERVATION,
+          {
+            ...RESERVATION,
+            surface: "bankAccountMapping",
+            model: expect.any(String),
+          },
           300,
         );
         expect(mockPlaidAccountModel.update).toHaveBeenCalledWith(
@@ -1538,7 +1542,11 @@ describe("PlaidItemService", () => {
         );
         expect(mockAiAllowance.settle).toHaveBeenCalledWith(
           "user_owner",
-          RESERVATION,
+          {
+            ...RESERVATION,
+            surface: "bankSuggestCategories",
+            model: expect.any(String),
+          },
           400,
         );
       });
@@ -1574,7 +1582,11 @@ describe("PlaidItemService", () => {
         await expect(suggest()).rejects.toThrow("model down");
         expect(mockAiAllowance.settle).toHaveBeenCalledWith(
           "user_owner",
-          RESERVATION,
+          {
+            ...RESERVATION,
+            surface: "bankSuggestCategories",
+            model: expect.any(String),
+          },
           0,
         );
       });
@@ -1813,7 +1825,11 @@ describe("PlaidItemService", () => {
         );
         expect(mockAiAllowance.settle).toHaveBeenCalledWith(
           "user_owner",
-          RESERVATION,
+          {
+            ...RESERVATION,
+            surface: "bankAccountMapping",
+            model: expect.any(String),
+          },
           150,
         );
       });

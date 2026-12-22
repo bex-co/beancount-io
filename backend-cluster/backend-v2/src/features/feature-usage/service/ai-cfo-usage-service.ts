@@ -16,6 +16,7 @@ import {
   ServiceUnavailableError,
 } from "@/shared/errors";
 import { logger } from "@/shared/logger";
+import { aiQuotaHoldUsageRatio } from "@/metrics/metrics-definitions";
 import type { Identity } from "@/server/api/identity";
 import {
   AUTHORIZATION_ACTIONS,
@@ -26,6 +27,35 @@ import {
 const usageLogger = logger.child({ module: "ai-cfo-usage-service" });
 
 export const FEATURE_KEY_AI_CFO = "ai_cfo";
+
+/**
+ * The metered AI calls that hold the allowance (ADR 0011 D4): the
+ * OpenAI-compatible model proxy, Smart Import's statement and receipt parses
+ * and category suggestions, Bank Sync's category and account-mapping
+ * suggestions, and an AI assistant turn.
+ */
+export type AiUsageSurface =
+  | "proxy"
+  | "parseFile"
+  | "parseReceipt"
+  | "suggestCategories"
+  | "bankSuggestCategories"
+  | "bankAccountMapping"
+  | "agent";
+
+/** The metered call a hold is taken for. */
+export type AiUsageCall = {
+  surface: AiUsageSurface;
+  /** The model the call asks for; a provider fallback may answer instead. */
+  model?: string;
+};
+
+/** A hold to settle, with the call it was taken for. */
+export type AiUsageHold = Pick<
+  UsageReservation,
+  "billingMonth" | "reservedTokens"
+> &
+  AiUsageCall;
 
 export type AiCfoUsageInfo = {
   currentCount: number;
@@ -48,10 +78,39 @@ export interface IAiCfoUsageService {
   ): Promise<UsageReservation>;
   settle(
     userId: string,
-    reservation: Pick<UsageReservation, "billingMonth" | "reservedTokens">,
+    hold: AiUsageHold,
     actualTokens: number,
   ): Promise<void>;
   getUsage(identity: Identity): Promise<AiCfoUsageInfo>;
+}
+
+/**
+ * What a settled hold held against what its call used, so hold estimates can
+ * be tuned from real traffic: one log line and one ratio observation. Only
+ * counts and fixed names, never the request, its reply or a ledger. A call
+ * settled to 0 (failed, cut off, or reporting no usage) is `released`.
+ */
+function recordSettledHold(
+  userId: string,
+  hold: AiUsageHold,
+  actualTokens: number,
+): void {
+  const used = Math.max(0, actualTokens);
+  const outcome = used > 0 ? "charged" : "released";
+  usageLogger.info("AI usage hold settled", {
+    userId,
+    surface: hold.surface,
+    model: hold.model,
+    outcome,
+    reservedTokens: hold.reservedTokens,
+    actualTokens: used,
+  });
+  if (hold.reservedTokens > 0) {
+    aiQuotaHoldUsageRatio.observe(
+      { surface: hold.surface, outcome },
+      used / hold.reservedTokens,
+    );
+  }
 }
 
 /** The account's spent monthly allowance, with when it resets. */
@@ -166,20 +225,21 @@ export class AiCfoUsageService implements IAiCfoUsageService {
   }
 
   /**
-   * Settles a reservation to the tokens the request actually used (0 when
-   * it failed).
+   * Settles a hold to the tokens its call actually used (0 when it failed),
+   * and records the hold against that usage.
    */
   async settle(
     userId: string,
-    reservation: Pick<UsageReservation, "billingMonth" | "reservedTokens">,
+    hold: AiUsageHold,
     actualTokens: number,
   ): Promise<void> {
     await this.featureUsageService.settleUsage(
       userId,
       FEATURE_KEY_AI_CFO,
-      reservation,
+      hold,
       actualTokens,
     );
+    recordSettledHold(userId, hold, actualTokens);
   }
 
   /**

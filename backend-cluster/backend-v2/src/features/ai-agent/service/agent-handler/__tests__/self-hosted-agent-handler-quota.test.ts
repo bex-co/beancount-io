@@ -29,6 +29,22 @@ jest.mock("@/features/llm/utils/extract-receipt-from-file", () => ({
 jest.mock("@/features/llm/utils/recommend-accounts", () => ({
   recommendAccounts: jest.fn(),
 }));
+/** Every log line written, as `[level, message, meta]`. */
+const mockLines: unknown[][] = [];
+jest.mock("@/shared/logger", () => {
+  const record =
+    (level: string) =>
+    (...args: unknown[]) =>
+      mockLines.push([level, ...args]);
+  const logger = {
+    debug: record("debug"),
+    info: record("info"),
+    warn: record("warn"),
+    error: record("error"),
+    child: () => logger,
+  };
+  return { logger };
+});
 
 /**
  * The agent turn holds one model step's worth of the AI allowance from
@@ -282,6 +298,7 @@ afterAll(() => {
   config.anthropic.apiKey = priorAnthropic;
 });
 beforeEach(() => {
+  mockLines.length = 0;
   jest.mocked(getUserTier).mockResolvedValue(SubscriptionTier.FREE);
   jest.mocked(extractReceiptFromFile).mockResolvedValue({
     transaction: {
@@ -390,5 +407,46 @@ describe("the agent turn's AI allowance on a free plan", () => {
     expect(stream).toContainEqual(expect.objectContaining({ type: "error" }));
     expect(f.requests).toEqual([{ countWhenSent: initial + turnHold }]);
     expect(f.count()).toBe(initial);
+  });
+
+  it("records each turn's hold against what it used, tagged as the agent, and logs nothing the turn said", async () => {
+    // The AI SDK logs a provider error it streams.
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const f = setup(5_000, (index) =>
+      index === 0
+        ? reply(step("text"))
+        : reply(
+            JSON.stringify({
+              type: "error",
+              error: {
+                type: "invalid_request_error",
+                message: "fixture refusal",
+              },
+            }),
+            400,
+          ),
+    );
+
+    await f.ask();
+    await f.ask();
+    await drain();
+
+    const recorded = mockLines
+      .filter(([, message]) => message === "AI usage hold settled")
+      .map(([, , meta]) => meta);
+    const turn = {
+      userId: identity.userId,
+      surface: "agent",
+      model: "claude-sonnet-5",
+      reservedTokens: turnHold,
+    };
+    expect(recorded).toEqual([
+      { ...turn, outcome: "charged", actualTokens: STEP_TOKENS },
+      // The failed turn's hold is released, not charged.
+      { ...turn, outcome: "released", actualTokens: 0 },
+    ]);
+    const written = JSON.stringify(mockLines);
+    expect(written).not.toContain("What did I spend on coffee?");
+    expect(written).not.toContain("About $4.50.");
   });
 });
