@@ -1071,7 +1071,13 @@ def _native_shell(source: str, *, interactive: bool, format: str, numberify: boo
 
         def do_parse(self, arg: str) -> None:
             """Print the parsed sexp to outfile (not process stdout)."""
-            print(self.parse(arg).tosexp(), file=self.outfile)
+            _dot_command_bql(
+                self, lambda bql: print(self.parse(bql).tosexp(), file=self.outfile), arg, list, native=True
+            )
+
+        def do_explain(self, arg: str) -> None:
+            """Compile and print a compiled statement for debugging."""
+            _dot_command_bql(self, super().do_explain, arg, list, native=True)
 
         def do_reload(self, arg: Any = None) -> None:
             """Reload the Beancount input file."""
@@ -1549,6 +1555,23 @@ def _shell_error(shell: Any, message: str, report: Callable[[str], None]) -> Non
     )
 
 
+def _dot_command_bql(
+    shell: Any,
+    run: Callable[[str], None],
+    statement: str,
+    ledger_errors: Callable[[], list[str]],
+    *,
+    native: bool = False,
+) -> None:
+    """`.explain` and `.parse`: explain a refusal as `execute` does, against the BQL after the command (w1/653).
+
+    Neither goes through `execute`, so at the prompt their refusals went
+    unexplained, and a one-shot counted the caret from the dot command.
+    """
+    context = None if shell.interactive else shell.context
+    _compiled(lambda: run(statement), statement, ledger_errors, context, native=native)
+
+
 def _help_to_outfile(shell: Any, show: Callable[[str], None], arg: str) -> None:
     """Run upstream's `.help` with its stream pointed at the shell's outfile.
 
@@ -1578,9 +1601,10 @@ def _recovering(shell: Any, dispatch: Callable[[str], Any], line: str) -> Any:
     One-shot execution must still propagate: its exit code and its JSON error
     envelope are built from this exception.
 
-    Upstream renders its own errors well only when they carry a parse
-    position. One without — `ORDER BY 3` over two columns — got the same
-    traceback, so it is said here in the one-shot's words (w5/109).
+    Beanquery's own errors get the one-shot's reason and recipes too
+    (w1/653). One with a parse position keeps upstream's `error:` line and
+    caret above them; one without — `ORDER BY 3` over two columns — is said
+    in the one-shot's sentence (w5/109).
     """
     from beanquery import Error as BeanqueryError
 
@@ -1596,9 +1620,18 @@ def _recovering(shell: Any, dispatch: Callable[[str], Any], line: str) -> Any:
         _debug_traceback(shell, exc.__context__ or exc)
         return False
     except BeanqueryError as exc:
-        if not shell.interactive or getattr(exc, "parseinfo", None):
+        if not shell.interactive:
             raise
-        protocol.note(f"Cannot run this BQL query: {exc}.")
+        refusal = _usage_error(exc, "", shell.context, [], at_prompt=True)
+        if getattr(exc, "parseinfo", None):
+            from beanquery.shell import render_exception
+
+            caret = render_exception(exc).removeprefix(str(exc))
+            shell.error(str(refusal).removeprefix(_CANNOT_RUN).removesuffix(".") + caret)
+        else:
+            protocol.note(str(refusal))
+        for detail in refusal.details or ():
+            protocol.note(detail)
         _debug_traceback(shell, exc)
         return False
     except OSError:
@@ -1965,7 +1998,18 @@ def build_shell(
 
         def do_parse(self, arg: str) -> None:
             """Print the parsed sexp to outfile (not process stdout)."""
-            print(self.parse(arg).tosexp(), file=self.outfile)
+            _dot_command_bql(
+                self,
+                lambda bql: print(self.parse(bql).tosexp(), file=self.outfile),
+                _quote_reserved_tables(arg),
+                lambda: format_errors(self.context.errors, file),
+            )
+
+        def do_explain(self, arg: str) -> None:
+            """Compile and print a compiled statement for debugging."""
+            _dot_command_bql(
+                self, super().do_explain, _quote_reserved_tables(arg), lambda: format_errors(self.context.errors, file)
+            )
 
         def do_run(self, arg: str) -> None:
             """Run a named stored query, or list them; missing names are usage errors."""
@@ -3163,7 +3207,8 @@ def _compiled(
     the statement that actually ran: a stored query reached through `.run`
     used to be explained against the `.run NAME` text, so it lost the caret,
     the column suggestions and the set-column advice its direct form gets.
-    The interactive prompt passes none and keeps upstream's rendering.
+    The interactive prompt passes none: `_recovering` explains them there,
+    under upstream's caret.
     """
     from beanquery import Error as BeanqueryError
 
@@ -3654,7 +3699,7 @@ def _group_error(
         "Or select it without the aggregate." if implicit else "Or select it without GROUP BY or an aggregate."
     )
     return protocol.UsageError(
-        f"Cannot run this BQL query: BQL cannot group by {named}, which it cannot hash.",
+        f"{_CANNOT_RUN}BQL cannot group by {named}, which it cannot hash.",
         details=details,
         ledger_errors=ledger_errors,
     )
@@ -4281,11 +4326,18 @@ def _parse_literal_error(exc: BaseException) -> str | None:
     return None
 
 
-def _usage_error(exc: Exception, query_string: str, conn: Any, ledger_errors: list[str]) -> protocol.UsageError:
+#: How a refusal opens in full; under upstream's `error:` at the prompt it is dropped.
+_CANNOT_RUN = "Cannot run this BQL query: "
+
+
+def _usage_error(
+    exc: Exception, query_string: str, conn: Any, ledger_errors: list[str], *, at_prompt: bool = False
+) -> protocol.UsageError:
     """Point at the offending token, and name the columns that do exist.
 
     Beanquery reports 'syntax error' with a byte offset and nothing else, which
-    for a long query says only that one of its characters is wrong.
+    for a long query says only that one of its characters is wrong. `at_prompt`
+    leaves the caret to upstream's rendering and names commands as typed there.
     """
     if "non-hashable" in str(exc) and (grouped := _explicit_ungroupable(exc)) is not None:
         return _group_error(grouped, _recipe_table(_traceback_frames(exc)), ledger_errors, implicit=False)
@@ -4293,15 +4345,16 @@ def _usage_error(exc: Exception, query_string: str, conn: Any, ledger_errors: li
     message, advice = _explained_refusal(str(exc), frames) or (_as_written(str(exc), frames), [])
     details = []
     position = getattr(getattr(exc, "parseinfo", None), "pos", None)
-    if isinstance(position, int) and 0 <= position <= len(query_string):
+    if not at_prompt and isinstance(position, int) and 0 <= position <= len(query_string):
         details.extend(_caret_lines(query_string, position))
     details.extend(_column_suggestions(str(exc), conn))
     details.extend(advice)
     if _names_something_missing(exc):
-        # Not the interactive shell: under `--json` or without a terminal `bea query`
+        # Outside the prompt, not the interactive shell: under `--json` or without a terminal `bea query`
         # with no argument is itself a usage error, and `.tables` runs one-shot (w5/198).
-        details.append(f"Run {_REMEDY.get()()} .tables to list what you can query.")
-    return protocol.UsageError(f"Cannot run this BQL query: {message}.", details=details, ledger_errors=ledger_errors)
+        tables = ".tables" if at_prompt else f"{_REMEDY.get()()} .tables"
+        details.append(f"Run {tables} to list what you can query.")
+    return protocol.UsageError(f"{_CANNOT_RUN}{message}.", details=details, ledger_errors=ledger_errors)
 
 
 def _traceback_frames(exc: BaseException) -> list[Any]:

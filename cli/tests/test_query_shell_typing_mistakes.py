@@ -88,7 +88,7 @@ def test_a_stored_query_with_the_same_mistake_is_explained_too(tmp_path: Path, l
 
 
 def test_an_error_upstream_can_point_at_keeps_its_caret(tmp_path: Path, ledger: Path) -> None:
-    """The control: a Beanquery error with a parse position is still upstream's to render."""
+    """The control: a Beanquery error with a parse position keeps upstream's line and caret, above the advice."""
     with QueryTerminal(tmp_path, _shell_args(ledger, False)) as shell:
         shell.read("beanquery>")
         shell.send("SELECT nocol;")

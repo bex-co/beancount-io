@@ -1343,6 +1343,8 @@ reads it: a leading `~/` expands to the home directory, and one pair of
 surrounding quotes is removed, so `.output "my export.csv"` names a path with a
 space (`./-` names a file called `-`). A failed redirection reports the path and
 reason on stderr, keeps the current output destination, and leaves the shell usable.
+A query the shell refuses, typed or run with `.run`, `.explain` or `.parse`, gets
+the one-shot's reason and suggestions, and the shell stays open.
 
 One-shot queries carry exactly one statement: an empty or whitespace-only
 query, a `.output` with no query, a `.run` naming no stored query, and two
