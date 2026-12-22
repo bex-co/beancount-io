@@ -1334,6 +1334,9 @@ class _Rejection(NamedTuple):
 
 _NOTHING_WRITTEN = re.compile(r";\s*nothing was written(?=[.;])|\s*\bNothing was written\.")
 
+#: A conflict's closing claim, with the advice after it, once an earlier file is written.
+_CLAIMS_NOTHING_WRITTEN = re.compile(r"[.;]?\s*\bnothing was written\b.*\Z", re.IGNORECASE | re.DOTALL)
+
 
 def _batch_text(message: str) -> str:
     """A refusal's text without its "nothing was written" claim.
@@ -1884,6 +1887,11 @@ def _transactions(
 
     def load(snapshot: ledger_write.LedgerSnapshot | None = None) -> tuple[EntryIndex, dict[str, Any]]:
         entries, errors, options = managed_load.load_file(file, snapshot=snapshot)
+        if snapshot is not None:
+            # The rows' lines are read from the snapshot and their numbers from
+            # this load: an edit saved between the two is a conflict, not a row
+            # that names no transaction (w1/658).
+            snapshot.verify()
         _gate_load_errors(errors, file, allow_errors=allow_errors)
         return EntryIndex(entries, reader.held_back(options)), options
 
@@ -2002,6 +2010,9 @@ def _transactions(
         # never leaves half the batch behind.
         reread = _Reread(options)
         valid = _validate_plans(plans, file_lines, snapshot, reasons, allow_errors=allow_errors, reread=reread)
+        # Before any refusal is reported: beside an edit saved while the rows
+        # were judged, a sound row can fail (w1/658).
+        snapshot.verify()
         # Each candidate stages beside the real file it replaces, which a
         # symbolic link can put outside every member's directory.
         for directory in dict.fromkeys(
@@ -2014,12 +2025,55 @@ def _transactions(
         before_texts, before_lines, before_marks = dict(file_texts), dict(file_lines), dict(marks)
         written_rows: list[int] = []
         warnings: list[str] = []
+
+        def raced(exc: Exception) -> protocol.ConflictError:
+            """The conflict an outside edit is, naming the rows already written before it."""
+            message = str(exc)
+            if written_rows:
+                numbers = ", ".join(str(index + 1) for index in sorted(written_rows))
+                message = (
+                    f"{_CLAIMS_NOTHING_WRITTEN.sub('.', message)} {len(written_rows)} of {len(rows)} rows were "
+                    f"already written (rows {numbers}); retry to apply the rest."
+                )
+            return protocol.ConflictError(
+                message,
+                result={
+                    "written": len(written_rows),
+                    "written_rows": sorted(written_rows),
+                    "rejected_rows": sorted(reasons),
+                },
+            )
+
+        # The ledger the plans' line numbers hold for: as planned, with each
+        # file this command replaced as it left it.
+        expected = dict(snapshot.contents)
         for target in sorted(valid):
             # Re-read the bytes each previous replace left: the next file's
             # plan is unaffected (each file is written once, from its own lines),
             # but its validation and compare must run against the ledger as it
-            # stands, with every earlier file's retargets already in it.
-            snapshot = ledger_write.LedgerSnapshot.capture(file)
+            # stands, with every earlier file's retargets already in it. Any
+            # other difference is an outside edit: the plans' line numbers name
+            # other lines in it, and writing there replaced a neighbour's
+            # header or posting (w1/658).
+            try:
+                snapshot = ledger_write.LedgerSnapshot.capture(file)
+            except (protocol.UsageError, OSError) as exc:
+                raise raced(
+                    protocol.ConflictError(
+                        f"The ledger changed during the operation: {exc} Nothing was written; retry."
+                    )
+                ) from exc
+            if snapshot.contents != expected:
+                edited = next(
+                    path
+                    for path in (*expected, *snapshot.contents)
+                    if expected.get(path) != snapshot.contents.get(path)
+                )
+                raise raced(
+                    protocol.ConflictError(
+                        f"The ledger changed during the operation: {edited}. Nothing was written; retry."
+                    )
+                )
             file_texts, file_lines, marks = files(snapshot)
             file_plans = valid[target]
             combined = _combined_text(file_lines[target], _merge_edits(file_plans))
@@ -2027,8 +2081,10 @@ def _transactions(
             try:
                 original_stat = target.stat()
             except OSError:
-                raise protocol.ConflictError(
-                    f"The ledger changed during the operation: {target}. Nothing was written; retry."
+                raise raced(
+                    protocol.ConflictError(
+                        f"The ledger changed during the operation: {target}. Nothing was written; retry."
+                    )
                 ) from None
             try:
                 ledger_write.require_writable(target)
@@ -2070,6 +2126,10 @@ def _transactions(
                         ledger_write.validate_candidate(candidate, target, allow_errors=allow_errors, snapshot=snapshot)
                     )
                 except protocol.LedgerError as exc:
+                    try:
+                        snapshot.verify()
+                    except protocol.ConflictError as conflict:
+                        raise raced(conflict) from exc
                     for plan in file_plans:
                         reasons[plan.index] = _ledger_rejection(plan.index, exc)
                     continue
@@ -2077,14 +2137,13 @@ def _transactions(
                     snapshot.verify()
                     ledger_write.replace_checked(target, candidate, original, original_stat)
                 except protocol.ConflictError as exc:
-                    raise protocol.ConflictError(
-                        f"{exc} {len(written_rows)} of {len(rows)} rows were already written; retry to apply the rest.",
-                        result={
-                            "written": len(written_rows),
-                            "written_rows": sorted(written_rows),
-                            "rejected_rows": sorted(reasons),
-                        },
-                    ) from exc
+                    raise raced(exc) from exc
+            # The bytes staged, not the file read back: an edit saved since the
+            # replace must differ from them.
+            replaced = new_text.encode("utf-8")
+            expected = {
+                path: replaced if path.resolve() == target else content for path, content in snapshot.contents.items()
+            }
             written_rows.extend(plan.index for plan in file_plans)
             warnings.extend(_notes([(plan.entry, plan.changes) for plan in file_plans], options, snapshot))
             warnings.extend(reread.notes(plan.edited for plan in file_plans))

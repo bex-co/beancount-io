@@ -3041,6 +3041,9 @@ assertion), the row that breaks the rows kept before it is rejected, and its
 reason names the kept rows it fails with; every row outside the conflict still
 writes. Fix the rejected rows and run the same mapping again: a row it already
 applied reports `unchanged`, so the rerun exits 0 once every row is valid.
+An edit an editor saves while the batch runs stops it with exit **4** and is
+kept, as in any write: files already written stay written, the message and
+`result.written_rows` name their rows, and the same rerun applies the rest.
 
 ## Reports
 

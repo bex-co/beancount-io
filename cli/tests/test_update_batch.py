@@ -187,7 +187,7 @@ class TestEngineBatch:
             raise protocol.ConflictError("The ledger changed during the operation.")
 
         monkeypatch.setattr(ledger_write, "replace_checked", fail_once)
-        with pytest.raises(protocol.ConflictError, match="already written") as caught:
+        with pytest.raises(protocol.ConflictError, match="changed during the operation") as caught:
             updating.answer(ledger, "transactions", {"rows": ROWS}, apply=True)
         assert caught.value.result == {"written": 0, "written_rows": [], "rejected_rows": []}
         assert ledger.read_text() == LEDGER
