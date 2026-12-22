@@ -45,6 +45,8 @@ EXPLICIT = [
     ("SELECT balance, count(*) GROUP BY balance", "balance", "Inventory"),
     ("SELECT balance AS b, count(*) GROUP BY 1", "balance", "Inventory"),
     ("SELECT open.meta, count(*) FROM #accounts GROUP BY open.meta", "open.meta", "dict"),
+    # A list `joinstr` does not take, unlike `other_accounts` (w1/647).
+    ("SELECT open.currencies, count(*) FROM #accounts GROUP BY 1", "open.currencies", "list"),
 ]
 
 #: What the old refusal leaked: the syntax tree, and a remedy for a missing column.

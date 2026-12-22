@@ -3220,7 +3220,7 @@ def _compiled(
         if not columns:
             raise protocol.UsageError(
                 f"Beanquery could not compile this BQL query: {exc}.",
-                details=_SET_COLUMN_ADVICE,
+                details=_set_column_advice(["tags", "links"]),
                 ledger_errors=ledger_errors(),
             ) from None
         named = ", ".join(columns)
@@ -3360,7 +3360,37 @@ def _scalar_subquery_error(ledger_errors: list[str]) -> protocol.UsageError:
     )
 
 
-def _ungroupable_columns(exc: TypeError, statement: str) -> tuple[list[tuple[str, str]], bool] | None:
+class _Ungroupable(NamedTuple):
+    """A column BQL cannot group by: as the query spells it, its type, and the text to group by instead, or None."""
+
+    name: str
+    kind: str
+    text: str | None
+
+
+def _groupable(name: str, dtype: Any) -> str | None:
+    """What `GROUP BY` takes for an expression of this type: itself, its text, or None when neither works.
+
+    `joinstr` reads a set and `str` the other values BQL cannot hash, a
+    note's `frozenset[str]` of tags included. No function reads the
+    `typing.Set[str]` behind `accounts`, whose type has no `__mro__`. A
+    directive compiles as hashable and fails on its metadata, and its text
+    carries the ledger's path and line numbers (w1/520, w1/647).
+    """
+    from beancount.core.data import ALL_DIRECTIVES
+
+    try:
+        hashable = issubclass(dtype, Hashable)
+    except TypeError:
+        return f"str({name})" if hasattr(dtype, "__mro__") else None
+    if dtype.__name__ in {directive.__name__ for directive in ALL_DIRECTIVES}:
+        return None
+    if hashable:
+        return name
+    return f"joinstr({name})" if issubclass(dtype, (set, frozenset)) else f"str({name})"
+
+
+def _ungroupable_columns(exc: TypeError, statement: str) -> tuple[list[_Ungroupable], bool] | None:
     """The grouped `(column, type)` pairs Beanquery's aggregation could not hash, and whether implicitly.
 
     None unless the TypeError is that failure: an unhashable group key inside
@@ -3387,7 +3417,7 @@ def _ungroupable_columns(exc: TypeError, statement: str) -> tuple[list[tuple[str
     targets = getattr(query, "c_targets", None) or []
     grouped = list(getattr(query, "group_indexes", None) or [])
     select = _select_of(statement, targets)
-    found: list[tuple[str, str]] = []
+    found: list[_Ungroupable] = []
     # The key holds each grouped target once, in SELECT order, whatever order
     # GROUP BY lists them in.
     for index, value in zip(sorted(set(grouped)), key, strict=False):
@@ -3396,8 +3426,12 @@ def _ungroupable_columns(exc: TypeError, statement: str) -> tuple[list[tuple[str
         name = _grouped_spelling(select, grouped, index)
         if name is None and index < len(targets):
             name = getattr(targets[index], "name", None)
-        if isinstance(name, str) and (name, type(value).__name__) not in found:
-            found.append((name, type(value).__name__))
+        if not isinstance(name, str) or index >= len(targets):
+            continue
+        text = _groupable(name, targets[index].c_expr.dtype)
+        column = _Ungroupable(name, type(value).__name__, None if text == name else text)
+        if column not in found:
+            found.append(column)
     return found, getattr(select, "group_by", None) is None
 
 
@@ -3447,14 +3481,16 @@ def _grouped_spelling(select: Any, grouped: list[int], index: int) -> str | None
     return None
 
 
-def _explicit_ungroupable(exc: Exception) -> tuple[str, str] | None:
-    """The `(column, type)` a `GROUP BY` lists that Beanquery refused to hash as it compiled, or None.
+def _explicit_ungroupable(exc: Exception) -> list[_Ungroupable] | None:
+    """The columns a `GROUP BY` lists that Beanquery refuses to hash as it compiles, or None.
 
     Beanquery names the clause by its syntax tree (`"Attribute(operand=
     Column(name='entry'), name='meta')"`, or `"1"` for a position), which the
     implicit form's refusal never showed (w1/520). Its `_compile_group_by`
     frame holds the target the clause resolved to and that target's type,
     and the `_select` frame that called it the parsed query, which spells it.
+    Beanquery stops at the first such column; the ones after it are named
+    too, so the advice for `GROUP BY tags, links` covers both (w1/647).
     """
     frames = _traceback_frames(exc)
     position = next(
@@ -3474,12 +3510,36 @@ def _explicit_ungroupable(exc: Exception) -> tuple[str, str] | None:
         return None
     select = frames[position - 1].f_locals.get("node") if position > 0 else None
     grouped = list(scope.get("group_indexes") or [])
-    name = _grouped_spelling(select, grouped, index) or getattr(targets[index], "name", None)
-    if not isinstance(name, str):
-        return None
-    # Declared a set, `other_accounts` holds a sorted list per posting, which
-    # is how the implicit form names it.
-    return name, "list" if name == "other_accounts" else _type_kind(dtype)
+    listed = [(_grouped_spelling(select, grouped, index) or getattr(targets[index], "name", None), dtype)]
+    columns = getattr(getattr(select, "group_by", None), "columns", None) or []
+    listed += [_listed_column(column, select, scope) for column in columns[len(grouped) :]]
+    found: list[_Ungroupable] = []
+    for name, declared in listed:
+        text = _groupable(name, declared) if isinstance(name, str) else name
+        if name is None or text == name:
+            continue
+        # Declared a set, `other_accounts` holds a sorted list per posting,
+        # which is how the implicit form names it.
+        kind = "list" if name == "other_accounts" else _type_kind(declared) if isinstance(declared, type) else "set"
+        if (column := _Ungroupable(name, kind, text)) not in found:
+            found.append(column)
+    return found or None
+
+
+def _listed_column(column: Any, select: Any, scope: Mapping[str, Any]) -> tuple[str | None, Any]:
+    """A `GROUP BY` entry Beanquery had not reached, as the query spells what it names, and its type."""
+    from beanquery.compiler import CompilationError
+
+    targets = scope.get("c_targets") or []
+    index = column - 1 if isinstance(column, int) else scope["targets_name_map"].get(getattr(column, "name", None))
+    if index is None:
+        try:
+            return _spelled(column), scope["self"]._compile(column).dtype
+        except CompilationError:
+            return None, None  # its own refusal, once the columns named here are fixed
+    if not 0 <= index < len(targets):
+        return None, None
+    return _grouped_spelling(select, [], index) or targets[index].name, targets[index].c_expr.dtype
 
 
 def _type_kind(dtype: type) -> str:
@@ -3628,30 +3688,23 @@ def _function_over_set_error(applied: tuple[str, str], ledger_errors: list[str])
     )
 
 
-def _group_error(columns: list[tuple[str, str]], ledger_errors: list[str], *, implicit: bool) -> protocol.UsageError:
+def _group_error(columns: list[_Ungroupable], ledger_errors: list[str], *, implicit: bool) -> protocol.UsageError:
     """The explained refusal for grouping by a column BQL cannot hash, listed in `GROUP BY` or not.
 
     Both forms name the column as the query spells it, with its type, and
     the text to group by instead: the explicit one printed Beanquery's syntax
     tree and a `.tables` hint, though every column existed (w1/520).
     """
-    from beancount.core.data import ALL_DIRECTIVES
-
-    named = ", ".join(f"{name} ({kind})" for name, kind in columns) or "a selected column"
+    named = ", ".join(f"{column.name} ({column.kind})" for column in columns) or "a selected column"
     details = []
     if implicit:
         details.append("A column selected beside an aggregate is grouped by, as if it were listed in GROUP BY.")
-    directives = {directive.__name__ for directive in ALL_DIRECTIVES}
-    sets = [name for name, kind in columns if kind == "set" and name in ("tags", "links")]
+    sets = [column.name for column in columns if column.kind == "set" and column.name in ("tags", "links")]
     if sets:
         details.extend(_set_column_advice(sets))
-    for name, kind in columns:
-        # `joinstr` reads a list and `str` most other values. No function can
-        # read the parameterized set behind `accounts`, and a directive's text
-        # carries the ledger's path and line numbers, so they get no recipe.
-        if kind not in ("set", *directives):
-            wrapped = f"joinstr({name})" if kind == "list" else f"str({name})"
-            details.append(f"Group by its text instead: SELECT {wrapped}, ... GROUP BY {wrapped}")
+    for column in columns:
+        if column.text is not None and column.name not in sets:
+            details.append(f"Group by its text instead: SELECT {column.text}, ... GROUP BY {column.text}")
     details.append(
         "Or select it without the aggregate." if implicit else "Or select it without GROUP BY or an aggregate."
     )
@@ -4034,12 +4087,8 @@ _SET_COLUMNS = ("tags", "links", "other_accounts", "accounts")
 
 _SET_COLUMNS_PLUS_ACCOUNTS = ("tags", "links", "accounts")
 
-_SET_COLUMN_ADVICE = [
-    "`tags` and `links` hold a whole set per entry, so BQL cannot hash them.",
-    "Distinct combinations: SELECT DISTINCT joinstr(tags) — one row per combination, its tags in sorted order.",
-    "Counts per combination: SELECT joinstr(tags), count(*) GROUP BY joinstr(tags)",
-    "One tag at a time: SELECT date, narration WHERE 'grocery' IN tags",
-]
+#: What `tags` and `links` each hold, and a member for the recipe that tests one.
+_ENTRY_SETS = {"tags": ("tag", "grocery"), "links": ("link", "inv-1")}
 
 
 #: `other_accounts` is a list per posting: unhashable like the sets, with its
@@ -4061,11 +4110,18 @@ _ACCOUNTS_ADVICE = [
 
 def _set_column_advice(columns: list[str]) -> list[str]:
     """The recipes for the unhashable columns a query names, one section per column kind."""
-    if columns == ["other_accounts"]:
-        return list(_OTHER_ACCOUNTS_ADVICE)
-    if columns == ["accounts"]:
-        return list(_ACCOUNTS_ADVICE)
-    advice = list(_SET_COLUMN_ADVICE)
+    advice: list[str] = []
+    sets = [column for column in columns if column in _ENTRY_SETS]
+    if sets:
+        advice.append("`tags` and `links` hold a whole set per entry, so BQL cannot hash them.")
+    for column in sets:
+        member, example = _ENTRY_SETS[column]
+        advice += [
+            f"Distinct combinations: SELECT DISTINCT joinstr({column}) — one row per combination, "
+            f"its {column} in sorted order.",
+            f"Counts per combination: SELECT joinstr({column}), count(*) GROUP BY joinstr({column})",
+            f"One {member} at a time: SELECT date, narration WHERE '{example}' IN {column}",
+        ]
     if "other_accounts" in columns:
         advice += _OTHER_ACCOUNTS_ADVICE
     if "accounts" in columns:
@@ -4281,7 +4337,7 @@ def _usage_error(exc: Exception, query_string: str, conn: Any, ledger_errors: li
     for a long query says only that one of its characters is wrong.
     """
     if "non-hashable" in str(exc) and (grouped := _explicit_ungroupable(exc)) is not None:
-        return _group_error([grouped], ledger_errors, implicit=False)
+        return _group_error(grouped, ledger_errors, implicit=False)
     frames = _traceback_frames(exc)
     message, advice = _explained_refusal(str(exc), frames) or (_as_written(str(exc), frames), [])
     details = []
@@ -4389,6 +4445,9 @@ def _ungrouped_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None
     `GROUP BY` reads a leading integer as a target's position, so a target
     written `2`, `1.5`, `2026-01-01` or `2 * number` is grouped by its own
     position instead, which BQL accepts for every SELECT target (w1/620).
+    A column BQL cannot hash is grouped by its text, in SELECT and ORDER BY
+    too, and one with no text, such as a directive, gets only the aggregate
+    (w1/647).
     """
     select, targets = scope.get("node"), scope.get("c_targets") or []
     grouped = list(scope.get("group_indexes") or [])
@@ -4397,48 +4456,78 @@ def _ungrouped_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None
     order_by = [_spelled(spec.column) for spec in getattr(select, "order_by", None) or []]
     if not missing or len(order) != len(order_by) or any(index >= len(targets) for index in missing):
         return None
-    selected: dict[str, None] = {}
-    regrouped: dict[str, None] = {}
-    ordered: dict[str, None] = {}
-    for index in missing:
-        if getattr(targets[index], "name", None) is not None:
-            spelled = _grouped_spelling(select, grouped, index) or targets[index].name
-            selected[spelled] = None
-            regrouped[str(index + 1) if re.match(r"[0-9]", spelled) else spelled] = None
-            continue
-        spelled = next((entry for entry, (at, _) in zip(order_by, order, strict=True) if at == index), None)
-        if spelled is None:
+    names: dict[int, str] = {}
+    for index in [*grouped, *missing]:
+        name = _grouped_spelling(select, grouped, index) or targets[index].name
+        name = name or next((entry for entry, (at, _) in zip(order_by, order, strict=True) if at == index), None)
+        if name is None:
             return None
-        ordered[spelled] = None
+        names[index] = name
+    visible = [index for index in missing if targets[index].name is not None]
+    selected = list(dict.fromkeys(names[index] for index in visible))
+    ordered = list(dict.fromkeys(names[index] for index in missing if index not in visible))
 
-    def them(names: Mapping[str, None]) -> str:
-        return "it" if len(names) == 1 else "them"
-
-    clauses = [f"selects {_listed(list(selected))}"] if selected else []
-    if ordered:
-        clauses.append(f"orders by {_listed(list(ordered))}")
-    advice = ["A query that groups or aggregates can select and order by only what it groups by, or an aggregate."]
-    group_by = getattr(select, "group_by", None)
-    if group_by is not None:
-        listed = [_spelled(column) for column in group_by.columns]
-    else:
-        listed = [_grouped_spelling(select, grouped, index) or targets[index].name for index in grouped]
-    known = [column for column in listed if isinstance(column, str)]
-    if len(known) == len(listed):
-        having = _spelled(getattr(group_by, "having", None))
-        clause = ", ".join(dict.fromkeys([*known, *regrouped, *ordered])) + (f" HAVING {having}" if having else "")
-        advice.append(f"Group by {them({**regrouped, **ordered})} as well: GROUP BY {clause}")
-    if selected:
-        advice.append(
-            f"Or select an aggregate of {them(selected)} instead: {', '.join(f'max({name})' for name in selected)}"
-        )
-    if ordered and all(entry is not None for entry in order_by):
+    def ordering(spellings: Mapping[int, str]) -> str:
+        """The ORDER BY clause with these targets respelled, or nothing when it names none of them."""
         entries = [
-            (f"max({entry})" if index in missing else str(entry)) + (" DESC" if descending else "")
+            (spellings.get(index, entry) if not str(entry).isdecimal() else entry, descending)
             for entry, (index, descending) in zip(order_by, order, strict=True)
         ]
-        advice.append(f"Or order by an aggregate of {them(ordered)} instead: ORDER BY {', '.join(entries)}")
-    return f"it {' and '.join(clauses)}, which it does not group by", advice
+        if [entry for entry, _ in entries] == order_by:
+            return ""
+        return " ORDER BY " + ", ".join(f"{entry} DESC" if descending else f"{entry}" for entry, descending in entries)
+
+    clauses = [f"selects {_listed(selected)}"] if selected else []
+    if ordered:
+        clauses.append(f"orders by {_listed(ordered)}")
+    refusal = f"it {' and '.join(clauses)}, which it does not group by"
+    advice = ["A query that groups or aggregates can select and order by only what it groups by, or an aggregate."]
+    # The parameterized set behind `accounts`: no aggregate reads it either.
+    unread = list(
+        dict.fromkeys(names[index] for index in missing if not hasattr(targets[index].c_expr.dtype, "__mro__"))
+    )
+    if unread:
+        advice.append(f"No BQL function reads the set in {_listed(unread)}: leave it out, or drop the grouping.")
+        return refusal, advice
+
+    group_by = getattr(select, "group_by", None)
+    keys = {index: _groupable(name, targets[index].c_expr.dtype) for index, name in names.items()}
+    if None not in keys.values():
+        texts = {index: str(key) for index, key in keys.items() if key != names[index]}
+        # `GROUP BY` lists what the query wrote there, or what it groups by implicitly.
+        written = [] if group_by is None else [str(_spelled(column)) for column in group_by.columns]
+        listed = [
+            str(index + 1) if index in visible + grouped and re.match(r"[0-9]", names[index]) else str(keys[index])
+            for index in (grouped if group_by is None else []) + visible + [at for at in missing if at not in visible]
+        ]
+        having = _spelled(getattr(group_by, "having", None))
+        clause = "GROUP BY " + ", ".join(dict.fromkeys(written + listed)) + (f" HAVING {having}" if having else "")
+        reselected = dict.fromkeys(text for index, text in texts.items() if targets[index].name is not None)
+        if reselected:
+            clause = f"SELECT {', '.join(reselected)}, ... {clause}"
+        several = len(dict.fromkeys(listed[-len(missing) :])) > 1
+        by_text = list(dict.fromkeys(names[index] for index in texts))
+        if set(texts) == set(missing):
+            lead = f"Group by {'their' if several else 'its'} text as well"
+        else:
+            lead = f"Group by {'them' if several else 'it'} as well"
+            if by_text:
+                lead += f", {_listed(by_text)} by {'their' if len(by_text) > 1 else 'its'} text"
+        advice.append(f"{lead}: {clause}{ordering(texts)}")
+
+    def instead(verb: str, columns: list[str], recipe: str) -> None:
+        them = "them" if len(columns) > 1 else "it"
+        line = f"{verb} an aggregate of {them} instead: {recipe}"
+        advice.append(f"Or {line}" if len(advice) > 1 else line[0].upper() + line[1:])
+
+    if selected:
+        # An ORDER BY that names a selected column takes the same aggregate.
+        reordered = ordering({index: f"max({names[index]})" for index in visible})
+        recipe = ", ".join(f"max({name})" for name in selected)
+        instead("select", selected, f"SELECT {recipe}, ...{reordered}" if reordered else recipe)
+    if ordered:
+        instead("order by", ordered, ordering({index: f"max({names[index]})" for index in missing}).strip())
+    return refusal, advice
 
 
 def _aggregate_grouped_refusal(scope: Mapping[str, Any], select: Any) -> tuple[str, list[str]] | None:

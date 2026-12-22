@@ -1450,7 +1450,8 @@ and a zero prints without a sign: the cash leg of `3 HOOL {{100.00 USD}}` reads
 `SELECT DISTINCT tags` and `GROUP BY tags` are refused (exit **2**) with the
 recipes that work — `SELECT DISTINCT joinstr(tags)` for distinct combinations,
 `SELECT joinstr(tags), count(*) GROUP BY joinstr(tags)` for counts, and
-`WHERE 'grocery' IN tags` for one tag at a time. `joinstr` returns a string,
+`WHERE 'grocery' IN tags` for one tag at a time, or the same three for `links`
+when the query uses `links`. `joinstr` returns a string,
 which behaves like any other column, with a set's members in sorted order: an
 entry tagged `#car #bike` and one tagged `#bike #car` both read `bike,car`, so
 each combination is one row and one count in every run. `bean-query` joins
@@ -1472,7 +1473,9 @@ A query that groups or aggregates can select and order by only what it groups
 by, or an aggregate. `SELECT account, sum(position) GROUP BY account ORDER BY
 date` is a usage error (exit **2**) naming `date` and both ways out: add it to
 `GROUP BY`, or order by an aggregate of it, `ORDER BY max(date)`, which keeps
-one row per account. An aggregate listed in `GROUP BY`, written out or through
+one row per account. A column BQL cannot hash is added by its text instead,
+`SELECT joinstr(other_accounts), ... GROUP BY payee, joinstr(other_accounts)`,
+and a directive such as `entry` is offered only as an aggregate. An aggregate listed in `GROUP BY`, written out or through
 an alias or a position, is named as the aggregate (`count(*)` for `GROUP BY n`
 or `GROUP BY 2`) with the clause that remains. `= ANY(number)` names the
 operand and its type: `ANY` and `ALL` take a set, a list or a subquery, and

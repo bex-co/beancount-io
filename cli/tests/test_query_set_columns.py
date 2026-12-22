@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -59,7 +60,7 @@ def test_distinct_on_a_set_column_names_the_problem(tmp_path: Path, column: str)
     result = _bea(tmp_path, "--file", str(_ledger(tmp_path)), "query", f"SELECT DISTINCT {column}")
     assert result.returncode == 2, result.stdout + result.stderr
     assert f"cannot use DISTINCT or GROUP BY on {column}" in result.stderr
-    assert "joinstr(tags)" in result.stderr
+    assert f"joinstr({column})" in result.stderr
     # The leaked Python compile error is gone.
     assert "starred expression" not in result.stderr
 
@@ -69,6 +70,38 @@ def test_group_by_a_set_column_carries_the_same_recipes(tmp_path: Path) -> None:
     assert result.returncode == 2, result.stdout + result.stderr
     assert "joinstr(tags)" in result.stderr
     assert "'grocery' IN tags" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("query", "columns"),
+    [
+        ("SELECT DISTINCT links", ["links"]),
+        ("SELECT links, count(*) GROUP BY links", ["links"]),
+        ("SELECT DISTINCT tags", ["tags"]),
+        ("SELECT tags, links, count(*) GROUP BY tags, links", ["tags", "links"]),
+        ("SELECT tags AS t, links AS k, count(*) GROUP BY t, 2", ["tags", "links"]),
+    ],
+)
+def test_each_recipe_names_the_column_the_query_uses_and_runs(tmp_path: Path, query: str, columns: list[str]) -> None:
+    """The recipes for `links` were written for `tags`, and printed one blank row (w1/647)."""
+    refused = _bea(tmp_path, "--json", "--file", str(_ledger(tmp_path)), "query", query)
+    assert refused.returncode == 2, refused.stdout + refused.stderr
+    details = json.loads(refused.stderr)["error"]["details"]
+    recipes = [re.sub(r" — .*", "", detail.split(": ", 1)[1]) for detail in details if ": SELECT " in detail]
+
+    members = {"tags": "grocery", "links": "inv-1"}
+    assert recipes == [
+        recipe
+        for column in columns
+        for recipe in (
+            f"SELECT DISTINCT joinstr({column})",
+            f"SELECT joinstr({column}), count(*) GROUP BY joinstr({column})",
+            f"SELECT date, narration WHERE '{members[column]}' IN {column}",
+        )
+    ]
+    for recipe in recipes:
+        result = _bea(tmp_path, "--json", "--file", str(_ledger(tmp_path)), "query", recipe)
+        assert result.returncode == 0, result.stderr
 
 
 def test_json_callers_get_the_recipes_in_details(tmp_path: Path) -> None:
