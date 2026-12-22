@@ -20,12 +20,16 @@ interface CacheMetadata {
  */
 export class SitemapCache {
   private static instance: SitemapCache;
-  private cacheDir: string;
 
-  private constructor() {
-    // Cache directory: backend-v2/.cache/
-    // In Docker: this is mounted to host filesystem for persistence
-    this.cacheDir = path.join(process.cwd(), ".cache");
+  /**
+   * The app uses getInstance(), whose directory is backend-v2/.cache/ (in
+   * Docker, mounted to the host filesystem for persistence). Tests pass a
+   * private directory: clear() empties the whole directory, so two processes
+   * sharing one delete each other's entries.
+   */
+  constructor(
+    private readonly cacheDir: string = path.join(process.cwd(), ".cache"),
+  ) {
     this.ensureCacheDirectory();
   }
 

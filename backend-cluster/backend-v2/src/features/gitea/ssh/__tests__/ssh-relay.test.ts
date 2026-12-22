@@ -142,6 +142,7 @@ async function startProxy(giteaPort: number): Promise<Harness> {
       cacheHelper: { del: feedCacheDel },
     } as never,
   );
+  // eslint-disable-next-line no-restricted-syntax -- SshProxyServer.listen() binds 0.0.0.0 itself; unlike a hostless listen, that IPv4 wildcard is not handed a port held on 127.0.0.1.
   await server.listen();
   return {
     port: (

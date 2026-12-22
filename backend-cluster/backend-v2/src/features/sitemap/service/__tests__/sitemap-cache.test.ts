@@ -1,17 +1,24 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
 import { SitemapCache } from "../sitemap-cache";
 
 describe("SitemapCache", () => {
+  let cacheDir: string;
   let cache: SitemapCache;
 
   beforeEach(() => {
     jest.useFakeTimers();
-    cache = SitemapCache.getInstance();
-    cache.clear();
+    // Each test gets its own directory. Sharing backend-v2/.cache with another
+    // jest process running this file let that process's clear() delete an
+    // entry between set() and get().
+    cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), "sitemap-cache-test-"));
+    cache = new SitemapCache(cacheDir);
   });
 
   afterEach(() => {
-    cache.clear();
     jest.useRealTimers();
+    fs.rmSync(cacheDir, { recursive: true, force: true });
   });
 
   describe("singleton pattern", () => {

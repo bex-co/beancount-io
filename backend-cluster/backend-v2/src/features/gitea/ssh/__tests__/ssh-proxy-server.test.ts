@@ -234,6 +234,7 @@ describe("SshProxyServer", () => {
       indexed[fingerprintOf(key)] = user;
     const made = makeServer(indexed);
     server = made.server;
+    // eslint-disable-next-line no-restricted-syntax -- SshProxyServer.listen() binds 0.0.0.0 itself; unlike a hostless listen, that IPv4 wildcard is not handed a port held on 127.0.0.1.
     await server.listen();
     port = (
       server as unknown as { server: { address(): { port: number } } }
