@@ -44,6 +44,8 @@ export async function suggestAccountMapping(
 ): Promise<{
   suggestions: BankAccountMappingSuggestion[];
   tokenUsage: TokenUsage;
+  /** The model that answered, as its provider reports it. */
+  modelId?: string;
 }> {
   const prompt = buildAccountMappingPrompt({
     institutionName,
@@ -66,5 +68,7 @@ export async function suggestAccountMapping(
       inputTokens: result.usage.inputTokens || 0,
       outputTokens: result.usage.outputTokens || 0,
     },
+    // The provider that answered: the fallback one when the primary failed.
+    modelId: result.response.modelId,
   };
 }

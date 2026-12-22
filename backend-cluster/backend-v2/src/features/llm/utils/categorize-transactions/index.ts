@@ -51,6 +51,8 @@ export async function categorizeTransactions(
 ): Promise<{
   suggestions: CategorizationSuggestion[];
   tokenUsage: TokenUsage;
+  /** The model that answered, as its provider reports it. */
+  modelId?: string;
 }> {
   const prompt = buildCategorizationPrompt({
     transactions,
@@ -73,5 +75,7 @@ export async function categorizeTransactions(
       inputTokens: result.usage.inputTokens || 0,
       outputTokens: result.usage.outputTokens || 0,
     },
+    // The provider that answered: the fallback one when the primary failed.
+    modelId: result.response.modelId,
   };
 }

@@ -731,7 +731,7 @@ describe("each settled hold is recorded", () => {
   });
 });
 
-describe("a parse the fallback provider answers", () => {
+describe("a parse or suggestion the fallback provider answers", () => {
   const STATEMENT_KEY = "tmp/usr_alice/statement.csv";
   const RECEIPT_KEY = "tmp/usr_alice/receipt.jpg";
   /** The model the fallback provider reports it ran (config asks for `gpt-4o`). */
@@ -816,6 +816,13 @@ describe("a parse the fallback provider answers", () => {
         ).recommendAccounts,
       );
     jest
+      .mocked(categorizeTransactions)
+      .mockImplementation(
+        jest.requireActual<
+          typeof import("../../utils/categorize-transactions")
+        >("../../utils/categorize-transactions").categorizeTransactions,
+      );
+    jest
       .spyOn(LedgerAccountService.prototype, "getAccountDirectives")
       .mockResolvedValue(
         ACCOUNTS.map((account) => ({ account, closedAt: null })) as never,
@@ -839,6 +846,21 @@ describe("a parse the fallback provider answers", () => {
       }
       if (url.endsWith("/responses")) {
         modelRequests.push("fallback");
+        // Only the categorization schema has a rowIndex.
+        if (String(init?.body).includes("rowIndex"))
+          return fallbackReply(
+            {
+              suggestions: [
+                {
+                  rowIndex: 0,
+                  targetAccount: "Expenses:Coffee",
+                  confidence: 0.9,
+                  reasoning: "A coffee shop purchase.",
+                },
+              ],
+            },
+            { input_tokens: 500, output_tokens: 40 },
+          );
         return String(init?.body).includes("sourceAccount")
           ? fallbackReply(
               {
@@ -863,6 +885,7 @@ describe("a parse the fallback provider answers", () => {
     jest.mocked(extractTransactionsFromFile).mockReset();
     jest.mocked(extractReceiptFromFile).mockReset();
     jest.mocked(recommendAccounts).mockReset();
+    jest.mocked(categorizeTransactions).mockReset();
     jest.restoreAllMocks();
   });
 
@@ -909,6 +932,33 @@ describe("a parse the fallback provider answers", () => {
           mediaType: "image/jpeg",
         }),
         actualTokens: 1_300,
+      },
+    ]);
+  });
+
+  it("records a category suggestion against the fallback's model", async () => {
+    const usage = memoryUsageModel();
+    const { service } = makeServiceWithSpies(usage.model);
+    const transactions = batchOf(2);
+
+    await expect(
+      service.suggestCategories(identity, "alice/main", transactions),
+    ).resolves.toMatchObject([
+      { rowIndex: 0, targetAccount: "Expenses:Coffee", source: "llm" },
+    ]);
+
+    expect(modelRequests).toEqual(["primary", "fallback"]);
+    const recorded = mockLines
+      .filter(([, message]) => message === "AI usage hold settled")
+      .map(([, , meta]) => meta);
+    expect(recorded).toEqual([
+      {
+        userId: identity.userId,
+        surface: "suggestCategories",
+        model: FALLBACK_MODEL,
+        outcome: "charged",
+        reservedTokens: estimateFor(transactions),
+        actualTokens: 540,
       },
     ]);
   });
