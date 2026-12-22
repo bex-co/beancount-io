@@ -5287,6 +5287,347 @@
       ],
       "source": "w31-routine/283"
     },
+    "group-by-target-abs": {
+      "error": "compile",
+      "ledger": "main.bean",
+      "query": "SELECT account, abs(number) AS a, count(*) AS n GROUP BY account",
+      "source": "w31-routine/632"
+    },
+    "group-by-target-aggregate-of-expression": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "int",
+          "name": "lo"
+        },
+        {
+          "dtype": "int",
+          "name": "hi"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT account, min(year(date)) AS lo, max(year(date)) AS hi, count(*) AS n GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          2025,
+          2026,
+          7
+        ],
+        [
+          "Assets:Cash",
+          2025,
+          2026,
+          4
+        ],
+        [
+          "Assets:Invest",
+          2026,
+          2026,
+          2
+        ],
+        [
+          "Equity:Opening",
+          2025,
+          2025,
+          1
+        ],
+        [
+          "Expenses:Food",
+          2025,
+          2026,
+          4
+        ],
+        [
+          "Expenses:Rent",
+          2025,
+          2026,
+          2
+        ],
+        [
+          "Income:Salary",
+          2025,
+          2026,
+          2
+        ]
+      ],
+      "source": "w31-routine/632"
+    },
+    "group-by-target-alias-not-shadowing": {
+      "error": "compile",
+      "ledger": "main.bean",
+      "query": "SELECT account AS date, month(date) AS m, count(*) AS n GROUP BY date",
+      "source": "w31-routine/632"
+    },
+    "group-by-target-arithmetic": {
+      "error": "compile",
+      "ledger": "main.bean",
+      "query": "SELECT account, number * 1 AS amt, count(*) AS n GROUP BY account ORDER BY amt DESC",
+      "source": "w31-routine/632"
+    },
+    "group-by-target-call-of-key": {
+      "error": "compile",
+      "ledger": "main.bean",
+      "query": "SELECT year(date) AS y, year(date) + 1 AS z, count(*) AS n GROUP BY y ORDER BY y",
+      "source": "w31-routine/632"
+    },
+    "group-by-target-expression-keys": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "y"
+        },
+        {
+          "dtype": "int",
+          "name": "m"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT year(date) AS y, month(date) AS m, count(*) AS n GROUP BY y, m ORDER BY y, m",
+      "rows": [
+        [
+          2025,
+          1,
+          2
+        ],
+        [
+          2025,
+          3,
+          2
+        ],
+        [
+          2025,
+          7,
+          2
+        ],
+        [
+          2025,
+          12,
+          2
+        ],
+        [
+          2026,
+          1,
+          2
+        ],
+        [
+          2026,
+          2,
+          2
+        ],
+        [
+          2026,
+          3,
+          2
+        ],
+        [
+          2026,
+          4,
+          2
+        ],
+        [
+          2026,
+          6,
+          2
+        ],
+        [
+          2026,
+          7,
+          2
+        ],
+        [
+          2026,
+          8,
+          2
+        ]
+      ],
+      "source": "w31-routine/632"
+    },
+    "group-by-target-first-beside-aggregate": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "s"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT account, sum(number) + first(number) AS s GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          "5785.00"
+        ],
+        [
+          "Assets:Cash",
+          "-81.00"
+        ],
+        [
+          "Assets:Invest",
+          "120.00"
+        ],
+        [
+          "Equity:Opening",
+          "-2000.00"
+        ],
+        [
+          "Expenses:Food",
+          "81.00"
+        ],
+        [
+          "Expenses:Rent",
+          "2400.00"
+        ],
+        [
+          "Income:Salary",
+          "-9000.00"
+        ]
+      ],
+      "source": "w31-routine/632"
+    },
+    "group-by-target-first-of-expression": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "int",
+          "name": "y"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT account, first(year(date)) AS y, count(*) AS n GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          2025,
+          7
+        ],
+        [
+          "Assets:Cash",
+          2025,
+          4
+        ],
+        [
+          "Assets:Invest",
+          2026,
+          2
+        ],
+        [
+          "Equity:Opening",
+          2025,
+          1
+        ],
+        [
+          "Expenses:Food",
+          2025,
+          4
+        ],
+        [
+          "Expenses:Rent",
+          2025,
+          2
+        ],
+        [
+          "Income:Salary",
+          2025,
+          2
+        ]
+      ],
+      "source": "w31-routine/632"
+    },
+    "group-by-target-first-pick": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "y"
+        },
+        {
+          "dtype": "int",
+          "name": "m"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT year(date) AS y, first(month(date)) AS m, count(*) AS n GROUP BY y ORDER BY y",
+      "rows": [
+        [
+          2025,
+          1,
+          8
+        ],
+        [
+          2026,
+          1,
+          14
+        ]
+      ],
+      "source": "w31-routine/632"
+    },
+    "group-by-target-function-of-key": {
+      "error": "compile",
+      "ledger": "main.bean",
+      "query": "SELECT account, length(account) AS len, count(*) AS n GROUP BY account ORDER BY account",
+      "source": "w31-routine/632"
+    },
+    "group-by-target-mixed-aggregate": {
+      "error": "compile",
+      "ledger": "main.bean",
+      "query": "SELECT account, sum(number) + number AS mixed GROUP BY account",
+      "source": "w31-routine/632"
+    },
+    "group-by-target-month-of-ungrouped": {
+      "error": "compile",
+      "ledger": "main.bean",
+      "query": "SELECT year(date) AS y, month(date), count(*) AS n GROUP BY y ORDER BY y",
+      "source": "w31-routine/632"
+    },
+    "group-by-target-str": {
+      "error": "compile",
+      "ledger": "main.bean",
+      "query": "SELECT account, str(date) AS d, count(*) AS n GROUP BY account",
+      "source": "w31-routine/632"
+    },
+    "group-by-target-unary-minus": {
+      "error": "compile",
+      "ledger": "main.bean",
+      "query": "SELECT account, -number AS neg, count(*) AS n GROUP BY account",
+      "source": "w31-routine/632"
+    },
+    "group-by-target-upper": {
+      "error": "compile",
+      "ledger": "main.bean",
+      "query": "SELECT payee, upper(narration) AS what, count(*) AS n GROUP BY payee",
+      "source": "w31-routine/632"
+    },
+    "group-by-target-year-of-ungrouped": {
+      "error": "compile",
+      "ledger": "main.bean",
+      "query": "SELECT account, year(date) AS y, count(*) AS n GROUP BY account ORDER BY account",
+      "source": "w31-routine/632"
+    },
     "group-keys-account-position": {
       "columns": [
         {
@@ -17801,5 +18142,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "e8d7962f03677123294ef3cf3a9d2ee004dff84398767c0ef60c420aaf369275"
+  "sourceHash": "922c74ea7ad0ca5944d8e7015bdddff37bcb9f126d172f6b63833767ef30bec5"
 }

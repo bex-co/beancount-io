@@ -2847,5 +2847,101 @@
     "ledger": "other-accounts.bean",
     "source": "w31-routine/631",
     "query": "SELECT count(*) AS n FROM entry.bogus = 1"
+  },
+  {
+    "id": "group-by-target-month-of-ungrouped",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT year(date) AS y, month(date), count(*) AS n GROUP BY y ORDER BY y"
+  },
+  {
+    "id": "group-by-target-year-of-ungrouped",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, year(date) AS y, count(*) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "group-by-target-arithmetic",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, number * 1 AS amt, count(*) AS n GROUP BY account ORDER BY amt DESC"
+  },
+  {
+    "id": "group-by-target-unary-minus",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, -number AS neg, count(*) AS n GROUP BY account"
+  },
+  {
+    "id": "group-by-target-str",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, str(date) AS d, count(*) AS n GROUP BY account"
+  },
+  {
+    "id": "group-by-target-upper",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT payee, upper(narration) AS what, count(*) AS n GROUP BY payee"
+  },
+  {
+    "id": "group-by-target-abs",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, abs(number) AS a, count(*) AS n GROUP BY account"
+  },
+  {
+    "id": "group-by-target-mixed-aggregate",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, sum(number) + number AS mixed GROUP BY account"
+  },
+  {
+    "id": "group-by-target-alias-not-shadowing",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account AS date, month(date) AS m, count(*) AS n GROUP BY date"
+  },
+  {
+    "id": "group-by-target-aggregate-of-expression",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, min(year(date)) AS lo, max(year(date)) AS hi, count(*) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "group-by-target-first-of-expression",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, first(year(date)) AS y, count(*) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "group-by-target-first-pick",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT year(date) AS y, first(month(date)) AS m, count(*) AS n GROUP BY y ORDER BY y"
+  },
+  {
+    "id": "group-by-target-first-beside-aggregate",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, sum(number) + first(number) AS s GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "group-by-target-expression-keys",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT year(date) AS y, month(date) AS m, count(*) AS n GROUP BY y, m ORDER BY y, m"
+  },
+  {
+    "id": "group-by-target-function-of-key",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT account, length(account) AS len, count(*) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "group-by-target-call-of-key",
+    "ledger": "main.bean",
+    "source": "w31-routine/632",
+    "query": "SELECT year(date) AS y, year(date) + 1 AS z, count(*) AS n GROUP BY y ORDER BY y"
   }
 ]

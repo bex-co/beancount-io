@@ -734,6 +734,41 @@ the answering forms against stock. `yarn verify:rustledger` fails its "raw
 engine no longer collapses GROUP BY units(balance)" check once an engine bump
 keys an inventory by its positions. The call refusal can go then.
 
+## BQL `GROUP BY` targets that are neither grouped nor aggregated
+
+Stock beanquery refuses a grouped query whose target is not a key
+(`all non-aggregates must be covered by GROUP-BY clause in aggregate query`),
+and a target that mixes an aggregate with a column
+(`mixed aggregates and non-aggregates are not allowed`). The pinned engine
+answers both with each group's first row:
+`SELECT account, date, count(*) GROUP BY account` printed one posting's date
+per account, `SELECT year(date) AS y, month(date), count(*) GROUP BY y`
+printed month `1` for every year, and `sum(number) + number` added the first
+posting's number to the sum. Nothing in the answer says a row was picked.
+
+The query path refuses such a target after the engine answers
+(`group-by-coverage-guard.ts`, each SELECT on its own): a bare column no key
+groups by (w23-routine/131), and any other target that reads one outside an
+aggregate call (`sum`, `count`, `min`, `max`, `avg`, `first`, `last`), through
+a function, an operator or beside an aggregate (w31-routine/632). The refusal
+names the target as written, the columns it reads, and the explicit pick
+(`first(month(date))`, or `sum(number) + first(number)` beside an aggregate),
+which both engines answer. A key groups the columns it names, by name, ordinal
+or alias, and the target an ordinal or alias names groups what it reads. An
+alias never stands for a column inside a target, so `month(date)` beside
+`account AS date` under `GROUP BY date` is refused.
+
+Where the engine's first row is the group's own value, the target answers,
+though stock refuses it: a function of a key (`length(account)` under
+`GROUP BY account`), a call or parenthesized group that is itself a key
+(`year(date) + 1` under `GROUP BY year(date)`), constants, and aggregates of
+anything (`min(year(date))`, `length(account) + count(*)`). `ORDER BY` and
+`HAVING` are not read. The oracle queries `group-by-target-*` (fixture
+`main.bean`) pin the refusals and the answering forms against stock.
+`yarn verify:rustledger` fails its "raw engine still reads an expression of a
+non-grouped column on the group's first row" check once an engine bump
+validates the targets. The guard can go then.
+
 ## BQL `ORDER BY` on amounts, positions and inventories
 
 Stock beanquery sorts rows on Python values, a NULL first:

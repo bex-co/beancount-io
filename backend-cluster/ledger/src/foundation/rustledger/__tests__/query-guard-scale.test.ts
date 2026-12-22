@@ -571,6 +571,35 @@ describe("each query guard at the size cap", () => {
         `SELECT date, ${'/* c */ account AS "date", '.repeat(Math.floor(size / 27))}sum(position) GROUP BY date`,
     ],
     [
+      "many expression targets over many expression keys (w31-routine/632)",
+      groupByCoverageError,
+      (size) =>
+        `SELECT ${half(size, "month(date) + 1, ")}x GROUP BY ${half(size, "year(date), ")}y`,
+    ],
+    [
+      "a deep call target over a deep call key (w31-routine/632)",
+      groupByCoverageError,
+      (size) =>
+        `${nested("SELECT ", "f(", "date", ")")(Math.floor(size / 2))} ${nested("GROUP BY ", "g(", "date", ")")(Math.floor(size / 2))}`,
+    ],
+    [
+      "a deep call target over keys of every depth (w31-routine/632)",
+      groupByCoverageError,
+      (size) => {
+        const depth = Math.floor(Math.sqrt(size / 2));
+        const keys = Array.from(
+          { length: depth },
+          (_, at) => `${"f(".repeat(at + 1)}x${")".repeat(at + 1)}`,
+        );
+        return `${nested("SELECT ", "f(", "date", ")")(Math.floor(size / 2))} GROUP BY ${keys.join(", ")}`;
+      },
+    ],
+    [
+      "many columns beside an aggregate (w31-routine/632)",
+      groupByCoverageError,
+      filled("SELECT sum(number)", " + number", " GROUP BY account"),
+    ],
+    [
       "many GROUP BY keys",
       inventoryGroupByError,
       filled("SELECT date GROUP BY ", "x,", "x"),

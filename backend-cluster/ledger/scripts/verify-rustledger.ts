@@ -15018,6 +15018,80 @@ async function main(): Promise<void> {
     "✓ LedgerShellService refuses bare columns shadowed by same-named or duplicate AS aliases (w31-routine/591)",
   );
 
+  // w31-routine/632: the engine reads an expression of a non-grouped column on
+  // the group's first row, as it reads the bare column, so the query path
+  // refuses it, beside an aggregate too, and keeps functions of a key and
+  // aggregates of expressions.
+  const rawExpression = await withLedger(FILES, "main.beancount", (ledger) =>
+    ledger.query(
+      "SELECT account, day(date) AS d, sum(number) + number AS s, count(*) AS n FROM postings GROUP BY account ORDER BY account",
+    ),
+  );
+  const checkingDays = await withLedger(FILES, "main.beancount", (ledger) =>
+    ledger.query(
+      "SELECT DISTINCT day(date) FROM postings WHERE account = 'Assets:Checking'",
+    ),
+  );
+  assert(
+    !rawExpression.errors.some((e) => e.severity === "error") &&
+      rawExpression.rows.length === 3 &&
+      checkingDays.rows.length === 2,
+    "raw engine still reads an expression of a non-grouped column on the group's first row (the guard is load-bearing)",
+  );
+  for (const [query, target] of [
+    [
+      "SELECT account, day(date) AS d, count(*) FROM postings GROUP BY account",
+      '"day(date)"',
+    ],
+    [
+      "SELECT account, abs(number), count(*) FROM postings GROUP BY account",
+      '"abs(number)"',
+    ],
+    [
+      "SELECT account, sum(number) + number AS s FROM postings GROUP BY account",
+      '"sum(number) + number"',
+    ],
+    [
+      "SELECT account AS date, day(date) AS d, count(*) GROUP BY date",
+      '"day(date)"',
+    ],
+  ] as const) {
+    await rejects(
+      () => coverageShell.queryShell({ ...coverageParams, query }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes(`Target ${target} reads column`),
+    );
+  }
+  for (const [query, expectedRows] of [
+    [
+      "SELECT account, length(account) AS len, count(*) GROUP BY account",
+      3,
+    ],
+    [
+      "SELECT year(date) AS y, day(date) AS d, count(*) GROUP BY y, d",
+      2,
+    ],
+    ["SELECT year(date) + 1 AS z, count(*) GROUP BY year(date)", 1],
+    [
+      "SELECT account, min(day(date)) AS lo, max(day(date)) AS hi GROUP BY account",
+      3,
+    ],
+    [
+      "SELECT account, day(first(date)) AS d, sum(number) + first(number) AS s GROUP BY account",
+      3,
+    ],
+  ] as const) {
+    const allowed = await coverageShell.queryShell({ ...coverageParams, query });
+    assert(
+      allowed.table?.rows.length === expectedRows,
+      `covered expression query returned ${allowed.table?.rows.length} rows instead of ${expectedRows}: ${query}`,
+    );
+  }
+  console.log(
+    "✓ LedgerShellService refuses expressions of non-grouped columns and keeps functions of keys and aggregates (w31-routine/632)",
+  );
+
   // w31-routine/610: duplicate `AS` aliases in `GROUP BY` and `FROM (SELECT …)`
   // subqueries resolve last-wins across all 5 BQL guards and rewriters
   // (`inventory-group-by-guard`, `inventory-cost-guard`, `inventory-value-guard`,
