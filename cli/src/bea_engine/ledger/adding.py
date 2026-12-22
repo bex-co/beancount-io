@@ -3578,33 +3578,32 @@ def _booking_order(
     # which also moves a sale that already books past its purchase and picks a
     # different LIFO/HIFO lot (w5/1002). So build the order row by row first,
     # which moves a row only as far as it must (w5/980), and keep the eager one
-    # for a batch that the builder cannot place.
+    # for a batch that the builder cannot place, or whose own assertions only
+    # the eager order's lots meet: a gain asserted as the broker booked it (w1/662).
     built = _built_booking_order(valid, file=file, judge=judge)
-    if built is not None:
+    if built is not None and (not eager_differs or judge(built).validates):
         return built
     if eager_differs and judge(eager).validates:
         return eager
-    return ordered
+    return built or ordered
 
 
-#: The advice lines a failed balance assertion adds to its error, which are no errors of their own,
-#: including what moves one that held before the write (w1/456).
-_BALANCE_ADVICE = (
-    "Balance assertions run at the start",
-    "Review transactions against the existing assertion",
-    "The existing assertion at ",
-)
+#: What the loader says of a balance assertion, or the pad that fills one, that later rows can still settle.
+_UNSETTLED = ("Balance failed", "Unused Pad")
 
 
-def _only_balance_failures(exc: protocol.LedgerError) -> bool:
-    """Whether a refusal is nothing but balance assertions a part of the batch has not yet satisfied.
+def _only_unsettled(refused: write.CandidateRejected) -> bool:
+    """Whether a refusal is nothing but assertions and pads a part of the batch has not yet settled.
 
     A prefix of the rows can sit before an assertion that the whole batch
-    meets, so it must not count as unbookable; the complete order is
-    validated when it is written (w5/1007).
+    meets, or bring an account to its figure before a later row makes the pad
+    needed again, so neither counts as unbookable; the complete order is
+    validated when it is written (w5/1007). Read from what the loader says of
+    each error, never from the detail lines: an advice line reworded or added
+    there made every such prefix unbookable (w1/662).
     """
-    details = getattr(exc, "details", None) or []
-    return bool(details) and all("Balance failed" in line or line.startswith(_BALANCE_ADVICE) for line in details)
+    kinds = refused.kinds_at(range(len(refused.locations)))
+    return bool(kinds) and all(kind.startswith(_UNSETTLED) for kind in kinds)
 
 
 @dataclass(frozen=True)
@@ -3612,7 +3611,7 @@ class _OrderVerdict:
     """What one load says about rows appended in one order."""
 
     validates: bool
-    # It validates, or misses only balance assertions the rest of the batch may still meet.
+    # It validates, or misses only balance assertions and pads the rest of the batch may still settle.
     books: bool
     # The first row an error names, when one does.
     first: int | None = None
@@ -3631,17 +3630,18 @@ def _order_judge(
         if key not in seen:
             texts = [writer.format_transaction(directive) for _, directive in rows]
             refused = _batch_refusal(file, texts, allow_errors=allow_errors, into=into)
-            first, hopeless = None, False
+            first, hopeless, books = None, False, refused is None
             if isinstance(refused, write.CandidateRejected):
                 named, _ = _partitioned_rows(file, texts, refused, into=into)
                 # Books already broken refuse the first row like any other.
                 first = 0 if refused.preexisting_only else min(named, default=None)
+                books = _only_unsettled(refused)
                 hopeless = any(
                     _refused_in_any_order(rows[number][1], refused.kinds_at(errors)) for number, errors in named.items()
                 )
             seen[key] = _OrderVerdict(
                 validates=refused is None,
-                books=refused is None or _only_balance_failures(refused),
+                books=books,
                 first=first,
                 hopeless=hopeless,
             )
@@ -3687,34 +3687,26 @@ def _built_booking_order(
     reduce (w5/980). So a dead end backs up and tries the next row that books
     there, within a bounded number of validations.
     """
-    from beancount.core.data import Balance, Transaction
+    from beancount.core.data import Transaction
 
     rows = sorted(valid, key=lambda item: item[1].date)
     if judge(rows).hopeless:
         return None
     # The whole batch can load where a part of it does not: a lot the ledger
-    # itself trades later misses units until a later row returns them, and an
-    # assertion that already fails reads differently until the last row it
-    # counts. A row posting to such an account is judged itself.
+    # itself trades later misses units until a later row returns them. A row
+    # posting to such an account is judged itself.
     try:
         held = _batch_holdings(file)
     except protocol.LedgerError:
         return None  # The ledger does not load by itself, whatever the order.
-    traded: set[str] = set()
-    failing: set[str] = set()
-    for entry in held:
-        if entry.date < rows[0][1].date:
-            continue
-        if isinstance(entry, Balance):
-            if entry.diff_amount is not None:
-                failing.add(entry.account)
-        elif isinstance(entry, Transaction):
-            traded.update(posting.account for posting in entry.postings if posting.cost is not None)
-
-    def watches(account: str) -> bool:
-        return account in traded or any(account == name or account.startswith(f"{name}:") for name in failing)
-
-    watched = [number for number, (_, row) in enumerate(rows) if any(watches(leg.account) for leg in row.postings)]
+    traded = {
+        posting.account
+        for entry in held
+        if isinstance(entry, Transaction) and entry.date >= rows[0][1].date
+        for posting in entry.postings
+        if posting.cost is not None
+    }
+    watched = [number for number, (_, row) in enumerate(rows) if any(leg.account in traded for leg in row.postings)]
 
     booked: set[tuple[int, ...]] = set()
     budget = 0
