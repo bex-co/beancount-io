@@ -157,11 +157,6 @@ const consumers: [title: string, file: string, needle: string][] = [
     "contentColumn",
   ],
   [
-    "the agent chat caps its content",
-    "screens/agent-screen/agent-screen.tsx",
-    "contentColumn",
-  ],
-  [
     "settings about caps its content",
     "screens/setting/about.tsx",
     "contentColumn",

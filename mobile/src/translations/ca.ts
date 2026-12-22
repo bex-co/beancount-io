@@ -898,35 +898,9 @@ export const ca: Translations = {
   budgetDeleteChanged:
     "Aquesta entrada de pressupost ha canviat en un altre lloc. S'ha actualitzat l'historial; torneu-ho a provar.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "Pregunta a Beancount.io",
-  agentWelcome:
-    "Pregunteu-me el que vulgueu sobre el vostre llibre: saldos, despeses o d'on surt una xifra.",
-  agentPlaceholder: "Pregunta sobre el vostre llibre",
-  agentReadOnlyTitle: "Assistent de només lectura",
-  agentReadOnlyBody:
-    "Podeu fer preguntes i analitzar fitxers. Els canvis requereixen permís d'escriptura, però puc preparar-los per a vós.",
-  agentThinking: "Pensant…",
-  agentWorking: "Consultant el vostre llibre…",
-  agentSend: "Envia",
-  agentStop: "Atura",
-  agentNewChat: "Xat nou",
-  agentRetry: "Torna-ho a provar",
-  agentErrorBody: "Aquesta pregunta no s'ha enviat.",
-  agentNoAnswerBody:
-    "He consultat el vostre llibre, però m'he quedat sense passos abans de respondre. Una pregunta més concreta sol funcionar.",
-  agentNotConfiguredTitle:
-    "Aquesta funció no està configurada en aquest servidor.",
-  agentQuotaTitle: "Límit mensual d'IA exhaurit",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "Heu exhaurit l'ús d'IA d'aquest mes. Es restableix el mes vinent.",
-  agentApprovalTitle: "Aprova-ho al web",
-  agentApprovalBody:
-    "Aquest canvi necessita la vostra revisió abans de tocar el llibre, i l'aplicació encara no us pot mostrar el diff complet. Obriu aquest llibre a beancount.io per aprovar-lo.",
-  agentAskCard: "Pregunta sobre el vostre llibre",
-  agentPresetNetWorth: "Quin és el meu patrimoni net?",
-  agentPresetTopSpending: "En què he gastat més aquest mes?",
-  agentPresetThisMonth: "Com va aquest mes comparat amb l'anterior?",
 
   createLedgerTitle: "Nou llibre",
   createLedgerSubmit: "Crea",

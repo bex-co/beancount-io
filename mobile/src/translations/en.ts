@@ -903,36 +903,9 @@ export const en = {
   budgetDeleteChanged:
     "This budget entry changed elsewhere. The history was refreshed; try again.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "Ask Beancount.io",
-  agentWelcome:
-    "Ask me anything about your ledger — balances, spending, or how a number came to be.",
-  agentPlaceholder: "Ask about your ledger",
-  agentReadOnlyTitle: "Read-only agent",
-  agentReadOnlyBody:
-    "You can ask questions and analyze files. Changes require writer access, but I can draft them for you.",
-  agentThinking: "Thinking…",
-  agentWorking: "Looking through your ledger…",
-  agentSend: "Send",
-  agentStop: "Stop",
-  agentNewChat: "New chat",
-  agentRetry: "Try again",
-  agentErrorBody: "That question didn't go through.",
-  agentNoAnswerBody:
-    "I looked through your ledger but ran out of steps before answering. A more specific question usually gets there.",
-  agentNotConfiguredTitle: "This feature isn't set up on this server.",
-  agentQuotaTitle: "Monthly AI limit reached",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "You've used this month's AI allowance. It resets next month.",
-  agentApprovalTitle: "Approve this on the web",
-  agentApprovalBody:
-    "This change needs your review before it touches your ledger, and the app can't show you the full diff yet. Open this ledger on beancount.io to approve it.",
-  // Home entry point
-  agentAskCard: "Ask about your ledger",
-  // Empty-state chips — read-only questions on purpose
-  agentPresetNetWorth: "What is my net worth?",
-  agentPresetTopSpending: "What did I spend the most on this month?",
-  agentPresetThisMonth: "How does this month compare to last month?",
   // Create ledger
   createLedgerTitle: "New ledger",
   createLedgerSubmit: "Create",

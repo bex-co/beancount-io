@@ -1,7 +1,7 @@
 # ADR002: Mobile AI Assistant
 
-- Status: Draft
-- Status notes: Draft since 2026-11-14 (was Accepted): P0/P1 are implemented (`mobile/.pm/w1/done/m32/`) and shipped gated off; P2–P4 (approval cards, attachments, polish) and un-gating are frozen by owner decision (`mobile/.pm/DO_NOT_DO.md`), so nothing is scheduled from this record until the owner lifts the freeze. See [Implementation notes](#implementation-notes).
+- Status: Rejected
+- Status notes: Rejected 2026-12-21 by owner decision: the P0/P1 screen, which had shipped gated off (`mobile/.pm/w1/done/m32/`) and never reached a user, was removed from the app with its gate, Home card, route and the `ai`, `@ai-sdk/react` and `react-native-marked` dependencies. The record stays as the account of what was built and learned. Before that it was Draft from 2026-11-14 (was Accepted), with P2–P4 and un-gating frozen (`mobile/.pm/DO_NOT_DO.md`). See [Implementation notes](#implementation-notes).
 - Date: 2026-08-18
 - Decision owners: Mobile (client); Backend (no changes required)
 - Scope: Adding the platform's AI assistant — shown to users as "Ask Beancount.io" — to the mobile app: which endpoint and protocol to use, which client mechanism to adopt, how attachments and tool approvals work, and what stays out of scope.
@@ -160,6 +160,8 @@ The backend-owned history design (dashboard ADR 001) is orthogonal: this client 
 
 ## Implementation notes
 
+**Removed 2026-12-21.** Everything below describes code that no longer exists: the screen, its route, its gate and its Home card were deleted by owner decision. The notes are kept for whoever builds a mobile client of `/api-gateway/agent` again.
+
 P0 and P1 shipped as milestone m32 on the mobile app's own board (`mobile/.pm/w1/done/m32/`). The decision held; four things it did not anticipate are recorded here because they change what a reader should do next.
 
 ### `credentials: "omit"` is required, not hygiene
@@ -224,7 +226,7 @@ Internal:
 - `dashboard/src/features/ai-agent/pages/agent/page.tsx` — reference client: `useChat`, transport, approvals
 - `dashboard/src/features/ai-agent/pages/agent/file-edit-approval.tsx`, `receipt-insert-approval.tsx` — approval-card UX to port
 - `mobile/src/screens/receipt-capture-screen/use-receipt-workflow.ts` — existing presign → PUT → `objectKey` pipeline
-- `mobile/src/screens/agent-screen/` (client: `use-agent-chat.ts`), `mobile/app/(app)/agent.tsx`, `mobile/src/config.ts` — the implemented screen, its route, and the gate
+- `mobile/src/screens/agent-screen/` (client: `use-agent-chat.ts`), `mobile/app/(app)/agent.tsx`, `config.features.agentChat` in `mobile/src/config.ts` — the screen, its route, and the gate, all removed 2026-12-21 (see the history of those paths)
 - `mobile/src/common/oauth/oauth-token-manager.ts`, `mobile/src/common/apollo/secure-session-storage.ts`, `mobile/src/common/request.ts` — Bearer token source, session custody, and endpoint base
 - `mobile/.pm/DO_NOT_DO.md`, `mobile/.pm/w1/done/m32/` — the freeze on further work, and the milestone that shipped P0/P1
 - `docs/adrs/ADR022-dashboard-chat-history-persistence.md` — backend-owned durable history (deferred dependency)

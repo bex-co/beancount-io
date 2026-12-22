@@ -882,34 +882,9 @@ export const nl: Translations = {
   budgetDeleteChanged:
     "Deze budgetregel is elders gewijzigd. De geschiedenis is vernieuwd; probeer het opnieuw.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "Vraag het Beancount.io",
-  agentWelcome:
-    "Vraag me alles over je grootboek — saldi, uitgaven, of hoe een bedrag tot stand kwam.",
-  agentPlaceholder: "Vraag over je grootboek",
-  agentReadOnlyTitle: "Alleen-lezen-agent",
-  agentReadOnlyBody:
-    "Je kunt vragen stellen en bestanden analyseren. Voor wijzigingen is schrijftoegang nodig, maar ik kan ze voor je opstellen.",
-  agentThinking: "Aan het denken…",
-  agentWorking: "Je grootboek doorzoeken…",
-  agentSend: "Verstuur",
-  agentStop: "Stoppen",
-  agentNewChat: "Nieuwe chat",
-  agentRetry: "Opnieuw proberen",
-  agentErrorBody: "Die vraag is niet doorgekomen.",
-  agentNoAnswerBody:
-    "Ik heb je grootboek doorzocht, maar mijn stappen waren op voordat ik kon antwoorden. Een specifiekere vraag lukt meestal wel.",
-  agentNotConfiguredTitle: "Deze functie is niet ingesteld op deze server.",
-  agentQuotaTitle: "Maandelijkse AI-limiet bereikt",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "Je AI-tegoed van deze maand is op. Het wordt volgende maand hersteld.",
-  agentApprovalTitle: "Keur dit goed op het web",
-  agentApprovalBody:
-    "Deze wijziging moet je eerst nakijken voordat ze je grootboek raakt, en de app kan de volledige diff nog niet tonen. Open dit grootboek op beancount.io om goed te keuren.",
-  agentAskCard: "Vraag over je grootboek",
-  agentPresetNetWorth: "Wat is mijn nettovermogen?",
-  agentPresetTopSpending: "Waaraan gaf ik deze maand het meeste uit?",
-  agentPresetThisMonth: "Hoe verhoudt deze maand zich tot vorige maand?",
 
   createLedgerTitle: "Nieuw grootboek",
   createLedgerSubmit: "Maken",

@@ -30,7 +30,6 @@
     "play:generate": "tsx ./src/scripts/generate-play-metadata.ts"
   },
   "dependencies": {
-    "@ai-sdk/react": "^3.0.187",
     "@apollo/client": "3.14.1",
     "@callstack/react-theme-provider": "^3.0.9",
     "@expo/vector-icons": "^15.0.3",
@@ -38,7 +37,6 @@
     "@hookform/resolvers": "^5.1.1",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/datetimepicker": "9.1.0",
-    "ai": "^6.0.185",
     "apollo3-cache-persist": "^0.15.0",
     "buffer": "^6.0.3",
     "codemirror": "^6.0.2",
@@ -75,7 +73,6 @@
     "react-hook-form": "^7.69.0",
     "react-native": "0.86.0",
     "react-native-gesture-handler": "~2.32.0",
-    "react-native-marked": "^8.1.1",
     "react-native-modal-datetime-picker": "^18.0.0",
     "react-native-pager-view": "8.0.2",
     "react-native-reanimated": "4.5.1",

@@ -896,35 +896,9 @@ export const fr: Translations = {
   budgetDeleteChanged:
     "Cette entrée de budget a été modifiée ailleurs. L'historique a été actualisé ; réessayez.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "Demander à Beancount.io",
-  agentWelcome:
-    "Posez-moi n'importe quelle question sur votre livre : soldes, dépenses, ou d'où vient un chiffre.",
-  agentPlaceholder: "Interrogez votre livre",
-  agentReadOnlyTitle: "Agent en lecture seule",
-  agentReadOnlyBody:
-    "Vous pouvez poser des questions et analyser des fichiers. Les modifications nécessitent un accès en écriture, mais je peux les préparer pour vous.",
-  agentThinking: "Réflexion…",
-  agentWorking: "Consultation de votre livre…",
-  agentSend: "Envoyer",
-  agentStop: "Arrêter",
-  agentNewChat: "Nouvelle discussion",
-  agentRetry: "Réessayer",
-  agentErrorBody: "Cette question n'est pas passée.",
-  agentNoAnswerBody:
-    "J'ai parcouru votre livre, mais je n'avais plus d'étapes avant de pouvoir répondre. Une question plus précise aboutit généralement.",
-  agentNotConfiguredTitle:
-    "Cette fonctionnalité n'est pas configurée sur ce serveur.",
-  agentQuotaTitle: "Limite mensuelle d'IA atteinte",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "Vous avez épuisé votre quota d'IA du mois. Il se réinitialise le mois prochain.",
-  agentApprovalTitle: "À valider sur le web",
-  agentApprovalBody:
-    "Cette modification doit être vérifiée avant de toucher votre livre, et l'application ne peut pas encore afficher le diff complet. Ouvrez ce livre sur beancount.io pour la valider.",
-  agentAskCard: "Interrogez votre livre",
-  agentPresetNetWorth: "Quelle est ma valeur nette ?",
-  agentPresetTopSpending: "Dans quoi ai-je le plus dépensé ce mois-ci ?",
-  agentPresetThisMonth: "Comment ce mois se compare-t-il au précédent ?",
 
   createLedgerTitle: "Nouveau grand livre",
   createLedgerSubmit: "Créer",

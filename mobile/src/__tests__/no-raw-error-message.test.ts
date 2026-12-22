@@ -14,7 +14,6 @@ const roots = ["screens", "components"].map((dir) =>
 
 // Modules that read an error's text to classify it, never to show it.
 const CLASSIFIERS = [
-  path.join("screens", "agent-screen", "agent-errors.ts"),
   path.join("screens", "receipt-capture-screen", "use-receipt-workflow.ts"),
   path.join("screens", "create-ledger-screen", "ledger-name.ts"),
 ];

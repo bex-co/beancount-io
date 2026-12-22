@@ -112,7 +112,6 @@ describe("text input alignment under right-to-left", () => {
       "components/search-bar/index.tsx",
       "screens/create-ledger-screen/create-ledger-screen.tsx",
       "screens/ledger-selection/index.tsx",
-      "screens/agent-screen/agent-screen.tsx",
     ]) {
       expect(leading.has(file)).toBe(true);
     }

@@ -893,34 +893,9 @@ export const es: Translations = {
   budgetDeleteChanged:
     "Esta entrada de presupuesto cambió en otro lugar. Se actualizó el historial; inténtalo de nuevo.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "Pregunta a Beancount.io",
-  agentWelcome:
-    "Pregúntame lo que quieras sobre tu libro contable: saldos, gastos o cómo se obtuvo una cifra.",
-  agentPlaceholder: "Pregunta sobre tu libro",
-  agentReadOnlyTitle: "Agente de solo lectura",
-  agentReadOnlyBody:
-    "Puedes hacer preguntas y analizar archivos. Los cambios requieren acceso de escritura, pero puedo prepararlos para ti.",
-  agentThinking: "Pensando…",
-  agentWorking: "Revisando tu libro contable…",
-  agentSend: "Enviar",
-  agentStop: "Detener",
-  agentNewChat: "Nuevo chat",
-  agentRetry: "Reintentar",
-  agentErrorBody: "Esa pregunta no llegó a enviarse.",
-  agentNoAnswerBody:
-    "He revisado tu libro contable, pero me quedé sin pasos antes de responder. Una pregunta más concreta suele funcionar.",
-  agentNotConfiguredTitle: "Esta función no está configurada en este servidor.",
-  agentQuotaTitle: "Límite mensual de IA alcanzado",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "Has agotado el uso de IA de este mes. Se restablece el mes que viene.",
-  agentApprovalTitle: "Apruébalo en la web",
-  agentApprovalBody:
-    "Este cambio necesita tu revisión antes de tocar tu libro contable, y la aplicación aún no puede mostrarte el diff completo. Abre este libro en beancount.io para aprobarlo.",
-  agentAskCard: "Pregunta sobre tu libro",
-  agentPresetNetWorth: "¿Cuál es mi patrimonio neto?",
-  agentPresetTopSpending: "¿En qué gasté más este mes?",
-  agentPresetThisMonth: "¿Cómo va este mes comparado con el anterior?",
 
   createLedgerTitle: "Nuevo libro",
   createLedgerSubmit: "Crear",

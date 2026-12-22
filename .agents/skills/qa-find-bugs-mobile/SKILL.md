@@ -114,8 +114,7 @@ selected server before signing in or writing anything.
 | accessibility  | Primary controls have meaningful labels; safe areas, keyboard, dialogs and tab navigation remain usable in light/dark at this device size.                                                                      |
 
 Wait for each journey to settle, capture evidence and relevant logs, and relaunch
-before retaining a failure. Do not flip `config.features.agentChat`; its disabled
-state is deliberate. Investigate source under `mobile/app/` (thin routes),
+before retaining a failure. Investigate source under `mobile/app/` (thin routes),
 `mobile/src/screens/` (behavior), `src/common/` (Apollo, OAuth, vars, selectors),
 and `src/components/`. Generated GraphQL code is evidence, not an edit target.
 Trace server failures under the relevant backend package's guidance.

@@ -178,9 +178,6 @@ function load(target: string): any {
       if (id === "@/components/valuation-sheet") {
         return { ValuationSheet: "ValuationSheet" };
       }
-      if (id === "@/config") {
-        return { config: { features: { agentChat: false } } };
-      }
       if (id === "currency-icons") return require("currency-icons");
       if (id === "@/screens/home-screen/hooks/use-balance-sheet") {
         return {

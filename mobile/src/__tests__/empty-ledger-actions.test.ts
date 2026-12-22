@@ -300,12 +300,9 @@ function load(relative: string): any {
         "spending-card": "SpendingCard",
         "budget-card": "BudgetCard",
         "feed-card": "FeedCard",
-        "ask-ai-card": "AskAiCard",
       };
       const card = otherCards[path.basename(id)];
       if (card) return { [card]: card };
-      if (id === "@/config")
-        return { config: { features: { agentChat: false } } };
       if (id === "@/common/rtl") return { LEADING_TEXT_ALIGN: "left" };
       if (id === "currency-icons") return {};
       if (id.startsWith("@/")) return load(path.join(sourceRoot, id.slice(2)));

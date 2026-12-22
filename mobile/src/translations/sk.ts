@@ -897,34 +897,9 @@ export const sk: Translations = {
   budgetDeleteChanged:
     "Tento záznam rozpočtu bol inde zmenený. História sa obnovila; skúste to znova.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "Opýtaj sa Beancount.io",
-  agentWelcome:
-    "Opýtaj sa ma na čokoľvek o svojej účtovnej knihe — zostatky, výdavky alebo ako vzniklo dané číslo.",
-  agentPlaceholder: "Opýtaj sa na svoju knihu",
-  agentReadOnlyTitle: "Agent iba na čítanie",
-  agentReadOnlyBody:
-    "Môžete klásť otázky a analyzovať súbory. Zmeny vyžadujú právo na zápis, ale môžem ich pre vás pripraviť.",
-  agentThinking: "Premýšľam…",
-  agentWorking: "Prezerám tvoju knihu…",
-  agentSend: "Odoslať",
-  agentStop: "Zastaviť",
-  agentNewChat: "Nový chat",
-  agentRetry: "Skúsiť znova",
-  agentErrorBody: "Táto otázka neprešla.",
-  agentNoAnswerBody:
-    "Prezrel som tvoju knihu, ale minuli sa mi kroky skôr, než som odpovedal. Konkrétnejšia otázka zvyčajne pomôže.",
-  agentNotConfiguredTitle: "Táto funkcia nie je na tomto serveri nastavená.",
-  agentQuotaTitle: "Mesačný limit AI je vyčerpaný",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "Vyčerpal si limit AI na tento mesiac. Obnoví sa budúci mesiac.",
-  agentApprovalTitle: "Schváľ to na webe",
-  agentApprovalBody:
-    "Túto zmenu treba skontrolovať skôr, než sa dotkne tvojej knihy, a aplikácia zatiaľ nevie zobraziť celý rozdiel. Otvor túto knihu na beancount.io a schváľ ju.",
-  agentAskCard: "Opýtaj sa na svoju knihu",
-  agentPresetNetWorth: "Aké je moje čisté imanie?",
-  agentPresetTopSpending: "Za čo som tento mesiac minul najviac?",
-  agentPresetThisMonth: "Ako je na tom tento mesiac oproti minulému?",
 
   createLedgerTitle: "Nová kniha",
   createLedgerSubmit: "Vytvoriť",

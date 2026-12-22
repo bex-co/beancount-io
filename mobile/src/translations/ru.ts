@@ -890,34 +890,9 @@ export const ru: Translations = {
   budgetDeleteChanged:
     "Эта запись бюджета изменена в другом месте. История обновлена; попробуйте ещё раз.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "Спросить Beancount.io",
-  agentWelcome:
-    "Спрашивайте что угодно о вашей книге: остатки, расходы или откуда взялась та или иная цифра.",
-  agentPlaceholder: "Спросите о вашей книге",
-  agentReadOnlyTitle: "Агент только для чтения",
-  agentReadOnlyBody:
-    "Вы можете задавать вопросы и анализировать файлы. Для изменений нужен доступ на запись, но я могу подготовить их для вас.",
-  agentThinking: "Думаю…",
-  agentWorking: "Просматриваю вашу книгу…",
-  agentSend: "Отправить",
-  agentStop: "Остановить",
-  agentNewChat: "Новый чат",
-  agentRetry: "Повторить",
-  agentErrorBody: "Этот вопрос не отправился.",
-  agentNoAnswerBody:
-    "Я просмотрел вашу книгу, но исчерпал шаги, не успев ответить. Более конкретный вопрос обычно срабатывает.",
-  agentNotConfiguredTitle: "Эта функция не настроена на этом сервере.",
-  agentQuotaTitle: "Месячный лимит ИИ исчерпан",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "Вы израсходовали лимит ИИ на этот месяц. Он обновится в следующем месяце.",
-  agentApprovalTitle: "Подтвердите в веб-версии",
-  agentApprovalBody:
-    "Это изменение нужно проверить, прежде чем оно попадёт в вашу книгу, а приложение пока не умеет показывать полный дифф. Откройте эту книгу на beancount.io, чтобы подтвердить.",
-  agentAskCard: "Спросите о вашей книге",
-  agentPresetNetWorth: "Какой у меня чистый капитал?",
-  agentPresetTopSpending: "На что я больше всего потратил в этом месяце?",
-  agentPresetThisMonth: "Как этот месяц выглядит по сравнению с прошлым?",
 
   createLedgerTitle: "Новая книга",
   createLedgerSubmit: "Создать",

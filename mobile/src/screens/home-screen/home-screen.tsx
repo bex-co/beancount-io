@@ -28,8 +28,6 @@ import { RecentTransactionsCard } from "@/screens/home-screen/components/recent-
 import { SpendingCard } from "@/screens/home-screen/components/spending-card";
 import { BudgetCard } from "@/screens/home-screen/components/budget-card";
 import { FeedCard } from "@/screens/home-screen/components/feed-card";
-import { AskAiCard } from "@/screens/home-screen/components/ask-ai-card";
-import { config } from "@/config";
 import { ColorTheme } from "@/types/theme-props";
 import { useRouter } from "expo-router";
 import { homeRefresh } from "@/screens/home-screen/home-refresh";
@@ -285,7 +283,6 @@ const HomeScreenImpl = (): JSX.Element => {
         onRefresh={onPull}
         ledgerId={ledgerId}
       >
-        {!guest && config.features.agentChat && <AskAiCard />}
         <AccountChartsCard
           currency={currency}
           netWorthSeries={netWorthSeries}

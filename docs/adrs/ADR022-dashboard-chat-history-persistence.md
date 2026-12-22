@@ -29,7 +29,7 @@ Conversation state is **ephemeral**:
 - The dashboard's own **Nitro server is not in the chat data path** (it serves only SSR HTML/assets).
 - Two things shape what "a stored message" means. Ledger edits and receipt inserts are `needsApproval` tools: the stream ends with a tool part in `approval-requested` state, and the client re-sends the conversation with an approval response (`sendAutomaticallyWhen`), so **an existing assistant message changes after it was first produced**. Attachments travel as `file` parts plus `data-file-upload` parts carrying a temp-asset `objectKey`.
 
-`backend-v2` lives in this monorepo (`backend-cluster/backend-v2`), so the backend and dashboard halves of this work land in one repository and can be tracked on one board. A third client exists: the mobile app's gated-off agent screen speaks the same `/api-gateway/agent` route (`docs/adrs/ADR002-mobile-ai-assistant.md`) and would hydrate from the same history endpoints.
+`backend-v2` lives in this monorepo (`backend-cluster/backend-v2`), so the backend and dashboard halves of this work land in one repository and can be tracked on one board. The mobile app's gated-off agent screen, which spoke the same `/api-gateway/agent` route, was removed on 2026-12-21 (`docs/adrs/ADR002-mobile-ai-assistant.md`), so the dashboard is the only client.
 
 ## Decision Drivers
 
@@ -277,7 +277,7 @@ Nothing in this plan is started, and it is not scheduled on the `.pm` board. It 
 
 ### Mobile (`mobile/`)
 
-- No work under this record. The mobile agent screen is gated off and frozen (`docs/adrs/ADR002-mobile-ai-assistant.md`); if it is ever revived it hydrates from the same history read.
+- No work under this record. The mobile agent screen was removed on 2026-12-21 (`docs/adrs/ADR002-mobile-ai-assistant.md`); a future mobile client would hydrate from the same history read.
 
 ## Alternatives Considered
 
@@ -343,7 +343,7 @@ Internal:
 - `backend-cluster/backend-v2/src/features/ai-agent/api/agent-route.ts` — the authenticated chat route
 - `backend-cluster/backend-v2/src/features/ai-agent/service/agent-handler/self-hosted-agent-handler.ts` — ledger authorization, quota, and the piped `UIMessage` stream
 - `backend-cluster/backend-v2/docs/api-parity.md` and `docs/adrs/ADR008-backend-v2-surface-parity.md` — the parity rule the history operations must meet
-- `docs/adrs/ADR002-mobile-ai-assistant.md` — the mobile client of the agent route
+- `docs/adrs/ADR002-mobile-ai-assistant.md` — the removed mobile client of the agent route
 
 Vercel AI SDK history mechanism:
 - https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-message-persistence — `loadChat`/`saveChat`, `onFinish`, `UIMessage`, `createIdGenerator`

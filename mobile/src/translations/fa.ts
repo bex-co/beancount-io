@@ -866,34 +866,9 @@ export const fa: Translations = {
   budgetDeleteChanged:
     "این مورد بودجه جای دیگری تغییر کرده است. تاریخچه به‌روز شد؛ دوباره تلاش کنید.",
 
-  // Ask Beancount.io — the agent chat
-  agentTitle: "از Beancount.io بپرس",
-  agentWelcome:
-    "هر چه می‌خواهی درباره دفترت بپرس — مانده‌ها، هزینه‌ها، یا اینکه یک عدد از کجا آمده است.",
-  agentPlaceholder: "درباره دفترت بپرس",
-  agentReadOnlyTitle: "دستیار فقط‌خواندنی",
-  agentReadOnlyBody:
-    "می‌توانید سؤال بپرسید و فایل‌ها را تحلیل کنید. تغییرات به دسترسی نوشتن نیاز دارند، اما می‌توانم آن‌ها را برایتان آماده کنم.",
-  agentThinking: "در حال فکر کردن…",
-  agentWorking: "در حال بررسی دفترت…",
-  agentSend: "ارسال",
-  agentStop: "توقف",
-  agentNewChat: "گفت‌وگوی جدید",
-  agentRetry: "تلاش دوباره",
-  agentErrorBody: "این پرسش ارسال نشد.",
-  agentNoAnswerBody:
-    "دفترت را بررسی کردم، اما پیش از رسیدن به پاسخ گام‌هایم تمام شد. پرسش مشخص‌تر معمولاً به نتیجه می‌رسد.",
-  agentNotConfiguredTitle: "این قابلیت روی این سرور راه‌اندازی نشده است.",
-  agentQuotaTitle: "سقف ماهانه هوش مصنوعی پر شد",
+  // The month's AI allowance is spent (receipt capture)
   agentQuotaBody:
     "سهم هوش مصنوعی این ماه را مصرف کرده‌ای. ماه آینده بازنشانی می‌شود.",
-  agentApprovalTitle: "در وب تأیید کن",
-  agentApprovalBody:
-    "این تغییر پیش از آنکه به دفترت اعمال شود نیاز به بازبینی تو دارد و برنامه هنوز نمی‌تواند تفاوت کامل را نشان دهد. این دفتر را در beancount.io باز کن تا تأییدش کنی.",
-  agentAskCard: "درباره دفترت بپرس",
-  agentPresetNetWorth: "ارزش خالص دارایی من چقدر است؟",
-  agentPresetTopSpending: "این ماه بیشترین هزینه‌ام صرف چه چیزی شد؟",
-  agentPresetThisMonth: "این ماه در مقایسه با ماه گذشته چطور بوده است؟",
 
   createLedgerTitle: "دفترکل جدید",
   createLedgerSubmit: "ایجاد",

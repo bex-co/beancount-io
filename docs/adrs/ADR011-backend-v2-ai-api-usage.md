@@ -4,7 +4,7 @@
 - Status notes: Proposed since 2026-11-14 (was Accepted). Documents the as-built architecture plus decisions from the 2026-09-07 receipt-parse outage; open items are tracked in [Follow-up](#follow-up-open). Amended 2026-11-21: Path A was removed, leaving Paths B and C ([Amendments](#amendments)).
 - Date: 2026-09-07
 - Decision owners: Backend (`backend-cluster/backend-v2`); Mobile for the client-side error surfacing
-- Scope: which features call which LLM provider through which code path, how each path resolves credentials, where spend and quota are gated, and what a provider failure looks like to callers. Motivated by an outage in which the sandbox AI assistant (Path A, since removed) stayed healthy while every fallback-chain feature (receipt parse, file parse, category suggestions, Plaid AI, the in-process AI assistant that mobile calls) failed with a masked error — because the paths share no credential resolution and nothing documented that. Related: ADR 0002 (mobile) for the mobile agent client, ADR 0010 for the authz PDP that gates every AI action.
+- Scope: which features call which LLM provider through which code path, how each path resolves credentials, where spend and quota are gated, and what a provider failure looks like to callers. Motivated by an outage in which the sandbox AI assistant (Path A, since removed) stayed healthy while every fallback-chain feature (receipt parse, file parse, category suggestions, Plaid AI, the in-process AI assistant) failed with a masked error — because the paths share no credential resolution and nothing documented that. Related: ADR 0002 (mobile, rejected 2026-12-21) for the removed mobile agent client, ADR 0010 for the authz PDP that gates every AI action.
 
 ## Context
 
@@ -13,7 +13,7 @@ backend-v2 talks to LLM providers through **two independent call paths**, B and 
 ```mermaid
 flowchart TB
   subgraph features["AI features"]
-    agent["AI assistant (dashboard + mobile)\nPOST /api-gateway/agent"]
+    agent["AI assistant (dashboard)\nPOST /api-gateway/agent"]
     receipt["parseReceipt / parseFile /\nsuggestCategories (GraphQL + REST)"]
     plaid["Plaid AI categorization +\naccount mapping (3 call sites)"]
     proxy["bea ask model proxy\nPOST /api-gateway/ai/openai/chat/completions"]
@@ -39,7 +39,7 @@ flowchart TB
 
 **Path A — sandbox harness (removed 2026-11-21).** Ran Claude Code in a Cloudflare Sandbox for the dashboard's sandbox AI assistant surface, with its own Anthropic credential. It was deleted with that surface.
 
-**Path B — fallback chain** (`src/features/llm/utils/fallback-language-model.ts`, wrapped by `LLMClient`). An Anthropic-primary → OpenAI-fallback `LanguageModel` for the Vercel `ai` SDK, each provider constructed only when its direct key is set. `doGenerate`/`doStream` try providers in order and throw only when the last one fails non-retriably. Consumers: `parseReceipt`, `parseFile`, `suggestCategories` (`llm-service.ts`), the three Plaid AI call sites (`plaid-item-service.ts`), the liveness probe (`llm-probe.ts`), and `SelfHostedAgentHandler` behind `POST /api-gateway/agent` — which is the route the dashboard's `/agent` page and the **mobile agent screen** call (ADR 0002; `mobile/src/screens/agent-screen/use-agent-chat.ts`).
+**Path B — fallback chain** (`src/features/llm/utils/fallback-language-model.ts`, wrapped by `LLMClient`). An Anthropic-primary → OpenAI-fallback `LanguageModel` for the Vercel `ai` SDK, each provider constructed only when its direct key is set. `doGenerate`/`doStream` try providers in order and throw only when the last one fails non-retriably. Consumers: `parseReceipt`, `parseFile`, `suggestCategories` (`llm-service.ts`), the three Plaid AI call sites (`plaid-item-service.ts`), the liveness probe (`llm-probe.ts`), and `SelfHostedAgentHandler` behind `POST /api-gateway/agent` — which is the route the dashboard's `/agent` page calls. (A mobile client existed behind a disabled gate until 2026-12-21; ADR 0002.)
 
 **Path C — raw proxy** (`invokeOpenAI` in `llm-service.ts`, route `POST /api-gateway/ai/openai/chat/completions` in `openai-chat-completions-route.ts`). An OpenAI-compatible request body passed through to `${OPENAI_BASE_URL}/chat/completions` (default `https://api.openai.com/v1`) with `OPENAI_API_KEY` as the bearer; `ANTHROPIC_API_KEY` is never consulted. Until 2026-11-14 the upstream was a hard-coded BlockEden gateway URL keyed by `BLOCKEDEN_ACCESS_KEY`, which a self-hosted stack has no account for, so `bea ask` could not work there; that variable no longer exists. Its one consumer is `bea ask`'s quota-metered endpoint. It forwards only `gpt-4o` (what `bea ask` sends, and the default when a request names no model) and `LLM_FALLBACK_MODEL` when that is set, and refuses an output cap (`max_completion_tokens` or `max_tokens`) above 4,096 tokens. Both refusals are 400 `BAD_USER_INPUT`, made before quota or upstream work ([Amendments](#amendments), 2026-12-21). The Anthropic twin of this proxy had no first-party caller and appeared in no public contract, so it was deleted together with its `ai.anthropicMessages` verb — a deliberate product removal of a dead operation, not a parity-gap adjustment.
 
@@ -109,7 +109,7 @@ Detection is synthetic, not structural. A probe (`llm-probe.ts`) fires once at b
 - `backend-cluster/backend-v2/src/features/llm/service/llm-service.ts` — `parseReceipt` / `parseFile` / `suggestCategories`, the Path C proxy, quota gating
 - `backend-cluster/backend-v2/src/features/llm/utils/__tests__/upstream-survival.test.ts`, `backend-cluster/backend-v2/src/features/llm/utils/__tests__/structured-output-strict-compat.test.ts` — the D6 and D3 gates
 - `backend-cluster/backend-v2/src/features/plaid/service/plaid-item-service.ts` — Plaid AI call sites (Path B)
-- `backend-cluster/backend-v2/src/features/ai-agent/api/agent-route.ts` — `/api-gateway/agent` (Path B) — the dashboard and mobile agent route (ADR 0002)
+- `backend-cluster/backend-v2/src/features/ai-agent/api/agent-route.ts` — `/api-gateway/agent` (Path B) — the dashboard's agent route
 - `backend-cluster/backend-v2/src/features/ai-agent/api/openai-chat-completions-route.ts` — Path C route for `bea ask`
 - `deploy/docker/.env.example`, `bex.yaml` — LLM env vars, all optional at boot
 - `mobile/src/screens/receipt-capture-screen/use-receipt-workflow.ts`, `mobile/src/screens/receipt-capture-screen/receipt-utils.ts` — client-side error classification
