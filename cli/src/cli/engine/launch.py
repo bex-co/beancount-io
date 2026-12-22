@@ -679,8 +679,14 @@ def helper_json(
 #: How long the helper gets to unwind once we pass a termination signal on. It
 #: only has to drop a staged candidate file, so this is deliberately generous.
 _CLEANUP_GRACE_SECONDS = 5.0
+#: Why such a helper died: bea's own SIGKILL was blamed on an outside cause (w1/659).
+_OVERDUE_HINT = f"bea stopped it: it had not finished {_CLEANUP_GRACE_SECONDS:g} seconds after the stop."
 #: The status of a helper killed when that grace period runs out.
 _KILLED = -signal.SIGKILL if hasattr(signal, "SIGKILL") else None
+
+
+class _Overdue(subprocess.CompletedProcess[str]):
+    """A helper bea itself killed: a stop was passed on and it outlasted the grace period."""
 
 
 def _run_helper(
@@ -703,8 +709,9 @@ def _run_helper(
     approved write always commits and reports (w5/731).
     """
     stopped: list[int] = []
+    overdue: list[int] = []
     committed = False
-    with _forwarding_teardown(stopped, committed=lambda: committed) as attach:
+    with _forwarding_teardown(stopped, committed=lambda: committed, overdue=overdue) as attach:
         with _popen(
             command,
             env=env,
@@ -739,8 +746,13 @@ def _run_helper(
         # Decide while forwarding handlers still own every stop. Restoring
         # defaults before installing the post-commit handlers left a window
         # where the frontend could die silently over a completed write.
-        completed = subprocess.CompletedProcess(command, child.returncode, out, "".join(kept))
+        answered = _Overdue if overdue else subprocess.CompletedProcess
+        completed = answered(command, child.returncode, out, "".join(kept))
         committed = writes and _reports_commit(completed)
+        if committed and _failure_result(completed).get("stopped"):
+            # The answer names the stop and what it left undone, so the note
+            # that the write had completed would contradict it (w1/659).
+            stopped.clear()
     # A writer SIGKILLed once the grace period ran out never said whether it
     # wrote: that is the unknown outcome `_parse` reports as exit 4, not a
     # silent death (w5/825). One that died of the stop itself did so before
@@ -841,8 +853,8 @@ def _reports_commit(completed: subprocess.CompletedProcess[str]) -> bool:
     """Whether the helper's answer says a write landed, whatever its exit status.
 
     A success does, and so does a failure whose result names what was already
-    written: a `--partial` add's rows, or the files a stopped `format -i` had
-    rewritten. Requiring exit 0 as well made a stop that killed the engine
+    written: a `--partial` add's rows, or what a stopped `format -i` or batch
+    update had rewritten. Requiring exit 0 as well made a stop that killed the engine
     after it answered look like no write at all (w5/825).
     """
     envelope = _envelope(completed)
@@ -850,9 +862,15 @@ def _reports_commit(completed: subprocess.CompletedProcess[str]) -> bool:
         return False
     if envelope.get("ok") is True:
         return True
-    failure = envelope.get("error")
+    result = _failure_result(completed)
+    return bool(result.get("written") or result.get("formatted"))
+
+
+def _failure_result(completed: subprocess.CompletedProcess[str]) -> dict[str, Any]:
+    """What a failed helper says it did before it failed; empty when it says nothing."""
+    failure = (_envelope(completed) or {}).get("error")
     result = failure.get("result") if isinstance(failure, dict) else None
-    return isinstance(result, dict) and bool(result.get("written") or result.get("formatted"))
+    return result if isinstance(result, dict) else {}
 
 
 def _die_by(number: int) -> None:
@@ -888,7 +906,10 @@ def _relay_notices(stream: TextIO, kept: list[str]) -> None:
 
 @contextmanager
 def _forwarding_teardown(
-    stopped: list[int] | None = None, *, committed: Callable[[], bool] | None = None
+    stopped: list[int] | None = None,
+    *,
+    committed: Callable[[], bool] | None = None,
+    overdue: list[int] | None = None,
 ) -> Iterator[Callable[[subprocess.Popen[str]], None]]:
     """Pass a termination signal on to `child`, and let it unwind before we go.
 
@@ -907,7 +928,8 @@ def _forwarding_teardown(
     restored after the child exits. Once the child is done we re-raise the signal
     with its default disposition, keeping the status the shell reports. A
     caller passing `stopped` gets the signal recorded there instead, and
-    decides once it has read the child's answer. Worker-thread writes skip
+    decides once it has read the child's answer; one passing `overdue` gets it
+    there too when the child outlasted the grace period and was killed. Worker-thread writes skip
     this path's protection: no handlers install there, and their helpers run
     shielded to completion instead (w5/731).
     """
@@ -923,6 +945,8 @@ def _forwarding_teardown(
         try:
             child.wait(timeout=_CLEANUP_GRACE_SECONDS)
         except subprocess.TimeoutExpired:
+            if overdue is not None:
+                overdue.append(number)
             child.kill()
         if stopped is not None:
             stopped.append(number)
@@ -989,7 +1013,9 @@ def _parse(completed: subprocess.CompletedProcess[str], args: Sequence[str], *, 
                 raise ConflictError(
                     f"The Beancount engine was killed by {name} answering 'bea-engine {' '.join(args)}'; "
                     "the outcome is unknown. Inspect the file before retrying.",
-                    details=[cause, *printed] if cause else [*printed, _signal_hint(number)],
+                    details=[cause, *printed]
+                    if cause
+                    else [*printed, _OVERDUE_HINT if isinstance(completed, _Overdue) else _signal_hint(number)],
                 ) from None
             raise ConflictError(
                 f"The Beancount engine did not answer 'bea-engine {' '.join(args)}' "

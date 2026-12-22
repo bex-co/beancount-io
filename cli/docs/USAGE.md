@@ -1925,10 +1925,11 @@ dividing line. A stop (SIGTERM, SIGINT, SIGHUP) that arrives during the replace
 or after it never undoes the write or silences it. bea prints the write's normal
 result, adds `Stopped (SIGTERM) after the write had completed; its result
 stands.` on stderr, and exits 0, so a retry is never needed. A multi-file
-`format -i` stopped after a rewrite ends before the next file and exits **1**,
-listing the files it formatted and the ones it did not attempt; re-running it
-formats the rest. A helper that cannot finish within the grace period after a
-stop is killed, and the write then exits **4**, its outcome unknown. Only a
+`format -i` or `update transactions --apply` stopped after a rewrite ends before
+the next file and exits **1**, listing the files it formatted and the ones it did
+not attempt, or the rows it wrote and the ones it did not; re-running it does
+the rest. A helper that cannot finish within 5 seconds of a stop is killed by
+bea, and the write then exits **4**, its outcome unknown. Only a
 `kill -9` of the helper itself in that moment can end it unreported: SIGKILL
 cannot be caught, so after one, check the ledger before retrying.
 
@@ -3044,6 +3045,9 @@ applied reports `unchanged`, so the rerun exits 0 once every row is valid.
 An edit an editor saves while the batch runs stops it with exit **4** and is
 kept, as in any write: files already written stay written, the message and
 `result.written_rows` name their rows, and the same rerun applies the rest.
+A stop, or a later file bea cannot write (read-only, hard-linked, a full disk),
+ends the batch the same way with its own exit status, and also lists the rows it
+did not write in `result.unwritten_rows`.
 
 ## Reports
 

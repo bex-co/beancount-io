@@ -26,6 +26,7 @@ import math
 import os
 import re
 import shlex
+import signal
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import ExitStack
@@ -1337,6 +1338,9 @@ _NOTHING_WRITTEN = re.compile(r";\s*nothing was written(?=[.;])|\s*\bNothing was
 #: A conflict's closing claim, with the advice after it, once an earlier file is written.
 _CLAIMS_NOTHING_WRITTEN = re.compile(r"[.;]?\s*\bnothing was written\b.*\Z", re.IGNORECASE | re.DOTALL)
 
+#: A one-file refusal's claim, with the first letter of any advice joined to it by a semicolon.
+_FILE_CLAIM = re.compile(r"[.;]?\s*\bnothing was written(?:\.|; (?P<advice>\w))", re.IGNORECASE)
+
 
 def _batch_text(message: str) -> str:
     """A refusal's text without its "nothing was written" claim.
@@ -1346,6 +1350,14 @@ def _batch_text(message: str) -> str:
     its other rows may still write (w1/258).
     """
     return _NOTHING_WRITTEN.sub("", message).strip()
+
+
+def _with_progress(message: str, progress: str) -> str:
+    """A one-file refusal's text with `progress` where it claims nothing was written, its remedy kept."""
+    told, claims = _FILE_CLAIM.subn(
+        lambda claim: f". {progress}" + (f" {claim['advice'].upper()}" if claim["advice"] else ""), message, count=1
+    )
+    return re.sub(r"\bretry\.\Z", "retry them.", told) if claims else f"{message} {progress}"
 
 
 def _row_reason(index: int, exc: Exception) -> str:
@@ -1873,7 +1885,7 @@ def _transactions(
     status with exit 0 even when some are rejected; its `rejected` count is
     what tells the caller to fix the mapping before applying.
     """
-    from bea_engine import managed_load
+    from bea_engine import managed_load, stopping
 
     rows = request.get("rows")
     if not isinstance(rows, list):
@@ -2026,7 +2038,7 @@ def _transactions(
         written_rows: list[int] = []
         warnings: list[str] = []
 
-        def raced(exc: Exception) -> protocol.ConflictError:
+        def raced(exc: protocol.ConflictError) -> protocol.ConflictError:
             """The conflict an outside edit is, naming the rows already written before it."""
             message = str(exc)
             if written_rows:
@@ -2044,109 +2056,119 @@ def _transactions(
                 },
             )
 
+        def cut_short(exc: protocol.EngineError) -> None:
+            """Make a failure met after an earlier file was replaced say which rows landed.
+
+            Each refusal is worded for a write of one file, so its "nothing was
+            written" was false here and it named no row: a read-only include
+            (w5/1040), a hard-linked one, a full disk or a stop (w1/659).
+            """
+            unwritten = sorted(
+                plan.index
+                for plan in plans
+                if plan.edits and plan.index not in written_rows and plan.index not in reasons
+            )
+            progress = (
+                f"{len(written_rows)} of {len(rows)} rows were already written "
+                f"(rows {', '.join(str(index + 1) for index in sorted(written_rows))}); rows "
+                f"{', '.join(str(index + 1) for index in unwritten)} were not."
+            )
+            exc.args = (_with_progress(str(exc), progress),)
+            exc.result = (exc.result or {}) | {
+                "written": len(written_rows),
+                "written_rows": sorted(written_rows),
+                "unwritten_rows": unwritten,
+                "rejected_rows": sorted(reasons),
+            }
+
+        def heed_stop() -> None:
+            """End the batch before its next replace once a stop arrived.
+
+            After the first replace a stop is only noted, so the batch wrote
+            on until the frontend's grace period ended in SIGKILL, and nothing
+            said which rows had landed (w1/659). Before it, the stop unwinds.
+            """
+            number = stopping.requested()
+            if written_rows and number is not None:
+                name = signal.Signals(number).name
+                # `cut_short` puts the rows that landed in place of the claim.
+                raise protocol.LedgerError(
+                    f"Stopped ({name}) before the next file. Nothing was written; run the same mapping again to "
+                    "apply the rest.",
+                    result={"stopped": name},
+                )
+
         # The ledger the plans' line numbers hold for: as planned, with each
         # file this command replaced as it left it.
         expected = dict(snapshot.contents)
-        for target in sorted(valid):
-            # Re-read the bytes each previous replace left: the next file's
-            # plan is unaffected (each file is written once, from its own lines),
-            # but its validation and compare must run against the ledger as it
-            # stands, with every earlier file's retargets already in it. Any
-            # other difference is an outside edit: the plans' line numbers name
-            # other lines in it, and writing there replaced a neighbour's
-            # header or posting (w1/658).
-            try:
-                snapshot = ledger_write.LedgerSnapshot.capture(file)
-            except (protocol.UsageError, OSError) as exc:
-                raise raced(
-                    protocol.ConflictError(
+        try:
+            for target in sorted(valid):
+                heed_stop()
+                # Re-read the bytes each previous replace left: the next file's
+                # plan is unaffected (each file is written once, from its own lines),
+                # but its validation and compare must run against the ledger as it
+                # stands, with every earlier file's retargets already in it. Any
+                # other difference is an outside edit: the plans' line numbers name
+                # other lines in it, and writing there replaced a neighbour's
+                # header or posting (w1/658).
+                try:
+                    snapshot = ledger_write.LedgerSnapshot.capture(file)
+                except (protocol.UsageError, OSError) as exc:
+                    raise protocol.ConflictError(
                         f"The ledger changed during the operation: {exc} Nothing was written; retry."
+                    ) from exc
+                if snapshot.contents != expected:
+                    edited = next(
+                        path
+                        for path in (*expected, *snapshot.contents)
+                        if expected.get(path) != snapshot.contents.get(path)
                     )
-                ) from exc
-            if snapshot.contents != expected:
-                edited = next(
-                    path
-                    for path in (*expected, *snapshot.contents)
-                    if expected.get(path) != snapshot.contents.get(path)
-                )
-                raise raced(
-                    protocol.ConflictError(
+                    raise protocol.ConflictError(
                         f"The ledger changed during the operation: {edited}. Nothing was written; retry."
                     )
-                )
-            file_texts, file_lines, marks = files(snapshot)
-            file_plans = valid[target]
-            combined = _combined_text(file_lines[target], _merge_edits(file_plans))
-            original = snapshot.require_target(target)
-            try:
-                original_stat = target.stat()
-            except OSError:
-                raise raced(
-                    protocol.ConflictError(
+                file_texts, file_lines, marks = files(snapshot)
+                file_plans = valid[target]
+                combined = _combined_text(file_lines[target], _merge_edits(file_plans))
+                original = snapshot.require_target(target)
+                try:
+                    original_stat = target.stat()
+                except OSError:
+                    raise protocol.ConflictError(
                         f"The ledger changed during the operation: {target}. Nothing was written; retry."
-                    )
-                ) from None
-            try:
+                    ) from None
                 ledger_write.require_writable(target)
-            except protocol.AuthError as exc:
-                if not written_rows:
-                    raise
-                # An earlier file is already replaced: "nothing was written"
-                # was false, and the answer named no row (w5/1040).
-                unwritten = sorted(
-                    plan.index for plan in plans if plan.index not in written_rows and plan.index not in reasons
-                )
-                # A read-only mount, which no chmod makes writable (w1/532).
-                refused, remedy = (
-                    (
-                        f"Cannot write {target}: it is on a read-only file system.",
-                        "Use a writable disk or remount the volume read-write, then retry them.",
-                    )
-                    if ledger_write.on_read_only_file_system(target)
-                    else (
-                        f"Ledger file is read-only or not writable: {target}.",
-                        "Change its permissions and retry them.",
-                    )
-                )
-                raise protocol.AuthError(
-                    f"{refused} {len(written_rows)} of {len(rows)} rows "
-                    f"were already written (rows {', '.join(str(i + 1) for i in sorted(written_rows))}); rows "
-                    f"{', '.join(str(i + 1) for i in unwritten)} were not. {remedy}",
-                    result={
-                        "written": len(written_rows),
-                        "written_rows": sorted(written_rows),
-                        "unwritten_rows": unwritten,
-                        "rejected_rows": sorted(reasons),
-                    },
-                ) from exc
-            new_text = ("\ufeff" if marks[target] else "") + combined
-            with ledger_write.candidate_file(target, new_text) as candidate:
-                try:
-                    warnings.extend(
-                        ledger_write.validate_candidate(candidate, target, allow_errors=allow_errors, snapshot=snapshot)
-                    )
-                except protocol.LedgerError as exc:
+                new_text = ("\ufeff" if marks[target] else "") + combined
+                with ledger_write.candidate_file(target, new_text) as candidate:
                     try:
+                        warnings.extend(
+                            ledger_write.validate_candidate(
+                                candidate, target, allow_errors=allow_errors, snapshot=snapshot
+                            )
+                        )
+                    except protocol.LedgerError as exc:
                         snapshot.verify()
-                    except protocol.ConflictError as conflict:
-                        raise raced(conflict) from exc
-                    for plan in file_plans:
-                        reasons[plan.index] = _ledger_rejection(plan.index, exc)
-                    continue
-                try:
+                        for plan in file_plans:
+                            reasons[plan.index] = _ledger_rejection(plan.index, exc)
+                        continue
                     snapshot.verify()
+                    heed_stop()
                     ledger_write.replace_checked(target, candidate, original, original_stat)
-                except protocol.ConflictError as exc:
-                    raise raced(exc) from exc
-            # The bytes staged, not the file read back: an edit saved since the
-            # replace must differ from them.
-            replaced = new_text.encode("utf-8")
-            expected = {
-                path: replaced if path.resolve() == target else content for path, content in snapshot.contents.items()
-            }
-            written_rows.extend(plan.index for plan in file_plans)
-            warnings.extend(_notes([(plan.entry, plan.changes) for plan in file_plans], options, snapshot))
-            warnings.extend(reread.notes(plan.edited for plan in file_plans))
+                # The bytes staged, not the file read back: an edit saved since the
+                # replace must differ from them.
+                replaced = new_text.encode("utf-8")
+                expected = {
+                    path: replaced if path.resolve() == target else content
+                    for path, content in snapshot.contents.items()
+                }
+                written_rows.extend(plan.index for plan in file_plans)
+                warnings.extend(_notes([(plan.entry, plan.changes) for plan in file_plans], options, snapshot))
+                warnings.extend(reread.notes(plan.edited for plan in file_plans))
+        except protocol.ConflictError as exc:
+            raise raced(exc) from exc
+        except protocol.EngineError as exc:
+            if written_rows:
+                cut_short(exc)
+            raise
         row_payload = _row_payload(rows, plans, reasons, _differs(plans, before_texts, before_marks))
         unchanged_rows = [row["row"] - 1 for row in row_payload if row["status"] == "unchanged"]
         diffs = "".join(
