@@ -232,6 +232,12 @@ const bgPlaid: Record<string, TranslationEntry> = {
     message: "Транзакциите не можаха да бъдат синхронизирани. Опитайте отново.",
     description: "Toast description when Sync All fails",
   },
+  "plaid.management.toast.syncLoginRequiredDescription": {
+    message:
+      "Една банка изисква да влезете отново. Свържете я отново в „Управление на банки“.",
+    description:
+      "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

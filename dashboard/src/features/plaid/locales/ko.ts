@@ -210,6 +210,11 @@ const koPlaid: Record<string, TranslationEntry> = {
     message: "거래를 동기화하지 못했습니다. 다시 시도해 주세요.",
     description: "Toast description when Sync All fails",
   },
+  "plaid.management.toast.syncLoginRequiredDescription": {
+    message: "은행에 다시 로그인해야 합니다. 은행 관리에서 다시 연결하세요.",
+    description:
+      "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

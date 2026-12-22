@@ -77,51 +77,80 @@ const synced = {
   message: null,
 };
 
-// Ways a sync refused for bank login reaches the browser: today's 500
-// GraphQL error, a typed client refusal with a reconnect hint, and an HTTP
-// 4xx or 5xx from the gateway. The page must not depend on which.
-const refusals: Array<{ name: string; refuse: (observer: Observer) => void }> =
-  [
-    {
-      name: "a 500 GraphQL error",
-      refuse: (observer) => {
-        observer.next({
-          errors: [
-            new GraphQLError("Transaction sync failed: ITEM_LOGIN_REQUIRED", {
-              extensions: { code: "INTERNAL_SERVER_ERROR" },
-            }),
-          ],
-        });
-        observer.complete();
-      },
-    },
-    {
-      name: "a typed client refusal with a reconnect hint",
-      refuse: (observer) => {
-        observer.next({
-          errors: [
-            new GraphQLError("Reconnect this bank to keep syncing.", {
-              extensions: {
-                code: "FAILED_PRECONDITION",
-                http: { status: 400 },
-              },
-            }),
-          ],
-        });
-        observer.complete();
-      },
-    },
-    ...[400, 500].map((status) => ({
-      name: `an HTTP ${status}`,
-      refuse: (observer: Observer) =>
-        observer.error(
-          new ServerError(`Synthetic ${status}`, {
-            response: new Response(null, { status }),
-            bodyText: "",
-          }),
-        ),
-    })),
-  ];
+const RECONNECT =
+  "A bank needs you to sign in again. Reconnect it in Manage Banks.";
+const TRY_AGAIN = "Failed to sync transactions. Please try again.";
+
+/** The server's refusal of a bank whose login expired, as formatted for
+ * GraphQL (backend-v2 `BankLoginRequiredError`, w2/m3/012). */
+const refuseLoginRequired = (observer: Observer) => {
+  observer.next({
+    errors: [
+      new GraphQLError(
+        "The bank needs you to sign in again before it can sync.",
+        {
+          extensions: {
+            code: "BAD_USER_INPUT",
+            reasonCode: "BANK_LOGIN_REQUIRED",
+            hint: "Reconnect the bank in the web app: on the ledger's bank connections page, choose Reconnect Bank and sign in to the bank, which only a browser can do. Then sync again.",
+          },
+        },
+      ),
+    ],
+  });
+  observer.complete();
+};
+const refuseServerFailure = (observer: Observer) => {
+  observer.next({
+    errors: [
+      new GraphQLError("Transaction sync failed", {
+        extensions: { code: "INTERNAL_SERVER_ERROR" },
+      }),
+    ],
+  });
+  observer.complete();
+};
+
+// Ways a refused sync reaches the browser: the server's login refusal, which
+// only a reconnect clears, a server failure, and an HTTP 4xx or 5xx from the
+// gateway. Manage Banks shows the bank as the server left it after any of them.
+const refusals: Array<{
+  name: string;
+  refuse: (observer: Observer) => void;
+  toast: string;
+}> = [
+  {
+    name: "the login refusal",
+    refuse: refuseLoginRequired,
+    toast: RECONNECT,
+  },
+  {
+    name: "a 500 GraphQL error",
+    refuse: refuseServerFailure,
+    toast: TRY_AGAIN,
+  },
+  ...[400, 500].map((status) => ({
+    name: `an HTTP ${status}`,
+    refuse: (observer: Observer) =>
+      observer.error(
+        new ServerError(`Synthetic ${status}`, {
+          response: new Response(null, { status }),
+          bodyText: "",
+        }),
+      ),
+    toast: TRY_AGAIN,
+  })),
+];
+
+/** The one toast the page raised, after it was raised. */
+async function shownToast() {
+  await waitFor(() => expect(mockToast).toHaveBeenCalledTimes(1));
+  return mockToast.mock.calls[0][0] as {
+    description: string;
+    variant?: string;
+    action?: { label: string; onClick: () => void };
+  };
+}
 
 const clients: ApolloClient[] = [];
 afterEach(() => {
@@ -211,7 +240,7 @@ async function openManageBanks() {
 describe("Sync on Connected Accounts", () => {
   it.each(refusals)(
     "shows Reconnect for a bank whose sync was refused with $name, without a reload",
-    async ({ refuse }) => {
+    async ({ refuse, toast }) => {
       const user = userEvent.setup();
       const { itemReads, router } = await mountSettings(
         [bank("pitem_a", "Synthetic Bank")],
@@ -222,10 +251,8 @@ describe("Sync on Connected Accounts", () => {
       );
 
       await user.click(screen.getByRole("button", { name: "Sync" }));
-      await waitFor(() =>
-        expect(mockToast).toHaveBeenCalledWith(
-          expect.objectContaining({ variant: "destructive" }),
-        ),
+      expect(await shownToast()).toEqual(
+        expect.objectContaining({ variant: "destructive", description: toast }),
       );
       expect(await screen.findByRole("button", { name: "Sync" })).toBeEnabled();
 
@@ -244,6 +271,61 @@ describe("Sync on Connected Accounts", () => {
     },
   );
 
+  it("tells the user to reconnect a bank whose login expired, and the toast opens Manage Banks", async () => {
+    const user = userEvent.setup();
+    const { router } = await mountSettings(
+      [bank("pitem_a", "Synthetic Bank")],
+      (_itemId, observer, server) => {
+        server.items = server.items.map(needsLogin);
+        refuseLoginRequired(observer);
+      },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Sync" }));
+    const { action } = await shownToast();
+    expect(action?.label).toBe("Manage Banks");
+
+    await act(async () => action!.onClick());
+    expect(
+      await screen.findByRole("button", { name: "Reconnect Bank" }),
+    ).toBeEnabled();
+    expect(router.state.location.pathname).toBe(
+      `/ledger/${ledgerId}/plaid-connections`,
+    );
+  });
+
+  it("offers no Manage Banks action when a retry may help", async () => {
+    const user = userEvent.setup();
+    await mountSettings([bank("pitem_a", "Synthetic Bank")], (_id, observer) =>
+      refuseServerFailure(observer),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Sync" }));
+    const shown = await shownToast();
+    expect(shown.description).toBe(TRY_AGAIN);
+    expect(shown.action).toBeUndefined();
+  });
+
+  it("tells the user to reconnect when one bank's login expired and another bank failed otherwise", async () => {
+    const user = userEvent.setup();
+    await mountSettings(
+      [bank("pitem_a", "Failing Bank"), bank("pitem_b", "Expired Bank")],
+      (itemId, observer, server) => {
+        if (itemId === "pitem_a") {
+          refuseServerFailure(observer);
+          return;
+        }
+        server.items = server.items.map((item) =>
+          item.id === itemId ? needsLogin(item) : item,
+        );
+        refuseLoginRequired(observer);
+      },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Sync" }));
+    expect((await shownToast()).description).toBe(RECONNECT);
+  });
+
   it("reads the bank list once every bank's sync has finished", async () => {
     const user = userEvent.setup();
     let answerSlowBank: (() => void) | undefined;
@@ -254,7 +336,7 @@ describe("Sync on Connected Accounts", () => {
           server.items = server.items.map((item) =>
             item.id === itemId ? needsLogin(item) : item,
           );
-          refusals[0].refuse(observer);
+          refuseLoginRequired(observer);
         };
         if (itemId === "pitem_a") {
           markAndRefuse();

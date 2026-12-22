@@ -229,6 +229,12 @@ const faPlaid: Record<string, TranslationEntry> = {
     message: "همگام‌سازی تراکنش‌ها ناموفق بود. لطفاً دوباره تلاش کنید.",
     description: "Toast description when Sync All fails",
   },
+  "plaid.management.toast.syncLoginRequiredDescription": {
+    message:
+      "یکی از بانک‌ها نیاز به ورود مجدد شما دارد. آن را در «مدیریت بانک‌ها» دوباره متصل کنید.",
+    description:
+      "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

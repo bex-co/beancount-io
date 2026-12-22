@@ -1,3 +1,4 @@
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SupportedLanguage } from "@/i18n/config";
@@ -9,9 +10,10 @@ import { PlaidManagementState } from "../plaid-management-state";
 vi.unmock("react-i18next");
 vi.unmock("@/common/hooks/use-translations");
 
-const { mockToast, mockSyncAll } = vi.hoisted(() => ({
+const { mockToast, mockSyncAll, mockNavigate } = vi.hoisted(() => ({
   mockToast: vi.fn(),
   mockSyncAll: vi.fn(),
+  mockNavigate: vi.fn(),
 }));
 
 vi.mock("@/common/hooks/use-toast", () => ({
@@ -35,6 +37,7 @@ vi.mock("../../../../components/transaction-review-table", () => ({
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useNavigate: () => mockNavigate,
 }));
 
 afterEach(() => {
@@ -44,13 +47,19 @@ afterEach(() => {
 
 async function syncAll(
   language: SupportedLanguage,
-  result: {
-    transactionsAdded: number;
-    institutionsSynced: number;
-    skippedCount: number;
-  },
+  result:
+    | {
+        transactionsAdded: number;
+        institutionsSynced: number;
+        skippedCount: number;
+      }
+    | { refusal: unknown },
 ) {
-  mockSyncAll.mockResolvedValue(result);
+  if ("refusal" in result) {
+    mockSyncAll.mockRejectedValue(result.refusal);
+  } else {
+    mockSyncAll.mockResolvedValue(result);
+  }
   const localization = createLocalization();
   await localization.changeLanguage(language);
   const { getByRole } = render(
@@ -66,7 +75,12 @@ async function syncAll(
   );
   await waitFor(() => expect(mockToast).toHaveBeenCalled());
   return mockToast.mock.calls.map(
-    ([toast]) => toast as { title: string; description: string },
+    ([toast]) =>
+      toast as {
+        title: string;
+        description: string;
+        action?: { label: string; onClick: () => void };
+      },
   );
 }
 
@@ -125,5 +139,51 @@ describe("PlaidManagementState sync-all toast", () => {
       skippedCount: 4,
     });
     expect(many.title).toBe("4 banks need reconnecting");
+  });
+});
+
+describe("PlaidManagementState sync-all refusal toast", () => {
+  const loginRequired = new CombinedGraphQLErrors({
+    errors: [
+      {
+        message: "The bank needs you to sign in again before it can sync.",
+        extensions: {
+          code: "BAD_USER_INPUT",
+          reasonCode: "BANK_LOGIN_REQUIRED",
+          hint: "Reconnect the bank in the web app.",
+        },
+      },
+    ],
+  });
+
+  it("asks for a reconnect in the reader's language, with a way to Manage Banks", async () => {
+    const [toast] = await syncAll("de", { refusal: loginRequired });
+    expect(toast.description).toBe(
+      "Eine Bank verlangt, dass Sie sich erneut anmelden. Verbinden Sie sie unter „Banken verwalten“ neu.",
+    );
+    expect(toast.action?.label).toBe("Banken verwalten");
+
+    toast.action!.onClick();
+    expect(mockNavigate).toHaveBeenCalledWith({
+      to: "/ledger/$ledgerOwner/$ledgerName/plaid-connections",
+      params: { ledgerOwner: "alice", ledgerName: "personal" },
+    });
+  });
+
+  it("keeps the retry toast for a refusal of another kind", async () => {
+    const [toast] = await syncAll("en", {
+      refusal: new CombinedGraphQLErrors({
+        errors: [
+          {
+            message: "Bank is disabled",
+            extensions: { code: "BAD_USER_INPUT" },
+          },
+        ],
+      }),
+    });
+    expect(toast.description).toBe(
+      "Failed to sync transactions. Please try again.",
+    );
+    expect(toast.action).toBeUndefined();
   });
 });

@@ -234,6 +234,12 @@ const dePlaid: Record<string, TranslationEntry> = {
       "Transaktionen konnten nicht synchronisiert werden. Bitte versuchen Sie es erneut.",
     description: "Toast description when Sync All fails",
   },
+  "plaid.management.toast.syncLoginRequiredDescription": {
+    message:
+      "Eine Bank verlangt, dass Sie sich erneut anmelden. Verbinden Sie sie unter „Banken verwalten“ neu.",
+    description:
+      "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {

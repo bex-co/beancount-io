@@ -1,5 +1,5 @@
 import { Loader2, RefreshCw, Settings } from "lucide-react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useToast } from "@/common/hooks/use-toast";
@@ -11,6 +11,7 @@ import {
 import { TransactionReviewTable } from "../../../components/transaction-review-table";
 import { useState } from "react";
 import type { PlaidItem } from "../../../types";
+import { isBankLoginRequired } from "../../../utils/is-bank-login-required";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 
 interface PlaidManagementStateProps {
@@ -24,6 +25,7 @@ export function PlaidManagementState({
 }: PlaidManagementStateProps) {
   const { t } = useTranslations();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const { refetch: refetchItems } = usePlaidItems(ledgerId);
   const { refetch: refetchTransactions } = useUnsyncedTransactions(ledgerId);
   const { syncAllTransactions, loading: syncing } = useSyncAllTransactions();
@@ -65,12 +67,29 @@ export function PlaidManagementState({
           description: t("plaid.management.manageBanks"),
         });
       }
-    } catch {
-      toast({
-        title: t("plaid.management.toast.error"),
-        description: t("plaid.management.toast.syncAllFailedDescription"),
-        variant: "destructive",
-      });
+    } catch (error) {
+      if (isBankLoginRequired(error)) {
+        // Trying again cannot help: only Reconnect Bank on Manage Banks can.
+        toast({
+          title: t("plaid.management.toast.error"),
+          description: t("plaid.management.toast.syncLoginRequiredDescription"),
+          variant: "destructive",
+          action: {
+            label: t("plaid.management.manageBanks"),
+            onClick: () =>
+              void navigate({
+                to: "/ledger/$ledgerOwner/$ledgerName/plaid-connections",
+                params: { ledgerOwner, ledgerName },
+              }),
+          },
+        });
+      } else {
+        toast({
+          title: t("plaid.management.toast.error"),
+          description: t("plaid.management.toast.syncAllFailedDescription"),
+          variant: "destructive",
+        });
+      }
     } finally {
       setIsSyncingAll(false);
     }

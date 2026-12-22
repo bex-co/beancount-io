@@ -210,6 +210,12 @@ const jaPlaid: Record<string, TranslationEntry> = {
     message: "取引の同期に失敗しました。もう一度お試しください。",
     description: "Toast description when Sync All fails",
   },
+  "plaid.management.toast.syncLoginRequiredDescription": {
+    message:
+      "銀行への再ログインが必要です。「銀行を管理」で再接続してください。",
+    description:
+      "Toast description when Sync fails because a bank's login expired and the user must sign in to the bank again; Manage Banks is the page named by plaid.management.manageBanks, where plaid.institutionDetail.reconnectBank does it",
+  },
 
   // Bank Account List
   "plaid.bankAccount.linkedOn": {
