@@ -54,27 +54,6 @@ export function postedAccountsOutsideRoots(
   return [...accounts].sort(compareCodePoints);
 }
 
-/** All currencies appearing in posting units across the ledger. */
-export function ledgerCurrencies(directives: DirectiveJson[]): Set<string> {
-  const currencies = new Set<string>();
-  directives.forEach((directive) => {
-    if (directive.type !== "transaction") return;
-    directive.postings.forEach((posting) => {
-      if (posting.units) currencies.add(posting.units.currency);
-    });
-  });
-  return currencies;
-}
-
-/** Whether any posting carries a cost lot (held-at-cost positions). */
-export function hasCostPostings(directives: DirectiveJson[]): boolean {
-  return directives.some(
-    (directive) =>
-      directive.type === "transaction" &&
-      directive.postings.some((posting) => posting.cost !== undefined),
-  );
-}
-
 interface MutableNode {
   account: string;
   balance: LotInventory;
@@ -464,42 +443,4 @@ export function accountOwnUnitBalances(
     out.set(account, nonZero(currencies));
   });
   return out;
-}
-
-/**
- * Latest date of any directive referencing each account (transaction postings +
- * account-level directives). Mirrors fava's `get_last_entry`; assumes
- * date-sorted directives (rustledger output is), so the last occurrence wins.
- */
-export function accountLastEntryDates(
-  directives: DirectiveJson[],
-): Map<string, string> {
-  const last = new Map<string, string>();
-  const touch = (account: string, date: string): void => {
-    const existing = last.get(account);
-    if (existing === undefined || date >= existing) last.set(account, date);
-  };
-  directives.forEach((directive) => {
-    switch (directive.type) {
-      case "transaction":
-        directive.postings.forEach((posting) =>
-          touch(posting.account, directive.date),
-        );
-        break;
-      case "open":
-      case "close":
-      case "balance":
-      case "note":
-      case "document":
-        touch(directive.account, directive.date);
-        break;
-      case "pad":
-        touch(directive.account, directive.date);
-        touch(directive.source_account, directive.date);
-        break;
-      default:
-        break;
-    }
-  });
-  return last;
 }

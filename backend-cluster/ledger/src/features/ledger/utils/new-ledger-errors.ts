@@ -375,18 +375,6 @@ function citation(
 }
 
 /**
- * Refuse a write whose projection has errors the ledger did not have. Every
- * structured write — add, edit, delete — goes through here (w0/m2, w21/m1).
- */
-export async function refuseNewLedgerErrors(
-  after: readonly BeancountErrorPublic[],
-  before: () => Promise<readonly BeancountErrorPublic[]>,
-  action: LedgerWriteAction,
-): Promise<void> {
-  refuseProjectedErrors(await projectNewLedgerErrors(after, before), action);
-}
-
-/**
  * The refusal half of the write gate, over an already-computed projection:
  * callers that report the projection refuse from it instead of diffing twice.
  * `edits` are the write's, so each error is named where the reader finds it

@@ -1,10 +1,7 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import {
   accountHierarchy,
-  accountLastEntryDates,
   accountOwnUnitBalances,
-  hasCostPostings,
-  ledgerCurrencies,
   type AccountTreeNode,
 } from "../account-tree";
 import { buildPriceMap } from "../price-map";
@@ -179,58 +176,6 @@ describe("accountOwnUnitBalances", () => {
       quantities.map((quantity) => txn([[account, quantity]])),
     );
     expect(balances.get(account)).toEqual(expected);
-  });
-});
-
-describe("accountLastEntryDates", () => {
-  it("returns the latest referencing-directive date per account", () => {
-    const dates = accountLastEntryDates(DIRECTIVES);
-    // Checking is posted on 2024-01-15 and 2024-01-15 (both txns) → latest.
-    expect(dates.get("Assets:Bank:Checking")).toBe("2024-01-15");
-    expect(dates.get("Expenses:Food")).toBe("2024-01-15");
-  });
-
-  it("counts account-level directives (open) too", () => {
-    const dates = accountLastEntryDates([
-      {
-        type: "open",
-        date: "2024-03-01",
-        account: "Assets:New",
-        currencies: ["USD"],
-      },
-    ]);
-    expect(dates.get("Assets:New")).toBe("2024-03-01");
-  });
-});
-
-describe("ledgerCurrencies / hasCostPostings", () => {
-  it("collects posting currencies", () => {
-    expect([...ledgerCurrencies(DIRECTIVES)]).toEqual(["USD"]);
-  });
-
-  it("detects cost lots", () => {
-    expect(hasCostPostings(DIRECTIVES)).toBe(false);
-    const withCost: DirectiveJson[] = [
-      {
-        type: "transaction",
-        date: "2024-01-15",
-        flag: "*",
-        narration: "buy",
-        tags: [],
-        links: [],
-        postings: [
-          {
-            account: "Assets:Stocks",
-            units: { number: "10", currency: "AAPL" },
-            cost: {
-              number: { kind: "per_unit", value: "150" },
-              currency: "USD",
-            },
-          },
-        ],
-      },
-    ];
-    expect(hasCostPostings(withCost)).toBe(true);
   });
 });
 

@@ -272,34 +272,3 @@ export function buildPriceMap(directives: DirectiveJson[]): PriceMap {
       base === quote ? null : (map.get(key(base, quote))?.[0]?.date ?? null),
   };
 }
-
-/**
- * Convert a units inventory (`currency -> BigNumber`) into `targetCurrency`
- * using market rates from `priceMap`. Amounts already in the target pass
- * through; amounts with no conversion path stay in their original currency
- * (matching fava's "leave unconvertible positions as-is" behavior).
- */
-export function convertInventory(
-  balance: Map<string, BigNumber>,
-  targetCurrency: string,
-  priceMap: PriceMap,
-  date?: string,
-): Map<string, BigNumber> {
-  const result = new Map<string, BigNumber>();
-  const addInto = (currency: string, value: BigNumber): void => {
-    const existing = result.get(currency);
-    result.set(currency, existing ? existing.plus(value) : value);
-  };
-
-  balance.forEach((number, currency) => {
-    if (currency === targetCurrency) {
-      addInto(targetCurrency, number);
-      return;
-    }
-    const rate = priceMap.getRate(currency, targetCurrency, date);
-    if (rate) addInto(targetCurrency, number.times(rate));
-    else addInto(currency, number);
-  });
-
-  return result;
-}
