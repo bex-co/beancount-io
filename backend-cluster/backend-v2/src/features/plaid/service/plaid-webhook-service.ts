@@ -19,6 +19,7 @@ import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factor
 import { unwrapFavaResponse } from "@/foundation/fava";
 import { ServiceUnavailableError } from "@/shared/errors";
 import type { PlaidItem } from "../data/plaid-item-model/types";
+import { itemErrorUpdate } from "../utils/plaid-error";
 
 const webhookLogger = logger.child({ module: "plaid-webhook-service" });
 
@@ -239,11 +240,10 @@ export class PlaidWebhookService implements IPlaidWebhookService {
             this.db,
             itemDbId,
             { userId: item.userId, ledgerRepoId: item.ledgerRepoId },
-            {
-              status: "requires_reauth",
+            itemErrorUpdate({
               errorCode: error.error_code,
               errorMessage: error.error_message,
-            },
+            }),
           );
         }
         break;

@@ -23,6 +23,7 @@ import type {
   PlaidInstitutionDetails,
 } from "../types";
 import { PLAID_COUNTRY_CODES } from "../utils/plaid-constants";
+import { plaidErrorOf } from "../utils/plaid-error";
 
 const plaidLogger = logger.child({ module: "plaid-client" });
 
@@ -323,14 +324,9 @@ export class PlaidClient implements IPlaidClient {
  * @see https://plaid.com/docs/errors/invalid-input/#invalid_webhook_verification_key_id
  */
 function isUnknownVerificationKeyError(error: unknown): boolean {
-  if (!isAxiosError(error) || error.response?.status !== 400) {
-    return false;
-  }
-  const data: unknown = error.response.data;
   return (
-    typeof data === "object" &&
-    data !== null &&
-    (data as { error_code?: unknown }).error_code ===
-      "INVALID_WEBHOOK_VERIFICATION_KEY_ID"
+    isAxiosError(error) &&
+    error.response?.status === 400 &&
+    plaidErrorOf(error)?.errorCode === "INVALID_WEBHOOK_VERIFICATION_KEY_ID"
   );
 }

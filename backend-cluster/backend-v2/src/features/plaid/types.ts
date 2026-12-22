@@ -37,7 +37,7 @@ export interface PlaidTokenExchangeResult {
 /**
  * Error information from Plaid
  */
-interface PlaidError {
+export interface PlaidError {
   errorCode: string;
   errorMessage: string;
 }

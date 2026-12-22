@@ -37,6 +37,7 @@ import {
   buildBeancountTransaction,
 } from "../utils/plaid-mapper";
 import { reconcileAccounts } from "../utils/reconcile-accounts";
+import { itemErrorUpdate, plaidErrorOf } from "../utils/plaid-error";
 import { assertBankId, assertBankIds } from "../utils/assert-bank-id";
 import { assertValidBankTransactionSubmission } from "../utils/assert-bank-account";
 import { plaidImportId } from "../utils/plaid-constants";
@@ -703,20 +704,16 @@ export class PlaidSyncService implements IPlaidSyncService {
         });
       }
 
-      if (
-        !dryRun &&
-        error instanceof Error &&
-        error.message.includes("ITEM_LOGIN_REQUIRED")
-      ) {
+      // A bank whose login stopped working is recorded as Plaid's ITEM ERROR
+      // webhook records it (w2/m2/010). The code is only in Plaid's error
+      // body; the SDK's message never names it.
+      const plaidError = plaidErrorOf(error);
+      if (!dryRun && plaidError?.errorCode === "ITEM_LOGIN_REQUIRED") {
         await this.models.plaidItem.updateForBinding(
           this.db,
           itemId,
           { userId, ledgerRepoId },
-          {
-            status: "requires_reauth",
-            errorCode: "ITEM_LOGIN_REQUIRED",
-            errorMessage: "Bank credentials need to be updated",
-          },
+          itemErrorUpdate(plaidError),
         );
       }
 

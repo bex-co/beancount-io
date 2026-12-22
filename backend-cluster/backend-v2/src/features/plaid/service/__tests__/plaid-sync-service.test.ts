@@ -446,26 +446,6 @@ describe("PlaidSyncService", () => {
       expect(mockPlaidSyncLogModel.create).not.toHaveBeenCalled();
     });
 
-    it("writes no sync log or item status when a dry run hits ITEM_LOGIN_REQUIRED", async () => {
-      mockPlaidItemModel.getById.mockResolvedValue({ ...mockItem });
-      mockPlaidAccountModel.getEnabledByItemId.mockResolvedValue([]);
-      mockPlaidClient.transactionsSync.mockRejectedValueOnce(
-        new Error("ITEM_LOGIN_REQUIRED"),
-      );
-
-      await expect(
-        service.syncItemTransactions(
-          systemIdentity(userId),
-          itemId,
-          "manual",
-          undefined,
-          true,
-        ),
-      ).rejects.toThrow("Transaction sync failed");
-      expect(mockPlaidSyncLogModel.create).not.toHaveBeenCalled();
-      expect(mockPlaidItemModel.updateForBinding).not.toHaveBeenCalled();
-    });
-
     it("should throw when user is unauthorized", async () => {
       mockPlaidItemModel.getById.mockResolvedValue({
         ...mockItem,

@@ -191,6 +191,7 @@ const plaidModels = () => ({
     getById: jest.fn(async () => ITEM),
     getByUserId: jest.fn(async () => []),
     create: jest.fn(async () => ITEM),
+    updateForBinding: jest.fn(async () => true),
     deleteForBinding: jest.fn(async () => true),
   },
   plaidAccount: { getEnabledByItemId: jest.fn(async () => []) },
