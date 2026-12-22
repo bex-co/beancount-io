@@ -7,6 +7,12 @@ import { logger } from "@/shared/logger";
 import type { ToolContext } from "../tools/types";
 import { toolOutputSchema } from "../tools/types";
 import { runToolSafely } from "../utils/run-tool";
+import {
+  CUT_AT_RESULT_CEILING,
+  leadingItemsWithin,
+  MAX_TOOL_RESULT_BYTES,
+  serializedBytes,
+} from "../utils/result-ceiling";
 
 /**
  * Read-only list tools for hosts that consume tools and not resources
@@ -124,7 +130,7 @@ export async function executeListStagedBankTransactions(
  * BQL's `id` is a directive index, and file reads have no entries.
  */
 export const listLedgerEntriesDescription =
-  "List journal entries, each with the entry_hash getEntryContext, updateEntrySource, and deleteEntrySource take; include_source adds each entry's text and sha256sum, so a bulk edit needs no getEntryContext call. Narrows by account, filter, time, directiveTypes, and the transactionSubtypes, documentSubtypes, and customSubtypes filters (each narrows only its own directive family); pages with limit and offset; total counts every match. Same data as the journal resource.";
+  "List journal entries, each with the entry_hash getEntryContext, updateEntrySource, and deleteEntrySource take; include_source adds each entry's text and sha256sum, so a bulk edit needs no getEntryContext call. Narrows by account, filter, time, directiveTypes, and the transactionSubtypes, documentSubtypes, and customSubtypes filters; pages with limit and offset; total counts every match. Same data as the journal resource.";
 
 export const listLedgerEntriesInput = z.object({
   account: z.string().optional().describe("Account filter, e.g. Assets:Bank."),
@@ -171,7 +177,9 @@ export const listLedgerEntriesInput = z.object({
     .min(1)
     .max(1000)
     .optional()
-    .describe("Page size, 1-1000; defaults to 20."),
+    .describe(
+      `Page size, 1-1000; defaults to 20; a page also stops at ${MAX_TOOL_RESULT_BYTES / 1000} KB.`,
+    ),
   offset: z
     .number()
     .int()
@@ -206,13 +214,45 @@ export async function executeListLedgerEntries(
     logger: toolLogger,
     message: "Listing ledger entries failed",
     context: { tool: "listLedgerEntries" },
-    execute: () =>
+    execute: async () =>
       // The same service call as the `ledgerJournal` resource, REST
-      // `journal`, and GraphQL `getLedgerJournal`.
-      services.ledgerJournal.getJournal({
-        ledgerId,
-        identity,
-        query: input,
-      }),
+      // `journal`, and GraphQL `getLedgerJournal`; only the tool's page is
+      // cut to fit one result.
+      journalPageWithin(
+        await services.ledgerJournal.getJournal({
+          ledgerId,
+          identity,
+          query: input,
+        }),
+      ),
+  });
+}
+
+/**
+ * Room for the `page` signal the MCP boundary adds beside the result: six
+ * integers and a boolean.
+ */
+const PAGE_SIGNAL_BYTES = 256;
+
+/**
+ * The journal page under the ceiling every MCP read shares (w31-routine/628).
+ *
+ * `limit` goes to 1,000 and an entry has no size bound of its own: 1,000
+ * transactions of the demo ledger were a 640 KB result, and 200 with
+ * `include_source` 205 KB, so a host cut or refused the result before the
+ * agent read `page.hasMore`. Entries are kept while the serialized envelope
+ * and its page signal stay within `MAX_TOOL_RESULT_BYTES`, and the first
+ * always. `total` still counts every match, so the page signal, built from the
+ * entries kept, says more remain and where the next page starts.
+ */
+function journalPageWithin<J extends { data: unknown[] }>(journal: J): J {
+  const data = leadingItemsWithin(
+    journal.data,
+    serializedBytes({ ok: true, result: { ...journal, data: [] } }) +
+      PAGE_SIGNAL_BYTES,
+  );
+  if (data.length === journal.data.length) return journal;
+  return Object.defineProperty({ ...journal, data }, CUT_AT_RESULT_CEILING, {
+    value: true,
   });
 }

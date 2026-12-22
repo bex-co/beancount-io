@@ -555,6 +555,12 @@ the milestone open even if all currently implemented tests pass.
   block's lead line still gives the whole result's row count and says the
   output was truncated. REST and GraphQL `queryShell`/`queryShellText` return
   the full result (w23-routine/010).
+- Deliberate protocol difference: the `listLedgerEntries` tool stops a page at
+  100 KB of serialized result (at least one entry) as well as at `limit`, with
+  `page.returned`, `hasMore` and `nextOffset` following from the entries kept
+  and `total` still the whole filtered count (w31-routine/628). REST `journal`,
+  GraphQL `getLedgerJournal` and the journal resource return the whole page;
+  `journal-parity.test.ts` checks all four against one wide page.
 - Deliberate protocol difference: the `plaintext-journal` MCP resource pages
   its export at 200 entries when no `limit` is given, because a whole ledger's
   text can run to hundreds of kilobytes in an agent's context. REST and GraphQL
@@ -1013,7 +1019,8 @@ take `include_source` (or `includeSource`): each returned entry then carries
 without one context read per entry. An entry with no editable source (a
 plugin's or a pad's copy, a managed price line) has `source: null`. A page
 with source is at most 200 entries (`BAD_USER_INPUT` naming the cap above
-it); the two spellings disagreeing is `BAD_USER_INPUT` before any ledger
+it); on the MCP tool it also stops at 100 KB, as every `listLedgerEntries`
+page does. The two spellings disagreeing is `BAD_USER_INPUT` before any ledger
 read; without the flag the response is unchanged. The ledger service
 resolves the page in one batch over one file map. `journal-parity.test.ts`
 covers the forwarding, the absent flag and the conflict on all three

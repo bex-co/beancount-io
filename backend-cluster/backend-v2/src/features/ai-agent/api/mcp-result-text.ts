@@ -1,4 +1,8 @@
 import { BQL_ROW_COUNT, BQL_TRUNCATED } from "../tools/bql-result-metadata";
+import {
+  CUT_AT_RESULT_CEILING,
+  MAX_TOOL_RESULT_BYTES,
+} from "../utils/result-ceiling";
 
 /**
  * What a tool result looks like as *text* (w2/m28:t001).
@@ -127,6 +131,15 @@ function summaryLine(
       typeof offset === "number" ? offset : 0,
     );
   }
+  if (typeof record.total === "number" && Array.isArray(record.data)) {
+    return entriesLine(
+      record.total,
+      record.data.length,
+      (structured as { page?: { offset?: unknown; nextOffset?: unknown } })
+        ?.page,
+      Reflect.get(record, CUT_AT_RESULT_CEILING) === true,
+    );
+  }
   if (typeof record.rowCount === "number") {
     const truncated = record.truncated === true ? " (truncated)" : "";
     return `${countNoun(record.rowCount, "row")}${truncated}`;
@@ -162,6 +175,30 @@ function errorCountLine(
   return firstLine(`${total}${shown}: ${describeError(errors[0])}`);
 }
 
+/**
+ * `listLedgerEntries`'s lead (w31-routine/628): how many entries match, which
+ * of them this page holds, whether the result ceiling cut it, and where the
+ * next page starts. It read `listLedgerEntries: ok` for 20 entries and for a
+ * page cut at 100 KB alike.
+ */
+function entriesLine(
+  total: number,
+  returned: number,
+  page: { offset?: unknown; nextOffset?: unknown } | undefined,
+  cut: boolean,
+): string {
+  const count = countNoun(total, "entry", "entries");
+  if (returned === total) return count;
+  const offset = typeof page?.offset === "number" ? page.offset : 0;
+  if (returned === 0) return `${count} (none at offset ${offset})`;
+  const ceiling = cut ? `, cut at ${MAX_TOOL_RESULT_BYTES / 1000} KB` : "";
+  const next =
+    typeof page?.nextOffset === "number"
+      ? `; next offset ${page.nextOffset}`
+      : "";
+  return `${count} (showing ${offset + 1}–${offset + returned}${ceiling}${next})`;
+}
+
 /** `message (file:line)`, as a write preview names a new error. */
 function describeError(error: unknown): string {
   const { message, source } = (error ?? {}) as {
@@ -175,8 +212,8 @@ function describeError(error: unknown): string {
   return `${text} (${file}${line})`;
 }
 
-function countNoun(count: number, noun: string): string {
-  return `${count} ${count === 1 ? noun : `${noun}s`}`;
+function countNoun(count: number, noun: string, plural = `${noun}s`): string {
+  return `${count} ${count === 1 ? noun : plural}`;
 }
 
 function firstLine(text: string): string {

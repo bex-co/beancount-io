@@ -9,10 +9,8 @@ import type {
   Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
-import {
-  MAX_BQL_TEXT_BYTES,
-  MAX_STRUCTURED_BQL_ROWS,
-} from "../../tools/bql-query-tool";
+import { MAX_STRUCTURED_BQL_ROWS } from "../../tools/bql-query-tool";
+import { MAX_TOOL_RESULT_BYTES } from "../../utils/result-ceiling";
 import { ENTRY_WRITE_ATTEMPTS } from "@/features/ledger/utils/entry-write-race";
 import { MAX_BQL_QUERY_BYTES } from "@/features/ledger/utils/bql-query-size-limit";
 import { HOST_DEFAULT_LIMIT } from "@/shared/host-page";
@@ -144,9 +142,9 @@ const CLAIMS: Claim[] = [
     id: "BQL text is cut at 1,000 rows or 100 KB",
     doc: "cut at 1,000 rows or 100 KB",
     violations: () =>
-      MAX_STRUCTURED_BQL_ROWS === 1000 && MAX_BQL_TEXT_BYTES === 100_000
+      MAX_STRUCTURED_BQL_ROWS === 1000 && MAX_TOOL_RESULT_BYTES === 100_000
         ? []
-        : ["MAX_STRUCTURED_BQL_ROWS / MAX_BQL_TEXT_BYTES"],
+        : ["MAX_STRUCTURED_BQL_ROWS / MAX_TOOL_RESULT_BYTES"],
   },
   {
     // w31-routine/626: the typed rows stop at the same byte ceiling.
@@ -163,6 +161,23 @@ const CLAIMS: Claim[] = [
           ? []
           : ["runBqlQueryStructured.outputSchema truncated"]),
       ];
+    },
+  },
+  {
+    // w31-routine/628: a journal page stops at the same byte ceiling, and
+    // the argument that sizes a page says so.
+    id: "listLedgerEntries stops a page at 100 KB",
+    doc: "`listLedgerEntries` stops a page at 100 KB of serialized result",
+    violations: (s) => {
+      const limit = (
+        s.tools.get("listLedgerEntries")?.inputSchema.properties as
+          | Record<string, { description?: string }>
+          | undefined
+      )?.limit;
+      return MAX_TOOL_RESULT_BYTES === 100_000 &&
+        limit?.description?.includes("a page also stops at 100 KB")
+        ? []
+        : ["listLedgerEntries.limit"];
     },
   },
   {

@@ -170,6 +170,136 @@ describe("listStagedBankTransactions", () => {
 });
 
 /**
+ * w31-routine/628: `limit` goes to 1,000 and an entry has no size bound, so
+ * 1,000 transactions of the demo ledger were a 640 KB result, past a host's
+ * tool-result limit, which cut or refused it before the agent read
+ * `page.hasMore`. The page now stops at 100 KB and says where to resume.
+ */
+describe("listLedgerEntries byte ceiling", () => {
+  /** About 640 bytes serialized, the demo ledger's transaction row. */
+  const transaction = (i: number) => ({
+    t: "Transaction",
+    date: "2016-01-04",
+    flag: "*",
+    payee: "Farmer Fresh",
+    narration: `Buying groceries ${String(i).padStart(4, "0")}`,
+    entry_hash: `${String(i).padStart(4, "0")}${"0".repeat(28)}`,
+    meta: { filename: "/ledger/main.bean", lineno: 100 + i },
+    tags: ["groceries"],
+    links: [],
+    postings: [
+      { account: "Liabilities:US:CreditCard", amount: "-62.03 USD" },
+      { account: "Expenses:Food:Groceries", amount: "62.03 USD" },
+    ],
+    notes: "x".repeat(260),
+  });
+  const narrow = (i: number) => ({ t: "Open", entry_hash: `h${i}` });
+
+  /** A journal service that pages `entries` by `offset` and `limit`. */
+  function journalOf(entries: Record<string, unknown>[]) {
+    const getJournal = jest.fn(
+      async ({ query }: { query?: { offset?: number; limit?: number } }) => {
+        const offset = query?.offset ?? 0;
+        const data = entries.slice(offset, offset + (query?.limit ?? 20));
+        return { total: entries.length, data, is_empty: entries.length === 0 };
+      },
+    );
+    return { ...fakeServices(), ledgerJournal: { getJournal } };
+  }
+
+  async function list(
+    services: ReturnType<typeof journalOf>,
+    args: Record<string, unknown>,
+  ) {
+    const server = assembleMcpRegistry(
+      ctx(services as unknown as ReturnType<typeof fakeServices>),
+      config,
+    );
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "test", version: "1.0.0" });
+    await Promise.all([client.connect(a), server.connect(b)]);
+    try {
+      const result = await client.callTool({
+        name: "listLedgerEntries",
+        arguments: args,
+      });
+      expect(result.isError).toBeFalsy();
+      const [block] = result.content as { type: "text"; text: string }[];
+      const [lead, last, ...rest] = block.text.split("\n");
+      expect(rest).toEqual([]);
+      // The text block's last line is what structuredContent carries.
+      expect(JSON.parse(last)).toEqual(result.structuredContent);
+      const { result: page, page: signal } = result.structuredContent as {
+        result: { total: number; data: { entry_hash: string }[] };
+        page: {
+          returned: number;
+          hasMore: boolean;
+          nextOffset?: number;
+        };
+      };
+      return { lead, bytes: Buffer.byteLength(last), page, signal };
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  }
+
+  it("keeps fewer than 1,000 wide entries, within 100 KB, and pages on", async () => {
+    const entries = Array.from({ length: 1044 }, (_, i) => transaction(i));
+    expect(JSON.stringify(entries[0]).length).toBeGreaterThan(600);
+    const services = journalOf(entries);
+    const first = await list(services, { limit: 1000 });
+    const kept = first.page.data.length;
+    expect(kept).toBeGreaterThan(100);
+    expect(kept).toBeLessThan(1000);
+    expect(first.bytes).toBeLessThanOrEqual(100_000);
+    expect(first.page.total).toBe(1044);
+    expect(first.page.data).toEqual(entries.slice(0, kept));
+    expect(first.signal).toMatchObject({
+      returned: kept,
+      hasMore: true,
+      nextOffset: kept,
+    });
+    expect(first.lead).toBe(
+      `1044 entries (showing 1–${kept}, cut at 100 KB; next offset ${kept})`,
+    );
+
+    // Paging by nextOffset reaches every entry once, in order.
+    const seen = first.page.data.map((entry) => entry.entry_hash);
+    let next = first.signal.nextOffset;
+    while (next !== undefined) {
+      const page = await list(services, { limit: 1000, offset: next });
+      expect(page.bytes).toBeLessThanOrEqual(100_000);
+      seen.push(...page.page.data.map((entry) => entry.entry_hash));
+      next = page.signal.nextOffset;
+    }
+    expect(seen).toEqual(entries.map((entry) => entry.entry_hash));
+  });
+
+  it("keeps every one of 1,000 narrow entries", async () => {
+    const entries = Array.from({ length: 1000 }, (_, i) => narrow(i));
+    const { lead, page, signal } = await list(journalOf(entries), {
+      limit: 1000,
+    });
+    expect(page.data).toEqual(entries);
+    expect(signal).toMatchObject({ returned: 1000, hasMore: false });
+    expect(lead).toBe("1000 entries");
+  });
+
+  it("returns a first entry that alone is over the ceiling", async () => {
+    const entries = [
+      { ...narrow(0), notes: "é".repeat(100_000) },
+      narrow(1),
+      narrow(2),
+    ];
+    const { lead, page, signal } = await list(journalOf(entries), {});
+    expect(page.data).toEqual(entries.slice(0, 1));
+    expect(signal).toMatchObject({ returned: 1, hasMore: true, nextOffset: 1 });
+    expect(lead).toBe("3 entries (showing 1–1, cut at 100 KB; next offset 1)");
+  });
+});
+
+/**
  * Each tool is authorized the way its resource twin is. Bank and key reads are
  * PDP-routed: the transport gate defers to the service's own policy check. A
  * single-row tool therefore carries exactly its resource's PDP action. The

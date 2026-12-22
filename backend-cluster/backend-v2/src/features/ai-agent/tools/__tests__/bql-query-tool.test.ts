@@ -2,9 +2,9 @@ import {
   capBqlText,
   executeBqlQuery,
   executeStructuredBqlQuery,
-  MAX_BQL_TEXT_BYTES,
   MAX_STRUCTURED_BQL_ROWS,
 } from "../bql-query-tool";
+import { MAX_TOOL_RESULT_BYTES } from "../../utils/result-ceiling";
 import { BQL_ROW_COUNT, BQL_TRUNCATED } from "../bql-result-metadata";
 import type { ToolContext } from "../types";
 
@@ -76,7 +76,7 @@ describe("runBqlQueryStructured", () => {
     it("keeps fewer than 1000 wide rows, within 100 KB, and says it cut", async () => {
       const source = wideRows(MAX_STRUCTURED_BQL_ROWS);
       expect(JSON.stringify(source).length).toBeGreaterThan(
-        3 * MAX_BQL_TEXT_BYTES,
+        3 * MAX_TOOL_RESULT_BYTES,
       );
       const { context } = ctx(source);
       const result = await executeStructuredBqlQuery(context, { query: "x" });
@@ -89,7 +89,7 @@ describe("runBqlQueryStructured", () => {
       // The first rows, in order, whole.
       expect(kept).toEqual(source.slice(0, kept.length));
       expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(
-        MAX_BQL_TEXT_BYTES,
+        MAX_TOOL_RESULT_BYTES,
       );
     });
 
@@ -101,7 +101,7 @@ describe("runBqlQueryStructured", () => {
     });
 
     it("keeps a first row that alone is over the ceiling", async () => {
-      const { context } = ctx([["é".repeat(MAX_BQL_TEXT_BYTES)], ["next"]]);
+      const { context } = ctx([["é".repeat(MAX_TOOL_RESULT_BYTES)], ["next"]]);
       const result = await executeStructuredBqlQuery(context, { query: "x" });
       expect(result).toMatchObject({
         ok: true,
@@ -207,7 +207,7 @@ describe("runBqlQuery text ceiling", () => {
     const source = Array.from({ length: 40 }, () => wide).join("\n");
     const { text, truncated } = capBqlText(source);
     expect(truncated).toBe(true);
-    expect(Buffer.byteLength(text)).toBeLessThan(MAX_BQL_TEXT_BYTES + 300);
+    expect(Buffer.byteLength(text)).toBeLessThan(MAX_TOOL_RESULT_BYTES + 300);
     const lines = text.trimEnd().split("\n");
     // Every kept line is whole; only the marker follows them.
     expect(lines.slice(0, -1).every((line) => line === wide)).toBe(true);

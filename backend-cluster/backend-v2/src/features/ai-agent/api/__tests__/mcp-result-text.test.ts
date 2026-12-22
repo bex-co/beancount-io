@@ -1,5 +1,6 @@
 import { renderToolText } from "../mcp-result-text";
 import { BQL_ROW_COUNT } from "../../tools/bql-result-metadata";
+import { CUT_AT_RESULT_CEILING } from "../../utils/result-ceiling";
 
 function bqlResult(text: string, rowCount: unknown) {
   return Object.defineProperty({ ok: true, result: text }, BQL_ROW_COUNT, {
@@ -268,6 +269,55 @@ describe("renderToolText", () => {
       expect(lead(300, [], { offset: 300 })).toBe(
         "300 bean-check errors (none at offset 300)",
       );
+    });
+  });
+
+  // w31-routine/628: `listLedgerEntries: ok` led 20 entries and a page cut at
+  // 100 KB alike.
+  describe("listLedgerEntries' entry count", () => {
+    const lead = (
+      total: number,
+      returned: number,
+      page?: Record<string, unknown>,
+      cut = false,
+    ) => {
+      const journal = {
+        total,
+        data: Array.from({ length: returned }, (_, i) => ({ entry_hash: i })),
+        is_empty: total === 0,
+      };
+      if (cut) {
+        Object.defineProperty(journal, CUT_AT_RESULT_CEILING, { value: true });
+      }
+      const result = { ok: true, result: journal };
+      const structured = page ? { ...result, page } : result;
+      const text = renderToolText("listLedgerEntries", result, structured);
+      expect(carried(text)).toEqual(structured);
+      return text.split("\n")[0];
+    };
+
+    it("counts a whole result", () => {
+      expect(lead(0, 0, { offset: 0, hasMore: false })).toBe("0 entries");
+      expect(lead(1, 1)).toBe("1 entry");
+      expect(lead(20, 20, { offset: 0, hasMore: false })).toBe("20 entries");
+    });
+
+    it("says which entries a page shows and where the next starts", () => {
+      expect(
+        lead(2053, 200, { offset: 200, hasMore: true, nextOffset: 400 }),
+      ).toBe("2053 entries (showing 201–400; next offset 400)");
+      expect(lead(2053, 53, { offset: 2000, hasMore: false })).toBe(
+        "2053 entries (showing 2001–2053)",
+      );
+      expect(lead(2053, 0, { offset: 3000, hasMore: false })).toBe(
+        "2053 entries (none at offset 3000)",
+      );
+    });
+
+    it("says the ceiling cut the page", () => {
+      expect(
+        lead(1044, 150, { offset: 0, hasMore: true, nextOffset: 150 }, true),
+      ).toBe("1044 entries (showing 1–150, cut at 100 KB; next offset 150)");
     });
   });
 });

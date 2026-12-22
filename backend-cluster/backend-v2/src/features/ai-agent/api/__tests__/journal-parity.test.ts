@@ -812,6 +812,74 @@ describe("listLedgerEntries tool", () => {
     }
   });
 
+  // w31-routine/628: 1,000 transactions of the demo ledger were a 640 KB tool
+  // result, and 200 with source 205 KB, past a host's tool-result limit, so
+  // the host cut it before the agent read `page.hasMore`. REST, GraphQL and
+  // the journal resource keep the whole page.
+  it.each([
+    { name: "a wide page", page: { limit: 1000 }, source: false },
+    {
+      name: "a page with source",
+      page: { limit: 200, include_source: true },
+      source: true,
+    },
+  ])("stops $name at 100 KB on the tool only", async ({ page, source }) => {
+    const f = await fixture();
+    const items = Array.from({ length: page.limit }, (_, i) => ({
+      ...entry,
+      narration: `${String(i).padStart(4, "0")} ${"x".repeat(source ? 200 : 480)}`,
+      ...(source && {
+        source: {
+          path: "2026/café.bean",
+          lineno: 3 + i * 4,
+          text: `2026-01-02 * "${i}"\n  Expenses:Café  12.34 USD\n  Assets:Bank${" ".repeat(600)}`,
+          sha256sum: "a".repeat(64),
+        },
+      }),
+    }));
+    f.journal.getJournal.mockResolvedValue(
+      envelope({ total: 2053, items, is_empty: false }),
+    );
+    try {
+      const path = `journal?${encode(page)}`;
+      const rest = await (await f.rest(path)).json();
+      expect(rest.data).toHaveLength(page.limit);
+      expect(Buffer.byteLength(JSON.stringify(rest))).toBeGreaterThan(140_000);
+      expect(await f.mcp(path)).toEqual(rest);
+      const gql = await f.gql(
+        `getLedgerJournal(ledgerId: "alice/main", query: { ${gqlInput(page)} }) { total data is_empty }`,
+      );
+      expect(gql.data?.getLedgerJournal).toEqual(rest);
+
+      const tool = await f.tool(page);
+      const { result, page: signal } = tool.structuredContent as {
+        result: { data: unknown[] };
+        page: Record<string, unknown>;
+      };
+      const kept = result.data.length;
+      expect(kept).toBeGreaterThan(0);
+      expect(kept).toBeLessThan(page.limit);
+      expect(result).toEqual({ ...rest, data: rest.data.slice(0, kept) });
+      expect(signal).toEqual({
+        returned: kept,
+        limit: page.limit,
+        offset: 0,
+        total: 2053,
+        hasMore: true,
+        nextOffset: kept,
+      });
+      const [block] = tool.content as { type: "text"; text: string }[];
+      const [lead, last] = block.text.split("\n");
+      expect(lead).toBe(
+        `2053 entries (showing 1–${kept}, cut at 100 KB; next offset ${kept})`,
+      );
+      expect(JSON.parse(last)).toEqual(tool.structuredContent);
+      expect(Buffer.byteLength(last)).toBeLessThanOrEqual(100_000);
+    } finally {
+      await f.close();
+    }
+  });
+
   it.each([{ limit: -1 }, { limit: 1.5 }, { limit: 1001 }, { offset: -1 }])(
     "refuses page %p before reading",
     async (page) => {
