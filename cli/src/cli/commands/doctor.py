@@ -878,6 +878,10 @@ def _forward_scoped(op: str, ctx: typer.Context) -> None:
     raise typer.Exit(0)
 
 
+#: Beancount's whole message for an account used before its `open` or after its `close`.
+_INACTIVE_REFERENCE = re.compile(r"Invalid reference to inactive account '([^']+)'")
+
+
 def _forward_missing_open(ctx: typer.Context) -> None:
     """Print upstream's missing opens, then name the inactive ones it omits."""
     _refuse_json()
@@ -889,23 +893,23 @@ def _forward_missing_open(ctx: typer.Context) -> None:
     if not positionals:
         raise typer.Exit(0)
     try:
-        launch.helper_json(["check", "--file", positionals[0]])
-    except BeaError as exc:
-        details = exc.details or []
-    else:
-        details = []
-    inactive = [line for line in details if "inactive account" in line]
+        errors = launch.helper_json(["describe", "--file", positionals[0]])["errors"]
+    except BeaError:
+        errors = []
+    # The message apart from its location: a file named "inactive accounts" is no reference (w1/663).
+    references = [(error, _INACTIVE_REFERENCE.fullmatch(error["message"])) for error in errors]
+    inactive = [(f"{error['file']}:{error['line']}: {match[0]}", match[1]) for error, match in references if match]
     if inactive:
         # Beancount says "inactive" for a posting dated before the open as
         # well as after the close, and reports one line per posting. They are
         # the error's details, on stderr: stdout holds only the `open` lines,
         # which `missing-open main.bean >> main.bean` appends (w5/567).
-        accounts = {line.split("inactive account '", 1)[1].split("'", 1)[0] for line in inactive if "'" in line}
+        accounts = {account for _, account in inactive}
         raise LedgerError(
-            f"doctor missing-open found {len(inactive)} reference(s) to {len(accounts) or len(inactive)} "
+            f"doctor missing-open found {len(inactive)} reference(s) to {len(accounts)} "
             "inactive account(s) (posted before the open date or after the close); "
             "move the open earlier, move the close later, or fix the postings.",  # no reopen in Beancount (w5/773)
-            details=inactive,
+            details=[line for line, _ in inactive],
         )
     raise typer.Exit(0)
 
