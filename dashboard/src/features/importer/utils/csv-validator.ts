@@ -527,8 +527,7 @@ function isCompleteMonetarySpelling(value: string): boolean {
   return [false, true].some((decimalComma) => {
     const normalized = normalizeBankAmount(value, decimalComma);
     return (
-      normalized !== null &&
-      /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalized)
+      normalized !== null && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)
     );
   });
 }
@@ -612,15 +611,18 @@ function normalizeBankAmount(
 /**
  * Validate and parse amount.
  *
- * Accepts a complete signed decimal token (optional fraction/exponent), plus
- * the spellings bank exports use: currency symbols, well-formed thousands
- * groups (`-1,234.56`), accounting parentheses and a trailing minus. With
- * `decimalComma` the column's comma is the decimal mark (`1.000,00`). Trailing
- * junk that `parseFloat` would silently strip (`"12oops"` → 12) is rejected.
+ * Accepts a complete signed decimal token, plus the spellings bank exports
+ * use: currency symbols, well-formed thousands groups (`-1,234.56`),
+ * accounting parentheses and a trailing minus. With `decimalComma` the
+ * column's comma is the decimal mark (`1.000,00`). Trailing junk that
+ * `parseFloat` would silently strip (`"12oops"` → 12) is rejected. Exponent
+ * spellings (`1e3`) are rejected too: Beancount's grammar never spells
+ * exponents, and `bea import --csv` refuses them, so one export must not
+ * book through Smart Import what the CLI refuses (w0/007).
  *
  * Also rejects tokens whose `Number` conversion changes the exact decimal
  * value (unsafe integers, excess fraction digits, nonzero underflow to 0).
- * Equivalent spellings (`1.2500`, `+2.5e1`, signed zero) remain valid.
+ * Equivalent spellings (`1.2500`, signed zero) remain valid.
  */
 export function parseAmount(
   amountStr: string,
@@ -651,9 +653,9 @@ export function parseAmount(
   }
 
   // Whole-token grammar: optional sign, digits with optional fraction, or
-  // leading-dot fraction; optional scientific exponent, after bank spellings
-  // have been normalized above.
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
+  // leading-dot fraction — no scientific exponent, as above — after bank
+  // spellings have been normalized.
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) {
     return {
       valid: false,
       error: "Amount must be a valid number",
@@ -682,7 +684,7 @@ export function parseAmount(
     };
   }
 
-  // Null only past the decimal helper's exponent bound, which no bank writes.
+  // Unreachable for a token the grammar above passed; the helper's refusal.
   const decimal = parseDecimalNumber(trimmed);
   if (decimal === null) {
     return {

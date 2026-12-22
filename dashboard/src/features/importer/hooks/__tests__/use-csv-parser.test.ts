@@ -834,11 +834,7 @@ describe("useCSVParser", () => {
       ]);
       expect(
         parsed.rows.slice(0, 3).map((row) => row.amountFailureReason),
-      ).toEqual([
-        "unsupported-precision",
-        "unsupported-precision",
-        "unsupported-precision",
-      ]);
+      ).toEqual(["unsupported-precision", "unsupported-precision", "invalid"]);
       expect(parsed.rows[3].errors).toBeUndefined();
       expect(parsed.rows[3].amount).toBe(1.25);
     });

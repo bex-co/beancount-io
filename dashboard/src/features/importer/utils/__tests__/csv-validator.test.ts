@@ -340,25 +340,33 @@ describe("csv-validator", () => {
       expect(parseAmount("12.5usd").valid).toBe(false);
     });
 
-    it("accepts fractional and signed scientific forms", () => {
+    it("accepts fractional forms", () => {
       expect(parseAmount(".5")).toEqual({
         valid: true,
         amount: 0.5,
         decimal: "0.5",
       });
-      expect(parseAmount("+2.5e1")).toEqual({
-        valid: true,
-        amount: 25,
-        decimal: "25",
-      });
+    });
+
+    it("refuses exponent spellings, as bea import --csv does", () => {
+      for (const token of [
+        "1e3",
+        "+2.5e1",
+        "1e-8",
+        ".5e2",
+        "1.5E2",
+        "1e-324",
+      ]) {
+        expect(parseAmount(token).valid, token).toBe(false);
+        expect(parseAmount(token).reason, token).toBe("invalid");
+        expect(parseAmount(token, { decimalComma: true }).valid, token).toBe(
+          false,
+        );
+      }
     });
 
     it("rejects tokens whose Number conversion changes the exact decimal value", () => {
-      for (const token of [
-        "0.123456789012345678",
-        "9007199254740993",
-        "1e-324",
-      ]) {
+      for (const token of ["0.123456789012345678", "9007199254740993"]) {
         const result = parseAmount(token);
         expect(result.valid, token).toBe(false);
         expect(result.reason, token).toBe("unsupported-precision");
@@ -371,10 +379,9 @@ describe("csv-validator", () => {
         ["1.25", 1.25],
         ["0", 0],
         ["1.2500", 1.25],
-        ["+2.5e1", 25],
         ["-0.0", -0],
         ["0.004", 0.004],
-        ["1e-8", 1e-8],
+        ["0.00000001", 1e-8],
         ["0.1", 0.1],
       ] as const) {
         const result = parseAmount(token);
