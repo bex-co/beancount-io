@@ -475,16 +475,21 @@ def _sorted_set_text(values: set[Any] | frozenset[Any]) -> str:
 _NATIVE_QUERY: ContextVar[bool] = ContextVar("bea_native_query", default=False)
 
 
-class _MetadataUnique:
-    """Upstream's DISTINCT, comparing a metadata cell by the keys it shows (w1/517).
+class _Unique:
+    """Upstream's DISTINCT, comparing metadata by the keys it shows and a set by its members (w1/517, w1/652).
 
     Upstream compares the raw dictionary, whose loader keys differ on every
     directive and posting: `SELECT DISTINCT entry.meta` printed
-    `{"category": "groceries"}` once per transaction, and `DISTINCT meta FROM
-    entries` could not hash the `__tolerances__` dictionary at all. Here a
-    metadata column is compared by its user keys in sorted order, so one row
-    stands for each distinct set of keys and values; every other column
-    compares as upstream's does. A `--source` query keeps upstream's rows.
+    `{"category": "groceries"}` once per transaction. Here a metadata column is
+    compared by its user keys in sorted order, so one row stands for each
+    distinct set of keys and values. A `--source` query keeps upstream's rows.
+
+    Upstream also unpacks a set or a dictionary into the row's hash. That
+    raised a bare TypeError on a NULL, which `tags` holds on every `open` in
+    `#entries`, and on the `__tolerances__` dictionary in a transaction's
+    metadata. It did not compile with a set as the only column, and followed
+    the order a set was written in. Such a cell is compared by `_frozen`
+    instead. Every other column compares as upstream's does.
     """
 
     def __init__(self, columns: Sequence[Any]) -> None:
@@ -492,30 +497,40 @@ class _MetadataUnique:
         from beanquery.cursor import Column
         from beanquery.sources.beancount import Metadata
 
-        native = _NATIVE_QUERY.get()
-        self.metadata = frozenset(
-            index for index, column in enumerate(columns) if not native and column.datatype in (dict, Metadata)
-        )
+        metadata_key = _frozen if _NATIVE_QUERY.get() else _metadata_key
+        self.keys: dict[int, Callable[[Any], Any]] = {}
+        for index, column in enumerate(columns):
+            if column.datatype in (dict, Metadata):
+                self.keys[index] = metadata_key
+            elif column.datatype is set or get_origin(column.datatype) is set:
+                self.keys[index] = _frozen
+        # `frozenset` stands for any type Beanquery hashes as it is.
         self.wrap = hashable.make(
-            [Column(column.name, str) if index in self.metadata else column for index, column in enumerate(columns)]
+            [Column(column.name, frozenset) if index in self.keys else column for index, column in enumerate(columns)]
         )
 
     def __call__(self, iterable: Iterable[tuple[Any, ...]]) -> Iterator[tuple[Any, ...]]:
-        # `obj` and `__call__` are what `_distinct_unhashable` reads back.
         seen: set[Any] = set()
-        for obj in iterable:
-            key = (
-                tuple(
-                    _metadata_key(value) if index in self.metadata and type(value) is dict else value
-                    for index, value in enumerate(obj)
-                )
-                if self.metadata
-                else obj
-            )
-            hashed = self.wrap(key)
+        for row in iterable:
+            cells = list(row)
+            for index, key in self.keys.items():
+                if cells[index] is not None:
+                    cells[index] = key(cells[index])
+            hashed = self.wrap(tuple(cells))
             if hashed not in seen:
                 seen.add(hashed)
-                yield obj
+                yield row
+
+
+def _frozen(value: Any) -> Any:
+    """A set, list or dictionary as an equal value that hashes, whatever it nests."""
+    if isinstance(value, dict):
+        return frozenset((key, _frozen(item)) for key, item in value.items())
+    if isinstance(value, (set, frozenset)):
+        return frozenset(value)
+    if isinstance(value, (list, tuple)):
+        return tuple(_frozen(item) for item in value)
+    return value
 
 
 def _metadata_key(meta: Mapping[str, Any]) -> str:
@@ -600,7 +615,7 @@ def _patch_beanquery() -> None:
         joinstr.__call__ = _joinstr
     for str_function in query_compile.FUNCTIONS["str"]:
         str_function.__call__ = _str
-    query_execute.Unique = _MetadataUnique
+    query_execute.Unique = _Unique
     compile_node = vars(Compiler)["_compile"]
     for quantifier in (bql.Any, bql.All):
         compile_node.register(quantifier, _any_or_all)
@@ -3236,26 +3251,6 @@ def _compiled(
             details=details,
             ledger_errors=ledger_errors(),
         ) from None
-    except SyntaxError as exc:
-        # Beanquery compiles a query to Python. `SELECT DISTINCT tags` makes it
-        # emit code it cannot parse, and the SyntaxError that escapes says only
-        # "cannot use starred expression here" — nothing about the query, or the
-        # column, or what would work instead.
-        columns = _set_columns(statement)
-        table = _recipe_table(_traceback_frames(exc), underlying=True)
-        if not columns:
-            raise protocol.UsageError(
-                f"Beanquery could not compile this BQL query: {exc}.",
-                details=_set_column_advice(["tags", "links"], table),
-                ledger_errors=ledger_errors(),
-            ) from None
-        named = ", ".join(columns)
-        kind = "a list" if columns == ["other_accounts"] else "a set"
-        raise protocol.UsageError(
-            f"BQL cannot use DISTINCT or GROUP BY on {named}: {kind} is not a value it can compare.",
-            details=_set_column_advice(columns, table),
-            ledger_errors=ledger_errors(),
-        ) from None
     except TypeError as exc:
         # The hashability check calls `issubclass(dtype, Hashable)`, which
         # raises TypeError on the parameterized `set[str]` behind `accounts` —
@@ -3265,7 +3260,7 @@ def _compiled(
         if "issubclass" in str(exc) and grouped:
             named = ", ".join(grouped)
             raise protocol.UsageError(
-                f"BQL cannot use DISTINCT or GROUP BY on {named}: a set is not a value it can compare.",
+                f"BQL cannot use GROUP BY on {named}: a set is not a value it can compare.",
                 details=_set_column_advice(grouped, _recipe_table(_traceback_frames(exc), statement)),
                 ledger_errors=ledger_errors(),
             ) from None
@@ -3281,13 +3276,6 @@ def _compiled(
         if ungroupable is not None:
             table = _recipe_table(_traceback_frames(exc), statement)
             raise _group_error(ungroupable[0], table, ledger_errors(), implicit=ungroupable[1]) from None
-        # DISTINCT hashes result rows after `execute_select` builds them, so
-        # the same unhashable column fails one frame deeper: `DISTINCT meta
-        # FROM entries` under `--source`, which compares the raw dictionary.
-        distinct = _distinct_unhashable(exc)
-        if distinct is not None:
-            table = _recipe_table(_traceback_frames(exc), statement)
-            raise _distinct_error(distinct, table, ledger_errors()) from None
         _raise_evaluation_error(exc, statement, ledger_errors)
         raise
     except AttributeError as exc:
@@ -3581,82 +3569,6 @@ def _type_kind(dtype: type) -> str:
     if dtype is type(None):
         return "NULL"
     return "dict" if dtype is Metadata else dtype.__name__
-
-
-def _kind_of(value: Any) -> str:
-    """The word a refusal uses for an unhashable value: `dict`, `set`, `list`, or its type name."""
-    if isinstance(value, dict):
-        return "dict"
-    if isinstance(value, (set, frozenset)):
-        return "set"
-    if isinstance(value, list):
-        return "list"
-    return type(value).__name__
-
-
-def _distinct_unhashable(exc: TypeError) -> list[tuple[str, str]] | None:
-    """The `(column, kind)` pairs DISTINCT could not hash, or None unless that failure.
-
-    DISTINCT wraps the result rows after `execute_select` builds them, so the
-    TypeError rises while hashing the wrapper — deepest in generated code —
-    from `_MetadataUnique.__call__`, bea's stand-in for Beanquery's `Unique`,
-    which holds the row, while the `execute_select` frame up the chain holds
-    the query and the result indexes that name each position.
-    """
-    if "unhashable type" not in str(exc):
-        return None
-    frames = _traceback_frames(exc)
-    inner = next(
-        (
-            frame
-            for frame in frames
-            if frame.f_code is _MetadataUnique.__call__.__code__ and isinstance(frame.f_locals.get("obj"), tuple)
-        ),
-        None,
-    )
-    if inner is None:
-        return None
-    row = inner.f_locals["obj"]
-    select = next(
-        (
-            frame
-            for frame in frames
-            if frame.f_code.co_name == "execute_select" and Path(frame.f_code.co_filename).parent.name == "beanquery"
-        ),
-        None,
-    )
-    if select is None:
-        return None
-    targets = getattr(select.f_locals.get("query"), "c_targets", None) or []
-    indexes = select.f_locals.get("result_indexes") or []
-    found: list[tuple[str, str]] = []
-    for position, value in enumerate(row):
-        index = indexes[position] if position < len(indexes) else None
-        name = getattr(targets[index], "name", None) if isinstance(index, int) and index < len(targets) else None
-        kind = _kind_of(value)
-        if isinstance(name, str) and not isinstance(value, Hashable) and (name, kind) not in found:
-            found.append((name, kind))
-    return found or None
-
-
-def _distinct_error(
-    columns: list[tuple[str, str]], table: _RecipeTable, ledger_errors: list[str]
-) -> protocol.UsageError:
-    """The explained refusal for a DISTINCT over a column BQL cannot hash."""
-    named = ", ".join(f"{name} ({kind})" for name, kind in columns) or "a selected column"
-    details = []
-    for name, kind in columns:
-        # No function reads a set (w5/260), so there is no text form to offer.
-        if kind == "set":
-            continue
-        wrapped = f"joinstr({name})" if kind == "list" else f"str({name})"
-        details.append(f"Select its text instead: SELECT DISTINCT {wrapped}{table.from_clause}")
-    details.append("Or select it without DISTINCT.")
-    return protocol.UsageError(
-        f"Cannot run this BQL query: BQL cannot use DISTINCT on {named}, which it cannot hash.",
-        details=details,
-        ledger_errors=ledger_errors,
-    )
 
 
 def _function_over_set(exc: AttributeError) -> tuple[str, str] | None:
@@ -4119,29 +4031,18 @@ def _pattern_error(pattern: str, exc: re.error, statement: str, ledger_errors: l
     )
 
 
-_SET_COLUMNS = ("tags", "links", "other_accounts", "accounts")
-
 _SET_COLUMNS_PLUS_ACCOUNTS = ("tags", "links", "accounts")
 
 #: What `tags` and `links` each hold, and a member for the recipe that tests one.
 _ENTRY_SETS = {"tags": ("tag", "grocery"), "links": ("link", "inv-1")}
 
 
-#: `other_accounts` is a list per posting: unhashable like the sets, with its
-#: own recipe rather than advice about `tags` (w5/563). Only postings has it, so
-#: its recipes name no table.
-_OTHER_ACCOUNTS_ADVICE = [
-    "`other_accounts` holds a list per posting (the entry's other accounts), so BQL cannot hash it.",
-    "Distinct combinations: SELECT DISTINCT joinstr(other_accounts)",
-    "Counts per combination: SELECT joinstr(other_accounts), count(*) GROUP BY joinstr(other_accounts)",
-]
-
 #: `accounts` is a set per entry no function reads: joining its text is not
 #: offered because `joinstr(accounts)` itself fails the function lookup (w5/760).
 _ACCOUNTS_ADVICE = [
     "`accounts` holds a set per entry (every account it posts to), so BQL cannot hash it, "
     "and no BQL function reads a set.",
-    "Select accounts without DISTINCT, GROUP BY, or an aggregate to see the sets.",
+    "Select accounts without GROUP BY or an aggregate to see the sets; SELECT DISTINCT accounts lists each once.",
 ]
 
 
@@ -4164,13 +4065,12 @@ class _RecipeTable(NamedTuple):
         return f"(SELECT account{' FROM #postings' if self.from_clause else ''} WHERE number > 0)"
 
 
-def _recipe_table(frames: list[Any], statement: str = "", *, underlying: bool = False) -> _RecipeTable:
+def _recipe_table(frames: list[Any], statement: str = "") -> _RecipeTable:
     """The table read by the SELECT that failed, the innermost one the traceback's frames were in.
 
     Beanquery's compiler holds the table it is reading, a nested SELECT's own
     or the one it inherits, and `execute_select` the compiled query with its
-    table. A query over a subquery names that subquery, or, for a recipe that
-    spells the `underlying` columns, the table beneath it.
+    table. A query over a subquery names that subquery.
     """
     from beanquery.compiler import Compiler
     from beanquery.parser import ast as bql
@@ -4189,8 +4089,6 @@ def _recipe_table(frames: list[Any], statement: str = "", *, underlying: bool = 
             nodes = (outer.f_locals.get("node") for outer in reversed(frames))
             select = next((node for node in nodes if isinstance(node, bql.Select)), None)
             break
-    while underlying and isinstance(table, SubqueryTable):
-        table = getattr(table.subquery, "table", None)
     if isinstance(table, SubqueryTable):
         text = _spelled(getattr(select, "from_clause", None))
         return _RecipeTable(f" FROM ({text})" if text else " FROM (...)", table.columns)
@@ -4214,48 +4112,9 @@ def _set_column_advice(columns: list[str], table: _RecipeTable) -> list[str]:
             f"Counts per combination: SELECT joinstr({column}), count(*){table.from_clause} GROUP BY joinstr({column})",
             f"One {member} at a time: SELECT {shown}{table.from_clause} WHERE '{example}' IN {column}",
         ]
-    if "other_accounts" in columns:
-        advice += _OTHER_ACCOUNTS_ADVICE
     if "accounts" in columns:
         advice += _ACCOUNTS_ADVICE
     return advice
-
-
-def _set_columns(query_string: str) -> list[str]:
-    """The bare set-valued columns this query selects, which is what cannot be compared.
-
-    Only a bare column is a problem — `joinstr(tags)` is a string and behaves
-    like any other, which is why it is the recipe we point at. An alias
-    through a subquery reports its underlying column: `SELECT DISTINCT o FROM
-    (SELECT other_accounts AS o)` fails on the list, so the list's advice
-    fits, not the tags' (w5/760).
-    """
-    try:
-        from beanquery.parser import parse
-
-        parsed = parse(query_string)
-    except Exception:  # noqa: BLE001 - the query already failed; advice is best effort
-        return []
-    found: list[str] = []
-    for target in getattr(parsed, "targets", None) or []:
-        name = getattr(getattr(target, "expression", None), "name", None)
-        if name in _SET_COLUMNS and name not in found:
-            found.append(name)
-    if not found:
-        # A subquery arrives as a Select in the FROM clause, its aliases on
-        # `.name` over the underlying column's expression.
-        subquery = getattr(parsed, "from_clause", None)
-        aliased: dict[str, str] = {}
-        for target in getattr(subquery, "targets", None) or []:
-            underlying = getattr(getattr(target, "expression", None), "name", None)
-            alias = getattr(target, "name", None)
-            if underlying in _SET_COLUMNS and isinstance(alias, str):
-                aliased[alias] = underlying
-        for target in getattr(parsed, "targets", None) or []:
-            name = getattr(getattr(target, "expression", None), "name", None)
-            if name in aliased and aliased[name] not in found:
-                found.append(aliased[name])
-    return found
 
 
 def _grouped_columns(query_string: str) -> list[str]:
@@ -4437,8 +4296,6 @@ def _usage_error(exc: Exception, query_string: str, conn: Any, ledger_errors: li
     if isinstance(position, int) and 0 <= position <= len(query_string):
         details.extend(_caret_lines(query_string, position))
     details.extend(_column_suggestions(str(exc), conn))
-    if "non-hashable" in str(exc) and (columns := _set_columns(query_string)):
-        details.extend(_set_column_advice(columns, _recipe_table(frames, underlying=True)))
     details.extend(advice)
     if _names_something_missing(exc):
         # Not the interactive shell: under `--json` or without a terminal `bea query`

@@ -86,10 +86,9 @@ def _labelled(rows: list[list[object]]) -> list[list[object]]:
     return sorted(row for row in rows if row[0])
 
 
-@pytest.mark.parametrize("form", ["SELECT {0}, count(*) FROM {1} GROUP BY {0}", "SELECT DISTINCT {0} FROM {1}"])
 @pytest.mark.parametrize(("table", "column"), COUNTS)
-def test_the_set_recipes_read_the_table_in_the_query(tmp_path: Path, table: str, column: str, form: str) -> None:
-    advice = _advice(tmp_path, form.format(column, table))
+def test_the_set_recipes_read_the_table_in_the_query(tmp_path: Path, table: str, column: str) -> None:
+    advice = _advice(tmp_path, f"SELECT {column}, count(*) FROM {table} GROUP BY {column}")
     counts = COUNTS[table, column]
     assert _labelled(_rows(tmp_path, _recipe(advice, "Counts per combination: "))) == counts
     distinct = _rows(tmp_path, _recipe(advice, "Distinct combinations: "))
@@ -110,10 +109,6 @@ def test_a_subquery_is_named_by_its_text(tmp_path: Path) -> None:
         recipe = _recipe(advice, lead)
         assert f"FROM {tagged}" in recipe
         assert _rows(tmp_path, recipe) == rows
-
-    # DISTINCT names the column under the alias, so its recipes read the table under the subquery.
-    advice = _advice(tmp_path, "SELECT DISTINCT t FROM (SELECT tags AS t FROM #transactions)")
-    assert _rows(tmp_path, _recipe(advice, "Counts per combination: ")) == [["grocery", 1]]
 
 
 @pytest.mark.parametrize(
@@ -144,12 +139,6 @@ def test_a_subquery_is_named_by_its_text(tmp_path: Path) -> None:
 )
 def test_the_grouping_recipes_name_the_table(tmp_path: Path, query: str, recipe: str) -> None:
     assert recipe in _advice(tmp_path, query)
-
-
-def test_the_distinct_text_recipe_names_the_table(tmp_path: Path) -> None:
-    result = _bea(tmp_path, "query", "--source", "main.bean", "SELECT DISTINCT meta FROM #entries")
-    assert result.returncode == 2, result.stdout
-    assert "Select its text instead: SELECT DISTINCT str(meta) FROM #entries\n" in result.stderr
 
 
 #: A text column and a date to misuse, by table, and whether the table has `account` and `tags`.

@@ -54,7 +54,7 @@ def _query(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
 def test_a_positional_group_on_accounts_is_refused(tmp_path: Path, statement: str) -> None:
     result = _query(tmp_path, statement)
     assert result.returncode == 2, result.stderr
-    assert "BQL cannot use DISTINCT or GROUP BY on accounts" in result.stderr
+    assert "BQL cannot use GROUP BY on accounts" in result.stderr
     assert "TypeError" not in result.stderr
 
 

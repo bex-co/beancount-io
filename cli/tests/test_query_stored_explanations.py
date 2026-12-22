@@ -1,8 +1,8 @@
 """A stored query run with `.run` is explained exactly like its direct form (w1/161).
 
 The explanation was built from the `.run NAME` text rather than from the BQL
-the shell actually executed, so a stored `SELECT DISTINCT tags` or `GROUP BY
-tags` lost the set-column advice the direct query gets.
+the shell actually executed, so a stored `GROUP BY tags` lost the set-column
+advice the direct query gets.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 STORED = {
-    "dt": "SELECT DISTINCT tags",
+    "gl": "SELECT links, count(*) AS n GROUP BY links",
     "gt": "SELECT tags, count(*) AS n GROUP BY tags",
     "typo": "SELECT acount",
 }
@@ -54,7 +54,7 @@ def ledger(tmp_path: Path) -> Path:
     return path
 
 
-@pytest.mark.parametrize("name", ["dt", "gt"])
+@pytest.mark.parametrize("name", ["gl", "gt"])
 @pytest.mark.parametrize("json_mode", [False, True], ids=["text", "json"])
 def test_a_stored_set_column_query_matches_its_direct_form(
     tmp_path: Path, ledger: Path, name: str, json_mode: bool

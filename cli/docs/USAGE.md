@@ -1446,9 +1446,14 @@ and a zero prints without a sign: the cash leg of `3 HOOL {{100.00 USD}}` reads
 `-100.00`, its unit cost `33.33`, and the account it empties `0.00`;
 `getprice('USD', 'BTC')` at that `95000.00 USD` reads `0.000011`. `--json`,
 `--format csv`, and their `-m` columns keep every digit.
-`tags` and `links` hold a whole set per entry, so BQL cannot compare them:
-`SELECT DISTINCT tags` and `GROUP BY tags` are refused (exit **2**) with the
-recipes that work — `SELECT DISTINCT joinstr(tags)` for distinct combinations,
+`SELECT DISTINCT` compares a set by its members: `SELECT DISTINCT tags` prints
+one row per combination, in whichever order its members were written, alone or
+beside other columns. The blank cell of a directive that has no `tags`, such as
+an `open` in `#entries`, is a value of its own, apart from the empty set of an
+untagged transaction. `bean-query` stops on both with a Python error.
+`tags` and `links` hold a whole set per entry, so BQL cannot group by them:
+`GROUP BY tags` is refused (exit **2**) with the recipes that work —
+`SELECT DISTINCT joinstr(tags)` for distinct combinations,
 `SELECT joinstr(tags), count(*) GROUP BY joinstr(tags)` for counts, and
 `WHERE 'grocery' IN tags` for one tag at a time, or the same three for `links`
 when the query uses `links`. The recipes in a refusal read the table the query
@@ -1462,9 +1467,9 @@ them in the set's own order, which can list one combination twice. A list such
 as `other_accounts` joins in its own order. `str(tags)` and `str(links)` keep
 `bean-query`'s text, `frozenset({'bike', 'car'})`, with the members sorted the
 same way, so grouping by it also gives one count per combination.
-On `#notes` and `#documents`, BQL can compare `tags` and `links`, so
-`SELECT tags, count(*) FROM #notes GROUP BY tags` and `SELECT DISTINCT tags
-FROM #notes` run as written, with one row per combination; `joinstr`,
+On `#notes` and `#documents`, BQL can group by `tags` and `links`, so
+`SELECT tags, count(*) FROM #notes GROUP BY tags` runs as written, with one row
+per combination; `joinstr`,
 `findfirst` and `length` read them there too. `bean-query` refuses that
 `GROUP BY` and those three functions.
 Grouping by a column BQL cannot hash — `other_accounts`, `balance`, `meta`,
