@@ -663,6 +663,12 @@ backgrounding or a network handoff; past the window, reuse revokes the grant
 Revocation is what ends a long session early: logout revokes the refresh
 credential, which revokes the grant with it.
 
+Browser sign-on (the forum's, for one) lasts only while that browser is signed
+in to Beancount.io as the same account: after a dashboard logout, or under
+another account, the next authorization asks for sign-in again. Refresh tokens
+do not depend on it, so a dashboard logout signs out no app or MCP host. A
+blocked account is refused at every step.
+
 A password reset ends all of them at once. In the same transaction as the
 password change it deletes every dashboard and CLI session (`jwts` rows) and,
 for every client, every OAuth grant, refresh token and authorization-server

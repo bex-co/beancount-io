@@ -6,6 +6,7 @@ import {
   type OAuthResource,
   oauthResource,
 } from "@/features/oauth/data/config";
+import { userIdOf } from "./ledger-pin-claims";
 
 const oidcVerifyLogger = logger.child({ module: "oidc-verify" });
 
@@ -169,7 +170,7 @@ export async function resolveOidcIdentity(
     // claim carries the suffix separately (see extraTokenClaims in
     // oidc-route.ts); split `sub` regardless so the userId is clean either way.
     const accountId = payload.sub;
-    const userId = accountId.split(":")[0];
+    const userId = userIdOf(accountId);
     if (!userId) return null;
 
     const ledgerId =

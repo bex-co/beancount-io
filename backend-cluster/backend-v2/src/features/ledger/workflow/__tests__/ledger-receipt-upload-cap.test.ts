@@ -30,19 +30,30 @@ const input = {
   documentAccount: "Assets:Cash",
 };
 
-function fixture() {
+function fixture(receiptStorage: "git" | "s3" = "git") {
   const getObjectMetadata = jest.fn();
   const generateDownloadUrl = jest.fn();
+  const copyTempToPermanent = jest.fn().mockResolvedValue(undefined);
   const deleteTempAsset = jest.fn().mockResolvedValue(undefined);
   const writeBulkEntries = jest.fn().mockResolvedValue({ success: true });
   const workflow = new LedgerReceiptWorkflow(
     {
+      getAdminClient: () => ({
+        ledgers: {
+          getLedger: async () => ({
+            data: { success: true, data: { id: 42 } },
+          }),
+        },
+      }),
       getPublicApiClient: async () => ({
         reports: {
           getLedgerBcioOptions: async () => ({
             data: {
               success: true,
-              data: { receipt_storage: "git", default_file: "main.bean" },
+              data: {
+                receipt_storage: receiptStorage,
+                default_file: "main.bean",
+              },
             },
           }),
         },
@@ -52,7 +63,7 @@ function fixture() {
       getObjectMetadata,
       generateDownloadUrl,
       deleteTempAsset,
-      copyTempToPermanent: jest.fn(),
+      copyTempToPermanent,
     } as never,
     { writeBulkEntries } as never,
     {
@@ -74,6 +85,7 @@ function fixture() {
   return {
     getObjectMetadata,
     generateDownloadUrl,
+    copyTempToPermanent,
     deleteTempAsset,
     writeBulkEntries,
     insert,
@@ -169,5 +181,45 @@ describe("git-storage receipt insert upload cap", () => {
     } finally {
       await store.close();
     }
+  });
+});
+
+// Never downloaded, but kept for good: the same cap, before the entry commits.
+describe("object-storage receipt insert upload cap", () => {
+  it("refuses a receipt whose stored size is over the cap, committing, copying and deleting nothing", async () => {
+    const f = fixture("s3");
+    f.getObjectMetadata.mockResolvedValue({
+      contentType: "application/pdf",
+      contentLength: maxBytes + 1,
+    });
+
+    const refusal = f.insert();
+    await expect(refusal).rejects.toBeInstanceOf(BadUserInputError);
+    await expect(refusal).rejects.toMatchObject({
+      category: "BAD_USER_INPUT",
+      metadata: {
+        field: "receiptObjectKey",
+        hint: expect.stringContaining("1 MiB (1,048,576 bytes)"),
+      },
+    });
+    expect(f.commits()).toHaveLength(0);
+    expect(f.copyTempToPermanent).not.toHaveBeenCalled();
+    expect(f.deleteTempAsset).not.toHaveBeenCalled();
+  });
+
+  it("commits and keeps a receipt of exactly the cap", async () => {
+    const f = fixture("s3");
+    f.getObjectMetadata.mockResolvedValue({
+      contentType: "application/pdf",
+      contentLength: maxBytes,
+    });
+
+    await expect(f.insert()).resolves.toMatchObject({ success: true });
+    expect(f.commits()).toHaveLength(1);
+    expect(f.copyTempToPermanent).toHaveBeenCalledWith({
+      objectKey: receiptObjectKey,
+      scope: "repo_42",
+    });
+    expect(f.deleteTempAsset).toHaveBeenCalledWith(receiptObjectKey);
   });
 });

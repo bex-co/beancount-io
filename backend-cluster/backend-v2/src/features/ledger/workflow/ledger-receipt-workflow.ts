@@ -303,9 +303,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     // too, since the upload URL can replace the object after this check.
     // Issued but never uploaded is the same miss the S3 store reports (w1/190).
     const maxBytes = this.config.tempAssetMaxBytes;
-    const { contentLength } =
-      await this.assetStorage.getObjectMetadata(receiptObjectKey);
-    assertTempAssetSize(contentLength, maxBytes, "receiptObjectKey");
+    await this.assertUploadWithinCap(receiptObjectKey);
     const { downloadUrl } =
       await this.assetStorage.generateDownloadUrl(receiptObjectKey);
     const receipt = await fetchAssetAsBase64(downloadUrl, {
@@ -369,6 +367,17 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
         validation: committed.validation,
       }),
     };
+  }
+
+  /** Refuse an upload that never arrived, or one over the size cap. */
+  private async assertUploadWithinCap(receiptObjectKey: string): Promise<void> {
+    const { contentLength } =
+      await this.assetStorage.getObjectMetadata(receiptObjectKey);
+    assertTempAssetSize(
+      contentLength,
+      this.config.tempAssetMaxBytes,
+      "receiptObjectKey",
+    );
   }
 
   /**
@@ -448,8 +457,9 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     const repoId = ledger.id;
 
     // Issued but never uploaded, or already consumed: refused before the
-    // entry is written, as the copy below would refuse it (w1/190).
-    await this.assetStorage.getObjectMetadata(receiptObjectKey);
+    // entry is written, as the copy below would refuse it (w1/190). So is one
+    // over the cap, as under git storage.
+    await this.assertUploadWithinCap(receiptObjectKey);
     // The permanent name comes from the upload key, so the entry can name
     // the receipt before it is promoted.
     const receiptUrl = `${this.config.dashboard.url}/ledger_assets/${repoId}/static/${promotedAssetFilename(receiptObjectKey)}`;

@@ -316,8 +316,12 @@ export class AuthService implements IAuthService {
     const result = await lock.acquire(lockKey, () => {
       return this.db.transaction(async (tx) => {
         // The operator's own provider vouches for an OIDC account, so the
-        // closed self-host sign-up does not apply to it.
-        if (!oidcIdentity) await this.assertSignUpOpen(tx);
+        // closed self-host sign-up does not apply to it. The lock above holds
+        // in this process; the database's holds across instances.
+        if (!oidcIdentity) {
+          if (isSelfHost()) await this.models.user.lockFirstAccount(tx);
+          await this.assertSignUpOpen(tx);
+        }
         const user = await this.models.user.create(tx, {
           email,
           password,

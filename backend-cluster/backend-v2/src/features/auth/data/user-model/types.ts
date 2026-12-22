@@ -128,4 +128,9 @@ export interface IUserModel {
     },
   ): Promise<{ users: User[]; total: number }>;
   countUsers(db: DbExecutor): Promise<number>;
+  /**
+   * Make this transaction the only one deciding on the first account until it
+   * ends: any other caller, on any connection, waits here.
+   */
+  lockFirstAccount(tx: DbExecutor): Promise<void>;
 }

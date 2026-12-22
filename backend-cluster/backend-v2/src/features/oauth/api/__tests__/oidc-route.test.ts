@@ -89,6 +89,9 @@ const TEST_USER = {
   isBlocked: false,
 };
 
+const OTHER_TOKEN = "other-bearer-token";
+const OTHER_USER = { ...TEST_USER, id: "user_other456", ledger_username: "bo" };
+
 describe("OAuth well-known URL derivation", () => {
   it("preserves issuer and resource path prefixes", () => {
     expect(
@@ -335,7 +338,11 @@ class CookieJar {
       const [pair] = raw.split(";");
       const idx = pair.indexOf("=");
       if (idx === -1) continue;
-      this.jar.set(pair.slice(0, idx).trim(), pair.slice(idx + 1).trim());
+      const name = pair.slice(0, idx).trim();
+      const value = pair.slice(idx + 1).trim();
+      // An emptied cookie is one being cleared.
+      if (value) this.jar.set(name, value);
+      else this.jar.delete(name);
     }
   }
 
@@ -403,6 +410,12 @@ describe("oidc-route: unified MCP + identity provider", () => {
           method: "session",
           scopes: new Set(),
         };
+      } else if (ctx.headers.authorization === `Bearer ${OTHER_TOKEN}`) {
+        ctx.state.identity = {
+          userId: OTHER_USER.id,
+          method: "session",
+          scopes: new Set(),
+        };
       } else if (ctx.headers.authorization === `Bearer ${TEST_SCOPED_TOKEN}`) {
         ctx.state.identity = {
           userId: TEST_USER.id,
@@ -418,8 +431,9 @@ describe("oidc-route: unified MCP + identity provider", () => {
 
     const models = {
       user: {
-        getById: jest.fn(async (_db: unknown, id: string) =>
-          id === TEST_USER.id ? TEST_USER : null,
+        getById: jest.fn(
+          async (_db: unknown, id: string) =>
+            [TEST_USER, OTHER_USER].find((user) => user.id === id) ?? null,
         ),
       },
       jwt: {
@@ -525,8 +539,17 @@ describe("oidc-route: unified MCP + identity provider", () => {
     if (opts.prompt) authUrl.searchParams.set("prompt", opts.prompt);
     if (opts.resource) authUrl.searchParams.set("resource", opts.resource);
 
+    // A reused browser is still signed in to the product (the bearer stands in
+    // for its session cookie), so its SSO session applies.
     const authRes = await fetch(authUrl, {
-      ...(opts.cookieJar ? { headers: { cookie: jar.header() } } : {}),
+      ...(opts.cookieJar
+        ? {
+            headers: {
+              cookie: jar.header(),
+              authorization: `Bearer ${TEST_TOKEN}`,
+            },
+          }
+        : {}),
       redirect: "manual",
     });
     expect(authRes.status).toBe(303);
@@ -801,6 +824,226 @@ describe("oidc-route: unified MCP + identity provider", () => {
     const location = new URL(res.headers.get("location")!);
     expect(location.pathname).toBe("/oauth/identity-consent");
   });
+
+  describe("identity flow: a returning browser", () => {
+    /** One browser: the provider's cookies, and who it is signed in as. */
+    class Browser {
+      private jar = new CookieJar();
+      /** Stands in for the product's session cookie; undefined after logout. */
+      session: string | undefined = TEST_TOKEN;
+
+      private async request(url: URL, init: RequestInit = {}) {
+        const res = await fetch(url, {
+          ...init,
+          redirect: "manual",
+          headers: {
+            cookie: this.jar.header(),
+            ...(this.session && { authorization: `Bearer ${this.session}` }),
+          },
+        });
+        this.jar.absorb(res);
+        return res;
+      }
+
+      /**
+       * Send the browser to the forum's sign-in and follow it back. `prompted`
+       * says whether it stopped at the sign-in page, which approves as
+       * whoever `signInAs` names.
+       */
+      async authorize(
+        options: { prompt?: string; signInAs?: string } = {},
+      ): Promise<{ prompted: boolean; callback?: URL; verifier: string }> {
+        const { codeVerifier, codeChallenge } = pkce();
+        let url = new URL(`${ISSUER}/api-gateway/oauth/auth`);
+        url.search = new URLSearchParams({
+          client_id: DISCOURSE_CLIENT_ID,
+          response_type: "code",
+          scope: "openid",
+          redirect_uri: DISCOURSE_REDIRECT_URI,
+          code_challenge: codeChallenge,
+          code_challenge_method: "S256",
+          state: "abc",
+          ...(options.prompt && { prompt: options.prompt }),
+        }).toString();
+        let prompted = false;
+        let res = await this.request(url);
+        for (let hop = 0; hop < 10; hop += 1) {
+          const location = res.headers.get("location");
+          if (!location) {
+            // Another account's provider session is ended by a form the page
+            // submits on load.
+            const page = await res.text();
+            const action = /action="([^"]+)"/u.exec(page)?.[1];
+            if (res.status !== 200 || !action) {
+              throw new Error(`unexpected ${res.status} at ${url.pathname}`);
+            }
+            const fields = [
+              ...page.matchAll(/name="([^"]+)" value="([^"]*)"/gu),
+            ].map(([, name, value]): [string, string] => [name, value]);
+            url = new URL(action, ISSUER);
+            res = await this.request(url, {
+              method: "POST",
+              body: new URLSearchParams(fields),
+            });
+            continue;
+          }
+          url = new URL(location, ISSUER);
+          if (url.href.startsWith(DISCOURSE_REDIRECT_URI)) {
+            return { prompted, callback: url, verifier: codeVerifier };
+          }
+          if (url.pathname === "/oauth/identity-consent") {
+            prompted = true;
+            if (!options.signInAs) return { prompted, verifier: codeVerifier };
+            this.session = options.signInAs;
+            const uid = url.searchParams.get("uid")!;
+            url = new URL(
+              `${ISSUER}/api-gateway/oauth/interaction/${uid}/login`,
+            );
+            res = await this.request(url, { method: "POST" });
+          } else {
+            res = await this.request(url);
+          }
+        }
+        throw new Error("the sign-in never finished");
+      }
+
+      /** The tokens behind a finished sign-in. */
+      async tokens(signIn: { callback?: URL; verifier: string }) {
+        return exchangeToken({
+          code: signIn.callback?.searchParams.get("code") ?? "",
+          verifier: signIn.verifier,
+          clientId: DISCOURSE_CLIENT_ID,
+          clientSecret: DISCOURSE_CLIENT_SECRET,
+          redirectUri: DISCOURSE_REDIRECT_URI,
+        });
+      }
+    }
+
+    const subjectOf = (tokens: Record<string, unknown>) =>
+      decodeJwt(tokens.id_token as string).sub;
+
+    async function signedInBrowser(): Promise<Browser> {
+      const browser = new Browser();
+      const first = await browser.authorize({ signInAs: TEST_TOKEN });
+      expect(first.prompted).toBe(true);
+      expect(subjectOf(await browser.tokens(first))).toBe(TEST_USER.id);
+      return browser;
+    }
+
+    afterEach(() => {
+      TEST_USER.isBlocked = false;
+    });
+
+    it("signs on silently while the product session lasts", async () => {
+      const browser = await signedInBrowser();
+
+      const again = await browser.authorize();
+      expect(again.prompted).toBe(false);
+      expect(subjectOf(await browser.tokens(again))).toBe(TEST_USER.id);
+
+      const silent = await browser.authorize({ prompt: "none" });
+      expect(silent.callback?.searchParams.get("code")).toBeTruthy();
+    });
+
+    it("asks for sign-in once the product session has ended", async () => {
+      const browser = await signedInBrowser();
+      browser.session = undefined;
+
+      expect((await browser.authorize()).prompted).toBe(true);
+      const silent = await browser.authorize({ prompt: "none" });
+      expect(silent.callback?.searchParams.get("error")).toBe("login_required");
+      expect(silent.callback?.searchParams.get("code")).toBeNull();
+
+      // Signing in again finishes the request rather than asking twice.
+      const back = await browser.authorize({ signInAs: TEST_TOKEN });
+      expect(subjectOf(await browser.tokens(back))).toBe(TEST_USER.id);
+    });
+
+    it("does not take an API key for the product session", async () => {
+      const browser = await signedInBrowser();
+      browser.session = TEST_SCOPED_TOKEN;
+
+      expect((await browser.authorize()).prompted).toBe(true);
+    });
+
+    it("gives another signed-in user their own account", async () => {
+      const browser = await signedInBrowser();
+      browser.session = OTHER_TOKEN;
+
+      const silent = await browser.authorize({ prompt: "none" });
+      expect(silent.callback?.searchParams.get("error")).toBe("login_required");
+
+      const other = await browser.authorize({ signInAs: OTHER_TOKEN });
+      expect(other.prompted).toBe(true);
+      expect(subjectOf(await browser.tokens(other))).toBe(OTHER_USER.id);
+      expect((await browser.authorize()).prompted).toBe(false);
+    });
+
+    it("asks a blocked account for sign-in, and serves it again once unblocked", async () => {
+      const browser = await signedInBrowser();
+      const { access_token: accessToken } = await browser.tokens(
+        await browser.authorize(),
+      );
+      const userinfo = async () =>
+        (
+          await fetch(`${ISSUER}/api-gateway/oauth/me`, {
+            headers: { authorization: `Bearer ${accessToken}` },
+          })
+        ).status;
+      expect(await userinfo()).toBe(200);
+
+      TEST_USER.isBlocked = true;
+      expect((await browser.authorize()).prompted).toBe(true);
+      const silent = await browser.authorize({ prompt: "none" });
+      expect(silent.callback?.searchParams.get("error")).toBe("login_required");
+      expect(await userinfo()).toBe(401);
+
+      TEST_USER.isBlocked = false;
+      expect((await browser.authorize()).prompted).toBe(false);
+    });
+  });
+
+  // Product logout is the browser's: an app or MCP host keeps its own grant.
+  // Blocking the account ends them all, until it is unblocked.
+  it.each(["mobile", "mcp"])(
+    "%s refresh: needs no product session, and stops while the account is blocked",
+    async (kind) => {
+      const mobile = kind === "mobile";
+      const client = mobile
+        ? { clientId: MOBILE_CLIENT_ID, redirectUri: MOBILE_REDIRECT_URIS[0] }
+        : await registerMcpClient();
+      const resource = `${ISSUER}${mobile ? "/v1" : "/api-gateway/mcp"}`;
+      const signIn = await driveAuthorizationCode({
+        ...client,
+        clientAuth: "",
+        scope: "openid offline_access ledger.read",
+        prompt: "consent",
+        resource,
+        ...(!mobile && { loginBody: { ledgerId: "ada/personal" } }),
+      });
+      let { refresh_token: refreshToken } = await exchangeToken({
+        ...signIn,
+        ...client,
+        resource,
+      });
+      const refreshTokens = async () =>
+        (await (
+          await refresh(client.clientId, refreshToken as string)
+        ).json()) as Record<string, unknown>;
+
+      const refreshed = await refreshTokens();
+      expect(refreshed.access_token).toEqual(expect.any(String));
+      refreshToken = refreshed.refresh_token;
+
+      TEST_USER.isBlocked = true;
+      try {
+        expect(await refreshTokens()).toMatchObject({ error: "invalid_grant" });
+      } finally {
+        TEST_USER.isBlocked = false;
+      }
+      expect((await refreshTokens()).access_token).toEqual(expect.any(String));
+    },
+  );
 
   // ── Native mobile flow (static public client) ─────────────────────────────
 

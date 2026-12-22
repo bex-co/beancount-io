@@ -3096,10 +3096,10 @@ is signed into the URL, and the result carries `uploadHeaders`
 (`{"Content-Type": <mimeType>}`): PUT the bytes with exactly those headers, or
 the store refuses the upload (w1/231). An upload that declared no type is read
 by its key's extension, which keeps the filename's. The URL signs no length,
-but the API reads at most 20 MiB (`tempAssetMaxBytes` in `src/config/config.ts`):
-parsing a larger upload, or inserting it as a receipt kept in the ledger's git,
-is refused with `BAD_USER_INPUT` before any download or charge, and each
-surface's upload-URL description says so. Then use the object key in an ingestion
+but the API takes at most 20 MiB (`tempAssetMaxBytes` in `src/config/config.ts`):
+parsing a larger upload, or inserting it as a receipt, is refused with
+`BAD_USER_INPUT` before any download, commit or charge, and each surface's
+upload-URL description says so. Then use the object key in an ingestion
 operation or read `beancount://temp-assets/download-url{?objectKey,s3ObjectKey,receiptObjectKey}` to obtain a
 `downloadUrl` and its `expiresIn`.
 

@@ -2,11 +2,11 @@ import {
   GRANT_LEDGER_PIN_MODEL,
   grantLedgerPins,
   ledgerPinClaims,
+  userIdOf,
 } from "@/features/oauth/utils/ledger-pin-claims";
-import { resolveLedgerPin } from "@/server/api/identity";
 import type { IncomingMessage } from "node:http";
 import Router from "@koa/router";
-import { errors, Provider } from "oidc-provider";
+import { errors, interactionPolicy, Provider } from "oidc-provider";
 import type { KoaContextWithOIDC } from "oidc-provider";
 import {
   type DatabaseLayer,
@@ -18,7 +18,13 @@ import { withRefreshReuseGrace } from "../data/refresh-reuse-grace";
 import { createPostgresAdapterFactory } from "../data/oauth-adapter-model";
 import { resolveAuthUser } from "@/features/ai-agent/utils/route-guards";
 import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
-import { API_SCOPES, assertSessionIdentity } from "@/server/api/identity";
+import {
+  accountMayAuthenticate,
+  API_SCOPES,
+  assertSessionIdentity,
+  resolveLedgerPin,
+} from "@/server/api/identity";
+import { identityFromState } from "@/server/rest/identity-middleware";
 import { CATEGORY_HTTP_STATUS, DomainError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import {
@@ -245,6 +251,34 @@ export function setOidcRoutes(
     OAUTH_CONFIG.thirdParty.grantCeilingSeconds,
   );
 
+  // Who the product session on a request names. oidc-provider builds its own
+  // Koa context, so the node request is all both sides share.
+  const signedInUsers = new WeakMap<IncomingMessage, string>();
+
+  // The provider's own session answers for a person only while the product
+  // session in that browser names the same account, and that account may sign
+  // in. Otherwise the login prompt runs, or `prompt=none` gets
+  // `login_required`. A login submitted for this very request just proved the
+  // session, so it is not asked again.
+  const { Check, base: defaultPolicy } = interactionPolicy;
+  const policy = defaultPolicy();
+  policy.get("login")?.checks.add(
+    new Check(
+      "product_session",
+      "End-User authentication is required",
+      "login_required",
+      (ctx) => {
+        const { session, account, result } = ctx.oidc;
+        if (!session?.accountId) return Check.NO_NEED_TO_PROMPT;
+        if (!account) return Check.REQUEST_PROMPT;
+        if (result?.login) return Check.NO_NEED_TO_PROMPT;
+        return userIdOf(session.accountId) === signedInUsers.get(ctx.req)
+          ? Check.NO_NEED_TO_PROMPT
+          : Check.REQUEST_PROMPT;
+      },
+    ),
+  );
+
   const provider = new Provider(config.oauth.issuer, {
     jwks,
     adapter,
@@ -356,6 +390,7 @@ export function setOidcRoutes(
     },
 
     interactions: {
+      policy,
       url: (_ctx, interaction) => {
         const path = isIdentityOAuthClient(interaction.params.client_id)
           ? "/oauth/identity-consent"
@@ -395,17 +430,19 @@ export function setOidcRoutes(
     // returned from claims() below is required by the IdentityClaims type but is
     // not actually consulted for that purpose; look up the real user by the bare
     // userId regardless of which shape accountId has.
+    //
+    // No account means refused: `invalid_grant` on a token request, 401 on
+    // UserInfo, and the login prompt (`policy` above) on an authorization.
     findAccount: async (_ctx, sub) => {
-      const userId = sub.split(":")[0];
       const user = await layers.database.models.user.getById(
         layers.database.db,
-        userId,
+        userIdOf(sub),
       );
+      if (!user || !accountMayAuthenticate(user)) return undefined;
       return {
         accountId: sub,
         claims: (_use, scope): IdentityClaims => {
           const claims: IdentityClaims = { sub };
-          if (!user) return claims;
           const scopes = new Set(scope.split(" "));
           if (scopes.has("email")) {
             claims.email = user.email;
@@ -876,6 +913,10 @@ export function setOidcRoutes(
   router.all("/api-gateway/oauth/{*path}", async (ctx) => {
     try {
       pinRequestToIssuer(ctx.req);
+      const identity = identityFromState(ctx);
+      if (identity?.method === "session") {
+        signedInUsers.set(ctx.req, identity.userId);
+      }
       ctx.respond = false;
       await cb(ctx.req, ctx.res);
     } catch (err) {

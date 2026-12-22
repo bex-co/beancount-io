@@ -36,6 +36,7 @@ function createService(existingAccounts = 0) {
     })),
     getUserByUsername: jest.fn().mockResolvedValue(null),
     countUsers: jest.fn(async () => accounts),
+    lockFirstAccount: jest.fn().mockResolvedValue(undefined),
     // The account exists once create resolves, a turn later than it began.
     create: jest.fn(async () => {
       await new Promise((resolve) => setImmediate(resolve));
@@ -215,6 +216,23 @@ describe("registerUser on a self-host", () => {
     expect(user.create).toHaveBeenCalledTimes(1);
   });
 
+  // The count is only as good as the lock it is read under: another instance
+  // shares the database, not this process's lock.
+  it("takes the database lock before counting accounts, in the same transaction", async () => {
+    process.env.SELF_HOST = "true";
+    const { service, user } = createService(0);
+
+    await register(service);
+
+    expect(user.lockFirstAccount).toHaveBeenCalledTimes(1);
+    expect(user.lockFirstAccount.mock.invocationCallOrder[0]).toBeLessThan(
+      user.countUsers.mock.invocationCallOrder[0],
+    );
+    const [[lockTx]] = user.lockFirstAccount.mock.calls;
+    const [[countTx]] = user.countUsers.mock.calls as unknown[][];
+    expect(countTx).toBe(lockTx);
+  });
+
   it("keeps registering as many accounts as asked on a managed deployment", async () => {
     delete process.env.SELF_HOST;
     const { service, user } = createService(10);
@@ -223,6 +241,7 @@ describe("registerUser on a self-host", () => {
 
     expect(user.create).toHaveBeenCalledTimes(2);
     expect(user.countUsers).not.toHaveBeenCalled();
+    expect(user.lockFirstAccount).not.toHaveBeenCalled();
   });
 });
 

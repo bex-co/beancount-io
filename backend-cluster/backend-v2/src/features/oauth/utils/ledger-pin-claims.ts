@@ -62,6 +62,11 @@ export function grantLedgerPins(store: Adapter, lifetimeSeconds: number) {
   };
 }
 
+/** The user an account id names: "userId", or "userId:ledgerId" for one ledger. */
+export function userIdOf(accountId: string): string {
+  return accountId.split(":")[0];
+}
+
 /**
  * The pin claims for an access token, from the grant's account id
  * (`userId:ledgerId` for a grant pinned to one ledger, `userId` otherwise).

@@ -1616,7 +1616,7 @@ export type Mutation = {
   exchangePlaidPublicToken: PlaidItemType;
   /** Follow a user */
   followUser: FollowUserResponse;
-  /** Presign a PUT for a temporary upload the current user owns; expiresIn is seconds. A given mimeType is signed: PUT with the uploadHeaders returned (Content-Type: <mimeType>). The API reads at most 20 MiB (20,971,520 bytes) of an upload: parsing a larger one, or inserting it as a receipt kept in the ledger's git, fails with BAD_USER_INPUT. */
+  /** Presign a PUT for a temporary upload the current user owns; expiresIn is seconds. A given mimeType is signed: PUT with the uploadHeaders returned (Content-Type: <mimeType>). The API takes at most 20 MiB (20,971,520 bytes) per upload: parsing a larger one, or inserting it as a receipt, fails with BAD_USER_INPUT. */
   generateTempAssetUploadUrl: TempAssetUploadUrl;
   /** Upload a receipt and insert a transaction entry. Storage strategy (S3 or git) is controlled by the `receipt_storage` beancountio-option. */
   insertReceiptTransaction: InsertReceiptResult;
