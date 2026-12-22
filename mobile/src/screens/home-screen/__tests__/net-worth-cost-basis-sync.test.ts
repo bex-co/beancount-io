@@ -201,7 +201,6 @@ function load(target: string): any {
         "spending-card": "SpendingCard",
         "budget-card": "BudgetCard",
         "feed-card": "FeedCard",
-        "ask-ai-card": "AskAiCard",
       };
       const card = cards[path.basename(id)];
       if (card) return { [card]: card };
