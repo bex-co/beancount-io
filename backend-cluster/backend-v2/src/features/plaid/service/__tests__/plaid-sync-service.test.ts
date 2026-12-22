@@ -3,6 +3,7 @@ import { PlaidSyncService } from "../plaid-sync-service";
 import { systemIdentity } from "@/server/api/identity";
 import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
 import { buildBeancountTransaction } from "../../utils/plaid-mapper";
+import { BankLoginRequiredError } from "../../utils/plaid-error";
 import {
   BadUserInputError,
   ForbiddenError,
@@ -442,7 +443,7 @@ describe("PlaidSyncService", () => {
           undefined,
           true,
         ),
-      ).rejects.toThrow("Cannot sync transactions");
+      ).rejects.toBeInstanceOf(BankLoginRequiredError);
       expect(mockPlaidSyncLogModel.create).not.toHaveBeenCalled();
     });
 
@@ -461,15 +462,34 @@ describe("PlaidSyncService", () => {
     it("should throw when item is not active", async () => {
       mockPlaidItemModel.getById.mockResolvedValue({
         ...mockItem,
+        status: "disabled",
+      });
+      mockPlaidSyncLogModel.create.mockResolvedValue({ id: "log_1" });
+
+      const refusal = await service
+        .syncItemTransactions(systemIdentity(userId), itemId, "manual")
+        .catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(BadUserInputError);
+      expect(refusal).not.toBeInstanceOf(BankLoginRequiredError);
+      expect((refusal as Error).message).toBe(
+        'Cannot sync transactions for Plaid Item with status "disabled". Item must be in "active" status.',
+      );
+    });
+
+    it("tells the caller to reconnect a bank that needs its user to sign in again", async () => {
+      mockPlaidItemModel.getById.mockResolvedValue({
+        ...mockItem,
         status: "requires_reauth",
       });
       mockPlaidSyncLogModel.create.mockResolvedValue({ id: "log_1" });
 
       await expect(
         service.syncItemTransactions(systemIdentity(userId), itemId, "manual"),
-      ).rejects.toThrow(
-        'Cannot sync transactions for Plaid Item with status "requires_reauth"',
-      );
+      ).rejects.toMatchObject({
+        category: "BAD_USER_INPUT",
+        metadata: { reasonCode: "BANK_LOGIN_REQUIRED" },
+      });
+      expect(mockPlaidSyncLogModel.create).toHaveBeenCalledTimes(1);
     });
 
     it("should scope via assertLedgerAccess when ledgerId is provided and the item matches", async () => {

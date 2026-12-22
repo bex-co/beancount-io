@@ -230,8 +230,9 @@ describe("a failed Plaid call's log lines", () => {
         (error: unknown) => error as Error,
       );
 
-    // What the REST, GraphQL and MCP boundaries log and answer with.
-    expect(failure).toMatchObject({ category: "INTERNAL_SERVER_ERROR" });
+    // What the REST, GraphQL and MCP boundaries log and answer with: the
+    // bank needs its user to sign in again (w2/m3/012).
+    expect(failure).toMatchObject({ category: "BAD_USER_INPUT" });
     for (const sent of SENT) {
       expect(failure?.message).not.toContain(sent);
       expect(failure?.stack).not.toContain(sent);
@@ -386,8 +387,8 @@ describe("a failed job's log lines", () => {
         message: "Failed to sync Item in scheduled job",
         itemId: ITEM.id,
         error: expect.objectContaining({
-          name: "InternalServerError",
-          code: "INTERNAL_SERVER_ERROR",
+          name: "BankLoginRequiredError",
+          code: "BAD_USER_INPUT",
         }),
       }),
     ]);

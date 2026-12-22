@@ -37,7 +37,11 @@ import {
   buildBeancountTransaction,
 } from "../utils/plaid-mapper";
 import { reconcileAccounts } from "../utils/reconcile-accounts";
-import { itemErrorUpdate, plaidErrorOf } from "../utils/plaid-error";
+import {
+  BankLoginRequiredError,
+  itemErrorUpdate,
+  plaidErrorOf,
+} from "../utils/plaid-error";
 import { assertBankId, assertBankIds } from "../utils/assert-bank-id";
 import { assertValidBankTransactionSubmission } from "../utils/assert-bank-account";
 import { plaidImportId } from "../utils/plaid-constants";
@@ -370,6 +374,11 @@ export class PlaidSyncService implements IPlaidSyncService {
       }
       if (item.userId !== userId || item.ledgerRepoId !== ledgerRepoId) {
         throw new BadUserInputError("Unauthorized access to Plaid Item");
+      }
+      // Recorded by an earlier refused sync, Plaid's ITEM webhooks or a
+      // status refresh: answered as the refusal itself is, below (w2/m3/012).
+      if (item.status === "requires_reauth") {
+        throw new BankLoginRequiredError();
       }
       if (item.status !== "active") {
         throw new BadUserInputError(
@@ -706,15 +715,20 @@ export class PlaidSyncService implements IPlaidSyncService {
 
       // A bank whose login stopped working is recorded as Plaid's ITEM ERROR
       // webhook records it (w2/m2/010). The code is only in Plaid's error
-      // body; the SDK's message never names it.
+      // body; the SDK's message never names it. Only the user can fix it, so
+      // the caller, a preview's included, is told so and how rather than
+      // answered with a server failure (w2/m3/012).
       const plaidError = plaidErrorOf(error);
-      if (!dryRun && plaidError?.errorCode === "ITEM_LOGIN_REQUIRED") {
-        await this.models.plaidItem.updateForBinding(
-          this.db,
-          itemId,
-          { userId, ledgerRepoId },
-          itemErrorUpdate(plaidError),
-        );
+      if (plaidError?.errorCode === "ITEM_LOGIN_REQUIRED") {
+        if (!dryRun) {
+          await this.models.plaidItem.updateForBinding(
+            this.db,
+            itemId,
+            { userId, ledgerRepoId },
+            itemErrorUpdate(plaidError),
+          );
+        }
+        throw new BankLoginRequiredError();
       }
 
       // Preserve validation/authorization errors (BadUserInputError,

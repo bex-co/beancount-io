@@ -3,6 +3,8 @@ import type { AddressInfo } from "node:net";
 import { PlaidEnvironments } from "plaid";
 import { systemIdentity } from "@/server/api/identity";
 import { plaidBackgroundPrincipal } from "@/server/api/authorization";
+import { InternalServerError } from "@/shared/errors";
+import { BankLoginRequiredError } from "../../utils/plaid-error";
 import { PlaidClient } from "../plaid-client";
 import { PlaidSyncService } from "../plaid-sync-service";
 import { PlaidWebhookService } from "../plaid-webhook-service";
@@ -36,8 +38,18 @@ jest.mock("../../utils/encryption", () => ({
  * with `ITEM_LOGIN_REQUIRED` in the error body's `error_code`, never in the
  * message the SDK rejects with. The sync records it on the Item exactly as
  * Plaid's ITEM `ERROR` webhook for the same error does, so the bank lists it
- * as needing the user to sign in again.
+ * as needing the user to sign in again, and tells the caller so with how to
+ * reconnect, rather than failing as the server's fault (w2/m3/012).
  */
+
+/** What every surface answers a sync of a bank needing sign-in with. */
+const SIGN_IN_AGAIN = {
+  category: "BAD_USER_INPUT",
+  metadata: {
+    reasonCode: "BANK_LOGIN_REQUIRED",
+    hint: expect.stringContaining("Reconnect Bank"),
+  },
+};
 
 const LOGIN_REQUIRED = {
   error_type: "ITEM_ERROR",
@@ -50,11 +62,14 @@ const LOGIN_REQUIRED = {
 
 /** What the stand-in answers every call with. */
 let answer: { status: number; body: Record<string, unknown> };
+/** How many calls reached the stand-in. */
+let plaidCalls = 0;
 let server: Server;
 const priorSandbox = PlaidEnvironments.sandbox;
 
 beforeAll(async () => {
   server = createServer((request, response) => {
+    plaidCalls += 1;
     request.resume();
     request.on("end", () => {
       response.writeHead(answer.status, { "content-type": "application/json" });
@@ -111,6 +126,7 @@ function buildModels() {
 
 beforeEach(() => {
   answer = { status: 400, body: LOGIN_REQUIRED };
+  plaidCalls = 0;
   models = buildModels();
 });
 
@@ -157,10 +173,12 @@ const SYNCS = [
 
 describe("a sync Plaid refuses with ITEM_LOGIN_REQUIRED", () => {
   it.each(SYNCS)(
-    "%s marks the bank as needing the user to sign in again",
+    "%s marks the bank as needing the user to sign in again, and says so",
     async (_case, sync) => {
-      await expect(sync()).rejects.toThrow();
+      const refusal = await sync().catch((error: unknown) => error);
 
+      expect(refusal).toBeInstanceOf(BankLoginRequiredError);
+      expect(refusal).toMatchObject(SIGN_IN_AGAIN);
       expect(itemWrites()).toEqual([
         [
           { userId: USER_ID, ledgerRepoId: LEDGER_REPO_ID },
@@ -201,19 +219,35 @@ describe("a sync Plaid refuses with ITEM_LOGIN_REQUIRED", () => {
     expect(itemWrites()).toEqual([synced]);
   });
 
-  it("marks nothing on a preview, which writes nothing", async () => {
-    await expect(
-      syncService().syncItemTransactions(
+  it("marks nothing on a preview, which writes nothing, and answers as the sync would", async () => {
+    const refusal = await syncService()
+      .syncItemTransactions(
         systemIdentity(USER_ID),
         ITEM.id,
         "manual",
         "o/l",
         true,
-      ),
-    ).rejects.toThrow();
+      )
+      .catch((error: unknown) => error);
 
+    expect(refusal).toBeInstanceOf(BankLoginRequiredError);
+    expect(refusal).toMatchObject(SIGN_IN_AGAIN);
     expect(models.plaidItem.updateForBinding).not.toHaveBeenCalled();
     expect(models.plaidSyncLog.create).not.toHaveBeenCalled();
+  });
+
+  it("answers the same once the bank is recorded as needing sign-in, without asking Plaid", async () => {
+    models.plaidItem.getById.mockResolvedValue({
+      ...ITEM,
+      status: "requires_reauth",
+    });
+
+    for (const [, sync] of SYNCS) {
+      const refusal = await sync().catch((error: unknown) => error);
+      expect(refusal).toBeInstanceOf(BankLoginRequiredError);
+      expect(refusal).toMatchObject(SIGN_IN_AGAIN);
+    }
+    expect(plaidCalls).toBe(0);
   });
 
   it.each([
@@ -235,14 +269,19 @@ describe("a sync Plaid refuses with ITEM_LOGIN_REQUIRED", () => {
       500,
       { error_type: "API_ERROR", error_code: "INTERNAL_SERVER_ERROR" },
     ],
-  ])("but %s leaves the bank active", async (_case, status, error) => {
-    answer = {
-      status,
-      body: { ...error, error_message: "", display_message: null },
-    };
+  ])(
+    "but %s leaves the bank active and still fails as the server's",
+    async (_case, status, error) => {
+      answer = {
+        status,
+        body: { ...error, error_message: "", display_message: null },
+      };
 
-    await expect(SYNCS[0][1]()).rejects.toThrow();
+      const refusal = await SYNCS[0][1]().catch((thrown: unknown) => thrown);
 
-    expect(models.plaidItem.updateForBinding).not.toHaveBeenCalled();
-  });
+      expect(refusal).toBeInstanceOf(InternalServerError);
+      expect((refusal as InternalServerError).metadata).toBeUndefined();
+      expect(models.plaidItem.updateForBinding).not.toHaveBeenCalled();
+    },
+  );
 });

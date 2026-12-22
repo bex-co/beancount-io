@@ -1063,3 +1063,19 @@ batch reserved and settled in turn. A spent allowance is
 automatic mapping skips it, leaving the accounts for the user to map.
 `bank-suggested-categories-parity.test.ts` compares the suggestions and both
 refusals (checked and reserved) across the three surfaces.
+
+## A bank that needs its user to sign in again (w2/m3/012)
+
+REST `POST …/banks/{itemId}/sync`, GraphQL `syncPlaidTransactions` and MCP
+`syncBankTransactions` answer a bank whose login stopped working with the same
+`BAD_USER_INPUT` (REST 400): the same message, `reasonCode:
+BANK_LOGIN_REQUIRED` (REST `error.metadata`, GraphQL extensions, the MCP
+envelope) and a hint to reconnect the bank in the web app, where Plaid Link's
+update mode runs. That holds when Plaid refuses the sync or its preview with
+`ITEM_LOGIN_REQUIRED` and when the bank is already recorded as
+`requires_reauth`; it was a 500 "Transaction sync failed" or a status message
+with no remedy. A real sync still records the bank as needing sign-in, as
+Plaid's ITEM `ERROR` webhook does (w2/m2/010); a preview writes nothing. Every
+other failure (a disabled bank, a Plaid outage, rate limit or server error)
+answers as before. `bank-login-required-parity.test.ts` runs the real Plaid
+SDK against a stand-in behind the real service, PDP and adapters.
