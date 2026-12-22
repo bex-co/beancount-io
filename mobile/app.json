@@ -97,7 +97,8 @@
           "android": {
             "compileSdkVersion": 36,
             "targetSdkVersion": 36,
-            "buildToolsVersion": "36.0.0"
+            "buildToolsVersion": "36.0.0",
+            "enableMinifyInReleaseBuilds": true
           },
           "ios": {
             "usePrecompiledModules": false
@@ -159,7 +160,8 @@
           "faceIDPermission": false
         }
       ],
-      "expo-iap"
+      "expo-iap",
+      "./plugins/with-android-optimized-r8.js"
     ],
     "extra": {
       "eas": {
