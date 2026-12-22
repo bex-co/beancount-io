@@ -1,6 +1,12 @@
-import { generateText, type GenerateTextResult, type ToolSet } from "ai";
+import {
+  AISDKError,
+  generateText,
+  type GenerateTextResult,
+  type ToolSet,
+} from "ai";
 import { logger } from "@/shared/logger";
 import { createFallbackLanguageModel } from "../utils/fallback-language-model";
+import { ModelCallError, summarizeAiError } from "./ai-error-summary";
 
 const llmLogger = logger.child({ module: "llm-client" });
 
@@ -31,9 +37,23 @@ export class LLMClient {
     params: BaseParams & { output?: OUTPUT },
   ): Promise<GenerateTextResult<ToolSet, Record<string, unknown>, OUTPUT>> {
     llmLogger.debug("Generating with LLM");
-    return (await generateText({
-      ...(params as GenerateTextParams),
-      model: this.model,
-    })) as GenerateTextResult<ToolSet, Record<string, unknown>, OUTPUT>;
+    try {
+      return (await generateText({
+        ...(params as GenerateTextParams),
+        model: this.model,
+      })) as GenerateTextResult<ToolSet, Record<string, unknown>, OUTPUT>;
+    } catch (err) {
+      // An AI SDK error holds the request it sent and the provider's raw
+      // reply; only its summary leaves this layer, for whichever boundary
+      // logs or answers with it (w2/m2/007). Other errors (a configuration
+      // refusal, an abort) pass through as they are.
+      if (!AISDKError.isInstance(err)) throw err;
+      const summary = summarizeAiError(err);
+      llmLogger.warn("Model call failed", {
+        modelId: this.modelId,
+        error: summary,
+      });
+      throw new ModelCallError(summary);
+    }
   }
 }

@@ -8,11 +8,26 @@ import {
 import { config } from "@/config/config";
 import { ConfigurationError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
+import { summarizeAiError } from "./ai-error-summary";
 
 const fallbackLogger = logger.child({ module: "fallback-language-model" });
 
 function isNonRetriableError(err: unknown): boolean {
   return APICallError.isInstance(err) && !err.isRetryable;
+}
+
+/**
+ * A provider's failure as its log line reads it: the provider, its model and
+ * the error's summary. The error itself holds the request it sent (the
+ * prompt, so statement text, chat messages and signed upload URLs) and the
+ * provider's raw reply, so it is never logged whole (w2/m2/007).
+ */
+function providerFailure(p: LanguageModelV4, err: unknown) {
+  return {
+    provider: p.provider,
+    modelId: p.modelId,
+    error: summarizeAiError(err),
+  };
 }
 
 /**
@@ -108,10 +123,7 @@ export function createFallbackLanguageModel(): LanguageModel {
           if (isLast && isNonRetriableError(err)) throw err;
           fallbackLogger.warn(
             "LLM provider failed in doGenerate, trying next",
-            {
-              modelId: p.modelId,
-              error: err,
-            },
+            providerFailure(p, err),
           );
           lastError = err;
         }
@@ -128,10 +140,10 @@ export function createFallbackLanguageModel(): LanguageModel {
           return await p.doStream(options);
         } catch (err) {
           if (isLast && isNonRetriableError(err)) throw err;
-          fallbackLogger.warn("LLM provider failed in doStream, trying next", {
-            modelId: p.modelId,
-            error: err,
-          });
+          fallbackLogger.warn(
+            "LLM provider failed in doStream, trying next",
+            providerFailure(p, err),
+          );
           lastError = err;
         }
       }

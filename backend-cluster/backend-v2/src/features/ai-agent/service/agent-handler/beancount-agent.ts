@@ -8,6 +8,7 @@ import {
 } from "ai";
 import { logger } from "@/shared/logger";
 import { estimateModelCallTokens } from "@/features/llm/utils/estimate-model-call-tokens";
+import { summarizeAiError } from "@/features/llm/utils/ai-error-summary";
 import { createAgentTools, type AgentTools } from "../../tools";
 import type { ToolContext } from "../../tools/types";
 import type { AgentAccessMode } from "../../agent-access";
@@ -134,7 +135,20 @@ export class BeancountAgent {
     >,
   ) {
     agentLogger.debug("Starting agent stream");
-    return this.agent.stream({ messages, ...options });
+    return this.agent.stream({
+      messages,
+      ...options,
+      // A failed turn's error reaches the client as "An error occurred." and
+      // the log as its summary. Without this, streamText's default prints the
+      // whole error to the console: the request it sent, so the conversation
+      // and the signed URLs of its uploads (w2/m2/007). The agent's stream
+      // settings do not declare `onError`; it passes through to streamText.
+      onError: ({ error }: { error: unknown }) => {
+        agentLogger.error("Agent stream failed", {
+          error: summarizeAiError(error),
+        });
+      },
+    } as AgentStreamParameters<never, AgentTools>);
   }
 
   generate(

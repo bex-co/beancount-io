@@ -16,6 +16,7 @@ import {
   llmNotConfiguredError,
   UNCONFIGURED_PROVIDER,
 } from "@/features/llm/utils/fallback-language-model";
+import { summarizeAiError } from "@/features/llm/utils/ai-error-summary";
 import type { ILedgerReceiptWorkflow } from "@/features/ledger/workflow/ledger-receipt-workflow";
 import type { IAuthorizationService } from "@/server/api/authorization";
 import { resolveAgentAccessMode } from "../../agent-access";
@@ -205,7 +206,10 @@ export class SelfHostedAgentHandler implements IAgentHandler {
           { ignoreIncompleteToolCalls: true },
         );
       } catch (err) {
-        handlerLogger.error("Failed to convert messages", { err });
+        // An AI SDK conversion error carries the message it refused.
+        handlerLogger.error("Failed to convert messages", {
+          error: summarizeAiError(err),
+        });
         throw new BadUserInputError("invalid message format");
       }
 

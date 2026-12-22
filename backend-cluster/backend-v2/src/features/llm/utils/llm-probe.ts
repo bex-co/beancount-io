@@ -1,5 +1,6 @@
 import { generateText } from "ai";
 import { logger } from "@/shared/logger";
+import { summarizeAiError } from "./ai-error-summary";
 import {
   createFallbackLanguageModel,
   isLlmConfigured,
@@ -45,12 +46,14 @@ export async function probeLlm(
     return { status: "ok", latencyMs };
   } catch (error) {
     const latencyMs = now() - start;
-    const message = error instanceof Error ? error.message : String(error);
+    // The summary names the status and provider code (a revoked key reads
+    // 401 `authentication_error`), never the request or the reply.
+    const failure = summarizeAiError(error);
     probeLogger.warn("LLM probe failed — AI features will not work", {
       latencyMs,
-      error: message,
+      error: failure,
     });
-    return { status: "failed", latencyMs, error: message };
+    return { status: "failed", latencyMs, error: failure.message };
   }
 }
 
