@@ -13,18 +13,43 @@ function Greeting() {
   return <p lang={i18n.language}>{t("common.tryAgain")}</p>;
 }
 
+// A catalog is its `locales/**/<language>.ts` modules, about 50, which the test
+// runner fetches one after another: all 14 took 20 to 60 s on a busy machine.
+// Fetched side by side first, a catalog loads several times faster, and one
+// test per language keeps each well inside the time limit.
+const localeModules = import.meta.glob([
+  "/src/**/locales/**/*.ts",
+  "!**/__tests__/**",
+]);
+
+function fetchCatalogModules(language: string) {
+  return Promise.all(
+    Object.entries(localeModules)
+      .filter(([path]) => path.endsWith(`/${language}.ts`))
+      .map(([, load]) => load()),
+  );
+}
+
 describe("request-scoped localization", () => {
-  it("starts with English only and loads every supported language on demand", async () => {
-    const locale = createLocalization();
-    expect(Object.keys(locale.i18n.services.resourceStore.data)).toEqual([
-      "en",
-    ]);
-    for (const language of SUPPORTED_LANGUAGES) {
+  it.each(SUPPORTED_LANGUAGES)(
+    "starts with English only and loads %s on demand",
+    async (language) => {
+      await fetchCatalogModules(language);
+      const locale = createLocalization();
+      expect(Object.keys(locale.i18n.services.resourceStore.data)).toEqual([
+        "en",
+      ]);
       expect(await locale.changeLanguage(language)).toBe(true);
       expect(locale.i18n.language).toBe(language);
-      expect(locale.i18n.t("common.tryAgain")).not.toBe("common.tryAgain");
-    }
-  });
+      const message = locale.i18n.getResource(
+        language,
+        "translation",
+        "common.tryAgain",
+      );
+      expect(message).toEqual(expect.any(String));
+      expect(locale.i18n.t("common.tryAgain")).toBe(message);
+    },
+  );
 
   it("isolates concurrent SSR body text, metadata, and resource stores", async () => {
     const french = createLocalization();
