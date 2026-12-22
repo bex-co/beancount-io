@@ -51,7 +51,8 @@ function ungroup(whole: string, separator: string): string | null {
  * in the dashboard's language — `4.500` and `4,500` are a decimal and a group
  * in English, and in a comma-decimal language either could be meant, so the
  * reader is asked. Persian, Arabic-Indic and full-width digits and separators
- * count, spaces and apostrophes group, and the ledger's `1e3` form works.
+ * count, spaces and apostrophes — straight or curly, as smart punctuation
+ * types them — group, and the ledger's `1e3` form works.
  */
 export function parseTypedAmount(
   text: string,
@@ -73,7 +74,7 @@ export function parseTypedAmount(
     .replace(/\uff0c/g, ",")
     .replace(/\uff0b/g, "+")
     .replace(/\uff0d/g, "-")
-    .replace(/[\u066c\s\u00a0\u202f']/g, "")
+    .replace(/[\u066c\s\u00a0\u202f'\u2019]/g, "")
     .replace(/^\u2212/, "-");
   const decimal = (candidate: string): TypedAmount => {
     const parsed = parseDecimalNumber(candidate);

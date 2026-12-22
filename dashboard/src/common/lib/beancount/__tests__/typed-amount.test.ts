@@ -18,6 +18,10 @@ describe("parseTypedAmount", () => {
     ["1.234,56", true, "1234.56"],
     ["1,234.56", false, "1234.56"],
     ["10 500,00", true, "10500.00"],
+    // Swiss grouping by an apostrophe, straight or as smart punctuation
+    // types it (U+2019), as `bea` and Smart Import read the same spelling.
+    ["1'250.00", false, "1250.00"],
+    ["1’250,50", true, "1250.50"],
     // Repeated separators group thousands.
     ["1.234.567", false, "1234567"],
     ["1,234,567", true, "1234567"],
