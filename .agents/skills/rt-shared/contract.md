@@ -109,6 +109,15 @@ works in any sandbox (even when `gh` is disabled):
   `gh` is absent. `scripts/rt-pre-pr-check.sh` enforces it: it fails on any
   overlap until a commit trailer `Addresses-closed: #<n>` answers it, and the PR
   body must say how.
+- **Check open `bex-agent/*` PRs before discovering.**
+  `gh pr list --state open --author app/bex-co --json number,title,headRefName,files`.
+  If one already changes your candidate's production files or invariant, it is
+  triage's: pick another target or ship nothing. Several runs on one vein while
+  the first PR waits produce duplicates and stacked follow-ups (#369 then #372).
+  A genuinely different finding in the same files carries a commit trailer
+  `Overlaps-open: #<n>`, and the PR body says why it is distinct. The gate
+  enforces it for production files; tests, fixtures and locale catalogs don't
+  count.
 - **Rotate across packages/units when `$ARGUMENTS` is empty:** because empty
   runs leave no commit in git history, never deterministically inspect the exact
   same package or unit on every run. Filter out units already fixed by
@@ -120,6 +129,31 @@ works in any sandbox (even when `gh` is disabled):
   any Deferred/Skipped notes in its summary only. When you are already landing a
   fix and confirm a deliberate design invariant in that file, document it in a
   concise code comment rather than a rolling ledger.
+
+## Settled decisions (do not reopen without new evidence)
+
+Each of these has already cost one or more PRs in triage. A candidate that
+reopens one needs evidence the earlier decision lacked (bea or Fava behavior
+for that exact surface, a reachable caller path, a production report), named
+in the PR body. Otherwise skip it.
+
+- **Plain account filters fold as bea's `fold_account` does** (NFC, `casefold`,
+  dotted and dotless I as `i`): `ß`/`ẞ` read as `ss` (#364, #369). Other
+  `casefold` expansions (ligatures, long s, the Kelvin sign, Armenian
+  ligatures) need evidence that real account names carry them. Any change to
+  pattern flags must keep the `i`-only reading for a pattern the `u` flag
+  refuses, such as `Assets\:Bank` (#372).
+- **Ledger query parameters:** `beancount-ledger` is a private service whose
+  only caller is backend-v2, which refuses malformed values at its public
+  edges. A guard for input backend-v2 never forwards is an unreachable-input
+  guard (#325, #327, #328).
+- **Receipt dates before year 100** stay refused in both receipt validators
+  (#340, #343).
+- **The Merchants directory sorts with `localeCompare`**, not code-point order
+  (#324).
+- **Smart Import mirrors `bea import --csv`:** an amount spelling bea refuses
+  (exponents) is refused, and a grouping mark bea reads (U+2019) is read (#374,
+  #375).
 
 ## Board items are not routine work
 
@@ -139,8 +173,12 @@ works in any sandbox (even when `gh` is disabled):
   push or open the PR, run `git fetch origin main` and
   `git log HEAD..origin/main --oneline` for the files your finding names. If a
   commit on main already fixed it, push nothing and report it as superseded by
-  that commit. If main changed the files you touched, rebase onto it and rerun
-  your checks before you push.
+  that commit. Then ship from a fresh rebase: `git rebase origin/main` and rerun
+  your checks before you push. Never merge `main` into the branch: every commit
+  in the range must be this run's own work on top of the current base. The gate
+  refuses merge commits and a branch not based on its base. To update your own
+  open PR after `main` moved, rebase and `git push --force-with-lease` to its
+  `bex-agent/*` branch; never force-push `main`.
 
 ## Verify gates (never land your own red)
 
@@ -156,8 +194,11 @@ quick, otherwise carry on and name it in the summary. Never delete, skip, or wea
   any retired routine `ledger.md` additions/edits. Without the flag it rejects
   a diff that changes only tests. It rejects a diff that overlaps a closed,
   unmerged `bex-agent/*` PR from the past 14 days, printing that PR's closing
-  reason, until a commit trailer `Addresses-closed: #<n>` answers it. It
-  enforces **`yarn lint`** in every touched
+  reason, until a commit trailer `Addresses-closed: #<n>` answers it, and a
+  diff whose production files an open `bex-agent/*` PR already changes, until a
+  trailer `Overlaps-open: #<n>` answers it. It rejects merge commits in the
+  range and a branch not based on the base. It enforces **`yarn lint`** in
+  every touched
   JS/TS package (including `backend-cluster/ledger` and
   `backend-cluster/backend-v2`, whose CI workflows omit `yarn lint`), fails if
   `eslint --fix` leaves uncommitted rewrites, rejects mangled `Bearer [REDACTED]`
