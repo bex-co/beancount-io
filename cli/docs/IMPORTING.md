@@ -416,6 +416,9 @@ it. DKB's `Zahlungsempfänger*in` is the payee, and beside it
 `Zahlungspflichtige*r` maps to `payer=`. When a header is refused, the
 `--csv` line to fill in keeps a currency column bea recognizes
 (`currency=Moneda`), so the rows are not booked in the operating currency.
+It also keeps the `encoding=`, `sign=`, `decimal=`, `delimiter=` and `skip=`
+you typed: `--csv sign=ledger` on such a header is offered
+`--csv date=COLUMN,amount=COLUMN,narration=COLUMN,sign=ledger`.
 N26, which has no `Description` column, maps its
 `Payment Reference` to `narration` and its `Partner Name` to `payee`.
 `Payment Reference` is the narration only when no other column claims it, so

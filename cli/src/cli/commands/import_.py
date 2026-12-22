@@ -261,22 +261,28 @@ def _unread_header_hint(
 
 
 def _name_them(
-    headers: list[str] | None, account: str | None, *, skip: int = 0, directions: Collection[str] = ()
+    headers: list[str] | None,
+    account: str | None,
+    *,
+    keys: str = "",
+    skip: int = 0,
+    directions: Collection[str] = (),
 ) -> str:
     """The `--csv` line a header refusal ends with: the columns the header names, `COLUMN` in the rest.
 
     Read the way the import reads the header (`refusal_roles`), with
-    `directions` (`direction_word_columns`) kept out of the text roles. A
-    header further down carries the `skip=` that reaches it, found or typed (w1/609).
+    `directions` (`direction_word_columns`) kept out of the text roles. The
+    line carries the typed `keys` (`_reading_keys`), and for a header further
+    down the `skip=` that reaches it, found or typed (w1/609).
     """
     from cli.csv_mapper import names_amount, refusal_roles
 
     target = f"--account {shlex.quote(account) if account else 'ACCOUNT'}"
     roles = refusal_roles(headers, directions)
-    spec = ",".join(f"{role}={column}" for role, column in roles.items()) + (f",skip={skip}" if skip else "")
+    spec = _keyed_spec(",".join(f"{role}={column}" for role, column in roles.items()), keys, skip or None)
     if "debit" in roles:
-        return f"Money out and in are separate columns, so name them with --csv {_shell_spec(spec)} {target}."
-    line = f"Name them with --csv {_shell_spec(spec)} {target}."
+        return f"Money out and in are separate columns, so name them with --csv {spec} {target}."
+    line = f"Name them with --csv {spec} {target}."
     if roles["amount"] == "COLUMN" and not names_amount(headers):
         line += (
             " When money out and in are separate columns, map them with debit=COLUMN,credit=COLUMN in place of "
@@ -285,7 +291,9 @@ def _name_them(
     return line
 
 
-def _no_header_advice(transaction: FirstTransaction, account: str | None, *, name: str) -> str:
+def _no_header_advice(
+    transaction: FirstTransaction, account: str | None, *, name: str, keys: str = "", skip: int = 0
+) -> str:
     """That a file has no header row, its first line being a transaction, and the positional `--csv` reading it."""
     from cli.csv_mapper import shown_header
 
@@ -293,7 +301,8 @@ def _no_header_advice(transaction: FirstTransaction, account: str | None, *, nam
     advice = (
         f"{name} looks like it has no header row, since line {transaction.line} ({shown}) reads as a transaction, "
         "not as column names. Map its columns by position, counting from 1: "
-        f"--csv {_shell_spec(transaction.example)} --account {shlex.quote(account) if account else 'ACCOUNT'}."
+        f"--csv {_keyed_spec(transaction.example, keys, skip or None)} "
+        f"--account {shlex.quote(account) if account else 'ACCOUNT'}."
     )
     amount_n, narration_n = bool(transaction.amounts), transaction.narration is None
     if amount_n:
@@ -569,13 +578,42 @@ def _strip_spec_keys(spec: str, keys: set[str]) -> str:
 def _shell_spec(spec: str) -> str:
     """A `--csv` spec as it is typed in a shell, so the echoed line pastes back.
 
-    Bank headers such as "Posting Date" carry spaces. An echoed `delimiter=';'`
-    is already quoted by `_display_delimiter` and is joined on as written.
+    Bank headers such as "Posting Date" carry spaces. A `delimiter=` is spelled
+    anew: typed, its `;` reached bea with the shell's quotes gone, and echoed
+    bare it would end the command. A comma is a word, as it separates the parts.
+    """
+    from cli.csv_mapper import parse_mapping, split_spec
+
+    def delimiter(part: str) -> str:
+        used = parse_mapping(part).delimiter or ","
+        return f"delimiter={'comma' if used == ',' else _display_delimiter(used)}"
+
+    runs = groupby(split_spec(spec), key=lambda part: part.partition("=")[0].strip() == "delimiter")
+    return ",".join(
+        ",".join(map(delimiter, parts)) if delimits else shlex.quote(",".join(parts)) for delimits, parts in runs
+    )
+
+
+def _reading_keys(spec: str) -> str:
+    """The `encoding=`, `sign=`, `decimal=` and `delimiter=` parts typed in a `--csv` spec.
+
+    `skip=` is not among them: a refusal may print the one that reaches the
+    header in place of the one typed.
     """
     from cli.csv_mapper import split_spec
 
-    runs = groupby(split_spec(spec), key=lambda part: part.partition("=")[0].strip() == "delimiter")
-    return ",".join(",".join(parts) if quoted else shlex.quote(",".join(parts)) for quoted, parts in runs)
+    names = {"encoding", "sign", "decimal", "delimiter"}
+    return ",".join(part.strip(" ") for part in split_spec(spec) if part.partition("=")[0].strip() in names)
+
+
+def _keyed_spec(spec: str, keys: str, skip: int | None) -> str:
+    """A `--csv` value a refusal prints: `spec` with the typed `keys` (`_reading_keys`) and `skip=`, for a shell.
+
+    Every line printed before a mapping is read goes through here. Without
+    the keys, following one looped back to the encoding refusal, or previewed
+    each amount with the wrong sign or 1000 times too small (w1/646).
+    """
+    return _shell_spec(",".join(filter(None, (spec, keys, "" if skip is None else f"skip={skip}"))))
 
 
 def _identical_ambiguity(ambiguity: str) -> str | None:
@@ -596,6 +634,7 @@ def _inferred_mapping(
     delimiter: str | None = None,
     encoding: str = "utf-8",
     account: str | None = None,
+    keys: str = "",
     skip: int = 0,
     headerless: bool = False,
 ) -> str | None:
@@ -605,7 +644,8 @@ def _inferred_mapping(
     back to Python importers only when no columns were recognized at all.
     A file with no header row (`headerless`, or a first line that reads as a
     transaction) has no names to read: positions are offered, never guessed
-    into a write.
+    into a write. `keys` (`_reading_keys`) are what was typed beside no
+    column: each `--csv` line a refusal or note prints carries them.
     """
     from cli.csv_mapper import (
         detect_delimiter,
@@ -624,10 +664,11 @@ def _inferred_mapping(
         raise UsageError(
             "--csv header=none names no columns, and bea does not guess their positions. "
             + (
-                _no_header_advice(transaction, account, name=source.name)
+                _no_header_advice(transaction, account, name=source.name, keys=keys, skip=skip)
                 if transaction is not None
                 else "Name each column by its position, counting from 1, as in "
-                f"--csv header=none,date=1,amount=2,narration=3 --account {shown}."
+                f"--csv {_keyed_spec('header=none,date=1,amount=2,narration=3', keys, skip or None)} "
+                f"--account {shown}."
             ),
             details=notes,
         )
@@ -654,7 +695,7 @@ def _inferred_mapping(
             # No trailing period: the example pastes back verbatim.
             notes.append(
                 f"Several columns could be {', '.join(inferred.ambiguities)}; none was chosen. "
-                f"For example: --csv {shlex.quote(inferred.example)}"
+                f"For example: --csv {_keyed_spec(inferred.example, keys, skip or None)}"
             )
     if inferred is None or inferred.spec is None:
         if inferred is None and not explicit:
@@ -671,20 +712,22 @@ def _inferred_mapping(
                 "the header row."
             )
             if found.reads:
-                raise UsageError(f"{lead} Pass --csv skip={found.skip} to start there.", details=notes)
+                raise UsageError(
+                    f"{lead} Pass --csv {_keyed_spec('', keys, found.skip)} to start there.", details=notes
+                )
             # No mapping reads off it, so a bare skip= would be refused again (w1/609).
             shown = ", ".join(shown_header(cell) for cell in found.cells)
             above = direction_word_columns(source, delimiter=used, encoding=encoding, skip=found.skip)
             raise UsageError(
                 f"{lead} Its columns are: {shown}{clause}. "
-                + _name_them(found.cells, account, skip=found.skip, directions=above),
+                + _name_them(found.cells, account, keys=keys, skip=found.skip, directions=above),
                 details=notes,
             )
         transaction = first_transaction(source, delimiter=used, encoding=encoding, skip=skip)
         if transaction is not None:
             raise UsageError(
                 f"Cannot read a column mapping from {source.name}: "
-                + _no_header_advice(transaction, account, name="it"),
+                + _no_header_advice(transaction, account, name="it", keys=keys, skip=skip),
                 details=notes,
             )
         unsplit = _unsplit_header(headers, used)
@@ -704,7 +747,8 @@ def _inferred_mapping(
         # pasted (w5/612), as w5/470 found for the no-importer refusal.
         raise UsageError(
             f"Cannot read a column mapping from the header row of {source.name}. "
-            f"Its columns are: {columns}{clause}. " + _name_them(headers, account, skip=skip, directions=directions),
+            f"Its columns are: {columns}{clause}. "
+            + _name_them(headers, account, keys=keys, skip=skip, directions=directions),
             details=notes,
         )
     _refuse_textless(
@@ -715,6 +759,7 @@ def _inferred_mapping(
         notes=notes,
         delimiter=delimiter,
         encoding=encoding,
+        keys=keys,
         skip=skip,
     )
     return inferred.spec
@@ -729,6 +774,7 @@ def _refuse_textless(
     notes: list[str],
     delimiter: str | None,
     encoding: str,
+    keys: str,
     skip: int,
 ) -> None:
     """Refuse a mapping read off the header whose only text is a payee that rows leave blank (w1/616).
@@ -754,11 +800,11 @@ def _refuse_textless(
         if len(named) == 1
         else f"Columns {', '.join(named[:-1])} and {named[-1]} hold their text; map the one that describes each row"
     )
-    line = f"{spec},{found.narration}" + (f",skip={skip}" if skip else "")
+    line = _keyed_spec(f"{spec},{found.narration}", keys, skip or None)
     raise UsageError(
         f"The column mapping read from the header row of {source.name} has no narration, and {found.count} of "
         f"{found.rows} rows leave its payee column {shown_header(columns['payee'])!r} blank, so they would be "
-        f"written with no payee and no narration. {holding}: --csv {_shell_spec(line)} "
+        f"written with no payee and no narration. {holding}: --csv {line} "
         f"--account {shlex.quote(account) if account else 'ACCOUNT'}. Nothing was written.",
         details=notes,
     )
@@ -1739,6 +1785,7 @@ def import_entries(
                         delimiter=csv_delimiter,
                         encoding=csv_encoding,
                         account=csv_account,
+                        keys=_reading_keys(csv_request),
                         skip=csv_skip or 0,
                         headerless=peek.headerless,
                     )

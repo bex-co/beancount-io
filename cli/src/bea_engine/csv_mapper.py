@@ -1932,7 +1932,7 @@ class CsvImporter:
                     raise UsageError(
                         f"The mapping names column {column!r} for {role}, which {source.name}'s header lacks — "
                         f"but {source.name} has {column!r} on line {line}. "
-                        f"Pass --csv skip={index} to start the header there."
+                        f"Pass --csv {self._skipping(index)} to start the header there."
                     )
                 lookalike = _lookalike_header(column, headers)
                 hint = f" Did you mean {lookalike!r}? Column names are case-sensitive." if lookalike else ""
@@ -2006,11 +2006,28 @@ class CsvImporter:
         magnitude = number.copy_abs()
         return magnitude if side == "credit" else _negated(magnitude)
 
-    def _spec(self, currency: str | None) -> str:
+    def _skipping(self, skip: int) -> str:
+        """The `--csv` value that starts the header `skip` records down.
+
+        Pasted alone, `skip=` reads the mapping off the header again and drops
+        what was typed beside the columns, so a run with such a key gets its
+        whole mapping (w1/646).
+        """
+        keyed = (
+            self._mapping.sign != "bank"
+            or self._encoding != "utf-8"
+            or self._forced_decimal_comma is not None
+            or self._delimiter_source == "--csv"
+        )
+        return self._spec(self._constant_currency, skip=skip) if keyed else f"skip={skip}"
+
+    def _spec(self, currency: str | None, *, skip: int | None = None) -> str:
         """This run's whole `--csv` value for a shell, with `currency` in place of any `currency=` it has.
 
         `currency=EUR` alone is refused, as `currency=` needs its mapping beside it (w1/644).
+        `skip` replaces the run's own.
         """
+        skip = self._skip if skip is None else skip
         parts = ["header=none"] if self._headerless else []
         parts += [
             f"{role}={_spec_column(column)}"
@@ -2021,8 +2038,8 @@ class CsvImporter:
             parts.append(f"currency={currency}")
         if self._mapping.sign != "bank":
             parts.append(f"sign={self._mapping.sign}")
-        if self._skip:
-            parts.append(f"skip={self._skip}")
+        if skip:
+            parts.append(f"skip={skip}")
         return self._shell_spec(parts, self._delimiter or ",")
 
     def _shell_spec(self, parts: Sequence[str], delimiter: str) -> str:
