@@ -53,7 +53,9 @@ from bea_engine.ledger.text import (
     folder_document_refusal,
     is_commodity,
     outside_ledger_tree,
+    pads_fill_assertions,
     parse_account,
+    raw_checks_unpadded,
     raw_mode_options,
     raw_skips,
     root_names_of,
@@ -1392,10 +1394,15 @@ def _balance(
         raise protocol.LedgerError(f"{at_cost[0]} Nothing was written.", details=at_cost[1:])
     sign = write.negated_credit_hint(account, number, held, currency, before_options)
     if sign is not None and not request.get("force"):
-        raise protocol.UsageError(
-            f"{sign} Padding to {_balance_amount(number, currency, tolerance)} would insert "
-            f"{_plain(number - held)} {currency}. Pass --force to pad to it anyway. Nothing was written."
-        )
+        amount = _balance_amount(number, currency, tolerance)
+        if pads_fill_assertions(before_options):
+            sign += (
+                f" Padding to {amount} would insert {_plain(number - held)} {currency}. "
+                "Pass --force to pad to it anyway."
+            )
+        elif not raw_checks_unpadded(before_options):
+            sign += f" Pass --force to assert {amount} anyway."
+        raise protocol.UsageError(f"{sign} Nothing was written.")
     if not request.get("force"):
         same_day = _same_day_pad_refusal(before, account, date, number, currency, tolerance, held, before_options)
         if same_day is not None:
@@ -1404,9 +1411,9 @@ def _balance(
         Pad({}, padded, account, parse_account(str(pad_from))),
         Balance({}, date, account, BcAmount(number, currency), tolerance, None),
     ]
+    _refuse_unpadded_check(entries[1], held, before_options)
     unpadded = raw_skips(before_options, "beancount.ops.pad")
     if unpadded:
-        _refuse_unpadded_check(entries[1], held, before_options)
         alone = _raw_pad_unneeded(before, before_options, entries[0], entries[1], held)
         if alone is not None:
             return _wrote_assertion_alone(*alone)
@@ -1704,6 +1711,7 @@ def _same_day_pad_refusal(
     counted them twice with exit 0, where the plain assertion fails with the
     start-of-day hint (w1/339). Only the day's postings explaining the whole
     gap refuses: a gap they leave open is still the adjustment --pad-from is for.
+    Where raw mode lets no pad fill it, nothing is said to be inserted (w1/643).
     """
     from beancount.core.amount import Amount as BcAmount
     from beancount.core.data import Balance, Transaction
@@ -1729,13 +1737,17 @@ def _same_day_pad_refusal(
         and posting.units.number
     ]
     asserted = _balance_amount(number, currency, tolerance)
+    counted, force = "", ""
+    if pads_fill_assertions(options):
+        counted = f", so padding to {asserted} would insert {_plain(number - held)} {currency} and count them twice"
+        force = " Pass --force to pad anyway."
+    elif not raw_checks_unpadded(options):
+        force = " Pass --force to assert it on this date anyway."
     return protocol.UsageError(
         f"{account} holds {_plain(held)} {currency} at the start of {date.isoformat()} and {_plain(closing)} "
         f"{currency} at its end: that day's own postings reach {asserted}. Balance assertions run at the start "
-        f"of the day, before that day's transactions, so padding to {asserted} would insert "
-        f"{_plain(number - held)} {currency} and count them twice. For a statement's closing balance, use the "
-        f"following day's date: --date {following.isoformat()} needs no pad. Pass --force to pad anyway. "
-        "Nothing was written.",
+        f"of the day, before that day's transactions{counted}. For a statement's closing balance, use the "
+        f"following day's date: --date {following.isoformat()} needs no pad.{force} Nothing was written.",
         details=moves,
     )
 
@@ -1886,11 +1898,13 @@ def _refuse_used_pad_fill(
     gap without a word. A staged pad — none of the account's balances
     between it and this assertion yet — completes silently, as the two-step
     intends. `cover` is the pad `_covering_pad` finds for this assertion.
+    Where raw mode lets no pad fill an assertion, none fills this one: the
+    unchecked-assertion warning or the balance check answers (w1/643).
     """
     from beancount.core.amount import Amount as BcAmount
     from beancount.core.data import Balance
 
-    if cover is None:
+    if cover is None or not pads_fill_assertions(options):
         return
     held = write.book_units(entries, account, currency, date)
     candidate = Balance({}, date, account, BcAmount(number, currency), tolerance, None)
@@ -2025,15 +2039,15 @@ def _unchecked_document_warning(filename: str, folder: Path) -> str | None:
 
 
 def _refuse_unpadded_check(balance: Any, held: Decimal, options: dict[str, Any]) -> None:
-    """Refuse `--pad-from` where raw mode checks the assertion but pads nothing to meet it (w1/639).
+    """Refuse `--pad-from` where raw mode checks the assertion with nothing padded to meet it (w1/639).
 
     With `plugin "beancount.ops.balance"` listed and not `beancount.ops.pad`,
-    the write met the bare `Balance failed` and advice to run the same
-    `--pad-from` again. A book that already meets the assertion needs no pad
-    and is left to write it alone.
+    or listed before it (w1/643), the write met the bare `Balance failed` and
+    advice to run the same `--pad-from` again. A book that already meets the
+    assertion needs no pad and is left to write it alone.
     """
     number, currency = balance.amount.number, balance.amount.currency
-    if raw_skips(options, "beancount.ops.balance") or abs(number - held) <= _balance_tolerance(balance, options):
+    if not raw_checks_unpadded(options) or abs(number - held) <= _balance_tolerance(balance, options):
         return
     asserted = _balance_amount(number, currency, balance.tolerance)
     details = [
@@ -2046,10 +2060,13 @@ def _refuse_unpadded_check(balance: Any, held: Decimal, options: dict[str, Any])
             f"{owed} balances are negative in Beancount, so an amount owed of {_plain(number)} {currency} is "
             f"asserted as -{_plain(number)} {currency}."
         )
+    if raw_skips(options, "beancount.ops.pad"):
+        why = f'but not "beancount.ops.pad", so the pad inserts nothing and {balance.account} stays at'
+    else:
+        why = f'before "beancount.ops.pad", as listed, so when the assertion is checked {balance.account} is still at'
     raise protocol.LedgerError(
-        'option "plugin_processing_mode" "raw" runs plugin "beancount.ops.balance" but not "beancount.ops.pad", '
-        f"so the pad inserts nothing and {balance.account} stays at {_plain(held)} {currency}, not the asserted "
-        f"{asserted}, which the balance check refuses. Nothing was written.",
+        f'option "plugin_processing_mode" "raw" runs plugin "beancount.ops.balance" {why} {_plain(held)} {currency}, '
+        f"not the asserted {asserted}, which the balance check refuses. Nothing was written.",
         details=details,
     )
 

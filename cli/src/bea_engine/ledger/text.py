@@ -616,6 +616,24 @@ def raw_skips(options: Mapping[str, Any], plugin: str) -> bool:
     return plugin not in {str(name) for name, _config in options.get("plugin") or ()}
 
 
+def raw_checks_unpadded(options: Mapping[str, Any]) -> bool:
+    """Whether raw mode checks assertions before any pad has run: pads are not listed, or listed after the checks.
+
+    Beancount runs raw mode's plugins in the order listed, so with `plugin
+    "beancount.ops.balance"` first a pad inserts its amount after the check
+    has already refused the assertion it was for (w1/643).
+    """
+    if raw_skips(options, "beancount.ops.balance") or options.get("plugin_processing_mode") != "raw":
+        return False
+    steps = [str(name) for name, _config in options.get("plugin") or ()]
+    return "beancount.ops.pad" not in steps[: steps.index("beancount.ops.balance")]
+
+
+def pads_fill_assertions(options: Mapping[str, Any]) -> bool:
+    """Whether a pad can make an assertion hold here: raw mode may skip pads, or check before them (w1/643)."""
+    return not raw_skips(options, "beancount.ops.pad") and not raw_checks_unpadded(options)
+
+
 def raw_mode_options(text: str) -> dict[str, Any]:
     """The `plugin_processing_mode` option and `plugin` lines a root file's `text` declares, read without loading it.
 

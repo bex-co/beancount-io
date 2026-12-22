@@ -338,7 +338,10 @@ without `plugin "beancount.ops.balance"`, a `pad` row inserts nothing
 without `plugin "beancount.ops.pad"`, and a `document` row whose path names
 no file is checked by nothing without `plugin "beancount.ops.documents"`:
 such rows stay `new`, and `validation_warnings` names each one, as
-`bea add balance`, `bea add pad` and `bea add document` warn.
+`bea add balance`, `bea add pad` and `bea add document` warn. A used pad that
+raw mode does not process fills nothing, so it blocks no row there; with
+`plugin "beancount.ops.balance"` listed the row is `invalid` instead, as any
+assertion the book does not meet.
 
 ### Reading the header row
 

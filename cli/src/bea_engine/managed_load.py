@@ -1986,12 +1986,18 @@ def _documents_moved(entries: Any, errors: Any, options: Any) -> bool:
 
     True when a `document` file's existence differs from what the load
     reported, or a `documents` root would yield a file or an error the load
-    does not hold. A load made just now always answers False.
+    does not hold. A load made just now always answers False: raw mode without
+    `beancount.ops.documents` looks at neither, and a missing file there had
+    every read drop the cache and load the ledger again (w1/643).
     """
     from beancount.core import getters
     from beancount.core.data import Document
     from beancount.ops import documents
 
+    from bea_engine.ledger.text import raw_skips
+
+    if raw_skips(options, "beancount.ops.documents"):
+        return False
     declared = {item.filename for item in entries if isinstance(item, Document)}
     findings = [error for error in errors if isinstance(error, documents.DocumentError)]
     reported = {error.entry.filename for error in findings if isinstance(error.entry, Document)}

@@ -43,6 +43,8 @@ from bea_engine.ledger.text import (
     is_encrypted_member,
     lexer_lines,
     new_account_format_problem,
+    pads_fill_assertions,
+    raw_checks_unpadded,
     raw_skips,
     root_name_options,
     single_line,
@@ -2452,15 +2454,18 @@ def _balance_recovery_steps(
     amount = f"{balance.amount.number:f}{tolerance} {balance.amount.currency}"
     owed = credit_root(balance.account, options)
     negated = f"{-balance.amount.number:f}{tolerance} {balance.amount.currency}"
-    if raw_skips(options, "beancount.ops.pad"):
-        # Raw mode checks this assertion but pads nothing, so the `--pad-from`
-        # command met the very failure it was offered for (w1/639).
+    if not pads_fill_assertions(options):
+        # Raw mode checks this assertion with nothing padded, so the `--pad-from`
+        # command met the very failure it was offered for (w1/639, w1/643).
+        if raw_skips(options, "beancount.ops.pad"):
+            why = "skips Beancount\u2019s pad processing, so an opening adjustment with --pad-from would insert nothing"
+        else:
+            why = "runs the balance checks before the pads, as listed, so --pad-from would pad too late"
         hints = [
             date_hint,
-            'Review missing transactions first. option "plugin_processing_mode" "raw" skips Beancount\u2019s pad '
-            "processing, so an opening adjustment with --pad-from would insert nothing and the check would still "
-            'fail; list plugin "beancount.ops.pad" before plugin "beancount.ops.balance", or drop the raw mode, to '
-            "pad balances.",
+            f'Review missing transactions first. option "plugin_processing_mode" "raw" {why} and the check would '
+            'still fail; list plugin "beancount.ops.pad" before plugin "beancount.ops.balance", or drop the raw '
+            "mode, to pad balances.",
         ]
         if owed is not None and balance.amount.number > 0:
             hints.append(
@@ -6278,6 +6283,7 @@ def validate_candidate(
                     command=bea_command(ledger),
                     into=None if same_file(file, ledger) else os.path.relpath(file, ledger.parent),
                     proposed=lambda entry: _proposed_entry(entry, filenames, original_lines),
+                    checks_first=raw_checks_unpadded(options),
                 )
             )
         elif isinstance(error.entry, Balance) and "Balance failed" in error.message:
@@ -6564,6 +6570,7 @@ def _unused_pad_hint(
     command: str = "bea",
     into: str | None = None,
     proposed: Callable[[Any], bool],
+    checks_first: bool = False,
 ) -> str:
     """Why Beancount found nothing for this pad to fill, as a next step.
 
@@ -6585,7 +6592,8 @@ def _unused_pad_hint(
     pad's own account, source and date. With placeholders and no `--file`,
     the paste wrote the pair into whatever ledger cwd discovery found, and the
     default `--pad-date` moved the pad (w1/371). `proposed` tells an entry of
-    this write's unwritten append.
+    this write's unwritten append. `checks_first` says raw mode checks
+    assertions before it pads, so that remedy would be refused too (w1/643).
     """
     from beancount.core.data import Balance, Open, Pad
 
@@ -6606,6 +6614,12 @@ def _unused_pad_hint(
         ]
         atomic = (
             f" Add both directives atomically, with a balance --date after {pad.date}: {command} {shlex.join(remedy)}."
+        )
+    if checks_first:
+        atomic = (
+            ' option "plugin_processing_mode" "raw" runs the balance checks before the pads, as listed, so no pad can '
+            'meet an assertion; list plugin "beancount.ops.pad" before plugin "beancount.ops.balance", or drop the '
+            "raw mode, to pad balances."
         )
     position = next((index for index, entry in enumerate(entries) if entry is pad), None)
     if pad is None or position is None:

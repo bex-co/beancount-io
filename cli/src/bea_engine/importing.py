@@ -39,6 +39,7 @@ from bea_engine.ledger.text import (
     folder_document_refusal,
     ledger_roots,
     new_account_format_problem,
+    pads_fill_assertions,
     raw_skips,
     reports_unused_accounts,
     unified_file_diff,
@@ -3250,6 +3251,9 @@ def _padded_balance_reason(
     pad's `--pad-from` led only to that explanation one run later (w1/592).
     A pad the ledger reports unused is to be deleted first, unless another
     balance row of this import comes after it and may need it.
+
+    Where raw mode lets no pad fill an assertion there is no silent fill:
+    `_raw_mode_warnings` or the balance check answers for the row (w1/643).
     """
     from beancount.core.data import Balance
 
@@ -3292,7 +3296,7 @@ def _padded_balance_reason(
         return " ".join(at_cost), True
     if abs(number - held) <= _balance_tolerance(balance, options):
         return None
-    if not pad_already_used(entries, account, cover.date, date, currency):
+    if not pads_fill_assertions(options) or not pad_already_used(entries, account, cover.date, date, currency):
         return None
     pad_at = f"{cover.meta.get('filename')}:{cover.meta.get('lineno')}"
     reason = (

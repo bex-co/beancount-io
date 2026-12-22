@@ -2151,14 +2151,18 @@ pad from the same source is already waiting for the assertion, and refuses one
 from another source, so no second pad goes unused once the raw mode is dropped.
 Raw mode also skips the balance checks, so a plain `add balance` the book does
 not meet is written with a warning naming what the account holds (or the pad
-waiting for it, which inserts nothing). Raw mode runs exactly the `plugin`
+waiting for it, which inserts nothing), and so is one that a pad an earlier
+assertion used would otherwise fill. Raw mode runs exactly the `plugin`
 lines the ledger lists: with `plugin "beancount.ops.pad"` pads are processed
 and `add balance` answers as it does by default, and with
 `plugin "beancount.ops.balance"` assertions are checked.
 With `plugin "beancount.ops.balance"` listed but not `beancount.ops.pad`,
 `--pad-from` on a book that does not meet the assertion is refused (exit
 **1**), naming the pad plugin it lacks, and a failed assertion's advice offers
-no `--pad-from` command. A lone `add pad` that raw mode does not process is no
+no `--pad-from` command. Raw mode runs its plugins in the order listed, so the
+same holds when `beancount.ops.balance` is listed before `beancount.ops.pad`:
+the checks run before anything is padded, and the refusal says to list the pad
+plugin first. A lone `add pad` that raw mode does not process is no
 `Unused Pad` there: it is written with a warning that it inserts nothing (with
 the pad plugin listed it is refused as below). `bea import` warns the same
 way in `validation_warnings`, naming the row: a pad row inserts nothing, and a
