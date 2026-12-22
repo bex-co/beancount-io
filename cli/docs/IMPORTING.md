@@ -183,7 +183,10 @@ in use with `currency=EUR` added (`--csv currency=EUR` alone is refused, since
 remembered `--account`, `--date-format`, `--rules` and `--default-account` too.
 When the source account's `open` leaves EUR out, `currency=EUR` cannot succeed,
 so the refusal leads with importing into an account open for EUR (`--account`),
-then adding EUR to the `open`. When the file has a currency column with values
+then adding EUR to the `open`. A `£`, `₩` or `₵` cell is offered a `currency=`
+only when the source account's `open` lists exactly one of the commodities it
+names (GBP for an account open for `USD,GBP`); otherwise the refusal offers an
+account open for one of them. When the file has a currency column with values
 in it, the refusal asks for the row's cell to be corrected, since a constant
 would relabel the other rows. A code counts when it is
 an ISO 4217 code or a commodity the ledger knows; a symbol counts as it does in

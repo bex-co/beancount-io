@@ -2042,9 +2042,13 @@ class CsvImporter:
         """How to name the row's commodity, as options to paste: `currency`, or `CODE` to fill in."""
         if self._row_currency_column is not None:
             return f"write {currency or 'its commodity'} in the row's {self._row_currency_column!r} cell of the export"
+        return f"name the commodity with {self._same_account(currency or 'CODE')}"
+
+    def _same_account(self, currency: str) -> str:
+        """The options that import the file into this account again, with `currency` as its `currency=`."""
         recalled = self._recalled_settings
         flags = "" if recalled is None else f" --account {shlex.quote(self._account)}{recalled and f' {recalled}'}"
-        return f"name the commodity with --csv {self._spec(currency or 'CODE')}{flags}"
+        return f"--csv {self._spec(currency)}{flags}"
 
     def other_account(self, currency: str | None) -> str:
         """The options that import the file into another account, open for `currency`.
@@ -2115,12 +2119,18 @@ class CsvImporter:
                 stated = symbol if currencies == (symbol,) else f"{symbol!r} ({currencies[0]})"
                 raise self._contradiction(where, f"column {column!r} carries {stated}", currencies, currency)
             listing = _or_listing(currencies)
-            remedy = (
-                f"Write the one it means in the row's {self._row_currency_column!r} cell of the export"
-                if self._row_currency_column is not None
-                else f"Import the file into an account open for one of {listing} with {self.other_account(None)}, or "
-                f"map the file's currency column with --csv {self._spec('COLUMN')}"
-            )
+            allowed = [name for name in currencies if name in (self._source_currencies or ())]
+            if self._row_currency_column is not None:
+                remedy = f"Write the one it means in the row's {self._row_currency_column!r} cell of the export"
+            else:
+                # The one commodity this account's `open` lets the symbol mean
+                # can be named; otherwise the choice is the user's (w1/645).
+                remedy = (
+                    f"Name the commodity with {self._same_account(allowed[0])}"
+                    if len(allowed) == 1
+                    else f"Import the file into an account open for one of {listing} with {self.other_account(None)}"
+                )
+                remedy += f", or map the file's currency column with {self._same_account('COLUMN')}"
             raise UsageError(
                 f"{where}: column {column!r} carries {symbol!r} ({listing}), but the row would post "
                 f"{currency}. {remedy}. Nothing was written."

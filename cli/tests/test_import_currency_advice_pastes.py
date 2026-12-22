@@ -233,6 +233,54 @@ def test_a_symbol_several_currencies_share_offers_no_code_and_an_account_that_wo
     assert _rows(_bea(tmp_path, *_with(RUN, _printed(message, ACCOUNT="Assets:Pound")))) == [("new", "-5.00 GIP")]
 
 
+@pytest.mark.parametrize(
+    ("symbol", "opened", "code"), [("£", "USD,GBP", "GBP"), ("£", "GBP,USD", "GBP"), ("₩", "USD,KRW", "KRW")]
+)
+def test_a_shared_symbol_is_told_the_one_code_its_account_allows(
+    tmp_path: Path, symbol: str, opened: str, code: str
+) -> None:
+    """The advice was an account open for GBP, which the account in use already is (w1/645)."""
+    ledger = USD + OPENS.replace("Assets:Bank", f"Assets:Bank {opened}")
+    _books(tmp_path, CELL.replace("€-5.00", f"-{symbol}5.00"), ledger)
+    message = _refusal(_bea(tmp_path, *RUN))
+    options = _printed(message)
+
+    assert options == ["--csv", f"{CELL_MAPPING},currency={code}"]
+    assert "account open for" not in message
+    assert _rows(_bea(tmp_path, *_with(RUN, options))) == [("new", f"-5.00 {code}")]
+
+    # The other remedy, once the export has a currency column to map.
+    (tmp_path / "bank.csv").write_text(f"Date,Description,Amount,Cur\n2026-01-22,Shop,-{symbol}5.00,{code}\n")
+    mapped = _printed(message, last=True, COLUMN="Cur")
+    assert _rows(_bea(tmp_path, *_with(RUN, mapped))) == [("new", f"-5.00 {code}")]
+
+
+@pytest.mark.parametrize("opened", ["", "USD", "GBP,GIP"], ids=["any", "none-allowed", "two-allowed"])
+def test_a_shared_symbol_is_offered_no_code_the_account_does_not_settle(tmp_path: Path, opened: str) -> None:
+    ledger = USD + OPENS.replace("Assets:Bank", f"Assets:Bank {opened}") + "2026-01-01 open Assets:Pound GBP\n"
+    _books(tmp_path, CELL.replace("€", "£"), ledger)
+    message = _refusal(_bea(tmp_path, *RUN))
+
+    assert re.findall(r"currency=(\w+)", message) == ["COLUMN"]
+    assert _rows(_bea(tmp_path, *_with(RUN, _printed(message, ACCOUNT="Assets:Pound")))) == [("new", "-5.00 GBP")]
+
+
+def test_a_shared_symbol_on_a_remembered_mapping_keeps_the_remembered_flags(tmp_path: Path) -> None:
+    """Both remedies: a pasted --csv replays neither the account nor the date format (w1/645)."""
+    csv = "Date,Description,Amount,Cur\n02|01|2026,Shop,-5.00,\n"
+    _books(tmp_path, csv, USD + OPENS.replace("Assets:Bank", "Assets:Bank USD,GBP"))
+    learned = _bea(tmp_path, *RUN, "--csv", CELL_MAPPING, "--date-format", "%d|%m|%Y")
+    assert learned.returncode == 0, learned.stderr
+    (tmp_path / "bank.csv").write_text(csv.replace("-5.00", "-£5.00"), encoding="utf-8")
+    message = _refusal(_bea(tmp_path, "import", "bank.csv"))
+
+    assert _rows(_bea(tmp_path, "import", "bank.csv", *_printed(message))) == [("new", "-5.00 GBP")]
+
+    (tmp_path / "bank.csv").write_text(csv.replace("-5.00,", "-£5.00,GBP"), encoding="utf-8")
+    mapped = _printed(message, last=True, COLUMN="Cur")
+    assert _rows(_bea(tmp_path, "import", "bank.csv", *mapped)) == [("new", "-5.00 GBP")]
+
+
 def test_a_constant_the_file_does_not_back_up_is_told_the_currency_to_post(tmp_path: Path) -> None:
     ledger = USD + OPENS.replace("Assets:Bank", "Assets:Bank USD") + "2026-01-01 commodity EUR\n"
     _books(tmp_path, CELL.replace("€", ""), ledger)
