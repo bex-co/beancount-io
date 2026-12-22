@@ -1217,7 +1217,7 @@ export class LedgerJournalService {
    * the account journal's running balance starts from the pre-window opening
    * balance. Both journals read through here, so a transaction that failed
    * booking is in neither one's opening balance (w31-routine/376). Maps a bad
-   * `time`/`filter` to a 400.
+   * `time`/`filter` to a 400. `begin` is the window's first day.
    */
   private async clampForJournal(
     directives: DirectiveJson[],
@@ -1228,15 +1228,18 @@ export class LedgerJournalService {
       fiscalYearEnd?: FiscalYearEndOption;
       clamp: ReportAccounts["clamp"];
     },
-  ): Promise<DirectiveJson[]> {
+  ): Promise<{ directives: DirectiveJson[]; begin?: string }> {
     try {
       const filtered = await filterDirectivesAsync(directives, {
         account: opts.account,
         filter: opts.filter,
       });
-      if (!opts.time) return filtered;
-      const range = parseDateRange(opts.time, opts.fiscalYearEnd);
-      return clampListingUnbooked(filtered, range.begin, range.end, opts.clamp);
+      if (!opts.time) return { directives: filtered };
+      const { begin, end } = parseDateRange(opts.time, opts.fiscalYearEnd);
+      return {
+        directives: clampListingUnbooked(filtered, begin, end, opts.clamp),
+        begin,
+      };
     } catch (error) {
       if (
         error instanceof TimeFilterParseError ||
@@ -1297,25 +1300,32 @@ export class LedgerJournalService {
     );
     const documentFiles = documentFilesOf(snapshot.directives, snapshot.files);
 
-    const filtered = await this.clampForJournal(snapshot.directives, {
-      account: query?.account || undefined,
-      filter: query?.filter || undefined,
-      time: query?.time || undefined,
-      fiscalYearEnd: snapshot.fiscalYearEnd,
-      clamp: snapshot.reportAccounts.clamp,
-    });
+    const { directives: filtered, begin } = await this.clampForJournal(
+      snapshot.directives,
+      {
+        account: query?.account || undefined,
+        filter: query?.filter || undefined,
+        time: query?.time || undefined,
+        fiscalYearEnd: snapshot.fiscalYearEnd,
+        clamp: snapshot.reportAccounts.clamp,
+      },
+    );
 
     // Drop the time clamp's conversion ("C") and summarize ("S") transactions,
     // reverse (newest first), then serialize — mirrors journal.py get_journal.
     // Only the clamp's own: they are absent from the ledger's id map, where an
     // entry written with flag S or C is not, and it was missing (w21/745).
+    // The clamp also carries each pair's last price from before the window to
+    // value it; Fava's journal lists no price, so the listing keeps only the
+    // window's own (w31-routine/629).
     let items: JournalItem[] = filtered
       .filter(
         (d) =>
           !(
-            d.type === "transaction" &&
-            (d.flag === "C" || d.flag === "S") &&
-            !entryIds.has(d)
+            (d.type === "transaction" &&
+              (d.flag === "C" || d.flag === "S") &&
+              !entryIds.has(d)) ||
+            (d.type === "price" && begin !== undefined && d.date < begin)
           ),
       )
       .reverse()
@@ -1508,13 +1518,16 @@ export class LedgerJournalService {
       query?.filter,
       rootPlan.needsSource,
     );
-    const filtered = await this.clampForJournal(snapshot.directives, {
-      account: query?.account || undefined,
-      filter: query?.filter || undefined,
-      time: query?.time || undefined,
-      fiscalYearEnd: snapshot.fiscalYearEnd,
-      clamp: snapshot.reportAccounts.clamp,
-    });
+    const { directives: filtered } = await this.clampForJournal(
+      snapshot.directives,
+      {
+        account: query?.account || undefined,
+        filter: query?.filter || undefined,
+        time: query?.time || undefined,
+        fiscalYearEnd: snapshot.fiscalYearEnd,
+        clamp: snapshot.reportAccounts.clamp,
+      },
+    );
 
     // The parsed title is a raw string that may itself contain quotes (escaped
     // quotes are legal beancount syntax); re-escape it so the emitted option
@@ -1654,13 +1667,16 @@ export class LedgerJournalService {
     // balance into the window; honors the ledger's fiscal-year-end + clamp
     // account names. Target-account selection stays in accountJournalItems,
     // so the whole stream is clamped here.
-    const filtered = await this.clampForJournal(snapshot.directives, {
-      account: query.filter_account || undefined,
-      filter: query.filter || undefined,
-      time: query.time || undefined,
-      fiscalYearEnd: snapshot.fiscalYearEnd,
-      clamp: snapshot.reportAccounts.clamp,
-    });
+    const { directives: filtered } = await this.clampForJournal(
+      snapshot.directives,
+      {
+        account: query.filter_account || undefined,
+        filter: query.filter || undefined,
+        time: query.time || undefined,
+        fiscalYearEnd: snapshot.fiscalYearEnd,
+        clamp: snapshot.reportAccounts.clamp,
+      },
+    );
     // Value/currency conversions use the FULL ledger's price map (fava values
     // against `ledger.prices`, not the filtered/clamped stream).
     const prices =

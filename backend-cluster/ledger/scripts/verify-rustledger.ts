@@ -5387,6 +5387,42 @@ async function verifyDocumentDiscovery(): Promise<void> {
 }
 
 /**
+ * w31-routine/629: a `time` window listed the clamp's carried price, the
+ * last one of each pair from before the window, as a journal row.
+ */
+async function verifyWindowedJournalPrices(): Promise<void> {
+  const journal = new LedgerJournalService(
+    singleFileRepoFactory(
+      [
+        'option "operating_currency" "USD"',
+        "2026-01-01 commodity VTI",
+        "2026-05-29 price VTI 250.00 USD",
+        "2026-06-05 price VTI 252.00 USD",
+        "",
+      ].join("\n"),
+    ) as never,
+    {} as never,
+  );
+  const listed = async (time: string) =>
+    (
+      await journal.getJournal({
+        ledgerId: "synthetic/prices",
+        userId: undefined,
+        query: { time, directiveTypes: [DirectiveType.Price] },
+      })
+    ).data.map((item) => item.date);
+  const month = await listed("2026-06");
+  const day = await listed("2026-06-15");
+  assert(
+    JSON.stringify(month) === '["2026-06-05"]' && day.length === 0,
+    `a window lists only its own prices (got ${JSON.stringify({ month, day })})`,
+  );
+  console.log(
+    "✓ a time-windowed journal lists no price from before the window (w31-routine/629)",
+  );
+}
+
+/**
  * w21/745: an entry written with flag S was missing from the journal, and R
  * or S ones from the export: both told synthetic entries by their flag.
  */
@@ -18597,6 +18633,7 @@ async function main(): Promise<void> {
   await verifyDiscoveredDocumentContext();
   await verifyPluginEntryContext();
   await verifyWrittenReservedFlags();
+  await verifyWindowedJournalPrices();
   await verifyQueryDirectiveJournal();
   await verifyNoteTagsAndLinks();
   await verifyDocumentFiles();
