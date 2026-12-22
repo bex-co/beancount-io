@@ -43,7 +43,10 @@ on a designated QA ledger needed to reproduce bugs.
   the concrete instances), `resource-templates-list`
   (`resources/templates/list`), `prompts-list`, `call <tool> [json]`, `read <uri>`, `prompt <name> [json]`,
   `rpc <method> [json]`, and `raw --method GET|DELETE|POST [--accept TEXT]
-  [--body TEXT]` for transport checks. `--anonymous` omits the credential. It
+  [--body TEXT]` for transport checks. `--arguments-file FILE` (`-` for
+  stdin) gives `call`, `prompt` or `rpc` its JSON instead of argv, which Linux
+  caps at 128 KiB per argument: use it for bulk writes such as 1,000
+  `addLedgerEntries` entries. `--anonymous` omits the credential. It
   reads `QA_MCP_TOKEN` (falling back to `BEANCOUNT_MCP_TOKEN`) from the
   repo-root `./.env` (preferred), the environment, or `--credentials-file`
   (not `--env-file`, which Node itself consumes after the script path; an

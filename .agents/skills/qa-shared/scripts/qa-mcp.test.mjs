@@ -16,7 +16,8 @@ const otherToken = "bcio_from_file_only_9876543210";
 const hermeticCwd = await mkdtemp(join(tmpdir(), "qa-mcp-cwd-"));
 test.after(() => rm(hermeticCwd, { recursive: true, force: true }));
 
-function run(args, env = { QA_MCP_TOKEN: token }, cwd = hermeticCwd) {
+// `input`, when given, is piped to the helper's stdin; otherwise stdin is closed.
+function run(args, env = { QA_MCP_TOKEN: token }, cwd = hermeticCwd, input = undefined) {
   const child = spawn(process.execPath, [helper, ...args], {
     cwd,
     env: {
@@ -27,8 +28,9 @@ function run(args, env = { QA_MCP_TOKEN: token }, cwd = hermeticCwd) {
       ),
       ...env,
     },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
   });
+  if (input !== undefined) child.stdin.end(input);
   const output = { stdout: "", stderr: "" };
   child.stdout.on("data", (chunk) => {
     output.stdout += chunk;
@@ -158,6 +160,87 @@ test("call sends the bearer header from the environment and redacts it from outp
     assert.doesNotMatch(result.stdout, new RegExp(token));
     assert.doesNotMatch(result.stdout, /bcio_[A-Za-z0-9]/);
   } finally {
+    await server.close();
+  }
+});
+
+test("an arguments object over the 128 KiB argv limit arrives whole from --arguments-file or stdin", async () => {
+  // w31-routine/634: one Linux argument holds at most 128 KiB, so a bulk
+  // addLedgerEntries call could not start the helper with its JSON on argv.
+  const server = await startServer();
+  const dir = await mkdtemp(join(tmpdir(), "qa-mcp-args-"));
+  try {
+    const entries = Array.from({ length: 3000 }, (_, i) => ({
+      date: "2026-01-01",
+      narration: `bulk entry ${String(i).padStart(4, "0")} ${"x".repeat(60)}`,
+    }));
+    const big = { ledgerId: "synthetic", entries };
+    const text = JSON.stringify(big);
+    assert.ok(text.length > 300_000, `fixture is ${text.length} bytes`);
+    const file = join(dir, "args.json");
+    await writeFile(file, text);
+
+    const fromFile = await run([
+      "--url",
+      `${server.base}/json`,
+      "--arguments-file",
+      file,
+      "call",
+      "addLedgerEntries",
+    ]);
+    assert.equal(fromFile.code, 0, fromFile.stderr);
+    assert.deepEqual(JSON.parse(server.seen.at(-1).body).params, {
+      name: "addLedgerEntries",
+      arguments: big,
+    });
+
+    const fromStdin = await run(
+      ["--url", `${server.base}/json`, "call", "addLedgerEntries", "--arguments-file", "-"],
+      undefined,
+      undefined,
+      text,
+    );
+    assert.equal(fromStdin.code, 0, fromStdin.stderr);
+    assert.deepEqual(JSON.parse(server.seen.at(-1).body).params.arguments, big);
+
+    // prompt and rpc read the same option; rpc takes any JSON as its params.
+    const prompt = await run(
+      ["--url", `${server.base}/json`, "--arguments-file", "-", "prompt", "close-month"],
+      undefined,
+      undefined,
+      '{"month":"2026-11"}',
+    );
+    assert.equal(prompt.code, 0, prompt.stderr);
+    assert.deepEqual(JSON.parse(server.seen.at(-1).body).params, {
+      name: "close-month",
+      arguments: { month: "2026-11" },
+    });
+    const rpc = await run(
+      ["--url", `${server.base}/json`, "--arguments-file", "-", "rpc", "tools/list"],
+      undefined,
+      undefined,
+      '{"cursor":"c1"}',
+    );
+    assert.equal(rpc.code, 0, rpc.stderr);
+    assert.deepEqual(JSON.parse(server.seen.at(-1).body).params, { cursor: "c1" });
+    const sentBefore = server.seen.length;
+
+    // Usage errors exit 2 before anything is sent.
+    for (const [args, input, message] of [
+      [["--arguments-file", file, "call", "addLedgerEntries", "{}"], undefined, /not both/],
+      [["--arguments-file", file, "tools-list"], undefined, /call, prompt and rpc only/],
+      [["--arguments-file", join(dir, "absent.json"), "call", "x"], undefined, /Cannot read --arguments-file/],
+      [["--arguments-file", "-", "call", "x"], "[1]", /tool arguments must be a JSON object/],
+      [["--arguments-file", "-", "rpc", "tools/list"], "{oops", /rpc params must be JSON/],
+    ]) {
+      const result = await run(["--url", `${server.base}/json`, ...args], undefined, undefined, input);
+      assert.equal(result.code, 2, `${args.join(" ")}: ${result.stderr}`);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, message);
+    }
+    assert.equal(server.seen.length, sentBefore);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
     await server.close();
   }
 });
