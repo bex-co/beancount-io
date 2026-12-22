@@ -107,8 +107,10 @@ def test_an_explicit_group_by_names_the_column_its_type_and_the_recipe(
     message, details = _refusal(tmp_path, mode, query)
 
     assert message == f"Cannot run this BQL query: BQL cannot group by {column} ({kind}), which it cannot hash."
+    # The recipe reads the query's table: postings need no FROM (w1/651).
+    table = " FROM #accounts" if "#accounts" in query else ""
     assert details == [
-        f"Group by its text instead: SELECT str({column}), ... GROUP BY str({column})",
+        f"Group by its text instead: SELECT str({column}), ...{table} GROUP BY str({column})",
         "Or select it without GROUP BY or an aggregate.",
     ]
     for leak in LEAKS:

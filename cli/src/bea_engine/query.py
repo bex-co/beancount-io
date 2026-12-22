@@ -58,7 +58,7 @@ import stat
 import sys
 import unicodedata
 import warnings
-from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Hashable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from decimal import ConversionSyntax, Decimal, DecimalException, InvalidOperation, localcontext
@@ -3242,17 +3242,18 @@ def _compiled(
         # "cannot use starred expression here" — nothing about the query, or the
         # column, or what would work instead.
         columns = _set_columns(statement)
+        table = _recipe_table(_traceback_frames(exc), underlying=True)
         if not columns:
             raise protocol.UsageError(
                 f"Beanquery could not compile this BQL query: {exc}.",
-                details=_set_column_advice(["tags", "links"]),
+                details=_set_column_advice(["tags", "links"], table),
                 ledger_errors=ledger_errors(),
             ) from None
         named = ", ".join(columns)
         kind = "a list" if columns == ["other_accounts"] else "a set"
         raise protocol.UsageError(
             f"BQL cannot use DISTINCT or GROUP BY on {named}: {kind} is not a value it can compare.",
-            details=_set_column_advice(columns),
+            details=_set_column_advice(columns, table),
             ledger_errors=ledger_errors(),
         ) from None
     except TypeError as exc:
@@ -3265,7 +3266,7 @@ def _compiled(
             named = ", ".join(grouped)
             raise protocol.UsageError(
                 f"BQL cannot use DISTINCT or GROUP BY on {named}: a set is not a value it can compare.",
-                details=_set_column_advice(grouped),
+                details=_set_column_advice(grouped, _recipe_table(_traceback_frames(exc), statement)),
                 ledger_errors=ledger_errors(),
             ) from None
         # A subquery joined by AND or OR is called as a row predicate, which
@@ -3278,13 +3279,15 @@ def _compiled(
         # check in either form and fails here too (w1/520).
         ungroupable = _ungroupable_columns(exc, statement)
         if ungroupable is not None:
-            raise _group_error(ungroupable[0], ledger_errors(), implicit=ungroupable[1]) from None
+            table = _recipe_table(_traceback_frames(exc), statement)
+            raise _group_error(ungroupable[0], table, ledger_errors(), implicit=ungroupable[1]) from None
         # DISTINCT hashes result rows after `execute_select` builds them, so
         # the same unhashable column fails one frame deeper: `DISTINCT meta
         # FROM entries` under `--source`, which compares the raw dictionary.
         distinct = _distinct_unhashable(exc)
         if distinct is not None:
-            raise _distinct_error(distinct, ledger_errors()) from None
+            table = _recipe_table(_traceback_frames(exc), statement)
+            raise _distinct_error(distinct, table, ledger_errors()) from None
         _raise_evaluation_error(exc, statement, ledger_errors)
         raise
     except AttributeError as exc:
@@ -3636,7 +3639,9 @@ def _distinct_unhashable(exc: TypeError) -> list[tuple[str, str]] | None:
     return found or None
 
 
-def _distinct_error(columns: list[tuple[str, str]], ledger_errors: list[str]) -> protocol.UsageError:
+def _distinct_error(
+    columns: list[tuple[str, str]], table: _RecipeTable, ledger_errors: list[str]
+) -> protocol.UsageError:
     """The explained refusal for a DISTINCT over a column BQL cannot hash."""
     named = ", ".join(f"{name} ({kind})" for name, kind in columns) or "a selected column"
     details = []
@@ -3645,7 +3650,7 @@ def _distinct_error(columns: list[tuple[str, str]], ledger_errors: list[str]) ->
         if kind == "set":
             continue
         wrapped = f"joinstr({name})" if kind == "list" else f"str({name})"
-        details.append(f"Select its text instead: SELECT DISTINCT {wrapped}")
+        details.append(f"Select its text instead: SELECT DISTINCT {wrapped}{table.from_clause}")
     details.append("Or select it without DISTINCT.")
     return protocol.UsageError(
         f"Cannot run this BQL query: BQL cannot use DISTINCT on {named}, which it cannot hash.",
@@ -3713,7 +3718,9 @@ def _function_over_set_error(applied: tuple[str, str], ledger_errors: list[str])
     )
 
 
-def _group_error(columns: list[_Ungroupable], ledger_errors: list[str], *, implicit: bool) -> protocol.UsageError:
+def _group_error(
+    columns: list[_Ungroupable], table: _RecipeTable, ledger_errors: list[str], *, implicit: bool
+) -> protocol.UsageError:
     """The explained refusal for grouping by a column BQL cannot hash, listed in `GROUP BY` or not.
 
     Both forms name the column as the query spells it, with its type, and
@@ -3726,10 +3733,11 @@ def _group_error(columns: list[_Ungroupable], ledger_errors: list[str], *, impli
         details.append("A column selected beside an aggregate is grouped by, as if it were listed in GROUP BY.")
     sets = [column.name for column in columns if column.kind == "set" and column.name in ("tags", "links")]
     if sets:
-        details.extend(_set_column_advice(sets))
+        details.extend(_set_column_advice(sets, table))
     for column in columns:
         if column.text is not None and column.name not in sets:
-            details.append(f"Group by its text instead: SELECT {column.text}, ... GROUP BY {column.text}")
+            recipe = f"SELECT {column.text}, ...{table.from_clause} GROUP BY {column.text}"
+            details.append(f"Group by its text instead: {recipe}")
     details.append(
         "Or select it without the aggregate." if implicit else "Or select it without GROUP BY or an aggregate."
     )
@@ -3985,7 +3993,8 @@ def _row_failure(exc: Exception, statement: str, node: Any, values: list[Any]) -
     name = type(node).__name__ if operator_name is None else operator_name
     written = _spelled(parsed) if parsed is not None else None
     if operator_name in ("In", "NotIn"):
-        membership = _membership_failure(node, values, written_operands, negated=operator_name == "NotIn")
+        table = _recipe_table(_traceback_frames(exc), statement)
+        membership = _membership_failure(node, values, written_operands, table, negated=operator_name == "NotIn")
         if membership is not None:
             return membership
     # A literal operand is in the text already; only what a row supplied needs showing.
@@ -4009,7 +4018,7 @@ def _row_failure(exc: Exception, statement: str, node: Any, values: list[Any]) -
 
 
 def _membership_failure(
-    node: Any, values: list[Any], written: list[str | None], *, negated: bool
+    node: Any, values: list[Any], written: list[str | None], table: _RecipeTable, *, negated: bool
 ) -> tuple[str, list[str]] | None:
     """`IN` over a value that is not a set, a list, a subquery or text, named with its type."""
     from beanquery import types
@@ -4027,13 +4036,15 @@ def _membership_failure(
         named = kind
     else:
         named = operand if kind.lower() == operand.lower() else f"{operand} ({kind})"
-    advice = [
-        f"Test whether a set such as tags holds a value: 'grocery' {keyword} tags",
-        f"Or each row of a subquery: account {keyword} (SELECT account WHERE number > 0)",
-    ]
+    advice = []
+    if "tags" in table.columns:
+        advice.append(f"Test whether a set such as tags holds a value: 'grocery' {keyword} tags")
+    if "account" in table.columns:
+        advice.append(f"{'Or' if advice else 'Test'} each row of a subquery: account {keyword} {table.subquery}")
     if operand is not None and written[0] and types.function_lookup(OPERATORS, bql.Equal, [node.left, node.right]):
+        equality = "!=" if negated else "="
         advice.append(
-            f"Or compare one value with {'!=' if negated else '='}: {operand} {'!=' if negated else '='} {written[0]}"
+            f"{'Or compare' if advice else 'Compare'} one value with {equality}: {operand} {equality} {written[0]}"
         )
     return f"{keyword} needs a set, a list, a subquery or text on its right, not {named}", advice
 
@@ -4117,7 +4128,8 @@ _ENTRY_SETS = {"tags": ("tag", "grocery"), "links": ("link", "inv-1")}
 
 
 #: `other_accounts` is a list per posting: unhashable like the sets, with its
-#: own recipe rather than advice about `tags` (w5/563).
+#: own recipe rather than advice about `tags` (w5/563). Only postings has it, so
+#: its recipes name no table.
 _OTHER_ACCOUNTS_ADVICE = [
     "`other_accounts` holds a list per posting (the entry's other accounts), so BQL cannot hash it.",
     "Distinct combinations: SELECT DISTINCT joinstr(other_accounts)",
@@ -4133,19 +4145,74 @@ _ACCOUNTS_ADVICE = [
 ]
 
 
-def _set_column_advice(columns: list[str]) -> list[str]:
+class _RecipeTable(NamedTuple):
+    """The table a refused query reads, as the recipes a refusal prints name it.
+
+    A recipe with no `FROM` reads postings: pasted for a query on
+    `#transactions`, `SELECT joinstr(tags), count(*) GROUP BY joinstr(tags)`
+    exited 0 with each transaction counted once per posting (w1/651).
+    """
+
+    #: What follows a recipe's targets: ` FROM #entries`, or nothing for postings.
+    from_clause: str
+    #: The columns an example may name.
+    columns: Collection[str]
+
+    @property
+    def subquery(self) -> str:
+        """The example subquery for `IN`, `ANY` and `ALL`: one with no `FROM` reads the outer query's table."""
+        return f"(SELECT account{' FROM #postings' if self.from_clause else ''} WHERE number > 0)"
+
+
+def _recipe_table(frames: list[Any], statement: str = "", *, underlying: bool = False) -> _RecipeTable:
+    """The table read by the SELECT that failed, the innermost one the traceback's frames were in.
+
+    Beanquery's compiler holds the table it is reading, a nested SELECT's own
+    or the one it inherits, and `execute_select` the compiled query with its
+    table. A query over a subquery names that subquery, or, for a recipe that
+    spells the `underlying` columns, the table beneath it.
+    """
+    from beanquery.compiler import Compiler
+    from beanquery.parser import ast as bql
+    from beanquery.query_compile import SubqueryTable
+    from beanquery.sources.beancount import PostingsTable
+
+    table = select = None
+    for frame in reversed(frames):
+        scope = frame.f_locals
+        if frame.f_code.co_name == "execute_select" and _in_beanquery(frame):
+            table = scope["query"].table
+            select = _select_of(statement, scope["query"].c_targets)
+            break
+        if isinstance(scope.get("self"), Compiler):
+            table = scope["self"].table
+            nodes = (outer.f_locals.get("node") for outer in reversed(frames))
+            select = next((node for node in nodes if isinstance(node, bql.Select)), None)
+            break
+    while underlying and isinstance(table, SubqueryTable):
+        table = getattr(table.subquery, "table", None)
+    if isinstance(table, SubqueryTable):
+        text = _spelled(getattr(select, "from_clause", None))
+        return _RecipeTable(f" FROM ({text})" if text else " FROM (...)", table.columns)
+    if table is None or table.name == PostingsTable.name:
+        return _RecipeTable("", PostingsTable.columns)
+    return _RecipeTable(f" FROM #{table.name}", table.columns)
+
+
+def _set_column_advice(columns: list[str], table: _RecipeTable) -> list[str]:
     """The recipes for the unhashable columns a query names, one section per column kind."""
     advice: list[str] = []
-    sets = [column for column in columns if column in _ENTRY_SETS]
+    sets = [column for column in columns if column in _ENTRY_SETS and column in table.columns]
     if sets:
         advice.append("`tags` and `links` hold a whole set per entry, so BQL cannot hash them.")
     for column in sets:
         member, example = _ENTRY_SETS[column]
+        shown = ", ".join(name for name in ("date", "narration") if name in table.columns) or column
         advice += [
-            f"Distinct combinations: SELECT DISTINCT joinstr({column}) — one row per combination, "
+            f"Distinct combinations: SELECT DISTINCT joinstr({column}){table.from_clause} — one row per combination, "
             f"its {column} in sorted order.",
-            f"Counts per combination: SELECT joinstr({column}), count(*) GROUP BY joinstr({column})",
-            f"One {member} at a time: SELECT date, narration WHERE '{example}' IN {column}",
+            f"Counts per combination: SELECT joinstr({column}), count(*){table.from_clause} GROUP BY joinstr({column})",
+            f"One {member} at a time: SELECT {shown}{table.from_clause} WHERE '{example}' IN {column}",
         ]
     if "other_accounts" in columns:
         advice += _OTHER_ACCOUNTS_ADVICE
@@ -4362,7 +4429,7 @@ def _usage_error(exc: Exception, query_string: str, conn: Any, ledger_errors: li
     for a long query says only that one of its characters is wrong.
     """
     if "non-hashable" in str(exc) and (grouped := _explicit_ungroupable(exc)) is not None:
-        return _group_error(grouped, ledger_errors, implicit=False)
+        return _group_error(grouped, _recipe_table(_traceback_frames(exc)), ledger_errors, implicit=False)
     frames = _traceback_frames(exc)
     message, advice = _explained_refusal(str(exc), frames) or (_as_written(str(exc), frames), [])
     details = []
@@ -4371,7 +4438,7 @@ def _usage_error(exc: Exception, query_string: str, conn: Any, ledger_errors: li
         details.extend(_caret_lines(query_string, position))
     details.extend(_column_suggestions(str(exc), conn))
     if "non-hashable" in str(exc) and (columns := _set_columns(query_string)):
-        details.extend(_set_column_advice(columns))
+        details.extend(_set_column_advice(columns, _recipe_table(frames, underlying=True)))
     details.extend(advice)
     if _names_something_missing(exc):
         # Not the interactive shell: under `--json` or without a terminal `bea query`
@@ -4449,18 +4516,18 @@ def _explained_refusal(message: str, frames: list[Any]) -> tuple[str, list[str]]
         return None
     raised, scope = frames[-1].f_code, frames[-1].f_locals
     if raised is _any_or_all.__code__ and message.startswith("not a list or set"):
-        return _any_operand_refusal(scope)
+        return _any_operand_refusal(scope, _recipe_table(frames))
     if not _in_beanquery(frames[-1]):
         return None
     if raised.co_name == "_select" and "targets are missing" in message:
-        return _ungrouped_refusal(scope)
+        return _ungrouped_refusal(scope, _recipe_table(frames))
     if raised.co_name == "_compile_group_by" and "GROUP-BY expressions may not" in message:
         select = frames[-2].f_locals.get("node") if len(frames) > 1 else None
         return _aggregate_grouped_refusal(scope, select)
     return None
 
 
-def _ungrouped_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None:
+def _ungrouped_refusal(scope: Mapping[str, Any], table: _RecipeTable) -> tuple[str, list[str]] | None:
     """A query that groups or aggregates, selecting or ordering by what it does not group by.
 
     An ORDER BY expression no SELECT target names is compiled as a hidden
@@ -4529,7 +4596,7 @@ def _ungrouped_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None
         clause = "GROUP BY " + ", ".join(dict.fromkeys(written + listed)) + (f" HAVING {having}" if having else "")
         reselected = dict.fromkeys(text for index, text in texts.items() if targets[index].name is not None)
         if reselected:
-            clause = f"SELECT {', '.join(reselected)}, ... {clause}"
+            clause = f"SELECT {', '.join(reselected)}, ...{table.from_clause} {clause}"
         several = len(dict.fromkeys(listed[-len(missing) :])) > 1
         by_text = list(dict.fromkeys(names[index] for index in texts))
         if set(texts) == set(missing):
@@ -4549,7 +4616,7 @@ def _ungrouped_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None
         # An ORDER BY that names a selected column takes the same aggregate.
         reordered = ordering({index: f"max({names[index]})" for index in visible})
         recipe = ", ".join(f"max({name})" for name in selected)
-        instead("select", selected, f"SELECT {recipe}, ...{reordered}" if reordered else recipe)
+        instead("select", selected, f"SELECT {recipe}, ...{table.from_clause}{reordered}" if reordered else recipe)
     if ordered:
         instead("order by", ordered, ordering({index: f"max({names[index]})" for index in missing}).strip())
     return refusal, advice
@@ -4605,16 +4672,19 @@ def _aggregates(entry: Any, targets: Sequence[Any]) -> bool:
     )
 
 
-def _any_operand_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None:
+def _any_operand_refusal(scope: Mapping[str, Any], table: _RecipeTable) -> tuple[str, list[str]] | None:
     """ANY or ALL over a value that is not a set, a list or a subquery, named with its type."""
     node, dtype = scope.get("node"), scope.get("right_dtype")
     operand = _spelled(getattr(node, "right", None))
     if operand is None or not isinstance(dtype, type):
         return None
     keyword = "ALL" if type(node).__name__ == "All" else "ANY"
-    advice = [f"Compare with each row of a subquery instead: account = {keyword}(SELECT account WHERE number > 0)"]
-    if keyword == "ANY":
-        advice.append("Or test whether a set such as tags holds a value with IN: 'grocery' IN tags")
+    advice = []
+    if "account" in table.columns:
+        advice.append(f"Compare with each row of a subquery instead: account = {keyword}{table.subquery}")
+    if keyword == "ANY" and "tags" in table.columns:
+        test = "Or test" if advice else "Test"
+        advice.append(f"{test} whether a set such as tags holds a value with IN: 'grocery' IN tags")
     kind = _type_kind(dtype)
     named = operand if kind.lower() == operand.lower() else f"{operand} ({kind})"
     return f"{keyword} needs a set, a list or a subquery, not {named}", advice

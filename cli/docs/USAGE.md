@@ -1451,7 +1451,10 @@ and a zero prints without a sign: the cash leg of `3 HOOL {{100.00 USD}}` reads
 recipes that work — `SELECT DISTINCT joinstr(tags)` for distinct combinations,
 `SELECT joinstr(tags), count(*) GROUP BY joinstr(tags)` for counts, and
 `WHERE 'grocery' IN tags` for one tag at a time, or the same three for `links`
-when the query uses `links`. `joinstr` returns a string,
+when the query uses `links`. The recipes in a refusal read the table the query
+reads: on `#transactions` the second is
+`SELECT joinstr(tags), count(*) FROM #transactions GROUP BY joinstr(tags)`.
+`joinstr` returns a string,
 which behaves like any other column, with a set's members in sorted order: an
 entry tagged `#car #bike` and one tagged `#bike #car` both read `bike,car`, so
 each combination is one row and one count in every run. `bean-query` joins
