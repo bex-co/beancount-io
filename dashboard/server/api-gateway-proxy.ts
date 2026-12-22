@@ -27,7 +27,11 @@ export default defineHandler((event) => {
   const target = process.env.API_PROXY_URL?.trim();
   if (!target || !isProxiedPath(event.url.pathname)) return;
 
-  const url = new URL(event.url.pathname + event.url.search, target);
+  // Parsing resolves the path, so the result is checked as well as the input.
+  const base = new URL(target);
+  const url = new URL(event.url.pathname + event.url.search, base);
+  if (url.origin !== base.origin || !isProxiedPath(url.pathname)) return;
+
   return proxyRequest(event, url.toString(), {
     // Hand a redirect to the browser instead of following it here. The OAuth
     // authorization endpoint answers 303 to the sign-in or consent page, with

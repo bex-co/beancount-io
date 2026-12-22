@@ -63,6 +63,44 @@ describe("api gateway proxy", () => {
     expect(apiGatewayProxy(event("/auth/login"))).toBeUndefined();
   });
 
+  // The server hands the handler the path as the client wrote it, so these go
+  // in raw: event() would resolve them through new URL first.
+  function rawEvent(pathname: string, search = "") {
+    return {
+      url: { pathname, search, host: "dashboard.example.com" },
+      req: { headers: new Headers() },
+    } as never;
+  }
+
+  it.each([
+    "/api-gateway/../api/other",
+    "/api-gateway/%2e%2e/api/other",
+    "/api-gateway/%2E%2E/api/other",
+    "/.well-known/../api/other",
+    "/api-gateway/..\\api\\other",
+    "/api-gateway/..#/api/other",
+    "//other.example.com/api-gateway/graphql",
+    "//",
+  ])("leaves %s to the app", (pathname) => {
+    vi.stubEnv("API_PROXY_URL", "http://api.internal:4104");
+    proxyRequest.mockClear();
+    expect(apiGatewayProxy(rawEvent(pathname, "?a=1"))).toBeUndefined();
+    expect(proxyRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["/api-gateway/graphql", "/api-gateway/graphql?a=1"],
+    ["/api-gateway/a/../graphql", "/api-gateway/graphql?a=1"],
+  ])("forwards %s with its query", (pathname, forwarded) => {
+    vi.stubEnv("API_PROXY_URL", "http://api.internal:4104");
+    proxyRequest.mockClear();
+    apiGatewayProxy(rawEvent(pathname, "?a=1"));
+    expect(proxyRequest).toHaveBeenCalledOnce();
+    expect(proxyRequest.mock.calls[0][1]).toBe(
+      `http://api.internal:4104${forwarded}`,
+    );
+  });
+
   it("passes the client's Accept on, which the MCP endpoint requires", async () => {
     vi.stubEnv("API_PROXY_URL", "http://api.internal:4104");
     const mcpRequest = event("/api-gateway/mcp");
