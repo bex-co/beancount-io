@@ -1,6 +1,5 @@
-import BigNumber from "bignumber.js";
 import type { DirectiveJson } from "@rustledger/wasm";
-import { buildPriceMap, convertInventory } from "../price-map";
+import { buildPriceMap } from "../price-map";
 
 const prices: DirectiveJson[] = [
   {
@@ -103,38 +102,6 @@ describe("same-day reciprocal settlement", () => {
     );
     expect(settled.getRate("EUR", "USD")?.toString()).toBe("1.25");
     expect(settled.getRate("USD", "EUR", "2026-01-02")?.toString()).toBe("0.8");
-  });
-});
-
-describe("convertInventory", () => {
-  const map = buildPriceMap(prices);
-
-  it("passes through amounts already in the target", () => {
-    const bal = new Map([["USD", new BigNumber("100")]]);
-    const out = convertInventory(bal, "USD", map);
-    expect(out.get("USD")?.toString()).toBe("100");
-  });
-
-  it("values a foreign currency at the latest rate", () => {
-    const bal = new Map([["EUR", new BigNumber("100")]]);
-    const out = convertInventory(bal, "USD", map);
-    expect(out.get("USD")?.toString()).toBe("120"); // 100 * 1.20
-  });
-
-  it("sums mixed currencies into the target", () => {
-    const bal = new Map([
-      ["USD", new BigNumber("50")],
-      ["EUR", new BigNumber("100")],
-    ]);
-    const out = convertInventory(bal, "USD", map);
-    expect(out.get("USD")?.toString()).toBe("170"); // 50 + 120
-  });
-
-  it("leaves unconvertible currencies in place", () => {
-    const bal = new Map([["JPY", new BigNumber("1000")]]);
-    const out = convertInventory(bal, "USD", map);
-    expect(out.get("JPY")?.toString()).toBe("1000");
-    expect(out.has("USD")).toBe(false);
   });
 });
 

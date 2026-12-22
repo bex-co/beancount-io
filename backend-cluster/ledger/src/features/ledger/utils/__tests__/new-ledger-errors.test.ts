@@ -3,7 +3,6 @@ import {
   atLinesBeforeEdits,
   newLedgerErrors,
   projectNewLedgerErrors,
-  refuseNewLedgerErrors,
   refuseProjectedErrors,
   type LineEdit,
 } from "../new-ledger-errors";
@@ -17,6 +16,15 @@ const at = (message: string, filename: string, lineno: number) => ({
   message,
   source: { filename, lineno },
 });
+
+// Production composes the projection and the refusal (ledger-journal-service,
+// api/entries); these tests pin that composition's wording and refusal kinds.
+const refuseViaProjection = async (
+  after: readonly BeancountErrorPublic[],
+  before: () => Promise<readonly BeancountErrorPublic[]>,
+  action: Parameters<typeof refuseProjectedErrors>[1],
+): Promise<void> =>
+  refuseProjectedErrors(await projectNewLedgerErrors(after, before), action);
 
 describe("newLedgerErrors", () => {
   it("returns only the errors the projection adds", () => {
@@ -628,7 +636,7 @@ describe("projectNewLedgerErrors", () => {
   });
 });
 
-describe("refuseNewLedgerErrors", () => {
+describe("the write gate over a fresh projection", () => {
   const balance = at(
     "Balance failed for Assets:Cash: expected 49.75 USD, got 73.25 USD",
     "main.bean",
@@ -639,13 +647,13 @@ describe("refuseNewLedgerErrors", () => {
     // The counts are reported on the response whether the write is refused,
     // committed, or previewed, so the laziness had to go (w23-routine/161).
     const before = jest.fn(async () => []);
-    await refuseNewLedgerErrors([], before, "delete");
+    await refuseViaProjection([], before, "delete");
     expect(before).toHaveBeenCalled();
   });
 
   it("refuses an introduced error, naming the write", async () => {
     await expect(
-      refuseNewLedgerErrors([balance], async () => [], "delete"),
+      refuseViaProjection([balance], async () => [], "delete"),
     ).rejects.toMatchObject({
       constructor: NewLedgerErrorsError,
       message:
@@ -662,7 +670,7 @@ describe("refuseNewLedgerErrors", () => {
     const parse = (lineno: number) =>
       at("parse error: unexpected input", "2024.bean", lineno);
     await expect(
-      refuseNewLedgerErrors(
+      refuseViaProjection(
         [parse(7), parse(7), parse(7), parse(9)],
         async () => [],
         "update",
@@ -678,7 +686,7 @@ describe("refuseNewLedgerErrors", () => {
   // only new error is imbalance must read the same, not VALIDATION_FAILED.
   it("refuses a lone introduced imbalance as UNBALANCED with the residual", async () => {
     await expect(
-      refuseNewLedgerErrors(
+      refuseViaProjection(
         [
           at(
             "Transaction does not balance: residual -0.50 USD",
@@ -699,7 +707,7 @@ describe("refuseNewLedgerErrors", () => {
 
   it("keeps VALIDATION_FAILED when imbalance arrives with another error", async () => {
     await expect(
-      refuseNewLedgerErrors(
+      refuseViaProjection(
         [
           at(
             "Transaction does not balance: residual -0.50 USD",
@@ -716,13 +724,13 @@ describe("refuseNewLedgerErrors", () => {
 
   it("lets a write through that leaves only errors the ledger had", async () => {
     await expect(
-      refuseNewLedgerErrors([balance], async () => [balance], "update"),
+      refuseViaProjection([balance], async () => [balance], "update"),
     ).resolves.toBeUndefined();
   });
 
   it("words a structured add as before", async () => {
     await expect(
-      refuseNewLedgerErrors([balance], async () => [], "add"),
+      refuseViaProjection([balance], async () => [], "add"),
     ).rejects.toThrow(/^adding these entries would introduce 1 new/);
   });
 });
@@ -742,7 +750,7 @@ describe("warnings and the write gate", () => {
   it("does not refuse a write that only adds a warning", async () => {
     const before = jest.fn(async () => []);
     await expect(
-      refuseNewLedgerErrors([warning], before, "add" as never),
+      refuseViaProjection([warning], before, "add" as never),
     ).resolves.toBeUndefined();
     // Read for the reported counts, not for a refusal (w23-routine/161).
     expect(before).toHaveBeenCalled();
@@ -750,7 +758,7 @@ describe("warnings and the write gate", () => {
 
   it("still refuses a real new error beside a warning", async () => {
     await expect(
-      refuseNewLedgerErrors(
+      refuseViaProjection(
         [warning, { message: "does not balance", severity: "error" as const }],
         async () => [],
         "add" as never,

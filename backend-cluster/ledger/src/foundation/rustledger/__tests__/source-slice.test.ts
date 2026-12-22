@@ -8,7 +8,6 @@ import {
   endPushScopePlan,
   entryBalances,
   findEntrySlice,
-  findEntrySliceBySourceSha,
   includeTraversalOrder,
   indexDatedBlocks,
   isTransactionBlock,
@@ -1337,34 +1336,6 @@ describe("sliceSha256 — Fava parity", () => {
   });
 });
 
-describe("findEntrySliceBySourceSha — inventory-independent CAS relocation", () => {
-  const sell =
-    '2024-02-01 * "Sell"\n' +
-    "  Assets:Broker  -5 HOOL {}\n" +
-    "  Assets:Cash    600 USD\n" +
-    "  Income:Gains";
-  const sha = sliceSha256(sell);
-
-  it("finds a lot-reducing source block after unrelated lines shift it", () => {
-    const shifted = `; concurrent comment\n\n${sell}\n`;
-    expect(
-      findEntrySliceBySourceSha("sell.bean", shifted, sha, 0),
-    ).toMatchObject({
-      file: "sell.bean",
-      slice: sell,
-      startLine: 2,
-      localOccurrence: 0,
-    });
-  });
-
-  it("disambiguates byte-identical source blocks by local occurrence", () => {
-    const duplicates = `${sell}\n\n${sell}\n`;
-    expect(
-      findEntrySliceBySourceSha("sell.bean", duplicates, sha, 1)?.startLine,
-    ).toBe(5);
-  });
-});
-
 describe("deleteSliceFromFile — Fava parity, minus one separator", () => {
   // Fava kept the blank lines on both sides of the deleted block; one of
   // them now goes with it, so its two adjacent blanks become one (w23-routine/055).
@@ -2314,9 +2285,6 @@ describe("every date spelling the lexer reads", () => {
       endLine: 5,
       localOccurrence: 0,
     });
-    expect(
-      findEntrySliceBySourceSha("main.bean", source, sliceSha256(text), 0),
-    ).toEqual(slice);
   });
 
   it("gives a slash-dated entry between two dash-dated ones its own slice", () => {

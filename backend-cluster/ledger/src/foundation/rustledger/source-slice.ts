@@ -993,23 +993,6 @@ export function entrySliceFromSourceLocation(
 }
 
 /**
- * Re-locate the Nth byte-identical source block in a fresh file revision.
- * This is inventory-independent and therefore safe for lot reductions whose
- * booked representation cannot be recreated from the target file alone.
- */
-export function findEntrySliceBySourceSha(
-  file: string,
-  fileText: string,
-  sha256: string,
-  localOccurrence: number,
-): EntrySlice | null {
-  const slice = indexDatedBlocks(file, fileText).bySha.get(sha256)?.[
-    localOccurrence
-  ];
-  return slice ? { ...slice } : null;
-}
-
-/**
  * The order beancount parses files: a DFS from the entry point following
  * `include` directives in DECLARATION order (a glob include expands to its
  * matches in sorted order, matching Python `glob.glob`). This is the SAME order
