@@ -138,8 +138,10 @@ Resolve any disagreement before asking for approval.
 
 <!-- recipe: statement-arithmetic -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT $included_total AS included_total, $opening + $included_total AS computed_ending, $printed_ending - ($opening + $included_total) AS gap, sum(number) AS ledger_window WHERE account = '$account' AND currency = '$currency' AND date >= $start AND date < $end_plus_1"
+bea --file "$ledger" --json --no-input query "SELECT $included_total AS included_total, $opening + $included_total AS computed_ending, $printed_ending - ($opening + $included_total) AS gap FROM #accounts LIMIT 1"
 ```
+
+Every figure here comes from the statement, so `FROM #accounts LIMIT 1` makes the query answer with one row whatever the ledger holds. Do not add the ledger's postings to it: a sum over no postings returns no row at all, which hides the gap. No row is never a gap of zero.
 
 A nonzero `gap` is an extraction problem — a misread amount, a missed row, a sign flip — not a ledger discrepancy. Report it with the figures and stop before Match; never improve the match rate by quietly re-reading or dropping rows until it ties.
 
@@ -151,6 +153,8 @@ Copy both `postings` and `total` into Coverage for each currency.
 ```sh
 bea --file "$ledger" --json --no-input query "SELECT currency, count(position) AS postings, sum(number) AS total WHERE account = '$account' AND date >= $start AND date < $end_plus_1 GROUP BY currency ORDER BY currency"
 ```
+
+No rows means the ledger has no postings to that account in the period; check the account name, then write "none" in Coverage. When the name is right, every included row goes on to Match as usual, usually as missing-in-ledger.
 
 ### 4. Match
 
@@ -198,11 +202,27 @@ bea --file "$ledger" --json --no-input query "SELECT sum(number) AS ledger, sum(
 
 - `$statement_ending` is the statement's ending balance in ledger sign: negated for a liability, so a card's printed "New Balance 342.20" is `-342.20`.
 - `$proposed_net` is the signed sum of the proposed missing-in-ledger target postings, written as decimal literals (e.g. `-3.00`, or `(-54.20 + -12.00)`); use `0.00` when nothing is proposed. `$assertion_date` is the day after the statement's last day.
-- Show the command and its `rows` in the proposal. Any arithmetic you restate in prose — e.g. `2945.00 − 3.00 = 2942.00` — must copy the operands and result from that output. If the query returns no row or null, the account has no postings before that date; state that rather than assuming zero silently.
+- Show the command and its `rows` in the proposal. Any arithmetic you restate in prose — e.g. `2945.00 − 3.00 = 2942.00` — must copy the operands and result from that output. If the query returns no row, nothing was computed: follow "No postings before the assertion date" below before saying anything about the residual.
 - If a figure you wrote disagrees with the output, correct it before asking for approval. After any revision, rerun the query; never carry numbers over from an earlier draft.
 - The residual's sign is part of the result: negative means the ledger would hold more than the statement says; positive means less.
 
-When the ledger is already red — most often the user's own balance assertion failing, the very thing this reconcile is diagnosing — every read refuses under `--json` with `Ledger has N error(s). Pass --allow-errors to report anyway.`, not with an engine failure. Re-run the **read-only** diagnosis (the postings query in `references/matching.md` and the tie-out) with `--allow-errors`, as in the recipe below; tell the user the errors its answer reports (`ledger_valid: false`, `ledger_errors`; on `bea` 0.3.1 the `check` recipe names them) instead of hiding them. Writes stay strict by default: always run the confirmed batch without `--allow-errors` first. When the residual is exactly zero, writing the missing rows clears the failing assertion, so the batch passes on its own. When the residual is nonzero, the batch is refused naming the still-failing assertion; if — and only if — that refusal names the assertion being diagnosed alone (same file, line, account, and expected amount, no row errors and no other ledger errors), re-run once with `--allow-errors`, report that the ledger stays red on it until the mismatch is resolved, and propose no assertion. The flag tolerates only errors the ledger already had, so this lands true rows without hiding anything new; any other refusal means fix the proposal, not flag it through.
+**No postings before the assertion date.** The tie-out returns no row for a new account's first statement, and also for a mistyped account or currency. Find out which:
+
+<!-- recipe: postings-before-assertion -->
+```sh
+bea --file "$ledger" --json --no-input query "SELECT currency, count(position) AS postings WHERE account = '$account' AND date < $assertion_date GROUP BY currency ORDER BY currency"
+```
+
+A row for the statement's currency means the tie-out was run with a wrong value: correct it and rerun. With no such row the ledger balance is `0.00`, so run the same arithmetic on that:
+
+<!-- recipe: tie-out-no-postings -->
+```sh
+bea --file "$ledger" --json --no-input query "SELECT account, open.currencies AS currencies, 0.00 AS ledger, 0.00 + $proposed_net AS projected, $statement_ending - (0.00 + $proposed_net) AS residual FROM #accounts WHERE account = '$account'"
+```
+
+No row here means the ledger has no account of that name: correct the name. `currencies` lists what the account may hold (null means any); if the statement's currency is not in it, stop and ask. Otherwise this is the executed residual, under the same rules as any other. Show both outputs and say that the account had no postings in that currency before the assertion date, naming any other currencies it holds.
+
+When the ledger is already red — most often the user's own balance assertion failing, the very thing this reconcile is diagnosing — every read refuses under `--json` with `Ledger has N error(s). Pass --allow-errors to report anyway.`, not with an engine failure. Re-run the **read-only** diagnosis (Coverage's queries, the postings query in `references/matching.md`, and the tie-out with its no-postings queries) with `--allow-errors` after `query`, as in the recipe below; tell the user the errors its answer reports (`ledger_valid: false`, `ledger_errors`; on `bea` 0.3.1 the `check` recipe names them) instead of hiding them. Writes stay strict by default: always run the confirmed batch without `--allow-errors` first. When the residual is exactly zero, writing the missing rows clears the failing assertion, so the batch passes on its own. When the residual is nonzero, the batch is refused naming the still-failing assertion; if — and only if — that refusal names the assertion being diagnosed alone (same file, line, account, and expected amount, no row errors and no other ledger errors), re-run once with `--allow-errors`, report that the ledger stays red on it until the mismatch is resolved, and propose no assertion. The flag tolerates only errors the ledger already had, so this lands true rows without hiding anything new; any other refusal means fix the proposal, not flag it through.
 
 An approved new account may need to open before that batch. Try the strict
 `open` recipe first. Only when its refusal names that same diagnosed assertion

@@ -2690,13 +2690,13 @@ class TestBeaRecipes(unittest.TestCase):
         # Statement ties against itself: computed ending equals printed, gap zero.
         self.assertEqual(
             self.recipe("statement-arithmetic")["rows"],
-            [["-66.20", "933.80", "0.00", "933.80"]],
+            [["-66.20", "933.80", "0.00"]],
         )
         # A printed ending the rows do not reach is an extraction gap, signed.
         self.values.update(printed_ending="930.00")
         self.assertEqual(
             self.recipe("statement-arithmetic")["rows"],
-            [["-66.20", "933.80", "-3.80", "933.80"]],
+            [["-66.20", "933.80", "-3.80"]],
         )
         # Credits belong in the source net, not just in the ending balance.
         statement = SUITE / "beancount-reconcile/evals/files/eval2_statement.csv"
@@ -2708,8 +2708,59 @@ class TestBeaRecipes(unittest.TestCase):
         )
         answer = self.recipe("statement-arithmetic")["rows"][0]
         self.assertEqual(Decimal(answer[0]), sum(amounts))
-        self.assertEqual(answer[1:], ["2902.70", "0.00", "933.80"])
+        self.assertEqual(answer[1:], ["2902.70", "0.00"])
         self.assertEqual(ledger.read_bytes(), before)
+
+    def test_statement_gap_and_first_tie_out_answer_with_no_postings(self):
+        # w1/671: a sum over no postings returns no row, which hid a misread
+        # statement's gap and left a new account's residual uncomputed.
+        ledger = self.books / "main.bean"
+        ledger.write_text(
+            'option "operating_currency" "USD"\n'
+            "2026-01-01 open Assets:Checking\n"
+            "2026-01-01 open Assets:Savings USD,EUR\n"
+            "2026-01-01 open Equity:Opening\n"
+            '2026-05-31 * "Opening"\n  Assets:Checking 1450.00 USD\n  Equity:Opening\n'
+        )
+        before = ledger.read_bytes()
+        self.values.update(
+            ledger=str(ledger), account="Assets:Checking", currency="USD",
+            opening="1450.00", included_total="(500.00 + -42.00)", printed_ending="1918.00",
+        )
+        # The same misread statement shows its gap in a month with no postings and one with some.
+        for start, end, window in (("2026-06-01", "2026-07-01", []),
+                                   ("2026-05-01", "2026-06-01", [["USD", 1, "1450.00"]])):
+            with self.subTest(start=start):
+                self.values.update(start=start, end_plus_1=end)
+                self.assertEqual(self.recipe("coverage-ledger-side")["rows"], window)
+                self.assertEqual(self.recipe("statement-arithmetic")["rows"], [["458.00", "1908.00", "10.00"]])
+
+        # A new account's first statement: no tie-out row, no postings, then an executed zero residual.
+        self.values.update(account="Assets:Savings", assertion_date="2026-07-01",
+                           proposed_net="(500.00 + -66.20)", statement_ending="433.80")
+        self.assertEqual(self.recipe("tie-out")["rows"], [])
+        self.assertEqual(self.recipe("postings-before-assertion")["rows"], [])
+        empty = [["Assets:Savings", ["USD", "EUR"], "0.00", "433.80", "0.00"]]
+        self.assertEqual(self.recipe("tie-out-no-postings")["rows"], empty)
+        self.assertEqual(self.recipe("tie-out-no-postings", statement_ending="430.80")["rows"][0][-1], "-3.00")
+        # A mistyped account has no postings either, but never gets a residual.
+        self.values.update(account="Assets:Savngs", statement_ending="433.80")
+        self.assertEqual(self.recipe("postings-before-assertion")["rows"], [])
+        self.assertEqual(self.recipe("tie-out-no-postings")["rows"], [])
+        # An account that does have postings says so, so a mistyped currency is caught.
+        self.values.update(account="Assets:Checking", currency="USDD")
+        self.assertEqual(self.recipe("tie-out")["rows"], [])
+        self.assertEqual(self.recipe("postings-before-assertion")["rows"], [["USD", 1]])
+        self.assertEqual(ledger.read_bytes(), before)
+
+        # The first statement's own assertion can already be in the ledger, failing.
+        ledger.write_text(ledger.read_text() + "2026-07-01 balance Assets:Savings 433.80 USD\n")
+        self.values.update(account="Assets:Savings", currency="USD")
+        self.recipe("tie-out-no-postings", succeeds=False)
+        self.assertEqual(self.recipe("tie-out-on-a-red-ledger")["rows"], [])
+        for name, rows in (("postings-before-assertion", []), ("tie-out-no-postings", empty),
+                           ("statement-arithmetic", [["458.00", "1908.00", "10.00"]])):
+            self.assertEqual(self.recipe(name, extra=("--allow-errors",))["rows"], rows)
 
     def test_coverage_window_keeps_its_last_day_reports_an_empty_window_and_keeps_precision(self):
         # w2/m48/t007: the window's edges, an empty window, and a fund's
@@ -2745,7 +2796,7 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual(self.recipe("coverage-ledger-side")["rows"], [["FUND", 2, "1.245"]])
         self.assertEqual(
             self.recipe("statement-arithmetic")["rows"],
-            [["1.245", "1.245", "-0.005", "1.245"]],
+            [["1.245", "1.245", "-0.005"]],
         )
         self.assertEqual(ledger.read_bytes(), before)
 
