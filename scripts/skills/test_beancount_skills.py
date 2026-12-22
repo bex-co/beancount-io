@@ -2930,9 +2930,48 @@ class TestBeaRecipes(unittest.TestCase):
         self.recipe("batch")
         self.recipe("check")
         self.assertEqual(self.recipe("tax-period")["rows"], [["-80.00", "USD"]])
-        self.assertEqual(self.recipe("tax-owed", end="2026-11-01")["rows"], [["-16.00", "USD"]])
+        self.assertEqual(self.recipe("tax-owed", end="2026-10-21")["rows"], [["-16.00", "USD"]])
+        self.assertEqual(self.recipe("tax-period", start="2026-10-01", end="2026-10-21")["rows"], [["-16.00", "USD"]])
         # Q4 holds both a collection and the Q3 remittance: only the collection counts.
         self.assertEqual(self.recipe("tax-period", start="2026-10-01", end="2027-01-01")["rows"], [["-16.00", "USD"]])
+
+    def test_read_after_a_remittance_shows_whether_it_covered_the_period(self):
+        text = (SUITE / "beancount-invoices/SKILL.md").read_text(encoding="utf-8")
+        documented = re.search(
+            r"run `tax-owed` with `\$end` set to (.+?), then `tax-period` with "
+            r"`\$start` set to (.+?) and `\$end` set to (.+?) \(", text)
+        self.assertIsNotNone(documented, "the skill says how to read the period after its remittance")
+        # The period is Q3; every remittance below is dated 2026-10-20.
+        dates = {"the period's `$end`": "2026-10-01", "the day after the remittance": "2026-10-21"}
+        owed_end, later_start, later_end = (dates[phrase] for phrase in documented.groups())
+
+        tax = "Liabilities:SalesTax"
+
+        def entry(day, amount):
+            return f'{day} * "Tax"\n  {tax}  {amount}\n  Equity:Other\n'
+
+        q3, q4 = entry("2026-09-01", "-80.00 USD"), entry("2026-10-05", "-16.00 USD")
+        euros = entry("2026-09-02", "-50.00 EUR") + entry("2026-10-06", "-7.00 EUR")
+        paid, short = entry("2026-10-20", "80.00 USD"), entry("2026-10-20", "75.00 USD")
+        cases = {
+            "covered": (q3 + q4 + paid, {}),
+            "5.00 short": (q3 + q4 + short, {"USD": -5}),
+            "overpaid": (q3 + q4 + entry("2026-10-20", "90.00 USD"), {"USD": 10}),
+            "covered, nothing collected since": (q3 + paid, {}),
+            "5.00 short, nothing collected since": (q3 + short, {"USD": -5}),
+            "one currency unpaid": (q3 + q4 + euros + paid, {"EUR": -50}),
+            "both currencies paid": (q3 + q4 + euros + paid + entry("2026-10-20", "50.00 EUR"), {}),
+            "paid in the wrong currency": (q3 + entry("2026-10-20", "80.00 EUR"), {"EUR": 80, "USD": -80}),
+        }
+        self.values.update(tax_account=tax)
+        for name, (body, expected) in cases.items():
+            with self.subTest(case=name):
+                self.mixed_currency_ledger(tax, "Equity:Other", body=body)
+                owed = {row[1]: Decimal(row[0]) for row in self.recipe("tax-owed", end=owed_end)["rows"]}
+                later = {row[1]: Decimal(row[0]) for row in
+                         self.recipe("tax-period", start=later_start, end=later_end)["rows"]}
+                gaps = {c: owed.get(c, 0) - later.get(c, 0) for c in {*owed, *later}}
+                self.assertEqual({c: gap for c, gap in gaps.items() if gap}, expected)
 
     def test_aging_reads_terms_from_the_issuing_posting_and_ties_to_the_balance(self):
         self.open_ledger("Assets:Checking", "Assets:AccountsReceivable", "Liabilities:AccountsPayable",
