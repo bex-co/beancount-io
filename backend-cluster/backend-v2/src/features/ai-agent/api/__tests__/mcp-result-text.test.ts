@@ -191,6 +191,23 @@ describe("renderToolText", () => {
     expect(carried(text)).toEqual(envelope);
   });
 
+  // w31-routine/638: a read with no count of its own names its cut itself.
+  it("leads a cut read with the note it carries, and the rest with ok", () => {
+    const payload = { accounts: ["Assets:Cash"], accountCount: 2 };
+    const note = "2 open accounts (showing 1–1, cut at 100 KB)";
+    const cut = Object.defineProperty({ ...payload }, CUT_AT_RESULT_CEILING, {
+      value: note,
+    });
+    const text = renderToolText("getLedgerContext", { ok: true, result: cut });
+    expect(text.split("\n")[0]).toBe(`getLedgerContext: ${note}`);
+    expect(carried(text)).toEqual({ ok: true, result: payload });
+    expect(
+      renderToolText("getLedgerContext", { ok: true, result: payload }).split(
+        "\n",
+      )[0],
+    ).toBe("getLedgerContext: ok");
+  });
+
   it("counts the one collection a payload wraps", () => {
     const envelope = {
       ok: true,

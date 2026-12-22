@@ -154,6 +154,10 @@ function summaryLine(
     const truncated = record.truncated === true ? " (truncated)" : "";
     return `${countNoun(record.rowCount, "row")}${truncated}`;
   }
+  // A read that names its own cut leads with it: getLedgerContext's lists
+  // and where each is read whole (w31-routine/638).
+  const note = Reflect.get(record, CUT_AT_RESULT_CEILING);
+  if (typeof note === "string") return firstLine(`${toolName}: ${note}`);
   // A payload that is one collection under one key — `{ledgers: [...]}`,
   // `{files: [...]}` — is countable, and the count is the useful line.
   const entries = Object.entries(record);

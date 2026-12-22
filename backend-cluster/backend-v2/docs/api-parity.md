@@ -602,6 +602,15 @@ the milestone open even if all currently implemented tests pass.
   take no `offset` and list the whole folder, the list the dashboard and
   mobile Files views read; `directory-listing-parity.test.ts` lists 400 files
   through all three.
+- Deliberate protocol difference: the `getLedgerContext` tool lists each name
+  once, its `attributes` keeping `tags`, `links` and `closedAccounts` and
+  leaving out the accounts, currencies, years and payees the result already
+  lists, and stops at 100 KB of serialized result. It keeps the leading open
+  accounts (at least one), then the closed accounts, tags and links that fit,
+  with `accountCount` every open account (w31-routine/638). The `accounts` and
+  `attributes` resources, REST `…/accounts` and `…/attributes` and GraphQL
+  `getLedgerAttributes` return the whole list and document;
+  `ledger-context-ceiling.test.ts` reads 3,000 accounts through each.
 
 The live registry now has 0 REST and 0 MCP deferred operations. The frozen
 baseline remains unchanged; none of these changes closes the milestone or

@@ -12,8 +12,12 @@ import { toolOutputSchema } from "./types";
 import { runToolSafely } from "../utils/run-tool";
 import {
   CUT_AT_CEILING,
+  CUT_AT_RESULT_CEILING,
   LEAD_LINE_BYTES,
+  MAX_TOOL_RESULT_BYTES,
+  leadingItemsWithin,
   pageWithin,
+  serializedBytes,
 } from "../utils/result-ceiling";
 
 const toolLogger = logger.child({ module: "tool:ledger-context" });
@@ -138,31 +142,135 @@ export async function executeCheckLedger(
 
 // --- getLedgerContext -----------------------------------------------------
 
-export const getLedgerContextDescription =
-  "Read a ledger's working vocabulary in one call: attributes, open accounts, currencies, payees, years, and source files. Only payees are capped (payeeLimit, default 50; payeeCount is the full count).";
+export const getLedgerContextDescription = `Read a ledger's vocabulary in one call: open accounts, currencies, payees (payeeLimit of them, default 50), years, source files, and attributes (tags, links, closedAccounts). accountCount and payeeCount count all; lists are ${CUT_AT_CEILING}, accounts last, and beancount://{owner}/{name}/accounts?status=open lists them all.`;
 
 export const getLedgerContextInputSchema = z.object({
-  payeeLimit: z
-    .number()
-    .int()
-    .min(1)
-    .max(500)
-    .optional()
-    .describe("How many payees to return; defaults to 50."),
+  // Described by the tool: tools/list has no room to say it twice.
+  payeeLimit: z.number().int().min(1).max(500).optional(),
 });
 
 export const getLedgerContextOutputSchema = toolOutputSchema(
   z.object({
     attributes: z.unknown(),
     accounts: z.array(z.string()),
+    // Counts publish as plain numbers: `.int()` writes 56 bytes of
+    // safe-integer bounds into tools/list for each (w31-routine/637).
+    accountCount: z.number(),
     currencies: z.array(z.string()),
     payees: z.array(z.string()),
-    payeeCount: z.number().int(),
+    payeeCount: z.number(),
     years: z.array(z.string()),
     sourceFiles: z.array(z.string()),
-    sourceFileCount: z.number().int(),
+    sourceFileCount: z.number(),
   }),
 );
+
+type LedgerContext = {
+  attributes: Record<string, unknown> & {
+    tags?: string[];
+    links?: string[];
+    closedAccounts: string[];
+  };
+  accounts: string[];
+  accountCount: number;
+  currencies: string[];
+  payees: string[];
+  payeeCount: number;
+  years: string[];
+  sourceFiles: string[];
+  sourceFileCount: number;
+};
+
+/**
+ * The lists a context over the result ceiling shortens, in the order they
+ * claim its room (w31-routine/638): the open accounts every write draws from,
+ * then the attributes' closed accounts, tags, and links, which grow by one
+ * for each git-stored receipt. The first list cut names the resource that
+ * reads it whole.
+ */
+const CUT_LISTS = [
+  { key: "accounts", noun: "open account", read: "accounts?status=open" },
+  {
+    key: "closedAccounts",
+    noun: "closed account",
+    read: "accounts?status=closed",
+  },
+  { key: "tags", noun: "tag", read: "tags" },
+  { key: "links", noun: "link", read: "links" },
+] as const;
+
+type CutList = (typeof CUT_LISTS)[number]["key"];
+
+function withLists(
+  context: LedgerContext,
+  lists: Record<CutList, string[]>,
+): LedgerContext {
+  const { accounts, ...attributes } = lists;
+  return {
+    ...context,
+    attributes: { ...context.attributes, ...attributes },
+    accounts,
+  };
+}
+
+/**
+ * The context within `MAX_TOOL_RESULT_BYTES` with room for its lead line, or
+ * the context itself when it fits. A ledger with one account per vendor
+ * passes 100 KB at about 2,400 accounts, so each list in `CUT_LISTS` keeps
+ * its leading items while the result fits, the accounts at least one. The
+ * counts still name every account and payee, and the cut result carries the
+ * lead line that says which lists were cut and where the first is read whole.
+ */
+function contextWithin(
+  context: LedgerContext,
+  ledgerId: string,
+): LedgerContext {
+  const bytes = (value: LedgerContext) =>
+    serializedBytes({ ok: true, result: value }) + LEAD_LINE_BYTES;
+  if (bytes(context) <= MAX_TOOL_RESULT_BYTES) return context;
+  const { accounts, attributes } = context;
+  const whole: Record<CutList, string[]> = {
+    accounts,
+    closedAccounts: attributes.closedAccounts,
+    tags: attributes.tags ?? [],
+    links: attributes.links ?? [],
+  };
+  const kept: Record<CutList, string[]> = {
+    accounts: [],
+    closedAccounts: [],
+    tags: [],
+    links: [],
+  };
+  let used = bytes(withLists(context, kept));
+  for (const { key } of CUT_LISTS) {
+    let items = leadingItemsWithin(whole[key], used);
+    // Each list's `[]` is already counted in `used`.
+    const size = serializedBytes(items) - 2;
+    // Only the accounts keep their first item past the ceiling.
+    if (key !== "accounts" && used + size > MAX_TOOL_RESULT_BYTES) items = [];
+    else used += size;
+    kept[key] = items;
+  }
+  const [first, ...others] = CUT_LISTS.filter(
+    ({ key }) => kept[key].length < whole[key].length,
+  ).map(({ key, noun, read }) => {
+    const total = whole[key].length;
+    const shown = kept[key].length > 0 ? `1–${kept[key].length}` : "none";
+    return { count: `${total} ${noun}${total === 1 ? "" : "s"}`, shown, read };
+  });
+  // Only lists too short to cut: the rest of the result is over on its own.
+  if (!first) return context;
+  const also = others.length
+    ? `; also cut: ${others.map((o) => `${o.count} (showing ${o.shown})`).join(", ")}`
+    : "";
+  return Object.defineProperty(
+    withLists(context, kept),
+    CUT_AT_RESULT_CEILING,
+    {
+      value: `${first.count} (showing ${first.shown}, ${CUT_AT_CEILING}; beancount://${ledgerId}/${first.read} lists them all)${also}`,
+    },
+  );
+}
 
 export async function executeGetLedgerContext(
   ctx: Pick<ToolContext, "services" | "identity" | "ledgerId">,
@@ -190,21 +298,37 @@ export async function executeGetLedgerContext(
           services.ledgerData.getYears({ ledgerId, identity }),
           services.ledgerData.getSourceFiles({ ledgerId, identity }),
         ]);
-      return {
-        // The attributes document carries every payee again; hold it to the
-        // same limit, in a copy, so asking for one payee returns one
-        // (w6/013). The standalone attributes and payees reads stay whole.
-        attributes: Array.isArray(attributes?.payees)
-          ? { ...attributes, payees: attributes.payees.slice(0, payeeLimit) }
-          : attributes,
-        accounts,
-        currencies,
-        payees: payees.slice(0, payeeLimit),
-        payeeCount: payees.length,
-        years,
-        sourceFiles,
-        sourceFileCount: sourceFiles.length,
-      };
+      // The attributes document repeats every account, currency, year and
+      // payee the result already lists, which made 1,512 accounts 124 KB.
+      // Its copy keeps only what the result does not: tags, links, and the
+      // accounts that are not open (w31-routine/638). The payees it no
+      // longer repeats were the ones w6/013 held to `payeeLimit`. The
+      // attributes resource, REST and GraphQL stay whole.
+      const {
+        accounts: listed = [],
+        currencies: _currencies,
+        years: _years,
+        payees: _payees,
+        ...rest
+      } = attributes;
+      const open = new Set(accounts);
+      return contextWithin(
+        {
+          attributes: {
+            ...rest,
+            closedAccounts: listed.filter((account) => !open.has(account)),
+          },
+          accounts,
+          accountCount: accounts.length,
+          currencies,
+          payees: payees.slice(0, payeeLimit),
+          payeeCount: payees.length,
+          years,
+          sourceFiles,
+          sourceFileCount: sourceFiles.length,
+        },
+        ledgerId,
+      );
     },
   });
 }

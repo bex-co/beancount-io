@@ -235,6 +235,21 @@ const CLAIMS: Claim[] = [
         : ["listLedgerFiles.description"],
   },
   {
+    // w31-routine/638: the vocabulary read stops at the same byte ceiling,
+    // and the description names it and where every open account is read.
+    id: "getLedgerContext stops at 100 KB",
+    doc: "`getLedgerContext` lists each name once and stops at 100 KB of serialized result",
+    violations: (s) =>
+      MAX_TOOL_RESULT_BYTES === 100_000 &&
+      s.tools
+        .get("getLedgerContext")
+        ?.description?.includes(
+          "lists are cut at 100 KB, accounts last, and beancount://{owner}/{name}/accounts?status=open lists them all",
+        )
+        ? []
+        : ["getLedgerContext.description"],
+  },
+  {
     // w31-routine/009: the guide said there was no query-length ceiling after
     // MAX_BQL_QUERY_BYTES shipped; the served BQL tools state the same cap.
     id: "a BQL query is at most 262144 bytes",

@@ -16,8 +16,9 @@ export const CUT_AT_CEILING = `cut at ${MAX_TOOL_RESULT_BYTES / 1000} KB`;
 
 /**
  * Set on a payload a tool cut to fit `MAX_TOOL_RESULT_BYTES`, for the MCP
- * text block's lead line; never part of the public envelope. `true`, or on a
- * write result the note its summary ends with (w31-routine/633).
+ * text block's lead line; never part of the public envelope. `true`, on a
+ * write result the note its summary ends with (w31-routine/633), or on a
+ * read with no count of its own the lead line itself (w31-routine/638).
  */
 export const CUT_AT_RESULT_CEILING = Symbol("cutAtResultCeiling");
 

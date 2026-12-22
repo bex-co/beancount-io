@@ -340,7 +340,7 @@ the principal inputs; inspect the schema before constructing a call.
 | `runBqlQueryStructured`         | `{ "query": "BALANCES" }`; returns column metadata (`dtype` labels) and rows, or a structured text result, matching REST JSON and GraphQL `queryShell`, cut at 1,000 rows or 100 KB with `truncated: true`.                                                                                                                                                                                                               | Read               |
 | `listLedgers`                   | Optional `page`, `limit` (at most 100); omit both for every ledger. A pinned credential returns its one ledger. Start here, then `getLedgerContext`.                                                                                                                                                                                                                                                                      | Read               |
 | `checkLedger`                   | Optional `limit` (default 100, at most 1,000), `offset`; `errorCount` (every bean-check error), one page of the errors with file and line in file and line order, entry counts, and the latest commit, in one call. A page also stops at 100 KB, so long errors return fewer than `limit`: `page.nextOffset` is where the next page starts. The text leads with the count and the first error, or `No bean-check errors.` Call after any write. | Read               |
-| `getLedgerContext`              | Optional `payeeLimit`; attributes, open accounts, currencies, payees, years, and source files with counts.                                                                                                                                                                                                                                                                                                                | Read               |
+| `getLedgerContext`              | Optional `payeeLimit` (default 50); open accounts, currencies, payees, years and source files, with `accountCount`, `payeeCount` and `sourceFileCount`, and `attributes` holding `tags`, `links` and `closedAccounts`. Each name appears once, and a result stops at 100 KB, accounts kept longest: when `accountCount` is larger than `accounts`, `beancount://{owner}/{name}/accounts?status=open` lists them all. | Read               |
 | `listLedgerEntries`             | Optional `account`, `filter`, `time`, `directiveTypes`, `transactionSubtypes`, `documentSubtypes`, `customSubtypes`, `limit`, `offset`; journal entries with the `entry_hash` other tools take. `include_source` adds each entry's `source` (`path`, `lineno`, `text`, `sha256sum`, the text and checksum `getEntryContext` returns), or `null` for a copy or a managed price line; at most 200 entries per page with it. A page also stops at 100 KB, so wide entries return fewer than `limit`: `page.nextOffset` is where the next page starts. | Read               |
 | `getEntryContext`               | `entryHash` or `entry_hash` from `listLedgerEntries`; the source context around one entry — read before editing it. `generated_from` names the source of a plugin or pad copy. `document_file` names the file of a document the `option "documents"` folder supplies: its `slice` and `sha256sum` are empty and `updateEntrySource` and `deleteEntrySource` refuse it, so rename, move or delete that file instead. `not_booked: true` marks a transaction the ledger could not book; no balance counts it.                                                                                                                                                    | Read               |
 | `listLedgerFiles`               | Optional `dir_path`, `offset`; lists one directory level, directories first. A trailing `/` is ignored, so `Reports/` lists `Reports`. A `dir_path` that does not exist, or names a file, is `NOT_FOUND`. Each entry carries `path`, `name`, `type`, `size`, `sha` (the lock a delete or update sends back), `lastCommitSha`, `lastCommitterDate` and `lastAuthorDate` (`null` when unknown), as REST `GET …/files` returns them. A listing stops at 100 KB, about 300 entries: `page.total` counts the folder and `page.nextOffset` is where the next page starts. | Read               |
@@ -2773,6 +2773,20 @@ first entry left out. The text block leads with the cut, as in `400 items
 (showing 1–277, cut at 100 KB; next offset 277)`. A folder that fits returns
 whole, as before. REST `GET …/files` and GraphQL `getLedgerDirContent` list the
 whole folder (w31-routine/637).
+
+`getLedgerContext` lists each name once and stops at 100 KB of serialized
+result too. Its `attributes` repeated every open account, currency, year and
+payee the result already lists, so 1,512 open accounts made 124 KB; they now
+hold only `tags`, `links` and `closedAccounts`, the accounts that are not
+open, and the same 1,512 accounts make 62 KB. Past 100 KB the tool keeps the
+leading open accounts, at least one, then the closed accounts, tags and links
+that still fit. `accountCount` and `payeeCount` count all of them, and the
+text block leads with the cut, as in `getLedgerContext: 3000 open accounts
+(showing 1–2411, cut at 100 KB; beancount://alice/main/accounts?status=open
+lists them all)`. A ledger that fits returns its lists whole. The `accounts`,
+`tags`, `links` and `attributes` resources, REST `…/accounts` and
+`…/attributes`, and GraphQL `getLedgerAttributes` return every name
+(w31-routine/638).
 
 `listLedgers` and `listStagedBankTransactions` called with neither `page` nor
 `limit` return every row and report `hasMore: false`; the dashboard's Bank

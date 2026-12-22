@@ -152,8 +152,9 @@ describe("executeGetLedgerContext", () => {
     expect(result).toEqual({
       ok: true,
       result: {
-        attributes: { options: {} },
+        attributes: { options: {}, closedAccounts: [] },
         accounts: ["Expenses:Food", "Assets:Cash"],
+        accountCount: 2,
         currencies: ["USD", "EUR"],
         payees: ["bakery", "grocer"],
         payeeCount: 3,
@@ -165,16 +166,19 @@ describe("executeGetLedgerContext", () => {
   });
 
   /**
-   * w6/013. The attributes document repeats the ledger's whole payee list, so
-   * `payeeLimit: 1` still returned every payee inside `attributes`.
+   * w6/013 held the attributes document's repeat of every payee to
+   * `payeeLimit`; w31-routine/638 leaves out each list the result already
+   * carries at the top level (1,512 accounts sent twice were 124 KB), so a
+   * name appears once and the copy keeps only what the top level does not.
    */
-  describe("payee limit inside the attributes document", () => {
+  describe("each list once", () => {
     const payees = Array.from(
       { length: 60 },
       (_, i) => `payee ${String(i).padStart(2, "0")}`,
     );
     const attributes = () => ({
-      accounts: ["Assets:Cash", "Expenses:Food"],
+      // Ranked by use, as the ledger service ranks them, with one closed.
+      accounts: ["Expenses:Food", "Assets:Old", "Assets:Cash"],
       tags: ["trip"],
       links: ["receipt-1"],
       years: ["2025"],
@@ -191,32 +195,39 @@ describe("executeGetLedgerContext", () => {
       );
       if (!result.ok) throw new Error("Expected a context result");
       return result.result as {
-        attributes: ReturnType<typeof attributes>;
+        attributes: Record<string, unknown>;
+        accounts: string[];
+        accountCount: number;
         payees: string[];
         payeeCount: number;
       };
     };
 
-    it("holds both payee lists to the requested limit and keeps the count", async () => {
-      const result = await run({ payeeLimit: 1 });
-      expect(result.payees).toEqual(["payee 00"]);
-      expect(result.attributes.payees).toEqual(["payee 00"]);
-      expect(result.payeeCount).toBe(60);
-      // Every other attribute arrives untouched.
-      const { payees: _payees, ...rest } = result.attributes;
-      const { payees: _all, ...expected } = attributes();
-      expect(rest).toEqual(expected);
+    it("keeps tags, links and the accounts that are not open in the attributes copy", async () => {
+      const result = await run({});
+      expect(result.attributes).toEqual({
+        tags: ["trip"],
+        links: ["receipt-1"],
+        closedAccounts: ["Assets:Old"],
+      });
+      expect(result.accounts).toEqual(["Expenses:Food", "Assets:Cash"]);
+      expect(result.accountCount).toBe(2);
     });
 
-    it("applies the default limit of 50 to both lists", async () => {
+    it("holds the one payee list to the requested limit and keeps the count", async () => {
+      const result = await run({ payeeLimit: 1 });
+      expect(result.payees).toEqual(["payee 00"]);
+      expect(result.payeeCount).toBe(60);
+      expect(JSON.stringify(result)).not.toContain("payee 01");
+    });
+
+    it("applies the default limit of 50", async () => {
       const result = await run({});
-      expect(result.payees).toHaveLength(50);
-      expect(result.attributes.payees).toEqual(payees.slice(0, 50));
+      expect(result.payees).toEqual(payees.slice(0, 50));
     });
 
     it("returns every payee when the ledger has fewer than the limit", async () => {
       const result = await run({ payeeLimit: 500 });
-      expect(result.attributes.payees).toEqual(payees);
       expect(result.payees).toEqual(payees);
     });
 
@@ -224,7 +235,7 @@ describe("executeGetLedgerContext", () => {
       const full = attributes();
       const result = await run({ payeeLimit: 2 }, full);
       expect(result.attributes).not.toBe(full);
-      expect(full.payees).toHaveLength(60);
+      expect(full).toEqual(attributes());
     });
   });
 
