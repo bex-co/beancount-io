@@ -24,7 +24,41 @@ Status as of **2026-01-01**. Of the 2 ADRs, **1 are Done, 1 are Proposed, 0 are 
 | [002 · Two](./ADR002-dashboard-two.md) | Proposed | y |
 """
 
+SHA = "0123456789abcdef0123456789abcdef01234567"
+WORKFLOW = f"""name: CI
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # A comment may say uses: actions/checkout@v4 or npx eas-cli@16.
+      - uses: actions/checkout@{SHA} # v4.4.0
+      - run: npm test
+      - name: Tool
+        run: |
+          curl -sSfL -o tool.tar.gz "https://example.com/tool.tar.gz"
+          echo "$TOOL_SHA256  tool.tar.gz" | sha256sum --check
+          tar -xzf tool.tar.gz
+      - run: npx eas-cli@16.32.0 build
+  reuse:
+    uses: ./.github/workflows/other.yml
+  tag:
+    needs: build
+    permissions:
+      contents: write
+    steps:
+      - run: gh release create v1
+"""
+WORKFLOW_PATH = ".github/workflows/ci.yml"
+
 CLEAN = {
+    WORKFLOW_PATH: WORKFLOW,
+    "cli/action/action.yml": f"runs:\n  steps:\n    - uses: astral-sh/setup-uv@{SHA} # v9.0.0\n",
+    "mobile/deploy.sh": "npx eas-cli@16.32.0 update\n",
     "dashboard/src/a.ts": "import { b } from './b';\nimport x from '@/thing';\n",
     "dashboard/src/b.ts": "export const b = 1;\n",
     "dashboard/tsconfig.json": '{\n  // comment\n  "compilerOptions": {"paths": {"@/*": ["./src/*"]}},\n  "include": ["src"],\n}\n',
@@ -109,6 +143,43 @@ class RepoRulesTest(unittest.TestCase):
     def test_adr_index_status_mismatch_fails(self) -> None:
         files = dict(CLEAN, **{"docs/adrs/ADR001-cli-one.md": "- Status: Rejected\n"})
         self.assertFails(rules.run(self.repo(files)), "is 'Rejected' in the record but 'Done' in the index")
+
+    def assertWorkflowFails(self, old: str, new: str, fragment: str) -> None:
+        self.assertEqual(WORKFLOW.count(old), 1)
+        errors = rules.run(self.repo(dict(CLEAN, **{WORKFLOW_PATH: WORKFLOW.replace(old, new)})))
+        self.assertFails(errors, fragment)
+        self.assertEqual(len(errors), 1, errors)
+
+    def test_tag_pinned_action_fails(self) -> None:
+        for ref in ("v4", "main", SHA[:12]):
+            self.assertWorkflowFails(f"checkout@{SHA} # v4.4.0", f"checkout@{ref}", f"'actions/checkout@{ref}' is not pinned")
+
+    def test_tag_pinned_action_in_composite_action_fails(self) -> None:
+        files = dict(CLEAN, **{"cli/action/action.yml": "runs:\n  steps:\n    - uses: astral-sh/setup-uv@v9\n"})
+        self.assertFails(rules.run(self.repo(files)), "cli/action/action.yml: 'astral-sh/setup-uv@v9' is not pinned")
+
+    def test_missing_permissions_fails(self) -> None:
+        # The tag job's own block does not stand in for the workflow's.
+        self.assertWorkflowFails("\npermissions:\n  contents: read\n", "", "needs a top-level 'permissions:' block")
+        self.assertWorkflowFails("\npermissions:\n  contents: read\n", "\n# permissions: {}\n", "needs a top-level")
+
+    def test_write_token_with_npm_code_fails(self) -> None:
+        self.assertWorkflowFails("gh release create v1", "npx release-tool", "job 'tag' runs npx with a write token")
+        self.assertWorkflowFails(
+            "\npermissions:\n  contents: read\n", "\npermissions:\n  contents: write\n", "job 'build' runs npm with a write token"
+        )
+
+    def test_unverified_download_fails(self) -> None:
+        check = '          echo "$TOOL_SHA256  tool.tar.gz" | sha256sum --check\n'
+        unpack = "          tar -xzf tool.tar.gz\n"
+        self.assertWorkflowFails(check, "", "job 'build' unpacks a download it has not verified")
+        self.assertWorkflowFails(check + unpack, unpack + check, "has not verified")
+        self.assertWorkflowFails(check + unpack, "          curl -sSfL https://example.com/x.tgz | tar -xz\n", "has not verified")
+
+    def test_floating_eas_cli_fails(self) -> None:
+        self.assertWorkflowFails("npx eas-cli@16.32.0", "npx eas-cli@16", "eas-cli@16 floats")
+        files = dict(CLEAN, **{"mobile/deploy.sh": 'EAS_CLI="eas-cli@latest"\n'})
+        self.assertFails(rules.run(self.repo(files)), "mobile/deploy.sh: eas-cli@latest floats")
 
 
 if __name__ == "__main__":

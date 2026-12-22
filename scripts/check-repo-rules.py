@@ -14,6 +14,10 @@ instruction. Run from anywhere: `python3 scripts/check-repo-rules.py`.
 4. ADR records: `docs/adrs/ADR<NNN>-<package>-<slug>.md`, numbers unique, one
    `- Status:` line holding Draft, Proposed, Done or Rejected, and the README
    index lists every record with the same status (and its counts add up).
+5. CI inputs are fixed: actions are pinned to commit SHAs, every workflow
+   declares its default token permissions, a downloaded archive is verified
+   before it is unpacked, no job holding a write token runs npm code, and
+   eas-cli is called by exact version.
 """
 
 from __future__ import annotations
@@ -49,6 +53,18 @@ ADR_DIR = "docs/adrs"
 ADR_NAME = re.compile(r"^ADR(\d{3})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
 ADR_PACKAGES = ("backend-cluster", "backend-v2", "cli", "dashboard", "deploy", "idl", "ledger", "mobile", "skills")
 ADR_STATUSES = ("Draft", "Proposed", "Done", "Rejected")
+WORKFLOW = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
+ACTION_REF = re.compile(r"\buses:\s*['\"]?([^\s'\"]+)")
+PINNED_REF = re.compile(r"@[0-9a-f]{40}$|^docker://.+@sha256:[0-9a-f]{64}$")
+JOB_KEY = re.compile(r"^  ([\w-]+):[ \t]*$", re.MULTILINE)
+TOP_PERMISSIONS = re.compile(r"^permissions:(.*\n(?:[ \t]+.*\n)*)", re.MULTILINE)
+JOB_PERMISSIONS = re.compile(r"^    permissions:(.*\n(?: {5,}.*\n)*)", re.MULTILINE)
+WRITE_GRANT = re.compile(r":\s*write\b|\bwrite-all\b")
+NPM_COMMAND = re.compile(r"(?<![\w./-])(npm|npx|yarn|pnpm|pnpx|bunx?|corepack)\s")
+DOWNLOAD = re.compile(r"(?<![\w./-])(?:curl|wget)\s")
+UNPACK = re.compile(r"(?<![\w./-])(?:tar|unzip)\s")
+VERIFY = re.compile(r"\bsha256sum\s+(?:-c|--check)\b|\bshasum\s+-a\s*256\s+(?:-c|--check)\b|\bcosign\s+verify-blob\b")
+EAS_CLI = re.compile(r"\beas-cli@([^\s'\"]+)")
 LINK_TARGET = re.compile(r"\]\(\s*<?([^)\s>]+)")
 
 
@@ -256,7 +272,62 @@ def check_adrs(root: Path, files: list[str], errors: list[str]) -> None:
             )
 
 
-CHECKS = (check_package_boundaries, check_gpl_containment, check_scratch, check_adrs)
+def workflow_jobs(text: str) -> dict[str, str]:
+    """Each job's block of a workflow, by name."""
+    _, _, body = text.partition("\njobs:")
+    keys = list(JOB_KEY.finditer(body))
+    ends = [key.start() for key in keys[1:]] + [len(body)]
+    return {key.group(1): body[key.end() : end] for key, end in zip(keys, ends)}
+
+
+def check_ci_inputs(root: Path, files: list[str], errors: list[str]) -> None:
+    for path in files:
+        is_workflow = bool(WORKFLOW.match(path))
+        is_action = os.path.basename(path) in ("action.yml", "action.yaml")
+        if not (is_workflow or is_action or path.endswith(".sh") or os.path.basename(path) == "package.json"):
+            continue
+        try:
+            text = (root / path).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        # Drop comments, so prose neither triggers nor satisfies a rule.
+        text = re.sub(r"(?:^|(?<=\s))#.*", "", text, flags=re.MULTILINE)
+        for version in EAS_CLI.findall(text):
+            if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+                errors.append(f"{path}: eas-cli@{version} floats. Call an exact version (eas-cli@16.32.0).")
+        if is_workflow or is_action:
+            for ref in ACTION_REF.findall(text):
+                if not ref.startswith("./") and not PINNED_REF.search(ref):
+                    errors.append(
+                        f"{path}: '{ref}' is not pinned. Use the full commit SHA with the version in a comment "
+                        "(owner/action@<40-hex sha> # v1.2.3); Dependabot moves both together."
+                    )
+        if not is_workflow:
+            continue
+        top = TOP_PERMISSIONS.search(text)
+        if not top or "write-all" in top.group(1):
+            errors.append(
+                f"{path}: needs a top-level 'permissions:' block ('contents: read' unless it needs less). "
+                "A job that must write declares that itself."
+            )
+        for job, block in workflow_jobs(text).items():
+            granted = JOB_PERMISSIONS.search(block) or top
+            npm = NPM_COMMAND.search(block)
+            if npm and granted and WRITE_GRANT.search(granted.group(1)):
+                errors.append(
+                    f"{path}: job '{job}' runs {npm.group(1)} with a write token. Move the step that writes "
+                    "to its own job, which runs no npm code."
+                )
+            for unpack in UNPACK.finditer(block):
+                downloads = list(DOWNLOAD.finditer(block, 0, unpack.start()))
+                if downloads and not VERIFY.search(block, downloads[-1].end(), unpack.start()):
+                    errors.append(
+                        f"{path}: job '{job}' unpacks a download it has not verified. Save it to a file and run "
+                        "'sha256sum --check' (macOS: 'shasum -a 256 --check') against a pinned SHA-256 first."
+                    )
+
+
+CHECKS = (check_package_boundaries, check_gpl_containment, check_scratch, check_adrs, check_ci_inputs)
 
 
 def run(root: Path = REPO_ROOT) -> list[str]:
@@ -273,7 +344,7 @@ def main() -> int:
         print(f"FAIL: {error}", file=sys.stderr)
     if errors:
         return 1
-    print("OK: package boundaries, GPL containment, scratch, ADR index")
+    print("OK: package boundaries, GPL containment, scratch, ADR index, CI inputs")
     return 0
 
 

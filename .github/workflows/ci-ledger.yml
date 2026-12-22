@@ -16,6 +16,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+permissions:
+  contents: read
+
 jobs:
   ledger:
     name: ledger engine and unit suites
@@ -27,8 +30,8 @@ jobs:
       run:
         working-directory: backend-cluster/ledger
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           # package.json engines requires ^22.23.4 || ^24.22.1 || >=26.12.1
           # (the CVE-2026-111497 Brotli fix). Latest 22.x satisfies that and

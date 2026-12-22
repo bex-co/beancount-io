@@ -7,6 +7,12 @@ name: Release (mobile)
 # - The tag + GitHub Release are created only AFTER every store build finishes
 #   and its auto-submission completes, which is what makes the retry
 #   self-healing: a failed build or submission leaves the version untagged.
+# - If only the `tag` job fails, the stores already have this version but it is
+#   still untagged. Use "Re-run failed jobs" on that run, never "Re-run all
+#   jobs", before anything else starts this workflow: a full re-run, or the
+#   next push, would build and submit the version again. If the re-run fails
+#   too (GitHub can refuse the job's token a tag on an older commit), a
+#   maintainer creates the tag and release on that run's commit.
 # - Everything deploys only on a new version: the OTA update AND the native
 #   build+submit are both gated on the missing tag, so a push without a
 #   `yarn bump` verifies checks but ships nothing. runtimeVersion policy is
@@ -26,19 +32,23 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write # push tags + create releases
+  contents: read
 
 jobs:
   release:
     runs-on: ubuntu-latest
     environment: production
+    outputs:
+      version: ${{ steps.state.outputs.version }}
+      needs_release: ${{ steps.state.outputs.needs_release }}
     defaults:
       run:
         working-directory: mobile
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          fetch-depth: 0 # tags + full history for release notes
+          fetch-depth: 0 # tags decide whether a release is needed
+          persist-credentials: false
 
       - name: Determine release state
         id: state
@@ -86,7 +96,7 @@ jobs:
         run: |
           MSG="${COMMIT_MSG:-manual dispatch}"
           MSG="${MSG%%$'\n'*}" # eas update wants a short one-line message
-          npx eas-cli@16 update --channel production --platform all \
+          npx eas-cli@16.32.0 update --channel production --platform all \
             --environment production --non-interactive \
             --message "$MSG"
 
@@ -121,20 +131,36 @@ jobs:
           # avoiding the `submit --latest` race. Waiting (no --no-wait) makes this
           # step fail when any build errors or any submission does not finish,
           # so a broken store release is never tagged.
-          npx eas-cli@16 build --platform all --profile production \
+          npx eas-cli@16.32.0 build --platform all --profile production \
             --auto-submit --non-interactive
 
+  # Runs no npm code: this is the only job whose token can write to the
+  # repository. `needs` skips it unless the release job succeeded.
+  tag:
+    needs: release
+    if: needs.release.outputs.needs_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the tag and the GitHub release
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # tags + full history for release notes
+          persist-credentials: false
+
       - name: Tag and create GitHub release
-        if: steps.state.outputs.needs_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.state.outputs.version }}
+          VERSION: ${{ needs.release.outputs.version }}
         run: |
           LAST=$(git describe --tags --match 'mobile-v*' --abbrev=0 2>/dev/null || true)
           # First release has no prior tag and lists full mobile history — cap it.
           git log ${LAST:+$LAST..HEAD} --format='- %s (%h)' -- . | head -200 > "$RUNNER_TEMP/notes.md"
-          git tag "mobile-v$VERSION"
-          git push origin "mobile-v$VERSION"
+          # --target makes GitHub create the tag on the commit that was built.
           gh release create "mobile-v$VERSION" \
+            --target "$GITHUB_SHA" \
             --title "Beancount mobile $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md"

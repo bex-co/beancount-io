@@ -16,6 +16,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+permissions:
+  contents: read
+
 env:
   FGA_CLI_VERSION: "0.7.20"
   FGA_CLI_SHA256: "f0136868bdced6f8fded1876d41aa8d594d23588183497f6d876c1a5343529a4"
@@ -25,7 +28,7 @@ jobs:
     name: authz-model
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install OpenFGA CLI
         run: |
           curl -fsSL -o fga.tar.gz "https://github.com/openfga/cli/releases/download/v${FGA_CLI_VERSION}/fga_${FGA_CLI_VERSION}_linux_amd64.tar.gz"
