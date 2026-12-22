@@ -75,17 +75,31 @@ export function pageWithin<K extends string, P extends Record<K, unknown[]>>(
   key: K,
   leadBytes = 0,
 ): P {
-  const items = payload[key];
-  const kept = leadingItemsWithin(
-    items,
+  const kept = cutPage(
+    payload[key],
     serializedBytes({ ok: true, result: { ...payload, [key]: [] } }) +
-      PAGE_SIGNAL_BYTES +
       leadBytes,
   );
-  if (kept.length === items.length) return payload;
-  return Object.defineProperty(
-    { ...payload, [key]: kept },
-    CUT_AT_RESULT_CEILING,
-    { value: true },
-  );
+  return kept ? markedCut({ ...payload, [key]: kept }) : payload;
+}
+
+/**
+ * {@link pageWithin} for a read whose result is the list itself, such as a
+ * directory listing (w31-routine/637): the leading `rows` that fit, the array
+ * itself marked `CUT_AT_RESULT_CEILING` when some were left out, or `rows`
+ * when all fit.
+ */
+export function rowsWithin<T>(rows: T[]): T[] {
+  const kept = cutPage(rows, serializedBytes({ ok: true, result: [] }));
+  return kept ? markedCut(kept) : rows;
+}
+
+/** The leading `items` that fit beside `envelopeBytes` and a page signal, or undefined when all of them do. */
+function cutPage<T>(items: T[], envelopeBytes: number): T[] | undefined {
+  const kept = leadingItemsWithin(items, envelopeBytes + PAGE_SIGNAL_BYTES);
+  return kept.length < items.length ? kept : undefined;
+}
+
+function markedCut<V extends object>(value: V): V {
+  return Object.defineProperty(value, CUT_AT_RESULT_CEILING, { value: true });
 }

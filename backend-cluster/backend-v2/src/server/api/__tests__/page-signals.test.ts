@@ -184,6 +184,27 @@ describe("pageSignal", () => {
     expect(JSON.stringify(countedRows([1, 2], 9))).toBe("[1,2]");
   });
 
+  // w31-routine/637: only the tool's listing is cut, so only it counts the
+  // folder; REST and GraphQL's whole listing carries no signal.
+  it("reads a directory listing's attached count", () => {
+    const page = countedRows(new Array(277).fill({}), 400);
+    expect(pageSignal("listLedgerFiles", {}, page)).toEqual({
+      returned: 277,
+      offset: 0,
+      total: 400,
+      hasMore: true,
+      nextOffset: 277,
+    });
+    expect(
+      pageSignal(
+        "listLedgerFiles",
+        { offset: 277 },
+        countedRows(new Array(123).fill({}), 400),
+      ),
+    ).toEqual({ returned: 123, offset: 277, total: 400, hasMore: false });
+    expect(pageSignal("listLedgerFiles", {}, [{}])).toBeUndefined();
+  });
+
   it("says nothing when the read cannot know", () => {
     expect(pageSignal("ledgerJournal", {}, "not rows")).toBeUndefined();
     expect(pageSignal("notAPagedRead", {}, [])).toBeUndefined();

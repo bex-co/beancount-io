@@ -107,10 +107,10 @@ import {
   description as bqlDescription,
 } from "../tools/bql-query-tool";
 import {
-  listLedgerFilesInputSchema,
+  listLedgerFilesPageInputSchema,
   listLedgerFilesOutputSchema,
-  executeListLedgerFiles,
-  description as listDescription,
+  executeListLedgerFilesPage,
+  listLedgerFilesPageDescription,
 } from "../tools/list-ledger-files-tool";
 import {
   readLedgerFilesInputSchema,
@@ -454,11 +454,15 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     title: "List Ledger Files & Directories",
     annotations: READ_ONLY,
     description:
-      listDescription +
+      listLedgerFilesPageDescription +
       " Each row's sha is the one updateLedgerFiles and deleteLedgerFiles accept.",
-    inputSchema: listLedgerFilesInputSchema.extend({ ledger: ledgerSelection }),
-    outputSchema: mcpOutputSchema(listLedgerFilesOutputSchema),
-    execute: withLedger(executeListLedgerFiles),
+    inputSchema: listLedgerFilesPageInputSchema.extend({
+      ledger: ledgerSelection,
+    }),
+    outputSchema: mcpOutputSchema(listLedgerFilesOutputSchema).extend({
+      page: pageInfoSchema.optional(),
+    }),
+    execute: withLedger(executeListLedgerFilesPage),
   },
   {
     name: "readLedgerFiles",

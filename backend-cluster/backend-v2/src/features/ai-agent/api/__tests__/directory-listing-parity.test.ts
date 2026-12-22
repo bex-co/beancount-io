@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { createHash } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { buildSchema } from "type-graphql";
@@ -44,11 +45,31 @@ const entry = (path: string, type: "file" | "dir") => ({
   last_committer_date: path === "imports" ? null : "2026-08-18T22:59:09-07:00",
   last_author_date: path === "imports" ? undefined : "2026-08-17T09:30:00Z",
 });
+/**
+ * w31-routine/637: a year of receipts as the receipt flow names them, with
+ * real-length shas, about 350 bytes an entry. The ledger service sends them
+ * newest first, so a page cut before the sort would show.
+ */
+const RECEIPTS = "documents";
+const receipt = (i: number) => {
+  const day = new Date(Date.UTC(2026, 0, 1) + i * 86_400_000);
+  const path = `${RECEIPTS}/${day.toISOString().slice(0, 10)}-blue-bottle-${String(i).padStart(8, "0")}.txt`;
+  const sha = (seed: string) => createHash("sha1").update(seed).digest("hex");
+  return {
+    ...entry(path, "file"),
+    sha: sha(path),
+    last_commit_sha: sha(`commit-${path}`),
+  };
+};
+/** An entry past 100 KB on its own: its name is 120,000 characters. */
+const HUGE = `huge/${"a".repeat(120_000)}.bean`;
 // The ledger service's answers: a listing per existing directory, `[]` for a
 // missing one, and 404 when the path names a file.
 const TREE: Record<string, ReturnType<typeof entry>[]> = {
   "": [entry("imports", "dir"), entry("main.bean", "file")],
   imports: [entry("imports/2026.bean", "file")],
+  [RECEIPTS]: Array.from({ length: 400 }, (_, i) => receipt(399 - i)),
+  huge: [entry("huge/b.bean", "file"), entry(HUGE, "file")],
 };
 /** w31-routine/284: a path of short words, and a file named by one. */
 const WORDS = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
@@ -142,6 +163,22 @@ async function fixture() {
             ),
       };
     },
+    /** One MCP page of a directory: its text block and structured result. */
+    page: async (dir: string, offset?: number) => {
+      const tool = await client.callTool({
+        name: "listLedgerFiles",
+        arguments:
+          offset === undefined ? { dir_path: dir } : { dir_path: dir, offset },
+      });
+      const [content] = tool.content as Array<{ text: string }>;
+      return {
+        text: content.text,
+        structured: tool.structuredContent as {
+          result: Array<{ path: string }>;
+          page: Record<string, unknown>;
+        },
+      };
+    },
     /** Each surface's full entries, for the field-level comparison. */
     fields: async () => {
       const restBody = (await (
@@ -223,6 +260,99 @@ describe("directory listing on REST, MCP and GraphQL", () => {
       // GraphQL's enum value for `type` is the same word, and its nullable
       // fields are null when the listing does not know them.
       expect(JSON.parse(JSON.stringify(gql))).toEqual(rest);
+    } finally {
+      await f.close();
+    }
+  });
+
+  // w31-routine/637: a folder of 400 receipts listed as one 143 KB result,
+  // past what a host hands the model, with no smaller request to make.
+  it("pages a 400-file folder within 100 KB on MCP while REST and GraphQL list it whole", async () => {
+    const f = await fixture();
+    try {
+      const whole = await f.list(RECEIPTS);
+      const paths = whole.rest as string[];
+      expect(paths).toHaveLength(400);
+      expect(paths).toEqual([...paths].sort());
+      expect([...(whole.gql as string[])].sort()).toEqual(paths);
+
+      const listed: string[] = [];
+      const pages: Array<{ lead: string; from: number; to: number }> = [];
+      let offset = 0;
+      for (;;) {
+        const { text, structured } = await f.page(
+          RECEIPTS,
+          offset || undefined,
+        );
+        expect(Buffer.byteLength(text)).toBeLessThan(100_000);
+        expect(Buffer.byteLength(JSON.stringify(structured))).toBeLessThan(
+          100_000,
+        );
+        const { result, page } = structured;
+        expect(page).toMatchObject({
+          returned: result.length,
+          offset,
+          total: 400,
+        });
+        listed.push(...result.map(({ path }) => path));
+        pages.push({
+          lead: text.split("\n")[0],
+          from: offset,
+          to: offset + result.length,
+        });
+        if (page.hasMore !== true) break;
+        expect(page.nextOffset).toBe(offset + result.length);
+        offset = page.nextOffset as number;
+      }
+      // In order, none skipped or repeated, over more than one page.
+      expect(listed).toEqual(paths);
+      expect(pages.length).toBeGreaterThan(1);
+      const [first, last] = [pages[0], pages.at(-1)!];
+      expect(first.lead).toBe(
+        `400 items (showing 1–${first.to}, cut at 100 KB; next offset ${first.to})`,
+      );
+      expect(last.lead).toBe(`400 items (showing ${last.from + 1}–400)`);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("returns a folder that fits whole on MCP, with no cut note", async () => {
+    const f = await fixture();
+    try {
+      const { text, structured } = await f.page(".");
+      expect(structured.result.map(({ path }) => path)).toEqual([
+        "imports",
+        "main.bean",
+      ]);
+      expect(structured.page).toEqual({
+        returned: 2,
+        offset: 0,
+        total: 2,
+        hasMore: false,
+      });
+      expect(text.split("\n")[0]).toBe("2 items");
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("still returns an entry larger than 100 KB, so paging advances", async () => {
+    const f = await fixture();
+    try {
+      const first = await f.page("huge");
+      expect(first.structured.result.map(({ path }) => path)).toEqual([HUGE]);
+      expect(first.structured.page).toMatchObject({
+        returned: 1,
+        total: 2,
+        hasMore: true,
+        nextOffset: 1,
+      });
+      const next = await f.page("huge", 1);
+      expect(next.structured.result.map(({ path }) => path)).toEqual([
+        "huge/b.bean",
+      ]);
+      expect(next.structured.page).toMatchObject({ hasMore: false });
     } finally {
       await f.close();
     }

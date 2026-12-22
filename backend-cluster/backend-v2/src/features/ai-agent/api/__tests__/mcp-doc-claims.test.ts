@@ -222,6 +222,19 @@ const CLAIMS: Claim[] = [
         : ["checkLedger.description"],
   },
   {
+    // w31-routine/637: a directory listing stops at the same byte ceiling,
+    // and the description names it and the input that reads on.
+    id: "listLedgerFiles stops a listing at 100 KB",
+    doc: "`listLedgerFiles` stops a listing at 100 KB of serialized result",
+    violations: (s) =>
+      MAX_TOOL_RESULT_BYTES === 100_000 &&
+      s.tools
+        .get("listLedgerFiles")
+        ?.description?.includes("(cut at 100 KB; offset)")
+        ? []
+        : ["listLedgerFiles.description"],
+  },
+  {
     // w31-routine/009: the guide said there was no query-length ceiling after
     // MAX_BQL_QUERY_BYTES shipped; the served BQL tools state the same cap.
     id: "a BQL query is at most 262144 bytes",

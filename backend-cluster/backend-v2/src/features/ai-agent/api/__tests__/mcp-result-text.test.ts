@@ -1,6 +1,7 @@
 import { renderToolText } from "../mcp-result-text";
 import { BQL_ROW_COUNT } from "../../tools/bql-result-metadata";
 import { CUT_AT_RESULT_CEILING } from "../../utils/result-ceiling";
+import { countedRows } from "@/shared/page-info";
 
 function bqlResult(text: string, rowCount: unknown) {
   return Object.defineProperty({ ok: true, result: text }, BQL_ROW_COUNT, {
@@ -345,6 +346,43 @@ describe("renderToolText", () => {
       expect(
         lead(1044, 150, { offset: 0, hasMore: true, nextOffset: 150 }, true),
       ).toBe("1044 entries (showing 1–150, cut at 100 KB; next offset 150)");
+    });
+  });
+
+  // w31-routine/637: a directory listing cut at 100 KB led `277 items`, the
+  // entries it kept, with nothing saying the folder held more.
+  describe("listLedgerFiles' item count", () => {
+    const lead = (
+      total: number,
+      returned: number,
+      page: Record<string, unknown>,
+      cut = false,
+    ) => {
+      const rows = Array.from({ length: returned }, (_, i) => ({ path: i }));
+      if (cut)
+        Object.defineProperty(rows, CUT_AT_RESULT_CEILING, { value: true });
+      const result = { ok: true, result: countedRows(rows, total) };
+      const structured = { ...result, page };
+      const text = renderToolText("listLedgerFiles", result, structured);
+      expect(carried(text)).toEqual(structured);
+      return text.split("\n")[0];
+    };
+
+    it("counts a folder that fits as it did", () => {
+      expect(lead(2, 2, { offset: 0, hasMore: false })).toBe("2 items");
+      expect(lead(0, 0, { offset: 0, hasMore: false })).toBe("0 items");
+    });
+
+    it("says the ceiling cut the listing and where the next page starts", () => {
+      expect(
+        lead(400, 277, { offset: 0, hasMore: true, nextOffset: 277 }, true),
+      ).toBe("400 items (showing 1–277, cut at 100 KB; next offset 277)");
+      expect(lead(400, 123, { offset: 277, hasMore: false })).toBe(
+        "400 items (showing 278–400)",
+      );
+      expect(lead(400, 0, { offset: 500, hasMore: false })).toBe(
+        "400 items (none at offset 500)",
+      );
     });
   });
 });

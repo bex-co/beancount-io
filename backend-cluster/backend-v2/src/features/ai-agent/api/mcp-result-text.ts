@@ -1,4 +1,5 @@
 import { BQL_ROW_COUNT, BQL_TRUNCATED } from "../tools/bql-result-metadata";
+import { rowTotal } from "@/shared/page-info";
 import { CUT_AT_CEILING, CUT_AT_RESULT_CEILING } from "../utils/result-ceiling";
 
 /**
@@ -114,7 +115,18 @@ function summaryLine(
     return `${toolName}: ${payload}`;
   }
   if (typeof payload === "string") return firstLine(payload);
-  if (Array.isArray(payload)) return countNoun(payload.length, "item");
+  const page = (
+    structured as { page?: { offset?: unknown; nextOffset?: unknown } }
+  )?.page;
+  const cut = Reflect.get(payload as object, CUT_AT_RESULT_CEILING) === true;
+  if (Array.isArray(payload)) {
+    // A listing that counts the whole folder says which part it holds
+    // (w31-routine/637).
+    const total = rowTotal(payload);
+    return total === undefined
+      ? countNoun(payload.length, "item")
+      : entriesLine(countNoun(total, "item"), total, payload.length, page, cut);
+  }
 
   const record = payload as Record<string, unknown>;
   // Every write tool leads with `summary` for exactly this reason (w2/m26).
@@ -127,21 +139,15 @@ function summaryLine(
       : firstLine(record.summary);
   }
   if (typeof record.errorCount === "number" && Array.isArray(record.errors)) {
-    return errorCountLine(
-      record.errorCount,
-      record.errors,
-      (structured as { page?: { offset?: unknown; nextOffset?: unknown } })
-        ?.page,
-      Reflect.get(record, CUT_AT_RESULT_CEILING) === true,
-    );
+    return errorCountLine(record.errorCount, record.errors, page, cut);
   }
   if (typeof record.total === "number" && Array.isArray(record.data)) {
     return entriesLine(
+      countNoun(record.total, "entry", "entries"),
       record.total,
       record.data.length,
-      (structured as { page?: { offset?: unknown; nextOffset?: unknown } })
-        ?.page,
-      Reflect.get(record, CUT_AT_RESULT_CEILING) === true,
+      page,
+      cut,
     );
   }
   if (typeof record.rowCount === "number") {
@@ -188,18 +194,19 @@ function errorCountLine(
 }
 
 /**
- * `listLedgerEntries`'s lead (w31-routine/628): how many entries match, which
- * of them this page holds, whether the result ceiling cut it, and where the
- * next page starts. It read `listLedgerEntries: ok` for 20 entries and for a
- * page cut at 100 KB alike.
+ * `listLedgerEntries`'s lead (w31-routine/628), and `listLedgerFiles'`
+ * (w31-routine/637): `count` of how many match, which of them this page
+ * holds, whether the result ceiling cut it, and where the next page starts.
+ * It read `listLedgerEntries: ok` for 20 entries and for a page cut at
+ * 100 KB alike.
  */
 function entriesLine(
+  count: string,
   total: number,
   returned: number,
   page: { offset?: unknown; nextOffset?: unknown } | undefined,
   cut: boolean,
 ): string {
-  const count = countNoun(total, "entry", "entries");
   if (returned === total) return count;
   const offset = typeof page?.offset === "number" ? page.offset : 0;
   if (returned === 0) return `${count} (none at offset ${offset})`;

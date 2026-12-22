@@ -343,7 +343,7 @@ the principal inputs; inspect the schema before constructing a call.
 | `getLedgerContext`              | Optional `payeeLimit`; attributes, open accounts, currencies, payees, years, and source files with counts.                                                                                                                                                                                                                                                                                                                | Read               |
 | `listLedgerEntries`             | Optional `account`, `filter`, `time`, `directiveTypes`, `transactionSubtypes`, `documentSubtypes`, `customSubtypes`, `limit`, `offset`; journal entries with the `entry_hash` other tools take. `include_source` adds each entry's `source` (`path`, `lineno`, `text`, `sha256sum`, the text and checksum `getEntryContext` returns), or `null` for a copy or a managed price line; at most 200 entries per page with it. A page also stops at 100 KB, so wide entries return fewer than `limit`: `page.nextOffset` is where the next page starts. | Read               |
 | `getEntryContext`               | `entryHash` or `entry_hash` from `listLedgerEntries`; the source context around one entry — read before editing it. `generated_from` names the source of a plugin or pad copy. `document_file` names the file of a document the `option "documents"` folder supplies: its `slice` and `sha256sum` are empty and `updateEntrySource` and `deleteEntrySource` refuse it, so rename, move or delete that file instead. `not_booked: true` marks a transaction the ledger could not book; no balance counts it.                                                                                                                                                    | Read               |
-| `listLedgerFiles`               | Optional `dir_path`; lists one directory level, directories first. A trailing `/` is ignored, so `Reports/` lists `Reports`. A `dir_path` that does not exist, or names a file, is `NOT_FOUND`. Each entry carries `path`, `name`, `type`, `size`, `sha` (the lock a delete or update sends back), `lastCommitSha`, `lastCommitterDate` and `lastAuthorDate` (`null` when unknown), as REST `GET …/files` returns them.                                                             | Read               |
+| `listLedgerFiles`               | Optional `dir_path`, `offset`; lists one directory level, directories first. A trailing `/` is ignored, so `Reports/` lists `Reports`. A `dir_path` that does not exist, or names a file, is `NOT_FOUND`. Each entry carries `path`, `name`, `type`, `size`, `sha` (the lock a delete or update sends back), `lastCommitSha`, `lastCommitterDate` and `lastAuthorDate` (`null` when unknown), as REST `GET …/files` returns them. A listing stops at 100 KB, about 300 entries: `page.total` counts the folder and `page.nextOffset` is where the next page starts. | Read               |
 | `readLedgerFiles`               | `files: [{ path, start_line?, end_line? }]`; returns text and line-range metadata.                                                                                                                                                                                                                                                                                                                                        | Read               |
 | `appendLedgerText`              | `text`, optional `path`, `dry_run`, `allowInvalid`, `requestId`; appends Beancount directive text, routed by type and date and inserted in date order.                                                                                                                                                                                                                                                                    | Write              |
 | `addLedgerEntries`              | `entries: [{type, entry}]`, optional `dry_run`, `allowInvalid`, `requestId`; appends structured directives, routed by type and date. A preview returns the per-file entry text. `custom`/`query`/`option`/`plugin` have no typed form — add them as raw text.                                                                                                                                                             | Write              |
@@ -2738,6 +2738,7 @@ and the next page is empty.
 | plaintext journal                             | `offset`/`limit` | exact (`truncated`)       |
 | feed                                          | `offset`/`limit` | exact (`total`)           |
 | `checkLedger`, ledger errors                  | `offset`/`limit` | exact (`total`)           |
+| `listLedgerFiles`                             | `offset`         | exact (`total`)           |
 | `listLedgers`, owned and searched ledgers     | `page`/`limit`   | "the page came back full" |
 | staged bank transactions                      | `page`/`limit`   | "the page came back full" |
 | commits, collaborators, public keys           | `page`/`limit`   | "the page came back full" |
@@ -2761,6 +2762,17 @@ out. The text block leads with the cut, as in `1002 bean-check errors (showing
 1–427, cut at 100 KB; next offset 427): …`. REST `…/errors`, GraphQL
 `getLedgerErrors` and the `errors` resource return the whole page
 (w31-routine/635).
+
+`listLedgerFiles` stops a listing at 100 KB of serialized result too, because
+an entry runs to about 350 bytes and the receipt flow files every receipt in
+one folder (`documents` by default): 400 of them were 143 KB. It keeps entries
+in its order, directories first and then by name, while the result fits, and
+always the first; pass `offset` to read on. `page.total` counts every entry of
+the folder, `page.returned` is the entries kept, and `nextOffset` names the
+first entry left out. The text block leads with the cut, as in `400 items
+(showing 1–277, cut at 100 KB; next offset 277)`. A folder that fits returns
+whole, as before. REST `GET …/files` and GraphQL `getLedgerDirContent` list the
+whole folder (w31-routine/637).
 
 `listLedgers` and `listStagedBankTransactions` called with neither `page` nor
 `limit` return every row and report `hasMore: false`; the dashboard's Bank

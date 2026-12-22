@@ -594,6 +594,14 @@ the milestone open even if all currently implemented tests pass.
   and `errorCount` still every error (w31-routine/635). REST `…/errors`,
   GraphQL `getLedgerErrors` and the `errors` resource return the whole page;
   `ledger-errors-page-parity.test.ts` reads 1,000 long errors through all four.
+- Deliberate protocol difference: the `listLedgerFiles` tool stops a listing
+  at 100 KB of serialized result (at least one entry) and takes an `offset`
+  to read on, with `page.returned`, `hasMore` and `nextOffset` following from
+  the entries kept and `page.total` every entry of the folder
+  (w31-routine/637). REST `GET …/files` and GraphQL `getLedgerDirContent`
+  take no `offset` and list the whole folder, the list the dashboard and
+  mobile Files views read; `directory-listing-parity.test.ts` lists 400 files
+  through all three.
 
 The live registry now has 0 REST and 0 MCP deferred operations. The frozen
 baseline remains unchanged; none of these changes closes the milestone or
