@@ -135,6 +135,7 @@ import {
 import { summarizeWrite } from "@/features/ledger/utils/write-validation";
 import { toReportedProjection } from "@/features/ledger/utils/bean-check-errors";
 import { BANK_OPERATIONS } from "../tools/bank-import-tool";
+import { CUT_AT_CEILING } from "../utils/result-ceiling";
 import { normalizeAgentRepoPath } from "../tools/agent-repo-path";
 import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
 import {
@@ -484,7 +485,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
           files: z.array(z.string()).optional(),
           preview: z
             .array(z.object({ path: z.string(), text: z.string() }))
-            .describe("Per-file entry text; populated on dry runs only"),
+            .describe(`Per-file entry text on dry runs, ${CUT_AT_CEILING}`),
           commit: z.string().optional().describe(COMMIT_SHA_DESCRIPTION),
         }),
       ),
@@ -757,6 +758,10 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
       toolOutputSchema(
         withWriteOutcome({
           ...withoutFlatVerdict(withoutDryRun(renameAccountResult.shape)),
+          // MCP cuts the lines to its result ceiling (w31-routine/633).
+          files: renameAccountResult.shape.files.describe(
+            `Each loaded file the rename changes, with every line it rewrites, ${CUT_AT_CEILING}.`,
+          ),
           dry_run: z.boolean(),
         }),
       ),

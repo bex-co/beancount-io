@@ -181,6 +181,34 @@ const CLAIMS: Claim[] = [
     },
   },
   {
+    // w31-routine/633: a write's preview and error list stop at the same
+    // byte ceiling, and the outputs that carry the bulk say so.
+    id: "write results stop at 100 KB",
+    doc: "A write result stays within 100 KB on MCP",
+    violations: (s) => {
+      const bulk = (tool: string, field: string) =>
+        (
+          (
+            s.tools.get(tool)?.outputSchema?.properties?.result as
+              | { properties?: Record<string, { description?: string }> }
+              | undefined
+          )?.properties?.[field]?.description ?? ""
+        ).includes("cut at 100 KB");
+      return [
+        ["addLedgerEntries", "preview"],
+        ["updateLedgerFiles", "diff"],
+        ["deleteEntrySources", "preview"],
+        ["moveEntrySources", "preview"],
+        ["renameAccount", "files"],
+      ]
+        .filter(
+          ([tool, field]) =>
+            MAX_TOOL_RESULT_BYTES !== 100_000 || !bulk(tool, field),
+        )
+        .map(([tool, field]) => `${tool}.${field}`);
+    },
+  },
+  {
     // w31-routine/009: the guide said there was no query-length ceiling after
     // MAX_BQL_QUERY_BYTES shipped; the served BQL tools state the same cap.
     id: "a BQL query is at most 262144 bytes",

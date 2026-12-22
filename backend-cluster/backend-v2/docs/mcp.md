@@ -474,6 +474,23 @@ The published `outputSchema` declares all three, and a client that validates
 `structuredContent` against it accepts the result; a key the schema omitted
 would make that client reject the whole preview.
 
+A write result stays within 100 KB on MCP, because a host cuts or refuses a
+larger tool result before the agent reads its verdict, and a bulk preview
+passes that: 1,000 entries, or a 3,000-line diff. The verdict always arrives
+whole: `summary`, `validation` with `valid`, `errorsBefore` and `errorsAfter`,
+`wrote`, `entryHashes` and `commit`. What grows with the input is cut to fit,
+in this order: `validation.newErrors` keeps its leading items (`summary` still
+counts every new error), then each `preview` text and each `diff`, cut at a
+line boundary and ending `@@ cut at 100 KB: <kept> of <total> lines shown @@`,
+then `renameAccount`'s changed lines. `summary` and the text block's lead line
+end with what was cut, as in `Would add 1000 entries. No new bean-check
+errors. Result cut at 100 KB: preview shows 2732 of 3999 lines.` A commit
+refused `VALIDATION_FAILED` for new errors keeps to the same 100 KB: its
+message keeps the count and the first errors, then `…`; `newLedgerErrors`
+keeps the leading errors that fit; and the hint ends `newLedgerErrors names
+the first <n> of <total> new errors.` REST and GraphQL return the whole
+preview and every error (w31-routine/633).
+
 An error is new only when the ledger did not already have it. Errors match on
 message and file, not line, so an error the write merely moves is not new,
 while a second copy of a known message is. The match leaves out the parts of
@@ -991,7 +1008,8 @@ new errors: every write preview (`appendLedgerText`, `addLedgerEntries`, the
 which is what to gate on. The diff is sized by the change, not the file: a
 one-entry append to a 100,000-line file is one small hunk, and only a change
 that would render more than 10,000 diff lines (a whole-file rewrite, say)
-reads `@@ too large to preview (<lines before> → <lines after> lines) @@`.
+reads `@@ too large to preview (<lines before> → <lines after> lines) @@`,
+and a shorter one is still cut at 100 KB ([the preview rule](#the-preview-rule)).
 At most 50 directives per call.
 
 Prefer it over `updateLedgerFiles` for adding directives: `updateLedgerFiles`
@@ -2702,7 +2720,8 @@ kept, `hasMore` is true and `nextOffset` names the first entry left out. The
 text block leads with the count and the page, as in `2053 entries (showing
 1–150, cut at 100 KB; next offset 150)`. REST `journal`, GraphQL
 `getLedgerJournal` and the journal resource return the whole page
-(w31-routine/628).
+(w31-routine/628). A write's preview and error list, and a refusal naming new
+errors, stop at the same 100 KB ([the preview rule](#the-preview-rule)).
 
 The `page` object holds `returned` (entries in this page), `hasMore`, and, when
 they apply, `limit`, `offset` or `page` (where this page began), `total` (the

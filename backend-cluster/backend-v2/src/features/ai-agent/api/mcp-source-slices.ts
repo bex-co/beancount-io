@@ -22,6 +22,7 @@ import {
   toolOutputSchema,
   withWriteOutcome,
 } from "../tools/types";
+import { CUT_AT_CEILING } from "../utils/result-ceiling";
 import { summarizeWrite } from "@/features/ledger/utils/write-validation";
 import type { ReportedProjection } from "@/features/ledger/utils/bean-check-errors";
 import {
@@ -60,6 +61,15 @@ export const SOURCE_SLICE_OPERATION_SCHEMAS = {
 } as const;
 
 const dryRunOutput = { dry_run: z.boolean() } as const;
+/**
+ * The preview MCP cuts to its result ceiling (w31-routine/633); REST and
+ * GraphQL return it whole, so the shared description stays theirs.
+ */
+const slicePreview = {
+  preview: deleteSliceResult.shape.preview.describe(
+    `Per-file affected text on dry runs, ${CUT_AT_CEILING}.`,
+  ),
+} as const;
 export const withoutDryRun = <T extends { dryRun: unknown }>(shape: T) => {
   const { dryRun: _camel, ...rest } = shape;
   return rest;
@@ -94,6 +104,7 @@ export const SOURCE_SLICE_OPERATION_OUTPUTS = {
     toolOutputSchema(
       withWriteOutcome({
         ...withoutFlatProjection(withoutDryRun(updateSliceResult.shape)),
+        ...slicePreview,
         ...dryRunOutput,
       }),
     ),
@@ -102,6 +113,7 @@ export const SOURCE_SLICE_OPERATION_OUTPUTS = {
     toolOutputSchema(
       withWriteOutcome({
         ...withoutFlatProjection(withoutDryRun(deleteSliceResult.shape)),
+        ...slicePreview,
         ...dryRunOutput,
       }),
     ),
@@ -110,6 +122,7 @@ export const SOURCE_SLICE_OPERATION_OUTPUTS = {
     toolOutputSchema(
       withWriteOutcome({
         ...withoutFlatProjection(withoutDryRun(deleteSlicesResult.shape)),
+        ...slicePreview,
         ...dryRunOutput,
       }),
     ),
@@ -118,6 +131,9 @@ export const SOURCE_SLICE_OPERATION_OUTPUTS = {
     toolOutputSchema(
       withWriteOutcome({
         ...withoutFlatProjection(withoutDryRun(moveSlicesResult.shape)),
+        preview: moveSlicesResult.shape.preview.describe(
+          `Each moved entry's text as toPath receives it, with the file it leaves, ${CUT_AT_CEILING}.`,
+        ),
         ...dryRunOutput,
       }),
     ),

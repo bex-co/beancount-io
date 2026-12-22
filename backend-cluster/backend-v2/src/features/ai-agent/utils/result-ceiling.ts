@@ -1,6 +1,6 @@
 /**
  * The most one MCP tool result hands a model (w23-routine/010,
- * w31-routine/626, w31-routine/628).
+ * w31-routine/626, w31-routine/628, w31-routine/633).
  *
  * Claude Code's default limit for one tool result is 25,000 tokens, about
  * 100 KB, and a host cuts or refuses a larger result before the agent reads
@@ -11,9 +11,13 @@
  */
 export const MAX_TOOL_RESULT_BYTES = 100_000;
 
+/** How a description or a cut result names the ceiling. */
+export const CUT_AT_CEILING = `cut at ${MAX_TOOL_RESULT_BYTES / 1000} KB`;
+
 /**
  * Set on a payload a tool cut to fit `MAX_TOOL_RESULT_BYTES`, for the MCP
- * text block's lead line; never part of the public envelope.
+ * text block's lead line; never part of the public envelope. `true`, or on a
+ * write result the note its summary ends with (w31-routine/633).
  */
 export const CUT_AT_RESULT_CEILING = Symbol("cutAtResultCeiling");
 

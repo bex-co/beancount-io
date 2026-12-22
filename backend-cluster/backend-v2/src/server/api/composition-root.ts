@@ -132,6 +132,10 @@ import {
   renderToolText,
   withStructuredContent,
 } from "@/features/ai-agent/api/mcp-result-text";
+import {
+  refusalWithin,
+  writeResultWithin,
+} from "@/features/ai-agent/api/mcp-result-ceiling";
 
 import {
   gqlOpId,
@@ -1490,7 +1494,10 @@ function toolFailureResult(
    */
   rest: Record<string, unknown> = {},
 ): CallToolResult {
-  const structuredContent = { ...rest, ok: false, error: { ...envelope } };
+  // A refusal that names its new errors stays within the ceiling every MCP
+  // result shares (w31-routine/633).
+  const bounded = refusalWithin(envelope, rest);
+  const structuredContent = { ...rest, ok: false, error: { ...bounded } };
   return {
     isError: true,
     // The serialized envelope follows the readable lines: it is the only
@@ -1500,7 +1507,7 @@ function toolFailureResult(
       {
         type: "text" as const,
         text: withStructuredContent(
-          renderErrorText(envelope),
+          renderErrorText(bounded),
           structuredContent,
         ),
       },
@@ -1554,19 +1561,22 @@ function makeMcpToolHandler(
           );
           return toolFailureResult(descriptor.name, envelope, rest);
         }
+        // A write's preview and error list are cut to the ceiling every MCP
+        // result shares; its verdict arrives whole (w31-routine/633).
+        const fitted = writeResultWithin(result as Record<string, unknown>);
         // Text leads with what a person would read and then carries the same
         // payload as the structured channel, because some clients hand the
         // model only the text (w2/m28:t001).
         const structuredContent = withPageSignal(
           descriptor.name,
           input as Record<string, unknown>,
-          result as Record<string, unknown>,
+          fitted,
         );
         return {
           content: [
             {
               type: "text" as const,
-              text: renderToolText(descriptor.name, result, structuredContent),
+              text: renderToolText(descriptor.name, fitted, structuredContent),
             },
           ],
           structuredContent,

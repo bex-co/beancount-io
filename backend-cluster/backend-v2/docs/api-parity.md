@@ -561,6 +561,18 @@ the milestone open even if all currently implemented tests pass.
   and `total` still the whole filtered count (w31-routine/628). REST `journal`,
   GraphQL `getLedgerJournal` and the journal resource return the whole page;
   `journal-parity.test.ts` checks all four against one wide page.
+- Deliberate protocol difference: an MCP write result stays within 100 KB
+  (w31-routine/633). The verdict (`summary`, `validation` but its list,
+  `wrote`, `entryHashes`, `commit`) stays whole; `validation.newErrors` keeps
+  its leading items, and each `preview` text and `diff` is cut at a line
+  boundary and ends `@@ cut at 100 KB: <kept> of <total> lines shown @@`, as
+  do `renameAccount`'s changed lines; `summary` says what was cut. A
+  `VALIDATION_FAILED` refusal for new errors keeps its count and first errors
+  in the message and the leading errors in `newLedgerErrors`, the hint naming
+  how many of how many. REST and GraphQL return the whole preview and every
+  error; `structured-entry-parity.test.ts` checks the three surfaces with
+  1,000 entries and 1,000 errors, and `file-write-gate-parity.test.ts` a
+  9,999-line diff.
 - Deliberate protocol difference: the `plaintext-journal` MCP resource pages
   its export at 200 entries when no `limit` is given, because a whole ledger's
   text can run to hundreds of kilobytes in an agent's context. REST and GraphQL

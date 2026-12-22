@@ -121,7 +121,14 @@ function summaryLine(
 
   const record = payload as Record<string, unknown>;
   // Every write tool leads with `summary` for exactly this reason (w2/m26).
-  if (typeof record.summary === "string") return firstLine(record.summary);
+  if (typeof record.summary === "string") {
+    // A write cut at the ceiling ends its summary with what was cut, and the
+    // lead keeps that however long the verdict runs (w31-routine/633).
+    const cut = Reflect.get(record, CUT_AT_RESULT_CEILING);
+    return typeof cut === "string" && record.summary.endsWith(` ${cut}`)
+      ? `${firstLine(record.summary.slice(0, -cut.length - 1))} ${cut}`
+      : firstLine(record.summary);
+  }
   if (typeof record.errorCount === "number" && Array.isArray(record.errors)) {
     const offset = (structured as { page?: { offset?: unknown } } | null)?.page
       ?.offset;
