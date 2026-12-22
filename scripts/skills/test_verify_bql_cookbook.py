@@ -48,6 +48,14 @@ class ParseTests(unittest.TestCase):
             ],
         )
 
+    def test_reads_the_row_count_of_the_expected_shape(self):
+        page = cookbook_page(
+            recipe_block("one", EVAL1, "SELECT 1") + "\n\n*Expected shape: 1 row — x.*",
+            recipe_block("many", EVAL1, "SELECT 2") + "\n\n*Expected shape: 12 rows — y.*",
+            recipe_block("unstated", EVAL1, "SELECT 3"),
+        )
+        self.assertEqual([r.rows for r in verify.parse_recipes(page)], [1, 12, None])
+
     def test_ignores_unmarked_fences(self):
         page = "# Notes\n\n```sql\nSELECT 1\n```\n"
         self.assertEqual(verify.parse_recipes(page), [])
@@ -171,6 +179,13 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(result.ok)
         self.assertEqual(result.detail, "zero rows")
 
+    def test_another_row_count_than_the_expected_shape_fails(self):
+        recipe = verify.Recipe("probe", EVAL1, "SELECT DISTINCT root(account, 1) WHERE account ~ '^Expenses:'", 2)
+        result = verify.run_recipe([BEA], recipe, timeout=90)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.detail, "1 rows, but its expected shape says 2")
+        self.assertTrue(verify.run_recipe([BEA], recipe._replace(rows=1), timeout=90).ok)
+
     def test_missing_fixture_fails(self):
         result = self.run_recipe("SELECT 1", fixture="docs/skills/examples/no-such-dir/nope.beancount")
         self.assertFalse(result.ok)
@@ -209,6 +224,7 @@ class CommittedCookbookTests(unittest.TestCase):
     def test_committed_cookbook_passes(self):
         results = verify.verify(verify.DEFAULT_COOKBOOK, [BEA], timeout=90)
         self.assertGreaterEqual(len(results), 20)
+        self.assertEqual([r.recipe.name for r in results if r.recipe.rows is None], [], "no expected row count")
         failures = [f"{r.recipe.name}: {r.detail}" for r in results if not r.ok]
         self.assertEqual(failures, [])
 

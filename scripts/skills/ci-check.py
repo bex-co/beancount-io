@@ -612,6 +612,102 @@ def check_cookbook() -> None:
     print("OK cookbook recipes")
 
 
+# A query in customer Markdown: a ```sql block, a quoted `bea query` argument, or
+# inline code. Each ends at the quote, backtick, semicolon or blank line after it.
+BQL_QUERY = re.compile(r"\bSELECT\s.*?(?=[\"`;]|\n[ \t]*\n|\Z)", re.DOTALL)
+BQL_CLAUSE = re.compile(r"\b(SELECT|FROM|WHERE|GROUP\s+BY|HAVING|ORDER\s+BY|LIMIT)\b", re.IGNORECASE)
+
+
+def closing_paren(text: str, start: int) -> int:
+    """Index of the parenthesis closing the one that opened just before `start`."""
+    depth = 1
+    for index in range(start, len(text)):
+        depth += {"(": 1, ")": -1}.get(text[index], 0)
+        if not depth:
+            return index
+    return len(text)
+
+
+def split_top_level(text: str, separator: str) -> list[str]:
+    """Split on a separator regex wherever it stands outside parentheses."""
+    parts, start = [], 0
+    for match in re.finditer(separator, text, re.IGNORECASE):
+        before = text[:match.start()]
+        if before.count("(") == before.count(")"):
+            parts.append(text[start:match.start()])
+            start = match.end()
+    return [*parts, text[start:]]
+
+
+def mixed_currency_sums(query: str) -> list[str]:
+    """The `sum()`s of bare numbers in a BQL query that can add unlike currencies.
+
+    `number`, `cost_number` and `number(X)` drop the currency, so their sum is one
+    figure only when the query groups by, or filters to one, `currency`,
+    `cost_currency` or `currency(X)`. A `sum()` of amounts (`sum(weight)`) keeps
+    currencies apart by itself. A sum over a subquery's own column is not traced.
+    """
+    query = re.sub(r"'[^']*'", "''", query)
+    found: list[str] = []
+    while nested := re.search(r"\(\s*(?=SELECT\b)", query, re.IGNORECASE):
+        end = closing_paren(query, nested.end())
+        found += mixed_currency_sums(query[nested.end():end])
+        query = f"{query[:nested.start()]} subquery {query[end + 1:]}"
+
+    def squeeze(expression: str) -> str:
+        return re.sub(r"\s+", "", expression).lower()
+
+    pieces = BQL_CLAUSE.split(query)
+    clauses = {squeeze(name): body for name, body in zip(pieces[1::2], pieces[2::2])}
+    columns = [re.split(r"\s+AS\s+", item, flags=re.IGNORECASE) for item in split_top_level(clauses.get("select", ""), ",")]
+    names = {squeeze(column[-1]): squeeze(column[0]) for column in columns}
+    names |= {str(place): squeeze(column[0]) for place, column in enumerate(columns, 1)}
+    keyed = {names.get(squeeze(item), squeeze(item)) for item in split_top_level(clauses.get("groupby", ""), ",")}
+    where = clauses.get("where", "")
+    equal = []
+    if len(split_top_level(where, r"\bOR\b")) == 1:
+        for condition in split_top_level(where, r"\bAND\b"):
+            sides = re.split(r"(?<![!<>])=", condition)
+            if len(sides) == 2:
+                equal.append({squeeze(side) for side in sides})
+    keyed.add("''")
+    for _ in equal:  # each pass can carry a key across one more equality
+        keyed |= {side for pair in equal if pair & keyed for side in pair}
+
+    for match in re.finditer(r"\bsum\s*\(", query, re.IGNORECASE):
+        argument = query[match.end():closing_paren(query, match.end())]
+        rest, needs = argument, []
+        while amount := re.search(r"\bnumber\s*\(", rest):
+            end = closing_paren(rest, amount.end())
+            inner = squeeze(rest[amount.end():end])
+            # Beancount refuses a lot priced in another currency than its cost.
+            needs.append({f"currency({inner})"} | ({"cost_currency"} if inner == "price" else set()))
+            rest = f"{rest[:amount.start()]} {rest[end + 1:]}"
+        if re.search(r"\bcost_number\b", rest):
+            needs.append({"cost_currency"})
+        if not needs and re.search(r"\bnumber\b", rest):
+            needs.append({"currency"})
+        if any(not need & keyed for need in needs):
+            found.append(f"sum({' '.join(argument.split())})")
+    return found
+
+
+def check_currency_sums() -> None:
+    """No published query adds bare numbers across currencies (w1/664, w1/670, w1/672)."""
+    checked = 0
+    for path in [*sorted(SKILLS_DIR.glob("beancount-*/**/*.md")), *sorted(CUSTOMER_DOCS.rglob("*.md"))]:
+        text = path.read_text(encoding="utf-8")
+        for match in BQL_QUERY.finditer(text):
+            checked += 1
+            if sums := mixed_currency_sums(match.group()):
+                line = text.count("\n", 0, match.start()) + 1
+                fail(
+                    f"{path.relative_to(REPO_ROOT).as_posix()}:{line} {', '.join(sums)} can add unlike currencies: "
+                    "group by the number's currency (currency, cost_currency or currency(X)) or filter to one"
+                )
+    print(f"OK currency-safe sums ({checked} queries)")
+
+
 def check_bea_first() -> None:
     """Every customer skill states a bea preference once and keeps raw appends in fallbacks."""
     for path in sorted(SKILLS_DIR.glob("beancount-*/SKILL.md")):
@@ -896,6 +992,7 @@ def main() -> None:
     check_python()
     check_ledgers()
     check_cookbook()
+    check_currency_sums()
     check_bea_first()
     check_no_redundant_installs()
     check_plugin_manifests()

@@ -3986,9 +3986,23 @@ class TestBeaRecipes(unittest.TestCase):
         total = self.query_recipe("holdings-market-total")
         self.assertEqual([(row[0], dec(row[1])) for row in total], [("USD", Decimal("34800.00"))])
         allocation = {row[0]: dec(row[3]) for row in self.query_recipe(
-            "holdings-allocation", **{"<total_market>": "34800.00"})}
+            "holdings-allocation", **{"<total_market>": "34800.00", "<cost_currency>": "USD"})}
         self.assertEqual(allocation["VTI"], Decimal("13.79310344827586206896551724"))
         self.assertEqual(sum(allocation.values()), Decimal("100.0000000000000000000000000"))
+
+    def test_allocation_lists_only_the_lots_its_total_covers(self):
+        self.mixed_currency_ledger(
+            "Assets:Brokerage", "Equity:Other",
+            body='2026-01-02 * "Buy"\n  Assets:Brokerage 10 VTI {250.00 USD}\n  Assets:Brokerage 5 SAP {200.00 EUR}\n'
+                 "  Equity:Other -2500.00 USD\n  Equity:Other -1000.00 EUR\n"
+                 "2026-02-01 price VTI 300.00 USD\n2026-02-01 price SAP 240.00 EUR\n",
+        )
+        totals = {row[0]: row[1] for row in self.query_recipe("holdings-market-total")}
+        self.assertEqual({c: Decimal(t) for c, t in totals.items()}, {"USD": Decimal(3000), "EUR": Decimal(1200)})
+        for currency, commodity in (("USD", "VTI"), ("EUR", "SAP")):
+            rows = self.query_recipe(
+                "holdings-allocation", **{"<total_market>": totals[currency], "<cost_currency>": currency})
+            self.assertEqual([(r[0], r[1], Decimal(r[3])) for r in rows], [(commodity, currency, Decimal(100))])
 
     def test_price_status_and_refresh_recipes_answer_without_managed_sources(self):
         # A plain ledger has no managed price includes: both recipes answer

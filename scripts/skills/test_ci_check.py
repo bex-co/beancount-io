@@ -1004,6 +1004,59 @@ class TestSuiteCounts(unittest.TestCase):
         self.assertIn("skills/README.md: current-state suite document is missing", self.check())
 
 
+class TestCurrencySums(unittest.TestCase):
+    def test_bare_numbers_added_across_currencies_are_named(self):
+        for query, sums in {
+            # The queries this shape was fixed in, as they were published.
+            "SELECT payee, sum(number(weight)) AS paid_usd, sum(number(cost(position))) AS cost_number "
+            "WHERE account = 'Expenses:Food' GROUP BY payee ORDER BY paid_usd DESC":
+                ["sum(number(weight))", "sum(number(cost(position)))"],
+            "SELECT year(date) AS year, -sum(number(weight)) AS net_saved WHERE account ~ '^Income:' GROUP BY year":
+                ["sum(number(weight))"],
+            # A key for another figure's currency is no key.
+            "SELECT currency, sum(number(weight)) GROUP BY currency": ["sum(number(weight))"],
+            "SELECT currency, sum(number * cost_number) GROUP BY currency": ["sum(number * cost_number)"],
+            # Neither an unlike comparison nor one side of an OR leaves one currency.
+            "SELECT sum(number) WHERE currency != 'USD'": ["sum(number)"],
+            "SELECT sum(number) WHERE account = 'A' OR currency = 'USD'": ["sum(number)"],
+            "SELECT account WHERE number > 0 GROUP BY account HAVING sum(number) != 0": ["sum(number)"],
+            "SELECT a FROM (SELECT account AS a, sum(number) AS n GROUP BY account)": ["sum(number)"],
+        }.items():
+            with self.subTest(query=query):
+                self.assertEqual(ci_check.mixed_currency_sums(query), sums)
+
+    def test_sums_kept_within_one_currency_pass(self):
+        for query in (
+            "SELECT account, sum(weight) AS total GROUP BY account",
+            "SELECT sum(number) WHERE account ~ '^(Income|Expenses):' AND currency = '$currency'",
+            "SELECT sum(number) WHERE (account = 'A' OR account = 'B') AND currency = 'USD'",
+            "SELECT account, currency AS commodity, sum(number) GROUP BY account, commodity",
+            "SELECT currency, sum(number) GROUP BY 1",
+            "SELECT currency(weight) AS currency, sum(number(weight)) GROUP BY currency",
+            "SELECT cost_currency, sum(number(value(position))) - sum(number * cost_number) "
+            "WHERE currency(value(position)) = cost_currency GROUP BY cost_currency",
+            "SELECT cost_currency, sum(-number * number(price) - -number * cost_number) GROUP BY cost_currency",
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(ci_check.mixed_currency_sums(query), [])
+
+    def test_every_published_form_of_a_query_is_checked(self):
+        bad = "SELECT sum(number) WHERE account = 'A'"
+        for form in (f"```sql\n{bad}\n```", f'```sh\nbea query "{bad}"\n```', f"Run `{bad}`."):
+            for folder in ("skills/beancount-x/references", "docs/skills"):
+                with self.subTest(form=form, folder=folder), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    (root / folder).mkdir(parents=True)
+                    (root / folder / "page.md").write_text(f"# Page\n\n{form}\n", encoding="utf-8")
+                    stderr = io.StringIO()
+                    with mock.patch.multiple(
+                        ci_check, REPO_ROOT=root, SKILLS_DIR=root / "skills", CUSTOMER_DOCS=root / "docs/skills",
+                    ), contextlib.redirect_stderr(stderr), contextlib.redirect_stdout(stderr):
+                        with self.assertRaises(SystemExit):
+                            ci_check.check_currency_sums()
+                    self.assertIn(f"{folder}/page.md:", stderr.getvalue())
+
+
 class TestRawAppendMatcher(unittest.TestCase):
     def flagged(self, line: str) -> bool:
         return bool(

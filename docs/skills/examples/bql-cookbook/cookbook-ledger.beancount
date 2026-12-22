@@ -1,11 +1,12 @@
 ;; BQL cookbook fixture: the mess a fresh import leaves behind (all figures invented).
-;; An uncategorized row, a foreign-currency charge, a transfer still sitting in
+;; An uncategorized row, two foreign-currency charges, a transfer still sitting in
 ;; suspense, and one txn flagged for review.
 option "title" "Cookbook extras"
 option "operating_currency" "USD"
 
 2026-01-01 open Assets:Bank:Checking USD
 2026-01-01 open Assets:Bank:Savings USD
+2026-01-01 open Assets:Bank:Wise EUR
 2026-01-01 open Assets:Suspense USD
 2026-01-01 open Liabilities:CreditCard:Amex USD
 2026-01-01 open Income:Salary USD
@@ -15,6 +16,10 @@ option "operating_currency" "USD"
 
 2026-06-01 * "Opening balance"
   Assets:Bank:Checking  4000.00 USD
+  Equity:Opening-Balances
+
+2026-06-01 * "Opening balance, euro account"
+  Assets:Bank:Wise  500.00 EUR
   Equity:Opening-Balances
 
 2026-06-05 * "ACME CORP" "Salary"
@@ -30,6 +35,12 @@ option "operating_currency" "USD"
 2026-06-12 * "HOTEL IBIS" "Paris hotel"
   Liabilities:CreditCard:Amex  -330.00 USD
   Expenses:Food:Groceries       300 EUR @ 1.10 USD
+
+;; The same hotel paid from the euro account: this one settled in EUR, so it
+;; never adds to the 330 USD above.
+2026-06-14 * "HOTEL IBIS" "Paris hotel, extra night"
+  Assets:Bank:Wise         -180.00 EUR
+  Expenses:Food:Groceries   180.00 EUR
 
 ;; Import row the rules could not categorize.
 2026-06-15 * "SQ *COFFEE CART" "Card purchase"

@@ -6,7 +6,7 @@ All queries below are verified against beanquery ≥ 0.2. Run them with `bea --f
 
 - **Income accumulates negative** (−3000 salary means $3000 earned). Negate for prose or use `neg()`.
 - **Expenses accumulate positive** — totals read naturally.
-- **Spend in the currency paid:** `weight` is what a posting cost in the currency it settled in — a `{cost}` lot at its cost, and an `@`/`@@`-priced foreign charge (`300 EUR @ 1.10 USD`) at the 330 USD paid. Use `sum(weight)` / `number(weight)` for USD spending answers. `cost(position)` converts only `{cost}` lots, so a priced foreign charge stays `300 EUR` and its number is compared as if it were dollars; keep it for book-value balances. `sum(position)` returns raw units (multi-currency ledgers render mixed units), and market value needs price directives and `value(position)`.
+- **Spend in the currency paid:** `weight` is what a posting cost in the currency it settled in — a `{cost}` lot at its cost, and an `@`/`@@`-priced foreign charge (`300 EUR @ 1.10 USD`) at the 330 USD paid. Use `sum(weight)` for spending answers; a charge paid from a euro account stays in EUR there, so group by `currency(weight)` before summing `number(weight)`. `cost(position)` converts only `{cost}` lots, so a priced foreign charge stays `300 EUR` and its number is compared as if it were dollars; keep it for book-value balances. `sum(position)` returns raw units (multi-currency ledgers render mixed units), and market value needs price directives and `value(position)`.
 - **Spending ≠ cash out**: transfers and credit-card payments move money between own accounts. Selecting `account ~ '^Expenses:'` is what makes the recipes immune to that trap.
 
 ## 1. Top expenses (period)
@@ -145,7 +145,7 @@ HAVING sum(number) != 0 ORDER BY account, commodity, cost_date
 SELECT date, currency, amount FROM #prices ORDER BY currency, date
 ```
 
-Allocation: bind `<total_market>` to the engine's own total for the same cost currency, then let the engine divide. Never sum or divide across cost currencies; run the pair once per cost currency present.
+Allocation: for each cost currency the first query lists, bind `<cost_currency>` and its own `<total_market>` in the second, then let the engine divide. Never sum or divide across cost currencies.
 
 <!-- recipe: holdings-market-total -->
 ```sql
@@ -160,6 +160,7 @@ SELECT commodity, cost_currency, market, 100 * market / <total_market> AS share_
 FROM (SELECT currency AS commodity, cost_currency,
         sum(number(value(position))) AS market
       WHERE cost_number IS NOT NULL AND currency(value(position)) = cost_currency
+        AND cost_currency = '<cost_currency>'
       GROUP BY commodity, cost_currency)
 ORDER BY market DESC
 ```
