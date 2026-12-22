@@ -20,7 +20,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import stat
 import sys
 from collections.abc import Callable, Iterator
@@ -30,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cli.errors import BeaError, UsageError
+from cli.paths import find_program, program_to_start
 from cli.servers import same_server, server_identity
 
 if TYPE_CHECKING:
@@ -279,7 +279,7 @@ def helper_command() -> str:
     if started.is_absolute() and started.stem == "bea" and started.is_file():
         program = str(started)
     else:
-        program = shutil.which("bea") or "bea"
+        program = find_program("bea") or "bea"
     return f"!{shlex.quote(program)} {_HELPER_ARGUMENTS}"
 
 
@@ -293,7 +293,7 @@ def _git_config(*arguments: str, accept: tuple[int, ...] = (0,)) -> str:
 
     try:
         # Stopping `bea` stops git too, rather than leave it holding the config's lock.
-        result = launch.run_captured(["git", "config", "--global", *arguments], stdin_closed=True)
+        result = launch.run_captured([program_to_start("git"), "config", "--global", *arguments], stdin_closed=True)
     except OSError as exc:
         raise BeaError(f"Could not run git to change its global configuration ({exc}).") from exc
     if result.returncode not in accept:

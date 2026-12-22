@@ -229,7 +229,7 @@ def test_clone_retains_git_diagnostic(tmp_path: Path, git_remote: GitRemote, mon
 
 
 def test_ensure_git_available_when_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("cli.commands.cloud.ledger.manager.shutil.which", lambda _: None)
+    monkeypatch.setattr("cli.paths.shutil.which", lambda _: None)
     with pytest.raises(UsageError, match="git executable not found"):
         ensure_git_available()
 

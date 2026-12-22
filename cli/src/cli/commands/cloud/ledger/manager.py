@@ -3,7 +3,6 @@ from __future__ import annotations
 import os
 import re
 import shlex
-import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,6 +21,7 @@ from cli.api.rest_client.models.create_ledger_response_200 import CreateLedgerRe
 from cli.api.rest_client.models.get_ledger_response_200 import GetLedgerResponse200
 from cli.engine import launch
 from cli.errors import BeaError, UsageError
+from cli.paths import find_program, program_to_start
 from cli.utils import ledger_name, owner_and_name, single_line, snake_keys
 
 # Cap captured Git diagnostics so a noisy clone failure cannot flood JSON stderr.
@@ -111,7 +111,7 @@ def ensure_git_available(use: str = "--clone") -> None:
     """Fail before any request when Git cannot be launched for a clone."""
     from cli.errors import UsageError
 
-    if shutil.which("git") is None:
+    if find_program("git") is None:
         raise UsageError(f"git executable not found on PATH; install Git before using {use}")
 
 
@@ -133,7 +133,7 @@ def _ssh_command_in_effect(env: dict[str, str]) -> str:
         return command
     try:
         configured = subprocess.run(
-            ["git", f"--git-dir={os.devnull}", "config", "--get", "core.sshCommand"],
+            [program_to_start("git"), f"--git-dir={os.devnull}", "config", "--get", "core.sshCommand"],
             env=env,
             capture_output=True,
             text=True,
@@ -335,7 +335,7 @@ def clone_ledger(
         # retry failed on an existing directory (w5/437).
         result = launch.run_captured(
             # `--` ends option parsing: the URL and directory are operands only.
-            ["git", "clone", "--", git_remote_url, str(target_dir)],
+            [program_to_start("git"), "clone", "--", git_remote_url, str(target_dir)],
             env=_git_env(unattended=unattended or quiet),
             stdin_closed=unattended or quiet,
         )

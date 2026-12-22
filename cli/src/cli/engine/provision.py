@@ -42,7 +42,7 @@ from typing import Any
 from cli import context, output
 from cli.engine import paths
 from cli.errors import AuthError, BeaError, ConflictError, EngineError, UsageError
-from cli.paths import expand_path
+from cli.paths import expand_path, find_program
 
 UV_ENV = "BEA_UV"
 FEATURES_FILE = "bea-features.json"
@@ -703,9 +703,9 @@ def _find_uv() -> str:
         if not expanded.exists():
             raise EngineError(f"{UV_ENV} points at '{override}', which does not exist.")
         return str(expanded.absolute())
-    found = shutil.which("uv")
+    found = find_program("uv")
     if found:
-        return os.path.abspath(found)
+        return found
     raise EngineError(
         "The Beancount engine needs uv to install, and uv was not found on PATH. "
         "Install it from https://docs.astral.sh/uv/ or set BEA_UV to its path."

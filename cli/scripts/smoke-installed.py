@@ -261,6 +261,9 @@ def smoke(binary: Path, directory: Path, *, frontend_python: Path | None = None,
         decoy.write_text("#!/bin/sh\necho DECOY >&2\nexit 99\n")
         decoy.chmod(decoy.stat().st_mode | stat.S_IXUSR)
     env["PATH"] = f"{fake_bin}{os.pathsep}{env.get('PATH', '')}"
+    # Nor may a `uv.exe` in the working directory: this one cannot start, so an
+    # engine install that picked it would fail.
+    (directory / "uv.exe").write_text("DECOY")
     commands = 0
 
     def run(*args: str, exit_code: int = 0, json_output: bool = True, timeout: int = 120):
