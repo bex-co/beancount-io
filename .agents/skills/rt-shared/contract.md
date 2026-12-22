@@ -176,7 +176,9 @@ in the PR body. Otherwise skip it.
   that commit. Then ship from a fresh rebase: `git rebase origin/main` and rerun
   your checks before you push. Never merge `main` into the branch: every commit
   in the range must be this run's own work on top of the current base. The gate
-  refuses merge commits and a branch not based on its base.
+  refuses merge commits and a branch not based on its base. To update your own
+  open PR after `main` moved, rebase and `git push --force-with-lease` to its
+  `bex-agent/*` branch; never force-push `main`.
 
 ## Verify gates (never land your own red)
 
