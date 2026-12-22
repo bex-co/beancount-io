@@ -145,8 +145,12 @@ interface AuthAttempts {
    * the address if the connection closes without signing in.
    */
   readonly unsigned: Set<string>;
-  /** Set once a signed request is accepted. */
-  signedIn: boolean;
+  /**
+   * The account this connection acts as. Null until a signature verifies, and
+   * set before that request is accepted: ssh2 opens the session synchronously
+   * from `accept()`.
+   */
+  authenticated: SshIdentity | null;
   /** Set once the connection has closed. */
   closed: boolean;
 }
@@ -213,14 +217,13 @@ export class SshProxyServer {
   }
 
   private onClient(client: Connection, remote: string | undefined): void {
-    let identity: SshIdentity | null = null;
     const attempts: AuthAttempts = {
       remote,
       refusals: 0,
       closing: false,
       identified: new Map(),
       unsigned: new Set(),
-      signedIn: false,
+      authenticated: null,
       closed: false,
     };
 
@@ -229,21 +232,16 @@ export class SshProxyServer {
       // the client waiting forever, which is worse than a refusal and looks
       // like a hung server — so a thrown lookup (an unreachable database, a
       // missing migration) is caught here and refused.
-      void this.authenticate(ctx, client, attempts)
-        .then((resolved) => {
-          identity = resolved;
-        })
-        .catch((err) => {
-          log.error("ssh authentication failed unexpectedly", {
-            err: (err as Error).message,
-          });
-          identity = null;
-          try {
-            ctx.reject();
-          } catch {
-            // Already answered; nothing to do.
-          }
+      void this.authenticate(ctx, client, attempts).catch((err) => {
+        log.error("ssh authentication failed unexpectedly", {
+          err: (err as Error).message,
         });
+        try {
+          ctx.reject();
+        } catch {
+          // Already answered; nothing to do.
+        }
+      });
     });
 
     // By the time a connection closes it has either signed in or never will,
@@ -278,6 +276,7 @@ export class SshProxyServer {
 
         session.on("exec", (accept, reject, info) => {
           const request = parseGitExecCommand(info.command);
+          const identity = attempts.authenticated;
           if (!request || !identity) {
             log.warn("refused an exec request", {
               command: info.command.slice(0, 120),
@@ -302,13 +301,13 @@ export class SshProxyServer {
     ctx: AuthContext,
     client: Connection,
     attempts: AuthAttempts,
-  ): Promise<SshIdentity | null> {
+  ): Promise<void> {
     // ssh2 queues requests that arrive while one is pending and hands the next
     // one over as soon as the current one is refused, so requests can still
     // arrive after the decision to hang up. They are answered unread.
     if (attempts.closing) {
       ctx.reject();
-      return null;
+      return;
     }
 
     if (ctx.method !== "publickey") {
@@ -321,7 +320,7 @@ export class SshProxyServer {
       if (attempts.refusals >= MAX_REFUSALS_PER_CONNECTION)
         return this.hangUp(ctx, client, attempts, "too many refusals");
       ctx.reject(["publickey"]);
-      return null;
+      return;
     }
 
     // Checked before the lookup, so an address past either limit stops costing
@@ -380,7 +379,7 @@ export class SshProxyServer {
       // the close has settled the connection's other keys.
       this.chargeUnsignedProbes(attempts);
       ctx.accept();
-      return identity;
+      return;
     }
 
     // A signed request settles its key either way: it signs the connection
@@ -396,9 +395,8 @@ export class SshProxyServer {
       return this.refuse(ctx, client, attempts, "bad signature");
     }
 
-    attempts.signedIn = true;
+    attempts.authenticated = identity;
     ctx.accept();
-    return identity;
   }
 
   /**
@@ -408,7 +406,11 @@ export class SshProxyServer {
    * running at the close finishes; each key is charged once.
    */
   private chargeUnsignedProbes(attempts: AuthAttempts): void {
-    if (!attempts.closed || attempts.signedIn || attempts.unsigned.size === 0)
+    if (
+      !attempts.closed ||
+      attempts.authenticated ||
+      attempts.unsigned.size === 0
+    )
       return;
     const probes = attempts.unsigned.size;
     attempts.unsigned.clear();
@@ -450,7 +452,7 @@ export class SshProxyServer {
     client: Connection,
     attempts: AuthAttempts,
     reason: string,
-  ): null {
+  ): void {
     attempts.refusals += 1;
     let addressOverLimit = false;
     try {
@@ -471,7 +473,6 @@ export class SshProxyServer {
     if (attempts.refusals >= MAX_REFUSALS_PER_CONNECTION)
       return this.hangUp(ctx, client, attempts, "too many refusals");
     ctx.reject();
-    return null;
   }
 
   /**
@@ -484,7 +485,7 @@ export class SshProxyServer {
     attempts: AuthAttempts,
     why: string,
     hint: string = TOO_MANY_REFUSALS,
-  ): null {
+  ): void {
     // Set before rejecting: the rejection can hand ssh2's next queued request
     // to the handler synchronously.
     attempts.closing = true;
@@ -497,7 +498,6 @@ export class SshProxyServer {
     });
     ctx.reject();
     client.end();
-    return null;
   }
 
   /**

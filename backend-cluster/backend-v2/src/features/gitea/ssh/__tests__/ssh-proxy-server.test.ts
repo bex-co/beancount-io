@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { BaseAgent, Client, utils } from "ssh2";
 import type {
   ClientInfo,
@@ -5,12 +6,14 @@ import type {
   IdentityCallback,
   ParsedKey,
   Server,
+  ServerChannel,
   SignCallback,
 } from "ssh2";
 import { SshProxyServer } from "../ssh-proxy-server";
 import { generateTestKeyPair } from "./test-keys";
 import { sshFingerprint } from "../ssh-authenticator";
 import { SshAuthenticator } from "../ssh-authenticator";
+import type { SshIdentity } from "../ssh-authenticator";
 import { clearRateLimitStores } from "@/shared/rate-limiter";
 
 jest.mock("@/shared/logger", () => ({
@@ -206,12 +209,19 @@ describe("SshProxyServer", () => {
     clearRateLimitStores();
   });
 
-  /** `alsoHeld`: further public keys Gitea attributes to the same user. */
-  async function start(indexUser: string | null, alsoHeld: string[] = []) {
+  /**
+   * `alsoHeld`: further public keys Gitea attributes to the same user.
+   * `heldBy`: public keys Gitea attributes to other users, by key.
+   */
+  async function start(
+    indexUser: string | null,
+    alsoHeld: string[] = [],
+    heldBy: Record<string, string> = {},
+  ) {
     clientKey = generateTestKeyPair("client");
     const fingerprintOf = (publicKey: string) =>
       sshFingerprint(Buffer.from(publicKey.split(" ")[1], "base64"));
-    const indexed = indexUser
+    const indexed: Record<string, string> = indexUser
       ? Object.fromEntries(
           [clientKey.publicKey, ...alsoHeld].map((k) => [
             fingerprintOf(k),
@@ -219,6 +229,8 @@ describe("SshProxyServer", () => {
           ]),
         )
       : {};
+    for (const [key, user] of Object.entries(heldBy))
+      indexed[fingerprintOf(key)] = user;
     const made = makeServer(indexed);
     server = made.server;
     await server.listen();
@@ -304,6 +316,121 @@ describe("SshProxyServer", () => {
 
       expect(accepted).toBe(false);
       expect(lookups).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("the account a connection acts as", () => {
+    const GIT_COMMAND = "git-upload-pack '/alice/ledger.git'";
+    type Serve = (
+      stream: ServerChannel,
+      request: unknown,
+      identity: SshIdentity,
+    ) => Promise<void>;
+
+    /** Records which account each command is served as, and ends it. */
+    function recordServed(): string[] {
+      const served: string[] = [];
+      jest
+        .spyOn(server as unknown as { serve: Serve }, "serve")
+        .mockImplementation(async (stream, _request, identity) => {
+          served.push(identity.userId);
+          stream.exit(0);
+          stream.end();
+        });
+      return served;
+    }
+
+    it("is the one whose key signed, not one whose key was only offered", async () => {
+      const other = generateTestKeyPair("other");
+      const { lookups } = await start("user-a", [], {
+        [other.publicKey]: "user-b",
+      });
+      const served = recordServed();
+
+      const keys = [other.privateKey, clientKey.privateKey].map(
+        (key) => utils.parseKey(key) as ParsedKey,
+      );
+      await new Promise<void>((resolve) => {
+        const client = new Client();
+        // The declined signature surfaces as an error; the client goes on to
+        // its next key.
+        client.on("error", () => {});
+        client.once("close", () => resolve());
+        client.once("ready", () =>
+          client.exec(GIT_COMMAND, (err, stream) => {
+            if (err) {
+              client.end();
+              return;
+            }
+            stream.resume();
+            stream.once("close", () => client.end());
+          }),
+        );
+        client.connect({
+          host: "127.0.0.1",
+          port,
+          readyTimeout: 5000,
+          username: "git",
+          agent: new DecliningAgent(keys, 1),
+        });
+      });
+
+      expect(lookups).toHaveBeenCalledTimes(2);
+      expect(served).toEqual(["user-a"]);
+    });
+
+    it("is settled by the time the session opens, and not before", async () => {
+      const other = generateTestKeyPair("other");
+      await start("user-a", [], { [other.publicKey]: "user-b" });
+      const served = recordServed();
+      const connection = new EventEmitter();
+      (
+        server as unknown as {
+          onClient(client: unknown, remote: string): void;
+        }
+      ).onClient(connection, "192.0.2.1");
+
+      /** Opens a session and runs one git command, all synchronously. */
+      const runCommand = () => {
+        const session = new EventEmitter();
+        connection.emit("session", () => session);
+        const reject = jest.fn();
+        const stream = { exit: jest.fn(), end: jest.fn() };
+        session.emit("exec", () => stream, reject, { command: GIT_COMMAND });
+        return reject;
+      };
+      /** One publickey request, resolved once the server accepts it. */
+      const request = (pair: { privateKey: string }, signed: boolean) =>
+        new Promise<void>((resolve, reject) => {
+          const key = utils.parseKey(pair.privateKey) as ParsedKey;
+          const blob = Buffer.from("session data");
+          connection.emit("authentication", {
+            method: "publickey",
+            key: { algo: key.type, data: key.getPublicSSH() },
+            ...(signed && { blob, signature: key.sign(blob) }),
+            accept: () => {
+              // ssh2 announces the session from inside a signed accept.
+              if (signed) {
+                connection.emit("ready");
+                runCommand();
+              }
+              resolve();
+            },
+            reject: () => reject(new Error("the key was refused")),
+          });
+        });
+
+      await request(other, false);
+      // Lets everything the unsigned request started finish. Announcing the
+      // session here is what ssh2 never does; nothing may be served even so.
+      await new Promise((resolve) => setImmediate(resolve));
+      connection.emit("ready");
+      expect(runCommand()).toHaveBeenCalledTimes(1);
+      expect(served).toEqual([]);
+      connection.removeAllListeners("session");
+
+      await request(clientKey, true);
+      expect(served).toEqual(["user-a"]);
     });
   });
 
