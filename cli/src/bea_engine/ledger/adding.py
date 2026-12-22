@@ -24,6 +24,7 @@ import re
 import shlex
 import unicodedata
 from collections.abc import Callable
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, NoReturn, cast
@@ -3547,14 +3548,7 @@ def _booking_order(
     # Only a batch whose same-day rows could book another way is tried at all.
     eager = _same_day_purchases_first(valid, file=file, into=into, eager=True)
 
-    def books(candidate: list[tuple[int, Any]]) -> bool:
-        try:
-            write.validate_append(
-                file, [writer.format_transaction(d) for _, d in candidate], allow_errors=allow_errors, into=into
-            )
-        except protocol.LedgerError:
-            return False
-        return True
+    judge = _order_judge(file, allow_errors=allow_errors, into=into)
 
     def distinct(candidates: list[list[tuple[int, Any]]], alternative: list[tuple[int, Any]]) -> bool:
         return all([i for i, _ in alternative] != [i for i, _ in seen] for seen in candidates)
@@ -3572,20 +3566,23 @@ def _booking_order(
         costed_dates = [
             directive.date for _, directive in valid if any(posting.cost is not None for posting in directive.postings)
         ]
-        if len(set(costed_dates)) == len(costed_dates) or books(ordered):
+        if len(set(costed_dates)) == len(costed_dates) or judge(ordered).validates:
             return ordered
     for candidate in candidates:
-        if books(candidate):
+        verdict = judge(candidate)
+        if verdict.validates:
             return candidate
+        if verdict.hopeless:
+            return ordered
     # The eager order books anything with a same-day purchase of its lot first,
     # which also moves a sale that already books past its purchase and picks a
     # different LIFO/HIFO lot (w5/1002). So build the order row by row first,
     # which moves a row only as far as it must (w5/980), and keep the eager one
     # for a batch that the builder cannot place.
-    built = _built_booking_order(valid, file=file, allow_errors=allow_errors, into=into)
+    built = _built_booking_order(valid, file=file, judge=judge)
     if built is not None:
         return built
-    if eager_differs and books(eager):
+    if eager_differs and judge(eager).validates:
         return eager
     return ordered
 
@@ -3610,15 +3607,79 @@ def _only_balance_failures(exc: protocol.LedgerError) -> bool:
     return bool(details) and all("Balance failed" in line or line.startswith(_BALANCE_ADVICE) for line in details)
 
 
+@dataclass(frozen=True)
+class _OrderVerdict:
+    """What one load says about rows appended in one order."""
+
+    validates: bool
+    # It validates, or misses only balance assertions the rest of the batch may still meet.
+    books: bool
+    # The first row an error names, when one does.
+    first: int | None = None
+    # A row is refused for what it says, so no order of the batch validates.
+    hopeless: bool = False
+
+
+def _order_judge(
+    file: Path, *, allow_errors: bool, into: Path | None
+) -> Callable[[list[tuple[int, Any]]], _OrderVerdict]:
+    """A judge of row orders that loads the ledger once per distinct order."""
+    seen: dict[tuple[int, ...], _OrderVerdict] = {}
+
+    def judge(rows: list[tuple[int, Any]]) -> _OrderVerdict:
+        key = tuple(index for index, _ in rows)
+        if key not in seen:
+            texts = [writer.format_transaction(directive) for _, directive in rows]
+            refused = _batch_refusal(file, texts, allow_errors=allow_errors, into=into)
+            first, hopeless = None, False
+            if isinstance(refused, write.CandidateRejected):
+                named, _ = _partitioned_rows(file, texts, refused, into=into)
+                # Books already broken refuse the first row like any other.
+                first = 0 if refused.preexisting_only else min(named, default=None)
+                hopeless = any(
+                    _refused_in_any_order(rows[number][1], refused.kinds_at(errors)) for number, errors in named.items()
+                )
+            seen[key] = _OrderVerdict(
+                validates=refused is None,
+                books=refused is None or _only_balance_failures(refused),
+                first=first,
+                hopeless=hopeless,
+            )
+        return seen[key]
+
+    return judge
+
+
+def _refused_in_any_order(directive: Any, kinds: list[str]) -> bool:
+    """Whether a row's errors hold wherever it books: a bad account, or amounts that do not balance by themselves.
+
+    A cost that leaves its number to the lot it selects weighs what that lot
+    does, and a sale that finds no lot can fail to balance for that, so an
+    imbalance counts only when it is the row's one kind of error and every
+    cost is stated.
+    """
+    if any(kind.startswith("Invalid reference to ") for kind in kinds):
+        return True
+    return all(kind.startswith(("Transaction does not balance", "Invalid currency ")) for kind in kinds) and all(
+        posting.cost is None
+        or (posting.cost.number is not None and posting.cost.number_total is None and posting.cost.currency is not None)
+        for posting in directive.postings
+    )
+
+
 def _built_booking_order(
-    valid: list[tuple[int, Any]], *, file: Path, allow_errors: bool, into: Path | None
+    valid: list[tuple[int, Any]], *, file: Path, judge: Callable[[list[tuple[int, Any]]], _OrderVerdict]
 ) -> list[tuple[int, Any]] | None:
     """An order found by placing each date's rows one at a time where the ledger accepts them, else None.
 
     Within a date, the first remaining row (in input order) that books after
     the rows already placed goes next, so a row waits only for what it needs.
     Earlier dates are placed first. Only reached when no whole-batch order
-    tried above validates, and costs a validation per placement.
+    tried above validates.
+
+    Rows book chronologically, so a run that loads whole books row by row
+    too: only the date of the first row that does not book in input order is
+    searched, and the dates before and after it cost no trial each (w1/660).
 
     A row that books first can still strand the rest: a transfer B→C ahead of
     its purchase opens an unlabelled short in B that the A→B transfer then
@@ -3626,22 +3687,40 @@ def _built_booking_order(
     reduce (w5/980). So a dead end backs up and tries the next row that books
     there, within a bounded number of validations.
     """
-    from collections import defaultdict
+    from beancount.core.data import Balance, Transaction
 
-    by_date: dict[Any, list[tuple[int, Any]]] = defaultdict(list)
-    for item in valid:
-        by_date[item[1].date].append(item)
+    rows = sorted(valid, key=lambda item: item[1].date)
+    if judge(rows).hopeless:
+        return None
+    # The whole batch can load where a part of it does not: a lot the ledger
+    # itself trades later misses units until a later row returns them, and an
+    # assertion that already fails reads differently until the last row it
+    # counts. A row posting to such an account is judged itself.
+    try:
+        held = _batch_holdings(file)
+    except protocol.LedgerError:
+        return None  # The ledger does not load by itself, whatever the order.
+    traded: set[str] = set()
+    failing: set[str] = set()
+    for entry in held:
+        if entry.date < rows[0][1].date:
+            continue
+        if isinstance(entry, Balance):
+            if entry.diff_amount is not None:
+                failing.add(entry.account)
+        elif isinstance(entry, Transaction):
+            traded.update(posting.account for posting in entry.postings if posting.cost is not None)
 
-    def books(rows: list[tuple[int, Any]]) -> bool:
-        try:
-            write.validate_append(
-                file, [writer.format_transaction(d) for _, d in rows], allow_errors=allow_errors, into=into
-            )
-        except protocol.LedgerError as exc:
-            return _only_balance_failures(exc)
-        return True
+    def watches(account: str) -> bool:
+        return account in traded or any(account == name or account.startswith(f"{name}:") for name in failing)
 
+    watched = [number for number, (_, row) in enumerate(rows) if any(watches(leg.account) for leg in row.postings)]
+
+    booked: set[tuple[int, ...]] = set()
     budget = 0
+
+    def books(trial: list[tuple[int, Any]]) -> bool:
+        return tuple(index for index, _ in trial) in booked or judge(trial).books
 
     def extend(placed: list[tuple[int, Any]], remaining: list[tuple[int, Any]]) -> list[tuple[int, Any]] | None:
         nonlocal budget
@@ -3657,16 +3736,58 @@ def _built_booking_order(
                     return found
         return None
 
-    placed: list[tuple[int, Any]] = []
-    for date in sorted(by_date):
-        rows = by_date[date]
+    start = 0
+    while start < len(rows):
+        stuck = _first_unbooked(rows, start, watched, judge)
+        if stuck is None:
+            return rows
+        date = rows[stuck][1].date
+        first = next(number for number, (_, row) in enumerate(rows) if row.date == date)
+        start = next((number for number in range(stuck, len(rows)) if rows[number][1].date != date), len(rows))
+        booked = {tuple(index for index, _ in rows[:end]) for end in range(first + 1, stuck + 1)}
         # Enough for the row-by-row pass, n(n+1)/2 validations, with room to back up.
-        budget = len(rows) ** 2 + 64
-        found = extend(placed, rows)
+        budget = (start - first) ** 2 + 64
+        found = extend(rows[:first], rows[first:start])
         if found is None:
             return None
-        placed = found
-    return placed
+        rows = [*found, *rows[start:]]
+    return rows
+
+
+def _first_unbooked(
+    rows: list[tuple[int, Any]],
+    start: int,
+    watched: list[int],
+    judge: Callable[[list[tuple[int, Any]]], _OrderVerdict],
+) -> int | None:
+    """The first position from `start` whose row does not book after the rows before it, or None.
+
+    The first row a refusal names is tried first, which settles it in two
+    loads; only errors on no row of the batch are bisected for.
+    """
+    low = start  # rows[:low] books
+    high = len(rows)
+    for number in watched:
+        if number < start:
+            continue
+        if not judge(rows[: number + 1]).books:
+            high = number + 1
+            break
+        low = number + 1
+    if low == high:
+        return None
+    verdict = judge(rows[:high])
+    if verdict.books:
+        return None
+    while high - low > 1:
+        named = verdict.first
+        cut = (low + high) // 2 if named is None or not low <= named < high else max(named, low + 1)
+        trial = judge(rows[:cut])
+        if trial.books:
+            low = cut
+        else:
+            high, verdict = cut, trial
+    return low
 
 
 def _same_day_purchases_first(

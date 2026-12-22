@@ -2548,6 +2548,10 @@ class CandidateRejected(LedgerError):
         """The detail lines for the errors at these positions in `locations` alone."""
         return _collapse_repeats([self._records[position] for position in positions])
 
+    def kinds_at(self, positions: Iterable[int]) -> list[str]:
+        """What the loader itself says at these positions, without a location or advice."""
+        return [self._records[position].kind for position in positions]
+
 
 def _exit_refusal(exc: PluginExited, filenames: Mapping[Path, Path]) -> CandidateRejected:
     """A candidate whose plugin ended the load, refused as the plugin's raised exception is (w1/526).
