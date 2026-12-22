@@ -204,7 +204,11 @@ export function shownPrice(posting: PostingJson): AmountValue | undefined {
     : { number: stock, currency: price.currency };
 }
 
-function serializeCost(posting: PostingJson): JournalCostPublic | null {
+/**
+ * A posting's cost as the journal shows it, per unit (w31-routine/265). The
+ * payee and narration lookups template a posting with it (w31-routine/630).
+ */
+export function serializeCost(posting: PostingJson): JournalCostPublic | null {
   const cost = posting.cost;
   if (!cost) return null;
   return {

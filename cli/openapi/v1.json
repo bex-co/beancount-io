@@ -19124,7 +19124,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/payee-transactions": {
       "get": {
         "summary": "Get a payee's most recent transaction",
-        "description": "The single most recent transaction recorded against this payee, or null if there is none. This is Fava's autocomplete lookup — a template for the next entry, not a history. For every transaction by a payee, query the journal or BQL instead.",
+        "description": "The single most recent transaction recorded against this payee, or null if there is none. This is Fava's autocomplete lookup — a template for the next entry, not a history. Each posting carries `price` with its `priceCurrency` and the per-unit `cost` (`number`, `currency`, `date`, `label`), each null when absent, so it writes back as `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR`. For every transaction by a payee, query the journal or BQL instead.",
         "tags": [
           "Ledger v1"
         ],
@@ -19279,7 +19279,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/narration-transactions": {
       "get": {
         "summary": "Get a narration's most recent transaction",
-        "description": "The single most recent transaction recorded against this narration string, or null if there is none. Fava's autocomplete lookup, like payee-transactions. An explicit empty narration is valid. In MCP, read `beancount://{owner}/{name}/narration-transactions?narration=` for empty text. Nonempty values also support the existing path alias `beancount://{owner}/{name}/narration-transactions/{narration}`; percent-encode the value once.",
+        "description": "The single most recent transaction recorded against this narration string, or null if there is none. Fava's autocomplete lookup, with the same posting fields as payee-transactions. An explicit empty narration is valid. In MCP, read `beancount://{owner}/{name}/narration-transactions?narration=` for empty text. Nonempty values also support the existing path alias `beancount://{owner}/{name}/narration-transactions/{narration}`; percent-encode the value once.",
         "tags": [
           "Ledger v1"
         ],

@@ -230,6 +230,8 @@ beforeEach(() => {
   });
 });
 
+/** A posting with no price and no cost. */
+const none = { price: null, priceCurrency: null, cost: null };
 const lunch = {
   date: "2026-01-05",
   payee: "Acme",
@@ -237,8 +239,8 @@ const lunch = {
   tags: ["work"],
   links: [],
   postings: [
-    { account: "Expenses:Food", amount: "10", commodity: "EUR", price: null },
-    { account: "Assets:Cash", amount: "-10", commodity: "EUR", price: null },
+    { account: "Expenses:Food", amount: "10", commodity: "EUR", ...none },
+    { account: "Assets:Cash", amount: "-10", commodity: "EUR", ...none },
   ],
 };
 
@@ -285,13 +287,15 @@ describe("a transaction the ledger did not book, in Fava's autocomplete reads", 
           amount: "5",
           commodity: "QAX",
           price: null,
+          priceCurrency: null,
+          cost: {
+            number: "10",
+            currency: "USD",
+            date: "2026-01-06",
+            label: null,
+          },
         },
-        {
-          account: "Assets:Cash",
-          amount: "-50",
-          commodity: "USD",
-          price: null,
-        },
+        { account: "Assets:Cash", amount: "-50", commodity: "USD", ...none },
       ],
     });
     await expect(

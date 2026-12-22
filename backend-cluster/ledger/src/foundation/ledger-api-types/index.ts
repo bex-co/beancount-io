@@ -2405,6 +2405,10 @@ export interface PostingPublic {
   commodity: string;
   /** Price */
   price?: string | null;
+  /** Price Currency: the currency of `price`, null without a price. */
+  priceCurrency?: string | null;
+  /** The per-unit cost, as the journal shows it; null without a cost. */
+  cost?: JournalCostPublic | null;
 }
 
 /**

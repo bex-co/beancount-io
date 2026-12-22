@@ -225,6 +225,7 @@ import { verifyFiscalYearEndUnreadable } from "./fiscal-year-end-unreadable";
 import { verifyFavaBudgetErrors } from "./fava-budget-errors";
 import { verifyAccountJournalIncludeChildren } from "./account-journal-include-children";
 import { verifyAccountJournalRegister } from "./account-journal-register";
+import { verifyLookupCostAndPrice } from "./lookup-cost-price";
 import { verifyFavaOptionValueTypes } from "./fava-option-value-types";
 import { verifyCloseTreeDroppedCloses } from "./close-tree-dropped-closes";
 import { verifyCloseTreeDrainsAndNotes } from "./close-tree-drains-and-notes";
@@ -3699,6 +3700,7 @@ async function verifyTransactionLookups(): Promise<void> {
     {} as never,
   );
   const params = { ledgerId: "synthetic/lookup", userId: undefined };
+  const plain = { price: null, priceCurrency: null, cost: null };
   const expectedBlank = {
     date: "2024-03-01",
     payee: "Broker",
@@ -3706,8 +3708,15 @@ async function verifyTransactionLookups(): Promise<void> {
     tags: [],
     links: [],
     postings: [
-      { account: "Assets:Shares", amount: "2", commodity: "HOOL", price: "30" },
-      { account: "Assets:Cash", amount: "-60", commodity: "USD", price: null },
+      {
+        account: "Assets:Shares",
+        amount: "2",
+        commodity: "HOOL",
+        price: "30",
+        priceCurrency: "USD",
+        cost: null,
+      },
+      { account: "Assets:Cash", amount: "-60", commodity: "USD", ...plain },
     ],
   };
   const blank = await service.getNarrationTransactions({
@@ -3739,8 +3748,8 @@ async function verifyTransactionLookups(): Promise<void> {
     tags: ["shopping"],
     links: ["invoice-1"],
     postings: [
-      { account: "Assets:Cash", amount: "-12", commodity: "USD", price: null },
-      { account: "Expenses:Food", amount: "12", commodity: "USD", price: null },
+      { account: "Assets:Cash", amount: "-12", commodity: "USD", ...plain },
+      { account: "Expenses:Food", amount: "12", commodity: "USD", ...plain },
     ],
   });
   assert(
@@ -9715,6 +9724,7 @@ async function main(): Promise<void> {
   await verifyPatternLimits();
   await verifyWorkerHeapLimit();
   await verifyTransactionLookups();
+  await verifyLookupCostAndPrice();
   await verifyBalanceSheetCurrentEarnings();
   await verifyTrialBalanceAdjustment();
   await verifyTrialBalanceRounding();

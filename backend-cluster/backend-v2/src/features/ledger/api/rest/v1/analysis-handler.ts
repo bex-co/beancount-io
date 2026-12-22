@@ -392,6 +392,9 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     description:
       "The single most recent transaction recorded against this payee, or null if there is none. " +
       "This is Fava's autocomplete lookup — a template for the next entry, not a history. " +
+      "Each posting carries `price` with its `priceCurrency` and the per-unit `cost` " +
+      "(`number`, `currency`, `date`, `label`), each null when absent, so it writes back as " +
+      "`2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR`. " +
       "For every transaction by a payee, query the journal or BQL instead.",
     query: z
       .object({
@@ -411,7 +414,7 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     summary: "Get a narration's most recent transaction",
     description:
       "The single most recent transaction recorded against this narration string, or null if " +
-      "there is none. Fava's autocomplete lookup, like payee-transactions. " +
+      "there is none. Fava's autocomplete lookup, with the same posting fields as payee-transactions. " +
       "An explicit empty narration is valid. In MCP, read " +
       "`beancount://{owner}/{name}/narration-transactions?narration=` for empty text. " +
       "Nonempty values also support the existing path alias " +

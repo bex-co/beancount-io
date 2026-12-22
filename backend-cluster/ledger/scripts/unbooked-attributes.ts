@@ -27,6 +27,8 @@ const leg = (account: string, amount: string, commodity: string) => ({
   amount,
   commodity,
   price: null,
+  priceCurrency: null,
+  cost: null,
 });
 
 const TWO_BLANKS = [
@@ -105,7 +107,15 @@ const CASES: Array<[string, string, Read[]]> = [
           tags: [],
           links: [],
           postings: [
-            leg("Assets:Broker", "5", "QAX"),
+            {
+              ...leg("Assets:Broker", "5", "QAX"),
+              cost: {
+                number: "10",
+                currency: "USD",
+                date: "2026-01-06",
+                label: null,
+              },
+            },
             leg("Assets:Cash", "-50", "USD"),
           ],
         },

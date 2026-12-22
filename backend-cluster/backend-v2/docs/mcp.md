@@ -2090,6 +2090,31 @@ errors on GraphQL; genuine service failures remain errors. Discover the
 canonical template with `resources/templates/list` in Claude Code, Codex or any
 other MCP client.
 
+The result is a template for the next entry, so each posting carries what it
+takes to write it back: `amount` and `commodity`, `price` with its
+`priceCurrency`, and the per-unit `cost` as the journal shows it (`number`,
+`currency`, `date`, `label`). A field the posting does not have is `null`. The
+source posting `2 VTI {50.00 EUR} @ 55.00 EUR` reads:
+
+```json
+{
+  "account": "Assets:Broker",
+  "amount": "2",
+  "commodity": "VTI",
+  "price": "55.00",
+  "priceCurrency": "EUR",
+  "cost": {
+    "number": "50.00",
+    "currency": "EUR",
+    "date": "2026-12-20",
+    "label": null
+  }
+}
+```
+
+Write it back as `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR`, as Fava's own
+template does.
+
 ## Prompts
 
 Four prompts bring the `beancount-*` ledger playbooks to agents that cannot read

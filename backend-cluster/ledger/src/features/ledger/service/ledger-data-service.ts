@@ -51,6 +51,7 @@ import {
   collectLedgerCommodities,
   resolveConversion,
   resolveEntryIdsAtSources,
+  serializeCost,
   shownPrice,
   stockKeptEntries,
   TimeFilterParseError,
@@ -352,13 +353,20 @@ export class LedgerDataService {
           narration: directive.narration ?? "",
           tags: [...directive.tags],
           links: [...directive.links],
-          postings: directive.postings.map((posting) => ({
-            account: posting.account,
-            amount: posting.units?.number ?? "",
-            commodity: posting.units?.currency ?? "",
+          postings: directive.postings.map((posting) => {
             // A `@@` total's per-unit price as stock divides it (w31-routine/265).
-            price: shownPrice(posting)?.number ?? null,
-          })),
+            const price = shownPrice(posting);
+            return {
+              account: posting.account,
+              amount: posting.units?.number ?? "",
+              commodity: posting.units?.currency ?? "",
+              price: price?.number ?? null,
+              // Without these a template cannot be written back: a lot loses
+              // its cost and a price its currency (w31-routine/630).
+              priceCurrency: price?.currency ?? null,
+              cost: serializeCost(posting),
+            };
+          }),
         };
       }
     }

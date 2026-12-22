@@ -1,6 +1,7 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import { loadCachedFileMapForRepo } from "@/foundation/clients/load-cached-ledger-file-map";
 import { parseLedgerFiles } from "@/foundation/rustledger";
+import { markStockPerUnitFigures } from "@/foundation/rustledger/stock-per-unit";
 import { LedgerDataService } from "../ledger-data-service";
 
 jest.mock("@/foundation/clients/load-cached-ledger-file-map", () => ({
@@ -72,6 +73,8 @@ const directives: DirectiveJson[] = [
 ];
 const files = { "main.bean": "" };
 const params = { ledgerId: "synthetic/book", userId: "synthetic-user" };
+/** A posting with no price and no cost: every new field reads null. */
+const plain = { price: null, priceCurrency: null, cost: null };
 const loadMock = jest.mocked(loadCachedFileMapForRepo);
 const parseMock = jest.mocked(parseLedgerFiles);
 const client = {};
@@ -109,8 +112,15 @@ describe("transaction lookups with native omitted narration", () => {
     tags: [],
     links: [],
     postings: [
-      { account: "Assets:Shares", amount: "2", commodity: "HOOL", price: "30" },
-      { account: "Assets:Cash", amount: "-60", commodity: "USD", price: null },
+      {
+        account: "Assets:Shares",
+        amount: "2",
+        commodity: "HOOL",
+        price: "30",
+        priceCurrency: "USD",
+        cost: null,
+      },
+      { ...plain, account: "Assets:Cash", amount: "-60", commodity: "USD" },
     ],
   };
 
@@ -166,18 +176,8 @@ describe("transaction lookups with native omitted narration", () => {
       tags: ["project/food", "shopping"],
       links: ["invoice-1"],
       postings: [
-        {
-          account: "Assets:Cash",
-          amount: "-12",
-          commodity: "USD",
-          price: null,
-        },
-        {
-          account: "Expenses:Food",
-          amount: "12",
-          commodity: "USD",
-          price: null,
-        },
+        { ...plain, account: "Assets:Cash", amount: "-12", commodity: "USD" },
+        { ...plain, account: "Expenses:Food", amount: "12", commodity: "USD" },
       ],
     });
   });
@@ -219,5 +219,173 @@ describe("transaction lookups with native omitted narration", () => {
     await expect(
       service().getPayeeTransactions({ ...params, payee: "No such payee" }),
     ).resolves.toBeNull();
+  });
+});
+
+/**
+ * w31-routine/630: the lookup is served as a template for the next entry, and
+ * a template without the cost or the price's currency cannot be written back.
+ * `2 VTI {50.00 EUR} @ 55.00 EUR` read `price "55.00"` and no cost, and
+ * `100.00 EUR @ 1.10 USD` read `price "1.10"`. Each posting now carries the
+ * journal's per-unit cost and its price's currency, as Fava's template
+ * (`2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR`) does. The stubs are what the
+ * engine streams for each line.
+ */
+describe("a transaction lookup templates each posting's cost and price currency", () => {
+  const fx = (narration: string, postings: Transaction["postings"]) =>
+    transaction("2026-12-20", {
+      payee: "qa-fx",
+      narration,
+      meta: {},
+      postings,
+    });
+  const counter = (number: string, currency: string) => ({
+    account: "Assets:Bank",
+    units: { number, currency },
+  });
+  const exchange = fx("exchange", [
+    {
+      account: "Assets:Fx",
+      units: { number: "100.00", currency: "EUR" },
+      price: { number: "1.10", currency: "USD" },
+    },
+    counter("-110.00", "USD"),
+  ]);
+  const lot = fx("lot", [
+    {
+      account: "Assets:Fx",
+      units: { number: "2", currency: "VTI" },
+      cost: {
+        number: { kind: "per_unit", value: "50.00" },
+        currency: "EUR",
+        date: "2026-12-20",
+      },
+      price: { number: "55.00", currency: "EUR" },
+    },
+    counter("-100.00", "EUR"),
+  ]);
+  // `0.7 DDD {{33.33 USD}} @@ 33.33 USD`: the engine's figures run to 29
+  // digits; the journal shows stock's 47.61428571428571428571428571 for both.
+  const total = fx("total", [
+    {
+      account: "Assets:Fx",
+      units: { number: "0.7", currency: "DDD" },
+      cost: {
+        number: {
+          kind: "per_unit_from_total",
+          per_unit: "47.614285714285714285714285714",
+          total: "33.33",
+        },
+        currency: "USD",
+        date: "2026-12-20",
+      },
+      price: { number: "47.614285714285714285714285714", currency: "USD" },
+    } as Transaction["postings"][number],
+    counter("-33.33", "USD"),
+  ]);
+  const labelled = fx("labelled", [
+    {
+      account: "Assets:Fx",
+      units: { number: "1", currency: "VTI" },
+      cost: {
+        number: { kind: "per_unit", value: "50.00" },
+        currency: "EUR",
+        date: "2026-01-01",
+        label: "grant",
+      },
+    },
+    counter("-50.00", "EUR"),
+  ]);
+  const source = [
+    '2026-12-20 * "qa-fx" "total"',
+    "  Assets:Fx  0.7 DDD {{33.33 USD}} @@ 33.33 USD",
+    "  Assets:Bank  -33.33 USD",
+    "",
+  ].join("\n");
+
+  beforeEach(() => {
+    const stream: DirectiveJson[] = [exchange, lot, total, labelled];
+    markStockPerUnitFigures(stream, { "main.bean": source }, "main.bean");
+    parseMock.mockResolvedValue({
+      valid: true,
+      errors: [],
+      options: { operating_currencies: ["USD"], title: null },
+      directives: stream,
+      directiveCount: stream.length,
+    });
+  });
+
+  const first = async (narration: string) =>
+    (await service().getNarrationTransactions({ ...params, narration }))
+      ?.postings[0];
+
+  it("gives a price its currency when it is not the operating one", async () => {
+    await expect(first("exchange")).resolves.toEqual({
+      account: "Assets:Fx",
+      amount: "100.00",
+      commodity: "EUR",
+      price: "1.10",
+      priceCurrency: "USD",
+      cost: null,
+    });
+  });
+
+  it("keeps a lot's per-unit cost, dated, beside its price", async () => {
+    await expect(first("lot")).resolves.toEqual({
+      account: "Assets:Fx",
+      amount: "2",
+      commodity: "VTI",
+      price: "55.00",
+      priceCurrency: "EUR",
+      cost: {
+        number: "50.00",
+        currency: "EUR",
+        date: "2026-12-20",
+        label: null,
+      },
+    });
+  });
+
+  it("reads a {{total}} cost and a @@ price per unit, as the journal does", async () => {
+    await expect(first("total")).resolves.toEqual({
+      account: "Assets:Fx",
+      amount: "0.7",
+      commodity: "DDD",
+      price: "47.61428571428571428571428571",
+      priceCurrency: "USD",
+      cost: {
+        number: "47.61428571428571428571428571",
+        currency: "USD",
+        date: "2026-12-20",
+        label: null,
+      },
+    });
+  });
+
+  it("keeps a lot's label, with no price", async () => {
+    await expect(first("labelled")).resolves.toEqual({
+      account: "Assets:Fx",
+      amount: "1",
+      commodity: "VTI",
+      ...plain,
+      cost: {
+        number: "50.00",
+        currency: "EUR",
+        date: "2026-01-01",
+        label: "grant",
+      },
+    });
+  });
+
+  it("leaves a posting with neither null, on the payee lookup too", async () => {
+    await expect(
+      service().getPayeeTransactions({ ...params, payee: "qa-fx" }),
+    ).resolves.toMatchObject({
+      narration: "labelled",
+      postings: [
+        { cost: { label: "grant" } },
+        { ...plain, account: "Assets:Bank", amount: "-50.00" },
+      ],
+    });
   });
 });

@@ -29,6 +29,7 @@ import {
   missingPriceDates,
 } from "./ledger-report-resolver.types";
 import type { ILedgerDataService } from "@/features/ledger/service/ledger-data-service";
+import type { TransactionPublic } from "@/foundation/fava";
 
 @ObjectType()
 class PricePoint {
@@ -88,6 +89,21 @@ class Document {
 }
 
 @ObjectType()
+class PostingCost {
+  @Field(() => String)
+  number: string;
+
+  @Field(() => String)
+  currency: string;
+
+  @Field(() => String)
+  date: string;
+
+  @Field(() => String, { nullable: true })
+  label?: string | null;
+}
+
+@ObjectType()
 class Posting {
   @Field(() => String)
   account: string;
@@ -100,6 +116,19 @@ class Posting {
 
   @Field(() => String, { nullable: true })
   price?: string;
+
+  @Field(() => String, {
+    nullable: true,
+    description: "The currency of `price`, null without a price.",
+  })
+  priceCurrency?: string | null;
+
+  @Field(() => PostingCost, {
+    nullable: true,
+    description:
+      "The per-unit cost as the journal shows it, null without a cost: `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR` writes the posting back.",
+  })
+  cost?: PostingCost | null;
 }
 
 @ObjectType()
@@ -121,6 +150,26 @@ class Transaction {
 
   @Field(() => [Posting])
   postings: Posting[];
+}
+
+/** A payee's or a narration's last transaction, as both lookups return it. */
+function toTransaction(data: TransactionPublic | null): Transaction | null {
+  if (data === null) return null;
+  return {
+    date: data.date,
+    payee: data.payee || undefined,
+    narration: data.narration ?? undefined,
+    tags: data.tags,
+    links: data.links,
+    postings: data.postings.map((posting) => ({
+      account: posting.account,
+      amount: posting.amount,
+      commodity: posting.commodity,
+      price: posting.price || undefined,
+      priceCurrency: posting.priceCurrency,
+      cost: posting.cost,
+    })),
+  };
 }
 
 @ObjectType()
@@ -457,25 +506,13 @@ export class LedgerDataQueryResolver {
     @Args() args: PayeeArgs,
     @Ctx() ctx: IContext,
   ): Promise<Transaction | null> {
-    const data = await this.dataService.getPayeeTransactions({
-      ledgerId,
-      identity: ctx.identity,
-      payee: args.payee,
-    });
-    if (data === null) return null;
-    return {
-      date: data.date,
-      payee: data.payee || undefined,
-      narration: data.narration ?? undefined,
-      tags: data.tags,
-      links: data.links,
-      postings: data.postings.map((posting) => ({
-        account: posting.account,
-        amount: posting.amount,
-        commodity: posting.commodity,
-        price: posting.price || undefined,
-      })),
-    };
+    return toTransaction(
+      await this.dataService.getPayeeTransactions({
+        ledgerId,
+        identity: ctx.identity,
+        payee: args.payee,
+      }),
+    );
   }
 
   @AllowAnonymous()
@@ -489,25 +526,13 @@ export class LedgerDataQueryResolver {
     @Args() args: NarrationArgs,
     @Ctx() ctx: IContext,
   ): Promise<Transaction | null> {
-    const data = await this.dataService.getNarrationTransactions({
-      ledgerId,
-      identity: ctx.identity,
-      narration: args.narration,
-    });
-    if (data === null) return null;
-    return {
-      date: data.date,
-      payee: data.payee || undefined,
-      narration: data.narration ?? undefined,
-      tags: data.tags,
-      links: data.links,
-      postings: data.postings.map((posting) => ({
-        account: posting.account,
-        amount: posting.amount,
-        commodity: posting.commodity,
-        price: posting.price || undefined,
-      })),
-    };
+    return toTransaction(
+      await this.dataService.getNarrationTransactions({
+        ledgerId,
+        identity: ctx.identity,
+        narration: args.narration,
+      }),
+    );
   }
 
   @AllowAnonymous()

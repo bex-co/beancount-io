@@ -2569,6 +2569,13 @@ export interface PostingPublic {
   commodity: string;
   /** Price */
   price?: string | null;
+  /**
+   * Price Currency
+   * The currency of `price`, null without a price. With `amount`, `commodity`, `price` and `cost` it writes the posting back: `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR`.
+   */
+  priceCurrency?: string | null;
+  /** The posting's per-unit cost as the journal shows it (a `{{…}}` total divided per unit), null without a cost. */
+  cost?: JournalCostPublic | null;
 }
 
 /**

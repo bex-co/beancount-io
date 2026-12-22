@@ -29,6 +29,8 @@ const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const canonical =
   "beancount://{owner}/{name}/narration-transactions{?narration}";
 const base = "beancount://alice/main/narration-transactions";
+/** A posting with no price and no cost, as the ledger returns it. */
+const plain = { price: null, priceCurrency: null, cost: null };
 const blank: TransactionPublic = {
   date: "2017-08-23",
   payee: "Wine-Tarner Cable",
@@ -38,18 +40,18 @@ const blank: TransactionPublic = {
       account: "Assets:US:BofA:Checking",
       amount: "-80.08",
       commodity: "USD",
-      price: null,
+      ...plain,
     },
     {
       account: "Expenses:Home:Internet",
       amount: "80.08",
       commodity: "USD",
-      price: null,
+      ...plain,
     },
   ],
 };
 const fields =
-  "date payee narration postings { account amount commodity price }";
+  "date payee narration postings { account amount commodity price priceCurrency cost { number currency date label } }";
 let resolver: LedgerDataQueryResolver;
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
 
@@ -136,6 +138,67 @@ async function fixture(
 }
 
 describe("transaction lookup adapter parity", () => {
+  // w31-routine/630: the template dropped a lot's cost and a price's currency
+  // on every surface, so `2 VTI {50.00 EUR} @ 55.00 EUR` could not be written
+  // back. The ledger now returns both, and each surface passes them through.
+  it("returns each posting's cost and price currency alike on both lookups and every surface", async () => {
+    const transaction: TransactionPublic = {
+      date: "2026-12-20",
+      payee: "qa-fx",
+      narration: "lot",
+      tags: [],
+      links: [],
+      postings: [
+        {
+          account: "Assets:Fx",
+          amount: "2",
+          commodity: "VTI",
+          price: "55.00",
+          priceCurrency: "EUR",
+          cost: {
+            number: "50.00",
+            currency: "EUR",
+            date: "2026-12-20",
+            label: null,
+          },
+        },
+        {
+          account: "Assets:Fx",
+          amount: "100.00",
+          commodity: "EUR",
+          price: "1.10",
+          priceCurrency: "USD",
+          cost: null,
+        },
+        { account: "Assets:Fx", amount: "-210.00", commodity: "EUR", ...plain },
+      ],
+    };
+    const f = await fixture(transaction);
+    try {
+      for (const kind of ["narration", "payee"] as const) {
+        const value = transaction[kind]!;
+        const query = `?${resourceQuery({ [kind]: value })}`;
+        const uri =
+          kind === "narration"
+            ? base + query
+            : `beancount://alice/main/payee-transactions/${encodeURIComponent(value)}`;
+        const response = await f.rest(query, kind);
+        expect(response.status).toBe(200);
+        const gql = await f.gql(kind, value, true);
+        expect(gql.errors).toBeUndefined();
+        for (const read of [
+          await f.mcp(uri),
+          await response.json(),
+          ...Object.values(gql.data ?? {}),
+        ]) {
+          expect(read).toEqual(transaction);
+        }
+      }
+    } finally {
+      await f.close();
+    }
+  });
+
   it("retains the booked transaction's tags and links on both lookups and all surfaces", async () => {
     const transaction = {
       ...blank,
@@ -245,12 +308,16 @@ describe("transaction lookup adapter parity", () => {
             amount: "1.843",
             commodity: "RGAGX",
             price: "54.26 USD",
+            priceCurrency: null,
+            cost: null,
           },
           {
             account: "Equity:Transfer",
             amount: "-1.843",
             commodity: "RGAGX",
             price: "54.26 USD",
+            priceCurrency: null,
+            cost: null,
           },
         ],
       },
