@@ -216,7 +216,9 @@ describe("auth cookie Set-Cookie headers through Koa", () => {
       ctx.body = "ok";
     });
     server = http.createServer(app.callback());
-    await new Promise<void>((resolve) => server.listen(0, resolve));
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
   afterAll(async () => {

@@ -51,7 +51,7 @@ describe("well-known routes", () => {
     const router = new Router();
     setWellKnownRoutes(router, config);
     app.use(router.routes());
-    server = app.listen(0);
+    server = app.listen(0, "127.0.0.1");
     await new Promise<void>((resolve) => server.once("listening", resolve));
     const address = server.address();
     if (!address || typeof address === "string") {
@@ -279,7 +279,7 @@ describe("well-known routes on a self-hosted deployment", () => {
     const router = new Router();
     setWellKnownRoutes(router, selfHostedConfig);
     app.use(router.routes());
-    server = app.listen(0);
+    server = app.listen(0, "127.0.0.1");
     await new Promise<void>((resolve) => server.once("listening", resolve));
     const address = server.address();
     if (!address || typeof address === "string") {

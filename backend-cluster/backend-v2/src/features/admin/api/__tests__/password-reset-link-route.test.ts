@@ -124,7 +124,9 @@ describe("POST /api/admin/password-reset-link", () => {
     const app = new Koa();
     app.use(router.routes());
     server = http.createServer(app.callback());
-    await new Promise<void>((resolve) => server.listen(0, resolve));
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
     const address = server.address() as { port: number };
     url = `http://127.0.0.1:${address.port}/api/admin/password-reset-link`;
   });

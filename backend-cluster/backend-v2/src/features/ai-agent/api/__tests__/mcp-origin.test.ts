@@ -61,7 +61,7 @@ describe("MCP route Origin validation", () => {
     const app = new Koa();
     app.use(router.routes());
     server = http.createServer(app.callback());
-    await new Promise<void>((r) => server.listen(0, r));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api-gateway/mcp`;
   });
   afterAll(() => new Promise((r) => server.close(r)));

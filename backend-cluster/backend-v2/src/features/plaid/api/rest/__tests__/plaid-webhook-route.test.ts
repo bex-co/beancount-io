@@ -72,7 +72,10 @@ beforeAll(async () => {
   app.use(bodyParserMiddleware());
   app.use(router.routes());
   server = http.createServer(app.callback());
-  await new Promise<void>((resolve) => server.listen(0, resolve));
+  // Bound to the address the requests go to: on macOS a wildcard listen(0)
+  // can be handed a port another server holds on 127.0.0.1, which then
+  // answers these requests with its own 404.
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   port = (server.address() as { port: number }).port;
 });
 
