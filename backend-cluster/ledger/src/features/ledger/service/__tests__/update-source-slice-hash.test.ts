@@ -422,3 +422,55 @@ describe("updateSourceSlice on an entry dated 2026/03/04", () => {
     expect(files["main.bean"]).toBe(MAIN_PRE.replace(TXN_OLD, TXN_NEW));
   });
 });
+
+// w31-routine/636: dated text the engine does not read as an entry (a balance
+// in `usd`, under allowInvalid) leaves no entry at the replaced lines. The
+// result named the request's hash as the new one, and that hash then answered
+// NOT_FOUND to the next edit.
+describe("updateSourceSlice to text the engine reads as no entry", () => {
+  const DROPPED = TXN_NEW.replace("USD", "usd");
+
+  beforeEach(() => {
+    // The engine drops the edited transaction and reports the bad token on
+    // its line; any other text parses as before.
+    parseMock.mockImplementation(async (parsed: Record<string, string>) =>
+      parsed["main.bean"].includes(" usd")
+        ? {
+            ...snapshot([OPEN_FOOD, OPEN_CASH], new Map()),
+            errors: [
+              { message: "Invalid token: 'usd'", file: "main.bean", line: 5 },
+            ],
+          }
+        : snapshot(
+            [OPEN_FOOD, OPEN_CASH, TXN_OLD_DIRECTIVE],
+            new Map([[OLD_ID, { filename: "main.bean", lineno: 4 }]]),
+          ),
+    );
+  });
+
+  it.each([false, true])(
+    "answers no hash for it, not the request's (dry run: %s)",
+    async (dryRun) => {
+      const updated = await service().updateSourceSlice({
+        ledgerId: "alice/main",
+        userId: "user-1",
+        entryHash: OLD_ID,
+        sha256sum: sliceSha256(TXN_OLD),
+        newContent: DROPPED,
+        allowInvalid: true,
+        dryRun,
+      });
+
+      expect(updated.newEntryHash).toBeNull();
+      expect(updated.entryHash).toBeNull();
+      expect(updated.validation.newErrors).toEqual([
+        expect.objectContaining({ message: "Invalid token: 'usd'" }),
+      ]);
+      expect(files["main.bean"]).toBe(
+        dryRun ? MAIN_PRE : MAIN_PRE.replace(TXN_OLD, DROPPED),
+      );
+      // Its checksum is still the one the file's text carries.
+      expect(updated.newSha256sum).toBe(sliceSha256(DROPPED));
+    },
+  );
+});

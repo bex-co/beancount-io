@@ -7,7 +7,10 @@ import {
   DRY_RUN_NAMES,
   resolveFlagAlias,
 } from "@/features/ledger/utils/flag-alias";
-import { UNCHANGED_EDIT_DESCRIPTION } from "@/features/ledger/utils/entry-field-descriptions";
+import {
+  NEW_ENTRY_HASH_DESCRIPTION,
+  UNCHANGED_EDIT_DESCRIPTION,
+} from "@/features/ledger/utils/entry-field-descriptions";
 import { PREVIEW_FLAG_DESCRIPTION } from "@/features/ledger/utils/preview-flag-description";
 import { MAX_BULK_ENTRIES } from "@/features/ledger/utils/bulk-entries-cap";
 import type { ReportedProjection } from "@/features/ledger/utils/bean-check-errors";
@@ -117,13 +120,11 @@ export const deleteSlicesResult = z.object({
   ...writeProjectionShape,
 });
 export const updateSliceResult = deleteSliceResult.extend({
+  // The new hash, as newEntryHash is; null with it (w31-routine/636).
+  entryHash: z.string().nullable(),
   newSha256sum: z.string(),
   unchanged: z.boolean().describe(UNCHANGED_EDIT_DESCRIPTION),
-  newEntryHash: z
-    .string()
-    .describe(
-      "The entry's public ID after the commit, re-read post-commit — use it for the next edit, not the request's entryHash.",
-    ),
+  newEntryHash: z.string().nullable().describe(NEW_ENTRY_HASH_DESCRIPTION),
 });
 export const moveSlicesResult = z.object({
   message: z.string(),
@@ -146,7 +147,7 @@ export const moveSlicesResult = z.object({
   ...writeProjectionShape,
 });
 const description =
-  "Modify entry source using the current sha256sum from entry context. Ledger content-write authority is checked before delegation. Stale source hashes are refused by the ledger service. An update returns the entry's new hash — the request's entryHash is stale after the commit. An update or delete that would add bean-check errors the ledger did not have — deleting an entry a balance assertion depends on, re-dating it past one — is refused with VALIDATION_FAILED, naming each new error in newLedgerErrors; errors the ledger already had never block, and `allowInvalid: true` commits anyway. When the only new error is imbalance, the refusal is UNBALANCED with the residual instead. An update that would take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file affected text, no hashes.";
+  "Modify entry source using the current sha256sum from entry context. Ledger content-write authority is checked before delegation. Stale source hashes are refused by the ledger service. An update returns the entry's new hash — the request's entryHash is stale after the commit — or null when newContent is not read as an entry; fix that with a `PUT` on the file. An update or delete that would add bean-check errors the ledger did not have — deleting an entry a balance assertion depends on, re-dating it past one — is refused with VALIDATION_FAILED, naming each new error in newLedgerErrors; errors the ledger already had never block, and `allowInvalid: true` commits anyway. When the only new error is imbalance, the refusal is UNBALANCED with the residual instead. An update that would take a free ledger past its directive limit, or grow a ledger past its owner's size limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file affected text, no hashes.";
 export const SOURCE_SLICE_ROUTES = [
   v1Route({
     method: "post",

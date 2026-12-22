@@ -3353,6 +3353,13 @@ Three tools reach the existing journal service:
 - `updateEntrySource`: `entryHash`, `sha256sum`, and `newContent`; returns
   `message`, `newSha256sum`, and `newEntryHash` — the request's `entryHash` is
   stale after the commit, so use `newEntryHash` for the next edit.
+  `newEntryHash` (and `entryHash` with it) is `null`, and MCP `entryHashes` is
+  empty, when the ledger does not read `newContent` as an entry: dated text
+  with a token Beancount drops, such as `2026-08-29 balance Assets:Cash 49.75
+  usd`, committed with `allowInvalid` or previewed. The line then holds no
+  entry, so no entry tool can reach it, and the message says so: fix it with
+  `updateLedgerFiles` (`old_string`), or REST `PUT` on the file and GraphQL
+  `updateLedgerFile` (w31-routine/636).
   `newContent` must be exactly one dated directive with its indented lines
   (comments may surround it); an `option`, `plugin` or `include` line, a
   second entry, or nothing at all is refused as `BAD_USER_INPUT`. Its date is
@@ -3382,7 +3389,8 @@ delegates source validation and mutation to the ledger service. With
 runs, then returns what it would change — a `Would …` message and the
 affected text per file in `preview` — without committing anything: no slice
 touched, no files reported written, no new hashes minted (an update still
-names the hash the entry would carry, for the next edit).
+names the hash the entry would carry, for the next edit, or `null` when
+`newContent` would not be read as an entry).
 
 An edit or delete that would leave the ledger with a bean-check error it did
 not have — deleting an entry a balance assertion depends on, or re-dating it

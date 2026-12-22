@@ -2523,7 +2523,19 @@ export type Posting = {
   account: Scalars['String']['output'];
   amount: Scalars['String']['output'];
   commodity: Scalars['String']['output'];
+  /** The per-unit cost as the journal shows it, null without a cost: `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR` writes the posting back. */
+  cost: Maybe<PostingCost>;
   price: Maybe<Scalars['String']['output']>;
+  /** The currency of `price`, null without a price. */
+  priceCurrency: Maybe<Scalars['String']['output']>;
+};
+
+export type PostingCost = {
+  __typename: 'PostingCost';
+  currency: Scalars['String']['output'];
+  date: Scalars['String']['output'];
+  label: Maybe<Scalars['String']['output']>;
+  number: Scalars['String']['output'];
 };
 
 export type PostingInput = {
@@ -3848,12 +3860,13 @@ export type UpdateSourceSliceResponse = {
   /** The sha of the commit this write made; absent on a preview or a read. */
   commit: Maybe<Scalars['String']['output']>;
   dryRun: Scalars['Boolean']['output'];
-  entryHash: Scalars['String']['output'];
+  /** The same as newEntryHash. */
+  entryHash: Maybe<Scalars['String']['output']>;
   errorsAfter: Scalars['Float']['output'];
   errorsBefore: Scalars['Float']['output'];
   message: Scalars['String']['output'];
-  /** The entry's public ID after the commit — use it for the next edit, not entryHash. */
-  newEntryHash: Scalars['String']['output'];
+  /** The entry's hash after the edit, for its next edit; null when newContent is not read as an entry. */
+  newEntryHash: Maybe<Scalars['String']['output']>;
   newErrors: Array<SliceWriteError>;
   newSha256sum: Scalars['String']['output'];
   /** Per-file affected text; populated on dry runs only */
@@ -4814,7 +4827,7 @@ export type UpdateLedgerEntrySourceSliceMutationVariables = Exact<{
 }>;
 
 
-export type UpdateLedgerEntrySourceSliceMutation = { updateLedgerEntrySourceSlice: { __typename: 'UpdateSourceSliceResponse', newSha256sum: string, message: string, entryHash: string } };
+export type UpdateLedgerEntrySourceSliceMutation = { updateLedgerEntrySourceSlice: { __typename: 'UpdateSourceSliceResponse', newSha256sum: string, message: string, entryHash: string | null } };
 
 export type GetLedgerPlaintextJournalQueryVariables = Exact<{
   ledgerId: Scalars['String']['input'];

@@ -441,7 +441,8 @@ const EditTransactionBody = ({
             if (!payload?.newSha256sum) {
               throw new Error(t(wording.saveFailed));
             }
-            saved.entryHash = payload.entryHash;
+            // Null when the server reads the saved text as no entry (w31-routine/636).
+            saved.entryHash = payload.entryHash ?? undefined;
             // Any follow-up save from this screen must target the entry as it
             // now exists: new checksum, and the new hash when reported.
             const next = applySavedIdentity(

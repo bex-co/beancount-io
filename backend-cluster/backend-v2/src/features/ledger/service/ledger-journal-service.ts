@@ -190,12 +190,16 @@ export type UpdateSliceResult = TouchedFiles &
   ReportedWrite & {
     message: string;
     dryRun: boolean;
-    entryHash: string;
+    /** The same as `newEntryHash`. */
+    entryHash: string | null;
     /** Per-file affected text; populated on dry runs only (w23-routine/m7/t003). */
     preview?: SlicePreview;
     newSha256sum: string;
-    /** The entry's public ID after the commit, re-read post-commit (w2/m26). */
-    newEntryHash: string;
+    /**
+     * The entry's public ID after the commit, re-read post-commit (w2/m26);
+     * null when the new text is not read as an entry (w31-routine/636).
+     */
+    newEntryHash: string | null;
     /**
      * The edit leaves the entry's text as it was: nothing is written, no
      * commit is made and `files` is empty (w23-routine/m43).

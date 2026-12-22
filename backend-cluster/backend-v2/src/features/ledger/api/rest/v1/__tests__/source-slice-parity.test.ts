@@ -52,6 +52,7 @@ beforeAll(async () => {
 const BALANCE_FAILED =
   "Balance failed for Assets:Cash: expected 49.75 USD, got 73.25 USD (main.bean:84)";
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+const UNREAD_TOKEN = "Invalid token: 'usd'";
 const original = '2026-09-01 * "Café" "Breakfast"\n';
 const SLASHED_DATE = "2026/09/01";
 /** The ledger service's wording, which backend-v2 maps to add its hint. */
@@ -314,16 +315,30 @@ async function fixture(caller = identity) {
           details: { limit: 102400, current: 102500, before: 102300 },
         });
       }
+      // Text the engine drops (a currency in lower case, under allowInvalid)
+      // leaves no entry and so no hash, in the ledger's words (w31-routine/636).
+      const unread = body.new_content.includes(" usd");
+      const newHash = unread ? null : ENTRY1_UPDATED;
+      const unreadProjection = unread && {
+        errors_after: 1,
+        new_errors: [
+          {
+            message: UNREAD_TOKEN,
+            source: { filename: "main.bean", lineno: 87 },
+          },
+        ],
+      };
       if (body.dryRun === true) {
         return envelope({
-          message: `Would update entry ${body.entry_hash}`,
-          entry_hash: ENTRY1_UPDATED,
+          message: `Would update entry ${body.entry_hash}${unread ? ", but the new text is not read as an entry, so it would have no hash" : ""}`,
+          entry_hash: newHash,
           new_sha256sum: hash(body.new_content),
           unchanged,
-          new_entry_hash: ENTRY1_UPDATED,
+          new_entry_hash: newHash,
           files: ["2026/imports.bean"],
           preview: [{ path: "2026/imports.bean", text: body.new_content }],
           ...projected(body, orphaned),
+          ...unreadProjection,
         });
       }
       slices.set(body.entry_hash, body.new_content);
@@ -331,14 +346,17 @@ async function fixture(caller = identity) {
       // hash, repeated as `new_entry_hash`. A fake that echoed the request
       // here hid a summary that printed the new hash as the old one (w23-routine/007).
       return envelope({
-        message: "Updated",
-        entry_hash: ENTRY1_UPDATED,
+        message: unread
+          ? `Updated entry ${body.entry_hash}, but the new text is not read as an entry, so it has no hash: fix it by editing its file`
+          : "Updated",
+        entry_hash: newHash,
         new_sha256sum: hash(body.new_content),
         unchanged,
-        new_entry_hash: ENTRY1_UPDATED,
+        new_entry_hash: newHash,
         files: ["2026/imports.bean"],
         ...(state.commit && { commit: state.commit }),
         ...projected(body, orphaned),
+        ...unreadProjection,
       });
     },
   );
@@ -576,6 +594,81 @@ describe.each(["rest", "gql", "mcp"])(
       try {
         const result = await f.call(surface, "update", args("update"));
         expect(result.result).toMatchObject({ unchanged: false });
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
+/**
+ * w31-routine/636: an edit to dated text the engine does not read as an entry
+ * (`49.75 usd`) leaves the line no entry. Every surface answered the request's
+ * hash as the new one, and that hash answered NOT_FOUND to the next edit. Now
+ * each says null and why, and MCP names the file edit that reaches the line.
+ */
+describe.each(["rest", "gql", "mcp"])(
+  "an edit to text read as no entry via %s",
+  (surface) => {
+    const unread = "2026-08-29 balance Assets:Cash  49.75 usd\n";
+
+    it.each([false, true])(
+      "answers no hash, saying why (dry run: %s)",
+      async (dry) => {
+        const f = await fixture();
+        try {
+          const result = await f.call(
+            surface,
+            "update",
+            {
+              ...args("update"),
+              newContent: unread,
+              ...(dry ? { dryRun: true } : { allowInvalid: true }),
+            },
+            "message",
+          );
+          expect(result.success).toBe(true);
+          expect(result.result).toMatchObject({
+            entryHash: null,
+            newEntryHash: null,
+            unchanged: false,
+            message: dry
+              ? `Would update entry ${ENTRY1}, but the new text is not read as an entry, so it would have no hash`
+              : `Updated entry ${ENTRY1}, but the new text is not read as an entry, so it has no hash: fix it by editing its file`,
+          });
+          expect(f.slices.get(ENTRY1)).toBe(dry ? original : unread);
+          if (surface === "mcp") {
+            const mcp = result.result as {
+              summary: string;
+              entryHashes: string[];
+            };
+            expect(mcp.entryHashes).toEqual([]);
+            expect(mcp.summary).toBe(
+              dry
+                ? `Would update entry ${ENTRY1}, but the new text is not read as an entry, so it would have no hash. 1 new bean-check error: ${UNREAD_TOKEN} (main.bean:87)`
+                : `Updated entry ${ENTRY1}, but the new text is not read as an entry, so it has no hash: fix it with updateLedgerFiles (old_string). 1 new bean-check error: ${UNREAD_TOKEN} (main.bean:87)`,
+            );
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("still names the new hash of text that is an entry", async () => {
+      const f = await fixture();
+      try {
+        const result = await f.call(surface, "update", args("update"));
+        expect(result.result).toMatchObject({
+          entryHash: ENTRY1_UPDATED,
+          newEntryHash: ENTRY1_UPDATED,
+        });
+        if (surface === "mcp") {
+          expect(result.result).toMatchObject({
+            entryHashes: [ENTRY1_UPDATED],
+            summary: expect.stringContaining(`(new hash ${ENTRY1_UPDATED})`),
+          });
+        }
       } finally {
         await f.close();
       }

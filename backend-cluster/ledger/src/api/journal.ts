@@ -131,11 +131,17 @@ export function setJournalHandler(router: Router): void {
       allowInvalid: body.allowInvalid === true,
       dryRun,
     });
+    // Text the engine does not read as an entry leaves the entry no hash,
+    // and the request's names nothing afterwards (w31-routine/636).
+    const noEntry =
+      result.newEntryHash === null
+        ? dryRun
+          ? ", but the new text is not read as an entry, so it would have no hash"
+          : ", but the new text is not read as an entry, so it has no hash: fix it by editing its file"
+        : "";
     ctx.body = successResponse({
       // Python fava-slim template: f"Updated entry {entry_hash}"
-      message: dryRun
-        ? `Would update entry ${body.entry_hash}`
-        : `Updated entry ${body.entry_hash}`,
+      message: `${dryRun ? "Would update" : "Updated"} entry ${body.entry_hash}${noEntry}`,
       entry_hash: result.entryHash,
       new_entry_hash: result.newEntryHash,
       new_sha256sum: result.newSha256sum,

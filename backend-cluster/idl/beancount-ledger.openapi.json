@@ -14750,9 +14750,16 @@
             "description": "Success message"
           },
           "entry_hash": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Entry Hash",
-            "description": "Entry hash of the updated entry after the edit. Hashes are content-derived, so this usually differs from the request's entry_hash; use it for any follow-up context/edit/delete call."
+            "description": "Entry hash of the updated entry after the edit. Hashes are content-derived, so this usually differs from the request's entry_hash; use it for any follow-up context/edit/delete call. Null when the new text is not read as an entry."
           },
           "new_sha256sum": {
             "type": "string",
@@ -14766,9 +14773,16 @@
             "default": false
           },
           "new_entry_hash": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "New Entry Hash",
-            "description": "The entry's public ID after the commit, re-read from the fresh post-commit parse."
+            "description": "The entry's public ID after the commit, re-read from the fresh post-commit parse. Null when the new text is not read as an entry, so it has no ID."
           },
           "files": {
             "items": {

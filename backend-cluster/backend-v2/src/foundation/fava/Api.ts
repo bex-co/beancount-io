@@ -3479,9 +3479,9 @@ export interface UpdateSourceSliceResponse {
   message: string;
   /**
    * Entry Hash
-   * Entry hash of the updated entry after the edit. Hashes are content-derived, so this usually differs from the request's entry_hash; use it for any follow-up context/edit/delete call.
+   * Entry hash of the updated entry after the edit. Hashes are content-derived, so this usually differs from the request's entry_hash; use it for any follow-up context/edit/delete call. Null when the new text is not read as an entry.
    */
-  entry_hash: string;
+  entry_hash: string | null;
   /**
    * New Sha256Sum
    * SHA256 hash of the updated entry source
@@ -3495,9 +3495,9 @@ export interface UpdateSourceSliceResponse {
   unchanged?: boolean;
   /**
    * New Entry Hash
-   * The entry's public ID after the commit, re-read from the fresh post-commit parse.
+   * The entry's public ID after the commit, re-read from the fresh post-commit parse. Null when the new text is not read as an entry, so it has no ID.
    */
-  new_entry_hash: string;
+  new_entry_hash: string | null;
   /**
    * Files
    * Each ledger file the write rewrote, once.

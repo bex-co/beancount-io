@@ -206,14 +206,21 @@ export const SOURCE_SLICE_EXECUTORS = {
           dryRun,
         }),
       // The service returns the new hash in `entryHash` too, so the old one
-      // comes from the request (w23-routine/007).
+      // comes from the request (w23-routine/007). Text the engine does not
+      // read as an entry has no hash, and only a file edit reaches its line
+      // (w31-routine/636).
       (written) =>
         written.unchanged
           ? `${written.dryRun ? "Would change nothing" : "No change"}: entry ${entryHash} already holds this text`
-          : written.dryRun
-            ? `Would update entry ${entryHash} (new hash ${written.newEntryHash})`
-            : `Updated entry ${entryHash} (new hash ${written.newEntryHash})`,
-      (written) => [written.newEntryHash],
+          : written.newEntryHash === null
+            ? written.dryRun
+              ? `Would update entry ${entryHash}, but the new text is not read as an entry, so it would have no hash`
+              : `Updated entry ${entryHash}, but the new text is not read as an entry, so it has no hash: fix it with updateLedgerFiles (old_string)`
+            : written.dryRun
+              ? `Would update entry ${entryHash} (new hash ${written.newEntryHash})`
+              : `Updated entry ${entryHash} (new hash ${written.newEntryHash})`,
+      (written) =>
+        written.newEntryHash === null ? [] : [written.newEntryHash],
     );
   },
   delete: (context: McpRequestContext, input: unknown) => {

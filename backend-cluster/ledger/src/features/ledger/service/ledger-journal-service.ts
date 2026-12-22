@@ -727,7 +727,8 @@ export type UpdateSliceResult = TouchedFiles &
   CommitSha &
   ReportedProjection & {
     message: string;
-    entryHash: string;
+    /** The same as `newEntryHash`. */
+    entryHash: string | null;
     preview: SlicePreview;
     newSha256sum: string;
     /** The edit leaves the file's bytes as they were: nothing was committed (w23-routine/m43). */
@@ -735,9 +736,10 @@ export type UpdateSliceResult = TouchedFiles &
     /**
      * The entry's public ID after the commit, re-read from the fresh
      * post-commit parse — the input `entryHash` is stale the moment the commit
-     * lands, and following it up would 404 (w2/m26).
+     * lands, and following it up would 404 (w2/m26). Null when the engine
+     * reads no entry at the replaced lines (w31-routine/636).
      */
-    newEntryHash: string;
+    newEntryHash: string | null;
   };
 
 export type JournalQueryParams = {
@@ -2154,6 +2156,11 @@ export class LedgerJournalService {
       repoPaths,
       ranges,
     );
+    // Unlike an edit's new text (w31-routine/636), a moved block is text the
+    // engine already read as this entry, changed only by its scope's tags and
+    // metadata and a document's filename, and these are the files the check
+    // just parsed. So every block resolves, and the fallback is only for a
+    // failed resolve parse: an unrewritten entry keeps its hash.
     const movedHashes = moved.map(({ hash }, index) => resolved[index] ?? hash);
     let commit: CommitSha = {};
     if (!dryRun) {
@@ -2287,8 +2294,10 @@ export class LedgerJournalService {
     }
     // The entry's identity is content-derived, so the edit almost always
     // changed it. Resolve the NEW hash from the committed content so a client
-    // can keep the edited entry on screen; fall back to echoing the request
-    // (the historical contract) when the new content holds nothing dated.
+    // can keep the edited entry on screen. Dated text the engine does not read
+    // as an entry (`balance … 49.75 usd` under allowInvalid) leaves no entry at
+    // those lines, and the request's hash names nothing after the commit, so
+    // the answer is null rather than that hash (w31-routine/636).
     // newEntryHash repeats the new identity explicitly for clients (REST,
     // MCP) that key follow-up edits off a named field.
     const newEntryHash =
@@ -2307,7 +2316,7 @@ export class LedgerJournalService {
                 },
               ],
             )
-          )[0] ?? entryHash);
+          )[0] ?? null);
     return {
       message: dryRun ? "Would update the entry" : "Entry updated successfully",
       entryHash: newEntryHash,

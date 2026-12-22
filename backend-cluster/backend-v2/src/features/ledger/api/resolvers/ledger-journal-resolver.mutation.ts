@@ -12,7 +12,10 @@ import { Authenticated } from "@/server/graphql/authenticated";
 import { IContext } from "@/server/graphql/context";
 import type { ILedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { resolveEntryHash } from "@/features/ledger/utils/entry-hash-alias";
-import { UNCHANGED_EDIT_DESCRIPTION } from "@/features/ledger/utils/entry-field-descriptions";
+import {
+  NEW_ENTRY_HASH_DESCRIPTION,
+  UNCHANGED_EDIT_DESCRIPTION,
+} from "@/features/ledger/utils/entry-field-descriptions";
 import { PREVIEW_FLAG_DESCRIPTION } from "@/features/ledger/utils/preview-flag-description";
 import {
   ALLOW_INVALID_NAMES,
@@ -352,17 +355,20 @@ class UpdateSourceSliceResponse {
   @Field(() => Boolean)
   dryRun: boolean;
 
-  @Field(() => String)
-  entryHash: string;
+  @Field(() => String, {
+    nullable: true,
+    description: "The same as newEntryHash.",
+  })
+  entryHash: string | null;
 
   @Field(() => String)
   newSha256sum: string;
 
   @Field(() => String, {
-    description:
-      "The entry's public ID after the commit — use it for the next edit, not entryHash.",
+    nullable: true,
+    description: NEW_ENTRY_HASH_DESCRIPTION,
   })
-  newEntryHash: string;
+  newEntryHash: string | null;
 
   @Field(() => Boolean, { description: UNCHANGED_EDIT_DESCRIPTION })
   unchanged: boolean;

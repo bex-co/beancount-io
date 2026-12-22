@@ -125,6 +125,7 @@ import { verifyIncludeDepth } from "./include-depth";
 import { verifyByteOrderMark } from "./byte-order-mark";
 import { verifySlashDatedEntries } from "./slash-dated-entries";
 import { verifyServedCrlfSource } from "./served-crlf-source";
+import { verifyEditToNoEntry } from "./edit-to-no-entry";
 import { verifyStrayCarriageReturns } from "./stray-carriage-returns";
 import {
   verifyCommentedLineSeparators,
@@ -20294,6 +20295,7 @@ poptag #qa-pushed
   await verifyDuplicateTwinEntryMove();
   await verifySlashDatedEntries();
   await verifyServedCrlfSource();
+  await verifyEditToNoEntry();
   await verifyStrayCarriageReturns();
   await verifyCommentedLineSeparators();
   await verifyTrailingCommentSeparators();
