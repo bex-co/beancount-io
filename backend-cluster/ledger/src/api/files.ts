@@ -115,7 +115,7 @@ export async function withLargeContent(
     client.repos,
     owner,
     repo,
-    item.path as string,
+    toSafeRepoUrlPath(item.path as string),
     item,
     undefined,
     MAX_LARGE_FILE_BYTES,
