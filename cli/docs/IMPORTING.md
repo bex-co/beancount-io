@@ -977,7 +977,7 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   `<STMTTRN>` rows sharing the `FITID` the refusal names. An ID repeated within one export with the
   same amount on another date — a monthly autopay reusing one
   reference — is a possible duplicate naming the earlier row, never a silent
-  skip: choose
+  skip: unless the reason names another entry the row repeats, choose
   `--duplicates include` to keep both, or map that column to something other
   than `id`. A same-day repeat that differs only in its description is still one
   transaction and is written once. The same holds across exports, where a
@@ -987,9 +987,10 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   amounts it is the conflict above, on any date. A re-import is matched to the entry under that ID
   dated nearest the row among those with its source amounts, so January's row is January's duplicate
   even when February's amount under the same reference differs; it is a conflict only when no entry
-  under the ID has the row's amounts. When the nearest such entry is a week or more away and another
-  entry repeats the row on its own date, the possible duplicate names that entry instead, since
-  `--duplicates include` would book it twice. Payee, narration, date, flag, and counter-account edits to an entry already in the ledger do
+  under the ID has the row's amounts. A reused reference, within one export or across exports, does not
+  say which entry the row is. So when the row also repeats another entry, on its own date or as the other
+  side of a transfer (below), the possible duplicate names that entry first and then the reused ID. When
+  the two are one transaction, choose `--duplicates skip`: `include` would book it twice. Payee, narration, date, flag, and counter-account edits to an entry already in the ledger do
   not change that identity (generated ids: see below). For a native ID, a date
   moved by less than a week still matches. The preview's `ID` column names each row's
   identifier source: `bank` for a bank column, `hash` for a content hash, or

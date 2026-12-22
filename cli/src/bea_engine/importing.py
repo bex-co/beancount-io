@@ -746,6 +746,49 @@ def answer(
         return _assign_counterparts(counterparts, transfer_ids, rows, account, settled)
 
     pairs = pair_transfers()
+
+    def repeated(
+        index: int, entry: Any, ids: list[tuple[str, str, str]], fingerprint: tuple[Any, ...]
+    ) -> tuple[Any, str] | None:
+        """The entry row `index` may repeat by anything but its own ID, and why.
+
+        For a row whose ID nothing holds, and for one whose ID is only a reused reference.
+        """
+        other_side = _transfer_side(ids, transfer_ids, entry, account, fingerprint, owns=reserved_for(index))
+        if other_side is not None:
+            (_, _, shared_id), transfer = other_side
+            return transfer, (
+                f"Stable ID {shared_id} is on the other side of a transfer from {transfer.postings[0].account} "
+                f"dated {_relative_days(transfer.date, entry.date)}, for the same amount; a bank that shares one "
+                "reference across both legs makes this that transfer."
+            )
+        twin = _possible_twin(fingerprints, entry, account, fingerprint, owners, index)
+        if twin is not None:
+            return twin, _twin_reason(entry, twin, batch_rows.get(id(twin)), keys=keys)
+        counterpart = _transfer_counterpart(counterparts, entry, account, fingerprint, paired, index)
+        if counterpart is not None:
+            return counterpart, (
+                f"A transfer from {counterpart.postings[0].account} dated "
+                f"{_relative_days(counterpart.date, entry.date)} already posts {_source_amounts(entry, account)} "
+                f"to {account}; this row may be its other side, worded by this bank."
+            )
+        if (purchased := _purchase_day(entry)) is not None:
+            # An OFX row is booked on its DTPOSTED day, but the card's CSV
+            # or a receipt dates the purchase by DTUSER (w1/545). Only the
+            # ledger's entries count: another row of the statement is
+            # another transaction the bank listed.
+            bought = entry._replace(date=purchased)
+            twin = _possible_twin(fingerprints, bought, account, fingerprint, owners, index, skip=batch_rows)
+            if twin is not None:
+                return twin, _twin_reason(entry, twin, None, purchase_day="row", keys=keys)
+        # The other order: the card's QFX entry is already in the ledger on its
+        # DTPOSTED day with the DTUSER day noted, and the card's CSV dates this
+        # purchase by that day (w1/548).
+        twin = _possible_twin(purchases, entry, account, fingerprint, owners, index)
+        if twin is not None:
+            return twin, _twin_reason(entry, twin, None, purchase_day="entry", keys=keys)
+        return None
+
     stage_opens = reports_unused_accounts(options)
     # Blocked rows with what they were before the block, for the second look below.
     held: list[tuple[dict[str, Any], Any, str, str | None, str | None]] = []
@@ -771,6 +814,8 @@ def answer(
             id_source, ids, hits = looked.id_source, looked.ids, looked.hits
             if hits:
                 (_, kind, matched_value), match, _ = hits[0]
+                # Why the ID is only a reused reference, when it is.
+                reference: str | None = None
                 # The ID as the entries spell it: a digest key holds only its hash.
                 spelled = (
                     next(
@@ -829,8 +874,8 @@ def answer(
                     reused = kind in {"bank", "import-id"} and not _is_generated_identity(hits[0][0])
                     if reused and match.date != entry.date:
                         status = "possible_duplicate"
-                        reason = (
-                            f"Stable ID {matched_value} repeats row {earlier} of this import on a different date; "
+                        reference = (
+                            f"{matched_value} repeats row {earlier} of this import on a different date; "
                             "a reference shared by separate transactions is not a unique ID."
                         )
                     else:
@@ -846,71 +891,17 @@ def answer(
                             f"{matched_value} is already in the ledger on {match.date}, {days} days from this row; "
                             "a reference reused on other dates, such as a monthly autopay's, is not a unique ID."
                         )
-                        reason = f"Stable ID {reference}"
-                        # The ID hit a month away hid the entry this row
-                        # repeats on its own date, and `--duplicates include`
-                        # then booked that one twice (w5/822).
-                        twin = _possible_twin(fingerprints, entry, account, fingerprint, owners, index)
-                        if twin is not None:
-                            match = twin
-                            reason = (
-                                f"{_twin_reason(entry, twin, batch_rows.get(id(twin)), keys=keys)} Its ID {reference}"
-                            )
-            elif (
-                other_side := _transfer_side(ids, transfer_ids, entry, account, fingerprint, owns=reserved_for(index))
-            ) is not None:
-                (_, _, matched_value), match = other_side
-                status, reason = (
-                    "possible_duplicate",
-                    f"Stable ID {matched_value} is on the other side of a transfer from {match.postings[0].account} "
-                    f"dated {_relative_days(match.date, entry.date)}, for the same amount; a bank that shares one "
-                    "reference across both legs makes this that transfer.",
-                )
-            elif (twin := _possible_twin(fingerprints, entry, account, fingerprint, owners, index)) is not None:
-                status, reason, match = (
-                    "possible_duplicate",
-                    _twin_reason(entry, twin, batch_rows.get(id(twin)), keys=keys),
-                    twin,
-                )
-            elif (
-                counterpart := _transfer_counterpart(counterparts, entry, account, fingerprint, paired, index)
-            ) is not None:
-                status, reason, match = (
-                    "possible_duplicate",
-                    f"A transfer from {counterpart.postings[0].account} dated "
-                    f"{_relative_days(counterpart.date, entry.date)} already posts {_source_amounts(entry, account)} "
-                    f"to {account}; this row may be its other side, worded by this bank.",
-                    counterpart,
-                )
-            elif (purchased := _purchase_day(entry)) is not None and (
-                twin := _possible_twin(
-                    fingerprints,
-                    entry._replace(date=purchased),
-                    account,
-                    fingerprint,
-                    owners,
-                    index,
-                    skip=batch_rows,
-                )
-            ) is not None:
-                # An OFX row is booked on its DTPOSTED day, but the card's CSV
-                # or a receipt dates the purchase by DTUSER (w1/545). Only the
-                # ledger's entries count: another row of the statement is
-                # another transaction the bank listed.
-                status, reason, match = (
-                    "possible_duplicate",
-                    _twin_reason(entry, twin, None, purchase_day="row", keys=keys),
-                    twin,
-                )
-            elif (twin := _possible_twin(purchases, entry, account, fingerprint, owners, index)) is not None:
-                # The other order: the card's QFX entry is already in the
-                # ledger on its DTPOSTED day with the DTUSER day noted, and
-                # the card's CSV dates this purchase by that day (w1/548).
-                status, reason, match = (
-                    "possible_duplicate",
-                    _twin_reason(entry, twin, None, purchase_day="entry", keys=keys),
-                    twin,
-                )
+                if reference is not None:
+                    # The ID says nothing of which entry this row is, and the
+                    # hit hid the one it does repeat, a twin or a transfer's
+                    # other side: `--duplicates include` then booked that one
+                    # twice (w5/822, w1/655).
+                    reason = f"Stable ID {reference}"
+                    if (found := repeated(index, entry, ids, fingerprint)) is not None:
+                        match, repeats = found
+                        reason = f"{repeats} Its ID {reference}"
+            elif (found := repeated(index, entry, ids, fingerprint)) is not None:
+                status, (match, reason) = "possible_duplicate", found
             elif index in marks:
                 status, reason, match = _marked_duplicate(importer, marks[index])
             tails = ((p.account, managed_load.self_rate_tail(p)) for p in entry.postings)
