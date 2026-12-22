@@ -257,7 +257,8 @@ offered only on the condition that the export really uses that encoding;
 successful decoding alone cannot identify its code page. A file that
 neither UTF-8 nor cp1252 decodes is named as such: only latin-1, which reads
 any byte, would accept it, so pass `encoding=latin-1` only if that is the
-export's encoding. An `encoding=`, `delimiter=`, `decimal=`, or `skip=` value outside
+export's encoding. Either way the `--csv` value it offers keeps what you typed:
+`--csv sign=ledger` is answered with `--csv sign=ledger,encoding=cp1252`. An `encoding=`, `delimiter=`, `decimal=`, or `skip=` value outside
 the supported set is refused before the file is read, whatever its bytes. A
 valid one still decides how the file is read when the rest of `--csv` is
 wrong, so a cp1252 export with `debit=` but no `credit=` is refused for the

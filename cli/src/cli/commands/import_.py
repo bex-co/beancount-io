@@ -13,7 +13,7 @@ import os
 import re
 import shlex
 import unicodedata
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from enum import StrEnum
 from itertools import groupby
@@ -1280,15 +1280,15 @@ def _is_multibyte_utf8(source: Path) -> bool:
     return not data.isascii()
 
 
-def _legacy_encoding_notice(source: Path, encoding: str) -> str | None:
-    """Recheck a remembered legacy decoding without guessing its code page."""
+def _legacy_encoding_notice(source: Path, encoding: str, spelled: Callable[[str], str]) -> str | None:
+    """Recheck a remembered legacy decoding without guessing its code page; `spelled` as in `refuse_undecodable`."""
     try:
         source.read_bytes().decode("utf-8")
     except UnicodeDecodeError:
         return (
             f"Remembered --csv encoding={encoding} may misread {source.name}: non-UTF-8 bytes do not identify "
             "their code page. Re-save the export as UTF-8, or confirm its encoding and pass "
-            f"--csv encoding={encoding} explicitly. The remembered mapping is unchanged."
+            f"--csv {spelled(f'encoding={encoding}')} explicitly. The remembered mapping is unchanged."
         )
     except OSError:
         pass  # The normal source read reports its access failure.
@@ -1475,6 +1475,7 @@ def import_entries(
         matches_known_date,
         parse_delimiter,
         parse_mapping,
+        refuse_undecodable,
         split_spec,
         validate_reading_keys,
     )
@@ -1617,6 +1618,15 @@ def import_entries(
     carried_delimiter = chosen_delimiter
     typed_keys: Any = None
     typed_key_names: set[str] = set()
+
+    def beside_typed(part: str) -> str:
+        """The `--csv` value a refusal or note prints to add `part`: what was typed, with `part` in place of its key.
+
+        Alone, `encoding=cp1252` or `sign=ledger` dropped the rest of what
+        was typed, and following it booked other amounts (w1/648).
+        """
+        typed = "" if csv_mapping is None or csv_mapping.strip().casefold() == "auto" else csv_mapping
+        return _keyed_spec(_strip_spec_keys(typed, {part.partition("=")[0]}), part, None)
 
     def recalled_flags(date_format: str | None) -> list[str]:
         """A remembered run's flags beside `--csv` and `--account`, which a pasted `--csv` does not replay."""
@@ -1778,6 +1788,7 @@ def import_entries(
                 csv_request = None
             else:
                 with preserve_settings_notes(failed_inference=True):
+                    refuse_undecodable(source, csv_encoding, beside_typed)
                     csv_request = _inferred_mapping(
                         source,
                         explicit=True,
@@ -1897,7 +1908,7 @@ def import_entries(
                     # decoding has to be in force before it runs.
                     csv_encoding = recalled_spec.encoding
                     if csv_encoding in {"cp1252", "latin-1"} and (
-                        notice := _legacy_encoding_notice(source, csv_encoding)
+                        notice := _legacy_encoding_notice(source, csv_encoding, beside_typed)
                     ):
                         recall_notes.append(notice)
                 if "decimal" in typed_key_names:
@@ -1992,7 +2003,7 @@ def import_entries(
                     csv_request = f"{csv_request},sign=ledger"
                     recall_notes.append(
                         f"Re-applied sign=ledger: {source.name} is the file it was chosen for. "
-                        "Pass --csv sign=bank to override."
+                        f"Pass --csv {beside_typed('sign=bank')} to override."
                     )
                 elif current is not None and source.name in sign_files.values():
                     # The same name with changed bytes — a pending row deleted,
@@ -2001,13 +2012,14 @@ def import_entries(
                     # already did (w5/754): refuse until the sign is said again.
                     raise UsageError(
                         f"{source.name} changed since sign=ledger was chosen for it, so its sign is no longer "
-                        "known. Pass --csv sign=ledger to confirm it is still ledger-signed, or sign=bank; "
-                        "nothing was written."
+                        f"known. Pass --csv {beside_typed('sign=ledger')} to confirm it is still ledger-signed, "
+                        "or sign=bank; nothing was written."
                     )
                 else:
                     recall_notes.append(
                         f"{seeded_from} was imported with sign=ledger, but sign is never carried to another "
-                        f"file: {source.name} is read bank-signed. Pass --csv sign=ledger if it is ledger-signed."
+                        f"file: {source.name} is read bank-signed. Pass --csv {beside_typed('sign=ledger')} if it is "
+                        "ledger-signed."
                     )
         elif config is None and _config_available(file, config_notes) is None:
             with preserve_settings_notes(failed_inference=True):
@@ -2024,6 +2036,9 @@ def import_entries(
                 csv_origin = "inferred --csv"
 
     csv_mode = csv_request is not None
+    if csv_mapping is not None:
+        with preserve_settings_notes():
+            refuse_undecodable(source, csv_encoding, beside_typed)
     if csv_mode and csv_delimiter is None:
         with preserve_settings_notes():
             csv_delimiter = detect_delimiter(source, encoding=csv_encoding, skip=csv_skip or 0)
@@ -2031,6 +2046,9 @@ def import_entries(
         # The echoed spec carries what was assumed, so it pastes back verbatim.
         if csv_delimiter is not None and csv_delimiter != ",":
             csv_request = f"{csv_request},delimiter={_display_delimiter(csv_delimiter)}"
+        elif chosen_delimiter == "," and detect_delimiter(source, encoding=csv_encoding, skip=csv_skip or 0) != ",":
+            # Typed because detection picks another one: pasted without it, the line reads other columns (w1/648).
+            csv_request = f"{csv_request},delimiter=comma"
         if csv_encoding != "utf-8":
             csv_request = f"{csv_request},encoding={csv_encoding}"
     argv = ["import", "--file", str(file), "--source", str(source), "--duplicates", duplicates.value]

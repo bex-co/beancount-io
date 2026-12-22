@@ -1152,12 +1152,31 @@ def _absolute_offset(source: Path, exc: UnicodeDecodeError, encoding: str) -> in
     return exc.start
 
 
-def _decode_usage_error(source: Path, exc: UnicodeDecodeError, encoding: str) -> UsageError:
+def refuse_undecodable(source: Path, encoding: str, spelled: Callable[[str], str]) -> None:
+    """Refuse a file `encoding` does not decode to its end, before anything else about it is judged.
+
+    ``spelled`` writes the `--csv` value for an `encoding=` part, with what was
+    typed beside it: `encoding=cp1252` alone previewed a `sign=ledger` or
+    `decimal=comma` file with the wrong amounts, exit 0 (w1/648). The whole
+    file is read, so neither a later reader nor the engine, which do not know
+    what was typed, is left to give the advice.
+    """
+    _refuse_utf16(source)
+    try:
+        source.read_bytes().decode(_read_codec(encoding))
+    except UnicodeDecodeError as exc:
+        raise _decode_usage_error(source, exc, encoding, spelled) from None
+
+
+def _decode_usage_error(
+    source: Path, exc: UnicodeDecodeError, encoding: str, spelled: Callable[[str], str] = str
+) -> UsageError:
     """Name a decode failure instead of pretending the CSV had no columns.
 
     Under default UTF-8 the fallback chain identifies which codecs can read
     the bytes, not the export's actual encoding. Legacy-codec advice stays
     conditional; an explicitly chosen codec reports its own failure.
+    ``spelled`` is `refuse_undecodable`'s.
     """
     offset = _absolute_offset(source, exc, encoding)
     if encoding != "utf-8":
@@ -1181,14 +1200,14 @@ def _decode_usage_error(source: Path, exc: UnicodeDecodeError, encoding: str) ->
         # reliably distinguished from Western text by its letter patterns.
         return UsageError(
             f"{source.name} is not valid UTF-8 ({exc.reason} at byte {offset}). "
-            "Re-save the export as UTF-8 and import it again, or pass --csv encoding=cp1252 only if the export "
-            "really uses Western European Windows-1252 (cp1252)."
+            f"Re-save the export as UTF-8 and import it again, or pass --csv {spelled('encoding=cp1252')} only if "
+            "the export really uses Western European Windows-1252 (cp1252)."
         )
     # latin-1 reads every byte, so it cannot have failed: saying it was tried
     # sent a Shift_JIS export to the one decoding that garbles it (w5/332).
     return UsageError(
         f"Cannot decode {source.name} as UTF-8 or cp1252 ({exc.reason} at byte {offset}); only latin-1, "
-        "which reads any byte, accepts it. Pass --csv encoding=latin-1 if that is the export's encoding."
+        f"which reads any byte, accepts it. Pass --csv {spelled('encoding=latin-1')} if that is the export's encoding."
     )
 
 
