@@ -2464,6 +2464,76 @@ async function verifyStockPostingAccounts(): Promise<void> {
 }
 
 /**
+ * The engine reads a posting's `entry.accounts`, and any name stock's
+ * transaction lacks, as NULL with no error (w31-routine/631). The query path
+ * reads `entry.accounts` as the posting's `accounts` and refuses every other
+ * name outside stock's eight (`entry-attributes.ts`), and the BQL oracle pins
+ * both against stock. The raw check turns red once the engine reads either
+ * itself, and the rewrite and its refusal can go then.
+ */
+async function verifyStockEntryAttributes(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Expenses:Coffee USD",
+      '2026-01-02 * "Cafe" "Coffee"',
+      "  Expenses:Coffee  4.50 USD",
+      "  Assets:Cash  -4.50 USD",
+      "",
+    ].join("\n"),
+  };
+  const raw = await withLedger(files, "main.bean", (ledger) => ({
+    member: ledger.query(
+      "SELECT count(*) WHERE 'Assets:Cash' IN entry.accounts",
+    ),
+    unknown: ledger.query("SELECT entry.accounts, entry.bogus"),
+  }));
+  deepStrictEqual(
+    JSON.parse(JSON.stringify([raw.member.rows, raw.unknown.rows])),
+    [[[0]], [[null, null], [null, null]]],
+    "the raw engine no longer reads entry.accounts and entry.bogus as NULL, so the entry attribute rewrite and refusal may be removable",
+  );
+  const piped = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT account, entry.accounts WHERE 'Assets:Cash' IN entry.accounts",
+  );
+  // A set's members keep the engine's order; stock's set has none.
+  const cells = piped.rows.map(([account, accounts]) => [
+    account,
+    [...(accounts as string[])].sort(),
+  ]);
+  deepStrictEqual(
+    JSON.parse(JSON.stringify([piped.columns, cells])),
+    [
+      ["account", "entry.accounts"],
+      [
+        ["Expenses:Coffee", ["Assets:Cash", "Expenses:Coffee"]],
+        ["Assets:Cash", ["Assets:Cash", "Expenses:Coffee"]],
+      ],
+    ],
+    "the query path reads entry.accounts as the posting's accounts, under the name the query wrote",
+  );
+  const refused = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT date WHERE entry.bogus IS NULL",
+  );
+  assert(
+    refused.rows.length === 0 &&
+      refused.errors.some(
+        (error) =>
+          error.severity === "error" &&
+          error.message.startsWith('structured type has no attribute "bogus"'),
+      ),
+    `the query path no longer refuses entry.bogus as stock does: ${JSON.stringify(refused)}`,
+  );
+  console.log(
+    "✓ entry.accounts reads the posting's accounts and an unknown entry attribute is refused, as stock (w31-routine/631)",
+  );
+}
+
+/**
  * w31-routine/513: parenthesized, `BETWEEN`-rewritten, negated, and literal-first
  * postings `FROM` filters (`FROM (...)`, `FROM ((...))`, `FROM payee BETWEEN …`,
  * `FROM payee NOT BETWEEN …`, `FROM NOT …`, `FROM '<lit>' IN …`, `FROM 2026 = year`)
@@ -20087,6 +20157,8 @@ poptag #qa-pushed
   await verifyStockOtherAccounts();
   // w31-routine/352: the engine's default table lists accounts once per posting.
   await verifyStockPostingAccounts();
+  // w31-routine/631: the engine reads entry.accounts and unknown attributes as NULL.
+  await verifyStockEntryAttributes();
   // w31-routine/513: parenthesized, BETWEEN, negated, and literal-first FROM filters stay postings.
   await verifyFromFilterPostingsParity();
   // w31-routine/253: the engine's findfirst() matches anywhere and ignores case.

@@ -3447,6 +3447,491 @@
       ],
       "source": "w31-routine/249"
     },
+    "entry-accounts-alias": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "set",
+          "name": "a"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT narration, entry.accounts AS a WHERE date = 2026-01-07",
+      "rows": [
+        [
+          "Split shop",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "Split shop",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "Split shop",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "Split shop",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "Plain shop",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "Plain shop",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ]
+      ],
+      "source": "w31-routine/631"
+    },
+    "entry-accounts-column": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "set",
+          "name": "entry.accounts"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date, account, entry.accounts WHERE date = 2026-01-07",
+      "rows": [
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ]
+      ],
+      "source": "w31-routine/631"
+    },
+    "entry-accounts-distinct": {
+      "columns": [
+        {
+          "dtype": "set",
+          "name": "entry.accounts"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT DISTINCT entry.accounts",
+      "rows": [
+        [
+          [
+            "Assets:Bank",
+            "Assets:Broker"
+          ]
+        ],
+        [
+          [
+            "Assets:Broker"
+          ]
+        ],
+        [
+          [
+            "Assets:Broker",
+            "Expenses:Fees"
+          ]
+        ],
+        [
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          [
+            "Assets:Bank",
+            "Assets:Fifo"
+          ]
+        ],
+        [
+          [
+            "Assets:Bank",
+            "Assets:Fifo",
+            "Income:Gains"
+          ]
+        ]
+      ],
+      "source": "w31-routine/631"
+    },
+    "entry-accounts-from-filter": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT count(*) AS n FROM 'Assets:Fifo' IN entry.accounts",
+      "rows": [
+        [
+          8
+        ]
+      ],
+      "source": "w31-routine/631"
+    },
+    "entry-accounts-hash-postings": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "set",
+          "name": "entry.accounts"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date, account, entry.accounts FROM #postings WHERE date = 2026-01-07",
+      "rows": [
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ]
+      ],
+      "source": "w31-routine/631"
+    },
+    "entry-accounts-member": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT count(*) AS n WHERE 'Assets:Cash' IN entry.accounts",
+      "rows": [
+        [
+          6
+        ]
+      ],
+      "source": "w31-routine/631"
+    },
+    "entry-accounts-nested": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT count(*) AS n FROM (SELECT date, entry.accounts WHERE 'Assets:Fifo' IN entry.accounts)",
+      "rows": [
+        [
+          8
+        ]
+      ],
+      "source": "w31-routine/631"
+    },
+    "entry-accounts-not-in": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date, account WHERE 'Assets:Broker' IN entry.accounts AND 'Assets:Bank' NOT IN entry.accounts",
+      "rows": [
+        [
+          "2026-01-05",
+          "Assets:Broker"
+        ],
+        [
+          "2026-01-05",
+          "Assets:Broker"
+        ],
+        [
+          "2026-01-06",
+          "Assets:Broker"
+        ],
+        [
+          "2026-01-06",
+          "Expenses:Fees"
+        ],
+        [
+          "2026-01-06",
+          "Assets:Broker"
+        ]
+      ],
+      "source": "w31-routine/631"
+    },
+    "entry-accounts-through-subquery": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "entry.date"
+        },
+        {
+          "dtype": "set",
+          "name": "entry.accounts"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT entry.date, entry.accounts FROM (SELECT entry FROM postings) WHERE entry.date = 2026-01-02",
+      "rows": [
+        [
+          "2026-01-02",
+          [
+            "Assets:Bank",
+            "Assets:Broker"
+          ]
+        ],
+        [
+          "2026-01-02",
+          [
+            "Assets:Bank",
+            "Assets:Broker"
+          ]
+        ]
+      ],
+      "source": "w31-routine/631"
+    },
+    "entry-attribute-unknown": {
+      "error": "compile",
+      "ledger": "other-accounts.bean",
+      "query": "SELECT entry.bogus",
+      "source": "w31-routine/631"
+    },
+    "entry-attribute-unknown-from-filter": {
+      "error": "compile",
+      "ledger": "other-accounts.bean",
+      "query": "SELECT count(*) AS n FROM entry.bogus = 1",
+      "source": "w31-routine/631"
+    },
+    "entry-attribute-unknown-group": {
+      "error": "compile",
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date, count(*) AS n GROUP BY date, entry.lineno",
+      "source": "w31-routine/631"
+    },
+    "entry-attribute-unknown-having": {
+      "error": "compile",
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date, count(*) AS n GROUP BY date HAVING entry.postings IS NULL",
+      "source": "w31-routine/631"
+    },
+    "entry-attribute-unknown-order": {
+      "error": "compile",
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date ORDER BY entry.filename",
+      "source": "w31-routine/631"
+    },
+    "entry-attribute-unknown-subquery": {
+      "error": "compile",
+      "ledger": "other-accounts.bean",
+      "query": "SELECT count(*) AS n FROM (SELECT entry.location FROM postings)",
+      "source": "w31-routine/631"
+    },
+    "entry-attribute-unknown-where": {
+      "error": "compile",
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date WHERE entry.type = 'transaction'",
+      "source": "w31-routine/631"
+    },
+    "entry-attributes-known": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "entry.date"
+        },
+        {
+          "dtype": "str",
+          "name": "entry.flag"
+        },
+        {
+          "dtype": "str",
+          "name": "entry.payee"
+        },
+        {
+          "dtype": "str",
+          "name": "entry.narration"
+        },
+        {
+          "dtype": "set",
+          "name": "entry.tags"
+        },
+        {
+          "dtype": "set",
+          "name": "entry.links"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT entry.date, entry.flag, entry.payee, entry.narration, entry.tags, entry.links WHERE date = 2026-01-07",
+      "rows": [
+        [
+          "2026-01-07",
+          "*",
+          "Shop",
+          "Split shop",
+          [],
+          []
+        ],
+        [
+          "2026-01-07",
+          "*",
+          "Shop",
+          "Split shop",
+          [],
+          []
+        ],
+        [
+          "2026-01-07",
+          "*",
+          "Shop",
+          "Split shop",
+          [],
+          []
+        ],
+        [
+          "2026-01-07",
+          "*",
+          "Shop",
+          "Split shop",
+          [],
+          []
+        ],
+        [
+          "2026-01-07",
+          "*",
+          "Shop",
+          "Plain shop",
+          [],
+          []
+        ],
+        [
+          "2026-01-07",
+          "*",
+          "Shop",
+          "Plain shop",
+          [],
+          []
+        ]
+      ],
+      "source": "w31-routine/631"
+    },
     "filter-currency": {
       "columns": [
         {
@@ -17316,5 +17801,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "e3e82a2d70bda3bee2a63974bdf535c5ea6442df656ada2b840e88ec4aeed6a2"
+  "sourceHash": "e8d7962f03677123294ef3cf3a9d2ee004dff84398767c0ef60c420aaf369275"
 }

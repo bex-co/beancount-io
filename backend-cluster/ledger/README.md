@@ -1210,6 +1210,46 @@ fails its "raw engine no longer lists an account once per posting" check once
 an engine bump lists each account once, and the rewrite and the refusal can go
 then.
 
+## BQL `entry` attributes on a posting
+
+On a posting row, stock beanquery's `entry` is the posting's transaction, with
+eight attributes: `meta`, `date`, `flag`, `payee`, `narration`, `tags`,
+`links` and `accounts`, the set of accounts its postings name. Any other name
+is a compile error, `structured type has no attribute "<name>"`. The pinned
+engine reads the first seven and every other name, `accounts` included, as
+NULL with no error. So `SELECT count(*) WHERE 'Assets:Cash' IN entry.accounts`
+counted 0 postings where stock counts the cash account's, and
+`SELECT entry.bogus` answered a NULL column. 0.25.0 refuses an unknown
+attribute, `accounts` with it, so the bump does not fix this either.
+
+Stock defines `entry.accounts` exactly as the posting's `accounts` column, so
+the query path reads one as the other (`entry-attributes.ts`, w31-routine/631).
+In a SELECT over postings (no `FROM`, a `FROM` filter, `FROM postings` or
+`#postings`):
+
+- `entry.accounts`, in any clause and any case, runs as `accounts`, before
+  every guard and the other `accounts` rewrites, so a transaction that names
+  one account twice lists it once (see "BQL `accounts` of a transaction that
+  names an account twice" above). An unaliased column keeps the name
+  `entry.accounts`.
+- Any other name than the eight is refused before the query runs, in every
+  clause and in a subquery, with stock's message and the eight names. A name
+  inside a string literal is left alone.
+- Over a `FROM (SELECT entry …)`, an unknown name is refused the same way, and
+  `entry.accounts` is refused too: the rewrite cannot reach the inner column,
+  so the error names `accounts` selected inside the subquery. So is
+  `entry.accounts` in a `GROUP BY`, `HAVING`, `ORDER BY` or `PIVOT BY` of a
+  SELECT that declares an alias named `accounts`, which the rewritten name
+  would read instead. Stock answers both, and the subquery refusal is the one
+  allowlisted difference.
+
+Another table has no `entry` column, and the engine refuses it there as stock
+does. The oracle queries `entry-accounts-*` and `entry-attribute*` (fixture
+`other-accounts.bean`) pin the answers against stock. `yarn verify:rustledger`
+fails its "raw engine no longer reads entry.accounts and entry.bogus as NULL"
+check once an engine bump reads either, and the rewrite and the refusal can go
+then.
+
 ## BQL `findfirst()`
 
 Stock's `findfirst(pattern, values)` returns the first of `sorted(values)` for

@@ -1055,5 +1055,15 @@
       ".pm/w31-routine/done/268.md"
     ],
     "note": "Stock names the BALANCES column after the SELECT it expands to (SUM((position))); the engine names it balance. The rows, their order and their values agree (w31-routine/268, w31-routine/598)."
+  },
+  {
+    "id": "entry-accounts-through-subquery",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31-routine/done/631.md"
+    ],
+    "note": "The engine reads entry.accounts as NULL. The query path reads a posting's entry.accounts as its accounts column, the same set, and refuses entry.accounts read through a FROM (SELECT entry ...), which that column cannot reach, naming accounts selected inside the subquery; stock answers the transaction's set. The refusal goes with an engine that reads entry.accounts (upstream)."
   }
 ]

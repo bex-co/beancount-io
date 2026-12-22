@@ -294,6 +294,7 @@ import {
   type EntryAccounts,
   withStockEntryAccounts,
 } from "./entry-accounts";
+import { entryAttributeError, withEntryAccounts } from "./entry-attributes";
 import {
   aggregateOperatingCurrencies,
   deriveReportAccounts,
@@ -2438,9 +2439,12 @@ function queryStreamOf(
 export async function queryLedgerFilesResultInProcess(
   source: FileMap,
   entryPoint: string,
-  query: string,
+  written: string,
   options: QueryLedgerOptions = {},
 ): Promise<QueryResult> {
+  // A posting's `entry.accounts` is its `accounts` (w31-routine/631): every
+  // guard and rewrite below, and the engine, read the column the user meant.
+  const query = withEntryAccounts(written);
   const files = filesAsStockLexes(source);
   const parseOptions: ParseLedgerOptions =
     options.repoPaths === undefined ? {} : { repoPaths: options.repoPaths };
@@ -2612,6 +2616,9 @@ export async function queryLedgerFilesResultInProcess(
           stringConcatError(query) ??
           dateArithmeticError(query) ??
           mixedComparisonError(query) ??
+          // After the guards above, so a window, ordinal or quoted name they
+          // refuse beside `entry.from` keeps its refusal (w31-routine/631).
+          entryAttributeError(balancesExpanded) ??
           // Last: a guard above names a composite comparison more exactly.
           entryAccountsError(query) ??
           otherAccountsError(balancesExpanded, () =>
@@ -2649,7 +2656,32 @@ export async function queryLedgerFilesResultInProcess(
       }
     },
   );
-  return withPercentFlagCells(answer, percentFlag);
+  return withPercentFlagCells(
+    query === written ? answer : withColumnsAsWritten(mod, answer, written),
+    percentFlag,
+  );
+}
+
+/**
+ * The engine's answer under the column names it gives the query as written,
+ * which it names after `accounts` where the user wrote `entry.accounts`
+ * (w31-routine/631). Those names come from the same query on an empty ledger,
+ * as in {@link queryAsStock}, and a PIVOT BY's value columns keep theirs.
+ */
+function withColumnsAsWritten(
+  mod: RustledgerModule,
+  result: QueryResult,
+  written: string,
+): QueryResult {
+  if (result.errors.some((error) => error.severity === "error")) return result;
+  const { columns } = mod.query("", written) as QueryResult;
+  if (columns.length === 0 || columns.length > result.columns.length) {
+    return result;
+  }
+  return {
+    ...result,
+    columns: [...columns, ...result.columns.slice(columns.length)],
+  };
 }
 
 /**

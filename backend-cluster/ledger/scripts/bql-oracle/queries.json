@@ -2745,5 +2745,107 @@
     "ledger": "main.bean",
     "source": "w31-routine/598",
     "query": "BALANCES WHERE year = 2026 LIMIT 1"
+  },
+  {
+    "id": "entry-accounts-member",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT count(*) AS n WHERE 'Assets:Cash' IN entry.accounts"
+  },
+  {
+    "id": "entry-accounts-not-in",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date, account WHERE 'Assets:Broker' IN entry.accounts AND 'Assets:Bank' NOT IN entry.accounts"
+  },
+  {
+    "id": "entry-accounts-column",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date, account, entry.accounts WHERE date = 2026-01-07"
+  },
+  {
+    "id": "entry-accounts-alias",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT narration, entry.accounts AS a WHERE date = 2026-01-07"
+  },
+  {
+    "id": "entry-accounts-distinct",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT DISTINCT entry.accounts"
+  },
+  {
+    "id": "entry-accounts-hash-postings",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date, account, entry.accounts FROM #postings WHERE date = 2026-01-07"
+  },
+  {
+    "id": "entry-accounts-from-filter",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT count(*) AS n FROM 'Assets:Fifo' IN entry.accounts"
+  },
+  {
+    "id": "entry-accounts-nested",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT count(*) AS n FROM (SELECT date, entry.accounts WHERE 'Assets:Fifo' IN entry.accounts)"
+  },
+  {
+    "id": "entry-accounts-through-subquery",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT entry.date, entry.accounts FROM (SELECT entry FROM postings) WHERE entry.date = 2026-01-02"
+  },
+  {
+    "id": "entry-attributes-known",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT entry.date, entry.flag, entry.payee, entry.narration, entry.tags, entry.links WHERE date = 2026-01-07"
+  },
+  {
+    "id": "entry-attribute-unknown",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT entry.bogus"
+  },
+  {
+    "id": "entry-attribute-unknown-where",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date WHERE entry.type = 'transaction'"
+  },
+  {
+    "id": "entry-attribute-unknown-group",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date, count(*) AS n GROUP BY date, entry.lineno"
+  },
+  {
+    "id": "entry-attribute-unknown-order",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date ORDER BY entry.filename"
+  },
+  {
+    "id": "entry-attribute-unknown-having",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT date, count(*) AS n GROUP BY date HAVING entry.postings IS NULL"
+  },
+  {
+    "id": "entry-attribute-unknown-subquery",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT count(*) AS n FROM (SELECT entry.location FROM postings)"
+  },
+  {
+    "id": "entry-attribute-unknown-from-filter",
+    "ledger": "other-accounts.bean",
+    "source": "w31-routine/631",
+    "query": "SELECT count(*) AS n FROM entry.bogus = 1"
   }
 ]

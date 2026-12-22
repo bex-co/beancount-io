@@ -2444,6 +2444,16 @@ default table (`joinstr()`, `findfirst()`, `ORDER BY`, a subquery's column)
 with `BAD_USER_INPUT` naming those forms and `FROM #postings`. See the
 [ledger notes](../../ledger/README.md#bql-accounts-of-a-transaction-that-names-an-account-twice).
 
+`entry.accounts` on a posting reads its transaction's accounts, as in stock:
+`'Assets:Cash' IN entry.accounts` counts the postings of every transaction
+that touches the account. The engine itself read it as NULL, and the query
+path reads it as the posting's `accounts` column, the same set, in every
+clause. Any other `entry.<name>` outside stock's eight (`meta`, `date`, `flag`,
+`payee`, `narration`, `tags`, `links`, `accounts`), such as `entry.type` or
+`entry.filename`, is refused with `BAD_USER_INPUT`
+(`structured type has no attribute "<name>"`) where the engine read NULL. See
+the [ledger notes](../../ledger/README.md#bql-entry-attributes-on-a-posting).
+
 `GROUP BY` on a set column (`tags`, `links`, `other_accounts` or `accounts`),
 by name, alias or ordinal, is refused with `BAD_USER_INPUT`, as stock refuses
 it (`GROUP-BY a non-hashable type is not supported`). The engine itself keyed a
