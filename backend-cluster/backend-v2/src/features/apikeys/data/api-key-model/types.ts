@@ -43,6 +43,16 @@ export interface IApiKeyModel {
     ownerUserId: string,
     revokedAt: Date,
   ): Promise<ApiKey | null>;
+  /**
+   * Revokes every live key pinned to one ledger, whoever holds it: keys bound
+   * to its repository, and keys not yet bound that name it as `ledgerId`.
+   */
+  revokePinnedToLedger(
+    db: DbExecutor,
+    repoId: number,
+    ledgerId: string,
+    revokedAt: Date,
+  ): Promise<void>;
   touchLastUsedAt(db: DbExecutor, id: string, at: Date): Promise<void>;
   /** Binds a legacy (name-only) pin to its repository, once; never rebinds. */
   bindLedgerScopeRepoId(

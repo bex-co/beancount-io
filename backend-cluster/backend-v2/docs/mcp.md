@@ -35,7 +35,8 @@ on tools and with the `{owner}/{name}` components of resource URIs.
    and optionally fill **Ledger restriction (optional)** with `alice/books`.
    A pinned key defaults every call to that ledger and cannot widen past it; an
    unpinned key works too, but must then select `ledger: "owner/name"` on each
-   ledger tool call and name the ledger in resource URIs.
+   ledger tool call and name the ledger in resource URIs. A pinned key follows
+   its ledger through a rename, and deleting the ledger revokes it.
 3. Copy the plaintext key when it is shown. Only its digest and display prefix
    are stored, so the plaintext cannot be retrieved later.
 4. Add the endpoint and bearer header to your MCP client's private configuration.
@@ -1270,6 +1271,9 @@ JSON-RPC endpoint; the credential pin, per-ledger read authority and the shared
 archive-download budget apply as on the REST download. REST and GraphQL callers
 still get the v1 URL. Every archive fetch checks access again and returns a
 `private, no-store` response. Credentials are never embedded in archive URLs.
+Discovery refuses a ledger the caller cannot read and one that does not exist
+the same way: `NOT_FOUND` "Ledger not found", or on REST and GraphQL
+`UNAUTHENTICATED` for an anonymous caller.
 
 Asset URLs use object-storage signatures and their configured expiry. Previously
 issued asset URLs remain usable until that expiry; relationship revocation

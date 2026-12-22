@@ -14,6 +14,7 @@ import { type IApiKeyService } from "@/features/apikeys/service/api-key-service"
 import { type ITokenIntrospectionService } from "@/features/apikeys/service/token-introspection-service";
 import { type IAssetStorageService } from "@/features/s3/service/asset-storage-service";
 import { type ILLMService } from "@/features/llm/service/llm-service";
+import { type LedgerPinCache } from "@/features/ledger/utils/ledger-pin-resolver";
 import { type ILedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import { type ILedgerAssetService } from "@/features/ledger/service/ledger-asset-service";
 import {
@@ -88,6 +89,7 @@ export interface ServiceLayer {
   subscriptions: ISubscriptionService;
   storeBilling: IStoreBillingService;
   apiKey: IApiKeyService;
+  ledgerPinCache: LedgerPinCache;
   tokenIntrospection: ITokenIntrospectionService;
   assetStorage: IAssetStorageService;
   llm: ILLMService;

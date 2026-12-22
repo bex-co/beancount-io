@@ -170,19 +170,20 @@ class DecliningAgent extends BaseAgent<ParsedKey> {
 
 /**
  * Connects with a `DecliningAgent` holding `privateKeys`. Resolves true if the
- * connection signed in, false once it closes without.
+ * connection signed in, false once it closes without. `onReady` ends the client.
  */
 function offerFromAgent(
   port: number,
   privateKeys: string[],
   declines: number,
+  onReady: (client: Client) => void = (client) => client.end(),
 ): Promise<boolean> {
   const keys = privateKeys.map((key) => utils.parseKey(key) as ParsedKey);
   return new Promise((resolve) => {
     const client = new Client();
     client.once("ready", () => {
       resolve(true);
-      client.end();
+      onReady(client);
     });
     client.on("error", () => {});
     client.once("close", () => resolve(false));
@@ -347,31 +348,24 @@ describe("SshProxyServer", () => {
       });
       const served = recordServed();
 
-      const keys = [other.privateKey, clientKey.privateKey].map(
-        (key) => utils.parseKey(key) as ParsedKey,
-      );
       await new Promise<void>((resolve) => {
-        const client = new Client();
-        // The declined signature surfaces as an error; the client goes on to
-        // its next key.
-        client.on("error", () => {});
-        client.once("close", () => resolve());
-        client.once("ready", () =>
-          client.exec(GIT_COMMAND, (err, stream) => {
-            if (err) {
-              client.end();
-              return;
-            }
-            stream.resume();
-            stream.once("close", () => client.end());
-          }),
-        );
-        client.connect({
-          host: "127.0.0.1",
+        void offerFromAgent(
           port,
-          readyTimeout: 5000,
-          username: "git",
-          agent: new DecliningAgent(keys, 1),
+          [other.privateKey, clientKey.privateKey],
+          1,
+          (client) => {
+            client.once("close", () => resolve());
+            client.exec(GIT_COMMAND, (err, stream) => {
+              if (err) {
+                client.end();
+                return;
+              }
+              stream.resume();
+              stream.once("close", () => client.end());
+            });
+          },
+        ).then((signedIn) => {
+          if (!signedIn) resolve();
         });
       });
 

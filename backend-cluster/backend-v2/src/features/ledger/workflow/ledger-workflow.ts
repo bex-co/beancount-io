@@ -116,6 +116,8 @@ import {
 import { CACHE_KEYS, TTL, type CacheHelper } from "@/shared/cache";
 import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
+import type { LedgerPinCache } from "@/features/ledger/utils/ledger-pin-resolver";
+import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
 import { filterNullish } from "@/shared/tools";
 import { processBatch } from "@/shared/batch-processor";
 import { logger } from "@/shared/logger";
@@ -678,7 +680,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     private readonly ledgerDataService: ILedgerDataService,
     private readonly models: Pick<
       IModels,
-      "user" | "paidCustomer" | "plaidItem" | "oauthGrant"
+      "user" | "paidCustomer" | "plaidItem" | "oauthGrant" | "apiKey"
     >,
     private readonly db: DbExecutor,
     private readonly config: Pick<AppConfig, "gitea">,
@@ -692,6 +694,9 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     /** The rename reads and commits through the repo service (w1/m43); a
      * composition without it has no rename. */
     private readonly accountRename?: IAccountRenameWorkflow,
+    /** Told when a ledger is renamed or deleted; absent where no credential
+     * pin is resolved. */
+    private readonly pinCache?: LedgerPinCache,
   ) {}
 
   private async authorizeContent(
@@ -1097,6 +1102,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     if (!data) {
       throw new InternalServerError("Failed to update ledger");
     }
+    if (input.name != null) this.pinCache?.forget();
 
     return {
       ...mapToLedger(
@@ -1150,10 +1156,10 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
     // Resolve the numeric Gitea repo id (the FK plaid_items.ledger_repo_id
-    // uses, and the repository an OAuth grant is pinned to) while the repo
+    // uses, and the repository a credential is pinned to) while the repo
     // still exists — getLedger 404s once it's gone, so this must happen before
     // the delete call below. Best-effort: a failure here only skips local
-    // Plaid and OAuth grant cleanup, it must not block ledger deletion itself
+    // Plaid and credential cleanup, it must not block ledger deletion itself
     // (which never depended on this lookup before).
     const ledgerRepoId = await this.resolveLedgerRepoId(
       favaApiClient,
@@ -1173,38 +1179,17 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         favaApiClient.ledgers.deleteLedger(ledgerOwner, ledgerName),
         "delete ledger",
       );
+      this.pinCache?.forget();
     });
 
     if (ledgerRepoId !== null) {
-      await this.revokeOAuthGrantsPinnedTo(ledgerRepoId, ledgerId);
+      await revokePinnedCredentials(this.models, this.db, {
+        ledgerRepoId,
+        ledgerId,
+      });
     }
 
     return { ledgerId, dryRun: false };
-  }
-
-  /**
-   * End the OAuth connections approved for this one ledger, now that it is
-   * gone: each grant and its refresh tokens go, so the host's next refresh
-   * fails with invalid_grant and it asks the user to connect again. Without
-   * this a refresh kept succeeding with a token every call refused. Only
-   * grants pinned to this repository are touched, whoever holds them.
-   *
-   * Best-effort and after the delete: the ledger is already gone, so a
-   * failure here is logged and the deletion still succeeds; a grant left
-   * standing gets only tokens that name no ledger that exists.
-   */
-  private async revokeOAuthGrantsPinnedTo(
-    ledgerRepoId: number,
-    ledgerId: string,
-  ): Promise<void> {
-    try {
-      await this.models.oauthGrant.revokePinnedToLedger(this.db, ledgerRepoId);
-    } catch (error) {
-      workflowLogger.warn(
-        "Failed to revoke OAuth grants pinned to a deleted ledger",
-        { ledgerId, ledgerRepoId, error },
-      );
-    }
   }
 
   private async resolveLedgerRepoId(
@@ -1220,7 +1205,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       return data.id;
     } catch (error) {
       workflowLogger.warn(
-        "Failed to resolve ledgerRepoId before ledger delete; skipping local Plaid and OAuth grant cleanup",
+        "Failed to resolve ledgerRepoId before ledger delete; skipping local Plaid and credential cleanup",
         { ledgerOwner, ledgerName, error },
       );
       return null;

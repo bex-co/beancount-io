@@ -83,7 +83,17 @@ async function fixture(
       },
     },
     // w21/156: a deleted account's API keys go with it.
-    apiKey: { deleteByUserId: remove("apikey") },
+    apiKey: {
+      deleteByUserId: remove("apikey"),
+      revokePinnedToLedger: async (
+        _db: unknown,
+        ledgerRepoId: number,
+        ledgerId: string,
+      ) => {
+        expect([ledgerRepoId, ledgerId]).toEqual([7, "ada/personal"]);
+        effects.push("pinned-apikey");
+      },
+    },
     oidcIdentity: { deleteByUserId: remove("oidc") },
     plaidItem: { getByUserId: async () => [], deleteByUserId: remove("plaid") },
     // ADR 001 D10: Google Play renewals are cancelled first; then every
@@ -251,6 +261,7 @@ describe("account deletion through real transports and the existing cleanup serv
           "store-identity",
           "user",
           "pinned-oauth",
+          "pinned-apikey",
           "email",
           "magic-link",
         ]);

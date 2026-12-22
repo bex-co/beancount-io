@@ -149,6 +149,7 @@ describe("LedgerWorkflow", () => {
       deleteByLedgerRepoId: jest.Mock;
     };
     oauthGrant: { revokePinnedToLedger: jest.Mock };
+    apiKey: { revokePinnedToLedger: jest.Mock };
   };
   let db: { transaction: jest.Mock };
   let authorization: { authorizeOrThrow: jest.Mock };
@@ -219,6 +220,9 @@ describe("LedgerWorkflow", () => {
         deleteByLedgerRepoId: jest.fn().mockResolvedValue(undefined),
       },
       oauthGrant: {
+        revokePinnedToLedger: jest.fn().mockResolvedValue(undefined),
+      },
+      apiKey: {
         revokePinnedToLedger: jest.fn().mockResolvedValue(undefined),
       },
     };
@@ -1626,13 +1630,14 @@ describe("LedgerWorkflow", () => {
       await expect(
         workflow.deleteLedger({ identity: IDENTITY, ledgerId }),
       ).rejects.toThrow(InternalServerError);
-      // The ledger still stands, and so do the connections approved for it.
+      // The ledger still stands, and so do the credentials pinned to it.
       expect(models.oauthGrant.revokePinnedToLedger).not.toHaveBeenCalled();
+      expect(models.apiKey.revokePinnedToLedger).not.toHaveBeenCalled();
     });
 
     // w41 w1/m3/010: a connection approved for this ledger alone can do
     // nothing once it is gone; its grant goes, so the next refresh fails.
-    it("revokes the OAuth grants pinned to the deleted repository once it is gone", async () => {
+    it("revokes the OAuth grants and API keys pinned to the deleted repository once it is gone", async () => {
       mockGetLedgerSuccess();
       const order: string[] = [];
       mockFavaApiClient.ledgers.deleteLedger.mockImplementation(async () => {
@@ -1641,6 +1646,9 @@ describe("LedgerWorkflow", () => {
       });
       models.oauthGrant.revokePinnedToLedger.mockImplementation(async () => {
         order.push("oauth-revoke");
+      });
+      models.apiKey.revokePinnedToLedger.mockImplementation(async () => {
+        order.push("api-key-revoke");
       });
 
       const result = await workflow.deleteLedger({
@@ -1653,37 +1661,54 @@ describe("LedgerWorkflow", () => {
         db,
         LEDGER_REPO_ID,
       );
-      expect(order).toEqual(["repository-delete", "oauth-revoke"]);
-      expect(result).toEqual({ ledgerId, dryRun: false });
-    });
-
-    it("still deletes the ledger when revoking its OAuth grants fails, and logs it", async () => {
-      mockGetLedgerSuccess();
-      mockFavaApiClient.ledgers.deleteLedger.mockResolvedValue({
-        data: { success: true },
-      });
-      const failure = new Error("storage unavailable");
-      models.oauthGrant.revokePinnedToLedger.mockRejectedValue(failure);
-
-      const result = await workflow.deleteLedger({
-        identity: IDENTITY,
+      expect(models.apiKey.revokePinnedToLedger).toHaveBeenCalledTimes(1);
+      expect(models.apiKey.revokePinnedToLedger).toHaveBeenCalledWith(
+        db,
+        LEDGER_REPO_ID,
         ledgerId,
-      });
-
+        expect.any(Date),
+      );
+      expect(order).toEqual([
+        "repository-delete",
+        "oauth-revoke",
+        "api-key-revoke",
+      ]);
       expect(result).toEqual({ ledgerId, dryRun: false });
-      expect(mockFavaApiClient.ledgers.deleteLedger).toHaveBeenCalledWith(
-        "testuser",
-        "test-ledger",
-      );
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          ledgerId,
-          ledgerRepoId: LEDGER_REPO_ID,
-          error: failure,
-        }),
-      );
     });
+
+    it.each(["oauthGrant", "apiKey"] as const)(
+      "still deletes the ledger when revoking its pinned %s rows fails, tries the other kind, and logs it",
+      async (kind) => {
+        mockGetLedgerSuccess();
+        mockFavaApiClient.ledgers.deleteLedger.mockResolvedValue({
+          data: { success: true },
+        });
+        const failure = new Error("storage unavailable");
+        models[kind].revokePinnedToLedger.mockRejectedValue(failure);
+
+        const result = await workflow.deleteLedger({
+          identity: IDENTITY,
+          ledgerId,
+        });
+
+        expect(models.oauthGrant.revokePinnedToLedger).toHaveBeenCalledTimes(1);
+        expect(models.apiKey.revokePinnedToLedger).toHaveBeenCalledTimes(1);
+
+        expect(result).toEqual({ ledgerId, dryRun: false });
+        expect(mockFavaApiClient.ledgers.deleteLedger).toHaveBeenCalledWith(
+          "testuser",
+          "test-ledger",
+        );
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
+            ledgerId,
+            ledgerRepoId: LEDGER_REPO_ID,
+            error: failure,
+          }),
+        );
+      },
+    );
 
     it("renders the destroy summary and destroys nothing on a preview", async () => {
       mockGetLedgerSuccess();
@@ -1698,6 +1723,7 @@ describe("LedgerWorkflow", () => {
       expect(db.transaction).not.toHaveBeenCalled();
       expect(models.plaidItem.deleteByLedgerRepoId).not.toHaveBeenCalled();
       expect(models.oauthGrant.revokePinnedToLedger).not.toHaveBeenCalled();
+      expect(models.apiKey.revokePinnedToLedger).not.toHaveBeenCalled();
       expect(result.dryRun).toBe(true);
       expect(result.preview).toMatchObject({
         ledgerId,

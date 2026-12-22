@@ -237,6 +237,7 @@ export function buildServiceLayer(input: {
     subscriptions,
     storeBilling,
     apiKey,
+    ledgerPinCache: pins,
     tokenIntrospection,
     assetStorage,
     featureUsage,
@@ -325,6 +326,7 @@ export function buildServiceLayer(input: {
       input.clients.plaidClient,
       authorization,
       storeBilling,
+      pins,
     ),
     auth,
     oidcLogin: new OidcLoginService(
@@ -398,6 +400,7 @@ export function buildWorkflowLayer(input: {
         input.database.db,
       ),
     ),
+    input.services.ledgerPinCache,
   );
   const ledgerCollaborators = new LedgerCollaboratorsWorkflow(
     input.clients.favaClientFactory,

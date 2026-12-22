@@ -50,6 +50,40 @@ describe("createLedgerPinResolver", () => {
     await expect(resolver.nameOf(42)).resolves.toBe("alice/p2");
   });
 
+  it("looks everything up again once told to forget", async () => {
+    const { resolver, getLedger, getLedgerByRepoId } = setup();
+    getLedger.mockResolvedValueOnce(ok({ id: 42 }));
+    getLedgerByRepoId.mockResolvedValueOnce(ok({ full_name: "alice/main" }));
+    await resolver.repoIdOf("alice/main");
+    await resolver.nameOf(42);
+
+    resolver.forget();
+
+    getLedger.mockResolvedValueOnce(ok({ id: 43 }));
+    getLedgerByRepoId.mockRejectedValueOnce(notFound());
+    await expect(resolver.repoIdOf("alice/main")).resolves.toBe(43);
+    await expect(resolver.nameOf(42)).resolves.toBeUndefined();
+  });
+
+  it("does not keep the answer of a lookup that began before it was told to forget", async () => {
+    const { resolver, getLedger, getLedgerByRepoId } = setup();
+    const answers: Array<() => void> = [];
+    const slow = (data: unknown) => () =>
+      new Promise((resolve) => answers.push(() => resolve(ok(data))));
+    getLedger.mockImplementationOnce(slow({ id: 42 }));
+    getLedgerByRepoId.mockImplementationOnce(slow({ full_name: "alice/main" }));
+    const pending = [resolver.repoIdOf("alice/main"), resolver.nameOf(42)];
+
+    resolver.forget();
+    answers.forEach((answer) => answer());
+    await Promise.all(pending);
+
+    getLedger.mockRejectedValueOnce(notFound());
+    getLedgerByRepoId.mockRejectedValueOnce(notFound());
+    await expect(resolver.repoIdOf("alice/main")).resolves.toBeUndefined();
+    await expect(resolver.nameOf(42)).resolves.toBeUndefined();
+  });
+
   it("reads a deleted repository and an unowned name as missing, not as an error", async () => {
     const { resolver, getLedger, getLedgerByRepoId } = setup();
     getLedgerByRepoId.mockRejectedValue(notFound());

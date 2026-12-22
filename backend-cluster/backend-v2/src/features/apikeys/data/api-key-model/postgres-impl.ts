@@ -100,6 +100,32 @@ export class ApiKeyPostgresModel implements IApiKeyModel {
     return rows[0] ? this.toPlainObject(rows[0]) : null;
   }
 
+  public async revokePinnedToLedger(
+    db: DbExecutor,
+    repoId: number,
+    ledgerId: string,
+    revokedAt: Date,
+  ): Promise<void> {
+    await db
+      .update(apiKeys)
+      .set({ revokedAt, updatedAt: revokedAt })
+      .where(
+        and(
+          // A key revoked earlier keeps its first revocation time.
+          isNull(apiKeys.revokedAt),
+          or(
+            eq(apiKeys.ledgerScopeRepoId, repoId),
+            // The host reads ledger names without regard to case, and a pin
+            // is stored as it was typed.
+            and(
+              isNull(apiKeys.ledgerScopeRepoId),
+              eq(sql`lower(${apiKeys.ledgerScope})`, ledgerId.toLowerCase()),
+            ),
+          ),
+        ),
+      );
+  }
+
   public async touchLastUsedAt(
     db: DbExecutor,
     id: string,

@@ -12,8 +12,11 @@ import {
 } from "@/shared/errors";
 import {
   countOwnedLedgers,
-  ownedLedgerRepoIds,
+  ownedLedgerRefs,
+  type LedgerRef,
 } from "@/features/ledger/operations/owned-ledgers";
+import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
+import type { LedgerPinCache } from "@/features/ledger/utils/ledger-pin-resolver";
 import type { FavaApiClient } from "@/foundation/fava";
 import type Stripe from "stripe";
 import { lock, LOCK_KEYS } from "@/shared/lock";
@@ -140,6 +143,9 @@ export class AccountService implements IAccountService {
       IStoreBillingService,
       "cancelGooglePlayRenewals" | "grantedStoreTiers"
     >,
+    /** Told when the account's ledgers are renamed or deleted with it; absent
+     * where no credential pin is resolved. */
+    private readonly pinCache?: LedgerPinCache,
   ) {}
 
   public getUserProfile = async (
@@ -255,6 +261,8 @@ export class AccountService implements IAccountService {
         await favaAdminApiClient.admin.renameUser(user.ledger_username, {
           new_username: username,
         });
+        // The username is the owner part of every ledger's name.
+        this.pinCache?.forget();
       });
     });
     return this.loadUserProfile(userId);
@@ -392,13 +400,13 @@ export class AccountService implements IAccountService {
     // rolled the deletion back with the subscription already cancelled and
     // the banks unlinked (w21/157). A user already purged (a retry after a
     // lost response) answers 404, which is done, not a failure.
-    let ownedRepoIds: number[] = [];
+    let ownedLedgers: LedgerRef[] = [];
     if (user.ledger_username) {
       const ledgerAdmin = this.favaClientFactory.getAdminClient();
-      // The purge removes the user's repositories, so their IDs are read
-      // first: OAuth grants pinned to them are revoked once the account is
+      // The purge removes the user's repositories, so they are read
+      // first: credentials pinned to them are revoked once the account is
       // gone.
-      ownedRepoIds = await this.readOwnedRepoIds(
+      ownedLedgers = await this.readOwnedLedgers(
         ledgerAdmin,
         userId,
         user.ledger_username,
@@ -408,6 +416,7 @@ export class AccountService implements IAccountService {
       } catch (error) {
         if (!isAlreadyPurged(error)) throw error;
       }
+      this.pinCache?.forget();
     }
 
     // Google Play renewals stop before anything else that cannot be undone,
@@ -508,7 +517,11 @@ export class AccountService implements IAccountService {
       await this.models.user.deleteByUserId(tx, userId);
     });
 
-    await this.revokeGrantsPinnedToOwnedLedgers(userId, ownedRepoIds);
+    // The account's own credentials went in the transaction; these are
+    // collaborators'.
+    for (const ledger of ownedLedgers) {
+      await revokePinnedCredentials(this.models, this.db, ledger, { userId });
+    }
 
     // Delete Redis data (separate storage, outside transaction)
     await this.models.emailToken.deleteByUserId(userId);
@@ -517,53 +530,23 @@ export class AccountService implements IAccountService {
   };
 
   /**
-   * The repository IDs of the ledgers the user owns, or none when they cannot
-   * be read. They serve only the grant revocation after the deletion, so a
-   * failed read never stops it; a retry whose purge already happened finds
-   * none.
+   * The ledgers the user owns, or none when they cannot be read. They serve
+   * only the credential revocation after the deletion, so a failed read never
+   * stops it; a retry whose purge already happened finds none.
    */
-  private readOwnedRepoIds = async (
+  private readOwnedLedgers = async (
     ledgerAdmin: FavaApiClient,
     userId: string,
     ledgerUsername: string,
-  ): Promise<number[]> => {
+  ): Promise<LedgerRef[]> => {
     try {
-      return await ownedLedgerRepoIds(ledgerAdmin, ledgerUsername);
+      return await ownedLedgerRefs(ledgerAdmin, ledgerUsername);
     } catch (error) {
       accountLogger.warn(
-        "Could not list a deleted account's ledgers; OAuth grants pinned to them are not revoked",
+        "Could not list a deleted account's ledgers; credentials pinned to them are not revoked",
         { userId, error },
       );
       return [];
-    }
-  };
-
-  /**
-   * End the OAuth connections anyone approved for one of the ledgers this
-   * account owned: the ledgers went with the account, so each grant pinned to
-   * one goes with its refresh tokens, and its holder's next refresh fails
-   * with invalid_grant. The account's own grants went in the deletion
-   * transaction; these are collaborators'.
-   *
-   * Best-effort and after the deletion commits: the account is already gone,
-   * so a failure is logged and the remaining ledgers are still handled.
-   */
-  private revokeGrantsPinnedToOwnedLedgers = async (
-    userId: string,
-    ledgerRepoIds: readonly number[],
-  ): Promise<void> => {
-    for (const ledgerRepoId of ledgerRepoIds) {
-      try {
-        await this.models.oauthGrant.revokePinnedToLedger(
-          this.db,
-          ledgerRepoId,
-        );
-      } catch (error) {
-        accountLogger.warn(
-          "Failed to revoke OAuth grants pinned to a deleted account's ledger",
-          { userId, ledgerRepoId, error },
-        );
-      }
     }
   };
 

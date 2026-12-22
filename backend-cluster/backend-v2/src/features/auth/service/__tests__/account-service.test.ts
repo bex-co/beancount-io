@@ -132,6 +132,7 @@ describe("AccountService", () => {
       },
       apiKey: {
         deleteByUserId: jest.fn().mockResolvedValue(undefined),
+        revokePinnedToLedger: jest.fn().mockResolvedValue(undefined),
       },
       oidcIdentity: {
         deleteByUserId: jest.fn().mockResolvedValue(undefined),
@@ -954,7 +955,7 @@ describe("AccountService", () => {
     // w41 w1/m3/014: the account's ledgers go with it, but a collaborator's
     // OAuth grant pinned to one of them stayed until it failed at use. Each
     // owned ledger's pinned grants are now revoked once the deletion commits.
-    describe("OAuth grants pinned to the account's ledgers", () => {
+    describe("credentials pinned to the account's ledgers", () => {
       const userId = "user-123";
       const owned = {
         data: {
@@ -979,7 +980,7 @@ describe("AccountService", () => {
         ledgerAdmin.ledgers.listUserLedgers.mockResolvedValue(owned);
       });
 
-      it("reads the owned repositories before the purge and revokes their pinned grants after the deletion commits", async () => {
+      it("reads the owned repositories before the purge and revokes the credentials pinned to them after the deletion commits", async () => {
         const order: string[] = [];
         ledgerAdmin.ledgers.listUserLedgers.mockImplementation(
           async (owner: string) => {
@@ -998,6 +999,11 @@ describe("AccountService", () => {
             order.push(`revoke ${ledgerRepoId}`);
           },
         );
+        mockModels.apiKey.revokePinnedToLedger.mockImplementation(
+          async (_db: unknown, ledgerRepoId: number, ledgerId: string) => {
+            order.push(`revoke keys ${ledgerRepoId} ${ledgerId}`);
+          },
+        );
 
         await expect(
           accountService.deleteAccount(identity(userId)),
@@ -1008,7 +1014,9 @@ describe("AccountService", () => {
           "purge",
           "user row",
           "revoke 11",
+          "revoke keys 11 testuser/personal",
           "revoke 12",
+          "revoke keys 12 testuser/household",
         ]);
         expect(mockModels.oauthGrant.revokePinnedToLedger).toHaveBeenCalledWith(
           mockDb,

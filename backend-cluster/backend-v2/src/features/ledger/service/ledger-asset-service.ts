@@ -179,13 +179,8 @@ export class LedgerAssetService
     options: { mcp?: boolean } = {},
   ): Promise<string> {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
-    const adminClient = this.favaClientFactory.getAdminClient();
-    await unwrapFavaResponse(
-      adminClient.ledgers.getLedger(ledgerOwner, ledgerName),
-      "get ledger",
-      () => new NotFoundError("Ledger", ledgerId),
-    );
 
+    // Refuses a ledger that does not exist as it refuses an unreadable one.
     await authorizeLedger(
       identity,
       ledgerId,

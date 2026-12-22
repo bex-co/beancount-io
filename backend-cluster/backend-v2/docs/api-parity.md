@@ -167,7 +167,10 @@ renaming `personal` to `personal-2025` keeps a pinned API key or OAuth token
 working under the new name on every surface, and the pin's listings and refusals
 show that name. The key list follows a rename only while the caller can still
 read the ledger; otherwise it shows the name the key was minted with. A new ledger that takes the old name does not inherit the pin,
-and a pin whose repository was deleted is refused. A pin created before IDs were
+and a pin whose repository was deleted is refused. Deleting a ledger, or its
+owner's account, also ends the credentials pinned to it, whoever holds them: API
+keys are revoked at once and list as revoked, and OAuth grants go with their
+refresh tokens. A pin created before IDs were
 recorded (a key without `ledger_scope_repo_id`, a token without `ledger_repo_id`)
 binds to the repository its name resolves to the first time it is used.
 
@@ -676,7 +679,9 @@ Asset URL discovery now has REST/MCP adapters, and archive URL discovery has an
 MCP resource plus an anonymous-capable REST route at
 `GET /api-gateway/v1/ledgers/{owner}/{name}/archive-download-url`. Anonymous
 callers reach it only for ledgers the PDP authorizes publicly; a denied
-anonymous request gets 401 (authenticate), and PDP outages surface as 503
+anonymous request gets 401 (authenticate), a signed-in caller without access
+gets the concealed `NOT_FOUND`, a ledger that does not exist answers as a private
+one does, and PDP outages surface as 503
 without touching the archive origin. Repository-ID and asset-path validation live in the shared
 `LedgerAssetService`, so every adapter rejects invalid targets before signing.
 `download-url-parity.test.ts` follows generated URLs through controlled HTTP

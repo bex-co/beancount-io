@@ -38,11 +38,20 @@ export async function countOwnedLedgers(
   return owned.length;
 }
 
-/** The repository ID of every ledger `username` owns (see `readOwnedLedgers`). */
-export async function ownedLedgerRepoIds(
+/** One ledger, by its repository ID and its `owner/name`. */
+export interface LedgerRef {
+  ledgerRepoId: number;
+  ledgerId: string;
+}
+
+/** Every ledger `username` owns, by repository ID and by `owner/name` (see `readOwnedLedgers`). */
+export async function ownedLedgerRefs(
   favaApiClient: FavaApiClient,
   username: string,
-): Promise<number[]> {
+): Promise<LedgerRef[]> {
   const owned = await readOwnedLedgers(favaApiClient, username);
-  return owned.map((ledger) => ledger.id);
+  return owned.map((ledger) => ({
+    ledgerRepoId: ledger.id,
+    ledgerId: ledger.full_name,
+  }));
 }
