@@ -248,3 +248,53 @@ describe("duplicateEntryErrors on a custom, query, pad or document", () => {
     ).toEqual([]);
   });
 });
+
+// w31-routine/627: stock compares a balance by its fields, each number as its
+// `Decimal`, and its lexer reads `key:value` with no space as metadata. The
+// answers are bean-check 3.2.3's on the same text.
+describe("duplicateEntryErrors on a balance spelled two ways", () => {
+  const balance = (amount: string) =>
+    `2026-09-01 balance Assets:Cash ${amount} USD`;
+  const lines = (...copies: (string | string[])[]) =>
+    shown(main(...copies.flat())).map(([at]) => at);
+
+  it.each([
+    ["49.75", '  source: "bank"', '  source:"statement"'],
+    ["49.75", "  nn:1", "  nn:2"],
+    ["49.75", "  ref:Assets:Cash", "  ref:Assets:Bank:Checking"],
+  ])("leaves out metadata written %s %j, %j", (amount, first, second) => {
+    expect(lines([balance(amount), first], [balance(amount), second])).toEqual([
+      "main.bean:6",
+    ]);
+  });
+
+  it.each([
+    ["49.75", "049.75"],
+    ["49.75", "+49.75"],
+    ["49.75", "(49+0.75)"],
+    ["50", "50."],
+    ["1000.00", "1,000.00"],
+    ["0", "-0"],
+    // `str()` of an amount is fixed point: `10/0.1` is `1.0E+2`, printed `100`.
+    ["100", "(10/0.1)"],
+    ["49.75~0.01", "49.75 ~ 0.01"],
+    ["49.75 ~ 0.01", "49.75 ~ (0.02 / 2)"],
+  ])("compares %s and %s by their value", (first, second) => {
+    expect(shown(main(balance(first), balance(second)))).toEqual([
+      [
+        "main.bean:5",
+        `Duplicate entry: Balance: 2026-09-01 balance Assets:Cash ${second} USD`,
+      ],
+    ]);
+  });
+
+  it.each([
+    ["49.75", "49.750"],
+    ["49.75", "49.75 ~ 0.01"],
+    ["49.75 ~ 0.01", "49.75 ~ 0.010"],
+    // A tolerance's `str()` is the `Decimal`'s own: `1.0E+2` is not `100`.
+    ["49.75 ~ 100", "49.75 ~ (10/0.1)"],
+  ])("tells %s from %s", (first, second) => {
+    expect(lines(balance(first), balance(second))).toEqual([]);
+  });
+});

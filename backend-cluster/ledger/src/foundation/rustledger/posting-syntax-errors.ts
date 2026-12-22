@@ -261,7 +261,7 @@ export function divided(a: Decimal, b: Decimal): Decimal | null {
 }
 
 /** Python's `str(Decimal)`, as a `Decimal`'s repr holds it: `1E-7`, not `0.0000001`. */
-function decimalText({ value, exponent }: Decimal): string {
+export function decimalText({ value, exponent }: Decimal): string {
   const sign = value.isNegative() ? "-" : "";
   const digits = value.abs().shiftedBy(-exponent).toFixed(0);
   const left = exponent + digits.length;

@@ -5,7 +5,12 @@ import { indexBlocks } from "./block-index";
 import { checkRuns, type CheckRun } from "./check-runs";
 import { unescapeStringLiteral } from "./custom-strings";
 import { DIRECTIVE_SORT_ORDER } from "./entry-sort-order";
-import { stockTokenAt } from "./posting-syntax-errors";
+import {
+  type Decimal,
+  decimalText as pythonStr,
+  numberExpressions,
+  stockTokenAt,
+} from "./posting-syntax-errors";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { PushScopes, stockLoadOrder } from "./source-slice";
 import { withStockLines } from "./stock-lines";
@@ -16,25 +21,43 @@ const DUPLICATE = withStockLines(
 );
 /** A comment after a blank. */
 const COMMENT = withStockLines(/\s;.*$/u);
-/** A metadata line, which Beancount leaves out when it compares entries. */
-const METADATA = /^\s+[a-z][\w-]*:(?:\s|$)/u;
+/**
+ * A metadata line, which Beancount leaves out when it compares entries: its
+ * lexer's key, with the value straight after the colon or not (`source:"bank"`,
+ * w31-routine/627). A one-letter key is no key to it, but an invalid token.
+ */
+const METADATA = /^\s+[a-z][A-Za-z0-9_-]+:/u;
 
 /** A date at the start of a block, any spelling the lexer reads (w31-routine/107). */
 const LEADING_DATE = new RegExp(String.raw`^${SOURCE_DATE}(?!\d)`, "u");
 
 /**
- * A block's text as entries compare: no metadata, comments or spacing, and its
- * date as the engine reports it, so `2026/09/01` repeats `2026-09-01`.
+ * A block's lines as entries compare: no metadata, comments or blank lines,
+ * and its date as the engine reports it, so `2026/09/01` repeats `2026-09-01`.
  */
-const identity = (text: string) =>
+const comparedLines = (text: string) =>
   text
     .replace(LEADING_DATE, (date) => sourceDateOf(date)!)
     .split("\n")
     .filter((line) => !METADATA.test(line))
     .map((line) => line.replace(COMMENT, "").trim())
-    .filter((line) => line !== "" && !line.startsWith(";"))
-    .join("\n")
-    .replace(/\s+/gu, " ");
+    .filter((line) => line !== "" && !line.startsWith(";"));
+
+const oneLine = (lines: readonly string[]) =>
+  lines.join("\n").replace(/\s+/gu, " ");
+
+/** A block's text as entries compare: {@link comparedLines}, its spacing collapsed. */
+const identity = (text: string) => oneLine(comparedLines(text));
+
+/**
+ * A transaction's text as the engine compares it: {@link identity}, with each
+ * number of a posting line as its value, so `-01.00`, `+1.00` and
+ * `-(0.50+0.50)` repeat `-1.00` and `-1.0` does not (w31-routine/627).
+ */
+function transactionIdentity(text: string): string {
+  const [header = "", ...lines] = comparedLines(text);
+  return oneLine([header, ...lines.map(withNumberValues)]);
+}
 
 /**
  * Puts each `noduplicates` error on the copy it is about, as bean-check does:
@@ -48,6 +71,11 @@ const identity = (text: string) =>
  * order, a copy in an included file on a lower line than one in `main.bean`
  * took the error from the copy bean-check flags, and lines written above the
  * earlier copy moved it between files (w31-routine/374).
+ *
+ * Copies compare by {@link transactionIdentity}. Both stock and the engine
+ * compare a posting after booking fills it in, so a copy that writes out the
+ * amount another copy leaves blank does not match here, and its error keeps no
+ * location.
  */
 export function locateDuplicateErrors(
   errors: readonly BeancountError[],
@@ -76,7 +104,7 @@ export function locateDuplicateErrors(
           continue;
         }
         const line = block.startLine + 1;
-        day.push({ file, line, rank, text: identity(block.text) });
+        day.push({ file, line, rank, text: transactionIdentity(block.text) });
       }
     });
     day.sort((a, b) => a.line - b.line || a.rank - b.rank);
@@ -222,6 +250,91 @@ function numberExpression(
 }
 
 /**
+ * The number expression stock's grammar reads from `tokens[at]`, evaluated
+ * as its parser does with Python's `Decimal`, and the index after it;
+ * `undefined` where none reads or it divides by zero.
+ */
+function evaluated(
+  tokens: readonly Token[],
+  at: number,
+): { value: Decimal; end: number } | undefined {
+  const read = numberExpression(tokens, at);
+  if (read === undefined) return undefined;
+  const text = tokens
+    .slice(at, read.end)
+    .map((token) => token.text)
+    .join(" ");
+  const [expression, ...more] = numberExpressions(text);
+  return expression?.end === text.length && more.length === 0
+    ? { value: expression.value, end: read.end }
+    : undefined;
+}
+
+/** A `Decimal` as `str(Amount)` prints it, in fixed point: `1E+2` is `100`. */
+const fixedPoint = ({ value, exponent }: Decimal) =>
+  value.toFixed(Math.max(0, -exponent));
+
+/**
+ * A line with each number expression written as its value in fixed point,
+ * its tokens one space apart; the line as it is where a token does not read.
+ */
+function withNumberValues(line: string): string {
+  const tokens = headerTokens(line);
+  if (tokens === undefined) return line;
+  const written: string[] = [];
+  for (let at = 0; at < tokens.length;) {
+    const number = evaluated(tokens, at);
+    written.push(number ? fixedPoint(number.value) : tokens[at]!.text);
+    at = number?.end ?? at + 1;
+  }
+  return written.join(" ");
+}
+
+/**
+ * Stock's hash of a balance, metadata aside: its date, account, `str()` of
+ * its amount and of its tolerance (`None` when it has none).
+ */
+const balanceHash = (
+  date: string,
+  account: string,
+  amount: string,
+  tolerance: string,
+) => stableHash([date, account, amount, tolerance]);
+
+/**
+ * A balance's `amount_tolerance` from `tokens[at]`, a number expression, an
+ * optional `~` and another, then a currency, as {@link balanceHash} reads it;
+ * `undefined` where its grammar reads none, or reads more after it.
+ */
+function amountTolerance(
+  tokens: readonly Token[],
+  at: number,
+): { amount: string; tolerance: string } | undefined {
+  const amount = evaluated(tokens, at);
+  if (amount === undefined) return undefined;
+  let end = amount.end;
+  let tolerance = "None";
+  if (tokens[end]?.name === "TILDE") {
+    const read = evaluated(tokens, end + 1);
+    if (read === undefined) return undefined;
+    // `str()` of a `Decimal`, not of an amount: `1E+2` stays `1E+2`.
+    tolerance = pythonStr(read.value);
+    end = read.end;
+  }
+  const currency = tokens[end];
+  if (
+    (currency?.name !== "CURRENCY" && currency?.name !== "CAPITAL") ||
+    end + 1 !== tokens.length
+  ) {
+    return undefined;
+  }
+  return {
+    amount: `${fixedPoint(amount.value)} ${currency.text}`,
+    tolerance,
+  };
+}
+
+/**
  * A custom directive's values from `tokens[at]`, each hashed as stock hashes
  * its `ValueType(value, dtype)`, or `undefined` where its grammar reads none
  * there. A number followed by a currency is an amount.
@@ -269,12 +382,15 @@ const documentPath = (written: string, file: string) =>
         .replace(/\/+$/u, "")}`;
 
 /**
- * What `noduplicates` compares a note, event, query, pad, document or custom
- * directive by: stock's `hash_entry(entry, exclude_meta=True)` over the fields
- * its header holds (w31-routine/373). A note's and a document's tags and links are
- * sets, the tags a `pushtag` holds there among them, and a custom directive's
- * values a list compared in any order (none is `None`). `undefined` where
- * stock's grammar does not read the header, which drops the directive.
+ * What `noduplicates` compares a balance, note, event, query, pad, document or
+ * custom directive by: stock's `hash_entry(entry, exclude_meta=True)` over the
+ * fields its header holds (w31-routine/373). A balance's numbers are their
+ * values, so `049.75`, `+49.75`, `(49+0.75)` repeat `49.75`, `50.` repeats
+ * `50`, and `49.750` does not (w31-routine/627). A note's and a document's
+ * tags and links are sets, the tags a `pushtag` holds there among them, and a
+ * custom directive's values a list compared in any order (none is `None`).
+ * `undefined` where stock's grammar does not read the header, which drops the
+ * directive.
  */
 function fieldsHash(
   kind: string,
@@ -295,6 +411,11 @@ function fieldsHash(
   const two = (name: string) =>
     first?.name === name && second?.name === name && rest.length === 0;
   switch (kind) {
+    case "balance": {
+      if (first?.name !== "ACCOUNT") return undefined;
+      const read = amountTolerance(tokens, 3);
+      return read && balanceHash(date, first.text, read.amount, read.tolerance);
+    }
     case "pad":
       return two("ACCOUNT")
         ? stableHash([date, first!.text, second!.text])
@@ -358,10 +479,10 @@ interface Compared {
  * (`hash_entries`, metadata aside), on the later copy. The engine compares
  * transactions only, so a duplicated balance, note or event read as healthy
  * where bean-check refuses it (w21/847), and a custom (a budget among them),
- * query, pad or document too (w31-routine/373). A balance compares as its source text
- * does; the others by the fields stock hashes ({@link fieldsHash}). Files go
- * in stock's load order; Beancount's own wording prints both entries'
- * internals, so this names the type and the repeated line. A run after
+ * query, pad or document too (w31-routine/373). Each compares by the fields
+ * stock hashes ({@link fieldsHash}). Files go in stock's load order;
+ * Beancount's own wording prints both entries' internals, so this names the
+ * type and the repeated line. A run after
  * `check_drained` compares its zero balances too, each on its close's line,
  * so a written `0` balance the day after a close repeats one (w31-routine/205).
  */
@@ -384,11 +505,7 @@ export function duplicateEntryErrors(
       if (scopes.apply(block.text)) continue;
       const kind = OTHER_DUPLICATES.exec(block.text)?.[1];
       if (kind === undefined) continue;
-      const text = identity(block.text);
-      const key =
-        kind === "balance"
-          ? `balance\u0000${text}`
-          : fieldsHash(kind, block.text, file, scopes.tags);
+      const key = fieldsHash(kind, block.text, file, scopes.tags);
       if (key === undefined) continue;
       found.push({
         file,
@@ -398,7 +515,7 @@ export function duplicateEntryErrors(
         seq: found.length,
         kind,
         key,
-        text,
+        text: identity(block.text),
       });
     }
   }
@@ -429,7 +546,12 @@ export function duplicateEntryErrors(
         rank: -1,
         seq: -1,
         kind: "balance",
-        key: `balance\u0000${text}`,
+        key: balanceHash(
+          balance.date,
+          balance.account,
+          `0 ${balance.amount.currency}`,
+          "None",
+        ),
         text,
       };
     });

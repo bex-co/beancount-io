@@ -186,6 +186,43 @@ describe("locateDuplicateErrors", () => {
     ).toEqual([[5, engine.message]]);
   });
 
+  // w31-routine/627: the engine compares the postings' values and leaves out
+  // metadata written with no space after its colon; bean-check 3.2.3 flags
+  // the same copies.
+  it("finds a copy that writes its metadata or its numbers another way", () => {
+    /** The lines of the engine's `errors` errors over these copies. */
+    const at = (errors: number, ...copies: string[][]) =>
+      placed(
+        locateDuplicateErrors(
+          Array.from({ length: errors }, () =>
+            pluginError('Duplicate transaction: 2024-01-03 "Dup"'),
+          ),
+          {
+            "main.bean": [
+              'plugin "beancount.plugins.noduplicates"',
+              ...copies.flatMap((lines) => [
+                '2024-01-03 * "Shop" "Dup"',
+                ...lines,
+                "  Equity:Opening",
+              ]),
+            ].join("\n"),
+          },
+          "main.bean",
+        ),
+      ).map(([line]) => line);
+    const cash = (amount: string) => `  Assets:Cash  ${amount} USD`;
+    expect(
+      at(1, ['  src:"a"', cash("-1.00")], ['  src:"b"', cash("-1.00")]),
+    ).toEqual([6]);
+    // `-1.0` is another number to stock, and to the engine.
+    expect(at(1, [cash("-1.00")], [cash("-1.0")], [cash("-01.00")])).toEqual([
+      8,
+    ]);
+    expect(
+      at(2, [cash("1,000.00")], [cash("+1000.00")], [cash("(999 + 1.00)")]),
+    ).toEqual([5, 8]);
+  });
+
   // w31-routine/374: stock reads a day's transactions by line, then in the order it
   // loaded their files, whatever file they are in; the include order put the
   // error on the included file's copy.

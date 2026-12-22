@@ -5,11 +5,12 @@ import { includeTraversalOrder } from "./source-slice";
 import { withStockLines } from "./stock-lines";
 
 /**
- * An indented line's metadata key (lowercase first, as Beancount requires) or
- * posting account (after its flag, if it has one).
+ * An indented line's metadata key (lowercase first, as Beancount requires,
+ * its value straight after the colon or not: w31-routine/627) or posting
+ * account (after its flag, if it has one).
  */
 const LINE = withStockLines(
-  /^[ \t]+(?:([a-z][A-Za-z0-9_-]*):(?=\s|$)|(?:[*!&#?%][ \t]*|[PSTCURM][ \t]+)?([^\s;a-z]\S*:\S*))/gmu,
+  /^[ \t]+(?:([a-z][A-Za-z0-9_-]*):|(?:[*!&#?%][ \t]*|[PSTCURM][ \t]+)?([^\s;a-z]\S*:\S*))/gmu,
 );
 
 type Written = {
