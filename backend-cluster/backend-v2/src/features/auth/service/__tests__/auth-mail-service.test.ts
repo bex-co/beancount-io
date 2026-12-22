@@ -25,8 +25,6 @@ jest.mock("@/shared/logger", () => {
   return { logger: { child: () => logs } };
 });
 
-const DAY = 24 * 60 * 60 * 1000;
-
 function apiKeyRow(overrides: Partial<ApiKey>): ApiKey {
   return {
     id: "key-id",
@@ -131,7 +129,9 @@ function fixture(
       }) => undefined,
     ),
   };
-  const now = Date.now();
+  // The notice judges each key at the change it reports (2026-12-21T14:03Z
+  // below), so these end before it, not a day before the clock: the clock
+  // passed that instant on 2026-12-22 and the expired key read as live.
   const apiKey = {
     listByUserId: jest.fn(
       async (): Promise<ApiKey[]> => [
@@ -140,8 +140,14 @@ function fixture(
           lastUsedAt: new Date("2026-12-20T08:00:00Z"),
         }),
         apiKeyRow({ name: "never touched" }),
-        apiKeyRow({ name: "revoked one", revokedAt: new Date(now - DAY) }),
-        apiKeyRow({ name: "expired one", expiresAt: new Date(now - DAY) }),
+        apiKeyRow({
+          name: "revoked one",
+          revokedAt: new Date("2026-12-20T14:03:00Z"),
+        }),
+        apiKeyRow({
+          name: "expired one",
+          expiresAt: new Date("2026-12-20T14:03:00Z"),
+        }),
       ],
     ),
   };
