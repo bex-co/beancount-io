@@ -25,7 +25,7 @@ Missing payroll accounts are proposed as `open`s in the same proposal. Check for
 
 <!-- recipe: payroll-liabilities -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT account, sum(number) AS owed WHERE account ~ '^Liabilities:Payroll:' AND date < $as_of GROUP BY account ORDER BY account"
+bea --file "$ledger" --json --no-input query "SELECT account, sum(number) AS owed, currency WHERE account ~ '^Liabilities:Payroll:' AND date < $as_of GROUP BY account, currency ORDER BY account, currency"
 ```
 
 Quarter totals for an accountant are a read: beancount-ask's `payroll-quarter` recipe in its `references/bql-recipes.md`.

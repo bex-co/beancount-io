@@ -2838,7 +2838,7 @@ class TestBeaRecipes(unittest.TestCase):
         self.recipe("batch")
         open_rows = self.recipe("invoice-open")["rows"]
         self.assertEqual([(r[0], r[2]) for r in open_rows], [("INV-031", "600.00"), ("INV-032", "500.00")])
-        self.assertEqual(self.recipe("document-balance", account="Assets:AccountsReceivable")["rows"], [["1100.00"]])
+        self.assertEqual(self.recipe("document-balance", account="Assets:AccountsReceivable")["rows"], [["1100.00", "USD"]])
         history = self.recipe("invoice-postings", invoice="INV-031")["rows"]
         self.assertEqual([(r[0], r[3]) for r in history], [("2026-10-01", "1000.00"), ("2026-10-10", "-400.00")])
         self.batch([
@@ -2918,8 +2918,8 @@ class TestBeaRecipes(unittest.TestCase):
         ])
         self.recipe("batch")
         self.values.update(tax_account="Liabilities:SalesTax", start="2026-07-01", end="2026-10-01")
-        self.assertEqual(self.recipe("tax-period")["rows"], [["-80.00"]])
-        self.assertEqual(self.recipe("tax-owed")["rows"], [["-80.00"]])
+        self.assertEqual(self.recipe("tax-period")["rows"], [["-80.00", "USD"]])
+        self.assertEqual(self.recipe("tax-owed")["rows"], [["-80.00", "USD"]])
         # The filed Q3 remittance clears the quarter; Q4's collection stays owed.
         self.batch([
             {"date": "2026-10-20", "flag": "*", "payee": "State Revenue", "narration": "Q3 remittance",
@@ -2929,10 +2929,10 @@ class TestBeaRecipes(unittest.TestCase):
         ])
         self.recipe("batch")
         self.recipe("check")
-        self.assertEqual(self.recipe("tax-period")["rows"], [["-80.00"]])
-        self.assertEqual(self.recipe("tax-owed", end="2026-11-01")["rows"], [["-16.00"]])
+        self.assertEqual(self.recipe("tax-period")["rows"], [["-80.00", "USD"]])
+        self.assertEqual(self.recipe("tax-owed", end="2026-11-01")["rows"], [["-16.00", "USD"]])
         # Q4 holds both a collection and the Q3 remittance: only the collection counts.
-        self.assertEqual(self.recipe("tax-period", start="2026-10-01", end="2027-01-01")["rows"], [["-16.00"]])
+        self.assertEqual(self.recipe("tax-period", start="2026-10-01", end="2027-01-01")["rows"], [["-16.00", "USD"]])
 
     def test_aging_reads_terms_from_the_issuing_posting_and_ties_to_the_balance(self):
         self.open_ledger("Assets:Checking", "Assets:AccountsReceivable", "Liabilities:AccountsPayable",
@@ -2986,12 +2986,106 @@ class TestBeaRecipes(unittest.TestCase):
         self.values.update(today="2026-10-27", receivable="Assets:AccountsReceivable",
                            payable="Liabilities:AccountsPayable")
         aging = self.recipe("invoice-aging")["rows"]
-        self.assertEqual(aging, [["INV-050", "acme", "2026-09-01", "2026-10-01", 56, 26, "500.00"],
-                                 ["INV-051", "globex", "2026-10-20", None, 7, None, "300.00"]])
-        self.assertEqual(self.recipe("document-balance", account="Assets:AccountsReceivable")["rows"], [["800.00"]])
+        self.assertEqual(aging, [["INV-050", "acme", "2026-09-01", "2026-10-01", 56, 26, "500.00", "USD"],
+                                 ["INV-051", "globex", "2026-10-20", None, 7, None, "300.00", "USD"]])
+        self.assertEqual(self.recipe("document-balance", account="Assets:AccountsReceivable")["rows"], [["800.00", "USD"]])
         self.assertEqual(self.recipe("bill-aging")["rows"],
-                         [["bolt-printing:7781", "2026-10-14", "2026-11-15", 13, -19, "-450.00"]])
-        self.assertEqual(self.recipe("document-balance", account="Liabilities:AccountsPayable")["rows"], [["-450.00"]])
+                         [["bolt-printing:7781", "2026-10-14", "2026-11-15", 13, -19, "-450.00", "USD"]])
+        self.assertEqual(self.recipe("document-balance", account="Liabilities:AccountsPayable")["rows"], [["-450.00", "USD"]])
+
+    def mixed_currency_ledger(self, *accounts, body):
+        """A root ledger whose accounts hold any currency, unlike `open_ledger`'s."""
+        opens = "".join(f"2026-01-01 open {account}\n" for account in accounts)
+        self.ledger.write_text(f'option "operating_currency" "USD"\n{opens}{body}')
+
+    def test_open_documents_net_and_tie_out_within_one_currency(self):
+        def document(day, key, number, account, amount, other):
+            return f'{day} * "Party" "{number}"\n  {key}: "{number}"\n  {account}  {amount}\n  {other}\n'
+
+        receivable, payable = "Assets:AccountsReceivable", "Liabilities:AccountsPayable"
+        self.mixed_currency_ledger(
+            "Assets:Bank", receivable, payable, "Income:Consulting", "Expenses:Printing",
+            body=document("2026-09-01", "invoice", "INV-1", receivable, "1000.00 USD", "Income:Consulting")
+            + document("2026-09-02", "invoice", "INV-2", receivable, "500.00 EUR", "Income:Consulting")
+            + document("2026-09-03", "invoice", "INV-3", receivable, "90000 JPY", "Income:Consulting")
+            + document("2026-09-04", "invoice", "INV-4", receivable, "550.00 EUR", "Income:Consulting")
+            # 550 EUR invoiced, 550 USD booked against it: the bare figures cancel.
+            + document("2026-10-04", "invoice", "INV-4", receivable, "-550.00 USD", "Assets:Bank")
+            + document("2026-09-05", "bill", "ink:1", payable, "-80.00 USD", "Expenses:Printing")
+            + document("2026-09-06", "bill", "ink:2", payable, "-70.00 EUR", "Expenses:Printing")
+            + document("2026-10-06", "bill", "ink:2", payable, "70.00 USD", "Assets:Bank"),
+        )
+        self.values.update(receivable=receivable, payable=payable, today="2026-10-31")
+        invoices = [("INV-1", "1000.00", "USD"), ("INV-2", "500.00", "EUR"), ("INV-3", "90000", "JPY"),
+                    ("INV-4", "550.00", "EUR"), ("INV-4", "-550.00", "USD")]
+        bills = [("ink:1", "-80.00", "USD"), ("ink:2", "-70.00", "EUR"), ("ink:2", "70.00", "USD")]
+        for name, expected in (("invoice-open", invoices), ("invoice-aging", invoices),
+                               ("bill-open", bills), ("bill-aging", bills)):
+            with self.subTest(recipe=name):
+                self.assertEqual([(r[0], *r[-2:]) for r in self.recipe(name)["rows"]], expected)
+        for account, expected in ((receivable, [["1050.00", "EUR"], ["90000", "JPY"], ["450.00", "USD"]]),
+                                  (payable, [["-70.00", "EUR"], ["-10.00", "USD"]])):
+            with self.subTest(balance=account):
+                self.assertEqual(self.recipe("document-balance", account=account)["rows"], expected)
+
+    def test_payment_in_another_currency_clears_the_invoice_in_its_own(self):
+        self.mixed_currency_ledger(
+            "Assets:Bank", "Assets:AccountsReceivable", "Income:Consulting",
+            body='2026-09-04 * "Paris SA" "INV-4"\n  invoice: "INV-4"\n'
+                 "  Assets:AccountsReceivable  550.00 EUR\n  Income:Consulting\n",
+        )
+        # The amounts the skill's own example gives for the payment.
+        text = (SUITE / "beancount-invoices/SKILL.md").read_text(encoding="utf-8")
+        example = re.search(r"`(-[\d.]+ EUR @@ [\d.]+ USD)` against `([\d.]+ USD)` of cash", text)
+        self.assertIsNotNone(example, "the skill shows a payment in another currency")
+        self.recipe("transaction", extra=("--meta", "invoice:INV-4"), target=self.ledger.name,
+                    entry_date="2026-10-04", payee="Paris SA", narration="Payment INV-4",
+                    posting_1=f"Assets:AccountsReceivable {example[1]}", posting_2=f"Assets:Bank {example[2]}")
+        self.assertEqual(self.recipe("invoice-open", receivable="Assets:AccountsReceivable")["rows"], [])
+
+    def test_account_totals_keep_currencies_apart(self):
+        tax, clearing = "Liabilities:SalesTax", "Assets:Clearing:Stripe"
+        payroll, loan = "Liabilities:Payroll:IncomeTax", "Liabilities:Mortgage:OakSt"
+        accounts = (tax, clearing, payroll, loan)
+        self.mixed_currency_ledger(
+            *accounts, "Equity:Other",
+            body="".join(
+                f'2026-07-10 * "{account}"\n  {account}  {sign}100.00 {currency}\n  Equity:Other\n'
+                for account in accounts
+                for sign, currency in (("-", "USD"), ("-" if account != clearing else "", "EUR"))
+            ),
+        )
+        both = [["-100.00", "EUR"], ["-100.00", "USD"]]
+        self.values.update(tax_account=tax, start="2026-07-01", end="2026-10-01",
+                           clearing=clearing, as_of="2026-10-01")
+        self.assertEqual(self.recipe("tax-period")["rows"], both)
+        self.assertEqual(self.recipe("tax-owed")["rows"], both)
+        # These two cancel as bare figures and would read as an emptied account.
+        self.assertEqual(self.recipe("clearing-balance")["rows"], [["100.00", "EUR"], ["-100.00", "USD"]])
+        per_account = [[payroll, *row] for row in both]
+        self.assertEqual(self.recipe("payroll-liabilities")["rows"], per_account)
+        self.assertEqual(self.query_recipe("payroll-quarter"), per_account)
+        self.assertEqual(self.query_recipe("payroll-withheld"), per_account)
+        # The property skill's loan read is inline, not a marked recipe.
+        text = (SUITE / "beancount-property/SKILL.md").read_text(encoding="utf-8")
+        query = re.search(r"`(SELECT [^`]*Liabilities:Mortgage:<Name>[^`]*)`", text)[1]
+        result = subprocess.run(
+            [*self.bea, "--file", str(self.ledger), "--json", "--no-input", "query",
+             query.replace("<Name>", "OakSt")],
+            cwd=self.root, env=self.env, capture_output=True, text=True, timeout=90,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertCountEqual(json.loads(result.stdout)["data"]["rows"], both)
+
+    def test_anomaly_threshold_applies_within_one_currency(self):
+        self.mixed_currency_ledger(
+            "Assets:Bank", "Expenses:Travel",
+            body='2026-02-01 * "Mixed" "150 and 100"\n  Expenses:Travel  150.00 USD\n'
+                 "  Expenses:Travel  100.00 EUR\n  Assets:Bank  -150.00 USD\n  Assets:Bank  -100.00 EUR\n"
+                 '2026-02-03 * "Large" "250 less a refund"\n  Expenses:Travel  250.00 USD\n'
+                 "  Expenses:Travel  -100.00 EUR\n  Assets:Bank  -250.00 USD\n  Assets:Bank  100.00 EUR\n",
+        )
+        self.assertEqual([row[1] for row in self.query_recipe("anomalies")], ["Large"])
 
     def test_payroll_run_ties_printed_figures_and_books_liabilities(self):
         self.open_ledger("Assets:Checking", "Expenses:Payroll:Wages", "Expenses:Payroll:EmployerTaxes",
@@ -3061,8 +3155,8 @@ class TestBeaRecipes(unittest.TestCase):
                                     "Liabilities:Payroll:SocialSecurity": "-1984.00"})
         # The add skill's read: what is still owed as of the quarter's end.
         owed = self.recipe("payroll-liabilities", as_of="2026-10-01")["rows"]
-        self.assertEqual(owed, [["Liabilities:Payroll:IncomeTax", "-1100.00"],
-                                ["Liabilities:Payroll:SocialSecurity", "-992.00"]])
+        self.assertEqual(owed, [["Liabilities:Payroll:IncomeTax", "-1100.00", "USD"],
+                                ["Liabilities:Payroll:SocialSecurity", "-992.00", "USD"]])
 
     def test_processor_payout_ties_to_its_rows_and_empties_clearing(self):
         self.open_ledger("Assets:Checking", "Assets:Clearing:Stripe", "Income:Sales", "Expenses:Fees",
@@ -3104,8 +3198,8 @@ class TestBeaRecipes(unittest.TestCase):
         self.recipe("batch")
         self.recipe("check")
         self.values["clearing"] = "Assets:Clearing:Stripe"
-        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-06")["rows"], [["0.00"]])
-        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-07")["rows"], [["48.25"]])
+        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-06")["rows"], [["0.00", "USD"]])
+        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-07")["rows"], [["48.25", "USD"]])
 
     def test_bank_deposit_meets_the_payout_transfer_in_the_duplicate_window(self):
         self.open_ledger("Assets:Checking", "Assets:Clearing:Stripe", "Income:Sales")
@@ -3128,7 +3222,7 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual([(r[0], r[4]) for r in rows], [("2026-10-05", "stripe:po_1")])
         # Skipping that deposit leaves revenue booked once and clearing settled.
         self.values["clearing"] = "Assets:Clearing:Stripe"
-        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-08")["rows"], [["0.00"]])
+        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-08")["rows"], [["0.00", "USD"]])
         balances = {row[0]: row[1] for row in self.query_recipe("account-balances")}
         self.assertEqual(balances["Assets:Checking"][0]["units"]["number"], "157.28")
 
@@ -3152,9 +3246,9 @@ class TestBeaRecipes(unittest.TestCase):
         self.recipe("batch")
         self.recipe("check")
         self.assertEqual(self.recipe("invoice-open")["rows"], [])
-        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-02")["rows"], [["970.70"]])
+        self.assertEqual(self.recipe("clearing-balance", as_of="2026-10-02")["rows"], [["970.70", "USD"]])
         # The sale was revenue when invoiced; settling it adds none.
-        self.assertEqual(self.recipe("document-balance", account="Income:Services")["rows"], [["-1000.00"]])
+        self.assertEqual(self.recipe("document-balance", account="Income:Services")["rows"], [["-1000.00", "USD"]])
 
     def test_payout_reimport_finds_every_booked_row_by_its_processor_id(self):
         self.open_ledger("Assets:Checking", "Assets:Clearing:Stripe", "Income:Sales")

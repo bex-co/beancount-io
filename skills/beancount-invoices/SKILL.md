@@ -78,9 +78,10 @@ Reduce the request to documents and amounts. Ask for anything missing; never inv
 bea --file "$ledger" --json --no-input query "SELECT date, payee, narration, number, currency, filename WHERE account = '$receivable' AND any_meta('invoice') = \"$invoice\" ORDER BY date"
 ```
 
-**Applying a payment.** Inputs: the date, the amount received and into which account, and which invoices it pays (named by the user, or the one open invoice whose balance equals the amount, shown as a suggestion). Read each invoice's postings with `invoice-postings`:
+**Applying a payment.** Inputs: the date, the amount received and into which account, and which invoices it pays (named by the user, or the one open invoice whose balance equals the amount in the same currency, shown as a suggestion). Read each invoice's postings with `invoice-postings`:
 
 - The receivable posting for each invoice is the amount applied to it, at most its open balance. Less than the balance leaves the rest open and says so.
+- A payment in another currency than the invoice never matches it by its figure. When the user names the invoice, ask how much of it the payment settles, and credit the receivable in the invoice's currency at the amount received as its total price: `-550.00 EUR @@ 600.00 USD` against `600.00 USD` of cash.
 - A payment larger than the invoices named, or one that matches no open invoice, is asked about: another invoice, an overpayment, or not a client payment at all. Never park the difference anywhere silently.
 - A processor payment: the receivable is credited at the gross the invoice was paid in full or in part, the processor's fee goes to the fees account as its own leg, and the cash account receives the net. All three figures come from the processor's statement or the user; the proposal shows gross − fee = net.
 
@@ -92,15 +93,15 @@ bea --file "$ledger" --json --no-input query "SELECT date, payee, narration, num
 
 <!-- recipe: tax-period -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT sum(number) AS collected WHERE account = '$tax_account' AND number < 0 AND date >= $start AND date < $end"
+bea --file "$ledger" --json --no-input query "SELECT sum(number) AS collected, currency WHERE account = '$tax_account' AND number < 0 AND date >= $start AND date < $end GROUP BY currency ORDER BY currency"
 ```
 
 <!-- recipe: tax-owed -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT sum(number) AS owed WHERE account = '$tax_account' AND date < $end"
+bea --file "$ledger" --json --no-input query "SELECT sum(number) AS owed, currency WHERE account = '$tax_account' AND date < $end GROUP BY currency ORDER BY currency"
 ```
 
-Both are negative while owed. A remittance takes its amount from the user's filed return or payment confirmation and debits the collected-tax account against the paying account; it is never computed from a rate. Show the remittance beside the period's `tax-period` figure: a difference (an adjustment the return made, a period boundary) is stated, not absorbed. After the write, `tax-owed` for that period reads zero when the remittance covered it.
+Both are negative while owed, with one row per currency; no row means nothing was posted. A remittance takes its amount from the user's filed return or payment confirmation and debits the collected-tax account against the paying account; it is never computed from a rate. Show the remittance beside the period's `tax-period` figure: a difference (an adjustment the return made, a period boundary) is stated, not absorbed. After the write, `tax-owed` for that period reads zero when the remittance covered it.
 
 ### 3. Propose
 
@@ -145,21 +146,21 @@ A read-only answer; nothing is proposed or written. Bind `today` to today's date
 
 <!-- recipe: invoice-aging -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT any_meta('invoice') AS invoice, first(any_meta('client')) AS client, min(date) AS issued, first(any_meta('due')) AS due, $today - min(date) AS days_outstanding, $today - first(any_meta('due')) AS days_past_due, sum(number) AS open WHERE account = '$receivable' GROUP BY invoice HAVING sum(number) != 0 ORDER BY issued"
+bea --file "$ledger" --json --no-input query "SELECT any_meta('invoice') AS invoice, first(any_meta('client')) AS client, min(date) AS issued, first(any_meta('due')) AS due, $today - min(date) AS days_outstanding, $today - first(any_meta('due')) AS days_past_due, sum(number) AS open, currency WHERE account = '$receivable' GROUP BY invoice, currency HAVING sum(number) != 0 ORDER BY issued, invoice, currency"
 ```
 
 Bills read the same way:
 
 <!-- recipe: bill-aging -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT any_meta('bill') AS bill, min(date) AS received, first(any_meta('due')) AS due, $today - min(date) AS days_outstanding, $today - first(any_meta('due')) AS days_past_due, sum(number) AS open WHERE account = '$payable' GROUP BY bill HAVING sum(number) != 0 ORDER BY received"
+bea --file "$ledger" --json --no-input query "SELECT any_meta('bill') AS bill, min(date) AS received, first(any_meta('due')) AS due, $today - min(date) AS days_outstanding, $today - first(any_meta('due')) AS days_past_due, sum(number) AS open, currency WHERE account = '$payable' GROUP BY bill, currency HAVING sum(number) != 0 ORDER BY received, bill, currency"
 ```
 
-Present each row, oldest first: document, client or supplier, issued, due, days past due (negative is not yet due), and open amount. A document with no due date shows its days outstanding only; never assume terms. Then tie out: the open amounts must sum to the account's balance from this read, quoted beside them; a difference is receivable or payable money no document explains, reported as such.
+Present each row, oldest first: document, client or supplier, issued, due, days past due (negative is not yet due), and open amount with its currency. A document with no due date shows its days outstanding only; never assume terms. A document with rows in two currencies, unless it was issued in both, is a mismatch to show the user with its postings, not two debts; the row a payment made alone has no client or due date. Then tie out within each currency, never across: the open amounts in a currency must sum to the account's balance in it from this read, quoted beside them; a difference is receivable or payable money no document explains, reported as such.
 
 <!-- recipe: document-balance -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT sum(number) AS balance WHERE account = '$account'"
+bea --file "$ledger" --json --no-input query "SELECT sum(number) AS balance, currency WHERE account = '$account' GROUP BY currency ORDER BY currency"
 ```
 
 ## What NOT to do

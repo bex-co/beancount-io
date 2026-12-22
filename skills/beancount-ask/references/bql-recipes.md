@@ -82,10 +82,11 @@ One row per charge, its expense legs summed (a 15.49 plan plus 1.40 tax is one 1
 ```sql
 SELECT date, payee, narration, sum(weight) as amount
 WHERE account ~ '^Expenses:'
-GROUP BY id, date, payee, narration HAVING sum(number(weight)) > 200 ORDER BY date
+GROUP BY id, date, payee, narration, currency(weight)
+HAVING sum(number(weight)) > 200 ORDER BY date
 ```
 
-The threshold applies to each transaction's expense total, so a $260 purchase split across two categories still crosses $200; grouping by `id` keeps two same-day charges at one merchant apart. Set the threshold from context (e.g. ~3× the category's typical charge), and say what threshold you used. For "did anything unusual happen in <month>", combine with the period predicate from recipe 1.
+The threshold applies to each transaction's expense total in one currency, so a $260 purchase split across two categories still crosses $200; grouping by `id` keeps two same-day charges at one merchant apart. Set the threshold from context (e.g. ~3× the category's typical charge), and say what threshold you used. For "did anything unusual happen in <month>", combine with the period predicate from recipe 1.
 
 ## 7. Account balances / statement-style checks
 
@@ -218,18 +219,18 @@ For an accountant's quarterly payroll figures, from runs `beancount-add` recorde
 
 <!-- recipe: payroll-quarter -->
 ```sql
-SELECT account, sum(number) AS movement
+SELECT account, sum(number) AS movement, currency
 WHERE account ~ '^(Expenses:Payroll|Liabilities:Payroll):' AND date >= 2026-07-01 AND date < 2026-10-01
-GROUP BY account ORDER BY account
+GROUP BY account, currency ORDER BY account, currency
 ```
 
 What was withheld or accrued in the quarter, before remittances (negative while owed):
 
 <!-- recipe: payroll-withheld -->
 ```sql
-SELECT account, sum(number) AS withheld
+SELECT account, sum(number) AS withheld, currency
 WHERE account ~ '^Liabilities:Payroll:' AND number < 0 AND date >= 2026-07-01 AND date < 2026-10-01
-GROUP BY account ORDER BY account
+GROUP BY account, currency ORDER BY account, currency
 ```
 
 A liability whose movement is not zero over a quarter still owes (or was over-remitted by) that amount; say so beside the totals. These are the ledger's figures, not a filing: forms and amounts due are the user's or their accountant's.

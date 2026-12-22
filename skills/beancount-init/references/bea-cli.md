@@ -194,11 +194,14 @@ Bind `receivable` and `payable` to the ledger's existing accounts for those
 roles. The naming, document identities and payment-matching procedure live in
 beancount-init's `references/business-books.md`. These reads group amounts by
 document metadata, including posting-level identities on multi-document
-payments; they do not group by client.
+payments; they do not group by client. Amounts net only within one currency, so
+quote each row with its `currency`. A document listed in two currencies, unless
+it was issued in both, is a mismatch (usually a payment booked in the wrong
+currency): show the user its postings, never report it as two debts.
 
 <!-- recipe: invoice-open -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT any_meta('invoice') AS invoice, min(date) AS first, sum(number) AS open WHERE account = '$receivable' GROUP BY invoice HAVING sum(number) != 0 ORDER BY invoice"
+bea --file "$ledger" --json --no-input query "SELECT any_meta('invoice') AS invoice, min(date) AS first, sum(number) AS open, currency WHERE account = '$receivable' GROUP BY invoice, currency HAVING sum(number) != 0 ORDER BY invoice, currency"
 ```
 
 An empty invoice identity is unexplained receivable money; report it rather
@@ -207,7 +210,7 @@ still owed to its supplier.
 
 <!-- recipe: bill-open -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT any_meta('bill') AS bill, min(date) AS first, sum(number) AS open WHERE account = '$payable' GROUP BY bill HAVING sum(number) != 0 ORDER BY bill"
+bea --file "$ledger" --json --no-input query "SELECT any_meta('bill') AS bill, min(date) AS first, sum(number) AS open, currency WHERE account = '$payable' GROUP BY bill, currency HAVING sum(number) != 0 ORDER BY bill, currency"
 ```
 
 ## Open accounts, then write the confirmed batch

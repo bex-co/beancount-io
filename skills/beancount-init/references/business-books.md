@@ -42,14 +42,15 @@ Keep existing account names; never rename them to fit this table.
   An accrual schedule retains its own `accrual:<slug>:<period>` identity.
 
 For a bank inflow, read `invoice-open` in beancount-init's
-`references/bea-cli.md`. An inflow equal to one open invoice's balance is a
-suggested payment, shown beside that invoice in the proposal; its other leg
-reduces the receivable instead of recording income again. When several invoices
-match, or their sum matches, ask which documents it pays. Offer a smaller amount
-as a part payment only when the user names the invoice. Write only after the
-row's confirmation, through the batch recipe when the receivable posting
-carries document metadata. An empty identity in the open-balance read is
-unexplained receivable money: report it rather than assigning it to a document.
+`references/bea-cli.md`. An inflow equal to one open invoice's balance in the
+same currency is a suggested payment (500.00 USD does not match 500.00 EUR),
+shown beside that invoice in the proposal; its other leg reduces the receivable
+instead of recording income again. When several invoices match, or their sum in
+that currency matches, ask which documents it pays. Offer a smaller amount as a
+part payment only when the user names the invoice. Write only after the row's
+confirmation, through the batch recipe when the receivable posting carries
+document metadata. An empty identity in the open-balance read is unexplained
+receivable money: report it rather than assigning it to a document.
 
 ## Client and project
 

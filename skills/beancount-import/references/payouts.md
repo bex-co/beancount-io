@@ -77,11 +77,12 @@ adds zero entries. The payout row's transfer to the bank is the other side of
 the deposit a later bank import will see: that import's Layer 2b
 (`references/dedup.md`) offers the deposit as a suspected duplicate of the
 payout transfer, and the user skips it there. After both imports, the
-clearing account holds only sales whose payout has not yet arrived:
+clearing account holds only sales whose payout has not yet arrived, one row per
+currency:
 
 <!-- recipe: clearing-balance -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT sum(number) AS in_transit WHERE account = '$clearing' AND date < $as_of"
+bea --file "$ledger" --json --no-input query "SELECT sum(number) AS in_transit, currency WHERE account = '$clearing' AND date < $as_of GROUP BY currency ORDER BY currency"
 ```
 
 ## Review

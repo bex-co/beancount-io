@@ -141,7 +141,7 @@ Same rails, per payment the user describes or pastes from the loan statement. **
 **Gates (both engine-computed and quoted, both must tie before proposing):**
 
 1. `principal + interest + escrow (+ any other printed item) = total paid`.
-2. The ledger's current mortgage balance (query it: `SELECT sum(number) WHERE account = 'Liabilities:Mortgage:<Name>'`) plus the printed principal equals the statement's new balance, in ledger signs (owed is negative: `-400000 + 600 = -399400`). A mismatch means a payment is missing, double-recorded, or misread — stop, show both balances and the gap, and write nothing. Read the balance as of the payment date when back-filling older statements.
+2. The ledger's current mortgage balance (query it: `SELECT sum(number) AS balance, currency WHERE account = 'Liabilities:Mortgage:<Name>' GROUP BY currency`, where a row in any currency but the loan's is a misbooked payment) plus the printed principal equals the statement's new balance, in ledger signs (owed is negative: `-400000 + 600 = -399400`). A mismatch means a payment is missing, double-recorded, or misread — stop, show both balances and the gap, and write nothing. Read the balance as of the payment date when back-filling older statements.
 
 Also run the already-recorded check (same total on the paying account within ±3 days) per payment.
 

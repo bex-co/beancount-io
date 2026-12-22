@@ -78,9 +78,9 @@ GROUP BY merchant ORDER BY total DESC
 
 <!-- cookbook: net-saved | fixture: skills/beancount-ask/evals/files/eval1_ledger.beancount -->
 ```sql
-SELECT year(date) AS year, month(date) AS month, -sum(number(weight)) AS net_saved
+SELECT year(date) AS year, month(date) AS month, -sum(number(weight)) AS net_saved, currency(weight) AS currency
 WHERE account ~ '^Income:|^Expenses:'
-GROUP BY year, month ORDER BY year, month
+GROUP BY year, month, currency ORDER BY year, month, currency
 ```
 
 *Expected shape: 3 rows — 2799.01, 2292.11, 2790.41. Divide by the month's income (same query over `^Income:` with `-sum(number(weight))`, 3000.00 every month here) for the rate. Negate the `number()`, not the `sum()`: `-sum(weight)` fails on multi-row inventories.*
@@ -114,7 +114,8 @@ GROUP BY id, date ORDER BY date
 ```sql
 SELECT date, payee, narration, sum(weight) as amount
 WHERE account ~ '^Expenses:'
-GROUP BY id, date, payee, narration HAVING sum(number(weight)) > 200 ORDER BY date
+GROUP BY id, date, payee, narration, currency(weight)
+HAVING sum(number(weight)) > 200 ORDER BY date
 ```
 
 *Expected shape: 1 row — the BEST BUY 500.00 monitor on 2026-05-28. Set the threshold from context (~3× the category's typical charge).*
