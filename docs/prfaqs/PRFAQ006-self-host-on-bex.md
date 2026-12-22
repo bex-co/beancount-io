@@ -137,7 +137,7 @@ Your books stay on your disk and in your database. Nothing is sent to the Beanco
 | Receipt and attachment files | The S3 bucket you configure | Only with `TEMP_ASSETS_AWS_S3_*` and `PERM_ASSETS_AWS_S3_*`. |
 | An MD5 hash of the user's email address | gravatar.com | Whenever a page shows the avatar of a user who has not uploaded one: the browser fetches their Gravatar. |
 | A request for the blog and changelog feeds (a language, nothing about the user) | beancount.io | When the API builds a user's home feed. |
-| A request for a price feed | beancount.io | Only if a ledger `include`s a managed price URL such as `https://beancount.io/prices/BTC-USD`. |
+| A request for a price feed | beancount.io | Only if a ledger `include`s a managed price URL such as `https://beancount.io/prices/BTC-USD`. It carries no sign-in, and the feed needs a beancount.io one, so the include shows as unavailable ([alternatives](../../deploy/bex/README.md#after-the-first-deploy)). |
 | Bank connection data | Plaid | Only with `PLAID_*`; not tested on a self-hosted stack. |
 | A sign-in request naming your client ID and the deployment's callback address, then the API's code exchange with your client secret | The OpenID Connect provider you configure (`OIDC_ISSUER`) | Only with `OIDC_*`, when someone signs in or links an account with it; the API also fetches the provider's discovery document and signing keys. The provider learns who signed in to your deployment, and when. |
 

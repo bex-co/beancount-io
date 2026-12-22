@@ -4375,6 +4375,15 @@ allows only `https://beancount.io` unless set; set it to an empty string to
 disable the feature. The design is recorded in
 [ADR 015](../../docs/adrs/ADR015-ledger-managed-price-includes.md).
 
+beancount.io's own feeds need a beancount.io sign-in, which a self-hosted stack
+cannot present (every target in `deploy/` and `bex.yaml` sets
+`MANAGED_PRICE_GATED_HOST` empty), so each such include reports as unavailable,
+with an error at its `include` line. A self-hosted stack can instead list a
+feed host it runs in `MANAGED_PRICE_ORIGINS`, serving the same
+`/prices/<ALIAS>` price-only format without a sign-in, and include that host's
+URLs, or fetch quotes locally with `bea price` and commit them as ordinary
+`price` entries.
+
 ## Testing
 
 `yarn test` runs the unit suite. It starts no worker thread: under jest the

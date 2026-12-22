@@ -479,6 +479,15 @@ share it.
   Compose environment only when using a compatible endpoint.
 - The optional Discourse OIDC client is not exposed here. Its issuer and
   callback are currently tied to the official `beancount.io` deployment.
+- beancount.io's managed price feeds
+  (`include "https://beancount.io/prices/BTC-USD"`) need a beancount.io
+  sign-in, which this stack cannot present, so such includes show as
+  Unavailable under Commodities → Managed price sources and as a ledger error
+  at the include line. To keep live prices, set `MANAGED_PRICE_ORIGINS` in
+  `.env` to a feed host you run that serves the same `/prices/<ALIAS>` format
+  without a sign-in and include its URLs instead, or fetch quotes locally with
+  `bea price` and commit them as `price` entries
+  ([managed price includes](../../backend-cluster/ledger/README.md#managed-price-includes)).
 - This is a single-host deployment, not an HA control plane. Docker Compose
   does not provide multi-node failover, managed backups, or zero-downtime
   database upgrades.

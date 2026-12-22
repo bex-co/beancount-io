@@ -11,6 +11,14 @@ described below is identical to that target, including TLS, the private
 network, Caddy's one route to Gitea (its avatar images), the Git-over-SSH
 overlay, and the upgrade procedure — read its README alongside this one.
 
+As there, beancount.io's managed price feeds
+(`include "https://beancount.io/prices/BTC-USD"`) need a beancount.io sign-in,
+which this stack cannot present, so such includes show as unavailable. Set
+`MANAGED_PRICE_ORIGINS` in `.env` to a feed host you run that serves the same
+`/prices/<ALIAS>` format and include its URLs instead, or fetch quotes locally
+with `bea price`
+([Configuration notes](../docker/README.md#configuration-notes-and-limitations)).
+
 ## What is shared and what is not
 
 One `postgres` service, one `postgres_data` volume, two tenants:

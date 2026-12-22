@@ -173,6 +173,15 @@ Environment tab (an environment variable you add there is kept across syncs):
 | `SEND_GRID_API_KEY` | mail: password recovery and, if you turn `SELF_HOST` off, sign-up codes |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (and optionally `OIDC_NAME`, `OIDC_LINK_BY_EMAIL`, `OIDC_ALLOWED_EMAILS`) | sign-in with your own identity provider, and more accounts; see [More accounts](#more-accounts-your-own-identity-provider) |
 
+beancount.io's managed price feeds
+(`include "https://beancount.io/prices/BTC-USD"`) need a beancount.io sign-in,
+which this stack cannot present, so such includes show as Unavailable under
+Commodities → Managed price sources. To keep live prices, add
+`MANAGED_PRICE_ORIGINS` to `beancount-ledger`, naming a feed host you run that
+serves the same `/prices/<ALIAS>` format without a sign-in, and include its
+URLs instead; or fetch quotes locally with `bea price` and commit them as
+`price` entries.
+
 ## Self-hosting: no verification page, no plan limits
 
 `SELF_HOST=true` (set on `beancount-api` in `bex.yaml`) is for a stack its

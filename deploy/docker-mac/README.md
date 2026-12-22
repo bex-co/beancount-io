@@ -160,6 +160,13 @@ point), not in Gitea. It is off by default. To enable:
     -H "x-admin-token: $(sed -n 's/^ADMIN_TOKEN=//p' .env)" \
     -H "Content-Type: application/json" -d '{"email":"you@example.com"}'
   ```
+- beancount.io's managed price feeds
+  (`include "https://beancount.io/prices/BTC-USD"`) need a beancount.io
+  sign-in, which this stack cannot present, so such includes show as
+  Unavailable on the Commodities page. To exercise price includes, set
+  `MANAGED_PRICE_ORIGINS` in `.env` to a feed host you run that serves the same
+  `/prices/<ALIAS>` format and include its URLs instead, or fetch quotes with
+  `bea price` and commit them as `price` entries.
 - This stack is for local use: default database passwords, `NODE_ENV=development`,
   no TLS. For the production-oriented topology (reverse proxy, named volumes,
   and no directly published application ports), see [`../docker/`](../docker/).
