@@ -3556,6 +3556,53 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual(Decimal(rows[0][0][0]["units"]["number"]), Decimal("200"))
         self.assertEqual(len(self.query_recipe("accrual-postings", **scope)), 1)
 
+    def test_accrual_lists_expense_booked_through_other_accounts(self):
+        fixture = SUITE / "beancount-accruals" / "evals" / "files" / "eval7_ledger.beancount"
+        books = fixture.read_text(encoding="utf-8")
+        scope = {
+            "<expense-account>": "Expenses:Rent", "<accrual-account-re>": "^Liabilities:AccruedRent$",
+            "<scope-start>": "2025-01-01", "<as-of>": "2025-03-01",
+        }
+        payable = "Liabilities:AccountsPayable"
+
+        def elsewhere(extra=""):
+            self.ledger.write_text(books + extra)
+            return [
+                (day, sorted(others), Decimal(amount["number"]), amount["currency"],
+                 Decimal(weight["number"]), weight["currency"])
+                for day, _, _, others, amount, weight in self.query_recipe("accrual-elsewhere", **scope)
+            ]
+
+        # The invoice alone: January's accrual is already in accrual-booked.
+        invoice = ("2025-02-10", [payable], Decimal("100"), "USD", Decimal("100"), "USD")
+        self.assertEqual(elsewhere(), [invoice])
+        rows = self.query_recipe("accrual-booked", **scope)
+        accrued = Decimal(rows[0][0][0]["units"]["number"])
+        target = Decimal("1200") * 2 / 12
+        self.assertEqual(target - (accrued + invoice[2]), 0)  # it belongs to the schedule
+        self.assertEqual(target - accrued, Decimal("100"))  # it is unrelated
+
+        # A payment from the bank, a credit note, a split invoice, and foreign
+        # entries each show their own signed part, in their own currency.
+        self.assertEqual(elsewhere(
+            "2024-12-31 open Assets:Checking\n2024-12-31 open Expenses:Utilities\n"
+            '2025-02-11 * "Landlord"\n  Expenses:Rent 10 USD\n  Assets:Checking\n'
+            '2025-02-12 * "Landlord" "Credit note"\n  Liabilities:AccountsPayable 25 USD\n  Expenses:Rent\n'
+            '2025-02-13 * "Landlord" "Split"\n  Expenses:Rent 70 USD\n  Expenses:Utilities 30 USD\n'
+            "  Liabilities:AccountsPayable\n"
+            '2025-02-14 * "Vermieter"\n  Expenses:Rent 90 EUR\n  Liabilities:AccountsPayable\n'
+            '2025-02-15 * "Vermieter"\n  Expenses:Rent 90 EUR @ 1.10 USD\n  Liabilities:AccountsPayable\n'
+            # On the cutoff, so it is the next period's.
+            '2025-03-01 * "Landlord"\n  Expenses:Rent 100 USD\n  Liabilities:AccountsPayable\n'
+        ), [
+            invoice,
+            ("2025-02-11", ["Assets:Checking"], Decimal("10"), "USD", Decimal("10"), "USD"),
+            ("2025-02-12", [payable], Decimal("-25"), "USD", Decimal("-25"), "USD"),
+            ("2025-02-13", ["Expenses:Utilities", payable], Decimal("70"), "USD", Decimal("70"), "USD"),
+            ("2025-02-14", [payable], Decimal("90"), "EUR", Decimal("90"), "EUR"),
+            ("2025-02-15", [payable], Decimal("90"), "EUR", Decimal("99"), "USD"),
+        ])
+
     def test_variance_recipes_list_contributing_postings(self):
         fixture = SUITE / "beancount-ask" / "evals" / "files" / "eval1_ledger.beancount"
         self.ledger.write_text(fixture.read_text(encoding="utf-8"))
