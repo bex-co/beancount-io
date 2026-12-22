@@ -310,12 +310,18 @@ function parseBudgetAmount(amount: string): ParsedBudgetAmount {
 }
 
 /** Whether `account` is `root` or beneath it; `IncomeTax` is not `Income`. */
-function isUnderRoot(account: string, root: string): boolean {
+export function isUnderRoot(account: string, root: string): boolean {
   return Boolean(root) && (account === root || account.startsWith(`${root}:`));
 }
 
-/** A target on the income root as Add Budget stores it: negative, a zero unsigned. */
-function asIncomeTarget(number: string): string {
+/**
+ * A target on the income root as Add Budget stores it: negative, a zero
+ * unsigned. The one sign rule for an income target: `buildBudgetEntry`
+ * writes with it and the reader below reads with it, so a stored line and
+ * its reading cannot drift apart (the writer's earlier float-based copy
+ * kept a typed "-0.00" negative where this one stores "0.00").
+ */
+export function asIncomeTarget(number: string): string {
   const magnitude = number.trim().replace(/^[+-]/u, "");
   const exact = parseDecimal(magnitude);
   return exact === null || isZeroDecimal(exact) ? magnitude : `-${magnitude}`;

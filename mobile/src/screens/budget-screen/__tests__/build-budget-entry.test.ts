@@ -96,6 +96,20 @@ describe("buildBudgetEntry", () => {
       ).toBe("-1234.50");
     });
 
+    it("stores a zero income target unsigned, whatever sign was typed", () => {
+      for (const [typed, stored] of [
+        ["-0", "0"],
+        ["-0.", "0"],
+        ["-0.00", "0.00"],
+        ["+0", "0"],
+        ["0", "0"],
+      ] as const) {
+        expect(
+          buildBudgetEntry({ ...income, number: typed }).budget?.amount.number,
+        ).toBe(stored);
+      }
+    });
+
     it("follows a localized root and nested accounts, not a name prefix", () => {
       expect(
         buildBudgetEntry({
