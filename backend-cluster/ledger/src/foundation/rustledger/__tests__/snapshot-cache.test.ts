@@ -1,4 +1,10 @@
-import { buildSnapshotCacheKey, CoalescingLruCache } from "../snapshot-cache";
+import type { DirectiveJson } from "@rustledger/wasm";
+import {
+  buildSnapshotCacheKey,
+  CoalescingLruCache,
+  MAX_SNAPSHOT_CACHE_WEIGHT,
+  snapshotWeight,
+} from "../snapshot-cache";
 
 describe("CoalescingLruCache", () => {
   it("coalesces concurrent loads for the same key into one loader run", async () => {
@@ -66,6 +72,120 @@ describe("CoalescingLruCache", () => {
 
   it("rejects a capacity below 1", () => {
     expect(() => new CoalescingLruCache(0)).toThrow();
+  });
+});
+
+/** A snapshot of `transactions` two-posting transactions. */
+function snapshotOf(transactions: number, narration = "Groceries") {
+  const directive = {
+    type: "transaction",
+    date: "2026-01-02",
+    flag: "*",
+    narration,
+    postings: [{ account: "Assets:Cash" }, { account: "Expenses:Food" }],
+  } as unknown as DirectiveJson;
+  return {
+    directives: Array.from({ length: transactions }, () => directive),
+    directiveCount: transactions,
+    errors: [],
+  };
+}
+
+describe("CoalescingLruCache bounded by snapshot weight", () => {
+  type Snapshot = ReturnType<typeof snapshotOf>;
+  const newCache = () =>
+    new CoalescingLruCache<Snapshot>(8, {
+      max: MAX_SNAPSHOT_CACHE_WEIGHT,
+      of: snapshotWeight,
+    });
+  const loaderOf = (snapshot: Snapshot) =>
+    jest.fn(() => Promise.resolve(snapshot));
+  // Three of these fit the total, four do not.
+  const LARGE = Math.floor(MAX_SNAPSHOT_CACHE_WEIGHT / 3 / 3.1);
+
+  it("keeps several large ledgers under the total, dropping the oldest", async () => {
+    const cache = newCache();
+    const large = snapshotOf(LARGE);
+    for (const key of ["a", "b", "c", "d", "e"]) {
+      await cache.getOrLoad(key, loaderOf(large));
+      expect(cache.size * snapshotWeight(large)).toBeLessThanOrEqual(
+        MAX_SNAPSHOT_CACHE_WEIGHT,
+      );
+    }
+    expect(cache.size).toBe(3);
+
+    const again = loaderOf(large);
+    await cache.getOrLoad("c", again);
+    expect(again).not.toHaveBeenCalled();
+    await cache.getOrLoad("b", again);
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it("still serves small ledgers from the cache, up to its count", async () => {
+    const cache = newCache();
+    const keys = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    for (const key of keys) await cache.getOrLoad(key, loaderOf(snapshotOf(9)));
+
+    const again = loaderOf(snapshotOf(9));
+    for (const key of keys) await cache.getOrLoad(key, again);
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it("serves a ledger over the total without keeping it or dropping others", async () => {
+    const cache = newCache();
+    await cache.getOrLoad("small", loaderOf(snapshotOf(9)));
+    const huge = snapshotOf(MAX_SNAPSHOT_CACHE_WEIGHT / 2);
+    const load = loaderOf(huge);
+
+    // Concurrent requests share its one load.
+    const served = await Promise.all([
+      cache.getOrLoad("huge", load),
+      cache.getOrLoad("huge", load),
+    ]);
+    expect(served[0]).toBe(huge);
+    expect(served[1]).toBe(huge);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(cache.size).toBe(1);
+
+    await cache.getOrLoad("huge", load);
+    expect(load).toHaveBeenCalledTimes(2);
+    const small = loaderOf(snapshotOf(9));
+    await cache.getOrLoad("small", small);
+    expect(small).not.toHaveBeenCalled();
+  });
+
+  it("counts a key once when a load that `clear` overtook settles late", async () => {
+    const cache = newCache();
+    const large = snapshotOf(LARGE);
+    let settle!: (snapshot: Snapshot) => void;
+    const overtaken = cache.getOrLoad(
+      "a",
+      () => new Promise<Snapshot>((resolve) => (settle = resolve)),
+    );
+    cache.clear();
+    await cache.getOrLoad("a", loaderOf(large));
+    settle(large);
+    await overtaken;
+
+    await cache.getOrLoad("b", loaderOf(large));
+    await cache.getOrLoad("c", loaderOf(large));
+    expect(cache.size).toBe(3);
+  });
+});
+
+describe("snapshotWeight", () => {
+  it("counts directives, postings, errors and source details", () => {
+    const snapshot = snapshotOf(10, "");
+    expect(snapshotWeight(snapshot)).toBe(30);
+    const error = { message: "x", severity: "error" } as never;
+    expect(snapshotWeight({ ...snapshot, errors: [error, error] })).toBe(32);
+    expect(snapshotWeight({ ...snapshot, sourceDetails: {} })).toBe(40);
+  });
+
+  it("counts long narrations, which generated copies repeat", () => {
+    expect(
+      snapshotWeight(snapshotOf(600, "n".repeat(500_000))),
+    ).toBeGreaterThan(MAX_SNAPSHOT_CACHE_WEIGHT);
   });
 });
 

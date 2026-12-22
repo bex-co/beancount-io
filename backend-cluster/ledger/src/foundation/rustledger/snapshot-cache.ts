@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import type { FileMap } from "@rustledger/wasm";
+import type { LedgerSnapshot } from "./engine";
 
 /**
  * In-process async LRU with in-flight coalescing.
@@ -16,15 +17,23 @@ import type { FileMap } from "@rustledger/wasm";
  * - Rejections are NEVER cached: a failed load is dropped and the next call
  *   retries. (The rejection still propagates to every joined caller.)
  * - Eviction is least-recently-USED (a cache hit refreshes recency), bounded
- *   by `maxEntries` values — memory is bounded by entry count, not bytes, so
- *   size the capacity for the largest values you expect to hold.
+ *   by `maxEntries` values and, when `weight` is given, by their total weight.
+ * - A value heavier than the whole total is served but not kept, and evicts
+ *   nothing. Concurrent callers still share its one load.
+ * - Eviction only drops the cache's reference: a caller holding an evicted
+ *   value keeps using it.
  */
 export class CoalescingLruCache<V> {
   /** Insertion-ordered; oldest entry is the first key. */
   private readonly entries = new Map<string, V>();
   private readonly inflight = new Map<string, Promise<V>>();
+  private readonly weights = new Map<string, number>();
+  private totalWeight = 0;
 
-  constructor(private readonly maxEntries: number) {
+  constructor(
+    private readonly maxEntries: number,
+    private readonly weight?: { max: number; of: (value: V) => number },
+  ) {
     if (maxEntries < 1) {
       throw new Error(`maxEntries must be >= 1 (got ${maxEntries})`);
     }
@@ -49,12 +58,7 @@ export class CoalescingLruCache<V> {
     }
 
     const load = loader().then((value) => {
-      this.entries.set(key, value);
-      while (this.entries.size > this.maxEntries) {
-        const oldest = this.entries.keys().next().value;
-        if (oldest === undefined) break;
-        this.entries.delete(oldest);
-      }
+      this.keep(key, value);
       return value;
     });
     this.inflight.set(key, load);
@@ -70,7 +74,66 @@ export class CoalescingLruCache<V> {
   clear(): void {
     this.entries.clear();
     this.inflight.clear();
+    this.weights.clear();
+    this.totalWeight = 0;
   }
+
+  private keep(key: string, value: V): void {
+    const weight = this.weight?.of(value) ?? 0;
+    const maxWeight = this.weight?.max ?? 0;
+    if (weight > maxWeight) return;
+    // A load that a `clear` overtook can settle after its key was loaded again.
+    this.drop(key);
+    this.entries.set(key, value);
+    this.weights.set(key, weight);
+    this.totalWeight += weight;
+    while (
+      this.entries.size > this.maxEntries ||
+      this.totalWeight > maxWeight
+    ) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest === undefined) break;
+      this.drop(oldest);
+    }
+  }
+
+  private drop(key: string): void {
+    this.entries.delete(key);
+    this.totalWeight -= this.weights.get(key) ?? 0;
+    this.weights.delete(key);
+  }
+}
+
+/**
+ * The most a snapshot cache holds, in {@link snapshotWeight} units. A unit is
+ * 210 to 390 bytes of heap on the ledgers measured (Node 22), so a full cache
+ * is 200 to 370 MB. That is some 330,000 two-posting transactions: one ledger
+ * of nearly the loader's maximum size, or many ordinary ones.
+ */
+export const MAX_SNAPSHOT_CACHE_WEIGHT = 1_000_000;
+
+/**
+ * How much heap a snapshot holds, from counts it already has: one unit for
+ * each directive, posting and error, one more for a directive's source
+ * details, and one for every 256 characters of payee and narration, which each
+ * generated copy repeats.
+ */
+export function snapshotWeight(
+  snapshot: Pick<
+    LedgerSnapshot,
+    "directives" | "errors" | "directiveCount" | "sourceDetails"
+  >,
+): number {
+  let units = snapshot.directiveCount + snapshot.errors.length;
+  if (snapshot.sourceDetails !== undefined) units += snapshot.directiveCount;
+  let characters = 0;
+  for (const directive of snapshot.directives) {
+    if (directive.type !== "transaction") continue;
+    units += directive.postings.length;
+    characters +=
+      (directive.payee?.length ?? 0) + (directive.narration?.length ?? 0);
+  }
+  return units + Math.ceil(characters / 256);
 }
 
 /**

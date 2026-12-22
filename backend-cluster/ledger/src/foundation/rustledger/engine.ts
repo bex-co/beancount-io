@@ -35,7 +35,12 @@ import { withBalanceErrorDates } from "./balance-error-dates";
 import { withValidationErrorHints } from "./validation-error-hints";
 import { loadRustledger, type RustledgerModule } from "./loader";
 import { queryResultToRecords, type QueryRecordsResult } from "./mappers";
-import { buildSnapshotCacheKey, CoalescingLruCache } from "./snapshot-cache";
+import {
+  buildSnapshotCacheKey,
+  CoalescingLruCache,
+  MAX_SNAPSHOT_CACHE_WEIGHT,
+  snapshotWeight,
+} from "./snapshot-cache";
 import { LedgerHandleCache } from "./ledger-handle-cache";
 import {
   applyPlugins,
@@ -1435,17 +1440,22 @@ export async function parseLedgerFilesInProcess(
  * identical content back-to-back. Keyed by full content hash (files +
  * entry point + effective today + repoPaths + plugin switch), so correctness
  * is content-addressed: a push changes the FileMap → new key; midnight → new
- * key. Capacity bounds memory by ENTRY COUNT — a 1 MB ledger's snapshot is a
- * few MB of heap, so 8 entries ≈ tens of MB worst case.
+ * key. The cache is bounded by the snapshots' total weight and their number.
  */
 const SNAPSHOT_CACHE_MAX_ENTRIES = 8;
+const SNAPSHOT_CACHE_WEIGHT = {
+  max: MAX_SNAPSHOT_CACHE_WEIGHT,
+  of: snapshotWeight,
+};
 const snapshotCache = new CoalescingLruCache<LedgerSnapshot>(
   SNAPSHOT_CACHE_MAX_ENTRIES,
+  SNAPSHOT_CACHE_WEIGHT,
 );
 // Worker responses cross a structured-clone boundary, so retain the same
 // content-addressed object identity/coalescing contract for request callers.
 const workerSnapshotCache = new CoalescingLruCache<LedgerSnapshot>(
   SNAPSHOT_CACHE_MAX_ENTRIES,
+  SNAPSHOT_CACHE_WEIGHT,
 );
 
 /** Test hook: reset the shared snapshot cache (stubs vary per test case). */
