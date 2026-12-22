@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [656](./656.md) — `bea import` pairs a savings transfer with a row it has itself booked to another account: equal transfers to savings and a brokerage on one day lose the brokerage one and book the savings one twice under `--duplicates skip`, exit 0; prefer the row that posts back to the transfer's account (A1; routine cli-qa, 2026-12-22; gap in w5/882)
 - [655](./655.md) — `bea import` reports a row whose bank ID is a reused reference only as "not a unique ID", hiding the transfer (or, within one export, the hand-entered twin) it repeats, so `--duplicates include` books it twice; name that entry first (A1; routine cli-qa, 2026-12-22; gap in w5/822)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [632](./blocked/632.md) — Hosted capital gains (REST, GraphQL, MCP) have the same whole-number fallback from `4e6ae3c48`; mirror whatever 631 settles (A1; routine cli-qa, 2026-12-21; hosted half of 631, read from code) — **blocked:** fixed in `cbe2d51be`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy

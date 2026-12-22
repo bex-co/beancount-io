@@ -2834,11 +2834,17 @@ def _assign_counterparts(
     other row booked as a third transfer, and a same-day deposit took the
     transfer its shared reference already named (w5/882).
 
-    Before the date, a row that repeats the transfer's own date and text comes
-    first, since it is reported as that transfer whatever is paired here, and
-    a row that may be some other ledger entry, such as a deposit entered by
-    hand, comes last: that entry accounts for it, as it does for one row only
-    (w1/654).
+    In both passes a row that posts to the transfer's own source account comes
+    before one that does not: a transfer from savings was offered to a nearer
+    row booked to a brokerage, which was dropped, and the savings row was
+    booked a second time (w1/656). It is an order, not a filter, so a row no
+    rule matched is still offered the transfer when nothing fits better.
+
+    In the second pass, before both, a row that repeats the transfer's own
+    date and text comes first, since it is reported as that transfer whatever
+    is paired here, and a row that may be some other ledger entry, such as a
+    deposit entered by hand, comes last: that entry accounts for it, as it
+    does for one row only (w1/654).
     """
     transfers = {
         id(found): found for found_list in counterparts.values() for found in found_list if _spot(found) not in settled
@@ -2857,6 +2863,11 @@ def _assign_counterparts(
             return 2
         return 0 if _spot(found) in rows[index].resembles else 1
 
+    def posts_elsewhere(row: _OpenRow, found: Any) -> bool:
+        """Whether none of the row's postings is to the transfer's source account; such rows sort last."""
+        source = found.postings[0].account
+        return all(posting.account != source for posting in row.entry.postings)
+
     assigned: dict[int, int] = {}
     taken: set[int] = set()
     # Rows sharing a transfer's reference compete for it: the row that posts
@@ -2864,7 +2875,7 @@ def _assign_counterparts(
     # date, then the earlier row. Handing it to whichever row came first gave
     # a gift that reused the reference the transfer, and skipped the gift
     # (w5/976).
-    shared: list[tuple[int, int, int, int, Any]] = []
+    shared: list[tuple[bool, int, int, int, Any]] = []
     for index, row in rows.items():
         for key in row.ids:
             for found in transfer_ids.get(key, []):
@@ -2874,14 +2885,12 @@ def _assign_counterparts(
                     and _spot(found) not in settled
                     and _transfer_legs_agree(row.fingerprint[3], _fingerprint(found, account)[3])
                 ):
-                    source = found.postings[0].account
-                    posts_back = any(posting.account == source for posting in row.entry.postings)
-                    shared.append((0 if posts_back else 1, rank(index, found), days, index, found))
-    for _back, _rank, _days, index, found in sorted(shared, key=lambda item: item[:4]):
+                    shared.append((posts_elsewhere(row, found), rank(index, found), days, index, found))
+    for _elsewhere, _rank, _days, index, found in sorted(shared, key=lambda item: item[:4]):
         if index not in taken and id(found) not in assigned:
             assigned[id(found)] = index
             taken.add(index)
-    candidates: list[tuple[int, int, int, int, Any]] = []
+    candidates: list[tuple[int, bool, int, int, int, Any]] = []
     for order, found in enumerate(transfers.values()):
         if id(found) in assigned:
             continue
@@ -2891,8 +2900,8 @@ def _assign_counterparts(
             if index in taken or days > _COUNTERPART_DAYS:
                 continue
             if _transfer_legs_agree(row.fingerprint[3], legs[3]):
-                candidates.append((rank(index, found), days, index, order, found))
-    for _rank, _days, index, _order, found in sorted(candidates, key=lambda item: item[:4]):
+                candidates.append((rank(index, found), posts_elsewhere(row, found), days, index, order, found))
+    for _rank, _elsewhere, _days, index, _order, found in sorted(candidates, key=lambda item: item[:5]):
         if index not in taken and id(found) not in assigned:
             assigned[id(found)] = index
             taken.add(index)

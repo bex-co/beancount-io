@@ -1108,13 +1108,17 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   is named as "A transfer from … already posts …; this row may be its other
   side". So `TRANSFER TO SAVINGS` imported from checking and `TRANSFER FROM
   CHECKING` from savings are booked once, after `--duplicates skip`. A transfer
-  has one other side: it is offered only to the row of this import dated
-  nearest it (the earlier row when two are as near), so a deposit of the same
-  amount a day later is new and `--duplicates skip` keeps it. A row whose own
-  ID is already in the ledger is that entry, not a transfer's other side, so an
-  export that overlaps the last one still offers the transfer to the row that
-  may be it. A row that may be another ledger entry, such as a deposit entered
-  by hand, is offered the transfer only when no other row fits.
+  has one other side, so it is offered to one row of this import: first a row
+  that posts to the account the transfer came from, then the row dated nearest
+  it, then the earlier row. So a transfer from savings goes to `TRANSFER TO
+  SAVINGS`, not to a brokerage transfer or a deposit of the same amount beside
+  it, which is new and which `--duplicates skip` keeps. When no row posts back,
+  because no rule matched it for instance, the nearest one is still offered the
+  transfer. A row whose own ID is already in the ledger is that entry, not a
+  transfer's other side, so an export that overlaps the last one still offers
+  the transfer to the row that may be it. A row that may be another ledger
+  entry, such as a deposit entered by hand, is offered the transfer only when
+  no other row fits.
 - Identical nontransaction directives are skipped. They are compared, and
   written, as the ledger reads them back: text in Unicode NFC, and a balance
   assertion without the difference a failing one reports. A `price` directive
