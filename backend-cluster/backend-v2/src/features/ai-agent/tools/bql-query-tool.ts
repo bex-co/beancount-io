@@ -94,8 +94,9 @@ export const MAX_STRUCTURED_BQL_ROWS = 1000;
  * which a host either refuses or cuts without telling the agent. Rendered
  * cells can span lines, so lines are not rows; the line ceiling matches the
  * structured row ceiling for ordinary tables, and the byte ceiling bounds wide
- * rows such as `JOURNAL`'s. REST and GraphQL `queryShellText` keep the full
- * text: this is a model-context limit, not a query limit.
+ * rows such as `JOURNAL`'s. The byte ceiling bounds `runBqlQueryStructured`'s
+ * serialized result too (w31-routine/626). REST and GraphQL keep the full
+ * result: this is a model-context limit, not a query limit.
  */
 const MAX_BQL_TEXT_LINES = MAX_STRUCTURED_BQL_ROWS + 2;
 export const MAX_BQL_TEXT_BYTES = 100_000;
@@ -145,7 +146,7 @@ export const structuredBqlOutputSchema = toolOutputSchema(
     truncated: z
       .boolean()
       .describe(
-        `True when the result hit the ${MAX_STRUCTURED_BQL_ROWS}-row ceiling and rows were dropped. Add a LIMIT or a narrower WHERE to see a complete result.`,
+        `True when the result hit the ${MAX_STRUCTURED_BQL_ROWS}-row or ${MAX_BQL_TEXT_BYTES / 1000} KB ceiling and rows were dropped, or a text result was cut. Add a LIMIT or a narrower WHERE to see a complete result.`,
       ),
     table: z
       .object({
@@ -183,16 +184,67 @@ export async function executeStructuredBqlQuery(
         ledgerId: ctx.ledgerId,
         query: input.query,
       });
-      const rows = result.table?.rows ?? [];
-      const kept = rows.slice(0, MAX_STRUCTURED_BQL_ROWS);
-      return {
-        ...result,
-        rowCount: kept.length,
-        truncated: rows.length > kept.length,
-        ...(result.table && { table: { ...result.table, rows: kept } }),
-      };
+      return capStructuredBqlResult(result);
     },
   });
+}
+
+type ShellQueryResult = Awaited<
+  ReturnType<ToolContext["services"]["ledgerShell"]["queryShell"]>
+>;
+
+/**
+ * The typed result under the same two ceilings as `runBqlQuery`'s text
+ * (w31-routine/626).
+ *
+ * A row has no size bound of its own: 1,000 `PRINT` or `JOURNAL` rows of the
+ * demo ledger serialized to 150–230 KB, and the MCP text block repeats the
+ * whole envelope on its last line, so a host cut or refused the result before
+ * the agent could read `truncated`. Rows are kept while the serialized
+ * envelope (`{ ok, result }`, what `structuredContent` carries) stays within
+ * `MAX_BQL_TEXT_BYTES`, and the first row always, so a cut table is never
+ * empty. A text result is cut as `runBqlQuery`'s text is.
+ */
+function capStructuredBqlResult(result: ShellQueryResult) {
+  if (!result.table) {
+    if (!result.text) return { ...result, rowCount: 0, truncated: false };
+    const { text: contents, truncated } = capBqlText(result.text.contents);
+    return {
+      ...result,
+      rowCount: 0,
+      truncated,
+      text: { ...result.text, contents },
+    };
+  }
+  const { rows } = result.table;
+  // The envelope without rows, at its widest `rowCount` and `truncated`.
+  let bytes = serializedBytes({
+    ok: true,
+    result: {
+      ...result,
+      rowCount: MAX_STRUCTURED_BQL_ROWS,
+      truncated: false,
+      table: { ...result.table, rows: [] },
+    },
+  });
+  const kept: typeof rows = [];
+  for (const row of rows.slice(0, MAX_STRUCTURED_BQL_ROWS)) {
+    // Every row after the first adds its separating comma.
+    const size = serializedBytes(row) + (kept.length > 0 ? 1 : 0);
+    if (kept.length > 0 && bytes + size > MAX_BQL_TEXT_BYTES) break;
+    kept.push(row);
+    bytes += size;
+  }
+  return {
+    ...result,
+    rowCount: kept.length,
+    truncated: rows.length > kept.length,
+    table: { ...result.table, rows: kept },
+  };
+}
+
+function serializedBytes(value: unknown): number {
+  return Buffer.byteLength(JSON.stringify(value));
 }
 
 export function createBqlQueryTool(ctx: ToolContext) {

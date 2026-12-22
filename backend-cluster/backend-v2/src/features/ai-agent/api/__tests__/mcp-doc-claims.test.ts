@@ -149,6 +149,23 @@ const CLAIMS: Claim[] = [
         : ["MAX_STRUCTURED_BQL_ROWS / MAX_BQL_TEXT_BYTES"],
   },
   {
+    // w31-routine/626: the typed rows stop at the same byte ceiling.
+    id: "structured BQL stops at 1,000 rows or 100 KB",
+    doc: "`runBqlQueryStructured` stops at the same 1,000 rows or 100 KB",
+    violations: (s) => {
+      const tool = s.tools.get("runBqlQueryStructured");
+      const truncated = JSON.stringify(tool?.outputSchema ?? {});
+      return [
+        ...(tool?.description?.includes("At most 1000 rows or 100 KB")
+          ? []
+          : ["runBqlQueryStructured.description"]),
+        ...(truncated.includes("1000-row or 100 KB ceiling")
+          ? []
+          : ["runBqlQueryStructured.outputSchema truncated"]),
+      ];
+    },
+  },
+  {
     // w31-routine/009: the guide said there was no query-length ceiling after
     // MAX_BQL_QUERY_BYTES shipped; the served BQL tools state the same cap.
     id: "a BQL query is at most 262144 bytes",
@@ -330,6 +347,8 @@ const STALE = [
   // w31-routine/364: a summary whose aggregates name no currency reads its accounts
   // (w31-routine/362), and an empty one falls back to the operating currency first.
   "use the USD fallback",
+  // w31-routine/626: the typed rows stop at 100 KB as well as 1,000 rows.
+  "stops at the same 1,000 rows (`truncated: true`, no total)",
   // w31-routine/472: resources/list stops at one page of ledgers; it does not
   // hold all of them.
   "each of the credential's ledgers' static reads",

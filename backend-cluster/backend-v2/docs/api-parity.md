@@ -548,7 +548,8 @@ the milestone open even if all currently implemented tests pass.
   cells, text results, and refusal before querying. These are adapter/service
   contract tests, not deployment or live-PDP evidence.
 - Deliberate protocol difference: both MCP BQL tools bound what they hand a
-  model. `runBqlQueryStructured` returns at most 1,000 rows with `truncated`;
+  model. `runBqlQueryStructured` returns at most 1,000 rows or 100 KB of
+  serialized result (at least one row) with `truncated` (w31-routine/626);
   `runBqlQuery` cuts its text at 1,002 lines (header, separator, 1,000 rows) or
   100 KB, at a line boundary, ending with a `[truncated: …]` line. Its text
   block's lead line still gives the whole result's row count and says the

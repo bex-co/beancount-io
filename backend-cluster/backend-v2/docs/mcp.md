@@ -337,7 +337,7 @@ the principal inputs; inspect the schema before constructing a call.
 | Tool                            | Inputs and behavior                                                                                                                                                                                                                                                                                                                                                                                                       | Capability         |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | `runBqlQuery`                   | `{ "query": "BALANCES" }`; returns formatted query output as a string, cut at 1,000 rows or 100 KB with a closing `[truncated: …]` line.                                                                                                                                                                                                                                                                                  | Read               |
-| `runBqlQueryStructured`         | `{ "query": "BALANCES" }`; returns column metadata (`dtype` labels) and rows, or a structured text result, matching REST JSON and GraphQL `queryShell`.                                                                                                                                                                                                                                                                   | Read               |
+| `runBqlQueryStructured`         | `{ "query": "BALANCES" }`; returns column metadata (`dtype` labels) and rows, or a structured text result, matching REST JSON and GraphQL `queryShell`, cut at 1,000 rows or 100 KB with `truncated: true`.                                                                                                                                                                                                               | Read               |
 | `listLedgers`                   | Optional `page`, `limit` (at most 100); omit both for every ledger. A pinned credential returns its one ledger. Start here, then `getLedgerContext`.                                                                                                                                                                                                                                                                      | Read               |
 | `checkLedger`                   | Optional `limit` (default 100, at most 1,000), `offset`; `errorCount` (every bean-check error), one page of the errors with file and line in file and line order, entry counts, and the latest commit, in one call. The text leads with the count and the first error, or `No bean-check errors.` Call after any write. | Read               |
 | `getLedgerContext`              | Optional `payeeLimit`; attributes, open accounts, currencies, payees, years, and source files with counts.                                                                                                                                                                                                                                                                                                                | Read               |
@@ -2257,9 +2257,13 @@ to a ceiling: past 1,002 lines (header, separator, and 1,000 rows) or 100 KB,
 the text is cut at a line boundary and ends with a `[truncated: showing the
 first N of M lines (B of T bytes) …]` line. The lead line then reads
 `3209 rows (output truncated; …)`. The count is still the whole result's. Add
-`LIMIT` or a narrower `WHERE` to see the rest; `runBqlQueryStructured` stops at
-the same 1,000 rows (`truncated: true`, no total).
-REST and GraphQL `queryShellText` return the full text.
+`LIMIT` or a narrower `WHERE` to see the rest. `runBqlQueryStructured` stops at
+the same 1,000 rows or 100 KB, so wide rows such as `PRINT`'s or `JOURNAL`'s stop
+sooner: it keeps rows while its serialized result stays within 100 KB, and always
+the first. `truncated: true` says either ceiling cut, `rowCount` counts the rows
+kept, and there is no total. A structured text result is cut as `runBqlQuery`'s
+text is (w31-routine/626).
+REST and GraphQL `queryShell` and `queryShellText` return the full result.
 
 BQL `today()` is the server's date in UTC too, so in an evening west of UTC it
 is the user's tomorrow. To ask about the user's day, write the date as a

@@ -384,7 +384,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     title: "Run BQL with Typed Results",
     annotations: READ_ONLY,
     description:
-      "Execute BQL and return the typed table (column names, types, and rows) or structured text result. At most 1000 rows; truncated flags a cut. Uses the same query contract as REST JSON and GraphQL queryShell. " +
+      "Execute BQL and return the typed table (column names, types, and rows) or structured text result. At most 1000 rows or 100 KB; truncated flags a cut. Uses the same query contract as REST JSON and GraphQL queryShell. " +
       BQL_SIZE_DESCRIPTION +
       " " +
       BQL_TODAY_DESCRIPTION,
