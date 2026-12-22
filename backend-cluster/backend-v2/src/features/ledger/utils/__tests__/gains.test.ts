@@ -1531,6 +1531,324 @@ describe("composeGains", () => {
       });
     });
 
+    describe("two `@@` lines of one account and commodity (w31-routine/624)", () => {
+      // Each line books its own lots, and the journal carries their legs
+      // side by side at one per-unit price, so they reach the report as one
+      // run: `-3 VTI {} @@ 1000.00 USD` twice read a total of 2000, which no
+      // line writes, and every lot took `333.3333333333333333333333333`.
+      // The legs are the ledger service's journal for each ledger, and the
+      // expected rows are `bea --json report capital-gains` on it.
+      const THIRD_OF_1000 = "333.3333333333333333333333333";
+      const SALE = "h-2025-06-01";
+      const at = (cost: string) => ({
+        number: cost,
+        currency: "USD",
+        date: "2025-02-01",
+      });
+      const bought = (account: string, lots: [string, string][]) =>
+        txn(
+          "2025-02-01",
+          lots.map(([number, cost]) => ({
+            account,
+            number,
+            currency: "VTI",
+            cost: at(cost),
+          })),
+        );
+      const leg = (
+        account: string,
+        number: string,
+        cost: string,
+        price: string,
+      ) => ({
+        account,
+        number,
+        currency: "VTI",
+        cost: at(cost),
+        price: { number: price, currency: "USD" },
+      });
+      const ones = (count: number, sign = "1"): [string, string][] =>
+        Array.from({ length: count }, (_, index) => [
+          sign,
+          (100 + 10 * index).toFixed(2),
+        ]);
+      const source = (...lines: string[]) =>
+        [
+          '2025-06-01 * "sell twice at one total"',
+          ...lines.map((line) => `  ${line}`),
+          "  Assets:Cash",
+          "  Income:Gains",
+        ].join("\n");
+      const read = (transactions: JournalTransactionPublic[], text: string) => {
+        expect(unevenTotalEntries({ ...base, transactions })).toEqual([SALE]);
+        return composeGains({
+          ...base,
+          transactions,
+          sources: new Map([[SALE, text]]),
+        });
+      };
+      /** One 1-unit row per lot at 100, 110, …: proceeds and gain. */
+      const rowsOf = (pairs: [string, string][]) =>
+        pairs.map(([proceeds, gain], index) => [
+          "1",
+          proceeds,
+          String(100 + 10 * index),
+          gain,
+        ]);
+
+      it.each([
+        [
+          "two equal totals",
+          [
+            "Assets:E1   -3 VTI {} @@ 1000.00 USD",
+            "Assets:E1   -3 VTI {} @@ 1000.00 USD",
+          ],
+          [
+            ["333.33", "233.33"],
+            ["333.34", "223.34"],
+            ["333.33", "213.33"],
+            ["333.33", "203.33"],
+            ["333.34", "193.34"],
+            ["333.33", "183.33"],
+          ],
+          "1250",
+        ],
+        [
+          "two totals at one per-unit price",
+          [
+            "Assets:E1   -3 VTI {} @@ 1000.00 USD",
+            "Assets:E1   -6 VTI {} @@ 2000.00 USD",
+          ],
+          [
+            ["333.33", "233.33"],
+            ["333.34", "223.34"],
+            ["333.33", "213.33"],
+            ["333.33", "203.33"],
+            ["333.34", "193.34"],
+            ["333.33", "183.33"],
+            ["333.33", "173.33"],
+            ["333.34", "163.34"],
+            ["333.33", "153.33"],
+          ],
+          "1740",
+        ],
+        [
+          "two spellings of one total",
+          [
+            "Assets:E1   -3 VTI {} @@ 1000.00 USD",
+            "Assets:E1   -3 VTI {} @@ 1000.0 USD",
+          ],
+          [
+            ["333.33", "233.33"],
+            ["333.34", "223.34"],
+            ["333.33", "213.33"],
+            ["333.3", "203.3"],
+            ["333.4", "193.4"],
+            ["333.3", "183.3"],
+          ],
+          "1250",
+        ],
+      ] as [string, string[], [string, string][], string][])(
+        "splits %s line by line at each line's written places",
+        (_, lines, pairs, booked) => {
+          const lots = ones(pairs.length);
+          const result = read(
+            [
+              txn(
+                "2025-06-01",
+                lots.map(([, cost]) =>
+                  leg("Assets:E1", "-1", cost, THIRD_OF_1000),
+                ),
+              ),
+              bought("Assets:E1", lots),
+            ],
+            source(...lines),
+          );
+          expect(figures(result)).toEqual(rowsOf(pairs));
+          expect(result.totals.one_year_or_less).toEqual({ USD: booked });
+        },
+      );
+
+      it("deals a lot both lines reduce to each line by cumulative quantity", () => {
+        // Three 2-unit lots: the first line takes the lot at 100 and one
+        // unit at 110, the second the other unit at 110 and the lot at 120.
+        const lots: [string, string][] = [
+          ["2", "100.00"],
+          ["2", "110.00"],
+          ["2", "120.00"],
+        ];
+        const result = read(
+          [
+            txn("2025-06-01", [
+              leg("Assets:E1", "-2", "100.00", THIRD_OF_1000),
+              leg("Assets:E1", "-1", "110.00", THIRD_OF_1000),
+              leg("Assets:E1", "-1", "110.00", THIRD_OF_1000),
+              leg("Assets:E1", "-2", "120.00", THIRD_OF_1000),
+            ]),
+            bought("Assets:E1", lots),
+          ],
+          source(
+            "Assets:E1   -3 VTI {} @@ 1000.00 USD",
+            "Assets:E1   -3 VTI {} @@ 1000.0 USD",
+          ),
+        );
+        expect(figures(result)).toEqual([
+          ["2", "666.67", "200", "466.67"],
+          ["1", "333.33", "110", "223.33"],
+          ["1", "333.3", "110", "223.3"],
+          ["2", "666.7", "240", "426.7"],
+        ]);
+        expect(result.totals.one_year_or_less).toEqual({ USD: "1340" });
+      });
+
+      it("starts a later run of the same account and price after the lines earlier runs took", () => {
+        // A cash leg between the lines makes two runs of one total each.
+        const lots = ones(6);
+        const sale = (from: number, to: number) =>
+          lots
+            .slice(from, to)
+            .map(([, cost]) => leg("Assets:E1", "-1", cost, THIRD_OF_1000));
+        const result = read(
+          [
+            txn("2025-06-01", [
+              ...sale(0, 3),
+              { account: "Assets:Cash", number: "1000.00", currency: "USD" },
+              ...sale(3, 6),
+            ]),
+            bought("Assets:E1", lots),
+          ],
+          source(
+            "Assets:E1   -3 VTI {} @@ 1000.00 USD",
+            "Assets:Cash   1000.00 USD",
+            "Assets:E1   -3 VTI {} @@ 1000.0 USD",
+          ),
+        );
+        expect(result.rows.map((row) => row.proceeds.number)).toEqual([
+          "333.33",
+          "333.34",
+          "333.33",
+          "333.3",
+          "333.4",
+          "333.3",
+        ]);
+      });
+
+      it("reads a flagged, commented or grouped line, and leaves a line of another price its own", () => {
+        const lots = ones(7);
+        const result = read(
+          [
+            txn("2025-06-01", [
+              ...lots
+                .slice(0, 6)
+                .map(([, cost]) => leg("Assets:E1", "-1", cost, THIRD_OF_1000)),
+              leg("Assets:E1", "-1", "160.00", "333.3333"),
+            ]),
+            bought("Assets:E1", lots),
+          ],
+          source(
+            "Assets:E1   -3 VTI {} @@ 1000.00 USD ; first",
+            "! Assets:E1   -3 VTI {} @@ 1,000 USD",
+            "Assets:E1   -1 VTI {} @@ 333.3333 USD",
+          ),
+        );
+        expect(result.rows.map((row) => row.proceeds.number)).toEqual([
+          "333.33",
+          "333.34",
+          "333.33",
+          "333",
+          "334",
+          "333",
+          "333.3333",
+        ]);
+        expect(result.totals.one_year_or_less).toEqual({ USD: "1423.3333" });
+      });
+
+      it("takes a cover's share of each line as its basis", () => {
+        // Six 1-unit shorts at 100 to 105, covered by `3 VTI {} @@ 10.00 USD`
+        // and `3 VTI {} @@ 10.0 USD`: the ledger books `-595.00 USD`.
+        const shorts: [string, string][] = Array.from(
+          { length: 6 },
+          (_, index) => ["-1", `${100 + index}.00`],
+        );
+        const result = read(
+          [
+            txn(
+              "2025-06-01",
+              shorts.map(([, cost]) =>
+                leg(
+                  "Liabilities:Short",
+                  "1",
+                  cost,
+                  "3.333333333333333333333333333",
+                ),
+              ),
+            ),
+            bought("Liabilities:Short", shorts),
+          ],
+          source(
+            "Liabilities:Short   3 VTI {} @@ 10.00 USD",
+            "Liabilities:Short   3 VTI {} @@ 10.0 USD",
+          ),
+        );
+        expect(result.rows.map((row) => row.basis.number)).toEqual([
+          "3.33",
+          "3.34",
+          "3.33",
+          "3.3",
+          "3.4",
+          "3.3",
+        ]);
+        expect(result.totals.one_year_or_less).toEqual({ USD: "595" });
+      });
+
+      it.each([
+        [
+          "keeps its total's places when its one line writes units as arithmetic",
+          ["Assets:E1   -(1 + 2) VTI {} @@ 1000.00 USD"],
+          3,
+          ["333.33", "333.34", "333.33"],
+        ],
+        [
+          "shares by quantity when two lines write units as arithmetic",
+          [
+            "Assets:E1   -(1 + 2) VTI {} @@ 1000.00 USD",
+            "Assets:E1   -(1 + 2) VTI {} @@ 1000.00 USD",
+          ],
+          6,
+          Array.from({ length: 6 }, () => THIRD_OF_1000),
+        ],
+        [
+          "shares by quantity when no line's total over its units is the run's price",
+          [
+            "Assets:E1   -2 VTI {} @@ 666.67 USD",
+            "Assets:E1   -4 VTI {} @@ 1333.33 USD",
+          ],
+          6,
+          Array.from({ length: 6 }, () => THIRD_OF_1000),
+        ],
+      ] as [string, string[], number, string[]][])(
+        "%s",
+        (_, lines, count, proceeds) => {
+          const lots = ones(count);
+          const result = read(
+            [
+              txn(
+                "2025-06-01",
+                lots.map(([, cost]) =>
+                  leg("Assets:E1", "-1", cost, THIRD_OF_1000),
+                ),
+              ),
+              bought("Assets:E1", lots),
+            ],
+            source(...lines),
+          );
+          expect(result.rows.map((row) => row.proceeds.number)).toEqual(
+            proceeds,
+          );
+        },
+      );
+    });
+
     describe("a lot opened at a {{total}} or {P # T} cost (the CLI's w1/621 twin)", () => {
       // `3 HOOL {{1000.00 USD}}`: the journal carries only the divided
       // per-unit cost, `1000.00 / 3` at full precision, so basis read

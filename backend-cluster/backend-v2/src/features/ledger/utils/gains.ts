@@ -510,7 +510,9 @@ type TotalPrice = {
  * `4.999999999999999999999999999995`. A sale booked against several lots
  * reaches the journal as consecutive legs of one account and commodity,
  * all at one price (w31-routine/206), so such a run is taken as one written posting
- * and its legs' units add up to that posting's.
+ * and its legs' units add up to that posting's. Two such postings side by
+ * side make one run too, which the entry's source splits again
+ * ({@link lineRuns}).
  */
 function totalPriceRuns(
   postings: readonly JournalPostingPublic[],
@@ -526,31 +528,44 @@ function totalPriceRuns(
     const price = decimal(first.price?.number);
     if (price === null || !first.cost) continue;
     if (!runsFullPrecision(first.price!.number)) continue;
-    const quantities = legs.map(
-      (leg) => decimal(leg.units.number)?.abs() ?? new BigNumber(0),
-    );
-    const units = quantities.reduce(
-      (sum, quantity) => sum.plus(quantity),
+    const units = legs.reduce(
+      (sum, leg) => sum.plus(quantityOf(leg)),
       new BigNumber(0),
     );
     const total = writtenTotal(price, units);
     if (total === null) continue;
-    const divides = quantities.every((quantity) => {
-      // Python flags the product or the quotient inexact when it rounds.
-      const product = total.times(quantity);
-      return (
-        inPythonContext(product).eq(product) &&
-        pythonQuotient(product, units).times(units).eq(product)
-      );
-    });
-    runs.push({ legs, total, units, divides });
+    runs.push(priceRun(legs, total, units));
   }
   return runs;
 }
 
+/** A leg's quantity, without its sign. */
+function quantityOf(leg: JournalPostingPublic): BigNumber {
+  return decimal(leg.units.number)?.abs() ?? new BigNumber(0);
+}
+
+/** `legs` as the lots of one `@@` total over `units`. */
+function priceRun(
+  legs: JournalPostingPublic[],
+  total: BigNumber,
+  units: BigNumber,
+): TotalPriceRun {
+  const divides = legs.every((leg) => {
+    // Python flags the product or the quotient inexact when it rounds.
+    const product = total.times(quantityOf(leg));
+    return (
+      inPythonContext(product).eq(product) &&
+      pythonQuotient(product, units).times(units).eq(product)
+    );
+  });
+  return { legs, total, units, divides };
+}
+
 /**
  * Each lot's share of the `@@` total its posting states. `source` is the
- * entry's text, read only for a run whose lots the total does not divide
+ * entry's text, which splits a run into the lines it was written as and
+ * gives each line's written places ({@link lineRuns}); the report reads it
+ * only for an entry with a run whose lots the total does not divide
  * ({@link unevenTotalEntries}).
  */
 function totalPriceShares(
@@ -558,13 +573,23 @@ function totalPriceShares(
   source: string | undefined,
 ): Map<JournalPostingPublic, TotalPrice> {
   const shares = new Map<JournalPostingPublic, TotalPrice>();
+  const lines = writtenTotalLines(source);
+  const dealt = new Set<WrittenTotalLine>();
   for (const run of totalPriceRuns(postings)) {
-    const { total, units } = run;
-    const places = run.divides ? null : writtenPlaces(source, run);
-    let earlier = new BigNumber(0);
-    for (const leg of run.legs) {
-      shares.set(leg, { total, units, earlier, places });
-      earlier = earlier.plus(decimal(leg.units.number)?.abs() ?? 0);
+    const parts = lineRuns(run, lines, dealt) ?? [
+      { ...run, places: run.divides ? null : writtenPlaces(lines, run) },
+    ];
+    for (const { legs, total, units, divides, places } of parts) {
+      let earlier = new BigNumber(0);
+      for (const leg of legs) {
+        shares.set(leg, {
+          total,
+          units,
+          earlier,
+          places: divides ? null : places,
+        });
+        earlier = earlier.plus(quantityOf(leg));
+      }
     }
   }
   return shares;
@@ -647,41 +672,149 @@ const COST_SPEC = /\{[^}]*\}+/gu;
 /** The commodity that ends a posting's units, glued to the number or not. */
 const UNITS_COMMODITY = /([A-Z][A-Z0-9'._-]*)[ \t]*$/u;
 
+/** Units written plainly before their commodity, `-3` or `+ 1,000.5`: sign, whole part, places. */
+const PLAIN_UNITS = /^[ \t]*([+-]?)[ \t]*(\d[\d,]*)(?:\.(\d*))?[ \t]*$/u;
+
 /**
- * The decimal places `run`'s total is written with in `source`, its
- * entry's text, or null when no line writes it plainly: the line of the
- * run's account and commodity whose `@@` total is the run's, in the
- * price's currency. Quoted text and comments are not the line's price, as
- * the CLI's `split_total_price` reads it. A total written as arithmetic is
- * left to the quantity share.
+ * A posting line that writes its `@@` total plainly: its account, the
+ * commodity it writes and its units (null when not written plainly), and
+ * the total with its currency and decimal places.
  */
-function writtenPlaces(
-  source: string | undefined,
-  run: TotalPriceRun,
-): number | null {
-  if (source === undefined) return null;
-  const first = run.legs[0]!;
-  const found = new Set<number>();
+type WrittenTotalLine = {
+  account: string;
+  commodity: string;
+  units: BigNumber | null;
+  total: BigNumber;
+  currency: string;
+  places: number;
+};
+
+/**
+ * The posting lines of `source`, an entry's text, that write a `@@` total
+ * plainly, in the entry's order. Quoted text and comments are not the
+ * line's price, as the CLI's `split_total_price` reads it. A total written
+ * as arithmetic is left to the quantity share.
+ */
+function writtenTotalLines(source: string | undefined): WrittenTotalLine[] {
+  if (source === undefined) return [];
+  const lines: WrittenTotalLine[] = [];
   for (const line of source.split(/\r?\n/u)) {
     const posting = POSTING_LINE.exec(line);
-    if (posting === null || posting[1] !== first.account) continue;
+    if (posting === null) continue;
     const text = posting[2]!.replace(QUOTED_OR_COMMENT, (match) =>
       match.startsWith(";") ? "" : '""',
     );
     const at = text.lastIndexOf("@@");
     if (at === -1) continue;
     const total = PLAIN_TOTAL.exec(text.slice(at + 2).trim());
-    if (total === null || total[3] !== first.price!.currency) continue;
-    const [, whole, fraction = ""] = total;
-    const number = new BigNumber(`${whole!.replace(/,/gu, "")}.${fraction}0`);
     const units = text.slice(0, at).replace(COST_SPEC, " ");
-    if (
-      number.eq(run.total) &&
-      UNITS_COMMODITY.exec(units)?.[1] === first.units.currency
-    ) {
-      found.add(fraction.length);
+    const commodity = UNITS_COMMODITY.exec(units);
+    if (total === null || commodity === null) continue;
+    const [, whole, fraction = "", currency] = total;
+    const number = PLAIN_UNITS.exec(units.slice(0, commodity.index));
+    lines.push({
+      account: posting[1]!,
+      commodity: commodity[1]!,
+      units:
+        number === null
+          ? null
+          : writtenNumber(`${number[1]}${number[2]}.${number[3] ?? ""}0`),
+      total: writtenNumber(`${whole}.${fraction}0`),
+      currency: currency!,
+      places: fraction.length,
+    });
+  }
+  return lines;
+}
+
+/** One `@@` line's legs of a run, with the places its total is written with. */
+type LineRun = TotalPriceRun & { places: number };
+
+/** Whether `line` is written for `leg`: its account, commodity and price currency. */
+function writesLeg(line: WrittenTotalLine, leg: JournalPostingPublic): boolean {
+  return (
+    line.account === leg.account &&
+    line.commodity === leg.units.currency &&
+    line.currency === leg.price?.currency
+  );
+}
+
+/**
+ * `run` split into the `@@` lines its legs were booked from, each with the
+ * places its total is written with, or null when the entry's lines do not
+ * account for it. Two lines of one account and commodity at one per-unit
+ * price reach the journal as one run, their legs side by side, so the
+ * total recovered over the run is one no line writes: `-3 VTI {} @@
+ * 1000.00 USD` twice read `2000`, no line wrote it, and every lot took
+ * `333.3333333333333333333333333` where `bea` reads `333.33`, `333.34`,
+ * `333.33` on each line (w31-routine/624). The CLI groups the legs by
+ * their line (`_total_price_share`), and the journal carries no line
+ * numbers, so the lines are taken in the entry's order with the units each
+ * writes, and the legs, in booking order, are dealt to them by cumulative
+ * quantity. A line counts for the run when it has the run's sign and its
+ * total over its units leads back to the run's price. `dealt` holds the
+ * lines the entry's earlier runs took, so a later run of the same account
+ * and price starts after them.
+ */
+function lineRuns(
+  run: TotalPriceRun,
+  lines: readonly WrittenTotalLine[],
+  dealt: Set<WrittenTotalLine>,
+): LineRun[] | null {
+  const first = run.legs[0]!;
+  const price = decimal(first.price?.number);
+  const negative = decimal(first.units.number)?.isNegative();
+  if (price === null || negative === undefined) return null;
+  const written = lines.filter(
+    (line) =>
+      !dealt.has(line) &&
+      writesLeg(line, first) &&
+      line.units !== null &&
+      !line.units.isZero() &&
+      line.units.isNegative() === negative &&
+      writtenTotal(price, line.units.abs())?.eq(line.total) === true,
+  );
+  const parts: LineRun[] = [];
+  let legs: JournalPostingPublic[] = [];
+  let units = new BigNumber(0);
+  for (const leg of run.legs) {
+    const line = written[parts.length];
+    if (line === undefined) return null;
+    legs.push(leg);
+    units = units.plus(quantityOf(leg));
+    const lineUnits = line.units!.abs();
+    if (units.gt(lineUnits)) return null;
+    if (units.eq(lineUnits)) {
+      parts.push({
+        ...priceRun(legs, line.total, lineUnits),
+        places: line.places,
+      });
+      legs = [];
+      units = new BigNumber(0);
     }
   }
+  if (legs.length > 0) return null;
+  for (const line of written.slice(0, parts.length)) dealt.add(line);
+  return parts;
+}
+
+/**
+ * The decimal places `run`'s total is written with, or null when no line
+ * writes it plainly: the line of the run's account and commodity whose `@@`
+ * total is the run's, in the price's currency. Read for a run
+ * {@link lineRuns} could not split, such as one whose units are written as
+ * arithmetic.
+ */
+function writtenPlaces(
+  lines: readonly WrittenTotalLine[],
+  run: TotalPriceRun,
+): number | null {
+  const first = run.legs[0]!;
+  const found = new Set(
+    lines
+      .filter((line) => writesLeg(line, first) && line.total.eq(run.total))
+      .map((line) => line.places),
+  );
   return found.size === 1 ? [...found][0]! : null;
 }
 
