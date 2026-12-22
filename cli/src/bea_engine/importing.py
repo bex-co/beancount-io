@@ -599,19 +599,153 @@ def answer(
     # shut for CSV/OFX references against hand-written ledger entries.
     reused_spellings = {(name, value) for name, _, value in reused_here}
     first_uses = _first_uses(entries, Transaction)
+
     # Each transfer another account's import wrote has one other side here, and
     # each row is the other side of at most one transfer (w5/821, w5/882).
-    pairs: dict[int, int] | None = None
-
     def paired(found: Any) -> int | None:
-        nonlocal pairs
-        if pairs is None:
-            pairs = _assign_counterparts(counterparts, transfer_ids, entries, account, keys)
         return pairs.get(id(found))
 
     def reserved_for(row: int) -> Callable[[Any], bool]:
         return lambda found: paired(found) == row
 
+    def look_up(index: int, entry: Any, fingerprint: tuple[Any, ...]) -> _Lookup:
+        """Row `index`'s ids, stamped on `entry`, and the entries that hold them: the ledger's, then accepted rows'."""
+        legacy_ids: list[str] = []
+        if _supplied(entry.meta.get("import-id")):
+            id_source = "importer"
+        else:
+            native = _native_import_id(entry.meta, keys)
+            if native is not None:
+                entry.meta["import-id"] = native
+                id_source = "bank"
+            else:
+                row_ids = hashed[index]
+                entry.meta["import-id"] = row_ids.canonical
+                legacy_ids = claimed.get(index, [])
+                id_source = "hash"
+        ids = _identities(entry, account, keys)
+        legacy_keys = [(account, "import-id", value) for value in legacy_ids]
+        legacy_keys += [(account, "digest", value.rsplit(":", 1)[1]) for value in legacy_ids]
+        ids.extend(legacy_keys)
+        lookup_only = set(legacy_keys)
+        ids.append((account, "file", hashlib.sha256(f"{account}:{source_hash}:{index}".encode()).hexdigest()))
+        # Found under its `payee=` cell, the row is compared with the payee
+        # the import that wrote that id gave it (w1/571).
+        claim_print = (
+            (fingerprint[0], hashed[index].column_payee, *fingerprint[2:]) if index in column_claims else fingerprint
+        )
+        # An older generated id is lookup-only *and* content-checked: that
+        # format was lossy enough to hand two genuinely different rows one
+        # digest, so a hit on it means "already imported" only when the
+        # date and source amounts agree. Dropping the rest here, rather than
+        # letting them reach the conflict test, is what keeps a reused
+        # native id with changed source amounts a conflict.
+        hits = [
+            (key, found, same)
+            for key in ids
+            if (
+                found := _under_id(
+                    key,
+                    identities,
+                    dated,
+                    entry,
+                    account,
+                    claim_print,
+                    key in lookup_only,
+                    # The view proves a key only as far as plugins and the
+                    # loader left it alone; without either, a new key is new.
+                    source=written_source if key in identities or plugins_ran else None,
+                    open_lots=plugins_ran,
+                )
+            )
+            is not None
+            # A stored narration-only id belongs to the row that claimed its
+            # entry, whichever other row's own id happens to spell it.
+            and not (id_source == "hash" and _is_generated_identity(key) and owners.get(id(found), index) != index)
+            and (
+                (same := _same_row(key, found, account, claim_print, lookup_only=key in lookup_only))
+                or key not in lookup_only
+            )
+        ]
+        if hits:
+            # A canonical digest proves the original source row even if
+            # a retained file/native ID disagrees with later ledger edits.
+            canonical = next(
+                (hit for hit in hits if hit[0] not in lookup_only and _is_generated_identity(hit[0])), None
+            )
+            if canonical is not None:
+                hits = [canonical]
+        return _Lookup(id_source, ids, hits)
+
+    def under_reference(entry: Any, fingerprint: tuple[Any, ...], hits: list[_Hit]) -> tuple[Any, int, bool]:
+        """The ledger entry nearest a row under its bank reference, the days between them, and whether it is reused.
+
+        A date corrected in the ledger moves it days, not weeks, and stays the
+        same row (w5/599). A reference this statement itself carries on several
+        dates is no unique id: the ledger entry on another date is that other
+        occurrence, not this row corrected, whatever the distance (w5/948).
+        """
+        found = _nearest(dated.get(hits[0][0], [hits[0][1]]), entry, account, fingerprint)
+        days = abs((entry.date - found.date).days)
+        statement_reuses = any((name, value) in reused_spellings for (name, _, value), _, _ in hits)
+        return found, days, days >= _REUSED_REFERENCE_DAYS or (days > 0 and statement_reuses)
+
+    def pair_transfers() -> dict[int, int]:
+        """Each transfer's row, among the transfers and rows the ledger does not already settle.
+
+        Read before the preview accepts any row, so every id found here is the
+        ledger's. A row whose own id finds its entry is that entry, never the
+        other side of another transfer: left in, last month's row of an
+        overlapping export took this month's transfer, and the row that was
+        its other side was booked again with exit 0 (w1/654).
+        """
+        if not counterparts and not transfer_ids:
+            return {}
+        settled: set[tuple[Any, Any]] = set()
+        open_rows: dict[int, tuple[Any, tuple[Any, ...], list[tuple[str, str, str]], list[Any]]] = {}
+        for index, raw in enumerate(entries):
+            entry = normalize_entry_strings(raw)
+            if not isinstance(entry, Transaction) or not _source_legs(entry, account):
+                continue
+            try:
+                fingerprint = _fingerprint(entry, account)
+                looked = look_up(index, entry, fingerprint)
+            except LedgerError:
+                # The preview reports it, at its row.
+                continue
+            hits = looked.hits
+            holders = [found for _, found, _ in hits]
+            resembled: list[Any] = []
+            if hits and all(same for _, _, same in hits):
+                if _is_generated_identity(hits[0][0]) and _clock(entry) is not None:
+                    found, _, same = _timed_duplicate(
+                        entry, hits[0][1], hits[0][0], dated, account, hashed.get(index), owners, index
+                    )
+                    # Another time of day only may be this row (w1/416).
+                    holders, resembled = ([found], []) if same else ([], [found])
+                elif all(_is_native_identity(key) for key, _, _ in hits):
+                    found, _, reused = under_reference(entry, fingerprint, hits)
+                    # A reused reference says nothing of which entry this row is.
+                    holders = [] if reused else [*holders, found]
+            if holders:
+                settled.update(_spot(found) for found in holders)
+            else:
+                open_rows[index] = entry, fingerprint, looked.ids, resembled
+        rows: dict[int, _OpenRow] = {}
+        for index, (entry, fingerprint, ids, resembled) in open_rows.items():
+            resembled = [*resembled, *_twins(fingerprints, entry, account, fingerprint, owners, index)]
+            if (purchased := _purchase_day(entry)) is not None:
+                bought = entry._replace(date=purchased)
+                resembled += _twins(fingerprints, bought, account, fingerprint, owners, index)
+            resembled += _twins(purchases, entry, account, fingerprint, owners, index)
+            if marks.get(index) is not None:
+                resembled.append(marks[index])
+            # An entry another row settles is that row, so it is no evidence about this one.
+            spots = frozenset(_spot(found) for found in resembled) - settled
+            rows[index] = _OpenRow(entry, fingerprint, ids, spots)
+        return _assign_counterparts(counterparts, transfer_ids, rows, account, settled)
+
+    pairs = pair_transfers()
     stage_opens = reports_unused_accounts(options)
     # Blocked rows with what they were before the block, for the second look below.
     held: list[tuple[dict[str, Any], Any, str, str | None, str | None]] = []
@@ -633,73 +767,9 @@ def answer(
                     "posts to, or a parent of one."
                 )
             fingerprint = _fingerprint(entry, account)
-            legacy_ids: list[str] = []
-            if _supplied(entry.meta.get("import-id")):
-                id_source = "importer"
-            else:
-                native = _native_import_id(entry.meta, keys)
-                if native is not None:
-                    entry.meta["import-id"] = native
-                    id_source = "bank"
-                else:
-                    row_ids = hashed[index]
-                    entry.meta["import-id"] = row_ids.canonical
-                    legacy_ids = claimed.get(index, [])
-                    id_source = "hash"
-            ids = _identities(entry, account, keys)
-            legacy_keys = [(account, "import-id", value) for value in legacy_ids]
-            legacy_keys += [(account, "digest", value.rsplit(":", 1)[1]) for value in legacy_ids]
-            ids.extend(legacy_keys)
-            lookup_only = set(legacy_keys)
-            ids.append((account, "file", hashlib.sha256(f"{account}:{source_hash}:{index}".encode()).hexdigest()))
-            # Found under its `payee=` cell, the row is compared with the payee
-            # the import that wrote that id gave it (w1/571).
-            claim_print = (
-                (fingerprint[0], hashed[index].column_payee, *fingerprint[2:])
-                if index in column_claims
-                else fingerprint
-            )
-            # An older generated id is lookup-only *and* content-checked: that
-            # format was lossy enough to hand two genuinely different rows one
-            # digest, so a hit on it means "already imported" only when the
-            # date and source amounts agree. Dropping the rest here, rather than
-            # letting them reach the conflict test, is what keeps a reused
-            # native id with changed source amounts a conflict.
-            hits = [
-                (key, found, same)
-                for key in ids
-                if (
-                    found := _under_id(
-                        key,
-                        identities,
-                        dated,
-                        entry,
-                        account,
-                        claim_print,
-                        key in lookup_only,
-                        # The view proves a key only as far as plugins and the
-                        # loader left it alone; without either, a new key is new.
-                        source=written_source if key in identities or plugins_ran else None,
-                        open_lots=plugins_ran,
-                    )
-                )
-                is not None
-                # A stored narration-only id belongs to the row that claimed its
-                # entry, whichever other row's own id happens to spell it.
-                and not (id_source == "hash" and _is_generated_identity(key) and owners.get(id(found), index) != index)
-                and (
-                    (same := _same_row(key, found, account, claim_print, lookup_only=key in lookup_only))
-                    or key not in lookup_only
-                )
-            ]
+            looked = look_up(index, entry, fingerprint)
+            id_source, ids, hits = looked.id_source, looked.ids, looked.hits
             if hits:
-                # A canonical digest proves the original source row even if
-                # a retained file/native ID disagrees with later ledger edits.
-                canonical = next(
-                    (hit for hit in hits if hit[0] not in lookup_only and _is_generated_identity(hit[0])), None
-                )
-                if canonical is not None:
-                    hits = [canonical]
                 (_, kind, matched_value), match, _ = hits[0]
                 # The ID as the entries spell it: a digest key holds only its hash.
                 spelled = (
@@ -768,16 +838,9 @@ def answer(
                 elif status == "duplicate" and all(_is_native_identity(key) for key, _, _ in hits):
                     # Across exports too: a monthly autopay arrives one month
                     # per file, and February's rent was dropped as January's
-                    # with exit 0 (w5/599). A date corrected in the ledger
-                    # moves it days, not weeks, and stays the same row.
-                    match = _nearest(dated.get(hits[0][0], [match]), entry, account, fingerprint)
-                    days = abs((entry.date - match.date).days)
-                    # A reference this statement itself carries on several
-                    # dates is no unique id: the ledger entry on another date
-                    # is that other occurrence, not this row corrected, whatever
-                    # the distance (w5/948).
-                    statement_reuses = any((name, value) in reused_spellings for (name, _, value), _, _ in hits)
-                    if days >= _REUSED_REFERENCE_DAYS or (days and statement_reuses):
+                    # with exit 0 (w5/599).
+                    match, days, reused = under_reference(entry, fingerprint, hits)
+                    if reused:
                         status = "possible_duplicate"
                         reference = (
                             f"{matched_value} is already in the ledger on {match.date}, {days} days from this row; "
@@ -2619,6 +2682,35 @@ def _issued_elsewhere(entry: Any, account: str, balance_roots: tuple[str, ...]) 
     return first.account.split(":", 1)[0] in balance_roots
 
 
+def _spot(entry: Any) -> tuple[Any, Any]:
+    """Where the ledger writes an entry: one transaction, however it was read."""
+    meta = entry.meta or {}
+    return meta.get("filename"), meta.get("lineno")
+
+
+#: A row's id, the entry already under it, and whether that entry is the same source row.
+type _Hit = tuple[tuple[str, str, str], Any, bool]
+
+
+@dataclass(frozen=True)
+class _Lookup:
+    """A row's identifier source, its ids, and what already holds them."""
+
+    id_source: str
+    ids: list[tuple[str, str, str]]
+    hits: list[_Hit]
+
+
+@dataclass(frozen=True)
+class _OpenRow:
+    """A row no ledger entry's id settles, and where the entries it may repeat are written."""
+
+    entry: Any
+    fingerprint: tuple[Any, ...]
+    ids: list[tuple[str, str, str]]
+    resembles: frozenset[tuple[Any, Any]]
+
+
 def _transfer_side(
     ids: list[tuple[str, str, str]],
     transfer_ids: dict[tuple[str, str, str], list[Any]],
@@ -2725,11 +2817,14 @@ def _transfer_counterpart(
 def _assign_counterparts(
     counterparts: dict[tuple[str, ...], list[Any]],
     transfer_ids: dict[tuple[str, str, str], list[Any]],
-    rows: Sequence[Any],
+    rows: dict[int, _OpenRow],
     account: str,
-    keys: list[str],
+    settled: Collection[tuple[Any, Any]],
 ) -> dict[int, int]:
     """Which row of this import is each transfer's other side, one to one: `id(transfer)` to row index.
+
+    Only `rows` no ledger entry settles take part, and no transfer written at
+    a `settled` place: a row's own id already found it (w1/654).
 
     A transfer sharing its issuer's reference with a row is that row's other
     side whatever else sits nearer, so those pairs are fixed first. The rest
@@ -2738,16 +2833,30 @@ def _assign_counterparts(
     transfer's nearest row alone sent two transfers to one row and left the
     other row booked as a third transfer, and a same-day deposit took the
     transfer its shared reference already named (w5/882).
-    """
-    from beancount.core.data import Transaction
 
-    prints: dict[int, tuple[Any, ...]] = {}
-    for index, row in enumerate(rows):
-        if isinstance(row, Transaction) and _source_legs(row, account):
-            try:
-                prints[index] = _fingerprint(row, account)
-            except LedgerError:
-                continue
+    Before the date, a row that repeats the transfer's own date and text comes
+    first, since it is reported as that transfer whatever is paired here, and
+    a row that may be some other ledger entry, such as a deposit entered by
+    hand, comes last: that entry accounts for it, as it does for one row only
+    (w1/654).
+    """
+    transfers = {
+        id(found): found for found_list in counterparts.values() for found in found_list if _spot(found) not in settled
+    }
+    transfer_spots = {_spot(found) for found in transfers.values()}
+
+    accounted: dict[tuple[Any, Any], int] = {}
+    for index, row in rows.items():
+        other = next((spot for spot in sorted(row.resembles - transfer_spots, key=str) if spot not in accounted), None)
+        if other is not None:
+            accounted[other] = index
+    explained = set(accounted.values())
+
+    def rank(index: int, found: Any) -> int:
+        if index in explained:
+            return 2
+        return 0 if _spot(found) in rows[index].resembles else 1
+
     assigned: dict[int, int] = {}
     taken: set[int] = set()
     # Rows sharing a transfer's reference compete for it: the row that posts
@@ -2755,34 +2864,35 @@ def _assign_counterparts(
     # date, then the earlier row. Handing it to whichever row came first gave
     # a gift that reused the reference the transfer, and skipped the gift
     # (w5/976).
-    shared: list[tuple[int, int, int, Any]] = []
-    for index, printed in prints.items():
-        ids = _identities(rows[index], account, keys)
-        for key in ids:
+    shared: list[tuple[int, int, int, int, Any]] = []
+    for index, row in rows.items():
+        for key in row.ids:
             for found in transfer_ids.get(key, []):
-                if abs((found.date - rows[index].date).days) <= _TRANSFER_DAYS and _transfer_legs_agree(
-                    printed[3], _fingerprint(found, account)[3]
+                days = abs((found.date - row.entry.date).days)
+                if (
+                    days <= _TRANSFER_DAYS
+                    and _spot(found) not in settled
+                    and _transfer_legs_agree(row.fingerprint[3], _fingerprint(found, account)[3])
                 ):
                     source = found.postings[0].account
-                    posts_back = any(posting.account == source for posting in rows[index].postings)
-                    shared.append((0 if posts_back else 1, abs((found.date - rows[index].date).days), index, found))
-    for _back, _days, index, found in sorted(shared, key=lambda item: item[:3]):
+                    posts_back = any(posting.account == source for posting in row.entry.postings)
+                    shared.append((0 if posts_back else 1, rank(index, found), days, index, found))
+    for _back, _rank, _days, index, found in sorted(shared, key=lambda item: item[:4]):
         if index not in taken and id(found) not in assigned:
             assigned[id(found)] = index
             taken.add(index)
-    candidates: list[tuple[int, int, int, Any]] = []
-    transfers = {id(found): found for found_list in counterparts.values() for found in found_list}
+    candidates: list[tuple[int, int, int, int, Any]] = []
     for order, found in enumerate(transfers.values()):
         if id(found) in assigned:
             continue
         legs = _fingerprint(found, account)
-        for index, printed in prints.items():
-            days = abs((found.date - rows[index].date).days)
+        for index, row in rows.items():
+            days = abs((found.date - row.entry.date).days)
             if index in taken or days > _COUNTERPART_DAYS:
                 continue
-            if _transfer_legs_agree(printed[3], legs[3]):
-                candidates.append((days, index, order, found))
-    for _days, index, _order, found in sorted(candidates, key=lambda item: item[:3]):
+            if _transfer_legs_agree(row.fingerprint[3], legs[3]):
+                candidates.append((rank(index, found), days, index, order, found))
+    for _rank, _days, index, _order, found in sorted(candidates, key=lambda item: item[:4]):
         if index not in taken and id(found) not in assigned:
             assigned[id(found)] = index
             taken.add(index)
@@ -4266,17 +4376,15 @@ def _purchase_day(entry: Any) -> datetime.date | None:
     return day if type(day) is datetime.date and day != entry.date else None
 
 
-def _possible_twin(
+def _twins(
     fingerprints: dict[tuple[Any, ...], list[Any]],
     entry: Any,
     account: str,
     fingerprint: tuple[Any, ...],
     owners: dict[int, int],
     index: int,
-    *,
-    skip: Collection[int] = (),
-) -> Any:
-    """The latest entry sharing the row's candidate key whose lots agree with it, if any.
+) -> list[Any]:
+    """The entries sharing the row's candidate key whose lots agree with it, the latest first.
 
     Payee meets payee. When either side names none, narration meets
     narration: an entry keyed by its payee never met a one-description row
@@ -4284,7 +4392,7 @@ def _possible_twin(
     as payee + statement text was booked again (w5/602). A ledger entry with
     neither text meets any row on its date and amounts, last (w1/574). An
     entry another row of this import owns by its id is that row's, not this
-    one's twin, and one whose `id()` is in `skip` is no twin either.
+    one's twin.
     """
     by_narration = [
         found
@@ -4299,14 +4407,22 @@ def _possible_twin(
         *reversed(by_narration),
         *reversed(blank),
     ]
-    return next(
-        (
-            found
-            for found in candidates
-            if id(found) not in skip and _legs_agree(fingerprint[3], _fingerprint(found, account)[3])
-        ),
-        None,
-    )
+    return [found for found in candidates if _legs_agree(fingerprint[3], _fingerprint(found, account)[3])]
+
+
+def _possible_twin(
+    fingerprints: dict[tuple[Any, ...], list[Any]],
+    entry: Any,
+    account: str,
+    fingerprint: tuple[Any, ...],
+    owners: dict[int, int],
+    index: int,
+    *,
+    skip: Collection[int] = (),
+) -> Any:
+    """The latest of the row's `_twins` whose `id()` is not in `skip`, if any."""
+    twins = _twins(fingerprints, entry, account, fingerprint, owners, index)
+    return next((found for found in twins if id(found) not in skip), None)
 
 
 def _source_amounts(entry: Any, account: str) -> str:
