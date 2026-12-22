@@ -606,9 +606,10 @@ function totalPriceShares(
  * splits it instead: a lot's share is the run's share through that lot
  * less its share before it, each rounded half-even to the total's written
  * places. The shares sum to the total and booking order decides which lot
- * takes the odd cent: `333.33`, `333.34`, `333.33`. Without those places
- * (no line in the entry's text writes the total plainly) the share stays
- * `total × quantity ÷ units`.
+ * takes the odd cent: `333.33`, `333.34`, `333.33`. Places below the unit
+ * round to tens and up, as `quantize` does to a total of `1.00E+3`. Without
+ * those places (no line in the entry's text writes the total) the share
+ * stays `total × quantity ÷ units`.
  */
 function totalShare(
   { total, units, earlier, places }: TotalPrice,
@@ -618,7 +619,10 @@ function totalShare(
     pythonQuotient(inPythonContext(total.times(running)), units);
   if (places === null) return through(quantity);
   const rounded = (running: BigNumber) =>
-    through(running).decimalPlaces(places, BigNumber.ROUND_HALF_EVEN);
+    through(running)
+      .shiftedBy(places)
+      .integerValue(BigNumber.ROUND_HALF_EVEN)
+      .shiftedBy(-places);
   return rounded(earlier.plus(quantity)).minus(rounded(earlier));
 }
 
@@ -663,8 +667,160 @@ const POSTING_LINE = /^[ \t]+(?:[!*&#?%A-Z][ \t]+)?(\S+)[ \t]+(.+)$/u;
 /** Quoted text and a comment, inside which an `@@` is text, not a price. */
 const QUOTED_OR_COMMENT = /"(?:[^"\\]|\\.)*"|;.*$/gu;
 
-/** A plain `@@` total, `1,000.00 USD` or `1000.00USD`: whole part, places, currency. */
-const PLAIN_TOTAL = /^(\d[\d,]*)(?:\.(\d*))?[ \t]*(\S+)$/u;
+/**
+ * One token of an amount or a cost spec as Beancount's lexer reads it, with
+ * the space around it: a date, a number (grouped or not), an emptied label,
+ * an arithmetic operator or parenthesis, `#`, `,` or a currency.
+ */
+const AMOUNT_TOKEN =
+  /\s*(?:(?<date>\d{4,}[-/]\d+[-/]\d+)|(?<number>(?:\d[\d,]*\d|\d)(?:\.\d*)?)|(?<label>"")|(?<operator>[-+*/()])|(?<hash>#)|(?<comma>,)|(?<currency>[A-Z][A-Z0-9'._-]*))\s*/uy;
+
+type AmountToken = { kind: string; text: string };
+
+/** `text` in {@link AMOUNT_TOKEN}s, or null where it has another. */
+function amountTokens(text: string): AmountToken[] | null {
+  const tokens: AmountToken[] = [];
+  const pattern = new RegExp(AMOUNT_TOKEN);
+  while (pattern.lastIndex < text.length) {
+    const groups = pattern.exec(text)?.groups;
+    if (groups === undefined) return null;
+    const [kind, token] = Object.entries(groups).find(
+      ([, value]) => value !== undefined,
+    )!;
+    tokens.push({ kind, text: token! });
+  }
+  return tokens;
+}
+
+/**
+ * A number as Beancount's grammar evaluates it in Python's default
+ * `Decimal` context, with the exponent that gives it: `1000.00` and
+ * `(500.00 + 500.00)` keep `-2`, so the CLI's `quantize(total)` rounds a
+ * share of either to cents.
+ */
+type WrittenNumber = { value: BigNumber; exponent: number };
+
+/**
+ * The number `tokens` spell, evaluated as Beancount's `number_expr` is
+ * (`+ - * /`, parentheses, and a sign before any operand, which binds
+ * tightest), or null when they spell none or divide by zero.
+ */
+function evaluated(tokens: readonly AmountToken[]): WrittenNumber | null {
+  let at = 0;
+  const take = (...operators: string[]): string | null => {
+    const token = tokens[at];
+    if (token?.kind !== "operator" || !operators.includes(token.text)) {
+      return null;
+    }
+    at += 1;
+    return token.text;
+  };
+  const primary = (): WrittenNumber | null => {
+    const token = tokens[at];
+    if (token?.kind === "number") {
+      at += 1;
+      return {
+        value: writtenNumber(token.text),
+        exponent: -(token.text.split(".")[1]?.length ?? 0),
+      };
+    }
+    if (take("(") === null) return null;
+    const inner = sum();
+    return take(")") === null ? null : inner;
+  };
+  const signed = (): WrittenNumber | null => {
+    const sign = take("+", "-");
+    if (sign === null) return primary();
+    const operand = signed();
+    return operand === null || sign === "+"
+      ? operand
+      : inContext({ ...operand, value: operand.value.negated() });
+  };
+  /** Operands joined by `operators`, left to right. */
+  const joined =
+    (operand: () => WrittenNumber | null, ...operators: string[]) =>
+    (): WrittenNumber | null => {
+      let left = operand();
+      let operator: string | null;
+      while (left !== null && (operator = take(...operators)) !== null) {
+        const right = operand();
+        left = right === null ? null : operated(left, operator, right);
+      }
+      return left;
+    };
+  const sum = joined(joined(signed, "*", "/"), "+", "-");
+  const number = sum();
+  return at === tokens.length ? number : null;
+}
+
+/**
+ * `left operator right` as Python's `Decimal` computes it, or null for a
+ * zero divisor. An exact result keeps the exponent Python gives it: the
+ * smaller of the two for a sum, their sum for a product, and for a
+ * quotient the dividend's less the divisor's where its digits allow
+ * (`2000.00/2` is `1000.00`, `2000/2.0` is `1.00E+3`). Past 28 digits it
+ * is rounded ({@link inContext}): `(1000.00/7)*7` is
+ * `1000.000000000000000000000000`.
+ */
+function operated(
+  left: WrittenNumber,
+  operator: string,
+  right: WrittenNumber,
+): WrittenNumber | null {
+  const smaller = Math.min(left.exponent, right.exponent);
+  if (operator === "+") {
+    return inContext({
+      value: left.value.plus(right.value),
+      exponent: smaller,
+    });
+  }
+  if (operator === "-") {
+    return inContext({
+      value: left.value.minus(right.value),
+      exponent: smaller,
+    });
+  }
+  if (operator === "*") {
+    return inContext({
+      value: left.value.times(right.value),
+      exponent: left.exponent + right.exponent,
+    });
+  }
+  if (right.value.isZero()) return null;
+  const value = pythonQuotient(left.value, right.value);
+  if (!value.times(right.value).eq(left.value)) {
+    return { value, exponent: value.e! - (PYTHON_DECIMAL_PRECISION - 1) };
+  }
+  const ideal = left.exponent - right.exponent;
+  // The exponent of the quotient's last nonzero digit, as far as it allows.
+  const last = value.isZero() ? ideal : value.e! - value.sd() + 1;
+  return inContext({ value, exponent: Math.min(ideal, last) });
+}
+
+/**
+ * `number` in Python's 28-digit context: a coefficient past 28 digits is
+ * rounded half-even, and its exponent raised to match.
+ */
+function inContext({ value, exponent }: WrittenNumber): WrittenNumber {
+  if (value.isZero() || value.e! - exponent < PYTHON_DECIMAL_PRECISION) {
+    return { value, exponent };
+  }
+  const rounded = inPythonContext(value);
+  return {
+    value: rounded,
+    exponent: rounded.e! - (PYTHON_DECIMAL_PRECISION - 1),
+  };
+}
+
+/** An amount, `number_expr CURRENCY`, in `tokens`, or null. */
+function writtenAmount(
+  tokens: readonly AmountToken[],
+): { number: WrittenNumber; currency: string } | null {
+  const currency = tokens.at(-1);
+  if (currency?.kind !== "currency") return null;
+  const number = evaluated(tokens.slice(0, -1));
+  return number === null ? null : { number, currency: currency.text };
+}
 
 /** A cost spec, `{…}` or `{{…}}`, once quoted labels are emptied. */
 const COST_SPEC = /\{[^}]*\}+/gu;
@@ -676,9 +832,11 @@ const UNITS_COMMODITY = /([A-Z][A-Z0-9'._-]*)[ \t]*$/u;
 const PLAIN_UNITS = /^[ \t]*([+-]?)[ \t]*(\d[\d,]*)(?:\.(\d*))?[ \t]*$/u;
 
 /**
- * A posting line that writes its `@@` total plainly: its account, the
- * commodity it writes and its units (null when not written plainly), and
- * the total with its currency and decimal places.
+ * A posting line that writes a `@@` total: its account, the commodity it
+ * writes and its units (null when not written plainly), and the total with
+ * its currency and the decimal places a share of it is rounded to, the
+ * CLI's `quantize(total)`: `2` for `1000.00`, and `-1`, tens, for the
+ * `1.00E+3` that `2000/2.0` evaluates to.
  */
 type WrittenTotalLine = {
   account: string;
@@ -690,10 +848,15 @@ type WrittenTotalLine = {
 };
 
 /**
- * The posting lines of `source`, an entry's text, that write a `@@` total
- * plainly, in the entry's order. Quoted text and comments are not the
- * line's price, as the CLI's `split_total_price` reads it. A total written
- * as arithmetic is left to the quantity share.
+ * The posting lines of `source`, an entry's text, that write a `@@` total,
+ * in the entry's order. Quoted text and comments are not the line's price,
+ * as the CLI's `split_total_price` reads it. A total written as arithmetic
+ * or with a sign is evaluated as Beancount's parser, the CLI's fallback,
+ * evaluates it ({@link evaluated}). Read only when plain,
+ * `@@ (500.00 + 500.00) USD`, `@@ 2000/2 USD` and `@@ +1000.00 USD` gave
+ * each lot the quantity share, `333.3333333333333333333333333`, where `bea`
+ * reads `333.33`, `333.34`, `333.33`, and `333`, `334`, `333` for `2000/2`
+ * (w31-routine/625).
  */
 function writtenTotalLines(source: string | undefined): WrittenTotalLine[] {
   if (source === undefined) return [];
@@ -706,11 +869,11 @@ function writtenTotalLines(source: string | undefined): WrittenTotalLine[] {
     );
     const at = text.lastIndexOf("@@");
     if (at === -1) continue;
-    const total = PLAIN_TOTAL.exec(text.slice(at + 2).trim());
+    const tokens = amountTokens(text.slice(at + 2));
+    const total = tokens === null ? null : writtenAmount(tokens);
     const units = text.slice(0, at).replace(COST_SPEC, " ");
     const commodity = UNITS_COMMODITY.exec(units);
     if (total === null || commodity === null) continue;
-    const [, whole, fraction = "", currency] = total;
     const number = PLAIN_UNITS.exec(units.slice(0, commodity.index));
     lines.push({
       account: posting[1]!,
@@ -719,9 +882,9 @@ function writtenTotalLines(source: string | undefined): WrittenTotalLine[] {
         number === null
           ? null
           : writtenNumber(`${number[1]}${number[2]}.${number[3] ?? ""}0`),
-      total: writtenNumber(`${whole}.${fraction}0`),
-      currency: currency!,
-      places: fraction.length,
+      total: total.number.value,
+      currency: total.currency,
+      places: -total.number.exponent,
     });
   }
   return lines;
@@ -800,7 +963,7 @@ function lineRuns(
 
 /**
  * The decimal places `run`'s total is written with, or null when no line
- * writes it plainly: the line of the run's account and commodity whose `@@`
+ * writes it: the line of the run's account and commodity whose `@@`
  * total is the run's, in the price's currency. Read for a run
  * {@link lineRuns} could not split, such as one whose units are written as
  * arithmetic.
@@ -824,15 +987,7 @@ function writtenPlaces(
  */
 const TOTAL_COST_SPEC = /\{\{([^{}]*)\}\}|\{([^{}#]*#[^{}]*)\}/u;
 
-/**
- * One token of a cost spec as Beancount's lexer reads it, with the space
- * around it: a date, a number (grouped or not), an emptied label, `#`, `,`
- * or a currency. Anything else, arithmetic included, is no plain spelling.
- */
-const COST_TOKEN =
-  /\s*(?:(?<date>\d{4}[-/]\d{2}[-/]\d{2})|(?<number>(?:\d[\d,]*\d|\d)(?:\.\d*)?)|(?<label>"")|(?<hash>#)|(?<comma>,)|(?<currency>[A-Z][A-Z0-9'._-]*))\s*/uy;
-
-/** A total cost written plainly: `(total + per × units) ÷ units` per unit. */
+/** A written total cost: `(total + per × units) ÷ units` per unit. */
 type WrittenTotalCost = {
   per: BigNumber;
   total: BigNumber;
@@ -845,56 +1000,48 @@ function writtenNumber(text: string): BigNumber {
 }
 
 /**
- * The amount inside a total cost spec, or null when it is not written
- * plainly: `T CUR` inside `{{…}}`, or `P # T CUR` inside `{…}` with `P`
- * left out read as `0`, which booking adds nothing for. A date and a label
- * may sit before or after it, as Beancount's grammar allows.
+ * The amount inside a total cost spec, or null when it states none: `T CUR`
+ * inside `{{…}}`, or `P # T CUR` inside `{…}` with `P` left out read as
+ * `0`, which booking adds nothing for. A date and a label may sit before or
+ * after it, as Beancount's grammar allows, and either number may be
+ * arithmetic or signed ({@link evaluated}). Read only when plain,
+ * `{{(500.00 + 500.00) USD}}` stated no total, and a sale's basis
+ * multiplied the divided cost back to `333.3333333333333333333333333`
+ * where `bea` reads `333.33` (w31-routine/625).
  */
-function plainTotalCost(
+function totalCostAmount(
   inside: string,
   compound: boolean,
 ): WrittenTotalCost | null {
-  const parts: [string, string][][] = [[]];
-  const tokens = new RegExp(COST_TOKEN);
-  while (tokens.lastIndex < inside.length) {
-    const groups = tokens.exec(inside)?.groups;
-    if (groups === undefined) return null;
-    const [kind, text] = Object.entries(groups).find(
-      ([, value]) => value !== undefined,
-    )!;
-    if (kind === "comma") parts.push([]);
-    else parts[parts.length - 1]!.push([kind, text!]);
+  const tokens = amountTokens(inside);
+  if (tokens === null) return null;
+  const parts: AmountToken[][] = [[]];
+  for (const token of tokens) {
+    if (token.kind === "comma") parts.push([]);
+    else parts.at(-1)!.push(token);
   }
   const amounts = parts.filter(
     (part) =>
-      part.length !== 1 || (part[0]![0] !== "date" && part[0]![0] !== "label"),
+      part.length !== 1 ||
+      (part[0]!.kind !== "date" && part[0]!.kind !== "label"),
   );
   if (amounts.length !== 1) return null;
   const amount = amounts[0]!;
-  const shape = amount.map(([kind]) => kind).join(" ");
-  const per = shape === "number hash number currency" ? amount[0]![1] : "0";
-  if (
-    compound
-      ? !["hash number currency", "number hash number currency"].includes(shape)
-      : shape !== "number currency"
-  ) {
-    return null;
-  }
-  const [total, currency] = amount.slice(-2).map(([, text]) => text);
-  return {
-    per: writtenNumber(per),
-    total: writtenNumber(total!),
-    currency: currency!,
-  };
+  const hash = amount.findIndex((token) => token.kind === "hash");
+  if (compound !== (hash !== -1)) return null;
+  const total = writtenAmount(amount.slice(hash + 1));
+  const per =
+    hash > 0 ? evaluated(amount.slice(0, hash))?.value : new BigNumber(0);
+  if (total === null || per === undefined) return null;
+  return { per, total: total.number.value, currency: total.currency };
 }
 
 /**
- * Whether `posting` opened with a total cost written plainly in `source`:
+ * Whether `posting` opened with a written total cost in `source`:
  * a line of the posting's account and commodity whose `{{T CUR}}`,
  * `{P # T CUR}` or `{# T CUR}` cost is in the cost's currency and books,
  * as booking divides it, `(T + P × units) ÷ units`, the posting's per-unit
- * cost. This is the CLI's `split_total_cost` read back. A total written as
- * arithmetic is left to the multiplied-back cost.
+ * cost. This is the CLI's `split_total_cost` read back.
  */
 function writtenTotalCost(
   source: string,
@@ -911,7 +1058,7 @@ function writtenTotalCost(
     );
     const spec = TOTAL_COST_SPEC.exec(text);
     if (spec === null) continue;
-    const written = plainTotalCost(spec[1] ?? spec[2]!, spec[1] === undefined);
+    const written = totalCostAmount(spec[1] ?? spec[2]!, spec[1] === undefined);
     if (written === null || written.currency !== cost.currency) continue;
     const booked = pythonQuotient(
       inPythonContext(

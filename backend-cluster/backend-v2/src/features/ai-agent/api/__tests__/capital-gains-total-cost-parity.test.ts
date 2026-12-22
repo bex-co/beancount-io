@@ -29,6 +29,12 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
  * written read `333`/`267` per row and `801` against a booked `800`. A sale
  * that writes a gain finer than its cash (`-266.667` beside `600.00`) read
  * `333.33`/`266.67` and `800.01` against a booked `800.000`.
+ *
+ * w31-routine/625: a total written as arithmetic recorded no total cost, so
+ * `3 QASUM {{(500.00 + 500.00) USD}}` sold one unit for `600.00` read basis
+ * `333.3333333333333333333333333` and gain `266.6666666666666666666666667`
+ * where the sale booked `266.67`. Every surface now evaluates it as
+ * Beancount does.
  */
 const thirds = {
   number: "333.3333333333333333333333333",
@@ -92,6 +98,11 @@ const journal = () => [
       leg("Income:Qa:Gains", "-266.67", "USD"),
     ]),
   ),
+  transaction("5a1e0105", "2025-03-01", "sell one of a summed total", [
+    reduced("Assets:Qa:Summed", "-1", "QASUM", thirds, "600.00"),
+    leg("Assets:Qa:Cash", "600.00", "USD"),
+    leg("Income:Qa:Gains", "-266.67", "USD"),
+  ]),
   transaction("5a1e0104", "2025-03-01", "sell all", [
     reduced(
       "Assets:Qa:Compound",
@@ -106,6 +117,10 @@ const journal = () => [
   transaction("0e570102", "2025-01-02", "buy three with a commission", [
     { ...leg("Assets:Qa:Compound", "3", "QACMP"), cost: compound },
     leg("Assets:Qa:Cash", "-910.00", "USD"),
+  ]),
+  transaction("0e570105", "2025-01-02", "buy three for a summed total", [
+    { ...leg("Assets:Qa:Summed", "3", "QASUM"), cost: thirds },
+    leg("Assets:Qa:Cash", "-1000.00", "USD"),
   ]),
   transaction("0e570101", "2025-01-02", "buy three for a stated total", [
     { ...leg("Assets:Qa:Thirds", "3", "QATHR"), cost: thirds },
@@ -123,6 +138,17 @@ const journal = () => [
 
 /** Each entry's source, which its context answers. */
 const sources: Record<string, string> = {
+  "0e570105": [
+    '2025-01-02 * "buy three for a summed total"',
+    "  Assets:Qa:Summed  3 QASUM {{(500.00 + 500.00) USD}}",
+    "  Assets:Qa:Cash  -1000.00 USD",
+  ].join("\n"),
+  "5a1e0105": [
+    '2025-03-01 * "sell one of a summed total"',
+    "  Assets:Qa:Summed  -1 QASUM {} @ 600.00 USD",
+    "  Assets:Qa:Cash  600.00 USD",
+    "  Income:Qa:Gains",
+  ].join("\n"),
   "0e570101": [
     '2025-01-02 * "buy three for a stated total"',
     "  Assets:Qa:Thirds  3 QATHR {{1000.00 USD}}",
@@ -228,6 +254,18 @@ describe("capital gains on a lot opened at a written total cost", () => {
         ]),
       ),
       "800.01",
+    ],
+    [
+      "Assets:Qa:Summed",
+      [
+        row("Assets:Qa:Summed", "QASUM", "2025-03-01", [
+          "1",
+          "600",
+          "333.33",
+          "266.67",
+        ]),
+      ],
+      "266.67",
     ],
     [
       "Assets:Qa:Compound",

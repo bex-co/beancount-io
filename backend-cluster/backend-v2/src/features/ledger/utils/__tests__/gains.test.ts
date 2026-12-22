@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import { BadUserInputError } from "@/shared/errors";
 import { DirectiveType } from "@/foundation/fava";
 import type { JournalTransactionPublic } from "@/foundation/fava";
@@ -1395,7 +1396,9 @@ describe("composeGains", () => {
           "  Income:Gains",
         ].join("\n");
       const sum = (numbers: string[]) =>
-        numbers.reduce((total, n) => total + Number(n) * 100, 0) / 100;
+        numbers
+          .reduce((total, n) => total.plus(n), new BigNumber(0))
+          .toNumber();
 
       it.each([
         ["1000.00 USD", ["333.33", "333.34", "333.33"]],
@@ -1403,6 +1406,24 @@ describe("composeGains", () => {
         ["1000.00USD ; sold", ["333.33", "333.34", "333.33"]],
         ["1000 USD", ["333", "334", "333"]],
         ["1000.0 USD", ["333.3", "333.4", "333.3"]],
+        // Arithmetic and a sign, as Beancount evaluates them (w31-routine/625).
+        ["(500.00 + 500.00) USD", ["333.33", "333.34", "333.33"]],
+        ["2000.00/2 USD", ["333.33", "333.34", "333.33"]],
+        ["2000/2 USD", ["333", "334", "333"]],
+        ["+1000.00 USD", ["333.33", "333.34", "333.33"]],
+        ["- -(1000.00)USD", ["333.33", "333.34", "333.33"]],
+        ["1,000.0 * 1.0 USD", ["333.33", "333.34", "333.33"]],
+        // Rounded to 28 digits, `1000.000000000000000000000000`.
+        [
+          "(1000.00/7)*7 USD",
+          [
+            "333.333333333333333333333333",
+            "333.333333333333333333333334",
+            "333.333333333333333333333333",
+          ],
+        ],
+        // `2000/2.0` is `1.00E+3`, so `quantize` rounds each share to tens.
+        ["2000/2.0 USD", ["330", "340", "330"]],
       ])(
         "splits `@@ %s` by running quantity at its written places",
         (total, proceeds) => {
@@ -1477,8 +1498,12 @@ describe("composeGains", () => {
       it.each([
         ["no source", undefined],
         [
-          "a total written as arithmetic",
-          "Assets:Broker  -3 HOOL {} @@ (500.00 + 500.00) USD",
+          "a total over a zero divisor",
+          "Assets:Broker  -3 HOOL {} @@ 1000/0 USD",
+        ],
+        [
+          "a total that is no amount",
+          "Assets:Broker  -3 HOOL {} @@ (500.00 + 500.00 USD",
         ],
         ["another account's line", "Assets:Other  -3 HOOL {} @@ 1000.00 USD"],
         [
@@ -1959,6 +1984,16 @@ describe("composeGains", () => {
           "800.01",
         ],
         [
+          // Read only plainly, the total multiplied back to
+          // 333.3333333333333333333333333 and 266.6666666666666666666666667
+          // (w31-routine/625).
+          "{{(500.00 + 500.00) USD}} sold in cents",
+          "{{(500.00 + 500.00) USD}}",
+          ["600.00", "600.00", "-266.67"],
+          ["333.33", "266.67"],
+          "800.01",
+        ],
+        [
           // Rounded where the cost was written, these read 333 and 267.
           "{{1000 USD}} sold in cents",
           "{{1000 USD}}",
@@ -2310,6 +2345,10 @@ describe("composeGains", () => {
         ["{{1,000.00 USD}}", totalCost, "1000"],
         ['{{1000.00 USD, "lot #1"}} ; {{5 USD}}', totalCost, "1000"],
         ["{{1000USD}}", totalCost, "1000"],
+        ["{{(500 * 2) USD}}", totalCost, "1000"],
+        ["{{2025-01-02, -(-1000.00) USD}}", totalCost, "1000"],
+        ["{(100.00 + 200.00) # 10.00 USD}", compoundCost, "910"],
+        ["{300.00 # 20.00/2 USD, 2025-01-02}", compoundCost, "910"],
         ["{# 1000.00 USD}", totalCost, "1000"],
         ["{0 # 1000.00 USD, 2025-01-02}", totalCost, "1000"],
         ["{300 #10.00 USD, 2025-01-02}", compoundCost, "910"],
@@ -2328,8 +2367,8 @@ describe("composeGains", () => {
 
       it.each([
         [
-          "a total written as arithmetic",
-          "Assets:Broker  3 HOOL {{(500 * 2) USD}}",
+          "a total that is no amount",
+          "Assets:Broker  3 HOOL {{(500 * 2 USD}}",
           totalCost,
         ],
         [
