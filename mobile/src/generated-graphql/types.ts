@@ -56,6 +56,7 @@ export type AccountJournalQueryInput = {
   transactionSubtypes?: InputMaybe<Array<Scalars['String']['input']>>;
   /** Alias of with_children. */
   withChildren?: InputMaybe<Scalars['Boolean']['input']>;
+  /** Include the entries of the account's sub-accounts. Omitted, the ledger's `account-journal-include-children` Fava option decides, as in Fava's account report: true when the ledger does not set it. The response's with_children is the value applied. */
   with_children?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
@@ -500,6 +501,8 @@ export type DateAndBalanceWithAccountBalance = {
   accountBalances: Scalars['JSONObject']['output'];
   balance: Scalars['JSONObject']['output'];
   date: Scalars['String']['output'];
+  /** Days a currency conversion left an amount in this row unconverted before its pair's first price. Absent when there are none; a pair with no price at any date is not listed. */
+  missingPriceDates?: Maybe<Array<MissingPriceDate>>;
 };
 
 export type DeleteCollaboratorResponse = {
@@ -764,10 +767,25 @@ export type FollowUserResponse = {
 
 export type GainsData = {
   __typename?: 'GainsData';
+  /** Sales of a lot dated after them, which only a hand edit writes: each one's row has no holding period (heldDays and longHeld null) and its gain totals under holding_unknown, never a negative hold. Correct the lot's date where the lot was acquired. */
+  lotsDatedAfterSale: Array<GainsLotDatedAfterSale>;
   rows: Array<GainsRow>;
   totals: Scalars['JSONObject']['output'];
-  /** Lot reductions without a price that the same transaction does not offset with the same commodity (a split or an own-account transfer does): sales the rows and totals leave out because no proceeds were stated. Adding @ PRICE to the posting reports one as a sale. */
+  /** Lot reductions without a price that the same transaction does not offset. A split or an own-account transfer takes the same commodity back in, and a ticker change or a stock-for-stock merger holds only lots at cost, so neither is listed. Any other one, such as a sale to cash or a merger paid partly in cash, has a leg outside the lots and may be a sale the rows and totals leave out because no proceeds were stated. Adding @ PRICE to the posting reports one as a sale. */
   unpricedReductions: Array<GainsUnpricedReduction>;
+};
+
+export type GainsLotDatedAfterSale = {
+  __typename?: 'GainsLotDatedAfterSale';
+  account: Scalars['String']['output'];
+  /** The lot's date, which is after the sale. */
+  acquired: Scalars['String']['output'];
+  commodity: Scalars['String']['output'];
+  date: Scalars['String']['output'];
+  /** The sale's entry hash; getEntryContext returns its file, line and text. */
+  entryHash: Scalars['String']['output'];
+  /** The lot's label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day. */
+  label?: Maybe<Scalars['String']['output']>;
 };
 
 export type GainsRow = {
@@ -884,12 +902,16 @@ export type IntervalTotalItem = {
   accountBalances: Scalars['JSONObject']['output'];
   balance: Scalars['JSONObject']['output'];
   date: Scalars['String']['output'];
+  /** Days a currency conversion left an amount in this row unconverted before its pair's first price. Absent when there are none; a pair with no price at any date is not listed. */
+  missingPriceDates?: Maybe<Array<MissingPriceDate>>;
 };
 
 export type IntrospectionType = {
   __typename?: 'IntrospectionType';
   /** Whether the credential is usable right now. False covers expired, malformed, revoked, never-issued, and belonging to another user — deliberately indistinguishable, and the only field set when false. */
   active: Scalars['Boolean']['output'];
+  /** For an OAuth access token, the one resource that accepts it: `{issuer}/v1` for REST and GraphQL, or `{issuer}/api-gateway/mcp` for the MCP endpoint. Absent for API keys and session tokens. */
+  aud?: Maybe<Scalars['String']['output']>;
   /** `interactive`, `delegated`, or `workload` */
   bio_assurance?: Maybe<Scalars['String']['output']>;
   /** `session`, `oauth`, or `apikey` */
@@ -1022,6 +1044,7 @@ export type Ledger = {
   /** The rendered current→new diff; present only on updateLedger previews. */
   preview?: Maybe<LedgerUpdatePreview>;
   private: Scalars['Boolean']['output'];
+  /** The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree. */
   size: Scalars['Float']['output'];
   /** SSH clone address. Null when this deployment serves no Git over SSH. */
   sshUrl?: Maybe<Scalars['String']['output']>;
@@ -1134,6 +1157,7 @@ export type LedgerDeletePreview = {
   ledgerId: Scalars['String']['output'];
   name: Scalars['String']['output'];
   private: Scalars['Boolean']['output'];
+  /** The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree. */
   size: Scalars['Float']['output'];
   warnings: Array<Scalars['String']['output']>;
 };
@@ -1367,6 +1391,17 @@ export type LedgerSetupValidationError = {
   source?: Maybe<Scalars['String']['output']>;
 };
 
+/** A ledger's size against its owner's size limit. Each field is null when it cannot be known right now, and the limit is null to a caller who cannot write to the ledger. */
+export type LedgerSize = {
+  __typename?: 'LedgerSize';
+  /** Uncompressed bytes of every file in the ledger's main tree, ledger files and attached documents alike: what the size limit measures. */
+  bytes?: Maybe<Scalars['Float']['output']>;
+  /** The ledger owner's plan limit in KB (1 MB = 1024 KB); -1 means unlimited. Null to a caller who cannot write to the ledger, since the limit names the owner's plan. */
+  maxRepoSizeKb?: Maybe<Scalars['Float']['output']>;
+  /** The commit measured. */
+  sha?: Maybe<Scalars['String']['output']>;
+};
+
 /** Template used to populate a newly created ledger */
 export enum LedgerTemplate {
   Sample = 'SAMPLE',
@@ -1452,6 +1487,18 @@ export type MintedApiKeyType = {
   key: ApiKeyType;
   /** The key itself. Returned by this mutation and never retrievable again. */
   plaintext: Scalars['String']['output'];
+};
+
+export type MissingPriceDate = {
+  __typename?: 'MissingPriceDate';
+  /** The day the amount was valued on: an income or expenses posting's own date, or the row's end for a balance */
+  date: Scalars['String']['output'];
+  /** The first day the ledger has a `from` price in `to` */
+  firstPriceDate: Scalars['String']['output'];
+  /** The currency the amount stayed in */
+  from: Scalars['String']['output'];
+  /** The conversion currency it was not valued in */
+  to: Scalars['String']['output'];
 };
 
 export type MissingPriceLeg = {
@@ -1560,6 +1607,7 @@ export type Mutation = {
   exchangePlaidPublicToken: PlaidItemType;
   /** Follow a user */
   followUser: FollowUserResponse;
+  /** Presign a PUT for a temporary upload the current user owns; expiresIn is seconds. A given mimeType is signed: PUT with the uploadHeaders returned (Content-Type: <mimeType>). The API reads at most 20 MiB (20,971,520 bytes) of an upload: parsing a larger one, or inserting it as a receipt kept in the ledger's git, fails with BAD_USER_INPUT. */
   generateTempAssetUploadUrl: TempAssetUploadUrl;
   /** Upload a receipt and insert a transaction entry. Storage strategy (S3 or git) is controlled by the `receipt_storage` beancountio-option. */
   insertReceiptTransaction: InsertReceiptResult;
@@ -1815,6 +1863,7 @@ export type MutationDeleteLedgerFileArgs = {
   message?: InputMaybe<Scalars['String']['input']>;
   path: Scalars['String']['input'];
   removeIncludes?: InputMaybe<Scalars['Boolean']['input']>;
+  remove_includes?: InputMaybe<Scalars['Boolean']['input']>;
   sha: Scalars['String']['input'];
 };
 
@@ -2553,7 +2602,7 @@ export type Query = {
   /** What the browser sign-in and sign-up pages need to know about this deployment before anyone is signed in. Part of the sign-up ceremony, so it has no REST or MCP twin. */
   deploymentInfo: DeploymentInfoResponse;
   featureFlags: Scalars['JSONObject']['output'];
-  /** Generate a presigned download URL for a temporary asset uploaded by the current user. Foreign, malformed, and permanent keys are not exposed. */
+  /** Generate a presigned download URL for a temporary asset uploaded by the current user. Foreign, malformed, and permanent keys are not exposed. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif, .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any other file as an attachment; a file without an extension previews when its stored content type is one of those formats. */
   generateTempAssetDownloadUrl: TempAssetDownloadUrl;
   /** Describe the CLI authentication request a user code names, so the consent screen can show who is asking before anyone approves. */
   getCliAuthRequest: GetCliAuthRequestResponse;
@@ -2576,7 +2625,7 @@ export type Query = {
   getLedgerAccounts: Array<Scalars['String']['output']>;
   /** Get a downloadable URL for a ledger Git archive (main.zip). Authenticated callers receive the standard token-authenticated v1 URL; public ledgers are readable without auth. */
   getLedgerArchiveDownloadUrl: LedgerAssetDownloadUrlResult;
-  /** Get a presigned S3 download URL for a ledger asset. Validates ledger access — public ledgers require no auth; private ledgers require a valid session. */
+  /** Get a presigned S3 download URL for a ledger asset. Validates ledger access — public ledgers require no auth; private ledgers require a valid session. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif, .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any other file as an attachment; a file without an extension previews when its stored content type is one of those formats. */
   getLedgerAssetDownloadUrl: LedgerAssetDownloadUrlResult;
   /** Get the filter options of a specific ledger */
   getLedgerAttributes: LedgerAttributes;
@@ -2599,7 +2648,7 @@ export type Query = {
   getLedgerEntriesCountPerType: Array<EntriesByType>;
   /** Get context for a specific journal entry */
   getLedgerEntryContext: EntryContext;
-  /** Get the ledger's errors: what bean-check fails on. The engine's warnings (a one-posting entry, closing an account with a balance) are not listed. */
+  /** Get the ledger's errors, in file and line order: what bean-check fails on. The engine's warnings (a one-posting entry, closing an account with a balance) are not listed. `limit` and `offset` read a page; `extensions.page.total` counts every error. */
   getLedgerErrors: Array<BeancountError>;
   /** Export events from a specific ledger with optional filtering */
   getLedgerEvents: Array<Event>;
@@ -2638,6 +2687,8 @@ export type Query = {
   getLedgerPostingsPerAccount: Array<PostingsPerAccount>;
   /** Get the register of a specific ledger account */
   getLedgerRegister: RegisterData;
+  /** The ledger's size, measured as its owner's size limit measures it, and that limit. A write that would leave the ledger above the limit and larger than before is refused; deleting files or entries always works. */
+  getLedgerSize: LedgerSize;
   /** Get the Beancount source files of a ledger (main.bean plus every file it includes) */
   getLedgerSourceFiles: Array<Scalars['String']['output']>;
   /** Get the tags of a specific ledger */
@@ -2666,6 +2717,8 @@ export type Query = {
   getUserFollowing: UserListResponse;
   /** Get user profile by username */
   getUserProfile: PublicUserProfileResponse;
+  /** One page of a profile's ledgers that the caller may see: the owner's own view with an account-wide credential includes their private ledgers; everyone else, and a credential pinned to one ledger, sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty page. */
+  getUserRepositories: UserRepositoryPage;
   /** Get user's starred repositories */
   getUserStarredRepos: RepositoryListResponse;
   /** is the server healthy? */
@@ -2891,6 +2944,8 @@ export type QueryGetLedgerEntryContextArgs = {
 
 export type QueryGetLedgerErrorsArgs = {
   ledgerId: Scalars['String']['input'];
+  limit?: InputMaybe<Scalars['Int']['input']>;
+  offset?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -3025,6 +3080,11 @@ export type QueryGetLedgerRegisterArgs = {
 };
 
 
+export type QueryGetLedgerSizeArgs = {
+  ledgerId: Scalars['String']['input'];
+};
+
+
 export type QueryGetLedgerSourceFilesArgs = {
   ledgerId: Scalars['String']['input'];
 };
@@ -3111,6 +3171,16 @@ export type QueryGetUserFollowingArgs = {
 
 
 export type QueryGetUserProfileArgs = {
+  username: Scalars['String']['input'];
+};
+
+
+export type QueryGetUserRepositoriesArgs = {
+  limit?: InputMaybe<Scalars['Float']['input']>;
+  order?: InputMaybe<Scalars['String']['input']>;
+  page?: InputMaybe<Scalars['Float']['input']>;
+  q?: InputMaybe<Scalars['String']['input']>;
+  sort?: InputMaybe<Scalars['String']['input']>;
   username: Scalars['String']['input'];
 };
 
@@ -3350,6 +3420,7 @@ export type RegisterRow = {
   date: Scalars['String']['output'];
   /** A failed balance assertion's accumulated minus asserted amount; null when the check passed and on transaction rows. */
   difference?: Maybe<HoldingsMoney>;
+  /** A row's `entry` is `transaction`, `balance` (an assertion, which moves nothing) or `closing`. A time window opens with one summary per account, as `bea report register` lists them: each counts its own account's legs only, not its plug on the opening-balances account, so an equity register never runs through amounts the account did not hold. Each row is valued on its own date; when a quote moved the holdings after the last row, a last `closing` row, dated the as-of date (the window's last day, else the ledger's last dated entry) and moving nothing, carries their value then, so the register ends at the trial balance's figure. There is none under `units`, `at_cost` or `units_by_cost`, and none for an income or expenses register, whose postings keep the value they had on their own dates. */
   entry: Scalars['String']['output'];
   narration?: Maybe<Scalars['String']['output']>;
   payee?: Maybe<Scalars['String']['output']>;
@@ -3702,6 +3773,8 @@ export type TierQuotaItem = {
   maxCollaboratorsPerLedger: Scalars['Float']['output'];
   maxDirectives: Scalars['Float']['output'];
   maxLedgers: Scalars['Float']['output'];
+  /** Each ledger's size limit in KB (1 MB = 1024 KB): the uncompressed bytes of every file in its main tree, attached documents included. -1 means unlimited. */
+  maxRepoSizeKb: Scalars['Float']['output'];
   tier: Scalars['String']['output'];
 };
 
@@ -3874,6 +3947,14 @@ export type UserRepository = {
   isPrivate: Scalars['Boolean']['output'];
   name: Scalars['String']['output'];
   updatedAt: Scalars['DateTimeISO']['output'];
+};
+
+/** One page of a profile's ledgers */
+export type UserRepositoryPage = {
+  __typename?: 'UserRepositoryPage';
+  repositories: Array<UserRepository>;
+  /** How many ledgers match, across every page */
+  total: Scalars['Float']['output'];
 };
 
 export type ValidateEmailTokenResponse = {

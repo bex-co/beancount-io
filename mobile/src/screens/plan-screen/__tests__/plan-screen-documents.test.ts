@@ -284,19 +284,19 @@ describe("the PlanStoreBillingChange document", () => {
  */
 describe("the PlanSizeLimits document", () => {
   const sizes = parse(document("planSizeLimits"));
-  /** The committed schema with the size limit, as backend-v2 serves it. */
-  const withSize = snapshot.replace(
-    /(type TierQuotaItem \{)/,
-    "$1\n  maxRepoSizeKb: Float!",
+  /** Today's server without the size limit: the server before w7/m10. */
+  const withoutSize = snapshot.replace(
+    /(type TierQuotaItem \{[^}]*?)\s*"""[^"]*"""\s*maxRepoSizeKb: Float!/,
+    "$1",
   );
 
   it("is valid against a server with the size limit", () => {
-    expect(withSize).not.toBe(snapshot);
-    expect(validate(buildSchema(withSize), sizes)).toEqual([]);
+    expect(validate(buildSchema(snapshot), sizes)).toEqual([]);
   });
 
   it("is rejected by servers without it, as a document they do not know", () => {
-    for (const schema of [buildSchema(snapshot), older()]) {
+    expect(withoutSize).not.toBe(snapshot);
+    for (const schema of [buildSchema(withoutSize), older()]) {
       const rejected = validate(schema, sizes);
       expect(rejected.map((failure) => failure.message)).toEqual([
         'Cannot query field "maxRepoSizeKb" on type "TierQuotaItem".',
@@ -306,7 +306,7 @@ describe("the PlanSizeLimits document", () => {
   });
 
   it("leaves the sheet's own documents loading where it is rejected", () => {
-    const schema = buildSchema(snapshot);
+    const schema = buildSchema(withoutSize);
     for (const name of ["planScreen", "planSheet"]) {
       expect(validate(schema, parse(document(name)))).toEqual([]);
     }
