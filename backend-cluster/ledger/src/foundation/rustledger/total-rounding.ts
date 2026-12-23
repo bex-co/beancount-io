@@ -201,15 +201,18 @@ function stockPrice(
     : divideWithPythonDecimalContext(price.number, units.abs());
 }
 
+/** A posting line as stock reads it, with its text. */
+type PostingLine = PostingAmounts & { text: string };
+
 /**
  * A block's posting lines as stock reads them, or `null` when a line that is
  * no metadata, comment or tags does not read as a posting.
  */
-function postingLines(block: SourceBlock): PostingAmounts[] | null {
-  const found: PostingAmounts[] = [];
+function postingLines(block: SourceBlock): PostingLine[] | null {
+  const found: PostingLine[] = [];
   for (const { text } of bodyLines(block)) {
     const posting = postingAmounts(text);
-    if (posting !== undefined) found.push(posting);
+    if (posting !== undefined) found.push({ ...posting, text });
     else if (text.trim() !== "" && !NOT_POSTING.test(text)) return null;
   }
   return found;
@@ -244,11 +247,11 @@ export const accountAlone = (line: PostingAmounts): boolean =>
  * same way (`booking_method.py`).
  */
 function writtenLines(
-  lines: readonly PostingAmounts[],
+  lines: readonly PostingLine[],
   directive: Transaction,
-): PostingAmounts[] | null {
+): PostingLine[] | null {
   const { postings } = directive;
-  const written: PostingAmounts[] = [];
+  const written: PostingLine[] = [];
   for (const line of lines) {
     let sum: BigNumber | undefined;
     do {
@@ -299,7 +302,8 @@ function writtenLines(
 
 /**
  * Finds a transaction's block: the first unclaimed block that day, in include
- * order, that {@link writtenLines} writes it, with the line of each posting.
+ * order, that {@link writtenLines} writes it and `accepts` accepts when it is
+ * given, with the line of each posting and its text.
  * Blocks are indexed by date once, only those `keep` keeps when it is given.
  */
 export function blockFinder(
@@ -321,10 +325,13 @@ export function blockFinder(
     }
   }
   const claimed = new Set<SourceBlock>();
-  const read = new Map<SourceBlock, PostingAmounts[] | null>();
-  return (directive: Transaction) => {
+  const read = new Map<SourceBlock, PostingLine[] | null>();
+  return (
+    directive: Transaction,
+    accepts?: (block: SourceBlock) => boolean,
+  ) => {
     for (const { file, block } of byDate.get(directive.date) ?? []) {
-      if (claimed.has(block)) continue;
+      if (claimed.has(block) || (accepts && !accepts(block))) continue;
       let lines = read.get(block);
       if (lines === undefined) {
         lines = postingLines(block);

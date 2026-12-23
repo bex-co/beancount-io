@@ -1,24 +1,45 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
-import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
-import { indexBlocks } from "./block-index";
+import type {
+  AmountValue,
+  BeancountError,
+  DirectiveJson,
+  FileMap,
+  PostingCostJson,
+  PostingJson,
+} from "@rustledger/wasm";
+import { headerNarration, indexBlocks } from "./block-index";
 import { checkRuns, type CheckRun } from "./check-runs";
 import { unescapeStringLiteral } from "./custom-strings";
 import { DIRECTIVE_SORT_ORDER } from "./entry-sort-order";
 import {
+  getDirectiveSourceLocation,
+  isGeneratedDirective,
+  isUnbookedDirective,
+  isUncategorizedDirective,
+} from "./plugins/provenance";
+import {
   type Decimal,
   decimalText as pythonStr,
+  divided,
   numberExpressions,
+  postingDecimals,
   stockTokenAt,
 } from "./posting-syntax-errors";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
-import { PushScopes, stockLoadOrder } from "./source-slice";
+import {
+  includeTraversalOrder,
+  isTransactionBlock,
+  PushScopes,
+  stockLoadOrder,
+} from "./source-slice";
 import { withStockLines } from "./stock-lines";
+import { blockFinder } from "./total-rounding";
 
-/** rustledger's `noduplicates` error, raised for each later copy. */
-const DUPLICATE = withStockLines(
-  /^Duplicate transaction: (\d{4}-\d{2}-\d{2}) "(.*)"$/u,
-);
+type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
+
+/** rustledger's `noduplicates` error, which {@link reconcileDuplicateErrors} replaces. */
+const DUPLICATE = /^Duplicate transaction: /u;
 /** A comment after a blank. */
 const COMMENT = withStockLines(/\s;.*$/u);
 /**
@@ -50,85 +71,9 @@ const oneLine = (lines: readonly string[]) =>
 const identity = (text: string) => oneLine(comparedLines(text));
 
 /**
- * A transaction's text as the engine compares it: {@link identity}, with each
- * number of a posting line as its value, so `-01.00`, `+1.00` and
- * `-(0.50+0.50)` repeat `-1.00` and `-1.0` does not (w31-routine/627).
- */
-function transactionIdentity(text: string): string {
-  const [header = "", ...lines] = comparedLines(text);
-  return oneLine([header, ...lines.map(withNumberValues)]);
-}
-
-/**
- * Puts each `noduplicates` error on the copy it is about, as bean-check does:
- * the day's transactions with that narration that repeat an earlier one, in
- * turn. The engine raised them without a location, so the Notifications row
- * could not be opened (w21/740). Its wording is kept: Beancount's prints both
- * entries' internals.
- *
- * Beancount reads a day's transactions by line, then in the order it loaded
- * their files (`entry_sortkey`), whatever file they are in. Read in include
- * order, a copy in an included file on a lower line than one in `main.bean`
- * took the error from the copy bean-check flags, and lines written above the
- * earlier copy moved it between files (w31-routine/374).
- *
- * Copies compare by {@link transactionIdentity}. Both stock and the engine
- * compare a posting after booking fills it in, so a copy that writes out the
- * amount another copy leaves blank does not match here, and its error keeps no
- * location.
- */
-export function locateDuplicateErrors(
-  errors: readonly BeancountError[],
-  files: FileMap,
-  entryPoint: string,
-): BeancountError[] {
-  if (!errors.some((error) => DUPLICATE.test(error.message))) {
-    return [...errors];
-  }
-  const index = indexBlocks(files);
-  const order = stockLoadOrder(files, entryPoint);
-  const copies = new Map<string, { file: string; line: number }[]>();
-  const copiesOf = (date: string, narration: string) => {
-    const key = `${date}\u0000${narration}`;
-    const cached = copies.get(key);
-    if (cached !== undefined) return cached;
-    const day: { file: string; line: number; rank: number; text: string }[] =
-      [];
-    order.forEach((file, rank) => {
-      for (const block of index.blocks(file)) {
-        const header = block.text.split("\n", 1)[0]!;
-        if (
-          sourceDateOf(header) !== date ||
-          !header.includes(`"${narration}"`)
-        ) {
-          continue;
-        }
-        const line = block.startLine + 1;
-        day.push({ file, line, rank, text: transactionIdentity(block.text) });
-      }
-    });
-    day.sort((a, b) => a.line - b.line || a.rank - b.rank);
-    const seen = new Set<string>();
-    const found = day.filter(({ text }) => {
-      if (seen.has(text)) return true;
-      seen.add(text);
-      return false;
-    });
-    copies.set(key, found);
-    return found;
-  };
-  return errors.map((error) => {
-    const duplicate = DUPLICATE.exec(error.message);
-    if (duplicate === null || error.file !== null) return error;
-    const at = copiesOf(duplicate[1]!, duplicate[2]!).shift();
-    return at ? { ...error, file: at.file, line: at.line, column: 1 } : error;
-  });
-}
-
-/**
- * The directives besides transactions the engine does not compare. Stock
- * compares every directive but a price; a second open, close or commodity the
- * ledger already refuses in its own words.
+ * The directives besides transactions, which compare by their source text.
+ * Stock compares every directive but a price; a second open, close or
+ * commodity the ledger already refuses in its own words.
  */
 const OTHER_DUPLICATES = new RegExp(
   String.raw`^${SOURCE_DATE}\s+(balance|note|event|custom|query|pad|document)\s`,
@@ -273,22 +218,6 @@ function evaluated(
 /** A `Decimal` as `str(Amount)` prints it, in fixed point: `1E+2` is `100`. */
 const fixedPoint = ({ value, exponent }: Decimal) =>
   value.toFixed(Math.max(0, -exponent));
-
-/**
- * A line with each number expression written as its value in fixed point,
- * its tokens one space apart; the line as it is where a token does not read.
- */
-function withNumberValues(line: string): string {
-  const tokens = headerTokens(line);
-  if (tokens === undefined) return line;
-  const written: string[] = [];
-  for (let at = 0; at < tokens.length;) {
-    const number = evaluated(tokens, at);
-    written.push(number ? fixedPoint(number.value) : tokens[at]!.text);
-    at = number?.end ?? at + 1;
-  }
-  return written.join(" ");
-}
 
 /**
  * Stock's hash of a balance, metadata aside: its date, account, `str()` of
@@ -461,30 +390,277 @@ function fieldsHash(
   }
 }
 
-/** An entry `noduplicates` compares, where it sorts, what it compares by and its text. */
+/** `str()` of a booked amount, as stock hashes a posting's units or price. */
+const amountText = (amount: AmountValue | undefined) =>
+  amount === undefined ? "None" : `${amount.number} ${amount.currency}`;
+
+/**
+ * A booked posting's cost as stock hashes it, `str()` of its `Cost`: the
+ * per-unit number, currency, date and label booking gives it, so a lot's
+ * date written out or a sale's `{}` reads as the lot it names. Two costs
+ * share this text when stock's `str()` of them is one.
+ */
+function costText(cost: PostingCostJson | undefined): string {
+  if (cost === undefined) return "None";
+  const { number } = cost;
+  const perUnit =
+    number?.kind === "per_unit"
+      ? number.value
+      : number?.kind === "per_unit_from_total"
+        ? number.per_unit
+        : (number ?? null);
+  return JSON.stringify([
+    perUnit,
+    cost.currency ?? null,
+    cost.date ?? null,
+    cost.label ?? null,
+  ]);
+}
+
+/**
+ * The number of the price stock's parser holds for a posting line, in fixed
+ * point as `str()` of an amount prints it: a `@@` total divided by the line's
+ * `|units|` in Python's `Decimal`, so `10 EUR @@ 11 USD` is `1.1` where the
+ * engine's stream reads `1.10`, and `0` without units; `undefined` where the
+ * line writes no price number.
+ */
+function stockPriceNumber(line: string): string | undefined {
+  const read = postingDecimals(line);
+  const price = read?.price;
+  if (price?.number === undefined) return undefined;
+  if (!price.total) return fixedPoint(price.number);
+  const units = read!.units.number;
+  if (units === undefined) return undefined;
+  if (units.value.isZero()) return "0";
+  const each = divided(price.number, {
+    value: units.value.abs(),
+    exponent: units.exponent,
+  });
+  return each === null ? undefined : fixedPoint(each);
+}
+
+/**
+ * Stock's hash of a transaction, metadata aside: its date, flag (`txn` is
+ * `*`), payee and narration, its tags (a `pushtag`'s among them) and links as
+ * sets, and its postings as a set of each one's account, units, cost, price
+ * and flag, so neither the order the postings, tags or links are written in
+ * nor how a booked number is spelled counts (`stable_hash_namedtuple`). A
+ * transaction whose booking failed is in stock's stream with no postings.
+ * `price` writes each posting's price.
+ */
+function transactionHash(
+  transaction: Transaction,
+  price: (posting: PostingJson, index: number) => string,
+): string {
+  const postings = isUnbookedDirective(transaction) ? [] : transaction.postings;
+  return stableHash([
+    transaction.date,
+    transaction.flag,
+    transaction.payee ?? "None",
+    transaction.narration ?? "",
+    [...new Set(transaction.tags)].map(md5),
+    [...new Set(transaction.links)].map(md5),
+    postings.map((posting, index) =>
+      stableHash([
+        posting.account,
+        amountText(posting.units),
+        costText(posting.cost),
+        posting.price === undefined ? "None" : price(posting, index),
+        posting.flag ?? "None",
+      ]),
+    ),
+  ]);
+}
+
+/**
+ * Whether a transaction's header writes `transaction`'s flag, payee and
+ * narration, as stock's lexer reads it.
+ */
+function writesHeader(text: string, transaction: Transaction): boolean {
+  const tokens = headerTokens(text);
+  const flag = tokens?.[1];
+  if (flag === undefined) return false;
+  const strings: string[] = [];
+  for (const token of tokens!.slice(2)) {
+    if (token.name !== "STRING") break;
+    strings.push(stringValue(token));
+  }
+  const [payee, narration = ""] =
+    strings.length === 2 ? strings : [undefined, strings[0]];
+  return (
+    (flag.name === "TXN" ? "*" : flag.text) === transaction.flag &&
+    payee === transaction.payee &&
+    narration === (transaction.narration ?? "")
+  );
+}
+
+/** Where a transaction is written, and its postings' lines when they were read. */
+interface Written {
+  file: string;
+  line: number;
+  lines?: readonly string[];
+}
+
+/**
+ * Where each of `transactions` is written: the first unclaimed block that
+ * day, in include order, that writes its header and its postings
+ * ({@link blockFinder}); for one no block writes so (booking failed), the
+ * first unclaimed one with its narration. A copy a plugin made is at the
+ * place of the entry it copies, when it carries one; `null` where none is
+ * found.
+ */
+function writtenAt(
+  transactions: readonly Transaction[],
+  files: FileMap,
+  entryPoint: string,
+): Map<Transaction, Written | null> {
+  const dates = new Set(transactions.map(({ date }) => date));
+  const find = blockFinder(
+    files,
+    entryPoint,
+    (date, block) => dates.has(date) && isTransactionBlock(block),
+  );
+  const found = new Map<Transaction, Written | null>();
+  const claimed = new Set<string>();
+  const left: Transaction[] = [];
+  for (const transaction of transactions) {
+    if (isGeneratedDirective(transaction)) continue;
+    const at = find(transaction, (block) =>
+      writesHeader(block.text, transaction),
+    );
+    if (at === null) {
+      left.push(transaction);
+      continue;
+    }
+    claimed.add(`${at.file}\u0000${at.line}`);
+    found.set(transaction, {
+      file: at.file,
+      line: at.line,
+      lines: at.lines.map(({ text }) => text),
+    });
+  }
+  if (left.length > 0) {
+    const index = indexBlocks(files);
+    const day = new Map<string, Written[]>();
+    for (const file of includeTraversalOrder(files, entryPoint)) {
+      for (const block of index.blocks(file)) {
+        const date = sourceDateOf(block.text);
+        if (date === undefined || !dates.has(date)) continue;
+        if (!isTransactionBlock(block)) continue;
+        const line = block.startLine + 1;
+        const narration = headerNarration(block);
+        if (narration === undefined || claimed.has(`${file}\u0000${line}`)) {
+          continue;
+        }
+        const key = `${date}\u0000${narration}`;
+        const list = day.get(key);
+        if (list === undefined) day.set(key, [{ file, line }]);
+        else list.push({ file, line });
+      }
+    }
+    for (const transaction of left) {
+      const key = `${transaction.date}\u0000${transaction.narration ?? ""}`;
+      const at = day.get(key)?.shift();
+      if (at !== undefined) found.set(transaction, at);
+    }
+  }
+  for (const transaction of transactions) {
+    if (found.has(transaction)) continue;
+    const source = getDirectiveSourceLocation(transaction);
+    found.set(
+      transaction,
+      source ? { file: source.filename, line: source.lineno } : null,
+    );
+  }
+  return found;
+}
+
+/** An entry `noduplicates` compares, where it sorts, what it compares by and its error. */
 interface Compared {
   /** `null` for a balance check_drained made after close_tree's close. */
   file: string | null;
   line: number;
   date: string;
   rank: number;
+  /** Its file's place in stock's load order. */
+  loaded: number;
   seq: number;
-  kind: string;
   key: string;
-  text: string;
+  message: string;
+}
+
+/** Sorts after every entry whose place is known. */
+const UNPLACED = Number.MAX_SAFE_INTEGER;
+
+/**
+ * The transactions of `entries` `noduplicates` can flag, compared as stock
+ * compares them ({@link transactionHash}): only those whose fields but their
+ * prices' numbers repeat another's are found in the source, where a `@@`
+ * total's price is read. Stock leaves a transaction it cannot categorize out
+ * of its stream. The engine's comparison read the postings in the order
+ * written and a `@@` total as written, so a copy with its legs swapped, or
+ * its price written per unit, read as healthy where bean-check refuses it;
+ * and its error had no file or line where the text was spelled otherwise
+ * (w31-routine/646).
+ */
+function comparedTransactions(
+  entries: readonly DirectiveJson[],
+  files: FileMap,
+  entryPoint: string,
+  loaded: ReadonlyMap<string, number>,
+): Compared[] {
+  const transactions = entries.filter(
+    (entry): entry is Transaction =>
+      entry.type === "transaction" && !isUncategorizedDirective(entry),
+  );
+  const coarse = new Map<Transaction, string>();
+  const counts = new Map<string, number>();
+  for (const transaction of transactions) {
+    const key = transactionHash(
+      transaction,
+      (posting) => `@ ${posting.price!.currency}`,
+    );
+    coarse.set(transaction, key);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const candidates = transactions.filter(
+    (transaction) => counts.get(coarse.get(transaction)!)! > 1,
+  );
+  if (candidates.length === 0) return [];
+  const written = writtenAt(candidates, files, entryPoint);
+  return candidates.map((transaction, seq): Compared => {
+    const at = written.get(transaction) ?? null;
+    return {
+      file: at?.file ?? null,
+      line: at?.line ?? UNPLACED,
+      date: transaction.date,
+      rank: 0,
+      loaded: at === null ? UNPLACED : (loaded.get(at.file) ?? UNPLACED),
+      seq,
+      key: transactionHash(transaction, (posting, index) => {
+        const line = at?.lines?.[index];
+        const number = line === undefined ? undefined : stockPriceNumber(line);
+        return number === undefined
+          ? amountText(posting.price)
+          : `${number} ${posting.price!.currency}`;
+      }),
+      message: `Duplicate transaction: ${transaction.date} "${transaction.narration ?? ""}"`,
+    };
+  });
 }
 
 /**
  * `noduplicates` flags every directive but a price that repeats an earlier one
- * (`hash_entries`, metadata aside), on the later copy. The engine compares
+ * (`hash_entries`, metadata aside), on the later copy. The engine compared
  * transactions only, so a duplicated balance, note or event read as healthy
  * where bean-check refuses it (w21/847), and a custom (a budget among them),
  * query, pad or document too (w31-routine/373). Each compares by the fields
- * stock hashes ({@link fieldsHash}). Files go in stock's load order;
- * Beancount's own wording prints both entries' internals, so this names the
- * type and the repeated line. A run after
- * `check_drained` compares its zero balances too, each on its close's line,
- * so a written `0` balance the day after a close repeats one (w31-routine/205).
+ * stock hashes ({@link fieldsHash}, {@link comparedTransactions}). Files go
+ * in stock's load order. A transaction's error keeps the engine's words; for
+ * the rest, Beancount's own wording prints both entries' internals, so this
+ * names the type and the repeated line. A run after `check_drained` compares
+ * its zero balances too, each on its close's line, so a written `0` balance
+ * the day after a close repeats one (w31-routine/205).
  */
 export function duplicateEntryErrors(
   files: FileMap,
@@ -494,11 +670,13 @@ export function duplicateEntryErrors(
   const runs = checkRuns("noduplicates", directives, files, entryPoint);
   if (runs.length === 0) return [];
   const index = indexBlocks(files);
+  const order = stockLoadOrder(files, entryPoint);
+  const loaded = new Map(order.map((file, at) => [file, at]));
   // Beancount compares the sorted entries (date, type rank, line, then the
   // order it loaded their files, breadth first), so the copy it flags is the
   // later one by that order, whichever file it is in.
   const found: Compared[] = [];
-  for (const file of stockLoadOrder(files, entryPoint)) {
+  for (const file of order) {
     // A file's pushed tags tag its own notes and documents, no included file's.
     const scopes = new PushScopes();
     for (const block of index.blocks(file)) {
@@ -512,19 +690,25 @@ export function duplicateEntryErrors(
         line: block.startLine + 1,
         date: sourceDateOf(block.text)!,
         rank: DIRECTIVE_SORT_ORDER[kind as DirectiveJson["type"]] ?? 0,
+        loaded: loaded.get(file)!,
         seq: found.length,
-        kind,
         key,
-        text: identity(block.text),
+        message: `Duplicate entry: ${kind[0]!.toUpperCase()}${kind.slice(1)}: ${identity(block.text)}`,
       });
     }
   }
+  // check_drained and close_tree change no transaction: every run reads the
+  // same ones.
+  found.push(
+    ...comparedTransactions(runs[0]!.entries, files, entryPoint, loaded),
+  );
   const repeats = (entries: Compared[]) => {
     entries.sort(
       (a, b) =>
         (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) ||
         a.rank - b.rank ||
         a.line - b.line ||
+        a.loaded - b.loaded ||
         a.seq - b.seq,
     );
     const seen = new Set<string>();
@@ -537,31 +721,28 @@ export function duplicateEntryErrors(
   const written = repeats([...found]);
   /** check_drained's zero balances, on their close's line. */
   const madeBy = (drained: CheckRun["drained"]) =>
-    [...drained].map(([balance, at]): Compared => {
-      const text = `${balance.date} balance ${balance.account} 0 ${balance.amount.currency}`;
-      return {
-        file: at?.file ?? null,
-        line: at?.line ?? 0,
-        date: balance.date,
-        rank: -1,
-        seq: -1,
-        kind: "balance",
-        key: balanceHash(
-          balance.date,
-          balance.account,
-          `0 ${balance.amount.currency}`,
-          "None",
-        ),
-        text,
-      };
-    });
+    [...drained].map(([balance, at]): Compared => ({
+      file: at?.file ?? null,
+      line: at?.line ?? 0,
+      date: balance.date,
+      rank: -1,
+      loaded: -1,
+      seq: -1,
+      key: balanceHash(
+        balance.date,
+        balance.account,
+        `0 ${balance.amount.currency}`,
+        "None",
+      ),
+      message: `Duplicate entry: Balance: ${balance.date} balance ${balance.account} 0 ${balance.amount.currency}`,
+    }));
   // Each run reports again, as bean-check does for a plugin declared twice.
   return runs
     .flatMap(({ drained }) =>
       drained.size === 0 ? written : repeats([...found, ...madeBy(drained)]),
     )
     .map((entry): BeancountError => ({
-      message: `Duplicate entry: ${entry.kind[0]!.toUpperCase()}${entry.kind.slice(1)}: ${entry.text}`,
+      message: entry.message,
       code: "PLUGIN",
       phase: "plugin",
       hint: null,
@@ -572,4 +753,23 @@ export function duplicateEntryErrors(
       end_column: null,
       severity: "error",
     }));
+}
+
+/**
+ * `errors` with the engine's `noduplicates` errors, `Duplicate transaction:
+ * <date> "<narration>"` with no file or line, replaced by stock's
+ * ({@link duplicateEntryErrors}), so a copy the engine also caught is
+ * reported once. A transaction's keeps the engine's words, which the write
+ * gate matches in any file.
+ */
+export function reconcileDuplicateErrors(
+  errors: readonly BeancountError[],
+  directives: readonly DirectiveJson[],
+  files: FileMap,
+  entryPoint: string,
+): BeancountError[] {
+  return [
+    ...errors.filter((error) => !DUPLICATE.test(error.message)),
+    ...duplicateEntryErrors(files, entryPoint, directives),
+  ];
 }

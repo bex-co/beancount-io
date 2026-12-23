@@ -7,13 +7,12 @@ import {
 import { reconcileCoherentCostErrors } from "../coherent-cost";
 import { reconcileCommodityAttrErrors } from "../commodity-attr";
 import { reconcileLeafOnlyErrors } from "../leafonly";
-import { locateDuplicateErrors } from "../noduplicates";
 import { markUnbookedDirective } from "../plugins/provenance";
 
 /**
  * w21/740: built-in plugins' errors came back with no file or line, so their
  * Notifications rows could not be opened, and leafonly listed a parent once
- * per posting. The expected lines are bean-check 3.2.3's. The booked stream
+ * per posting (noduplicates' are in `noduplicates-entries.test.ts`). The expected lines are bean-check 3.2.3's. The booked stream
  * and the engine's errors are scripted here (WASM-free).
  */
 const pluginError = (message: string): BeancountError => ({
@@ -141,133 +140,6 @@ describe("reconcileLeafOnlyErrors", () => {
     expect(check([...ledger.slice(0, -1), { ...sale }], [engine])).toEqual([
       [2, "Non-leaf account 'Assets:Cash' has postings on it"],
     ]);
-  });
-});
-
-describe("locateDuplicateErrors", () => {
-  it("puts each error on a later copy, past a different same-named entry", () => {
-    const source = [
-      'plugin "beancount.plugins.noduplicates"',
-      '2024-01-03 * "Shop" "Dup"',
-      "  Assets:Cash  1 USD",
-      "  Equity:Opening",
-      '2024-01-03 * "Shop" "Dup"',
-      "  Assets:Cash  2 USD",
-      "  Equity:Opening",
-      '2024-01-03 * "Shop" "Dup"',
-      "  id: 7",
-      "  Assets:Cash   1 USD ; a comment",
-      "  Equity:Opening",
-    ].join("\n");
-    const engine = pluginError('Duplicate transaction: 2024-01-03 "Dup"');
-    expect(
-      placed(
-        locateDuplicateErrors([engine], { "main.bean": source }, "main.bean"),
-      ),
-    ).toEqual([[8, engine.message]]);
-  });
-
-  // w31-routine/107: the engine dates the copies `2024-01-03` however they are written.
-  it("finds copies dated 2024/01/03 and 2024-1-3", () => {
-    const source = [
-      'plugin "beancount.plugins.noduplicates"',
-      '2024/01/03 * "Shop" "Dup"',
-      "  Assets:Cash  1 USD",
-      "  Equity:Opening",
-      '2024-1-3 * "Shop" "Dup"',
-      "  Assets:Cash  1 USD",
-      "  Equity:Opening",
-    ].join("\n");
-    const engine = pluginError('Duplicate transaction: 2024-01-03 "Dup"');
-    expect(
-      placed(
-        locateDuplicateErrors([engine], { "main.bean": source }, "main.bean"),
-      ),
-    ).toEqual([[5, engine.message]]);
-  });
-
-  // w31-routine/627: the engine compares the postings' values and leaves out
-  // metadata written with no space after its colon; bean-check 3.2.3 flags
-  // the same copies.
-  it("finds a copy that writes its metadata or its numbers another way", () => {
-    /** The lines of the engine's `errors` errors over these copies. */
-    const at = (errors: number, ...copies: string[][]) =>
-      placed(
-        locateDuplicateErrors(
-          Array.from({ length: errors }, () =>
-            pluginError('Duplicate transaction: 2024-01-03 "Dup"'),
-          ),
-          {
-            "main.bean": [
-              'plugin "beancount.plugins.noduplicates"',
-              ...copies.flatMap((lines) => [
-                '2024-01-03 * "Shop" "Dup"',
-                ...lines,
-                "  Equity:Opening",
-              ]),
-            ].join("\n"),
-          },
-          "main.bean",
-        ),
-      ).map(([line]) => line);
-    const cash = (amount: string) => `  Assets:Cash  ${amount} USD`;
-    expect(
-      at(1, ['  src:"a"', cash("-1.00")], ['  src:"b"', cash("-1.00")]),
-    ).toEqual([6]);
-    // `-1.0` is another number to stock, and to the engine.
-    expect(at(1, [cash("-1.00")], [cash("-1.0")], [cash("-01.00")])).toEqual([
-      8,
-    ]);
-    expect(
-      at(2, [cash("1,000.00")], [cash("+1000.00")], [cash("(999 + 1.00)")]),
-    ).toEqual([5, 8]);
-  });
-
-  // w31-routine/374: stock reads a day's transactions by line, then in the order it
-  // loaded their files, whatever file they are in; the include order put the
-  // error on the included file's copy.
-  const copy = [
-    '2024-01-03 * "Shop" "Dup"',
-    "  Assets:Cash  1 USD",
-    "  Equity:Opening",
-  ];
-  const located = (files: Record<string, string>) =>
-    locateDuplicateErrors(
-      [pluginError('Duplicate transaction: 2024-01-03 "Dup"')],
-      files,
-      "main.bean",
-    ).map((error) => `${error.file}:${error.line}`);
-
-  it("puts the error on the copy with the higher line, whatever its file", () => {
-    const main = [
-      'plugin "beancount.plugins.noduplicates"',
-      'include "other.bean"',
-      "",
-      ...copy,
-    ].join("\n");
-    expect(
-      located({ "main.bean": main, "other.bean": copy.join("\n") }),
-    ).toEqual(["main.bean:4"]);
-    // Lines written above the included copy make it the later one.
-    expect(
-      located({
-        "main.bean": main,
-        "other.bean": ["; one", "; two", "; three", ...copy].join("\n"),
-      }),
-    ).toEqual(["other.bean:4"]);
-  });
-
-  it("breaks a tie on one line by stock's load order, breadth first", () => {
-    // main loads a and b, a loads c: stock reads main, a, b, c.
-    expect(
-      located({
-        "main.bean":
-          'plugin "beancount.plugins.noduplicates"\ninclude "a.bean"\ninclude "b.bean"\n',
-        "a.bean": 'include "c.bean"\n',
-        "b.bean": ["; b", ...copy].join("\n"),
-        "c.bean": ["; c", ...copy].join("\n"),
-      }),
-    ).toEqual(["c.bean:2"]);
   });
 });
 

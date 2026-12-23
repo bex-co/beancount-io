@@ -1,4 +1,12 @@
-import { duplicateEntryErrors } from "../noduplicates";
+import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
+import {
+  duplicateEntryErrors,
+  reconcileDuplicateErrors,
+} from "../noduplicates";
+import {
+  markUnbookedDirective,
+  markUncategorizedDirective,
+} from "../plugins/provenance";
 
 // w21/847: the engine compared transactions only; bean-check flags a repeated
 // balance, note or event (not a price) on its later copy.
@@ -296,5 +304,510 @@ describe("duplicateEntryErrors on a balance spelled two ways", () => {
     ["49.75 ~ 100", "49.75 ~ (10/0.1)"],
   ])("tells %s from %s", (first, second) => {
     expect(lines(balance(first), balance(second))).toEqual([]);
+  });
+});
+
+type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
+type Posting = Transaction["postings"][number];
+
+/** A posting as the engine books it. */
+const leg = (
+  account: string,
+  number: string,
+  currency = "USD",
+  more: Partial<Posting> = {},
+): Posting => ({ account, units: { number, currency }, ...more });
+/** A transaction as the engine books it: `*`, its tags and links as written. */
+const booked = (
+  date: string,
+  narration: string,
+  postings: Posting[],
+  more: Partial<Transaction> = {},
+): Transaction => ({
+  type: "transaction",
+  date,
+  flag: "*",
+  narration,
+  tags: [],
+  links: [],
+  postings,
+  ...more,
+});
+
+/** A transaction's lines and what the engine's stream holds for them. */
+interface Copy {
+  lines: string[];
+  booked: Transaction;
+}
+const copy = (lines: string[], entry: Transaction): Copy => ({
+  lines,
+  booked: entry,
+});
+
+/** Each error's place, the copies written from line 4 with a blank after each. */
+const flagged = (...copies: Copy[]) =>
+  duplicateEntryErrors(
+    {
+      "main.bean": [
+        'plugin "beancount.plugins.noduplicates"',
+        "2026-01-01 open Assets:Cash",
+        "2026-01-01 open Expenses:Food",
+        ...copies.flatMap(({ lines }) => [...lines, ""]),
+      ].join("\n"),
+    },
+    "main.bean",
+    copies.map(({ booked: entry }) => entry),
+  ).map((error) => `${error.file}:${error.line} ${error.message}`);
+
+const LATTE = '2026-02-03 * "Cafe" "Latte"';
+const CASH = "  Assets:Cash  -4.50 USD";
+const FOOD = "  Expenses:Food  4.50 USD";
+const cash = leg("Assets:Cash", "-4.50");
+const food = leg("Expenses:Food", "4.50");
+const latte = (postings: Posting[], more: Partial<Transaction> = {}) =>
+  booked("2026-02-03", "Latte", postings, { payee: "Cafe", ...more });
+const REPEATED = 'Duplicate transaction: 2026-02-03 "Latte"';
+const lot = (number: string, date = "2026-02-03"): Posting =>
+  leg("Assets:Broker", number, "HOOL", {
+    cost: {
+      number: { kind: "per_unit", value: "5.00" },
+      currency: "USD",
+      date,
+    },
+  });
+
+// w31-routine/646: stock compares a transaction by its fields after booking,
+// its postings, tags and links each as a set, metadata aside; the engine
+// compared its postings in the order written and its `@@` as written, and
+// its error had no file or line where the text was spelled otherwise. The
+// streams are what the engine books from each text; the answers are
+// bean-check 3.2.3's on it.
+describe("duplicateEntryErrors on a transaction", () => {
+  it.each([
+    [
+      "two legs",
+      copy([LATTE, CASH, FOOD], latte([cash, food])),
+      copy([LATTE, FOOD, CASH], latte([food, cash])),
+    ],
+    [
+      "no payee",
+      copy(
+        ['2026-02-03 * "Latte"', CASH, FOOD],
+        latte([cash, food], { payee: undefined }),
+      ),
+      copy(
+        ['2026-02-03 * "Latte"', FOOD, CASH],
+        latte([food, cash], { payee: undefined }),
+      ),
+    ],
+    [
+      "metadata on one",
+      copy([LATTE, CASH, FOOD], latte([cash, food])),
+      copy([LATTE, '  ref: "x"', FOOD, CASH], latte([food, cash])),
+    ],
+    [
+      "a leg left out",
+      copy([LATTE, CASH, "  Expenses:Food"], latte([cash, food])),
+      copy([LATTE, "  Expenses:Food", CASH], latte([food, cash])),
+    ],
+    [
+      "a buy at cost",
+      copy(
+        [
+          '2026-02-03 * "Cafe" "Latte"',
+          "  Assets:Broker  10 HOOL {5.00 USD}",
+          "  Assets:Cash  -50.00 USD",
+        ],
+        latte([lot("10"), leg("Assets:Cash", "-50.00")]),
+      ),
+      copy(
+        [
+          '2026-02-03 * "Cafe" "Latte"',
+          "  Assets:Cash  -50.00 USD",
+          "  Assets:Broker  10 HOOL {5.00 USD}",
+        ],
+        latte([leg("Assets:Cash", "-50.00"), lot("10")]),
+      ),
+    ],
+  ])("flags a copy with its legs swapped: %s", (_, first, second) => {
+    expect(flagged(first, second)).toEqual([`main.bean:8 ${REPEATED}`]);
+  });
+
+  it("flags a copy with two of three legs swapped", () => {
+    const tip = leg("Expenses:Food", "1.00", "USD", { flag: "!" });
+    expect(
+      flagged(
+        copy(
+          [
+            LATTE,
+            "  Assets:Cash  -5.50 USD",
+            FOOD,
+            "  ! Expenses:Food  1.00 USD",
+          ],
+          latte([leg("Assets:Cash", "-5.50"), food, tip]),
+        ),
+        copy(
+          [
+            LATTE,
+            "  Assets:Cash  -5.50 USD",
+            "  ! Expenses:Food  1.00 USD",
+            FOOD,
+          ],
+          latte([leg("Assets:Cash", "-5.50"), tip, food]),
+        ),
+      ),
+    ).toEqual([`main.bean:9 ${REPEATED}`]);
+  });
+
+  /** `10 EUR` priced as written, which the engine books at `engine` per unit. */
+  const fx = (price: string, engine: string) =>
+    copy(
+      [
+        '2026-02-04 * "FX"',
+        `  Assets:Bank  10 EUR ${price}`,
+        "  Assets:Cash  -11 USD",
+      ],
+      booked("2026-02-04", "FX", [
+        leg("Assets:Bank", "10", "EUR", {
+          price: { number: engine, currency: "USD" },
+        }),
+        leg("Assets:Cash", "-11"),
+      ]),
+    );
+  const FX = 'Duplicate transaction: 2026-02-04 "FX"';
+
+  it("reads a `@@` total as the per-unit price stock divides it into", () => {
+    expect(
+      flagged(fx("@@ 11.00 USD", "1.10"), fx("@ 1.10 USD", "1.10")),
+    ).toEqual([`main.bean:8 ${FX}`]);
+    // Stock's `11 / 10` is `1.1`, where the engine's stream reads `1.10`.
+    expect(
+      flagged(
+        fx("@@ 11 USD", "1.10"),
+        fx("@ 1.10 USD", "1.10"),
+        fx("@ 1.1 USD", "1.1"),
+      ),
+    ).toEqual([`main.bean:12 ${FX}`]);
+  });
+
+  it.each([
+    [
+      "4.5 from 4.50",
+      [LATTE, "  Assets:Cash  -4.5 USD", "  Expenses:Food  4.5 USD"],
+      latte([leg("Assets:Cash", "-4.5"), leg("Expenses:Food", "4.5")]),
+    ],
+    [
+      "! from *",
+      ['2026-02-03 ! "Cafe" "Latte"', CASH, FOOD],
+      latte([cash, food], { flag: "!" }),
+    ],
+    [
+      'a "" payee from none',
+      ['2026-02-03 * "" "Latte"', CASH, FOOD],
+      latte([cash, food], { payee: "" }),
+    ],
+  ])("tells %s, as stock does", (_, lines, entry) => {
+    expect(
+      flagged(
+        copy([LATTE, CASH, FOOD], latte([cash, food])),
+        copy(lines, entry),
+        copy([LATTE, FOOD, CASH], latte([food, cash])),
+      ),
+    ).toEqual([`main.bean:12 ${REPEATED}`]);
+  });
+
+  it.each([
+    [
+      "txn for *",
+      copy(['2026-02-03 txn "Cafe" "Latte"', CASH, FOOD], latte([cash, food])),
+    ],
+    [
+      "#b #a for #a #b",
+      copy(
+        [`${LATTE} #b #a`, CASH, FOOD],
+        latte([cash, food], { tags: ["b", "a"] }),
+      ),
+    ],
+    [
+      "^y ^x for ^x ^y",
+      copy(
+        [`${LATTE} ^y ^x`, CASH, FOOD],
+        latte([cash, food], { links: ["y", "x"] }),
+      ),
+    ],
+    [
+      "a 2026/02/03 date",
+      copy(['2026/02/03 * "Cafe" "Latte"', FOOD, CASH], latte([food, cash])),
+    ],
+    ["an amount written out", copy([LATTE, FOOD, CASH], latte([food, cash]))],
+  ])("places a copy spelled otherwise: %s", (name, second) => {
+    const first = name.startsWith("#")
+      ? copy(
+          [`${LATTE} #a #b`, CASH, FOOD],
+          latte([cash, food], { tags: ["a", "b"] }),
+        )
+      : name.startsWith("^")
+        ? copy(
+            [`${LATTE} ^x ^y`, CASH, FOOD],
+            latte([cash, food], { links: ["x", "y"] }),
+          )
+        : name.startsWith("an amount")
+          ? copy([LATTE, CASH, "  Expenses:Food"], latte([cash, food]))
+          : copy([LATTE, CASH, FOOD], latte([cash, food]));
+    expect(flagged(first, second)).toEqual([`main.bean:8 ${REPEATED}`]);
+  });
+
+  it("places a copy that takes its tag from a pushtag", () => {
+    expect(
+      flagged(
+        copy(
+          [`${LATTE} #trip`, CASH, FOOD],
+          latte([cash, food], { tags: ["trip"] }),
+        ),
+        copy(
+          ["pushtag #trip", LATTE, FOOD, CASH, "poptag #trip"],
+          latte([food, cash], { tags: ["trip"] }),
+        ),
+      ),
+    ).toEqual([`main.bean:9 ${REPEATED}`]);
+  });
+
+  it("places a buy that writes its lot's date, and a sale that names its lot otherwise", () => {
+    const sale = (cost: string) =>
+      copy(
+        [
+          '2026-02-05 * "Sell"',
+          `  Assets:Broker  -2 HOOL ${cost} @ 6.00 USD`,
+          "  Assets:Cash  12.00 USD",
+          "  Income:Gains  -2.00 USD",
+        ],
+        booked("2026-02-05", "Sell", [
+          { ...lot("-2"), price: { number: "6.00", currency: "USD" } },
+          leg("Assets:Cash", "12.00"),
+          leg("Income:Gains", "-2.00"),
+        ]),
+      );
+    expect(
+      flagged(
+        copy(
+          [
+            LATTE,
+            "  Assets:Broker  10 HOOL {5.00 USD}",
+            "  Assets:Cash  -50.00 USD",
+          ],
+          latte([lot("10"), leg("Assets:Cash", "-50.00")]),
+        ),
+        copy(
+          [
+            LATTE,
+            "  Assets:Broker  10 HOOL {5.00 USD, 2026-02-03}",
+            "  Assets:Cash  -50.00 USD",
+          ],
+          latte([lot("10"), leg("Assets:Cash", "-50.00")]),
+        ),
+        sale("{}"),
+        sale("{5.00 USD}"),
+        sale("{2026-02-03}"),
+      ),
+    ).toEqual([
+      `main.bean:8 ${REPEATED}`,
+      'main.bean:17 Duplicate transaction: 2026-02-05 "Sell"',
+      'main.bean:22 Duplicate transaction: 2026-02-05 "Sell"',
+    ]);
+  });
+
+  it.each([
+    [
+      "another narration",
+      copy(
+        ['2026-02-03 * "Cafe" "Mocha"', FOOD, CASH],
+        booked("2026-02-03", "Mocha", [food, cash], { payee: "Cafe" }),
+      ),
+    ],
+    [
+      "another payee",
+      copy(
+        ['2026-02-03 * "Bar" "Latte"', FOOD, CASH],
+        latte([food, cash], { payee: "Bar" }),
+      ),
+    ],
+    [
+      "another flag",
+      copy(
+        ['2026-02-03 ! "Cafe" "Latte"', FOOD, CASH],
+        latte([food, cash], { flag: "!" }),
+      ),
+    ],
+    [
+      "other legs",
+      copy(
+        [
+          LATTE,
+          "  id: 7",
+          "  Expenses:Food  5.00 USD ; a comment",
+          "  Assets:Cash  -5.00 USD",
+        ],
+        latte([leg("Expenses:Food", "5.00"), leg("Assets:Cash", "-5.00")]),
+      ),
+    ],
+  ])(
+    "leaves the copy its own place, past a same-day entry with %s between",
+    (_, between) => {
+      const at = 8 + between.lines.length + 1;
+      expect(
+        flagged(
+          copy([LATTE, CASH, FOOD], latte([cash, food])),
+          between,
+          copy([LATTE, FOOD, CASH], latte([food, cash])),
+        ),
+      ).toEqual([`main.bean:${at} ${REPEATED}`]);
+    },
+  );
+
+  // Stock books none of a transaction whose sale finds no lot, and keeps it
+  // with no postings; one it cannot categorize it leaves out.
+  it("compares a transaction whose booking failed by its header alone", () => {
+    const failed = (units: string, uncategorized = false) => {
+      const entry = booked("2026-02-05", "Sell", [
+        leg("Assets:Broker", units, "HOOL"),
+        leg("Assets:Cash", "1"),
+      ]);
+      markUnbookedDirective(entry);
+      if (uncategorized) markUncategorizedDirective(entry);
+      return copy(
+        [
+          '2026-02-05 * "Sell"',
+          `  Assets:Broker  ${units} HOOL {7.00 USD}`,
+          "  Assets:Cash  1 USD",
+        ],
+        entry,
+      );
+    };
+    expect(flagged(failed("-2"), failed("-3"))).toEqual([
+      'main.bean:8 Duplicate transaction: 2026-02-05 "Sell"',
+    ]);
+    expect(flagged(failed("-2", true), failed("-2", true))).toEqual([]);
+  });
+});
+
+// w31-routine/374: stock reads a day's transactions by line, then in the
+// order it loaded their files, whatever file they are in.
+describe("duplicateEntryErrors on a transaction in two files", () => {
+  const LINES = [
+    '2024-01-03 * "Shop" "Dup"',
+    "  Assets:Cash  1 USD",
+    "  Equity:Opening",
+  ];
+  const entry = () =>
+    booked(
+      "2024-01-03",
+      "Dup",
+      [leg("Assets:Cash", "1"), leg("Equity:Opening", "-1")],
+      { payee: "Shop" },
+    );
+  const located = (files: Record<string, string>, copies = 2) =>
+    duplicateEntryErrors(
+      files,
+      "main.bean",
+      Array.from({ length: copies }, entry),
+    ).map((error) => `${error.file}:${error.line}`);
+  const MAIN = [
+    'plugin "beancount.plugins.noduplicates"',
+    'include "other.bean"',
+    "",
+    ...LINES,
+  ].join("\n");
+
+  it("puts the error on the copy with the higher line, whatever its file", () => {
+    expect(
+      located({ "main.bean": MAIN, "other.bean": LINES.join("\n") }),
+    ).toEqual(["main.bean:4"]);
+    // Lines written above the included copy make it the later one.
+    expect(
+      located({
+        "main.bean": MAIN,
+        "other.bean": ["; one", "; two", "; three", ...LINES].join("\n"),
+      }),
+    ).toEqual(["other.bean:4"]);
+  });
+
+  it("breaks a tie on one line by stock's load order, breadth first", () => {
+    // main loads a and b, a loads c: stock reads main, a, b, c.
+    expect(
+      located({
+        "main.bean":
+          'plugin "beancount.plugins.noduplicates"\ninclude "a.bean"\ninclude "b.bean"\n',
+        "a.bean": 'include "c.bean"\n',
+        "b.bean": ["; b", ...LINES].join("\n"),
+        "c.bean": ["; c", ...LINES].join("\n"),
+      }),
+    ).toEqual(["c.bean:2"]);
+  });
+
+  it("places a copy with its legs swapped in an included file", () => {
+    const swapped = [
+      '2024-01-03 txn "Shop" "Dup"',
+      "  Equity:Opening",
+      "  Assets:Cash  1 USD",
+    ];
+    const files = {
+      "main.bean": [
+        'plugin "beancount.plugins.noduplicates"',
+        'include "other.bean"',
+        ...LINES,
+      ].join("\n"),
+      "other.bean": ["; other", ...swapped].join("\n"),
+    };
+    const other = booked(
+      "2024-01-03",
+      "Dup",
+      [leg("Equity:Opening", "-1"), leg("Assets:Cash", "1")],
+      { payee: "Shop" },
+    );
+    expect(
+      duplicateEntryErrors(files, "main.bean", [other, entry()]).map(
+        (error) => `${error.file}:${error.line}`,
+      ),
+    ).toEqual(["main.bean:3"]);
+  });
+});
+
+describe("reconcileDuplicateErrors", () => {
+  it("puts stock's errors in place of the engine's", () => {
+    const engine: BeancountError = {
+      message: REPEATED,
+      code: "PLUGIN",
+      phase: "plugin",
+      hint: null,
+      file: null,
+      line: null,
+      column: null,
+      end_line: null,
+      end_column: null,
+      severity: "error",
+    };
+    const other = {
+      ...engine,
+      message: "Unrelated",
+      file: "main.bean",
+      line: 2,
+    };
+    const source = [
+      'plugin "beancount.plugins.noduplicates"',
+      LATTE,
+      CASH,
+      FOOD,
+      LATTE,
+      FOOD,
+      CASH,
+    ].join("\n");
+    expect(
+      reconcileDuplicateErrors(
+        [engine, other],
+        [latte([cash, food]), latte([food, cash])],
+        { "main.bean": source },
+        "main.bean",
+      ).map((error) => `${error.file}:${error.line} ${error.message}`),
+    ).toEqual(["main.bean:2 Unrelated", `main.bean:5 ${REPEATED}`]);
   });
 });

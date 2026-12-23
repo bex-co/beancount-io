@@ -203,6 +203,7 @@ import { verifyBareNumberTokens } from "./bare-number-tokens";
 import { verifyDuplicateBalances } from "./duplicate-balances";
 import { verifyRepeatedEntries } from "./repeated-entries";
 import { verifyCrossFileDuplicates } from "./cross-file-duplicates";
+import { verifyDuplicateTransactions } from "./duplicate-transactions";
 import { verifyPadAtCost } from "./pad-at-cost";
 import {
   verifyNonColumnZeroInactivePads,
@@ -20530,6 +20531,7 @@ poptag #qa-pushed
   await verifyDuplicateBalances();
   await verifyRepeatedEntries();
   await verifyCrossFileDuplicates();
+  await verifyDuplicateTransactions();
   await verifyPadAtCost();
   await verifyPadToleranceMultiplier();
   await verifyNonColumnZeroPadTolerance();

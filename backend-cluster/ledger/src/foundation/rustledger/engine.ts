@@ -154,7 +154,7 @@ import { reconcileCommodityAttrErrors } from "./commodity-attr";
 import { reconcileCoherentCostErrors } from "./coherent-cost";
 import { sellGainsErrors } from "./sell-gains";
 import { reconcileLeafOnlyErrors } from "./leafonly";
-import { duplicateEntryErrors, locateDuplicateErrors } from "./noduplicates";
+import { reconcileDuplicateErrors } from "./noduplicates";
 import { locateRepeatedOpenCloseErrors } from "./repeated-opens-closes";
 import { withReopenedAccounts } from "./reopened-accounts";
 import { midCurrencyToleranceErrors } from "./balance-tolerance-syntax";
@@ -1903,12 +1903,13 @@ async function parseLedgerFilesUncached(
   errors = reconcileCommodityAttrErrors(errors, directives, files, entryPoint);
   // Beancount places these plugins' errors; leafonly once per account (w21/740).
   errors = reconcileLeafOnlyErrors(errors, directives, files, entryPoint);
-  errors = locateDuplicateErrors(errors, files, entryPoint);
   // A second open or close of a day, in two files, on the copy stock flags
   // (w31-routine/374). Placed before auto_accounts' and currency_accounts' closes,
   // which leave out a close the engine already reported.
   errors = locateRepeatedOpenCloseErrors(errors, files, entryPoint);
-  errors = [...errors, ...duplicateEntryErrors(files, entryPoint, directives)];
+  // Beancount's noduplicates compares every entry by its fields, on the
+  // later copy; the engine's compared transactions only, as written.
+  errors = reconcileDuplicateErrors(errors, directives, files, entryPoint);
   errors = [...errors, ...midCurrencyToleranceErrors(files, entryPoint)];
   // Stock refuses an unquoted booking method, a second commodity directive, a
   // metadata key repeated on a transaction or posting, a posting's negative
