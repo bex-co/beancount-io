@@ -120,9 +120,12 @@ bea --shell zsh --show-completion
 | Shell | What it writes |
 |---|---|
 | bash | `~/.bash_completions/bea.sh`, and a line in `~/.bashrc` that sources it |
-| zsh | `~/.zfunc/_bea`, and a line in `~/.zshrc` that loads it; also a menu-selection `zstyle` when that file sets no `zstyle` |
-| fish | `~/.config/fish/completions/bea.fish` |
+| zsh | `~/.zfunc/_bea`, and a line in `.zshrc` that loads it; also a menu-selection `zstyle` when that file sets no `zstyle`. The `.zshrc` is the one in `$ZDOTDIR` when that is exported, otherwise `~/.zshrc` |
+| fish | `$XDG_CONFIG_HOME/fish/completions/bea.fish`, or `~/.config/fish/completions/bea.fish` when that variable is unset or relative |
 | powershell, pwsh | The script itself, at the end of the profile that shell reports as `$PROFILE` |
+
+Installing again adds no second copy of a line. When bea cannot write `.zshrc`,
+it exits **1** and prints the line to add.
 
 It never changes PowerShell's execution policy. Under `Restricted` or
 `AllSigned`, PowerShell does not load the profile, so bea names the policy and

@@ -35,6 +35,11 @@ def _xdg_home(variable: str, default: Path) -> Path:
     return value if value.is_absolute() else default
 
 
+def user_config_home() -> Path:
+    """Where each program keeps a user's configuration: `$XDG_CONFIG_HOME`, else `~/.config`."""
+    return _xdg_home("XDG_CONFIG_HOME", Path.home() / ".config")
+
+
 def config_dir() -> Path:
     """Per-user state directory: `$BEA_CONFIG_DIR`, else `$XDG_CONFIG_HOME/bea`, else `~/.config/bea`.
 
@@ -56,7 +61,7 @@ def config_dir() -> Path:
                 "A relative one would keep separate state in every working directory."
             )
         return directory
-    return _xdg_home("XDG_CONFIG_HOME", Path.home() / ".config") / "bea"
+    return user_config_home() / "bea"
 
 
 def credentials_path() -> Path:

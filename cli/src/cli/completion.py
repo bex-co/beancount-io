@@ -24,6 +24,10 @@ if [[ "${funcstack[1]-}" == "_%(program)s" ]]; then
   "${_comps[%(program)s]}" "$@"
 fi"""
 
+#: What `.zshrc` needs, as Typer writes it: an older installation is recognized.
+_ZSH_LOAD = "fpath+=~/.zfunc; autoload -Uz compinit; compinit"
+_ZSH_MENU = "zstyle ':completion:*' menu select"
+
 _BASH_GLOB_ESCAPES = str.maketrans({"*": r"\*", "?": r"\?", "[": r"\["})
 
 
@@ -100,10 +104,12 @@ def install(ctx: Any, param: Any, value: bool) -> None:
         script = _script(ctx, shell)
         if shell in ("powershell", "pwsh"):
             _install_powershell(shell, script)
-        _, path = install_files(shell=shell)
         if shell == "zsh":
-            # Typer has just written its own script there.
-            path.write_text(script, encoding="utf-8")
+            path = _install_zsh(str(ctx.find_root().info_name), script)
+        elif shell == "fish":
+            path = _install_fish(str(ctx.find_root().info_name), script)
+        else:
+            _, path = install_files(shell=shell)
         typer.secho(f"{shell} completion installed in {path}", fg="green")
         typer.echo("Completion will take effect once you restart the terminal")
         raise typer.Exit
@@ -119,6 +125,58 @@ def _script(ctx: Any, shell: str) -> str:
     if shell == "zsh":
         script += _ZSH_AUTOLOADED % {"program": name}
     return script
+
+
+def _install_zsh(name: str, script: str) -> Path:
+    """Write the script to `~/.zfunc` and load it from the `.zshrc` zsh reads.
+
+    That file is `$ZDOTDIR/.zshrc` when the variable is set. Typer's installer
+    always edits `~/.zshrc`, which zsh then never opens (w1/683). The file is
+    only appended to, so its content, mode and any symlink stay.
+    """
+    folder = Path(os.environ.get("ZDOTDIR") or Path.home())
+    if not folder.is_absolute():
+        raise UsageError(
+            f"ZDOTDIR is {str(folder)!r}, which zsh looks up from whatever folder it starts in. "
+            "Set it to an absolute path, then install completion again."
+        )
+    path = Path.home() / ".zfunc" / f"_{name}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(script, encoding="utf-8")
+
+    startup = folder / ".zshrc"
+    missing = [_ZSH_LOAD]
+    try:
+        # Bytes: the file is the user's and may be in any encoding.
+        present = startup.read_bytes() if startup.exists() else b""
+        active = [line for line in present.splitlines() if not line.lstrip().startswith(b"#")]
+        if any(_ZSH_LOAD.encode() in line for line in active):
+            missing = []
+        if b"zstyle" not in present:
+            missing.append(_ZSH_MENU)
+        if missing:
+            folder.mkdir(parents=True, exist_ok=True)
+            before = "" if not present else "\n" if present.endswith(b"\n") else "\n\n"
+            with startup.open("ab") as file:
+                file.write((before + "\n\n".join(missing) + "\n").encode())
+    except OSError as exc:
+        if _ZSH_LOAD not in missing:
+            return path  # Only the menu style is left out; completion loads.
+        raise BeaError(
+            f"The zsh completion script is in {path}, but bea could not update {startup}: {exc.strerror}. "
+            f"To load the script, add this line to that file yourself:\n  {_ZSH_LOAD}"
+        ) from None
+    return path
+
+
+def _install_fish(name: str, script: str) -> Path:
+    """Write the script where fish looks: under `$XDG_CONFIG_HOME`, else `~/.config`."""
+    from cli.config import user_config_home
+
+    path = user_config_home() / "fish" / "completions" / f"{name}.fish"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{script}\n", encoding="utf-8")
+    return path
 
 
 def _install_powershell(shell: str, script: str) -> NoReturn:
