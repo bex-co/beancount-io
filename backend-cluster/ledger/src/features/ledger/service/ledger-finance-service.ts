@@ -22,14 +22,15 @@ import {
   parseDateRange,
   parseFavaOptions,
   parseLedgerFiles,
+  periodEquityView,
   postedAccountsOutsideRoots,
   stockKeptEntries,
   resolveConversion,
   TimeFilterParseError,
   AdvancedFilterParseError,
   trialBalanceLines,
+  valuesCurrency,
   windowEndInclusive,
-  withoutClampConversions,
   type FiscalYearEndOption,
   type IntervalKey,
   type IntervalWindow,
@@ -306,11 +307,14 @@ export class LedgerFinanceService {
     // directive stream.
     const {
       directives: rawDirectives,
+      unclamped,
       priceMap,
       valuationDate,
+      window,
       operatingCurrencies,
       allCommodities,
       roots,
+      clamp,
       ledgerErrors,
     } = await this.loadReportDirectives(ledgerId, userId, {
       account,
@@ -334,11 +338,17 @@ export class LedgerFinanceService {
       });
     // Valued, the trees net through two lines, valuation and the
     // rounding the ledger's tolerance accepted (w1/305), and the clamp's
-    // conversion booking folds into the first, as `bea` does: with and
-    // without `time` the equity tree is the booked equity and the lines are
-    // the same (w1/291). `units` values nothing and keeps the booking.
+    // conversion booking and opening plugs fold into the first, as `bea`'s
+    // do: with and without `time` the equity tree is the booked equity and
+    // the lines are the same (w1/291, w1/296). `units` values nothing and
+    // keeps the clamp's entries.
     const valued = target !== "units" && target !== "units_by_cost";
-    const booked = valued ? withoutClampConversions(directives) : directives;
+    const view = valued
+      ? periodEquityView(directives, clamp, (currency) =>
+          valuesCurrency(currency, target, priceMap, valuationDate),
+        )
+      : { directives, keptPlugs: true };
+    const booked = view.directives;
     const trees = {
       income_hierarchy_data: tree(roots.income),
       liabilities_hierarchy_data: tree(roots.liabilities),
@@ -355,12 +365,18 @@ export class LedgerFinanceService {
           otherRoots.has(account),
         )
       : [];
+    // Without their plugs, the opening legs carry the earlier transactions'
+    // rounding too, so it is counted from the ledger's start.
+    const rounded =
+      window && !view.keptPlugs
+        ? unclamped.filter(({ date }) => date < window.end)
+        : booked;
     // Withheld with ledger errors: they would absorb an unbalanced entry.
     const lines =
       valued && !ledgerErrors
         ? trialBalanceLines(
             [...Object.values(trees), ...otherTrees],
-            booked,
+            rounded,
             target,
             priceMap,
             valuationDate,
@@ -445,6 +461,8 @@ export class LedgerFinanceService {
     selectors: { account?: string; filter?: string; time?: string },
   ): Promise<{
     directives: DirectiveJson[];
+    /** The account- and advanced-filtered stream, before the time clamp. */
+    unclamped: DirectiveJson[];
     priceMap: PriceMap;
     operatingCurrencies: readonly string[];
     /** Every commodity in the FULL snapshot (w23-routine/156 conversion check). */
@@ -501,6 +519,7 @@ export class LedgerFinanceService {
       if (!selectors.time) {
         return {
           directives: filtered,
+          unclamped: filtered,
           priceMap,
           operatingCurrencies,
           allCommodities,
@@ -525,6 +544,7 @@ export class LedgerFinanceService {
       );
       return {
         directives: clamped,
+        unclamped: filtered,
         priceMap,
         operatingCurrencies,
         allCommodities,

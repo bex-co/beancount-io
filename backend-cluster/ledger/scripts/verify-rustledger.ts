@@ -4394,6 +4394,60 @@ async function verifyTrialBalanceRounding(): Promise<void> {
 }
 
 /**
+ * w31-routine/647: a period opens at the ledger's own equity. The clamp's
+ * opening summaries plugged EUR bought with `@` on `Equity:Opening-Balances`
+ * in its own units, so December's trial balance read -13,210.00 USD there
+ * and a `{}` adjustment though EUR rose. The QA repro, through the real
+ * engine; the figures are `bea report trial-balance`'s on the same text.
+ */
+async function verifyPeriodOpeningEquity(): Promise<void> {
+  const source = `option "operating_currency" "USD"
+2026-11-01 open Assets:Bank USD
+2026-11-01 open Assets:Wallet USD
+2026-11-01 open Assets:Euro EUR
+2026-11-01 open Equity:Opening-Balances USD
+2026-11-01 open Equity:Opening USD
+2026-11-01 * "Seed"
+  Assets:Bank 13200.00 USD
+  Equity:Opening-Balances
+2026-11-02 * "opening"
+  Assets:Wallet 1000.00 USD
+  Equity:Opening
+2026-11-10 * "exchange"
+  Assets:Euro 100.00 EUR @ 1.10 USD
+  Assets:Wallet -110.00 USD
+2026-11-10 price EUR 1.10 USD
+2026-12-15 price EUR 1.20 USD
+`;
+  const finance = new LedgerFinanceService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  );
+  const params = { ledgerId: "synthetic/period-opening", userId: undefined };
+  const forms: Array<[string, Record<string, string>]> = [
+    ["USD", { USD: "-10.0000" }],
+    ["at_cost", { USD: "110.00", EUR: "-100.00" }],
+  ];
+  for (const [conversion, line] of forms) {
+    for (const time of [undefined, "2026-12"]) {
+      const report = await finance.getTrialBalance({
+        ...params,
+        conversion,
+        time,
+      });
+      const opening = report.equity_hierarchy_data.children.find(
+        (child) => child.account === "Equity:Opening-Balances",
+      );
+      deepStrictEqual(report.valuation_adjustment, line);
+      assert(
+        JSON.stringify(opening?.balance) === '{"USD":"-13200.00"}',
+        `a period opens at the ledger's own equity and translates in the adjustment (${conversion}, time ${time ?? "none"})`,
+      );
+    }
+  }
+}
+
+/**
  * A date-windowed plaintext export must load on its own: the window's opening
  * summaries carry a pre-window cost lot that an in-window sale reduces, and
  * the pad directives back the assertions that follow them. A pad whose
@@ -9950,6 +10004,7 @@ async function main(): Promise<void> {
   await verifyBalanceSheetCurrentEarnings();
   await verifyTrialBalanceAdjustment();
   await verifyTrialBalanceRounding();
+  await verifyPeriodOpeningEquity();
   await verifyWindowedPlaintextExport();
   await verifyPlaintextExportValidityOptions();
   await verifyPlaintextExportRoots();

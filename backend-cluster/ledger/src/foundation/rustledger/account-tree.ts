@@ -367,10 +367,11 @@ export interface TrialBalanceLines {
  *   unrealized gain, a currency's translation and, at cost, the conversion a
  *   priced exchange leaves.
  *
- * `directives` is the stream the roots were built from. Under a time filter
- * its opening entries net the earlier transactions at cost, so the rounding
- * starts at the period's first day. Currencies that net drop out, so books
- * that already balance read `{}` on both lines.
+ * `directives` holds the transactions whose rounding the roots carry: the
+ * stream they were built from, whose plugged opening entries net the earlier
+ * transactions at cost, or every transaction through the period when the
+ * opening legs carry the earlier ones without their plugs. Currencies that
+ * net drop out, so books that already balance read `{}` on both lines.
  *
  * Null when `target` is a currency and a root still holds a commodity the
  * conversion could not value: the residual would pass units off as an
@@ -404,6 +405,26 @@ export function trialBalanceLines(
     valuation_adjustment: nonZero(valuation),
     rounding_residual: nonZero(rounding),
   };
+}
+
+/**
+ * Whether `target` values `currency` at `date`, `bea`'s `_valued`: a currency
+ * the report converts into stands as it is, and one it has no price for stays
+ * in its own units.
+ */
+export function valuesCurrency(
+  currency: string,
+  target: string,
+  priceMap: PriceMap,
+  date: string | undefined,
+): boolean {
+  const conversion = parseConversion(target);
+  if (conversion.kind === "currency" && conversion.targets.includes(currency)) {
+    return true;
+  }
+  const one = new LotInventory();
+  one.addAmount(currency, new Amount(1), 0);
+  return !one.reduceScaled(conversion, priceMap, date).has(currency);
 }
 
 /** Per-account own (non-cumulative) units balance, zero-dropped + stringified. */

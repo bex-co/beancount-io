@@ -550,7 +550,7 @@ describe("the rounding the ledger's tolerance accepted (w1/305)", () => {
     expect(net(cost)).toEqual({});
   });
 
-  it("starts at the period's first day: the opening balances net earlier rounding", async () => {
+  it("counts earlier rounding in a period, which its opening legs carry (w31-routine/647)", async () => {
     configure([...ROUNDING, SPLIT("2024-02-05", "USD", "Assets:Cash")]);
 
     const whole = await finance().getTrialBalance(params);
@@ -559,8 +559,12 @@ describe("the rounding the ledger's tolerance accepted (w1/305)", () => {
       time: "2024-02",
     });
 
+    // `bea`'s figures: no plug on Opening-Balances nets January's 0.004.
     expect(whole.rounding_residual).toEqual({ USD: "0.008" });
-    expect(february.rounding_residual).toEqual({ USD: "0.004" });
+    expect(february.rounding_residual).toEqual({ USD: "0.008" });
+    expect(
+      find(february.equity_hierarchy_data, "Equity:Opening-Balances"),
+    ).toBeUndefined();
     expect(february.valuation_adjustment).toEqual({});
     expect(net(february)).toEqual({});
   });
@@ -577,5 +581,260 @@ describe("the rounding the ledger's tolerance accepted (w1/305)", () => {
 
     expect(report.valuation_adjustment).toBeNull();
     expect(report.rounding_residual).toBeNull();
+  });
+});
+
+/**
+ * w31-routine/647: a period opens with one summary per account, its own leg
+ * and a plug on `Equity:Opening-Balances` at the leg's cost. Foreign cash and
+ * `@`-bought shares have no cost, so they plugged in their own units:
+ * valued at February's rate, Opening-Balances read -1,010.00 USD where the
+ * ledger holds -1,000.00, and the month's translation never reached the
+ * adjustment, which read `{}`. The plugs now fold into the adjustment, as
+ * `bea report trial-balance` folds them (w1/296, w1/298); the expected
+ * figures are `bea`'s on the same text. w1/296's ledgers, scripted.
+ */
+const quote = (
+  date: string,
+  currency: string,
+  number: string,
+): DirectiveJson => ({
+  ...price(currency, number),
+  date,
+});
+const opening: DirectiveJson[] = [
+  ...[
+    "Assets:Wallet",
+    "Assets:Euro",
+    "Assets:Broker",
+    "Equity:Opening-Balances",
+  ].map(open),
+  txn("2026-01-02", [
+    units("Assets:Wallet", "1000.00", "USD"),
+    units("Equity:Opening-Balances", "-1000.00", "USD"),
+  ]),
+];
+/** January buys `bought` for `paid` USD; February quotes it higher. */
+const held = (
+  bought: Posting,
+  paid: string,
+  [january, february]: [string, string],
+): DirectiveJson[] => {
+  const currency = bought.units?.currency ?? "";
+  return [
+    ...opening,
+    txn("2026-01-10", [bought, units("Assets:Wallet", `-${paid}`, "USD")]),
+    quote("2026-01-10", currency, january),
+    quote("2026-02-15", currency, february),
+  ];
+};
+const EURO = units("Assets:Euro", "100.00", "EUR");
+const AAPL = units("Assets:Broker", "2", "AAPL");
+const usd = (number: string) => ({ number, currency: "USD" });
+const PERIOD_HOLDINGS = {
+  "foreign cash": held({ ...EURO, price: usd("1.10") }, "110.00", [
+    "1.10",
+    "1.20",
+  ]),
+  "@-bought shares": held({ ...AAPL, price: usd("50.00") }, "100.00", [
+    "50.00",
+    "60.00",
+  ]),
+  "shares at cost": held(
+    {
+      ...AAPL,
+      cost: { number: { kind: "per_unit", value: "50.00" }, currency: "USD" },
+    },
+    "100.00",
+    ["50.00", "60.00"],
+  ),
+};
+const PERIOD_LINE: Record<string, Record<string, Record<string, string>>> = {
+  "foreign cash": {
+    market: { USD: "-10.0000" },
+    "at cost": { USD: "110.00", EUR: "-100.00" },
+  },
+  "@-bought shares": {
+    market: { USD: "-20.00" },
+    "at cost": { USD: "100.00", AAPL: "-2" },
+  },
+  "shares at cost": { market: { USD: "-20.00" }, "at cost": {} },
+};
+/** January's trip: yen bought and spent in full, quoted on the day. */
+const TRIP: DirectiveJson[] = [
+  open("Assets:Yen"),
+  open("Expenses:Travel"),
+  txn("2026-01-12", [
+    { ...units("Assets:Yen", "10000", "JPY"), price: usd("0.0070") },
+    units("Assets:Wallet", "-70.00", "USD"),
+  ]),
+  quote("2026-01-12", "JPY", "0.0070"),
+  txn("2026-01-14", [
+    units("Expenses:Travel", "10000", "JPY"),
+    units("Assets:Yen", "-10000", "JPY"),
+  ]),
+];
+/** Interleave `extra` into `base` by date, as the engine sorts them. */
+const merged = (base: DirectiveJson[], extra: DirectiveJson[]) =>
+  [...base, ...extra]
+    .map((directive, index) => ({ directive, index }))
+    .sort(
+      (left, right) =>
+        left.directive.date.localeCompare(right.directive.date) ||
+        left.index - right.index,
+    )
+    .map(({ directive }) => directive);
+const opened = (report: TrialBalanceDataPublic) =>
+  find(report.equity_hierarchy_data, "Equity:Opening-Balances")?.balance;
+const previous = (report: TrialBalanceDataPublic) =>
+  find(report.equity_hierarchy_data, "Equity:Earnings:Previous")?.balance;
+
+describe("a period opens at the ledger's own equity (w31-routine/647)", () => {
+  const VALUED = [
+    { form: "market", conversion: undefined },
+    { form: "market", conversion: "USD" },
+    { form: "at cost", conversion: "at_cost" },
+  ];
+  const CASES = Object.keys(PERIOD_HOLDINGS).flatMap((holding) =>
+    VALUED.map((valued) => ({ holding, ...valued })),
+  );
+
+  it.each(CASES)(
+    "splits equity as the whole ledger does: $holding, $form ($conversion)",
+    async ({ holding, form, conversion }) => {
+      configure(PERIOD_HOLDINGS[holding as keyof typeof PERIOD_HOLDINGS]);
+
+      const plain = await finance().getTrialBalance({ ...params, conversion });
+      const ranged = await finance().getTrialBalance({
+        ...params,
+        conversion,
+        time: "2026-02",
+      });
+
+      expect(opened(ranged)).toEqual({ USD: "-1000.00" });
+      expect(ranged.equity_hierarchy_data).toEqual(plain.equity_hierarchy_data);
+      expect(ranged.valuation_adjustment).toEqual(PERIOD_LINE[holding][form]);
+      expect(ranged.valuation_adjustment).toEqual(plain.valuation_adjustment);
+      expect(ranged.rounding_residual).toEqual({});
+      expect(net(ranged)).toEqual({});
+    },
+  );
+
+  it.each([
+    { holding: "foreign cash", line: { USD: "-10.0000" } },
+    { holding: "@-bought shares", line: { USD: "-20.0000" } },
+  ])(
+    "keeps the split after a spent trip in a priced currency: $holding (w1/298)",
+    async ({ holding, line }) => {
+      configure(
+        merged(PERIOD_HOLDINGS[holding as keyof typeof PERIOD_HOLDINGS], TRIP),
+      );
+
+      const plain = await finance().getTrialBalance(params);
+      const ranged = await finance().getTrialBalance({
+        ...params,
+        time: "2026-02",
+      });
+
+      expect(opened(ranged)).toEqual({ USD: "-1000.00" });
+      expect(previous(ranged)).toEqual({ USD: "70.0000" });
+      expect(ranged.valuation_adjustment).toEqual(line);
+      expect(plain.valuation_adjustment).toEqual(line);
+      expect(net(ranged)).toEqual({});
+    },
+  );
+
+  it("keeps the plugs at cost, where the spent yen cannot be valued", async () => {
+    configure(merged(PERIOD_HOLDINGS["foreign cash"], TRIP));
+
+    const ranged = await finance().getTrialBalance({
+      ...params,
+      conversion: "at_cost",
+      time: "2026-02",
+    });
+
+    expect(previous(ranged)).toEqual({ JPY: "10000" });
+    expect(opened(ranged)).toEqual({
+      EUR: "-100.00",
+      USD: "-820.00",
+      JPY: "-10000",
+    });
+    expect(ranged.valuation_adjustment).toEqual({});
+    expect(net(ranged)).toEqual({});
+  });
+
+  it("keeps the plugs when only they net earlier earnings in an unpriced currency (w5/790)", async () => {
+    // Euros bought with `@` and spent in full on a January dinner; nothing
+    // ever quotes EUR, so the period's trees can value it only as a pair.
+    configure([
+      ...[
+        "Assets:Bank",
+        "Assets:Wallet",
+        "Expenses:Food",
+        "Equity:Opening-Balances",
+      ].map(open),
+      txn("2026-01-01", [
+        units("Assets:Bank", "1000.00", "USD"),
+        units("Equity:Opening-Balances", "-1000.00", "USD"),
+      ]),
+      txn("2026-01-10", [
+        { ...units("Assets:Wallet", "100.00", "EUR"), price: usd("1.10") },
+        units("Assets:Bank", "-110.0000", "USD"),
+      ]),
+      txn("2026-01-12", [
+        { ...units("Expenses:Food", "100.00", "EUR"), price: usd("1.10") },
+        { ...units("Assets:Wallet", "-100.00", "EUR"), price: usd("1.10") },
+      ]),
+      txn("2026-02-10", [
+        units("Expenses:Food", "5.00", "USD"),
+        units("Assets:Bank", "-5.00", "USD"),
+      ]),
+    ]);
+
+    const ranged = await finance().getTrialBalance({
+      ...params,
+      time: "2026-02",
+    });
+
+    expect(previous(ranged)).toEqual({ EUR: "100.00" });
+    expect(opened(ranged)).toEqual({ USD: "-890.0000", EUR: "-100.00" });
+    expect(ranged.valuation_adjustment).toEqual({});
+    expect(net(ranged)).toEqual({});
+  });
+
+  it("leaves the plugs of an opening summary the ledger wrote itself", async () => {
+    configure([
+      ...PERIOD_HOLDINGS["foreign cash"],
+      txn(
+        "2026-02-01",
+        [
+          units("Assets:Wallet", "5.00", "USD"),
+          units("Equity:Opening-Balances", "-5.00", "USD"),
+        ],
+        "S",
+      ),
+    ]);
+
+    const ranged = await finance().getTrialBalance({
+      ...params,
+      time: "2026-02",
+    });
+
+    expect(opened(ranged)).toEqual({ USD: "-1005.00" });
+    expect(ranged.valuation_adjustment).toEqual({ USD: "-10.0000" });
+    expect(net(ranged)).toEqual({});
+  });
+
+  it("keeps the clamp's trees under units", async () => {
+    configure(PERIOD_HOLDINGS["foreign cash"]);
+
+    const ranged = await finance().getTrialBalance({
+      ...params,
+      conversion: "units",
+      time: "2026-02",
+    });
+
+    expect(opened(ranged)).toEqual({ EUR: "-100.00", USD: "-890.00" });
+    expect(ranged.valuation_adjustment).toBeNull();
   });
 });

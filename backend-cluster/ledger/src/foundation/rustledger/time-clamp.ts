@@ -637,6 +637,7 @@ function summarizeBefore(
   directives: DirectiveJson[],
   date: string,
   accountOpening: string,
+  inserted?: WeakSet<DirectiveJson>,
 ): DirectiveJson[] {
   const balances = balanceByAccount(directives, date);
   const index = indexOnOrAfter(directives, date);
@@ -650,6 +651,7 @@ function summarizeBefore(
     FLAG_SUMMARIZE,
     (account) => `Opening balance for '${account}' (Summarization)`,
   );
+  summarizingEntries.forEach((entry) => inserted?.add(entry));
 
   const priceEntries = getLastPriceEntries(directives, date);
   const openEntries = getOpenEntries(directives, date);
@@ -824,11 +826,13 @@ export function balanceSheetCap(
 // ── clamp (public) ───────────────────────────────────────────────────────────
 
 /**
- * The conversion bookings {@link clampDirectives} inserted, by identity: the
- * flag and narration are not enough, since a ledger may write its own `C`
- * transaction, and that one must stay (w1/291).
+ * The conversion bookings and opening summaries {@link clampDirectives}
+ * inserted, by identity: the flag and narration are not enough, since a
+ * ledger may write its own `C` or `S` transaction, and that one must stay
+ * whole (w1/291).
  */
 const clampConversionEntries = new WeakSet<DirectiveJson>();
+const clampSummaryEntries = new WeakSet<DirectiveJson>();
 
 /**
  * `summarize.clamp(entries, begin, end, ...)` — the four-step summarization that
@@ -848,7 +852,12 @@ export function clampDirectives(
   // 1. Transfer pre-period income/expenses to retained earnings.
   let entries = transferBalances(directives, begin, accounts);
   // 2. Summarize all pre-period balances into opening entries.
-  entries = summarizeBefore(entries, begin, accounts.accountPreviousBalances);
+  entries = summarizeBefore(
+    entries,
+    begin,
+    accounts.accountPreviousBalances,
+    clampSummaryEntries,
+  );
   // 3. Truncate entries on/after the end date.
   entries = truncate(entries, end);
   // 4. Insert conversion entries to zero the residual cost balance.
@@ -863,12 +872,63 @@ export function clampDirectives(
 }
 
 /**
- * The stream without the period clamp's conversion booking. A valued trial
- * balance folds that booking into its valuation adjustment, as `bea` does, so
- * a `time` filter splits equity the way the unfiltered report does (w1/291).
+ * The period as a valued trial balance reads its equity, `bea`'s
+ * `_period_equity_view` (w1/291, w1/296, w1/298), and whether it kept the
+ * opening plugs. The clamp's conversion booking leaves. Each opening summary
+ * keeps its account's own legs and drops the plugs on `accountPreviousBalances`:
+ * foreign cash and `@`-bought shares have no cost, so they plug in their own
+ * units, and valued at the as-of rate `Opening-Balances` read a balance the
+ * ledger never had while the period's translation never reached the
+ * adjustment. Both fold into the valuation adjustment, as without `time`.
+ *
+ * The plugs stay when earlier earnings hold a commodity no account held at
+ * the start and the report cannot value it (`valued`): only they net it
+ * (w5/790). A ledger's own `S` transaction keeps every leg.
  */
-export function withoutClampConversions(
+export function periodEquityView(
   directives: DirectiveJson[],
-): DirectiveJson[] {
-  return directives.filter((entry) => !clampConversionEntries.has(entry));
+  accounts: Pick<
+    ClampAccountOptions,
+    "accountPreviousEarnings" | "accountPreviousBalances"
+  >,
+  valued: (currency: string) => boolean,
+): { directives: DirectiveJson[]; keptPlugs: boolean } {
+  const previous = new Set([
+    accounts.accountPreviousEarnings,
+    accounts.accountPreviousBalances,
+  ]);
+  const paired = new Map<string, BigNumber>();
+  const held = new Set<string>();
+  for (const entry of directives) {
+    if (entry.type !== "transaction" || !clampSummaryEntries.has(entry)) {
+      continue;
+    }
+    entry.postings.forEach(({ account, units }, index) => {
+      if (index % 2 !== 0 || !units?.number) return;
+      if (!previous.has(account)) held.add(units.currency);
+      else {
+        const sum = paired.get(units.currency) ?? new BigNumber(0);
+        paired.set(units.currency, sum.plus(units.number));
+      }
+    });
+  }
+  const keptPlugs = [...paired].some(
+    ([currency, number]) =>
+      !number.isZero() && !held.has(currency) && !valued(currency),
+  );
+  return {
+    keptPlugs,
+    directives: directives.flatMap((entry): DirectiveJson[] => {
+      if (clampConversionEntries.has(entry)) return [];
+      if (
+        keptPlugs ||
+        entry.type !== "transaction" ||
+        !clampSummaryEntries.has(entry)
+      ) {
+        return [entry];
+      }
+      const postings = entry.postings.filter((_, index) => index % 2 === 0);
+      return [{ ...entry, postings }];
+    }),
+  };
 }
