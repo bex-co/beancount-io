@@ -544,8 +544,6 @@ linked under Dropped.
 
 - [037](./blocked/037.md) — Adopt short-circuit BQL logical guards (minor; ledger; 45–60m after upstream support) — **blocked:** native and local API acceptance pass; the hosted check waits for the owner to deploy the 0.25.0 ledger service.
 
-- [056](056.md) — Keep `ORDER BY` on an amount right beside a selected `currency` column (minor; ledger; ~45m)
-
 ## Continuation decisions — 2026-10-19
 
 The owner approved applying MIT-0 through `skills/LICENSE` and instructed continued work with routine choices delegated. Verified the already authenticated ClawHub publisher `puncsky`; retained current skill names based on the no-benefit rename evidence; preserved init's intentional ledger-instruction scaffolding. m6/t001 is complete and archived. First publication still needs a ClawHub token and the licensing/package change on main. The current suite has eleven skills including property; packaging and publication preflights use that inventory.

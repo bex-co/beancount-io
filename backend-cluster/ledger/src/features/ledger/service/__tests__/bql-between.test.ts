@@ -260,7 +260,7 @@ describe("rewriteBqlBetween (w23-routine/191, w31-routine/298, w31-routine/532)"
         `SELECT units(position) ${clause} ORDER BY 1 DESC LIMIT 3`,
       );
       expect(withStockOrderKeys(orderQuery)).toContain(
-        "currency(units(position)) DESC, number(units(position)) DESC",
+        "(currency(units(position))) DESC, (number(units(position))) DESC",
       );
 
       const groupQuery = rewrite(

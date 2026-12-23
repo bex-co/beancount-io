@@ -217,7 +217,10 @@ export function withStockGroupKeys(query: string): {
  * An ordinal or a SELECT alias resolves to the item it names. The engine ranks `false` before `true`, so eight
  * `currency != '…'` tests and `length(currency)` rank a currency as stock
  * does. The units number is read through `number(units(position))`, because
- * the engine reads a bare `number` key as a SELECT alias of that name. A
+ * the engine reads a bare `number` key as a SELECT alias of that name. Each
+ * key is parenthesized, because the engine reads a bare call as the selected
+ * column its function is named after: beside `currency`, or an item
+ * `AS currency`, `ORDER BY currency(weight)` sorts by that column (w6/056). A
  * NULL sorts first, as in stock (where an amount beside a NULL fails
  * instead). Rows equal on every key keep their order on both sides.
  *
@@ -263,7 +266,7 @@ export function withStockOrderKeys(query: string): string {
     edits.push({
       start: (named[0] as Token).start,
       end: (direction ?? (named[named.length - 1] as Token)).end,
-      text: keys.map((part) => `${part}${suffix}`).join(", "),
+      text: keys.map((part) => `(${part})${suffix}`).join(", "),
     });
   }
   return applyEdits(query, edits);
@@ -533,10 +536,15 @@ function rewriteDistinct(
       let ordinals = ordinalsByNorm.get(norm);
       if (ordinals === undefined) {
         const sortKeys = stockOrderKeys(expr, kind);
-        if (sortKeys === undefined) continue;
-        const first = items.length + hidden.length + 1;
-        hidden.push(...sortKeys);
-        ordinals = sortKeys.map((_, offset) => first + offset);
+        if (sortKeys === undefined) {
+          // By ordinal: a key spelled as the item's own expression would
+          // group the rows by the places they were written with (w6/056).
+          ordinals = [itemIndex + 1];
+        } else {
+          const first = items.length + hidden.length + 1;
+          hidden.push(...sortKeys);
+          ordinals = sortKeys.map((_, offset) => first + offset);
+        }
         ordinalsByNorm.set(norm, ordinals);
       }
       const suffix = direction === undefined ? "" : ` ${direction.text}`;

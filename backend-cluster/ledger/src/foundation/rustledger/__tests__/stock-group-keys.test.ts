@@ -156,15 +156,21 @@ describe("withStockGroupKeys", () => {
     ],
     [
       "SELECT DISTINCT payee, number WHERE account ~ 'Coffee' ORDER BY number DESC, 1 LIMIT 5",
-      `SELECT payee, number WHERE account ~ 'Coffee' GROUP BY payee, number(${N}) ORDER BY number DESC, 1 LIMIT 5`,
+      `SELECT payee, number WHERE account ~ 'Coffee' GROUP BY payee, number(${N}) ORDER BY 2 DESC, 1 LIMIT 5`,
     ],
     [
       "SELECT DISTINCT position LIMIT 3",
       `SELECT position GROUP BY ${POSITION} LIMIT 3`,
     ],
+    // A key spelled as the item's expression sorts by the item, so it does
+    // not split the group by written places (w6/056).
+    [
+      "SELECT DISTINCT neg(number) AS m ORDER BY neg(number) DESC LIMIT 1",
+      `SELECT neg(number) AS m GROUP BY ${exactNumberKey("neg(number)")} ORDER BY 1 DESC LIMIT 1`,
+    ],
     [
       "SELECT DISTINCT cost_number AS c ORDER BY c",
-      `SELECT cost_number AS c GROUP BY ${COST} ORDER BY c`,
+      `SELECT cost_number AS c GROUP BY ${COST} ORDER BY 1`,
     ],
     // DISTINCT ordered by a key it does not select sorts its rows in a
     // subquery first (w6/055). A repeated item sorts them no further.
@@ -196,7 +202,7 @@ describe("withStockGroupKeys", () => {
     ],
     [
       "SELECT DISTINCT units(position) AS amount, payee WHERE account ~ '^Expenses:' ORDER BY amount DESC, payee ASC",
-      `SELECT units(position) AS amount, payee, currency(units(position)), number(units(position)) WHERE account ~ '^Expenses:' GROUP BY ${exactNumberKey("number(units(position))")}, currency(units(position)), payee ORDER BY 3 DESC, 4 DESC, payee ASC`,
+      `SELECT units(position) AS amount, payee, currency(units(position)), number(units(position)) WHERE account ~ '^Expenses:' GROUP BY ${exactNumberKey("number(units(position))")}, currency(units(position)), payee ORDER BY 3 DESC, 4 DESC, 2 ASC`,
     ],
     [
       "SELECT DISTINCT payee, weight ORDER BY 2, 1 DESC",
@@ -218,7 +224,7 @@ describe("withStockGroupKeys", () => {
     // An alias shadowing an amount column keeps its aliased scalar order.
     [
       "SELECT DISTINCT payee AS weight, units(position) ORDER BY weight DESC, units(position) ASC",
-      `SELECT payee AS weight, units(position), currency(units(position)), number(units(position)) GROUP BY payee, ${exactNumberKey("number(units(position))")}, currency(units(position)) ORDER BY weight DESC, 3 ASC, 4 ASC`,
+      `SELECT payee AS weight, units(position), currency(units(position)), number(units(position)) GROUP BY payee, ${exactNumberKey("number(units(position))")}, currency(units(position)) ORDER BY 1 DESC, 3 ASC, 4 ASC`,
     ],
     // No whitespace between SELECT list and ORDER BY still separates GROUP BY.
     [
@@ -335,35 +341,41 @@ describe("withStockGroupKeys", () => {
  * (`source: w31-routine/353`) and the raw engine by `verify:rustledger`.
  */
 const ranked = (direction: string) =>
-  POSITION_ORDER_KEYS.map((key) => `${key}${direction}`).join(", ");
+  POSITION_ORDER_KEYS.map((key) => `(${key})${direction}`).join(", ");
 
 describe("withStockOrderKeys", () => {
   it.each([
     // The repro, by alias, in both directions and with a LIMIT.
     [
       "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY amount DESC",
-      "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY currency(units(position)) DESC, number(units(position)) DESC",
+      "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY (currency(units(position))) DESC, (number(units(position))) DESC",
     ],
     [
       "SELECT date, units(position) AS amount ORDER BY amount asc LIMIT 1",
-      "SELECT date, units(position) AS amount ORDER BY currency(units(position)) asc, number(units(position)) asc LIMIT 1",
+      "SELECT date, units(position) AS amount ORDER BY (currency(units(position))) asc, (number(units(position))) asc LIMIT 1",
     ],
     // An ordinal, the expression itself, and every amount column.
     [
       "SELECT date, payee, weight ORDER BY 3",
-      "SELECT date, payee, weight ORDER BY currency(weight), number(weight)",
+      "SELECT date, payee, weight ORDER BY (currency(weight)), (number(weight))",
     ],
     [
       "SELECT date, account ORDER BY cost(position) DESC, date",
-      "SELECT date, account ORDER BY currency(cost(position)) DESC, number(cost(position)) DESC, date",
+      "SELECT date, account ORDER BY (currency(cost(position))) DESC, (number(cost(position))) DESC, date",
     ],
     [
       "select date, price from postings where price is not null order by price",
-      "select date, price from postings where price is not null order by currency(price), number(price)",
+      "select date, price from postings where price is not null order by (currency(price)), (number(price))",
     ],
     [
       "SELECT account, units(position) FROM #postings ORDER BY account, units(position) DESC",
-      "SELECT account, units(position) FROM #postings ORDER BY account, currency(units(position)) DESC, number(units(position)) DESC",
+      "SELECT account, units(position) FROM #postings ORDER BY account, (currency(units(position))) DESC, (number(units(position))) DESC",
+    ],
+    // Parenthesized, so the engine does not read `currency(…)` as the selected
+    // column of that name (w6/056).
+    [
+      "SELECT account AS currency, weight ORDER BY weight DESC",
+      "SELECT account AS currency, weight ORDER BY (currency(weight)) DESC, (number(weight)) DESC",
     ],
     // A position by stock's sort key, each part in the key's direction.
     [
@@ -377,45 +389,45 @@ describe("withStockOrderKeys", () => {
     // Parenthesized, negated, and literal-first postings FROM filters (w31-routine/513).
     [
       "SELECT units(position) FROM (year >= 2013) ORDER BY 1 DESC LIMIT 3",
-      "SELECT units(position) FROM (year >= 2013) ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+      "SELECT units(position) FROM (year >= 2013) ORDER BY (currency(units(position))) DESC, (number(units(position))) DESC LIMIT 3",
     ],
     [
       "SELECT units(position) FROM ((year >= 2013)) ORDER BY 1 DESC LIMIT 3",
-      "SELECT units(position) FROM ((year >= 2013)) ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+      "SELECT units(position) FROM ((year >= 2013)) ORDER BY (currency(units(position))) DESC, (number(units(position))) DESC LIMIT 3",
     ],
     [
       "SELECT units(position) FROM (payee >= 'A' AND payee <= 'Z') ORDER BY 1 DESC LIMIT 3",
-      "SELECT units(position) FROM (payee >= 'A' AND payee <= 'Z') ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+      "SELECT units(position) FROM (payee >= 'A' AND payee <= 'Z') ORDER BY (currency(units(position))) DESC, (number(units(position))) DESC LIMIT 3",
     ],
     [
       "SELECT units(position) FROM NOT flag = '!' ORDER BY 1 DESC LIMIT 3",
-      "SELECT units(position) FROM NOT flag = '!' ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+      "SELECT units(position) FROM NOT flag = '!' ORDER BY (currency(units(position))) DESC, (number(units(position))) DESC LIMIT 3",
     ],
     [
       "SELECT units(position) FROM NOT (payee >= 'A' AND payee <= 'Z') ORDER BY 1 DESC LIMIT 3",
-      "SELECT units(position) FROM NOT (payee >= 'A' AND payee <= 'Z') ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+      "SELECT units(position) FROM NOT (payee >= 'A' AND payee <= 'Z') ORDER BY (currency(units(position))) DESC, (number(units(position))) DESC LIMIT 3",
     ],
     [
       "SELECT units(position) FROM 'Assets:Cash' IN accounts ORDER BY 1 DESC LIMIT 3",
-      "SELECT units(position) FROM 'Assets:Cash' IN accounts ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+      "SELECT units(position) FROM 'Assets:Cash' IN accounts ORDER BY (currency(units(position))) DESC, (number(units(position))) DESC LIMIT 3",
     ],
     [
       "SELECT units(position) FROM 2026 = year ORDER BY 1 DESC LIMIT 3",
-      "SELECT units(position) FROM 2026 = year ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+      "SELECT units(position) FROM 2026 = year ORDER BY (currency(units(position))) DESC, (number(units(position))) DESC LIMIT 3",
     ],
     // Postings FROM filters starting with dual table/column `accounts` (w31-routine/590).
     [
       "SELECT units(position) FROM accounts AND flag = '*' ORDER BY 1 DESC LIMIT 3",
-      "SELECT units(position) FROM accounts AND flag = '*' ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+      "SELECT units(position) FROM accounts AND flag = '*' ORDER BY (currency(units(position))) DESC, (number(units(position))) DESC LIMIT 3",
     ],
     [
       "SELECT units(position) FROM accounts OR year = 2026 ORDER BY 1 DESC LIMIT 3",
-      "SELECT units(position) FROM accounts OR year = 2026 ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+      "SELECT units(position) FROM accounts OR year = 2026 ORDER BY (currency(units(position))) DESC, (number(units(position))) DESC LIMIT 3",
     ],
     // DISTINCT the GROUP BY rewrite leaves alone orders as stock.
     [
       "SELECT DISTINCT payee, weight ORDER BY units(position)",
-      "SELECT DISTINCT payee, weight ORDER BY currency(units(position)), number(units(position))",
+      "SELECT DISTINCT payee, weight ORDER BY (currency(units(position))), (number(units(position)))",
     ],
   ])("rewrites %p", (query, expected) => {
     expect(withStockOrderKeys(query)).toBe(expected);
@@ -491,21 +503,21 @@ describe("clause-keyword aliases and references (w31-routine/546)", () => {
             `SELECT account AS ${alias}, units(position) ORDER BY units(position) DESC LIMIT 3`,
           ),
         ).toBe(
-          `SELECT account AS ${alias}, units(position) ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3`,
+          `SELECT account AS ${alias}, units(position) ORDER BY (currency(units(position))) DESC, (number(units(position))) DESC LIMIT 3`,
         );
         expect(
           withStockOrderKeys(
             `SELECT units(position) AS ${alias} ORDER BY ${kw} DESC LIMIT 3`,
           ),
         ).toBe(
-          `SELECT units(position) AS ${alias} ORDER BY currency(units(position)) DESC, number(units(position)) DESC LIMIT 3`,
+          `SELECT units(position) AS ${alias} ORDER BY (currency(units(position))) DESC, (number(units(position))) DESC LIMIT 3`,
         );
         expect(
           withStockOrderKeys(
             `SELECT account AS ${alias}, units(position) ORDER BY ${kw} ASC, units(position) DESC LIMIT 3`,
           ),
         ).toBe(
-          `SELECT account AS ${alias}, units(position) ORDER BY ${kw} ASC, currency(units(position)) DESC, number(units(position)) DESC LIMIT 3`,
+          `SELECT account AS ${alias}, units(position) ORDER BY ${kw} ASC, (currency(units(position))) DESC, (number(units(position))) DESC LIMIT 3`,
         );
       }
     },
@@ -573,7 +585,7 @@ describe("clause-keyword aliases and references (w31-routine/546)", () => {
         "SELECT account AS from, units(position) FROM postings WHERE account != '' ORDER BY from, units(position) DESC LIMIT 3",
       ),
     ).toBe(
-      "SELECT account AS from, units(position) FROM postings WHERE account != '' ORDER BY from, currency(units(position)) DESC, number(units(position)) DESC LIMIT 3",
+      "SELECT account AS from, units(position) FROM postings WHERE account != '' ORDER BY from, (currency(units(position))) DESC, (number(units(position))) DESC LIMIT 3",
     );
     expect(
       withStockGroupKeys(
@@ -587,7 +599,7 @@ describe("clause-keyword aliases and references (w31-routine/546)", () => {
         "SELECT DISTINCT account AS from, units(position) FROM (year = 2026) ORDER BY from ASC, units(position) DESC LIMIT 3",
       ).query,
     ).toBe(
-      `SELECT account AS from, units(position), currency(units(position)), number(units(position)) FROM (year = 2026) GROUP BY account, ${exactNumberKey("number(units(position))")}, currency(units(position)) ORDER BY from ASC, 3 DESC, 4 DESC LIMIT 3`,
+      `SELECT account AS from, units(position), currency(units(position)), number(units(position)) FROM (year = 2026) GROUP BY account, ${exactNumberKey("number(units(position))")}, currency(units(position)) ORDER BY 1 ASC, 3 DESC, 4 DESC LIMIT 3`,
     );
   });
 
@@ -632,7 +644,7 @@ describe("duplicate AS aliases resolve last-wins (w31-routine/610)", () => {
     ],
     [
       "SELECT DISTINCT weight AS x, account AS x ORDER BY x DESC",
-      `SELECT weight AS x, account AS x GROUP BY ${exactNumberKey("number(weight)")}, currency(weight), account ORDER BY x DESC`,
+      `SELECT weight AS x, account AS x GROUP BY ${exactNumberKey("number(weight)")}, currency(weight), account ORDER BY 2 DESC`,
     ],
   ])("rewrites withStockGroupKeys for %p", (query, expected) => {
     expect(withStockGroupKeys(query).query).toBe(expected);
@@ -647,7 +659,7 @@ describe("duplicate AS aliases resolve last-wins (w31-routine/610)", () => {
     expect(
       withStockOrderKeys("SELECT account AS x, weight AS x ORDER BY x DESC"),
     ).toBe(
-      "SELECT account AS x, weight AS x ORDER BY currency(weight) DESC, number(weight) DESC",
+      "SELECT account AS x, weight AS x ORDER BY (currency(weight)) DESC, (number(weight)) DESC",
     );
     const scalarLast = "SELECT weight AS x, account AS x ORDER BY x DESC";
     expect(withStockOrderKeys(scalarLast)).toBe(scalarLast);
@@ -661,71 +673,71 @@ describe("value(), convert(), neg(), and possign() amount classification (w31-ro
   it.each([
     [
       "SELECT account, value(position) WHERE account = 'Expenses:QA:Food' ORDER BY value(position)",
-      "SELECT account, value(position) WHERE account = 'Expenses:QA:Food' ORDER BY currency(value(position)), number(value(position))",
+      "SELECT account, value(position) WHERE account = 'Expenses:QA:Food' ORDER BY (currency(value(position))), (number(value(position)))",
     ],
     [
       "SELECT account, value(position) AS v WHERE account = 'Expenses:QA:Food' ORDER BY v DESC",
-      "SELECT account, value(position) AS v WHERE account = 'Expenses:QA:Food' ORDER BY currency(value(position)) DESC, number(value(position)) DESC",
+      "SELECT account, value(position) AS v WHERE account = 'Expenses:QA:Food' ORDER BY (currency(value(position))) DESC, (number(value(position))) DESC",
     ],
     [
       "SELECT account, value(position, 2026-01-05) ORDER BY 2 ASC",
-      "SELECT account, value(position, 2026-01-05) ORDER BY currency(value(position, 2026-01-05)) ASC, number(value(position, 2026-01-05)) ASC",
+      "SELECT account, value(position, 2026-01-05) ORDER BY (currency(value(position, 2026-01-05))) ASC, (number(value(position, 2026-01-05))) ASC",
     ],
     [
       "SELECT account, value((position), 'USD') ORDER BY value((position), 'USD') DESC",
-      "SELECT account, value((position), 'USD') ORDER BY currency(value((position), 'USD')) DESC, number(value((position), 'USD')) DESC",
+      "SELECT account, value((position), 'USD') ORDER BY (currency(value((position), 'USD'))) DESC, (number(value((position), 'USD'))) DESC",
     ],
     [
       "SELECT account, convert(position, 'USD') ORDER BY convert(position, 'USD')",
-      "SELECT account, convert(position, 'USD') ORDER BY currency(convert(position, 'USD')), number(convert(position, 'USD'))",
+      "SELECT account, convert(position, 'USD') ORDER BY (currency(convert(position, 'USD'))), (number(convert(position, 'USD')))",
     ],
     [
       "SELECT account, convert(position, 'USD', 2026-01-05) AS cv ORDER BY cv DESC",
-      "SELECT account, convert(position, 'USD', 2026-01-05) AS cv ORDER BY currency(convert(position, 'USD', 2026-01-05)) DESC, number(convert(position, 'USD', 2026-01-05)) DESC",
+      "SELECT account, convert(position, 'USD', 2026-01-05) AS cv ORDER BY (currency(convert(position, 'USD', 2026-01-05))) DESC, (number(convert(position, 'USD', 2026-01-05))) DESC",
     ],
     [
       "SELECT account, convert(units(position), 'USD') ORDER BY convert(units(position), 'USD')",
-      "SELECT account, convert(units(position), 'USD') ORDER BY currency(convert(units(position), 'USD')), number(convert(units(position), 'USD'))",
+      "SELECT account, convert(units(position), 'USD') ORDER BY (currency(convert(units(position), 'USD'))), (number(convert(units(position), 'USD')))",
     ],
     [
       "SELECT account, convert(weight, 'USD', date) ORDER BY convert(weight, 'USD', date) DESC",
-      "SELECT account, convert(weight, 'USD', date) ORDER BY currency(convert(weight, 'USD', date)) DESC, number(convert(weight, 'USD', date)) DESC",
+      "SELECT account, convert(weight, 'USD', date) ORDER BY (currency(convert(weight, 'USD', date))) DESC, (number(convert(weight, 'USD', date))) DESC",
     ],
     [
       "SELECT account, convert(value(position), 'EUR') ORDER BY convert(value(position), 'EUR')",
-      "SELECT account, convert(value(position), 'EUR') ORDER BY currency(convert(value(position), 'EUR')), number(convert(value(position), 'EUR'))",
+      "SELECT account, convert(value(position), 'EUR') ORDER BY (currency(convert(value(position), 'EUR'))), (number(convert(value(position), 'EUR')))",
     ],
     [
       "SELECT account, neg(units(position)) WHERE account = 'Assets:QA:Broker' ORDER BY neg(units(position)) LIMIT 6",
-      "SELECT account, neg(units(position)) WHERE account = 'Assets:QA:Broker' ORDER BY currency(neg(units(position))), number(neg(units(position))) LIMIT 6",
+      "SELECT account, neg(units(position)) WHERE account = 'Assets:QA:Broker' ORDER BY (currency(neg(units(position)))), (number(neg(units(position)))) LIMIT 6",
     ],
     [
       "SELECT account, neg(weight) AS nw ORDER BY nw DESC",
-      "SELECT account, neg(weight) AS nw ORDER BY currency(neg(weight)) DESC, number(neg(weight)) DESC",
+      "SELECT account, neg(weight) AS nw ORDER BY (currency(neg(weight))) DESC, (number(neg(weight))) DESC",
     ],
     [
       "SELECT account, neg(price) WHERE price IS NOT NULL ORDER BY neg(price)",
-      "SELECT account, neg(price) WHERE price IS NOT NULL ORDER BY currency(neg(price)), number(neg(price))",
+      "SELECT account, neg(price) WHERE price IS NOT NULL ORDER BY (currency(neg(price))), (number(neg(price)))",
     ],
     [
       "SELECT account, neg(value(position)) ORDER BY 2 DESC",
-      "SELECT account, neg(value(position)) ORDER BY currency(neg(value(position))) DESC, number(neg(value(position))) DESC",
+      "SELECT account, neg(value(position)) ORDER BY (currency(neg(value(position)))) DESC, (number(neg(value(position)))) DESC",
     ],
     [
       "SELECT account, neg(convert(position, 'USD')) ORDER BY neg(convert(position, 'USD'))",
-      "SELECT account, neg(convert(position, 'USD')) ORDER BY currency(neg(convert(position, 'USD'))), number(neg(convert(position, 'USD')))",
+      "SELECT account, neg(convert(position, 'USD')) ORDER BY (currency(neg(convert(position, 'USD')))), (number(neg(convert(position, 'USD'))))",
     ],
     [
       "SELECT account, convert(neg(weight), 'USD') ORDER BY convert(neg(weight), 'USD') ASC",
-      "SELECT account, convert(neg(weight), 'USD') ORDER BY currency(convert(neg(weight), 'USD')) ASC, number(convert(neg(weight), 'USD')) ASC",
+      "SELECT account, convert(neg(weight), 'USD') ORDER BY (currency(convert(neg(weight), 'USD'))) ASC, (number(convert(neg(weight), 'USD'))) ASC",
     ],
     [
       "SELECT account, possign(units(position), account) ORDER BY possign(units(position), account)",
-      "SELECT account, possign(units(position), account) ORDER BY currency(possign(units(position), account)), number(possign(units(position), account))",
+      "SELECT account, possign(units(position), account) ORDER BY (currency(possign(units(position), account))), (number(possign(units(position), account)))",
     ],
     [
       "SELECT account, VALUE(POSITION), CONVERT(position, 'USD') ORDER BY VALUE(POSITION) DESC, CONVERT(position, 'USD') ASC",
-      "SELECT account, VALUE(POSITION), CONVERT(position, 'USD') ORDER BY currency(VALUE(POSITION)) DESC, number(VALUE(POSITION)) DESC, currency(CONVERT(position, 'USD')) ASC, number(CONVERT(position, 'USD')) ASC",
+      "SELECT account, VALUE(POSITION), CONVERT(position, 'USD') ORDER BY (currency(VALUE(POSITION))) DESC, (number(VALUE(POSITION))) DESC, (currency(CONVERT(position, 'USD'))) ASC, (number(CONVERT(position, 'USD'))) ASC",
     ],
   ])("rewrites withStockOrderKeys for %p", (query, expected) => {
     expect(withStockOrderKeys(query)).toBe(expected);

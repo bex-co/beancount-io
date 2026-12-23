@@ -3651,5 +3651,161 @@
     "ledger": "distinct-order.bean",
     "source": "w6/055",
     "query": "SELECT DISTINCT account, cost_label ORDER BY date DESC, account"
+  },
+  {
+    "id": "currency-beside-weight-asc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, weight ORDER BY weight"
+  },
+  {
+    "id": "currency-beside-weight-desc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, weight ORDER BY weight DESC"
+  },
+  {
+    "id": "currency-beside-weight-desc-limit",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, weight ORDER BY weight DESC LIMIT 3"
+  },
+  {
+    "id": "alias-currency-beside-weight",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS currency, weight ORDER BY weight DESC LIMIT 5"
+  },
+  {
+    "id": "currency-beside-position-asc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, position ORDER BY position"
+  },
+  {
+    "id": "currency-beside-position-desc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, position ORDER BY position DESC"
+  },
+  {
+    "id": "currency-beside-position-desc-limit",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, position ORDER BY position DESC LIMIT 3"
+  },
+  {
+    "id": "alias-currency-beside-position",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS currency, position ORDER BY position DESC LIMIT 5"
+  },
+  {
+    "id": "currency-beside-units-asc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, units(position) ORDER BY units(position)"
+  },
+  {
+    "id": "currency-beside-units-desc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, units(position) ORDER BY units(position) DESC"
+  },
+  {
+    "id": "currency-beside-units-desc-limit",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, units(position) ORDER BY units(position) DESC LIMIT 3"
+  },
+  {
+    "id": "alias-currency-beside-units",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS currency, units(position) ORDER BY units(position) DESC LIMIT 5"
+  },
+  {
+    "id": "currency-beside-cost-asc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, cost(position) ORDER BY cost(position)"
+  },
+  {
+    "id": "currency-beside-cost-desc",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, cost(position) ORDER BY cost(position) DESC"
+  },
+  {
+    "id": "currency-beside-cost-desc-limit",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency, cost(position) ORDER BY cost(position) DESC LIMIT 3"
+  },
+  {
+    "id": "alias-currency-beside-cost",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS currency, cost(position) ORDER BY cost(position) DESC LIMIT 5"
+  },
+  {
+    "id": "currency-ordered-by-weight",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency ORDER BY weight DESC"
+  },
+  {
+    "id": "currency-ordered-by-weight-limit",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT currency FROM postings ORDER BY weight LIMIT 4"
+  },
+  {
+    "id": "distinct-currency-ordered-by-weight",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT currency ORDER BY weight DESC"
+  },
+  {
+    "id": "alias-number-beside-position",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS number, position ORDER BY position DESC"
+  },
+  {
+    "id": "alias-length-beside-position",
+    "ledger": "order-keys.bean",
+    "source": "w6/056",
+    "query": "SELECT account AS length, position ORDER BY position"
+  },
+  {
+    "id": "distinct-number-expression-asc",
+    "ledger": "distinct-order.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT neg(number) AS m ORDER BY neg(number)"
+  },
+  {
+    "id": "distinct-number-expression-desc",
+    "ledger": "distinct-order.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT neg(number) AS m ORDER BY neg(number) DESC"
+  },
+  {
+    "id": "distinct-number-expression-limit",
+    "ledger": "distinct-order.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT neg(number) AS m ORDER BY neg(number) LIMIT 2"
+  },
+  {
+    "id": "distinct-number-column-aliased",
+    "ledger": "distinct-order.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT number AS n ORDER BY number DESC"
+  },
+  {
+    "id": "distinct-number-beside-account",
+    "ledger": "distinct-order.bean",
+    "source": "w6/056",
+    "query": "SELECT DISTINCT account AS a, abs(number) AS n ORDER BY account, abs(number) DESC"
   }
 ]

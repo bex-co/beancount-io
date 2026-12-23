@@ -847,9 +847,11 @@ postings with no subquery:
   the first of each set of equal rows, in order. When an `ORDER BY` sorts by a
   selected amount or position, the stock sort keys are projected as hidden
   trailing SELECT columns referenced by ordinal in `ORDER BY` and stripped
-  from the answer (w31-routine/497). When it names a key left out of the SELECT, the rows are
-  sorted in a subquery first (w6/055). Amounts and positions that differ only
-  in written places (`2 USD`, `2.00 USD`) are one row here, where stock's
+  from the answer (w31-routine/497). Any other selected key is named by its
+  ordinal, as `ORDER BY neg(number)` would split the group by written places
+  (w6/056). When it names a key left out of the SELECT, the rows are sorted in
+  a subquery first (w6/055). Amounts and positions that differ only in written
+  places (`2 USD`, `2.00 USD`) are one row here, where stock's
   `DISTINCT` lists both;
 - strings, dates, accounts and integers group as written, as they did. A
   set and an inventory are refused (below).
@@ -967,12 +969,15 @@ with no subquery, `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate, an `ORDER BY`
 key that reads an amount (`weight`, `price`, `units(position)`,
 `cost(position)`, `value(position[, …])`, `convert(position|<amount>, …)`,
 `neg(<amount>)`, `possign(<amount>, …)`, an alias or an ordinal of one) runs as
-`currency(x), number(x)`, and a
+`(currency(x)), (number(x))`, and a
 `position` key as the parts of stock's sort key, each in the key's direction
 (for a `SELECT DISTINCT` that `withStockGroupKeys` runs as a `GROUP BY`, those
 sort keys are appended as hidden SELECT columns referenced by ordinal and
-stripped from the answer). A key on one currency orders as before. Rows equal
-on every key keep their order on both sides. An amount beside a NULL
+stripped from the answer). The parentheses matter: the engine reads a bare call
+as the selected column its function is named after, so beside `currency`, or an
+item `AS currency`, a bare `currency(weight)` key sorts by that column (w6/056);
+one a query writes itself still does. A key on one currency orders as before.
+Rows equal on every key keep their order on both sides. An amount beside a NULL
 (`ORDER BY price` over postings without a price) fails in stock with
 `AttributeError`, and answers here with the NULLs first. The parts cost about
 0.03 s per 100,000 postings for an amount key and 0.2 s for a position key (in

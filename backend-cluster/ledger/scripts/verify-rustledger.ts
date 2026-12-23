@@ -2336,6 +2336,102 @@ async function verifyStockOrderKeys(): Promise<void> {
     },
     "SELECT DISTINCT ordered by units(position), weight or position preserves stock order and trailing-zero deduplication without leaking hidden columns (w31-routine/497)",
   );
+  // w6/056: an amount or position key beside a column named like a function
+  // of its sort keys, and a DISTINCT number ordered by its own expression.
+  const besideCurrency = {
+    "main.bean": [
+      "2025-01-01 open Assets:Cash",
+      "2025-01-01 open Assets:Inv",
+      "2025-01-01 open Expenses:Food",
+      '2025-01-02 * "Buy"',
+      "  Assets:Inv  1 ACME {50.00 USD}",
+      "  Assets:Cash",
+      '2025-01-03 * "Hotel"',
+      "  Expenses:Food  20.00 EUR",
+      "  Assets:Cash",
+      '2025-01-04 * "Coffee"',
+      "  Expenses:Food  3.00 USD",
+      "  Assets:Cash",
+      "",
+    ].join("\n"),
+  };
+  const writtenPlaces = {
+    "main.bean": [
+      "2025-01-01 open Assets:Cash",
+      "2025-01-01 open Expenses:Food",
+      '2025-01-02 * "Tea"',
+      "  Expenses:Food  2 USD",
+      "  Assets:Cash",
+      '2025-01-03 * "Tea"',
+      "  Expenses:Food  2.00 USD",
+      "  Assets:Cash",
+      "",
+    ].join("\n"),
+  };
+  const firstCells = (rows: unknown[][]) => rows.map(([cell]) => String(cell));
+  // Every key ranks the six postings by currency, then number.
+  const byWeight = ["EUR", "EUR", "USD", "USD", "USD", "ACME"];
+  const byUnits = ["ACME", "EUR", "EUR", "USD", "USD", "USD"];
+  const byPosition = ["USD", "USD", "USD", "EUR", "EUR", "ACME"];
+  const accounts = {
+    weight: ["Cash", "Food", "Cash", "Cash", "Food", "Inv"],
+    "units(position)": ["Inv", "Cash", "Food", "Cash", "Cash", "Food"],
+    "cost(position)": ["Cash", "Food", "Cash", "Cash", "Food", "Inv"],
+    position: ["Cash", "Cash", "Food", "Cash", "Food", "Inv"],
+  };
+  const besideCases: [string, string[], string[]][] = [
+    ["weight", byWeight, accounts.weight],
+    ["cost(position)", byWeight, accounts["cost(position)"]],
+    ["units(position)", byUnits, accounts["units(position)"]],
+    ["position", byPosition, accounts.position],
+  ];
+  for (const [key, currencies, names] of besideCases) {
+    for (const [item, wanted] of [
+      ["currency", currencies],
+      ["leaf(account) AS currency", names],
+    ] as const) {
+      for (const [suffix, expected] of [
+        ["", wanted],
+        [" DESC", [...wanted].reverse()],
+        [" DESC LIMIT 1", [...wanted].reverse().slice(0, 1)],
+      ] as const) {
+        for (const list of [item, `${item}, ${key}`]) {
+          const query = `SELECT ${list} ORDER BY ${key}${suffix}`;
+          const { rows } = await queryLedgerFilesResult(
+            besideCurrency,
+            "main.bean",
+            query,
+          );
+          deepStrictEqual(firstCells(rows), expected, `${query} (w6/056)`);
+        }
+      }
+    }
+  }
+  for (const [suffix, expected] of [
+    ["", ["-2", "2"]],
+    [" DESC", ["2", "-2"]],
+    [" DESC LIMIT 1", ["2"]],
+  ] as const) {
+    const query = `SELECT DISTINCT neg(number) AS m ORDER BY neg(number)${suffix}`;
+    const { rows } = await queryLedgerFilesResult(
+      writtenPlaces,
+      "main.bean",
+      query,
+    );
+    deepStrictEqual(firstCells(rows), expected, `${query} (w6/056)`);
+  }
+  const bareCall = await withLedger(besideCurrency, "main.bean", (ledger) =>
+    firstCells(
+      ledger.query(
+        "SELECT currency ORDER BY currency(weight) DESC, number(weight) DESC",
+      ).rows,
+    ),
+  );
+  deepStrictEqual(
+    bareCall,
+    ["USD", "USD", "USD", "EUR", "EUR", "ACME"],
+    "the raw engine still reads a bare currency(weight) key as the selected currency column, so the parentheses withStockOrderKeys writes are load-bearing (w6/056)",
+  );
   console.log(
     "✓ ORDER BY orders amounts by currency, then number, and positions by stock's sort key, SELECT DISTINCT included (w31-routine/353, w31-routine/497)",
   );
