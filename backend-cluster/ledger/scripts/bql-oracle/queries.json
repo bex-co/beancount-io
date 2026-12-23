@@ -3207,5 +3207,101 @@
     "ledger": "null-price-dates.bean",
     "source": "w31-routine/643",
     "query": "SELECT convert(u, 'USD', d) AS c FROM (SELECT cost_date AS d, units(position) AS u WHERE cost_date IS NOT NULL)"
+  },
+  {
+    "id": "splitcomp-minus-one",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT account, splitcomp(account, ':', -1) AS c ORDER BY account"
+  },
+  {
+    "id": "splitcomp-minus-two",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT account, splitcomp(account, ':', -2) AS c ORDER BY account"
+  },
+  {
+    "id": "splitcomp-minus-edges",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT splitcomp('', ':', -1) AS a, splitcomp(':', ':', -2) AS b, splitcomp('A::B', ':', -2) AS c, splitcomp('A:', ':', -1) AS d, splitcomp('A', ':', -0) AS e, splitcomp('1:2:3:4:5:6:7:8', (':'), (-8)) AS f LIMIT 1"
+  },
+  {
+    "id": "splitcomp-minus-nested",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT account, splitcomp(splitcomp(account, ':', -1), ':', -1) AS n, leaf(splitcomp(account, ':', -2)) AS l ORDER BY account"
+  },
+  {
+    "id": "splitcomp-minus-group",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT splitcomp(account, ':', -1) AS c, count(*) AS n GROUP BY c ORDER BY c"
+  },
+  {
+    "id": "splitcomp-minus-column-name",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT splitcomp(account, ':', -1) WHERE account ~ 'Checking'"
+  },
+  {
+    "id": "splitcomp-computed-index",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT account, splitcomp(account, ':', length('a') * 1) AS c ORDER BY account"
+  },
+  {
+    "id": "splitcomp-minus-other-separator",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT splitcomp('a,b,c', ',', -1) AS c LIMIT 1"
+  },
+  {
+    "id": "splitcomp-minus-past-limit",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT splitcomp('1:2:3:4:5:6:7:8:9', ':', -9) AS c LIMIT 1"
+  },
+  {
+    "id": "splitcomp-minus-computed",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT splitcomp(account, ':', 0 - 1) AS c ORDER BY c"
+  },
+  {
+    "id": "splitcomp-minus-column",
+    "ledger": "integer-arguments.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT splitcomp(account, ':', i) AS c FROM (SELECT account, -length('a') AS i) ORDER BY c"
+  },
+  {
+    "id": "getprice-lowercase",
+    "ledger": "null-price-dates.bean",
+    "source": "w6/050",
+    "query": "SELECT getprice('eur', 'usd') AS a, getprice('EUR', 'usd') AS b, getprice('Eur', 'USD') AS c, getprice('gbp', 'usd') AS d LIMIT 1"
+  },
+  {
+    "id": "getprice-lowercase-date",
+    "ledger": "null-price-dates.bean",
+    "source": "w6/050",
+    "query": "SELECT account, getprice('eur', 'usd', date) AS d, getprice('vbx', 'usd', cost_date) AS c ORDER BY account, date"
+  },
+  {
+    "id": "getprice-lowercase-column",
+    "ledger": "null-price-dates.bean",
+    "source": "w6/050",
+    "query": "SELECT DISTINCT currency, getprice(currency, 'usd') AS a, getprice(lower(currency), 'USD') AS b WHERE currency != 'USD' ORDER BY currency"
+  },
+  {
+    "id": "getprice-lowercase-group",
+    "ledger": "null-price-dates.bean",
+    "source": "w6/050",
+    "query": "SELECT currency, getprice(lower(first(currency)), 'usd') AS p WHERE currency != 'USD' GROUP BY currency ORDER BY currency"
+  },
+  {
+    "id": "getprice-lowercase-column-name",
+    "ledger": "null-price-dates.bean",
+    "source": "w6/050",
+    "query": "SELECT getprice('eur', 'usd') LIMIT 1"
   }
 ]

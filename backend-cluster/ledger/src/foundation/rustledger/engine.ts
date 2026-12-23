@@ -272,9 +272,11 @@ import { dateLiteralError } from "./date-literal-guard";
 import { mixedComparisonError } from "./mixed-comparison-guard";
 import { withStockCostLabel } from "./cost-label-column";
 import { withStockParentLeaf } from "./parent-leaf-functions";
+import { withStockGetpriceCase } from "./stock-getprice-case";
 import { withStockIntegerArguments } from "./stock-integer-arguments";
 import { withStockGroupKeys, withStockOrderKeys } from "./stock-group-keys";
 import { withStockOnly } from "./stock-only";
+import { splitcompIndexError, withStockSplitcomp } from "./stock-splitcomp";
 import { withStockDateFields } from "./stock-date-fields";
 import { functionGapError, withStockOpenMeta } from "./stock-function-gaps";
 import { parseDateLiteralError, withStockParseDate } from "./stock-parse-date";
@@ -2857,6 +2859,7 @@ async function answerQuery(
           ) ??
           joinstrArityError(query) ??
           functionGapError(query) ??
+          splitcompIndexError(query) ??
           stringConcatError(query) ??
           mixedComparisonError(query);
         if (refused !== undefined) return refused;
@@ -2904,6 +2907,13 @@ async function answerQuery(
   return answer;
 }
 
+/** The rewrites of single arguments, which the retry as written keeps. */
+function withStockArguments(query: string): string {
+  return withStockIntegerArguments(
+    withStockSplitcomp(withStockGetpriceCase(query)),
+  );
+}
+
 /**
  * `ledger.query(query)` with the statements, columns and functions the engine
  * reads differently read as stock reads them: `BALANCES … WHERE …`
@@ -2914,8 +2924,10 @@ async function answerQuery(
  * `getitem(open_meta(account), key)` stock reads and the engine refuses
  * (w31-routine/328), a metadata value compared with a typed one, converted to
  * its type (w31-routine/372), the computed integer arguments of `substr()`,
- * `round()` and `root()` and a negative `root()` count (w31-routine/641), and
- * a `getprice()` or `convert()` date that reads NULL (w31-routine/643). Since 0.25 the engine reads `accounts` on `#entries`,
+ * `round()` and `root()` and a negative `root()` count (w31-routine/641),
+ * a `getprice()` or `convert()` date that reads NULL (w31-routine/643), and a
+ * negative `splitcomp()` index and a `getprice()` currency in any case
+ * (w6/050). Since 0.25 the engine reads `accounts` on `#entries`,
  * `findfirst()`, `other_accounts`, `accounts` and the `has_account()` of
  * `#entries` and `#transactions` as stock does, and their rewrites are gone
  * (w6/m14).
@@ -2926,7 +2938,7 @@ async function answerQuery(
  * preservation and `finish()` stay active (w31-routine/507). If it still fails
  * (or `withStockOnly` made no change), the query runs again as written but for
  * `parse_date()`, the metadata conversions, the NULL price dates and the
- * integer arguments, so the error reads the user's spelling, no year comes
+ * arguments `withStockArguments` reads, so the error reads the user's spelling, no year comes
  * out before 100, no metadata comparison reads unconverted, no NULL date reads
  * the latest price and no integer argument is refused. If it succeeds, it keeps the column names the engine gives
  * the query as written.
@@ -2960,9 +2972,9 @@ function queryAsStock(
   // SELECT DISTINCT (w31-routine/497).
   const finish = (result: QueryResult) => dates.finish(groups.finish(result));
   // Last, so the integer arguments the other rewrites build are read too and
-  // the `parent()` calls a negative `root()` count runs as stay the engine's
-  // own (w31-routine/641).
-  const withoutOnly = withStockIntegerArguments(
+  // the `parent()` and `leaf()` calls a negative `root()` count or
+  // `splitcomp()` index runs as stay the engine's own (w31-routine/641, w6/050).
+  const withoutOnly = withStockArguments(
     withStockParentLeaf(
       withStockCostLabel(
         // After the GROUP BY keys: a SELECT DISTINCT they ran as a GROUP BY
@@ -3005,9 +3017,10 @@ function queryAsStock(
     result = ledger.query(withoutOnly);
   }
   if (hasError(result)) {
-    // The integer arguments stay read as stock reads them, so the error is
-    // never a refusal of one stock answers (w31-routine/641).
-    const asWritten = withStockIntegerArguments(dates.query);
+    // The arguments stay read as stock reads them, so the error is never a
+    // refusal of one stock answers (w31-routine/641), and no answer is another
+    // component or a missing price (w6/050).
+    const asWritten = withStockArguments(dates.query);
     const fallback =
       active === asWritten
         ? dates.finish(result)

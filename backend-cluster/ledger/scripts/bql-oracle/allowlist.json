@@ -785,5 +785,45 @@
       ".pm/w6/done/m14/README.md"
     ],
     "note": "Since 0.25 the engine reads meta('lineno') as the entry's line, as stock (w6/m14). The column is typed by its value (int) where stock types every metadata value object, as getitem-open-meta is."
+  },
+  {
+    "id": "splitcomp-minus-other-separator",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w6/done/050.md"
+    ],
+    "note": "The engine reads a negative splitcomp() index as 0. The query path answers a literal one at the separator ':' as its leaf() and parent() calls, which split at ':' alone, and refuses any other, naming grep('[^,]*$', x). Goes with an engine that counts from the end (upstream)."
+  },
+  {
+    "id": "splitcomp-minus-past-limit",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w6/done/050.md"
+    ],
+    "note": "The query path answers a literal negative splitcomp() index from -1 to -8, which bounds the text it adds, and refuses a longer one. Goes with an engine that counts from the end (upstream)."
+  },
+  {
+    "id": "splitcomp-minus-computed",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w6/done/050.md"
+    ],
+    "note": "The engine reads a negative splitcomp() index as 0, so one computed with '-' is refused; only a literal is answered. Goes with an engine that counts from the end (upstream)."
+  },
+  {
+    "id": "splitcomp-minus-column",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w6/done/050.md"
+    ],
+    "note": "The sign of a subquery's column is not known before the query runs, and the engine reads a negative splitcomp() index as 0, so the index is refused. Goes with an engine that counts from the end (upstream)."
   }
 ]

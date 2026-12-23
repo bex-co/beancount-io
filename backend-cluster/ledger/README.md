@@ -260,6 +260,29 @@ refusals of a computed negative count and one past the limit. `yarn verify:rustl
 computed integer argument or a negative root() count" check once an engine
 bump reads either, and the rewrite can go then.
 
+## BQL `splitcomp()` from the end
+
+Stock's `splitcomp(x, separator, index)` is `x.split(separator)[index]`, so
+`splitcomp(account, ':', -1)` is an account's last component. The engine reads
+every negative index as 0 and answered the first component, the account's
+root, with no error (w6/050). The query path (`stock-splitcomp.ts`) runs a
+literal index from -1 to -8 at the separator `':'` as the engine's own
+`leaf(parent(… x))`: `splitcomp(x, ':', -2)` runs as `leaf(parent(x))`. A text
+with fewer components reads NULL, as an index past the end does, where stock
+stops with an `IndexError`.
+
+Any other index that may be negative is refused with `BAD_USER_INPUT` naming
+`leaf()` and `grep('[^,]*$', x)`: another separator, a literal past -8, one
+computed with `-`, and one whose sign is not known before the query runs, such
+as a subquery's column or a metadata value. An index built only from numbers,
+`year`, `month`, `day`, `lineno`, `length()`, `count()` and the date functions
+of those names, without `-`, is never negative and runs as written.
+
+The oracle queries `splitcomp-*` pin the answers against stock and allowlist
+the refusals. `yarn verify:rustledger` fails its "raw engine no longer reads a
+negative splitcomp() index as 0" check once an engine bump counts from the
+end, and the rewrite and the refusal can go then.
+
 ## BQL string concatenation
 
 Stock beanquery concatenates strings with `+` (`'a' + 'b'` → `ab`), but the
@@ -524,6 +547,21 @@ is unchanged: the engine already refuses a NULL date there
 oracle pins the answers (`source: w31-routine/643`), and
 `yarn verify:rustledger` fails its "NULL getprice() or convert() date" check
 once the raw engine answers NULL itself; then this section goes.
+
+## BQL `getprice()` with lowercase currencies
+
+Stock's `getprice(base, quote)` upper-cases both currencies. The engine looks
+them up as written, so `getprice('eur', 'usd')` read NULL, as if the ledger
+held no such price (w6/050). The query path (`stock-getprice-case.ts`) writes a
+literal currency in upper case and runs any other one, such as a column or a
+metadata value, inside the engine's `upper()`, so every form answers as stock.
+`convert(…, 'usd')` is unchanged: stock does not upper-case there, and both
+leave the amount in its own currency.
+
+The oracle queries `getprice-lowercase*` pin the answers, and
+`yarn verify:rustledger` fails its "raw engine no longer reads getprice() of
+lowercase currencies as NULL" check once an engine bump reads any case; then
+this section goes.
 
 ## BQL `description` with an empty payee or narration
 

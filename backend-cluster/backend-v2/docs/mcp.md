@@ -2507,6 +2507,20 @@ literal from -1 to -32; a computed negative count is refused naming
 `parent()`. See the
 [ledger notes](../../ledger/README.md#bql-integer-arguments-to-substr-round-and-root).
 
+`splitcomp(account, ':', -1)` reads the last component, as stock does
+(`Checking` for `Assets:US:BofA:Checking`), for the separator `':'` and an
+index written as a literal from -1 to -8. The engine itself read a negative
+index as 0 and answered the first component. Any other index that is or may be
+negative (another separator, `0 - 1`, a subquery's column) is refused with
+`BAD_USER_INPUT` naming `leaf()` and `grep('[^,]*$', x)`. Where the text has
+fewer components the answer is NULL; stock stops with an error. See the
+[ledger notes](../../ledger/README.md#bql-splitcomp-from-the-end).
+
+`getprice('eur', 'usd')` answers as `getprice('EUR', 'USD')`, as in stock, and
+so does a currency read from a column or metadata. The engine itself read NULL
+for a lowercase currency. See the
+[ledger notes](../../ledger/README.md#bql-getprice-with-lowercase-currencies).
+
 `getprice(base, quote, date)` and `convert(<amount>, currency, date)` read
 NULL where the date is NULL, as in stock: `getprice(currency, 'USD',
 cost_date)` on a posting held without a cost, or `convert(units(position),

@@ -4728,6 +4728,180 @@
       ],
       "source": "w31-routine/328"
     },
+    "getprice-lowercase": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "a"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "b"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "c"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "d"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT getprice('eur', 'usd') AS a, getprice('EUR', 'usd') AS b, getprice('Eur', 'USD') AS c, getprice('gbp', 'usd') AS d LIMIT 1",
+      "rows": [
+        [
+          "1.20",
+          "1.20",
+          "1.20",
+          null
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "getprice-lowercase-column": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "currency"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "a"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "b"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT DISTINCT currency, getprice(currency, 'usd') AS a, getprice(lower(currency), 'USD') AS b WHERE currency != 'USD' ORDER BY currency",
+      "rows": [
+        [
+          "EUR",
+          "1.20",
+          "1.20"
+        ],
+        [
+          "VBX",
+          "60.00",
+          "60.00"
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "getprice-lowercase-column-name": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "getprice('eur', 'usd')"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT getprice('eur', 'usd') LIMIT 1",
+      "rows": [
+        [
+          "1.20"
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "getprice-lowercase-date": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "d"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account, getprice('eur', 'usd', date) AS d, getprice('vbx', 'usd', cost_date) AS c ORDER BY account, date",
+      "rows": [
+        [
+          "Assets:Broker",
+          "1.10",
+          "50.00"
+        ],
+        [
+          "Assets:Cash",
+          "1.10",
+          null
+        ],
+        [
+          "Assets:Cash",
+          "1.10",
+          null
+        ],
+        [
+          "Assets:Old",
+          "1.10",
+          null
+        ],
+        [
+          "Assets:Old",
+          "1.10",
+          null
+        ],
+        [
+          "Assets:Savings",
+          "1.10",
+          null
+        ],
+        [
+          "Equity:Opening",
+          "1.10",
+          null
+        ],
+        [
+          "Equity:Opening",
+          "1.10",
+          null
+        ],
+        [
+          "Equity:Opening",
+          "1.10",
+          null
+        ],
+        [
+          "Equity:Opening",
+          "1.10",
+          null
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "getprice-lowercase-group": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "currency"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "p"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT currency, getprice(lower(first(currency)), 'usd') AS p WHERE currency != 'USD' GROUP BY currency ORDER BY currency",
+      "rows": [
+        [
+          "EUR",
+          "1.20"
+        ],
+        [
+          "VBX",
+          "60.00"
+        ]
+      ],
+      "source": "w6/050"
+    },
     "group-by-id-anomalies": {
       "columns": [
         {
@@ -18907,6 +19081,291 @@
       "query": "SELECT tags, count(*) AS n GROUP BY 1",
       "source": "w31-routine/351"
     },
+    "splitcomp-computed-index": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "c"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT account, splitcomp(account, ':', length('a') * 1) AS c ORDER BY account",
+      "rows": [
+        [
+          "Assets:US:BofA:Checking",
+          "US"
+        ],
+        [
+          "Equity:Opening",
+          "Opening"
+        ],
+        [
+          "Expenses:Food:Groceries",
+          "Food"
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "splitcomp-minus-column": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "c"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT splitcomp(account, ':', i) AS c FROM (SELECT account, -length('a') AS i) ORDER BY c",
+      "rows": [
+        [
+          "Checking"
+        ],
+        [
+          "Groceries"
+        ],
+        [
+          "Opening"
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "splitcomp-minus-column-name": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "splitcomp(account, ':', -1)"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT splitcomp(account, ':', -1) WHERE account ~ 'Checking'",
+      "rows": [
+        [
+          "Checking"
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "splitcomp-minus-computed": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "c"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT splitcomp(account, ':', 0 - 1) AS c ORDER BY c",
+      "rows": [
+        [
+          "Checking"
+        ],
+        [
+          "Groceries"
+        ],
+        [
+          "Opening"
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "splitcomp-minus-edges": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "a"
+        },
+        {
+          "dtype": "str",
+          "name": "b"
+        },
+        {
+          "dtype": "str",
+          "name": "c"
+        },
+        {
+          "dtype": "str",
+          "name": "d"
+        },
+        {
+          "dtype": "str",
+          "name": "e"
+        },
+        {
+          "dtype": "str",
+          "name": "f"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT splitcomp('', ':', -1) AS a, splitcomp(':', ':', -2) AS b, splitcomp('A::B', ':', -2) AS c, splitcomp('A:', ':', -1) AS d, splitcomp('A', ':', -0) AS e, splitcomp('1:2:3:4:5:6:7:8', (':'), (-8)) AS f LIMIT 1",
+      "rows": [
+        [
+          "",
+          "",
+          "",
+          "",
+          "A",
+          "1"
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "splitcomp-minus-group": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "c"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT splitcomp(account, ':', -1) AS c, count(*) AS n GROUP BY c ORDER BY c",
+      "rows": [
+        [
+          "Checking",
+          3
+        ],
+        [
+          "Groceries",
+          2
+        ],
+        [
+          "Opening",
+          1
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "splitcomp-minus-nested": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "n"
+        },
+        {
+          "dtype": "str",
+          "name": "l"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT account, splitcomp(splitcomp(account, ':', -1), ':', -1) AS n, leaf(splitcomp(account, ':', -2)) AS l ORDER BY account",
+      "rows": [
+        [
+          "Assets:US:BofA:Checking",
+          "Checking",
+          "BofA"
+        ],
+        [
+          "Equity:Opening",
+          "Opening",
+          "Equity"
+        ],
+        [
+          "Expenses:Food:Groceries",
+          "Groceries",
+          "Food"
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "splitcomp-minus-one": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "c"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT account, splitcomp(account, ':', -1) AS c ORDER BY account",
+      "rows": [
+        [
+          "Assets:US:BofA:Checking",
+          "Checking"
+        ],
+        [
+          "Equity:Opening",
+          "Opening"
+        ],
+        [
+          "Expenses:Food:Groceries",
+          "Groceries"
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "splitcomp-minus-other-separator": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "c"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT splitcomp('a,b,c', ',', -1) AS c LIMIT 1",
+      "rows": [
+        [
+          "c"
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "splitcomp-minus-past-limit": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "c"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT splitcomp('1:2:3:4:5:6:7:8:9', ':', -9) AS c LIMIT 1",
+      "rows": [
+        [
+          "1"
+        ]
+      ],
+      "source": "w6/050"
+    },
+    "splitcomp-minus-two": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "c"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT account, splitcomp(account, ':', -2) AS c ORDER BY account",
+      "rows": [
+        [
+          "Assets:US:BofA:Checking",
+          "BofA"
+        ],
+        [
+          "Equity:Opening",
+          "Equity"
+        ],
+        [
+          "Expenses:Food:Groceries",
+          "Food"
+        ]
+      ],
+      "source": "w6/050"
+    },
     "str-balance": {
       "columns": [
         {
@@ -19589,5 +20048,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "bc12a11da666901ce89076f5b28b359a94fbac9a7b233daaac96b86834f35553"
+  "sourceHash": "59d9ca065650e6e53a9a93ff11c1ff25b0c6a31c5de8b2e021e3055e068d940c"
 }

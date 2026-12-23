@@ -2632,6 +2632,84 @@ async function verifyStockIntegerArguments(): Promise<void> {
 }
 
 /**
+ * The engine reads a negative `splitcomp()` index as 0 and looks `getprice()`
+ * currencies up as written, where stock counts from the end and upper-cases
+ * both (w6/050). The query path runs the first as `leaf(parent(…))` or refuses
+ * it (`stock-splitcomp.ts`) and the second in upper case
+ * (`stock-getprice-case.ts`); the BQL oracle pins the answers against stock.
+ * The raw checks turn red once the engine reads either as stock, and that
+ * rewrite can go then; they also pin the edges the rewrites rely on.
+ */
+async function verifyStockSplitcompAndGetpriceCase(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:US:Cash EUR",
+      "2026-01-01 open Equity:Opening EUR",
+      "2026-01-01 price EUR 1.10 USD",
+      '2026-01-02 * "Opening"',
+      '  cur: "eur"',
+      "  Assets:US:Cash  10 EUR",
+      "  Equity:Opening",
+      "",
+    ].join("\n"),
+  };
+  const raw = await withLedger(files, "main.bean", (ledger) => {
+    const row = (items: string) =>
+      ledger.query(`SELECT ${items} WHERE account ~ 'Cash'`).rows[0];
+    return {
+      split: row("splitcomp(account, ':', -1), splitcomp(account, ':', 0 - 1)"),
+      price: row("getprice('eur', 'USD'), getprice('EUR', 'usd')"),
+      edges: row(
+        "leaf(''), leaf(':'), leaf(parent(':')), leaf(parent('A:')), leaf(parent('A')), upper(entry_meta('cur')), upper(entry_meta('none'))",
+      ),
+    };
+  });
+  deepStrictEqual(
+    raw.split,
+    ["Assets", "Assets"],
+    "the raw engine no longer reads a negative splitcomp() index as 0, so the splitcomp() rewrite and refusal may be removable",
+  );
+  deepStrictEqual(
+    raw.price,
+    [null, null],
+    "the raw engine no longer reads getprice() of lowercase currencies as NULL, so the getprice() case rewrite may be removable",
+  );
+  deepStrictEqual(
+    raw.edges,
+    ["", "", "", "A", null, "EUR", null],
+    "the raw engine's leaf(), parent() and upper() still read the edges the splitcomp() and getprice() rewrites run on",
+  );
+  const piped = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT splitcomp(account, ':', -1) AS a, splitcomp(account, ':', -4) AS b, getprice('eur', 'usd') AS p, getprice(entry_meta('cur'), 'usd') AS q, getprice(entry_meta('none'), 'usd') AS n WHERE account ~ 'Cash'",
+  );
+  deepStrictEqual(
+    [piped.errors, piped.rows],
+    [[], [["Cash", null, "1.10", "1.10", null]]],
+    "the query path counts splitcomp() components from the end and reads getprice() currencies in any case",
+  );
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(files["main.bean"]) as never,
+    {} as never,
+  );
+  await rejects(
+    shell.queryShell({
+      ledgerId: "synthetic/splitcomp-index",
+      userId: undefined,
+      query: "SELECT splitcomp(narration, ',', -1)",
+    }),
+    (error: Error) =>
+      error instanceof BadUserInputError &&
+      error.message.includes("Use leaf(x)"),
+    "a negative splitcomp() index the query path cannot answer is refused with BAD_USER_INPUT naming leaf()",
+  );
+  console.log(
+    "✓ splitcomp() counts from the end or is refused, and getprice() reads currencies in any case, as stock (w6/050)",
+  );
+}
+
+/**
  * The engine reads a NULL date given to `getprice()` or `convert()` as the
  * latest price, where stock answers NULL (w31-routine/643). The query path
  * runs each such call inside `possign(…, str(<date>))`, NULL for a NULL date
@@ -19860,6 +19938,8 @@ poptag #qa-pushed
   await verifyStockEntryAttributes();
   // w31-routine/641: the engine refuses a computed integer argument and a negative root() count.
   await verifyStockIntegerArguments();
+  // w6/050: the engine reads a negative splitcomp() index as 0 and a lowercase getprice() currency as NULL.
+  await verifyStockSplitcompAndGetpriceCase();
   // w31-routine/643: the engine reads a NULL getprice() or convert() date as the latest price.
   await verifyStockNullPriceDates();
   // w31-routine/513: parenthesized, BETWEEN, negated, and literal-first FROM filters stay postings.
