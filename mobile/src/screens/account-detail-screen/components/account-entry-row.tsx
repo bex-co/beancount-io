@@ -11,7 +11,13 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { ColorTheme } from "@/types/theme-props";
-import { fontSizes, fontWeights, gutter, useTheme } from "@/common/theme";
+import {
+  fontSizes,
+  fontWeights,
+  gutter,
+  space,
+  useTheme,
+} from "@/common/theme";
 import { AmountText } from "@/components/amount-text";
 import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
 import { AccountTypeIcon } from "@/components/account-type-icon";
@@ -74,6 +80,7 @@ const getStyles = (theme: ColorTheme) =>
     },
     trailingStacked: {
       alignItems: "flex-start",
+      marginStart: 0,
       marginTop: 4,
     },
     middleColumn: {
@@ -120,8 +127,11 @@ const getStyles = (theme: ColorTheme) =>
       fontWeight: fontWeights.medium,
       color: theme.black80,
     },
+    // Keeps a cut name, a chip or the "!" badge off the figures, by the gap
+    // Transactions rows leave (w23-routine/460).
     trailing: {
       alignItems: "flex-end",
+      marginStart: space.sm,
     },
     change: {
       fontSize: fontSizes.md,
@@ -277,9 +287,10 @@ export function AccountEntryRow({
   // A row whose widest trailing line, the change or a caption under it, is
   // wider than its share stacks at any size, as Transactions rows do
   // (w23-routine/328): an 18-decimal ETH change cut the payee to "qa-2026…"
-  // (w23-routine/336). Until the row is measured it keeps the side-by-side
-  // geometry.
-  const room = (rowWidth - 2 * gutter) * ROW_AMOUNT_SHARE;
+  // (w23-routine/336). The gap before the figures comes out of their share, so
+  // the icon and name keep their half of the row. Until the row is measured it
+  // keeps the side-by-side geometry.
+  const room = (rowWidth - 2 * gutter) * ROW_AMOUNT_SHARE - space.sm;
   const stacked =
     largeText ||
     amountOverflows(changeText, fontSizes.md, fontScale, room) ||

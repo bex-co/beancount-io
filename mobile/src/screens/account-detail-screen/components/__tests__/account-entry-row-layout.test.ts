@@ -3,6 +3,7 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 import * as dynamicType from "../../../../common/theme/dynamic-type";
+import { space } from "../../../../common/theme/spacing";
 import { fontSizes } from "../../../../common/theme/typography";
 import { HERO_AMOUNT_FIT } from "../../../../components/amount-text/hero-amount-fit";
 import {
@@ -78,6 +79,7 @@ function load(
       fontSizes,
       fontWeights: {},
       gutter: 16,
+      space,
       useTheme: () => ({
         colorTheme: { success: "success", error: "error", black80: "neutral" },
       }),
@@ -1006,6 +1008,43 @@ describe("AccountEntryRow with a trailing line wider than half the row", () => {
     cursor = 0;
     const row = RealRow({ row: onEthAccount, currency: "USD" });
     expect(flat(row.props.style).flexDirection).toBe("row");
+  });
+
+  // w23-routine/460: the figures began where the name column ends, so a cut
+  // name, a chip or the "!" badge touched "Balance: $83,250.03".
+  it("leaves Transactions' gap between the name and the figures beside it", () => {
+    const long = { ...acme, title: "Investing 60% of cash in RGAGX" };
+    for (const row of [long, { ...long, flag: "!" }, open]) {
+      const beside = layOut(row, 1);
+      expect(beside.stacked).toBe(false);
+      expect(flat(beside.trailing.props.style).marginStart).toBe(8);
+      // Under the name there is nothing to clear: the figures line up with
+      // the icon.
+      const under = layOut(row, 1.786);
+      expect(under.stacked).toBe(true);
+      expect(flat(under.trailing.props.style).marginStart).toBe(0);
+    }
+  });
+
+  it("counts that gap in the figures' half of the row", () => {
+    const coins = (change: number) =>
+      layOut(
+        {
+          ...reward,
+          change,
+          balance: 0,
+          units: { currency: "FIXC", scale: 0, cost: null },
+        },
+        1,
+      );
+    // Half of the row is 179 pt: 168 pt of figures leave room for the gap,
+    // 176.4 pt do not.
+    const fits = coins(-34567890123);
+    expect(fits.lines[0]).toBe("-34,567,890,123 FIXC");
+    expect(fits.stacked).toBe(false);
+    const over = coins(-234567890123);
+    expect(over.lines[0]).toBe("-234,567,890,123 FIXC");
+    expect(over.stacked).toBe(true);
   });
 });
 
