@@ -1,6 +1,7 @@
 import * as http from "node:http";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
+import * as zlib from "node:zlib";
 import type { AddressInfo } from "node:net";
 import Koa from "koa";
 import Router from "@koa/router";
@@ -29,6 +30,7 @@ import {
 } from "../../data/config";
 import {
   CIMD_DRAFT,
+  CLIENT_FETCH_BODY_LIMITS,
   oauthWellKnownPath,
   selectOAuthResource,
   setOidcRoutes,
@@ -365,6 +367,74 @@ function pkce() {
     .update(codeVerifier)
     .digest("base64url");
   return { codeVerifier, codeChallenge };
+}
+
+type BodyEncoding = "plain" | "gzip";
+
+/** How much of a served body its reader took, and whether it cancelled the rest. */
+interface BodyMeter {
+  delivered: number;
+  cancelled: boolean;
+}
+
+/** `document` as JSON, with whitespace before its closing bracket up to `size` bytes. */
+function padded(document: unknown, size: number): Buffer {
+  const json = JSON.stringify(document);
+  return Buffer.from(
+    json.slice(0, -1) + " ".repeat(size - json.length) + json.slice(-1),
+  );
+}
+
+/**
+ * A 200 response with `body`, read the way fetch hands a network body over:
+ * plain in 16 KiB chunks with no declared length, or gzip-compressed and
+ * decoded as it is read, its `content-length` the compressed size. Only what
+ * the reader pulls is handed over, and `meter` counts it.
+ */
+function meteredResponse(
+  body: Buffer,
+  encoding: BodyEncoding,
+  meter: BodyMeter,
+): Response {
+  const compressed = encoding === "gzip" ? zlib.gzipSync(body) : undefined;
+  let offset = 0;
+  const source = compressed
+    ? new Blob([compressed])
+        .stream()
+        .pipeThrough(new DecompressionStream("gzip"))
+        .getReader()
+    : new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (offset >= body.length) return controller.close();
+          controller.enqueue(body.subarray(offset, (offset += 16 * 1024)));
+        },
+      }).getReader();
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        const { done, value } = await source.read();
+        if (done) return controller.close();
+        meter.delivered += value.byteLength;
+        controller.enqueue(value);
+      },
+      cancel(reason) {
+        meter.cancelled = true;
+        return source.cancel(reason);
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return new Response(stream, {
+    headers: {
+      "content-type": "application/json",
+      ...(compressed
+        ? {
+            "content-encoding": "gzip",
+            "content-length": String(compressed.length),
+          }
+        : {}),
+    },
+  });
 }
 
 // The issuer must be known before setOidcRoutes constructs the Provider, so
@@ -4377,6 +4447,220 @@ describe("oidc-route: unified MCP + identity provider", () => {
           authUrlFor(clientId, redirectUri, "openid offline_access"),
         ),
         redirectUri,
+      );
+    });
+  });
+
+  // ── Documents fetched about a client ──────────────────────────────────────
+  //
+  // Each padded body below is 2 MiB of valid JSON, so reading it whole would
+  // succeed: only the cap can refuse it. Compressed, it is under 5 KiB, so its
+  // declared length passes every cap and only the read itself can stop.
+
+  describe("documents fetched about a client are read only up to a cap", () => {
+    const realFetch = globalThis.fetch;
+    const served = new Map<string, () => Response>();
+    const redirectUri = "https://mcp-client.example.test/callback";
+
+    beforeEach(() => {
+      served.clear();
+      jest
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(
+          (input: string | URL | Request, init?: RequestInit) => {
+            const url = input instanceof Request ? input.url : String(input);
+            const respond = served.get(url);
+            return respond
+              ? Promise.resolve(respond())
+              : realFetch(input, init);
+          },
+        );
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    /** Serves `document` at `url`, padded to 2 MiB when `encoding` is given. */
+    function serve(
+      url: string,
+      document: unknown,
+      encoding?: BodyEncoding,
+    ): BodyMeter {
+      const meter: BodyMeter = { delivered: 0, cancelled: false };
+      served.set(url, () =>
+        encoding
+          ? meteredResponse(padded(document, 2 * 1024 * 1024), encoding, meter)
+          : Response.json(document),
+      );
+      return meter;
+    }
+
+    /** Stopped within one read of the cap, and told the body to stop sending. */
+    function expectStoppedAt(meter: BodyMeter, limit: number) {
+      expect(meter.delivered).toBeGreaterThan(limit);
+      expect(meter.delivered).toBeLessThanOrEqual(limit + 64 * 1024);
+      expect(meter.cancelled).toBe(true);
+    }
+
+    const ENCODINGS: BodyEncoding[] = ["plain", "gzip"];
+
+    describe("sector_identifier_uri", () => {
+      const limit = CLIENT_FETCH_BODY_LIMITS.sector_identifier_uri;
+
+      it.each(ENCODINGS)(
+        "refuses a registration whose document is past the cap (%s)",
+        async (encoding) => {
+          const sector = `https://sector.example.test/${encoding}.json`;
+          const meter = serve(sector, [redirectUri], encoding);
+          const reg = await registerHost([redirectUri], {
+            sector_identifier_uri: sector,
+          });
+          expect(reg).toMatchObject({ status: 400, clientId: undefined });
+          expectStoppedAt(meter, limit);
+        },
+      );
+
+      it("registers a client whose document is small", async () => {
+        const sector = "https://sector.example.test/small.json";
+        serve(sector, [redirectUri]);
+        const reg = await registerHost([redirectUri], {
+          sector_identifier_uri: sector,
+        });
+        expect(reg.status).toBe(201);
+      });
+
+      // oidc-provider checks the document again whenever it loads the stored
+      // client, so a client can register with a small one and grow it later.
+      it("refuses a registered client whose document has since grown past the cap", async () => {
+        const sector = "https://sector.example.test/grows.json";
+        serve(sector, [redirectUri]);
+        const reg = await registerHost([redirectUri], {
+          sector_identifier_uri: sector,
+        });
+        expect(reg.status).toBe(201);
+
+        const meter = serve(sector, [redirectUri], "gzip");
+        const res = await fetch(authUrlFor(reg.clientId!, redirectUri), {
+          redirect: "manual",
+        });
+        expect(res.status).toBe(400);
+        expect(res.headers.get("location")).toBeNull();
+        expectStoppedAt(meter, limit);
+      });
+    });
+
+    describe("jwks_uri", () => {
+      const limit = CLIENT_FETCH_BODY_LIMITS.jwks_uri;
+
+      /**
+       * A `private_key_jwt` client registered with `jwks_uri`, and a token
+       * request it signed. oidc-provider fetches the key set only when it
+       * authenticates the client; the code is not one it issued, so a client
+       * that authenticates gets `invalid_grant`.
+       */
+      async function keyHolder(jwksUri: string) {
+        const { privateKey, publicKey } = await generateKeyPair("ES256");
+        const key = {
+          ...(await exportJWK(publicKey)),
+          kid: "client-key",
+          alg: "ES256",
+          use: "sig",
+        };
+        const reg = await registerHost([redirectUri], {
+          token_endpoint_auth_method: "private_key_jwt",
+          token_endpoint_auth_signing_alg: "ES256",
+          jwks_uri: jwksUri,
+        });
+        expect(reg.status).toBe(201);
+        const clientId = reg.clientId!;
+        return {
+          // Padding a set with copies of the key still verifies it.
+          keys: { keys: [key, key, key, key, key, key, key, key] },
+          async requestToken() {
+            const assertion = await new SignJWT({})
+              .setProtectedHeader({ alg: "ES256", kid: key.kid })
+              .setIssuer(clientId)
+              .setSubject(clientId)
+              .setAudience(ISSUER)
+              .setJti(crypto.randomUUID())
+              .setIssuedAt()
+              .setExpirationTime("1m")
+              .sign(privateKey);
+            const res = await fetch(`${ISSUER}/api-gateway/oauth/token`, {
+              method: "POST",
+              headers: { "content-type": "application/x-www-form-urlencoded" },
+              body: new URLSearchParams({
+                grant_type: "authorization_code",
+                code: "not-a-code-this-server-issued",
+                code_verifier: pkce().codeVerifier,
+                redirect_uri: redirectUri,
+                client_id: clientId,
+                client_assertion_type:
+                  "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+                client_assertion: assertion,
+              }),
+            });
+            const body = (await res.json()) as { error?: string };
+            return { status: res.status, error: body.error };
+          },
+        };
+      }
+
+      it.each(ENCODINGS)(
+        "refuses client authentication when the key set is past the cap (%s)",
+        async (encoding) => {
+          const jwksUri = `https://keys.example.test/${encoding}.json`;
+          const holder = await keyHolder(jwksUri);
+          const meter = serve(jwksUri, holder.keys, encoding);
+          expect(await holder.requestToken()).toEqual({
+            status: 401,
+            error: "invalid_client",
+          });
+          expectStoppedAt(meter, limit);
+        },
+      );
+
+      it("authenticates a client whose key set is a few KB", async () => {
+        const jwksUri = "https://keys.example.test/small.json";
+        const holder = await keyHolder(jwksUri);
+        serve(jwksUri, holder.keys);
+        const size = JSON.stringify(holder.keys).length;
+        expect(size).toBeGreaterThan(1024);
+        expect(size).toBeLessThan(limit);
+        expect(await holder.requestToken()).toEqual({
+          status: 400,
+          error: "invalid_grant",
+        });
+      });
+    });
+
+    describe("client_id metadata document", () => {
+      const limit = CLIENT_FETCH_BODY_LIMITS["client_id metadata document"];
+
+      it.each(ENCODINGS)(
+        "refuses an authorization whose document is past the cap (%s)",
+        async (encoding) => {
+          // A reviewed publisher, at a URL no other test has cached.
+          const clientId = `https://claude.ai/oauth/${encoding}-padded-client-metadata`;
+          const callback = "https://claude.ai/api/mcp/auth_callback";
+          const meter = serve(
+            clientId,
+            {
+              client_id: clientId,
+              client_name: "Padded",
+              redirect_uris: [callback],
+              grant_types: ["authorization_code", "refresh_token"],
+              response_types: ["code"],
+              token_endpoint_auth_method: "none",
+            },
+            encoding,
+          );
+          const res = await fetch(authUrlFor(clientId, callback), {
+            redirect: "manual",
+          });
+          expect(res.status).toBe(400);
+          expect(res.headers.get("location")).toBeNull();
+          expect(await res.text()).toContain("invalid_client");
+          expectStoppedAt(meter, limit);
+        },
       );
     });
   });

@@ -156,6 +156,21 @@ export function selectOAuthResource(
 export const CIMD_DRAFT = "draft-03";
 
 /**
+ * The most oidc-provider reads of each document it fetches about a client, in
+ * bytes after any `content-encoding` is decoded. Its own defaults cap only the
+ * metadata document. Past its cap a fetch stops reading, and the request that
+ * needed the document fails: registration or a stored client's lookup for a
+ * sector document, client authentication (or any other use of the client's
+ * keys) for a key set, an authorization for a metadata document. Real
+ * documents are far smaller: a key set is a few KB.
+ */
+export const CLIENT_FETCH_BODY_LIMITS = {
+  "client_id metadata document": 5 * 1024,
+  jwks_uri: 64 * 1024,
+  sector_identifier_uri: 16 * 1024,
+} as const;
+
+/**
  * The domain publishing a CIMD client's metadata, or null for any other client.
  * oidc-provider marks every client it builds from a metadata document with a
  * non-enumerable `clientIdMetadataDocument`, so this never guesses from the
@@ -530,6 +545,8 @@ export function setOidcRoutes(
         }
       },
     },
+
+    fetchResponseBodyLimits: CLIENT_FETCH_BODY_LIMITS,
 
     clientDefaults: {
       id_token_signed_response_alg: "ES256",
