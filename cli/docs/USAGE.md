@@ -2839,8 +2839,8 @@ names no lot, and the sale is priced in that currency with the proceeds at
 their rate in it. Bulk input rejects the row as `Row N, postings.<i>`, `bea import`
 marks it `invalid`, and `bea ask` text is refused the same way. A `{}` sale
 the write adds that `STRICT` booking finds ambiguous among several lots
-(`Ambiguous matches`) is refused with the same lots named (a transfer gets the
-transfer form below); a sale larger than
+(`Ambiguous matches`) is refused with the same lots named (a transfer or a
+split gets its own form, below); a sale larger than
 the whole holding is refused as before. `NONE` booking never fills `{}` from a
 held lot, so advice for an account under it always names lots, the same way:
 the oldest lot that covers the sale, or one leg per lot, oldest first. A `{}`
@@ -2937,6 +2937,23 @@ leave one account and all arrive in others, with no price. One that also takes
 in money, for a gains leg or from the account the units go to (as with trading
 accounts), or that takes the units back at a cost no held lot has, is a sale, and
 keeps the sale form above.
+
+A stock split gives up the old units and takes the new ones back into the same
+account for the same total cost, so its old units name their lot and its new
+units keep that lot's date: `'Assets:Broker -10 VTI {100.00 USD, 2025-01-10}'` and
+`'Assets:Broker 20 VTI {50.00 USD, 2025-01-10}'`. With `{}` on the old units it
+writes when Beancount finds the lot: an account's one lot, the whole holding, or
+the oldest under `FIFO`. Where it finds none, or another one, the refusal gives
+those postings (exit **2**, nothing written) and says why. The lot is the one
+whose cost, or date, the new units carry; where neither tells lots apart they are
+taken in the order of the account's booking, and the refusal says so. New units
+keep the cost as typed, take the lot's date over any other, and are given the
+lot's own cost where a rounded one (`30 VTI {33.3333 USD}` for 1000.00 USD) would
+not balance; one posting for several lots becomes one for each. Bulk input,
+`bea import` and `bea ask` text are refused the same way. A split has no price
+and brings in no money: a transaction with either, with an income account, or
+with new units that cost another total than the lots did is a sale beside a
+purchase, and keeps the sale form above.
 
 Round-trip guarantee: the `units`, `cost`, `price`, and `price_total` shapes
 in `add transaction --json` output are valid `add transactions` input, so a
