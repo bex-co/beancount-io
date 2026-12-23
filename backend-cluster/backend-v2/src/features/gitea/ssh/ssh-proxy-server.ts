@@ -2,7 +2,7 @@ import { Server, utils } from "ssh2";
 import type { Connection, ServerChannel, AuthContext } from "ssh2";
 import { logger } from "@/shared/logger";
 import { checkRateLimit, isRateLimited } from "@/shared/rate-limiter";
-import { RateLimitedError } from "@/shared/errors";
+import { firstChars, RateLimitedError } from "@/shared/errors";
 import {
   parseGitExecCommand,
   isWrite,
@@ -361,7 +361,7 @@ export class SshProxyServer {
           const request = parseGitExecCommand(info.command);
           if (!request) {
             log.warn("refused an exec request", {
-              command: info.command.slice(0, 120),
+              command: firstChars(info.command, 120),
             });
             reject?.();
             return;

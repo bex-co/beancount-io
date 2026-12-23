@@ -265,6 +265,15 @@ describe("summarizeAiError", () => {
       message: `could not fetch ${UPLOAD_PATH}`,
     });
   });
+
+  it("cuts its message at a whole character, as its characters bound promises", () => {
+    const emoji = "\u{1F600}";
+    const summary = summarizeAiError(
+      new Error("x".repeat(499) + emoji + "y".repeat(20)),
+    );
+
+    expect(summary.message).toBe(`${"x".repeat(499)}${emoji}…`);
+  });
 });
 
 describe("ModelCallError", () => {

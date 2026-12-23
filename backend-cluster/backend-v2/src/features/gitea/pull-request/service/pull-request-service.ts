@@ -15,6 +15,7 @@ import {
   DomainError,
   echoValue,
   ErrorCategory,
+  firstChars,
   InternalServerError,
   NotFoundError,
   ResourceLimitReachedError,
@@ -121,7 +122,7 @@ async function clientFailureDetail(
     if (typeof text !== "function") return undefined;
     try {
       const raw = String(await (text as () => Promise<string>).call(error));
-      return raw.trim().slice(0, 500) || undefined;
+      return firstChars(raw.trim(), 500) || undefined;
     } catch {
       return undefined;
     }

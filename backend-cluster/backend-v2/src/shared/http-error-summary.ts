@@ -15,6 +15,8 @@
  * HTTP error keeps its name, code, status and message, and its `cause` is
  * summarised the same way.
  */
+import { cutChars } from "./errors/bound-echoes";
+
 export interface HttpErrorSummary {
   name: string;
   message: string;
@@ -55,7 +57,7 @@ function safeMessage(message: string): string {
   const text = message
     .replace(/\b([a-z][a-z\d+.-]*:\/\/)[^\s/?#"'<>@]*@/gi, "$1")
     .replace(/\b([a-z][a-z\d+.-]*:\/\/[^\s?#"'<>]*)[?#][^\s"'<>]*/gi, "$1");
-  return text.length > MESSAGE_MAX ? `${text.slice(0, MESSAGE_MAX)}…` : text;
+  return cutChars(text, MESSAGE_MAX);
 }
 
 /**

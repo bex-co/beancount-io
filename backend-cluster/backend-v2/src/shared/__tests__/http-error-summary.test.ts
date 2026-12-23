@@ -184,6 +184,15 @@ describe("summarizeHttpError", () => {
     expect(summary.message).toHaveLength(501);
     expect(summary).not.toHaveProperty("code");
   });
+
+  it("bounds the message in characters, cutting at whole characters", () => {
+    const emoji = "\u{1F600}";
+    const summary = summarizeHttpError(
+      new Error("x".repeat(499) + emoji + "y".repeat(20)),
+    );
+
+    expect(summary.message).toBe(`${"x".repeat(499)}${emoji}…`);
+  });
 });
 
 describe("stackFrames", () => {

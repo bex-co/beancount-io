@@ -33,6 +33,12 @@ describe("stripHtml", () => {
     expect(result.endsWith("...")).toBe(true);
   });
 
+  it("should cut at whole characters, never splitting one", () => {
+    const emoji = "\u{1F600}";
+    const result = stripHtml("a".repeat(199) + emoji + "b".repeat(20));
+    expect(result).toBe(`${"a".repeat(199)}${emoji}...`);
+  });
+
   it("should not truncate text under 200 characters", () => {
     const shortText = "a".repeat(150);
     const html = `<p>${shortText}</p>`;

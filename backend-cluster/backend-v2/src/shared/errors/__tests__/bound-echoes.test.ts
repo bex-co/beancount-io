@@ -9,7 +9,7 @@ import {
   NotFoundError,
   BadUserInputError,
 } from "@/shared/errors";
-import { ECHO_MAX } from "../bound-echoes";
+import { cutChars, ECHO_MAX, firstChars } from "../bound-echoes";
 import { restErrorMiddleware } from "@/server/rest/error-middleware";
 import { formatError } from "@/server/graphql/format-error";
 import {
@@ -24,6 +24,23 @@ import {
  */
 const LONG = "z".repeat(5000);
 const bounded = `${"z".repeat(ECHO_MAX)}…`;
+describe("firstChars and cutChars", () => {
+  const emoji = "\u{1F600}";
+
+  it("cut at whole characters, never splitting an astral one", () => {
+    const text = "x".repeat(499) + emoji + "y".repeat(20);
+    expect(firstChars(text, 500)).toBe("x".repeat(499) + emoji);
+    expect(cutChars(text, 500)).toBe("x".repeat(499) + emoji + "…");
+    expect(cutChars(text, 200, "...", 197)).toBe(`${"x".repeat(197)}...`);
+  });
+
+  it("leave a text within its character limit whole, however wide its UTF-16 length", () => {
+    const text = emoji.repeat(300);
+    expect(firstChars(text, 500)).toBe(text);
+    expect(cutChars(text, 500)).toBe(text);
+  });
+});
+
 /** A quoted echo keeps the limit inside its quotes, and both quotes. */
 const quoted = (q: string) => `${q}${"z".repeat(ECHO_MAX)}…${q}`;
 
