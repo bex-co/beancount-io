@@ -14099,6 +14099,107 @@ async function verifyStringConcatenation(): Promise<void> {
   }
 }
 
+/** Invoices due in a leap month, 30 days on, before their date, and never. */
+const INVOICE_TERMS_LEDGER = `2024-01-01 open Assets:Receivable USD
+2024-01-01 open Income:Consulting USD
+2024-02-28 * "Leap"
+  due: 2024-03-01
+  Assets:Receivable    100.00 USD
+  Income:Consulting
+2026-01-09 * "Net 30"
+  due: 2026-02-08
+  Assets:Receivable    200.00 USD
+  Income:Consulting
+2026-03-10 * "Prepaid"
+  due: 2026-03-01
+  Assets:Receivable    300.00 USD
+  Income:Consulting
+2026-04-01 * "No terms"
+  Assets:Receivable    400.00 USD
+  Income:Consulting
+`;
+
+/**
+ * Days between two dates, literal or read from metadata (w6/017). The
+ * subtractions' answers are stock beanquery 0.2.0's; stock has no `date_diff()`
+ * of a metadata value, which the engine answers alike.
+ */
+async function verifyDateSubtraction(): Promise<void> {
+  const query = (source: string, bql: string) =>
+    new LedgerShellService(
+      singleFileRepoFactory(source) as never,
+      {} as never,
+    ).queryShell({
+      ledgerId: "synthetic/invoice-terms",
+      userId: undefined,
+      query: bql,
+    });
+  const terms = [["Leap", 2], ["Net 30", 30], ["Prepaid", -9], ["No terms", null]];
+  const reversed = [["Leap", -2], ["Net 30", -30], ["Prepaid", 9], ["No terms", null]];
+  const perInvoice = (days: string) =>
+    `SELECT narration, ${days} AS days WHERE account ~ 'Receivable' ORDER BY date`;
+  for (const [bql, rows] of [
+    ["SELECT 2026-02-08 - 2026-01-09 AS days LIMIT 1", [[30]]],
+    ["SELECT 2026-01-09 - 2026-02-08 AS days LIMIT 1", [[-30]]],
+    ["SELECT 2026-01-09 - 2026-01-09 AS days LIMIT 1", [[0]]],
+    ["SELECT 2024-03-01 - 2024-02-28 AS days LIMIT 1", [[2]]],
+    ["SELECT 2023-03-01 - 2023-02-28 AS days LIMIT 1", [[1]]],
+    ["SELECT date_diff(2026-02-08, 2026-01-09) AS days LIMIT 1", [[30]]],
+    [perInvoice("entry_meta('due') - date"), terms],
+    [perInvoice("date - entry_meta('due')"), reversed],
+    [perInvoice("date_diff(entry_meta('due'), date)"), terms],
+  ] as const) {
+    const { table } = await query(INVOICE_TERMS_LEDGER, bql);
+    deepStrictEqual(table?.rows, rows, `${bql} counts days (w6/017)`);
+    deepStrictEqual(table?.types.at(-1), { name: "days", dtype: "int" }, bql);
+  }
+
+  // No row to read a type from: the label comes from the expression.
+  for (const days of ["2026-02-08 - 2026-01-09", "date - 2026-01-09"]) {
+    const { table } = await query(
+      INVOICE_TERMS_LEDGER,
+      `SELECT ${days} AS days WHERE FALSE`,
+    );
+    deepStrictEqual(table?.rows, []);
+    deepStrictEqual(table?.types, [{ name: "days", dtype: "int" }], days);
+  }
+
+  const refused = {
+    name: BadUserInputError.name,
+    message: /arithmetic requires numeric values|whole number of days/,
+  };
+  for (const days of [
+    "2026-02-08 - '2026-01-09'",
+    "'2026-02-08' - 2026-01-09",
+    "2026-02-08 - TRUE",
+    "2026-02-08 - position",
+    "30 - 2026-02-08",
+    "2026-02-08 + 2026-01-09",
+    "2026-02-08 * 2",
+    "2026-02-08 - 1.5",
+    "date_add(2026-02-08, 1.5)",
+  ]) {
+    await rejects(
+      () => query(INVOICE_TERMS_LEDGER, `SELECT ${days} AS days LIMIT 1`),
+      refused,
+      `${days} is refused, as in stock (w6/017)`,
+    );
+  }
+  // Stock reads NULL for the invoice whose `due` is text.
+  await rejects(
+    () =>
+      query(
+        INVOICE_TERMS_LEDGER.replace("due: 2026-03-01", 'due: "net 30"'),
+        perInvoice("entry_meta('due') - date"),
+      ),
+    refused,
+    "a text `due` still fails the query (README, BQL date arithmetic)",
+  );
+  console.log(
+    "✓ subtracting dates, metadata dates too, counts days and refuses other operands (w6/017)",
+  );
+}
+
 async function verifyDateArithmetic(): Promise<void> {
   // Date arithmetic (w23-routine/165): 0.24 refused every date pair, and the
   // query path named date_add/date_diff. Since 0.25 the engine shifts a date
@@ -20418,6 +20519,7 @@ const CHECKS: Check[] = [
   verifyIdGroups,
   verifyStringConcatenation,
   verifyDateArithmetic,
+  verifyDateSubtraction,
   verifyImpossibleDateLiterals,
   verifyOpenScopeSummaries,
   verifyStrArguments,

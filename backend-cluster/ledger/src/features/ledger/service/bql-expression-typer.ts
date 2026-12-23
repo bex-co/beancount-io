@@ -64,6 +64,9 @@ export const STRING_FUNCTIONS = new Set([
 
 const INT_RE = /^[+-]?\d+$/;
 const DECIMAL_RE = /^[+-]?(?:\d+\.\d*|\.\d+)$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** A date literal at `lastIndex`, whose hyphens subtract nothing (w6/017). */
+const DATE_AT_RE = /(?<![\w$.])\d{4}-\d{2}-\d{2}(?![\w$.])/y;
 /** One (optionally dotted) identifier: a bare column reference. */
 export const IDENT_RE = /^[A-Za-z_][\w$]*(\.[A-Za-z_][\w$]*)*$/;
 
@@ -271,6 +274,7 @@ function typeOfLiteral(expr: string): string | undefined {
   if (isQuoted(expr)) return "str";
   if (INT_RE.test(expr)) return "int";
   if (DECIMAL_RE.test(expr)) return "Decimal";
+  if (DATE_RE.test(expr)) return "date";
   if (expr === "true" || expr === "false") return "bool";
   if (expr === "null") return "str";
   return undefined;
@@ -416,7 +420,8 @@ function splitArithmetic(
   let quote: string | undefined;
   let current = "";
   let prevSigil = "";
-  for (const ch of expr) {
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr[i] as string;
     if (quote !== undefined) {
       current += ch;
       if (ch === quote) quote = undefined;
@@ -426,6 +431,14 @@ function splitArithmetic(
       current += ch;
       quote = ch;
       prevSigil = "q";
+      continue;
+    }
+    DATE_AT_RE.lastIndex = i;
+    const date = DATE_AT_RE.exec(expr)?.[0];
+    if (date !== undefined) {
+      current += date;
+      prevSigil = "d";
+      i += date.length - 1;
       continue;
     }
     if (ch === "(") depth += 1;

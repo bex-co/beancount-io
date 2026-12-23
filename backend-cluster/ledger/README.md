@@ -312,10 +312,13 @@ once the engine reads a date again.
 refused every date pair (w23-routine/155, w23-routine/165). Since 0.25 the engine
 reads `str(position)` and `str(balance)` as stock (`3000.00 USD`,
 `(3000.00 USD)`), shifts a date by days and counts the days between two, and
-the date-arithmetic refusal is gone (w6/m14). `str()` of a set reads its
-members (`meals`), where stock prints Python's `frozenset({'meals'})`. A
-quoted column (`SELECT "narration"`) also reads the column since 0.25, as in
-stock, and its refusal (w23-routine/157) is gone.
+the date-arithmetic refusal is gone (w6/m14). A metadata date counts too, so
+`entry_meta('due') - date` reads an invoice's terms in days, and NULL without a
+`due` (w6/017); where a `due` is text (`"net 30"`), the engine fails the query
+with `arithmetic requires numeric values` and stock reads NULL for that row.
+`str()` of a set reads its members (`meals`), where stock prints Python's
+`frozenset({'meals'})`. A quoted column (`SELECT "narration"`) also reads the
+column since 0.25, as in stock, and its refusal (w23-routine/157) is gone.
 
 ## BQL date literals that are not a day
 
