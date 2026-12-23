@@ -100,7 +100,7 @@ def test_the_large_encrypted_fixture_loads_its_plaintext_and_child(books: Path) 
     assert _snapshot(books) == before
 
 
-@pytest.mark.parametrize("operation", ["print-options", "roundtrip", "missing-open", "display-context", "directories"])
+@pytest.mark.parametrize("operation", ["print-options", "missing-open", "display-context", "directories"])
 def test_doctor_never_treats_large_ciphertext_as_source_text(books: Path, operation: str) -> None:
     before = _snapshot(books)
     # `directories` checks the folders it is given; this ledger names no documents folder (w1/480).

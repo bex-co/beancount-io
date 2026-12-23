@@ -92,6 +92,7 @@ doing money arithmetic, and a float would silently round.
 | `add --file PATH --type TYPE --request JSON` | `{"written": 1, "directive": {...}, "warnings": [], "target": "..."}` |
 | `append --file PATH --text TEXT`    | raw directive text: dry-run token or `{"written", "target"}` |
 | `syntax PATH...`                    | `{"files": {path: [errors]}}`, per-file syntax errors       |
+| `plaintext --file PATH`             | `{"files": [path, ...]}`, the whole include graph; exit 2 naming an encrypted file in it, with nothing decrypted or loaded (`bea doctor roundtrip`) |
 | `format PATH... [--in-place]`       | `{"changed": [path, ...]}` — locked, atomic in-place writes |
 | `format --render PATH`             | `{"text": "..."}` — same formatting for a file or `-` for stdin |
 | `shell --file PATH`                 | interactive query streams (see below)                     |

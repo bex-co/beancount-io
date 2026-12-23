@@ -15,9 +15,12 @@ upstream itself chose, so the tree is numbered like the postings it is a tree of
 
 from __future__ import annotations
 
+import contextlib
 import sys
+import traceback
+from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 if TYPE_CHECKING:
     from bea_engine import protocol
@@ -177,12 +180,14 @@ def _invoke(upstream: Any, op: str, argv: list[str]) -> int:
     from bea_engine import protocol
 
     try:
-        # Its usage errors name the command the user typed (w5/846).
-        upstream.doctor.main(args=[op, *argv], prog_name="bea doctor")
+        with _only_scratch_files() if op == "roundtrip" else contextlib.nullcontext():
+            # Its usage errors name the command the user typed (w5/846).
+            upstream.doctor.main(args=[op, *argv], prog_name="bea doctor")
     except SystemExit as exit_status:
         return _status(exit_status.code)
     except protocol.EngineError as exc:
-        # Only the managed load raises one: strict prices, or a directory it cannot stage in.
+        # The managed load raises one for strict prices or a directory it cannot stage in,
+        # and roundtrip for an encrypted file.
         protocol.note(f"error: {exc}")
         return exc.exit_code
     except Exception as exc:
@@ -191,10 +196,81 @@ def _invoke(upstream: Any, op: str, argv: list[str]) -> int:
         # error arrived as a 200-line TypeError traceback (w5/643).
         behind = _engine_error_behind(exc)
         if behind is None:
-            raise
+            # As the stock executable dies of it: raised on, it was boxed and
+            # wrapped, and the frontend could not read `Duplicate entry` in it.
+            traceback.print_exception(exc)
+            return 1
         protocol.note(f"error: {behind}")
         return behind.exit_code
     return 0
+
+
+def plaintext_files(ledger: Path) -> list[Path]:
+    """Every file of a ledger that holds no encrypted one; an encrypted one is refused by name (w1/694).
+
+    Upstream's `roundtrip` prints every entry it loaded to two files beside
+    the ledger, so an encrypted file's entries were written out in plain text.
+    Asked before anything loads the ledger. The closure is the one the loader
+    would read, taken from the lexer, and a file of it that cannot be read is
+    refused too: what it includes is unknown. A link to an encrypted root
+    counts, since upstream names its scratch files after the target and would
+    try to decrypt them.
+    """
+    import os
+
+    from bea_engine.ledger.text import is_encrypted_member
+    from bea_engine.ledger.write import LedgerSnapshot
+
+    with _nothing_decrypted():
+        members = list(LedgerSnapshot.capture(ledger).contents)
+    target = os.path.realpath(ledger)
+    if is_encrypted_member(target):
+        _refuse_encrypted(target)
+    return members
+
+
+def _refuse_encrypted(filename: str | Path) -> NoReturn:
+    from bea_engine import protocol
+
+    raise protocol.UsageError(
+        f"doctor roundtrip cannot compare a ledger that holds encrypted file '{filename}': it prints every entry "
+        "to scratch files beside the ledger, in plain text. Nothing was written."
+    )
+
+
+@contextlib.contextmanager
+def _nothing_decrypted() -> Iterator[None]:
+    """Refuse an encrypted file wherever this process would run gpg on it.
+
+    The loader and bea's own reads both decrypt through the one function
+    replaced here.
+    """
+    from beancount.utils import encryption
+
+    original = encryption.read_encrypted_file
+    encryption.read_encrypted_file = _refuse_encrypted
+    try:
+        yield
+    finally:
+        encryption.read_encrypted_file = original
+
+
+@contextlib.contextmanager
+def _only_scratch_files() -> Iterator[None]:
+    """Upstream's `roundtrip` writing its two scratch files alone, and nothing decrypted in them (w1/694).
+
+    `plaintext_files` found no encrypted file, but one can have been included
+    since. Upstream also reads its first scratch file back through the load
+    cache, which left a pickle of the whole ledger behind (w5/118), so no load
+    is cached. A signal ends the process at once, since the parser would
+    swallow an exception raised for it (w1/074); the frontend, which created
+    the scratch files, removes them.
+    """
+    from bea_engine import stopping
+    from bea_engine.managed_load import no_load_cache
+
+    with _nothing_decrypted(), no_load_cache(), stopping.loading():
+        yield
 
 
 def _engine_error_behind(exc: BaseException) -> protocol.EngineError | None:

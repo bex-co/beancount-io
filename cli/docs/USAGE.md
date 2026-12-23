@@ -285,6 +285,8 @@ loads the ledger, `bea check` and `doctor` included, exits **2** in one line
 naming the encrypted file, the file that includes it, and gpg's own reason,
 instead of upstream's traceback. `doctor context` cannot inspect a location
 inside an encrypted member; use a location in a plaintext ledger file instead.
+`doctor roundtrip` prints every entry to scratch files beside the ledger, so it
+refuses a ledger with an encrypted file, exit **2**, before decrypting it.
 An entry the loader read from an encrypted member, an include or the root
 itself (`--file main.bean.gpg`), is still written ledger content: to tell it
 from a plugin's copy, bea decrypts the member in memory the way the loader does
@@ -544,7 +546,7 @@ upstream's output unchanged; these are the failure modes:
 |---|---|
 | `parse`, `lex` | The ledger has syntax errors (upstream's trace still prints) |
 | `print-options` | The ledger or any file it includes does not parse; no default options are printed |
-| `roundtrip` | The ledger or any file it includes does not parse (the trace prints without its congratulations), **or** the comparison reports `Entries differ!` — a valid ledger that does not survive upstream's own print/parse cycle. `roundtrip` exits **4** without running when `<stem>.roundtrip1<suffix>` or `.roundtrip2<suffix>` already exists beside the ledger (beside its target, for a symlinked ledger), since upstream would overwrite and then delete them |
+| `roundtrip` | The ledger or any file it includes does not parse (the trace prints without its congratulations), **or** the comparison reports `Entries differ!` — a valid ledger that does not survive upstream's own print/parse cycle. `roundtrip` exits **4** without running when `<stem>.roundtrip1<suffix>` or `.roundtrip2<suffix>` already exists beside the ledger (beside its target, for a symlinked ledger), since upstream would overwrite and then delete them. While it runs, those two files hold every entry in plain text, so a ledger with an encrypted file, the root or any file it includes, exits **2** naming that file, with nothing decrypted and nothing written. SIGTERM, SIGHUP and Ctrl-C remove the two files before `bea` exits with the signal's status |
 | `linked`, `region` | The ledger or any file it includes does not parse, or an include matches no file, before anything prints, **or** the link or region matches no entries |
 | `missing-open` | The ledger or any file it includes does not parse, or an include matches no file, before anything prints; **or** postings reference an inactive account, dated before its `open` or after its `close` (upstream's missing opens still print on stdout, and the inactive references on stderr, so the output can be appended to the ledger) |
 | `directories` | Upstream reports an `ERROR:` line. With no `DIRS`, it checks the folders the root ledger's `option "documents"` names, resolved against the ledger's folder as Beancount resolves them, and names them on stderr first; it exits 1 without running when one of them does not exist or is not a folder, and exits **2** when the ledger sets no `option "documents"` (upstream would check nothing and exit 0) |
@@ -565,10 +567,10 @@ with only other errors (an unopened account, a failed balance) still runs.
 
 Every operation reads a BOM-marked file, and NFC and NFD spellings of one
 account, as the rest of `bea` does: such a ledger runs the same upstream
-operation inside the helper instead of the stock executable, so
-`print-options` shows its real options and `missing-open` proposes no `open`
-for an account that is already open. `lex` then dumps the tokens of the text
-as loaded — without the mark, account names in NFC.
+operation inside the helper instead of the stock executable (`roundtrip` always
+runs there), so `print-options` shows its real options and `missing-open`
+proposes no `open` for an account that is already open. `lex` then dumps the
+tokens of the text as loaded — without the mark, account names in NFC.
 
 A ledger with a [managed price include](#managed-price-includes) runs inside
 the helper too, for every operation that loads it (all but `lex` and `parse`,

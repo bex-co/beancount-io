@@ -52,22 +52,23 @@ def _stop_and_expect_no_survivor(process: subprocess.Popen[str], child_pid: int,
             subprocess.run(["kill", "-9", str(child_pid)], check=False)
 
 
-@pytest.mark.parametrize("op", ["missing-open", "roundtrip"])
+@pytest.mark.parametrize(("op", "program"), [("missing-open", "bean-doctor"), ("roundtrip", "bea_engine scoped")])
 @pytest.mark.parametrize("signal_name", ["SIGTERM", "SIGHUP"])
 def test_a_captured_doctor_child_is_stopped_with_the_frontend(
     slow_load: tuple[Path, Path, dict[str, str]],  # noqa: F811
     op: str,
+    program: str,
     signal_name: str,
 ) -> None:
     ledger, ready, env = slow_load
-    env["LOAD_BARRIER_PROGRAM"] = "bean-doctor"
+    env["LOAD_BARRIER_PROGRAM"] = program
     with _start(["doctor", op, str(ledger)], env, ledger.parent) as process:
         deadline = time.monotonic() + 60
         while not ready.exists():
             if process.poll() is not None:
-                pytest.fail(f"bea exited before bean-doctor loaded: {process.communicate()}")
+                pytest.fail(f"bea exited before {program} loaded: {process.communicate()}")
             if time.monotonic() >= deadline:
-                pytest.fail("bean-doctor never started loading")
+                pytest.fail(f"{program} never started loading")
             time.sleep(0.02)
         _stop_and_expect_no_survivor(process, int(ready.read_text()), int(getattr(signal, signal_name)))
 

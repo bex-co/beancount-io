@@ -72,9 +72,8 @@ def test_format_skips_the_encrypted_member(books: Path, flags: tuple[str, ...]) 
     assert (books / "secret.bean.gpg").read_bytes().startswith(b"\x85\x01")
 
 
-@pytest.mark.parametrize("op", ["print-options", "roundtrip"])
-def test_doctor_loads_through_the_encrypted_member(books: Path, op: str) -> None:
-    result = _bea(books, "doctor", op, "main.bean")
+def test_doctor_loads_through_the_encrypted_member(books: Path) -> None:
+    result = _bea(books, "doctor", "print-options", "main.bean")
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Invalid token" not in result.stdout + result.stderr

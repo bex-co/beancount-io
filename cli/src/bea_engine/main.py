@@ -96,6 +96,22 @@ def syntax(
         answer.data = {"files": {str(path): text.syntax_errors(path) for path in files}}
 
 
+@app.command()
+def plaintext(
+    file: Annotated[Path, typer.Option("--file", "-f", help="Root ledger file whose include graph to walk.")],
+) -> None:
+    """Refuse a ledger that holds an encrypted file, without decrypting it or loading the ledger.
+
+    Answers `{"files": [path, ...]}`, the root and every file it includes,
+    when none is encrypted. For `bea doctor roundtrip`, which prints every
+    entry to files beside the ledger (w1/694).
+    """
+    with protocol.answering("plaintext") as answer:
+        from bea_engine.scoped import plaintext_files
+
+        answer.data = {"files": [str(path) for path in plaintext_files(_ledger(file))]}
+
+
 @app.command("format")
 def format_files(
     files: Annotated[list[Path], typer.Argument(help="Ledger files to align.")],
@@ -883,8 +899,9 @@ def scoped_command(
     Like `shell`, this streams upstream's own output rather than an envelope:
     `bea` captures it, and the tree upstream prints is the answer.
 
-    Any other operation runs here unchanged when its ledger carries a BOM or a
-    non-NFC account name, which only this process reads as `bea` does (w5/135).
+    `roundtrip` always runs here, where no file is decrypted for it (w1/694).
+    Any other operation does when its ledger carries a BOM or a non-NFC account
+    name, which only this process reads as `bea` does (w5/135).
     """
     from bea_engine import scoped
 

@@ -568,67 +568,31 @@ def _refuse_roundtrip_collisions(ledger: str) -> None:
     )
 
 
-def _load_cache_of(filename: Path) -> Path | None:
-    """Where Beancount keeps the load cache of an absolute `filename`.
-
-    Derived as `beancount.loader.get_cache_filename` does from the pattern the
-    child runs with — `BEANCOUNT_LOAD_CACHE_FILENAME`, or `bea`'s own place
-    under the cache home: relative to the file's directory unless absolute,
-    with `{filename}` standing for the base name.
-    """
-    pattern = launch.load_cache_pattern(filename)
-    try:
-        return Path(os.path.join(filename.parent, pattern).format(filename=filename.name))
-    except (IndexError, KeyError, ValueError):
-        return None
+#: A scratch file this run created, with the descriptor that still holds it (none on Windows).
+_Scratch = tuple[Path, int | None]
 
 
-def _roundtrip_load_cache(ledger: str) -> Path | None:
-    """The load cache upstream's `roundtrip` leaves behind for its first scratch file.
-
-    Upstream reads `<stem>.roundtrip1<suffix>` back through the cached loader
-    and removes only the two scratch files, so a ledger slow enough to be
-    cached kept a hidden cache of a file that no longer existed, about three
-    times the ledger's size (w5/118). Switching the cache off for the child is
-    no answer: Beancount then deletes the ledger's own cache.
-
-    None when a pattern without `{filename}` gives the scratch file the
-    ledger's own cache path, which is not this command's to remove.
-    """
-    cache = _load_cache_of(_roundtrip_artifacts(ledger)[0])
-    return None if cache == _load_cache_of(Path(os.path.realpath(ledger))) else cache
-
-
-def _signature(path: Path | None) -> tuple[int, int, int] | None:
-    """What tells a file this run wrote from one that was already there; None when absent."""
-    if path is None:
-        return None
-    try:
-        found = path.lstat()
-    except OSError:
-        return None
-    return (found.st_ino, found.st_mtime_ns, found.st_size)
-
-
-def _private_roundtrip_artifacts(ledger: str) -> list[Path]:
+def _private_roundtrip_artifacts(ledger: str) -> list[_Scratch]:
     """Create upstream's two scratch names first, private, and return the ones created.
 
     Upstream writes a full printed copy of the ledger to each with the process
     umask, so a `0600` ledger was copied out world-readable for the length of
     the run (w5/457). Its `open(..., "w")` truncates an existing file and keeps
-    that file's mode. The collision refusal has already run, so whatever is at
-    these names afterwards is this run's to remove.
+    that file's mode. A file that took a name after the collision refusal ran
+    is refused here, so it is never removed. Each descriptor stays open until
+    the removal: it tells this run's file from a later one of the same name,
+    which cannot be given its inode meanwhile. Windows refuses to remove an
+    open file, so there it is closed.
     """
-    created: list[Path] = []
+    created: list[_Scratch] = []
     for path in _roundtrip_artifacts(ledger):
         try:
-            os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+            descriptor: int | None = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         except OSError as exc:
             # Upstream raised, then crashed in its own cleanup: a 34-line
             # double traceback, exit 1 (w5/572). A permission failure is 3;
             # any other (a too-long name, no space) names the scratch file (w5/770).
-            for made in created:
-                made.unlink(missing_ok=True)
+            _remove_scratch(created)
             if exc.errno == errno.EROFS:
                 # No chmod makes a read-only mount writable (w1/532); a read
                 # that stages copies says the same (w1/529).
@@ -644,8 +608,21 @@ def _private_roundtrip_artifacts(ledger: str) -> list[Path]:
             raise UsageError(
                 f"doctor roundtrip cannot create its scratch file {path}: {exc.strerror or exc}. Nothing was written."
             ) from None
-        created.append(path)
+        if os.name == "nt" and descriptor is not None:
+            os.close(descriptor)
+            descriptor = None
+        created.append((path, descriptor))
     return created
+
+
+def _remove_scratch(created: list[_Scratch]) -> None:
+    """Remove the scratch files this run created, and nothing that has since taken their names."""
+    for path, descriptor in created:
+        with contextlib.suppress(OSError):
+            if descriptor is None or os.path.samestat(os.fstat(descriptor), os.lstat(path)):
+                path.unlink()
+        if descriptor is not None:
+            os.close(descriptor)
 
 
 def _forward_roundtrip(ctx: typer.Context) -> None:
@@ -656,19 +633,16 @@ def _forward_roundtrip(ctx: typer.Context) -> None:
     if positionals:
         _refuse_roundtrip_collisions(positionals[0])
     errors = _closure_syntax_errors_of(positionals[0]) if positionals else []
-    scratch_cache = _roundtrip_load_cache(positionals[0]) if positionals else None
-    before = _signature(scratch_cache)
-    scratch = _private_roundtrip_artifacts(positionals[0]) if positionals else []
-    try:
-        completed = _capture("roundtrip", args)
-    finally:
-        # Upstream removes only the copies it got as far as writing.
-        for path in scratch:
-            with contextlib.suppress(OSError):
-                path.unlink()
-    if scratch_cache is not None and _signature(scratch_cache) not in (None, before):
-        with contextlib.suppress(OSError):
-            scratch_cache.unlink()
+    # Always in the engine, which decrypts no file and caches no load while it runs this.
+    run = launch.prepared_engine(["scoped", "roundtrip", "--", *args])
+    # From the first scratch file to the last removal, a stop waits for the removal (w1/694).
+    with launch.stops_held():
+        scratch = _private_roundtrip_artifacts(positionals[0]) if positionals else []
+        try:
+            completed = run()
+        finally:
+            # Upstream removes only the copies it got as far as writing.
+            _remove_scratch(scratch)
     if errors:
         _replay_without_congratulations(completed)
         raise LedgerError(f"doctor roundtrip cannot compare {positionals[0]}: {errors[0]}")
@@ -961,6 +935,11 @@ def _register(op: str) -> None:
         # Upstream's loader expands `$NAME` in the ledger path (w5/315).
         if positionals and op != "list-options":
             refuse_expanding_ledger_path(os.path.abspath(positionals[0]))
+        if positionals and op == "roundtrip" and Path(positionals[0]).is_file():
+            refuse_unreadable_ledger(Path(positionals[0]))
+            # Upstream prints what it loaded to two files beside the ledger, so an
+            # encrypted file is refused, before a check below decrypts one (w1/694).
+            launch.helper_json(["plaintext", "--file", positionals[0]])
         if positionals and op not in _NON_LOADING_OPS:
             ledger = Path(positionals[0])
             if output.has_unreadable_include(ledger) or output.loads_unlike_beancount(ledger):

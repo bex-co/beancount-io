@@ -1661,24 +1661,37 @@ def _uncached(entry: Path) -> Iterator[None]:
     an encrypted member it held that member's decrypted narrations, payees and
     amounts in plaintext. Upstream caches no encrypted root ("Caching is not
     supported for encrypted files") but caches the closure of a plaintext root
-    whatever it includes. Inside, the loader's cache path is the null device,
-    under which nothing can be read or created, wherever
-    `BEANCOUNT_LOAD_CACHE_FILENAME` would put it. The caches an earlier load
-    kept for `entry` are removed: never served again, they should not stay on
-    disk either. Restored as `keep_load_cache_private` set it up.
+    whatever it includes. The caches an earlier load kept for `entry` are
+    removed: never served again, they should not stay on disk either.
     """
-    from beancount import loader
-
     from bea_engine.ledger.write import pickle_cache_of
 
     cache = pickle_cache_of(entry)
     _drop(cache)
     _drop(_managed_cache_path(cache))
-    loader.initialize(True, os.path.join(os.devnull, "{filename}"))
+    with no_load_cache():
+        yield
+
+
+@contextmanager
+def no_load_cache() -> Iterator[None]:
+    """Beancount's loads inside read and write no load cache; one already on disk stays as it is.
+
+    The loader's cache path is the null device, under which nothing can be
+    read or created, wherever `BEANCOUNT_LOAD_CACHE_FILENAME` would put it.
+    Switching the cache off instead would have the loader delete the ledger's
+    own. The loader's former setup is put back, so one of these inside another
+    leaves the outer one in force.
+    """
+    from beancount import loader
+
+    upstream: Any = loader
+    before = upstream._load_file
+    upstream.initialize(True, os.path.join(os.devnull, "{filename}"))
     try:
         yield
     finally:
-        loader.initialize(os.getenv("BEANCOUNT_DISABLE_LOAD_CACHE") is None)
+        upstream._load_file = before
 
 
 @contextmanager

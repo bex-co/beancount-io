@@ -4,9 +4,10 @@ Upstream's `roundtrip` prints the ledger to `<stem>.roundtrip1<suffix>`, reads
 that back through the cached loader, and removes only its two scratch files.
 On a ledger slow enough to be cached, Beancount therefore also wrote
 `.<stem>.roundtrip1<suffix>.picklecache` beside the ledger — about three times
-the ledger's size — and nothing ever removed it. `bea` now removes it, and
-leaves the ledger's own cache alone (switching the cache off for the child
-would make Beancount delete that one).
+the ledger's size — and nothing ever removed it. `bea` first removed it after
+the run, which a signal skipped (w1/694). The comparison now loads without a
+cache, and leaves the ledger's own alone (switching the cache off for the
+child would make Beancount delete that one).
 
 Since w5/175 the default cache is kept under the `bea` cache home, so the
 ledger's directory holds the ledger alone and the same holds one level over.
@@ -55,14 +56,16 @@ else:
 """
 
 
-def _bea(tmp_path: Path, *args: str, slow: bool = True, pattern: str | None = None) -> subprocess.CompletedProcess[str]:
+def _bea(
+    tmp_path: Path, *args: str, slow: bool = True, pattern: str | None = None, site: str = SLOW_LOADS
+) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BEA_", "BEANCOUNT_"))}
     search = [str(ROOT / "src")]
     if slow:
-        site = tmp_path / "site"
-        site.mkdir(exist_ok=True)
-        (site / "sitecustomize.py").write_text(SLOW_LOADS, encoding="utf-8")
-        search.append(str(site))
+        folder = tmp_path / "site"
+        folder.mkdir(exist_ok=True)
+        (folder / "sitecustomize.py").write_text(site, encoding="utf-8")
+        search.append(str(folder))
     env.update(
         BEA_CONFIG_DIR=str(tmp_path / "config"),
         XDG_CACHE_HOME=str(tmp_path / "cache"),
@@ -128,6 +131,25 @@ def test_an_uncached_slow_ledger_gains_only_its_own_cache(tmp_path: Path) -> Non
     assert "Entries are the same. Congratulations." in done.stderr
     assert _listing(books) == ["main.bean"]
     assert _cached(tmp_path) == ["main.bean.picklecache"]
+
+
+def test_no_cache_of_a_scratch_file_exists_even_for_a_moment(tmp_path: Path) -> None:
+    """A stopped run leaves behind whatever existed when it was stopped (w1/694)."""
+    books = _books(tmp_path)
+    opened = tmp_path / "opened.log"
+    records = (
+        "import os, sys\n"
+        f"_log = os.open({str(opened)!r}, os.O_WRONLY | os.O_CREAT | os.O_APPEND)\n"
+        "sys.addaudithook(lambda event, args: event == 'open' and os.write(_log, f'{args[0]}\\n'.encode()) and None)\n"
+    )
+
+    done = _bea(tmp_path, "doctor", "roundtrip", str(books / "main.bean"), site=records + SLOW_LOADS)
+
+    assert done.returncode == 0, done.stderr
+    names = {Path(line).name for line in opened.read_text().splitlines()}
+    assert {"main.roundtrip1.bean", "main.roundtrip2.bean"} <= names
+    assert any(name.endswith("main.bean.picklecache") for name in names), "the loads must be slow enough to cache"
+    assert [name for name in names if "roundtrip" in name and "cache" in name] == []
 
 
 def test_a_symlinked_ledger_leaves_nothing_beside_its_target(tmp_path: Path) -> None:

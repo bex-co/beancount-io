@@ -482,10 +482,19 @@ def capture_engine(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
     envelope, where `bea` has to read the answer before it can decide what the
     exit status should be.
     """
+    return prepared_engine(argv)()
+
+
+def prepared_engine(argv: Sequence[str]) -> Callable[[], subprocess.CompletedProcess[str]]:
+    """`capture_engine` up to the run itself, which the caller starts.
+
+    For a caller that prepares files for the run under `stops_held`: finding
+    and probing the engine can take seconds, and a stop must not wait on it.
+    """
     refuse_unusable_engine()
     command, env = helper_command()
     line, stdin = _delivered(command, argv, None)
-    return _run_helper(line, env, stdin)
+    return lambda: _run_helper(line, env, stdin)
 
 
 def captured_status(completed: subprocess.CompletedProcess[str], *, ledger: Path | str | None = None) -> int:
@@ -865,9 +874,52 @@ def _failure_result(completed: subprocess.CompletedProcess[str]) -> dict[str, An
 
 
 def _die_by(number: int) -> None:
-    """End this process by `number` with its default disposition, keeping the status the shell reports."""
+    """End this process by `number` with its default disposition, keeping the status the shell reports.
+
+    Inside `stops_held` the signal is noted instead, and obeyed at the block's end.
+    """
+    if _held is not None:
+        _held.append(number)
+        return
     signal.signal(number, signal.SIG_DFL)
     os.kill(os.getpid(), number)
+
+
+#: The stops noted so far inside a `stops_held` block, or None outside one.
+_held: list[int] | None = None
+
+
+@contextmanager
+def stops_held() -> Iterator[None]:
+    """Let nothing but SIGKILL end this process inside the block; then die of the stop that came.
+
+    For a block that creates files, runs the helper over them and removes
+    them. A SIGTERM or SIGHUP ended the process before the caller's `finally`,
+    once the helper was gone, and left the files behind (w1/694). A Ctrl-C
+    raised between a file's creation and its being recorded, or while the
+    files were being removed, did the same. Inside, each of the three only
+    stops the helper, one already running or the next to start, and the block
+    then runs to its end. The caller sees the status it always did.
+    """
+    global _held
+    held: list[int] = []
+    installed: list[tuple[int, Any]] = []
+    try:
+        for number in _FORWARDED_SIGNALS:
+            try:
+                installed.append((number, signal.signal(number, lambda number, _frame: held.append(number))))
+            except (OSError, ValueError):  # As in `_forwarding_teardown`: an improvement, never a requirement.
+                continue
+        if installed:
+            _held = held
+        yield
+    finally:
+        _held = None
+        _restore_handlers(installed)
+        if held:
+            if held[0] == signal.SIGINT:
+                raise KeyboardInterrupt  # `cli.main` answers it: exit 130, without a message.
+            _die_by(held[0])
 
 
 #: Opens a stderr line the engine wants shown while it is still running
@@ -961,6 +1013,8 @@ def _forwarding_teardown(
                 # `signal.signal` only works on the main thread. Forwarding is
                 # an improvement where it is available, never a requirement.
                 continue
+        if _held:  # A stop came before there was a child to pass it to.
+            pending = _held[0]
         yield attach
     finally:
         if committed is not None and committed():
@@ -971,8 +1025,7 @@ def _forwarding_teardown(
             _restore_handlers(installed)
         if pending is not None:
             # A failed spawn must not swallow a termination signal either.
-            signal.signal(pending, signal.SIG_DFL)
-            os.kill(os.getpid(), pending)
+            _die_by(pending)
 
 
 def _parse(completed: subprocess.CompletedProcess[str], args: Sequence[str], *, writes: bool = False) -> dict[str, Any]:

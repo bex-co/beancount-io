@@ -41,7 +41,7 @@ CAPTURED = [
 ]
 
 #: The captured operations that run upstream's own `bean-doctor` script.
-NATIVE = ["missing-open", "roundtrip", "directories"]
+NATIVE = ["missing-open", "directories"]
 
 
 def _bea(tmp_path: Path, *args: str, engine: Path | None = None) -> subprocess.CompletedProcess[str]:
