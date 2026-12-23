@@ -4,7 +4,11 @@ import { getTokenFromCtx } from "@/features/auth/utils/auth";
 import { AppConfig } from "@/config/config";
 import { registerRoute } from "@/server/rest/openapi-registry";
 import { getAuthCookieFromCtx } from "@/shared/cookie-utils";
-import { BadUserInputError, UnauthenticatedError } from "@/shared/errors";
+import {
+  BadUserInputError,
+  ForbiddenError,
+  UnauthenticatedError,
+} from "@/shared/errors";
 import { parseLedgerId, base64UrlDecode } from "@/shared/str";
 import {
   ledgerEditorRedirectSchema,
@@ -80,6 +84,12 @@ export function setV1CompatRedirectRoutes(
     if (!session) {
       throw new UnauthenticatedError("Invalid or expired token");
     }
+    // The same rule as createOneTimeToken.
+    if (models.jwt.isCliSession(session)) {
+      throw new ForbiddenError(
+        "A CLI sign-in cannot open the editor. Sign in from a browser instead.",
+      );
+    }
 
     let next: string | undefined;
     if (ledgerId) {
@@ -138,6 +148,14 @@ With a ledgerId the destination is that ledger's editor; without one it is the d
       },
       401: {
         description: "User not found or token invalid",
+        content: {
+          "application/json": {
+            schema: ledgerEditorErrorSchema,
+          },
+        },
+      },
+      403: {
+        description: "A CLI sign-in cannot use this link",
         content: {
           "application/json": {
             schema: ledgerEditorErrorSchema,

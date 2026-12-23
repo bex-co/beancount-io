@@ -4,6 +4,10 @@ import Koa from "koa";
 import Router from "@koa/router";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
+import {
+  CLI_SESSION_TTL_MINS,
+  JwtPostgresModel,
+} from "@/features/auth/data/jwt-model";
 import { restErrorMiddleware } from "@/server/rest/error-middleware";
 import { COOKIE_NAME } from "@/shared/cookie-utils";
 import { base64UrlEncode } from "@/shared/str";
@@ -12,12 +16,34 @@ import { setV1CompatRedirectRoutes } from "../redirect-handler";
 const DASHBOARD = "https://dashboard.example.test";
 const SESSION = "synthetic-session";
 const bearer = { authorization: `Bearer ${SESSION}` };
+const cliBearer = { authorization: "Bearer synthetic-cli-session" };
+const BROWSER_TTL_MINS = 365 * 24 * 60;
+/** What the store resolves each token to, with the claims it was minted with. */
+const sessions: Record<string, object> = {
+  [bearer.authorization]: {
+    userId: "user-1",
+    issuedAt: 1,
+    expiresAt: 1 + BROWSER_TTL_MINS * 60,
+  },
+  [cliBearer.authorization]: {
+    userId: "user-1",
+    issuedAt: 1,
+    expiresAt: 1 + CLI_SESSION_TTL_MINS * 60,
+  },
+};
 const cookie = { cookie: `${COOKIE_NAME}=${SESSION}` };
 
 describe("GET /ledger/editor/", () => {
   const verify = jest.fn();
   const getById = jest.fn();
   const regenerateToken = jest.fn();
+  const jwt = Object.assign(
+    new JwtPostgresModel({
+      secret: "synthetic-editor-link-secret",
+      expMins: BROWSER_TTL_MINS,
+    }),
+    { verify },
+  );
   let server: http.Server;
 
   beforeAll(async () => {
@@ -30,7 +56,7 @@ describe("GET /ledger/editor/", () => {
         database: {
           db: {},
           models: {
-            jwt: { verify },
+            jwt,
             user: { getById },
             magicLinkToken: { regenerateToken },
           },
@@ -49,8 +75,8 @@ describe("GET /ledger/editor/", () => {
   beforeEach(() => {
     verify
       .mockReset()
-      .mockImplementation(async (_db, token) =>
-        token === SESSION ? { userId: "user-1" } : null,
+      .mockImplementation(
+        async (_db, token) => sessions[`Bearer ${token}`] ?? null,
       );
     getById.mockReset().mockResolvedValue({ id: "user-1" });
     regenerateToken.mockReset().mockResolvedValue({ id: "once" });
@@ -112,6 +138,18 @@ describe("GET /ledger/editor/", () => {
       });
       expect(response.status).toBe(401);
       expect(regenerateToken).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["", "?ledgerId=alice/books"])(
+    "answers 403 to a CLI session, even beside a cookie: %s",
+    async (query) => {
+      for (const headers of [cliBearer, { ...cliBearer, ...cookie }]) {
+        const response = await open(query, headers);
+        expect(response.status).toBe(403);
+        expect(response.headers.get("location")).toBeNull();
+        expect(regenerateToken).not.toHaveBeenCalled();
+      }
     },
   );
 

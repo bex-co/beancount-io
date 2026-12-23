@@ -2324,6 +2324,16 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "A CLI sign-in cannot use this link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerEditorError"
+                }
+              }
+            }
           }
         }
       }
