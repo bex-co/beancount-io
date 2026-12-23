@@ -204,6 +204,7 @@ export const SAME_AS_ENGLISH: Record<
         "tags",
         "links",
         "budgetInterval",
+        "query",
       ],
     },
     {

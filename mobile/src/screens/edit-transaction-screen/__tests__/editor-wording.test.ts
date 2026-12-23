@@ -67,6 +67,9 @@ describe("the editor's wording", () => {
       '2026-09-01 document Assets:Cash "statement.pdf"',
       "2026-09-01 price EUR 1.10 USD",
       '2026-09-01 custom "budget" Expenses:Food "monthly" 300 USD',
+      '2026-09-01 event "location" "Paris"',
+      '2026-09-01 query "cash" "SELECT account"',
+      "2026-09-01 commodity VTI",
     ]) {
       expect([line, say(line).title]).toEqual([line, "Edit entry"]);
     }
