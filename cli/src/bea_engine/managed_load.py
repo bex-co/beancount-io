@@ -2498,9 +2498,10 @@ def export_portable(
     Each managed feed lands at `prices/<ALIAS>.beancount` under the output
     directory as a `custom "bea-managed-source"` marker directive plus the
     exact effective text the load parsed, so the next pipeline stage replays
-    the mapping and stock Beancount checks the tree untouched. An unavailable
-    source refuses the export naming it, unless `allow_errors` carries the
-    marker alone.
+    the mapping and stock Beancount checks the tree untouched. The copies drop
+    a UTF-8 byte-order mark and spell account names in NFC, which `bea` reads
+    past and stock Beancount does not (w1/680). An unavailable source refuses
+    the export naming it, unless `allow_errors` carries the marker alone.
     """
     from bea_engine.ledger.write import LedgerSnapshot, on_read_only_file_system, read_only_refusal
     from bea_engine.protocol import AuthError, LedgerError, UsageError
@@ -2888,6 +2889,7 @@ def export_portable(
     try:
         with ExitStack() as copies:
             root_mode = _permission_bits(entry)
+            respelled = _decomposed_account_parts(snapshot)
             for path, original in snapshot.contents.items():
                 if path in duplicates:
                     continue
@@ -2895,6 +2897,8 @@ def export_portable(
                 content = _rewrite_export_includes(
                     original, path, snapshot.patterns, destinations, by_target, repeats, duplicates, refused
                 )
+                if not is_encrypted_member(path):
+                    content = _stock_text(content, respelled)
                 staged.append((dest, *_stage_export(dest, content, _permission_bits(path), created, copies)))
             for dest, document in attachments.items():
                 content = Path(document).read_bytes()
@@ -3544,6 +3548,61 @@ def _rewrite_export_includes(
             # Every match is a file already included under another name.
             content = _swap_line(content, span.line, f"; already included under another name: {span.target}\n".encode())
     return content
+
+
+def _decomposed_account_parts(snapshot: LedgerSnapshot) -> list[bytes]:
+    """Each account component the plaintext members spell outside NFC, longest first."""
+    from bea_engine.ledger.text import account_and_string_spans, is_encrypted_member
+
+    parts = {
+        part
+        for path, content in snapshot.contents.items()
+        if not content.isascii() and not is_encrypted_member(path)
+        for kind, start, end, _ in account_and_string_spans(content)
+        if kind == "ACCOUNT"
+        for part in content[start:end].split(b":")
+    }
+    return sorted((part for part in parts if _nfc(part) != part), key=lambda part: (-len(part), part))
+
+
+def _nfc(raw: bytes) -> bytes:
+    text = raw.decode("utf-8", errors="surrogateescape")
+    return unicodedata.normalize("NFC", text).encode("utf-8", errors="surrogateescape")
+
+
+def _stock_text(content: bytes, parts: list[bytes]) -> bytes:
+    """One copied file as stock Beancount must see it to read what `bea` reads (w1/680).
+
+    `bea` skips a leading byte-order mark and reads the text as NFC, so a copy
+    of the original bytes lost its first directive, or held an account that no
+    `open` declares. Only names change: accounts, a plugin's module name, and
+    the ledger's own account `parts` where a root-name option, a plugin's
+    configuration or a stored query repeats them. Payees, narrations, comments
+    and the paths of includes and documents keep their bytes.
+    """
+    from bea_engine.compat import UTF8_BOM
+    from bea_engine.ledger.text import account_and_string_spans
+
+    content = content.removeprefix(UTF8_BOM)
+    if content.isascii():
+        return content
+    pieces: list[bytes] = []
+    done = 0
+    for kind, start, end, before in account_and_string_spans(content):
+        written = content[start:end]
+        if kind == "ACCOUNT" or before == (b"plugin",):
+            name = _nfc(written)
+        elif before[:1] in ((b"plugin",), (b"query",)) or (
+            before[:1] == (b"option",) and before[1:] and before[1].startswith((b'"name_', b'"account_'))
+        ):
+            name = written
+            for part in parts:
+                name = name.replace(part, _nfc(part))
+        else:
+            continue
+        pieces += [content[done:start], name]
+        done = end
+    return b"".join([*pieces, content[done:]])
 
 
 def _export_feed_text(source: ManagedSource, at: float) -> str:

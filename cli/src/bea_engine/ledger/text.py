@@ -862,6 +862,39 @@ def iter_includes(content: bytes) -> Iterator[IncludeSpan]:
         pending = kind == "INCLUDE"
 
 
+def account_and_string_spans(content: bytes) -> Iterator[tuple[str, int, int, tuple[bytes, ...]]]:
+    """Every account and string token the lexer sees: its kind, its byte span, and what leads to it.
+
+    The last item holds the directive's keyword (`option`, `plugin`, `query`)
+    and the strings already read after it, or nothing under any other one.
+    """
+    from beancount.parser.lexer import lex_iter_string
+
+    from bea_engine.compat import UTF8_BOM
+
+    if content.startswith(UTF8_BOM):
+        content = b"   " + content[len(UTF8_BOM) :]
+    starts = [0]
+    for row in lexer_lines(content):
+        starts.append(starts[-1] + len(row) + 1)
+    end = 0
+    before: tuple[bytes, ...] = ()
+    for kind, line, text, _ in lex_iter_string(content):  # type: ignore[no-untyped-call]
+        if kind in ("ACCOUNT", "STRING"):
+            # The lexer reports a string that spans lines at its last line.
+            start = content.find(text, max(end, starts[max(0, line - 1 - text.count(b"\n"))]))
+            if start < 0:
+                raise protocol.UsageError("Cannot locate an account name in the ledger.")
+            end = start + len(text)
+            yield kind, start, end, before
+            if before:
+                before = (*before, text)
+        elif kind in ("OPTION", "PLUGIN", "QUERY"):
+            before = (text,)
+        elif kind == "EOL":
+            before = ()
+
+
 def written_document_path(line: bytes) -> str | None:
     """The path of the `document` directive on this physical `line` as it spells it, escapes intact; else None.
 

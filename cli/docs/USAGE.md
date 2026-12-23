@@ -3874,7 +3874,12 @@ lists the jobs its commodities' `price:` metadata declares, and
 `price export` snapshots a self-contained copy for stock tools: each feed
 lands at `prices/<ALIAS>.beancount` as a `custom "bea-managed-source"`
 marker directive plus the exact effective text the load parsed, and every
-include is rewritten relative. Each copy keeps its source's permission bits
+include is rewritten relative. `bea` reads past two things stock Beancount does
+not, so the copies, never the sources, are written without them: a leading
+UTF-8 byte-order mark is dropped, and an account name is spelled in Unicode
+NFC, also where a root-name option, a `plugin` line or a `query` repeats it.
+Payees, narrations, comments and the paths of includes and documents keep
+their exact bytes, and encrypted files stay as they are. Each copy keeps its source's permission bits
 whatever the umask — a `0600` ledger, include or receipt stays `0600`, a feed
 file takes the root ledger's — and directories the export creates are `0700`.
 An existing output directory must be readable and searchable as well as
