@@ -22,7 +22,7 @@ outstanding. The separate hosted connector keeps its own evidence and dates.
 - [Original planning assessment](intake-assessment-20261029.json)
 - [Published badge commit](https://github.com/puncsky/awesome-mcp-servers/commit/4085ade130ed49e24733eec4db99d809094496c8)
 - [Passing upstream submission check](https://github.com/punkpeye/awesome-mcp-servers/actions/runs/44257192522/job/134641614286)
-- [Owning blocked item](../../../../../.pm/w6/blocked/048.md)
+- [Historical board item, retired December 9](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/048.md)
 
 ## Source claim and quality follow-through — 2026-10-31 UTC
 

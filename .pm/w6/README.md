@@ -2,6 +2,9 @@
 
 **Worker:** worker1 — general-purpose adoption worker; accepts the next highest-impact milestone across packages, topics, and A1/A2/A3 rather than owning a permanent specialty.
 
+The December 9 queue decision is recorded under [Milestones](#milestones) and
+[Dropped](#dropped). The dated sections preserve earlier observations.
+
 ## Updates — 2026-11-25 UTC
 
 - **Hermes remote MCP catalog submitted:** opened
@@ -10,25 +13,25 @@
   Hermes v0.23.3); recorded in
   [hermes/README.md](../../backend-cluster/backend-v2/docs/marketplace-submissions/hermes/README.md)
   and [mcp-marketplaces.md](../../backend-cluster/backend-v2/docs/mcp-marketplaces.md).
-  Local skill-suite admission remains separate in [m6.5/t005](blocked/m6.5/t005.md).
-- **Skill-suite distribution [m6.5/t012](blocked/m6.5/done/t012.md) done:**
+  Local skill-suite admission remains separate in [m6.5/t005](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m6.5/t005.md).
+- **Skill-suite distribution [m6.5/t012](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m6.5/done/t012.md) done:**
   original 13-skill / 61-file Pack delivery verified with Skills CLI 1.9.0; on
   2026-11-22 the owner closed skills.rest and SkillsMP follow-through and
   removed them from m6.5 acceptance criteria (`m6.5` is now 10/12 done).
 - **LobeHub definition propagation cleared & direct HTTP docs added:**
-  [m10/t012](blocked/m10/t012.md#definition-propagation-cleared--2026-11-21-utc)
+  [m10/t012](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/t012.md#definition-propagation-cleared--2026-11-21-utc)
   verified all 44/67/4 public definitions match the accepted Oct 31 candidate
   (only the erroneous `bea init` stdio option remains);
   [mcp.md](../../backend-cluster/backend-v2/docs/mcp.md#from-the-mcp-registry)
   now documents direct HTTP/OAuth setup while listings wait.
-- **Awesome MCP Servers [048](blocked/048.md#priority-review-backlink-notice--2026-11-24-utc):**
+- **Awesome MCP Servers [048](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/048.md#priority-review-backlink-notice--2026-11-24-utc):**
   maintainer posted `glama-backlink-notice` on 2026-11-24 offering priority
   review if the repo README or website links back to Glama (optional owner
   decision).
 
 ## Current Glama/PR outcome — 2026-11-18 UTC
 
-[048](blocked/048.md) has fresh [maintainer feedback](https://github.com/punkpeye/awesome-mcp-servers/pull/18050#issuecomment-6931379253):
+[048](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/048.md) has fresh [maintainer feedback](https://github.com/punkpeye/awesome-mcp-servers/pull/18050#issuecomment-6931379253):
 claim the existing Glama source record, obtain a real quality evaluation (any
 grade is accepted), then add the genuine source badge to the existing PR18050.
 The publisher completed login; the public verified-maintainer marker and real
@@ -49,7 +52,7 @@ with no new review feedback. No duplicate applications or reminders were sent.
 
 ## Current OpenAI outcome — 2026-11-04 UTC
 
-[t010](blocked/m11/done/t010.md) is **done and archived**: after explicit owner
+[t010](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/done/t010.md) is **done and archived**: after explicit owner
 confirmation, the same original1.0.0application was resubmitted once. Actual
 platform list and detail readback at **2026-11-04T21:37:37.106Z** confirms
 **In review / Not published**. [Accepted resubmission record](../../backend-cluster/backend-v2/docs/marketplace-submissions/openai/resubmission-receipt-20261104.json).
@@ -57,7 +60,7 @@ The fresh scan has no findings, all44tools/176booleans match the matrix, and
 all176individual justifications are saved. Browser, original-organization,
 scanner-consent and final-confirmation blockers are cleared.
 
-[t001](blocked/m11/t001.md) now directly owns review feedback, public listing
+[t001](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/t001.md) now directly owns review feedback, public listing
 and native synthetic acceptance. Next manual check: **2026-11-09UTC** or actual
 feedback/decision earlier; no user input now. The portal's Nov1estimate predates
 this submission and is not a reliable new deadline. Other targets retain their
@@ -72,17 +75,17 @@ are complete and archived: source d7e58ce06 is deployed healthy and all44tools/
 application is inaccessible in the current publishing organization.
 **Unblock / owner:** publisher opens its original submitting account/organization;
 worker performs the prepared rescan and one resubmission. Existing
-[m11](blocked/m11/README.md) is parked with independent review/public gates;
+[m11](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/README.md) is parked with independent review/public gates;
 Independent w6 work continued while access was pending; the complete Oct31
 queue reconciliation below records all remaining owners and triggers.
 
 **Owner decision 2026-11-01:** temporarily skip OpenAI original-organization
-access during `/unblock w6`; keep [t010](blocked/m11/done/t010.md) blocked and move
-the owner discussion to the independent [Glama source claim](blocked/048.md).
+access during `/unblock w6`; keep [t010](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/done/t010.md) blocked and move
+the owner discussion to the independent [Glama source claim](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/048.md).
 No restored access, granted authorization or accepted resubmission is inferred.
 
 **Owner resumed 2026-11-02:** direct work on the original OpenAI application is
-requested again. [t010](blocked/m11/done/t010.md) now records confirmed cross-browser
+requested again. [t010](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/done/t010.md) now records confirmed cross-browser
 macOS registration/bootstrap failures and the prepared standalone Playwright
 desktop-session recovery. MCP transport/25-tool discovery is verified; owner
 desktop-terminal launch and actual original-app access remain pending. The
@@ -91,18 +94,18 @@ earlier temporary discussion deferral is historical, not the current preference.
 **Browser restored 2026-11-03UTC:** the owner's normal desktop Terminal service
 now opens the original OpenAI application URL successfully. The fresh isolated
 Chrome context is waiting for publisher login and original-organization access;
-[t010](blocked/m11/done/t010.md) stays blocked until actual access is verified. Live
+[t010](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/done/t010.md) stays blocked until actual access is verified. Live
 44-tool/176-hint parity with the complete explanations is reverified. The worker
 connection is retained for the owner's login; no resubmission is claimed.
 
-**Original-app access restored 2026-11-03UTC:** [t010](blocked/m11/done/t010.md) now
+**Original-app access restored 2026-11-03UTC:** [t010](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/done/t010.md) now
 revises the same rejected application into its1.0.0draft. Actual rescan reports
 missing scanning authorization. The real ChatGPT consent page is prepared for
 only the existing synthetic QA ledger with identity/offline/read/write/admin
 scopes; action-time confirmation is pending. Browser startup and original-app
 login are cleared, while fresh portal scan and accepted resubmission remain.
 
-**Final OpenAI submission ready 2026-11-03UTC:** [t010](blocked/m11/done/t010.md) now
+**Final OpenAI submission ready 2026-11-03UTC:** [t010](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/done/t010.md) now
 has a successful platform scan with no findings, all 44 stored definitions /
 176 booleans verified, all explanations saved, and final submission context
 filled. The actual final legal/compliance declarations await action-time owner
@@ -110,7 +113,7 @@ confirmation before Submit. The prior scanner-authorization gate is cleared.
 
 ## Muse and Gemini Apps listing work — 2026-10-30 UTC
 
-Owner-requested [m12](blocked/m12/README.md) adds two independent hosted-MCP app
+Owner-requested [m12](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m12/README.md) adds two independent hosted-MCP app
 integrations. Muse's actual submission entry and Google's Connected Console /
 preview entry are verified from current first-party pages. [The current tracker](../../backend-cluster/backend-v2/docs/mcp-marketplaces.md)
 now has20targets. Muse's complete public packet and44-tool preparation are ready,
@@ -131,15 +134,15 @@ this PM pass does not claim another external review of those nine channels.
 | Requested target | Filtered outcome / retained owner |
 | --- | --- |
 | registry.modelcontextprotocol.io | Completed publication; retain [w2/m36](../w2/done/m36/README.md) and the release workflow. No duplicate publish. |
-| mcpmarket.com | Existing accepted free submission; [m10/t002](blocked/m10/t002.md) owns moderation, hosted metadata and public verification. |
-| mcpservers.org | Completed public/native baseline; [m10/t010 done](blocked/m10/done/t010.md). No repeat submission. |
-| mcp.so | Existing PR6071; [047](blocked/047.md) owns review/import/public verification. No payment or duplicate PR. |
-| smithery.ai | [m8/t002](blocked/m8/t002.md) owns the existing request and supported-intake gate; no accepted listing receipt yet. |
-| hub.docker.com/mcp | Existing PR6042 and completed native baseline; [m9/t017](blocked/m9/t017.md) owns maintainer review/import/public install. |
-| lobehub.com/mcp | Published/native baseline retained; [m10/t012](blocked/m10/t012.md) owns public definition propagation and invalid stdio deployment correction. |
-| glama.ai | Completed claim, healthy-day and native baseline; [m8/t009 done](blocked/m8/done/t009.md). Routine monitor maintenance stays with its existing owner. |
-| cursor.directory | Completed community publication/native baseline; [m9/t003 done](blocked/m9/done/t003.md). Official Cursor is a different, already-owned application. |
-| punkpeye/awesome-mcp-servers | [048](blocked/048.md): PR18050 submitted; Glama source intake confirmed in review. Complete real source-score badge and verify merge/setup links. Separate from the existing remote-only list PR2753. |
+| mcpmarket.com | Existing accepted free submission; [m10/t002](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/t002.md) owns moderation, hosted metadata and public verification. |
+| mcpservers.org | Completed public/native baseline; [m10/t010 done](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/done/t010.md). No repeat submission. |
+| mcp.so | Existing PR6071; [047](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/047.md) owns review/import/public verification. No payment or duplicate PR. |
+| smithery.ai | [m8/t002](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m8/t002.md) owns the existing request and supported-intake gate; no accepted listing receipt yet. |
+| hub.docker.com/mcp | Existing PR6042 and completed native baseline; [m9/t017](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/t017.md) owns maintainer review/import/public install. |
+| lobehub.com/mcp | Published/native baseline retained; [m10/t012](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/t012.md) owns public definition propagation and invalid stdio deployment correction. |
+| glama.ai | Completed claim, healthy-day and native baseline; [m8/t009 done](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m8/done/t009.md). Routine monitor maintenance stays with its existing owner. |
+| cursor.directory | Completed community publication/native baseline; [m9/t003 done](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/done/t003.md). Official Cursor is a different, already-owned application. |
+| punkpeye/awesome-mcp-servers | [048](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/048.md): PR18050 submitted; Glama source intake confirmed in review. Complete real source-score badge and verify merge/setup links. Separate from the existing remote-only list PR2753. |
 
 048 is a sub-hour contribution, not a new milestone, and does not wait for
 another platform's review. The operational inventory now has 18 targets. Reuse
@@ -150,7 +153,7 @@ publication alone does not establish another directory's inclusion.
 ## Latest GitHub outcome — 2026-10-29 UTC
 
 Actual curated/default-gallery publication and native Gallery install are
-verified. [t018](blocked/m9/t018.md) now also records retained-session native
+verified. [t018](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/t018.md) now also records retained-session native
 44-tool discovery, Cash49.75USD, one dry-run preview and independent unchanged
 commit/file/counts/Cash/errors. Browser recovery is complete without publisher
 input. A fresh browser/default/fallback callback remains: temporary Profiles
@@ -164,7 +167,7 @@ revocation occurs.
 ## Current engine prerequisite audit — 2026-10-30 UTC
 
 Actual npm latest and GitHub release reads still show WASM0.24.0 with unchanged
-integrity. [m2/t001](blocked/m2/t001.md) records the installed producer declaration
+integrity. [m2/t001](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m2/t001.md) records the installed producer declaration
 and current mapper improvements: aliased string literals and supported computed
 heads on empty results now type more accurately, but a bare-column alias can
 still be unknown and there is no producer expression schema. Independent fixes
@@ -195,13 +198,13 @@ Source: the owner's request to complete all remaining actions from the17-target 
 | One current 17-target tracker | [043done](done/043.md) — one17-target current tracker, exact operation/install links, owners, original check times and manual triggers | Resolved2026-10-25; historical receipts remain in owning packets, external state/check timestamps unchanged. |
 | Supported browser control | [044](done/044.md) — actual read-only reconnect/retest, then supported update if still required | Resolved2026-10-25T00:10:54Z: actual supported browser/page access succeeds; keep original sessions and approvals. |
 | Credentials through review/monitoring | [045done](done/045.md) — verified retained-key bounds, renewal ownership, dates and private routes | Docker expires end 2026-10-31UTC, assess by10-29; Glama expires end 2026-11-23UTC, assess by11-20. No automation or secret on board. |
-| Glama complete + Smithery intake | [m8/t003 done](blocked/m8/done/t003.md) health/metadata; [t009 done](blocked/m8/done/t009.md) native; [t002](blocked/m8/t002.md) Smithery intake | Glama after-day health note w2/088 is archived with bounded actual evidence. Smithery direct-directory request sent with authorized Gmail confirmation2026-10-25T23:08:09Z; await supported intake/curated-inclusion response, then worker acceptance. No publisher input now; Glama remains complete. |
-| Docker renewable native session | [m9/t015](blocked/m9/done/t015.md) current-access repair done; [046](done/046.md) renewable OAuth done | Actual retained-grant native scheduled recovery, exact JWT boundary andnine-call query/one-preview/unchanged-state acceptance pass. Both owning source repairs are deployed. Docker maintainer listing review/publication remains separate. |
-| Developer review/public/native | [m9/t004](blocked/m9/t004.md) Cline; [t016](blocked/m9/t016.md) official Cursor; [t017](blocked/m9/t017.md) Docker; [t018](blocked/m9/t018.md) approved GitHub/VS Code | Follow existing records independently. Public listing and native installation remain required after receipts/approval. |
-| Already-public directory native paths | [m10/t010](blocked/m10/done/t010.md) MCPServers.org; [t011](blocked/m10/done/t011.md) LobeHub accounting/live metadata | Both native acceptance tasks are complete. MCPMarket review and LobeHub crawler deployment correction remain independent external gates. |
-| LobeHub deployment/search correctness | [m10/t012](blocked/m10/t012.md) — supported crawler correction and actual name search | Start supported-route investigation now; platform-only changes get their exact unblock condition. |
-| Existing remaining applications | [m11](blocked/m11/README.md) — ChatGPT in review (publisher estimate2026-11-03); Claude in review (no supplied estimate); Awesome Remote maintainer waiver/review/merge | No duplicate application/PR, repeated waiver comment or fake engagement. |
-| Other catalog follow-through | [041 done](done/041.md) MCP.so PR6071 submission; [047](blocked/047.md) review/publication; [042](blocked/042.md) PulseMCP ingestion/reopening | MCP.so has its actual GitHub receipt. PulseMCP's official registry prerequisite is already met; platform import/reopening remains, with no user action now. |
+| Glama complete + Smithery intake | [m8/t003 done](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m8/done/t003.md) health/metadata; [t009 done](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m8/done/t009.md) native; [t002](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m8/t002.md) Smithery intake | Glama after-day health note w2/088 is archived with bounded actual evidence. Smithery direct-directory request sent with authorized Gmail confirmation2026-10-25T23:08:09Z; await supported intake/curated-inclusion response, then worker acceptance. No publisher input now; Glama remains complete. |
+| Docker renewable native session | [m9/t015](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/done/t015.md) current-access repair done; [046](done/046.md) renewable OAuth done | Actual retained-grant native scheduled recovery, exact JWT boundary andnine-call query/one-preview/unchanged-state acceptance pass. Both owning source repairs are deployed. Docker maintainer listing review/publication remains separate. |
+| Developer review/public/native | [m9/t004](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/t004.md) Cline; [t016](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/t016.md) official Cursor; [t017](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/t017.md) Docker; [t018](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/t018.md) approved GitHub/VS Code | Follow existing records independently. Public listing and native installation remain required after receipts/approval. |
+| Already-public directory native paths | [m10/t010](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/done/t010.md) MCPServers.org; [t011](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/done/t011.md) LobeHub accounting/live metadata | Both native acceptance tasks are complete. MCPMarket review and LobeHub crawler deployment correction remain independent external gates. |
+| LobeHub deployment/search correctness | [m10/t012](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/t012.md) — supported crawler correction and actual name search | Start supported-route investigation now; platform-only changes get their exact unblock condition. |
+| Existing remaining applications | [m11](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/README.md) — ChatGPT in review (publisher estimate2026-11-03); Claude in review (no supplied estimate); Awesome Remote maintainer waiver/review/merge | No duplicate application/PR, repeated waiver comment or fake engagement. |
+| Other catalog follow-through | [041 done](done/041.md) MCP.so PR6071 submission; [047](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/047.md) review/publication; [042](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/042.md) PulseMCP ingestion/reopening | MCP.so has its actual GitHub receipt. PulseMCP's official registry prerequisite is already met; platform import/reopening remains, with no user action now. |
 | Completed baseline / no intake | Official Registry release owner, published cursor.directory and source-backed Windsurf no-marketplace | Check release drift or an actually opened route; do not create phantom submissions. |
 
 **Execution order:** tracker/browser/native prerequisites and045 credential coordination are complete;046 renewable native acceptance is now complete too. Follow actual review, publication, compatible host/client or supported engine-artifact changes independently. Aggregate verification and standing closing tasks retain their full DoDs; one blocked platform never ends the w6 loop while another actionable item remains.
@@ -220,21 +223,21 @@ with their original owners. No item closes from a receipt or green check alone.
 
 | Remaining root work | Exact unblock condition / owner / next trigger |
 | --- | --- |
-| [m2/t001](blocked/m2/t001.md) and19engine notes016–038 | Rustledger publishes each supported producer/semantic correction; worker adopts and runs exact native/API acceptance. Current stable artifact remains0.24.0 with unchanged integrity; a main commit is insufficient.20roots. |
-| [m6.5/t005](blocked/m6.5/t005.md), [039](blocked/039.md) | Hermes supplies compatible portable metadata and retained init-policy admission, then worker verifies full-suite native install/discovery/update without force. Stable remainsv0.22.5; no unchanged scanner retry.2roots. |
-| [m6.5/t012](blocked/m6.5/done/t012.md) | Index services correct the existing consolidated-suite scope/paths; Pack supplies all61files on both destinations. Next index manualNov1UTC; Pack not beforeNov1T00:19:21Z or demonstrated relevant recovery.1root. |
-| [m8/t002](blocked/m8/t002.md) | Smithery/Arcade supplies surviving direct-directory intake or curated inclusion for the existing request. Next manualNov7or actual reply/new route.1root. |
-| [m9/t004](blocked/m9/t004.md), [t016](blocked/m9/t016.md), [t017](blocked/m9/t017.md) | Cline/official Cursor/Docker reviewers handle existing submissions and publish/import; worker handles actionable corrections and verifies advertised installation. Cline/Cursor manualNov3; Docker access assessmentNov1or actual request/failure/secure update route. Do not renew a reviewer key without supported private delivery and a bounded window.3roots. |
-| [m9/t018](blocked/m9/t018.md) | Supported native control targets the isolated official VSCode instance, or permits grant-preserving fresh auth; worker verifies actual busy-default/fallback callback. Gallery/native accounting baseline remains complete; no credential copy, logout or simulated callback.1root. |
-| [m10/t002](blocked/m10/t002.md) | MCPMarket reviews/publishes the existing free submission; worker verifies hosted metadata/native path. Advertised windowNov18–Dec2or actual feedback earlier.1root. |
-| [m10/t012](blocked/m10/t012.md) | LobeHub exposes the accepted current definitions and corrects/removes invalid stdio or supports owner reset. New metadata read not beforeNov1T09:16:51Z; correction manualNov3or actual propagation/feedback.1root. |
-| [m11/t010](blocked/m11/done/t010.md) | Publisher opens the original ChatGPT application in its original submitting account/organization. Worker uses the deployed44-tool matrix for actual rescan and one resubmission; t001 retains later review/public/native.1root. |
-| [m11/t002](blocked/m11/t002.md), [t003](blocked/m11/t003.md) | Claude supplies feedback/decision/publication; Awesome Remote maintainers resolve the existing waiver/review/merge. Worker then performs actual public/native/setup checks. Next manualNov3or real change.2roots. |
-| [m12/t001](blocked/m12/t001.md) | Publisher completes Muse's actual authenticator challenge. Worker deduplicates applications, completes private required answers/actual final confirmation and submits once. First-party guidance and44-tool preparation are complete.1root. |
-| [m12/t003](blocked/m12/t003.md) | Google selects the existing account for Connected Apps preview or opens supported self-serve access; worker registers and verifies actual domain/auth/tool sync. One access request is accepted; no registered app or app-review receipt yet. ManualNov7or actual selection.1root. |
-| [042](blocked/042.md) | PulseMCP imports the already active registry record or opens supported intake/correction; worker verifies public/native result. ManualNov1or actual change.1root. |
-| [047](blocked/047.md) | MCP.so maintainers review/merge/import PR6071; worker verifies the canonical public entry. ManualNov3or actual feedback/publication.1root. |
-| [048](blocked/048.md) | Owner login/claim wait cleared; genuine source badge published on the existing PR and upstream check passes on Nov18 (`has-glama`). Obtain supported source quality evaluation/feedback and verify eventual merge. Worker browser control remains faulty; maintenance A alone does not prove source quality checks. No repeat publisher login action is pending. |
+| [m2/t001](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m2/t001.md) and19engine notes016–038 | Rustledger publishes each supported producer/semantic correction; worker adopts and runs exact native/API acceptance. Current stable artifact remains0.24.0 with unchanged integrity; a main commit is insufficient.20roots. |
+| [m6.5/t005](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m6.5/t005.md), [039](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/039.md) | Hermes supplies compatible portable metadata and retained init-policy admission, then worker verifies full-suite native install/discovery/update without force. Stable remainsv0.22.5; no unchanged scanner retry.2roots. |
+| [m6.5/t012](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m6.5/done/t012.md) | Index services correct the existing consolidated-suite scope/paths; Pack supplies all61files on both destinations. Next index manualNov1UTC; Pack not beforeNov1T00:19:21Z or demonstrated relevant recovery.1root. |
+| [m8/t002](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m8/t002.md) | Smithery/Arcade supplies surviving direct-directory intake or curated inclusion for the existing request. Next manualNov7or actual reply/new route.1root. |
+| [m9/t004](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/t004.md), [t016](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/t016.md), [t017](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/t017.md) | Cline/official Cursor/Docker reviewers handle existing submissions and publish/import; worker handles actionable corrections and verifies advertised installation. Cline/Cursor manualNov3; Docker access assessmentNov1or actual request/failure/secure update route. Do not renew a reviewer key without supported private delivery and a bounded window.3roots. |
+| [m9/t018](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/t018.md) | Supported native control targets the isolated official VSCode instance, or permits grant-preserving fresh auth; worker verifies actual busy-default/fallback callback. Gallery/native accounting baseline remains complete; no credential copy, logout or simulated callback.1root. |
+| [m10/t002](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/t002.md) | MCPMarket reviews/publishes the existing free submission; worker verifies hosted metadata/native path. Advertised windowNov18–Dec2or actual feedback earlier.1root. |
+| [m10/t012](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/t012.md) | LobeHub exposes the accepted current definitions and corrects/removes invalid stdio or supports owner reset. New metadata read not beforeNov1T09:16:51Z; correction manualNov3or actual propagation/feedback.1root. |
+| [m11/t010](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/done/t010.md) | Publisher opens the original ChatGPT application in its original submitting account/organization. Worker uses the deployed44-tool matrix for actual rescan and one resubmission; t001 retains later review/public/native.1root. |
+| [m11/t002](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/t002.md), [t003](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/t003.md) | Claude supplies feedback/decision/publication; Awesome Remote maintainers resolve the existing waiver/review/merge. Worker then performs actual public/native/setup checks. Next manualNov3or real change.2roots. |
+| [m12/t001](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m12/t001.md) | Publisher completes Muse's actual authenticator challenge. Worker deduplicates applications, completes private required answers/actual final confirmation and submits once. First-party guidance and44-tool preparation are complete.1root. |
+| [m12/t003](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m12/t003.md) | Google selects the existing account for Connected Apps preview or opens supported self-serve access; worker registers and verifies actual domain/auth/tool sync. One access request is accepted; no registered app or app-review receipt yet. ManualNov7or actual selection.1root. |
+| [042](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/042.md) | PulseMCP imports the already active registry record or opens supported intake/correction; worker verifies public/native result. ManualNov1or actual change.1root. |
+| [047](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/047.md) | MCP.so maintainers review/merge/import PR6071; worker verifies the canonical public entry. ManualNov3or actual feedback/publication.1root. |
+| [048](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/048.md) | Owner login/claim wait cleared; genuine source badge published on the existing PR and upstream check passes on Nov18 (`has-glama`). Obtain supported source quality evaluation/feedback and verify eventual merge. Worker browser control remains faulty; maintenance A alone does not prove source quality checks. No repeat publisher login action is pending. |
 
 The remaining34leaves defer directly or transitively to these38roots. Each
 implementation task and standing closing task retains its full acceptance and
@@ -263,19 +266,19 @@ links are in the [canonical tracker](../../backend-cluster/backend-v2/docs/mcp-m
 | Milestone | Adoption outcome | Current state |
 | --- | --- | --- |
 | [m6](done/m6/README.md) | Install the submitted local-ledger skills from ClawHub without a repository checkout. | Done: historical standalone release verified 13 versions, OpenClaw119/119files, 12supported Hermes installs112/112files, default search and retained first queries. m6.5 subsequently retires those listings for the one suite entry. |
-| [m6.5](./blocked/m6.5/README.md) | Install and update the ledger workflows through one Beancount.io suite. | Public `@puncsky/beancount-io` 0.4.0 and all thirteen standalone listings retired. Nine of twelve tasks done; other-channel grouping/whole-suite refresh implemented, third-party index read-backs and Hermes admission remain. |
+| [m6.5](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m6.5/README.md) | Install and update the ledger workflows through one Beancount.io suite. | Public `@puncsky/beancount-io` 0.4.0 and all thirteen standalone listings retired. Nine of twelve tasks done; other-channel grouping/whole-suite refresh implemented, third-party index read-backs and Hermes admission remain. |
 | [m7](done/m7/README.md) | Connect OpenClaw and Hermes to the existing hosted Beancount.io MCP endpoint. | Done; separate from local ClawHub skill distribution. |
-| [m8](blocked/m8/README.md) | Publish or claim the hosted connector on Smithery and Glama. | Glama ownership and private synthetic-only read monitoring are verified; public health is Healthy with44 tools. Full healthy-day observation remains under w2/088, earliest recheck2026-10-25T07:01:01Z; supported Smithery intake is separate. |
-| [m9](blocked/m9/README.md) | Complete developer-marketplace submissions, then verify published/native paths. | t011 official Cursor, t012 Docker PR #6042 and t014 GitHub nomination actually submitted. Docker native QA/private reviewer form complete; t002 archived. GitHub curator approval is received, with public/native verification pending. Other platform reviews remain. |
-| [m10](blocked/m10/README.md) | Finish the independent-directory submissions and publication checks. | LobeHub is accepted/public/claimed; t009/t003 archived. Native accounting grant/journey and crawler stdio correction remain t004. MCPServers.org t001 is done; MCPMarket retains its original pending receipt. |
-| [m11](blocked/m11/README.md) | Complete existing ChatGPT/Claude reviews and remote-community distribution. | t001/t002 exact pages load but require original submitting account/organization access; t003 is actually submitted as PR #2753 with green upstream check, documented Agent review opted in and star waiver requested; awaiting maintainer decision/merge. All 17 targets retain owners. |
+| [m8](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m8/README.md) | Publish or claim the hosted connector on Smithery and Glama. | Glama ownership and private synthetic-only read monitoring are verified; public health is Healthy with44 tools. Full healthy-day observation remains under w2/088, earliest recheck2026-10-25T07:01:01Z; supported Smithery intake is separate. |
+| [m9](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/README.md) | Complete developer-marketplace submissions, then verify published/native paths. | t011 official Cursor, t012 Docker PR #6042 and t014 GitHub nomination actually submitted. Docker native QA/private reviewer form complete; t002 archived. GitHub curator approval is received, with public/native verification pending. Other platform reviews remain. |
+| [m10](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/README.md) | Finish the independent-directory submissions and publication checks. | LobeHub is accepted/public/claimed; t009/t003 archived. Native accounting grant/journey and crawler stdio correction remain t004. MCPServers.org t001 is done; MCPMarket retains its original pending receipt. |
+| [m11](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/README.md) | Complete existing ChatGPT/Claude reviews and remote-community distribution. | t001/t002 exact pages load but require original submitting account/organization access; t003 is actually submitted as PR #2753 with green upstream check, documented Agent review opted in and star waiver requested; awaiting maintainer decision/merge. All 17 targets retain owners. |
 
 
 ### Historical submission priority and coverage
 
-[m9/t011](blocked/m9/done/t011.md), the official Cursor application, is submitted with an actual accepted receipt after explicit final agreement confirmation on 2026-10-24T00:36:38Z. Its community entry and native QA remain complete. Docker [m9/t012](blocked/m9/done/t012.md) is submitted as PR #6042 after actual scoped native query/preview and unchanged-state proof. Cline [m9/t013](blocked/m9/done/t013.md) is submitted as issue #3230 after approved native OAuth, SDK checks and an Agent read-only session. GitHub [m9/t014](blocked/m9/done/t014.md) is sent and archived; GitHub's authenticated reply now confirms review approval, with up to 3 business days to publish. Fresh public gallery name/identity queries still return zero. LobeHub [m10/t009](blocked/m10/done/t009.md) completes the approved GitHub/bex-co connection and accepted/public publication; [t003](blocked/m10/done/t003.md) payload acceptance is complete. Native accounting access/journey and crawler correction remain t004. The browser now loads ChatGPT [m11/t001](blocked/m11/t001.md) and Claude [m11/t002](blocked/m11/t002.md), but their current identities/organizations cannot access the original submissions; publisher access or actual feedback is needed. The independent [m11/t003](blocked/m11/t003.md) remote-community contribution is submitted as PR #2753 with green checks and awaits its actual merge gates; do not wait for another platform's approval.
+[m9/t011](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/done/t011.md), the official Cursor application, is submitted with an actual accepted receipt after explicit final agreement confirmation on 2026-10-24T00:36:38Z. Its community entry and native QA remain complete. Docker [m9/t012](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/done/t012.md) is submitted as PR #6042 after actual scoped native query/preview and unchanged-state proof. Cline [m9/t013](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/done/t013.md) is submitted as issue #3230 after approved native OAuth, SDK checks and an Agent read-only session. GitHub [m9/t014](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/done/t014.md) is sent and archived; GitHub's authenticated reply now confirms review approval, with up to 3 business days to publish. Fresh public gallery name/identity queries still return zero. LobeHub [m10/t009](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/done/t009.md) completes the approved GitHub/bex-co connection and accepted/public publication; [t003](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/done/t003.md) payload acceptance is complete. Native accounting access/journey and crawler correction remain t004. The browser now loads ChatGPT [m11/t001](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/t001.md) and Claude [m11/t002](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/t002.md), but their current identities/organizations cannot access the original submissions; publisher access or actual feedback is needed. The independent [m11/t003](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/t003.md) remote-community contribution is submitted as PR #2753 with green checks and awaits its actual merge gates; do not wait for another platform's approval.
 
-The [complete 17-target ownership map](blocked/m11/README.md#full-inventory-ownership-and-execution-order) covers every row of the [submission tracker](../../backend-cluster/backend-v2/docs/mcp-marketplaces.md#submission-status-tracker). Receipt-stage tasks require actual accepted submissions; publisher/account/client preparation is not a receipt. Original public/native DoDs remain in force. m8/041/042 keep concrete platform, claim/health or fee gates; no blocked item is silently dropped or reported submitted.
+The [complete 17-target ownership map](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/README.md#full-inventory-ownership-and-execution-order) covers every row of the [submission tracker](../../backend-cluster/backend-v2/docs/mcp-marketplaces.md#submission-status-tracker). Receipt-stage tasks require actual accepted submissions; publisher/account/client preparation is not a receipt. Original public/native DoDs remain in force. m8/041/042 keep concrete platform, claim/health or fee gates; no blocked item is silently dropped or reported submitted.
 
 Earlier in this run, m9/m10 returned from blocked/ for newly materialized receipt-stage work. That work has now been performed or parked at its concrete remaining condition, and both milestones are back under blocked/. ChatGPT and Claude are included by the current owner request, superseding their earlier scope exclusion. Dated execution snapshots below are history, not the current next-action list.
 
@@ -372,7 +375,7 @@ discovery remains a separate040 follow-up. Both retained standalone first-query
 runs passed.
 See final verification.
 The owner selects one suite package for subsequent ClawHub publication.
-[m6.5](./blocked/m6.5/README.md) now ships public suite0.4.0 with verified native
+[m6.5](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m6.5/README.md) now ships public suite0.4.0 with verified native
 OpenClaw install/update; its remaining delivery gate is Hermes suite admission.
 The owner's follow-through retires all thirteen old standalone listings through
 owner soft-delete. Their online install/update commands are withdrawn; historical
@@ -394,8 +397,8 @@ are unchanged; no identical native policy/search repro is repeated.
 | Items | Verified state | Action that clears the blocker |
 | --- | --- | --- |
 | [016](blocked/016.md), [017](blocked/017.md), [018](blocked/018.md), [022](blocked/022.md), [023](blocked/023.md), [024](blocked/024.md), [025](blocked/025.md), [029](blocked/029.md), [034](blocked/034.md), [037](blocked/037.md), [035](blocked/035.md) | Eleven retained merged source candidates still lack a suitable published WASM artifact. | Rustledger maintainer publishes a compatible artifact; repository worker adopts it with the owning package manager and verifies each exact native/API case. |
-| [m2](blocked/m2/README.md), [026](blocked/026.md), [027](blocked/027.md), [028](blocked/028.md), [031](blocked/031.md), [032](blocked/032.md), [033](blocked/033.md), [036](blocked/036.md), [038](blocked/038.md) | The exact contract/semantic requirements remain unmet; a version increase alone is insufficient. Static table metadata does not clear m2's expression/WASM schema requirement. | Rustledger maintainers implement and publish the required contracts; repository worker adopts and verifies. Any outward upstream request still needs explicit authorization. |
-| [039](blocked/039.md) | Current init1.0.4 native control is DANGEROUS/18findings with no installed directory; host scanner unchanged. | Hermes maintainers provide a compatible policy/install path; worker rehearses no-force consent/validation/existing-file preservation. |
+| [m2](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m2/README.md), [026](blocked/026.md), [027](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/027.md), [028](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/028.md), [031](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/031.md), [032](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/032.md), [033](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/033.md), [036](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/036.md), [038](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/038.md) | The exact contract/semantic requirements remain unmet; a version increase alone is insufficient. Static table metadata does not clear m2's expression/WASM schema requirement. | Rustledger maintainers implement and publish the required contracts; repository worker adopts and verifies. Any outward upstream request still needs explicit authorization. |
+| [039](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/039.md) | Current init1.0.4 native control is DANGEROUS/18findings with no installed directory; host scanner unchanged. | Hermes maintainers provide a compatible policy/install path; worker rehearses no-force consent/validation/existing-file preservation. |
 | [040](https://github.com/bex-co/beancount-io/blob/a8fc3a8ee42b9166957cd7bff7d60f57bdf8bf77/.pm/w6/blocked/040.md) | The m6 closeout's fresh default search now finds all13suite names among16results. The previously observed explicit-source failure remains independently tracked and is not retested by this closeout. | Hermes host/index correction or genuinely changed relevant input; worker verifies bounded source-filter controls and an actually returned listing install without force. |
 
 
@@ -453,21 +456,27 @@ These are existing blocked findings prepared for an upstream hand-off; no issue,
 
 Prioritize the major correctness findings (PRINT/FROM/JOURNAL, authored locations, and quoted-column values), then type provenance and guard/regex compatibility. Coordinate one dependency upgrade for whichever fixes the published artifact actually contains, regenerate the ledger lockfile with Yarn, and verify each finding separately. Source-only fixes, unrelated releases, and adapter query rewrites do not meet the written unblock conditions. Hosted verification follows the normal deployment separately.
 
+## Rustledger adoption recheck — 2026-12-09
+
+Published WASM 0.25.0 passed isolated synthetic probes for 016, 017, 018, 022,
+023, 024, 025, 026, 029, 034, 035 and 037. The ledger service still pins 0.24.0.
+The upgrade's service compatibility checks must pass before these twelve items
+can proceed to full native and REST, GraphQL and MCP acceptance.
+[Staged upgrade](./m14/README.md) · [Original upgrade verification](../w31-routine/blocked/404.md)
+
+The same artifact still misses the core behavior in m2, 027, 028, 031, 032,
+033, 036 and 038. The probes covered expression-type metadata, price currency
+case, negative component indices, fixed and calendar date bins, typed zero
+amounts, nonempty string and tag-set truthiness, and integer modulo after
+arithmetic. They were retired from this workstream on December 9, along with
+pending directory and skill-publication follow-up. The historical records are
+linked under Dropped.
+
 ## Milestones
 
 - [ ] **m14** — [Upgrade Rustledger without breaking ledger queries](./m14/README.md) (11 tasks; A1) — t001–t010 done: 0.25.0 pinned, CI green, and the local Docker stack answers through the Query page, REST, GraphQL and MCP; t011 closes it once the change lands.
+
 - [x] **m13** — [Help readers fix a refused BQL query](./done/m13/README.md) (8 tasks; A1/A2) ← user request via /pmx, 2026-12-08; user routed to w6. All thirteen refusals and quote diagnostics passed production verification on December 9.
-
-- [ ] **m12** — [Publish the hosted MCP connector on Muse and Gemini Apps](blocked/m12/README.md) (9 tasks; A3/A1/A2) ← explicit owner request2026-10-30. **Next:** independent t001 Muse intake and t003 Gemini Connected Console/domain/auth; actual accepted receipts, public availability and native accounting remain required. — **blocked:** Muse publisher authenticator; Google production publishing preview request accepted, awaiting selection; registered review/public/native and closing tasks defer.
-
-- [ ] **m11** — [Complete app-directory and remote-community distribution](blocked/m11/README.md) (10 tasks; A3/A1) ← existing submission scope plus actual annotation rejection2026-10-31. t008/t009/t010 are done: corrected source is deployed, stored hints/explanations verified and original app resubmission accepted2026-11-04. **Next:** t001 actual OpenAI review/public/native, t002 independent review and t003 remote-list review/merge. — **blocked:** OpenAI In review / Not published; independent vendor/maintainer reviews and closing gates retained. No user input now.
-
-- [ ] **m6.5** — [Distribute the Beancount.io customer skills as one suite](./blocked/m6.5/README.md) (12 tasks; 9 done; A3/A2/A1) ← explicit owner request 2026-10-22, extended to other channels 2026-10-23 UTC. **Blocked:** Hermes admission, remaining catalog results and complete Pack delivery. [Current all-channel record](../../docs/skills/catalog-corrections/consolidated-submissions-20261026.json), checked 2026-10-26T02:17:39Z: direct consolidated publication replaces email for every similar case. One 13-workflow skills.sh Pack is created; native delivery remains incomplete. The skills.rest overall-suite form is accepted, with earliest readback 2026-10-27T00:24:54Z. SkillsMP lacks established supported suite intake; no email or publisher decision pending. Existing suite 0.4.0 is public and all thirteen standalone ClawHub listings are retired.
-
-- [ ] **m9** — [Reach developer marketplaces and galleries](blocked/m9/README.md) (18 tasks; 9 done; A3/A1) ← owner listing follow-through 2026-10-24. **blocked:** current native t015 is done; independent046 renewable OAuth is done, while t004/t016/t017/t018 retain actual review/publication gates. t004/t016/t017/t018 independently own Cline/Cursor/Docker/GitHub review/public/native outcomes; GitHub approval is complete.
-- [ ] **m10** — [List the connector in independent web directories](blocked/m10/README.md) (13 tasks; 6 done; A3/A1) ← owner listing follow-through2026-10-24 — **blocked:** t002 original MCPMarket free review and t012 sent LobeHub crawler correction; native accounting, deployed guard and canonical search verified. Closing tasks defer transitively. Native renewable follow-up 046 is complete.
-
-- [ ] **m8** — [Claim and publish the hosted connector on Smithery and Glama](blocked/m8/README.md) (9 tasks; 3 done; A3/A1) ← owner listing follow-through2026-10-24. **blocked:** Glama health/metadata t003 and native t009 are complete; Smithery t002 supported intake and aggregate/closing dependents remain.
 
 - [x] **m7** — [Connect OpenClaw and Hermes Agent to the hosted MCP endpoint](done/m7/README.md) (9 tasks; A1; backend-v2 fixtures and docs) ← user request 2026-10-16 to list Beancount.io on OpenClaw and Hermes Agent; ADR 019 D8
 
@@ -479,66 +488,61 @@ Prioritize the major correctness findings (PRINT/FROM/JOURNAL, authored location
 
 - [x] **m3** — [Expose core ledger options consistently across API surfaces](done/m3/README.md) (7 tasks; minor; backend-v2).
 
-- [ ] **m2** — [Preserve BQL expression types across projection aliases](blocked/m2/README.md) (7 tasks; minor; ledger with backend-v2 validation) — **blocked:** the engine query result has no column types; needs a published `@rustledger/wasm` release that exposes them
-
 - [x] **m1** — Count canonical BQL rows in MCP text summaries (7 tasks) ← from [003](done/003.md).
 
 ## Dropped
+
+- ~~**m2**~~ — Preserve BQL expression types across projection aliases — dropped 2026-12-09: The published engine still emits no per-column expression types. This workstream is retiring the upstream schema request so the verified upgrade can proceed. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m2/README.md).
+- ~~**027**~~ — Preserve Beanquery GETPRICE currency argument normalization — dropped 2026-12-09: Mixed-case GETPRICE lookup remains unsupported by the published engine. The workstream is retiring this upstream compatibility request. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/027.md).
+- ~~**028**~~ — Preserve negative SPLITCOMP component indices — dropped 2026-12-09: Negative SPLITCOMP indices still return the first component on the published engine. The workstream is retiring this upstream compatibility request. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/028.md).
+- ~~**031**~~ — Adopt floor-based DATE_BIN arithmetic before the origin — dropped 2026-12-09: Fixed DATE_BIN windows before the origin still use truncation on the published engine. The workstream is retiring this upstream compatibility request. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/031.md).
+- ~~**032**~~ — Preserve calendar DATE_BIN origins and boundaries — dropped 2026-12-09: Calendar DATE_BIN still loses month and year origins on the published engine. The workstream is retiring this upstream compatibility request. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/032.md).
+- ~~**033**~~ — Preserve typed zero amounts from ONLY inventory extraction — dropped 2026-12-09: The published engine still returns null for the typed zero ONLY result. The workstream is retiring this upstream compatibility request. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/033.md).
+- ~~**036**~~ — Preserve BOOL string and tag-set truthiness in BQL — dropped 2026-12-09: The published engine still diverges on nonempty strings and rejects tag-set BOOL. The workstream is retiring this upstream compatibility request. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/036.md).
+- ~~**038**~~ — Preserve integer arithmetic before type-sensitive BQL operations — dropped 2026-12-09: Integer arithmetic still produces the wrong modulo result in the published engine. The workstream is retiring this upstream compatibility request. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/038.md).
+- ~~**m6.5**~~ — Distribute the Beancount.io customer skills as one suite — dropped 2026-12-09: The existing public suite and verified installs are recorded. Retiring follow-up for Hermes admission and the remaining skill indexes. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m6.5/README.md).
+- ~~**m8**~~ — Claim and publish the hosted connector on Smithery and Glama — dropped 2026-12-09: Glama publication and verified connection are recorded. Retiring follow-up for Smithery intake and the remaining listing checks. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m8/README.md).
+- ~~**m9**~~ — Reach developer marketplaces and galleries — dropped 2026-12-09: Retiring further developer-gallery submission and review follow-up. Existing receipts, completed checks and native evidence are recorded. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m9/README.md).
+- ~~**m10**~~ — List the connector in independent web directories — dropped 2026-12-09: Retiring further MCPMarket review and LobeHub crawler follow-up. Completed directory, setup and connection evidence is recorded. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/README.md).
+- ~~**m11**~~ — Complete app-directory and remote-community distribution — dropped 2026-12-09: Retiring further ChatGPT, Claude and remote-community review follow-up. Completed submissions and evidence are recorded. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m11/README.md).
+- ~~**m12**~~ — Publish the hosted MCP connector on Muse and Gemini Apps — dropped 2026-12-09: Retiring Muse and Gemini directory follow-up. The prepared Muse packet and accepted Google preview request are recorded. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m12/README.md).
+- ~~**039**~~ — Recheck Hermes support for consent-gated ledger instruction scaffolding — dropped 2026-12-09: Retiring Hermes init admission follow-up while the host policy remains incompatible with the approved consent flow. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/039.md).
+- ~~**042**~~ — Verify PulseMCP registry ingestion after reopening — dropped 2026-12-09: Retiring PulseMCP follow-up while its intake is paused. The existing official registry publication is recorded. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/042.md).
+- ~~**047**~~ — Verify MCP.so review and live publication after PR6071 — dropped 2026-12-09: Retiring MCP.so publication follow-up. The existing PR and submission remain in the historical record. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/047.md).
+- ~~**048**~~ — Add the self-hostable MCP server to punkpeye/awesome-mcp-servers — dropped 2026-12-09: Retiring follow-up for the curated self-hosted listing. The existing contribution and evaluation evidence are recorded. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/048.md).
 
 - ~~**040**~~ — Recheck Hermes source-filtered ClawHub discovery — dropped 2026-10-26: owner-retired standalone online install/search route is superseded by the complete suite (m6.5/t011); current Hermes metadata/init admission remains under 039 and m6.5/t005. [Historical failure record](https://github.com/bex-co/beancount-io/blob/a8fc3a8ee42b9166957cd7bff7d60f57bdf8bf77/.pm/w6/blocked/040.md); this is retirement, not a claimed upstream fix.
 
 ## Inbox
 
 
-- [048](blocked/048.md) — Original PR18050 now carries the genuine claimed-source badge; external commit4085ade and upstream check pass on Nov18, with `has-glama`. **blocked:** supported real source evaluation/feedback, worker browser-control recovery where needed, then maintainer merge. Login/claim and missing-badge gates are cleared; no repeat owner login action is pending.
 
-- [047](blocked/047.md) — MCP.so publication follow-through — submission041 is archived with actual PR6071 receipt; **blocked:** maintainer review/import, live listing and advertised native verification. No fee or website-login decision pending.
-- [042](blocked/042.md) — PulseMCP — **blocked:** official interim registry step already met (active1.0.0); await platform auto-import or supported reopening/correction, then public/native verification. No user action now.
+- [016](blocked/016.md) — Adopt corrected PRINT filtering and cost-preserving rendering (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
 
-- [039](blocked/039.md) — Recheck Hermes support for consent-gated ledger instruction scaffolding — **blocked:** needs a compatible Hermes host policy; retain the approved workflow and do not force installation.
+- [017](blocked/017.md) — Adopt upstream BQL date subtraction support (minor; ledger; 35–50m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
 
-
-
-- [016](blocked/016.md) — Adopt corrected PRINT filtering and cost-preserving rendering (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
-
-- [017](blocked/017.md) — Adopt upstream BQL date subtraction support (minor; ledger; 35–50m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
-
-- [018](blocked/018.md) — Adopt upstream MIN/MAX support for posting amounts (minor; ledger; 35–50m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
+- [018](blocked/018.md) — Adopt upstream MIN/MAX support for posting amounts (minor; ledger; 35–50m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
 
 
 
-- [022](blocked/022.md) — Adopt BQL JOURNAL date windows and opening summaries (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
+- [022](blocked/022.md) — Adopt BQL JOURNAL date windows and opening summaries (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
 
-- [023](blocked/023.md) — Adopt correct FROM predicate evaluation in BQL (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
+- [023](blocked/023.md) — Adopt correct FROM predicate evaluation in BQL (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
 
-- [024](blocked/024.md) — Adopt hidden ORDER BY keys in subqueries and table groups (minor; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
+- [024](blocked/024.md) — Adopt hidden ORDER BY keys in subqueries and table groups (minor; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
 
-- [025](blocked/025.md) — Adopt quoted BQL column resolution (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
+- [025](blocked/025.md) — Adopt quoted BQL column resolution (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
 
-- [026](blocked/026.md) — Restore authored BQL source locations (minor; ledger; 45–60m after upstream support) — **blocked:** needs a published source-aware WASM query binding, not a known local patch.
+- [026](blocked/026.md) — Restore authored BQL source locations (minor; ledger; 45–60m after upstream support) — **blocked:** published WASM 0.25.0 passed the synthetic probes. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
 
-- [027](blocked/027.md) — Preserve GETPRICE currency argument normalization (minor; ledger; 35–50m after upstream support) — **blocked:** needs a published Beanquery-compatible WASM lookup.
-
-- [028](blocked/028.md) — Preserve negative SPLITCOMP component indices (minor; ledger; 35–50m after upstream support) — **blocked:** needs a published signed-index WASM implementation.
-
-- [029](blocked/029.md) — Preserve Beanquery SUBST replacement and null semantics (minor; ledger; 35–50m after upstream support) — **blocked:** needs a compatible published WASM replacement/null implementation.
+- [029](blocked/029.md) — Preserve Beanquery SUBST replacement and null semantics (minor; ledger; 35–50m after upstream support) — **blocked:** published WASM 0.25.0 passed the synthetic probes. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
 
 
-- [031](blocked/031.md) — Adopt floor-based DATE_BIN arithmetic before the origin (minor; ledger; 35–50m after upstream support) — **blocked:** needs a published native fixed-stride correction.
+- [034](blocked/034.md) — Preserve FINDFIRST prefix and case matching (minor; ledger; 35–50m after upstream support) — **blocked:** published WASM 0.25.0 passed the synthetic probes. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
 
-- [032](blocked/032.md) — Preserve calendar DATE_BIN origins and boundaries (minor; ledger; 45–60m after upstream support) — **blocked:** needs a published native month/year boundary correction.
+- [035](blocked/035.md) — Adopt FILTER_CURRENCY Position overload (minor; ledger; 35–50m after upstream support) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
 
-- [033](blocked/033.md) — Preserve typed zero amounts from ONLY inventory extraction (minor; ledger; 35–50m after upstream support) — **blocked:** needs a published native zero-preserving extraction.
-
-- [034](blocked/034.md) — Preserve FINDFIRST prefix and case matching (minor; ledger; 35–50m after upstream support) — **blocked:** needs a published native regex-policy correction.
-
-- [035](blocked/035.md) — Adopt FILTER_CURRENCY Position overload (minor; ledger; 35–50m after upstream support) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [w31-routine/404](../w31-routine/blocked/404.md).
-
-- [036](blocked/036.md) — Preserve BOOL string and tag-set truthiness in BQL (minor; ledger; 35–50m after upstream support) — **blocked:** needs a published native string/set truthiness correction.
-
-- [037](blocked/037.md) — Adopt short-circuit BQL logical guards (minor; ledger; 45–60m after upstream support) — **blocked:** needs a published native lazy logical evaluator.
-
-- [038](blocked/038.md) — Preserve integer arithmetic before type-sensitive BQL operations (minor; ledger; 45–60m after upstream support) — **blocked:** needs a published native integer-preserving arithmetic path.
+- [037](blocked/037.md) — Adopt short-circuit BQL logical guards (minor; ledger; 45–60m after upstream support) — **blocked:** published WASM 0.25.0 passed the synthetic probes. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
 
 ## Continuation decisions — 2026-10-19
 

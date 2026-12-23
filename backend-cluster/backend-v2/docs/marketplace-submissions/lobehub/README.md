@@ -15,8 +15,9 @@ The [Installation Method tab](https://lobehub.com/mcp/beancount-io?activeTab=dep
 still shows the erroneous recommended Manual stdio option (`bea init`) alongside
 the working HTTP endpoint, and the
 [correction request](https://github.com/lobehub/lobehub/issues/18706#issuecomment-6392098911)
-has no maintainer reply yet. Only that deployment correction remains under
-[w6/m10/t012](../../../../../.pm/w6/blocked/m10/t012.md).
+has no maintainer reply yet. Only that deployment correction remains; the
+December 9 board decision retired its follow-up,
+[w6/m10/t012](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m10/t012.md).
 
 ## Historical definition update; effectiveness then pending — 2026-10-29 UTC
 

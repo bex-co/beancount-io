@@ -6,8 +6,8 @@ carries the thirteen that existed then. Claude Code and Codex retain their
 existing [whole-suite plugin installs](installation.md#plugin-both-clients).
 Subsequent ClawHub releases target **`@puncsky/beancount-io`** as a single
 `bundle-plugin`; the thirteen individual listings are retired through owner
-soft-delete. [m6](../../.pm/w6/done/m6/README.md) preserves their completed
-verification; [m6.5](../../.pm/w6/blocked/m6.5/README.md) owns this transition.
+soft-delete. The completed verification and suite transition are preserved in
+the board's historical records. [m6](../../.pm/w6/done/m6/README.md) · [m6.5](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m6.5/README.md)
 
 ## Release status — 2026-10-22 UTC
 
@@ -177,11 +177,10 @@ suite retain concrete restrictions:
 The fixture is a local Git repository of the generated suite, so this tests the
 native installer and its policy on the package bytes, not public ClawHub plugin
 ingestion. Hermes does not establish that registry route in this rehearsal.
-The 2026-10-22 standalone release results
-remain valid for that release's twelve supported skills; init's policy restriction remains
-[w6/039](../../.pm/w6/blocked/039.md). Full Hermes suite admission awaits a
-compatible metadata contract and a policy path that permits the approved init
-workflow without weakening scanning or removing workflows.
+The 2026-10-22 standalone release results remain valid for that release's twelve
+supported skills. Full Hermes suite admission requires a compatible metadata
+contract and a policy path for the approved init workflow. The December 9
+board decision retired its remaining admission follow-up. [Historical policy check](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/039.md)
 
 ## Legacy installs and migration
 

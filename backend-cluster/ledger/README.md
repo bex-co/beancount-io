@@ -1135,8 +1135,8 @@ Stock's `only(currency, inventory)` is `inventory.get_currency_units(currency)`:
 the sum of the inventory's units in that currency, as an amount. When the
 inventory holds none of it, because the account never used the currency or
 its balance in it nets to zero, that is `0 <currency>`. Only a NULL argument
-reads NULL. The pinned engine reads NULL for any zero sum (w6/033 tracks the
-engine fix). So a credit card paid off in July read a blank
+reads NULL. The pinned engine, 0.25.0 included, reads NULL for any zero sum.
+So a credit card paid off in July read a blank
 `only('USD', units(sum(position)))`, not `0 USD`, `number(only(…))` read NULL,
 not `0`, `HAVING number(only(…)) = 0` listed no settled account, and
 `ORDER BY only(…)` put the settled accounts before every negative balance.

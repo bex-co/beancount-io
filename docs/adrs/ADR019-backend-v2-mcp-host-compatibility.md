@@ -213,8 +213,8 @@ test access. Actual existing-account login reaches an authenticator challenge.
 The [prepared packet](../../backend-cluster/backend-v2/docs/marketplace-submissions/muse/submission-packet.md)
 documents all44tools and synthetic review preparation; no submission receipt,
 agreed terms or native acceptance is claimed. The existing endpoint and auth
-boundaries stand. [w6/m12](../../.pm/w6/blocked/m12/README.md) owns submission and
-actual host verification after login, including any required private answers.
+boundaries stand. The December 9 board decision retired the remaining Muse
+submission and host verification work. [Historical record](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m12/README.md)
 
 ## The official MCP Registry listing
 

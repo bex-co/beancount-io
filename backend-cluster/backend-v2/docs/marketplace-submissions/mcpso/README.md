@@ -24,8 +24,8 @@ for this already-created GitHub submission.
 handles corrections and verifies actual public metadata and the advertised
 authenticated native path before reporting publication. Manual follow-up
 2026-10-31UTC if no earlier event; no automated monitor is created. [w6/041](../../../../../.pm/w6/done/041.md) archives the completed submission;
-[w6/047](../../../../../.pm/w6/blocked/047.md) retains publication acceptance,
-with no spending decision pending.
+[w6/047](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/047.md) held publication acceptance until
+the December 9 board decision retired it, with no spending decision pending.
 
 ## Current review, public query and repository alias — 2026-10-28 UTC
 

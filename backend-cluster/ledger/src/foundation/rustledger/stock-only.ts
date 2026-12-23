@@ -7,8 +7,7 @@ import { type ArgSpan, type CallSpan, callSpans } from "./bql-call-args";
  * the sum of the inventory's units in `c`, as an amount, which is `0 c` when
  * the inventory holds none of `c` (an account that never used it, or one
  * whose balance in it nets to zero). Only a NULL argument reads NULL.
- * rustledger 0.24.0 reads NULL whenever that sum is zero (w6/033 tracks the
- * engine fix). So a paid-off card read a blank `only('USD', …)`, not `0 USD`,
+ * rustledger 0.25.0 still reads NULL whenever that sum is zero. So a paid-off card read a blank `only('USD', …)`, not `0 USD`,
  * `number(only(…))` read NULL, not `0`, `HAVING number(only(…)) = 0` matched
  * no account, and `ORDER BY only(…)` put the settled accounts first.
  *
