@@ -246,7 +246,9 @@ destination is refused with exit **2**, before anything is written, when it
 
 When the input is an included file, the guard also checks nearby ledgers
 that include it: `format txns/2026.bean -o txns/backup.bean` cannot add a
-copy to a root's `include "txns/*.bean"`. Formatting stdin, `example -o`,
+copy to a root's `include "txns/*.bean"`, and `bea --file books/invest.bean
+price export` is refused when the root's `include "books/**/*.bean"` would
+read its default `books/invest-export/`. Formatting stdin, `example -o`,
 `treeify -o` and `ingest extract -o` check the working ledger selected by
 `--file`, `BEA_FILE`, or the usual `main.bean` discovery, and also the books
 around the destination, found as the hints find them: the destination

@@ -2698,17 +2698,30 @@ def export_portable(
                 )
     # Nor may a planned file land where one of the ledger's own include globs
     # would read it back: the snapshot would silently join the books (w5/072).
-    from bea_engine.ledger.write import include_claims
+    # Nor one of a nearby ledger that includes this one: a year file's default
+    # `<name>-export/` sat under its root's `books/**/*.bean`, and the root
+    # counted every holding twice (w1/688).
+    from bea_engine.ledger.write import include_claims, includer_patterns
 
-    claim = include_claims(snapshot.patterns)
+    nearby = includer_patterns(entry)
+    claim = include_claims([*snapshot.patterns, *nearby])
+
+    def joins(claimed_by: str) -> str:
+        if claimed_by in snapshot.patterns:
+            return (
+                f"would become part of the ledger being exported — its include pattern {claimed_by} matches that "
+                "path. Choose a directory outside the ledger's includes. Nothing was written."
+            )
+        written, holder = nearby[claimed_by]
+        return (
+            f'would become part of a ledger that includes {entry}: include "{written}" in {holder} matches that '
+            "path. Pass --output a directory outside that ledger's includes. Nothing was written."
+        )
+
     for dest in planned:
         claimed_by = None if dest.exists() else claim(dest.resolve())
         if claimed_by is not None:
-            raise UsageError(
-                f"Cannot export: {dest} would become part of the ledger being exported — its include pattern "
-                f"{claimed_by} matches that path. Choose a directory outside the ledger's includes. "
-                "Nothing was written."
-            )
+            raise UsageError(f"Cannot export: {dest} {joins(claimed_by)}")
     # So may a directory the export creates: `-o txns/p.bean` under
     # `include "txns/*.bean"` made a directory the glob then read as an
     # include, and every later load failed on it (w5/814).
@@ -2719,11 +2732,7 @@ def export_portable(
     for directory in sorted(directories):
         claimed_by = None if directory.exists() else claim(directory.resolve())
         if claimed_by is not None:
-            raise UsageError(
-                f"Cannot export: the directory {directory} would become part of the ledger being exported — its "
-                f"include pattern {claimed_by} matches that path. Choose a directory outside the ledger's includes. "
-                "Nothing was written."
-            )
+            raise UsageError(f"Cannot export: the directory {directory} {joins(claimed_by)}")
     # An include that matches no file would resolve, in an existing output tree,
     # to whatever an earlier snapshot left there: the deleted source's
     # transactions came back and the copy passed `check` (w5/929).

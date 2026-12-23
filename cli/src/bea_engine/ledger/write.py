@@ -4385,6 +4385,38 @@ def _scan_includers(file: Path) -> Iterator[Path]:
                     yield resolved
 
 
+def includer_patterns(file: Path) -> dict[str, tuple[str, Path]]:
+    """Each include pattern of the nearby ledgers that include `file`: the include as written, and the file holding it.
+
+    `file`'s own snapshot goes down only, so a copy written beside an included
+    file joined the root through a glob nobody had read (w1/688). The search
+    climbs again from each includer. One that cannot finish keeps what it
+    found: this guards a destination, and proves nothing about the ledger.
+    """
+    from bea_engine.ledger.text import iter_includes
+    from bea_engine.managed_prices import is_url_include_target
+
+    patterns: dict[str, tuple[str, Path]] = {}
+    pending = [file]
+    seen = {file.resolve()}
+    with _includer_search(file) as budget:
+        try:
+            while pending:
+                for includer in including_roots(pending.pop()):
+                    if includer in seen:
+                        continue
+                    seen.add(includer)
+                    pending.append(includer)
+                    snapshot = budget.capture(includer)
+                    for path in snapshot.contents:
+                        for span in iter_includes(snapshot.source(path)):
+                            if not is_url_include_target(span.target):
+                                patterns.setdefault(str(path.parent / span.target), (span.written, path))
+        except IncompleteRootSearch:
+            pass
+    return patterns
+
+
 def _same_file(left: Path, right: Path) -> bool:
     try:
         return os.path.samefile(left, right)
