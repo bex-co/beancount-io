@@ -5,6 +5,13 @@
  */
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
+/**
+ * The files the assistant reads, as the picker offers them. It reads no
+ * spreadsheet workbook, and no other image type (HEIC, TIFF, SVG).
+ */
+export const ATTACHMENT_ACCEPT =
+  "image/jpeg,image/png,image/gif,image/webp,.pdf,.csv,.ofx,.qfx";
+
 export interface StagedFile {
   /** Stable identity for upload callbacks and chip keys across removals. */
   id: string;

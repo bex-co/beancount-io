@@ -24,7 +24,11 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { isStagedFileReady, type StagedFile } from "./attachment";
+import {
+  ATTACHMENT_ACCEPT,
+  isStagedFileReady,
+  type StagedFile,
+} from "./attachment";
 
 interface AgentChatInputProps {
   value: string;
@@ -271,7 +275,7 @@ export function AgentChatInput({
           ref={fileInputRef}
           type="file"
           multiple
-          accept="image/*,.pdf,.csv,.ofx,.qfx,.xlsx,.xls"
+          accept={ATTACHMENT_ACCEPT}
           className="hidden"
           onChange={handleFileChange}
         />

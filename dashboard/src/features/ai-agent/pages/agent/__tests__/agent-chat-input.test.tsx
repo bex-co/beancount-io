@@ -325,4 +325,40 @@ describe("AgentChatInput attachment chips", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
   });
+
+  it("offers only files the assistant reads", async () => {
+    const user = userEvent.setup();
+    const onFilesSelected = vi.fn();
+    const { container } = render(
+      <AgentChatInput
+        value=""
+        onValueChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onFilesSelected={onFilesSelected}
+      />,
+    );
+    const picker =
+      container.querySelector<HTMLInputElement>('input[type="file"]')!;
+
+    // `upload` drops the files the picker's `accept` leaves out.
+    await user.upload(picker, [
+      new File(["x"], "may.csv", { type: "text/csv" }),
+      new File(["x"], "may.ofx"),
+      new File(["x"], "may.qfx"),
+      new File(["x"], "may.pdf", { type: "application/pdf" }),
+      new File(["x"], "receipt.jpg", { type: "image/jpeg" }),
+      new File(["x"], "may.xls", { type: "application/vnd.ms-excel" }),
+      new File(["x"], "may.xlsx"),
+      new File(["x"], "receipt.heic", { type: "image/heic" }),
+    ]);
+
+    const [files] = onFilesSelected.mock.calls[0] as [File[]];
+    expect(files.map(({ name }) => name)).toEqual([
+      "may.csv",
+      "may.ofx",
+      "may.qfx",
+      "may.pdf",
+      "receipt.jpg",
+    ]);
+  });
 });
