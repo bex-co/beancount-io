@@ -1176,8 +1176,12 @@ def refuse_nearby_include_claim(destination: Path, selected: Sequence[Path] = ()
 
 
 def include_claim(destination: Path, ledger: Path) -> tuple[str, Path] | None:
-    """The include, as written, and the file holding it, that would load a new `destination` into the ledger."""
-    return _include_claim(destination, _output_ledger_members(ledger))
+    """The include, as written, and the file holding it, that would load a new `destination` into the ledger.
+
+    For a command that also creates the folders above `destination`, as
+    `init` does: they count as if they were already there (w1/689).
+    """
+    return _include_claim(destination, _output_ledger_members(ledger), new_folders=True)
 
 
 def _refuse_include_claim(destination: Path, members: Sequence[Path]) -> None:
@@ -1204,7 +1208,7 @@ def _refuse_encrypted_destination(destination: Path, members: Sequence[Path], pu
             )
 
 
-def _include_claim(destination: Path, members: Sequence[Path]) -> tuple[str, Path] | None:
+def _include_claim(destination: Path, members: Sequence[Path], *, new_folders: bool = False) -> tuple[str, Path] | None:
     """The include, as written, and the file holding it, whose pattern would match `destination`."""
     try:
         target = expand_path(destination, "--output").resolve()
@@ -1222,16 +1226,19 @@ def _include_claim(destination: Path, members: Sequence[Path]) -> tuple[str, Pat
             if _REMOTE_INCLUDE.match(raw):
                 continue
             pattern = raw if Path(raw).is_absolute() else str(member.parent / raw)
-            if _glob_would_match(target, pattern):
+            if _glob_would_match(target, pattern, new_folders=new_folders):
                 return match.group(1), member
     return None
 
 
-def _glob_would_match(target: Path, pattern: str) -> bool:
+def _glob_would_match(target: Path, pattern: str, *, new_folders: bool = False) -> bool:
     """Whether `glob` would return `target` for `pattern` once the file exists.
 
     The directory part is expanded as it stands today; the leaf follows glob's
-    own name and hidden-file rules, including a trailing `**`.
+    own name and hidden-file rules, including a trailing `**`. `new_folders`
+    also matches a directory that is not there yet. Only a command that creates
+    it asks for that: the others refuse a missing directory by name, and a load
+    cache in one is never written.
     """
     parent, name = os.path.split(pattern)
     if target.name.startswith(".") and not name.startswith("."):
@@ -1240,13 +1247,56 @@ def _glob_would_match(target: Path, pattern: str) -> bool:
         return False
     if name == "**":
         parent = os.path.join(parent, "**")
-    for directory in glob.glob(parent or ".", recursive=True):
+    return _glob_lists(parent, target.parent) or (new_folders and _glob_would_list(parent, target.parent))
+
+
+def _glob_lists(pattern: str, directory: Path) -> bool:
+    """Whether `glob` lists the resolved `directory` for `pattern` today."""
+    for found in glob.glob(pattern or ".", recursive=True):
         try:
-            if _same_directory(Path(os.path.normpath(directory)).resolve(), target.parent):
+            if _same_directory(Path(os.path.normpath(found)).resolve(), directory):
                 return True
         except OSError:
             continue
     return False
+
+
+def _glob_would_list(pattern: str, directory: Path) -> bool:
+    """Whether `glob` would list the resolved `directory`, not on disk yet, for `pattern` once it is created.
+
+    `bea init 2027` under `include "20*/*.bean"` wrote a second ledger into
+    the books while `2027/` was missing (w1/689). The nearest directory that
+    exists is matched as `glob` lists it, through links too, and the names
+    below it by glob's component rules.
+    """
+    missing: list[str] = []
+    while not os.path.isdir(directory) and directory != directory.parent:
+        missing.insert(0, directory.name)
+        directory = directory.parent
+    if not missing:
+        return False
+    parts = Path(pattern).parts
+    for split in range(len(parts) + 1):
+        above, below = parts[:split], parts[split:]
+        if above[-1:] == ("**",):
+            below = ("**", *below)  # It can span both sides.
+        if _names_match(missing, below) and _glob_lists(os.path.join("", *above), directory):
+            return True
+    return False
+
+
+def _names_match(names: Sequence[str], patterns: Sequence[str]) -> bool:
+    """Glob's component rules: `**` spans any depth, and wildcards skip hidden names."""
+    if not patterns:
+        return not names
+    head, rest = patterns[0], patterns[1:]
+    if head == "**" and _names_match(names, rest):
+        return True
+    if not names or (names[0].startswith(".") and not head.startswith(".")):
+        return False
+    if head == "**":
+        return _names_match(names[1:], patterns)
+    return fnmatch.fnmatch(names[0], head) and _names_match(names[1:], rest)
 
 
 def _same_directory(found: Path, wanted: Path) -> bool:

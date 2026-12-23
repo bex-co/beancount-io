@@ -265,7 +265,9 @@ is selected: from a year folder (`2026/`) or beside a root with its own name
 the books around it (found the same way) would include is refused before
 anything is created, naming the path, the include and the file that holds
 it, with `bea init --existing ROOT` as the way to set up those books instead.
-This holds for a directory or file target and for `--file`.
+This holds for a directory or file target and for `--file`, whether or not
+the folder exists yet: `bea init 2027` under `include "20*/*.bean"` is refused
+before `2027/` is created.
 
 bea reads the include lines of an encrypted ledger member (`.gpg`, or an
 armored `.asc`) from its plaintext, decrypted in memory as described below, so
