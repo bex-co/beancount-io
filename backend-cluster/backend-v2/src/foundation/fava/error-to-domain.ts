@@ -311,6 +311,20 @@ const TIMEOUT_HINT =
   "The ledger did not answer before the deadline. A read is safe to retry. A write may already have committed: re-read the ledger before repeating it, or resend an entry write with the same `requestId` so nothing is applied twice.";
 
 /**
+ * An upstream 429 is the ledger service shedding load (its engine queue is
+ * full), never the caller's own budget, which `enforceRateLimit` refuses
+ * before the ledger is called. The category hint told the agent to batch
+ * writes it had never over-sent (w31-routine/661).
+ */
+function ledgerBusyHint(retryAfter: number | undefined): string {
+  return `The ledger service is busy; this is not your rate limit. ${
+    retryAfter === undefined
+      ? "Wait briefly and retry with backoff."
+      : "Wait `retryAfter` seconds and retry."
+  }`;
+}
+
+/**
  * Translate a non-2xx response from the ledger service into the backend's
  * transport-agnostic error vocabulary. The ledger service's legacy error
  * envelope exposes HTTP status plus prose for most failures, so status is the
@@ -430,7 +444,12 @@ export function favaApiErrorToDomainError(
         "the request URL exceeded the ledger's length limit; shorten the value or split it into smaller requests",
       );
     case 429:
-      return new RateLimitedError(error.retryAfter);
+      // The ledger's own words ("capacity is full") say why, not the default.
+      return new RateLimitedError(
+        error.retryAfter,
+        error.body?.error || undefined,
+        { hint: ledgerBusyHint(error.retryAfter) },
+      );
     case 502:
     case 503:
     case 504:
