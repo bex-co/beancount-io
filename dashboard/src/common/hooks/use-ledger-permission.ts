@@ -1,4 +1,4 @@
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { useAuthStatus } from "@/common/hooks/use-auth-status";
 
 export const useLedgerPermission = () => {

@@ -36,7 +36,7 @@ vi.mock("../../../../hooks/use-import-duplicates", () => ({
   useImportDuplicates: () => new Set<string>(),
 }));
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ primaryCurrency: "USD" }),
 }));
 

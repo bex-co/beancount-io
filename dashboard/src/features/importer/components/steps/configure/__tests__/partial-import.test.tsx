@@ -20,7 +20,7 @@ vi.mock("../../../../hooks/use-import-duplicates", () => ({
 vi.mock("@apollo/client/react", () => ({
   useQuery: () => ({ data: undefined, loading: false }),
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ primaryCurrency: "USD" }),
 }));
 vi.mock("@/common/components/ledger-comboboxes", () => ({

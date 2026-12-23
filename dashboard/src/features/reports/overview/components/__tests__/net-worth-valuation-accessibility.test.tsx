@@ -28,7 +28,7 @@ vi.unmock("react-i18next");
 vi.mock("@/common/components/react-echarts", () => ({
   ReactECharts: () => null,
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: { options: { renderCommas: true } } }),
 }));
 

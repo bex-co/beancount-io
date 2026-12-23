@@ -40,7 +40,7 @@ vi.mock("@tanstack/react-router", async () => {
   };
 });
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerName: "Demo Books",
     primaryCurrency: "USD",
@@ -50,7 +50,7 @@ vi.mock("@/common/hooks/use-ledger", () => ({
 
 const searchTime = vi.hoisted(() => ({ current: "" }));
 
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({
     searchParams: { account: "", filter: "", time: searchTime.current },
   }),

@@ -11,7 +11,7 @@ vi.mock("@apollo/client/react", () => ({
   useMutation: vi.fn(),
 }));
 
-vi.mock("@/common/hooks/use-theme", () => ({
+vi.mock("@/common/providers/theme-provider", () => ({
   useIsDarkTheme: () => false,
 }));
 

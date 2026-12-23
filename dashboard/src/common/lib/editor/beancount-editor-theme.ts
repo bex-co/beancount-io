@@ -1,4 +1,4 @@
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
+import { useIsDarkTheme } from "@/common/providers/theme-provider";
 
 /**
  * The Monaco theme every ledger editor uses (Files, New File, Entry Context,

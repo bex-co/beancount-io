@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
+import { useIsDarkTheme } from "@/common/providers/theme-provider";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { isPositiveDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import type {

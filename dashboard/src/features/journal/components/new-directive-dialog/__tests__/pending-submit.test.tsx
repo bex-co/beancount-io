@@ -66,7 +66,7 @@ vi.mock("@/common/hooks/use-apollo-cache", () => ({
   useApolloCacheClear: () => () => {},
   useLedgerWriteRefresh: () => () => {},
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ primaryCurrency: "USD" }),
 }));
 vi.mock("@/common/lib/errors/error-message", async (importOriginal) => ({

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { useUrlView } from "@/common/hooks/use-url-view";
 import {
   type IntervalDataSeries,

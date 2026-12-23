@@ -96,7 +96,7 @@ vi.mock("@/common/hooks/use-apollo-cache", () => ({
   useLedgerWriteRefresh: () => vi.fn(),
 }));
 
-vi.mock("@/common/hooks/use-theme", () => ({
+vi.mock("@/common/providers/theme-provider", () => ({
   useIsDarkTheme: () => false,
 }));
 

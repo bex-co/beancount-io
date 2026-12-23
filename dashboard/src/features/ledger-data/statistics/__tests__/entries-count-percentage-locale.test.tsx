@@ -20,7 +20,7 @@ vi.unmock("react-i18next");
 vi.unmock("@/common/hooks/use-translations");
 // Keep the actual count formatter and percentage formatter. Only the ledger's
 // relevant option is supplied at this boundary; no formatter is mocked.
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: { options: { renderCommas: true } } }),
 }));
 

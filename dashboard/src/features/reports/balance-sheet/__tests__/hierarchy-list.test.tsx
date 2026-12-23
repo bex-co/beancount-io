@@ -26,7 +26,7 @@ vi.mock("@apollo/client/react", () => ({
 }));
 
 // Mock the ledger context hook
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerOwner: "alice", ledgerName: "book" }),
 }));
 

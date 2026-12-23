@@ -54,7 +54,7 @@ vi.mock("@/common/hooks/use-translations", () => ({
 vi.mock("@/common/hooks/use-cookie-storage-state", () => ({
   useCookieStorageState: () => [false, vi.fn()],
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerOwner: "open_ledger", ledgerName: "example" }),
 }));
 vi.mock("@/common/hooks/use-format-number", () => ({

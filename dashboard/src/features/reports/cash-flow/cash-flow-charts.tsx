@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
+import { useIsDarkTheme } from "@/common/providers/theme-provider";
 import type {
   EChartsOption,
   BarSeriesOption,

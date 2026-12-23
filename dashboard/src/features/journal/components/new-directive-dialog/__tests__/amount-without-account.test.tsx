@@ -17,7 +17,7 @@ vi.mock("@apollo/client/react", () => ({
   useMutation: vi.fn(),
   useQuery: () => ({ data: undefined, loading: false }),
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ primaryCurrency: "USD" }),
 }));
 

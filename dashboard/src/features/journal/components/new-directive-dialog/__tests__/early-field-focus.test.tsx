@@ -11,7 +11,7 @@ import { useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NewDirectiveDialog } from "../index";
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ primaryCurrency: "USD" }),
 }));
 vi.mock("@/common/hooks/use-apollo-cache", () => ({

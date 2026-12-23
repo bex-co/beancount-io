@@ -10,7 +10,7 @@ import {
 } from "@/common/lib/beancount/decimal-number";
 import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
 import { getMoneyFlowColors, opacity } from "@/common/lib/chart/color";
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
+import { useIsDarkTheme } from "@/common/providers/theme-provider";
 import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import { formatDateAxis } from "@/common/lib/chart/chart";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";

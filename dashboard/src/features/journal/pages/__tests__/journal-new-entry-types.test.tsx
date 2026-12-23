@@ -65,10 +65,10 @@ vi.mock("sonner", () => ({
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ canWrite: true }),
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerName: "My books" }),
 }));
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({
     searchParams: state.searchParams,
     setSearchParams: state.setSearchParams,

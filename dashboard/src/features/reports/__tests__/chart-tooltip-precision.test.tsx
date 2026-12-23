@@ -36,11 +36,13 @@ vi.mock("@/common/hooks/use-translations", () => ({
 }));
 
 // Real formatter, real render_commas default — only the provider is stubbed.
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: { options: { renderCommas: true } } }),
 }));
 
-vi.mock("@/common/hooks/use-theme", () => ({ useIsDarkTheme: () => false }));
+vi.mock("@/common/providers/theme-provider", () => ({
+  useIsDarkTheme: () => false,
+}));
 
 beforeEach(() => {
   captured.length = 0;

@@ -27,7 +27,7 @@ vi.mock("@tanstack/react-router", () => ({
   useHydrated: () => true,
   Link: ({ children }: { children: ReactNode }) => <a href="#">{children}</a>,
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerName: "Demo Books",
     ledgerData: {
@@ -44,7 +44,7 @@ vi.mock("@/common/hooks/use-ledger", () => ({
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ canWrite: true }),
 }));
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({
     searchParams: { account: "", filter: "", time: "2016" },
   }),

@@ -14,7 +14,7 @@ const { ledgerOptions } = vi.hoisted(() => ({
     currencyColumn: 61,
   },
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerData: {
       bcioOptions: { receiptStorage: ledgerOptions.receiptStorage },

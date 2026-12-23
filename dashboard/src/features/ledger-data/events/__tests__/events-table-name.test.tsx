@@ -41,7 +41,7 @@ vi.unmock("react-i18next");
 vi.unmock("@/common/hooks/use-translations");
 // The read-only page needs only the ledger display context; its query,
 // localization, local controls, shared-filter provider and router are real.
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerName: "example" }),
 }));
 

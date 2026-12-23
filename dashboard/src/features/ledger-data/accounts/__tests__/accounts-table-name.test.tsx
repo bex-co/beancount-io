@@ -32,7 +32,7 @@ const defaultRoots = {
 };
 let accountRoots = defaultRoots;
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerName: "books",
     ledgerData: {

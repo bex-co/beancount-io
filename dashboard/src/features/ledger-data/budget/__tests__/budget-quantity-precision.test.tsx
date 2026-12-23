@@ -33,7 +33,7 @@ vi.mock("@/common/components/react-echarts", () => ({
   },
   default: () => <div data-testid="chart" />,
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerData: { options: { renderCommas: true } },
   }),

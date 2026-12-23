@@ -18,7 +18,7 @@ vi.unmock("react-i18next");
 const mockSetTheme = vi.fn();
 let mockTheme = "system";
 
-vi.mock("@/common/hooks/use-theme", () => ({
+vi.mock("@/common/providers/theme-provider", () => ({
   useTheme: () => ({
     theme: mockTheme,
     setTheme: mockSetTheme,

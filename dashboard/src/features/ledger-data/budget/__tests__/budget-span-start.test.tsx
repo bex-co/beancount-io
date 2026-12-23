@@ -57,7 +57,7 @@ vi.mock("@apollo/client/react", () => ({
   useQuery: query,
   useApolloClient: () => ({ query: vi.fn() }),
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     primaryCurrency: "USD",
     ledgerData: { options: { renderCommas: true, nameIncome: "Income" } },

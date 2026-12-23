@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AccountBalancesCard } from "../components/account-balances-card";
 import { MoneyMovementSection } from "../components/money-movement-section";
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: { options: { renderCommas: true } } }),
 }));
 

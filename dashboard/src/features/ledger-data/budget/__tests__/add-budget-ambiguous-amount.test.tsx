@@ -11,7 +11,7 @@ import { AddBudgetDialog } from "../add-budget-dialog";
  * that could mean two things, or none, is now held back on the client.
  * Messages are the English catalog's; the language is set per test.
  */
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: { options: { nameIncome: "Income" } } }),
 }));
 

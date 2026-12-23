@@ -40,7 +40,7 @@ vi.mock("../../../hooks/use-normalized-line-number", () => ({
   useNormalizedLineNumber: (line?: number) => line,
 }));
 vi.mock("../../../hooks/use-platform", () => ({ useIsMac: () => true }));
-vi.mock("@/common/hooks/use-theme", () => ({
+vi.mock("@/common/providers/theme-provider", () => ({
   useIsDarkTheme: () => false,
 }));
 vi.mock("@/common/lib/editor/monaco-beancount-actions", () => ({

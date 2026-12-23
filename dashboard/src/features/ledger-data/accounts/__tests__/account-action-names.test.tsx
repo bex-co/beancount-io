@@ -31,7 +31,7 @@ vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
 
 const permission = vi.hoisted(() => ({ canWrite: true }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerName: "books",
     ledgerData: {
@@ -52,7 +52,9 @@ vi.mock("@/common/hooks/use-is-authenticated", () => ({
 vi.mock("@/common/hooks/use-auth-status", () => ({
   useAuthStatus: () => "signed-in",
 }));
-vi.mock("@/common/hooks/use-theme", () => ({ useIsDarkTheme: () => false }));
+vi.mock("@/common/providers/theme-provider", () => ({
+  useIsDarkTheme: () => false,
+}));
 // Account creation and the Monaco runtime are outside the row-action journey.
 vi.mock("../open-account-dialog", () => ({ OpenAccountDialog: () => null }));
 vi.mock("@/common/components/monaco-editor", () => ({

@@ -35,7 +35,7 @@ const access = vi.hoisted(() => ({
 
 // Keep the real permission hook and every Plaid Apollo query. Only its ledger
 // and authentication inputs are controlled at the surrounding shell boundary.
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: { permissions: access.permissions } }),
 }));
 vi.mock("@/common/hooks/use-is-authenticated", () => ({

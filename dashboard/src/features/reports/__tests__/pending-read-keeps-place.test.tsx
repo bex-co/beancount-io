@@ -96,7 +96,7 @@ vi.mock("@/common/hooks/use-cookie-storage-state/cookie", () => ({
   setCookie: (key: string, value: string) => cookies.set(key, value),
   removeCookie: (key: string) => cookies.delete(key),
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerName: "Demo Books",
     primaryCurrency: "USD",
@@ -104,7 +104,7 @@ vi.mock("@/common/hooks/use-ledger", () => ({
     ledgerData: { options: { title: "" }, favaOptions: {} },
   }),
 }));
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({
     searchParams: { account: "", filter: "", time: "" },
   }),

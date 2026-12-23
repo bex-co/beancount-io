@@ -27,7 +27,7 @@ import { toast } from "sonner";
 import { AiCfoUpgradePanel } from "@/common/components/ai-cfo-upgrade-panel";
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useAuthStatus } from "@/common/hooks/use-auth-status";
 import { track } from "@/common/analytics";

@@ -46,7 +46,7 @@ vi.mock("@/common/lib/errors/error-message", () => ({
   getErrorMessageKey: () => null,
 }));
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerDisplayName: "Demo Books" }),
 }));
 

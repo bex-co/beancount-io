@@ -30,7 +30,7 @@ import LedgerEventsPage from "@/features/ledger-data/events";
 import { StatisticsErrorState } from "@/features/ledger-data/statistics/statistics-section";
 import en from "@/i18n/locales/en";
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerName: "Example" }),
 }));
 

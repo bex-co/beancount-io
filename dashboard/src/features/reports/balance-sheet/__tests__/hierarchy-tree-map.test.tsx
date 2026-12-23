@@ -13,7 +13,7 @@ const ledger = vi.hoisted(() => ({ renderCommas: true }));
 const chart = vi.hoisted(() => ({ option: undefined as unknown }));
 
 // The real number formatter, inside a ledger whose render_commas a test sets.
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerData: { options: { renderCommas: ledger.renderCommas } },
   }),

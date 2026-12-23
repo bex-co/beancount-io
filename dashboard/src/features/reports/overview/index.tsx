@@ -23,9 +23,9 @@ import {
   useLoaderData,
   useParams,
 } from "@tanstack/react-router";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { createLedgerId } from "@/common/lib/utils/encode";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { RelatedLinks } from "@/common/components/related-links";
 import { ErrorBoundary } from "@/common/components/error-boundary";
 import { useTranslations } from "@/common/hooks/use-translations";

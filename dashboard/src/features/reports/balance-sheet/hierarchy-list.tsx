@@ -9,7 +9,7 @@ import {
 } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Link, useHydrated } from "@tanstack/react-router";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useHasMoreInline } from "@/common/hooks/use-has-more-inline";

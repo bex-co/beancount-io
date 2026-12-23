@@ -54,7 +54,7 @@ import {
   getUnbalancedResidual,
   useErrorMessage,
 } from "@/common/lib/errors/error-message";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import {
   applyAutoBalanceToPostings,
   computeAutoBalance,

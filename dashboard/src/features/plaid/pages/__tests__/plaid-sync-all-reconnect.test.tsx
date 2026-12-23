@@ -31,7 +31,7 @@ type Observer = {
 
 const { mockToast } = vi.hoisted(() => ({ mockToast: vi.fn() }));
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerData: { permissions: { admin: true, pull: true, push: true } },
   }),

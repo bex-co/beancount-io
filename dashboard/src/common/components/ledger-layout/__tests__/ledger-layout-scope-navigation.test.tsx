@@ -18,8 +18,8 @@ import {
 } from "@tanstack/react-router";
 import { useContext, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useLedger } from "@/common/hooks/use-ledger";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { useLedger } from "@/common/providers/ledger-provider";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import {
   ledgerFilterLoaderDeps,
   ledgerFilterSearchSchema,

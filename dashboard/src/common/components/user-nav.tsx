@@ -27,7 +27,7 @@ import {
 
 import { useQuery } from "@apollo/client/react";
 import { GetCurrentUserDocument } from "@/graphql/definitions.ts";
-import { useTheme } from "@/common/hooks/use-theme";
+import { useTheme } from "@/common/providers/theme-provider";
 import type { Theme } from "@/common/providers/theme-provider/type";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
 import { useIsMobile } from "@/common/hooks/use-mobile";
