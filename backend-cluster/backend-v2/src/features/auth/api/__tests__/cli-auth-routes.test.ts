@@ -5,6 +5,21 @@ import {
 } from "@/foundation/redis/__tests__/fake-redis-counter";
 
 jest.mock("@/foundation/redis/redis-counter", () => mockFakeRedisCounter);
+// One recorder behind every module's child logger, so a test can read every
+// record a request wrote, whichever module wrote it.
+jest.mock("@/shared/logger", () => {
+  const log = {
+    debug: jest.fn(),
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    child: jest.fn(),
+  };
+  log.child.mockReturnValue(log);
+  return { logger: log };
+});
+
+import Router from "@koa/router";
 
 import { createCache } from "cache-manager";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -23,6 +38,9 @@ import {
   type V1TestServer,
 } from "@/server/rest/__tests__/v1-test-server";
 import { ErrorCategory } from "@/shared/errors";
+import { logger } from "@/shared/logger";
+import { routeOpId } from "@/server/api/rest-op-id";
+import { setCliAuthRoutes } from "../cli-auth-routes";
 
 /**
  * The CLI's side of the device flow over real HTTP, in both spellings: the
@@ -273,5 +291,106 @@ describe("the CLI device flow's anonymous budgets", () => {
 
     expect(await statusOf(await body.poll(deviceCode))).toBe("PENDING");
     expect(await statusOf(await path.poll(deviceCode))).toBe("PENDING");
+  });
+});
+
+describe("the CLI device flow's error logs", () => {
+  // The deprecated spellings carry the device code in the URL, and every
+  // released `bea` still sends them. A refused or failed request is logged:
+  // the record names the route, never the path the code rides in.
+  let server: V1TestServer;
+  beforeAll(async () => {
+    server = await startV1TestServer(layers, config, ONLY_CLI_AUTH, true);
+  });
+  afterAll(() => server.close());
+
+  const log = jest.mocked(logger);
+  const LEVELS = ["debug", "info", "warn", "error"] as const;
+  beforeEach(() => LEVELS.forEach((level) => log[level].mockClear()));
+
+  /** Every record written since the test began, at any level, by any module. */
+  const records = () =>
+    LEVELS.flatMap((level) =>
+      log[level].mock.calls.map(([message, meta]) => ({
+        level,
+        message,
+        meta,
+      })),
+    );
+
+  /** No eight characters of the code in a row, anywhere in any record. */
+  const expectNoPartOf = (deviceCode: string) => {
+    const written = JSON.stringify(records());
+    for (let at = 0; at + 8 <= deviceCode.length; at += 1) {
+      expect(written).not.toContain(deviceCode.slice(at, at + 8));
+    }
+  };
+
+  const POLL_OP = `REST GET ${V1}/cli-sessions/{deviceCode}`;
+  const CONSUME_OP = `REST POST ${V1}/cli-sessions/{deviceCode}/consume`;
+
+  it("names the route of a 429, not the path", async () => {
+    const [, path] = spellings(() => server);
+    const { deviceCode } = await startSession(server);
+    for (let index = 0; index < ANONYMOUS_BUDGETS["device-poll"].max; index++) {
+      expect((await path.poll(deviceCode)).status).toBe(200);
+    }
+    expect((await path.poll(deviceCode)).status).toBe(429);
+
+    expect(records()).toContainEqual({
+      level: "info",
+      message: "REST error",
+      meta: expect.objectContaining({
+        code: ErrorCategory.RATE_LIMITED,
+        method: "GET",
+        opId: POLL_OP,
+      }),
+    });
+    expectNoPartOf(deviceCode);
+  });
+
+  it.each([
+    ["poll", "GET", POLL_OP],
+    ["consume", "POST", CONSUME_OP],
+  ] as const)(
+    "names the route of a 500 from %s, not the path",
+    async (operation, method, opId) => {
+      const [, path] = spellings(() => server);
+      const { deviceCode } = await startSession(server);
+      const down = new Error("session store unavailable");
+      jest.spyOn(service, "getSessionStatus").mockRejectedValue(down);
+      jest.spyOn(service, "consumeSession").mockRejectedValue(down);
+
+      expect((await path[operation](deviceCode)).status).toBe(500);
+
+      expect(records()).toContainEqual({
+        level: "error",
+        message: "REST server error",
+        meta: expect.objectContaining({ method, opId }),
+      });
+      expectNoPartOf(deviceCode);
+    },
+  );
+
+  it("names the route of an error thrown ahead of routing", () => {
+    // `start-server.ts`'s app-wide listener also hears middleware that runs
+    // before the router, when nothing has matched the request yet.
+    const router = new Router();
+    setCliAuthRoutes(router, { layers, config });
+    const code = "a-device-code";
+
+    expect(routeOpId(router, "GET", `${V1}/cli-sessions/${code}`)).toBe(
+      POLL_OP,
+    );
+    expect(routeOpId(router, "HEAD", `${V1}/cli-sessions/${code}`)).toBe(
+      POLL_OP,
+    );
+    expect(
+      routeOpId(router, "POST", `${V1}/cli-sessions/${code}/consume`),
+    ).toBe(CONSUME_OP);
+    expect(routeOpId(router, "POST", `${V1}/cli-sessions/poll`)).toBe(
+      `REST POST ${V1}/cli-sessions/poll`,
+    );
+    expect(routeOpId(router, "GET", `${V1}/no-such-route`)).toBeUndefined();
   });
 });

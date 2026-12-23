@@ -6,6 +6,7 @@ import {
 } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import { config } from "@/config/config";
+import { matchedOpId } from "@/server/api/rest-op-id";
 
 const errorLogger = logger.child({ module: "rest-errors" });
 
@@ -66,6 +67,10 @@ function restChallenge(ctx: RouterContext): string {
  * It also logs centrally (classified by category), so REST handlers can simply
  * throw — no per-handler try/catch-just-to-log. Applied once as the outermost
  * middleware over all REST routes.
+ *
+ * A log record names the route by its op id (`REST GET /…/{deviceCode}`),
+ * never by the request's path: a path segment can be a secret, such as the
+ * device code the deprecated CLI-login spellings carry in the URL.
  */
 export function restErrorMiddleware(): Router.Middleware {
   return async (ctx: RouterContext, next: () => Promise<void>) => {
@@ -79,7 +84,7 @@ export function restErrorMiddleware(): Router.Middleware {
           code: error.category,
           message: error.message,
           method: ctx.method,
-          path: ctx.path,
+          opId: matchedOpId(ctx),
         });
 
         ctx.status =
@@ -106,7 +111,7 @@ export function restErrorMiddleware(): Router.Middleware {
       errorLogger.error("REST server error", {
         message,
         method: ctx.method,
-        path: ctx.path,
+        opId: matchedOpId(ctx),
         stack: error instanceof Error ? error.stack : undefined,
       });
 

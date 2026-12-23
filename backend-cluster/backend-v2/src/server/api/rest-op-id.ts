@@ -88,13 +88,33 @@ export function requestOpId(
  * which is exactly how the router itself picks.
  */
 export function matchedOpId(ctx: RouterContext): string | undefined {
-  const layers = ctx.matched;
+  return lastRouteOpId(ctx.matched, ctx.method);
+}
+
+/**
+ * The op id `router` dispatches a request to, for code that runs outside the
+ * router's chain: the app-wide error listener also hears errors thrown by
+ * middleware ahead of routing, before `ctx.matched` is set.
+ */
+export function routeOpId(
+  router: Router,
+  method: string,
+  path: string,
+): string | undefined {
+  return lastRouteOpId(router.match(path, method).path, method);
+}
+
+/** The op id of the last of `layers` that is a route accepting `method`. */
+function lastRouteOpId(
+  layers: readonly Router.Layer[] | undefined,
+  method: string,
+): string | undefined {
   if (!layers) return undefined;
-  const method = ctx.method.toUpperCase();
+  const upper = method.toUpperCase();
   for (let i = layers.length - 1; i >= 0; i -= 1) {
     const layer = layers[i];
-    if (layer.methods.length > 0 && layer.methods.includes(method)) {
-      return requestOpId(layer.methods, layer.path, method);
+    if (layer.methods.length > 0 && layer.methods.includes(upper)) {
+      return requestOpId(layer.methods, layer.path, upper);
     }
   }
   return undefined;

@@ -28,6 +28,7 @@ import { SshProxyServer } from "@/features/gitea/ssh/ssh-proxy-server";
 import { SshAuthenticator } from "@/features/gitea/ssh/ssh-authenticator";
 import { trustProxyHops } from "@/server/client-address";
 import { v1FallbackMiddleware } from "@/server/rest/v1-envelope";
+import { routeOpId } from "@/server/api/rest-op-id";
 import { learnExternalGitHost } from "@/shared/gitea-utils";
 
 const serverLogger = logger.child({ module: "start-server" });
@@ -46,7 +47,9 @@ export async function startServer(): Promise<void> {
       error: err.message,
       stack: err.stack,
       method: ctx.method,
-      url: ctx.url,
+      // The route, never the URL: a path or query can carry a secret, such
+      // as the device code of the deprecated CLI-login spellings.
+      opId: routeOpId(router, ctx.method, ctx.path),
       status: ctx.status,
     });
   });
