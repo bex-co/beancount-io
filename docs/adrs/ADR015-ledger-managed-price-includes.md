@@ -87,6 +87,11 @@ Snapshots and export, and the instrument catalog, remain open.
 
 **Amended 2026-11-15.** Section 8 judged freshness by the latest `observed-at` within ten minutes. Equity and FX feeds publish one price per business day, and only a provisional point carries `observed-at`, so every equity and FX source read `stale` permanently, `--strict-prices` failed any `bea` load that included one, and the dashboard's valuations ignored the field and counted days instead. Freshness is now the age of the feed's newest price date: seven days, one rule for every feed. A daily crypto feed is never close to it, and an equity or FX feed's longest regular silence (Good Friday to Easter Monday, five days, plus next-morning publication) still fits. A feed that keeps answering without new dates turns stale after a week; a failing fetch shows its `error` immediately. The status record gains `latestPriceDate`, `MANAGED_PRICE_STALE_SECONDS` is gone, and the `bea` CLI mirrors the rule (ADR 018 section 7). A per-asset trading calendar was rejected: neither the ledger service nor the CLI knows a feed's asset class or exchange holidays, and the one-week bound needs neither.
 
+**Amended 2026-12-22.** Two changes to section 5.
+
+- **Refresh cooldown.** A manual refresh skips a feed that was checked, successfully or not, in the last 30 seconds and answers with its current status, still a 200. The feed is shared by every ledger on the node, so repeated refreshes of one feed cost one fetch. The head gains `checkedAt` for this.
+- **Bounded cache.** The in-process store has byte and entry limits and drops the least recently used entries. File maps and price feeds have separate limits, so loading ledgers never evicts a price. A feed that has never validated keeps its head under `ledger:price_feed_unvalidated_head_v1:<sha256(url)>`, in a small pool of its own, so failures never evict a good price either. Moving the cache helper to Redis would have to keep that separation.
+
 ## Alternatives considered
 
 - **Bake prices into the SHA-keyed file map.** Rejected: the cache invalidates only on push, so an untouched ledger would show stale prices for hours.

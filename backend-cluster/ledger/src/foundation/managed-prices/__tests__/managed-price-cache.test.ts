@@ -38,6 +38,13 @@ const resolveAnonymously = (
 const headOf = (cache: ReturnType<typeof feedDeps>["cache"]) =>
   cache.get<PriceFeedHead>(CACHE_KEYS.ledger.priceFeedHead(HASH));
 
+/** The head of a feed that has only ever failed, which has its own key. */
+const unvalidatedHeadOf = (cache: ReturnType<typeof feedDeps>["cache"]) =>
+  cache.get<PriceFeedHead>(CACHE_KEYS.ledger.unvalidatedPriceFeedHead(HASH));
+
+/** How long a manual refresh leaves a just-checked feed alone. */
+const COOLDOWN_MS = 30 * 1000;
+
 describe("resolveManagedPriceFeed", () => {
   it("fetches on first use, stores the blob and head, and re-arms five minutes ahead", async () => {
     const { deps, cache, calls, clock } = feedDeps([feedResponse(T1, '"e1"')]);
@@ -54,6 +61,7 @@ describe("resolveManagedPriceFeed", () => {
       cache.get<PriceFeedHead>(CACHE_KEYS.ledger.priceFeedHead(HASH)),
     ).resolves.toEqual({
       revision: "e1",
+      checkedAt: clock.now(),
       nextRefreshAt: clock.now() + TEST_CONFIG.refreshMs,
       lastError: null,
     });
@@ -204,7 +212,12 @@ describe("resolveManagedPriceFeed", () => {
     const anonymous = await resolveAnonymously(deps);
     expect(anonymous).toEqual({
       blob: null,
-      head: { revision: null, nextRefreshAt: 0, lastError: null },
+      head: {
+        revision: null,
+        checkedAt: 0,
+        nextRefreshAt: 0,
+        lastError: null,
+      },
     });
     expect(calls).toHaveLength(0);
     await expect(headOf(cache)).resolves.toBeUndefined();
@@ -245,7 +258,8 @@ describe("resolveManagedPriceFeed", () => {
       feedResponse("nope", null, 500),
     ]);
     await resolve(deps);
-    const failed = await headOf(cache);
+    const failed = await unvalidatedHeadOf(cache);
+    expect(failed?.lastError).toEqual(expect.any(String));
     clock.advance(TEST_CONFIG.retryMs);
     const anonymous = await resolveAnonymously(deps);
     expect(anonymous).toEqual({ blob: null, head: failed });
@@ -286,6 +300,7 @@ describe("resolveManagedPriceFeed", () => {
     expect(again.blob?.revision).toBe("e1");
     expect(again.head).toEqual({
       revision: "e1",
+      checkedAt: clock.now(),
       nextRefreshAt: clock.now() + TEST_CONFIG.refreshMs,
       lastError: null,
     });
@@ -329,6 +344,7 @@ describe("resolveManagedPriceFeed", () => {
     expect(degraded.blob).toMatchObject({ revision: "e1", text: T1 });
     expect(degraded.head).toEqual({
       revision: "e1",
+      checkedAt: clock.now(),
       nextRefreshAt: clock.now() + TEST_CONFIG.retryMs,
       lastError: expect.any(String),
     });
@@ -437,22 +453,77 @@ describe("resolveManagedPriceFeed", () => {
 
 describe("requestManagedPriceRefresh", () => {
   it("makes a fresh feed due now, so the next load re-fetches inside the window", async () => {
-    const { deps, cache, calls } = feedDeps([
+    const { deps, cache, calls, clock } = feedDeps([
       feedResponse(T1, '"e1"'),
       feedResponse(T2, '"e2"'),
     ]);
     await resolve(deps);
-    await requestManagedPriceRefresh(URL_A, cache);
+    const checkedAt = clock.now();
+    clock.advance(COOLDOWN_MS);
+    await requestManagedPriceRefresh(URL_A, deps);
     await expect(headOf(cache)).resolves.toEqual({
       revision: "e1",
+      checkedAt,
       nextRefreshAt: 0,
       lastError: null,
     });
-    // No clock advance: without the refresh this load would be a cache hit.
+    // Still inside the five-minute window: without the refresh this load
+    // would be a cache hit.
     const next = await resolve(deps);
     expect(calls).toHaveLength(2);
     expect(calls[1].init.headers).toMatchObject({ "if-none-match": '"e1"' });
     expect(next.blob).toMatchObject({ revision: "e2", text: T2 });
+  });
+
+  it.each([
+    ["succeeded", () => feedResponse(T2, '"e2"'), null],
+    ["failed", () => feedResponse("slow down", null, 429), "429"],
+  ])(
+    "leaves a feed alone for 30 seconds after a refresh that %s",
+    async (_label, second, error) => {
+      const { deps, calls, clock } = feedDeps([
+        feedResponse(T1, '"e1"'),
+        second,
+        feedResponse(T2, '"e3"'),
+      ]);
+      const refresh = async () => {
+        await requestManagedPriceRefresh(URL_A, deps);
+        return resolve(deps);
+      };
+      await resolve(deps);
+      clock.advance(COOLDOWN_MS);
+      const refreshed = await refresh();
+      expect(calls).toHaveLength(2);
+
+      clock.advance(COOLDOWN_MS - 1);
+      const held = await refresh();
+      expect(calls).toHaveLength(2);
+      expect(held).toEqual(refreshed);
+      if (error) expect(held.head.lastError).toContain(error);
+
+      clock.advance(1);
+      await expect(refresh()).resolves.toMatchObject({
+        blob: { revision: "e3" },
+      });
+      expect(calls).toHaveLength(3);
+    },
+  );
+
+  it("shares one fetch between refreshes that arrive together", async () => {
+    const { deps, calls, clock } = feedDeps([
+      feedResponse(T1, '"e1"'),
+      feedResponse(T2, '"e2"'),
+    ]);
+    await resolve(deps);
+    clock.advance(COOLDOWN_MS);
+    const results = await Promise.all(
+      Array.from({ length: 5 }, async () => {
+        await requestManagedPriceRefresh(URL_A, deps);
+        return resolve(deps);
+      }),
+    );
+    expect(calls).toHaveLength(2);
+    for (const { blob } of results) expect(blob?.revision).toBe("e2");
   });
 
   it("keeps serving the last validated revision when the forced re-fetch fails", async () => {
@@ -461,11 +532,13 @@ describe("requestManagedPriceRefresh", () => {
       feedResponse("slow down", null, 429),
     ]);
     await resolve(deps);
-    await requestManagedPriceRefresh(URL_A, cache);
+    clock.advance(COOLDOWN_MS);
+    await requestManagedPriceRefresh(URL_A, deps);
     const degraded = await resolve(deps);
     expect(degraded.blob).toMatchObject({ revision: "e1", text: T1 });
     expect(degraded.head).toEqual({
       revision: "e1",
+      checkedAt: clock.now(),
       nextRefreshAt: clock.now() + TEST_CONFIG.retryMs,
       lastError: expect.stringContaining("429"),
     });
@@ -475,20 +548,28 @@ describe("requestManagedPriceRefresh", () => {
   });
 
   it("keeps the recorded error until a re-fetch actually clears it", async () => {
-    const { deps, cache } = feedDeps([feedResponse("gone", null, 404)]);
+    const { deps, cache, clock } = feedDeps([
+      feedResponse("gone", null, 404),
+      feedResponse(T1, '"e1"'),
+    ]);
     await resolve(deps);
-    const failed = await headOf(cache);
+    const failed = await unvalidatedHeadOf(cache);
     expect(failed?.lastError).toEqual(expect.any(String));
-    await requestManagedPriceRefresh(URL_A, cache);
-    await expect(headOf(cache)).resolves.toEqual({
+    clock.advance(COOLDOWN_MS);
+    await requestManagedPriceRefresh(URL_A, deps);
+    await expect(unvalidatedHeadOf(cache)).resolves.toEqual({
       ...failed,
       nextRefreshAt: 0,
     });
+    const recovered = await resolve(deps);
+    expect(recovered.head).toMatchObject({ revision: "e1", lastError: null });
+    await expect(unvalidatedHeadOf(cache)).resolves.toBeUndefined();
   });
 
   it("writes nothing for a feed that was never fetched", async () => {
-    const { cache } = feedDeps([]);
-    await requestManagedPriceRefresh(URL_A, cache);
+    const { deps, cache } = feedDeps([]);
+    await requestManagedPriceRefresh(URL_A, deps);
     await expect(headOf(cache)).resolves.toBeUndefined();
+    await expect(unvalidatedHeadOf(cache)).resolves.toBeUndefined();
   });
 });

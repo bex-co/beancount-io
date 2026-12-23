@@ -11,7 +11,7 @@ export class LedgerDataMutationResolver {
   @Authenticated()
   @Mutation(() => [ManagedPriceSource], {
     description:
-      "Make every managed price feed the ledger includes due now, re-fetch each, and return the same records as getLedgerManagedPrices. Never touches the repository; a failed re-fetch keeps the last validated revision and reports its error. Requires write capability on the ledger.",
+      "Re-fetch every managed price feed the ledger includes and return the same records as getLedgerManagedPrices. A feed checked in the last 30 seconds is not fetched again; its current status is returned. Never touches the repository; a failed re-fetch keeps the last validated revision and reports its error. Requires write capability on the ledger.",
   })
   async refreshLedgerManagedPrices(
     @Arg("ledgerId", () => String) ledgerId: string,

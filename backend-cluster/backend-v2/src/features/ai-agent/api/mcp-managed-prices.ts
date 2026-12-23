@@ -28,7 +28,7 @@ export const refreshManagedPricesOutput = mcpOutputSchema(
 
 /**
  * The action twin of the `ledgerManagedPrices` resource: same records, after
- * every feed was made due and re-fetched (ADR 015 §5).
+ * every feed not checked moments ago was re-fetched (ADR 015 §5).
  */
 export async function executeRefreshManagedPrices(
   context: McpRequestContext,

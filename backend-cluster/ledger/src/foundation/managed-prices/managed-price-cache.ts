@@ -18,6 +18,8 @@ import {
 
 const log = logger.child({ module: "managed-prices" });
 const FEED_LOCK_PREFIX = "managed-price:";
+/** A manual refresh this soon after the last check returns what it found. */
+const MANUAL_REFRESH_COOLDOWN_MS = 30 * 1000;
 
 /**
  * Feed cache for managed price includes (ADR 015 section 5): an immutable
@@ -41,6 +43,8 @@ interface PriceFeedBlob {
 export interface PriceFeedHead {
   /** The revision currently serving; null until one validates. */
   revision: string | null;
+  /** Epoch ms of the last fetch, successful or not. */
+  checkedAt: number;
   /** Epoch ms after which the next load re-fetches. */
   nextRefreshAt: number;
   /** Why the last refresh failed, cleared by the next success. */
@@ -124,9 +128,41 @@ function checkIdentity(
 
 const EMPTY_HEAD: PriceFeedHead = {
   revision: null,
+  checkedAt: 0,
   nextRefreshAt: 0,
   lastError: null,
 };
+
+async function readHead(
+  cache: CacheHelper,
+  urlHash: string,
+): Promise<PriceFeedHead> {
+  return (
+    (await cache.get<PriceFeedHead>(CACHE_KEYS.ledger.priceFeedHead(urlHash))) ??
+    (await cache.get<PriceFeedHead>(
+      CACHE_KEYS.ledger.unvalidatedPriceFeedHead(urlHash),
+    )) ??
+    EMPTY_HEAD
+  );
+}
+
+/**
+ * Store the head under the key its state calls for: a feed that never
+ * validated is kept apart (`CACHE_KEYS`) until its first success.
+ */
+async function writeHead(
+  cache: CacheHelper,
+  urlHash: string,
+  head: PriceFeedHead,
+): Promise<void> {
+  const unvalidatedKey = CACHE_KEYS.ledger.unvalidatedPriceFeedHead(urlHash);
+  if (head.revision === null) {
+    await cache.set(unvalidatedKey, head, TTL.HOUR_24);
+    return;
+  }
+  await cache.set(CACHE_KEYS.ledger.priceFeedHead(urlHash), head, TTL.HOUR_24);
+  await cache.del(unvalidatedKey);
+}
 
 async function readBlob(
   cache: CacheHelper,
@@ -168,19 +204,21 @@ function servable(
  * next load re-fetches `url`. The revision and last error stay, so a failed
  * re-fetch keeps serving the last validated bytes exactly as a scheduled
  * refresh would. A URL with no head has never been fetched and is already due,
- * so there is nothing to write. Taken under the feed's lock so it cannot
+ * so there is nothing to write. A feed checked within the cooldown is left
+ * alone: every ledger on the node shares it, and the load answers with the
+ * state that check recorded. Taken under the feed's lock so it cannot
  * interleave with an in-flight fetch writing the same head.
  */
 export async function requestManagedPriceRefresh(
   url: string,
-  cache: CacheHelper,
+  { cache, now = Date.now }: Pick<ManagedPriceFeedDeps, "cache" | "now">,
 ): Promise<void> {
   const urlHash = managedPriceUrlHash(url);
-  const headKey = CACHE_KEYS.ledger.priceFeedHead(urlHash);
   await lock.acquire(`${FEED_LOCK_PREFIX}${urlHash}`, async () => {
-    const head = await cache.get<PriceFeedHead>(headKey);
-    if (!head || head.nextRefreshAt === 0) return;
-    await cache.set(headKey, { ...head, nextRefreshAt: 0 }, TTL.HOUR_24);
+    const head = await readHead(cache, urlHash);
+    if (head.nextRefreshAt === 0) return;
+    if (now() < head.checkedAt + MANUAL_REFRESH_COOLDOWN_MS) return;
+    await writeHead(cache, urlHash, { ...head, nextRefreshAt: 0 });
   });
 }
 
@@ -208,12 +246,11 @@ export async function resolveManagedPriceFeed(
   const { cache, config } = deps;
   const now = deps.now ?? Date.now;
   const urlHash = managedPriceUrlHash(url);
-  const headKey = CACHE_KEYS.ledger.priceFeedHead(urlHash);
   // Read once, in this caller's own request context, so the gate decision
   // below and the cookie the fetch presents come from the same credential.
   const sessionToken = getSessionToken();
 
-  const head = (await cache.get<PriceFeedHead>(headKey)) ?? EMPTY_HEAD;
+  const head = await readHead(cache, urlHash);
   if (!sessionToken && isGatedManagedPriceUrl(url, config.gatedPriceHost)) {
     return { blob: await readBlob(cache, urlHash, head), head };
   }
@@ -224,7 +261,7 @@ export async function resolveManagedPriceFeed(
 
   return lock.acquire(`${FEED_LOCK_PREFIX}${urlHash}`, async () => {
     // Another waiter may have refreshed while this one queued.
-    const current = (await cache.get<PriceFeedHead>(headKey)) ?? EMPTY_HEAD;
+    const current = await readHead(cache, urlHash);
     const previous = await readBlob(cache, urlHash, current);
     if (servable(current, previous, now())) {
       return { blob: previous, head: current };
@@ -248,10 +285,11 @@ export async function resolveManagedPriceFeed(
     if (result.kind === "not-modified" && previous) {
       const refreshed: PriceFeedHead = {
         revision: previous.revision,
+        checkedAt: at,
         nextRefreshAt: at + config.refreshMs,
         lastError: null,
       };
-      await cache.set(headKey, refreshed, TTL.HOUR_24);
+      await writeHead(cache, urlHash, refreshed);
       log.debug("managed price feed unchanged", { url, revision: previous.revision });
       return { blob: previous, head: refreshed };
     }
@@ -275,6 +313,7 @@ export async function resolveManagedPriceFeed(
         };
         const refreshed: PriceFeedHead = {
           revision,
+          checkedAt: at,
           nextRefreshAt: at + config.refreshMs,
           lastError: null,
         };
@@ -286,7 +325,7 @@ export async function resolveManagedPriceFeed(
           TTL.HOUR_24,
         );
         await Promise.all([
-          cache.set(headKey, refreshed, TTL.HOUR_24),
+          writeHead(cache, urlHash, refreshed),
           previous && previous.revision !== revision
             ? cache.del(CACHE_KEYS.ledger.priceFeedBlob(urlHash, previous.revision))
             : Promise.resolve(),
@@ -311,10 +350,11 @@ export async function resolveManagedPriceFeed(
 
     const degraded: PriceFeedHead = {
       revision: current.revision,
+      checkedAt: at,
       nextRefreshAt: at + config.retryMs,
       lastError: message,
     };
-    await cache.set(headKey, degraded, TTL.HOUR_24);
+    await writeHead(cache, urlHash, degraded);
     log.warn("managed price feed refresh failed; serving the last revision", {
       url,
       previousRevision: previous?.revision ?? null,

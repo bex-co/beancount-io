@@ -2707,7 +2707,6 @@ __metadata:
     "@types/node": "npm:26.6.2"
     async-lock: "npm:^1.4.1"
     bignumber.js: "npm:11.1.5"
-    cache-manager: "npm:^7.2.9"
     eslint: "npm:10.11.0"
     globals: "npm:^17.12.0"
     jest: "npm:^30.5.2"
@@ -2824,16 +2823,6 @@ __metadata:
   version: 3.1.2
   resolution: "bytes@npm:3.1.2"
   checksum: 10c0/76d1c43cbd602794ad8ad2ae94095cddeb1de78c5dddaa7005c51af10b0176c69971a6d88e805a90c2b6550d76636e43c40d8427a808b8645ede885de4a0358e
-  languageName: node
-  linkType: hard
-
-"cache-manager@npm:^7.2.9":
-  version: 7.2.9
-  resolution: "cache-manager@npm:7.2.9"
-  dependencies:
-    "@cacheable/utils": "npm:^2.5.0"
-    keyv: "npm:^5.6.0"
-  checksum: 10c0/b4146edb102c7f49f9eb804c48ffb370405594e36f3e391093c35f5589b25fcd51cb33291589e453882745b60d669f7be21411c86864746d74ef9287ef238af8
   languageName: node
   linkType: hard
 

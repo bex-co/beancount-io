@@ -116,8 +116,8 @@ export interface ILedgerDataService {
   getManagedPrices(params: BaseParams): Promise<ManagedPriceSourcePublic[]>;
 
   /**
-   * Make every managed price feed the ledger names due now and return the
-   * re-resolved status (ADR 015 §5). Never touches the repository; a failed
+   * Re-fetch every managed price feed the ledger names, except one checked in
+   * the last 30 seconds, and return the status (ADR 015 §5). Never touches the repository; a failed
    * re-fetch keeps the last validated revision and reports its error.
    */
   refreshManagedPrices(params: BaseParams): Promise<ManagedPriceSourcePublic[]>;

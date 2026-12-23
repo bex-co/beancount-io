@@ -47,6 +47,12 @@ const getManagedPrices = (service: LedgerDataService) =>
 const refreshManagedPrices = (service: LedgerDataService) =>
   asSignedIn(() => service.refreshManagedPrices(params));
 
+/** Move the wall clock past the manual refresh's 30-second cooldown. */
+function passCooldown() {
+  const later = Date.now() + 30_000;
+  jest.spyOn(Date, "now").mockReturnValue(later);
+}
+
 afterEach(() => jest.restoreAllMocks());
 
 describe("LedgerDataService managed price status", () => {
@@ -95,10 +101,23 @@ describe("LedgerDataService.refreshManagedPrices", () => {
       feedResponse(T2, '"e2"'),
     ]);
     await getManagedPrices(service);
+    passCooldown();
     const [refreshed] = await refreshManagedPrices(service);
     expect(calls).toHaveLength(2);
     expect(calls[1].init.headers).toMatchObject({ "if-none-match": '"e1"' });
     expect(refreshed).toMatchObject({ revision: "e2", error: null });
+  });
+
+  it("answers a second refresh within 30 seconds with the current state", async () => {
+    const { service, calls } = setup(WITH_FEED, [
+      feedResponse(T1, '"e1"'),
+      feedResponse(T2, '"e2"'),
+    ]);
+    await getManagedPrices(service);
+    passCooldown();
+    const first = await refreshManagedPrices(service);
+    await expect(refreshManagedPrices(service)).resolves.toEqual(first);
+    expect(calls).toHaveLength(2);
   });
 
   it("never reads the repository again: the committed file map stays cached", async () => {
@@ -108,6 +127,7 @@ describe("LedgerDataService.refreshManagedPrices", () => {
     ]);
     await getManagedPrices(service);
     const before = { ...counts };
+    passCooldown();
     await refreshManagedPrices(service);
     expect(counts.tree).toBe(before.tree);
     expect(counts.contents).toBe(before.contents);
@@ -122,6 +142,7 @@ describe("LedgerDataService.refreshManagedPrices", () => {
       feedResponse("slow down", null, 429),
     ]);
     await getManagedPrices(service);
+    passCooldown();
     const [status] = await refreshManagedPrices(service);
     expect(status).toMatchObject({
       revision: "e1",

@@ -985,7 +985,7 @@ export function collectSourceFiles(
   return [...visited].sort();
 }
 
-/** Approximate serialized payload bytes for Redis cache admission decisions. */
+/** Approximate payload bytes, for cache admission decisions. */
 export function ledgerFileMapPayloadBytes(
   files: FileMap,
   repoPaths: readonly string[],

@@ -1,0 +1,130 @@
+import { CACHE_KEYS } from "@/shared/cache";
+import { resolveManagedPriceFeed } from "@/foundation/managed-prices/managed-price-cache";
+import {
+  asSignedIn,
+  feedDeps,
+  feedResponse,
+  feedText,
+  giteaClient,
+  memoryCache,
+  SHA,
+} from "@/foundation/managed-prices/__tests__/test-support";
+import {
+  loadCachedFileMapForRepo,
+  type GiteaCommitClient,
+} from "../load-cached-ledger-file-map";
+
+const MIB = 1024 * 1024;
+const FILE_MAP_POOL_MIB = 64;
+
+const load = (
+  client: GiteaCommitClient,
+  cache: ReturnType<typeof memoryCache>,
+  owner: string,
+  repo: string,
+) => loadCachedFileMapForRepo(client, cache, owner, repo, { committedOnly: true });
+
+/** A client for one repo whose HEAD the test moves. */
+function movingHead(sha: string) {
+  const { client, counts } = giteaClient({
+    "main.bean": "2020-01-01 open Assets:Cash USD\n",
+  });
+  const head = { sha };
+  (
+    client.repos as unknown as { repoGetAllCommits: () => Promise<unknown> }
+  ).repoGetAllCommits = async () => ({ data: [{ sha: head.sha }] });
+  return { client, counts, head };
+}
+
+describe("the ledger service cache", () => {
+  it("stays under its file map limit, keeps prices, and reads an evicted ledger back", async () => {
+    const text = feedText([["2026-09-15", "76000", "2026-09-15T08:25:00Z"]]);
+    const { deps, cache, calls } = feedDeps([feedResponse(text, '"e1"')]);
+    const price = () =>
+      asSignedIn(() =>
+        resolveManagedPriceFeed(
+          "https://beancount.io/prices/BTC-USD",
+          "BTC-USD",
+          deps,
+        ),
+      );
+    await price();
+
+    // 3.5 MiB of text counts 7 MiB, so forty books are over four times the pool.
+    const book = `; ${"x".repeat(3.5 * MIB)}\n`;
+    const { client, counts } = giteaClient({ "main.bean": book });
+    const repos = Array.from({ length: 40 }, (_, i) => `book-${i}`);
+    for (const repo of repos) await load(client, cache, "o", repo);
+    expect(counts.contents).toBe(40);
+
+    let kept = 0;
+    for (const repo of repos) {
+      const key = CACHE_KEYS.ledger.fileMapBySha("o", repo, SHA);
+      if (await cache.get(key)) kept += 1;
+    }
+    expect(kept).toBeGreaterThan(0);
+    expect(kept * 7).toBeLessThanOrEqual(FILE_MAP_POOL_MIB);
+
+    const evicted = await load(client, cache, "o", repos[0]);
+    expect(evicted.files["main.bean"]).toBe(book);
+    expect(counts.contents).toBe(41);
+
+    expect((await price()).blob?.text).toBe(text);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("keeps a good price through more failing feeds than their pool holds", async () => {
+    const text = feedText([["2026-09-15", "76000", "2026-09-15T08:25:00Z"]]);
+    const { deps, calls } = feedDeps([
+      feedResponse(text, '"e1"'),
+      ...Array.from({ length: 1100 }, () => () => feedResponse("", null, 404)),
+    ]);
+    const resolve = (alias: string) =>
+      asSignedIn(() =>
+        resolveManagedPriceFeed(
+          `https://beancount.io/prices/${alias}`,
+          alias,
+          deps,
+        ),
+      );
+    await resolve("BTC-USD");
+    for (let i = 0; i < 1100; i += 1) await resolve(`X${i}`);
+    expect(calls).toHaveLength(1101);
+
+    expect((await resolve("BTC-USD")).blob?.text).toBe(text);
+    // The newest failure is still inside its retry window; the oldest was
+    // dropped, so the pool of failures is bounded too.
+    await resolve("X1099");
+    expect(calls).toHaveLength(1101);
+    await expect(resolve("X0")).resolves.toMatchObject({ blob: null });
+    expect(calls).toHaveLength(1102);
+  });
+});
+
+describe("file map cache keys", () => {
+  it("share one entry between spellings of the owner and repo", async () => {
+    const cache = memoryCache();
+    const { client, counts } = movingHead(SHA);
+    for (const [owner, repo] of [
+      ["alice", "books"],
+      ["Alice", "books"],
+      ["ALICE", "Books"],
+    ]) {
+      await load(client, cache, owner, repo);
+    }
+    expect(counts.contents).toBe(1);
+  });
+
+  it("evict the previous commit after a push, whatever the owner's case", async () => {
+    const cache = memoryCache();
+    const next = "f".repeat(40);
+    const { client, head } = movingHead(SHA);
+    await load(client, cache, "Alice", "books");
+    head.sha = next;
+    await load(client, cache, "alice", "books");
+    const entry = (sha: string) =>
+      cache.get(CACHE_KEYS.ledger.fileMapBySha("alice", "books", sha));
+    await expect(entry(SHA)).resolves.toBeUndefined();
+    await expect(entry(next)).resolves.toBeDefined();
+  });
+});

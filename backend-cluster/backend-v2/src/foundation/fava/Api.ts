@@ -6150,7 +6150,7 @@ export class Api<
       }),
 
     /**
-     * @description Make every managed price feed the ledger names due now (ADR 015 section 5) and return the re-resolved status. Never reads the repository again or writes a commit; a failed re-fetch keeps serving the last validated revision and reports the error.
+     * @description Re-fetch every managed price feed the ledger names (ADR 015 section 5) and return the status. A feed checked in the last 30 seconds is not fetched again; its current status is returned. Never reads the repository again or writes a commit; a failed re-fetch keeps serving the last validated revision and reports the error.
      *
      * @tags reports
      * @name RefreshLedgerManagedPrices

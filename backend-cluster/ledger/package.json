@@ -32,7 +32,6 @@
     "@rustledger/wasm": "0.24.0",
     "async-lock": "^1.4.1",
     "bignumber.js": "11.1.5",
-    "cache-manager": "^7.2.9",
     "koa": "^3.2.1",
     "koa-bodyparser": "^4.4.1",
     "prom-client": "^15.1.3",

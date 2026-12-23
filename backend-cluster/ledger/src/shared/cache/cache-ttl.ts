@@ -1,7 +1,7 @@
 /**
  * Centralized TTL constants for caching, expressed in milliseconds.
  *
- * The cache layer (`cache-manager` + Keyv) takes TTLs in milliseconds, so all
+ * The cache layer takes TTLs in milliseconds, so all
  * values here are ms. Use these constants instead of scattering literals like
  * `5 * 60 * 1000` across services — it keeps cache durations auditable in one
  * place and makes the intent of each TTL explicit at the call site.

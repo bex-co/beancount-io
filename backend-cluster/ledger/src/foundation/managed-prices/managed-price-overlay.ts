@@ -388,11 +388,11 @@ export async function overlayManagedPrices(
 
   const now = deps.now ?? Date.now;
   // A manual refresh (ADR 015 §5) makes each feed due just before resolving
-  // it, so the same load re-fetches it.
+  // it, so the same load re-fetches it unless it was checked moments ago.
   const resolved = await Promise.all(
     sources.map(async (source) => {
       if (options.refresh)
-        await requestManagedPriceRefresh(source.url, deps.cache);
+        await requestManagedPriceRefresh(source.url, deps);
       return resolveManagedPriceFeed(source.url, source.alias, deps);
     }),
   );

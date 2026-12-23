@@ -939,7 +939,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     // because it reaches the feed's origin.
     annotations: EXTERNAL_IDEMPOTENT_WRITE,
     description:
-      "Re-fetch the ledger's managed price feeds now and return each source's status (the ledgerManagedPrices records). Never edits the ledger. ledger is required unless pinned.",
+      "Re-fetch the ledger's managed price feeds, except any checked in the last 30 seconds, and return each source's status (the ledgerManagedPrices records). Never edits the ledger. ledger is required unless pinned.",
     inputSchema: refreshManagedPricesInput,
     outputSchema: refreshManagedPricesOutput,
     execute: executeRefreshManagedPrices,

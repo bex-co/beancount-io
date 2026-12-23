@@ -65,8 +65,8 @@ export function setReportsHandler(router: Router): void {
     );
   });
 
-  // operationId: refreshLedgerManagedPrices — make every managed feed the
-  // ledger names due now and return the re-resolved status (ADR 015 §5).
+  // operationId: refreshLedgerManagedPrices — re-fetch every managed feed
+  // the ledger names, unless just checked, and return the status (ADR 015 §5).
   router.post(`${base}/managed-prices/refresh`, authMiddleware, async (ctx) => {
     const { data } = servicesForRequest(ctx);
     ctx.body = successResponse(

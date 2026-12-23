@@ -1,13 +1,13 @@
-import { createCache } from "cache-manager";
 import type { ManagedPricesConfig } from "@/config";
 import { asyncContext } from "@/shared/async-context";
-import { createCacheHelper, type CacheHelper } from "@/shared/cache";
+import { createLedgerCache } from "@/foundation/clients/build-cache";
+import type { CacheHelper } from "@/shared/cache";
 import type { GiteaCommitClient } from "@/foundation/clients/load-cached-ledger-file-map";
 import type { ManagedPriceFeedDeps } from "../managed-price-cache";
 
-/** The same in-memory store production uses by default (`build-cache.ts`). */
+/** The in-memory cache production uses, fresh for each test. */
 export function memoryCache(): CacheHelper {
-  return createCacheHelper(createCache());
+  return createLedgerCache();
 }
 
 export const TEST_CONFIG: ManagedPricesConfig = {

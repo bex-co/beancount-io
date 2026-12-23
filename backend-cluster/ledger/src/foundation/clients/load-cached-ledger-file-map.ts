@@ -23,11 +23,11 @@ import { lock } from "@/shared/lock";
 
 const log = logger.child({ module: "cached-file-map" });
 const FILE_MAP_HEAD_LOCK_PREFIX = "cache:file-map-head:";
-/** Keep Redis serialization/deserialization off the event loop for large books. */
+/** A book above this is read live, so a few never crowd out everyone else's. */
 const MAX_CACHED_FILE_MAP_BYTES = 4 * 1024 * 1024;
 
 /**
- * Redis cache for a ledger's loaded `.bean` FileMap, keyed by the repo's HEAD
+ * Cache for a ledger's loaded `.bean` FileMap, keyed by the repo's HEAD
  * commit SHA. This is the in-process replacement for the deleted Python fava
  * service's `LRUCache[FavaLedger]`.
  *
@@ -275,7 +275,7 @@ export async function overlayProjectedManagedPrices(
 }
 
 /**
- * Load a ledger repo's FileMap through the SHA-keyed Redis cache. On a cache
+ * Load a ledger repo's FileMap through the SHA-keyed cache. On a cache
  * hit this serves the FileMap without any tree/contents round-trips (the single
  * commit lookup — for HEAD, shared across concurrent same-client loads — is
  * the only Gitea call); on a miss it fetches via {@link fetchBeanFileMap},
@@ -283,9 +283,8 @@ export async function overlayProjectedManagedPrices(
  * commit. A pinned `ref` other than HEAD must name a commit (see
  * {@link resolvePinnedSha}).
  *
- * The cached value (a plain `path → contents` record) round-trips through the
- * cache codec unchanged. `getOrSet` is read-through, stampede-guarded, and
- * fails open — a Redis outage runs the loader instead of breaking the request.
+ * `getOrSet` is read-through, stampede-guarded, and fails open: a cache error
+ * runs the loader instead of breaking the request.
  * The entry point is validated after retrieval; a missing one throws
  * NotFoundError (same semantics as {@link loadLedgerFileMap}) without
  * invalidating the cached FileMap.
@@ -320,13 +319,10 @@ export async function loadCachedFileMapForRepo(
   }
 
   // Evict this repo's SUPERSEDED FileMap before caching the current one, so the
-  // cache holds ~one full copy per repo instead of one per commit — a bound
-  // that does NOT rely on Redis eviction. This cache lives on the dedicated
-  // CACHE Redis (`config.redis.cacheUri`, evictable/capped in prod), but
-  // `cacheUri` defaults to the authoritative auth Redis (`noeviction`) in a
-  // single-Redis deployment — and even with `allkeys-lru`, bounding our own
-  // footprint is deliberate. Best-effort + fail-open: a stale pointer or
-  // failed delete only leaves an extra copy to age out by TTL.
+  // cache holds ~one full copy per repo instead of one per commit. The store's
+  // own limit (`build-cache.ts`) is the hard bound; this keeps copies nobody
+  // reads again from using it up. Best-effort + fail-open: a stale pointer or
+  // failed delete only leaves an extra copy to age out.
   if (!pinnedRef) {
     await evictSupersededFileMap(client, cacheHelper, owner, repo, sha);
   }
@@ -338,8 +334,8 @@ export async function loadCachedFileMapForRepo(
     CACHE_KEYS.ledger.fileMapBySha(owner, repo, sha),
     // Keyed by an immutable commit SHA, so correctness is push-driven, not
     // TTL-driven; the TTL only bounds how long a superseded commit's full copy
-    // lingers in Redis. Kept short (2h) — combined with superseded-SHA eviction
-    // above — so a commit-and-read loop can't pile up full ledger copies.
+    // lingers. Kept short (2h) — combined with superseded-SHA eviction above —
+    // so a commit-and-read loop can't pile up full ledger copies.
     TTL.HOUR_2,
     () => fetchBeanFileMap(client, owner, repo, sha),
     (value) =>
@@ -368,10 +364,10 @@ async function evictSupersededFileMap(
   repo: string,
   sha: string,
 ): Promise<void> {
+  const headKey = CACHE_KEYS.ledger.fileMapHeadSha(owner, repo);
   await lock.acquire(
-    `${FILE_MAP_HEAD_LOCK_PREFIX}${owner}/${repo}`,
+    `${FILE_MAP_HEAD_LOCK_PREFIX}${headKey}`,
     async () => {
-      const headKey = CACHE_KEYS.ledger.fileMapHeadSha(owner, repo);
       const previousSha = await cacheHelper.get<string>(headKey);
       if (previousSha === sha) return;
 
