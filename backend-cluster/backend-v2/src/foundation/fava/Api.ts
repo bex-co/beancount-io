@@ -3428,12 +3428,12 @@ export interface TrialBalanceDataPublic {
   other_hierarchy_data?: SerializableTreeNodePublic[];
   /**
    * Valuation Adjustment
-   * What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and `rounding_residual` sum to zero. `{}` when there is none. The equity tree leaves the time filter's conversion booking to it. Null under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the conversion could not value.
+   * What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and `rounding_residual` sum to zero. `{}` when there is none. The equity tree leaves the time filter's conversion booking and opening plugs to it. Null under `units` and `units_by_cost`, with ledger errors, and while a root holds a commodity the conversion could not value.
    */
   valuation_adjustment: Record<string, string> | null;
   /**
    * Rounding Residual
-   * The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time filter it starts at the period's first day, since the opening balances net earlier transactions. `{}` when there is none. Null whenever `valuation_adjustment` is.
+   * The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two `3.333 USD` legs against `-6.67 USD` leave `0.004 USD`), valued like the roots. With a time filter it counts earlier transactions too, unless the opening plugs stay. `{}` when there is none. Null whenever `valuation_adjustment` is.
    */
   rounding_residual: Record<string, string> | null;
 }

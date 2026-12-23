@@ -1968,9 +1968,20 @@ both are `null` under `units` and `units_by_cost`.
 currency conversion, the operating-currency default included, as it spells
 its other headline totals, and `{}` under `at_cost` and `at_value`. The two
 spellings are deliberate and mean the same zero: read a missing currency as
-zero instead of comparing keys (w31-routine/032). With a time filter the hosted
-rounding line starts at the period's first day, because the hosted opening
-balances net the earlier transactions.
+zero instead of comparing keys (w31-routine/032).
+
+With a time filter, the trial balance splits equity the way the unfiltered
+report does, as `bea`'s does (w31-routine/647). The period opens with one
+summary per account: the account's own balance, then a plug on
+`Equity:Opening-Balances` at that balance's cost. Under every valued
+conversion the equity tree leaves out those plugs and the closing conversion
+booking. So foreign cash or shares bought with `@` before the period
+translate in `valuation_adjustment`, not in `Opening-Balances`, and the
+rounding line counts the earlier transactions too. The plugs stay only when
+earlier earnings hold a commodity that no account held at the period's start
+and the conversion cannot value. Only the plugs net it, and the rounding line
+then starts at the period's first day. `units` and `units_by_cost` keep every
+clamp entry.
 
 Collaborator reads also require `ledger.admin` and current administrative
 access, even though they do not modify data:
