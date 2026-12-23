@@ -7,7 +7,7 @@
       "cells"
     ],
     "references": [
-      ".pm/w6/m14/README.md",
+      ".pm/w6/done/m14/README.md",
       "backend-cluster/ledger/scripts/verify-rustledger.ts"
     ],
     "note": "Stock and the engine print the matching transaction. The oracle captures stock's PRINT through its API, which returns the entries as ROW(*) tuples; the shell answers stock's printed text, one directive row each. Since 0.25 the engine applies the filter to every entry as stock does, and the printed text equals stock's but for the spaces that align a column, which verify:rustledger checks (verifyFilteredPrint, w6/m14)."
@@ -20,7 +20,7 @@
       "cells"
     ],
     "references": [
-      ".pm/w6/m14/README.md",
+      ".pm/w6/done/m14/README.md",
       "backend-cluster/ledger/scripts/verify-rustledger.ts"
     ],
     "note": "Stock and the engine print the month's transaction and balance. The oracle captures stock's PRINT through its API, which returns the entries as ROW(*) tuples; the shell answers stock's printed text, one directive row each. Since 0.25 the engine applies the filter to every entry as stock does, and the printed text equals stock's but for the spaces that align a column, which verify:rustledger checks (verifyFilteredPrint, w6/m14)."
@@ -32,7 +32,7 @@
       "dtype"
     ],
     "references": [
-      ".pm/w6/m14/README.md",
+      ".pm/w6/done/m14/README.md",
       "backend-cluster/ledger/scripts/verify-rustledger.ts"
     ],
     "note": "Stock and the engine print no directive. The oracle captures stock's PRINT through its API, which returns the entries as ROW(*) tuples; the shell answers stock's printed text, one directive row each. Since 0.25 the engine applies the filter to every entry as stock does, and the printed text equals stock's but for the spaces that align a column, which verify:rustledger checks (verifyFilteredPrint, w6/m14)."
@@ -74,7 +74,7 @@
     ],
     "references": [
       ".pm/w23-routine/done/016.md",
-      ".pm/w6/m14/README.md"
+      ".pm/w6/done/m14/README.md"
     ],
     "note": "Since 0.25 the engine takes filter_currency() of a position (w6/m14). A group that holds none of the currency sums only NULLs, which the engine reads as NULL where stock sums them to an empty inventory, here Assets:Cash."
   },
@@ -85,7 +85,7 @@
     ],
     "references": [
       ".pm/w23-routine/done/155.md",
-      ".pm/w6/m14/README.md"
+      ".pm/w6/done/m14/README.md"
     ],
     "note": "Since 0.25 the engine takes str() of a set and reads its members (meals), where stock prints Python's frozenset text (frozenset({'meals'})), which the engine cannot build (w6/m14). joinstr(tags) reads the members on both."
   },
@@ -145,7 +145,7 @@
       "row-count"
     ],
     "references": [
-      ".pm/w6/blocked/023.md"
+      ".pm/w6/done/m14/README.md"
     ],
     "note": "The engine's FROM predicate evaluation is wrong for year comparisons; fixed upstream."
   },
@@ -156,7 +156,7 @@
     ],
     "references": [
       ".pm/w23-routine/done/166.md",
-      ".pm/w6/m14/README.md"
+      ".pm/w6/done/m14/README.md"
     ],
     "note": "The shell serves an Inventory cell as fava's units map ({currency: number}), so a lot held at a cost reads its units without its cost, here 10 STOCK where stock lists 10 STOCK {50.00 USD, 2026-02-01}. Since 0.25 the engine's cell carries the lot's cost (w6/m14); the structured cell's shape is the dashboard's, MCP's and the CLI's contract, and keeps the units alone."
   },
@@ -436,7 +436,7 @@
     ],
     "references": [
       ".pm/w31-routine/done/328.md",
-      ".pm/w6/m14/README.md"
+      ".pm/w6/done/m14/README.md"
     ],
     "note": "Since 0.25 the engine takes getitem() with a default and answers stock's values (w6/m14). The column is typed by its value (str) where stock types every metadata value object, as getitem-open-meta is."
   },
@@ -489,7 +489,6 @@
     ],
     "references": [
       ".pm/w31-routine/done/353.md",
-      ".pm/w6/blocked/018.md",
       "backend-cluster/ledger/README.md"
     ],
     "note": "Since 0.25 (#2446) the engine orders an inventory's rows as stock does. Each cell still lists its positions by currency and cost, where stock lists them in the order its inventory holds them: Assets:Wise is 100 CHF, 10000 JPY, 1605.00 EUR in stock and 100 CHF, 1605.00 EUR, 10000 JPY here; the positions agree (w31-routine/353, w6/m14)."
@@ -536,7 +535,7 @@
     ],
     "references": [
       ".pm/w31-routine/done/358.md",
-      ".pm/w6/m14/README.md"
+      ".pm/w6/done/m14/README.md"
     ],
     "note": "The shell serves an Inventory cell as fava's units map ({currency: number}), so a lot held at a cost reads its units without its cost, here 2 QAVTI where stock lists 2 QAVTI {150.00 USD, 2026-08-31}. Since 0.25 the engine's cell carries the lot's cost (w6/m14); the structured cell's shape is the dashboard's, MCP's and the CLI's contract, and keeps the units alone. The cost(balance) column answers as stock."
   },
@@ -772,7 +771,7 @@
       "outcome"
     ],
     "references": [
-      ".pm/w6/m14/README.md"
+      ".pm/w6/done/m14/README.md"
     ],
     "note": "Stock fails on joinstr() of the default table's accounts (AttributeError: __mro__), a stock defect: joinstr(other_accounts) answers there. Since 0.25 the engine lists each account once (w6/m14) and joins them, Assets:Cash,Expenses:Food:Groceries."
   },
@@ -783,7 +782,7 @@
     ],
     "references": [
       ".pm/w23-routine/done/016.md",
-      ".pm/w6/m14/README.md"
+      ".pm/w6/done/m14/README.md"
     ],
     "note": "Since 0.25 the engine reads meta('lineno') as the entry's line, as stock (w6/m14). The column is typed by its value (int) where stock types every metadata value object, as getitem-open-meta is."
   }

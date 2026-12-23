@@ -659,7 +659,7 @@ reads the inner query's column. A `GROUP BY`, `ORDER BY` or `HAVING` in a
 SELECT that names an alias `cost_label`, and every `PIVOT BY`, read the alias,
 as in stock. The `FROM` clause is left as written: `FROM cost_label = ''`
 filters on the engine's NULL, and a `FROM` predicate differs from stock anyway
-(w6/blocked/023). `WHERE cost_number IS NULL` selects the postings held
+(w6/023). `WHERE cost_number IS NULL` selects the postings held
 without a cost on both engines, with or without the rewrite.
 
 The oracle queries `cost-label-*` (fixture `cost-label.bean`) pin the answers
