@@ -1122,6 +1122,29 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
       }
     },
   );
+  // The requestId bound names characters on every surface (its refusal and
+  // its published description), so 200 emoji fit and 201 do not, as the
+  // description counts above.
+  it.each(surfaces)(
+    "counts a create requestId in characters, not UTF-16 units, via %s",
+    async (surface) => {
+      const f = await fixture();
+      try {
+        const over = await f.call(surface, "create", {
+          name: "emoji-over",
+          requestId: "💰".repeat(201),
+        });
+        expect(over.failed).toBe(true);
+        const atLimit = await f.call(surface, "create", {
+          name: "emoji",
+          requestId: "💰".repeat(200),
+        });
+        expect(atLimit.failed).toBe(false);
+      } finally {
+        await f.close();
+      }
+    },
+  );
   // w23-routine/064: the service slugified `x-` into `x` and `a--b` into `a-b`, so
   // the next call by the name sent found nothing.
   it.each(surfaces)(

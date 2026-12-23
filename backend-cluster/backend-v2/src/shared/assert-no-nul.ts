@@ -86,9 +86,14 @@ function assertTree(
 }
 
 function assertMaxLength(value: string, limit: number, field: string) {
-  if (value.length > limit) {
+  // Characters (code points), as the refusal names them and the MCP guide
+  // states the figures: a UTF-16 length within the limit holds at most that
+  // many characters, so only an overlong text needs counting.
+  if (value.length <= limit) return;
+  const received = [...value].length;
+  if (received > limit) {
     throw new BadUserInputError(
-      `${field} must be at most ${limit} characters (received ${value.length})`,
+      `${field} must be at most ${limit} characters (received ${received})`,
       field,
     );
   }
