@@ -8,6 +8,7 @@ import type { ServerResponse } from "node:http";
 import { logger } from "@/shared/logger";
 import { BadUserInputError } from "@/shared/errors";
 import type {
+  AiUsageCall,
   AiUsageHold,
   IAiCfoUsageService,
 } from "@/features/feature-usage/service/ai-cfo-usage-service";
@@ -65,68 +66,106 @@ function enrichMessagesWithFileContext(messages: UIMessage[]): UIMessage[] {
 }
 
 /**
- * Tools whose service holds its own share of the AI allowance. A turn hands
- * its hold back before one runs, so the tool is admitted exactly as it is
- * outside a turn rather than refused for the turn's own hold.
+ * Tools whose service holds its own share of the AI allowance. A turn is
+ * charged what it has used and holds nothing while one runs, so the tool is
+ * admitted exactly as it is outside a turn rather than refused for the turn's
+ * own hold.
  */
 const SELF_METERED_TOOLS: ReadonlySet<string> = new Set(["parseReceipt"]);
 
 /**
- * A turn's hold on the AI allowance, settled once: to the turn's usage when
- * it ends, to what it had used when its client disconnects first, or released
- * (settled to 0) when the turn fails or runs a self-metered tool. A turn that
- * released its hold for a tool is still charged its usage, and no turn is
- * charged twice.
+ * A turn's hold on the AI allowance: one step's worth, held before each model
+ * call. However the turn ends (it finishes, fails, or its client disconnects
+ * first) it is charged what `meter` counted, and a turn that used nothing is
+ * charged nothing. Before a self-metered tool it is charged its usage so far
+ * and holds nothing until the next model call. Every settle charges only
+ * what is not yet charged, so no usage is charged twice.
  */
 class TurnAllowance {
   private held: AiUsageHold | undefined;
-  private charged = false;
+  private chargedTokens = 0;
+  private ended = false;
 
   constructor(
     private readonly usage: IAiCfoUsageService,
     private readonly userId: string,
-    hold: AiUsageHold,
-  ) {
-    this.held = hold;
+    private readonly call: AiUsageCall,
+    private readonly stepTokens: number,
+    private readonly meter: TurnUsageMeter,
+  ) {}
+
+  /** Hold the turn's first step, or throw the account's monthly refusal. */
+  async admit(): Promise<void> {
+    this.held = await this.reserve();
   }
 
-  async release(): Promise<void> {
-    const held = this.held;
-    this.held = undefined;
-    if (!held) return;
-    try {
-      await this.usage.settle(this.userId, held, 0);
-    } catch (err) {
-      handlerLogger.error("Failed to release AI usage hold", {
-        userId: this.userId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
+  /** Charge what the turn has used so far and hold nothing; it goes on. */
+  async settleSoFar(): Promise<void> {
+    if (!this.ended) await this.record();
   }
 
   /**
-   * Charge the turn's usage, recording its hold against the model that
-   * answered (a provider fallback's when the primary failed), or the one
-   * asked when none did. Only the first charge counts: a disconnected turn
-   * may still finish.
+   * Hold a step for the next model call, if the turn holds none. False when
+   * the allowance refuses it, the usage store cannot say, or the turn has
+   * ended: the turn then makes no further model call.
    */
-  async charge(totalTokens: number, answeredBy?: string): Promise<void> {
-    if (this.charged) return;
-    this.charged = true;
+  async holdStep(): Promise<boolean> {
+    if (!this.ended && !this.held) {
+      let hold;
+      try {
+        hold = await this.reserve();
+      } catch {
+        // The usage service has logged the refusal or the store failure.
+        return false;
+      }
+      // The turn may have ended while the step was being held.
+      if (this.ended) await this.settle(hold, 0);
+      else this.held = hold;
+    }
+    return !this.ended;
+  }
+
+  /**
+   * Charge the turn's usage: what the meter counted, or `reportedTokens` when
+   * that is more. The hold is recorded against the model that answered (a
+   * provider fallback's when the primary failed), or the one asked when none
+   * did. Only the first charge counts: a disconnected turn may still finish.
+   */
+  async charge(reportedTokens = 0, answeredBy?: string): Promise<void> {
+    if (this.ended) return;
+    this.ended = true;
+    await this.record(reportedTokens, answeredBy);
+  }
+
+  private async reserve(): Promise<AiUsageHold> {
+    return {
+      ...(await this.usage.reserveOrRefuse(this.userId, this.stepTokens)),
+      ...this.call,
+    };
+  }
+
+  /** Charge what the turn used beyond what it has been charged. */
+  private async record(reportedTokens = 0, answeredBy = this.meter.answeredBy) {
     const held = this.held;
     this.held = undefined;
+    const used = Math.max(reportedTokens, this.meter.tokens());
+    const tokens = Math.max(0, used - this.chargedTokens);
+    this.chargedTokens += tokens;
+    await this.settle(
+      held && { ...held, model: answeredBy ?? held.model },
+      tokens,
+    );
+  }
+
+  /** Settle `hold` to `tokens`, or with no hold add them to the count. */
+  private async settle(hold: AiUsageHold | undefined, tokens: number) {
     try {
-      if (held)
-        await this.usage.settle(
-          this.userId,
-          { ...held, model: answeredBy ?? held.model },
-          totalTokens,
-        );
-      else await this.usage.addTokenUsage(this.userId, totalTokens);
+      if (hold) await this.usage.settle(this.userId, hold, tokens);
+      else await this.usage.addTokenUsage(this.userId, tokens);
     } catch (err) {
       handlerLogger.error("Failed to record token usage", {
         userId: this.userId,
-        totalTokens,
+        totalTokens: tokens,
         error: err instanceof Error ? err.message : String(err),
       });
     }
@@ -167,27 +206,24 @@ export class SelfHostedAgentHandler implements IAgentHandler {
     // One step's worth of the allowance is held before any agent work. A turn
     // is admitted while the month's count, holds included, is below the
     // limit, so a burst of turns near the limit reaches the model once.
-    const allowance = new TurnAllowance(this.aiCfoUsage, userId, {
-      ...(await this.aiCfoUsage.reserveOrRefuse(
-        userId,
-        estimateAgentStepTokens(messages),
-      )),
-      surface: "agent",
-      model: this.model.modelId,
-    });
     const meter = new TurnUsageMeter();
+    const allowance = new TurnAllowance(
+      this.aiCfoUsage,
+      userId,
+      { surface: "agent", model: this.model.modelId },
+      estimateAgentStepTokens(messages),
+      meter,
+    );
+    await allowance.admit();
     const disconnected = new AbortController();
     const onClose = () => {
-      if (res.writableEnded) {
-        // The turn ended here: a finished one is already charged, and a
-        // failed one is not.
-        void allowance.release();
-        return;
-      }
-      // The client left first. Charge what the turn used so far, then stop
-      // the model call. A tool that is already running completes.
-      void allowance.charge(meter.tokens(), meter.answeredBy);
-      disconnected.abort();
+      // A finished turn is already charged. One that failed, or whose client
+      // left first, is charged what its model calls used so far: nothing when
+      // none answered.
+      void allowance.charge();
+      // The client left first: stop the model call. A tool that is already
+      // running completes.
+      if (!res.writableEnded) disconnected.abort();
     };
     res.once("close", onClose);
     // It may have closed while the turn was being admitted.
@@ -245,8 +281,11 @@ export class SelfHostedAgentHandler implements IAgentHandler {
         experimental_download: download,
         onToolExecutionStart: async ({ toolCall }) => {
           if (SELF_METERED_TOOLS.has(toolCall.toolName))
-            await allowance.release();
+            await allowance.settleSoFar();
         },
+        // A turn refused another step after a self-metered tool ends with
+        // the step that ran it.
+        mayContinue: () => allowance.holdStep(),
         onFinish: async ({ totalUsage, finalStep }) => {
           const totalTokens =
             (totalUsage.inputTokens ?? 0) + (totalUsage.outputTokens ?? 0);
@@ -256,13 +295,14 @@ export class SelfHostedAgentHandler implements IAgentHandler {
             outputTokens: totalUsage.outputTokens,
             totalTokens,
           });
-          // The model that answered the turn's last step, as its provider
-          // reports it.
+          // A turn whose later model call failed reports no usage; the meter
+          // still counts the calls that finished. The model is the one that
+          // answered the turn's last step, as its provider reports it.
           await allowance.charge(totalTokens, finalStep.response.modelId);
         },
       });
     } catch (err) {
-      await allowance.release();
+      await allowance.charge();
       if (disconnected.signal.aborted) return;
       throw err;
     }

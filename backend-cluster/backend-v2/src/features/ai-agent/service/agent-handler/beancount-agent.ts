@@ -100,6 +100,9 @@ export function estimateAgentStepTokens(
   );
 }
 
+/** The most model calls one turn makes. */
+const MAX_STEPS = 10;
+
 export class BeancountAgent {
   private readonly agent: ToolLoopAgent<never, AgentTools>;
 
@@ -117,7 +120,7 @@ export class BeancountAgent {
           : READ_ONLY_AGENT_SYSTEM_PROMPT
       }\n\n${clockInstructions(clock)}`,
       tools: createAgentTools(toolContext, accessMode),
-      stopWhen: stepCountIs(10),
+      stopWhen: stepCountIs(MAX_STEPS),
       maxRetries: 3,
       maxOutputTokens: AGENT_STEP_MAX_OUTPUT_TOKENS,
     });
@@ -130,18 +133,27 @@ export class BeancountAgent {
 
   stream(
     messages: ModelMessage[],
-    options: Omit<
-      AgentStreamParameters<never, AgentTools>,
-      "messages" | "prompt"
-    > & {
+    {
+      mayContinue,
+      ...options
+    }: Omit<AgentStreamParameters<never, AgentTools>, "messages" | "prompt"> & {
       /** Serves the files the model cannot read by URL (`prepareFileDownloads`). */
       experimental_download: Experimental_DownloadFunction;
+      /**
+       * Asked before each model call after the first: false ends the turn
+       * with the step that just ran.
+       */
+      mayContinue?: () => Promise<boolean>;
     },
   ) {
     agentLogger.debug("Starting agent stream");
     return this.agent.stream({
       messages,
       ...options,
+      ...(mayContinue && {
+        stopWhen: async ({ steps }: { steps: readonly unknown[] }) =>
+          steps.length >= MAX_STEPS || !(await mayContinue()),
+      }),
       // A failed turn's error reaches the client as "An error occurred." and
       // the log as its summary. Without this, streamText's default prints the
       // whole error to the console: the request it sent, so the conversation

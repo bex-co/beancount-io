@@ -558,7 +558,10 @@ the caller's own temporary upload; any other URL is refused with
 `BAD_USER_INPUT` (400). Images and PDFs may also be linked from elsewhere,
 because the model provider fetches them. One turn reads at most 20 MiB of
 uploads, all its files together. A turn whose client disconnects stops, and
-uses the monthly AI allowance for what it had generated.
+uses the monthly AI allowance for what it had generated; a turn that fails
+uses it for the model calls that finished first. A receipt parse inside a turn
+holds its own share of the allowance, and the turn ends after the parse when
+no allowance is left for another step.
 
 ### User-domain authorization
 

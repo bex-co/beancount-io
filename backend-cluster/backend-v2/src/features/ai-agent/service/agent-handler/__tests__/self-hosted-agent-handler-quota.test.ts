@@ -11,6 +11,7 @@ import { LedgerAccountService } from "@/features/ledger/service/ledger-account-s
 import { LLMService } from "@/features/llm/service/llm-service";
 import { createFallbackLanguageModel } from "@/features/llm/utils/fallback-language-model";
 import { extractReceiptFromFile } from "@/features/llm/utils/extract-receipt-from-file";
+import { estimateReceiptParseTokens } from "@/features/llm/utils/extract-receipt-from-file/estimate-tokens";
 import { recommendAccounts } from "@/features/llm/utils/recommend-accounts";
 import { getUserTier } from "@/features/stripe/operations/get-user-tier";
 import {
@@ -61,6 +62,8 @@ const identity: Identity = {
   scopes: new Set(["ledger.read"]),
 };
 const RECEIPT_KEY = "tmp/usr_alice/receipt.jpg";
+/** A key the parse refuses before it holds anything or calls a model. */
+const BOGUS_KEY = "";
 const messages: UIMessage[] = [
   {
     id: "u1",
@@ -74,6 +77,30 @@ const turnHold = estimateAgentStepTokens(messages);
 const STEP_TOKENS = 150;
 /** The receipt's extraction plus its recommendation. */
 const RECEIPT_TOKENS = 1_300;
+/** The receipt's extraction, as its model call returns it. */
+const EXTRACTION = {
+  transaction: {
+    date: "2026-08-01",
+    payee: "Coffee shop",
+    description: "Latte",
+    amount: -4.5,
+  },
+  tokenUsage: { inputTokens: 900, outputTokens: 60 },
+};
+/** What the receipt parse holds while it runs. */
+const RECEIPT_HOLD = estimateReceiptParseTokens({
+  format: "jpg",
+  mediaType: "image/jpeg",
+});
+/** The provider refusing a call, as it does a prompt over the context window. */
+const refusal = () =>
+  reply(
+    JSON.stringify({
+      type: "error",
+      error: { type: "invalid_request_error", message: "prompt is too long" },
+    }),
+    400,
+  );
 
 /**
  * The month's usage row in memory. Every call yields before it touches the
@@ -116,8 +143,14 @@ function sse(events: unknown[]): string {
     .join("");
 }
 
-/** One Anthropic step: a block of text, or a call to `parseReceipt`. */
-function step(content: "text" | "parseReceipt"): string {
+/**
+ * One Anthropic step: a block of text, or a call to `parseReceipt` for
+ * `objectKey`.
+ */
+function step(
+  content: "text" | "parseReceipt",
+  objectKey = RECEIPT_KEY,
+): string {
   const block =
     content === "text"
       ? [
@@ -148,7 +181,7 @@ function step(content: "text" | "parseReceipt"): string {
             index: 0,
             delta: {
               type: "input_json_delta",
-              partial_json: JSON.stringify({ objectKey: RECEIPT_KEY }),
+              partial_json: JSON.stringify({ objectKey }),
             },
           },
         ];
@@ -347,17 +380,10 @@ afterAll(() => {
   config.anthropic.apiKey = priorAnthropic;
 });
 beforeEach(() => {
+  jest.clearAllMocks();
   mockLines.length = 0;
   jest.mocked(getUserTier).mockResolvedValue(SubscriptionTier.FREE);
-  jest.mocked(extractReceiptFromFile).mockResolvedValue({
-    transaction: {
-      date: "2026-08-01",
-      payee: "Coffee shop",
-      description: "Latte",
-      amount: -4.5,
-    },
-    tokenUsage: { inputTokens: 900, outputTokens: 60 },
-  });
+  jest.mocked(extractReceiptFromFile).mockResolvedValue(EXTRACTION);
   jest.mocked(recommendAccounts).mockResolvedValue({
     recommendation: {
       sourceAccount: "Assets:Cash",
@@ -420,13 +446,18 @@ describe("the agent turn's AI allowance on a free plan", () => {
     expect(f.count()).toBe(5_000 + STEP_TOKENS);
   });
 
-  it("hands its hold back before a receipt parse, which is admitted as it is outside a turn", async () => {
+  it("is charged what it used before a receipt parse, which is admitted as it is outside a turn, and holds a step again after it", async () => {
     // Below the limit, but not by the turn's hold: the parse would be
     // refused for the turn's own hold.
     const initial = FREE_QUOTA - Math.floor(turnHold / 2);
     const f = setup(initial, (index) =>
       reply(step(index === 0 ? "parseReceipt" : "text")),
     );
+    let duringParse: number | undefined;
+    jest.mocked(extractReceiptFromFile).mockImplementation(async () => {
+      duringParse = f.count();
+      return EXTRACTION;
+    });
 
     const stream = await f.ask();
     await drain();
@@ -441,23 +472,95 @@ describe("the agent turn's AI allowance on a free plan", () => {
       result: { payee: "Coffee shop", targetAccount: "Expenses:Coffee" },
     });
     expect(extractReceiptFromFile).toHaveBeenCalledTimes(1);
-    expect(f.requests).toHaveLength(2);
+    // The parse holds its own share; the turn has been charged its step.
+    expect(duringParse).toBe(initial + STEP_TOKENS + RECEIPT_HOLD);
+    expect(f.requests).toEqual([
+      { countWhenSent: initial + turnHold },
+      { countWhenSent: initial + STEP_TOKENS + RECEIPT_TOKENS + turnHold },
+    ]);
     expect(f.count()).toBe(initial + RECEIPT_TOKENS + 2 * STEP_TOKENS);
+  });
+
+  it("ends after a receipt parse that leaves no allowance for another step", async () => {
+    // The parse is admitted, and what it uses spends the allowance.
+    const initial = FREE_QUOTA - RECEIPT_TOKENS;
+    const f = setup(initial, (index) =>
+      reply(step(index === 0 ? "parseReceipt" : "text")),
+    );
+
+    const stream = await f.ask();
+    await drain();
+
+    expect(stream).toContainEqual(
+      expect.objectContaining({
+        type: "tool-output-available",
+        output: expect.objectContaining({ ok: true }),
+      }),
+    );
+    expect(stream).toContainEqual(expect.objectContaining({ type: "finish" }));
+    expect(f.requests).toHaveLength(1);
+    expect(f.count()).toBe(initial + STEP_TOKENS + RECEIPT_TOKENS);
+  });
+
+  it("at the limit, ends a turn after a bogus parse, before the step that would overflow, charging the step that asked", async () => {
+    const initial = FREE_QUOTA - 1;
+    const f = setup(initial, (index) =>
+      index === 0 ? reply(step("parseReceipt", BOGUS_KEY)) : refusal(),
+    );
+
+    const stream = await f.ask();
+    await drain();
+
+    expect(stream).toContainEqual(
+      expect.objectContaining({
+        type: "tool-output-available",
+        output: expect.objectContaining({ ok: false }),
+      }),
+    );
+    expect(extractReceiptFromFile).not.toHaveBeenCalled();
+    // The parse spent nothing, but the step before it spent the allowance:
+    // no model call follows it.
+    expect(f.requests).toHaveLength(1);
+    expect(f.count()).toBe(initial + STEP_TOKENS);
+  });
+
+  it("charges the step that parsed a bogus key when the step after it overflows", async () => {
+    // The AI SDK logs a provider error it streams.
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
+    const initial = 5_000;
+    const f = setup(initial, (index) =>
+      index === 0 ? reply(step("parseReceipt", BOGUS_KEY)) : refusal(),
+    );
+
+    const stream = await f.ask();
+    await drain();
+
+    expect(stream).toContainEqual(expect.objectContaining({ type: "error" }));
+    // The step after the parse is sent holding a step again.
+    expect(f.requests).toEqual([
+      { countWhenSent: initial + turnHold },
+      { countWhenSent: initial + STEP_TOKENS + turnHold },
+    ]);
+    expect(f.count()).toBe(initial + STEP_TOKENS);
+  });
+
+  it("charges a turn whose client leaves after a receipt parse once", async () => {
+    const initial = 5_000;
+    const f = setup(initial, (index) =>
+      reply(step(index === 0 ? "parseReceipt" : "text")),
+    );
+
+    await f.ask('"type":"tool-output-available"');
+    await drain();
+
+    expect(f.count()).toBe(initial + STEP_TOKENS + RECEIPT_TOKENS);
   });
 
   it("releases a failed turn's hold without charging it", async () => {
     // The AI SDK logs a provider error it streams.
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     const initial = 5_000;
-    const f = setup(initial, () =>
-      reply(
-        JSON.stringify({
-          type: "error",
-          error: { type: "invalid_request_error", message: "fixture refusal" },
-        }),
-        400,
-      ),
-    );
+    const f = setup(initial, () => refusal());
 
     const stream = await f.ask();
     await drain();
@@ -471,18 +574,7 @@ describe("the agent turn's AI allowance on a free plan", () => {
     // The AI SDK logs a provider error it streams.
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     const f = setup(5_000, (index) =>
-      index === 0
-        ? reply(step("text"))
-        : reply(
-            JSON.stringify({
-              type: "error",
-              error: {
-                type: "invalid_request_error",
-                message: "fixture refusal",
-              },
-            }),
-            400,
-          ),
+      index === 0 ? reply(step("text")) : refusal(),
     );
 
     await f.ask();

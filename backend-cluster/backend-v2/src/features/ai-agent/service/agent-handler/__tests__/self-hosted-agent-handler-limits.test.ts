@@ -97,6 +97,14 @@ const LIST_FILES =
 
 /** A provider reply: `body`, then the end, or silence until it is aborted. */
 type Reply = { body: string; hangs?: boolean; status?: number };
+/** The provider refusing a call, as it does a prompt over the context window. */
+const REFUSAL: Reply = {
+  status: 400,
+  body: JSON.stringify({
+    type: "error",
+    error: { type: "invalid_request_error", message: "prompt is too long" },
+  }),
+};
 
 /** `fetch` answering with `reply`, ended by its signal as the real one is. */
 function respond(
@@ -415,20 +423,18 @@ describe("a turn that ends", () => {
   });
 
   it("is charged nothing when the provider refused it", async () => {
-    const f = await setup({
-      replies: [
-        {
-          status: 400,
-          body: JSON.stringify({
-            type: "error",
-            error: { type: "invalid_request_error", message: "no" },
-          }),
-        },
-      ],
-    });
+    const f = await setup({ replies: [REFUSAL] });
 
     expect(await f.ask()).toContain('"type":"error"');
     expect(f.count()).toBe(5_000);
+  });
+
+  it("is charged the calls that finished when a later one fails", async () => {
+    const f = await setup({ replies: [{ body: LIST_FILES }, REFUSAL] });
+
+    expect(await f.ask()).toContain('"type":"error"');
+    expect(f.provider.bodies).toHaveLength(2);
+    expect(f.count()).toBe(5_000 + STEP_TOKENS);
   });
 });
 
