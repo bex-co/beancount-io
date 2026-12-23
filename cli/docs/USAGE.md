@@ -4099,6 +4099,11 @@ bea cloud status
 bea cloud logout
 ```
 
+While it waits for the approval, `cloud login` rides out a dropped connection,
+a rate limit (for as long as `Retry-After` asks, up to a minute) and a server
+error by asking again. It exits **1** with the last error once those have gone
+on for about a minute.
+
 Only the dashboard of the server that issued a code can approve it, so
 `BEA_API_URL` and `BEA_DASHBOARD_URL` name one deployment: both left at the
 managed service, or both set to your stack. When one names another server and

@@ -48,6 +48,8 @@ class BeaError(Exception):
     unexpected = False
     #: The HTTP status of the server answer this error reports, when there was one.
     http_status: int | None = None
+    #: The seconds that answer's `Retry-After` header asked for, when it named them.
+    retry_after: float | None = None
     #: The server's machine `error.code`, when a v1 error envelope named one.
     code: str | None = None
     #: What to do about it, from the envelope's `error.metadata.hint`.
