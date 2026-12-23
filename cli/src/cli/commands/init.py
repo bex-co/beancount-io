@@ -831,10 +831,17 @@ def init(
                 if sibling == file:
                     continue
                 if sibling.exists() or sibling.is_symlink():
+                    # `--existing` cannot read a dangling link or a folder of that name (w1/677).
+                    adopt = (
+                        " To set up that ledger for bea and coding agents without changing it: "
+                        f"bea init --existing {shell_path(str(sibling))}"
+                        if sibling.is_file()
+                        else ""
+                    )
                     raise ConflictError(
                         f"Already exists: {sibling}. Init would create {file} and cwd discovery "
                         f"would prefer main.bean over main.beancount — choose a new path; init never "
-                        f"shadows an existing root ledger."
+                        f"shadows an existing root ledger.{adopt}"
                     )
         _refuse_joining_ledger(file)
         if discovered:
