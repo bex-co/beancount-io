@@ -13,6 +13,17 @@ _SHELLS = ("bash", "zsh", "fish", "powershell", "pwsh")
 #: Execution policies under which PowerShell refuses an unsigned profile.
 _POLICIES_BLOCKING_PROFILES = ("restricted", "allsigned")
 
+#: `compinit` autoloads the installed file as the function `_bea` on the first
+#: TAB. Typer's script only registers the completer for the TABs after it, so
+#: that first one offered nothing (w1/682). Read by `eval` instead, the script
+#: is in no such function; `-` keeps `setopt nounset` quiet there. `compdef`
+#: has just put the completer in `_comps`.
+_ZSH_AUTOLOADED = """
+
+if [[ "${funcstack[1]-}" == "_%(program)s" ]]; then
+  "${_comps[%(program)s]}" "$@"
+fi"""
+
 _BASH_GLOB_ESCAPES = str.maketrans({"*": r"\*", "?": r"\?", "[": r"\["})
 
 
@@ -74,27 +85,40 @@ def _shell(ctx: Any) -> str:
 
 def show(ctx: Any, param: Any, value: bool) -> None:
     if value and not ctx.resilient_parsing:
-        from typer import completion
+        import typer
 
-        completion.show_callback(ctx, param, _shell(ctx))
+        typer.echo(_script(ctx, _shell(ctx)))
+        raise typer.Exit
 
 
 def install(ctx: Any, param: Any, value: bool) -> None:
     if value and not ctx.resilient_parsing:
-        shell = _shell(ctx)
-        if shell in ("powershell", "pwsh"):
-            _install_powershell(shell, _script(ctx, shell))
-        from typer import completion
+        import typer
+        from typer._completion_shared import install as install_files
 
-        completion.install_callback(ctx, param, shell)
+        shell = _shell(ctx)
+        script = _script(ctx, shell)
+        if shell in ("powershell", "pwsh"):
+            _install_powershell(shell, script)
+        _, path = install_files(shell=shell)
+        if shell == "zsh":
+            # Typer has just written its own script there.
+            path.write_text(script, encoding="utf-8")
+        typer.secho(f"{shell} completion installed in {path}", fg="green")
+        typer.echo("Completion will take effect once you restart the terminal")
+        raise typer.Exit
 
 
 def _script(ctx: Any, shell: str) -> str:
+    """The completion script that `show` prints and `install` writes."""
     from typer._completion_shared import get_completion_script
 
     name = str(ctx.find_root().info_name)
     variable = f"_{name.replace('-', '_').upper()}_COMPLETE"
-    return get_completion_script(prog_name=name, complete_var=variable, shell=shell)
+    script = get_completion_script(prog_name=name, complete_var=variable, shell=shell)
+    if shell == "zsh":
+        script += _ZSH_AUTOLOADED % {"program": name}
+    return script
 
 
 def _install_powershell(shell: str, script: str) -> NoReturn:
