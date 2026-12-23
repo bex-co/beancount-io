@@ -198,10 +198,16 @@ describe("corsMiddleware", () => {
       );
     });
 
-    it("keeps credentials for https://beancount.io, so the /prices page is unaffected", async () => {
+    it("answers a beancount.io site only once EXTRA_ALLOWED_ORIGINS lists it", async () => {
+      for (const answer of await corsAnswers("https://x.beancount.io")) {
+        expect(answer).toEqual({ allowOrigin: null, allowCredentials: null });
+      }
+
+      process.env.EXTRA_ALLOWED_ORIGINS = "https://x.beancount.io";
+
       expectCredentialed(
-        await corsAnswers("https://beancount.io"),
-        "https://beancount.io",
+        await corsAnswers("https://x.beancount.io"),
+        "https://x.beancount.io",
       );
     });
 

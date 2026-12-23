@@ -22,6 +22,25 @@ describe("isAllowedOrigin", () => {
     "https://app.beancount.io",
     "https://git.beancount.io",
     "https://beancount.io:8443",
+  ])("allows %s only when DASHBOARD_URL is on beancount.io", (origin) => {
+    expect(isAllowedOrigin(origin, hostedDashboard)).toBe(true);
+    expect(
+      isAllowedOrigin(origin, {
+        dashboard: { url: "https://app.beancount.io/beancount" },
+      }),
+    ).toBe(true);
+    expect(isAllowedOrigin(origin, customDashboard)).toBe(false);
+    expect(
+      isAllowedOrigin(origin, {
+        dashboard: { url: "https://beancount.io.example.com" },
+      }),
+    ).toBe(false);
+    expect(
+      isAllowedOrigin(origin, { dashboard: { url: "http://localhost:5173" } }),
+    ).toBe(false);
+  });
+
+  it.each([
     "http://localhost",
     "http://localhost:3000",
     "https://localhost:3000",
@@ -184,8 +203,24 @@ describe("isCredentialedOrigin", () => {
       expect(
         isCredentialedOrigin("https://other.example.com", selfHosted),
       ).toBe(false);
-      expect(isCredentialedOrigin("https://beancount.io", selfHosted)).toBe(
+    });
+
+    it("credentials a beancount.io site on a self-hosted server only when EXTRA_ALLOWED_ORIGINS lists it", () => {
+      const selfHosted = {
+        dashboard: { url: "https://books.example.com" },
+        gitea: { hostname: "git.books.example.com" },
+      };
+      expect(isCredentialedOrigin("https://x.beancount.io", selfHosted)).toBe(
+        false,
+      );
+
+      process.env.EXTRA_ALLOWED_ORIGINS = "https://x.beancount.io";
+
+      expect(isCredentialedOrigin("https://x.beancount.io", selfHosted)).toBe(
         true,
+      );
+      expect(isCredentialedOrigin("https://beancount.io", selfHosted)).toBe(
+        false,
       );
     });
 
@@ -262,8 +297,10 @@ describe("isCredentialedOrigin", () => {
     });
 
     it("still sends the Git host no credentials", () => {
-      expect(isCredentialedOrigin("https://git.beancount.io", dev)).toBe(false);
-      expect(isCredentialedOrigin("https://x.beancount.io", dev)).toBe(true);
+      const cfg = { ...dev, dashboard: { url: "https://beancount.io" } };
+
+      expect(isCredentialedOrigin("https://git.beancount.io", cfg)).toBe(false);
+      expect(isCredentialedOrigin("https://x.beancount.io", cfg)).toBe(true);
     });
   });
 });

@@ -24,9 +24,7 @@ const config = {
 
 describe("isAllowedOrigin", () => {
   it.each([
-    "https://beancount.io",
-    "https://sub.beancount.io",
-    "https://git.beancount.io",
+    "https://books.example.com",
     "http://localhost:3000",
     "https://localhost:3000",
     "http://127.0.0.1:42601",
@@ -37,6 +35,9 @@ describe("isAllowedOrigin", () => {
   it.each([
     "https://evil.example",
     "https://beancount.io.evil.example",
+    "https://beancount.io",
+    "https://sub.beancount.io",
+    "https://git.beancount.io",
     "http://beancount.io",
     "http://sub.beancount.io",
     "javascript://beancount.io/%0aalert(1)",
@@ -79,6 +80,8 @@ describe("MCP route Origin validation", () => {
   it.each([
     "https://evil.example",
     "null",
+    "https://beancount.io",
+    "https://sub.beancount.io",
     "http://beancount.io",
     "http://sub.beancount.io",
     "javascript://beancount.io/%0aalert(1)",
@@ -100,8 +103,6 @@ describe("MCP route Origin validation", () => {
 
   it.each([
     undefined,
-    "https://beancount.io",
-    "https://sub.beancount.io",
     "http://localhost:3000",
     "https://localhost:3000",
     "http://127.0.0.1:42601",
@@ -109,6 +110,28 @@ describe("MCP route Origin validation", () => {
     "https://books.example.com",
   ])("does not refuse Origin %s", async (origin) => {
     expect((await post(origin)).status).not.toBe(403);
+  });
+
+  it("does not refuse a beancount.io Origin that EXTRA_ALLOWED_ORIGINS lists", async () => {
+    const original = process.env.EXTRA_ALLOWED_ORIGINS;
+    process.env.EXTRA_ALLOWED_ORIGINS = "https://sub.beancount.io";
+    try {
+      expect((await post("https://sub.beancount.io")).status).not.toBe(403);
+      expect((await post("https://beancount.io")).status).toBe(403);
+    } finally {
+      if (original === undefined) delete process.env.EXTRA_ALLOWED_ORIGINS;
+      else process.env.EXTRA_ALLOWED_ORIGINS = original;
+    }
+  });
+
+  it("does not refuse a beancount.io Origin when DASHBOARD_URL is on beancount.io", async () => {
+    const original = config.dashboard;
+    config.dashboard = { ...original, url: "https://beancount.io" };
+    try {
+      expect((await post("https://sub.beancount.io")).status).not.toBe(403);
+    } finally {
+      config.dashboard = original;
+    }
   });
 
   it("keeps the 401 discovery hint for an anonymous foreign Origin", async () => {

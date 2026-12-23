@@ -256,6 +256,8 @@ The `beancount.io` family stays credentialed on purpose: first-party pages outsi
 
 **Amended 2026-12-21: the operator's dashboard is trusted wherever it is served.** The allow rule now also admits the `DASHBOARD_URL` origin, next to each `EXTRA_ALLOWED_ORIGINS` entry, `beancount.io` and loopback. Before, a dashboard outside `beancount.io` got no `Access-Control-Allow-Origin` unless `EXTRA_ALLOWED_ORIGINS` repeated it, so the credential rule above never reached it and every browser call from a self-hosted dashboard failed. It passes this 403 too: it is the operator's own first-party page, and the cookie still never authenticates MCP, so a page there needs a bearer token like any other trusted client. Nothing else moved in or out of either set.
 
+**Amended 2026-12-23: the `beancount.io` family is trusted only on beancount.io.** The allow rule admits `beancount.io` hosts only when the `DASHBOARD_URL` host is `beancount.io` or one of its subdomains. There they are the operator's own sites, and nothing changes: the whole family stays trusted and, except the Git host, credentialed. To a server whose dashboard is anywhere else, including a local one, they are someone else's sites, so it answers them like any other foreign origin: this 403, and no `Access-Control-Allow-Origin`. An operator who wants one of them lists it in `EXTRA_ALLOWED_ORIGINS`.
+
 ## Architecture
 
 ### Request lifecycle — every gate, in order

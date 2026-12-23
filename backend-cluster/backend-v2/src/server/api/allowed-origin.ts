@@ -7,8 +7,8 @@ import { isNodeEnvProduction } from "@/config/node-env";
 
 /**
  * `EXTRA_ALLOWED_ORIGINS` (comma-separated, exact origins such as
- * `https://app.example.com`): browser origins outside `beancount.io` the
- * operator trusts besides the `DASHBOARD_URL` origin.
+ * `https://app.example.com`): browser origins the operator trusts besides the
+ * `DASHBOARD_URL` origin and, on beancount.io itself, the `beancount.io` hosts.
  */
 function extraAllowedOrigins(): string[] {
   return (process.env.EXTRA_ALLOWED_ORIGINS ?? "")
@@ -41,13 +41,24 @@ function dashboardOrigin(cfg: AllowedOriginConfig): string {
 }
 
 /**
+ * Whether this deployment is served on beancount.io. Only there are the other
+ * `beancount.io` hosts the operator's own; to a self-hosted server they are
+ * someone else's sites.
+ */
+function isOnBeancount(cfg: AllowedOriginConfig): boolean {
+  return isBeancountHost(new URL(cfg.dashboard.url).hostname);
+}
+
+/**
  * The one rule for which browser origins the gateway trusts:
  *
  * - the `DASHBOARD_URL` origin, so the operator's own dashboard can call the
  *   API from any domain it is served on;
  * - each `EXTRA_ALLOWED_ORIGINS` entry;
- * - any HTTPS `beancount.io` host (apex or subdomain, so a sibling subdomain
- *   such as the repository host counts as trusted);
+ * - when `DASHBOARD_URL` is itself on `beancount.io`, any HTTPS `beancount.io`
+ *   host (apex or subdomain, so a sibling subdomain such as the repository
+ *   host counts as trusted). A self-hosted server lists the ones it wants in
+ *   `EXTRA_ALLOWED_ORIGINS`;
  * - `localhost` / `127.0.0.1` over HTTP or HTTPS on any port.
  *
  * Only canonical origins (`parsed.origin === origin`) are accepted, so paths,
@@ -69,7 +80,7 @@ export function isAllowedOrigin(
     if (parsed.origin !== origin) return false;
     const { protocol, hostname } = parsed;
     if (isBeancountHost(hostname)) {
-      return protocol === "https:";
+      return protocol === "https:" && isOnBeancount(cfg);
     }
     if (isLoopbackHost(hostname)) {
       return protocol === "http:" || protocol === "https:";
