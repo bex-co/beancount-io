@@ -376,6 +376,18 @@ const AccountDetailScreenImpl = ({
   );
   const total = journalData?.getLedgerAccountJournal.total ?? 0;
 
+  // An old or mistyped link's account read as a real one at "$0.00"
+  // (w23-routine/459). The ledger has it when either read names it: the tree
+  // lists the five roots and every posted account, opened or not, and the
+  // journal counts any entry on it or beneath it, its `open` and `close`
+  // included. Unknown takes both answers: until then, or when one fails, the
+  // page stays.
+  const notInTree = accountsData !== undefined && currentBalance === undefined;
+  const accountUnknown =
+    notInTree && journalData?.getLedgerAccountJournal.total === 0;
+  // The chart holds its tile until the journal says which, not "$0.00" first.
+  const accountUndecided = notInTree && journalLoading && !journalData;
+
   const hasMore = hasMoreAccountJournal(
     items.length,
     total,
@@ -667,6 +679,7 @@ const AccountDetailScreenImpl = ({
               reportPending ||
               unitsReportPending ||
               valuationPending ||
+              accountUndecided ||
               contextState === "loading"
             }
             // Only a first load with nothing to draw is an error card; a failed
@@ -700,6 +713,7 @@ const AccountDetailScreenImpl = ({
       reportPending,
       unitsReportPending,
       valuationPending,
+      accountUndecided,
       contextState,
       chartFailed,
       retryChart,
@@ -713,6 +727,19 @@ const AccountDetailScreenImpl = ({
       fontScale,
     ],
   );
+
+  if (accountUnknown) {
+    return (
+      <RouteLedgerUnavailable
+        title={accountLeafName(account)}
+        message={{
+          account,
+          format: (path) =>
+            t("accountDetailUnknown", { account: isolateAccountPath(path) }),
+        }}
+      />
+    );
+  }
 
   return (
     <SafeAreaView edges={["bottom"]} style={styles.container}>

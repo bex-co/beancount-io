@@ -4,6 +4,7 @@ import { Stack, useRouter } from "expo-router";
 import { useThemeStyle } from "@/common/hooks";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { fontSizes, fontWeights } from "@/common/theme";
+import { AccountText } from "@/components/account-text";
 import type { ColorTheme } from "@/types/theme-props";
 
 const getStyles = (theme: ColorTheme) =>
@@ -33,8 +34,9 @@ const getStyles = (theme: ColorTheme) =>
   });
 
 /**
- * A retained detail route that belongs to a ledger which is no longer
- * selected (see `common/route-ledger`). Rendered *instead of* the screen body,
+ * A detail route with nothing to show: one retained from a ledger which is no
+ * longer selected (see `common/route-ledger`), or one naming an entry, commit
+ * or account the ledger does not have. Rendered *instead of* the screen body,
  * so nothing from the old ledger is shown or queried under the new one; Back
  * stays usable.
  */
@@ -43,7 +45,8 @@ export const RouteLedgerUnavailable = ({
   message,
 }: {
   title: string;
-  message: string;
+  /** The sentence, or the account it names and how the sentence places it. */
+  message: string | { account: string; format: (path: string) => string };
 }): JSX.Element => {
   const { t } = useTranslations();
   const styles = useThemeStyle(getStyles);
@@ -56,7 +59,11 @@ export const RouteLedgerUnavailable = ({
           be cleared explicitly rather than left out. */}
       <Stack.Screen options={{ title, headerRight: () => null }} />
       <View style={styles.stateContainer}>
-        <Text style={styles.stateText}>{message}</Text>
+        {typeof message === "string" ? (
+          <Text style={styles.stateText}>{message}</Text>
+        ) : (
+          <AccountText style={styles.stateText} {...message} />
+        )}
         <Text
           style={styles.backLink}
           accessibilityRole="button"

@@ -463,6 +463,7 @@ export const zh: Translations = {
   a11yTapToCollapse: "双击收起",
   noEntries: "暂无记录",
   accountDetailUnavailable: "所选账本中没有这个账户。",
+  accountDetailUnknown: "此账本中没有名为 {{account}} 的账户。",
   transactionDetailUnavailable: "所选账本中没有这笔交易。",
   transactionDetailRemoved: "此交易已被更改或删除。返回即可查看最新列表。",
   entryDetailRemoved: "此条目已被更改或删除。返回即可查看最新列表。",

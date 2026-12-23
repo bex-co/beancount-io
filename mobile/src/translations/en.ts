@@ -509,6 +509,7 @@ export const en = {
   noEntries: "No entries",
   accountDetailUnavailable:
     "This account isn't available in the selected ledger.",
+  accountDetailUnknown: "No account named {{account}} in this ledger.",
   transactionDetailUnavailable:
     "This transaction isn't available in the selected ledger.",
   transactionDetailRemoved:

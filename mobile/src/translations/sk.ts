@@ -522,6 +522,7 @@ export const sk: Translations = {
   a11yTapToCollapse: "Dvojitým ťuknutím zbalíte",
   noEntries: "Žiadne záznamy",
   accountDetailUnavailable: "Tento účet nie je vo zvolenej knihe dostupný.",
+  accountDetailUnknown: "V tejto knihe nie je účet s názvom {{account}}.",
   transactionDetailUnavailable:
     "Táto transakcia nie je vo zvolenej knihe dostupná.",
   transactionDetailRemoved:

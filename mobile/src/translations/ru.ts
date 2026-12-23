@@ -521,6 +521,7 @@ export const ru: Translations = {
   a11yTapToCollapse: "Дважды коснитесь, чтобы свернуть",
   noEntries: "Нет записей",
   accountDetailUnavailable: "Этот счёт недоступен в выбранной книге.",
+  accountDetailUnknown: "В этой книге нет счёта с именем {{account}}.",
   transactionDetailUnavailable: "Эта транзакция недоступна в выбранной книге.",
   transactionDetailRemoved:
     "Эта транзакция была изменена или удалена. Вернитесь, чтобы увидеть актуальный список.",

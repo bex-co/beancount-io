@@ -523,6 +523,7 @@ export const fr: Translations = {
   noEntries: "Aucune entrée",
   accountDetailUnavailable:
     "Ce compte n'est pas disponible dans le grand livre sélectionné.",
+  accountDetailUnknown: "Aucun compte nommé {{account}} dans ce grand livre.",
   transactionDetailUnavailable:
     "Cette transaction n'est pas disponible dans le grand livre sélectionné.",
   transactionDetailRemoved:

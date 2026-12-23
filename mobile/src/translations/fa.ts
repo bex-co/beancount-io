@@ -507,6 +507,7 @@ export const fa: Translations = {
   a11yTapToCollapse: "برای بستن دو بار ضربه بزنید",
   noEntries: "بدون رکورد",
   accountDetailUnavailable: "این حساب در دفتر کل انتخاب‌شده موجود نیست.",
+  accountDetailUnknown: "در این دفتر حسابی با نام {{account}} وجود ندارد.",
   transactionDetailUnavailable: "این تراکنش در دفتر کل انتخاب‌شده موجود نیست.",
   transactionDetailRemoved:
     "این تراکنش تغییر کرده یا حذف شده است. برای دیدن فهرست فعلی برگردید.",

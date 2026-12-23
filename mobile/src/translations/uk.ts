@@ -520,6 +520,7 @@ export const uk: Translations = {
   a11yTapToCollapse: "Торкніться двічі, щоб згорнути",
   noEntries: "Немає записів",
   accountDetailUnavailable: "Цей рахунок недоступний у вибраній книзі.",
+  accountDetailUnknown: "У цій книзі немає рахунку з назвою {{account}}.",
   transactionDetailUnavailable: "Ця транзакція недоступна у вибраній книзі.",
   transactionDetailRemoved:
     "Цю транзакцію змінено або видалено. Поверніться, щоб побачити актуальний список.",

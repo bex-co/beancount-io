@@ -515,6 +515,8 @@ export const nl: Translations = {
   noEntries: "Geen boekingen",
   accountDetailUnavailable:
     "Dit account is niet beschikbaar in het geselecteerde grootboek.",
+  accountDetailUnknown:
+    "Dit grootboek bevat geen account met de naam {{account}}.",
   transactionDetailUnavailable:
     "Deze transactie is niet beschikbaar in het geselecteerde grootboek.",
   transactionDetailRemoved:

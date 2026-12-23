@@ -515,6 +515,7 @@ export const bg: Translations = {
   a11yTapToCollapse: "Докоснете два пъти, за да свиете",
   noEntries: "Няма записи",
   accountDetailUnavailable: "Тази сметка не е налична в избраната книга.",
+  accountDetailUnknown: "В тази книга няма сметка с име {{account}}.",
   transactionDetailUnavailable:
     "Тази транзакция не е налична в избраната книга.",
   transactionDetailRemoved:

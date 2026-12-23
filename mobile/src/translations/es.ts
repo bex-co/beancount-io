@@ -523,6 +523,8 @@ export const es: Translations = {
   noEntries: "Sin entradas",
   accountDetailUnavailable:
     "Esta cuenta no está disponible en el libro seleccionado.",
+  accountDetailUnknown:
+    "No hay ninguna cuenta llamada {{account}} en este libro.",
   transactionDetailUnavailable:
     "Esta transacción no está disponible en el libro seleccionado.",
   transactionDetailRemoved:

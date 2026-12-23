@@ -526,6 +526,8 @@ export const ca: Translations = {
   noEntries: "Cap entrada",
   accountDetailUnavailable:
     "Aquest compte no està disponible al llibre seleccionat.",
+  accountDetailUnknown:
+    "No hi ha cap compte amb el nom {{account}} en aquest llibre.",
   transactionDetailUnavailable:
     "Aquesta transacció no està disponible al llibre seleccionat.",
   transactionDetailRemoved:

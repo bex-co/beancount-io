@@ -529,6 +529,8 @@ export const de: Translations = {
   noEntries: "Keine Einträge",
   accountDetailUnavailable:
     "Dieses Konto ist im ausgewählten Hauptbuch nicht verfügbar.",
+  accountDetailUnknown:
+    "In diesem Hauptbuch gibt es kein Konto namens {{account}}.",
   transactionDetailUnavailable:
     "Diese Buchung ist im ausgewählten Hauptbuch nicht verfügbar.",
   transactionDetailRemoved:
