@@ -135,6 +135,18 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black80,
       textAlign: "center",
     },
+    // The page's one action, so it reads as one (Back on a missing entry's page
+    // is drawn the same). The padding keeps it clear of the source at every text
+    // size and makes one line of label a tap box over 44 pt (w23-routine/467).
+    sourceEdit: {
+      paddingVertical: space.lg,
+    },
+    sourceEditText: {
+      fontSize: fontSizes.md,
+      fontWeight: fontWeights.medium,
+      color: theme.primary,
+      textAlign: "center",
+    },
     sourceSlice: {
       fontSize: fontSizes.sm,
       fontFamily: fonts.mono,
@@ -785,11 +797,12 @@ const TransactionDetailImpl = ({
               </View>
               {canWrite && sha256sum ? (
                 <Pressable
+                  style={styles.sourceEdit}
                   onPress={() => handleEdit(kind ?? undefined)}
                   accessibilityRole="button"
                   accessibilityLabel={editLabel}
                 >
-                  <Text key={`edit-${fontScale}`} style={styles.stateText}>
+                  <Text key={`edit-${fontScale}`} style={styles.sourceEditText}>
                     {editLabel}
                   </Text>
                 </Pressable>

@@ -1,0 +1,119 @@
+import fs from "fs";
+import path from "path";
+import vm from "vm";
+import ts from "typescript";
+import * as colorUtils from "../../../common/theme/color-utils";
+import { themes, type ThemeName } from "../../../common/theme/palette";
+import * as spacing from "../../../common/theme/spacing";
+import * as typography from "../../../common/theme/typography";
+
+// w23-routine/467: on an entry that is not a transaction (a price, an event),
+// the page's one action was drawn as the "no data" sentence, grey and right
+// under the source, in a tap box one line of text high (17 pt). The screen runs
+// hooks this runner cannot execute, so the action is found in its source and
+// measured with the screen's real styles.
+const file = path.join(__dirname, "..", "transaction-detail-screen.tsx");
+const text = fs.readFileSync(file, "utf8");
+
+// Inert stand-in for every import getStyles does not need a value from.
+const stub: any = new Proxy(function () {}, {
+  get: (_target, key) =>
+    key === "__esModule" ? true : key === Symbol.toPrimitive ? () => 0 : stub,
+  apply: () => stub,
+});
+const modules: Record<string, unknown> = {
+  "react-native": { StyleSheet: { create: (styles: unknown) => styles } },
+  "@/common/theme": {
+    ...colorUtils,
+    ...spacing,
+    ...typography,
+    fonts: {},
+  },
+};
+const sandbox: Record<string, any> = {
+  exports: {},
+  require: (id: string) => modules[id] ?? stub,
+};
+vm.runInNewContext(
+  `${
+    ts.transpileModule(text, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.React,
+      },
+    }).outputText
+  }\nexports.getStyles = getStyles;`,
+  sandbox,
+);
+const stylesIn = (name: ThemeName): Record<string, any> =>
+  sandbox.exports.getStyles(themes[name].colorTheme);
+
+/** The one `<tag>` under `root` whose source includes `needle`. */
+function element(root: ts.Node, tag: string, needle: string): ts.JsxElement {
+  const found: ts.JsxElement[] = [];
+  (function visit(node: ts.Node) {
+    if (
+      ts.isJsxElement(node) &&
+      node.openingElement.tagName.getText() === tag &&
+      node.getText().includes(needle)
+    ) {
+      found.push(node);
+    }
+    ts.forEachChild(node, visit);
+  })(root);
+  expect(found.length).toBe(1);
+  return found[0];
+}
+
+/** The key in `style={styles.<key>}`, or "" for an element with no style. */
+function styleKey(node: ts.JsxElement): string {
+  const attribute = node.openingElement.attributes.properties
+    .filter(ts.isJsxAttribute)
+    .find((attr) => attr.name.getText() === "style");
+  return (
+    /^\{styles\.(\w+)\}$/.exec(attribute?.initializer?.getText() ?? "")?.[1] ??
+    ""
+  );
+}
+
+describe("the edit action under an entry's source", () => {
+  const button = element(
+    ts.createSourceFile(
+      file,
+      text,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    ),
+    "Pressable",
+    "{editLabel}",
+  );
+  const label = element(button, "Text", "{editLabel}");
+
+  for (const name of ["light", "dark"] as ThemeName[]) {
+    it(`is drawn as an action, not as the "no data" sentence, in ${name}`, () => {
+      const theme = themes[name].colorTheme;
+      const styles = stylesIn(name);
+      const drawn = styles[styleKey(label)];
+      expect(drawn.color).toBe(theme.primary);
+      expect(drawn.fontWeight).toBe(typography.fontWeights.medium);
+      expect(
+        colorUtils.contrastRatio(
+          drawn.color,
+          styles.stateContainer.backgroundColor,
+        ) >= 4.5,
+      ).toBe(true);
+      expect(styles.stateText.color).toBe(theme.black80);
+    });
+  }
+
+  it("takes taps in a box of at least 44 pt, its label clear of the source", () => {
+    const styles = stylesIn("light");
+    const box = styles[styleKey(button)] ?? {};
+    const padding = box.paddingVertical ?? 0;
+    // A line of text is at least as tall as its type.
+    const line = styles[styleKey(label)].fontSize;
+    expect(line + padding * 2 >= spacing.iconActionSize).toBe(true);
+    expect(padding >= spacing.space.lg).toBe(true);
+  });
+});
