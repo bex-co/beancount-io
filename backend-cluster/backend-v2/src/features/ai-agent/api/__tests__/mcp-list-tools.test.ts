@@ -30,6 +30,9 @@ const fakeServices = () => ({
     getAccountsForLedger: jest.fn().mockResolvedValue(ACCOUNTS),
     getUnsyncedTransactions: jest.fn().mockResolvedValue(STAGED),
   },
+  ledgerWorkflow: {
+    listLedgers: jest.fn().mockResolvedValue([]),
+  },
 });
 
 const identity = {
@@ -47,6 +50,7 @@ function ctx(services: ReturnType<typeof fakeServices>): McpRequestContext {
     ledgerId: LEDGER,
     llmService: {},
     ledgerReceiptWorkflow: {},
+    ledgerWorkflow: services.ledgerWorkflow,
   } as unknown as McpRequestContext;
 }
 
@@ -296,6 +300,172 @@ describe("listLedgerEntries byte ceiling", () => {
     expect(page.data).toEqual(entries.slice(0, 1));
     expect(signal).toMatchObject({ returned: 1, hasMore: true, nextOffset: 1 });
     expect(lead).toBe("3 entries (showing 1–1, cut at 100 KB; next offset 1)");
+  });
+});
+
+/**
+ * The unpaged lists stop at 100 KB too. Omitting `page`/`limit` returns every
+ * staged row, and a bank sync stages hundreds: past about 260 rows the result
+ * passes what a host hands a model, which cuts or refuses it before the agent
+ * reads `page.hasMore` — the same failure w31-routine/628 and /637 fixed for
+ * the paged lists. The cut page counts every row and resumes by `offset`;
+ * the resource twin and REST still list every row.
+ */
+describe("unpaged MCP lists stop at 100 KB", () => {
+  /** A staged row as the service returns it, about 380 bytes serialized. */
+  const stagedRow = (i: number) => ({
+    id: `ptxn_${i}`,
+    plaidAccountId: "pacc_1",
+    transactionId: `plaid-txn-${i}`,
+    date: "2026-09-14",
+    amount: 12.5,
+    merchantName: "Farmer Fresh",
+    name: "FARMER FRESH MARKET #0042",
+    category: "FOOD_AND_DRINK",
+    isPending: false,
+    syncedToLedger: false,
+    createdAt: "2026-09-15T08:30:00.000Z",
+    accountName: "Everyday Checking",
+    institutionName: "Bank A",
+    ledgerAccount: "Assets:Bank:Checking",
+  });
+
+  /** A ledger catalog row as `mapToLedger` returns it, about 355 bytes. */
+  const ledgerRow = (i: number) => ({
+    id: `alice/book-${i}`,
+    name: `book-${i}`,
+    fullName: `alice/book-${i}`,
+    sshUrl: "git@beancount.io:alice/book-1.git",
+    httpUrl: "https://beancount.io/alice/book-1",
+    empty: false,
+    private: true,
+    createdAt: "2026-01-04T05:06:07.000Z",
+    updatedAt: "2026-09-14T08:30:00.000Z",
+    size: 1024,
+    permissions: { canWrite: true, canAdmin: false },
+    description: "Household ledger",
+  });
+
+  /** Slice `rows` the way the real services page: all of them, or one page. */
+  const paged = (rows: readonly unknown[]) =>
+    jest.fn(
+      async (
+        _a: unknown,
+        _b: unknown,
+        _c?: unknown,
+        paging?: {
+          page?: number;
+          limit?: number;
+        },
+      ) => {
+        if (paging?.page === undefined && paging?.limit === undefined) {
+          return [...rows];
+        }
+        const size = paging.limit ?? 30;
+        const start = ((paging.page ?? 1) - 1) * size;
+        return rows.slice(start, start + size);
+      },
+    );
+
+  async function callList(
+    services: ReturnType<typeof fakeServices>,
+    name: string,
+    args: Record<string, unknown>,
+  ) {
+    const { client, close } = await connect(services);
+    try {
+      const result = await client.callTool({ name, arguments: args });
+      expect(result.isError).toBeFalsy();
+      const [block] = result.content as { type: "text"; text: string }[];
+      const [lead, last, ...rest] = block.text.split("\n");
+      expect(rest).toEqual([]);
+      expect(JSON.parse(last)).toEqual(result.structuredContent);
+      const structured = result.structuredContent as {
+        result: { id: string }[];
+        page: {
+          returned: number;
+          hasMore: boolean;
+          total?: number;
+          nextOffset?: number;
+        };
+      };
+      return {
+        lead,
+        bytes: Buffer.byteLength(JSON.stringify(result.structuredContent)),
+        rows: structured.result,
+        signal: structured.page,
+      };
+    } finally {
+      await close();
+    }
+  }
+
+  it.each([["listStagedBankTransactions"], ["listLedgers"]])(
+    "cuts %s at 100 KB unpaged and resumes by offset",
+    async (name) => {
+      const total = 1000;
+      const services = fakeServices();
+      const rows =
+        name === "listStagedBankTransactions"
+          ? Array.from({ length: total }, (_, i) => stagedRow(i))
+          : Array.from({ length: total }, (_, i) => ledgerRow(i));
+      expect(JSON.stringify(rows[0]).length).toBeGreaterThan(250);
+      if (name === "listStagedBankTransactions") {
+        services.plaidItem.getUnsyncedTransactions = paged(rows) as never;
+      } else {
+        services.ledgerWorkflow.listLedgers = jest.fn(
+          async ({ args }: { args: { page?: number; limit?: number } }) => {
+            if (args.page === undefined && args.limit === undefined)
+              return rows;
+            const size = args.limit ?? 30;
+            const start = ((args.page ?? 1) - 1) * size;
+            return rows.slice(start, start + size);
+          },
+        ) as never;
+      }
+
+      const first = await callList(services, name, {});
+      const kept = first.rows.length;
+      expect(kept).toBeGreaterThan(100);
+      expect(kept).toBeLessThan(total);
+      expect(first.bytes).toBeLessThanOrEqual(100_000);
+      expect(first.rows).toEqual(rows.slice(0, kept));
+      expect(first.signal).toMatchObject({
+        returned: kept,
+        total,
+        hasMore: true,
+        nextOffset: kept,
+      });
+      expect(first.lead).toBe(
+        `${total} items (showing 1–${kept}, cut at 100 KB; next offset ${kept})`,
+      );
+
+      // Paging by nextOffset reaches every row once, in order.
+      const seen = first.rows.map((row) => row.id);
+      let next = first.signal.nextOffset;
+      while (next !== undefined) {
+        const page = await callList(services, name, { offset: next });
+        expect(page.bytes).toBeLessThanOrEqual(100_000);
+        seen.push(...page.rows.map((row) => row.id));
+        next = page.signal.nextOffset;
+      }
+      expect(seen).toEqual(rows.map((row) => row.id));
+    },
+  );
+
+  it("refuses offset beside page or limit on listStagedBankTransactions", async () => {
+    const services = fakeServices();
+    const { client, close } = await connect(services);
+    try {
+      const result = await client.callTool({
+        name: "listStagedBankTransactions",
+        arguments: { offset: 10, page: 1 },
+      });
+      expect(result.isError).toBe(true);
+      expect(services.plaidItem.getUnsyncedTransactions).not.toHaveBeenCalled();
+    } finally {
+      await close();
+    }
   });
 });
 

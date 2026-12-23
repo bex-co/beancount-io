@@ -17,8 +17,11 @@ import {
   MAX_TOOL_RESULT_BYTES,
   leadingItemsWithin,
   pageWithin,
+  rowsWithin,
   serializedBytes,
 } from "../utils/result-ceiling";
+import { BadUserInputError } from "@/shared/errors";
+import { countedRows } from "@/shared/page-info";
 
 const toolLogger = logger.child({ module: "tool:ledger-context" });
 
@@ -42,40 +45,57 @@ const toolLogger = logger.child({ module: "tool:ledger-context" });
 export const MCP_LEDGER_SIZE_NOTE =
   "A ledger's `size` is its Git storage in KiB, history included, not the `bytes` its size limit measures (`beancount://{owner}/{name}/size`).";
 
-export const listLedgersDescription = `List the ledgers this credential can reach — every one when \`page\` and \`limit\` are omitted. A pinned credential returns its one ledger; for an unpinned credential, ledger tools take one of these as \`ledger: owner/name\`. ${MCP_LEDGER_SIZE_NOTE}`;
+export const listLedgersDescription = `List the ledgers this credential can reach — every one when \`page\` and \`limit\` are omitted (cut at 100 KB; offset). A pinned credential returns its one ledger; ledger tools take one as \`ledger: owner/name\`. ${MCP_LEDGER_SIZE_NOTE}`;
 
 export const listLedgersInputSchema = z.object({
-  page: z
-    .number()
-    .int()
-    .min(1)
-    .optional()
-    .describe("1-based page number, defaults to 1."),
-  limit: z
-    .number()
-    .int()
-    .min(1)
-    .max(100)
-    .optional()
-    .describe("Page size, at most 100."),
+  page: z.number().int().min(1).optional().describe("1-based page."),
+  limit: z.number().int().min(1).max(100).optional().describe("At most 100."),
+  // No description: tools/list stays inside its byte gate, as
+  // `listLedgerFiles`' offset does (w31-routine/637).
+  offset: z.number().int().min(0).optional(),
 });
 
 export const listLedgersOutputSchema = toolOutputSchema(z.array(z.unknown()));
 
 export async function executeListLedgers(
   ctx: Pick<McpRequestContext, "ledgerWorkflow" | "identity">,
-  input: { page?: number; limit?: number },
+  input: { page?: number; limit?: number; offset?: number },
 ): Promise<z.infer<typeof listLedgersOutputSchema>> {
   return runToolSafely({
     logger: toolLogger,
     message: "Failed to list ledgers",
-    execute: () =>
+    execute: async () => {
+      // Two paging spells at once have no reading: `page`/`limit` page the
+      // workflow's rows, `offset` resumes this tool's own cut listing.
+      if (
+        input.offset !== undefined &&
+        (input.page !== undefined || input.limit !== undefined)
+      ) {
+        throw new BadUserInputError(
+          "Pass offset or page/limit, not both.",
+          "offset",
+          "Read on from a cut listing with offset alone, or page with page and limit.",
+        );
+      }
       // The same workflow call as the `accessibleLedgers` resource twin, so
       // the pin restriction applies identically on both primitives.
-      ctx.ledgerWorkflow.listLedgers({
+      const rows = await ctx.ledgerWorkflow.listLedgers({
         identity: ctx.identity,
         args: { page: input.page, limit: input.limit },
-      }),
+      });
+      // Unpaged, every reachable ledger comes back: past about 280 the
+      // result passes what a host hands a model, so the tool's listing
+      // stops at the ceiling and counts every row, like `listLedgerFiles`
+      // (w31-routine/637). A page/limit call holds at most 100 rows and is
+      // returned as the workflow pages it; the resource, REST and GraphQL
+      // list every ledger unpaged, as before.
+      if (input.page !== undefined || input.limit !== undefined) return rows;
+      const sliced = rows.slice(input.offset ?? 0);
+      const kept = rowsWithin(sliced);
+      return kept.length < sliced.length || input.offset !== undefined
+        ? countedRows(kept, rows.length)
+        : rows;
+    },
   });
 }
 

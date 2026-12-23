@@ -82,6 +82,18 @@ const optionalPageArray: Signal = (query, result) =>
   )(query, result);
 
 /**
+ * An unpaged MCP listing the result ceiling cut (or an `offset` resume of
+ * one): the tool counts every row on the bare array, so the signal reads by
+ * `offset` with an exact `total`, as a directory listing does. A result with
+ * no count — REST, GraphQL, the resource, and every page/limit call — keeps
+ * the numbered signal above.
+ */
+const countedOrOptionalPageArray: Signal = (query, result) =>
+  rowTotal(result) !== undefined
+    ? countedArray(query, result)
+    : optionalPageArray(query, result);
+
+/**
  * `{ <rows>, total }` social lists, where `total` is only the page size, or,
  * when `counted`, every match (a profile's ledgers, w3-routine/m70).
  */
@@ -140,9 +152,9 @@ const SIGNALS: Record<string, Signal> = {
   },
   // Page-and-limit reads that cannot count what is left.
   // Staged bank transactions: the tool and the resource are the same read.
-  listStagedBankTransactions: optionalPageArray,
+  listStagedBankTransactions: countedOrOptionalPageArray,
   bankUnsyncedTransactions: optionalPageArray,
-  listLedgers: optionalPageArray,
+  listLedgers: countedOrOptionalPageArray,
   accessibleLedgers: optionalPageArray,
   ownedLedgers: optionalPageArray,
   // Search reads one page even when `limit` is omitted.

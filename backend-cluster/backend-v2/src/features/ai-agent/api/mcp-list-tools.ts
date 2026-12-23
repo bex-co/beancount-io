@@ -7,7 +7,13 @@ import { logger } from "@/shared/logger";
 import type { ToolContext } from "../tools/types";
 import { toolOutputSchema } from "../tools/types";
 import { runToolSafely } from "../utils/run-tool";
-import { MAX_TOOL_RESULT_BYTES, pageWithin } from "../utils/result-ceiling";
+import { BadUserInputError } from "@/shared/errors";
+import { countedRows } from "@/shared/page-info";
+import {
+  MAX_TOOL_RESULT_BYTES,
+  pageWithin,
+  rowsWithin,
+} from "../utils/result-ceiling";
 
 /**
  * Read-only list tools for hosts that consume tools and not resources
@@ -58,7 +64,7 @@ export async function executeListBankConnections(
 // --- listStagedBankTransactions ---------------------------------------------
 
 export const listStagedBankTransactionsDescription =
-  "List bank transactions staged for import, newest first. Each row's `transactionId` — not its `id` — is what importStagedBankTransactions and discardStagedBankTransactions take. Page with `page` and `limit` (`page.hasMore` says whether more remain; omit both for all rows). Imported and discarded rows leave the list, so after acting on a page read page 1 again.";
+  "List bank transactions staged for import, newest first. Each row's `transactionId` — not its `id` — feeds importStagedBankTransactions and discardStagedBankTransactions. Page with `page` and `limit`; omit both for all rows (cut at 100 KB; offset). After acting on a page, read page 1 again.";
 
 // Strict JSON input (w23-routine/112, w31-routine/070): unlike REST's `unsyncedTransactionsQuery`
 // (which uses `intQuery()` for URL query strings and `.openapi()` for
@@ -70,21 +76,13 @@ export const listStagedBankTransactionsInput = z
       .string()
       .optional()
       .describe(
-        "Restrict to one bank account, by its `id` (pacc_…) from listBankConnections, not its Plaid `accountId`.",
+        "One bank account, by its `id` (pacc_…) from listBankConnections.",
       ),
-    page: z
-      .number()
-      .int()
-      .min(1)
-      .optional()
-      .describe("1-based page number, defaults to 1."),
-    limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(100)
-      .optional()
-      .describe("Page size, at most 100."),
+    page: z.number().int().min(1).optional().describe("1-based page."),
+    limit: z.number().int().min(1).max(100).optional().describe("At most 100."),
+    // No description: tools/list stays inside its byte gate, as
+    // `listLedgerFiles`' offset does (w31-routine/637).
+    offset: z.number().int().min(0).optional(),
   })
   .strict();
 
@@ -97,23 +95,42 @@ export async function executeListStagedBankTransactions(
   input: z.infer<typeof listStagedBankTransactionsInput>,
 ) {
   const { services, identity, ledgerId } = ctx;
-  const { accountId, page, limit } =
+  const { accountId, page, limit, offset } =
     listStagedBankTransactionsInput.parse(input);
   return runToolSafely({
     logger: toolLogger,
     message: "Listing staged bank transactions failed",
     context: { tool: "listStagedBankTransactions" },
-    // The `bankUnsyncedTransactions` resource's call, with its account filter.
-    execute: () =>
-      services.plaidItem.getUnsyncedTransactions(
+    execute: async () => {
+      // Two paging spells at once have no reading: `page`/`limit` page the
+      // service's rows, `offset` resumes this tool's own cut listing.
+      if (offset !== undefined && (page !== undefined || limit !== undefined)) {
+        throw new BadUserInputError(
+          "Pass offset or page/limit, not both.",
+          "offset",
+          "Read on from a cut listing with offset alone, or page with page and limit.",
+        );
+      }
+      // The `bankUnsyncedTransactions` resource's call, with its account filter.
+      const rows = await services.plaidItem.getUnsyncedTransactions(
         identity,
         accountId,
         ledgerId,
-        {
-          page,
-          limit,
-        },
-      ),
+        { page, limit },
+      );
+      // Unpaged, every staged row comes back and a sync stages hundreds:
+      // past about 260 rows the result passes what a host hands a model, so
+      // the tool's listing stops at the ceiling and counts every row, like
+      // `listLedgerFiles` (w31-routine/637). A page/limit call holds at most
+      // 100 rows and is returned as the service pages it; the resource,
+      // REST and GraphQL list every row unpaged, as before.
+      if (page !== undefined || limit !== undefined) return rows;
+      const sliced = rows.slice(offset ?? 0);
+      const kept = rowsWithin(sliced);
+      return kept.length < sliced.length || offset !== undefined
+        ? countedRows(kept, rows.length)
+        : rows;
+    },
   });
 }
 

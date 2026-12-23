@@ -265,6 +265,22 @@ const CLAIMS: Claim[] = [
         : ["getEntryContext.description"],
   },
   {
+    // The unpaged MCP catalog and staged listings stop at the same byte
+    // ceiling, and both descriptions name it and the input that reads on.
+    id: "unpaged listLedgers and listStagedBankTransactions stop at 100 KB",
+    doc: "`listLedgers` and `listStagedBankTransactions` stop an unpaged listing at 100 KB of serialized result",
+    violations: (s) =>
+      MAX_TOOL_RESULT_BYTES === 100_000 &&
+      s.tools
+        .get("listLedgers")
+        ?.description?.includes("(cut at 100 KB; offset)") &&
+      s.tools
+        .get("listStagedBankTransactions")
+        ?.description?.includes("(cut at 100 KB; offset)")
+        ? []
+        : ["listLedgers/listStagedBankTransactions.description"],
+  },
+  {
     // w31-routine/009: the guide said there was no query-length ceiling after
     // MAX_BQL_QUERY_BYTES shipped; the served BQL tools state the same cap.
     id: "a BQL query is at most 262144 bytes",

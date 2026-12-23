@@ -338,7 +338,7 @@ the principal inputs; inspect the schema before constructing a call.
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | `runBqlQuery`                   | `{ "query": "BALANCES" }`; returns formatted query output as a string, cut at 1,000 rows or 100 KB with a closing `[truncated: …]` line.                                                                                                                                                                                                                                                                                  | Read               |
 | `runBqlQueryStructured`         | `{ "query": "BALANCES" }`; returns column metadata (`dtype` labels) and rows, or a structured text result, matching REST JSON and GraphQL `queryShell`, cut at 1,000 rows or 100 KB with `truncated: true`.                                                                                                                                                                                                               | Read               |
-| `listLedgers`                   | Optional `page`, `limit` (at most 100); omit both for every ledger. A pinned credential returns its one ledger. Start here, then `getLedgerContext`.                                                                                                                                                                                                                                                                      | Read               |
+| `listLedgers`                   | Optional `page`, `limit` (at most 100); omit both for every ledger, stopping at 100 KB with `offset` to read on. A pinned credential returns its one ledger. Start here, then `getLedgerContext`.                                                                                                                                                                                                                                                                      | Read               |
 | `checkLedger`                   | Optional `limit` (default 100, at most 1,000), `offset`; `errorCount` (every bean-check error), one page of the errors with file and line in file and line order, entry counts, and the latest commit, in one call. A page also stops at 100 KB, so long errors return fewer than `limit`: `page.nextOffset` is where the next page starts. The text leads with the count and the first error, or `No bean-check errors.` Call after any write. | Read               |
 | `getLedgerContext`              | Optional `payeeLimit` (default 50); open accounts, currencies, payees, years and source files, with `accountCount`, `payeeCount` and `sourceFileCount`, and `attributes` holding `tags`, `links` and `closedAccounts`. Each name appears once, and a result stops at 100 KB, accounts kept longest: when `accountCount` is larger than `accounts`, `beancount://{owner}/{name}/accounts?status=open` lists them all. | Read               |
 | `listLedgerEntries`             | Optional `account`, `filter`, `time`, `directiveTypes`, `transactionSubtypes`, `documentSubtypes`, `customSubtypes`, `limit`, `offset`; journal entries with the `entry_hash` other tools take. `include_source` adds each entry's `source` (`path`, `lineno`, `text`, `sha256sum`, the text and checksum `getEntryContext` returns), or `null` for a copy or a managed price line; at most 200 entries per page with it. A page also stops at 100 KB, so wide entries return fewer than `limit`: `page.nextOffset` is where the next page starts. | Read               |
@@ -367,7 +367,7 @@ the principal inputs; inspect the schema before constructing a call.
 | `refreshBankConnection`         | `itemId`; re-reads a connection's health.                                                                                                                                                                                                                                                                                                                                                                                 | Admin              |
 | `unlinkBankConnection`          | `itemId`, optional `dry_run`; severs a linked bank.                                                                                                                                                                                                                                                                                                                                                                       | Admin              |
 | `listBankConnections`           | `{}`; linked bank connections and their accounts (with mapping) — the `banks` and `bank-accounts` resources as a tool. Each row's own `id` is what the bank tools take as `itemId` or `accountId`; the rows' `itemId` and `accountId` fields are Plaid's.                                                                                                                                                                 | Admin              |
-| `listStagedBankTransactions`    | Optional `accountId`, `page`, `limit` (at most 100); transactions staged for import, newest first, with the ids `importStagedBankTransactions` and `discardStagedBankTransactions` take — the `bank-transactions/unsynced` resource as a tool. Omit `page` and `limit` for every row (`page` alone reads pages of 30); after importing or discarding a page, read page 1 again.                                           | Read               |
+| `listStagedBankTransactions`    | Optional `accountId`, `page`, `limit` (at most 100); transactions staged for import, newest first, with the ids `importStagedBankTransactions` and `discardStagedBankTransactions` take — the `bank-transactions/unsynced` resource as a tool. Omit `page` and `limit` for every row, stopping at 100 KB with `offset` to read on (`page` alone reads pages of 30); after importing or discarding a page, read page 1 again.                                           | Read               |
 | `updateLedger`                  | `name`, `description`, `private`, optional `dry_run`; renames a ledger or changes its description or visibility. A preview returns the current→new diff, with a flip to public called out. Commits echo `dry_run: false`.                                                                                                                                                                                                 | Admin              |
 | `deleteLedger`                  | Optional `dry_run`; permanently deletes a ledger, including its history and linked-bank cleanup. A preview returns the destroy summary — identity, emptiness, size (Git storage in KiB, history included), and warnings. Commits echo `dry_run: false`.                                                                                                                                                                   | Admin              |
 | `setLedgerCollaborator`         | `collaborator`, optional `permission` (read, write, or admin; omitted uses the repository default), `dry_run`; grants or changes access. A preview returns the would-be grant, current→requested. Commits echo `dry_run: false`.                                                                                                                                                                                          | Admin              |
@@ -2766,8 +2766,8 @@ and the next page is empty.
 | feed                                          | `offset`/`limit` | exact (`total`)           |
 | `checkLedger`, ledger errors                  | `offset`/`limit` | exact (`total`)           |
 | `listLedgerFiles`                             | `offset`         | exact (`total`)           |
-| `listLedgers`, owned and searched ledgers     | `page`/`limit`   | "the page came back full" |
-| staged bank transactions                      | `page`/`limit`   | "the page came back full" |
+| `listLedgers`, owned and searched ledgers     | `page`/`limit`; unpaged MCP `offset` | "the page came back full"; exact (`total`) when cut |
+| staged bank transactions                      | `page`/`limit`; unpaged MCP `offset` | "the page came back full"; exact (`total`) when cut |
 | commits, collaborators, public keys           | `page`/`limit`   | "the page came back full" |
 | followers, following, starred ledgers         | `page`/`limit`   | "the page came back full" |
 
@@ -2801,6 +2801,18 @@ first entry left out. The text block leads with the cut, as in `400 items
 whole, as before. REST `GET …/files` and GraphQL `getLedgerDirContent` list the
 whole folder (w31-routine/637).
 
+`listLedgers` and `listStagedBankTransactions` stop an unpaged listing at
+100 KB of serialized result too. A staged row runs to about 380 bytes and a
+sync stages hundreds of transactions, so 1,000 of them were about 380 KB; a
+catalog row runs to about 355 bytes. Each tool keeps rows in order while the
+result fits, and always the first; pass `offset` to read on. `page.total`
+counts every row, `page.returned` is the rows kept, and `nextOffset` names
+the first row left out. The text block leads with the cut, as in `1000 items
+(showing 1–277, cut at 100 KB; next offset 277)`. A listing that fits returns
+whole, as before, and a `page`/`limit` call is unchanged. REST, GraphQL and
+the `accessibleLedgers` and `bankUnsyncedTransactions` resources list every
+row.
+
 `getEntryContext` stops at 100 KB of serialized result too. Its
 `balances_before` and `balances_after` list every position of each account
 the entry posts to, one per lot, before and after it, so a buy in an account
@@ -2831,8 +2843,11 @@ lists them all)`. A ledger that fits returns its lists whole. The `accounts`,
 (w31-routine/638).
 
 `listLedgers` and `listStagedBankTransactions` called with neither `page` nor
-`limit` return every row and report `hasMore: false`; the dashboard's Bank
-Sync table reads the staging area that way. Importing or discarding staged
+`limit` return every row on REST, GraphQL and the resources and report
+`hasMore: false`; the dashboard's Bank
+Sync table reads the staging area that way. On MCP the two tools stop an
+unpaged listing at 100 KB and count every row instead, resuming by `offset`
+(as above). Importing or discarding staged
 rows removes them from the list, so an agent that acts on one page reads
 page 1 again rather than the next page. `listLedgers`, the owned ledgers, and `listStagedBankTransactions` called with
 a `page` but no `limit` read pages of 30. Ledger search never
