@@ -1,4 +1,10 @@
-import React, { createContext, useContext, memo, useEffect } from "react";
+import React, {
+  createContext,
+  useContext,
+  memo,
+  useEffect,
+  useRef,
+} from "react";
 import {
   ActivityIndicator,
   View,
@@ -15,6 +21,7 @@ import { ColorTheme } from "@/types/theme-props";
 import { Ionicons } from "@expo/vector-icons";
 import { useReactiveVar } from "@apollo/client";
 import { ledgerVar } from "@/common/vars";
+import { useAwaitsLedger } from "@/common/opening-ledger";
 import {
   useLedgerReadContextQuery,
   useListLedgersQuery,
@@ -23,6 +30,7 @@ import { isLedgerGone } from "@/common/graphql-error-codes";
 import { useOptionalLedgerDirectory } from "@/common/ledger-directory/ledger-directory-provider";
 import { useGuest } from "@/common/guest/guest-context";
 import { InlineError } from "@/components/inline-error";
+import { LedgerOpening } from "./ledger-opening";
 
 interface LedgerGuardContextValue {
   ledgerId: string;
@@ -101,11 +109,13 @@ const getStyles = (theme: ColorTheme) =>
 
 interface LedgerGuardProviderProps {
   children: React.ReactNode;
-  loading?: boolean;
+  /** The page while a link's ledger is still being opened (`LedgerOpening`). */
+  opening?: React.ReactNode;
 }
 
 const LedgerGuardProviderComponent = ({
   children,
+  opening = <LedgerOpening />,
 }: LedgerGuardProviderProps) => {
   const ledgerId = useReactiveVar(ledgerVar);
   const router = useRouter();
@@ -126,12 +136,16 @@ const LedgerGuardProviderComponent = ({
     }
   }, [ledgerId, firstLedgerId]);
 
+  // Whether the page is mounted, and so has scroll and filters to keep.
+  const mounted = useRef(false);
+  const awaiting = useAwaitsLedger();
+
   // The selected ledger may have been deleted elsewhere. Say so once, here,
   // instead of a "Try again" on every card, and drop it from the drawer
   // (w21/054). Shares the read context Home already makes.
   const readContext = useLedgerReadContextQuery({
     variables: { ledgerId: ledgerId ?? "" },
-    skip: !ledgerId,
+    skip: !ledgerId || (awaiting && !mounted.current),
   });
   const gone = Boolean(ledgerId) && isLedgerGone(readContext.error);
   const directory = useOptionalLedgerDirectory();
@@ -144,6 +158,11 @@ const LedgerGuardProviderComponent = ({
     refetch,
     !ledgerId && error && !data ? t("discoveryLoadError") : null,
   );
+
+  if (!ledgerId || gone) mounted.current = false;
+  // The page is not mounted for the previous ledger, whose data it would read
+  // and show until the link's ledger is selected (w23-routine/464).
+  if (awaiting && !mounted.current) return <>{opening}</>;
 
   if (!ledgerId) {
     if (loading || firstLedgerId) {
@@ -373,9 +392,17 @@ const LedgerGuardProviderComponent = ({
     );
   }
 
+  mounted.current = true;
   return (
     <LedgerGuardContext.Provider value={{ ledgerId }}>
       {children}
+      {/* A page already mounted stays, covered: a link that is then refused
+          leaves it as it was. */}
+      {awaiting ? (
+        <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
+          {opening}
+        </View>
+      ) : null}
     </LedgerGuardContext.Provider>
   );
 };

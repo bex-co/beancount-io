@@ -22,9 +22,16 @@ import { useGuest } from "@/common/guest/guest-context";
 import { gutter } from "@/common/theme";
 import { LedgerDrawerHeader } from "@/components/ledger-drawer/ledger-drawer-header";
 import { StaleDataBanner } from "@/components/stale-data-banner";
-import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import {
+  LedgerGuard,
+  LedgerOpening,
+  useLedgerGuard,
+} from "@/components/ledger-guard";
 import { DashboardCard } from "@/components/dashboard-card";
-import { DashboardScrollView } from "@/components/dashboard-scroll-view";
+import {
+  dashboardContentStyle,
+  DashboardScrollView,
+} from "@/components/dashboard-scroll-view";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
 import {
@@ -89,6 +96,38 @@ const getStyles = (theme: ColorTheme) =>
       textAlign: LEADING_TEXT_ALIGN,
     },
   });
+
+const timeRangeOptions = (t: ReturnType<typeof useTranslations>["t"]) =>
+  TIME_RANGES.map((key) => ({
+    key,
+    ...rangePillText(t, RANGE_LABEL_KEYS[key]),
+  }));
+
+/** The first load, for `LedgerGuard`: pills and skeleton cards. */
+function ReportsOpening(): JSX.Element {
+  const { t } = useTranslations();
+  return (
+    <LedgerOpening tab title={t("reports")}>
+      <TimeRangePills
+        value="6M"
+        options={timeRangeOptions(t)}
+        onChange={() => undefined}
+      />
+      <View style={[dashboardContentStyle, reportScrollStyles.content]}>
+        <DashboardCard bleed>
+          <LoadingTile
+            height={DEFAULT_CHART_HEIGHT + LEGEND_HEIGHT}
+            mx={gutter}
+          />
+        </DashboardCard>
+        <DashboardCard bleed title={t("cashFlow")}>
+          <CashFlowSankeySkeleton />
+        </DashboardCard>
+        <CategoryBreakdownSkeleton />
+      </View>
+    </LedgerOpening>
+  );
+}
 
 const ReportsScreenImpl = (): JSX.Element => {
   const ledgerId = useLedgerGuard();
@@ -196,10 +235,7 @@ const ReportsScreenImpl = (): JSX.Element => {
     }
   }, [refetchReport, client]);
 
-  const rangeOptions = TIME_RANGES.map((key) => ({
-    key,
-    ...rangePillText(t, RANGE_LABEL_KEYS[key]),
-  }));
+  const rangeOptions = timeRangeOptions(t);
 
   // The current month caps every flow range (w21/166); `useToday` rolls it
   // over at midnight.
@@ -434,7 +470,7 @@ const ReportsScreenImpl = (): JSX.Element => {
 
 export const ReportsScreen = (): JSX.Element => {
   return (
-    <LedgerGuard>
+    <LedgerGuard opening={<ReportsOpening />}>
       <ReportsScreenImpl />
     </LedgerGuard>
   );

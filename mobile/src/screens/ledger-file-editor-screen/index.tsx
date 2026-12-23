@@ -48,7 +48,7 @@ import { useRetryBusy } from "@/common/hooks/use-retry-busy";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { useLedgerErrors } from "@/common/hooks/use-ledger-errors";
-import { useLedgerGuard } from "@/components/ledger-guard";
+import { LedgerOpening, useLedgerGuard } from "@/components/ledger-guard";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView, FadeOutView } from "@/components/crossfade";
 import {
@@ -438,6 +438,28 @@ function ErrorBanner({
 
 // ─── Main screen ─────────────────────────────────────────────────────────────
 
+const skeletonTiles = () =>
+  SKELETON_WIDTHS.map((w, i) => <LoadingTile key={i} height={16} width={w} />);
+
+const headerTitleStyle = (theme: ColorTheme) => ({
+  fontFamily: fonts.mono,
+  fontSize: 14,
+  color: theme.black,
+});
+
+/** The first load, for the route's `LedgerGuard`. */
+export function LedgerFileEditorOpening(): JSX.Element {
+  const { path = "" } = useRouteParams<{ path?: string }>();
+  const theme = useTheme().colorTheme;
+  const styles = useThemeStyle(getStyles);
+  return (
+    <LedgerOpening title={path.split("/").pop()}>
+      <Stack.Screen options={{ headerTitleStyle: headerTitleStyle(theme) }} />
+      <View style={styles.skeletonWrap}>{skeletonTiles()}</View>
+    </LedgerOpening>
+  );
+}
+
 /**
  * Binds one editor session to one (ledger, path) pair.
  *
@@ -469,9 +491,9 @@ export function LedgerFileEditorScreen(): JSX.Element {
     );
   }
 
-  // A link to another ledger's file, before the switch lands or for a ledger
-  // that cannot be read: the file in the selected ledger is a different file
-  // (w21/199). Send no request.
+  // A file of a ledger no longer selected, or a link to one that cannot be
+  // read: the file in the selected ledger is a different file (w21/199). Send
+  // no request.
   if (binding.status === "mismatch") {
     return (
       <RouteLedgerUnavailable
@@ -1270,9 +1292,6 @@ function LedgerFileEditorSession({
     hasFile: Boolean(fileData?.getLedgerFile),
     initialized,
   });
-  const skeletonTiles = SKELETON_WIDTHS.map((w, i) => (
-    <LoadingTile key={i} height={16} width={w} />
-  ));
   // Why the file cannot be edited, when that is known. A permission read
   // still on its way says nothing yet. One that got no answer says so, with a
   // Try again, instead of calling the owner's ledger read-only: once the file
@@ -1304,11 +1323,7 @@ function LedgerFileEditorSession({
         options={{
           title: fileName,
           headerRight: canWrite ? headerRight : undefined,
-          headerTitleStyle: {
-            fontFamily: fonts.mono,
-            fontSize: 14,
-            color: theme.black,
-          },
+          headerTitleStyle: headerTitleStyle(theme),
         }}
       />
 
@@ -1384,7 +1399,7 @@ function LedgerFileEditorSession({
 
       <View style={styles.editorWrapper}>
         {editorState === "loading" ? (
-          <View style={styles.skeletonWrap}>{skeletonTiles}</View>
+          <View style={styles.skeletonWrap}>{skeletonTiles()}</View>
         ) : editorState === "error" ? (
           <FadeInView>
             <Text key={`load-error-${fontScale}`} style={styles.loadErrorText}>
@@ -1464,7 +1479,7 @@ function LedgerFileEditorSession({
             the skeleton stays over it until it says so, then fades out. */}
         {coversEditorWithSkeleton(editorState, editorReady) ? (
           <FadeOutView fill style={[styles.skeletonWrap, styles.skeletonCover]}>
-            {skeletonTiles}
+            {skeletonTiles()}
           </FadeOutView>
         ) : null}
 

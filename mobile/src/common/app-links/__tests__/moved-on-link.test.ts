@@ -4,6 +4,7 @@ import vm from "vm";
 import ts from "typescript";
 import type { Href } from "expo-router";
 import * as guard from "../../unsaved-edits-guard";
+import * as routeLedger from "../../route-ledger";
 import { resolveAppLink } from "../resolve-app-link";
 import * as rewrite from "../rewrite-system-path";
 
@@ -11,8 +12,10 @@ import * as rewrite from "../rewrite-system-path";
  * w23-routine/456: a ledger link navigated a second time once its ledger check
  * had finished, whatever was showing by then, so a screen opened meanwhile was
  * swapped for the link's page. w23-routine/463: with nothing opened meanwhile,
- * that second navigation slid the link's page in twice. Runs the real
- * `useAppLinkHandler` and `openAppLinkTarget` over a small stack router.
+ * that second navigation slid the link's page in twice. w23-routine/464: until
+ * the check had finished, the page said its account wasn't available, or showed
+ * the previous ledger. Runs the real `useAppLinkHandler` and
+ * `openAppLinkTarget` over a small stack router, and the real pages' guards.
  */
 const ORIGIN = "https://beancount.io";
 const BOOKS = `${ORIGIN}/ledger/alice/books`;
@@ -26,7 +29,11 @@ let serverId: string | undefined;
 let ledger: string;
 let filtered: string[];
 let replaced: rewrite.ShownRoute[];
-let checks: (() => void)[];
+let checks: ((readable?: boolean) => void)[];
+let session: { userId: string; serverUrl: string } | null;
+let browsed: string[];
+let vars: Record<string, unknown>;
+let openingLedger: Record<string, any>;
 let initialUrl: string | null;
 let render: () => void;
 let overlayUp: boolean;
@@ -59,47 +66,198 @@ const openPage = (href: Href, keep = stack.length) => {
 /** The user's own navigation. */
 const go = (href: Href) => openPage(href);
 
-function load(file: string, modules: Record<string, unknown>) {
+const compiled = new Map<string, string>();
+function compile(file: string): string {
+  const source =
+    compiled.get(file) ??
+    ts.transpileModule(
+      fs.readFileSync(path.join(__dirname, "..", file), "utf8"),
+      {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          jsx: ts.JsxEmit.React,
+        },
+      },
+    ).outputText;
+  compiled.set(file, source);
+  return source;
+}
+
+/** Without a `fallback`, a module the file needs and is not given is an error. */
+function load(
+  file: string,
+  modules: Record<string, unknown>,
+  fallback?: unknown,
+) {
   const exports: Record<string, any> = {};
-  const source = ts.transpileModule(
-    fs.readFileSync(path.join(__dirname, "..", file), "utf8"),
-    { compilerOptions: { module: ts.ModuleKind.CommonJS } },
-  ).outputText;
-  vm.runInNewContext(source, {
+  vm.runInNewContext(compile(file), {
     exports,
+    React: modules.react,
     setTimeout: (fn: () => void) => setTimeout(fn, 0),
     require: (id: string) => {
-      if (!(id in modules)) throw new Error(`Unexpected dependency ${id}`);
-      return modules[id];
+      if (id in modules) return modules[id];
+      if (fallback) return fallback;
+      throw new Error(`Unexpected dependency ${id}`);
     },
   });
   return exports;
 }
 
+type Element = { type: any; props: Record<string, any>; children: any[] };
+
+/** The screen whose page is being drawn. */
+let drawing: Screen;
+
+/**
+ * The real pages a link opens, each in the real `LedgerGuard`, with their
+ * bodies and the server stubbed. The function returned says what a screen's
+ * page shows: "loading", "unavailable", the ledger it reads, or that ledger
+ * "(covered)".
+ */
+function loadPages(): (screen?: Screen) => string {
+  const stub: any = new Proxy(function () {}, {
+    get: (_target, key) => (key === "__esModule" ? true : stub),
+    apply: () => stub,
+  });
+  // Each screen keeps the refs of its guard, as React does while it is open.
+  const refs: Record<string, { current: unknown }> = {};
+  const react = {
+    Fragment: "Fragment",
+    memo: (component: unknown) => component,
+    createContext: () => ({ Provider: "Provider" }),
+    useRef: (current: unknown) => (refs[drawing.key] ??= { current }),
+    useEffect: () => undefined,
+    createElement: (type: any, props: any, ...children: any[]): Element => ({
+      type,
+      props: children.length ? { ...props, children: children[0] } : props,
+      children,
+    }),
+  };
+  const modules: Record<string, unknown> = {
+    react,
+    "react-native": {
+      StyleSheet: { create: (styles: unknown) => styles },
+      View: "View",
+    },
+    "@apollo/client": { useReactiveVar: (read: () => unknown) => read() },
+    "@/common/vars": vars,
+    "@/common/opening-ledger": openingLedger,
+    "@/common/route-ledger": routeLedger,
+    "../../common/route-ledger": routeLedger,
+    "@/common/guest/guest-context": { useGuest: () => null },
+    "@/common/hooks/use-route-params": { useRouteParams: () => drawing.params },
+    "@/common/hooks/use-translations": {
+      useTranslations: () => ({ t: (key: string) => key }),
+    },
+    "@/common/graphql-error-codes": { isLedgerGone: () => false },
+    "@/generated-graphql/graphql": {
+      useListLedgersQuery: () => ({}),
+      useLedgerReadContextQuery: () => ({}),
+    },
+    "@/components/route-ledger-unavailable": {
+      RouteLedgerUnavailable: "RouteLedgerUnavailable",
+    },
+    "./ledger-opening": { LedgerOpening: "LedgerOpening" },
+  };
+  const { LedgerGuard } = load(
+    "../../components/ledger-guard/ledger-guard.tsx",
+    modules,
+    stub,
+  );
+  modules["@/components/ledger-guard"] = {
+    LedgerGuard,
+    LedgerOpening: "LedgerOpening",
+    useLedgerGuard: () => ledger,
+  };
+  const at = (file: string) => load(`../../screens/${file}`, modules, stub);
+  modules["@/screens/account-detail-screen/select-account-detail-target"] = at(
+    "account-detail-screen/select-account-detail-target.ts",
+  );
+  modules["@/screens/ledger-file-editor-screen"] = at(
+    "ledger-file-editor-screen/index.tsx",
+  );
+  const pages: Record<string, () => Element> = {
+    "/account-detail": at("account-detail-screen/account-detail-screen.tsx")
+      .AccountDetailScreen,
+    "/transaction-detail": at(
+      "transaction-detail-screen/transaction-detail-screen.tsx",
+    ).TransactionDetailScreen,
+    "/commit-detail": at("commit-detail-screen/commit-detail-screen.tsx")
+      .CommitDetailScreen,
+    "/ledger-file-editor": load(
+      "../../../app/(app)/ledger-file-editor.tsx",
+      modules,
+      stub,
+    ).default,
+    "/budget": at("budget-screen/budget-screen.tsx").BudgetScreen,
+    "/reports": at("reports-screen/reports-screen.tsx").ReportsScreen,
+  };
+  return (screen = stack[stack.length - 1]) => {
+    drawing = screen;
+    const page = pages[screen.pathname]();
+    // `LedgerGuard`, then the component it renders for a signed-in user.
+    const guard = page.type(page.props);
+    const drawn: Element = guard.type(guard.props);
+    if (drawn.type === "Fragment") return "loading";
+    const [body, cover] = drawn.children;
+    // A page bound to a ledger answers for itself; the others read what is
+    // selected as soon as they are mounted.
+    const bound = "ledger" in screen.params;
+    if (bound && body.type(body.props).type === "RouteLedgerUnavailable") {
+      return cover ? "loading" : "unavailable";
+    }
+    return cover ? `${ledger} (covered)` : ledger;
+  };
+}
+
 function mount() {
-  const slots: { current: unknown }[] = [];
+  const slots: { current: any }[] = [];
   let cursor = 0;
-  let mounted = false;
-  const session = { userId: "u1", serverUrl: ORIGIN };
   const client = {
     query: () =>
-      new Promise((resolve) =>
-        checks.push(() => resolve({ data: { getLedger: { id: serverId } } })),
+      new Promise((resolve, reject) =>
+        checks.push((readable = true) =>
+          readable
+            ? resolve({ data: { getLedger: { id: serverId } } })
+            : reject(new Error("FORBIDDEN")),
+        ),
       ),
   };
+  const sessionVar = () => session;
+  vars = {
+    sessionVar,
+    ledgerVar: (next?: string) => (next ? (ledger = next) : ledger),
+  };
+  openingLedger = load("../opening-ledger.ts", {
+    "@apollo/client": {
+      makeVar: (value: unknown) => (next?: unknown) =>
+        next === undefined ? value : (value = next),
+      useReactiveVar: (read: () => unknown) => read(),
+    },
+    "@/common/vars": vars,
+    "@/common/hooks/use-route-params": {
+      useRouteParams: () => drawing.params,
+    },
+    "@/common/route-ledger": routeLedger,
+  });
   const modules: Record<string, unknown> = {
     react: {
       useRef: (initial: unknown) => (
         (slots[cursor] ??= { current: initial }),
         slots[cursor++]
       ),
-      useEffect: (effect: () => unknown) => {
-        if (!mounted) effect();
+      useEffect: (effect: () => unknown, deps: unknown[]) => {
+        const before = slots[cursor]?.current;
+        slots[cursor++] = { current: deps };
+        if (!before || deps.some((dep, i) => dep !== before[i])) effect();
       },
     },
     "react-native": {
       InteractionManager: { runAfterInteractions: (fn: () => void) => fn() },
-      Linking: { getInitialURL: async () => null },
+      Linking: {
+        getInitialURL: async () => null,
+        openURL: async (url: string) => browsed.push(url),
+      },
     },
     "expo-linking": {
       getLinkingURL: () => initialUrl,
@@ -137,15 +295,13 @@ function mount() {
     },
     "@apollo/client": {
       useApolloClient: () => client,
-      useReactiveVar: () => session,
+      useReactiveVar: (read: () => unknown) => read(),
     },
     "@/generated-graphql/graphql": {},
-    "@/common/vars": {
-      sessionVar: {},
-      ledgerVar: (next?: string) => (next ? (ledger = next) : ledger),
-    },
+    "@/common/vars": vars,
+    "@/common/opening-ledger": openingLedger,
     "@/common/vars/server-url": { getServerUrl: () => ORIGIN },
-    "@/common/site-url": {},
+    "@/common/site-url": { withAppMarker: (url: string) => url },
     "@/common/guest/guest-state": {},
     "@/common/unsaved-edits-guard": guard,
     "@/common/hooks/use-close-on-link": {
@@ -174,7 +330,6 @@ function mount() {
   render = () => {
     cursor = 0;
     handler.useAppLinkHandler();
-    mounted = true;
   };
   render();
 }
@@ -188,9 +343,9 @@ const receive = (url: string) => {
   go(target ? target.href : (rewrite.screenLinkPath(url) as Href));
 };
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
-const finishCheck = async () => {
+const finishCheck = async (readable = true) => {
   await settle();
-  checks.shift()!();
+  checks.shift()!(readable);
   await settle();
 };
 
@@ -215,6 +370,8 @@ beforeEach(() => {
   overlayUp = false;
   checks = [];
   initialUrl = null;
+  session = { userId: "u1", serverUrl: ORIGIN };
+  browsed = [];
   asked = 0;
   answer = false;
   unregister = () => {};
@@ -328,6 +485,101 @@ describe("a ledger link nobody has moved on from", () => {
     mount();
     await finishCheck();
     expect(shown.pathname).toBe("/reports");
+  });
+});
+
+// w23-routine/464
+describe("a page while the ledger its link names is being checked", () => {
+  const BOB = `${ORIGIN}/ledger/bob/taxes`;
+  const BOUND = [
+    "account/Assets:Cash",
+    "entry/aff1ee23",
+    "commit/94b78d9a",
+    "files/blob/main/main.bean",
+  ];
+  let view: (screen?: Screen) => string;
+  beforeEach(() => {
+    view = loadPages();
+  });
+
+  it("loads, instead of saying its account, entry, commit or file isn't available", async () => {
+    for (const page of BOUND) {
+      ledger = "alice/books";
+      receive(`${BOB}/${page}`);
+      expect([page, view()]).toEqual([page, "loading"]);
+      await finishCheck();
+      expect([page, view()]).toEqual([page, "bob/taxes"]);
+    }
+  });
+
+  it("loads, instead of reading the previous ledger, when it names none", async () => {
+    for (const page of ["budget", "income-statement"]) {
+      ledger = "alice/books";
+      show(stack.slice(0, 1));
+      receive(`${BOB}/${page}`);
+      expect([page, view()]).toEqual([page, "loading"]);
+      await finishCheck();
+      expect([page, view()]).toEqual([page, "bob/taxes"]);
+    }
+  });
+
+  it("is there at once under the selected ledger, however the link spells its owner", () => {
+    for (const page of [...BOUND, "budget"]) {
+      receive(`${ORIGIN}/ledger/Alice/books/${page}`);
+      expect([page, view()]).toEqual([page, "alice/books"]);
+    }
+  });
+
+  it("goes back to what it showed when the link's ledger cannot be read", async () => {
+    for (const [page, shows] of [
+      ["account/Assets:Cash", "unavailable"],
+      ["budget", "alice/books"],
+    ]) {
+      receive(`${BOB}/${page}`);
+      expect(view()).toBe("loading");
+      await finishCheck(false);
+      expect(browsed.pop()).toBe(`${BOB}/${page}`);
+      expect(ledger).toBe("alice/books");
+      expect(view()).toBe(shows);
+    }
+  });
+
+  it("stays mounted under the loading state when it was already open", async () => {
+    go("/reports");
+    expect(view()).toBe("alice/books");
+    receive(`${BOB}/income-statement`);
+    expect(view()).toBe("alice/books (covered)");
+    await finishCheck(false);
+    expect(view()).toBe("alice/books");
+  });
+
+  it("does not hold up Back to a page of another ledger", async () => {
+    const of = (id: string) => ({
+      pathname: "/account-detail" as const,
+      params: { account: "Assets:Cash", ledger: id },
+    });
+    const [old, current] = [newScreen(of("carol/old")), newScreen(of(ledger))];
+    show([stack[0], old, current]);
+    receive(`${BOB}/budget`);
+    expect([view(old), view(current)]).toEqual(["unavailable", "alice/books"]);
+    await finishCheck();
+    expect([view(old), view(current)]).toEqual(["unavailable", "unavailable"]);
+  });
+
+  it("is not held for a link that waits on unsaved edits, or once signed out", async () => {
+    go("/budget");
+    expect(view()).toBe("alice/books");
+    edit();
+    receive(`${BOB}/income-statement`);
+    expect(view()).toBe("alice/books");
+    await finishCheck();
+    unregister();
+
+    receive(`${BOB}/income-statement`);
+    expect(view()).toBe("loading");
+    session = null;
+    render();
+    expect(view()).toBe("alice/books");
   });
 });
 

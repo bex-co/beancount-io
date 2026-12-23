@@ -10,7 +10,9 @@
  *
  * So every in-app push of a ledger-scoped detail route carries a `ledger`
  * param, and the screen resolves it here before mounting anything that reads
- * or writes. A mismatch renders an unavailable state and issues no request.
+ * or writes. A mismatch renders an unavailable state and issues no request. A
+ * page whose own link is still being checked is not one yet: `LedgerGuard`
+ * keeps it loading (`common/opening-ledger`).
  */
 export type RouteLedgerBinding =
   | { status: "ready"; ledgerId: string }
@@ -26,6 +28,16 @@ export const firstRouteParam = (value?: string | string[]): string => {
 };
 
 /**
+ * Whether two ids name one ledger. The server ignores the case of the owner
+ * (w21/131), so a link may spell it another way; ledger names are lowercase.
+ */
+export function isSameLedger(a: string, b: string): boolean {
+  const canonical = (id: string) =>
+    id.replace(/^[^/]*/, (owner) => owner.toLowerCase());
+  return canonical(a) === canonical(b);
+}
+
+/**
  * Resolve a route's `ledger` param against the selected ledger.
  *
  * A missing param is treated as "this ledger": links written before the param
@@ -37,7 +49,7 @@ export function bindRouteLedger(
   selectedLedgerId: string,
 ): RouteLedgerBinding {
   const routeLedgerId = firstRouteParam(routeLedger);
-  if (routeLedgerId && routeLedgerId !== selectedLedgerId) {
+  if (routeLedgerId && !isSameLedger(routeLedgerId, selectedLedgerId)) {
     return { status: "mismatch", routeLedgerId, selectedLedgerId };
   }
   return { status: "ready", ledgerId: selectedLedgerId };

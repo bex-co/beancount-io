@@ -29,7 +29,11 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { ColorTheme } from "@/types/theme-props";
 import { NetworkStatus, useReactiveVar } from "@apollo/client";
 import { useGetLedgerJournalQuery } from "@/generated-graphql/graphql";
-import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import {
+  LedgerGuard,
+  LedgerOpening,
+  useLedgerGuard,
+} from "@/components/ledger-guard";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { LedgerDrawerHeader, StaleDataBanner } from "@/components";
 import { isShowingStaleDataFromQueries } from "@/common/apollo/stale-data";
@@ -492,8 +496,21 @@ const TransactionList = () => {
 };
 
 export const TransactionsScreen = () => {
+  const { t } = useTranslations();
   return (
-    <LedgerGuard>
+    <LedgerGuard
+      opening={
+        <LedgerOpening tab title={t("transactions")}>
+          <TransactionsHeader
+            searchQuery=""
+            onSearchChange={() => undefined}
+            onOpenFilters={() => undefined}
+            activeFilterCount={0}
+          />
+          <TransactionsListSkeleton />
+        </LedgerOpening>
+      }
+    >
       <TransactionList />
     </LedgerGuard>
   );

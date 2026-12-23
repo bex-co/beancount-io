@@ -19,9 +19,7 @@ describe("the commit detail's missing and unknown commits", () => {
       'if(!sha)return<Redirecthref="/(app)/(tabs)"/>;',
     );
     expect(redirect === -1).toBe(false);
-    expect(redirect < source.indexOf("<LedgerGuard><CommitDetailRoute")).toBe(
-      true,
-    );
+    expect(redirect < source.indexOf("<LedgerGuard")).toBe(true);
   });
 
   it("shows a gone state for NOT_FOUND instead of the retryable failure", () => {

@@ -35,7 +35,11 @@ import { MenuButton, type MenuButtonItem } from "@/components/menu-button";
 import { useThemeStyle, useToast } from "@/common/hooks";
 import { useLedgerWrite } from "@/common/hooks/use-ledger-write";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import {
+  LedgerGuard,
+  LedgerOpening,
+  useLedgerGuard,
+} from "@/components/ledger-guard";
 import { useDeleteLedgerEntrySourceSliceMutation } from "@/generated-graphql/graphql";
 import {
   invalidateLedgerData,
@@ -379,6 +383,19 @@ const getStyles = (theme: ColorTheme) =>
       justifyContent: "center",
     },
   });
+
+const DetailSkeleton = (): JSX.Element => {
+  const styles = useThemeStyle(getStyles);
+  return (
+    <View style={styles.detailSkeleton}>
+      <LoadingTile style={styles.skeletonIcon} />
+      <LoadingTile style={styles.skeletonTitle} />
+      <LoadingTile style={styles.skeletonAmount} />
+      <LoadingTile style={styles.skeletonMeta} />
+      <LoadingTile style={styles.skeletonSection} />
+    </View>
+  );
+};
 
 /**
  * A `#tag` or `^link`, drawn in the accent colour of the screen's controls,
@@ -747,13 +764,7 @@ const TransactionDetailImpl = ({
         />
         <View style={styles.stateContainer}>
           {loading ? (
-            <View style={styles.detailSkeleton}>
-              <LoadingTile style={styles.skeletonIcon} />
-              <LoadingTile style={styles.skeletonTitle} />
-              <LoadingTile style={styles.skeletonAmount} />
-              <LoadingTile style={styles.skeletonMeta} />
-              <LoadingTile style={styles.skeletonSection} />
-            </View>
+            <DetailSkeleton />
           ) : error ? (
             // A cold link whose read failed (not "gone": that returned above)
             // is not "no data": it can be retried (w21/296). `flush`: the
@@ -1183,6 +1194,19 @@ const TransactionDetailImpl = ({
   );
 };
 
+/** The first load, for `LedgerGuard`. */
+const TransactionDetailOpening = (): JSX.Element => {
+  const styles = useThemeStyle(getStyles);
+  const { t } = useTranslations();
+  return (
+    <LedgerOpening title={t("transaction")}>
+      <View style={styles.stateContainer}>
+        <DetailSkeleton />
+      </View>
+    </LedgerOpening>
+  );
+};
+
 const TransactionDetailRoute = ({
   entryHash,
   ledger,
@@ -1229,7 +1253,7 @@ export const TransactionDetailScreen = (): JSX.Element => {
       : undefined;
 
   return (
-    <LedgerGuard>
+    <LedgerGuard opening={<TransactionDetailOpening />}>
       <TransactionDetailRoute
         entryHash={entryHash}
         ledger={params.ledger}

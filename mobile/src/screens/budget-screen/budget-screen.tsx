@@ -35,7 +35,11 @@ import {
   TimeRangePills,
 } from "@/components";
 import { rangePillText } from "@/common/series-util";
-import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import {
+  LedgerGuard,
+  LedgerOpening,
+  useLedgerGuard,
+} from "@/components/ledger-guard";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { useBudgetGroups } from "@/screens/budget-screen/hooks/use-budget-groups";
 import { useScrollToBudget } from "@/screens/budget-screen/hooks/use-scroll-to-budget";
@@ -111,6 +115,44 @@ const getStyles = (theme: ColorTheme) =>
 
 /** Roughly a loaded card: header, stats, meter, chart. */
 const CARD_SKELETON_HEIGHT = 320;
+
+/** Skeleton in the same card the loaded state uses, so nothing shifts. */
+function BudgetCardsSkeleton(): JSX.Element {
+  return (
+    <>
+      <DashboardCard bleed>
+        <LoadingTile height={CARD_SKELETON_HEIGHT} mx={gutter} />
+      </DashboardCard>
+      <DashboardCard bleed>
+        <LoadingTile height={CARD_SKELETON_HEIGHT} mx={gutter} />
+      </DashboardCard>
+    </>
+  );
+}
+
+const spanOptions = (t: ReturnType<typeof useTranslations>["t"]) =>
+  BUDGET_TIME_SPANS.map((key) => ({
+    key,
+    ...rangePillText(t, TIME_SPAN_LABEL_KEYS[key]),
+  }));
+
+/** The first load, for `LedgerGuard`: pills and skeleton cards. */
+function BudgetOpening(): JSX.Element {
+  const styles = useThemeStyle(getStyles);
+  const { t } = useTranslations();
+  return (
+    <LedgerOpening title={t("budget")}>
+      <TimeRangePills
+        value={DEFAULT_BUDGET_SPAN}
+        options={spanOptions(t)}
+        onChange={() => undefined}
+      />
+      <View style={[styles.list, styles.listUnderPills]}>
+        <BudgetCardsSkeleton />
+      </View>
+    </LedgerOpening>
+  );
+}
 
 function BudgetScreenImpl(): JSX.Element {
   const baseStyles = useThemeStyle(getStyles);
@@ -263,23 +305,14 @@ function BudgetScreenImpl(): JSX.Element {
       {hasContent && (
         <TimeRangePills
           value={span}
-          options={BUDGET_TIME_SPANS.map((key) => ({
-            key,
-            ...rangePillText(t, TIME_SPAN_LABEL_KEYS[key]),
-          }))}
+          options={spanOptions(t)}
           onChange={changeSpan}
         />
       )}
 
       {isFirstLoad ? (
-        // Skeleton in the same card the loaded state uses, so nothing shifts.
         <View style={listStyle}>
-          <DashboardCard bleed>
-            <LoadingTile height={CARD_SKELETON_HEIGHT} mx={gutter} />
-          </DashboardCard>
-          <DashboardCard bleed>
-            <LoadingTile height={CARD_SKELETON_HEIGHT} mx={gutter} />
-          </DashboardCard>
+          <BudgetCardsSkeleton />
         </View>
       ) : (
         <FadeInView fill>
@@ -358,7 +391,7 @@ function BudgetScreenImpl(): JSX.Element {
 
 export function BudgetScreen(): JSX.Element {
   return (
-    <LedgerGuard>
+    <LedgerGuard opening={<BudgetOpening />}>
       <BudgetScreenImpl />
     </LedgerGuard>
   );

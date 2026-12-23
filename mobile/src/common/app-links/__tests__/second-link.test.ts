@@ -17,6 +17,8 @@ let session: { userId: string; serverUrl: string } | null;
 let linkListener: ((event: { url: string }) => void) | null;
 let releases: (() => void)[];
 let unsaved = false;
+/** The ledger the pages are told a link is opening. */
+let opening: string | null;
 
 function mount() {
   const exports: Record<string, any> = {};
@@ -51,6 +53,9 @@ function mount() {
       useReactiveVar: () => session,
     },
     "@/common/vars": { sessionVar: {} },
+    "@/common/opening-ledger": {
+      openingLedgerVar: (id: string | null) => (opening = id),
+    },
     "@/common/vars/server-url": { getServerUrl: () => "https://books.example" },
     "./open-app-link": {
       isOAuthCallbackUrl: () => false,
@@ -145,6 +150,7 @@ beforeEach(() => {
   releases = [];
   linkListener = null;
   unsaved = false;
+  opening = null;
   session = { userId: "u1", serverUrl: "https://books.example" };
   mount();
 });
@@ -154,12 +160,16 @@ describe("a second app link while the first is opening", () => {
     linkListener!({ url: "alice/books/journal" });
     await settle();
     linkListener!({ url: "bob/taxes/journal" });
+    // Its page is up already, and waits for its own ledger, not the first's.
+    expect(opening).toBe("bob/taxes/journal");
     await settle();
     // A's probe finishes: superseded, it stops; B then runs its own.
     releases.shift()!();
     await settle();
+    expect(opening).toBe("bob/taxes/journal");
     releases.shift()!();
     await settle();
+    expect(opening).toBe(null);
     expect(started).toEqual(["alice/books/journal", "bob/taxes/journal"]);
     expect(aborted).toEqual(["alice/books/journal"]);
     expect(navigated).toEqual(["bob/taxes/journal"]);

@@ -119,6 +119,8 @@ vm.runInNewContext(
         "@expo/vector-icons": { Ionicons: "Ionicons" },
         "@apollo/client": { useReactiveVar: () => null },
         "@/common/vars": { ledgerVar: () => null },
+        "@/common/opening-ledger": { useAwaitsLedger: () => false },
+        "./ledger-opening": { LedgerOpening: "LedgerOpening" },
         "@/generated-graphql/graphql": {
           useLedgerReadContextQuery: () => ({}),
           useListLedgersQuery: () => ({

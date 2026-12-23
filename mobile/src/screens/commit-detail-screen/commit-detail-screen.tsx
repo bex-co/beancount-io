@@ -18,7 +18,11 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useGetCommitDetailsQuery } from "@/generated-graphql/graphql";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
-import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import {
+  LedgerGuard,
+  LedgerOpening,
+  useLedgerGuard,
+} from "@/components/ledger-guard";
 import { RouteLedgerUnavailable } from "@/components/route-ledger-unavailable";
 import { bindRouteLedger, firstRouteParam } from "@/common/route-ledger";
 import {
@@ -510,7 +514,13 @@ export function CommitDetailScreen(): JSX.Element {
   if (!sha) return <Redirect href="/(app)/(tabs)" />;
 
   return (
-    <LedgerGuard>
+    <LedgerGuard
+      opening={
+        <LedgerOpening title={sha.slice(0, 7)}>
+          <SkeletonRows />
+        </LedgerOpening>
+      }
+    >
       <CommitDetailRoute sha={sha} ledger={params.ledger} />
     </LedgerGuard>
   );

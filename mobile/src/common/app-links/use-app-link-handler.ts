@@ -10,6 +10,7 @@ import {
 import * as ExpoLinking from "expo-linking";
 import { useApolloClient, useReactiveVar } from "@apollo/client";
 import { sessionVar } from "@/common/vars";
+import { openingLedgerVar } from "@/common/opening-ledger";
 import { getServerUrl } from "@/common/vars/server-url";
 import {
   clearGuestVisit,
@@ -102,6 +103,13 @@ export function useAppLinkHandler(): void {
 
   const open = async (link: LinkToOpen) => {
     if (!sessionRef.current) return;
+    // Before Expo Router navigates, so the link's page starts out loading. A
+    // link held because of unsaved edits has no page until the user agrees.
+    openingLedgerVar(
+      "target" in link && !hasUnsavedEdits()
+        ? link.target.ledgerFullName
+        : null,
+    );
     if (handlingRef.current) {
       queuedRef.current = link;
       generationRef.current += 1;
@@ -138,6 +146,7 @@ export function useAppLinkHandler(): void {
       }
     } finally {
       handlingRef.current = false;
+      openingLedgerVar(null);
     }
   };
 
@@ -227,7 +236,11 @@ export function useAppLinkHandler(): void {
   }, [client]);
 
   useEffect(() => {
-    if (!session) return;
+    if (!session) {
+      // The next account does not wait for this one's link.
+      openingLedgerVar(null);
+      return;
+    }
     const pending = takePendingAppLink();
     if (!pending) return;
     void open(pending);

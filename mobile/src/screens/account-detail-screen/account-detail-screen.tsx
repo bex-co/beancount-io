@@ -23,7 +23,11 @@ import { selectReadContextState } from "@/common/apollo/card-load-state";
 import { BalanceChartCard, StaleDataBanner } from "@/components";
 import { isShowingStaleDataFromQueries } from "@/common/apollo/stale-data";
 import { selectChartFailed } from "./selectors/select-chart-failed";
-import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import {
+  LedgerGuard,
+  LedgerOpening,
+  useLedgerGuard,
+} from "@/components/ledger-guard";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { LoadMoreFailed } from "@/components/load-more-failed";
 import { useLedgerReadContext } from "@/common/hooks/use-ledger-read-context";
@@ -813,6 +817,30 @@ const AccountDetailScreenImpl = ({
   );
 };
 
+/** The first load, for `LedgerGuard`: the path over skeletons. */
+const AccountDetailOpening = ({
+  account,
+}: {
+  account: string;
+}): JSX.Element => {
+  const styles = useThemeStyle(getStyles);
+  const { t } = useTranslations();
+  return (
+    <LedgerOpening title={accountLeafName(account)}>
+      <AccountText
+        style={styles.accountPath}
+        account={account}
+        format={isolateAccountPath}
+      />
+      <View style={styles.chartContainer}>
+        <BalanceChartCard label="" currency="" series={[]} loading />
+      </View>
+      <Text style={styles.sectionTitle}>{t("transactions")}</Text>
+      <AccountJournalListEmpty loading message="" />
+    </LedgerOpening>
+  );
+};
+
 const AccountDetailRoute = ({
   account,
   ledger,
@@ -847,7 +875,9 @@ export const AccountDetailScreen = (): JSX.Element => {
   const params = useRouteParams<{ account?: string; ledger?: string }>();
 
   return (
-    <LedgerGuard>
+    <LedgerGuard
+      opening={<AccountDetailOpening account={params.account ?? ""} />}
+    >
       <AccountDetailRoute account={params.account} ledger={params.ledger} />
     </LedgerGuard>
   );

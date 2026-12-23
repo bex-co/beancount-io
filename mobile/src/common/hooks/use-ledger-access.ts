@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useReactiveVar } from "@apollo/client";
 import { ledgerVar } from "@/common/vars";
+import { useAwaitsLedger } from "@/common/opening-ledger";
 import { useGetLedgerQuery } from "@/generated-graphql/graphql";
 import { selectCanWrite, selectUnknownAccess } from "@/common/ledger-access";
 import { useGuest } from "@/common/guest/guest-context";
@@ -11,12 +12,22 @@ const nothingToRead = async () => undefined;
 export function useLedgerAccess() {
   const guest = useGuest();
   const ledgerId = useReactiveVar(ledgerVar);
-  const skip = !!guest || !ledgerId;
-  const { data, error, loading, refetch } = useGetLedgerQuery({
+  // Until a link's ledger is selected this would be the previous one's access:
+  // a form the link opened took entries for it, or said "read-only" because of
+  // it (w23-routine/464).
+  const awaiting = useAwaitsLedger() && !guest;
+  const skip = !!guest || !ledgerId || awaiting;
+  const {
+    data,
+    error,
+    loading: reading,
+    refetch,
+  } = useGetLedgerQuery({
     variables: { ledgerId: ledgerId ?? "" },
     skip,
     fetchPolicy: "cache-and-network",
   });
+  const loading = reading || awaiting;
   // A first read that failed in transit hides every write control until it
   // is read again, and a screen's Try again or pull re-reads only its own
   // reads: Accounts, Transactions and Files kept no + after theirs

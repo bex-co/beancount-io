@@ -55,7 +55,7 @@ import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { LedgerDrawerHeader } from "@/components/ledger-drawer";
-import { useLedgerGuard } from "@/components/ledger-guard";
+import { LedgerOpening, useLedgerGuard } from "@/components/ledger-guard";
 import { TextInputModal } from "@/components/text-input-modal";
 import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
 import { haptics } from "@/common/haptics";
@@ -261,6 +261,16 @@ function SkeletonList(): JSX.Element {
         </View>
       ))}
     </>
+  );
+}
+
+/** The first load, for the Files tab's `LedgerGuard`. */
+export function LedgerFileBrowserOpening(): JSX.Element {
+  const { t } = useTranslations();
+  return (
+    <LedgerOpening tab title={t("files")}>
+      <SkeletonList />
+    </LedgerOpening>
   );
 }
 

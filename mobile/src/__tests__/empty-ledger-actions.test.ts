@@ -231,6 +231,8 @@ function load(relative: string): any {
           useTranslations: () => ({ t: (key: string) => key, locale: "en" }),
         };
       if (id === "@/common/vars") return { ledgerVar };
+      if (id === "@/common/opening-ledger")
+        return { useAwaitsLedger: () => false };
       if (id === "./filters/var") {
         return {
           transactionFiltersVar,

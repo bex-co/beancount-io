@@ -24,6 +24,7 @@ const serverAnswers = require("../../apollo/server-answers");
 
 let guest: { ledgerId: string } | null = null;
 let ledgerId: string | null = "alice/books";
+let awaiting = false;
 let read: { data?: unknown; error?: unknown } = {};
 let refetches = 0;
 const cleanups: (() => void)[] = [];
@@ -47,10 +48,12 @@ vm.runInNewContext(
       if (id === "@apollo/client")
         return { useReactiveVar: (value: () => unknown) => value() };
       if (id === "@/common/vars") return { ledgerVar: () => ledgerId };
+      if (id === "@/common/opening-ledger")
+        return { useAwaitsLedger: () => awaiting };
       if (id === "@/generated-graphql/graphql")
         return {
-          useGetLedgerQuery: () => ({
-            ...read,
+          useGetLedgerQuery: ({ skip }: { skip: boolean }) => ({
+            ...(skip ? {} : read),
             loading: false,
             refetch: async () => {
               refetches += 1;
@@ -98,6 +101,7 @@ const offline = { networkError: new TypeError("Network request failed") };
 beforeEach(() => {
   guest = null;
   ledgerId = "alice/books";
+  awaiting = false;
   read = {};
   refetches = 0;
 });
@@ -163,5 +167,22 @@ describe("useLedgerAccess after a failed first read", () => {
     useLedgerAccess();
     await answer("GetLedgerJournal");
     expect(refetches).toBe(0);
+  });
+});
+
+// w23-routine/464: the form a link opens for another ledger was up under the
+// previous one's permissions, taking entries for it or calling it read-only.
+describe("useLedgerAccess while a link opens another ledger", () => {
+  it("knows nothing yet, and reads nothing of the previous one", async () => {
+    read = { data: permissions };
+    awaiting = true;
+    const access = useLedgerAccess();
+    expect(access.canWrite).toBe(false);
+    expect(access.unknownAccess).toBe("loading");
+    expect(access.loading).toBe(true);
+    await access.refetch();
+    expect(refetches).toBe(0);
+    awaiting = false;
+    expect(useLedgerAccess().canWrite).toBe(true);
   });
 });

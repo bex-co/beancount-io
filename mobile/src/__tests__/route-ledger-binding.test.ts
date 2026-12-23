@@ -112,6 +112,16 @@ describe("bindRouteLedger", () => {
     expect(bindRouteLedger(EXAMPLE, EXAMPLE).status).toBe("ready");
   });
 
+  it("ignores the case of the owner, as the server does, and of nothing else", () => {
+    expect(bindRouteLedger("Open_Ledger/example", EXAMPLE)).toEqual({
+      status: "ready",
+      ledgerId: EXAMPLE,
+    });
+    expect(bindRouteLedger("open_ledger/Example", EXAMPLE).status).toBe(
+      "mismatch",
+    );
+  });
+
   it("trusts the selection for a route written without the param", () => {
     expect(bindRouteLedger(undefined, CRYPTO)).toEqual({
       status: "ready",

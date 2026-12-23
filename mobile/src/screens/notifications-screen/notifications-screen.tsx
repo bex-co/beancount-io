@@ -39,7 +39,7 @@ import { usePageGate } from "@/common/loaded-depth";
 import { ledgerVar } from "@/common/vars";
 import { useListCommitsQuery } from "@/generated-graphql/graphql";
 import { LoadingTile } from "@/components/loading-tile";
-import { LedgerGuard } from "@/components/ledger-guard";
+import { LedgerGuard, LedgerOpening } from "@/components/ledger-guard";
 import { FadeInView } from "@/components/crossfade";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import {
@@ -632,9 +632,26 @@ function NotificationsScreenImpl(): JSX.Element {
   );
 }
 
+/** The first load, for `LedgerGuard`: the first section. */
+function NotificationsOpening(): JSX.Element {
+  const styles = useThemeStyle(getStyles);
+  const { t } = useTranslations();
+  return (
+    <LedgerOpening title={t("notificationsTitle")}>
+      <View style={styles.scrollContent}>
+        <Text style={styles.sectionHeader}>
+          {t("notificationsErrorsSection")}
+        </Text>
+        <View style={styles.divider} />
+        <SkeletonRows />
+      </View>
+    </LedgerOpening>
+  );
+}
+
 export function NotificationsScreen(): JSX.Element {
   return (
-    <LedgerGuard>
+    <LedgerGuard opening={<NotificationsOpening />}>
       <NotificationsScreenImpl />
     </LedgerGuard>
   );

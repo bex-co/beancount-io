@@ -34,12 +34,19 @@ import { homeRefresh } from "@/screens/home-screen/home-refresh";
 import { useGuest } from "@/common/guest/guest-context";
 import { useThemeStyle } from "@/common/hooks";
 import { useTheme } from "@/common/theme";
+import { RecentTransactionsSkeleton } from "@/screens/home-screen/components/home-skeletons";
 import {
+  DashboardCard,
+  dashboardContentStyle,
   DashboardScrollView,
   LedgerDrawerHeader,
   StaleDataBanner,
 } from "@/components";
-import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import {
+  LedgerGuard,
+  LedgerOpening,
+  useLedgerGuard,
+} from "@/components/ledger-guard";
 import { useLedgerErrors } from "@/common/hooks/use-ledger-errors";
 import { isShowingStaleDataFromQueries } from "@/common/apollo/stale-data";
 import { selectReadContextState } from "@/common/apollo/card-load-state";
@@ -327,9 +334,39 @@ const HomeScreenImpl = (): JSX.Element => {
   );
 };
 
+/** The first load, for `LedgerGuard`: the cards at the top of the screen. */
+function HomeOpening(): JSX.Element {
+  const { t } = useTranslations();
+  return (
+    <LedgerOpening tab title={t("home")}>
+      <View style={dashboardContentStyle}>
+        <AccountChartsCard
+          currency=""
+          netWorthSeries={[]}
+          assetsSeries={[]}
+          liabilitiesSeries={[]}
+          captions={{
+            netWorth: undefined,
+            assets: undefined,
+            liabilities: undefined,
+          }}
+          footnotes={{}}
+          onCaptionPress={() => undefined}
+          loading
+          error={false}
+          ledgerId=""
+        />
+        <DashboardCard title={t("recentTransactions")} bleed>
+          <RecentTransactionsSkeleton />
+        </DashboardCard>
+      </View>
+    </LedgerOpening>
+  );
+}
+
 export const HomeScreen = () => {
   return (
-    <LedgerGuard>
+    <LedgerGuard opening={<HomeOpening />}>
       <HomeScreenImpl />
     </LedgerGuard>
   );

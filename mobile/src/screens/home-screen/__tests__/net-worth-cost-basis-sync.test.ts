@@ -195,6 +195,7 @@ function load(target: string): any {
           }),
         };
       }
+      if (id.endsWith("/home-skeletons")) return {};
       const cards: Record<string, string> = {
         "account-charts-card": "AccountChartsCard",
         "recent-transactions-card": "RecentTransactionsCard",

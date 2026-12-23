@@ -129,6 +129,9 @@ function load(file: string): any {
               children: [message],
             }),
           };
+        if (id === "@/common/opening-ledger")
+          return { useAwaitsLedger: () => false };
+        if (id === "./ledger-opening") return {};
         throw new Error(`Unexpected dependency: ${id}`);
       },
     },

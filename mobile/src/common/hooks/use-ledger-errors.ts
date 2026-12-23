@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useReactiveVar } from "@apollo/client";
 import { ledgerVar } from "@/common/vars";
+import { useAwaitsLedger } from "@/common/opening-ledger";
 import {
   useGetLedgerErrorsBasicQuery,
   useGetLedgerErrorsQuery,
@@ -13,7 +14,9 @@ import {
 
 export const useLedgerErrors = (selectedLedgerId?: string) => {
   const accountLedgerId = useReactiveVar(ledgerVar);
-  const ledgerId = selectedLedgerId ?? accountLedgerId;
+  // The bell shows no count of the previous ledger while a link opens another.
+  const awaiting = useAwaitsLedger();
+  const ledgerId = selectedLedgerId ?? (awaiting ? null : accountLedgerId);
   const full = useGetLedgerErrorsQuery({
     variables: { ledgerId: ledgerId ?? "" },
     skip: !ledgerId,
