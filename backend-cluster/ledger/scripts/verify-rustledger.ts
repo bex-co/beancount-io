@@ -16876,6 +16876,118 @@ async function main(): Promise<void> {
       ]),
     `a pad filled after a balance it posts into re-checks that balance (got ${JSON.stringify(mutualPads)})`,
   );
+  // Since 0.25 the engine sizes each padding as Beancount's pad plugin does,
+  // from the padded account's subtree without other pads' padding plus that
+  // pad's own earlier padding, and lets the first balance in a currency on
+  // the account or a child fill or use up its pad (w6/m14). 0.24 counted
+  // every padding and filled a pad only from its own account's balance, so
+  // each of these passed or padded another amount (w31-routine/014,
+  // w31-routine/195). The errors are bean-check 3.2.3's and the padding
+  // bean-query's, on the same text.
+  const padOutcome = async (...lines: string[]) => {
+    const { errors, directives } = await parseLedgerFiles(
+      { "main.beancount": lines.join("\n") },
+      "main.beancount",
+      { today: "2099-01-01" },
+    );
+    return {
+      errors: errors.map((e) => `${e.code}@${e.line} ${e.message}`),
+      padding: directives.flatMap((directive) =>
+        directive.type === "transaction" && directive.flag === "P"
+          ? directive.postings.map(
+              (posting) =>
+                `${directive.date} ${posting.account} ${posting.units?.number} ${posting.units?.currency}`,
+            )
+          : [],
+      ),
+    };
+  };
+  deepStrictEqual(
+    await padOutcome(
+      "2026-09-01 open Assets:A USD",
+      "2026-09-01 open Assets:B USD",
+      "2026-09-03 pad Assets:A Assets:B",
+      "2026-09-04 balance Assets:A 100 USD",
+      "2026-09-05 pad Assets:B Assets:A",
+      "2026-09-06 balance Assets:B 50 USD",
+    ),
+    {
+      errors: [
+        "E2001@6 Balance failed for Assets:B: expected 50 USD, got -50 USD",
+      ],
+      padding: [
+        "2026-09-03 Assets:A 100 USD",
+        "2026-09-03 Assets:B -100 USD",
+        "2026-09-05 Assets:B 50 USD",
+        "2026-09-05 Assets:A -50 USD",
+      ],
+    },
+    "a later pad is sized without the padding an earlier pad posted into its account",
+  );
+  deepStrictEqual(
+    await padOutcome(
+      "2026-09-01 open Assets:A USD",
+      "2026-09-01 open Assets:B USD",
+      "2026-09-03 pad Assets:A Assets:A",
+      "2026-09-04 balance Assets:A 100 USD",
+      "2026-09-05 pad Assets:A Assets:B",
+      "2026-09-06 balance Assets:A 50 USD",
+    ),
+    {
+      errors: [
+        "E2001@4 Balance failed for Assets:A: expected 100 USD, got 0 USD",
+        "E2001@6 Balance failed for Assets:A: expected 50 USD, got -50 USD",
+      ],
+      padding: [
+        "2026-09-03 Assets:A 100 USD",
+        "2026-09-03 Assets:A -100 USD",
+        "2026-09-05 Assets:A -50 USD",
+        "2026-09-05 Assets:B 50 USD",
+      ],
+    },
+    "a pad after a self pad is sized from the self pad's padding leg alone",
+  );
+  const childBalanceOpens = [
+    "2026-09-01 open Assets:A USD",
+    "2026-09-01 open Assets:A:Sub USD",
+    "2026-09-01 open Equity:Opening USD",
+  ];
+  const childBalance = [
+    "2026-09-03 pad Assets:A Equity:Opening",
+    "2026-09-04 balance Assets:A:Sub 10 USD",
+    "2026-09-05 balance Assets:A 50 USD",
+  ];
+  deepStrictEqual(
+    await padOutcome(...childBalanceOpens, ...childBalance),
+    {
+      errors: [
+        "E2001@5 Balance failed for Assets:A:Sub: expected 10 USD, got 0 USD",
+        "E2001@6 Balance failed for Assets:A: expected 50 USD, got 10 USD",
+      ],
+      padding: [
+        "2026-09-03 Assets:A 10 USD",
+        "2026-09-03 Equity:Opening -10 USD",
+      ],
+    },
+    "a balance on a child account fills its parent's pad",
+  );
+  deepStrictEqual(
+    await padOutcome(
+      ...childBalanceOpens,
+      '2026-09-02 * "Deposit"',
+      "  Assets:A:Sub  10 USD",
+      "  Equity:Opening",
+      ...childBalance,
+    ),
+    {
+      errors: [
+        "E2003@7 Unused Pad entry",
+        "E2001@9 Balance failed for Assets:A: expected 50 USD, got 10 USD",
+      ],
+      padding: [],
+    },
+    "a passing balance on a child account uses up its parent's pad",
+  );
   const sourceCurrency = await padErrors(
     "2026-09-01 open Equity:Opening-Balances USD",
     "2026-09-01 open Assets:EurBank EUR",

@@ -1497,10 +1497,12 @@ its pad (w31-routine/213).
 
 Checked against stock bean-query 3.2.3 and Fava 1.31's `AdvancedFilter` on
 300 random ledgers of pads and balances with metadata of every kind: the
-padding's metadata differed on 81, and differs on none now. The 41 that
-still differ each have a balance on a child account that fills its parent's
-pad, padding the engine does not make (w31-routine/014). The BQL oracle's `pad-meta`
-queries and `scripts/padding-meta.ts` pin stock's answers.
+padding's metadata differed on 81. It then differed on 41, each with a
+balance on a child account that fills its parent's pad, padding rustledger
+0.24 did not make. Since 0.25 the engine makes it, and the padding's postings
+take that child balance's meta, as stock's do (w6/m14, w31-routine/014). The
+BQL oracle's `pad-meta` queries and `scripts/padding-meta.ts` pin stock's
+answers.
 
 ## Entry Context of an entry a plugin adds
 
@@ -2274,13 +2276,18 @@ which widened the tolerance. `yarn verify:rustledger`
 (`scripts/sell-gains-tolerance.ts`) pins stock's errors on the parse and a
 write preview.
 
-`pad-at-cost.ts` checks the padding the ledger keeps, so where that padding
-still differs from stock's, its errors follow the ledger's: stock lets a
-`balance` on a child account fill or use up its parent's `pad`, and the engine
-does not (w31-routine/014 waits on the engine for it). Checked against stock 3.2.3 on
-3,000 random ledgers with pads, balances, failed and `FIFO`, `LIFO` or `STRICT`
-sales and no child-account balance: the padding and every account's balance
-match stock's.
+`pad-at-cost.ts` checks the padding the ledger keeps, so its errors follow
+the ledger's padding. Checked against stock 3.2.3 on 3,000 random ledgers with
+pads, balances, failed and `FIFO`, `LIFO` or `STRICT` sales and no
+child-account balance: the padding and every account's balance match stock's.
+Since 0.25 the engine sizes each pad as stock's pad plugin does, from the
+padded account's subtree without other pads' padding, and a `balance` on a
+child account fills or uses up its parent's `pad` (w6/m14). On 1,000 random
+ledgers of pads, balances and transfers over a parent, two levels of children
+and a sibling (224 with a child's balance after its parent's pad, 498 with a
+pad whose source is in the padded subtree), the padding, the failed balances
+and the unused pads match bean-check 3.2.3's (w31-routine/014). `yarn
+verify:rustledger` pins two such sizing fixtures and two child-balance ones.
 
 rustledger 0.24 checked balances in a pass of its own, which read pads
 otherwise than the padding it booked and the ledger serves (w31-routine/273): it
