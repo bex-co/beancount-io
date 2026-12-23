@@ -502,6 +502,19 @@ function withoutPlan({
   return profile;
 }
 
+/**
+ * The feature flags MCP serves. The store purchase switches
+ * (`appStorePurchase`, `googlePlayPurchase`) say whether an app may sell a
+ * plan, so they stay off MCP under the same plan rule; REST and GraphQL keep
+ * them for the apps (w31-routine/649). A new flag reaches MCP only when added
+ * here.
+ */
+const MCP_FEATURE_FLAGS = [
+  "spendingReportSubscription",
+  "emailDelivery",
+  "selfHost",
+] as const;
+
 const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
   {
     name: "transactionCategorySuggestions",
@@ -647,7 +660,12 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
     mimeType: "application/json",
     read: async (_ctx, variables) => {
       featureFlagsQuery.parse(variables);
-      return JSON.stringify(await readFeatureFlags());
+      const flags = await readFeatureFlags();
+      return JSON.stringify(
+        Object.fromEntries(
+          MCP_FEATURE_FLAGS.map((name) => [name, flags[name]]),
+        ),
+      );
     },
   },
   {

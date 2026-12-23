@@ -47,8 +47,8 @@ who left that group, so the API key needs only Mail Send.
 The apps sell plans through their stores only when the store's switch is on:
 `APP_STORE_PURCHASE=true` for the iOS app, `GOOGLE_PLAY_PURCHASE=true` for the
 Android app. Both are off by default and always off with `SELF_HOST`. The
-public `featureFlags` read reports them as `appStorePurchase` and
-`googlePlayPurchase`. Turning one off hides new purchases in that app and
+public `featureFlags` read on REST and GraphQL reports them as
+`appStorePurchase` and `googlePlayPurchase` (MCP leaves them out, ADR 019). Turning one off hides new purchases in that app and
 nothing else: verified store plans keep their access, and the apps still
 confirm and restore purchases (ADR 001 D14).
 

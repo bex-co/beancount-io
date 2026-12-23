@@ -3173,7 +3173,11 @@ not a check of database or ledger-service readiness.
 The legacy `userId` argument is optional and does not change the result, which
 is the same for every caller: `spendingReportSubscription` (always `false`),
 `emailDelivery` (whether this deployment can send mail) and `selfHost` (whether
-the operator runs this stack for their own users).
+the operator runs this stack for their own users). REST and GraphQL also return
+the apps' store purchase switches, `appStorePurchase` and `googlePlayPurchase`;
+MCP leaves them out because the connector directories forbid an app to display
+subscription plans, and whether an app may sell one reads as that
+([ADR 019](../../../docs/adrs/ADR019-backend-v2-mcp-host-compatibility.md#amendments), 2026-10-09).
 
 These REST and GraphQL reads allow anonymous callers. MCP still requires its
 transport credential, but neither resource requires ledger scopes or a ledger

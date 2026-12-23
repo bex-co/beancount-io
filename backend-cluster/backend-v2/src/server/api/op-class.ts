@@ -714,8 +714,8 @@ const PROBE_VERBS: readonly VerbEntry[] = [
     class: "public" as const,
     rest: "GET /api-gateway/v1/feature-flags",
     mcpResource: "featureFlags",
-    mcpExempt:
-      "Exposed as an MCP resource; a public configuration read needs no action tool.",
+    // Field-level, so the verb stays on MCP and is not a `directory*` reason.
+    mcpExempt: `Exposed as an MCP resource; a public configuration read needs no action tool. The resource leaves out the store purchase switches \`appStorePurchase\` and \`googlePlayPurchase\`, which say whether an app may sell a plan (w31-routine/649). ${M.directoryPlans}`,
   },
 ].map((entry) => ({ ...entry, nonPdpReason: NON_PDP.publicProbe }));
 
