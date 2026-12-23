@@ -20,7 +20,7 @@ jest.mock("@/shared/logger", () => ({
 jest.mock("@/foundation/redis/redis-counter", () => mockFakeRedisCounter);
 jest.mock("@/foundation/redis/redis-admission", () => mockFakeRedisAdmission);
 
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { tmpdir } from "node:os";
@@ -34,6 +34,7 @@ import { apiKeyDigest } from "@/features/apikeys/service/api-key-service";
 import type { ApiKey } from "@/features/apikeys/data/api-key-model";
 import { clearRateLimitStores } from "@/shared/rate-limiter";
 import { setGitProxyHandler } from "../git-proxy-handler";
+import { gitHttpBackend, isolatedGitEnv, seedRepos } from "./git-http-backend";
 
 /**
  * Git over HTTPS as a real `git` client sees it (w3-routine/m68): the proxy in front
@@ -94,58 +95,6 @@ async function listen(server: http.Server) {
   return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 }
 
-/** `git http-backend` as a CGI behind a plain HTTP server. */
-function httpBackend(req: http.IncomingMessage, res: http.ServerResponse) {
-  forwarded.push(req.headers.authorization ?? "");
-  const url = new URL(req.url ?? "/", "http://gitea");
-  const header = (name: string) => {
-    const value = req.headers[name];
-    return typeof value === "string" ? value : "";
-  };
-  const child = spawn("git", ["http-backend"], {
-    env: {
-      PATH: process.env.PATH,
-      GIT_PROJECT_ROOT: root,
-      GIT_HTTP_EXPORT_ALL: "1",
-      GIT_CONFIG_NOSYSTEM: "1",
-      HOME: root,
-      PATH_INFO: url.pathname,
-      QUERY_STRING: url.search.slice(1),
-      REQUEST_METHOD: req.method ?? "GET",
-      CONTENT_TYPE: header("content-type"),
-      HTTP_CONTENT_ENCODING: header("content-encoding"),
-      GIT_PROTOCOL: header("git-protocol"),
-      REMOTE_USER: "alice",
-      REMOTE_ADDR: "127.0.0.1",
-    },
-  });
-  req.pipe(child.stdin);
-  let head = Buffer.alloc(0);
-  let headersDone = false;
-  child.stdout.on("data", (chunk: Buffer) => {
-    if (headersDone) {
-      res.write(chunk);
-      return;
-    }
-    head = Buffer.concat([head, chunk]);
-    const crlf = head.indexOf("\r\n\r\n");
-    const lf = head.indexOf("\n\n");
-    const end = crlf >= 0 ? crlf : lf;
-    if (end < 0) return;
-    const separator = crlf >= 0 ? 4 : 2;
-    for (const line of head.subarray(0, end).toString().split(/\r?\n/)) {
-      const colon = line.indexOf(":");
-      const name = line.slice(0, colon).trim();
-      const value = line.slice(colon + 1).trim();
-      if (name.toLowerCase() === "status") res.statusCode = parseInt(value, 10);
-      else res.setHeader(name, value);
-    }
-    headersDone = true;
-    res.write(head.subarray(end + separator));
-  });
-  child.stdout.on("end", () => res.end());
-}
-
 function proxyFor(policy: GitPasswordAuthPolicy, giteaUrl: string) {
   const models = {
     user: {
@@ -198,29 +147,13 @@ function proxyFor(policy: GitPasswordAuthPolicy, giteaUrl: string) {
 
 beforeAll(async () => {
   root = await mkdtemp(path.join(tmpdir(), "git-proxy-real-git-"));
-  for (const repo of ["book", "other"]) {
-    const dir = path.join(root, "alice", `${repo}.git`);
-    await run("git", ["init", "--bare", "-q", "-b", "main", dir]);
-    await run("git", ["-C", dir, "config", "http.receivepack", "true"]);
-  }
-  // Something to clone.
-  const seed = path.join(root, "seed");
-  await git(["init", "-q", "-b", "main", seed]);
-  await writeFile(path.join(seed, "main.beancount"), "; ledger\n");
-  await git(["-C", seed, "add", "."]);
-  await git(["-C", seed, "commit", "-q", "-m", "seed"]);
-  for (const repo of ["book", "other"]) {
-    await git([
-      "-C",
-      seed,
-      "push",
-      "-q",
-      path.join(root, "alice", `${repo}.git`),
-      "main",
-    ]);
-  }
+  await seedRepos(root, ["book", "other"]);
 
-  gitea = http.createServer(httpBackend);
+  const backend = gitHttpBackend(root);
+  gitea = http.createServer((req, res) => {
+    forwarded.push(req.headers.authorization ?? "");
+    backend(req, res);
+  });
   const giteaUrl = await listen(gitea);
   for (const policy of ["allow", "warn", "deny"] as const) {
     proxies[policy] = await listen(proxyFor(policy, giteaUrl));
@@ -244,16 +177,7 @@ afterAll(async () => {
 
 async function git(args: string[]) {
   return run("git", ["-c", "credential.helper=", ...args], {
-    env: {
-      PATH: process.env.PATH,
-      HOME: root,
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_TERMINAL_PROMPT: "0",
-      GIT_AUTHOR_NAME: "t",
-      GIT_AUTHOR_EMAIL: "t@example.com",
-      GIT_COMMITTER_NAME: "t",
-      GIT_COMMITTER_EMAIL: "t@example.com",
-    },
+    env: isolatedGitEnv(root),
   });
 }
 

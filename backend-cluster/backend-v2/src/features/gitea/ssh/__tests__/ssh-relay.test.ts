@@ -2,11 +2,14 @@ import {
   createServer,
   type Server as HttpServer,
   type IncomingMessage,
+  type ServerResponse,
 } from "node:http";
+import { randomBytes } from "node:crypto";
 import { Client } from "ssh2";
-import { SshProxyServer } from "../ssh-proxy-server";
-import { generateTestKeyPair } from "./test-keys";
-import { sshFingerprint, SshAuthenticator } from "../ssh-authenticator";
+import type { ClientChannel, Connection } from "ssh2";
+import { TTL } from "@/shared/cache";
+import { RequestSplitter } from "../git-http-bridge";
+import { startProxy, type Harness } from "./proxy-harness";
 import { buildRejectionReport } from "@/features/gitea/api/git-proxy-handler";
 
 jest.mock("@/shared/logger", () => ({
@@ -46,6 +49,8 @@ interface FakeGitea {
   /** Override the next POST response. */
   postStatus: number;
   postBody: string;
+  /** Handles POSTs in place of the above, for a test that drives the reply. */
+  onPost: ((req: IncomingMessage, res: ServerResponse) => void) | null;
 }
 
 async function startFakeGitea(): Promise<FakeGitea> {
@@ -56,6 +61,7 @@ async function startFakeGitea(): Promise<FakeGitea> {
     auth: [],
     postStatus: 200,
     postBody: "upstream-reply",
+    onPost: null,
   };
 
   const server: HttpServer = createServer((req: IncomingMessage, res) => {
@@ -70,6 +76,7 @@ async function startFakeGitea(): Promise<FakeGitea> {
       res.end(ADVERT_PREAMBLE(service) + ADVERT_BODY);
       return;
     }
+    if (state.onPost) return state.onPost(req, res);
     const body: Buffer[] = [];
     req.on("data", (c: Buffer) => body.push(c));
     req.on("end", () => {
@@ -85,119 +92,15 @@ async function startFakeGitea(): Promise<FakeGitea> {
   return state as FakeGitea;
 }
 
-interface Harness {
-  port: number;
-  clientKey: { publicKey: string; privateKey: string };
-  close: () => Promise<void>;
-}
-
-const feedCacheDel = jest.fn().mockResolvedValue(undefined);
-
-async function startProxy(giteaPort: number): Promise<Harness> {
-  const clientKey = generateTestKeyPair("client");
-  const blob = Buffer.from(clientKey.publicKey.split(" ")[1], "base64");
-  const giteaFactory = {
-    getAdminApiClient: () => ({
-      user: {
-        userCurrentListKeys: jest
-          .fn()
-          .mockImplementation(
-            async ({ fingerprint }: { fingerprint: string }) => ({
-              data:
-                fingerprint === sshFingerprint(blob)
-                  ? [{ fingerprint, user: { login: "un_alice" } }]
-                  : [],
-            }),
-          ),
-      },
-    }),
-  };
-  const userModel = {
-    getUserByUsername: jest.fn().mockResolvedValue({
-      id: "usr_1",
-      ledger_username: "un_alice",
-      ledger_password: "pw",
-    }),
-  };
-  const server = new SshProxyServer(
-    {
-      port: 0,
-      hostKeys: [generateTestKeyPair("test-host").privateKey],
-      gitea: { host: "127.0.0.1", port: giteaPort },
-      ledgerApiBaseUrl: "http://ledger.invalid",
-    },
-    new SshAuthenticator(
-      giteaFactory as never,
-      userModel as never,
-      {} as never,
-    ),
-    // No user matches the repo owner, so the shadow directive-limit check fails
-    // open on every push here. Deliberate: these tests assert the transport, and
-    // a verdict must never be able to change whether a push is forwarded.
-    {
-      models: { user: { getUserByUsername: async () => null } },
-      db: {},
-      stripe: {},
-      stores: {},
-      cacheHelper: { del: feedCacheDel },
-    } as never,
-  );
-  // eslint-disable-next-line no-restricted-syntax -- SshProxyServer.listen() binds 0.0.0.0 itself; unlike a hostless listen, that IPv4 wildcard is not handed a port held on 127.0.0.1.
-  await server.listen();
-  return {
-    port: (
-      server as unknown as { server: { address(): { port: number } } }
-    ).server.address().port,
-    clientKey,
-    close: () => server.close(),
-  };
-}
-
-interface ExecResult {
-  stdout: Buffer;
-  stderr: string;
-  code: number | null;
-  exitBeforeClose: boolean;
-}
-
-function run(
-  harness: Harness,
-  command: string,
-  body: string | Buffer,
-  opts: { env?: Record<string, string> } = {},
-): Promise<ExecResult> {
-  return new Promise((resolve, reject) => {
-    const client = new Client();
+/** Signs in once, for tests that open several channels on one connection. */
+async function connectClient(harness: Harness): Promise<Client> {
+  const client = new Client();
+  await new Promise<void>((resolve, reject) => {
     client.once("error", reject);
     client.once("ready", () => {
-      client.exec(command, { env: opts.env }, (err, stream) => {
-        if (err) return reject(err);
-        const stdout: Buffer[] = [];
-        let stderr = "";
-        let code: number | null = null;
-        let sawExit = false;
-        let exitBeforeClose = false;
-
-        stream.on("data", (c: Buffer) => stdout.push(c));
-        stream.stderr.on("data", (c: Buffer) => (stderr += c.toString()));
-        stream.on("exit", (c: number) => {
-          sawExit = true;
-          code = c;
-        });
-        stream.on("close", () => {
-          exitBeforeClose = sawExit;
-          client.end();
-          resolve({
-            stdout: Buffer.concat(stdout),
-            stderr,
-            code,
-            exitBeforeClose,
-          });
-        });
-
-        stream.write(body);
-        stream.end();
-      });
+      client.removeListener("error", reject);
+      client.on("error", () => {});
+      resolve();
     });
     client.connect({
       host: "127.0.0.1",
@@ -206,6 +109,148 @@ function run(
       privateKey: harness.clientKey.privateKey,
       readyTimeout: 5000,
     });
+  });
+  return client;
+}
+
+const UPLOAD = "git-upload-pack '/alice/ledger.git'";
+const RECEIVE = "git-receive-pack '/alice/ledger.git'";
+
+/** Opens an exec channel, or rejects with the error ssh2 reports for a refusal. */
+function openExec(
+  client: Client,
+  command = UPLOAD,
+  env?: Record<string, string>,
+): Promise<ClientChannel> {
+  return new Promise((resolve, reject) =>
+    client.exec(command, { env }, (err, stream) =>
+      err ? reject(err) : resolve(stream),
+    ),
+  );
+}
+
+/** Whether the server refused to open another channel on `client`. */
+async function refused(client: Client): Promise<boolean> {
+  return openExec(client).then(
+    (channel) => {
+      channel.close();
+      return false;
+    },
+    () => true,
+  );
+}
+
+interface Outcome {
+  stdout: Buffer;
+  stderr: string;
+  code: number | null;
+  exitBeforeClose: boolean;
+}
+
+/** What a channel prints until it closes. `live` shows stdout so far. */
+function outcome(channel: ClientChannel): {
+  done: Promise<Outcome>;
+  live: () => string;
+} {
+  const stdout: Buffer[] = [];
+  let stderr = "";
+  let code: number | null = null;
+  let sawExit = false;
+  channel.on("data", (c: Buffer) => stdout.push(c));
+  channel.stderr.on("data", (c: Buffer) => (stderr += c.toString()));
+  channel.on("exit", (c: number) => {
+    sawExit = true;
+    code = c;
+  });
+  return {
+    done: new Promise((resolve) =>
+      channel.on("close", () =>
+        resolve({
+          stdout: Buffer.concat(stdout),
+          stderr,
+          code,
+          exitBeforeClose: sawExit,
+        }),
+      ),
+    ),
+    live: () => Buffer.concat(stdout).toString(),
+  };
+}
+
+/** Runs one command on its own connection, sending `body` and then EOF. */
+async function run(
+  harness: Harness,
+  command: string,
+  body: string | Buffer,
+  opts: { env?: Record<string, string> } = {},
+): Promise<Outcome> {
+  const client = await connectClient(harness);
+  const channel = await openExec(client, command, opts.env);
+  const { done } = outcome(channel);
+  channel.write(body);
+  channel.end();
+  const result = await done;
+  client.end();
+  return result;
+}
+
+/** Ends a held upload-pack channel with an empty request, resolving its exit code. */
+async function finish(channel: ClientChannel): Promise<number | null> {
+  const { done } = outcome(channel);
+  channel.end("0000");
+  return (await done).code;
+}
+
+/** One turn of the event loop, which fake timers leave alone. */
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+/**
+ * Resolves once `ready()` holds, checking between turns of the event loop, for
+ * up to ten seconds of real time (the tests never fake `Date`).
+ */
+async function until(ready: () => boolean): Promise<void> {
+  const giveUp = Date.now() + 10_000;
+  while (!ready() && Date.now() < giveUp) await tick();
+  if (!ready()) throw new Error("condition never held");
+}
+
+/**
+ * Signs in three times and holds ten sessions, the account's limit: four on
+ * each of the first two connections, two on the third.
+ */
+async function fillAccount(harness: Harness) {
+  const clients = await Promise.all(
+    [0, 1, 2].map(() => connectClient(harness)),
+  );
+  const held = await Promise.all(
+    [4, 4, 2].map((n, i) =>
+      Promise.all(Array.from({ length: n }, () => openExec(clients[i]))),
+    ),
+  );
+  return { clients, held };
+}
+
+/** Resolves for each connection the proxy accepts from now on, once it closes. */
+function serverCloses(harness: Harness): Promise<void>[] {
+  const closes: Promise<void>[] = [];
+  harness.ssh.on("connection", (conn: Connection) =>
+    closes.push(new Promise((resolve) => conn.once("close", () => resolve()))),
+  );
+  return closes;
+}
+
+/** Fakes only the timers the proxy's request deadline uses. */
+function fakeDeadlineTimers(): void {
+  jest.useFakeTimers({
+    doNotFake: [
+      "Date",
+      "hrtime",
+      "nextTick",
+      "performance",
+      "queueMicrotask",
+      "setImmediate",
+      "clearImmediate",
+    ],
   });
 }
 
@@ -268,12 +313,12 @@ describe("SSH to HTTP bridge", () => {
   });
 
   it("drops the pusher's cached Latest Updates after a push, not after a fetch", async () => {
-    feedCacheDel.mockClear();
+    proxy.feedCacheDel.mockClear();
     await run(proxy, "git-upload-pack '/alice/ledger.git'", "0000");
-    expect(feedCacheDel).not.toHaveBeenCalled();
+    expect(proxy.feedCacheDel).not.toHaveBeenCalled();
 
     await run(proxy, "git-receive-pack '/alice/ledger.git'", MAIN_PUSH);
-    expect(feedCacheDel).toHaveBeenCalledWith("feed:gitea:all:usr_1");
+    expect(proxy.feedCacheDel).toHaveBeenCalledWith("feed:gitea:all:usr_1");
   });
 
   it("delivers exit-status before closing the channel", async () => {
@@ -513,5 +558,199 @@ describe("SSH to HTTP bridge", () => {
     );
     expect(after.code).toBe(0);
     expect(gitea.posts).toHaveLength(1);
+  });
+
+  describe("what one account can hold open", () => {
+    // A git operation opens one session; these limits are what keep one
+    // account from holding unbounded channels in the process that also serves
+    // GraphQL, REST and MCP.
+
+    /** Finishes every channel, expecting each to succeed. */
+    const finishAll = async (channels: ClientChannel[]) =>
+      expect(await Promise.all(channels.map(finish))).toEqual(
+        channels.map(() => 0),
+      );
+
+    it("refuses a fifth session on one connection while the four open ones still complete", async () => {
+      const client = await connectClient(proxy);
+      const open = () => Promise.all([0, 1, 2, 3].map(() => openExec(client)));
+      const held = await open();
+
+      expect(await refused(client)).toBe(true);
+      await finishAll(held);
+      // Every slot is free again.
+      await finishAll(await open());
+      client.end();
+    });
+
+    it("refuses an account its eleventh session across connections, until one closes", async () => {
+      const { clients, held } = await fillAccount(proxy);
+
+      // The third connection holds only two, so this is the account's limit.
+      expect(await refused(clients[2])).toBe(true);
+      expect(await finish(held[2].pop()!)).toBe(0);
+      held[2].push(await openExec(clients[2]));
+      expect(await refused(clients[2])).toBe(true);
+
+      await finishAll(held.flat());
+      for (const client of clients) client.end();
+    });
+
+    it("frees every slot a connection held when it drops", async () => {
+      const closes = serverCloses(proxy);
+
+      // Dropped abruptly, mid-request, the way a lost network drops them.
+      const first = await fillAccount(proxy);
+      for (const channel of first.held.flat()) channel.write("0010");
+      for (const client of first.clients) client.destroy();
+      await Promise.all(closes);
+
+      const second = await fillAccount(proxy);
+      expect(await refused(second.clients[2])).toBe(true);
+      await finishAll(second.held.flat());
+      for (const client of second.clients) client.end();
+    });
+  });
+
+  describe("a request that never completes", () => {
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+    });
+
+    it("is closed once its deadline passes, freeing its slot, while channels that sent nothing stay open", async () => {
+      const client = await connectClient(proxy);
+      const idle = [
+        await openExec(client),
+        await openExec(client),
+        await openExec(client),
+      ];
+      let idleClosed = 0;
+      for (const channel of idle) channel.on("close", () => (idleClosed += 1));
+      const stalled = await openExec(client);
+      const result = outcome(stalled).done;
+
+      fakeDeadlineTimers();
+      const pushed = jest.spyOn(RequestSplitter.prototype, "push");
+      // The start of a pkt-line, and then nothing.
+      stalled.write("0032want ");
+      await until(() => pushed.mock.calls.length > 0);
+      jest.advanceTimersByTime(TTL.MIN_5);
+
+      expect((await result).code).toBe(1);
+      expect(gitea.posts).toHaveLength(0);
+      expect(idleClosed).toBe(0);
+      // The connection was at its limit, so this needs the stalled slot.
+      const next = await openExec(client);
+      jest.useRealTimers();
+      for (const channel of [...idle, next]) {
+        expect(await finish(channel)).toBe(0);
+      }
+      client.end();
+    });
+
+    it("does not cut off a clone whose response takes longer than the deadline", async () => {
+      let reply: ServerResponse | null = null;
+      gitea.onPost = (req, res) => {
+        req.resume();
+        res.writeHead(200);
+        res.write("first,");
+        reply = res;
+      };
+      const client = await connectClient(proxy);
+      const channel = await openExec(client);
+      const result = outcome(channel);
+
+      fakeDeadlineTimers();
+      const pushed = jest.spyOn(RequestSplitter.prototype, "push");
+      // The request in two pieces, so the deadline is armed and then cleared
+      // once it is complete.
+      const request = pkt("want cafe\n") + "0000" + pkt("done\n");
+      channel.write(request.slice(0, 10));
+      await until(() => pushed.mock.calls.length === 1);
+      channel.end(request.slice(10));
+      await until(() => result.live().endsWith("first,"));
+      // Under the HTTP client's own five-minute idle limit, over ours.
+      jest.advanceTimersByTime(2 * TTL.MIN_1);
+      await tick();
+      reply!.end("last");
+
+      const { code, stdout } = await result.done;
+      expect(code).toBe(0);
+      expect(stdout.toString()).toMatch(/first,last$/);
+      client.end();
+    });
+
+    it("does not cut off a push whose pack takes longer than the deadline", async () => {
+      const client = await connectClient(proxy);
+      const channel = await openExec(client, RECEIVE);
+      const result = outcome(channel).done;
+      const commands = pkt("old new refs/heads/main\0report-status\n") + "0000";
+
+      fakeDeadlineTimers();
+      const pushed = jest.spyOn(RequestSplitter.prototype, "push");
+      // The command list in two pieces, so the deadline is armed and then
+      // cleared once the list is complete.
+      channel.write(commands.slice(0, 10));
+      await until(() => pushed.mock.calls.length === 1);
+      channel.write(commands.slice(10));
+      await until(() => pushed.mock.calls.length === 2);
+      jest.advanceTimersByTime(2 * TTL.MIN_1);
+      await tick();
+      channel.end("PACKDATA");
+
+      expect((await result).code).toBe(0);
+      expect(gitea.posts.map((p) => p.toString())).toEqual([
+        commands + "PACKDATA",
+      ]);
+      client.end();
+    });
+  });
+
+  it("holds a push back while Gitea is not reading it, then carries it byte for byte", async () => {
+    // The pack is read off the channel only as the request to Gitea takes it.
+    // Read eagerly, it would all be taken off the channel into memory and the
+    // client would never have to wait.
+    let release: () => void = () => {};
+    gitea.onPost = (req, res) => {
+      req.pause();
+      const body: Buffer[] = [];
+      release = () => {
+        req.on("data", (c: Buffer) => body.push(c));
+        req.resume();
+      };
+      req.on("end", () => {
+        gitea.posts.push(Buffer.concat(body));
+        res.writeHead(200);
+        res.end("upstream-reply");
+      });
+    };
+    // More than the stream, the request to Gitea and both sockets between
+    // them can hold, so only holding the client back keeps it from all
+    // being sent.
+    const body = Buffer.concat([
+      Buffer.from(pkt("old new refs/heads/main\0report-status\n") + "0000"),
+      randomBytes(32 * 1024 * 1024),
+    ]);
+    const client = await connectClient(proxy);
+    const channel = await openExec(client, RECEIVE);
+    const result = outcome(channel).done;
+    channel.write(body);
+    channel.end();
+
+    // Out of window with bytes still to send, and still so a while later.
+    const window = () =>
+      (channel as unknown as { outgoing: { window: number } }).outgoing.window;
+    await until(() => window() === 0);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(window()).toBe(0);
+    expect(channel.writableLength).toBeGreaterThan(0);
+    expect(gitea.posts).toHaveLength(0);
+
+    release();
+    expect((await result).code).toBe(0);
+    expect(gitea.posts).toHaveLength(1);
+    expect(gitea.posts[0].equals(body)).toBe(true);
+    client.end();
   });
 });

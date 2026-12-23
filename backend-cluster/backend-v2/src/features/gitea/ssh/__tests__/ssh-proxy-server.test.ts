@@ -385,14 +385,17 @@ describe("SshProxyServer", () => {
         }
       ).onClient(connection, "192.0.2.1");
 
-      /** Opens a session and runs one git command, all synchronously. */
+      /**
+       * Opens a session and runs one git command, all synchronously. Returns
+       * the refusal, called whether the session or the command was refused.
+       */
       const runCommand = () => {
         const session = new EventEmitter();
-        connection.emit("session", () => session);
-        const reject = jest.fn();
+        const refuse = jest.fn();
+        connection.emit("session", () => session, refuse);
         const stream = { exit: jest.fn(), end: jest.fn() };
-        session.emit("exec", () => stream, reject, { command: GIT_COMMAND });
-        return reject;
+        session.emit("exec", () => stream, refuse, { command: GIT_COMMAND });
+        return refuse;
       };
       /** One publickey request, resolved once the server accepts it. */
       const request = (pair: { privateKey: string }, signed: boolean) =>

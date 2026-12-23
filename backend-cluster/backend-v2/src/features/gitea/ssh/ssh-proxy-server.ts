@@ -46,11 +46,35 @@ const MAX_FETCH_REQUEST_BYTES = 8 * 1024 * 1024;
 import {
   stripServicePreamble,
   parseGitProtocol,
-  findRequestEnd,
+  RequestSplitter,
   type GitProtocol,
 } from "./git-http-bridge";
+import { ChannelInput } from "./channel-input";
 
 const log = logger.child({ module: "ssh-proxy" });
+
+/**
+ * Sessions one connection may hold open at once. A git operation opens one,
+ * and a client that runs several over one connection (OpenSSH's ControlMaster)
+ * rarely has more than a few going at a time.
+ */
+const MAX_SESSIONS_PER_CONNECTION = 4;
+
+/**
+ * Sessions one account may hold open across all of its connections. `bea`
+ * runs git one operation at a time; this leaves room for several machines or
+ * terminals at once, while bounding what one account can make the process that
+ * also serves GraphQL, REST and MCP hold.
+ */
+const MAX_SESSIONS_PER_ACCOUNT = 10;
+
+/**
+ * How long a request may take from its first byte to its last. Only a request
+ * in progress is timed: before it git may be running a pre-push hook, and
+ * after it the response takes as long as the transfer does. A real request is
+ * a burst of a few kilobytes, so this only ends one a client stopped sending.
+ */
+const REQUEST_TIMEOUT_MS = TTL.MIN_1;
 
 /**
  * Refused attempts one connection may make before the server hangs up. This is
@@ -155,6 +179,18 @@ interface AuthAttempts {
   closed: boolean;
 }
 
+/** One exec channel's git request, as each step of serving it needs it. */
+interface Exchange {
+  stream: ServerChannel;
+  input: ChannelInput;
+  request: GitExecRequest;
+  /** The repository's smart-HTTP URL on Gitea. */
+  base: string;
+  headers: Record<string, string>;
+  /** Aborted once the client closes the channel or the connection goes. */
+  signal: AbortSignal;
+}
+
 export interface SshProxyOptions {
   port: number;
   /** PEM or OpenSSH host key. Presented to every client, so changing it warns them. */
@@ -184,6 +220,8 @@ export interface SshProxyOptions {
  */
 export class SshProxyServer {
   private server: Server | null = null;
+  /** Open sessions per account, across its connections. */
+  private readonly sessionsByAccount = new Map<string, number>();
 
   constructor(
     private readonly options: SshProxyOptions,
@@ -244,16 +282,61 @@ export class SshProxyServer {
       });
     });
 
-    // By the time a connection closes it has either signed in or never will,
-    // so this is where its keys accepted without a signature are charged.
+    // This connection's open sessions, each by the function that frees its
+    // slot.
+    const sessions = new Set<() => void>();
+    let refusedSession = false;
+
     client.on("close", () => {
+      // By the time a connection closes it has either signed in or never will,
+      // so this is where its keys accepted without a signature are charged.
       attempts.closed = true;
       this.chargeUnsignedProbes(attempts);
+      // ssh2 tells no session that the connection under it went away.
+      for (const release of [...sessions]) release();
     });
 
     client.on("ready", () => {
-      client.on("session", (accept) => {
+      client.on("session", (accept, reject) => {
+        const identity = attempts.authenticated;
+        // ssh2 opens no session before sign-in. Refusing one anyway means
+        // every session counts against an account.
+        if (!identity) return reject();
+        const held = this.sessionsByAccount.get(identity.userId) ?? 0;
+        const limit =
+          sessions.size >= MAX_SESSIONS_PER_CONNECTION
+            ? "connection"
+            : held >= MAX_SESSIONS_PER_ACCOUNT
+              ? "account"
+              : null;
+        if (limit) {
+          // Once per connection, so a client that opens channels in a loop
+          // cannot flood the log.
+          if (!refusedSession) {
+            refusedSession = true;
+            log.warn("refused an ssh session past its limit", {
+              remote,
+              userId: identity.userId,
+              limit,
+            });
+          }
+          return reject();
+        }
+
+        // The slot is held until the client closes the channel, as SSH
+        // requires it to once the server has, or the connection goes.
+        this.sessionsByAccount.set(identity.userId, held + 1);
+        const closed = new AbortController();
+        const release = () => {
+          if (!sessions.delete(release)) return;
+          closed.abort();
+          const left = (this.sessionsByAccount.get(identity.userId) ?? 1) - 1;
+          if (left > 0) this.sessionsByAccount.set(identity.userId, left);
+          else this.sessionsByAccount.delete(identity.userId);
+        };
+        sessions.add(release);
         const session = accept();
+        session.on("close", release);
 
         // Gitea refuses interactive access over git SSH and so do we: a shell
         // or PTY here would be a foothold on the proxy itself.
@@ -276,17 +359,21 @@ export class SshProxyServer {
 
         session.on("exec", (accept, reject, info) => {
           const request = parseGitExecCommand(info.command);
-          const identity = attempts.authenticated;
-          if (!request || !identity) {
+          if (!request) {
             log.warn("refused an exec request", {
               command: info.command.slice(0, 120),
-              identified: Boolean(identity),
             });
             reject?.();
             return;
           }
-          const stream = accept();
-          void this.serve(stream, request, identity, protocol);
+          void this.serve(
+            accept(),
+            request,
+            identity,
+            protocol,
+            closed.signal,
+            () => client.end(),
+          );
         });
       });
     });
@@ -514,22 +601,40 @@ export class SshProxyServer {
     request: GitExecRequest,
     identity: SshIdentity,
     protocol: GitProtocol,
+    /**
+     * Aborted once the client closes the channel or the connection goes, so a
+     * cancelled push or fetch leaves no request in flight against Gitea with
+     * nobody to receive it. The stream's own `close` is no substitute: ssh2
+     * emits it only after the input is read to its end.
+     */
+    signal: AbortSignal,
+    endConnection: () => void,
   ): Promise<void> {
-    const base = `http://${this.options.gitea.host}:${this.options.gitea.port}/${request.owner}/${request.repo}.git`;
+    // Before anything is awaited, so what the client sends while the
+    // advertisement is fetched is held back too.
+    const input = new ChannelInput(stream, () => {
+      log.warn("closed an ssh connection that sent past its window", {
+        userId: identity.userId,
+      });
+      endConnection();
+    });
     const headers: Record<string, string> = {
       Authorization: `Basic ${identity.giteaAuth}`,
     };
     if (protocol === "v2") headers["Git-Protocol"] = "version=2";
-
-    // A cancelled push or fetch must not leave a request in flight against
-    // Gitea with nobody to receive it.
-    const cancel = new AbortController();
-    stream.on("close", () => cancel.abort());
+    const exchange: Exchange = {
+      stream,
+      input,
+      request,
+      base: `http://${this.options.gitea.host}:${this.options.gitea.port}/${request.owner}/${request.repo}.git`,
+      headers,
+      signal,
+    };
 
     try {
       const advert = await fetch(
-        `${base}/info/refs?service=${request.service}`,
-        { headers, signal: cancel.signal },
+        `${exchange.base}/info/refs?service=${request.service}`,
+        { headers, signal },
       );
       if (!advert.ok) {
         // 401/403 here is Gitea's answer about this user and this repository —
@@ -544,7 +649,7 @@ export class SshProxyServer {
         stripServicePreamble(Buffer.from(await advert.arrayBuffer())),
       );
 
-      await this.pumpRequests(stream, request, protocol, base, headers, cancel);
+      await this.pumpRequests(exchange, protocol);
       // A push is a commit: Latest Updates must show it at once.
       if (request.service === "git-receive-pack") {
         void invalidateUserFeed(this.limitDeps.cacheHelper, identity.userId);
@@ -552,12 +657,14 @@ export class SshProxyServer {
       stream.exit(0);
       stream.end();
     } catch (err) {
-      if (cancel.signal.aborted) return;
+      if (signal.aborted) return;
       log.error("failed to serve an ssh git request", {
         userId: identity.userId,
         err: (err as Error).message,
       });
       this.fail(stream, "Could not reach the git backend.");
+    } finally {
+      input.close();
     }
   }
 
@@ -585,12 +692,11 @@ export class SshProxyServer {
     );
   }
 
-  /** Ends the channel with a failure. Returns false so callers can `return` it. */
-  private fail(stream: ServerChannel, message: string): boolean {
+  /** Ends the channel with a failure. */
+  private fail(stream: ServerChannel, message: string): void {
     stream.stderr.write(`${message}\n`);
     stream.exit(1);
     stream.end();
-    return false;
   }
 
   /**
@@ -602,51 +708,40 @@ export class SshProxyServer {
    * but `main`, so a rejected push never reaches Gitea at all.
    */
   private async pumpRequests(
-    stream: ServerChannel,
-    request: GitExecRequest,
+    exchange: Exchange,
     protocol: GitProtocol,
-    base: string,
-    headers: Record<string, string>,
-    cancel: AbortController,
-  ): Promise<boolean> {
-    const write = isWrite(request);
-    let buf = Buffer.alloc(0);
-    let ended = false;
+  ): Promise<void> {
+    const { stream, input } = exchange;
+    const write = isWrite(exchange.request);
+    const splitter = new RequestSplitter(
+      protocol,
+      write,
+      write ? MAX_COMMAND_LIST_BYTES : MAX_FETCH_REQUEST_BYTES,
+    );
+    // Armed by a request's first bytes and cleared once it is complete.
+    let deadline: NodeJS.Timeout | undefined;
+    let timedOut = false;
+    // What the last chunk carried past the request it completed.
+    let carried: Buffer | null = null;
 
-    const chunks: Buffer[] = [];
-    let notify: (() => void) | null = null;
-    stream.on("data", (c: Buffer) => {
-      chunks.push(c);
-      notify?.();
-    });
-    stream.on("end", () => {
-      ended = true;
-      notify?.();
-    });
+    try {
+      for (;;) {
+        const chunk = carried ?? (await input.next());
+        carried = null;
+        if (chunk === null) {
+          // Client finished mid-request, or dropped the connection: nothing
+          // more to send, and the channel is already closing.
+          if (timedOut) {
+            this.fail(stream, "Gave up waiting for the rest of this request.");
+          }
+          return;
+        }
 
-    const more = () =>
-      new Promise<void>((resolve) => {
-        if (chunks.length > 0 || ended) return resolve();
-        notify = () => {
-          notify = null;
-          resolve();
-        };
-      });
-
-    for (;;) {
-      const boundary = findRequestEnd(buf, protocol, write);
-
-      if (boundary === undefined) {
-        return this.fail(stream, "Could not read this request.");
-      }
-      if (boundary === null) {
-        // Client finished mid-request, or dropped the connection: nothing more
-        // to send, and the channel is already closing.
-        if (ended) return true;
-        if (
-          buf.length >
-          (write ? MAX_COMMAND_LIST_BYTES : MAX_FETCH_REQUEST_BYTES)
-        ) {
+        const split = splitter.push(chunk);
+        if (split.kind === "unreadable") {
+          return this.fail(stream, "Could not read this request.");
+        }
+        if (split.kind === "too-large") {
           return this.fail(
             stream,
             write
@@ -654,164 +749,138 @@ export class SshProxyServer {
               : "This request is larger than this server will read.",
           );
         }
-        await more();
-        buf = Buffer.concat([buf, ...chunks.splice(0)]);
-        continue;
-      }
+        if (split.kind === "partial") {
+          // Closing the input wakes the read above with nothing, and lets the
+          // stream drop what it held; the splitter goes with this call.
+          deadline ??= setTimeout(() => {
+            timedOut = true;
+            input.close();
+          }, REQUEST_TIMEOUT_MS);
+          continue;
+        }
+        clearTimeout(deadline);
+        deadline = undefined;
+        if (split.rest.length > 0) carried = split.rest;
 
-      if (boundary.needsNegotiation) {
-        // A v0 client that closed a round of `have` lines and is waiting for
-        // an ACK before saying more. Over SSH the server would answer on the
-        // same connection; over HTTP there is no conversation to continue, so
-        // refusing is the only honest answer — forwarding half a negotiation
-        // would corrupt the transfer, which is far worse than a readable error.
-        //
-        // Fresh clones do not reach here — they have no `have` lines. What
-        // does is an incremental fetch under protocol.version=0, which git
-        // defaulted away from in 2.26.
-        return this.fail(
-          stream,
-          "An incremental fetch needs protocol v2 here; retry with " +
-            "-c protocol.version=2, or set protocol.version=2 in your git " +
-            "config.",
-        );
-      }
-
-      const body = buf.subarray(0, boundary.end);
-      buf = buf.subarray(boundary.end);
-
-      if (write) {
-        const scan = emptyScan();
-        advanceCommandListScan(body, scan);
-        if (!scan.complete || scan.malformed) {
+        if (split.needsNegotiation) {
+          // A v0 client that closed a round of `have` lines and is waiting for
+          // an ACK before saying more. Over SSH the server would answer on the
+          // same connection; over HTTP there is no conversation to continue,
+          // so refusing is the only honest answer — forwarding half a
+          // negotiation would corrupt the transfer, which is far worse than a
+          // readable error.
+          //
+          // Fresh clones do not reach here — they have no `have` lines. What
+          // does is an incremental fetch under protocol.version=0, which git
+          // defaulted away from in 2.26.
           return this.fail(
             stream,
-            "Could not read the ref updates in this push.",
+            "An incremental fetch needs protocol v2 here; retry with " +
+              "-c protocol.version=2, or set protocol.version=2 in your git " +
+              "config.",
           );
         }
-        const rejected = disallowedRefs(scan.refs);
-        if (rejected.length > 0) {
-          // Answered in the protocol so git prints the reason beside each ref,
-          // identically to the HTTP path — the wording is shared code.
-          stream.write(buildRejectionReport(rejected, scan.capabilities));
-          stream.exit(0);
-          stream.end();
-          return false;
-        }
 
-        // After the ref policy, before forwarding — the same position the HTTP
-        // path checks from, so a push that breaks both rules is reported
-        // identically on either transport.
-        //
-        // The client sends its pack straight after the command list without
-        // waiting, and the `data` handler above appends every chunk to `chunks`
-        // with no cap — so awaiting here would let a large push pile up in
-        // memory for the whole call. Pausing hands backpressure back to ssh2's
-        // channel window, where it belongs; `GATE_TIMEOUT_MS` bounds how long
-        // the pause can last.
-        stream.pause();
-        const verdict = await this.directiveLimitVerdict(
-          request,
-          headers,
-        ).catch((err: Error) => {
-          // A gate that throws must not stop a push: an over-limit user's only
-          // way back under is the app write path, and refusing on our own bug
-          // would take that away too.
-          log.warn("directive limit: check threw", {
-            owner: request.owner,
-            repo: request.repo,
-            err: err.message,
-          });
-          return null;
-        });
-        stream.resume();
-
-        // Refused before forwarding, so the push never reaches Gitea and the
-        // hook never sees it — which is why the user reads our wording. Same
-        // position as the HTTP path, using the same report builder.
-        if (verdict?.decision === "over") {
-          log.info("directive limit: refused a push", {
-            owner: request.owner,
-            repo: request.repo,
-            count: verdict.count,
-            limit: verdict.limit,
-          });
-          stream.write(
-            buildRejectionReport(
-              scan.refs.map((r) => r.ref),
-              scan.capabilities,
-              directiveLimitRefusal(verdict.count, verdict.limit),
-              directiveLimitExplanation(verdict.count, verdict.limit),
-            ),
-          );
-          stream.exit(0);
-          stream.end();
-          return false;
-        }
-        // A push carries its pack after the command list, and the client sends
-        // it without waiting, so the rest of the channel is the body.
-        await this.forward(
-          stream,
-          base,
-          request,
-          headers,
-          cancel,
-          body,
-          verdict,
-          {
-            // `ended` is now also set by close/error, so an abandoned push ends
-            // this generator instead of leaving the request body waiting on bytes
-            // that will never arrive.
-            rest: async function* () {
-              yield buf;
-              for (;;) {
-                if (chunks.length === 0) {
-                  if (ended) return;
-                  await more();
-                  continue;
-                }
-                for (const c of chunks.splice(0)) yield c;
-              }
-            },
-          },
-        );
         // The push is one request; the channel still needs its exit-status.
-        return true;
+        if (write) return this.forwardPush(exchange, split.body, carried);
+        await this.forward(exchange, split.body, null);
       }
-
-      await this.forward(stream, base, request, headers, cancel, body, null);
-      if (ended && buf.length === 0 && chunks.length === 0) return true;
+    } finally {
+      clearTimeout(deadline);
     }
+  }
+
+  /**
+   * Apply the push rules to a complete command list and forward the push,
+   * starting its pack with `packStart`, whatever of it came with the list.
+   */
+  private async forwardPush(
+    exchange: Exchange,
+    commands: Buffer,
+    packStart: Buffer | null,
+  ): Promise<void> {
+    const { stream, input, request } = exchange;
+    const scan = emptyScan();
+    advanceCommandListScan(commands, scan);
+    if (!scan.complete || scan.malformed) {
+      return this.fail(stream, "Could not read the ref updates in this push.");
+    }
+    const rejected = disallowedRefs(scan.refs);
+    if (rejected.length > 0) {
+      // Answered in the protocol so git prints the reason beside each ref,
+      // identically to the HTTP path — the wording is shared code.
+      stream.write(buildRejectionReport(rejected, scan.capabilities));
+      stream.exit(0);
+      stream.end();
+      return;
+    }
+
+    // After the ref policy, before forwarding — the same position the HTTP
+    // path checks from, so a push that breaks both rules is reported
+    // identically on either transport. The client sends its pack straight
+    // after the command list without waiting; nothing reads the input while
+    // this runs, so the stream holds it back at its high-water mark, and
+    // `GATE_TIMEOUT_MS` bounds how long that lasts.
+    const verdict = await this.directiveLimitVerdict(
+      request,
+      exchange.headers,
+    ).catch((err: Error) => {
+      // A gate that throws must not stop a push: an over-limit user's only
+      // way back under is the app write path, and refusing on our own bug
+      // would take that away too.
+      log.warn("directive limit: check threw", {
+        owner: request.owner,
+        repo: request.repo,
+        err: err.message,
+      });
+      return null;
+    });
+
+    // Refused before forwarding, so the push never reaches Gitea and the
+    // hook never sees it — which is why the user reads our wording. Same
+    // position as the HTTP path, using the same report builder.
+    if (verdict?.decision === "over") {
+      log.info("directive limit: refused a push", {
+        owner: request.owner,
+        repo: request.repo,
+        count: verdict.count,
+        limit: verdict.limit,
+      });
+      stream.write(
+        buildRejectionReport(
+          scan.refs.map((r) => r.ref),
+          scan.capabilities,
+          directiveLimitRefusal(verdict.count, verdict.limit),
+          directiveLimitExplanation(verdict.count, verdict.limit),
+        ),
+      );
+      stream.exit(0);
+      stream.end();
+      return;
+    }
+
+    // A push carries its pack after the command list, so the rest of the
+    // channel is the body. It is read only as the request to Gitea takes it,
+    // so a slow upstream holds the client back instead of filling memory; it
+    // ends when ssh2 ends the input, including when the client goes away.
+    const queued = packStart ? [commands, packStart] : [commands];
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const chunk = queued.shift() ?? (await input.next());
+        if (chunk === null) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    await this.forward(exchange, body, verdict);
   }
 
   /** POST one request body and stream Gitea's response back to the client. */
   private async forward(
-    stream: ServerChannel,
-    base: string,
-    request: GitExecRequest,
-    headers: Record<string, string>,
-    cancel: AbortController,
-    head: Buffer,
+    { stream, request, base, headers, signal }: Exchange,
+    body: Buffer | ReadableStream<Uint8Array>,
     /** Non-null only for a push, which is the only request a hook rules on. */
     verdict: DirectiveLimitVerdict | null,
-    streaming?: { rest: () => AsyncGenerator<Buffer> },
   ): Promise<void> {
-    // A large push must flow through rather than accumulate, so the body is a
-    // stream whenever the pack follows.
-    const body = streaming
-      ? new ReadableStream<Uint8Array>({
-          async start(controller) {
-            controller.enqueue(head);
-            try {
-              for await (const chunk of streaming.rest())
-                controller.enqueue(chunk);
-            } finally {
-              controller.close();
-            }
-          },
-        })
-      : head;
-
     const response = await fetch(`${base}/${request.service}`, {
       method: "POST",
       headers: {
@@ -819,9 +888,9 @@ export class SshProxyServer {
         "Content-Type": `application/x-${request.service}-request`,
       },
       body: body as BodyInit,
-      signal: cancel.signal,
+      signal,
       // Required by Node whenever the body is a stream.
-      ...(streaming ? { duplex: "half" } : {}),
+      ...(body instanceof ReadableStream ? { duplex: "half" } : {}),
     } as RequestInit);
 
     if (!response.ok || !response.body) {

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { itWithSshKeygen } from "./ssh-keygen-available";
+import { itWithSshKeygen } from "./openssh-available";
 import { sshFingerprint, SshAuthenticator } from "../ssh-authenticator";
 import { generateTestKeyPair } from "./test-keys";
 
