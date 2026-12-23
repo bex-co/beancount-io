@@ -1027,7 +1027,10 @@ a `--date-birth` after the begin year's January 1 — naming the errors and
 writing nothing: `-o` is written by `bea`, only after the run validates, so a
 failed run leaves no new file and an existing `--force` target untouched.
 `bea treeify` exits 2 when its input has no hierarchical column to render,
-naming what it looked for — piping plain text is not a tree. It also
+naming what it looked for — piping plain text is not a tree. Neither is a column
+of bare root names (`Assets`, `Income`) with no full account name in it:
+`bea balance` and `bea report` print their own indented tree, so pipe the
+account query above instead. It also
 exits 2, naming both lines, when a row comes after a row that belongs under it
 (`Expenses:Food` after `Expenses:Food:Dining`), as a ranked `ORDER BY total
 DESC` or a `GROUP BY` without `ORDER BY` can list them: the rows must be in

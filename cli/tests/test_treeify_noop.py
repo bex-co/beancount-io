@@ -183,3 +183,92 @@ def test_treeify_does_not_validate_a_split_that_a_preset_replaces(tmp_path: Path
     result = _bea(tmp_path, "treeify", "--loose-accounts", "--split", "[", stdin=BALANCES)
     assert result.returncode == 0, result.stderr
     assert "Assets" in result.stdout
+
+
+LEDGER = """\
+option "operating_currency" "USD"
+2024-01-01 open Assets:Bank:Checking
+2024-01-01 open Income:Pay
+2024-01-02 * "x"
+  Assets:Bank:Checking  5 USD
+  Income:Pay
+"""
+
+
+@pytest.mark.parametrize("renamed", [False, True], ids=["english-roots", "renamed-root"])
+@pytest.mark.parametrize(
+    "report", [("balance",), ("report", "balance-sheet"), ("report", "income-statement")], ids=lambda args: args[-1]
+)
+def test_an_indented_report_is_not_drawn_over(tmp_path: Path, report: tuple[str, ...], renamed: bool) -> None:
+    """w1/681: the report's bare roots counted as an account column, so they moved and their children stayed."""
+    ledger = LEDGER
+    if renamed:
+        ledger = 'option "name_assets" "Aktiva"\n' + LEDGER.replace("Assets:", "Aktiva:")
+    (tmp_path / "main.bean").write_text(ledger)
+    printed = _bea(tmp_path, *report)
+    assert printed.returncode == 0, printed.stderr
+    assert "Pay" in printed.stdout or "Checking" in printed.stdout
+    notes = tmp_path / "notes.txt"
+    notes.write_text("IMPORTANT NOTES\n")
+
+    for target in ((), ("-o", "notes.txt")):
+        result = _bea(tmp_path, "treeify", *target, stdin=printed.stdout)
+
+        assert result.returncode == 2, result.stdout
+        assert result.stdout == ""
+        assert "no hierarchical column" in result.stderr
+        assert "'bea balance' and 'bea report' already print a tree" in result.stderr
+        assert "SELECT account, sum(position) GROUP BY account ORDER BY account" in result.stderr
+    assert notes.read_text() == "IMPORTANT NOTES\n"
+
+
+def test_the_query_the_refusal_names_draws_a_tree(tmp_path: Path) -> None:
+    (tmp_path / "main.bean").write_text(LEDGER)
+    printed = _bea(tmp_path, "query", "SELECT account, sum(position) GROUP BY account ORDER BY account")
+
+    result = _bea(tmp_path, "treeify", stdin=printed.stdout)
+
+    assert result.returncode == 0, result.stderr
+    assert "|-- Assets\n|   `-- Bank\n|       `-- Checking   5 USD\n`-- Income\n    `-- Pay" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Assets were sold\nplain words\n", "Assets  3 USD\nIncome  4 USD\n", "Assets\t3 USD\nIncome\t4 USD\n"],
+    ids=["prose", "roots-only", "roots-only-tabs"],
+)
+def test_a_column_of_bare_roots_has_no_hierarchy(tmp_path: Path, text: str) -> None:
+    result = _bea(tmp_path, "treeify", stdin=text)
+
+    assert result.returncode == 2, result.stdout
+    assert result.stdout == ""
+    assert "no hierarchical column" in result.stderr
+
+
+def test_a_bare_root_above_its_accounts_is_a_row(tmp_path: Path) -> None:
+    result = _bea(tmp_path, "treeify", stdin="Assets       3 USD\nAssets:Cash  1 USD\nIncome       4 USD\n")
+
+    assert result.returncode == 0, result.stderr
+    assert [line.rstrip() for line in result.stdout.splitlines()] == [
+        "|-- Assets    3 USD",
+        "|   `-- Cash  1 USD",
+        "`-- Income    4 USD",
+    ]
+
+
+def test_a_bare_root_beside_full_names_does_not_win_the_column(tmp_path: Path) -> None:
+    result = _bea(
+        tmp_path, "treeify", stdin="Income  Assets:Bank:Checking  3 USD\nIncome  Assets:Cash           1 USD\n"
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "`-- Checking" in result.stdout
+    assert "Income  " in result.stdout
+
+
+def test_a_chosen_pattern_still_draws_bare_names(tmp_path: Path) -> None:
+    """Only bea's own choice of column asks for a second component."""
+    result = _bea(tmp_path, "treeify", "-r", "(?:Assets|Income)", stdin="Assets  3 USD\nIncome  4 USD\n")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "|-- Assets  3 USD\n`-- Income  4 USD\n"

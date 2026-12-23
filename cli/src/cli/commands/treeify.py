@@ -43,6 +43,8 @@ _ACCOUNT_PATTERN = (
     rf"(?:(?!.*(?<!\S){_ENGLISH_ROOT}:)(?:[A-Z]|[^\x00-\x7F]){_LETTERS}(?::{_COMPONENT})+"
     rf"|{_ENGLISH_ROOT}(?::{_COMPONENT})*)"
 )
+# Matches nowhere, so upstream reports that it found no column.
+_NO_ACCOUNTS = r"(?!)"
 _DEFAULT_DELIMITER = r"[ \t]+"
 _TAB_STOP = 8
 # Upstream's `-F` and `-A` presets, which replace both the pattern and the split.
@@ -142,6 +144,10 @@ def _decide_pattern(text: str, delimiter: str | None) -> str:
     runs upstream's own grouping and validity rule here, in linear time,
     then anchors the match to the winning column: an English-root column
     first, else the one with the most components, else the leftmost (w5/769).
+
+    A bare root is a row of a column that also holds a name under some root,
+    but a column of nothing else has no hierarchy: `bea balance` indents its
+    own tree, and the title "Income Statement" starts with a root (w1/681).
     """
     try:
         joined = delimiter if delimiter is not None else _DEFAULT_DELIMITER
@@ -172,6 +178,8 @@ def _decide_pattern(text: str, delimiter: str | None) -> str:
         key = (not english, -components, left)
         if best is None or key < best:
             best, winner = key, left
+    if best is not None and best[1] == -1:
+        return _NO_ACCOUNTS
     if winner <= 0:
         # Leftmost or nothing: upstream agrees without an anchor, and a miss
         # reaches its no-column report.
@@ -670,8 +678,9 @@ def treeify(ctx: typer.Context) -> None:
         output.replay(completed.stderr, sys.stderr)
         raise UsageError(
             "treeify found no hierarchical column to render (colon-separated names like Assets:Cash). "
-            "Pipe balances or an account listing, not plain text; for names outside Beancount's account "
-            "grammar, pass -A (loose accounts) or your own -r pattern."
+            "'bea balance' and 'bea report' already print a tree; pipe one full account name per row, as "
+            "bea query 'SELECT account, sum(position) GROUP BY account ORDER BY account' prints. For names "
+            "outside Beancount's account grammar, pass -A (loose accounts) or your own -r pattern."
         )
     launch.check_native(completed, "treeify")
     rendered = _restore_cells(completed.stdout or "", cell_marks) if cell_marks else completed.stdout
