@@ -8,6 +8,7 @@ import http from "http";
 
 import cookie from "koa-cookie";
 import { restMetricsMiddleware } from "@/metrics/koa-middleware";
+import { firstChars } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import { cookieDomainNeedsConfig } from "@/shared/cookie-utils";
 import { readSelfHost } from "@/config/self-host";
@@ -106,7 +107,7 @@ export async function startServer(): Promise<void> {
     // will ever send.
     logger.warn(
       "SELF_HOST is set to a value that is neither on nor off, so it is OFF. Use true or false.",
-      { value: selfHostSetting.unrecognized.slice(0, 40) },
+      { value: firstChars(selfHostSetting.unrecognized, 40) },
     );
   }
 

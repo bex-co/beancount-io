@@ -54,7 +54,7 @@ import { z, type ZodTypeAny } from "zod";
 
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
-import { BadUserInputError, NotFoundError } from "@/shared/errors";
+import { BadUserInputError, cutChars, NotFoundError } from "@/shared/errors";
 import { assertNoNulDeep } from "@/shared/assert-no-nul";
 import { NUL_EXEMPT_PATHS } from "@/shared/nul-exempt-paths";
 import { logger } from "@/shared/logger";
@@ -1078,7 +1078,7 @@ export function assembleMcpRegistry(
         return refuseMcpRequest(
           new NotFoundError(
             "Prompt",
-            name.length > 120 ? `${name.slice(0, 120)}…` : name,
+            cutChars(name, 120),
             "No prompt by that name. Call `prompts/list` for the inventory.",
           ),
           "MCP prompt fetch failed",

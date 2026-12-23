@@ -14,6 +14,8 @@
  * It reads fields by name rather than by class, so a wrapped or plain-object
  * error is summarised the same way.
  */
+import { cutChars } from "@/shared/errors";
+
 export interface AiErrorSummary {
   name: string;
   message: string;
@@ -60,7 +62,7 @@ function safeMessage(message: string): string {
     )
     .replace(/\b([a-z][a-z\d+.-]*:\/\/[^\s?#"'<>]*)[?#][^\s"'<>]*/gi, "$1")
     .replace(/\bdata:[\w.+-]+\/[\w.+-]+[;,][^\s"'<>]*/gi, "data:…");
-  return text.length > MESSAGE_MAX ? `${text.slice(0, MESSAGE_MAX)}…` : text;
+  return cutChars(text, MESSAGE_MAX);
 }
 
 function withoutQuery(url: string): string {

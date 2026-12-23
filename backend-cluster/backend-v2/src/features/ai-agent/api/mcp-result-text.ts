@@ -1,4 +1,5 @@
 import { BQL_ROW_COUNT, BQL_TRUNCATED } from "../tools/bql-result-metadata";
+import { cutChars } from "@/shared/errors";
 import { rowTotal } from "@/shared/page-info";
 import { CUT_AT_CEILING, CUT_AT_RESULT_CEILING } from "../utils/result-ceiling";
 
@@ -241,5 +242,5 @@ function countNoun(count: number, noun: string, plural = `${noun}s`): string {
 
 function firstLine(text: string): string {
   const [line = ""] = text.split("\n");
-  return line.length > 200 ? `${line.slice(0, 197)}...` : line;
+  return cutChars(line, 200, "...", 197);
 }
