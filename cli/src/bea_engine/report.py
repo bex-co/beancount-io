@@ -1680,6 +1680,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
 
     matches = _report_filter_match(filtered.account, filtered.ledger.root_accounts) if filtered.account else None
     start, end = bounds
+    window = filtered.date_range
     rows: list[dict[str, Any]] = []
     unpriced: list[dict[str, Any]] = []
     dated_after: list[dict[str, Any]] = []
@@ -1689,6 +1690,11 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     # postings dropped every cover and reported each short opening as a sale
     # (w5/1035), so the lots are tracked from the first entry, whatever the
     # date bounds, and only what a posting actually closed is reported.
+    # `--time` picks the sales as the bounds do, so the walk reads the loaded
+    # transactions, not `filtered.entries`: its clamp replaces everything
+    # before the period with `<summarize>` entries that name no source line,
+    # and a `{{1000.00 USD}}` lot bought earlier lost its written total and
+    # read a basis of 333.333...3 (w1/673).
     held_lots: dict[str, Any] = {}
     # Each account's net units of a commodity per cost currency. `"NONE"`
     # booking matches no lot: a sale written `{100 USD}` is dated its own
@@ -1700,9 +1706,14 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     # (1000.00 over three units read 999.999...9) until `_at_cost` rounds it
     # as the sale's gain was booked.
     total_costs: set[tuple[Any, ...]] = set()
-    for entry in filtered.entries:
+    for entry in filtered.ledger.all_entries:
         if not isinstance(entry, Transaction):
             continue
+        reported = (
+            (window is None or window.begin <= entry.date < window.end)
+            and (start is None or entry.date >= start)
+            and (end is None or entry.date <= end)
+        )
         for posting in entry.postings:
             units = posting.units
             cost = posting.cost
@@ -1736,7 +1747,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
             # `abs()` rounds to the 28-digit context; `copy_abs()` keeps the
             # exact posted magnitudes so the clamp cannot overstate a close.
             quantity = min(before.copy_abs(), units.number.copy_abs())
-            if (start is not None and entry.date < start) or (end is not None and entry.date > end):
+            if not reported:
                 continue
             if matches is not None and not matches(posting.account):
                 continue

@@ -3283,6 +3283,8 @@ is written with, so a gain written `-266.667` beside `600.00` reads
 `1000.00`; three separate 1-unit sales for `600.00` read `333.33` each,
 and their `266.67` gains are the `-266.67` each sale books. The compound
 lot reads `910.00`, as `{{910.00 USD}}` does.
+A sale's row reads the same whether `--time` or the date bounds select it,
+even when its lot was bought before the period.
 A closed lot is whatever a priced posting actually reduced, long or short:
 covering a short (or settling a costed foreign-currency payable) reports the
 opening cost as proceeds and the cover price as basis, and opening a short

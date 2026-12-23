@@ -13,6 +13,8 @@ from __future__ import annotations
 import csv
 import io
 import json
+import random
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -547,3 +549,162 @@ def test_unequal_lots_share_the_total_by_running_quantity(tmp_path: Path) -> Non
     rows = [(row["acquired"], row["quantity"]["number"], row["proceeds"]["number"]) for row in _gains(tmp_path, ledger)]
 
     assert rows == [("2025-01-02", "1", "3.33"), ("2025-01-03", "2", "6.67")]
+
+
+BOUGHT_BEFORE = """\
+option "operating_currency" "USD"
+2024-01-01 open Assets:Cash USD
+2024-01-01 open Assets:Broker "FIFO"
+2024-01-01 open Assets:Pool "NONE"
+2024-01-01 open Assets:Whole "FIFO"
+2024-01-01 open Liabilities:Short "FIFO"
+2024-01-01 open Income:Gains
+
+2024-01-02 * "open a lot in each account"
+  Assets:Broker       6 AAA {{2000.00 USD}}
+  Assets:Pool         3 BBB {{1000.00 USD}}
+  Assets:Whole        3 CCC {{1000.00 USD}}
+  Liabilities:Short  -3 DDD {{1000.00 USD}}
+  Assets:Cash
+
+2024-06-03 * "a sale before the period"
+  Assets:Broker  -1 AAA {} @ 600.00 USD
+  Assets:Cash     600.00 USD
+  Income:Gains
+
+2025-03-03 * "sell one"
+  Assets:Broker  -1 AAA {} @ 600.00 USD
+  Assets:Cash     600.00 USD
+  Income:Gains
+
+2025-03-04 * "sell one from the pool, naming its lot"
+  Assets:Pool  -1 BBB {333.3333333333333333333333333 USD, 2024-01-02} @ 600.00 USD
+  Assets:Cash   600.00 USD
+  Income:Gains
+
+2025-04-03 * "sell the whole lot"
+  Assets:Whole  -3 CCC {} @ 600.00 USD
+  Assets:Cash    1800.00 USD
+  Income:Gains
+
+2025-05-05 * "cover one"
+  Liabilities:Short  1 DDD {} @ 100.00 USD
+  Assets:Cash       -100.00 USD
+  Income:Gains
+
+2025-06-05 * "a reduction without a price"
+  Assets:Broker  -1 AAA {}
+  Assets:Cash     600.00 USD
+  Income:Gains
+
+2026-02-02 * "a sale after the period"
+  Assets:Broker  -1 AAA {} @ 600.00 USD
+  Assets:Cash     600.00 USD
+  Income:Gains
+"""
+
+YEAR_BOUNDS = ("--from-date", "2025-01-01", "--to-date", "2025-12-31")
+
+
+def _reported(path: Path, tmp_path: Path, *period: str) -> tuple[Any, Any, Any, list[dict[str, str]], list[str]]:
+    """A period's rows, totals and unpriced reductions, its CSV rows, and its text below the heading's period."""
+
+    def out(*args: str) -> str:
+        proc = bea(["--file", str(path), *args, *period], tmp_path)
+        assert proc.returncode == 0, proc.stderr
+        return proc.stdout
+
+    data = json.loads(out("--json", "report", "capital-gains"))["data"]
+    table = list(csv.DictReader(io.StringIO(out("report", "capital-gains", "--format", "csv"))))
+    text = [line for line in out("report", "capital-gains").splitlines() if " USD" in line]
+    return data["rows"], data["totals"], data["unpriced_reductions"], table, text
+
+
+@pytest.mark.parametrize("compound", [False, True], ids=["total", "compound"])
+def test_a_lot_bought_before_the_time_period_reads_its_booked_gain(tmp_path: Path, compound: bool) -> None:
+    """`--time` read each lot from the clamp's opening entries, at 28 digits: a basis of 333.33...3 (w1/673)."""
+    ledger = BOUGHT_BEFORE
+    if compound:
+        ledger = ledger.replace("{{1000.00 USD}}", "{300.00 # 100.00 USD}")
+        ledger = ledger.replace("{{2000.00 USD}}", "{300.00 # 200.00 USD}")
+    path = write_ledger(tmp_path, ledger)
+
+    by_time = _reported(path, tmp_path, "--time", "2025")
+
+    rows, totals, unpriced, table, _ = by_time
+    assert by_time == _reported(path, tmp_path, *YEAR_BOUNDS)
+    figures = [
+        ("2025-03-03", "600.00", "333.33", "266.67"),
+        ("2025-03-04", "600.00", "333.33", "266.67"),
+        ("2025-04-03", "1800.00", "1000.00", "800.00"),
+        # The cover receives the short's cost and pays the price.
+        ("2025-05-05", "333.33", "100.00", "233.33"),
+    ]
+    assert [(r["sold"], *(r[k]["number"] for k in ("proceeds", "basis", "gain"))) for r in rows] == figures
+    assert [(r["sold"], r["proceeds"], r["basis"], r["gain"]) for r in table if r["proceeds"]] == figures
+    assert {row["acquired"] for row in rows} == {"2024-01-02"}
+    assert totals["more_than_one_year"] == {"USD": "1566.67"}
+    assert [item["date"] for item in unpriced] == ["2025-06-05"]
+
+
+def _generated(seed: int) -> str:
+    """Two years of random total-cost, compound and per-unit lots, long and short, sold in random parts."""
+    rng = random.Random(seed)
+    text = [
+        'option "operating_currency" "USD"',
+        "2023-01-01 open Assets:Cash",
+        "2023-01-01 open Income:Gains",
+    ]
+    accounts = {"Assets:Fifo": "FIFO", "Assets:Lifo": "LIFO", "Assets:Pool": "NONE", "Liabilities:Short": "FIFO"}
+    text += [f'2023-01-01 open {account} "{method}"' for account, method in accounts.items()]
+    held = dict.fromkeys(accounts, 0)
+    pool: list[tuple[date, str]] = []
+    day = date(2023, 1, 2)
+    for _ in range(16):
+        day += timedelta(days=rng.randint(20, 80))
+        account = rng.choice(list(accounts))
+        sign = -1 if account == "Liabilities:Short" else 1
+        amount = rng.choice(["{}", "{}.00", "{}.50", "{}.125"]).format(rng.randint(100, 3000))
+        text.append(f'\n{day} * "entry"')
+        if held[account] and rng.random() < 0.6:
+            units = rng.randint(1, held[account])
+            spec = "{}"
+            if account == "Assets:Pool":
+                units = 1
+                lot, number = rng.choice(pool)
+                spec = f"{{{number} USD, {lot}}}"
+            price = rng.choice([f" @ {amount} USD", f" @@ {amount} USD", ""])
+            text.append(f"  {account}  {-sign * units} AAA {spec}{price}")
+            text.append(f"  Assets:Cash  {sign * (units if ' @ ' in price else 1) * Decimal(amount)} USD")
+            text.append("  Income:Gains")
+            held[account] -= units
+            if account == "Assets:Pool" and not held[account]:
+                pool.clear()
+        else:
+            units = rng.choice([3, 6, 7, 9])
+            spec = rng.choice([f"{{{{{amount} USD}}}}", f"{{100.00 # {amount} USD}}", f"{{{amount} USD}}"])
+            if account == "Assets:Pool":
+                spec = f"{{{{{amount} USD}}}}"
+                pool.append((day, str(Decimal(amount) / units)))
+            text += [f"  {account}  {sign * units} AAA {spec}", "  Assets:Cash"]
+            held[account] += units
+    return "\n".join(text) + "\n"
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_a_sale_reads_the_same_whatever_period_selects_it(tmp_path: Path, seed: int) -> None:
+    """Every format gives a period's `--time` and date bounds one answer: the whole report's rows sold in it."""
+    path = write_ledger(tmp_path, _generated(seed))
+    rows, _, unpriced, table, text = _reported(path, tmp_path)
+    assert rows
+
+    for year in sorted({row["sold"][:4] for row in rows}):
+        by_time = _reported(path, tmp_path, "--time", year)
+
+        assert by_time == _reported(path, tmp_path, "--from-date", f"{year}-01-01", "--to-date", f"{year}-12-31")
+        assert by_time[0] == [row for row in rows if row["sold"].startswith(year)]
+        assert by_time[2] == [item for item in unpriced if item["date"].startswith(year)]
+        assert by_time[3] == [row for row in table if row["sold"].startswith(year)]
+        # Columns fit the rows shown, so a line's cells are compared, not its padding.
+        sales = [line.split() for line in text if line.startswith(year)]
+        assert [line.split() for line in by_time[4] if line.startswith(year)] == sales
