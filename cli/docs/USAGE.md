@@ -86,8 +86,8 @@ bea price --no-cache -e USD:yahoo/AAPL   # fetch quotes (not bea add price)
 Each enable installs a reviewed, hash-pinned lock (`engine-optional-*.lock` in
 release artifacts) into the engine venv only. `bea import --csv` continues to
 work without Beangulp. `bea add price` still records a supplied quote without
-Beanprice. Licenses are recorded in
-[ADR014](../../docs/adrs/ADR014-cli-beancount-parity.md#optional-ecosystem-licenses-m20).
+Beanprice. Licenses are recorded in the
+[engine manifest](../src/cli/engine/manifest.json).
 Customer ledger skills follow the same one-install boundary (m21).
 
 ## Global options

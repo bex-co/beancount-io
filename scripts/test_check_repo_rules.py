@@ -181,6 +181,86 @@ class RepoRulesTest(unittest.TestCase):
         files = dict(CLEAN, **{"mobile/deploy.sh": 'EAS_CLI="eas-cli@latest"\n'})
         self.assertFails(rules.run(self.repo(files)), "mobile/deploy.sh: eas-cli@latest floats")
 
+    def heading_errors(self, files: dict[str, str]) -> list[str]:
+        return rules.run(self.repo(dict(CLEAN, **files)))
+
+    def test_renamed_heading_fails(self) -> None:
+        files = {
+            "cli/docs/USE.md": "# Use\n\nSee [licenses](../../docs/other.md#old-name).\n",
+            "docs/other.md": "# Other\n\n## Old name\n",
+        }
+        self.assertEqual(self.heading_errors(files), [])
+        files["docs/other.md"] = "# Other\n\n## New name\n"
+        errors = self.heading_errors(files)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertFails(errors, "cli/docs/USE.md:3: links to '../../docs/other.md#old-name', but docs/other.md has no")
+
+    def test_same_file_heading_link(self) -> None:
+        page = "---\nname: x\n---\n# Page\n\n[a](#the-end-w1004)\n\n## The end (w1/004)\n"
+        self.assertEqual(self.heading_errors({"docs/page.md": page}), [])
+        errors = self.heading_errors({"docs/page.md": page.replace("(w1/004)", "(w1-x/004)")})
+        self.assertFails(errors, "docs/page.md:6: links to '#the-end-w1004'")
+
+    def test_every_link_form_is_checked(self) -> None:
+        for link in (
+            "[a](<other.md#gone>)",
+            '[a](other.md#gone "title")',
+            "[a]: ./other.md#gone",
+            '<a href="other.md#gone">a</a>',
+            "[a](/docs/other.md#gone)",
+            "[a](https://github.com/bex-co/beancount-io/blob/main/docs/other.md#gone)",
+        ):
+            with self.subTest(link):
+                files = {"docs/page.md": link + "\n", "docs/other.md": "# Other\n"}
+                self.assertFails(self.heading_errors(files), "but docs/other.md has no such heading")
+                files["docs/other.md"] = "# Gone\n"
+                self.assertEqual(self.heading_errors(files), [])
+
+    def test_other_sites_and_code_are_not_heading_links(self) -> None:
+        page = "[a](https://example.com/x.md#gone) `[b](#gone)`\n\n```md\n[c](#gone)\n```\n\n<!-- [d](#gone) -->\n"
+        self.assertEqual(self.heading_errors({"docs/page.md": page}), [])
+
+    def test_duplicate_headings_are_numbered(self) -> None:
+        page = "# Fix\n\n# Fix\n\n# Fix\n\n[a](#fix) [b](#fix-1) [c](#fix-2)\n"
+        self.assertEqual(self.heading_errors({"docs/page.md": page}), [])
+        errors = self.heading_errors({"docs/page.md": page + "[d](#fix-3)\n"})
+        self.assertEqual(len(errors), 1, errors)
+        self.assertFails(errors, "'#fix-3'")
+
+    def test_heading_slugs(self) -> None:
+        for heading, slug in {
+            "## The `bea add_price --no-cache` command": "the-bea-add_price---no-cache-command",
+            "## `__init__` and `<path>`": "__init__-and-path",
+            "## snake_case, _emphasis_ and __strong__": "snake_case-emphasis-and-strong",
+            "## A [link](https://example.com/x) & **bold** ##": "a-link--bold",
+            "## \U0001f680 Launch": "-launch",
+            "## Launch \U0001f680": "launch-",
+            "## 2026-11-15 \u2014 Caf\u00e9": "2026-11-15--caf\u00e9",
+            "## \u8bb0\u8d26 101": "\u8bb0\u8d26-101",
+            "Setext\n------": "setext",
+        }.items():
+            with self.subTest(heading):
+                self.assertEqual(rules.markdown_anchors(heading), {slug})
+
+    def test_explicit_ids_are_anchors(self) -> None:
+        page = '<a id="old-name"></a>\n\n## New name\n\n[a](#old-name)\n'
+        self.assertEqual(self.heading_errors({"docs/page.md": page}), [])
+        in_code = page.replace('<a id="old-name"></a>', '`<a id="old-name"></a>`')
+        self.assertFails(self.heading_errors({"docs/page.md": in_code}), "'#old-name'")
+
+    def test_heading_inside_a_code_fence_is_no_anchor(self) -> None:
+        for fenced in ("```sh\n# Install\n```", "~~~\n```\n# Install\n~~~", "````md\n```\n# Install\n```\n````"):
+            with self.subTest(fenced):
+                page = f"[a](#install)\n\n{fenced}\n"
+                self.assertFails(self.heading_errors({"docs/page.md": page}), "'#install'")
+                self.assertEqual(self.heading_errors({"docs/page.md": page + "\n# Install\n"}), [])
+
+    def test_board_is_exempt_from_heading_links(self) -> None:
+        self.assertEqual(self.heading_errors({".pm/w1/001.md": "[a](#gone) [b](../../docs/guide.md#gone)\n"}), [])
+        # A link into the board is still checked.
+        files = {".pm/README.md": "# Board\n", "docs/page.md": "[a](../.pm/README.md#gone)\n"}
+        self.assertFails(self.heading_errors(files), "but .pm/README.md has no such heading")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

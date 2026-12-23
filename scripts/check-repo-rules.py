@@ -18,17 +18,23 @@ instruction. Run from anywhere: `python3 scripts/check-repo-rules.py`.
    declares its default token permissions, a downloaded archive is verified
    before it is unpacked, no job holding a write token runs npm code, and
    eas-cli is called by exact version.
+6. Heading links resolve: a Markdown link to `#heading`, in the same file or
+   another tracked one, names an anchor GitHub generates or an explicit `id`.
+   The `.pm/` board is exempt: its closed items describe the tree of their day.
 """
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
 import subprocess
 import sys
+import unicodedata
 from collections import Counter
 from pathlib import Path
+from urllib.parse import unquote
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -66,6 +72,21 @@ UNPACK = re.compile(r"(?<![\w./-])(?:tar|unzip)\s")
 VERIFY = re.compile(r"\bsha256sum\s+(?:-c|--check)\b|\bshasum\s+-a\s*256\s+(?:-c|--check)\b|\bcosign\s+verify-blob\b")
 EAS_CLI = re.compile(r"\beas-cli@([^\s'\"]+)")
 LINK_TARGET = re.compile(r"\]\(\s*<?([^)\s>]+)")
+MARKDOWN = (".md", ".mdx")
+REPO_URL = re.compile(r"https://github\.com/bex-co/beancount-io(?:/blob/main/([^#]+))?/?(?=#)")
+FRONT_MATTER = re.compile(r"\A---\n.*?\n---(?=\n|\Z)", re.DOTALL)
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+FENCE = re.compile(r"^(?:[ \t>]|[-*+] |\d+[.)] )*(`{3,}|~{3,})(.*)$")
+CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.*?)(?<!`)\1(?!`)")
+ATX_HEADING = re.compile(r"^(?:[ >]{0,6}|[-*+] )#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+SETEXT_UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+NOT_SETEXT_TEXT = re.compile(r"^\s*(?:$|[#>|]|[-*+] |\d+[.)] )")
+EXPLICIT_ID = re.compile(r"<[a-zA-Z][^>]*?\s(?:id|name)=[\"']([^\"']+)")
+# An inline link, a reference definition, or an HTML href that carries a #fragment.
+HEADING_LINK = re.compile(
+    r"\]\(\s*<?([^)\s>]*#[^)\s>]+)|^ {0,3}\[[^\]]+\]:\s*<?([^\s>]*#[^\s>]+)|\bhref=[\"']([^\"']*#[^\"']+)",
+    re.MULTILINE,
+)
 
 
 def tracked_files(root: Path) -> list[str]:
@@ -327,7 +348,118 @@ def check_ci_inputs(root: Path, files: list[str], errors: list[str]) -> None:
                     )
 
 
-CHECKS = (check_package_boundaries, check_gpl_containment, check_scratch, check_adrs, check_ci_inputs)
+def blank(match: re.Match[str]) -> str:
+    """The match as spaces, so line numbers after it still hold."""
+    return re.sub(r"[^\n]", " ", match.group(0))
+
+
+def markdown_prose(text: str) -> str:
+    """Markdown with front matter, fenced code and comments blanked, line for line."""
+    lines: list[str] = []
+    fence = ""
+    for line in FRONT_MATTER.sub(blank, text).split("\n"):
+        mark = FENCE.match(line)
+        if fence:
+            if mark and mark.group(1).startswith(fence) and not mark.group(2).strip():
+                fence = ""
+            lines.append("")
+        elif mark and not (mark.group(1)[0] == "`" and "`" in mark.group(2)):
+            fence = mark.group(1)
+            lines.append("")
+        else:
+            lines.append(line)
+    return HTML_COMMENT.sub(blank, "\n".join(lines))
+
+
+def rendered(text: str) -> str:
+    """What a heading's Markdown displays, outside code spans. (Slugs drop `*` and `~` anyway.)"""
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
+    text = re.sub(r"\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])", r"\1", text)
+    text = re.sub(r"<[^>]+>", "", text)
+    text = re.sub(r"(?<![\w\\])(_{1,3})(?=\S)(.+?)(?<=[^\s\\])\1(?!\w)", r"\2", text)
+    return html.unescape(text)
+
+
+def heading_slug(heading: str) -> str:
+    """GitHub's anchor for a heading: lower case, spaces to hyphens, punctuation and emoji dropped."""
+    text, end = "", 0
+    for span in CODE_SPAN.finditer(heading):
+        text += rendered(heading[end : span.start()]) + span.group(2)
+        end = span.end()
+    text += rendered(heading[end:])
+    return "".join(
+        "-" if c == " " else c
+        for c in text.strip().lower()
+        if c in " -" or unicodedata.category(c)[0] in "LMN" or unicodedata.category(c) == "Pc"
+    )
+
+
+def markdown_anchors(prose: str) -> set[str]:
+    """Every fragment a link may name: heading slugs, numbered when repeated, and explicit ids."""
+    anchors: set[str] = set()
+    repeats: Counter[str] = Counter()
+    previous = ""
+    for line in prose.split("\n"):
+        heading = None
+        if atx := ATX_HEADING.match(line):
+            heading = atx.group(1)
+        elif SETEXT_UNDERLINE.match(line) and not NOT_SETEXT_TEXT.match(previous):
+            heading = previous
+        if heading is not None:
+            slug = anchor = heading_slug(heading)
+            while anchor in anchors:
+                repeats[slug] += 1
+                anchor = f"{slug}-{repeats[slug]}"
+            anchors.add(anchor)
+        previous = line
+    return anchors | {value.lower() for value in EXPLICIT_ID.findall(CODE_SPAN.sub(blank, prose))}
+
+
+def check_heading_links(root: Path, files: list[str], errors: list[str]) -> None:
+    prose: dict[str, str] = {}
+    for path in files:
+        if path.endswith(MARKDOWN):
+            try:
+                prose[path] = markdown_prose((root / path).read_text(encoding="utf-8", errors="ignore"))
+            except OSError:
+                continue
+    anchors: dict[str, set[str]] = {}
+    for path, text in prose.items():
+        if path.startswith(".pm/"):
+            continue
+        text = CODE_SPAN.sub(blank, text)
+        for match in HEADING_LINK.finditer(text):
+            link = match.group(1) or match.group(2) or match.group(3)
+            target, _, fragment = REPO_URL.sub(lambda m: "/" + (m.group(1) or "README.md"), link).partition("#")
+            if re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:|//", target):
+                continue
+            target = unquote(target)
+            if target.startswith("/"):
+                target = os.path.normpath(target.lstrip("/"))
+            elif target:
+                target = os.path.normpath(os.path.join(os.path.dirname(path), target))
+            else:
+                target = path
+            if target not in prose:  # Not Markdown, or a missing file, which the packages' path checks report.
+                continue
+            if target not in anchors:
+                anchors[target] = markdown_anchors(prose[target])
+            if unquote(fragment).lower() not in anchors[target] | {"top"}:
+                line = text.count("\n", 0, match.start()) + 1
+                errors.append(
+                    f"{path}:{line}: links to '{link}', but {target} has no such heading or id. "
+                    "Retarget the link to the heading's current anchor, or to where the content moved."
+                )
+
+
+CHECKS = (
+    check_package_boundaries,
+    check_gpl_containment,
+    check_scratch,
+    check_adrs,
+    check_ci_inputs,
+    check_heading_links,
+)
 
 
 def run(root: Path = REPO_ROOT) -> list[str]:
@@ -344,7 +476,7 @@ def main() -> int:
         print(f"FAIL: {error}", file=sys.stderr)
     if errors:
         return 1
-    print("OK: package boundaries, GPL containment, scratch, ADR index, CI inputs")
+    print("OK: package boundaries, GPL containment, scratch, ADR index, CI inputs, heading links")
     return 0
 
 

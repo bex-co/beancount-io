@@ -516,7 +516,6 @@ linked under Dropped.
 
 ## Inbox
 
-- [054](054.md) — Check Markdown heading anchors in check-repo-rules.py (minor; scripts and docs; ~45m) ← user request via /pmx, 2026-12-23; user routed to w6
 
 
 
