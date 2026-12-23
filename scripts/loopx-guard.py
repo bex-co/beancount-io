@@ -9,7 +9,9 @@ pick in the same breath. Prose cannot enforce itself. This can.
 This script answers questions of fact and keeps time; it never judges. What
 "actionable" means, in every mode:
 
-- An open inbox note (`.pm/<wN>/NNN.md`) is actionable.
+- An open inbox note (`.pm/<wN>/NNN.md`) is actionable. Only a name `/pm`
+  numbers is a note: any other file beside the notes (a source report,
+  `DO_NOT_DO.md`, the README) is reference, and is never listed or dispatched.
 - An open milestone (`.pm/<wN>/mN/`) is actionable when at least one of its
   open tasks has every written `depends_on` done. A milestone whose tasks all
   wait on unfinished work elsewhere is *waiting*: it neither holds the loop
@@ -253,6 +255,8 @@ PSEUDO_ID = re.compile(r"(?:routine|ci):[a-z0-9][a-z0-9-]{0,63}")
 ITEM_LABEL = re.compile(rf"({WS_NAME})/([A-Za-z0-9][A-Za-z0-9_.-]{{0,127}})")
 COMMIT = re.compile(r"[0-9a-fA-F]{7,40}")
 TASK_FILE = re.compile(r"t\d+[\w.-]*\.md")
+# An inbox note, numbered as `/pm` numbers it: 001.md to 999.md, then 1000.md.
+NOTE_FILE = re.compile(r"\d{3,}\.md")
 DEP_TASK = re.compile(rf"({WS})/(m[\w.]+)/(t[\w.-]+)")
 DEP_MILESTONE = re.compile(rf"({WS})/(m[\w.]+)")
 DEP_NOTE = re.compile(rf"({WS})/(\d[\w.-]*)")
@@ -372,14 +376,7 @@ def classify(entries: list[tuple[str, bool]]) -> tuple[list[str], list[str]]:
     moved there never counts.
     """
     milestones = sorted((name for name, is_dir in entries if is_dir and name.startswith("m")), key=natural)
-    notes = sorted(
-        (
-            name
-            for name, is_dir in entries
-            if not is_dir and name.endswith(".md") and name.lower() != "readme.md"
-        ),
-        key=natural,
-    )
+    notes = sorted((name for name, is_dir in entries if not is_dir and NOTE_FILE.fullmatch(name)), key=natural)
     return milestones, notes
 
 
@@ -521,8 +518,10 @@ def dep_unmet(tree: Tree, dep: str) -> bool:
     found = DEP_NOTE.fullmatch(dep)
     if found:
         queue, note = found.groups()
-        note = note.removesuffix(".md")
-        return any(f"{base}/{queue}/{place}{note}.md" in tree.files for place in ("", "blocked/"))
+        note = f"{note.removesuffix('.md')}.md"
+        return bool(NOTE_FILE.fullmatch(note)) and any(
+            f"{base}/{queue}/{place}{note}" in tree.files for place in ("", "blocked/")
+        )
     return False
 
 
@@ -536,7 +535,7 @@ def board(tree: Tree, workstream: str) -> dict:
             milestones[name] = [
                 task for task, nested in tree.children(f"{root}/{name}") if not nested and TASK_FILE.fullmatch(task)
             ]
-        elif not is_dir and name.endswith(".md") and name.lower() != "readme.md":
+        elif not is_dir and NOTE_FILE.fullmatch(name):
             notes.append(name)
     texts = tree.read_many([f"{root}/{name}/{task}" for name, tasks in milestones.items() for task in tasks])
 
@@ -607,7 +606,7 @@ def is_done(path: pathlib.Path) -> bool:
     text = path.read_text(encoding="utf-8", errors="replace")
     if frontmatter(text).get("status", "").lower() == "done":
         return True
-    return not TASK_FILE.fullmatch(path.name) and bool(RESOLVED.search(text))
+    return bool(NOTE_FILE.fullmatch(path.name)) and bool(RESOLVED.search(text))
 
 
 def task_files(directory: pathlib.Path) -> list[pathlib.Path]:
@@ -683,7 +682,7 @@ def tidy(workstream: str) -> dict:
             (rf"^([ \t]*- \[) (\][ \t]+\*\*{name}\*\*)", r"\1x\2"),
             (rf"\]\((\./)?{name}/", rf"](\g<1>done/{milestone.name}/"),
         )
-    for note in sorted((p for p in root.iterdir() if p.is_file() and p.suffix == ".md" and p.name.lower() != "readme.md"), key=lambda p: natural(p.name)):
+    for note in sorted((p for p in root.iterdir() if p.is_file() and NOTE_FILE.fullmatch(p.name)), key=lambda p: natural(p.name)):
         target = root / "done" / note.name
         if is_done(note) and free(note, target):
             move(note, target)
@@ -1325,10 +1324,17 @@ def blocked_review(workstream: str) -> tuple[list[str], int]:
     """Blocked items whose content changed since `board` last listed them, and the count of the rest."""
     current: dict[str, str] = {}
     blocked = f"{ws_dir(workstream)}/blocked"
+
+    def item(name: str, is_dir: bool) -> bool:
+        """A blocked milestone (`mN/`) or inbox note (`NNN.md`), not a reference file parked beside them."""
+        return name.startswith("m") if is_dir else bool(NOTE_FILE.fullmatch(name))
+
     if private(workstream):
         # Not in git, so no blob or tree hashes: digest each item's files instead.
         top = project_dir() / blocked
         for entry in sorted(top.iterdir()) if top.is_dir() else []:
+            if not item(entry.name, entry.is_dir()):
+                continue
             digest = hashlib.sha1()
             for file in sorted(p for p in [entry, *entry.rglob("*")] if p.is_file()):
                 try:
@@ -1342,8 +1348,9 @@ def blocked_review(workstream: str) -> tuple[list[str], int]:
             for line in listed.stdout.splitlines():
                 meta, _, path = line.partition("\t")
                 parts = meta.split()
-                if len(parts) >= 3 and path:
-                    current[path.rsplit("/", 1)[-1]] = parts[2]
+                name = path.rsplit("/", 1)[-1]
+                if len(parts) >= 3 and path and item(name, parts[1] == "tree"):
+                    current[name] = parts[2]
     path = board_state_path(workstream)
     seen = read_json(path).get("blocked")
     seen = seen if isinstance(seen, dict) else {}

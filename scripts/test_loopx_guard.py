@@ -173,6 +173,16 @@ class GuardTest(GuardFixture):
         self.assertEqual(self.stop(A), {})
         self.assertEqual(self.marks(), [])
 
+    def test_files_beside_the_notes_are_not_work(self) -> None:
+        self.run_guard("start", "w5", "--no-listen", session=A)
+        root = self.repo / ".pm" / "w5"
+        (root / "report.md").write_text("the source report the notes came from\n")
+        (root / "DO_NOT_DO.md").write_text("never this\n")
+        self.assertIn("the next pick is w5/779.md", self.stop(A)["reason"])
+        (root / "779.md").unlink()
+        self.assertEqual(self.stop(A), {})  # only reference files are left: drained
+        self.assertEqual(self.marks(), [])
+
     def test_drained_listening_loop_is_held_until_a_wait_runs(self) -> None:
         self.assertIn("listens when drained", self.run_guard("start", "w2", session=A).stdout)
         self.drain_w2()
@@ -342,6 +352,12 @@ class DependencyTest(GuardFixture):
         done = self.repo / ".pm" / "w5" / "done"
         done.mkdir()
         (self.repo / ".pm" / "w5" / "m9").rename(done / "m9")
+        self.assertIn("the next pick is w2/m60", self.stop(A)["reason"])
+
+    def test_a_dependency_on_a_file_that_is_not_a_note_holds_nothing_back(self) -> None:
+        self.run_guard("start", "w2", session=A)
+        self.task("w2/m60/t001.md", depends_on=["w5/2026-review"])
+        (self.repo / ".pm" / "w5" / "2026-review.md").write_text("a source report\n")
         self.assertIn("the next pick is w2/m60", self.stop(A)["reason"])
 
     def test_one_workable_task_makes_the_milestone_actionable(self) -> None:
@@ -1074,8 +1090,8 @@ class BoardTest(RemoteFixture):
         self.push("board")
         self.pull()
 
-    def board(self) -> dict:
-        result = self.run_guard("board", "w2")
+    def board(self, workstream: str = "w2") -> dict:
+        result = self.run_guard("board", workstream)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
@@ -1095,6 +1111,25 @@ class BoardTest(RemoteFixture):
         self.assertEqual(self.board()["blocked"], {"review": ["113.md"], "unchanged": 1})
         self.run_guard("start", "w2")  # a new run reviews every blocked item once
         self.assertEqual(self.board()["blocked"]["review"], ["113.md", "m3"])
+
+    def test_files_beside_the_notes_are_neither_ready_nor_blocked(self) -> None:
+        self.write(".pm/w3/README.md", "# w3\n")
+        self.write(".pm/w3/001.md", "note\n")
+        self.write(".pm/w3/report.md", "the source report the notes came from\n")
+        self.write(".pm/w3/DO_NOT_DO.md", "never this\n")
+        self.write(".pm/w3/blocked/002.md", "blocked: needs the owner\n")
+        self.write(".pm/w3/blocked/report.md", "evidence for 002\n")
+        self.push("a workstream with its source report")
+        self.pull()
+        facts = self.board("w3")
+        self.assertEqual((facts["ready"], facts["next"]), (["001.md"], "w3/001.md"))
+        self.assertEqual(facts["blocked"], {"review": ["002.md"], "unchanged": 0})
+
+    def test_a_note_past_999_is_still_a_note(self) -> None:
+        self.write(".pm/w2/1000.md", "note\n")
+        self.push("note 1000")
+        self.pull()
+        self.assertEqual(self.board()["ready"], ["m4", "010.md", "1000.md"])
 
     def test_a_due_routine_is_next_only_when_nothing_is_ready(self) -> None:
         self.write(".pm/w2/routine/README.md", "| name | command | every |\n| --- | --- | --- |\n| cli-qa | `/qa-find-bugs-cli w2 LAND=1` | 30m |\n")
@@ -1870,6 +1905,16 @@ class PrivateBoardTest(RemoteFixture):
         self.assertEqual(self.json_of("board", PRIVATE)["blocked"]["review"], ["007.md"])
         self.assertEqual(self.json_of("board", "w1")["ready"], [])  # the public w1 is another queue
         self.assertTrue((self.repo / ".git" / "loopx" / "board-internal-w1.state").exists())
+
+    def test_files_beside_the_private_notes_are_neither_work_nor_tidied(self) -> None:
+        report = self.private("report.md", "the source report\n\n**Resolved** findings are listed last\n")
+        self.private("DO_NOT_DO.md", "never this\n")
+        self.private("blocked/report.md", "evidence for 007\n")
+        facts = self.json_of("board", PRIVATE)
+        self.assertEqual(facts["ready"], ["m3", "005.md"])
+        self.assertEqual(facts["blocked"]["review"], ["007.md"])
+        self.assertNotIn("tidied", facts)
+        self.assertTrue(report.is_file())
 
     def test_refuses_a_private_board_that_git_would_track(self) -> None:
         (self.repo / ".gitignore").write_text("")
