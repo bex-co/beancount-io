@@ -23,7 +23,7 @@ What `bea` 0.3.1 already supports, checked in source at the `cli-v0.3.1` tag and
 | Transaction metadata, tags, links on a one-off write | `bea add transaction --meta 'key:value' --tag … --link …` |
 | Posting-level metadata | Batch JSON (`add transactions --from -`): each posting takes `meta`. The native `--posting` text is one posting line and carries none. |
 | Reading metadata | Beanquery `meta(key)` (posting), `entry_meta(key)` (transaction), `any_meta(key)` (posting, falling back to the transaction) |
-| Age of an open item | Local date subtraction (`2026-02-01 - min(date)`); hosted query surfaces lack it ([w6/017](../../.pm/w6/017.md)) |
+| Age of an open item | Local date subtraction (`2026-02-01 - min(date)`); hosted query surfaces lack it ([w6/017](../../.pm/w6/blocked/017.md)) |
 
 On the scratch ledger, an invoice of 1,080 (1,000 services plus 80 stated tax) and a second of 500, then one processor payout applying 400 to the first and 500 to the second with a 26.40 fee, left one open invoice of 680.00. That figure equals the receivable balance. An invoice written with the native recipe and its identity at transaction level aged the same way. A software charge split 30.00/20.00 across two projects reported per project. The per-project totals plus the unattributed bucket equalled the income and expense totals.
 
@@ -102,4 +102,4 @@ Proposed for `.pm/DO_NOT_DO.md`, pending the owner's decision:
 - Every business procedure shares one set of names and identities, so receivables, aging, collected tax, and the close page compose without a translation layer. A ledger that already uses other names keeps them: procedures read the ledger's accounts before proposing any of these.
 - A payment that spans several documents must go through the batch recipe, because only batch postings carry their own metadata. A future native posting-metadata option would lift that without changing the convention.
 - The catalog needs a new preset version to open collected-tax and payroll liabilities and a draws account for `business@1` users ([w2/097](../../.pm/w2/blocked/097.md)). Until then, procedures propose those opens at first use.
-- Aging works on local `bea` only until hosted queries support date subtraction ([w6/017](../../.pm/w6/017.md)).
+- Aging works on local `bea` only until hosted queries support date subtraction ([w6/017](../../.pm/w6/blocked/017.md)).
