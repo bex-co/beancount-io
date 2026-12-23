@@ -22,9 +22,9 @@ from typing import Any
 
 from bea_engine import protocol
 from bea_engine.ledger.text import (
+    ISO_DATE,
     checked_operating_currencies,
     fold_account,
-    parse_iso_date,
     raw_skips,
     regex_reads_otherwise,
 )
@@ -1596,25 +1596,30 @@ def _register_root(pattern: str, active: list[str], matched: list[str]) -> str |
     return None
 
 
-def _date_bounds(from_date: str | None, to_date: str | None) -> tuple[date | None, date | None]:
-    """Inclusive window bounds for every report; malformed input is refused.
+def _date_bound(option: str, value: str | None) -> date | None:
+    """One window bound; a wrong shape and a day that does not exist are refused apart.
 
     Only YYYY-MM-DD, as every other date flag reads it: `date.fromisoformat`
     also reads ISO basic (`20260101`) and week dates (`2026-W01-1` is
     2025-12-29), so a typo would silently scope the report to another day.
-    The shared rule lives in `bea_engine.ledger.text.parse_iso_date`.
+    The shared shape is `bea_engine.ledger.text.ISO_DATE`. A value already in
+    it, such as `2026-06-31`, is told why it is no date, as the frontend's
+    `parse_date` does, not sent back to the format it has (w1/692).
     """
-    start = end = None
-    if from_date is not None:
-        try:
-            start = parse_iso_date(from_date)
-        except ValueError as exc:
-            raise protocol.UsageError(f"Invalid --from-date {from_date!r}. Use YYYY-MM-DD.") from exc
-    if to_date is not None:
-        try:
-            end = parse_iso_date(to_date)
-        except ValueError as exc:
-            raise protocol.UsageError(f"Invalid --to-date {to_date!r}. Use YYYY-MM-DD.") from exc
+    if value is None:
+        return None
+    if not ISO_DATE.fullmatch(value):
+        raise protocol.UsageError(f"Invalid {option} {value!r}. Use YYYY-MM-DD.")
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise protocol.UsageError(f"Invalid {option} {value!r}: not a calendar date ({exc}).") from exc
+
+
+def _date_bounds(from_date: str | None, to_date: str | None) -> tuple[date | None, date | None]:
+    """Inclusive window bounds for every report; malformed or reversed input is refused."""
+    start = _date_bound("--from-date", from_date)
+    end = _date_bound("--to-date", to_date)
     if start is not None and end is not None and start > end:
         raise protocol.UsageError(f"--from-date {from_date!r} is after --to-date {to_date!r}.")
     return start, end

@@ -174,13 +174,14 @@ def test_invalid_bounds_are_refused(tmp_path: Path) -> None:
     ledger = _write(tmp_path, FIFO)
     code, payload = _engine_raw(ledger, "--from-date", "2026-13-01")
     assert code == 2
-    assert payload["error"]["message"] == "Invalid --from-date '2026-13-01'. Use YYYY-MM-DD."
+    # Already YYYY-MM-DD, so the reason is the calendar, not the format (w1/692).
+    assert payload["error"]["message"].startswith("Invalid --from-date '2026-13-01': not a calendar date (month")
     code, payload = _engine_raw(ledger, "--from-date", "2026-05-01", "--to-date", "2026-01-01")
     assert code == 2
     assert payload["error"]["message"] == "--from-date '2026-05-01' is after --to-date '2026-01-01'."
     code, payload = _engine_raw(ledger, "--to-date", "2026-02-30")
     assert code == 2
-    assert payload["error"]["message"] == "Invalid --to-date '2026-02-30'. Use YYYY-MM-DD."
+    assert payload["error"]["message"].startswith("Invalid --to-date '2026-02-30': not a calendar date (day")
 
 
 def test_non_iso_bounds_are_refused(tmp_path: Path) -> None:
