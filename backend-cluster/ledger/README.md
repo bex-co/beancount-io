@@ -345,7 +345,9 @@ w31-routine/441). Since 0.25 the engine does both as stock does, renamed roots
 included, and the refusal is gone (w6/m14). So do `BALANCES … AT value` and
 `JOURNAL … AT value`, which 0.24 answered in units (refused, w23-routine/020),
 and a `BALANCES FROM` window that sells a lot bought before it, which 0.24
-failed with `No matching lot`.
+failed with `No matching lot`. `JOURNAL`, whose window dates 0.24 ignored,
+opens and closes as `SELECT` does, and `CLOSE ON` books the conversions entry
+that nets the balances at cost to zero in each currency (w6/022).
 
 ## BQL market values and a newer trade
 

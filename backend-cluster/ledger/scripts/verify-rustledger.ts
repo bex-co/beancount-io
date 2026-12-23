@@ -14429,6 +14429,211 @@ async function verifyOpenScopeSummaries(): Promise<void> {
   }
 }
 
+/** Two years, two currencies, two lots, and postings on both window dates. */
+const WINDOW_LEDGER = `2024-01-01 open Assets:Bank
+2024-01-01 open Assets:Broker
+2024-01-01 open Assets:Receivable
+2024-01-01 open Expenses:Food
+2024-01-01 open Income:Salary
+2024-01-01 open Equity:Opening
+2024-01-02 * "Opening"
+  Assets:Bank       1000.00 USD
+  Equity:Opening   -1000.00 USD
+2024-06-01 * "Salary 2024"
+  Assets:Bank       3000.00 USD
+  Income:Salary    -3000.00 USD
+2024-07-01 * "Exchange"
+  Assets:Bank        100.00 EUR @ 1.10 USD
+  Assets:Bank       -110.00 USD
+2024-08-01 * "Buy ten"
+  Assets:Broker      10 ACME {40.00 USD}
+  Assets:Bank      -400.00 USD
+2024-09-01 * "Buy five at a total cost"
+  Assets:Broker       5 ACME {{300.00 USD}}
+  Assets:Bank      -300.00 USD
+2025-01-01 * "Lunch on the open date"
+  Expenses:Food       7.00 USD
+  Assets:Bank        -7.00 USD
+2025-01-10 * "Invoice"
+  Assets:Receivable  100.00 USD
+  Income:Salary     -100.00 USD
+2025-02-10 * "Part payment"
+  Assets:Receivable  -40.00 USD
+  Assets:Bank         40.00 USD
+2025-02-20 * "Exchange"
+  Assets:Bank         50.00 EUR @ 1.20 USD
+  Assets:Bank        -60.00 USD
+2025-03-01 * "Invoice on the close date"
+  Assets:Receivable    5.00 USD
+  Income:Salary       -5.00 USD
+2025-04-10 * "Rest"
+  Assets:Receivable  -60.00 USD
+  Assets:Bank         60.00 USD
+2025-06-01 * "Salary 2025"
+  Assets:Bank       3200.00 USD
+  Income:Salary    -3200.00 USD
+`;
+
+/**
+ * `OPEN ON` and `CLOSE ON` windows of `JOURNAL`, `SELECT` and `BALANCES`
+ * (w6/022): opening summaries, `[open, close)`, the conversions entry and the
+ * earnings before the window. 0.24 ignored both dates in `JOURNAL` and
+ * summarized nothing. The answers are stock beanquery 0.2.0's.
+ */
+async function verifyDateWindows(): Promise<void> {
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(WINDOW_LEDGER) as never,
+    {} as never,
+  );
+  const rowsOf = async (query: string) => {
+    const { table } = await shell.queryShell({
+      ledgerId: "synthetic/date-windows",
+      userId: undefined,
+      query,
+    });
+    assert(table !== undefined, `${query} answers a table`);
+    return table.rows;
+  };
+  const usd = (number: string) => ({ USD: number });
+  const entry = (
+    date: string,
+    flag: string,
+    narration: string,
+    account: string,
+    change: unknown,
+    balance: unknown,
+  ) => [date, flag, "", narration, account, change, balance];
+  const summary = (account: string, change: unknown, balance: unknown) =>
+    entry(
+      "2025-01-31",
+      "S",
+      `Opening balance for '${account}' (Summarization)`,
+      account,
+      change,
+      balance,
+    );
+  const [receivable, broker] = ["Assets:Receivable", "Assets:Broker"];
+  const february = "FROM OPEN ON 2025-02-01 CLOSE ON 2025-03-01";
+  const opening = summary(receivable, "100.00 USD", usd("100.00"));
+  const invoice = entry(
+    "2025-01-10",
+    "*",
+    "Invoice",
+    receivable,
+    "100.00 USD",
+    usd("100.00"),
+  );
+  const payment = entry(
+    "2025-02-10",
+    "*",
+    "Part payment",
+    receivable,
+    "-40.00 USD",
+    usd("60.00"),
+  );
+  const later = [
+    entry(
+      "2025-03-01",
+      "*",
+      "Invoice on the close date",
+      receivable,
+      "5.00 USD",
+      usd("65.00"),
+    ),
+    entry("2025-04-10", "*", "Rest", receivable, "-60.00 USD", usd("5.00")),
+  ];
+  const earlierYear = [
+    ["Assets:Bank", { EUR: "100.00", USD: "3190.00" }],
+    [broker, usd("700.00")],
+    ["Equity:Conversions:Current", { EUR: "-100.00", USD: "110.00" }],
+    ["Equity:Opening", usd("-1000.00")],
+    ["Income:Salary", usd("-3000.00")],
+  ];
+  for (const [query, rows] of [
+    [`JOURNAL '${receivable}' ${february}`, [opening, payment]],
+    [`JOURNAL '${receivable}'`, [invoice, payment, ...later]],
+    [
+      `JOURNAL '${receivable}' FROM OPEN ON 2025-02-01`,
+      [opening, payment, ...later],
+    ],
+    [`JOURNAL '${receivable}' FROM CLOSE ON 2025-03-01`, [invoice, payment]],
+    // An empty window still opens; one before the ledger holds nothing.
+    [
+      `JOURNAL '${receivable}' FROM OPEN ON 2025-02-01 CLOSE ON 2025-02-01`,
+      [opening],
+    ],
+    [
+      `JOURNAL '${receivable}' FROM OPEN ON 2023-01-01 CLOSE ON 2024-01-01`,
+      [],
+    ],
+    // Each lot opens with its own cost and date.
+    [
+      `JOURNAL '${broker}' ${february}`,
+      [
+        summary(broker, "10 ACME {40.00 USD, 2024-08-01}", { ACME: "10" }),
+        summary(broker, "5 ACME {60.00 USD, 2024-09-01}", { ACME: "15" }),
+      ],
+    ],
+    [
+      `JOURNAL '${broker}' AT cost ${february}`,
+      [
+        summary(broker, usd("400.00"), usd("400.00")),
+        summary(broker, usd("300.00"), usd("700.00")),
+      ],
+    ],
+    [
+      `SELECT date, flag, position ${february} WHERE account = 'Assets:Bank'`,
+      [
+        ["2025-01-31", "S", "3183.00 USD"],
+        ["2025-01-31", "S", "100.00 EUR"],
+        ["2025-02-10", "*", "40.00 USD"],
+        ["2025-02-20", "*", "50.00 EUR"],
+        ["2025-02-20", "*", "-60.00 USD"],
+      ],
+    ],
+    // The conversions entry nets the closed trial balance to zero.
+    ["BALANCES AT cost FROM CLOSE ON 2025-01-01", earlierYear],
+    [
+      "SELECT account, sum(cost(position)) FROM CLOSE ON 2025-01-01 GROUP BY account ORDER BY account",
+      earlierYear,
+    ],
+    ["SELECT sum(cost(position)) FROM CLOSE ON 2025-01-01", [[{}]]],
+    // 2024's salary is earnings before the window, not income in it.
+    [
+      "BALANCES AT cost FROM OPEN ON 2025-01-01 CLOSE ON 2026-01-01",
+      [
+        ["Assets:Bank", { EUR: "150.00", USD: "6423.00" }],
+        [broker, usd("700.00")],
+        [receivable, usd("5.00")],
+        ["Equity:Conversions:Current", { EUR: "-50.00", USD: "60.00" }],
+        ["Equity:Conversions:Previous", { EUR: "-100.00", USD: "110.00" }],
+        ["Equity:Earnings:Previous", usd("-3000.00")],
+        ["Equity:Opening", usd("-1000.00")],
+        ["Equity:Opening-Balances", {}],
+        ["Income:Salary", usd("-3305.00")],
+        ["Expenses:Food", usd("7.00")],
+      ],
+    ],
+  ] as const) {
+    deepStrictEqual(await rowsOf(query), rows, `${query} (w6/022)`);
+  }
+  const reversed = "FROM OPEN ON 2025-03-01 CLOSE ON 2025-02-01";
+  for (const query of [
+    `JOURNAL '${receivable}' ${reversed}`,
+    `SELECT date ${reversed}`,
+    `BALANCES ${reversed}`,
+  ]) {
+    await rejects(
+      () => rowsOf(query),
+      /CLOSE date must follow OPEN date/,
+      `${query} is refused, as in stock (w6/022)`,
+    );
+  }
+  console.log(
+    "✓ JOURNAL, SELECT and BALANCES open, close and refuse OPEN ON/CLOSE ON windows as stock (w6/022)",
+  );
+}
+
 async function verifyStrArguments(): Promise<void> {
   // str() input domain (w23-routine/155): 0.24 refused positions,
   // inventories and sets. Since 0.25 the engine reads a position and an
@@ -20643,6 +20848,7 @@ const CHECKS: Check[] = [
   verifyDateSubtraction,
   verifyImpossibleDateLiterals,
   verifyOpenScopeSummaries,
+  verifyDateWindows,
   verifyStrArguments,
   verifyQuotedIdentifiers,
   verifyInventoryGroupBy,
