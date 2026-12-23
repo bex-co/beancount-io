@@ -342,7 +342,7 @@ function makeMatcher(
   patternLabel: "Filter pattern" | "Account filter" = "Filter pattern",
   fold: (text: string) => string = foldForSearch,
 ): FilterValueMatcher {
-  if (rawSearch.length > MAX_PATTERN_LENGTH) {
+  if ([...rawSearch].length > MAX_PATTERN_LENGTH) {
     throw new AdvancedFilterParseError(
       `${patternLabel} exceeds ${MAX_PATTERN_LENGTH} characters`,
     );
@@ -466,7 +466,7 @@ function foldSharpS(text: string): string {
 }
 
 function makeComponentRunMatcher(run: string): FilterValueMatcher {
-  if (run.length > MAX_PATTERN_LENGTH) {
+  if ([...run].length > MAX_PATTERN_LENGTH) {
     throw new AdvancedFilterParseError(
       `Account filter exceeds ${MAX_PATTERN_LENGTH} characters`,
     );

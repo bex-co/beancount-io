@@ -99,6 +99,16 @@ describe("filter patterns", () => {
     ).toThrow("Filter pattern exceeds 256 characters");
   });
 
+  it("counts the length limit in characters, not UTF-16 units", () => {
+    // U+20000 is one character in two UTF-16 units.
+    expect(() =>
+      filterDirectives(ledger, { account: "𠀀".repeat(256) }),
+    ).not.toThrow();
+    expect(() =>
+      filterDirectives(ledger, { account: "𠀀".repeat(257) }),
+    ).toThrow("Account filter exceeds 256 characters");
+  });
+
   it("still applies ordinary regex filters", () => {
     expect(dates({ account: "^Expenses:(Food|Rent)" })).toEqual([
       "2026-01-01",

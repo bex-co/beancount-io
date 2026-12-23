@@ -196,6 +196,13 @@ describe("toPlainSearchFilter and long text", () => {
     expect(body("x".repeat(256))).toBe("x".repeat(256));
     expect(toPlainSearchFilter("Check 1042")).toBe('"Check\\s+1042"');
   });
+
+  it("counts the 256 limit in characters, not UTF-16 units", () => {
+    // U+20000 is one character in two UTF-16 units: 256 of them fit whole,
+    // as the ledger service counts them.
+    expect(body("𠀀".repeat(256))).toBe("𠀀".repeat(256));
+    expect([...body("𠀀".repeat(257))].length).toBe(256);
+  });
 });
 
 // w21/466: iOS types "é" composed and an import may hold it decomposed; a bank
