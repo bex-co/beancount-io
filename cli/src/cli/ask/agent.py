@@ -63,9 +63,11 @@ The default table is postings. An unaggregated query over it returns one row
 per posting, so a transaction with two postings is two rows; GROUP BY or an
 aggregate (sum, count, …) returns one row per group, and DISTINCT one row per
 distinct value. `FROM #entries` selects whole entries instead (one row per
-directive, with a `type` column); `#postings`, `accounts`, `balances` and
-`prices` are the other relations. Counting the default table counts postings.
-Columns: date, account, number, currency, position, payee, narration, tags, flag.
+directive, with a `type` column). The other relations are `#transactions`,
+`#accounts`, `#balances` (balance assertions), `#prices`, `#documents`,
+`#commodities`, `#notes` and `#events`, each with one row per item it names, and
+`#postings`, the default. Counting the default table counts postings.
+Its columns: date, account, number, currency, position, payee, narration, tags, flag.
 Use SELECT DISTINCT to deduplicate (e.g. one row per account or per transaction).
 `count(DISTINCT x)` is not valid in this dialect — count a subquery instead.
 tags and links hold a whole set per entry, so GROUP BY cannot take them. Wrap

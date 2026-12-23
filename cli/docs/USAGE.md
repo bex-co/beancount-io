@@ -4059,7 +4059,8 @@ monthly usage is reported by the dashboard and by
 A query's result reaches the assistant as rows with a row count, the relation
 they came from, what one row is — one per posting for an unaggregated query over
 postings, one per group with `GROUP BY` or an aggregate, one per value with
-`DISTINCT`, one per account for `BALANCES` — and a zero written as `0`: a total
+`DISTINCT`, one per account for `BALANCES`, and one per transaction, note, event
+and so on for the other tables `bea query .tables` lists — and a zero written as `0`: a total
 that nets to zero is a zero, not missing data. Results are bounded: past a few hundred rows, or roughly
 12,000 characters, the result is truncated and the answer says so; a single row
 longer than that is cut short with a marked cut. Enumerating a

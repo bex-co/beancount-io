@@ -50,15 +50,19 @@ _CUT_MARKER_ROOM = 32
 #: `FROM` in this dialect takes either one of these (optionally `#`-prefixed or
 #: quoted), a parenthesized subquery, or an entry filter expression — the prompt
 #: used to claim it is never a table name, which is how the model was steered off
-#: the only correct entry count.
+#: the only correct entry count. A relation missing here is described as
+#: postings, so this must name every table the engine's `.tables` lists (w1/674).
 TABLES = {
     "entries": "entry",
     "postings": "posting",
+    "transactions": "transaction",
     "accounts": "account",
-    "balances": "balance",
+    "balances": "balance assertion",
     "prices": "price",
     "documents": "document",
     "commodities": "commodity",
+    "notes": "note",
+    "events": "event",
 }
 #: What `table_named` answers for `FROM (SELECT …)`: its rows are the inner
 #: query's, so no table's grain or count warning applies to them.
@@ -163,7 +167,7 @@ def _row_grain(query: str, table: str) -> str:
         return f"one row per group, not per {one}: each row aggregates the {table} it groups"
     if _DISTINCT.search(code):
         return f"one row per distinct value of the selected columns, not per {one}"
-    return _POSTINGS_GRAIN if table == "postings" else ""
+    return _POSTINGS_GRAIN if table == "postings" else f"one row per {one}"
 
 
 def format_result(query: str, answer: Mapping[str, Any]) -> str:
