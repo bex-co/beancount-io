@@ -78,6 +78,7 @@ import {
   type EntryDocumentFiles,
   type EntrySlice,
   type FiscalYearEndOption,
+  type IntervalWindow,
   type JournalItem,
   type ReplacedSourceRange,
   type ReportAccounts,
@@ -581,6 +582,12 @@ export type JournalResult = {
   total: number;
   data: Record<string, unknown>[];
   is_empty: boolean;
+  /**
+   * The window `time` names, as Fava's `TimeFilter.date_range`: its first
+   * day and the day after its last; null without `time`. A caller that
+   * bounds the window further can tell a bound that misses it (w31-routine/648).
+   */
+  date_range: IntervalWindow | null;
 };
 
 export type EntryContextResult = {
@@ -1219,7 +1226,7 @@ export class LedgerJournalService {
    * the account journal's running balance starts from the pre-window opening
    * balance. Both journals read through here, so a transaction that failed
    * booking is in neither one's opening balance (w31-routine/376). Maps a bad
-   * `time`/`filter` to a 400. `begin` is the window's first day.
+   * `time`/`filter` to a 400. `window` is the range `time` names.
    */
   private async clampForJournal(
     directives: DirectiveJson[],
@@ -1230,17 +1237,22 @@ export class LedgerJournalService {
       fiscalYearEnd?: FiscalYearEndOption;
       clamp: ReportAccounts["clamp"];
     },
-  ): Promise<{ directives: DirectiveJson[]; begin?: string }> {
+  ): Promise<{ directives: DirectiveJson[]; window?: IntervalWindow }> {
     try {
       const filtered = await filterDirectivesAsync(directives, {
         account: opts.account,
         filter: opts.filter,
       });
       if (!opts.time) return { directives: filtered };
-      const { begin, end } = parseDateRange(opts.time, opts.fiscalYearEnd);
+      const window = parseDateRange(opts.time, opts.fiscalYearEnd);
       return {
-        directives: clampListingUnbooked(filtered, begin, end, opts.clamp),
-        begin,
+        directives: clampListingUnbooked(
+          filtered,
+          window.begin,
+          window.end,
+          opts.clamp,
+        ),
+        window,
       };
     } catch (error) {
       if (
@@ -1302,7 +1314,7 @@ export class LedgerJournalService {
     );
     const documentFiles = documentFilesOf(snapshot.directives, snapshot.files);
 
-    const { directives: filtered, begin } = await this.clampForJournal(
+    const { directives: filtered, window } = await this.clampForJournal(
       snapshot.directives,
       {
         account: query?.account || undefined,
@@ -1327,7 +1339,9 @@ export class LedgerJournalService {
             (d.type === "transaction" &&
               (d.flag === "C" || d.flag === "S") &&
               !entryIds.has(d)) ||
-            (d.type === "price" && begin !== undefined && d.date < begin)
+            (d.type === "price" &&
+              window !== undefined &&
+              d.date < window.begin)
           ),
       )
       .reverse()
@@ -1356,6 +1370,7 @@ export class LedgerJournalService {
       // out-of-range page over matches elsewhere keeps total and reports
       // false (w23-routine/111).
       is_empty: total === 0,
+      date_range: window ?? null,
     };
   }
 

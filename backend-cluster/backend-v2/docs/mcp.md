@@ -1718,6 +1718,13 @@ giving Python's reason and those forms, as `bea report --account` refuses it,
 rather than answered with zero totals and no rows (w31-routine/281). Inside `filter`,
 such a value (`account:"*Food*"`) is still compared as plain text, as Fava
 does.
+Capital gains take `time` and `fromDate`/`toDate` together and report the
+sales both allow. Bounds that share no day with `time`'s period, such as
+`time=2026-11` with `fromDate=2026-12-01`, are refused with `BAD_USER_INPUT`
+naming the period (`from-date '2026-12-01' is after the time period
+2026-11-01 through 2026-11-30.`), as a reversed `fromDate`/`toDate` is and as
+`bea report capital-gains` refuses them, rather than answered with no rows and
+zero totals (w31-routine/648). A bound on the period's last day still reports.
 Plaintext journal's text holds the ledger's transactions, balance assertions and
 pads only, the same text the dashboard's Export journal downloads: no `close`,
 `commodity`, `price`, `event`, `note`, `document` or `custom` directives, and

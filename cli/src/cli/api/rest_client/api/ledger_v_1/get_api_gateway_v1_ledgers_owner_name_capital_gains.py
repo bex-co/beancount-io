@@ -137,9 +137,10 @@ def sync_detailed(
     writes, has no holding period rather than a negative one: `held_days` and `long_held` are null on
     its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its
     date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's
-    first transaction; `time` and `fromDate`/`toDate` bound the sale date and `account` filters the
-    posting account, narrowing only the rows, `unpriced_reductions` and `lots_dated_after_sale`. All
-    figures stay in their booked currencies.
+    first transaction; `time` and `fromDate`/`toDate` bound the sale date (bounds that miss `time`'s
+    period are refused, as reversed ones are) and `account` filters the posting account, narrowing only
+    the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
+    currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -206,9 +207,10 @@ def sync(
     writes, has no holding period rather than a negative one: `held_days` and `long_held` are null on
     its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its
     date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's
-    first transaction; `time` and `fromDate`/`toDate` bound the sale date and `account` filters the
-    posting account, narrowing only the rows, `unpriced_reductions` and `lots_dated_after_sale`. All
-    figures stay in their booked currencies.
+    first transaction; `time` and `fromDate`/`toDate` bound the sale date (bounds that miss `time`'s
+    period are refused, as reversed ones are) and `account` filters the posting account, narrowing only
+    the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
+    currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -270,9 +272,10 @@ async def asyncio_detailed(
     writes, has no holding period rather than a negative one: `held_days` and `long_held` are null on
     its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its
     date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's
-    first transaction; `time` and `fromDate`/`toDate` bound the sale date and `account` filters the
-    posting account, narrowing only the rows, `unpriced_reductions` and `lots_dated_after_sale`. All
-    figures stay in their booked currencies.
+    first transaction; `time` and `fromDate`/`toDate` bound the sale date (bounds that miss `time`'s
+    period are refused, as reversed ones are) and `account` filters the posting account, narrowing only
+    the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
+    currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -337,9 +340,10 @@ async def asyncio(
     writes, has no holding period rather than a negative one: `held_days` and `long_held` are null on
     its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its
     date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's
-    first transaction; `time` and `fromDate`/`toDate` bound the sale date and `account` filters the
-    posting account, narrowing only the rows, `unpriced_reductions` and `lots_dated_after_sale`. All
-    figures stay in their booked currencies.
+    first transaction; `time` and `fromDate`/`toDate` bound the sale date (bounds that miss `time`'s
+    period are refused, as reversed ones are) and `account` filters the posting account, narrowing only
+    the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
+    currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

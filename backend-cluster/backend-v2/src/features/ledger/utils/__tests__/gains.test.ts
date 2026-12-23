@@ -2,7 +2,12 @@ import BigNumber from "bignumber.js";
 import { BadUserInputError } from "@/shared/errors";
 import { DirectiveType } from "@/foundation/fava";
 import type { JournalTransactionPublic } from "@/foundation/fava";
-import { composeGains, resolveGainsBounds, unevenTotalEntries } from "../gains";
+import {
+  composeGains,
+  refuseBoundsOutsideTime,
+  resolveGainsBounds,
+  unevenTotalEntries,
+} from "../gains";
 
 const ROOTS = ["Assets", "Liabilities", "Equity", "Income", "Expenses"];
 
@@ -111,6 +116,58 @@ describe("resolveGainsBounds", () => {
     expect(() => resolveGainsBounds("0099-06-01", "0050-01-01")).toThrow(
       "from-date '0099-06-01' is after to-date '0050-01-01'.",
     );
+  });
+});
+
+// w31-routine/648: `_refuse_window_outside_time`, by the ledger's `[begin, end)`.
+describe("refuseBoundsOutsideTime", () => {
+  const november = { begin: "2026-11-01", end: "2026-12-01" };
+
+  it.each([
+    ["no bounds", { start: null, end: null }],
+    ["bounds inside", { start: "2026-11-10", end: "2026-11-20" }],
+    ["bounds around", { start: "2026-10-01", end: "2027-01-31" }],
+    ["a from-date on the last day", { start: "2026-11-30", end: null }],
+    ["a to-date on the first day", { start: null, end: "2026-11-01" }],
+  ])("lets %s through", (_, bounds) => {
+    expect(() => refuseBoundsOutsideTime(november, bounds)).not.toThrow();
+  });
+
+  it("refuses a to-date before the first day, then a from-date on the end", () => {
+    expect(() =>
+      refuseBoundsOutsideTime(november, { start: null, end: "2026-10-31" }),
+    ).toThrow(
+      new BadUserInputError(
+        "to-date '2026-10-31' is before the time period 2026-11-01 through 2026-11-30.",
+      ),
+    );
+    expect(() =>
+      refuseBoundsOutsideTime(november, { start: "2026-12-01", end: null }),
+    ).toThrow(
+      "from-date '2026-12-01' is after the time period 2026-11-01 through 2026-11-30.",
+    );
+  });
+
+  it.each([
+    [
+      "a year before 0100",
+      { begin: "0050-01-01", end: "0051-01-01" },
+      "0050-01-01 through 0050-12-31",
+    ],
+    [
+      "a leap February",
+      { begin: "2028-02-01", end: "2028-03-01" },
+      "2028-02-01 through 2028-02-29",
+    ],
+    [
+      "the year 9999, whose end Fava saturates",
+      { begin: "9999-01-01", end: "9999-12-31" },
+      "9999-01-01 through 9999-12-30",
+    ],
+  ])("states %s by its last day", (_, period, stated) => {
+    expect(() =>
+      refuseBoundsOutsideTime(period, { start: null, end: "0001-01-01" }),
+    ).toThrow(`to-date '0001-01-01' is before the time period ${stated}.`);
   });
 });
 

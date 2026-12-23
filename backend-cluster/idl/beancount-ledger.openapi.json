@@ -11827,6 +11827,18 @@
             "type": "boolean",
             "title": "Is Empty",
             "description": "Whether the journal is empty"
+          },
+          "date_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JournalDateRangePublic"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Range",
+            "description": "The window `time` names, as Fava's `TimeFilter.date_range`: `begin` is its first day and `end` the day after its last. Null without `time`."
           }
         },
         "type": "object",
@@ -16254,6 +16266,29 @@
           "data"
         ],
         "title": "SuccessResponse[MoveSourceSlicesResponse]"
+      },
+      "JournalDateRangePublic": {
+        "properties": {
+          "begin": {
+            "type": "string",
+            "format": "date",
+            "title": "Begin",
+            "description": "The window's first day"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End",
+            "description": "The day after the window's last day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "begin",
+          "end"
+        ],
+        "title": "JournalDateRangePublic",
+        "description": "The `[begin, end)` window a `time` filter names."
       }
     },
     "securitySchemes": {

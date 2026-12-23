@@ -2089,6 +2089,11 @@ export interface JournalQueryResponsePublic {
    * Whether the journal is empty
    */
   is_empty: boolean;
+  /**
+   * Date Range
+   * The window `time` names, as Fava's `TimeFilter.date_range`: `begin` is its first day and `end` the day after its last. Null without `time`.
+   */
+  date_range?: JournalDateRangePublic | null;
 }
 
 /**
@@ -4202,6 +4207,25 @@ export interface SuccessResponseMoveSourceSlicesResponse {
   success?: boolean;
   /** Response schema for moving source slices into another file. */
   data: MoveSourceSlicesResponse;
+}
+
+/**
+ * JournalDateRangePublic
+ * The `[begin, end)` window a `time` filter names.
+ */
+export interface JournalDateRangePublic {
+  /**
+   * Begin
+   * The window's first day
+   * @format date
+   */
+  begin: string;
+  /**
+   * End
+   * The day after the window's last day
+   * @format date
+   */
+  end: string;
 }
 
 export type QueryParamsType = Record<string | number, any>;

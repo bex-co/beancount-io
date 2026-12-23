@@ -19,7 +19,7 @@ function listQuery(value: string | string[] | undefined): string[] | undefined {
 export function setJournalHandler(router: Router): void {
   const base = "/journal/:owner/:repo_name";
 
-  // operationId: getJournal — wire {items, total, is_empty}
+  // operationId: getJournal — wire {items, total, is_empty, date_range}
   router.get(base, authMiddleware, async (ctx) => {
     const { journal } = servicesForRequest(ctx);
     const result = await journal.getJournal({
@@ -46,6 +46,7 @@ export function setJournalHandler(router: Router): void {
       items: result.data,
       total: result.total,
       is_empty: result.is_empty,
+      date_range: result.date_range,
     });
   });
 

@@ -29,6 +29,7 @@ import {
 import type { RegisterResult } from "@/features/ledger/utils/register";
 import {
   composeGains,
+  refuseBoundsOutsideTime,
   resolveGainsBounds,
   unevenTotalEntries,
 } from "@/features/ledger/utils/gains";
@@ -50,6 +51,7 @@ import {
   type JournalBalancePublic,
   type JournalCommodityPublic,
   type JournalCustomPublic,
+  type JournalDateRangePublic,
   type JournalOpenPublic,
   type JournalQueryResponsePublic,
   type JournalTransactionPublic,
@@ -715,19 +717,24 @@ export class LedgerFinanceService
     // the whole journal; `time` only decides which reductions are reported,
     // by the entries its own read keeps (w1/307). Its clamp's opening
     // summaries never reach the journal, so they cannot stand in.
-    const [options, transactions, windowed] = await Promise.all([
+    const [options, { transactions }, windowed] = await Promise.all([
       this.reportOptions(favaApiClient, ledgerOwner, ledgerName),
       this.journalTransactions(favaApiClient, ledgerOwner, ledgerName),
       time
         ? this.journalTransactions(favaApiClient, ledgerOwner, ledgerName, time)
         : null,
     ]);
+    // The period is the one the ledger read `time` as, relative words and
+    // fiscal years included; a ledger that does not report it is not checked.
+    if (windowed?.dateRange) {
+      refuseBoundsOutsideTime(windowed.dateRange, { start, end });
+    }
     const gains = {
       transactions,
       window:
         windowed === null
           ? null
-          : new Set(windowed.map((entry) => entry.entry_hash)),
+          : new Set(windowed.transactions.map((entry) => entry.entry_hash)),
       account,
       roots: this.rootsOf(options),
       start,
@@ -769,15 +776,22 @@ export class LedgerFinanceService
     return sources;
   }
 
-  /** The transactions in `time`'s window, or all of them; newest-first, all pages. */
+  /**
+   * The transactions in `time`'s window, or all of them; newest-first, all
+   * pages. `dateRange` is the window the ledger read `time` as.
+   */
   private async journalTransactions(
     favaApiClient: Pick<FavaApiClient, "journal">,
     ledgerOwner: string,
     ledgerName: string,
     time?: string,
-  ): Promise<JournalTransactionPublic[]> {
-    const items = await this.pageAll((offset) =>
-      unwrapFavaResponse(
+  ): Promise<{
+    transactions: JournalTransactionPublic[];
+    dateRange: JournalDateRangePublic | null;
+  }> {
+    let dateRange: JournalDateRangePublic | null = null;
+    const items = await this.pageAll(async (offset) => {
+      const page = await unwrapFavaResponse(
         favaApiClient.journal.getJournal(ledgerOwner, ledgerName, {
           ...filterNullish({ time }),
           directive_types: [DirectiveType.Transaction],
@@ -785,13 +799,18 @@ export class LedgerFinanceService
           offset,
         }),
         "get ledger transactions",
+      );
+      dateRange = page.date_range ?? null;
+      return page;
+    });
+    return {
+      transactions: items.flatMap((item) =>
+        item.directive_type === DirectiveType.Transaction
+          ? [item as JournalTransactionPublic]
+          : [],
       ),
-    );
-    return items.flatMap((item) =>
-      item.directive_type === DirectiveType.Transaction
-        ? [item as JournalTransactionPublic]
-        : [],
-    );
+      dateRange,
+    };
   }
 
   /**

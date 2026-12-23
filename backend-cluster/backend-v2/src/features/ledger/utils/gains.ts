@@ -149,6 +149,33 @@ export function resolveGainsBounds(
   return { start, end };
 }
 
+/**
+ * Refuse bounds that share no day with `time`'s period, `[begin, end)` as the
+ * ledger read it — `_refuse_window_outside_time` (w1/248). Intersected, they
+ * reported no rows and zero totals, so a request that mixed up the two read
+ * as a period without sales (w31-routine/648). A bound on the period's last
+ * day still shares that day.
+ */
+export function refuseBoundsOutsideTime(
+  period: { begin: string; end: string },
+  bounds: { start: string | null; end: string | null },
+): void {
+  const last = new Date(0);
+  const [year, month, day] = period.end.split("-").map(Number);
+  last.setUTCFullYear(year, month - 1, day - 1);
+  const stated = `${period.begin} through ${last.toISOString().slice(0, 10)}`;
+  if (bounds.end !== null && bounds.end < period.begin) {
+    throw new BadUserInputError(
+      `to-date '${bounds.end}' is before the time period ${stated}.`,
+    );
+  }
+  if (bounds.start !== null && bounds.start >= period.end) {
+    throw new BadUserInputError(
+      `from-date '${bounds.start}' is after the time period ${stated}.`,
+    );
+  }
+}
+
 /** Whole days between two ISO dates — `(sold - acquired).days`. */
 function heldDays(acquired: string, sold: string): number {
   const day = 24 * 60 * 60 * 1000;
