@@ -1373,7 +1373,7 @@ row: `payee` on a transaction without one (w23-routine/191), `cost_number` or
 `cost_date` on a posting held without a cost, and `number(price)` on one
 without a price (w31-routine/298). Every real ledger has such rows, so
 `WHERE cost_number BETWEEN 100 AND 200` failed where stock and `bea query`
-answer. Its `>=` and `<=` read a NULL as not matching.
+answer. Its `>=` and `<=` read NULL, which does not match.
 
 The query path runs the ordering pair instead (`bql-between.ts`):
 
@@ -1400,14 +1400,30 @@ optionally wrapped in balanced grouping parentheses (`('A')`, `(1)`, `(-5.5)`,
 - A number or date `BETWEEN` right after `FROM`. That filter reads entries,
   whose number and date columns are never NULL.
 
-Selected or sorted, the pair reads `false` where stock reads NULL:
-`SELECT account, cost_number BETWEEN 100 AND 105 AS held` shows `false` on a
-cash posting. The engine has no `CASE`, and its `AND` reads NULL as false,
-so there is no spelling that keeps the NULL. The oracle queries `between-*`
-(fixture `between.bean`) pin the answers against stock, and allowlist the
-selected one. `yarn verify:rustledger` fails its "raw engine still refuses
-BETWEEN over a NULL" checks once an engine bump answers it. The rewrite can go
-then.
+Selected or sorted, the pair reads NULL for a NULL `x`, as in stock:
+`SELECT account, cost_number BETWEEN 100 AND 105 AS held` shows NULL on a cash
+posting (0.24.0 showed `false`). The oracle queries `between-*` (fixture
+`between.bean`) pin the answers against stock. `yarn verify:rustledger` fails
+its "raw engine still refuses BETWEEN over a NULL" checks once an engine bump
+answers it. The rewrite can go then.
+
+## BQL `AND` and `OR`
+
+`AND` and `OR` stop at the side that decides them, as stock's do since 0.25
+(0.24.0 ran both sides, so `WHERE entry_meta('due') IS NOT NULL AND
+date_diff(date(entry_meta('due')), date) = 30` failed on every entry without a
+`due`). A side that is needed still fails the query. With a NULL they read as
+stock's: `NULL AND FALSE` is NULL, `FALSE AND NULL` is `false`, and `NULL OR
+TRUE` is `true`. `verifyLogicalGuards` (w6/037) pins them in `SELECT`, `WHERE`,
+`HAVING`, `FROM`, a subquery and the tables.
+
+Stock refuses an unknown column or function on a skipped side too, where the
+engine never reads it. So a query that answers no row, or one row of totals,
+runs once more with every side evaluated, and an unknown name is refused
+(`unresolved-name-guard.ts`): `WHERE account = 'none' AND nosuchcol = 1`. Two
+cases still answer: a skipped name in a query that answers rows
+(`WHERE TRUE OR nosuchcol = 1`), and an argument of the wrong type
+(`TRUE OR lower(5) = 'a'`).
 
 ## BQL `parse_date()` with one argument
 

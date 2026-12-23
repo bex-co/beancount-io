@@ -16379,7 +16379,138 @@ async function verifyPivotGroupCoverage(): Promise<void> {
   }
 }
 
+/** Two entries with a due date, one without, and a lot with a cost. */
+const LOGICAL_GUARD_LEDGER = `2026-01-01 open Assets:Test
+2026-01-01 open Equity:Opening
+2026-01-02 * "Tagged opening" #trip-boston-2017
+  due: 2026-02-01
+  Assets:Test  10 USD
+  Equity:Opening  -10 USD
+2026-01-03 * "Untagged addition"
+  Assets:Test  5 USD
+  Equity:Opening  -5 USD
+2026-01-04 * "Shop" "Lots"
+  due: 2026-01-20
+  Assets:Test  2 ETH {100 USD}
+  Equity:Opening  -200 USD
+`;
+
+/**
+ * `AND` and `OR` run the right side only when the left does not decide, in
+ * every clause, and keep stock's NULLs (w6/037). `date_bin()` of a zero stride
+ * fails wherever it runs. The answers are stock beanquery 0.2.0's.
+ */
+async function verifyLogicalGuards(): Promise<void> {
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(LOGICAL_GUARD_LEDGER) as never,
+    {} as never,
+  );
+  const rowsOf = async (query: string) => {
+    const { table } = await shell.queryShell({
+      ledgerId: "synthetic/logical-guards",
+      userId: undefined,
+      query,
+    });
+    assert(table !== undefined, `${query} answers a table`);
+    return table.rows;
+  };
+  const fails = "date_bin('0 days', date, 2026-01-01) = date";
+  const groupFails = "date_bin('0 days', min(date), 2026-01-01) = min(date)";
+  const due = "entry_meta('due') IS NOT NULL";
+  const noDue = "entry_meta('due') IS NULL";
+  const in30 = "date_diff(date(entry_meta('due')), date) = 30";
+  // [predicate, the postings it keeps]
+  for (const [predicate, count] of [
+    [`TRUE OR ${fails}`, 6],
+    [`FALSE AND ${fails}`, 0],
+    [`FALSE OR TRUE OR ${fails}`, 6],
+    [`FALSE AND ${fails} OR TRUE`, 6],
+    [`TRUE AND (TRUE OR ${fails})`, 6],
+    [`NOT (FALSE AND ${fails})`, 6],
+    [`NULL AND ${fails}`, 0],
+    [`date > 2020-01-01 OR ${fails}`, 6],
+    [`number BETWEEN 1000 AND 2000 AND ${fails}`, 0],
+    [`${due} AND ${in30}`, 2],
+    [`${noDue} OR ${in30}`, 4],
+    [`NOT (${due} AND ${in30})`, 4],
+    [`${due} AND NOT ${in30}`, 2],
+    [`number > 0 AND (${noDue} OR ${in30})`, 2],
+  ] as const) {
+    deepStrictEqual(
+      await rowsOf(`SELECT count(*) AS n WHERE ${predicate}`),
+      [[count]],
+      `WHERE ${predicate} (w6/037)`,
+    );
+  }
+  // The NULLs, with each side a value and then one the row computes.
+  for (const missing of ["NULL", "(payee = 'x')"]) {
+    deepStrictEqual(
+      await rowsOf(
+        `SELECT ${missing} AND TRUE AS a, ${missing} AND FALSE AS b, TRUE AND ${missing} AS c, FALSE AND ${missing} AS d, ${missing} OR TRUE AS e, ${missing} OR FALSE AS f, TRUE OR ${missing} AS g, FALSE OR ${missing} AS h WHERE number = 10`,
+      ),
+      [[null, null, null, false, true, null, true, null]],
+      `AND and OR with ${missing} read as stock (w6/037)`,
+    );
+  }
+  const both = [["Assets:Test"], ["Equity:Opening"]];
+  for (const [query, rows] of [
+    [`SELECT TRUE OR ${fails} AS a, FALSE AND ${fails} AS b WHERE number = 10`, [[true, false]]],
+    [`SELECT account GROUP BY account HAVING count(*) > 1 OR ${groupFails} ORDER BY account`, both],
+    [`SELECT account GROUP BY account HAVING count(*) > 9 AND ${groupFails}`, []],
+    [`SELECT account FROM year = 2026 OR ${fails} WHERE number = 10`, [["Assets:Test"]]],
+    [`SELECT account FROM year = 2020 AND ${fails}`, []],
+    [
+      "SELECT n FROM (SELECT number AS n, date AS d) WHERE n < 10 OR date_bin('0 days', d, 2026-01-01) = d AND n > 0",
+      undefined,
+    ],
+    [
+      "SELECT n FROM (SELECT number AS n, date AS d WHERE number = 5) WHERE n = 5 OR date_bin('0 days', d, 2026-01-01) = d",
+      [["5"]],
+    ],
+    [`SELECT date FROM #entries WHERE type = 'open' OR date < 2026-01-03 OR ${fails}`, undefined],
+    [`SELECT DISTINCT date FROM #entries WHERE date > 2020-01-01 AND date < 2026-01-02 OR date < 2020-01-01 AND ${fails}`, [["2026-01-01"]]],
+  ] as const) {
+    if (rows === undefined) {
+      await rejects(() => rowsOf(query), /stride amount must be positive/, `${query} (w6/037)`);
+    } else {
+      deepStrictEqual(await rowsOf(query), rows, `${query} (w6/037)`);
+    }
+  }
+  // A side that is needed fails the query.
+  for (const predicate of [
+    `TRUE AND ${fails}`,
+    `FALSE OR ${fails}`,
+    `NULL OR ${fails}`,
+    `${fails} OR TRUE`,
+    `(TRUE OR ${fails}) AND (FALSE OR ${fails})`,
+  ]) {
+    await rejects(
+      () => rowsOf(`SELECT count(*) AS n WHERE ${predicate}`),
+      /stride amount must be positive/,
+      `WHERE ${predicate} runs its right side (w6/037)`,
+    );
+  }
+  // A skipped side's unknown name is refused, as when both sides ran.
+  for (const query of [
+    "SELECT account WHERE account = 'none' AND nosuchcol = 1",
+    "SELECT account WHERE account = 'none' AND nosuchfn(date) = 1",
+    "SELECT account WHERE number = 999 AND cost_number BETWEEN 1 AND 2 AND nosuchcol = 1",
+    "SELECT count(*) WHERE TRUE OR nosuchcol = 1",
+    "SELECT account FROM year = 2020 AND nosuchcol = 1",
+    "SELECT account GROUP BY account HAVING count(*) > 9 AND nosuchfn(account) = 1",
+    "PRINT FROM year = 2020 AND nosuchcol = 1",
+  ]) {
+    await rejects(
+      () => shell.queryShell({ ledgerId: "synthetic/logical-guards", userId: undefined, query }),
+      { name: BadUserInputError.name, message: /not found|no function matches/ },
+      `${query} names what it cannot find (w6/037)`,
+    );
+  }
+  console.log("✓ AND and OR stop at the side that decides them, as stock (w6/037)");
+}
+
 async function verifyBooleanPredicates(): Promise<void> {
+  await verifyLogicalGuards();
   // A parenthesized predicate compared to a bool is bool = bool (w23-routine/193): the
   // mixed-comparison guard keeps the group instead of stripping it into a
   // phantom `2 = TRUE`, so the engine answers.

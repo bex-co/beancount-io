@@ -20,7 +20,7 @@ describe("buildResolutionProbe", () => {
     ],
     [
       "SELECT payee FROM postings WHERE a AND b GROUP BY c ORDER BY d LIMIT 2",
-      "SELECT payee FROM postings WHERE (( a AND b )) OR TRUE GROUP BY c ORDER BY d LIMIT 2",
+      "SELECT payee FROM postings WHERE (( a AND FALSE OR b )) OR TRUE GROUP BY c ORDER BY d LIMIT 2",
     ],
     [
       "SELECT payee FROM postings WHERE FALSE;",
@@ -213,11 +213,28 @@ describe("buildResolutionProbe", () => {
     ],
     [
       "BALANCES WHERE FALSE AND nosuchcol = 1",
-      "BALANCES WHERE (( FALSE AND nosuchcol = 1)) OR TRUE",
+      "BALANCES WHERE (( FALSE AND FALSE OR nosuchcol = 1)) OR TRUE",
     ],
     [
       "JOURNAL 'Assets' FROM CLOSE ON 2000-01-01 nosuchcol = 1",
       "JOURNAL 'Assets' FROM ((nosuchcol = 1)) OR TRUE",
+    ],
+    // Both sides of AND and OR, which the engine skips (w6/037).
+    [
+      "SELECT a WHERE b = 1 AND (c or NOT d) AND e",
+      "SELECT a WHERE (( b = 1 AND FALSE OR (c AND FALSE OR NOT d) AND FALSE OR e)) OR TRUE LIMIT 1",
+    ],
+    [
+      "SELECT a WHERE b BETWEEN (1) AND 2 AND c BETWEEN f(1 = 1 AND TRUE) AND 4 OR d",
+      "SELECT a WHERE (( b BETWEEN (1) AND 2 AND FALSE OR c BETWEEN f(1 = 1 AND FALSE OR TRUE) AND 4 AND FALSE OR d)) OR TRUE LIMIT 1",
+    ],
+    [
+      "SELECT a WHERE b = 'x AND y' /* AND */ AND \"AND\" = 1",
+      "SELECT a WHERE (( b = 'x AND y' /* AND */ AND FALSE OR \"AND\" = 1)) OR TRUE LIMIT 1",
+    ],
+    [
+      "SELECT flag, count(*) GROUP BY flag HAVING count(*) > 9 AND nosuchfn(flag) = 1",
+      "SELECT flag, count(*) GROUP BY flag HAVING count(*) > 9 AND FALSE OR nosuchfn(flag) = 1 LIMIT 1",
     ],
   ])("defeats filters in %p", (query, expected) => {
     expect(buildResolutionProbe(query)).toBe(expected);

@@ -1,4 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
+import { tokenize as bqlTokens } from "./bql-tokens";
 import { FROM_FILTER_WORDS, TABLE_COLUMNS } from "./stock-table-columns";
 
 /**
@@ -30,6 +31,13 @@ import { FROM_FILTER_WORDS, TABLE_COLUMNS } from "./stock-table-columns";
  * matches`, `not found`) is adopted, so a value-typed probe error can
  * never refuse a good query, and the probe's error carries no rows and
  * no fabricated dtype. A throwing probe abstains.
+ *
+ * Since 0.25 the engine also skips the right side of an `AND` or `OR` the
+ * left side decides, as stock does (w6/037), so `WHERE account = 'none' AND
+ * nosuchcol = 1` masks the name on every row. The probe joins the operands
+ * with `AND FALSE OR` instead, which evaluates each of them. An answer of
+ * several rows is not probed: a name skipped on every row decides none of
+ * them (`WHERE TRUE OR nosuchcol = 1`).
  *
  * Deliberately uncovered: empty tables (nothing feeds the probe),
  * overload mismatches the engine reports as value errors (`UPPER
@@ -77,18 +85,19 @@ export function unresolvedNameError(
 
 /**
  * The query with every postings `FROM` entry filter/window and `WHERE`
- * defeated to match all rows, or `undefined` when it has neither to
- * defeat (names over unfiltered input already resolved, and empty tables
- * stay masked).
+ * defeated to match all rows and every `AND`/`OR` operand evaluated, or
+ * `undefined` when it has none of these (names over unfiltered input
+ * already resolved, and empty tables stay masked).
  */
 export function buildResolutionProbe(query: string): string | undefined {
-  const stripped = query.replace(TRAILING_TERMINATOR, "");
+  const written = query.replace(TRAILING_TERMINATOR, "");
+  const stripped = withEveryOperandEvaluated(written);
   const statement = leadingStatement(stripped);
   const tokens = tokenize(stripped);
   const fromEnds = mapFromClauseEnds(tokens);
   let out = "";
   let cursor = 0;
-  let changed = false;
+  let changed = stripped !== written;
   const open: number[] = [];
   const flush = (to: number): void => {
     out += stripped.slice(cursor, to);
@@ -148,6 +157,42 @@ export function buildResolutionProbe(query: string): string | undefined {
   flush(stripped.length);
   out = out.trimEnd();
   if (statement === "select" && !hasTopLevelLimit(tokens)) out += " LIMIT 1";
+  return out;
+}
+
+/**
+ * `a AND b` and `a OR b` as `a AND FALSE OR b`: never true on the left, so the
+ * engine always evaluates the right. `AND` binds tighter than `OR`, so a chain
+ * needs no parentheses. The `AND` of a `BETWEEN` stays.
+ */
+function withEveryOperandEvaluated(query: string): string {
+  const tokens = bqlTokens(query);
+  if (tokens === undefined) return query;
+  // For each open parenthesis, whether a BETWEEN waits for its AND.
+  const between = [false];
+  let previous = "";
+  let inComment = false;
+  let out = "";
+  for (const [at, token] of tokens.entries()) {
+    let text = token.text;
+    if (inComment) {
+      inComment = !(text === "/" && tokens[at - 1]?.text === "*");
+    } else if (text === "/" && tokens[at + 1]?.text === "*") {
+      inComment = true;
+    } else if (token.kind !== "space") {
+      const word = text.toLowerCase();
+      if (word === "(") between.push(false);
+      else if (word === ")" && between.length > 1) between.pop();
+      else if (word === "between") between[between.length - 1] = true;
+      else if (word === "and" && between.at(-1) === true) {
+        between[between.length - 1] = false;
+      } else if ((word === "and" || word === "or") && previous !== "as") {
+        text = "AND FALSE OR";
+      }
+      previous = word;
+    }
+    out += text;
+  }
   return out;
 }
 

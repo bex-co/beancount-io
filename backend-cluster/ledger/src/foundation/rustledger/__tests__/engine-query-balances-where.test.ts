@@ -245,7 +245,7 @@ describe("query BALANCES WHERE (w31-routine/598)", () => {
     );
     expect(mockRan).toEqual([
       "SELECT account, sum(position) AS balance WHERE FALSE AND nosuchcol = 1 GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
-      "SELECT account, sum(position) AS balance WHERE (( FALSE AND nosuchcol = 1)) OR TRUE GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
+      "SELECT account, sum(position) AS balance WHERE (( FALSE AND FALSE OR nosuchcol = 1)) OR TRUE GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
     ]);
     expect(result.errors[0]?.message).toContain("column 'nosuchcol' not found");
   });
