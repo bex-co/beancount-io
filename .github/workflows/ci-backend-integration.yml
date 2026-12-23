@@ -1,0 +1,53 @@
+name: CI (backend integration)
+
+# backend-v2's *.integration.test.ts files, which `yarn test` leaves out: the
+# race and migration regressions against a real PostgreSQL and Redis.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend-cluster/backend-v2/**"
+      - ".github/workflows/ci-backend-integration.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend-cluster/backend-v2/**"
+      - ".github/workflows/ci-backend-integration.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  backend-integration:
+    name: backend-v2 integration tests
+    runs-on: ubuntu-latest
+    # Each suite starts its own containers; a hung pull or server must fail the
+    # job rather than hold a runner for the default six hours.
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend-cluster/backend-v2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # The Redis suites spawn their own isolated redis-server (unix socket or
+      # a free port, no persistence), so only the binary is needed.
+      - name: Install redis-server
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends redis-server
+          sudo systemctl stop redis-server
+          redis-server --version
+      # backend-v2 uses Yarn Classic and has no tracked lockfile yet.
+      - run: yarn install
+      # The PostgreSQL suites start postgres:17-alpine through Testcontainers on
+      # the runner's Docker and apply the drizzle migrations themselves, so no
+      # service container or connection env is wired here.
+      - run: yarn test:integration
