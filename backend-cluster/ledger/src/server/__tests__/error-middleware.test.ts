@@ -1,10 +1,16 @@
+import http from "node:http";
+import Koa from "koa";
 import { ZodError, z } from "zod";
-import { toErrorResponse } from "@/server/error-middleware";
+import {
+  restErrorMiddleware,
+  toErrorResponse,
+} from "@/server/error-middleware";
 import {
   BadUserInputError,
   DomainError,
   ErrorCategory,
   NotFoundError,
+  RateLimitedError,
 } from "@/shared/errors";
 
 describe("toErrorResponse", () => {
@@ -154,5 +160,60 @@ describe("toErrorResponse", () => {
       code: null,
       details: null,
     });
+  });
+
+  // w31-routine/661: the worker pool's full-queue refusal lost its
+  // `retryAfter`, so backend-v2 had no wait to pass on.
+  it("carries a refusal's retryAfter, and nothing for an error without one", () => {
+    const full = toErrorResponse(
+      new RateLimitedError(
+        1,
+        "Ledger processing capacity is full. Please retry shortly.",
+      ),
+    );
+    expect(full.status).toBe(429);
+    expect(full.retryAfter).toBe(1);
+    expect(full.body.error).toBe(
+      "Ledger processing capacity is full. Please retry shortly.",
+    );
+
+    expect(toErrorResponse(new RateLimitedError()).retryAfter).toBeUndefined();
+    expect(toErrorResponse(new NotFoundError("Repo"))).not.toHaveProperty(
+      "retryAfter",
+    );
+  });
+
+  it("answers a full queue with 429 and Retry-After over HTTP", async () => {
+    const app = new Koa();
+    app.use(restErrorMiddleware());
+    app.use((ctx) => {
+      if (ctx.path === "/full") {
+        throw new RateLimitedError(
+          1,
+          "Ledger processing capacity is full. Please retry shortly.",
+        );
+      }
+      throw new NotFoundError("Repo");
+    });
+    const server = http.createServer(app.callback());
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    try {
+      const full = await fetch(`${base}/full`);
+      expect(full.status).toBe(429);
+      expect(full.headers.get("retry-after")).toBe("1");
+      expect(await full.json()).toEqual({
+        success: false,
+        error: "Ledger processing capacity is full. Please retry shortly.",
+        code: null,
+        details: null,
+      });
+
+      const missing = await fetch(`${base}/missing`);
+      expect(missing.status).toBe(404);
+      expect(missing.headers.get("retry-after")).toBeNull();
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
   });
 });
