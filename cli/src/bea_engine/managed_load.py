@@ -89,9 +89,11 @@ OFFLINE_ENV = "MANAGED_PRICE_OFFLINE"
 STRICT_ENV = "MANAGED_PRICE_STRICT"
 """Set to fail the load on a stale, unavailable or failing managed source."""
 
-# Beancount spells a date `YYYY-M-D` or `YYYY/M/D` (mixed separators, one or
-# two digit month and day); feed dates are always ISO, so normalise before
-# comparing.
+# A date is read as Beancount's lexer reads one (`[0-9]{4,}[\-/][0-9]+[\-/][0-9]+`:
+# mixed separators, unpadded or extra-digit parts, `02026-12-14`); feed dates
+# are always ISO, so normalise before comparing. No blank is needed between the
+# date and `price`, or between `price` and the commodity (`2026-12-16price ITOT`,
+# `priceITOT`), as the lexer reads them (w31-routine/644).
 # The amount is any number expression (`90000 * 1`, `(90000 + 0)`), so it
 # runs up to the quote commodity rather than to the first space (w5/378).
 # A price may be indented: stock and the engines keep it as a Price directive
@@ -100,7 +102,7 @@ STRICT_ENV = "MANAGED_PRICE_STRICT"
 # character fails the lexers, and the line is no price at all.
 _LEDGER_COMMODITY = r"[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?"
 _LEDGER_PRICE_RE = re.compile(
-    rf"^[ \t]*([0-9]{{4}})[-/]([0-9]{{1,2}})[-/]([0-9]{{1,2}})[ \t]+price[ \t]+({_LEDGER_COMMODITY})[ \t]+"
+    rf"^[ \t]*([0-9]{{4,}})[-/]([0-9]+)[-/]([0-9]+)[ \t]*price[ \t]*({_LEDGER_COMMODITY})[ \t]+"
     rf"[-+*/(),.0-9 \t]+?({_LEDGER_COMMODITY})(?![A-Za-z0-9'._-])",
     re.MULTILINE,
 )
@@ -182,7 +184,7 @@ def collect_ledger_price_pairs(*texts: str) -> set[tuple[str, str, str]]:
             year, month, day, base, quote = match.groups()
             try:
                 when = date(int(year), int(month), int(day))
-            except ValueError:
+            except (ValueError, OverflowError):
                 continue  # Beancount rejects it too; nothing to shadow.
             pairs.add((when.isoformat(), base, quote))
     return pairs

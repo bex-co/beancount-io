@@ -138,9 +138,20 @@ describe("overlayManagedPrices", () => {
   // Stock and the engine both keep a price whose line is indented as a Price
   // directive (with a syntax error beside it), so it is the ledger's own
   // price and shadows the feed's point like a column-0 one — and the
-  // matcher must not mistake it for a managed directive afterwards.
-  it.each(["  2026-09-14 price BTC 5 USD", "\t2026-09-14 price BTC 5 USD"])(
-    "lets an indented ledger price shadow the managed point",
+  // matcher must not mistake it for a managed directive afterwards. So does
+  // a price spelled with no blank around `price` or with extra date digits,
+  // which stock and the engine read on that date too (w31-routine/644).
+  it.each([
+    "  2026-09-14 price BTC 5 USD",
+    "\t2026-09-14 price BTC 5 USD",
+    "2026-09-14price BTC 5 USD",
+    "2026-09-14 priceBTC 5 USD",
+    "2026-09-14priceBTC 5 USD",
+    "02026-09-14 price BTC 5 USD",
+    "2026-009-014 price BTC 5 USD",
+    "2026-09-14price USD 5 BTC",
+  ])(
+    "lets the ledger price %j shadow the managed point",
     async (line) => {
       const text = feedText([
         ["2026-09-14", "76000"],
@@ -390,6 +401,38 @@ describe("precedence helpers", () => {
       "2026-01-03\0X\0USD",
       "2026-01-04\0X\0USD",
     ]);
+  });
+
+  // Stock's lexer reads a date as `[0-9]{4,}[-/][0-9]+[-/][0-9]+` and needs
+  // no blank around `price`; the engine reads each of these on its date too
+  // (w31-routine/644).
+  it("reads every price spelling stock reads", () => {
+    const pairs = collectLedgerPricePairs(
+      {
+        "a.bean":
+          "2026-12-17 price ITOT 1.00 USD\n2026-12-16price ITOT 2.00 USD\n" +
+          "2026-12-15 priceITOT 3.00 USD\n02026-12-14 price ITOT 4.00 USD\n" +
+          "2026-012-011 price ITOT 5.00 USD\n",
+      },
+      ["a.bean"],
+    );
+    expect([...pairs].sort()).toEqual([
+      "2026-12-11\0ITOT\0USD",
+      "2026-12-14\0ITOT\0USD",
+      "2026-12-15\0ITOT\0USD",
+      "2026-12-16\0ITOT\0USD",
+      "2026-12-17\0ITOT\0USD",
+    ]);
+  });
+
+  it.each([
+    "2026-13-05 price ITOT 6 USD",
+    "10000-12-14 price ITOT 6 USD",
+    "00000-12-14 price ITOT 6 USD",
+    "2026-12-99999999999999999999 price ITOT 6 USD",
+    "2026-12-14 prices ITOT 6 USD",
+  ])("reads no price from %j, which stock refuses", (line) => {
+    expect([...collectLedgerPricePairs({ "a.bean": `${line}\n` }, ["a.bean"])]).toEqual([]);
   });
 
   // An indented comment between a shadowed price and its metadata ended the

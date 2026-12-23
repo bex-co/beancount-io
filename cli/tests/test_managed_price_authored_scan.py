@@ -46,12 +46,44 @@ def test_the_scan_finds_the_authored_price(text: str) -> None:
     assert PAIR in collect_ledger_price_pairs(text)
 
 
+# Stock's lexer reads a date as `[0-9]{4,}[-/][0-9]+[-/][0-9]+` and needs no
+# blank around `price`, so each of these is a price on its date (w31-routine/644).
+def test_the_scan_reads_every_price_spelling_stock_reads() -> None:
+    text = (
+        "2026-12-17 price ITOT 1.00 USD\n2026-12-16price ITOT 2.00 USD\n"
+        "2026-12-15 priceITOT 3.00 USD\n02026-12-14 price ITOT 4.00 USD\n"
+        "2026-012-011 price ITOT 5.00 USD\n2026-12-10priceUSD 7.00 ITOT\n"
+    )
+    assert collect_ledger_price_pairs(text) == {
+        ("2026-12-17", "ITOT", "USD"),
+        ("2026-12-16", "ITOT", "USD"),
+        ("2026-12-15", "ITOT", "USD"),
+        ("2026-12-14", "ITOT", "USD"),
+        ("2026-12-11", "ITOT", "USD"),
+        ("2026-12-10", "USD", "ITOT"),
+    }
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "2026-13-05 price ITOT 6 USD",
+        "10000-12-14 price ITOT 6 USD",
+        "00000-12-14 price ITOT 6 USD",
+        "2026-12-99999999999999999999 price ITOT 6 USD",
+        "2026-12-14 prices ITOT 6 USD",
+    ],
+)
+def test_the_scan_reads_no_price_stock_refuses(line: str) -> None:
+    assert collect_ledger_price_pairs(line + "\n") == set()
+
+
 def test_a_price_inside_a_string_is_still_not_one() -> None:
     text = '2026-01-01 note Assets:Cash "first\n2026-09-10 price BTC 70000 USD\n"\n'
     assert PAIR not in collect_ledger_price_pairs(text)
 
 
-@pytest.mark.parametrize("layout", ["bom-include", "org-heading"])
+@pytest.mark.parametrize("layout", ["bom-include", "org-heading", "glued"])
 def test_the_authored_price_shadows_the_feed(feed_server: str, tmp_path: Path, layout: str) -> None:
     ledger = tmp_path / "main.bean"
     head = f'option "operating_currency" "USD"\ninclude "{feed_server}/prices/BTC-USD"\n'
@@ -62,6 +94,9 @@ def test_the_authored_price_shadows_the_feed(feed_server: str, tmp_path: Path, l
     if layout == "bom-include":
         (tmp_path / "prices.bean").write_bytes(b"\xef\xbb\xbf2026-09-10 price BTC 70000 USD\n")
         ledger.write_text(head + tail + 'include "prices.bean"\n')
+    elif layout == "glued":
+        # No blank around `price`, and an extra-digit year (w31-routine/644).
+        ledger.write_text(head + tail + "02026-09-10priceBTC 70000 USD\n")
     else:
         # As the note placed it: after the include, above the buy's `"Buy BTC"`.
         ledger.write_text(head + '* Prices for the 12" binder\n2026-09-10 price BTC 70000 USD\n' + tail)

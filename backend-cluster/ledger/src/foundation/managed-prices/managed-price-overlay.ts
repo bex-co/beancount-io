@@ -17,6 +17,7 @@ import {
 } from "./managed-price-cache";
 import type { ManagedPriceFeedSummary } from "./managed-price-feed";
 import { withStockLines } from "@/foundation/rustledger/stock-lines";
+import { SOURCE_DATE, sourceDateOf } from "@/foundation/rustledger/source-date";
 
 const log = logger.child({ module: "managed-prices" });
 
@@ -73,16 +74,24 @@ interface ManagedPriceOverlay {
 export const MANAGED_PRICE_PLACEHOLDER =
   "; managed price feed already included from another file\n";
 const SHADOWED_LINE = "; shadowed by a ledger-authored price for the same date";
-// Ledger dates may be spelled `YYYY-M-D` or `YYYY/M/D` (mixed separators, one
-// or two digit month and day); feed dates are always ISO, so normalise first.
+// Ledger dates are read as stock's lexer reads them (`SOURCE_DATE`: mixed
+// separators, unpadded or extra-digit parts, `02026-12-14`, w1/163 and
+// w31-routine/644); feed dates are always ISO, so normalise first. No blank
+// is needed between the date and `price`, or between `price` and the
+// commodity (`2026-12-16price ITOT`, `priceITOT`), as stock's lexer and
+// `DATED_HEADER_TOKEN` read the keyword.
 // The amount is any number expression (`90000 * 1`, `(90000 + 0)`), so it
 // runs up to the quote commodity rather than to the first space (w5/378).
 // A price may be indented: stock and the engine both keep it as a Price
 // directive (with a syntax error beside it), so it still names the ledger's
 // own price and shadows the feed. Only spaces and tabs indent — any other
 // leading character fails the lexers, and the line is no price at all.
+const LEDGER_COMMODITY = String.raw`[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
 const LEDGER_PRICE_RE = withStockLines(
-  /^[ \t]*([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})[ \t]+price[ \t]+([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)[ \t]+[-+*/(),.0-9 \t]+?([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)(?![A-Za-z0-9'._-])/gmu,
+  new RegExp(
+    String.raw`^[ \t]*(${SOURCE_DATE})[ \t]*price[ \t]*(${LEDGER_COMMODITY})[ \t]+[-+*/(),.0-9 \t]+?(${LEDGER_COMMODITY})(?![A-Za-z0-9'._-])`,
+    "gmu",
+  ),
 );
 // What the engine reads as one token before a line could start
 // (`SKIPPED_LINE_OR_TOKEN_RE`): a string, which may span lines, a comment,
@@ -115,8 +124,8 @@ export function collectLedgerPricePairs(
         token.startsWith('"') ? "x" : token,
       );
     for (const match of directives.matchAll(LEDGER_PRICE_RE)) {
-      const [, year, month, day, base, quote] = match;
-      const date = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+      const [, written, base, quote] = match;
+      const date = sourceDateOf(written)!;
       // An impossible date is a parse error for the engine too: nothing to shadow.
       if (isIsoDate(date)) pairs.add(pairKey(date, base, quote));
     }
