@@ -36,6 +36,8 @@ const KEY_PREFIX = "bcio_";
 const KEY_ENTROPY_CHARS = 32;
 /** How much of the plaintext is safe to keep for display. */
 const DISPLAY_PREFIX_LENGTH = KEY_PREFIX.length + 8;
+/** The most characters a key's name can hold, on every surface. */
+export const API_KEY_NAME_MAX = 200;
 
 const OPERATION_FOR_SCOPE: Record<ApiScope, OperationClass> = {
   "ledger.read": "read",
@@ -184,10 +186,13 @@ export class ApiKeyService implements IApiKeyService {
     }
 
     const name = input.name.trim();
-    if (!name || name.length > 200) {
+    // Characters are code points, as the refusal promises and as the REST
+    // schema's published `maxLength` reads; `String.length` would stop an
+    // emoji name at half the limit (w31-routine/645).
+    if (!name || [...name].length > API_KEY_NAME_MAX) {
       throw new ValidationError(
         "name",
-        "A key needs a name between 1 and 200 characters",
+        `A key needs a name between 1 and ${API_KEY_NAME_MAX} characters`,
       );
     }
 

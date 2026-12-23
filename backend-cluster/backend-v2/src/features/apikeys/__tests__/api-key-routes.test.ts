@@ -119,6 +119,31 @@ describe("POST /api-gateway/v1/api-keys", () => {
     expect(apiKeyService.mint).not.toHaveBeenCalled();
   });
 
+  // The schema promises 200 characters; an astral character is one
+  // character however many UTF-16 units it occupies (w31-routine/645).
+  it("passes a 200-character astral name to the service", async () => {
+    const name = "💰".repeat(200);
+    const { status } = await call("POST", "/api-gateway/v1/api-keys", {
+      name,
+      scopes: ["ledger.read"],
+    });
+    expect(status).toBe(200);
+    expect(apiKeyService.mint).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ name }),
+    );
+  });
+
+  it("rejects a 201-character astral name before the service", async () => {
+    const { status, body } = await call("POST", "/api-gateway/v1/api-keys", {
+      name: "a".repeat(200) + "💰",
+      scopes: ["ledger.read"],
+    });
+    expect(status).toBe(400);
+    expect(body).toMatchObject({ error: { code: "VALIDATION_FAILED" } });
+    expect(apiKeyService.mint).not.toHaveBeenCalled();
+  });
+
   it("rejects an empty scope list", async () => {
     const { status } = await call("POST", "/api-gateway/v1/api-keys", {
       name: "CI",
