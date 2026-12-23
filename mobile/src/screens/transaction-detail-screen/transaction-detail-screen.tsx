@@ -10,6 +10,7 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
@@ -92,6 +93,7 @@ import {
 import { useRemovedState } from "./use-removed-state";
 import { selectEntryErrors } from "./selectors/select-entry-errors";
 import { useLedgerErrors } from "@/common/hooks/use-ledger-errors";
+import type { LedgerError } from "@/common/new-ledger-error";
 import { useLedgerRootNames } from "@/common/hooks/use-ledger-root-names";
 import { useOperatingCurrency } from "@/common/hooks/use-operating-currency";
 import { useToday } from "@/common/hooks/use-today";
@@ -141,7 +143,11 @@ const getStyles = (theme: ColorTheme) =>
       paddingTop: 32,
       paddingBottom: 40,
     },
-    // The page's one action, so it reads as one (Back on a missing entry's page
+    // As far above the source as Edit entry is below it.
+    sourceErrors: {
+      marginBottom: space.lg,
+    },
+    // The page's own action, so it reads as one (Back on a missing entry's page
     // is drawn the same). The padding keeps it clear of the source at every text
     // size and makes one line of label a tap box over 44 pt (w23-routine/467).
     sourceEdit: {
@@ -443,6 +449,52 @@ const MarkChip = ({
   );
 };
 
+/**
+ * What the ledger reports wrong inside this entry's own lines, and the way to
+ * the line in the file editor (w21/030). Nothing for a sound entry.
+ */
+const EntryErrorsBanner = ({
+  errors,
+  onOpen,
+  style,
+}: {
+  errors: readonly LedgerError[];
+  onOpen: (error: LedgerError) => void;
+  style?: ViewStyle;
+}) => {
+  const styles = useThemeStyle(getStyles);
+  const theme = useTheme().colorTheme;
+  const { t } = useTranslations();
+  const { fontScale } = useWindowDimensions();
+  if (errors.length === 0) return null;
+  return (
+    <View style={[styles.errorBanner, style]} testID="transaction-errors">
+      {errors.map((error, index) => (
+        <View key={`${error.lineno}-${index}`} style={styles.errorRow}>
+          <Ionicons
+            name="warning-outline"
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+            size={16}
+            color={theme.error}
+          />
+          <Text key={`error-${fontScale}`} style={styles.errorText} selectable>
+            {error.message}
+          </Text>
+        </View>
+      ))}
+      <Text
+        key={`error-action-${fontScale}`}
+        style={styles.errorAction}
+        accessibilityRole="button"
+        onPress={() => onOpen(errors[0]!)}
+      >
+        {t("transactionErrorOpenFile")}
+      </Text>
+    </View>
+  );
+};
+
 const TransactionDetailImpl = ({
   entryHash,
   originAccount,
@@ -670,7 +722,7 @@ const TransactionDetailImpl = ({
         },
       });
     },
-    [router, guest],
+    [router, guest, ledgerId],
   );
 
   // Changed or removed elsewhere since the list loaded: refresh the lists
@@ -788,6 +840,13 @@ const TransactionDetailImpl = ({
             contentContainerStyle={styles.sourceContent}
             showsVerticalScrollIndicator={false}
           >
+            {/* A failed balance, an unused pad or a second open is reported on
+                its own line too (w23-routine/469). */}
+            <EntryErrorsBanner
+              errors={entryErrors}
+              onOpen={openErrorInEditor}
+              style={styles.sourceErrors}
+            />
             <View style={LTR_SOURCE}>
               <Text
                 key={`source-slice-${fontScale}`}
@@ -1001,36 +1060,7 @@ const TransactionDetailImpl = ({
           </View>
         </View>
 
-        {entryErrors.length > 0 ? (
-          <View style={styles.errorBanner} testID="transaction-errors">
-            {entryErrors.map((error, index) => (
-              <View key={`${error.lineno}-${index}`} style={styles.errorRow}>
-                <Ionicons
-                  name="warning-outline"
-                  accessibilityElementsHidden
-                  importantForAccessibility="no"
-                  size={16}
-                  color={theme.error}
-                />
-                <Text
-                  key={`error-${fontScale}`}
-                  style={styles.errorText}
-                  selectable
-                >
-                  {error.message}
-                </Text>
-              </View>
-            ))}
-            <Text
-              key={`error-action-${fontScale}`}
-              style={styles.errorAction}
-              accessibilityRole="button"
-              onPress={() => openErrorInEditor(entryErrors[0]!)}
-            >
-              {t("transactionErrorOpenFile")}
-            </Text>
-          </View>
-        ) : null}
+        <EntryErrorsBanner errors={entryErrors} onOpen={openErrorInEditor} />
 
         {pluginCopy ? (
           // Edit and Delete are withheld from a copy, since they would change
