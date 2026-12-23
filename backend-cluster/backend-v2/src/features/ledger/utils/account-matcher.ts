@@ -172,7 +172,7 @@ export function isAccountSpelling(
  * silently misses accounts. So is one past the ledger service's limits.
  */
 function accountSearch(pattern: string): RegExp {
-  if (pattern.length > MAX_PATTERN_LENGTH) {
+  if ([...pattern].length > MAX_PATTERN_LENGTH) {
     throw new BadUserInputError(
       `Account filter exceeds ${MAX_PATTERN_LENGTH} characters`,
       "account",

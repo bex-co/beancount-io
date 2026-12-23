@@ -123,6 +123,16 @@ describe("patternRefusal", () => {
     );
   });
 
+  it("counts the length limit in characters, not UTF-16 units", () => {
+    // U+20000 is one character in two UTF-16 units: 256 of them are at the
+    // limit the refusal names, 257 past it.
+    const astral = "𠀀".repeat(MAX_PATTERN_LENGTH);
+    expect(refusal(astral)).toBeUndefined();
+    expect(refusal(`${astral}𠀀`)).toBe(
+      `longer than ${MAX_PATTERN_LENGTH} characters`,
+    );
+  });
+
   it("holds a rewritten pattern's length to the text the caller wrote", () => {
     // A filter's Python `\b` runs as a lookaround dozens of characters long.
     const written = "\\b".repeat(MAX_PATTERN_LENGTH / 2);

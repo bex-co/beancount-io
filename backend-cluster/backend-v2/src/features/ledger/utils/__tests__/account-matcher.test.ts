@@ -237,6 +237,7 @@ describe("assertValidAccountPattern", () => {
       "Account filter is too complex: it can match the same text in more than 64 ways",
     ],
     ["257 characters", "a".repeat(257), TOO_LONG],
+    ["257 astral characters", "𠀀".repeat(257), TOO_LONG],
     [
       "an alternative padded past 256 characters",
       `^Assets:Bank:Checking$|${"x".repeat(300)}`,
@@ -273,6 +274,8 @@ describe("assertValidAccountPattern", () => {
     "Assets:Banka:İzmir",
     "\\bbank\\b",
     "a".repeat(256),
+    // U+20000: one character in two UTF-16 units, at the limit in characters.
+    "𠀀".repeat(256),
   ])("accepts %j, within the limits", (pattern) => {
     expect(() => assertValidAccountPattern(pattern)).not.toThrow();
   });

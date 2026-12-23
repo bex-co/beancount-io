@@ -67,14 +67,15 @@ const TOO_COMPLEX_TO_CHECK = "too complex to check";
  * that follows "pattern is", or `undefined` when it may run. Call it once the
  * pattern has compiled. `written` is the text the caller wrote, when `source`
  * was rewritten from it (a filter's Python pattern, `python-pattern.ts`): the
- * length limit reads that, the rest reads `source`.
+ * length limit reads that, the rest reads `source`. The limit counts
+ * characters (code points), as its refusal names them, not UTF-16 units.
  */
 export function patternRefusal(
   source: string,
   flags: string,
   written: string = source,
 ): string | undefined {
-  if (written.length > MAX_PATTERN_LENGTH) {
+  if ([...written].length > MAX_PATTERN_LENGTH) {
     return `longer than ${MAX_PATTERN_LENGTH} characters`;
   }
   const parser = new PatternParser(source, flags);
