@@ -87,6 +87,12 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
+- [693](./693.md) — `bea import` books bank rows a second time, exit 0, when the ledger's root file is itself encrypted: every entry in it counts as plugin-made (A1; routine cli-qa, 2026-12-23; gap in 503)
+- [694](./694.md) — `bea doctor roundtrip` writes an encrypted ledger's text to disk unencrypted and leaves it there on SIGTERM or SIGHUP; an encrypted root always ends in a traceback (A1; routine cli-qa, 2026-12-23)
+- [695](./695.md) — `bea init --existing` copies an encrypted include's account names into `AGENTS.md`, says the ledger "includes no other files", and points at an encrypted root as the place to write (A2; routine cli-qa, 2026-12-23)
+- [696](./696.md) — A transfer typed without its lot (`-4 VTI` / `4 VTI`) is written with exit 0 and loses the cost basis, so the later sale is missing from `report capital-gains` (A1; routine cli-qa, 2026-12-23; replaces an exception made in 457)
+- [697](./697.md) — A transfer whose `{}` matches several lots gets advice for a sale, and adding the price it asks for books a gain that never happened (A1; routine cli-qa, 2026-12-23; gap in 441 and 555)
+- [698](./698.md) — A split or transfer of two lots by date is refused with only "Failed to categorize posting 1" when the account also holds something bought in another currency (A1; routine cli-qa, 2026-12-23; gap in 637)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [632](./blocked/632.md) — Hosted capital gains (REST, GraphQL, MCP) have the same whole-number fallback from `4e6ae3c48`; mirror whatever 631 settles (A1; routine cli-qa, 2026-12-21; hosted half of 631, read from code) — **blocked:** fixed in `cbe2d51be`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [622](./blocked/622.md) — Hosted capital gains (REST, GraphQL, MCP) have the same `{{total}}` running split and compound-cost gap from `203daf0be`; mirror whatever 621 settles (A1; routine cli-qa, 2026-12-20; hosted half of 621, read from code) — **blocked:** fixed in `4e6ae3c48`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
