@@ -171,7 +171,9 @@ def provision(root: Path) -> None:
     reinstalled into the replacement before it is published.
     """
     _refuse_offline_install(root)
-    _refuse_foreign_root(root)
+    refusal = foreign_root_problem(root)
+    if refusal is not None:
+        raise EngineError(refusal)
     uv = _find_uv()
     remembered = enabled_features(root)
     version = paths.engine_version()
@@ -607,33 +609,46 @@ def _windows_process_alive(pid: int, kernel32: Any = None) -> bool:
 ENGINE_MARKER = ".bea-engine"
 
 
-def _refuse_foreign_root(root: Path) -> None:
-    """Refuse to build an engine over a directory bea did not make.
+def holds_files(root: Path) -> bool:
+    """Whether something is at `root`; a directory that cannot be listed counts."""
+    try:
+        return any(root.iterdir())
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def foreign_root_problem(root: Path) -> str | None:
+    """Why bea will not build an engine at `root` and what to change, or None when it will.
 
     A rebuild replaces `root` and deletes what was there, and `BEA_ENGINE_DIR`
     is taken as given: a typo naming a data folder (`~/books`) would have
     been deleted once the install succeeded (w5/419). Only nothing, an empty
     directory, an engine bea marked, or bea's own default location (whose
-    engines from before the marker carry none) is replaced.
+    engines from before the marker carry none) is replaced. `bea engine
+    status` asks this too, so it never promises an install the next command
+    refuses (w1/686).
     """
     if not os.path.lexists(root):
-        return
+        return None
     if root.is_dir():
-        if (root / ENGINE_MARKER).is_file() or not any(root.iterdir()):
-            return
         if not os.environ.get(paths.DIR_ENV):
-            return
-        reason = "holds files but no engine bea built"
+            return None
+        try:
+            if (root / ENGINE_MARKER).is_file() or not any(root.iterdir()):
+                return None
+            reason = "holds files but no engine bea built"
+        except OSError as exc:
+            reason = f"cannot be read ({exc.strerror or exc})"
     else:
         reason = "is not a directory"
     if os.environ.get(paths.DIR_ENV):
-        raise EngineError(
+        return (
             f"{paths.DIR_ENV} points at '{root}', which {reason}, so bea will not install an engine over it. "
             f"Point {paths.DIR_ENV} at an empty or new directory, or unset it."
         )
-    raise EngineError(
-        f"The engine location '{root}' {reason}, so bea will not install over it. Move it aside, then rerun."
-    )
+    return f"The engine location '{root}' {reason}, so bea will not install over it. Move it aside, then rerun."
 
 
 #: Windows (Defender, the indexer) keeps a just-built environment open for up to about half a minute after
@@ -695,13 +710,17 @@ def _find_uv() -> str:
     """
     override = os.environ.get(UV_ENV)
     if override:
-        # Checked here rather than left to `subprocess`, whose FileNotFoundError
+        # Checked here rather than left to `subprocess`, whose OSError
         # names the path but never the variable that supplied it — which is the
         # only part a user with an inherited profile or CI image cannot guess.
         # `paths.python_override()` validates its own variable the same way.
         expanded = expand_path(Path(override), f"${UV_ENV}")
         if not expanded.exists():
             raise EngineError(f"{UV_ENV} points at '{override}', which does not exist.")
+        if not expanded.is_file() or not os.access(expanded, os.X_OK):
+            raise EngineError(
+                f"{UV_ENV} points at '{override}', which is not an executable file. Correct or unset {UV_ENV}."
+            )
         return str(expanded.absolute())
     found = find_program("uv")
     if found:

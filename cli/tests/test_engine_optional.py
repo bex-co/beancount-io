@@ -231,6 +231,7 @@ class TestEngineStatusReportsTheServingTier:
     ) -> None:
         root = fake_venv(tmp_path / "engine")
         (root / "lib" / "python3.12" / "site-packages" / "beancount").rmdir()
+        (root / provision.ENGINE_MARKER).write_text("bea engine 0.0.0\n")
         monkeypatch.setenv(paths.DIR_ENV, str(root))
         monkeypatch.delenv(paths.PYTHON_ENV, raising=False)
         monkeypatch.setattr(paths, "_IMPORT_ROOT", tmp_path / "site-packages")

@@ -390,7 +390,7 @@ class TestProvision:
 
     def test_a_uv_override_that_exists_is_used(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         override = tmp_path / "uv"
-        override.touch()
+        override.touch(mode=0o755)
         monkeypatch.setenv(provision.UV_ENV, str(override))
 
         assert provision._find_uv() == str(override)
