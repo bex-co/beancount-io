@@ -4697,6 +4697,22 @@ def write_through_root(file: Path, into: Path | None) -> tuple[Path, Path | None
         return root, Path(os.path.relpath(file.resolve(), root.parent)), redirect
 
 
+def lookup_through_root(file: Path, into: Path | None) -> tuple[Path, str | None]:
+    """The root an `update` started on an included leaf looks its entries up in, and the note saying so.
+
+    The root is `write_through_root`'s, but its note is not: that one names the
+    leaf as the destination, while an update changes each entry in the file
+    that holds it, which may be another include (w1/690).
+    """
+    root, _, redirect = write_through_root(file, into)
+    if redirect is None:
+        return root, None
+    return root, (
+        f"{file.name} is included by {root}; entries are looked up in that whole ledger, "
+        "and each is changed in the file that holds it."
+    )
+
+
 def root_ledger_hints(file: Path) -> list[str]:
     """The `--into` recipe when the invoked entry file is an included leaf.
 

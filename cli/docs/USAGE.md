@@ -1998,7 +1998,8 @@ one with `--file` and `--into`.
 
 `update` uses the same governing-root discovery, then locates entries across
 that whole ledger and edits each in its existing file. It does not infer an
-`--into` constraint from the file the command started on.
+`--into` constraint from the file the command started on; its note names the
+root it searched, not a destination.
 
 Across one discovery request, the search allows 8,192 directory-entry and
 metadata steps, 128 distinct reads of nearby ledger files that might include

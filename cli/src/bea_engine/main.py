@@ -358,7 +358,7 @@ def update(
 
         selected = _ledger(file)
         try:
-            ledger, _, redirect = write.write_through_root(selected, into)
+            ledger, redirect = write.lookup_through_root(selected, into)
         except write.IncompleteRootSearch as exc:
             if type in updating.TYPES:
                 import shlex
