@@ -3579,6 +3579,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
                 id: "user_grace",
                 ledger_username: "grace",
               }),
+              getByIdForUpdate: async () => null,
               deleteByUserId: nothing.deleteByUserId,
             },
             oauthGrant: {

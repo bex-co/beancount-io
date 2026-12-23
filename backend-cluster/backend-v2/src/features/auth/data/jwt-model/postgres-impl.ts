@@ -99,13 +99,16 @@ export class JwtPostgresModel implements IJwtModel {
     );
   }
 
-  public async revoke(db: DbExecutor, token: string): Promise<void> {
+  public async revoke(db: DbExecutor, token: string): Promise<boolean> {
     const decoded = await verifyJwt(token, this.secret);
     if (!decoded) {
-      return undefined;
+      return false;
     }
-    await db.delete(jwts).where(eq(jwts.id, decoded.jti));
-    return undefined;
+    const deleted = await db
+      .delete(jwts)
+      .where(eq(jwts.id, decoded.jti))
+      .returning({ id: jwts.id });
+    return deleted.length > 0;
   }
 
   public async verify(

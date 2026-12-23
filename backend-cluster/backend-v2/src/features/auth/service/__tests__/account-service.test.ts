@@ -117,6 +117,7 @@ describe("AccountService", () => {
       user: {
         getByMail: jest.fn(),
         getById: jest.fn(),
+        getByIdForUpdate: jest.fn(),
         updateUsername: jest.fn(),
         updateUser: jest.fn(),
         deleteByUserId: jest.fn(),
@@ -595,6 +596,23 @@ describe("AccountService", () => {
         userId,
       );
       expect(mockModels.user.deleteByUserId).toHaveBeenCalledWith(tx, userId);
+    });
+
+    // A password reset and a session refresh lock the user row and then touch
+    // its sessions; deleting the sessions first could deadlock with either.
+    it("locks the user row before deleting its sessions", async () => {
+      const userId = "user-123";
+      mockModels.user.getById = jest
+        .fn()
+        .mockResolvedValue({ email: "test@example.com", ledger_username: "t" });
+
+      await accountService.deleteAccount(identity(userId));
+
+      const [tx] = mockModels.jwt.deleteByUserId.mock.calls[0];
+      expect(mockModels.user.getByIdForUpdate).toHaveBeenCalledWith(tx, userId);
+      expect(
+        mockModels.user.getByIdForUpdate.mock.invocationCallOrder[0],
+      ).toBeLessThan(mockModels.jwt.deleteByUserId.mock.invocationCallOrder[0]);
     });
 
     it("purges the user's pending one-time sign-in links", async () => {

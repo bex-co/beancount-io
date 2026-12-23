@@ -44,9 +44,12 @@ function fixture(expMins = YEAR_MINS) {
       }),
     }),
     delete: () => ({
-      where: async (condition: SQL) => {
-        rows.delete(firstParam(condition));
-      },
+      where: (condition: SQL) => ({
+        returning: async () => {
+          const id = firstParam(condition);
+          return rows.delete(id) ? [{ id }] : [];
+        },
+      }),
     }),
     transaction: async <T>(run: (tx: unknown) => Promise<T>) => run(db),
   };
@@ -64,7 +67,7 @@ function fixture(expMins = YEAR_MINS) {
   const auth = new AuthService(
     {
       jwt,
-      user: { getById: async (_db: unknown, id: string) => ({ id }) },
+      user: { getByIdForUpdate: async (_db: unknown, id: string) => ({ id }) },
       magicLinkToken: new MagicLinkTokenRedisModel({ cache: createCache() }),
     } as any,
     db as any,

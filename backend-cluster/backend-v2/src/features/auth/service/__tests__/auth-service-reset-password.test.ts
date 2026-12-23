@@ -58,9 +58,12 @@ function createStore() {
 
   const jwt = {
     isCliSession: () => false,
-    create: jest.fn(async (_db: unknown, userId: string) => {
+    create: jest.fn(async (db: unknown, userId: string) => {
       const session = { token: `jwt-${++next}`, userId };
-      committed = [...committed, session];
+      // Inside a transaction the session commits with it.
+      const tx = db as Partial<Tx> | null;
+      if (tx?.sessions) tx.sessions.push(session);
+      else committed = [...committed, session];
       return { token: session.token, expireAt: "later" };
     }),
     deleteByUserId: jest.fn(async (db: unknown, userId: string) => {
@@ -74,12 +77,14 @@ function createStore() {
       tx.grants = tx.grants.filter((g) => g.userId !== userId);
     }),
   };
+  const account = async (_db: unknown, id: string) => ({
+    id,
+    email: `${id}@example.com`,
+    ledger_username: "kestrel",
+  });
   const user = {
-    getById: jest.fn(async (_db: unknown, id: string) => ({
-      id,
-      email: `${id}@example.com`,
-      ledger_username: "kestrel",
-    })),
+    getById: jest.fn(account),
+    getByIdForUpdate: jest.fn(account),
     updatePassword: jest.fn(
       async (db: unknown, userId: string, password: string) => {
         live(db).passwords.set(userId, password);

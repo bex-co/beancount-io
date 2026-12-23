@@ -67,7 +67,11 @@ export interface IJwtModel {
    * it, so a structurally valid token whose row is gone is not valid here.
    */
   verify(db: DbExecutor, token: string): Promise<SessionJwtVerification | null>;
-  revoke(db: DbExecutor, token: string): Promise<void>;
+  /**
+   * Delete the token's session row. True only when this call deleted it: a
+   * token already logged out, rotated or ended by a password reset gives false.
+   */
+  revoke(db: DbExecutor, token: string): Promise<boolean>;
   deleteByUserId(db: DbExecutor, userId: string): Promise<void>;
   deleteExpired(db: DbExecutor): Promise<void>;
 }

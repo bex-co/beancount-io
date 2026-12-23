@@ -141,6 +141,7 @@ function setup(ledgerScopeRepoId: number | undefined) {
             ? { id: `usr_${login}`, ledger_username: login }
             : null,
         updateUsername: nothing,
+        getByIdForUpdate: nothing,
         deleteByUserId: nothing,
       },
       jwt: { verify: async () => null, deleteByUserId: nothing },

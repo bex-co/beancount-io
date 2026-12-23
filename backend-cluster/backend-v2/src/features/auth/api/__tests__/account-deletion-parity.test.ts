@@ -67,7 +67,11 @@ async function fixture(
     ledger_username: "ada",
   }));
   const models = {
-    user: { getById, deleteByUserId: remove("user") },
+    user: {
+      getById,
+      getByIdForUpdate: async () => null,
+      deleteByUserId: remove("user"),
+    },
     paidCustomer: {
       findByUserId: async () => [{ id: "paid" }],
       deleteByUserId: remove("paid"),

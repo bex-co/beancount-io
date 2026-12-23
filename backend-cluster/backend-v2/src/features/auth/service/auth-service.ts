@@ -18,6 +18,7 @@ import {
   BadUserInputError,
   RateLimitedError,
   ServiceUnavailableError,
+  UnauthenticatedError,
 } from "@/shared/errors";
 import { getBasicAuthHeader } from "@/features/auth/utils/auth";
 import { delayRun } from "@/shared/execute";
@@ -450,26 +451,27 @@ export class AuthService implements IAuthService {
     params: SignInWithOneTimeTokenParams,
   ): Promise<AuthResponse> => {
     const { token } = params;
+    const invalid = () => new BadUserInputError("Invalid or expired token");
 
-    const oneTimeToken =
-      await this.models.magicLinkToken.findOneAndDelete(token);
-    if (!oneTimeToken) {
-      throw new BadUserInputError("Invalid or expired token");
-    }
+    // Read first only to learn whose link it is. It is spent under that user's
+    // row lock, which a password reset holds while it deletes pending links:
+    // a link spent first has its session ended by the reset, and one the
+    // reset reached first is gone.
+    const pending = await this.models.magicLinkToken.findOne(token);
+    if (!pending) throw invalid();
 
-    const user = await this.models.user.getById(this.db, oneTimeToken.userId);
-    if (!user) {
-      throw new NotFoundError("User", oneTimeToken.userId);
-    }
-    if (user.isBlocked) {
-      throw new ForbiddenError(bannedUserMessage());
-    }
-
-    const { token: jwtToken, expireAt } = await this.models.jwt.create(
-      this.db,
-      user.id,
-    );
-    return { token: jwtToken, expireAt };
+    return this.db.transaction(async (tx) => {
+      const user = await this.models.user.getByIdForUpdate(tx, pending.userId);
+      const spent = await this.models.magicLinkToken.findOneAndDelete(token);
+      if (spent?.userId !== pending.userId) throw invalid();
+      if (!user) {
+        throw new NotFoundError("User", pending.userId);
+      }
+      if (user.isBlocked) {
+        throw new ForbiddenError(bannedUserMessage());
+      }
+      return this.models.jwt.create(tx, user.id);
+    });
   };
 
   public refreshToken = async (
@@ -477,14 +479,6 @@ export class AuthService implements IAuthService {
     currentToken: string,
   ): Promise<AuthResponse> => {
     const { userId, expiresAt } = identity;
-    const user = await this.models.user.getById(this.db, userId);
-    if (!user) {
-      throw new NotFoundError("User", userId);
-    }
-    if (user.isBlocked) {
-      throw new ForbiddenError(bannedUserMessage());
-    }
-
     // A browser session renews for its full life; a CLI sign-in is replaced by
     // one that ends when it would have.
     const notAfter =
@@ -492,15 +486,21 @@ export class AuthService implements IAuthService {
         ? new Date(expiresAt * 1000)
         : undefined;
 
+    // A password reset locks this row while it ends every session. Under the
+    // same lock, a token that a reset, a logout or another refresh has already
+    // ended deletes nothing here, and is refused instead of replaced.
     return this.db.transaction(async (tx) => {
-      const { token, expireAt } = await this.models.jwt.create(
-        tx,
-        userId,
-        undefined,
-        notAfter,
-      );
-      await this.models.jwt.revoke(tx, currentToken);
-      return { token, expireAt };
+      const user = await this.models.user.getByIdForUpdate(tx, userId);
+      if (!user) {
+        throw new NotFoundError("User", userId);
+      }
+      if (user.isBlocked) {
+        throw new ForbiddenError(bannedUserMessage());
+      }
+      if (!(await this.models.jwt.revoke(tx, currentToken))) {
+        throw new UnauthenticatedError("This session has ended");
+      }
+      return this.models.jwt.create(tx, userId, undefined, notAfter);
     });
   };
 

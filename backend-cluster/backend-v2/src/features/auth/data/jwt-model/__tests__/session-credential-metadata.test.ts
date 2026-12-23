@@ -52,10 +52,12 @@ function fixture() {
       }),
     })),
     delete: () => ({
-      where: async (condition: SQL) => {
-        const { params } = dialect.sqlToQuery(condition);
-        rows.delete(String(params[0]));
-      },
+      where: (condition: SQL) => ({
+        returning: async () => {
+          const id = String(dialect.sqlToQuery(condition).params[0]);
+          return rows.delete(id) ? [{ id }] : [];
+        },
+      }),
     }),
   };
   const model = new JwtPostgresModel({ secret: SECRET, expMins: 60 });

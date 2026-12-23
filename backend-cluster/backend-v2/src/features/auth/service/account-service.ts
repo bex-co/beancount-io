@@ -497,6 +497,9 @@ export class AccountService implements IAccountService {
     }
 
     await this.db.transaction(async (tx) => {
+      // The user row before its sessions, the order a password reset and a
+      // session refresh take them in, so neither can deadlock with this.
+      await this.models.user.getByIdForUpdate(tx, userId);
       await this.models.plaidItem.deleteByUserId(tx, userId);
       await this.models.paidCustomer.deleteByUserId(tx, userId);
       await this.models.jwt.deleteByUserId(tx, userId);

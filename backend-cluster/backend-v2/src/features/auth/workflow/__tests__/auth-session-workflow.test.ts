@@ -83,9 +83,10 @@ function createFixture() {
           expiresAt: 1_800_000_000,
         }),
       ),
-      revoke: jest.fn(),
+      revoke: jest.fn(async () => true),
     },
     magicLinkToken: {
+      findOne: jest.fn(async () => ({ userId: user.id })),
       findOneAndDelete: jest.fn(async () => ({ userId: user.id })),
     },
     signupOtpSession: {
@@ -399,7 +400,7 @@ describe("AuthSessionWorkflow default community follow", () => {
 
   it("does not follow a missing user after a one-time link", async () => {
     const fixture = createFixture();
-    fixture.models.user.getById.mockResolvedValueOnce(null);
+    fixture.models.user.getByIdForUpdate.mockResolvedValueOnce(null);
 
     await expect(authenticate(fixture, "one-time link")).rejects.toBeInstanceOf(
       NotFoundError,

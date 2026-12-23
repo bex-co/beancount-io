@@ -315,6 +315,7 @@ describe("a failed Plaid call's log lines", () => {
       {
         user: {
           getById: jest.fn(async () => ({ id: USER_ID })),
+          getByIdForUpdate: noop(),
           deleteByUserId: noop(),
         },
         paidCustomer: {

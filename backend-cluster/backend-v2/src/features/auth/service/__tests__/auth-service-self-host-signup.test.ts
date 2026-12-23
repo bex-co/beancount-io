@@ -41,6 +41,10 @@ function createService(existingAccounts = 0) {
       id,
       isBlocked: true,
     })),
+    getByIdForUpdate: jest.fn(async (_db: unknown, id: string) => ({
+      id,
+      isBlocked: true,
+    })),
     getUserByUsername: jest.fn().mockResolvedValue(null),
     countUsers: jest.fn(async () => accounts),
     lockFirstAccount: jest.fn().mockResolvedValue(undefined),
