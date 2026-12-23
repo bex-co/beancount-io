@@ -52,6 +52,7 @@
         "rt-logic-simplifier",
         "rt-shipped-feature-inliner",
         "rt-useless-test-pruner",
+        "triage-security-findings",
         "unblock"
       ]
     }
