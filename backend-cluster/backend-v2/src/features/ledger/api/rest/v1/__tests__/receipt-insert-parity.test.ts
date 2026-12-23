@@ -273,10 +273,12 @@ it.each([identity, { ...identity, ledgerScope: undefined }])(
         },
       });
       expect(f.copy).toHaveBeenCalledTimes(3);
-      expect(f.copy).toHaveBeenCalledWith({
-        objectKey: receiptObjectKey,
-        scope: "repo_42",
-      });
+      expect(f.copy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          objectKey: receiptObjectKey,
+          scope: "repo_42",
+        }),
+      );
       // Each surface checks the entry (a dry run), finds the upload, writes
       // the entry, and only then promotes the receipt it names
       // (w23-routine/058, w31-routine/433).
@@ -1030,10 +1032,12 @@ it.each(["objectKey", "s3ObjectKey"])(
       const m = await f.mcp(args);
       expect(m.isError).not.toBe(true);
       expect(f.copy).toHaveBeenCalledTimes(3);
-      expect(f.copy).toHaveBeenCalledWith({
-        objectKey: receiptObjectKey,
-        scope: "repo_42",
-      });
+      expect(f.copy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          objectKey: receiptObjectKey,
+          scope: "repo_42",
+        }),
+      );
       expect(f.write).toHaveBeenCalledTimes(6);
       expect(f.deleteTemp).toHaveBeenCalledTimes(3);
     } finally {

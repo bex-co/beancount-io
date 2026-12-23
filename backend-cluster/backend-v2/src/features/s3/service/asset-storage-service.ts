@@ -23,6 +23,7 @@ import {
   TEMP_ASSET_OWNER_RE,
 } from "@/features/s3/temp-asset-key";
 import { viewResponseOverrides } from "@/features/s3/asset-view-response";
+import { tempAssetTooLargeError } from "@/features/s3/temp-asset-size";
 import { isMediaType } from "@/shared/media-type";
 import type { Identity } from "@/server/api/identity";
 import {
@@ -121,6 +122,17 @@ export type CopyTempToPermanentInput = {
   objectKey: string;
   /** Optional sub-directory inserted between assets/ and the filename. */
   scope?: string;
+  /**
+   * The upload as the caller checked it: its ETag from
+   * {@link IAssetStorageService.getObjectMetadata} and the size cap it passed.
+   * The copy is made only while the source still carries that ETag, so an
+   * upload replaced after the check is refused (412) and nothing is promoted.
+   * A store that ignores the condition copies whatever is there, so a copy
+   * that comes back with another ETag is read back and, over `maxBytes`,
+   * deleted and refused. A differing ETag alone is not refused: a store that
+   * encrypts each object under its own key gives the copy a new one.
+   */
+  checked?: { etag?: string; maxBytes: number };
 };
 
 export type CopyTempToPermanentOutput = {
@@ -190,6 +202,8 @@ export interface IAssetStorageService {
     contentType?: string;
     contentLength?: number;
     lastModified?: Date;
+    /** Names this version of the object, for `checked` on a copy. */
+    etag?: string;
   }>;
 }
 
@@ -303,13 +317,14 @@ export class AssetStorageService implements IAssetStorageService {
    *
    * @param objectKey - Must start with "tmp/"
    * @param scope - Optional sub-directory; must contain only alphanumeric, hyphen, or underscore characters
+   * @param checked - Copy only the object the caller checked
    * @returns The new permanent objectKey under assets/ and its filename
    */
   async copyTempToPermanent(
     params: CopyTempToPermanentInput,
   ): Promise<CopyTempToPermanentOutput> {
     this.assertConfigured();
-    const { objectKey, scope } = params;
+    const { objectKey, scope, checked } = params;
 
     if (!objectKey.startsWith(`${S3_PREFIX_TMP}/`)) {
       throw new BadUserInputError(
@@ -330,7 +345,7 @@ export class AssetStorageService implements IAssetStorageService {
       ? `${S3_PREFIX_ASSETS}/${scope}/${filename}`
       : `${S3_PREFIX_ASSETS}/${filename}`;
 
-    await this.s3Client
+    const copied = await this.s3Client
       .send(
         new CopyObjectCommand({
           Bucket: this.config.bucket,
@@ -341,14 +356,36 @@ export class AssetStorageService implements IAssetStorageService {
             .map(encodeURIComponent)
             .join("/")}`,
           Key: newObjectKey,
+          ...(checked?.etag && { CopySourceIfMatch: checked.etag }),
         }),
       )
       .catch(refuseMissingObject);
+
+    const copiedEtag = copied.CopyObjectResult?.ETag;
+    if (checked && (copiedEtag === undefined || copiedEtag !== checked.etag)) {
+      await this.refuseCopyOverCap(newObjectKey, checked.maxBytes);
+    }
 
     return {
       objectKey: newObjectKey,
       filename,
     };
+  }
+
+  /**
+   * Delete a promoted copy over `maxBytes` and refuse it: a store that
+   * ignored the copy's condition promoted an upload replaced after its check.
+   */
+  private async refuseCopyOverCap(
+    objectKey: string,
+    maxBytes: number,
+  ): Promise<void> {
+    const { contentLength } = await this.getObjectMetadata(objectKey);
+    if (contentLength === undefined || contentLength <= maxBytes) return;
+    await this.s3Client.send(
+      new DeleteObjectCommand({ Bucket: this.config.bucket, Key: objectKey }),
+    );
+    throw tempAssetTooLargeError("objectKey", maxBytes);
   }
 
   /**
@@ -438,6 +475,7 @@ export class AssetStorageService implements IAssetStorageService {
     contentType?: string;
     contentLength?: number;
     lastModified?: Date;
+    etag?: string;
   }> {
     this.assertConfigured();
     const command = new HeadObjectCommand({
@@ -453,6 +491,7 @@ export class AssetStorageService implements IAssetStorageService {
       contentType: response.ContentType,
       contentLength: response.ContentLength,
       lastModified: response.LastModified,
+      etag: response.ETag,
     };
   }
 }

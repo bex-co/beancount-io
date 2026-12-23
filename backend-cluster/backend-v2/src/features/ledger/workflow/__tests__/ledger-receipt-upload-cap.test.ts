@@ -212,6 +212,7 @@ describe("object-storage receipt insert upload cap", () => {
     f.getObjectMetadata.mockResolvedValue({
       contentType: "application/pdf",
       contentLength: maxBytes,
+      etag: '"checked"',
     });
 
     await expect(f.insert()).resolves.toMatchObject({ success: true });
@@ -219,6 +220,7 @@ describe("object-storage receipt insert upload cap", () => {
     expect(f.copyTempToPermanent).toHaveBeenCalledWith({
       objectKey: receiptObjectKey,
       scope: "repo_42",
+      checked: { etag: '"checked"', maxBytes },
     });
     expect(f.deleteTempAsset).toHaveBeenCalledWith(receiptObjectKey);
   });

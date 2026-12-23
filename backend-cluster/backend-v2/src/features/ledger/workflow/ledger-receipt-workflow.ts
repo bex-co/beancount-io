@@ -369,15 +369,21 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     };
   }
 
-  /** Refuse an upload that never arrived, or one over the size cap. */
-  private async assertUploadWithinCap(receiptObjectKey: string): Promise<void> {
-    const { contentLength } =
+  /**
+   * Refuse an upload that never arrived, or one over the size cap. Answers
+   * the ETag of the object it checked, so a promotion copies that one only.
+   */
+  private async assertUploadWithinCap(
+    receiptObjectKey: string,
+  ): Promise<{ etag?: string }> {
+    const { contentLength, etag } =
       await this.assetStorage.getObjectMetadata(receiptObjectKey);
     assertTempAssetSize(
       contentLength,
       this.config.tempAssetMaxBytes,
       "receiptObjectKey",
     );
+    return { etag };
   }
 
   /**
@@ -401,16 +407,23 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
    * write left a permanent copy that no entry named (w31-routine/433). A
    * failed copy only logs: the entry has committed, so the insert answers it,
    * since failing would free its requestId for a resend that posts it twice.
-   * The upload is kept, so the receipt can still be promoted.
+   * The upload is kept, so the receipt can still be promoted. Only the object
+   * the size check saw is promoted: one the upload URL replaced while the
+   * entry committed is refused, so nothing over the cap lands in `assets/`.
    */
   private async promoteCommittedReceipt(
     receiptObjectKey: string,
     scope: string,
+    checkedEtag: string | undefined,
   ): Promise<void> {
     try {
       await this.assetStorage.copyTempToPermanent({
         objectKey: receiptObjectKey,
         scope,
+        checked: {
+          etag: checkedEtag,
+          maxBytes: this.config.tempAssetMaxBytes,
+        },
       });
     } catch (error) {
       moduleLogger.error(
@@ -458,8 +471,8 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
 
     // Issued but never uploaded, or already consumed: refused before the
     // entry is written, as the copy below would refuse it (w1/190). So is one
-    // over the cap, as under git storage.
-    await this.assertUploadWithinCap(receiptObjectKey);
+    // over the cap, as under git storage; the copy is of the object checked.
+    const { etag } = await this.assertUploadWithinCap(receiptObjectKey);
     // The permanent name comes from the upload key, so the entry can name
     // the receipt before it is promoted.
     const receiptUrl = `${this.config.dashboard.url}/ledger_assets/${repoId}/static/${promotedAssetFilename(receiptObjectKey)}`;
@@ -474,7 +487,11 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       "web",
     );
 
-    await this.promoteCommittedReceipt(receiptObjectKey, `repo_${repoId}`);
+    await this.promoteCommittedReceipt(
+      receiptObjectKey,
+      `repo_${repoId}`,
+      etag,
+    );
 
     return {
       success: true,
