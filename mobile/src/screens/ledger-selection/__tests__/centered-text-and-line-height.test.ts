@@ -35,23 +35,28 @@ let discoveryState: TestDiscoveryState = {
 
 const react = {
   Fragment: "Fragment",
-  createElement: (type: unknown, props: any, ...children: unknown[]): Node => ({
-    type,
-    props: props ?? {},
-    children: children
-      .flat(Infinity)
-      .filter((child) => child != null && child !== false),
-  }),
+  createElement: (type: unknown, props: any, ...children: unknown[]): Node =>
+    // The tabs are the one child component that is not a stub.
+    typeof type === "function"
+      ? type(props)
+      : {
+          type,
+          props: props ?? {},
+          children: children
+            .flat(Infinity)
+            .filter((child) => child != null && child !== false),
+        },
+  useCallback: <T>(callback: T): T => callback,
   useEffect: () => undefined,
   useMemo: <T>(factory: () => T): T => factory(),
   useRef: <T>(initial: T) => ({ current: initial }),
   useState: <T>(initial: T) => [initial, () => undefined],
 };
 
-function load(): () => Node {
+function load(file: string): Record<string, any> {
   const exports: Record<string, any> = {};
   const source = ts.transpileModule(
-    fs.readFileSync(path.join(__dirname, "..", "index.tsx"), "utf8"),
+    fs.readFileSync(path.join(__dirname, "..", file), "utf8"),
     {
       compilerOptions: {
         module: ts.ModuleKind.CommonJS,
@@ -76,6 +81,7 @@ function load(): () => Node {
       Text: "Text",
       FlatList: "FlatList",
       Pressable: "Pressable",
+      ScrollView: "ScrollView",
       TextInput: "TextInput",
       Platform: { OS: "ios" },
       StyleSheet: {
@@ -103,6 +109,7 @@ function load(): () => Node {
     "@/common/hooks": {
       useThemeStyle: (fn: (t: typeof theme) => unknown) => fn(theme),
     },
+    "@/common/hooks/use-reduce-motion": { useReduceMotion: () => false },
     "@/common/hooks/use-translations": {
       useTranslations: () => ({ t: (key: string) => key }),
     },
@@ -144,12 +151,14 @@ function load(): () => Node {
   vm.runInNewContext(source, {
     exports,
     React: react,
-    require: (id: string) => modules[id],
+    require: (id: string) =>
+      id === "./discovery-tabs" ? load("discovery-tabs.tsx") : modules[id],
   });
-  return exports.LedgerSelectionScreen;
+  return exports;
 }
 
-const LedgerSelectionScreen = load();
+const LedgerSelectionScreen: () => Node =
+  load("index.tsx").LedgerSelectionScreen;
 
 function findAll(root: unknown, predicate: (node: Node) => boolean): Node[] {
   const results: Node[] = [];

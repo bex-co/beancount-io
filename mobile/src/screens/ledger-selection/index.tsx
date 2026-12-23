@@ -9,7 +9,6 @@ import {
   useWindowDimensions,
   Platform,
 } from "react-native";
-import { tabRole } from "@/common/accessibility";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useApolloClient, useReactiveVar } from "@apollo/client";
@@ -35,24 +34,14 @@ import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { LoadingTile } from "@/components/loading-tile";
 import { useDiscovery } from "./use-discovery";
 import { filterLedgers, type DiscoveryTab } from "./discovery-store";
+import { DiscoveryTabs } from "./discovery-tabs";
 import { ledgerRowDescription } from "./ledger-row-description";
 import { ledgerRowAccessibilityLabel } from "./ledger-row-label";
 
-const tabs = ["yours", "starred", "explore"] as const;
 const widths = [180, 140, 220, 160, 200];
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: theme.white },
-    tabs: { flexDirection: "row", paddingHorizontal: 16, gap: 8 },
-    tab: {
-      flex: 1,
-      minHeight: 48,
-      alignItems: "center",
-      justifyContent: "center",
-      borderBottomWidth: 2,
-      borderBottomColor: theme.white,
-    },
-    selected: { borderBottomColor: theme.primary },
     text: {
       color: theme.text01,
       fontSize: 15,
@@ -250,24 +239,9 @@ export function LedgerSelectionScreen() {
   );
   return (
     <SafeAreaView edges={["bottom", "left", "right"]} style={styles.container}>
-      <View style={styles.tabs}>
-        {tabs.map((value) => (
-          <Pressable
-            key={value}
-            testID={`discovery-tab-${value}`}
-            accessibilityRole={tabRole}
-            accessibilityState={{ selected: tab === value }}
-            style={[styles.tab, tab === value && styles.selected]}
-            // The query carries across tabs: moving to Explore is how a search
-            // that found nothing in your own ledgers is widened.
-            onPress={() => setTab(value)}
-          >
-            <Text key={`tab-${fontScale}`} style={styles.text}>
-              {t(`discoveryTab_${value}`)}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      {/* The query carries across tabs: moving to Explore is how a search
+          that found nothing in your own ledgers is widened. */}
+      <DiscoveryTabs value={tab} onChange={setTab} />
       <View style={styles.search}>
         <Ionicons
           accessibilityElementsHidden

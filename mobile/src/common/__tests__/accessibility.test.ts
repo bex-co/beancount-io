@@ -71,7 +71,7 @@ describe("the expandable rows and tab bars", () => {
   it("the tab bars use the platform tab role", () => {
     for (const file of [
       "components/segmented-pages/index.tsx",
-      "screens/ledger-selection/index.tsx",
+      "screens/ledger-selection/discovery-tabs.tsx",
     ]) {
       const src = read(file);
       expect(src.includes("accessibilityRole={tabRole}")).toBe(true);

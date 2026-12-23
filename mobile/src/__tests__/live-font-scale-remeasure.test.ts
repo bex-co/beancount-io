@@ -7772,10 +7772,10 @@ const KEYED_TEXTS: [string, string[]][] = [
   ],
   // Browse ledgers: the three tab labels, a row's owner, name, description and
   // visibility lines, and the empty, error and link Texts (w22/026).
+  ["screens/ledger-selection/discovery-tabs.tsx", ["{styles.text}"]],
   [
     "screens/ledger-selection/index.tsx",
     [
-      "{styles.text}",
       "{styles.titleOwner}",
       "{styles.title}",
       "{styles.title}",
