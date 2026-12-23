@@ -29,6 +29,7 @@ import { restoreApolloCache } from "@/common/apollo/cache-persist";
 import { clearServerScopedState } from "@/common/server-url-actions";
 import { GetLedgerDocument } from "@/generated-graphql/graphql";
 import { shouldClearLedgerSelection } from "@/common/graphql-error-codes";
+import { sweepReceiptCaches } from "@/common/receipt-files";
 import { settleWithin } from "@/common/settle-within";
 import { canonicalLedgerId } from "@/common/ledger-owner-rename";
 import { renameLedger } from "@/common/vars/rename-ledger-owner";
@@ -61,6 +62,10 @@ const SplashProviderComponent = ({
 
   useEffect(() => {
     async function prepare() {
+      // Receipt photos a previous run left behind. No screen is mounted yet, so
+      // none is in use, and the app never resumes an interrupted pick. Not
+      // awaited: launch neither waits for it nor depends on it.
+      void sweepReceiptCaches();
       try {
         // The server determines both endpoint routing and session/cache scope,
         // so it is the one required dependency before all other startup work.

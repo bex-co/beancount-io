@@ -129,6 +129,63 @@ describe("the saved Apollo cache and the session", () => {
     expect(app.client.readQuery({ query: PROFILE })).toEqual(aliceProfile);
   });
 
+  /** Alice's session cannot be read at this launch; her saved cache stays. */
+  async function launchWithoutAlicesSession() {
+    await aliceUsedTheApp();
+    device.keychainReadable = false;
+    const { error } = console;
+    console.error = () => undefined;
+    const app = await launch();
+    console.error = error;
+    device.keychainReadable = true;
+    expect(app.session()).toBe(null);
+    expect(saved()?.includes("alice@example.test")).toBe(true);
+    return app;
+  }
+
+  it("starts the next account from an empty saved cache, even if its first save fails", async () => {
+    const app = await launchWithoutAlicesSession();
+    device.unwritableKey = CACHE_KEY;
+    // The persistor rethrows a failed save where nothing can catch it.
+    const failedSaves: unknown[] = [];
+    const onFailedSave = (reason: unknown) => void failedSaves.push(reason);
+    process.on("unhandledRejection", onFailedSave);
+    try {
+      await signInAs(app, "bob");
+      for (let i = 0; i < 100 && !failedSaves.length; i++) await sleep(20);
+      await settle();
+    } finally {
+      process.off("unhandledRejection", onFailedSave);
+    }
+    expect(failedSaves.length > 0).toBe(true);
+
+    device.unwritableKey = "";
+    device.network = offline;
+    const next = await launch();
+    expect(next.session()?.userId).toBe("bob");
+    expect(next.inMemory().includes("alice")).toBe(false);
+    expect(saved()).toBe(null);
+  });
+
+  it("signs in and saves the new account's cache when the old one cannot be deleted", async () => {
+    const app = await launchWithoutAlicesSession();
+    let refused = 0;
+    sandbox.delete = (key) => {
+      if (key !== CACHE_KEY) return Map.prototype.delete.call(sandbox, key);
+      refused++;
+      throw new Error("Storage is busy");
+    };
+    try {
+      await signInAs(app, "bob");
+    } finally {
+      Reflect.deleteProperty(sandbox, "delete");
+    }
+    expect(refused).toBe(1);
+    expect(app.session()?.userId).toBe("bob");
+    await savedWith("bob/books");
+    expect(saved()?.includes("alice")).toBe(false);
+  });
+
   it("keeps the cache and saves new reads when launch refreshes the token", async () => {
     await aliceUsedTheApp();
     keychain.set("session", JSON.stringify(oauthSession("alice", -1)));

@@ -28,6 +28,8 @@ export function resolveServerLink(
   if (!named) {
     try {
       const parsed = new URL(canonical);
+      // Joined to the server's origin below, any other path would alter its host.
+      if (!parsed.pathname.startsWith("/")) return { kind: "ignore" };
       url = `${normalizeOrigin(serverUrl)}${parsed.pathname}${parsed.search}`;
     } catch {
       return { kind: "ignore" };

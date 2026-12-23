@@ -151,6 +151,8 @@ export class OAuthTokenManager {
       response = await fetcher(session.tokenEndpoint, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
+        credentials: "omit",
+        redirect: "error",
         signal,
         body: new URLSearchParams({
           grant_type: "refresh_token",
@@ -230,6 +232,8 @@ export async function revokeOAuthSession(
   await fetcher(session.revocationEndpoint, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
+    credentials: "omit",
+    redirect: "error",
     body: new URLSearchParams({
       token: session.refreshToken,
       token_type_hint: "refresh_token",

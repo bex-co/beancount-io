@@ -1,7 +1,15 @@
 import fs from "fs";
+import Module from "module";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
+import {
+  installDevice,
+  launch,
+  removeDevice,
+  resetDevice,
+  sleep,
+} from "./fixtures/device";
 
 /**
  * w21/585: receipt photos stayed in the app's cache after an upload, a cancel
@@ -80,5 +88,56 @@ describe("receipt photo cleanup", () => {
     expect(screen.includes("dropPhotos();setShot(null);")).toBe(true);
     expect(screen.includes("useEffect(()=>dropPhotos,[]);")).toBe(true);
     expect(screen.includes("deleteReceiptShot(uri)")).toBe(true);
+  });
+});
+
+describe("receipt photo cleanup at startup", () => {
+  const loader = Module as unknown as {
+    _load(id: string, ...rest: unknown[]): unknown;
+  };
+  let targets: string[] = [];
+  let deleteFolder: () => Promise<void>;
+
+  beforeEach(() => {
+    resetDevice();
+    targets = [];
+    deleteFolder = async () => undefined;
+    installDevice();
+    const load = loader._load;
+    loader._load = function (id, ...rest) {
+      if (id !== "expo-file-system/legacy") return load.call(this, id, ...rest);
+      return {
+        cacheDirectory: "file:///cache/",
+        deleteAsync: (target: string) => {
+          targets.push(target);
+          return deleteFolder();
+        },
+      };
+    };
+  });
+  // Puts back the loader from before `installDevice`, and so this one's too.
+  afterEach(removeDevice);
+
+  const bothFolders = ["file:///cache/Camera/", "file:///cache/ImagePicker/"];
+
+  it("clears both folders once, before the first screen", async () => {
+    await launch();
+    expect(targets.sort()).toEqual(bothFolders);
+  });
+
+  it("opens the app when a delete fails", async () => {
+    deleteFolder = () => Promise.reject(new Error("busy"));
+    await launch();
+    expect(targets.sort()).toEqual(bothFolders);
+  });
+
+  it("opens the app while a delete is still running", async () => {
+    deleteFolder = () => new Promise(() => undefined);
+    const outcome = await Promise.race([
+      launch().then(() => "open"),
+      sleep(3000).then(() => "stuck"),
+    ]);
+    expect(outcome).toBe("open");
+    expect(targets.sort()).toEqual(bothFolders);
   });
 });

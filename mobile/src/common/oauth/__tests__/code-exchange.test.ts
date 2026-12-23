@@ -65,6 +65,12 @@ describe("OAuth code exchange", () => {
       "x-app-id": "beancount-mobile",
       authorization: "Bearer opaque-access-without-claims",
     });
+    expect(
+      requests.map(({ options }) => [options?.credentials, options?.redirect]),
+    ).toEqual([
+      ["omit", "error"],
+      ["omit", "error"],
+    ]);
     expect(session.kind).toBe("oauth");
     expect(session.userId).toBe("user-1");
     expect(session.accessToken).toBe("opaque-access-without-claims");

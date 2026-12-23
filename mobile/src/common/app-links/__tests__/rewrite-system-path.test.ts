@@ -1,7 +1,9 @@
 import fs from "fs";
+import { createRequire } from "module";
 import path from "path";
 import { resolveAppLink } from "../resolve-app-link";
 import {
+  screenLinkPath,
   browserFallbackUrl,
   hrefToPath,
   rewriteSystemPath,
@@ -14,6 +16,13 @@ import {
 } from "../pending-app-link";
 import { resolveServerLink } from "../server-link";
 import { registerUnsavedEditsGuard } from "../../unsaved-edits-guard";
+import type { PendingOAuthAuthorization } from "../../oauth/authorization-result";
+
+// The app's `URL` is the one Expo installs, not Node's.
+const NodeURL = globalThis.URL;
+const ExpoURL: typeof URL = createRequire(require.resolve("expo/package.json"))(
+  "whatwg-url-minimum",
+).URL;
 
 describe("rewriteSystemPath", () => {
   afterEach(() => {
@@ -109,17 +118,31 @@ describe("a ledger link reaching a running app over unsaved edits", () => {
     expect(rewriteSystemPath(link, undefined, false)).toBe("/accounts");
   });
 
-  it("leaves the OAuth callback and other paths alone", () => {
-    expect(
-      rewriteSystemPath(
-        "io.beancount.ios:/oauth/callback?code=x",
-        undefined,
-        false,
-      ),
-    ).toBe("io.beancount.ios:/oauth/callback?code=x");
-    expect(rewriteSystemPath("/auth/welcome", undefined, false)).toBe(
+  it("holds a link straight to a screen, and lets it through otherwise", () => {
+    for (const screen of [
+      "beancount:///accounts",
+      "beancount:///(app)/settings",
       "/auth/welcome",
+    ]) {
+      expect(rewriteSystemPath(screen, undefined, false)).toBe(null);
+      expect(rewriteSystemPath(screen, undefined, true)).toBe(screen);
+    }
+    unregister();
+    expect(rewriteSystemPath("beancount:///accounts", undefined, false)).toBe(
+      "beancount:///accounts",
     );
+  });
+
+  it("holds a web link that maps to no screen, and lets it through otherwise", () => {
+    const other = "https://beancount.io/pricing";
+    const foreign = "https://books.example.test/ledger/bob";
+    expect(rewriteSystemPath(other, undefined, false)).toBe(null);
+    expect(rewriteSystemPath(foreign, undefined, false)).toBe(null);
+    expect(rewriteSystemPath(other, undefined, true)).toBe(other);
+    expect(rewriteSystemPath(foreign, undefined, true)).toBe("/");
+    unregister();
+    expect(rewriteSystemPath(other, undefined, false)).toBe(other);
+    expect(rewriteSystemPath(foreign, undefined, false)).toBe("/");
   });
 
   it("is told by the native intent whether the app was running", () => {
@@ -132,6 +155,86 @@ describe("a ledger link reaching a running app over unsaved edits", () => {
     expect(
       intent.includes("returnrewriteSystemPath(path,serverUrl,initial);"),
     ).toBe(true);
+  });
+});
+
+describe("an OAuth callback reaching a running app over unsaved edits", () => {
+  const callbacks = [
+    "io.beancount.ios:/oauth/callback",
+    "io.beancount.ios:/oauth/callback?code=x",
+    "io.beancount.android:/oauth/callback?code=x",
+    "beancount:///oauth/callback?error=access_denied",
+  ];
+  const secureStorePath = require.resolve("expo-secure-store");
+  const storagePath =
+    require.resolve("../../oauth/pending-authorization-storage");
+  const originalSecureStore = require.cache[secureStorePath];
+  const stored = new Map<string, string>();
+  let readStored: (key: string) => string | null;
+  let storage: typeof import("../../oauth/pending-authorization-storage");
+  let unregister: () => void = () => {};
+
+  const expectAll = (initial: boolean, held: boolean) => {
+    for (const callback of callbacks) {
+      expect(rewriteSystemPath(callback, undefined, initial)).toBe(
+        held ? null : callback,
+      );
+    }
+  };
+
+  beforeEach(() => {
+    stored.clear();
+    readStored = (key) => stored.get(key) ?? null;
+    require.cache[secureStorePath] = {
+      exports: {
+        getItem: (key: string) => readStored(key),
+        setItemAsync: async (key: string, value: string) => {
+          stored.set(key, value);
+        },
+        deleteItemAsync: async (key: string) => {
+          stored.delete(key);
+        },
+      },
+    } as NodeModule;
+    delete require.cache[storagePath];
+    storage = require("../../oauth/pending-authorization-storage");
+    unregister = registerUnsavedEditsGuard(async () => true);
+  });
+  afterEach(() => {
+    unregister();
+    delete require.cache[storagePath];
+    if (originalSecureStore) {
+      require.cache[secureStorePath] = originalSecureStore;
+    } else {
+      delete require.cache[secureStorePath];
+    }
+  });
+
+  it("is held with no sign-in pending", () => {
+    expectAll(false, true);
+  });
+
+  it("passes through while a sign-in is pending, and is held once it ends", async () => {
+    await storage.savePendingAuthorization({
+      serverUrl: "https://beancount.io/",
+      state: "state",
+    } as PendingOAuthAuthorization);
+    expectAll(false, false);
+    await storage.clearPendingAuthorization();
+    expectAll(false, true);
+  });
+
+  it("passes through when the pending sign-in cannot be read", () => {
+    readStored = () => {
+      throw new Error("locked");
+    };
+    expectAll(false, false);
+  });
+
+  it("passes through with nothing unsaved, or at a cold start", () => {
+    expectAll(true, false);
+    unregister();
+    expectAll(false, false);
   });
 });
 
@@ -159,6 +262,34 @@ describe("browserFallbackUrl", () => {
     expect(browserFallbackUrl("/auth/welcome")).toBe(null);
     expect(browserFallbackUrl("https://evil.example/ledger/x")).toBe(null);
   });
+
+  for (const [name, Implementation] of [
+    ["Node", NodeURL],
+    ["Expo", ExpoURL],
+  ] as const) {
+    it(`names only a normalized URL under /ledger, parsed by ${name}'s URL`, () => {
+      globalThis.URL = Implementation;
+      try {
+        for (const link of [
+          "beancount:///ledger/../settings",
+          "/ledger/../settings",
+          "https://beancount.io/ledger/%2e%2e/settings",
+          "https://beancount.io/docs/ledger/x",
+          "https://beancount.io\\@books.example.test/ledger/a",
+        ]) {
+          expect(browserFallbackUrl(link)).toBe(null);
+        }
+        expect(browserFallbackUrl("beancount:///ledger/a/../b?tab=x#y")).toBe(
+          "https://beancount.io/ledger/b?tab=x#y",
+        );
+        expect(browserFallbackUrl("https://beancount.io/ledger/")).toBe(
+          "https://beancount.io/ledger/",
+        );
+      } finally {
+        globalThis.URL = NodeURL;
+      }
+    });
+  }
 
   it("is what the native intent opens, and Android claims only owner/name paths", () => {
     const intent = fs
@@ -237,5 +368,34 @@ describe("dashboard links with a native counterpart", () => {
       "/transactions",
     );
     expect(href("/journal")).toBe("/transactions");
+  });
+});
+
+describe("screenLinkPath", () => {
+  it("reads the screen a custom-scheme link names", () => {
+    for (const [link, screen] of [
+      ["beancount://plan", "/plan"],
+      ["beancount:///(app)/settings", "/(app)/settings"],
+      ["io.beancount.ios:/accounts", "/accounts"],
+      [
+        "beancount://account-detail?account=Assets%3ACash#top",
+        "/account-detail?account=Assets%3ACash",
+      ],
+    ]) {
+      expect(screenLinkPath(link)).toBe(screen);
+    }
+  });
+
+  it("is null for ledger and web links, and links that name no screen", () => {
+    for (const link of [
+      "beancount:///ledger/alice/books/accounts",
+      "beancount://ledger/alice",
+      "https://beancount.io/pricing",
+      "beancount:@beancount.io/ledger/a/b",
+      "beancount://",
+      "exp+beancount://expo-development-client/?url=http%3A%2F%2F127.0.0.1",
+    ]) {
+      expect(screenLinkPath(link)).toBe(null);
+    }
   });
 });

@@ -39,7 +39,7 @@ export async function persistSession(
 /**
  * Drop a session the Keychain kept from before the app was deleted, before
  * anything restores it (w21/154). The refresh token is revoked best effort,
- * without holding up launch; the Keychain copy is gone either way. The next
+ * without holding up launch; the Keychain copy is cleared either way. The next
  * Sign In asks for an account choice.
  */
 export async function forgetSessionFromPreviousInstall(): Promise<void> {
@@ -57,7 +57,9 @@ export async function forgetSessionFromPreviousInstall(): Promise<void> {
       void revokeOAuthSession(session).catch(() => undefined);
     }
   } catch {
-    // Unreadable: nothing to revoke, and it is deleted below all the same.
+    // Unreadable: nothing to revoke, and it is cleared below all the same.
   }
-  await SecureStore.deleteItemAsync("session");
+  // As a sign-out does: iOS does not report a failed delete, so the entry is
+  // overwritten first and reads as signed out even if it stays.
+  await secureSessionStorage.setItem("session", JSON.stringify(null));
 }

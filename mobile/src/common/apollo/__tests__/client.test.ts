@@ -1,4 +1,12 @@
+import fs from "fs";
+import path from "path";
+import vm from "vm";
+import ts from "typescript";
+import * as apollo from "@apollo/client";
+import * as apolloContext from "@apollo/client/link/context";
 import { buildAuthHeaders } from "../auth-headers";
+import * as authErrorLink from "../auth-error-link";
+import type { Session } from "../../oauth/session-record";
 
 describe("Apollo authorization headers", () => {
   it("adds the token manager result without dropping operation headers", () => {
@@ -14,6 +22,189 @@ describe("Apollo authorization headers", () => {
   it("does not create an authorization header for a signed-out request", () => {
     expect(buildAuthHeaders({}, undefined)).toEqual({
       "x-app-id": "beancount-mobile",
+    });
+  });
+});
+
+describe("Apollo requests", () => {
+  // The real client.ts and HttpLink; only the modules that need the native
+  // runtime are replaced.
+  function loadClient({
+    getSession = () => null,
+    getAccessToken = async () => "opaque-access",
+    onErrorLink,
+  }: {
+    getSession?: () => Session | null;
+    getAccessToken?: () => Promise<string | undefined>;
+    onErrorLink?: apollo.ApolloLink;
+  } = {}): apollo.ApolloClient<unknown> {
+    const passThrough = new apollo.ApolloLink((operation, forward) =>
+      forward(operation),
+    );
+    const modules: Record<string, unknown> = {
+      "@apollo/client": apollo,
+      "@apollo/client/link/context": apolloContext,
+      "@/common/request": {
+        getEndpoint: (route: string) => `https://books.example.test/${route}`,
+      },
+      "@/common/apollo/error-handling": {
+        onErrorLink: onErrorLink ?? passThrough,
+      },
+      "@/common/apollo/auth-error-link": authErrorLink,
+      "@/common/vars/session": { sessionVar: getSession },
+      "@/common/apollo/server-answers": { serverAnswerLink: passThrough },
+      "@/common/apollo/cache": { cache: new apollo.InMemoryCache() },
+      "@/common/apollo/default-options": { APOLLO_DEFAULT_OPTIONS: {} },
+      "@/common/oauth/oauth-token-manager": {
+        oauthTokenManager: { getAccessToken },
+      },
+      "@/common/apollo/auth-headers": { buildAuthHeaders },
+    };
+    const source = ts.transpileModule(
+      fs.readFileSync(path.join(__dirname, "..", "client.ts"), "utf8"),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS } },
+    ).outputText;
+    const exports: Record<string, any> = {};
+    vm.runInNewContext(source, {
+      exports,
+      require: (id: string) => {
+        if (!(id in modules)) throw new Error(`Unexpected import: ${id}`);
+        return modules[id];
+      },
+    });
+    return exports.apolloClient;
+  }
+
+  it("carry the bearer token without cookies or redirects", async () => {
+    const originalFetch = globalThis.fetch;
+    const requests: Array<{ url: string; options?: RequestInit }> = [];
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      options?: RequestInit,
+    ) => {
+      requests.push({ url: String(input), options });
+      return new Response(JSON.stringify({ data: { health: "OK" } }), {
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+    const client = loadClient();
+    try {
+      await client.query({
+        query: apollo.gql`
+          query Health {
+            health
+          }
+        `,
+      });
+    } finally {
+      client.stop();
+      globalThis.fetch = originalFetch;
+    }
+
+    expect(requests.length).toBe(1);
+    const { url, options } = requests[0];
+    expect(url).toBe("https://books.example.test/api-gateway/");
+    expect((options?.headers as Record<string, string>).authorization).toBe(
+      "Bearer opaque-access",
+    );
+    expect(options?.credentials).toBe("omit");
+    expect(options?.redirect).toBe("error");
+  });
+
+  const oauthSession = (userId: string): Session => ({
+    kind: "oauth",
+    serverUrl: "https://books.example.test/",
+    issuer: "https://books.example.test",
+    resource: "https://books.example.test/v1",
+    tokenEndpoint: "https://books.example.test/api-gateway/oauth/token",
+    revocationEndpoint: "https://books.example.test/api-gateway/oauth/revoke",
+    clientId: "beancount-mobile",
+    userId,
+    scopes: ["ledger.write"],
+    tokenType: "Bearer",
+    accessToken: `access-${userId}`,
+    accessTokenExpiresAt: 123,
+    refreshToken: `refresh-${userId}`,
+  });
+
+  // Sends one mutation as user-1; `next` is the session once it is answered.
+  async function mutateAcross(next: Session, duringToken = false) {
+    let current = oauthSession("user-1");
+    let teardowns = 0;
+    let refreshes = 0;
+    const authorizations: string[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (
+      _input: RequestInfo | URL,
+      options?: RequestInit,
+    ) => {
+      authorizations.push(
+        (options?.headers as Record<string, string>).authorization,
+      );
+      current = next;
+      return new Response(
+        JSON.stringify({
+          errors: [
+            { message: "expired", extensions: { code: "UNAUTHENTICATED" } },
+          ],
+        }),
+        { headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+    const client = loadClient({
+      getSession: () => current,
+      getAccessToken: async () => {
+        const token = "access-user-1";
+        if (duringToken) {
+          await Promise.resolve();
+          current = next;
+        }
+        return token;
+      },
+      onErrorLink: authErrorLink.createAuthErrorLink({
+        getSession: () => current,
+        refresh: async () => {
+          refreshes += 1;
+          return "access-new";
+        },
+        teardown: async () => {
+          teardowns += 1;
+        },
+        onTerminalRefreshFailure: () => {},
+      }),
+    });
+    try {
+      await client
+        .mutate({
+          mutation: apollo.gql`
+            mutation Rename {
+              rename
+            }
+          `,
+        })
+        .catch(() => undefined);
+    } finally {
+      client.stop();
+      globalThis.fetch = originalFetch;
+    }
+    return { authorizations, refreshes, teardowns };
+  }
+
+  it("stay with the session they were made for", async () => {
+    for (const duringToken of [false, true]) {
+      expect(await mutateAcross(oauthSession("user-2"), duringToken)).toEqual({
+        authorizations: ["Bearer access-user-1"],
+        refreshes: 0,
+        teardowns: 0,
+      });
+    }
+  });
+
+  it("are resent once for the same user after a refresh", async () => {
+    expect(await mutateAcross(oauthSession("user-1"))).toEqual({
+      authorizations: ["Bearer access-user-1", "Bearer access-new"],
+      refreshes: 1,
+      teardowns: 1,
     });
   });
 });

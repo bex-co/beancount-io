@@ -1,4 +1,4 @@
-import { fromPromise } from "@apollo/client";
+import { fromPromise, type Operation } from "@apollo/client";
 import { onError } from "@apollo/client/link/error";
 import type { Session } from "../oauth/session-record";
 import { OAuthRefreshError } from "../oauth/token-manager";
@@ -9,6 +9,28 @@ export type AuthErrorLinkDependencies = {
   teardown: () => Promise<void>;
   onTerminalRefreshFailure: () => void;
 };
+
+/** Operation context naming the session a request is made for. */
+export function sessionOwnerContext(session: Session | null) {
+  return { sessionOwner: session };
+}
+
+/**
+ * Whether the current session is still the one the operation was made for: the
+ * same user on the same server. Tokens are not compared, because a refresh
+ * replaces them. A user or server that is not known matches nothing but the
+ * very same session object.
+ */
+function isOwnSession(operation: Operation, current: Session | null): boolean {
+  const owner: Session | null | undefined = operation.getContext().sessionOwner;
+  if (!owner || !current) return false;
+  if (owner === current) return true;
+  return (
+    Boolean(owner.userId && owner.serverUrl) &&
+    owner.userId === current.userId &&
+    owner.serverUrl === current.serverUrl
+  );
+}
 
 /** Refresh/replay policy kept independent of navigation and cache wiring. */
 export function createAuthErrorLink(dependencies: AuthErrorLinkDependencies) {
@@ -24,6 +46,9 @@ export function createAuthErrorLink(dependencies: AuthErrorLinkDependencies) {
     // "Your session ended" over the Welcome screen and cleared a pending
     // sign-in (w21/924).
     if (session === null) return undefined;
+    // Made for another account, or signed out: the answer says nothing about
+    // the current session, and the request must not be resent under it.
+    if (!isOwnSession(operation, session)) return undefined;
     if (session.kind !== "oauth" || operation.getContext().oauthRetry) {
       void dependencies.teardown();
       return undefined;
@@ -31,12 +56,23 @@ export function createAuthErrorLink(dependencies: AuthErrorLinkDependencies) {
 
     return fromPromise(
       dependencies.refresh().catch((error: unknown) => {
-        if (error instanceof OAuthRefreshError && error.terminal) {
+        // A terminal failure has normally cleared the session already; only a
+        // different account's session is left where it is.
+        const current = dependencies.getSession();
+        if (
+          error instanceof OAuthRefreshError &&
+          error.terminal &&
+          (current === null || isOwnSession(operation, current))
+        ) {
           dependencies.onTerminalRefreshFailure();
         }
         throw error;
       }),
     ).flatMap((token) => {
+      // The session may have changed while the refresh was in flight.
+      if (!isOwnSession(operation, dependencies.getSession())) {
+        throw new OAuthRefreshError(false);
+      }
       operation.setContext(
         ({ headers = {} }: { headers?: Record<string, string> }) => ({
           oauthRetry: true,
@@ -50,7 +86,8 @@ export function createAuthErrorLink(dependencies: AuthErrorLinkDependencies) {
         if (
           result.errors?.some(
             (error) => error.extensions?.code === "UNAUTHENTICATED",
-          )
+          ) &&
+          isOwnSession(operation, dependencies.getSession())
         ) {
           void dependencies.teardown();
         }

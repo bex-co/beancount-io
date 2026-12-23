@@ -70,7 +70,7 @@ function load() {
   return exports;
 }
 
-const { openAppLinkTarget } = load();
+const { openAppLinkTarget, openScreenLink } = load();
 const client = { query: async () => ({ data: {} }) };
 // Results come from the vm's realm, so compare them as JSON.
 const open = async (ledgerFullName: string) =>
@@ -141,6 +141,21 @@ describe("an app link to another ledger with a dirty editor", () => {
     expect(replaced).toEqual(["/transactions"]);
     expect(discarding).toEqual([true, true]);
     expect(guard.discardingUnsavedEdits()).toBe(false);
+  });
+
+  it("asks for a link straight to a screen, and opens it only on Discard", async () => {
+    answer = false;
+    await openScreenLink("/plan", () => true);
+    expect(asked).toBe(1);
+    expect([...dismissed, ...replaced]).toEqual([]);
+
+    answer = true;
+    await openScreenLink("/plan", () => true);
+    expect(asked).toBe(2);
+    expect(dismissed).toEqual(["/plan"]);
+    expect(replaced).toEqual(["/plan"]);
+    expect(discarding).toEqual([true, true]);
+    expect(ledger).toBe("alice/books");
   });
 
   it("does not ask for a same-ledger link tapped inside the app", async () => {

@@ -338,7 +338,7 @@ export const ca: Translations = {
   saving: "Guardant…",
   deleting: "Suprimint…",
   saveSuccess: "Transacció guardada!",
-  saveFailed: "Error al guardar",
+  saveFailed: "No s'ha pogut desar",
   profilePartialSave:
     "El nom d'usuari s'ha desat, però no s'ha pogut desar el vostre nom. Torneu-ho a provar.",
   accounts: "Comptes",

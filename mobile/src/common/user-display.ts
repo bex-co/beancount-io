@@ -79,7 +79,11 @@ export async function imageIsMissing(
   request: typeof fetch = fetch,
 ): Promise<boolean> {
   try {
-    return (await request(uri, { method: "HEAD" })).status === 404;
+    const response = await request(uri, {
+      method: "HEAD",
+      credentials: "omit",
+    });
+    return response.status === 404;
   } catch {
     return false;
   }

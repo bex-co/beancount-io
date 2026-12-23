@@ -197,6 +197,7 @@ export function ServerSettingsScreen(): JSX.Element {
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testGate] = useState(createConnectionTestGate);
+  const [saveFailed, setSaveFailed] = useState(false);
   // The screen's own texts are keyed on the text size: iOS reuses a kept
   // Text's measurement, so after a live change they clipped at the right edge
   // (a rise to AX2) or left tall gaps (a drop to large) (w23-routine/424).
@@ -223,6 +224,7 @@ export function ServerSettingsScreen(): JSX.Element {
     }
     const token = testGate.start();
     setTesting(true);
+    setSaveFailed(false);
     setConnection(undefined);
     const result = await testServerConnection(validation.url);
     // The draft changed (or a newer test began) while this one ran: its
@@ -240,6 +242,7 @@ export function ServerSettingsScreen(): JSX.Element {
       setValidationError(undefined);
       const token = testGate.start();
       setTesting(true);
+      setSaveFailed(false);
       setConnection(undefined);
       const result = await testServerConnection(canonical);
       if (!testGate.isCurrent(token)) return;
@@ -258,8 +261,15 @@ export function ServerSettingsScreen(): JSX.Element {
       return;
     }
     setSaving(true);
-    await selectServerUrl(validation.url);
-    setSaving(false);
+    setSaveFailed(false);
+    try {
+      await selectServerUrl(validation.url);
+    } catch {
+      setSaveFailed(true);
+      return;
+    } finally {
+      setSaving(false);
+    }
     router.back();
   }, [saving, validate]);
 
@@ -268,13 +278,19 @@ export function ServerSettingsScreen(): JSX.Element {
       return;
     }
     setSaving(true);
-    await restoreDefaultServerUrl();
-    setUrl(defaultRuntimeServerUrl());
-    setValidationError(undefined);
-    testGate.invalidate();
-    setTesting(false);
-    setConnection(undefined);
-    setSaving(false);
+    setSaveFailed(false);
+    try {
+      await restoreDefaultServerUrl();
+      setUrl(defaultRuntimeServerUrl());
+      setValidationError(undefined);
+      testGate.invalidate();
+      setTesting(false);
+      setConnection(undefined);
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      setSaving(false);
+    }
   }, [saving, testGate]);
 
   const canonical = canonicalAddress(connection);
@@ -319,6 +335,7 @@ export function ServerSettingsScreen(): JSX.Element {
               onChangeText={(value) => {
                 setUrl(value);
                 setValidationError(undefined);
+                setSaveFailed(false);
                 testGate.invalidate();
                 setTesting(false);
                 setConnection(undefined);
@@ -341,6 +358,9 @@ export function ServerSettingsScreen(): JSX.Element {
                 style={styles.error}
                 message={validationMessage(validationError, t)}
               />
+            )}
+            {saveFailed && (
+              <InlineError style={styles.error} message={t("saveFailed")} />
             )}
             {connection && (
               <InlineError

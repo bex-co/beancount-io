@@ -84,6 +84,7 @@ export async function testServerConnection(
       fetch(endpointFor(validation.url, "api-gateway/"), {
         method: "POST",
         headers: { "content-type": "application/json" },
+        credentials: "omit",
         body: JSON.stringify({ query: HEALTH_QUERY }),
         signal: controller.signal,
       }),
@@ -122,6 +123,7 @@ export async function testServerConnection(
         const probe = await fetch(endpointFor(validation.url, "api-gateway/"), {
           method: "POST",
           headers: { "content-type": "application/json" },
+          credentials: "omit",
           body: JSON.stringify({ query: SCHEMA_PROBE_QUERY }),
           signal: controller.signal,
         });

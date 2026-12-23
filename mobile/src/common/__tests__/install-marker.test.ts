@@ -156,12 +156,27 @@ describe("the first launch of an install", () => {
       // w21/318: the next Sign In asks for an account choice.
       expect(device.writes).toEqual([
         "keychain set oauth-account-choice-next",
+        "keychain set session",
         "keychain delete session",
         "sandbox set install-marker",
       ]);
       expect(revoked.length).toBe(1);
       expect(revoked[0].includes("token=alice-refresh&")).toBe(true);
       expect((await launch()).session()).toBe(null);
+    });
+
+    it("opens signed out when the session could not be deleted", async () => {
+      storeSession("alice");
+      // iOS resolves a delete that failed.
+      keychain.delete = (key) =>
+        key === "session" ? false : Map.prototype.delete.call(keychain, key);
+      try {
+        expect((await launch()).session()).toBe(null);
+        expect(keychain.get("session")).toBe("null");
+        expect((await launch()).session()).toBe(null);
+      } finally {
+        Reflect.deleteProperty(keychain, "delete");
+      }
     });
 
     // w21/442: Android finds none after an uninstall, yet keeps the browser's
@@ -189,7 +204,10 @@ describe("the first launch of an install", () => {
         };
       });
       await Promise.race([cutShort, launch()]);
-      expect(device.writes).toEqual(["keychain set oauth-account-choice-next"]);
+      expect(device.writes).toEqual([
+        "keychain set oauth-account-choice-next",
+        "keychain set session",
+      ]);
       expect(sandbox.size).toBe(0);
       device.beforeKeychainDelete = async () => undefined;
       expect((await launch()).session()).toBe(null);

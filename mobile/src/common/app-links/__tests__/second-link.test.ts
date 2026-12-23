@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
+import { screenLinkPath } from "../rewrite-system-path";
 
 /**
  * w21/298: a link that arrived while another was opening was dropped, and the
@@ -15,6 +16,7 @@ const started: string[] = [];
 let session: { userId: string; serverUrl: string } | null;
 let linkListener: ((event: { url: string }) => void) | null;
 let releases: (() => void)[];
+let unsaved = false;
 
 function mount() {
   const exports: Record<string, any> = {};
@@ -70,7 +72,15 @@ function mount() {
         navigated.push(target.ledgerFullName);
         return { ok: true };
       },
+      openScreenLink: async (href: string, isCurrentSession: () => boolean) => {
+        started.push(href);
+        // The unsaved-changes alert.
+        await new Promise<void>((resolve) => releases.push(resolve));
+        (isCurrentSession() ? navigated : aborted).push(href);
+      },
     },
+    "./rewrite-system-path": { screenLinkPath },
+    "@/common/unsaved-edits-guard": { hasUnsavedEdits: () => unsaved },
     "./pending-app-link": {
       routeIncomingAppLink: () => true,
       takePendingAppLink: () => null,
@@ -86,11 +96,14 @@ function mount() {
     "@/common/site-url": { withAppMarker: (url: string) => url },
     "./guest-link-visit": { guestLinkVisit: () => null },
     "./server-link": {
-      resolveServerLink: (url: string) => ({
-        kind: "open",
-        target: { ledgerFullName: url, href: "/transactions" } as Target,
-        url,
-      }),
+      resolveServerLink: (url: string) =>
+        url.startsWith("beancount://")
+          ? { kind: "ignore" }
+          : {
+              kind: "open",
+              target: { ledgerFullName: url, href: "/transactions" } as Target,
+              url,
+            },
     },
   };
   const source = ts.transpileModule(
@@ -119,6 +132,7 @@ beforeEach(() => {
   started.length = 0;
   releases = [];
   linkListener = null;
+  unsaved = false;
   session = { userId: "u1", serverUrl: "https://books.example" };
   mount();
 });
@@ -163,5 +177,38 @@ describe("a second app link while the first is opening", () => {
     releases.shift()!();
     await settle();
     expect(navigated).toEqual(["a", "b"]);
+  });
+});
+
+// `rewriteSystemPath` holds these over unsaved edits, so Expo Router never
+// opens them; without the handler they were dropped without a word.
+describe("a link straight to a screen", () => {
+  it("is opened by the handler over unsaved edits", async () => {
+    unsaved = true;
+    linkListener!({ url: "beancount://plan" });
+    await settle();
+    expect(started).toEqual(["/plan"]);
+    releases.shift()!();
+    await settle();
+    expect(navigated).toEqual(["/plan"]);
+  });
+
+  it("is left to Expo Router with nothing unsaved", async () => {
+    linkListener!({ url: "beancount://plan" });
+    await settle();
+    expect(started).toEqual([]);
+  });
+
+  it("gives way to a newer ledger link", async () => {
+    unsaved = true;
+    linkListener!({ url: "beancount://plan" });
+    await settle();
+    linkListener!({ url: "bob/taxes/journal" });
+    releases.shift()!();
+    await settle();
+    releases.shift()!();
+    await settle();
+    expect(aborted).toEqual(["/plan"]);
+    expect(navigated).toEqual(["bob/taxes/journal"]);
   });
 });

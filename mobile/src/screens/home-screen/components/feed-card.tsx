@@ -32,6 +32,7 @@ import {
 } from "./feed-logic";
 import { useApolloClient } from "@apollo/client";
 import { useCurrentUser } from "@/common/hooks/use-current-user";
+import { sessionVar } from "@/common/vars";
 import { getServerUrl } from "@/common/vars/server-url";
 import { openAppLinkTarget } from "@/common/app-links/open-app-link";
 import { CardLoadFailure } from "@/components/card-load-failure";
@@ -97,11 +98,21 @@ function FeedRow({
     if (action?.kind === "external") {
       void Linking.openURL(withAppMarker(action.url));
     } else if (action?.kind === "ledger") {
+      const account = sessionVar();
+      if (!account) return;
       void openAppLinkTarget({
         client,
         target: action.target,
         sourceUrl: action.sourceUrl,
-        isCurrentSession: () => true,
+        // By user and server: a token refresh replaces the session object.
+        isCurrentSession: () => {
+          const latest = sessionVar();
+          return (
+            !!latest &&
+            latest.userId === account.userId &&
+            latest.serverUrl === account.serverUrl
+          );
+        },
         navigation: "push",
       });
     }

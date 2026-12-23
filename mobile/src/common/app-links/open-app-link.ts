@@ -71,6 +71,44 @@ const recentlyHandedToBrowser = (url: string): boolean => {
 };
 
 /**
+ * Navigate once the user has agreed to discard. `dismissTo` goes back to a tab
+ * or screen already in the stack, as Expo Router's own navigation does, and
+ * `replace` then gives a form linked over itself a fresh start. The user is not
+ * asked again: the screens' guards let both through.
+ */
+async function replaceDiscardingEdits(
+  href: Href,
+  isCurrentSession: () => boolean,
+): Promise<OpenAppLinkResult> {
+  let aborted = false;
+  await navigateDiscardingUnsavedEdits(async () => {
+    router.dismissTo(href);
+    await afterNavigatorReady();
+    if (!isCurrentSession()) {
+      aborted = true;
+      return;
+    }
+    router.replace(href);
+    await afterNavigatorReady();
+  });
+  return aborted ? { ok: false, reason: "aborted" } : { ok: true };
+}
+
+/**
+ * Open a link straight to a screen that `rewriteSystemPath` held because of
+ * unsaved edits. Cancel keeps the screen and its draft.
+ */
+export async function openScreenLink(
+  href: Href,
+  isCurrentSession: () => boolean,
+): Promise<OpenAppLinkResult> {
+  if (!(await confirmDiscardUnsavedEdits()) || !isCurrentSession()) {
+    return { ok: false, reason: "aborted" };
+  }
+  return replaceDiscardingEdits(href, isCurrentSession);
+}
+
+/**
  * Select the target ledger via the same readability probe as ledger discovery,
  * then navigate. On failure leave the current selection intact and open the
  * original URL in the browser.
@@ -145,22 +183,8 @@ export async function openAppLinkTarget(args: {
     return { ok: true };
   }
   if (held) {
-    // Expo Router left this link to us. `dismissTo` goes back to a tab or
-    // screen already in the stack, as its own navigation does, and `replace`
-    // then gives a form linked over itself a fresh start. The answer above was
-    // the only one: the screens' guards let both through.
-    let aborted = false;
-    await navigateDiscardingUnsavedEdits(async () => {
-      router.dismissTo(target.href as Href);
-      await afterNavigatorReady();
-      if (!isCurrentSession()) {
-        aborted = true;
-        return;
-      }
-      router.replace(target.href as Href);
-      await afterNavigatorReady();
-    });
-    return aborted ? { ok: false, reason: "aborted" } : { ok: true };
+    // Expo Router left this link to us.
+    return replaceDiscardingEdits(target.href, isCurrentSession);
   }
   await afterNavigatorReady();
   if (!isCurrentSession()) {

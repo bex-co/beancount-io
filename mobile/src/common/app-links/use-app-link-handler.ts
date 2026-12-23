@@ -16,6 +16,7 @@ import {
   afterNavigatorReady,
   isOAuthCallbackUrl,
   openAppLinkTarget,
+  openScreenLink,
 } from "./open-app-link";
 import {
   clearPendingAppLink,
@@ -25,6 +26,12 @@ import {
 import type { AppLinkTarget } from "./resolve-app-link";
 import { withAppMarker } from "@/common/site-url";
 import { resolveServerLink } from "./server-link";
+import { screenLinkPath } from "./rewrite-system-path";
+import { hasUnsavedEdits } from "@/common/unsaved-edits-guard";
+
+/** A link to open: a ledger's, or one straight to a screen. */
+type LinkToOpen =
+  { target: AppLinkTarget; sourceUrl: string } | { screen: Href };
 
 /**
  * Mount once under Providers. Routes https ledger URLs through the resolver,
@@ -42,45 +49,40 @@ export function useAppLinkHandler(): void {
   // the earlier one stops at its next checkpoint and this one runs after it,
   // where the second used to be dropped and the user landed on the first
   // link's ledger (w21/298).
-  const queuedRef = useRef<{ target: AppLinkTarget; sourceUrl: string } | null>(
-    null,
-  );
+  const queuedRef = useRef<LinkToOpen | null>(null);
   const generationRef = useRef(0);
   const sessionRef = useRef(session);
   sessionRef.current = session;
 
-  const open = async (target: AppLinkTarget, sourceUrl: string) => {
+  const open = async (link: LinkToOpen) => {
     if (!sessionRef.current) return;
     if (handlingRef.current) {
-      queuedRef.current = { target, sourceUrl };
+      queuedRef.current = link;
       generationRef.current += 1;
       return;
     }
     handlingRef.current = true;
-    let next: { target: AppLinkTarget; sourceUrl: string } | null = {
-      target,
-      sourceUrl,
-    };
+    let next: LinkToOpen | null = link;
     try {
       while (next) {
         queuedRef.current = null;
         const account = sessionRef.current;
         if (!account) break;
         const generation = generationRef.current;
-        await openAppLinkTarget({
-          client,
-          target: next.target,
-          sourceUrl: next.sourceUrl,
-          isCurrentSession: () => {
-            const latest = sessionRef.current;
-            return (
-              !!latest &&
-              latest.userId === account.userId &&
-              latest.serverUrl === account.serverUrl &&
-              generationRef.current === generation
-            );
-          },
-        });
+        const isCurrentSession = () => {
+          const latest = sessionRef.current;
+          return (
+            !!latest &&
+            latest.userId === account.userId &&
+            latest.serverUrl === account.serverUrl &&
+            generationRef.current === generation
+          );
+        };
+        if ("screen" in next) {
+          await openScreenLink(next.screen, isCurrentSession);
+        } else {
+          await openAppLinkTarget({ client, ...next, isCurrentSession });
+        }
         next = queuedRef.current;
       }
     } finally {
@@ -102,11 +104,17 @@ export function useAppLinkHandler(): void {
         await RnLinking.openURL(withAppMarker(link.url)).catch(() => undefined);
         return;
       }
-      if (link.kind === "ignore") return;
+      if (link.kind === "ignore") {
+        // Expo Router opens a link straight to a screen itself, unless
+        // `rewriteSystemPath` held it because of unsaved edits.
+        const screen = hasUnsavedEdits() ? screenLinkPath(url) : null;
+        if (screen) await open({ screen: screen as Href });
+        return;
+      }
       const { target, url: candidate } = link;
 
       if (routeIncomingAppLink(target, candidate, !!sessionRef.current)) {
-        await open(target, candidate);
+        await open({ target, sourceUrl: candidate });
         return;
       }
       // Signed out, a link to a public example opens it as a guest instead of
@@ -154,7 +162,7 @@ export function useAppLinkHandler(): void {
     if (!session) return;
     const pending = takePendingAppLink();
     if (!pending) return;
-    void open(pending.target, pending.sourceUrl);
+    void open(pending);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, client]);
 }

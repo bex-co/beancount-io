@@ -170,6 +170,13 @@ describe("server URL utilities", () => {
         // with an introspection result reads as connected.
         "https://ledger.example.com/base/api-gateway/",
       ]);
+      // No cookies on any of them; an unset redirect means "follow".
+      expect(
+        calls.map(({ options }) => [
+          options?.credentials,
+          options?.redirect ?? "follow",
+        ]),
+      ).toEqual(calls.map(() => ["omit", "follow"]));
     } finally {
       global.fetch = originalFetch;
     }

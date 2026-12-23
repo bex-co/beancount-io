@@ -174,6 +174,48 @@ describe("OAuthTokenManager", () => {
     expect(fetches).toBe(0);
   });
 
+  it("refreshes and revokes without cookies or redirects", async () => {
+    const requests: Array<{ url: string; options?: RequestInit }> = [];
+    const fetcher = (async (
+      input: RequestInfo | URL,
+      options?: RequestInit,
+    ) => {
+      requests.push({ url: String(input), options });
+      return jsonResponse(true, {
+        access_token: "access-new",
+        refresh_token: "refresh-new",
+        token_type: "Bearer",
+        expires_in: 3600,
+        scope: "ledger.read",
+      });
+    }) as typeof fetch;
+    let current: Session | null = oauth();
+    const manager = new OAuthTokenManager({
+      getSession: () => current,
+      getServerUrl: () => serverUrl,
+      now: () => 10_000,
+      fetcher,
+      persistSession: async (session) => {
+        current = session;
+      },
+      onTerminalFailure: async () => {},
+    });
+
+    await manager.getAccessToken();
+    await revokeOAuthSession(oauth(), fetcher);
+
+    expect(
+      requests.map(({ url, options }) => [
+        url,
+        options?.credentials,
+        options?.redirect,
+      ]),
+    ).toEqual([
+      [oauth().tokenEndpoint, "omit", "error"],
+      [oauth().revocationEndpoint, "omit", "error"],
+    ]);
+  });
+
   it("never sends a credential to a token or revocation endpoint off issuer", async () => {
     let fetches = 0;
     const unsafe = oauth({

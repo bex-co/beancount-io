@@ -15,6 +15,8 @@ async function exchangeCode(
   const response = await fetcher(pending.tokenEndpoint, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
+    credentials: "omit",
+    redirect: "error",
     body: new URLSearchParams({
       grant_type: "authorization_code",
       client_id: pending.clientId,
@@ -46,6 +48,8 @@ async function resolveCurrentUserId(
         "x-app-id": "beancount-mobile",
         authorization: `Bearer ${accessToken}`,
       },
+      credentials: "omit",
+      redirect: "error",
       body: JSON.stringify({
         query: "query OAuthCurrentUser { userProfile { id } }",
       }),

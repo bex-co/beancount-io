@@ -1,5 +1,6 @@
 import {
   avatarImageUri,
+  imageIsMissing,
   isGravatarUrl,
   userDisplayName,
   userInitials,
@@ -87,6 +88,20 @@ describe("avatarImageUri", () => {
   it("returns nothing without a URL", () => {
     expect(avatarImageUri(null, 96)).toBe(undefined);
     expect(avatarImageUri("", 96)).toBe(undefined);
+  });
+});
+
+describe("imageIsMissing", () => {
+  it("sends no cookies and leaves redirects followed", async () => {
+    const calls: Parameters<typeof fetch>[] = [];
+    const request = (async (...args: Parameters<typeof fetch>) => {
+      calls.push(args);
+      return { status: 404 };
+    }) as typeof fetch;
+    const uri = "https://www.gravatar.com/avatar/abc?s=96&d=404";
+
+    expect(await imageIsMissing(uri, request)).toBe(true);
+    expect(calls).toEqual([[uri, { method: "HEAD", credentials: "omit" }]]);
   });
 });
 

@@ -29,6 +29,12 @@ describe("translation meaning fixes", () => {
     expect(text.startsWith("Server nepotvrdil uloženie.")).toBe(true);
     expect(text.includes("neprijal")).toBe(false);
   });
+
+  it("ca: a failed save is said in Catalan, as the editor says it", () => {
+    const ca = catalogOf("ca");
+    expect(ca.saveFailed).toBe(ca.ledgerEditorSaveFailed);
+    expect(ca.saveFailed).not.toBe(catalogOf("es").saveFailed);
+  });
 });
 
 // w21/850: the caption opens the holdings sheet even when it holds only unpriced

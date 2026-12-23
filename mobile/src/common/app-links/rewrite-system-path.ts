@@ -14,17 +14,28 @@ export function rewriteSystemPath(
   serverUrl: string = HOSTED_APP_ORIGIN,
   initial = true,
 ): string | null {
+  // Expo Router's own navigation to a link drops the screens it replaces
+  // without their unsaved-changes alert. While a screen of a running app holds
+  // unsaved edits the app stays put: Expo Router ignores a null path. The link
+  // handler then asks, and opens a ledger link (`openAppLinkTarget`) or a link
+  // straight to a screen (`openScreenLink`) itself (w23-routine/446).
+  const holdForEdits = !initial && hasUnsavedEdits();
+
+  // A callback completes a sign-in, so it is held only when none is pending.
   if (isOAuthCallbackUrl(path)) {
-    return path;
+    return holdForEdits && !mayHavePendingSignIn() ? null : path;
   }
 
   const url = canonicalizeIncomingAppLinkUrl(path);
   if (!url) {
-    return path;
+    return holdForEdits ? null : path;
   }
 
   const target = resolveAppLink(url, { serverUrl });
   if (!target) {
+    if (holdForEdits) {
+      return null;
+    }
     if (pathIncludesLedger(path)) {
       return "/";
     }
@@ -36,14 +47,31 @@ export function rewriteSystemPath(
   if (new URL(url).origin === HOSTED_APP_ORIGIN) {
     setPendingAppLink(target, url);
   }
-  // Expo Router's own navigation to the link drops the screens it replaces
-  // without their unsaved-changes alert. While a screen holds unsaved edits the
-  // app stays put, and the link handler (`openAppLinkTarget`) asks before it
-  // navigates (w23-routine/446).
-  if (!initial && hasUnsavedEdits()) {
+  if (holdForEdits) {
     return null;
   }
   return hrefToPath(target.href);
+}
+
+// The record `pending-authorization-storage.ts` saves before the browser opens.
+const PENDING_AUTHORIZATION_KEY = "oauth-pending-authorization";
+
+/**
+ * Whether a sign-in may be waiting for its callback. The stored record is read,
+ * not a flag in memory, because the app may have restarted since the browser
+ * opened. A record that cannot be read counts as pending: losing a sign-in is
+ * worse than losing a draft.
+ */
+function mayHavePendingSignIn(): boolean {
+  try {
+    // Loaded on use: the module needs its native side as soon as it loads,
+    // which the unit tests of this file's importers do not have.
+    const SecureStore =
+      require("expo-secure-store") as typeof import("expo-secure-store");
+    return SecureStore.getItem(PENDING_AUTHORIZATION_KEY) !== null;
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -72,21 +100,38 @@ export function canonicalizeIncomingAppLinkUrl(path: string): string | null {
 }
 
 /**
+ * The screen a custom-scheme link names directly, such as `beancount://plan`,
+ * read as Expo Router reads it: everything after the scheme is the path. Null
+ * for ledger and web links, and for one that only brings the app forward.
+ */
+export function screenLinkPath(incoming: string): string | null {
+  if (canonicalizeIncomingAppLinkUrl(incoming)) return null;
+  const rest = /^[a-z][a-z0-9+.-]*:\/+([^#]*)/i.exec(incoming)?.[1];
+  // The development client's own launch link names no screen.
+  if (!rest || /^expo-development-client(?:[/?]|$)/.test(rest)) return null;
+  return `/${rest}`;
+}
+
+/**
  * The hosted https URL of a `/ledger/…` link the app has no screen for: a
  * profile such as `/ledger/open_ledger`, or `/ledger` itself. Opening it in the
  * browser beats the old rewrite to Home for whatever ledger was current
  * (w21/346). Null for links the resolver maps, for anything that is not a
  * hosted ledger URL, and for foreign hosts, which are never opened from here.
+ * The URL returned is the parsed one, so its path is the path that was checked.
  */
 export function browserFallbackUrl(path: string): string | null {
   const url = canonicalizeIncomingAppLinkUrl(path);
   if (!url || !pathIncludesLedger(path)) return null;
+  let parsed: URL;
   try {
-    if (new URL(url).origin !== HOSTED_APP_ORIGIN) return null;
+    parsed = new URL(url);
   } catch {
     return null;
   }
-  return resolveAppLink(url) === null ? url : null;
+  if (parsed.origin !== HOSTED_APP_ORIGIN) return null;
+  if (!/^\/ledger(?:\/|$)/.test(parsed.pathname)) return null;
+  return resolveAppLink(url) === null ? parsed.href : null;
 }
 
 function pathIncludesLedger(path: string): boolean {
