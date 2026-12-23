@@ -400,8 +400,8 @@ def _needs_compat(op: str, args: list[str]) -> bool:
     if op not in _SINGLE_FILE_OPS and os.path.realpath(root) != os.path.abspath(root):
         return True
     # Upstream loads an encrypted root's plaintext as a string, whose relative
-    # includes resolve against the working directory; the helper reads them
-    # beside the root, from any folder, as `check` does (w1/513).
+    # includes resolve against the working directory and whose entries name no
+    # file; the helper loads it under its own path, as `check` does (w1/513, w1/693).
     if op not in _SINGLE_FILE_OPS and output.is_encrypted(root):
         return True
     # Upstream's folder walk rewrites a compatibility character (a ligature, a
@@ -477,7 +477,9 @@ def _forward(op: str, ctx: typer.Context) -> None:
     args = _located_against_ledger(op, list(ctx.args))
     operands = _positionals(args)
     if op == "context" and len(operands) >= 2:
-        filename = Path(operands[1].rsplit(":", 1)[0])
+        # A bare line is one of the root's own: upstream found the entry there,
+        # then parsed the ciphertext for it and crashed (w1/693).
+        filename = Path(operands[0] if operands[1].isdecimal() else operands[1].rsplit(":", 1)[0])
         if output.is_encrypted(filename):
             raise UsageError(
                 f"doctor context cannot inspect a location inside encrypted file '{filename}': "

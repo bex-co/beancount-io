@@ -414,7 +414,7 @@ def _load_with_sources(
     _record_plugin_configs(loader)
     _book_past_unbookable()
     _pad_past_valueless_customs()
-    _load_encrypted_root_in_its_folder()
+    _load_encrypted_root_by_name()
 
     at = time.time() if now is None else now
     want_offline = _env_flag(OFFLINE_ENV) if offline is None else offline
@@ -1477,60 +1477,44 @@ def _pad_past_valueless_customs() -> None:
     pad.pad = _pad
 
 
-def _load_encrypted_root_in_its_folder() -> None:
-    """Have an encrypted root load from its own folder, wherever bea runs (w1/513).
+def _load_encrypted_root_by_name() -> None:
+    """Have an encrypted root load under its own path, as an encrypted include does (w1/513, w1/693).
 
     Upstream decrypts an encrypted root and loads the plaintext as a string,
-    and a string's relative includes, `document` paths, `option "documents"`
-    folders and `insert_pythonpath` resolve against the working directory,
-    where an encrypted member's resolve against the member's folder. bea's
-    file closure starts from the root's folder (w1/512), so from anywhere
-    else `check` failed on `File glob "bank.bean" does not match any files`,
-    or loaded a same-named file from the working directory, while writes were
-    validated and `price export` copied against the root's folder. The load
-    now runs in that folder, as it does when started there.
+    which names no file. Its relative includes, `document` paths, `option
+    "documents"` folders and `insert_pythonpath` then resolved against the
+    working directory, so from anywhere but the root's folder `check` failed on
+    `File glob "bank.bean" does not match any files`, or loaded a same-named
+    file from there (w1/513). And every entry and error of the root carried the
+    filename `<string>`, whose lines nothing can read: each entry counted as
+    plugin-made, so `import` booked a row the root holds a second time (w1/693).
+    Parsed by path, the root is decrypted in memory by the loader itself and
+    keeps its name and its folder, as every include does.
+
+    `loader._load` is what upstream runs behind its load cache, so nothing of
+    the plaintext reaches a cache either way.
     """
     from beancount import loader
 
-    if getattr(loader.load_encrypted_file, "_bea_in_its_folder", False):
+    upstream: Any = loader
+    if getattr(upstream.load_encrypted_file, "_bea_by_name", False):
         return
-    original: Any = loader.load_encrypted_file
 
-    def load_encrypted_file(filename: Any, *args: Any, **kwargs: Any) -> Any:
-        root = os.path.abspath(filename)
-        with _working_in(os.path.dirname(root)):
-            return original(root, *args, **kwargs)
+    def load_encrypted_file(
+        filename: Any,
+        log_timings: Any = None,
+        log_errors: Any = None,
+        extra_validations: Any = None,
+        dedent: bool = False,
+        encoding: str | None = None,
+    ) -> Any:
+        # `dedent` is upstream's parameter, which it ignores for a file too.
+        loaded = upstream._load([(os.path.abspath(filename), True)], log_timings, extra_validations, encoding)
+        upstream._log_errors(loaded[1], log_errors)
+        return loaded
 
-    load_encrypted_file._bea_in_its_folder = True  # type: ignore[attr-defined]
-    loader.load_encrypted_file = load_encrypted_file
-
-
-@contextmanager
-def _working_in(folder: str) -> Iterator[None]:
-    """Run inside `folder`, then go back to the working directory, a deleted one included.
-
-    Back by descriptor, which still reaches a removed directory, or by name
-    where the directory cannot be opened; with neither, nothing moves.
-    """
-    back: int | str | None = None
-    try:
-        back = os.open(os.curdir, os.O_RDONLY)
-    except OSError:
-        with contextlib.suppress(OSError):
-            back = os.getcwd()
-    if back is not None:
-        with contextlib.suppress(OSError):
-            os.chdir(folder)
-    try:
-        yield
-    finally:
-        if isinstance(back, int):
-            with contextlib.suppress(OSError):
-                os.fchdir(back)
-            os.close(back)
-        elif back is not None:
-            with contextlib.suppress(OSError):
-                os.chdir(back)
+    load_encrypted_file._bea_by_name = True  # type: ignore[attr-defined]
+    upstream.load_encrypted_file = load_encrypted_file
 
 
 def _interrupted_validation(exc: BaseException, code: Any) -> tuple[list[Any], Any] | None:
@@ -3053,7 +3037,7 @@ def _export_attachments(
             attachments[canonical] = document
             continue
         line = int(entry.meta.get("lineno") or 0)
-        lines = contents[ledger].decode("utf-8", "replace").split("\n")
+        lines = snapshot.source(ledger).decode("utf-8", "replace").split("\n")
         text = lines[line - 1] if 0 < line <= len(lines) else ""
         quoted = text.split('"')[1] if text.count('"') >= 2 else ""
         # Beancount joins a relative name onto its file's directory and

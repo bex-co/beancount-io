@@ -18,11 +18,9 @@ Three shapes, because the boundary carries three kinds of traffic:
 
 Never `shell=True` and never a joined string: arguments go across as an argv
 array, so a ledger path with spaces, quotes or a `$` in it needs no escaping
-and cannot turn into shell syntax. Nor is `cwd` set unless a caller names one —
-the child inherits the caller's working directory, so a relative path on the
-command line means to the engine what it meant in the shell. `bea check` names
-one for `bean-check` on an encrypted root, whose includes upstream resolves
-against the working directory (w1/513); its only path argument is absolute.
+and cannot turn into shell syntax. Nor is `cwd` set for a child reading a
+ledger — it inherits the caller's working directory, so a relative path on the
+command line means to the engine what it meant in the shell.
 
 Resolving the engine, in order:
 
@@ -130,7 +128,6 @@ def run_native(
     *,
     env: dict[str, str] | None = None,
     ledger: Path | str | None = None,
-    cwd: Path | None = None,
 ) -> int:
     """Run an upstream executable from the engine environment, streams inherited.
 
@@ -142,7 +139,6 @@ def run_native(
     `env` replaces the child's environment when set; otherwise the child gets
     `_native_env`, so a ledger's plugins resolve as they do in the helper, and
     the load cache of the `ledger` it reads stays out of the ledger's directory.
-    `cwd` is the folder the child runs in, the caller's own when unset.
 
     The child never hears Ctrl-C: upstream's programs answer it with Click's
     `Aborted!` or a traceback, and an interrupt is documented as silent. This
@@ -155,7 +151,6 @@ def run_native(
         deaf_to_interrupt=True,
         renamed=_BEA_NAMES.get(name),
         ledger=ledger,
-        cwd=cwd,
     )
     if code != 0 and code <= 128:
         # The streams are already upstream's; a damaged engine still gets its
@@ -419,7 +414,6 @@ def capture_native(
     ledger: Path | str | None = None,
     pass_fds: Sequence[int] = (),
     input_text: str | None = None,
-    cwd: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run an upstream executable and keep its output instead of inheriting the streams.
 
@@ -429,11 +423,7 @@ def capture_native(
     Everything else should use `run_native` and let upstream own the streams.
     """
     completed = run_captured(
-        [str(native_command(name)), *args],
-        env=_native_env(ledger),
-        pass_fds=pass_fds,
-        input_text=input_text,
-        cwd=cwd,
+        [str(native_command(name)), *args], env=_native_env(ledger), pass_fds=pass_fds, input_text=input_text
     )
     if _suggests_engine_damage(completed):
         refuse_unusable_engine(completed)
@@ -1235,7 +1225,6 @@ def _spawn(
     deaf_to_interrupt: bool = False,
     renamed: str | None = None,
     ledger: Path | str | None = None,
-    cwd: Path | None = None,
     stdin: str | None = None,
 ) -> int:
     """Run a child with the caller's streams and working directory, and report its status.
@@ -1253,9 +1242,8 @@ def _spawn(
     `renamed` is the `bea` command an upstream program answers for: its stderr
     is then relayed with the program's name replaced in usage lines. `ledger`
     is the one the child reads, so a crash can name the amount that caused it.
-    `cwd` replaces the working directory when set. `stdin` is text the child
-    reads in place of ours: its arguments, when they are too long for a
-    command line (`_delivered`).
+    `stdin` is text the child reads in place of ours: its arguments, when they
+    are too long for a command line (`_delivered`).
     """
     rename = (Path(command[0]).name, renamed) if renamed else None
     if _stream_is_captured(sys.stdout) or _stream_is_captured(sys.stderr):
@@ -1263,7 +1251,6 @@ def _spawn(
             captured = subprocess.run(
                 command,
                 env=env,
-                cwd=cwd,
                 input=stdin,
                 capture_output=True,
                 encoding="utf-8",
@@ -1290,7 +1277,7 @@ def _spawn(
                     # bypass our stdout relay could reorder flushed writes.
                     stderr = stdout
             returncode = _run_inherited(
-                command, env, stderr, stdout=stdout, deaf_to_interrupt=deaf_to_interrupt, cwd=cwd, stdin=stdin
+                command, env, stderr, stdout=stdout, deaf_to_interrupt=deaf_to_interrupt, stdin=stdin
             )
         if failures:
             if failures[0].errno == errno.EPIPE:
@@ -1319,7 +1306,6 @@ def _run_inherited(
     *,
     stdout: int | None = None,
     deaf_to_interrupt: bool = False,
-    cwd: Path | None = None,
     stdin: str | None = None,
 ) -> int:
     """`subprocess.run` on our own streams, except a request to stop us stops the child too.
@@ -1343,7 +1329,7 @@ def _run_inherited(
     with (
         _stop_passed_on() as attach,
         _interrupt_withheld(deaf_to_interrupt) as hear_interrupts,
-        _popen(command, env=env, stdin=piped, stdout=stdout, stderr=stderr, cwd=cwd) as child,
+        _popen(command, env=env, stdin=piped, stdout=stdout, stderr=stderr) as child,
     ):
         attach(child)
         try:

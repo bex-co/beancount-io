@@ -5,8 +5,8 @@ arguments, and answers with one JSON envelope (see `protocol`). Nothing here
 knows about the frontend's terminal rendering, credentials or AI clients — the
 frontend reads the envelope and decides how to show it.
 
-`shell`, `source-shell`, `source-query` and `scoped` stream terminal output instead of an
-envelope. Every other command answers exactly one JSON object.
+`shell`, `source-shell`, `source-query`, `scoped` and `bean-check` stream terminal output
+instead of an envelope. Every other command answers exactly one JSON object.
 
 Init and import accounting operations live here as `init` / `import` (t021).
 Balances and Fava reports live as `report` / `balance` (t020).
@@ -889,6 +889,21 @@ def scoped_command(
     from bea_engine import scoped
 
     raise SystemExit(scoped.run(op, list(ctx.args)))
+
+
+@app.command(
+    "bean-check",
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+)
+def bean_check_command(ctx: typer.Context) -> None:
+    """Run upstream's `bean-check` on an encrypted root, naming that file in its errors (w1/693).
+
+    Like `scoped`, this streams upstream's own output and answers with its exit
+    status rather than an envelope.
+    """
+    from bea_engine import scoped
+
+    raise SystemExit(scoped.check(list(ctx.args)))
 
 
 @app.command("version")

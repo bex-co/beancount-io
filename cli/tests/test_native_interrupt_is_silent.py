@@ -14,6 +14,7 @@ interrupt lands on the forwarded child and never on the helper pass before it.
 from __future__ import annotations
 
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -33,7 +34,8 @@ __plugins__ = ["hold"]
 
 
 def hold(entries, options_map):
-    if os.path.basename(sys.argv[0]) in ("bean-check", "bean-doctor"):
+    # bean-check on an encrypted root runs in the helper: `… -m bea_engine bean-check -- …`.
+    if {os.path.basename(argument) for argument in sys.argv[:2]} & {"bean-check", "bean-doctor"}:
         with open(os.path.join(os.path.dirname(__file__), "child.pid"), "w") as record:
             record.write(str(os.getpid()))
         print("LOADING", file=sys.stderr, flush=True)
@@ -80,6 +82,25 @@ def test_ctrl_c_during_a_forwarded_program_exits_130_silently(tmp_path: Path, he
     assert "Traceback" not in screen
     assert _noise(screen) == "", f"a deliberate Ctrl-C prints nothing; got {screen!r}"
     # The child no longer hears the key itself, so the frontend has to end it.
+    assert _gone(int((tmp_path / "child.pid").read_text())), "the upstream program outlived the interrupt"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake gpg is a shell script")
+def test_ctrl_c_during_bean_check_of_an_encrypted_root_is_as_silent(
+    tmp_path: Path, held: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Upstream's `bean-check` runs in the helper there, so the root keeps its name (w1/693)."""
+    gpg = tmp_path / "bin" / "gpg"
+    gpg.parent.mkdir()
+    gpg.write_text(f"#!/bin/sh\nexec /bin/cat {shlex.quote(str(held))}\n")
+    gpg.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{gpg.parent}{os.pathsep}{os.environ['PATH']}")
+    (tmp_path / "main.bean.gpg").write_bytes(b"\x85\x01 ciphertext\x00")
+
+    status, screen = _interrupt_at(tmp_path, ["--file", "main.bean.gpg", "check", "--verbose"], expect="LOADING")
+
+    assert status == 130, f"expected the documented interrupt status; screen was {screen!r}"
+    assert _noise(screen) == "", f"a deliberate Ctrl-C prints nothing; got {screen!r}"
     assert _gone(int((tmp_path / "child.pid").read_text())), "the upstream program outlived the interrupt"
 
 

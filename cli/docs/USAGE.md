@@ -285,13 +285,15 @@ loads the ledger, `bea check` and `doctor` included, exits **2** in one line
 naming the encrypted file, the file that includes it, and gpg's own reason,
 instead of upstream's traceback. `doctor context` cannot inspect a location
 inside an encrypted member; use a location in a plaintext ledger file instead.
-An entry the loader read from an encrypted member is still written ledger
-content: to tell it from a plugin's copy, bea decrypts the member in memory the
-way the loader does (`gpg --batch --decrypt`, never to disk; nor does a load
-cache keep its entries, see below). So `bea import`
-skips a row whose ID the encrypted file holds, `add balance`, `add price` and
-`add close` answer "already recorded" for a directive it holds, and `list`
-neither marks its entries `generated` nor drops them under `--on-disk`. bea
+An entry the loader read from an encrypted member, an include or the root
+itself (`--file main.bean.gpg`), is still written ledger content: to tell it
+from a plugin's copy, bea decrypts the member in memory the way the loader does
+(`gpg --batch --decrypt`, never to disk; nor does a load cache keep its
+entries, see below). So `bea import` skips a row whose ID the encrypted file
+holds, `add balance`, `add price` and `add close` answer "already recorded" for a directive it holds, and `list`
+neither marks its entries `generated` nor drops them under `--on-disk`. Entries
+and errors name the encrypted file and the line of its plaintext
+(`main.bean.gpg:9`), `bea check` and its bean-check options included. bea
 never writes into an encrypted member: `update` of an entry there and
 `add`/`import --into` the file exit **2** naming it, and leave every file
 byte-identical. Decrypt it, make the change, and encrypt it again, or write to a
@@ -302,11 +304,12 @@ ledger, the member included. A URL include inside an encrypted member is
 refused at its line, naming the member, and `price status` lists it as
 refused: move it to a plaintext ledger file. An encrypted root's relative
 includes, `document` paths and `option "documents"` folders resolve beside it,
-as an encrypted member's do, whatever folder `bea` runs from: Beancount resolves
-them against the working directory, so bea loads such a root from its own
-folder, and `check` and `doctor` read it there too. The optional `bea price`
-and `bea ingest` forwarders run upstream programs, which resolve them against
-the working directory; run those from the root's folder.
+as an encrypted member's do, whatever folder `bea` runs from. Beancount itself
+loads such a root as unnamed text, resolves them against the working directory
+and reports the root's lines at `<string>`; bea, `check` and `doctor` included,
+loads it under its own path. The optional `bea price` and `bea ingest`
+forwarders run upstream programs, which load it Beancount's way; run those from
+the root's folder.
 
 A destination with a name longer than the filesystem allows is refused the
 same way, exit **2** naming the flag, and so is such a `--file` or `--into`

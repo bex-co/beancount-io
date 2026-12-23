@@ -1047,7 +1047,7 @@ def _native_shell(source: str, *, interactive: bool, format: str, numberify: boo
 
         from bea_engine.ledger.write import keep_load_cache_private
         from bea_engine.managed_load import (
-            _load_encrypted_root_in_its_folder,
+            _load_encrypted_root_by_name,
             _pad_past_valueless_customs,
             _record_plugin_configs,
         )
@@ -1057,7 +1057,7 @@ def _native_shell(source: str, *, interactive: bool, format: str, numberify: boo
         keep_load_cache_private()
         _record_plugin_configs(loader)
         _pad_past_valueless_customs()
-        _load_encrypted_root_in_its_folder()
+        _load_encrypted_root_by_name()
 
     class GuardedShell(BQLShell):  # type: ignore[misc]
         source_file = file

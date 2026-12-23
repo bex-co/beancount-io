@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [693](./693.md) — `bea import` books bank rows a second time, exit 0, when the ledger's root file is itself encrypted: every entry in it counts as plugin-made (A1; routine cli-qa, 2026-12-23; gap in 503)
 - [694](./694.md) — `bea doctor roundtrip` writes an encrypted ledger's text to disk unencrypted and leaves it there on SIGTERM or SIGHUP; an encrypted root always ends in a traceback (A1; routine cli-qa, 2026-12-23)
 - [695](./695.md) — `bea init --existing` copies an encrypted include's account names into `AGENTS.md`, says the ledger "includes no other files", and points at an encrypted root as the place to write (A2; routine cli-qa, 2026-12-23)
 - [696](./696.md) — A transfer typed without its lot (`-4 VTI` / `4 VTI`) is written with exit 0 and loses the cost basis, so the later sale is missing from `report capital-gains` (A1; routine cli-qa, 2026-12-23; replaces an exception made in 457)
