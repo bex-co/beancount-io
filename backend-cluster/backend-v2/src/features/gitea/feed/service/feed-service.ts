@@ -50,6 +50,15 @@ const LOCALIZED_FEED_LOCALES: ReadonlySet<string> = new Set([
   "zh",
 ]);
 
+/**
+ * The locale a feed is fetched and cached under: a localized one, or "en".
+ * Anything else already gets the English feed, so it shares the English cache
+ * entry instead of minting a key from caller-supplied text.
+ */
+function feedLocale(locale: string): string {
+  return LOCALIZED_FEED_LOCALES.has(locale) ? locale : "en";
+}
+
 const FEED_SOURCE_VALUES: readonly string[] = Object.values(FeedSource);
 
 /**
@@ -154,7 +163,7 @@ export class FeedService implements IFeedService {
     }
 
     // Priority: client-provided locale > user profile locale > default "en"
-    const locale = clientLocale || user.locale || "en";
+    const locale = feedLocale(clientLocale || user.locale || "en");
 
     // Get all feed items (from cache or fresh fetch)
     const allItems = await this.getFeedItems(locale, user, sourceFilter);
