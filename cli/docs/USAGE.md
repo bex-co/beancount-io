@@ -2229,6 +2229,9 @@ reach the same ledger, leaving the balance `--date` and amount to supply.
 Advanced users can stage `add pad --allow-errors`,
 add the later balance, then run `bea check`. The staged pad reports `Unused Pad`
 until a matching balance consumes it; complete that pair before other writes.
+Several pads can wait on one account, one a month for example: each fills from
+the balance dated after it and no later than the next pad, as its warning says.
+While another pad waits, `add balance` needs `--allow-errors` too.
 Balance amounts accept native tolerance syntax, for example
 `--amount '1538 ~ 1 EUR'`. The assertion succeeds only within the supplied
 nonnegative tolerance. This also works with `--pad-from`.

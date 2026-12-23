@@ -5836,11 +5836,8 @@ def validate_candidate(
     worded: list[str] = []
     recovery_spans: dict[int, tuple[int, int]] = {}
     locations: list[tuple[Path, int | None]] = []
-    introduced: list[bool] = []
-    invalid_pad_accounts = False
     # Each pad hint once: two inactive accounts on one pad are two errors (w5/395).
     pad_hints: set[str] = set()
-    any_appended = False
     # Currencies check_commodity reported before the write (w5/398).
     missing_before: set[str] | None = None
     # Finding an including root lexes every sibling ledger's include closure,
@@ -5848,6 +5845,31 @@ def validate_candidate(
     root_hints: list[str] | None = None
     per_file_hinted: set[Path] = set()
     pad_invalid = any(is_invalid_pad_account(error) for error in errors)
+    syntax_errors = [error for error in errors if is_syntax_error(error)]
+
+    def _on_appended_line(error: Any) -> bool:
+        source = Path((error.source or {}).get("filename", str(candidate)))
+        lineno = (error.source or {}).get("lineno")
+        return isinstance(lineno, int) and lineno > original_line_counts.get(
+            filenames.get(source, source).resolve(), lineno
+        )
+
+    def _is_introduced(index: int, error: Any) -> bool:
+        # A staged pad's `Unused Pad` is the documented carve-out — the
+        # two-step pad-then-balance flow cannot start without it. A staged
+        # open's `Unused account` is the other, for the same reason.
+        if not allow_errors or index in tolerated:
+            return False
+        exempt = (stages_pad and "Unused Pad" in getattr(error, "message", "")) or (
+            stages_open and is_unused_open(error)
+        )
+        return not (on_appended[index] and exempt)
+
+    on_appended = [_on_appended_line(error) for error in errors]
+    introduced = [_is_introduced(index, error) for index, error in enumerate(errors)]
+    # Settled before any hint is worded: an accepted write's warnings describe
+    # the ledger as written, never the append as "not written" (w1/691).
+    is_refused = bool(errors) and (not allow_errors or bool(syntax_errors) or pad_invalid or any(introduced))
     duplicate_opens = {
         error.entry.account
         for error in errors
@@ -5883,24 +5905,11 @@ def validate_candidate(
         source = Path(metadata.get("filename", str(candidate)))
         source = filenames.get(source, source)
         lineno = metadata.get("lineno")
-        # A staged pad's `Unused Pad` is the documented carve-out — the
-        # two-step pad-then-balance flow cannot start without it. A staged
-        # open's `Unused account` is the other, for the same reason.
-        appended = isinstance(lineno, int) and lineno > original_line_counts.get(source.resolve(), lineno)
-        any_appended = any_appended or appended
+        appended, is_new = on_appended[index], introduced[index]
         unused_open = is_unused_open(error)
-        is_new = False
-        if allow_errors and index not in tolerated:
-            exempt = (stages_pad and "Unused Pad" in getattr(error, "message", "")) or (stages_open and unused_open)
-            is_new = not (appended and exempt)
-        introduced.append(is_new)
         # Candidate validation invents line numbers past EOF when the append
         # is rejected. Do not send agents to a line that will not exist.
-        if (
-            (not allow_errors or is_new)
-            and isinstance(lineno, int)
-            and lineno > original_line_counts.get(source.resolve(), lineno)
-        ):
+        if appended and (not allow_errors or is_new):
             prefix = f"{source}:{lineno}: "
             if message.startswith(prefix):
                 message = "Proposed append (not written): " + message[len(prefix) :]
@@ -6225,7 +6234,6 @@ def validate_candidate(
         if isinstance(error, UniquePricesError):
             hints.append(_unique_prices_hint(error.entry, filenames, _located_lines()))
         if is_invalid_pad_account(error):
-            invalid_pad_accounts = True
             # Worded by how the pad arrived: `add balance --pad-from` wrote no
             # pad directive, and the flag is news only to who passed it (w5/395).
             if pad_from and f"'{error.entry.source_account}'" in error.message:
@@ -6339,7 +6347,12 @@ def validate_candidate(
                     staged=not appended or (allow_errors and not is_new),
                     command=bea_command(ledger),
                     into=None if same_file(file, ledger) else os.path.relpath(file, ledger.parent),
+                    refused=is_refused,
                     proposed=lambda entry: _proposed_entry(entry, filenames, original_lines),
+                    # What stays wrong once this pad is filled, short of what a refusal keeps out.
+                    others=any(
+                        other != index and not (is_refused and added) for other, added in enumerate(on_appended)
+                    ),
                     checks_first=raw_checks_unpadded(options),
                 )
             )
@@ -6394,7 +6407,6 @@ def validate_candidate(
         records.append(_ErrorRecord(getattr(error, "message", str(error)), message, lineno, hints, source))
         locations.append((source, lineno if isinstance(lineno, int) else None))
     messages = _collapse_repeats(records)
-    syntax_errors = [err for err in errors if is_syntax_error(err)]
 
     def _on_disk(pairs: dict[int, int]) -> list[_ErrorRecord]:
         # A refusal of errors the ledger already had quotes them as it holds
@@ -6447,8 +6459,8 @@ def validate_candidate(
         return described
 
     new_records = [record for record, is_new in zip(records, introduced, strict=True) if is_new]
-    if errors and (not allow_errors or syntax_errors or invalid_pad_accounts or new_records):
-        if not allow_errors and type_errors and not (syntax_errors or invalid_pad_accounts):
+    if is_refused:
+        if not allow_errors and type_errors and not (syntax_errors or pad_invalid):
             if _preexisting_errors(
                 type_errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
             ):
@@ -6467,7 +6479,7 @@ def validate_candidate(
                 )
         # An error on an appended line is the write's own; only books whose
         # every error sits elsewhere are worth a load of the version before.
-        if not allow_errors and not any_appended:
+        if not allow_errors and not any(on_appended):
             pairs = _preexisting_errors(
                 errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
             )
@@ -6632,7 +6644,9 @@ def _unused_pad_hint(
     staged: bool = False,
     command: str = "bea",
     into: str | None = None,
+    refused: bool,
     proposed: Callable[[Any], bool],
+    others: bool,
     checks_first: bool = False,
 ) -> str:
     """Why Beancount found nothing for this pad to fill, as a next step.
@@ -6655,8 +6669,11 @@ def _unused_pad_hint(
     pad's own account, source and date. With placeholders and no `--file`,
     the paste wrote the pair into whatever ledger cwd discovery found, and the
     default `--pad-date` moved the pad (w1/371). `proposed` tells an entry of
-    this write's unwritten append. `checks_first` says raw mode checks
-    assertions before it pads, so that remedy would be refused too (w1/643).
+    this write's append, which `refused` says stays out of the file: only then
+    is it "not written" (w1/691). `others` says the ledger keeps an error of
+    another entry, past which its balance needs `--allow-errors`. `checks_first`
+    says raw mode checks assertions before it pads, so neither remedy would
+    fill the pad (w1/643).
     """
     from beancount.core.data import Balance, Open, Pad
 
@@ -6697,18 +6714,31 @@ def _unused_pad_hint(
         if isinstance(entry, Balance) and (entry.account == pad.account or entry.account.startswith(prefix)):
             reached.append(entry)
     if not reached:
+        window = ""
         if superseded_by is not None:
-            # The proposed pad is not in the file: its line number lies past
+            # The refused pad is not in the file: its line number lies past
             # the end, so it is named as the refusals name a proposed append
             # (w1/430).
-            later = (
-                "The proposed pad (not written) would take over"
-                if proposed(superseded_by)
-                else f"The later pad at {_location(superseded_by, filenames)} takes over"
+            unwritten = refused and proposed(superseded_by)
+            if not staged or unwritten or superseded_by.date == pad.date:
+                later = (
+                    "The proposed pad (not written) would take over"
+                    if unwritten
+                    else f"The later pad at {_location(superseded_by, filenames)} takes over"
+                )
+                return f" {later} the assertions after it, leaving this pad nothing to fill; keep one of the two pads."
+            # Both pads are good while an assertion can still come between
+            # them. One on the later pad's own day does: a day's balances run
+            # before its pads (w1/691).
+            window = (
+                f", dated after {pad.date} and no later than {superseded_by.date} "
+                f"(the next pad, at {_location(superseded_by, filenames)}),"
             )
-            return f" {later} the assertions after it, leaving this pad nothing to fill; keep one of the two pads."
-        if staged:
-            return " Staged: add its balance with bea add balance (without --pad-from), or remove the pad."
+        if staged and not checks_first:
+            flag = " --allow-errors" if others else ""
+            return (
+                f" Staged: add its balance{window} with bea add balance{flag} (without --pad-from), or remove the pad."
+            )
         return atomic
     # Keyed by source line: the balance check replaces a failing entry with a
     # copy carrying its difference, so identity does not survive.
@@ -6734,6 +6764,12 @@ def _unused_pad_hint(
                 f"{_location(first, filenames)} already holds and consumes it, so the {balance.date} assertion "
                 f"stays unpadded. Date the pad after {first.date}."
             )
+    if not refused:
+        first = reached[0]
+        return (
+            f" The {first.date} assertion at {_location(first, filenames)} already holds, "
+            "so this pad has nothing to fill; remove it."
+        )
     if not appended:
         # A pad already in the books, orphaned by this write: no option of the
         # command at hand put it there, so `--pad-from` advice does not apply.
