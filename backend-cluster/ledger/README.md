@@ -1178,8 +1178,8 @@ serves the refusal as the engine writes it, and `verify:rustledger`
 (`scripts/string-output.ts`) fails once an engine bump answers one again
 (w6/m14). The engine also refuses, by name, the pattern syntax it lacks and
 Python has: lookahead, lookbehind, a backreference inside the pattern, an atomic
-group, a possessive quantifier and `(?x)`. `~`, `grep()` and `grepn()` refuse
-lookahead and backreferences the same way. The rest of `subst()` answers as stock:
+group, a possessive quantifier and `(?x)`. `~`, `grep()`, `grepn()` and
+`findfirst()` refuse lookahead and backreferences the same way. The rest of `subst()` answers as stock:
 groups, escapes, literal `$`, a refused replacement, and NULL for a NULL subject
 (`verifySubst`, w6/029). With 0.24.0, in process, raw engine:
 
@@ -1252,7 +1252,8 @@ lacks, as NULL with no error (w31-routine/631). Since 0.25 the engine reads
 them all as stock does and refuses an unknown attribute, and the rewrites are
 gone (w6/m14). The oracle queries `entries-accounts-*`, `other-accounts-*`,
 `findfirst-*`, `entry-accounts-*` and `entry-attribute*` pin the answers
-against stock.
+against stock. `verifyFindfirstSets` (w6/034) pins `findfirst()` over tags
+and links: the first match in name order, flags and refused patterns.
 
 ## BQL `only()`
 

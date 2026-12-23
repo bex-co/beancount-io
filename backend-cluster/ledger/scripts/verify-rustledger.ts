@@ -3349,9 +3349,105 @@ async function verifyStockFindfirst(): Promise<void> {
     }),
     "the query path matches findfirst() at the start and in case, as stock",
   );
+  await verifyFindfirstSets();
   console.log(
     "✓ findfirst() matches at the start of a value and keeps case, as stock (w31-routine/253)",
   );
+}
+
+/** Tags and links written out of name order, a pattern in metadata, and neither. */
+const FINDFIRST_LEDGER = `2026-01-01 open Assets:Test USD
+2026-01-01 open Equity:Opening USD
+2026-01-02 * "One" #trip-boston-2017
+  pat: ".*boston"
+  Assets:Test  10 USD
+  Equity:Opening  -10 USD
+2026-01-03 * "Many" #zeta #trip-chicago #Trip-austin #alpha ^inv-2 ^INV-1 ^inv-1
+  Assets:Test  5 USD
+  Equity:Opening  -5 USD
+2026-01-04 * "None"
+  Assets:Test  1 USD
+  Equity:Opening  -1 USD
+`;
+
+/**
+ * `findfirst()` over tags and links: the first match in name order, flags,
+ * missing answers and refused patterns, beside the operators that ignore case
+ * (w6/034). The answers are stock beanquery 0.2.0's.
+ */
+async function verifyFindfirstSets(): Promise<void> {
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(FINDFIRST_LEDGER) as never,
+    {} as never,
+  );
+  const rowsOf = async (query: string) => {
+    const { table } = await shell.queryShell({
+      ledgerId: "synthetic/findfirst",
+      userId: undefined,
+      query,
+    });
+    assert(table !== undefined, `${query} answers a table`);
+    return table.rows;
+  };
+  const on = "WHERE account = 'Assets:Test' ORDER BY date";
+  const boston = "trip-boston-2017";
+  // [pattern, values, the answer on each of the three entries]
+  for (const [pattern, values, answers] of [
+    ["'boston'", "tags", [null, null, null]],
+    ["'^TRIP-'", "tags", [null, null, null]],
+    ["'^trip-'", "tags", [boston, "trip-chicago", null]],
+    ["'.*boston'", "tags", [boston, null, null]],
+    // The first in name order, capitals before small letters.
+    ["'.*'", "tags", [boston, "Trip-austin", null]],
+    ["'zeta|alpha'", "tags", [null, "alpha", null]],
+    ["'(?i)TRIP-'", "tags", [boston, "Trip-austin", null]],
+    ["'(?i:TRIP)-c'", "tags", [null, "trip-chicago", null]],
+    ["'trip-chic$'", "tags", [null, null, null]],
+    ["'inv'", "links", [null, "inv-1", null]],
+    ["'INV'", "links", [null, "INV-1", null]],
+    ["'2'", "links", [null, null, null]],
+    ["'.*2'", "links", [null, "inv-2", null]],
+    // A pattern the row holds, and none on the other rows.
+    ["str(entry_meta('pat'))", "tags", [boston, null, null]],
+  ] as const) {
+    const query = `SELECT findfirst(${pattern}, ${values}) AS f ${on}`;
+    deepStrictEqual(
+      await rowsOf(query),
+      answers.map((answer) => [answer]),
+      `${query} (w6/034)`,
+    );
+  }
+  for (const [query, rows] of [
+    [
+      "SELECT findfirst('trip', tags) AS f, count(*) AS n GROUP BY f ORDER BY f",
+      [
+        [null, 2],
+        [boston, 2],
+        ["trip-chicago", 2],
+      ],
+    ],
+    // `~` searches anywhere in any case; grep() searches anywhere in case.
+    [
+      "SELECT date WHERE joinstr(tags) ~ 'BOSTON' AND account ~ 'test'",
+      [["2026-01-02"]],
+    ],
+    [
+      "SELECT grep('est', account) AS a, grep('test', account) AS b WHERE account = 'Assets:Test' LIMIT 1",
+      [["est", null]],
+    ],
+  ] as const) {
+    deepStrictEqual(await rowsOf(query), rows, `${query} (w6/034)`);
+  }
+  for (const [pattern, refusal] of [
+    ["[", /unterminated character set/],
+    ["a)|(b", /unbalanced parenthesis/],
+    // Stock answers these; the engine has no lookaround or backreference.
+    ["trip(?=-c)", /it uses a lookahead/],
+    [String.raw`(t)rip-.*\1`, /it uses a backreference/],
+  ] as const) {
+    const query = `SELECT findfirst('${pattern}', tags) AS f`;
+    await rejects(() => rowsOf(query), refusal, `${query} is refused (w6/034)`);
+  }
 }
 
 /**
