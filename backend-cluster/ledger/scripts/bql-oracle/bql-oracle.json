@@ -1586,6 +1586,60 @@
       ],
       "source": "w31-routine/209"
     },
+    "cost-label-from-equals-empty": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "SELECT account, count(*) AS n FROM cost_label = '' GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Cash",
+          5
+        ],
+        [
+          "Assets:Euro",
+          1
+        ],
+        [
+          "Equity:Opening",
+          1
+        ],
+        [
+          "Income:Gains",
+          1
+        ]
+      ],
+      "source": "w6/023"
+    },
+    "cost-label-from-is-null": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "SELECT date, account FROM cost_label IS NULL AND year = 2026",
+      "rows": [
+        [
+          "2026-01-04",
+          "Assets:Broker"
+        ]
+      ],
+      "source": "w6/023"
+    },
     "cost-label-group": {
       "columns": [
         {
@@ -20048,5 +20102,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "59d9ca065650e6e53a9a93ff11c1ff25b0c6a31c5de8b2e021e3055e068d940c"
+  "sourceHash": "49f0c8741f522348f035db49d9c26cf1984074b5263e88fb1a7dd92a88adec7b"
 }

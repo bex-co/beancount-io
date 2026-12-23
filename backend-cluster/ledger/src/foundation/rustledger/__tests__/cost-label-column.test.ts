@@ -47,8 +47,8 @@ describe("withStockCostLabel", () => {
       "SELECT account, count(*) AS n GROUP BY account HAVING first(cost_label) = ''",
       `SELECT account, count(*) AS n GROUP BY account HAVING first(${E}) = ''`,
     ],
-    // A FROM that filters postings keeps postings as the rows; the FROM
-    // clause itself is left as written.
+    // A FROM that filters postings keeps postings as the rows, and reads the
+    // column as WHERE does (w6/023).
     [
       "SELECT cost_label FROM narration WHERE cost_label = ''",
       `SELECT ${E} AS cost_label FROM narration WHERE ${E} = ''`,
@@ -67,7 +67,16 @@ describe("withStockCostLabel", () => {
     ],
     [
       "SELECT count(*) FROM cost_label = '' WHERE cost_label IS NULL",
-      `SELECT count(*) FROM cost_label = '' WHERE ${E} IS NULL`,
+      `SELECT count(*) FROM ${E} = '' WHERE ${E} IS NULL`,
+    ],
+    ["SELECT count(*) FROM cost_label", `SELECT count(*) FROM ${E}`],
+    [
+      "BALANCES AT cost FROM cost_label IS NULL AND year = 2026",
+      `BALANCES AT cost FROM ${E} IS NULL AND year = 2026`,
+    ],
+    [
+      "journal 'Assets' from narration = 'cost_label' OR cost_label = ''",
+      `journal 'Assets' from narration = 'cost_label' OR ${E} = ''`,
     ],
     // Parenthesized, negated, and literal-first postings FROM filters (w31-routine/513).
     [
@@ -125,7 +134,7 @@ describe("withStockCostLabel", () => {
     ],
     [
       "SELECT cost_label FROM (cost_label = '') WHERE cost_label = ''",
-      `SELECT ${E} AS cost_label FROM (cost_label = '') WHERE ${E} = ''`,
+      `SELECT ${E} AS cost_label FROM (${E} = '') WHERE ${E} = ''`,
     ],
     // The inner SELECT is rewritten; its outer reads the inner's column.
     [
@@ -168,10 +177,11 @@ describe("withStockCostLabel", () => {
     "SELECT cost_label FROM ()",
     "SELECT cost_label FROM (SELECT date FROM postings)",
     "SELECT cost_label FROM ((SELECT date FROM postings))",
-    // Qualified, an alias declaration, PIVOT BY, a bare FROM fold.
+    // Qualified, an alias declaration, PIVOT BY, a string in a FROM filter.
     "SELECT p.cost_label FROM postings p",
     "SELECT payee AS cost_label",
-    "SELECT count(*) FROM cost_label",
+    "BALANCES FROM narration = 'cost_label'",
+    "JOURNAL 'cost_label'",
     // Not a SELECT.
     "JOURNAL 'Assets:Broker'",
     "PRINT FROM cost_label",

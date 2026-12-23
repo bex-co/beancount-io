@@ -36,6 +36,8 @@ import { type Token, tokenize } from "./bql-tokens";
  *   that filters postings (a column fold, an expression, `OPEN ON`, `CLOSE`,
  *   `CLEAR`). An unaliased `SELECT cost_label` keeps its name
  *   (`… AS cost_label`);
+ * - in a FROM filter, of a SELECT, `BALANCES` or `JOURNAL`: since rustledger
+ *   0.25 it selects postings as WHERE does (w6/023);
  * - not where a SELECT that declares an alias named `cost_label` (the
  *   rewrite's own included) actually resolves that alias in rustledger
  *   (w31-routine/495): a standalone bare `GROUP BY cost_label` key, a
@@ -46,8 +48,7 @@ import { type Token, tokenize } from "./bql-tokens";
  *   `HAVING` (`max(cost_label)`, `first(cost_label)`, `upper(cost_label)`, …)
  *   read the raw postings column in rustledger, so they are rewritten too;
  * - not in PIVOT BY, which names a SELECT column (the engine refuses an
- *   expression there), nor in the FROM clause itself (`FROM cost_label`
- *   folds the same either way: `''` and NULL are both false);
+ *   expression there);
  * - not over a subquery: its outer SELECT reads the inner one's columns, and
  *   the inner SELECT is rewritten on its own;
  * - not over another table (`#entries`, `prices`, …), where the name is no
@@ -81,13 +82,25 @@ export function withStockCostLabel(query: string): string {
   const tokens = tokenize(query);
   if (tokens === undefined) return query;
   const significant = tokens.filter((token) => token.kind !== "space");
-  const edits: Edit[] = [];
+  const edits = statementFilterEdits(significant);
   for (const { own } of selectScopes(significant)) {
     const rows = postingRowsOf(own, significant);
     if (rows !== "default" && rows !== "postings") continue;
     edits.push(...editsFor(own, significant));
   }
   return applyEdits(query, edits);
+}
+
+/** The edits the filter of a `BALANCES` or `JOURNAL` statement needs. */
+function statementFilterEdits(significant: Token[]): Edit[] {
+  const statement = lower(significant[0]);
+  if (statement !== "balances" && statement !== "journal") return [];
+  const from = significant.findIndex((token) => lower(token) === "from");
+  if (from === -1) return [];
+  return significant
+    .slice(from + 1)
+    .filter((token) => token.kind === "word" && token.text === COLUMN)
+    .map(({ start, end }) => ({ start, end, text: STOCK_COST_LABEL }));
 }
 
 /** The edits one postings SELECT scope needs. */
@@ -144,7 +157,7 @@ function editsFor(own: Own[], significant: Token[]): Edit[] {
   const aliased = alias || references.some((reference) => reference.bareItem);
   const edits: Edit[] = [];
   for (const { token, clause, bareItem, readsAlias } of references) {
-    if (clause === "from" || clause === "pivot" || clause === "limit") continue;
+    if (clause === "pivot" || clause === "limit") continue;
     if (aliased && readsAlias) continue;
     edits.push({
       start: token.start,

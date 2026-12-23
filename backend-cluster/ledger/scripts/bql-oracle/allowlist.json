@@ -147,7 +147,7 @@
     "references": [
       ".pm/w6/done/m14/README.md"
     ],
-    "note": "The engine's FROM predicate evaluation is wrong for year comparisons; fixed upstream."
+    "note": "No posting matches on either side. The engine's COUNT over no postings answers one row, 0, where stock returns no row. Since 0.25 the engine compares the year as stock does, which verify:rustledger checks (verifyFromPredicates)."
   },
   {
     "id": "open-on-balances",

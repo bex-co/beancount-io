@@ -72,11 +72,10 @@ The replay refuses the file when an entry:
 
 A kind that is not listed still fails: an entry for `dtype` does not excuse a new `cells` difference on the same query.
 
-Deviations fall into four groups. Tell them apart before adding one:
+Deviations fall into three groups. Tell them apart before adding one:
 
 - **Deliberate refusals.** The engine cannot reproduce stock and says so, usually naming the accepted spelling (`str()` inputs, string `+`, date arithmetic, `neg`/`filter_currency` signatures, quoted identifiers outside `FROM`, text after `;`).
 - **Deliberate divergences.** `FROM accounts` resolves table-first.
-- **Upstream engine gaps** tracked on a blocked item: `FROM <column> > …` predicates (`w6/023`).
 - **Superset behavior.** The engine accepts what stock 0.2.0 refuses (window functions, a `cost` column, `FROM balances`).
 
 Open deviations that nobody has decided yet have their own inbox note, for example `w23-routine/215`; its entry comes out when the note ships.

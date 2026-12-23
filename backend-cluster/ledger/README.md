@@ -711,10 +711,12 @@ SELECT list, where an unaliased `cost_label` keeps its name, and `WHERE`,
 `FROM (SELECT …)` gets the rewrite in its inner query, and the outer query
 reads the inner query's column. A `GROUP BY`, `ORDER BY` or `HAVING` in a
 SELECT that names an alias `cost_label`, and every `PIVOT BY`, read the alias,
-as in stock. The `FROM` clause is left as written: `FROM cost_label = ''`
-filters on the engine's NULL, and a `FROM` predicate differs from stock anyway
-(w6/023). `WHERE cost_number IS NULL` selects the postings held
-without a cost on both engines, with or without the rewrite.
+as in stock. A `FROM` filter gets the rewrite too, in `SELECT`, `BALANCES` and
+`JOURNAL`: since 0.25 `FROM <predicate>` selects the postings `WHERE` would,
+where 0.24 tested each transaction's first posting and read every `year` or
+`month` comparison but `=` as `!=` (w6/023). `WHERE cost_number IS NULL`
+selects the postings held without a cost on both engines, with or without the
+rewrite.
 
 The oracle queries `cost-label-*` (fixture `cost-label.bean`) pin the answers
 against stock. `yarn verify:rustledger` fails its "raw engine still reads

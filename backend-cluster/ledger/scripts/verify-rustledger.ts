@@ -14635,6 +14635,193 @@ async function verifyDateWindows(): Promise<void> {
   );
 }
 
+/** Predicates match second and later postings, on dates in three years. */
+const FROM_LEDGER = `2024-01-01 open Assets:Bank
+2024-01-01 open Assets:Broker
+2024-01-01 open Expenses:Food
+2024-01-01 open Income:Salary
+2024-01-01 open Equity:Opening
+2024-12-31 * "Opening"
+  Assets:Bank        100.00 USD
+  Equity:Opening    -100.00 USD
+2025-01-15 * "January salary"
+  Assets:Bank        500.00 USD
+  Income:Salary     -500.00 USD
+2025-02-10 * "Dinner"
+  Expenses:Food       30.00 USD
+  Assets:Bank        -30.00 USD
+2025-02-20 * "Buy"
+  Assets:Bank       -400.00 USD
+  Assets:Broker       10 ACME {40.00 USD}
+2025-03-05 * "March salary"
+  Income:Salary     -600.00 USD
+  Assets:Bank        590.00 USD
+  Expenses:Food       10.00 USD
+2026-02-01 * "Lunch"
+  Expenses:Food        5.00 USD
+  Assets:Bank         -5.00 USD
+`;
+
+/**
+ * `FROM <predicate>` selects the postings `WHERE <predicate>` does (w6/023).
+ * 0.24 tested a posting column on each transaction's first posting and kept or
+ * dropped the whole transaction, and read every `year` and `month` comparison
+ * but `=` as `!=`. The answers are stock beanquery 0.2.0's, but for a count of
+ * no postings, which stock leaves without a row.
+ */
+async function verifyFromPredicates(): Promise<void> {
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(FROM_LEDGER) as never,
+    {} as never,
+  );
+  const rowsOf = async (query: string) => {
+    const { table } = await shell.queryShell({
+      ledgerId: "synthetic/from-predicates",
+      userId: undefined,
+      query,
+    });
+    assert(table !== undefined, `${query} answers a table`);
+    return table.rows;
+  };
+  const [bank, broker] = ["Assets:Bank", "Assets:Broker"];
+  const [food, income] = ["Expenses:Food", "Income:Salary"];
+  const january = ["2025-01-15", income, "-500.00"];
+  const march = ["2025-03-05", income, "-600.00"];
+  const select = "SELECT date, account, number";
+  const order = "ORDER BY date, account";
+  const bothSalaries = [
+    ["2025-01-15", bank, "500.00"],
+    january,
+    ["2025-03-05", bank, "590.00"],
+    ["2025-03-05", food, "10.00"],
+    march,
+  ];
+  for (const [predicate, rows] of [
+    ["account ~ '^Income:'", [january, march]],
+    [
+      "account = 'Equity:Opening'",
+      [["2024-12-31", "Equity:Opening", "-100.00"]],
+    ],
+    ["currency = 'ACME'", [["2025-02-20", broker, "10"]]],
+    [
+      `account = '${food}' AND number < 20`,
+      [
+        ["2025-03-05", food, "10.00"],
+        ["2026-02-01", food, "5.00"],
+      ],
+    ],
+    ["number < -450", [january, march]],
+    // An entry predicate still keeps the whole transaction.
+    ["has_account('Income')", bothSalaries],
+    [
+      "has_account('Income') AND account ~ 'Food'",
+      [["2025-03-05", food, "10.00"]],
+    ],
+    ["narration ~ 'salary'", bothSalaries],
+  ] as const) {
+    for (const clause of ["FROM", "WHERE"]) {
+      const query = `${select} ${clause} ${predicate} ${order}`;
+      deepStrictEqual(await rowsOf(query), rows, `${query} (w6/023)`);
+    }
+  }
+  for (const [query, rows] of [
+    // FROM and WHERE intersect.
+    [
+      `${select} FROM account ~ 'Assets' WHERE number < -100 ${order}`,
+      [["2025-02-20", bank, "-400.00"]],
+    ],
+    [
+      `${select} FROM number < -100 WHERE account ~ 'Assets' ${order}`,
+      [["2025-02-20", bank, "-400.00"]],
+    ],
+    [`${select} FROM account ~ 'Income' WHERE account ~ 'Assets'`, []],
+    [
+      `${select} FROM has_account('Income') WHERE account ~ 'Food'`,
+      [["2025-03-05", food, "10.00"]],
+    ],
+    // cost_label is '' without a cost and NULL on a lot without a label.
+    ["BALANCES FROM cost_label IS NULL", [[broker, { ACME: "10" }]]],
+    [
+      `JOURNAL 'Expenses' FROM cost_label = '' AND year = 2026`,
+      [["2026-02-01", "*", "", "Lunch", food, "5.00 USD", { USD: "5.00" }]],
+    ],
+    ["BALANCES FROM account ~ 'Income'", [[income, { USD: "-1100.00" }]]],
+    [
+      "BALANCES FROM account ~ 'Assets' WHERE number < 0",
+      [[bank, { USD: "-435.00" }]],
+    ],
+    [
+      "BALANCES FROM year > 2025",
+      [
+        [bank, { USD: "-5.00" }],
+        [food, { USD: "5.00" }],
+      ],
+    ],
+    [
+      `JOURNAL 'Income' FROM number < -550`,
+      [
+        [
+          "2025-03-05",
+          "*",
+          "",
+          "March salary",
+          income,
+          "-600.00 USD",
+          {
+            USD: "-600.00",
+          },
+        ],
+      ],
+    ],
+    [
+      `JOURNAL '${bank}' FROM month < 2`,
+      [
+        [
+          "2025-01-15",
+          "*",
+          "",
+          "January salary",
+          bank,
+          "500.00 USD",
+          {
+            USD: "500.00",
+          },
+        ],
+      ],
+    ],
+  ] as const) {
+    deepStrictEqual(await rowsOf(query), rows, `${query} (w6/023)`);
+  }
+  // Postings by date: 2 on 2024-12-31, 9 in 2025 (2 January, 4 February,
+  // 3 March) and 2 in February 2026.
+  for (const [operand, counts] of [
+    ["year # 2025", [2, 11, 9, 4, 11, 2]],
+    ["year # 2026", [11, 13, 2, 11, 2, 0]],
+    ["month # 2", [2, 8, 6, 7, 11, 5]],
+    ["month # 12", [11, 13, 2, 11, 2, 0]],
+    ["date # 2025-02-10", [4, 6, 2, 11, 9, 7]],
+  ] as const) {
+    for (const [at, operator] of ["<", "<=", "=", "!=", ">=", ">"].entries()) {
+      for (const clause of ["FROM", "WHERE"]) {
+        const query = `SELECT count(*) ${clause} ${operand.replace("#", operator)}`;
+        deepStrictEqual(
+          await rowsOf(query),
+          [[counts[at]]],
+          `${query} (w6/023)`,
+        );
+      }
+    }
+  }
+  await rejects(
+    () => rowsOf("PRINT FROM account ~ 'Income'"),
+    /"account" is a posting column, and PRINT prints entries/,
+    "PRINT refuses a posting column, as in stock (w6/023)",
+  );
+  console.log(
+    "✓ FROM predicates select the postings WHERE does in SELECT, BALANCES and JOURNAL, as stock (w6/023)",
+  );
+}
+
 async function verifyStrArguments(): Promise<void> {
   // str() input domain (w23-routine/155): 0.24 refused positions,
   // inventories and sets. Since 0.25 the engine reads a position and an
@@ -20850,6 +21037,7 @@ const CHECKS: Check[] = [
   verifyImpossibleDateLiterals,
   verifyOpenScopeSummaries,
   verifyDateWindows,
+  verifyFromPredicates,
   verifyStrArguments,
   verifyQuotedIdentifiers,
   verifyInventoryGroupBy,

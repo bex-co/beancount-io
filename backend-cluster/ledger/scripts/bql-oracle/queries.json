@@ -1019,6 +1019,18 @@
     "query": "SELECT account, cost_label FROM narration WHERE cost_label = '' ORDER BY account"
   },
   {
+    "id": "cost-label-from-equals-empty",
+    "ledger": "cost-label.bean",
+    "source": "w6/023",
+    "query": "SELECT account, count(*) AS n FROM cost_label = '' GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "cost-label-from-is-null",
+    "ledger": "cost-label.bean",
+    "source": "w6/023",
+    "query": "SELECT date, account FROM cost_label IS NULL AND year = 2026"
+  },
+  {
     "id": "cost-label-subquery",
     "ledger": "cost-label.bean",
     "source": "w31-routine/209",
