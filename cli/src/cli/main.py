@@ -31,7 +31,7 @@ from cli.commands.report import balance, report_app
 from cli.commands.treeify import treeify
 from cli.commands.update import update_app
 from cli.commands.upgrade import current_channel, upgrade
-from cli.completion import complete_shell
+from cli.completion import complete_shell, register_shells
 from cli.completion import install as install_completion_callback
 from cli.completion import show as show_completion_callback
 from cli.config import config_dir
@@ -234,10 +234,8 @@ class _GuardedGroup(TyperGroup):
     """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        from typer.completion import get_completion_inspect_parameters
-
-        # Custom completion flags still need Typer's shell protocol handlers.
-        get_completion_inspect_parameters()
+        # Custom completion flags still need the shell protocol handlers.
+        register_shells()
         super().__init__(*args, **kwargs)
         _refuse_empty_paths(self)
 

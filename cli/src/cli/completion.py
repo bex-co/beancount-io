@@ -1,10 +1,13 @@
 """Completion callbacks with an explicit shell when detection is unavailable."""
 
 import os
+import re
 import subprocess
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, NoReturn
+
+from typer._completion_classes import BashComplete, ZshComplete
 
 from cli.errors import BeaError, UsageError
 
@@ -27,6 +30,9 @@ fi"""
 #: What `.zshrc` needs, as Typer writes it: an older installation is recognized.
 _ZSH_LOAD = "fpath+=~/.zfunc; autoload -Uz compinit; compinit"
 _ZSH_MENU = "zstyle ':completion:*' menu select"
+
+#: A word readline made of the characters it splits at (`COMP_WORDBREAKS`).
+_BASH_WORD_BREAK = re.compile(r"[=:]+")
 
 _BASH_GLOB_ESCAPES = str.maketrans({"*": r"\*", "?": r"\?", "[": r"\["})
 
@@ -62,6 +68,54 @@ complete_shell = fixed_values(_SHELLS)
 #: incomplete. Beancount's other one-character flags are accepted, but rarely
 #: what a user is after; the listing filter gained it late (w1/412).
 complete_transaction_flag = fixed_values(("*", "!"))
+
+
+class _Bash(BashComplete):
+    """bash 4 and later pass `--file=main.bean` as the words `--file`, `=` and `main.bean`.
+
+    Parsed as three, `--file` took `=` and `main.bean` became the command, so
+    TAB offered the top-level commands (w1/684). Account names split at `:`
+    the same way. bash 3.2 passes the word whole.
+    """
+
+    def get_completion_args(self) -> tuple[list[str], str]:
+        # bea's script puts one word on each line.
+        words = os.environ["COMP_WORDS"].split("\n")
+        current = cword = int(os.environ["COMP_CWORD"])
+        whole = words[:1]
+        for index in range(1, len(words)):
+            word, before = words[index], words[index - 1]
+            # An empty word is one the user has only just begun, after a space.
+            if word and (_BASH_WORD_BREAK.fullmatch(word) or _BASH_WORD_BREAK.fullmatch(before)):
+                whole[-1] += word
+                current -= index <= cword
+            else:
+                whole.append(word)
+        os.environ.update(COMP_WORDS="\n".join(whole), COMP_CWORD=str(current))
+        return super().get_completion_args()
+
+
+class _Zsh(ZshComplete):
+    """zsh completes `--interval=mon` as one word, which no bare value matches (w1/684)."""
+
+    def complete(self) -> str:
+        offered = super().complete()
+        _, word = self.get_completion_args()
+        if word.startswith("--") and "=" in word:
+            # The shell evaluates this: it sets the word up to its first `=`
+            # aside, for the values and the file names alike.
+            return f"compset -P 1 '--*='; {offered}"
+        return offered
+
+
+def register_shells() -> None:
+    """Give Typer the shell protocols bea answers TAB with."""
+    from typer._click.shell_completion import add_completion_class
+    from typer.completion import get_completion_inspect_parameters
+
+    get_completion_inspect_parameters()  # Registers Typer's own.
+    add_completion_class(_Bash, "bash")
+    add_completion_class(_Zsh, "zsh")
 
 
 def _shell(ctx: Any) -> str:
