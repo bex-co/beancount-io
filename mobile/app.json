@@ -150,7 +150,7 @@
         }
       ],
       "expo-localization",
-      "expo-router",
+      ["expo-router", { "disableSynchronousScreensUpdates": true }],
       "expo-web-browser",
       "@react-native-community/datetimepicker",
       "expo-status-bar",
