@@ -22,7 +22,11 @@ import { formatError } from "./format-error";
 import { setAuthCookie, getAuthCookieFromCtx } from "@/shared/cookie-utils";
 import { verifyJwt } from "@/features/auth/utils/jwt-crypto-utils";
 import type { ScopeEnforcementMode } from "@/server/api/op-class";
-import { graphqlRateLimitMiddleware } from "./rate-limit-middleware";
+import {
+  graphqlRateLimitMiddleware,
+  introspectionRateLimitPlugin,
+} from "./rate-limit-middleware";
+import { introspectionLimitsRule } from "./introspection-limits";
 
 /**
  * Build the one GraphQL schema.
@@ -79,13 +83,17 @@ export async function registerGraphqlTransport(
 ): Promise<void> {
   const server = new ApolloServer({
     schema,
+    // Introspection stays on for both codegens, GraphiQL and the mobile app's
+    // server probe; the rule bounds what one document can make it compute.
     introspection: true,
+    validationRules: [introspectionLimitsRule],
     formatError,
     plugins: [
       ApolloServerPluginDrainHttpServer({ httpServer }),
       errorLoggingPlugin,
       apolloMetricsPlugin,
       pageExtensionsPlugin,
+      introspectionRateLimitPlugin,
     ],
   });
 

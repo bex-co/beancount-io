@@ -220,7 +220,7 @@ describe("budgets", () => {
     ).toBe("archive");
     expect(anonymousFamily("/api-gateway/v1/ledgers")).toBe("default");
     // A flood against one must not be able to exhaust another.
-    expect(new Set(Object.keys(ANONYMOUS_BUDGETS)).size).toBe(5);
+    expect(new Set(Object.keys(ANONYMOUS_BUDGETS)).size).toBe(6);
   });
 });
 

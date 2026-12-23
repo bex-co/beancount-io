@@ -236,6 +236,7 @@ Anonymous REST intake is keyed by source IP and family:
 | Webhooks                    |                  120 |
 | CLI device status polling   |                  120 |
 | Archive downloads           |                   30 |
+| GraphQL introspection       |                   30 |
 | Default/unmatched intake    |                  120 |
 
 Polling different device codes, accepted static-path case variants or a
@@ -244,6 +245,27 @@ password requests and mail requests are separate families/operations. GraphQL
 session refresh has its own canonical operation bucket (300/minute); OAuth
 refresh requests share the OAuth IP intake above, not a dedicated refresh
 allowance. Anonymous GraphQL root fields use their operation's IP bucket.
+
+graphql-js answers `__schema`, `__type` and `__typename` without a resolver,
+so no root-field charge covers them. A GraphQL operation that selects
+`__schema` or `__type` at its root, or nothing there but `__typename`, spends
+one unit of the introspection family once it validates, keyed by IP whether or
+not the caller is signed in; any other root fields it has are charged as usual.
+A codegen run, a GraphiQL load and the mobile server probe each send one such
+document. Over the budget, the whole request is refused with HTTP 429,
+`Retry-After` and the usual `RATE_LIMITED` error. Ordinary operations,
+pre-login ones included, are never charged to this family.
+
+Introspection is also bounded per document, at validation and before any
+charge (`src/server/graphql/introspection-limits.ts`). A type reached as a
+reference (a field's or argument's `type`, `ofType`, `interfaces`,
+`possibleTypes`) cannot list its members (`fields`, `inputFields`,
+`interfaces`, `possibleTypes`, `enumValues`) again; query that type by name
+instead. And a document may cost at most twice the full standard introspection
+query (`getIntrospectionQuery()` with every option on), counted in field
+resolutions against the served schema, so aliases cannot repeat the schema.
+Refusals are `GRAPHQL_VALIDATION_FAILED` with `validationErrorCode`
+`INTROSPECTION_REEXPANDED` or `INTROSPECTION_TOO_EXPENSIVE`.
 
 REST refusals return 429 with `Retry-After`; GraphQL returns
 `extensions.code = RATE_LIMITED` and `retryAfter` in seconds. MCP domain
@@ -259,8 +281,10 @@ conservatively. Healthy traffic does not extend a shadow's fixed expiry;
 delayed replies cannot mutate a replacement generation.
 
 Each process retains at most 10,000 shadow entries and never evicts a live
-entry to admit another subject. At capacity, new subjects/operations are
-refused until entries expire; fully tracked subjects can continue within quota.
+entry to admit another subject. At capacity, a new subject/operation gets no
+shadow: Redis alone counts it, and it is refused only when Redis cannot answer
+for it, until entries expire. Filling the map therefore cannot lock out callers
+while Redis is healthy; fully tracked subjects continue within quota either way.
 Rotating credentials after the user total is exhausted does not allocate more
 credential entries. This is a per-process availability fallback, not distributed
 coordination: during an outage, multiple instances can each admit local volume.

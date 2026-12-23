@@ -244,6 +244,10 @@ export const ANONYMOUS_BUDGETS: Record<string, Budget> = {
   oauth: { windowMs: MINUTE, max: 60 },
   webhook: { windowMs: MINUTE, max: 120 },
   "device-poll": { windowMs: MINUTE, max: 120 },
+  // Introspection runs no resolver, so the per-field limiter never sees it
+  // (see `consumeIntrospection`). A codegen run, a GraphiQL load or the mobile
+  // server probe each send one document.
+  introspection: { windowMs: MINUTE, max: 30 },
   default: { windowMs: MINUTE, max: 120 },
 };
 
@@ -387,18 +391,21 @@ function precharge(
   const attempts = [];
   for (const key of keys) {
     let shadow = shadows.get(key);
-    if (!shadow) {
-      if (shadows.size >= MAX_SHADOWS) return undefined;
+    // A full map leaves a new key without local history, so Redis alone
+    // decides it: anybody can fill the map with fresh subjects, and that must
+    // not refuse everyone Redis could still count.
+    if (!shadow && shadows.size < MAX_SHADOWS) {
       shadow = { count: 0, remoteCount: 0, expiresAt: now + budget.windowMs };
       shadows.set(key, shadow);
       earliestExpiry = Math.min(earliestExpiry, shadow.expiresAt);
     }
     // Saturate numeric state too; rejected traffic cannot grow it forever.
-    shadow.count = Math.min(budget.max + 1, shadow.count + units);
-    attempts.push({ key, shadow, count: shadow.count });
+    const count = Math.min(budget.max + 1, (shadow?.count ?? 0) + units);
+    if (shadow) shadow.count = count;
+    attempts.push({ key, shadow, count });
     // The user total is first. Once spent, rotating credentials must not
     // allocate thousands of fresh sub-budgets or evict other users from RAM.
-    if (shadow.count > budget.max) break;
+    if (count > budget.max) break;
   }
   return attempts;
 }
@@ -412,23 +419,22 @@ async function charge(
   // This is synchronous before the first Redis await. Concurrent requests and
   // an outage/recovery transition cannot all start with an empty local quota.
   const attempts = precharge(keys, budget, now, units);
-  if (!attempts) {
-    return {
-      allowed: false,
-      count: budget.max + 1,
-      budget,
-      retryAfterSeconds: Math.max(
-        1,
-        Math.ceil(Math.min(budget.windowMs, earliestExpiry - now) / 1000),
-      ),
-    };
-  }
   const results = await Promise.all(
     attempts.map(async ({ key, shadow, count }) => {
       const result =
         count > budget.max
           ? undefined
           : await incrementInWindow(key, budget.windowMs, units);
+      if (!shadow) {
+        // Untracked: no answer from Redis is a refusal, retried once the
+        // first local entry expires and makes room.
+        return (
+          result ?? {
+            count: budget.max + 1,
+            resetInMs: Math.min(budget.windowMs, earliestExpiry - Date.now()),
+          }
+        );
+      }
       // A delayed reply belongs only to the generation it charged. Never extend
       // that generation's fixed deadline: ordinary traffic must eventually reset
       // it even when Redis's windows and this process's first request differ.
@@ -506,6 +512,20 @@ export async function consumeAnonymous(args: {
   const family = anonymousFamily(args.path);
   const budget = ANONYMOUS_BUDGETS[family];
   return charge([`ratelimit:anon:${family}:${args.ip}`], budget);
+}
+
+/**
+ * Charge one introspection document to the `introspection` family. Keyed by
+ * IP whoever sends it, signed in or not: the document reads only the schema,
+ * which is the same for everyone, so there is no user budget to charge.
+ */
+export async function consumeIntrospection(
+  ip: string,
+): Promise<RateLimitDecision> {
+  return charge(
+    [`ratelimit:anon:introspection:${ip}`],
+    ANONYMOUS_BUDGETS.introspection,
+  );
 }
 
 /**
