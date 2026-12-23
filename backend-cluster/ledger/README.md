@@ -103,8 +103,25 @@ string otherwise, as stock reads it: `"number"` is the `Decimal` column and
 `"NUMBER"` and `"hello"` are strings. Since 0.25 the engine reads it so too,
 and the labels follow (`quotedColumn` in `bql-expression-typer.ts`, w6/m14),
 where every double-quoted text was labelled `str`. The label does not see the
-table: `"number"` on `#entries`, which has no such column, is a string there
-and labelled `Decimal`.
+table: `"number"` on `#prices`, which has no such column, is a string there; it
+reads `number`, so it is still labelled `str`, but over no rows `Decimal`.
+
+The service writes such a name bare before the engine sees it
+(`unquoteBqlColumns` in `bql-column-quotes.ts`, w6/025), so a quoted column
+meets every guard and rewrite the bare one does: `"id"` and `"cost"` are refused,
+and `GROUP BY "account"` groups `account`. It goes by the rows each SELECT reads:
+a table's columns, or a subquery's outputs. Four quoted names keep their quotes:
+
+- After a SELECT's `FROM` it is a table, and `FROM "year" = 2024` is refused, as
+  in stock. `FROM ("year" = 2024)` filters.
+- In `JOURNAL "account"` it is the account pattern. Stock reads the column there
+  and lists every posting.
+- An unaliased item of a subquery is named with its quotes, as in stock: over
+  `(SELECT "account")`, `account` is not found and `"account"` is the text. Give
+  it an alias. An outer `SELECT *` reads the column, and names it without quotes.
+- A key that is also another item's alias still sorts by the alias in the
+  engine, where stock sorts by the column: `ORDER BY "date"` after
+  `account AS date`.
 
 An unaliased expression keeps the text it was written with as its column name,
 as stock beanquery does: `SELECT 1+1` answers a column named `1+1`,

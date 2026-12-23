@@ -97,7 +97,7 @@ export function isMetaColumn(
   columnName: string,
   aliases: ReadonlyMap<string, string>,
 ): boolean {
-  const name = columnName.toLowerCase();
+  const name = quotedColumn(columnName) ?? columnName.toLowerCase();
   const root = aliases.get(name);
   return name === "meta"
     ? root === undefined || root === name
@@ -163,7 +163,8 @@ function classifyColumnDtype(
     }
     if (
       normalizedName.startsWith("'") ||
-      (normalizedName.startsWith('"') && quotedColumn(columnName) === undefined)
+      // One whole literal: `"date" + 7` is an expression over the column.
+      (/^"[^"]*"$/u.test(columnName) && quotedColumn(columnName) === undefined)
     ) {
       return "str";
     }

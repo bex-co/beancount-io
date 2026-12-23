@@ -691,6 +691,18 @@ function starProvides(query: Query, scope: Own[], name: string): boolean {
   return result;
 }
 
+/** Whether the rows of the subquery `inner` have a column named `name`. */
+export function subqueryOutputs(
+  query: Query,
+  inner: Own[],
+  name: string,
+): boolean {
+  const { columns, lastStar } = itemNames(inner);
+  return (
+    columns.has(name) || (lastStar !== -1 && starProvides(query, inner, name))
+  );
+}
+
 /** The expression of the SELECT's last item `AS` names `name`, if any. */
 export function aliasedItem(own: Own[], name: string): Own[] | undefined {
   return itemNames(own).aliased.get(name);

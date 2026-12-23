@@ -49,6 +49,16 @@ describe("expression string dtypes on full input", () => {
     ).toEqual(["Decimal", "date", "Decimal", "str", "str"]);
   });
 
+  it("types an expression that starts with a quoted column by its values (w6/025)", () => {
+    expect(
+      dtypes(
+        'SELECT "date" + 7, "number" * 2, "meta" LIMIT 1',
+        ['"date" + 7', '"number" * 2', '"meta"'],
+        [["2026-01-09", "24000.00", 'lineno: "7"']],
+      ),
+    ).toEqual(["date", "Decimal", "object"]);
+  });
+
   it("reports str for string literals behind an alias (w23-routine/177)", () => {
     expect(
       dtypes(

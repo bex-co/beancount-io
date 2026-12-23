@@ -39,6 +39,7 @@ import { unquoteBqlFromTables } from "./bql-from-quotes";
 import { stripBqlStatementTerminator } from "./bql-terminator";
 import { unquoteBqlAliases } from "./bql-alias-quotes";
 import { rewriteBqlBetween } from "./bql-between";
+import { unquoteBqlColumns } from "./bql-column-quotes";
 import { foldBqlIdentifierCase } from "./bql-identifier-case";
 import { foldBqlWhitespace } from "./bql-whitespace";
 import {
@@ -53,10 +54,11 @@ import {
  * exactly one place. Whitespace first (every later stage — and the engine's
  * own ASCII-only tokenizer — sees plain gaps), then comments (a `;` or `FROM`
  * inside one is not syntax), then quoted aliases (`AS "p"` is `AS p`), then
- * identifier case (columns and aliases resolve exactly in the engine,
- * case-insensitively in stock), then BETWEEN (the engine refuses it over a
- * NULL where it accepts the ordering pair), then unquote (quoted names classify as their
- * bare selves), then the window rescue (a top-level window over `FROM
+ * quoted columns (`"payee"` is `payee` where the rows have one, so every later
+ * stage and guard reads it), then identifier case (columns and aliases resolve
+ * exactly in the engine, case-insensitively in stock), then BETWEEN (the engine
+ * refuses it over a NULL where it accepts the ordering pair), then unquote
+ * (quoted table names classify as their bare selves), then the window rescue (a top-level window over `FROM
  * postings` drops to the bare form the engine numbers, before any stage reads
  * the FROM), then the terminator (a trailing `;` breaks bare-table
  * resolution), then the integer routing (dead-zone literals join the decimal
@@ -74,8 +76,10 @@ export function normalizeBqlQueryForEngine(query: string): string {
             unquoteBqlFromTables(
               rewriteBqlBetween(
                 foldBqlIdentifierCase(
-                  unquoteBqlAliases(
-                    stripBqlBlockComments(foldBqlWhitespace(query)),
+                  unquoteBqlColumns(
+                    unquoteBqlAliases(
+                      stripBqlBlockComments(foldBqlWhitespace(query)),
+                    ),
                   ),
                 ),
               ),
