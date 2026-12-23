@@ -1,6 +1,7 @@
 ; Offline fixture for the BQL oracle: a unary minus of a value that reads
 ; NULL on some rows, cost_number and number(price) beside cash postings
-; (w31-routine/651). Literal amounts only.
+; (w31-routine/651), and the sum() of an account whose values are all NULL
+; (w31-routine/652). Literal amounts only.
 option "title" "null-negation"
 option "operating_currency" "USD"
 

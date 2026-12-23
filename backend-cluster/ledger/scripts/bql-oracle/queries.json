@@ -3411,5 +3411,101 @@
     "ledger": "null-negation.bean",
     "source": "w31-routine/651",
     "query": "SELECT date, account, -units(position) AS u WHERE account = 'Assets:Broker'"
+  },
+  {
+    "id": "null-sum-group",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number) AS s GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-having",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number) AS s GROUP BY account HAVING sum(cost_number) = 0 ORDER BY account"
+  },
+  {
+    "id": "null-sum-arithmetic",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number) + 1 AS s, sum(number(price)) * 2 AS p, -sum(cost_number) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-price",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(price) AS s, units(sum(price)) AS u, sum(convert(price, 'EUR')) AS c GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-ungrouped",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT sum(cost_number) AS s WHERE account = 'Assets:Cash'"
+  },
+  {
+    "id": "null-sum-from-postings",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT sum(cost_number) AS s, sum(price) AS p FROM postings WHERE account = 'Expenses:Food'"
+  },
+  {
+    "id": "null-sum-subquery",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number) AS s FROM (SELECT account, cost_number) GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-subquery-alias",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT g, sum(c) AS s FROM (SELECT account AS g, cost_number AS c) GROUP BY g ORDER BY g"
+  },
+  {
+    "id": "null-sum-unaliased",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number) GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-order-by",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number) AS s GROUP BY account ORDER BY sum(cost_number), account"
+  },
+  {
+    "id": "null-sum-calls",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(cost_number * number) AS a, sum(safediv(cost_number, 2)) AS b, sum(decimal(meta('x'))) AS c GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-filter-currency",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, sum(filter_currency(position, 'EUR')) AS s, only('EUR', sum(filter_currency(position, 'EUR'))) AS o GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-pivot",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, year, sum(cost_number) AS s GROUP BY account, year PIVOT BY account, year"
+  },
+  {
+    "id": "null-sum-of-subquery-sums",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT sum(s) AS t FROM (SELECT account, sum(cost_number) AS s GROUP BY account)"
+  },
+  {
+    "id": "null-sum-controls",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT account, count(cost_number) AS c, min(cost_number) AS lo, max(cost_number) AS hi, first(cost_number) AS f, sum(number) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-sum-no-rows",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/652",
+    "query": "SELECT sum(cost_number) AS s, sum(cost_number) + 1 AS t WHERE account = 'Nope'"
   }
 ]

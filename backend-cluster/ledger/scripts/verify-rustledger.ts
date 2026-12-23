@@ -2988,6 +2988,82 @@ async function verifyStockNullNegation(): Promise<void> {
 }
 
 /**
+ * The engine's `sum()` of a group whose values are all NULL reads NULL, where
+ * stock reads its type's zero: `0`, or an empty inventory for amounts
+ * (w31-routine/652). The query path runs each such sum as
+ * `coalesce(sum(x), <zero>)` (`stock-null-sums.ts`); the BQL oracle pins the
+ * answers against stock. The raw check turns red once the engine reads the
+ * zero itself, and the rewrite can go then; it also pins the zeros the
+ * rewrite relies on: `0` and an empty inventory over rows, NULL over none.
+ */
+async function verifyStockNullSums(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Assets:Broker",
+      "2026-01-01 open Equity:Opening",
+      '2026-01-02 * "Buy"',
+      "  Assets:Broker  2 QAVT {100.00 USD}",
+      "  Assets:Cash  -200.00 USD",
+      '2026-01-03 * "Fund"',
+      "  Assets:Cash  200.00 USD",
+      "  Equity:Opening",
+      "",
+    ].join("\n"),
+  };
+  const raw = await withLedger(files, "main.bean", (ledger) => ({
+    sums: ledger.query(
+      "SELECT account, sum(cost_number), sum(price) GROUP BY account ORDER BY account",
+    ).rows,
+    zeros: ledger.query(
+      "SELECT account, sum(0), sum(convert(0.0, 'USD')) GROUP BY account ORDER BY account",
+    ).rows,
+    none: ledger.query(
+      "SELECT sum(0), sum(convert(0.0, 'USD')) FROM postings WHERE account = 'Nope'",
+    ).rows,
+  }));
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(raw.sums)),
+    [
+      ["Assets:Broker", "100.00", null],
+      ["Assets:Cash", null, null],
+      ["Equity:Opening", null, null],
+    ],
+    "the raw engine no longer reads NULL for a sum() of NULLs, so the null-sum rewrite may be removable",
+  );
+  deepStrictEqual(
+    JSON.parse(JSON.stringify([raw.zeros, raw.none])),
+    [
+      [
+        ["Assets:Broker", "0", { positions: [] }],
+        ["Assets:Cash", "0", { positions: [] }],
+        ["Equity:Opening", "0", { positions: [] }],
+      ],
+      [[null, null]],
+    ],
+    "the raw engine's zeros of a sum no longer read 0 and an empty inventory over rows and NULL over none",
+  );
+  const piped = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT account, sum(cost_number) AS s, sum(price) AS p GROUP BY account HAVING sum(cost_number) = 0 ORDER BY account",
+  );
+  deepStrictEqual(
+    JSON.parse(JSON.stringify([piped.errors, piped.columns, piped.rows])),
+    [
+      [],
+      ["account", "s", "p"],
+      [
+        ["Assets:Cash", "0", { positions: [] }],
+        ["Equity:Opening", "0", { positions: [] }],
+      ],
+    ],
+    "the query path reads a sum() of NULLs as stock does",
+  );
+  console.log("✓ a sum() of NULLs reads its zero as stock (w31-routine/652)");
+}
+
+/**
  * w31-routine/513: parenthesized, `BETWEEN`-rewritten, negated, and literal-first
  * postings `FROM` filters (`FROM (...)`, `FROM ((...))`, `FROM payee BETWEEN …`,
  * `FROM payee NOT BETWEEN …`, `FROM NOT …`, `FROM '<lit>' IN …`, `FROM 2026 = year`)
@@ -22016,6 +22092,8 @@ const CHECKS: Check[] = [
   verifyStockNullPriceDates,
   // w31-routine/651: the engine refuses a minus of NULL.
   verifyStockNullNegation,
+  // w31-routine/652: the engine reads a sum() of NULLs as NULL.
+  verifyStockNullSums,
   // w31-routine/513: parenthesized, BETWEEN, negated, and literal-first FROM filters stay postings.
   verifyFromFilterPostingsParity,
   verifyStockFindfirst,

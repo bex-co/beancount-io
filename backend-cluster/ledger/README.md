@@ -611,11 +611,47 @@ of the query as written (`stock-null-negation.ts`, w31-routine/651):
 `neg()` also negates an amount, a position and an inventory, which stock's
 minus refuses (`operator "neg(amount)" not supported`), so
 `-units(position)` answers here: a superset of stock, allowlisted as
-`null-negation-amount`. `sum(-cost_number)` reads NULL for a group whose
-values are all NULL, where stock reads `0` (w31-routine/652). The BQL oracle
+`null-negation-amount`. `sum(-cost_number)` of a group whose values are all
+NULL reads `0`, as in stock (see "BQL `sum()` of NULLs"). The BQL oracle
 pins the answers (`source: w31-routine/651`), and `yarn verify:rustledger`
 fails its "minus of NULL" check once the raw engine reads a minus of NULL as
 NULL itself; then this section goes.
+
+## BQL `sum()` of NULLs
+
+Stock beanquery starts a sum from its type's zero and skips NULL, so a group
+whose values are all NULL sums to `0` (a number) or to an empty inventory (an
+amount, a position or an inventory). The pinned engine reads NULL there, and
+the NULL spread into arithmetic, `HAVING`, `ORDER BY` and `coalesce()`:
+`HAVING sum(cost_number) = 0` listed none of the accounts held without a
+cost, which stock lists, and `sum(cost_number) + 1` read NULL for them, not
+`1`. So the query path (`stock-null-sums.ts`, w31-routine/652) runs each
+`sum(x)` whose argument it reads as a number, amount, position or inventory
+that can be NULL on a row as `coalesce(sum(x), sum(0))`, or for an inventory
+`coalesce(sum(x), sum(convert(0.0, 'USD')))`: the engine keeps no position of
+a zero amount, so that reads an empty inventory. The column names stay those
+of the query as written. The rewrite covers every clause an aggregate is
+computed in (`SELECT`, `HAVING`, `ORDER BY`), the default postings table,
+`FROM postings`, `FROM #postings` and subqueries, whose columns read as the
+expression the subquery gives them.
+
+- The arguments that can read NULL are those built from `cost_number`,
+  `cost_date`, `price`, `getprice()`, `filter_currency()` (of a position in
+  another currency), or a call the rewrite cannot type, such as
+  `decimal(meta('x'))`. A sum of `number`, `position`, `weight`,
+  `units(position)`, `cost(position)` or a literal cannot, and stays as
+  written.
+- A sum stays as written, and reads NULL for such a group, when the rewrite
+  cannot tell what its argument reads: a bare metadata value, `CASE`, a
+  dotted name, a column of another table (`FROM #entries`), a subquery's
+  aggregate, a `DISTINCT` argument, or a window `sum(…) OVER (…)`.
+- The zero is a sum over the same rows, so over no rows it reads NULL as
+  `sum()` does: the one row the engine answers there, where stock answers no
+  row (see "BQL `only()`"), is unchanged.
+
+The oracle queries `null-sum-*` pin the answers, and `yarn verify:rustledger`
+fails its "sum() of NULLs" check once the raw engine reads the zero itself;
+then this section goes.
 
 ## BQL `getprice()` with lowercase currencies
 
@@ -1294,9 +1330,10 @@ things still read otherwise:
 
 - An inventory argument that reads NULL reads NULL, as `convert()` of NULL does
   since 0.25 (0.24.0 read it as an empty inventory, so as `0 <currency>`).
-  The engine sums only NULLs to NULL, where stock's sum is an empty inventory:
-  `only('ETH', sum(filter_currency(position, 'ETH')))` reads NULL, not `0 ETH`,
-  for an account that holds no ETH. The engine's `sum()` over no rows is NULL as
+  The engine sums only NULLs to NULL, where stock's sum is an empty inventory,
+  so the query path gives such a sum its zero (see "BQL `sum()` of NULLs"):
+  `only('ETH', sum(filter_currency(position, 'ETH')))` reads `0 ETH`, as in
+  stock, for an account that holds no ETH. The engine's `sum()` over no rows is NULL as
   well: without a `GROUP BY`, the engine answers one row, which reads NULL on
   the default postings scope (no `FROM`, or `FROM OPEN`/`CLOSE`/`CLEAR`) and
   over an explicit `FROM` table (`FROM postings`, `FROM #postings`,

@@ -82,6 +82,7 @@ import {
   withStockNullPriceDates,
 } from "../stock-null-price-dates";
 import { withStockNegation } from "../stock-null-negation";
+import { withStockNullSums } from "../stock-null-sums";
 import { parseDateLiteralError, withStockParseDate } from "../stock-parse-date";
 import { stringConcatError } from "../string-concat-guard";
 import { stringOutputError } from "../string-output";
@@ -990,6 +991,29 @@ describe("each query guard at the size cap", () => {
       "minus signs before long dotted names (withStockNegation)",
       withStockNegation,
       filled("SELECT 1", ", -a.b.c.d.e.f.g.h"),
+    ],
+    // w31-routine/652: each sum's argument is read once, calls and
+    // subqueries to a depth, and a text with more sums than the rewrite holds
+    // is left.
+    [
+      "many sums of NULLs (withStockNullSums)",
+      withStockNullSums,
+      filled("SELECT 1", ", sum(cost_number)"),
+    ],
+    [
+      "a sum of a long arithmetic chain (withStockNullSums)",
+      withStockNullSums,
+      filled("SELECT sum(cost_number", " + -cost_number", ")"),
+    ],
+    [
+      "a sum of calls nested in each other (withStockNullSums)",
+      withStockNullSums,
+      nested("SELECT sum(", "abs(-(", "cost_number", "))"),
+    ],
+    [
+      "a sum of a column many subqueries deep (withStockNullSums)",
+      withStockNullSums,
+      nested("SELECT sum(c) ", "FROM (SELECT c ", "", ")"),
     ],
     // w31-routine/544: clause/scope-aware selectScopes stays strictly linear on
     // 262 KB keyword-alias lists and deep parenthesized select references.

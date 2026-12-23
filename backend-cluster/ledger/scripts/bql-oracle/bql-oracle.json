@@ -11800,6 +11800,575 @@
       ],
       "source": "w31-routine/651"
     },
+    "null-sum-arithmetic": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "s"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "p"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, sum(cost_number) + 1 AS s, sum(number(price)) * 2 AS p, -sum(cost_number) AS n GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          "101.00",
+          "0",
+          "-100.00"
+        ],
+        [
+          "Assets:Cash",
+          "1",
+          "1.80",
+          "0"
+        ],
+        [
+          "Equity:Opening",
+          "1",
+          "0",
+          "0"
+        ],
+        [
+          "Expenses:Food",
+          "1",
+          "0",
+          "0"
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-calls": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "a"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "b"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, sum(cost_number * number) AS a, sum(safediv(cost_number, 2)) AS b, sum(decimal(meta('x'))) AS c GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          "200.00",
+          "50.00",
+          "0"
+        ],
+        [
+          "Assets:Cash",
+          "0",
+          "0",
+          "0"
+        ],
+        [
+          "Equity:Opening",
+          "0",
+          "0",
+          "0"
+        ],
+        [
+          "Expenses:Food",
+          "0",
+          "0",
+          "0"
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-controls": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "int",
+          "name": "c"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "lo"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "hi"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "f"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, count(cost_number) AS c, min(cost_number) AS lo, max(cost_number) AS hi, first(cost_number) AS f, sum(number) AS n GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          1,
+          "100.00",
+          "100.00",
+          "100.00",
+          "2"
+        ],
+        [
+          "Assets:Cash",
+          0,
+          null,
+          null,
+          null,
+          "-202.50"
+        ],
+        [
+          "Equity:Opening",
+          0,
+          null,
+          null,
+          null,
+          "-9.00"
+        ],
+        [
+          "Expenses:Food",
+          0,
+          null,
+          null,
+          null,
+          "12.5"
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-filter-currency": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "s"
+        },
+        {
+          "dtype": "Amount",
+          "name": "o"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, sum(filter_currency(position, 'EUR')) AS s, only('EUR', sum(filter_currency(position, 'EUR'))) AS o GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          [],
+          [
+            "0",
+            "EUR"
+          ]
+        ],
+        [
+          "Assets:Cash",
+          [],
+          [
+            "0",
+            "EUR"
+          ]
+        ],
+        [
+          "Equity:Opening",
+          [
+            "-9.00 EUR"
+          ],
+          [
+            "-9.00",
+            "EUR"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [],
+          [
+            "0",
+            "EUR"
+          ]
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-from-postings": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "s"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "p"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT sum(cost_number) AS s, sum(price) AS p FROM postings WHERE account = 'Expenses:Food'",
+      "rows": [
+        [
+          "0",
+          []
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-group": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "s"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, sum(cost_number) AS s GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          "100.00"
+        ],
+        [
+          "Assets:Cash",
+          "0"
+        ],
+        [
+          "Equity:Opening",
+          "0"
+        ],
+        [
+          "Expenses:Food",
+          "0"
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-having": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "s"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, sum(cost_number) AS s GROUP BY account HAVING sum(cost_number) = 0 ORDER BY account",
+      "rows": [
+        [
+          "Assets:Cash",
+          "0"
+        ],
+        [
+          "Equity:Opening",
+          "0"
+        ],
+        [
+          "Expenses:Food",
+          "0"
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-no-rows": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "s"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "t"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT sum(cost_number) AS s, sum(cost_number) + 1 AS t WHERE account = 'Nope'",
+      "rows": [],
+      "source": "w31-routine/652"
+    },
+    "null-sum-of-subquery-sums": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "t"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT sum(s) AS t FROM (SELECT account, sum(cost_number) AS s GROUP BY account)",
+      "rows": [
+        [
+          "100.00"
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-order-by": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "s"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, sum(cost_number) AS s GROUP BY account ORDER BY sum(cost_number), account",
+      "rows": [
+        [
+          "Assets:Cash",
+          "0"
+        ],
+        [
+          "Equity:Opening",
+          "0"
+        ],
+        [
+          "Expenses:Food",
+          "0"
+        ],
+        [
+          "Assets:Broker",
+          "100.00"
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-pivot": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account/year"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "2026"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, year, sum(cost_number) AS s GROUP BY account, year PIVOT BY account, year",
+      "rows": [
+        [
+          "Assets:Broker",
+          "100.00"
+        ],
+        [
+          "Assets:Cash",
+          "0"
+        ],
+        [
+          "Equity:Opening",
+          "0"
+        ],
+        [
+          "Expenses:Food",
+          "0"
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-price": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "s"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "u"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, sum(price) AS s, units(sum(price)) AS u, sum(convert(price, 'EUR')) AS c GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          [],
+          [],
+          []
+        ],
+        [
+          "Assets:Cash",
+          [
+            "0.90 EUR"
+          ],
+          [
+            "0.90 EUR"
+          ],
+          [
+            "0.90 EUR"
+          ]
+        ],
+        [
+          "Equity:Opening",
+          [],
+          [],
+          []
+        ],
+        [
+          "Expenses:Food",
+          [],
+          [],
+          []
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-subquery": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "s"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, sum(cost_number) AS s FROM (SELECT account, cost_number) GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          "100.00"
+        ],
+        [
+          "Assets:Cash",
+          "0"
+        ],
+        [
+          "Equity:Opening",
+          "0"
+        ],
+        [
+          "Expenses:Food",
+          "0"
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-subquery-alias": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "g"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "s"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT g, sum(c) AS s FROM (SELECT account AS g, cost_number AS c) GROUP BY g ORDER BY g",
+      "rows": [
+        [
+          "Assets:Broker",
+          "100.00"
+        ],
+        [
+          "Assets:Cash",
+          "0"
+        ],
+        [
+          "Equity:Opening",
+          "0"
+        ],
+        [
+          "Expenses:Food",
+          "0"
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-unaliased": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "sum(cost_number)"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, sum(cost_number) GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          "100.00"
+        ],
+        [
+          "Assets:Cash",
+          "0"
+        ],
+        [
+          "Equity:Opening",
+          "0"
+        ],
+        [
+          "Expenses:Food",
+          "0"
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
+    "null-sum-ungrouped": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "s"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT sum(cost_number) AS s WHERE account = 'Assets:Cash'",
+      "rows": [
+        [
+          "0"
+        ]
+      ],
+      "source": "w31-routine/652"
+    },
     "only-absent-currency": {
       "columns": [
         {
@@ -20730,5 +21299,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "89d2077f00c3c59a24f851655b58bd0af51d68b961c64517aa0958b3219eef89"
+  "sourceHash": "241b4af369b21b8328f011757434e8381e1f036c05b4ed9e8f76700ccb589bb8"
 }

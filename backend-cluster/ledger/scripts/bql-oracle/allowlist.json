@@ -68,17 +68,6 @@
     "note": "A literal past the engine's decimal precision is refused instead of rounded."
   },
   {
-    "id": "filter-currency",
-    "differences": [
-      "cells"
-    ],
-    "references": [
-      ".pm/w23-routine/done/016.md",
-      ".pm/w6/done/m14/README.md"
-    ],
-    "note": "Since 0.25 the engine takes filter_currency() of a position (w6/m14). A group that holds none of the currency sums only NULLs, which the engine reads as NULL where stock sums them to an empty inventory, here Assets:Cash."
-  },
-  {
     "id": "str-tags",
     "differences": [
       "cells"
@@ -837,16 +826,6 @@
     "note": "Stock names the BALANCES column after the SELECT it expands to (SUM(units(position))); the engine names it balance. The rows and their values agree, the minus in WHERE reading NULL as stock does (w31-routine/268, w31-routine/651)."
   },
   {
-    "id": "null-negation-sum",
-    "differences": [
-      "cells"
-    ],
-    "references": [
-      ".pm/w31-routine/652.md"
-    ],
-    "note": "The minus reads NULL as stock does (w31-routine/651), so the uncosted groups sum only NULLs. Stock's sum() of a group whose values are all NULL reads 0, the engine's NULL (w31-routine/652)."
-  },
-  {
     "id": "null-negation-amount",
     "differences": [
       "outcome"
@@ -855,5 +834,16 @@
       "backend-cluster/ledger/README.md"
     ],
     "note": "Stock types a minus at compile time and has none for an amount. The engine refuses its minus of an amount, so the query path runs it again as neg(), which negates numbers, amounts, positions and inventories alike (w31-routine/651): a superset of stock."
+  },
+  {
+    "id": "null-sum-no-rows",
+    "differences": [
+      "row-count"
+    ],
+    "references": [
+      ".pm/w23-routine/done/022.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "An aggregate over no rows answers one row here and none in stock. The zero a sum of NULLs reads (w31-routine/652) is a sum over the same rows, so that row still reads NULL."
   }
 ]

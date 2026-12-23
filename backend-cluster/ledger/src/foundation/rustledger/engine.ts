@@ -289,6 +289,7 @@ import {
   withStockNullPriceDates,
 } from "./stock-null-price-dates";
 import { refusesNegation, withStockNegation } from "./stock-null-negation";
+import { withStockNullSums } from "./stock-null-sums";
 import { withStockBalancesWhere } from "./stock-balances-where";
 import {
   aggregateOperatingCurrencies,
@@ -2927,10 +2928,14 @@ async function answerQuery(
   return answer;
 }
 
-/** The rewrites of single arguments, which the retry as written keeps. */
+/**
+ * The rewrites of single arguments, and the zero of a `sum()` of NULLs over
+ * the arguments they build (w31-routine/652), which the retry as written
+ * keeps.
+ */
 function withStockArguments(query: string): string {
-  return withStockIntegerArguments(
-    withStockSplitcomp(withStockGetpriceCase(query)),
+  return withStockNullSums(
+    withStockIntegerArguments(withStockSplitcomp(withStockGetpriceCase(query))),
   );
 }
 
@@ -2947,9 +2952,11 @@ function withStockArguments(query: string): string {
  * `round()` and `root()` and a negative `root()` count (w31-routine/641),
  * a `getprice()` or `convert()` date that reads NULL (w31-routine/643), a
  * negative `splitcomp()` index and a `getprice()` currency in any case
- * (w6/050), and a unary minus of NULL (w31-routine/651): each text the
- * engine refuses for a minus runs again with each minus as `neg()`, and
- * keeps the column names of the query as written. Since 0.25 the engine
+ * (w6/050), a `sum()` of a group whose values are all NULL, which reads
+ * its type's zero (w31-routine/652), and a unary minus of NULL
+ * (w31-routine/651): each text the engine refuses for a minus runs again
+ * with each minus as `neg()`, and keeps the column names of the query as
+ * written. Since 0.25 the engine
  * reads `accounts` on `#entries`,
  * `findfirst()`, `other_accounts`, `accounts` and the `has_account()` of
  * `#entries` and `#transactions` as stock does, and their rewrites are gone
@@ -2961,9 +2968,10 @@ function withStockArguments(query: string): string {
  * preservation and `finish()` stay active (w31-routine/507). If it still fails
  * (or `withStockOnly` made no change), the query runs again as written but for
  * `parse_date()`, the metadata conversions, the NULL price dates and the
- * arguments `withStockArguments` reads, so the error reads the user's spelling, no year comes
+ * arguments and sums `withStockArguments` reads, so the error reads the user's spelling, no year comes
  * out before 100, no metadata comparison reads unconverted, no NULL date reads
- * the latest price and no integer argument is refused. If it succeeds, it keeps the column names the engine gives
+ * the latest price, no integer argument is refused and no sum of NULLs reads
+ * NULL. If it succeeds, it keeps the column names the engine gives
  * the query as written.
  * The engine names an unaliased column after its expression, and the user
  * wrote `parent(account)`. Those names come from the same query on an empty
