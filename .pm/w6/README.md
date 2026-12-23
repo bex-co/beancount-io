@@ -545,6 +545,7 @@ linked under Dropped.
 - [035](035.md) — Adopt FILTER_CURRENCY Position overload (minor; ledger; 35–50m after upstream support) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
 
 - [037](037.md) — Adopt short-circuit BQL logical guards (minor; ledger; 45–60m after upstream support) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
+- [055](055.md) — Answer `SELECT DISTINCT` ordered by an unselected key as stock does (minor; ledger; ~60m)
 
 ## Continuation decisions — 2026-10-19
 
