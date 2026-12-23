@@ -46,9 +46,13 @@ def _mock_flow(httpx_mock: HTTPXMock, *statuses: str, expire_at: Any = "2099-01-
 
 
 @pytest.fixture(autouse=True)
-def _no_waiting_or_browsing() -> Any:
+def _no_waiting_or_browsing(monkeypatch: pytest.MonkeyPatch) -> Any:
+    # `time.sleep` is the process-wide one, and tests below replace it again
+    # through `monkeypatch`. A `patch()` here was undone first, so monkeypatch's
+    # undo restored this mock, and every later test in the worker slept for no
+    # time at all. One undo stack restores the real `sleep`.
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
     with (
-        patch("cli.auth.device_flow.time.sleep"),
         patch("cli.auth.device_flow.webbrowser.open") as browser,
         patch("cli.auth.device_flow.save_credentials") as save,
     ):
