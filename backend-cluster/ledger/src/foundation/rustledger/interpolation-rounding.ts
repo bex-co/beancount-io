@@ -46,12 +46,18 @@ import { withStockLines } from "./stock-lines";
  * `Equity:E` against `20.057 USD` booked `-20.06 USD` where stock keeps
  * `-20.057 USD`.
  *
- * A ledger whose entry point sets none of a `*` default above zero,
- * `infer_tolerance_from_cost` and `use_precise_interpolation` is left alone:
- * there the engine rounds as stock does. Otherwise each transaction with one
- * elided posting and a residual in one currency gets stock's number written
- * after the account (`Assets:Bank` → `Assets:Bank  -87.50 USD`), so the
- * balances, BQL and the journal read it. No line moves. Left as the engine
+ * Where the entry point sets a `*` default above zero,
+ * `infer_tolerance_from_cost` or `use_precise_interpolation`, each
+ * transaction with one elided posting and a residual in one currency gets
+ * stock's number written after the account (`Assets:Bank` →
+ * `Assets:Bank  -87.50 USD`), so the balances, BQL and the journal read it.
+ * No line moves. Without them the engine rounds with stock's tolerance, but
+ * it weighs a `@@` total at face value where stock divides it to 28 digits,
+ * and at a tie that dust decides the cent: `222.49 EUR @@ 44.235 USD` and
+ * `0.45 USD` leave stock `44.68500…01 USD`, rounded to `-44.69 USD`, where
+ * the engine rounds `44.685` half-even to `-44.68` (w31-routine/660). So
+ * there only a transaction with a `@@` total whose residual stock rounds
+ * gets stock's number. Left as the engine
  * books it: a transaction whose residual needs a lot the engine picks (a sale
  * written `{}`), a compound cost, a cost or price with a number left out, a
  * residual in two currencies or none, two elided postings, and an unrounded
@@ -97,19 +103,28 @@ export function toleranceOptions(
 }
 
 /**
- * The entry point's options for {@link withStockInterpolation}, or
- * `undefined` when the engine already rounds an elided posting as stock does.
+ * Whether the engine rounds an elided posting with stock's tolerance under
+ * `options`: no `*` default above zero, `infer_tolerance_from_cost` or
+ * `use_precise_interpolation`.
+ */
+function roundsWithStockTolerance(options: InterpolationOptions): boolean {
+  const star = options.defaults.get("*");
+  return (
+    !options.fromCost &&
+    options.mode === "max" &&
+    (star === undefined || star.isZero())
+  );
+}
+
+/**
+ * The entry point's options, or `undefined` when the engine rounds an elided
+ * posting with stock's tolerance ({@link roundsWithStockTolerance}).
  */
 export function interpolationOptions(
   entryPoint: string | undefined,
 ): InterpolationOptions | undefined {
   const options = toleranceOptions(entryPoint);
-  const star = options.defaults.get("*");
-  return !options.fromCost &&
-    options.mode === "max" &&
-    (star === undefined || star.isZero())
-    ? undefined
-    : options;
+  return roundsWithStockTolerance(options) ? undefined : options;
 }
 
 function readOptions(entryPoint: string): InterpolationOptions {
@@ -417,12 +432,17 @@ export function quantized(
 /**
  * The amount stock books for the one elided posting of a transaction, and
  * where on its line it goes, or `undefined` when the text alone does not
- * give it.
+ * give it. With `totalsOnly`, only for a transaction with a `@@` total whose
+ * residual stock rounds.
  */
 function stockInterpolation(
   postings: ReadonlyArray<{ line: number; read: PostingDecimals }>,
   options: InterpolationOptions,
+  totalsOnly: boolean,
 ): { line: number; at: number; amount: string } | undefined {
+  if (totalsOnly && !postings.some(({ read }) => read.price?.total)) {
+    return undefined;
+  }
   const auto = postings.filter(({ read }) => elided(read));
   if (auto.length !== 1) return undefined;
   const target = auto[0]!;
@@ -472,7 +492,7 @@ function stockInterpolation(
   if (
     rounded === null ||
     (rounded === undefined &&
-      !owed.value.negated().isEqualTo(face.get(currency)!))
+      (totalsOnly || !owed.value.negated().isEqualTo(face.get(currency)!)))
   ) {
     return undefined;
   }
@@ -493,24 +513,28 @@ const SCANS_KEPT = 8;
 /**
  * `source` with stock's number written into each elided posting whose
  * transaction's text gives it, under the entry point's `options`
- * ({@link interpolationOptions}); `source` itself when `options` is
- * `undefined`.
+ * ({@link toleranceOptions}). Where the engine rounds with stock's tolerance
+ * ({@link roundsWithStockTolerance}), only beside a `@@` total, and a file
+ * with none is `source` itself.
  */
 export function withStockInterpolation(
   source: string,
-  options: InterpolationOptions | undefined,
+  options: InterpolationOptions,
 ): string {
-  if (options === undefined) return source;
+  const totalsOnly = roundsWithStockTolerance(options);
+  if (totalsOnly && !source.includes("@@")) return source;
   const cached = scans.get(source);
   if (cached !== undefined && cached.key === options.key) {
     return cached.rewritten;
   }
   let lines: string[] | undefined;
   for (const block of splitIntoBlocks(source)) {
-    if (!block.isDated) continue;
+    if (!block.isDated || (totalsOnly && !block.text.includes("@@"))) {
+      continue;
+    }
     const postings = transactionPostings(block, postingDecimals);
     if (postings === null) continue;
-    const written = stockInterpolation(postings, options);
+    const written = stockInterpolation(postings, options, totalsOnly);
     if (written === undefined) continue;
     lines ??= source.split("\n");
     const text = lines[written.line - 1]!;

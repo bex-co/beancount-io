@@ -10,6 +10,12 @@
  * and `infer_tolerance_from_cost`. The parse writes stock's number into the
  * elided line (`withStockInterpolation`).
  *
+ * Without those options the engine rounds with stock's tolerance, but weighs
+ * a `@@` total at face value where stock divides it to 28 digits, so at a tie
+ * it rounds the other way: `222.49 EUR @@ 44.235 USD` and `0.45 USD` leave
+ * an elided bank leg `-44.68 USD` where stock books `-44.69 USD`
+ * (w31-routine/660). The parse writes stock's number there too.
+ *
  * The answers below are stock `bean-check` and `bean-query`'s on the same
  * text.
  *
@@ -159,7 +165,46 @@ export async function verifyInterpolationRounding(): Promise<void> {
     },
     "infer_tolerance_from_cost widens the rounding with the price, as stock (w31-routine/199)",
   );
+
+  // The engine weighs `44.235 USD` at face value and rounds the tie
+  // half-even; stock's 44.23500000000000000000000001 rounds up. When the raw
+  // engine books -44.69, the `@@` half of the rewrite can go (w31-routine/660).
+  const fx = (options: string[], total: string, fee: string, balance: string) =>
+    `${ledger(options, [
+      `  Assets:Eur  ${total}`,
+      `  Expenses:Travel  ${fee}`,
+      "  Assets:Bank",
+    ])}2026-11-22 balance Assets:Bank  ${balance} ~ 0.001 USD\n`;
+  const TIE = fx([], "222.49 EUR @@ 44.235 USD", "0.45 USD", "-44.69");
+  const tie = mod.Ledger.fromFiles({ "main.bean": TIE }, "main.bean");
+  const fill = (tie.getDirectives() as DirectiveJson[]).find(
+    (directive) => directive.type === "transaction",
+  );
+  tie.free();
+  deepStrictEqual(
+    fill?.type === "transaction" ? fill.postings[2]?.units?.number : null,
+    "-44.68",
+    "the raw engine rounds an elided leg beside a `@@` total at a tie off stock's (w31-routine/660)",
+  );
+  deepStrictEqual(
+    await surfaces("total-tie", TIE),
+    { errors: [], rows: [["Assets:Bank", "-44.69", "USD"]] },
+    "an elided leg beside a `@@` total at a tie books stock's -44.69 USD (w31-routine/660)",
+  );
+  deepStrictEqual(
+    await surfaces(
+      "total-tie-default",
+      fx(
+        ['option "inferred_tolerance_default" "USD:0.01"'],
+        "52.61 EUR @@ 56.00 USD",
+        "2.155 USD",
+        "-58.15",
+      ),
+    ),
+    { errors: [], rows: [["Assets:Bank", "-58.15", "USD"]] },
+    "under USD:0.01 an elided leg beside a `@@` total at a tie books stock's -58.15 USD (w31-routine/660)",
+  );
   console.log(
-    "✓ an elided posting books the number stock rounds it to, under `*`, use_precise_interpolation and infer_tolerance_from_cost (w31-routine/199)",
+    "✓ an elided posting books the number stock rounds it to, under `*`, use_precise_interpolation and infer_tolerance_from_cost, and beside a `@@` total at a tie (w31-routine/199, w31-routine/660)",
   );
 }

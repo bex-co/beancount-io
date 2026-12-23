@@ -17,7 +17,7 @@ import {
   strayQuoteLineRanges,
 } from "./source-slice";
 import {
-  interpolationOptions,
+  toleranceOptions,
   withStockCompoundUnits,
   withStockInterpolation,
 } from "./interpolation-rounding";
@@ -869,8 +869,8 @@ const UTF8_BOM = "\uFEFF";
  * ({@link withStockBookingMethods}), a cost currency
  * left out written in where the transaction's text gives it
  * ({@link withCostCurrencies}), an elided posting given the number stock
- * books for it where the engine would round it otherwise
- * ({@link withStockInterpolation}), the units a posting leaves out at a
+ * books for it where the engine would round it otherwise, beside a `@@`
+ * total at a tie included ({@link withStockInterpolation}), the units a posting leaves out at a
  * compound cost given the number stock books ({@link withStockCompoundUnits}),
  * a total cost written as the compound Beancount reads it as, a compound cost with a number
  * left out written as the currency-only cost Beancount books it as, and a
@@ -885,7 +885,7 @@ const UTF8_BOM = "\uFEFF";
  * {@link readAsWritten} reads the engine's directives back.
  */
 export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
-  const interpolation = interpolationOptions(files[entryPoint]);
+  const interpolation = toleranceOptions(files[entryPoint]);
   let changed = false;
   const parseable = Object.create(null) as FileMap;
   for (const [path, content] of Object.entries(files)) {

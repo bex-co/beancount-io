@@ -3574,11 +3574,19 @@ three hotel nights at `80.00 EUR @ 1.0937 USD` with the bank leg elided booked
 `parseableFiles` chain after `withCostCurrencies`) writes stock's number after
 the account of each elided posting (`Assets:Bank` becomes
 `Assets:Bank  -87.50 USD`), so the balances, BQL and the journal read it. It
-runs only when the entry point sets a `*` default above zero,
-`infer_tolerance_from_cost` or `use_precise_interpolation`; without them the
-engine already rounds such a posting as stock does, since a residual the text
-fixes is in a currency a line names, and both apply that currency's own
-default. No line moves. It weighs the other
+writes every such posting when the entry point sets a `*` default above zero,
+`infer_tolerance_from_cost` or `use_precise_interpolation`. Without them the
+engine rounds with stock's tolerance, since a residual the text fixes is in a
+currency a line names and both apply that currency's own default, but it
+weighs a `@@` total at face value where stock divides it to 28 digits. At a
+tie that dust decides the cent: `222.49 EUR @@ 44.235 USD` and `0.45 USD`
+leave stock `44.68500…01 USD` and an elided bank leg of `-44.69 USD`, where
+the engine rounded `44.685` half-even to `-44.68`, so an assertion with an
+explicit tolerance failed on hosted only; under `USD:0.01`, `2.155 USD` fees
+beside `52.61 EUR @@ 56.00 USD` booked `-58.16` for stock's `-58.15`
+(w31-routine/660). So there it writes the posting of a transaction with a `@@`
+total whose residual stock rounds, and a file with no `@@` is not read. No
+line moves. It weighs the other
 postings from their text, a `@@` total and a `{{…}}` total divided to 28 digits
 as stock divides them. Left as the engine books it: a residual a lot booking
 decides (a sale written `{}`, which `booked-fills.ts` writes once the engine
@@ -3593,9 +3601,20 @@ zero defaults, multipliers, `infer_tolerance_from_cost` and
 (`{…}` and `{{…}}`) postings: 511 elided postings that differed book stock's
 number now, none that matched differs, and the 13 still off are 28-digit dust
 (at most `1E-23`). On 300 more with balance assertions, 181 more book stock's
-number and every error line matches stock. `yarn verify:rustledger` (`scripts/interpolation-rounding.ts`)
-pins stock's answers on the parse and BQL, and fails its raw-engine check once
-the engine stops booking the night `-87.496 USD`, the cue to drop the rewrite.
+number and every error line matches stock. On 1,200 ledgers with no option,
+`USD:0.01`, `USD:0.05` and `CHF:0.05`, each an elided leg beside a `@@` total at
+a tie, 90 legs differed and none does now. In one, where the residual's sum
+passes 28 digits and stock's context rounds the dust away, stock books the
+same cent and then reports its own transaction unbalanced by
+`0.005000000000000000000000001 USD`, which hosted does not. On 800 random
+ledgers of `@@`, `@`,
+plain and costed postings without the three options, the 8 legs that differed,
+all at a tie, book stock's number and nothing else changed. A 1 MB ledger with
+a `@@` total in every transaction parses in about 870 ms instead of 740 ms on
+its first read, and one without any as before. `yarn verify:rustledger`
+(`scripts/interpolation-rounding.ts`) pins stock's answers on the parse and
+BQL, and fails its raw-engine check of the tie once the engine books
+`-44.69 USD` there, the cue to drop the rewrite beside a `@@` total.
 
 ## Balance check: a `*` tolerance default
 

@@ -33,7 +33,7 @@ const star = (value: string) =>
 
 /** The source's lines after the rewrite under its own entry point's options. */
 const rewritten = (source: string): string[] =>
-  withStockInterpolation(source, interpolationOptions(source)).split("\n");
+  withStockInterpolation(source, toleranceOptions(source)).split("\n");
 
 /** The elided `Equity:E` line after the rewrite. */
 const elided = (options: string[], postings: string[]): string =>
@@ -245,16 +245,101 @@ describe("withStockInterpolation (w31-routine/199)", () => {
       ],
     ],
   ])(
-    "leaves a ledger with %s alone, the engine rounds as stock does",
+    "leaves a ledger with %s alone but beside a `@@` total, the engine rounds as stock does",
     (_, options) => {
       expect(interpolationOptions(ledger(options, []))).toBeUndefined();
       const source = ledger(options, [
         "  Assets:A  80.00 EUR @ 1.0937 USD",
         "  Equity:E",
       ]);
-      expect(withStockInterpolation(source, undefined)).toBe(source);
+      expect(rewritten(source).join("\n")).toBe(source);
     },
   );
+});
+
+/**
+ * w31-routine/660: without a `*` default, `infer_tolerance_from_cost` or
+ * `use_precise_interpolation` the engine rounds an elided leg with stock's
+ * tolerance, but weighs a `@@` total at face value where stock divides it to
+ * 28 digits, so at a tie the two round it a cent apart. Each expected line is
+ * what stock 3.2.3's `loader.load_file` books.
+ */
+describe("withStockInterpolation beside a `@@` total at a tie (w31-routine/660)", () => {
+  it.each([
+    // 44.235 + 0.45: stock weighs 44.23500000000000000000000001.
+    [[], "222.49 EUR @@ 44.235 USD", "0.45 USD", "-44.69 USD"],
+    // 56.00 + 2.155: stock weighs 55.99999999999999999999999998.
+    [["USD:0.01"], "52.61 EUR @@ 56.00 USD", "2.155 USD", "-58.15 USD"],
+    [["USD:0.05"], "52.61 EUR @@ 56.00 USD", "2.15 USD", "-58.1 USD"],
+    [["CHF:0.05"], "52.61 EUR @@ 56.00 CHF", "2.15 CHF", "-58.1 CHF"],
+    // A zero `*` default leaves the engine rounding with stock's tolerance.
+    [["*:0", "USD:0.01"], "52.61 EUR @@ 56.00 USD", "2.155 USD", "-58.15 USD"],
+  ])(
+    "under %j books %s beside %s as stock does",
+    (defaults, total, fee, expected) => {
+      const options = defaults.map((value) =>
+        option("inferred_tolerance_default", value),
+      );
+      expect(
+        elided(options, [
+          `  Assets:A  ${total}`,
+          `  Assets:B  ${fee}`,
+          "  Equity:E",
+        ]),
+      ).toBe(`  Equity:E  ${expected}`);
+    },
+  );
+
+  it("writes the leg of a transaction with a `@@` total only", () => {
+    const source = [
+      ...OPENS,
+      '2026-02-01 * "fx"',
+      "  Assets:A  222.49 EUR @@ 44.235 USD",
+      "  Assets:B  0.45 USD",
+      "  Equity:E",
+      "",
+      '2026-02-02 * "hotel"',
+      "  Assets:A  80.00 EUR @ 1.0937 USD",
+      "  Assets:B  0.45 USD",
+      "  Equity:E",
+      "",
+    ].join("\n");
+    const lines = rewritten(source);
+    expect(lines).toHaveLength(source.split("\n").length);
+    expect(lines.filter((line) => line.startsWith("  Equity:E"))).toEqual([
+      "  Equity:E  -44.69 USD",
+      "  Equity:E",
+    ]);
+  });
+
+  it("leaves an unrounded residual beside a `@@` total to the engine", () => {
+    // No USD amount is written, so stock leaves 99.99999999999999999999999999.
+    const source = ledger([], ["  Assets:A  3 EUR @@ 100 USD", "  Equity:E"]);
+    expect(rewritten(source).join("\n")).toBe(source);
+  });
+
+  it("leaves a file with no `@@` total alone, as the same string", () => {
+    const source = ledger([], ["  Assets:A  20.057 USD", "  Equity:E"]);
+    expect(withStockInterpolation(source, toleranceOptions(source))).toBe(
+      source,
+    );
+  });
+
+  it("is written by parseableFiles into an included file, under no option", () => {
+    const files = {
+      "main.bean": [...OPENS, 'include "fx.bean"', ""].join("\n"),
+      "fx.bean": [
+        '2026-02-01 * "fx"',
+        "  Assets:A  222.49 EUR @@ 44.235 USD",
+        "  Assets:B  0.45 USD",
+        "  Equity:E",
+        "",
+      ].join("\n"),
+    };
+    expect(parseableFiles(files, "main.bean")["fx.bean"]).toContain(
+      "  Equity:E  -44.69 USD\n",
+    );
+  });
 });
 
 describe("parseableFiles writes stock's elided number (w31-routine/199)", () => {
