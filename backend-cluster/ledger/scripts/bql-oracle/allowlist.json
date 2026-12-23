@@ -825,5 +825,35 @@
       ".pm/w6/done/050.md"
     ],
     "note": "The sign of a subquery's column is not known before the query runs, and the engine reads a negative splitcomp() index as 0, so the index is refused. Goes with an engine that counts from the end (upstream)."
+  },
+  {
+    "id": "null-negation-balances-at-units-where",
+    "differences": [
+      "columns"
+    ],
+    "references": [
+      ".pm/w31-routine/done/268.md"
+    ],
+    "note": "Stock names the BALANCES column after the SELECT it expands to (SUM(units(position))); the engine names it balance. The rows and their values agree, the minus in WHERE reading NULL as stock does (w31-routine/268, w31-routine/651)."
+  },
+  {
+    "id": "null-negation-sum",
+    "differences": [
+      "cells"
+    ],
+    "references": [
+      ".pm/w31-routine/652.md"
+    ],
+    "note": "The minus reads NULL as stock does (w31-routine/651), so the uncosted groups sum only NULLs. Stock's sum() of a group whose values are all NULL reads 0, the engine's NULL (w31-routine/652)."
+  },
+  {
+    "id": "null-negation-amount",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "Stock types a minus at compile time and has none for an amount. The engine refuses its minus of an amount, so the query path runs it again as neg(), which negates numbers, amounts, positions and inventories alike (w31-routine/651): a superset of stock."
   }
 ]

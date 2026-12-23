@@ -81,6 +81,7 @@ import {
   nullPriceDateError,
   withStockNullPriceDates,
 } from "../stock-null-price-dates";
+import { withStockNegation } from "../stock-null-negation";
 import { parseDateLiteralError, withStockParseDate } from "../stock-parse-date";
 import { stringConcatError } from "../string-concat-guard";
 import { stringOutputError } from "../string-output";
@@ -967,6 +968,28 @@ describe("each query guard at the size cap", () => {
           errors: [],
         })),
       nested("SELECT ", "convert(sum(", "position", "), 'USD', cost_date)"),
+    ],
+    // w31-routine/651: each sign reads its operand once, a run of signs up to
+    // a depth, and a text with more signs than the rewrite holds is left.
+    [
+      "many minus signs (withStockNegation)",
+      withStockNegation,
+      filled("SELECT 1", ", -cost_number"),
+    ],
+    [
+      "minus signs nested in each other's parentheses (withStockNegation)",
+      withStockNegation,
+      nested("SELECT ", "-(", "cost_number", ")"),
+    ],
+    [
+      "runs of minus signs (withStockNegation)",
+      withStockNegation,
+      filled("SELECT ", "-"),
+    ],
+    [
+      "minus signs before long dotted names (withStockNegation)",
+      withStockNegation,
+      filled("SELECT 1", ", -a.b.c.d.e.f.g.h"),
     ],
     // w31-routine/544: clause/scope-aware selectScopes stays strictly linear on
     // 262 KB keyword-alias lists and deep parenthesized select references.

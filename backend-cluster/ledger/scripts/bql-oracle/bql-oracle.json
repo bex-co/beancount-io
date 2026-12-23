@@ -11172,6 +11172,634 @@
       ],
       "source": "w31-routine/643"
     },
+    "null-negation-aggregates": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "s"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "m"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, -sum(number) AS s, -max(cost_number) AS m GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          "-2",
+          "-100.00"
+        ],
+        [
+          "Assets:Cash",
+          "202.50",
+          null
+        ],
+        [
+          "Equity:Opening",
+          "9.00",
+          null
+        ],
+        [
+          "Expenses:Food",
+          "-12.5",
+          null
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-amount": {
+      "error": "compile",
+      "ledger": "null-negation.bean",
+      "query": "SELECT date, account, -units(position) AS u WHERE account = 'Assets:Broker'",
+      "source": "w31-routine/651"
+    },
+    "null-negation-balances-at-units-where": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM(units(position))"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "BALANCES AT units WHERE -cost_number < 0",
+      "rows": [
+        [
+          "Assets:Broker",
+          [
+            "2 QAVT"
+          ]
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-calls": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "int",
+          "name": "y"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "a"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "d"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "e"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "f"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT date, account, -year(cost_date) AS y, -abs(cost_number) AS a, --cost_number AS d, 2 - -cost_number AS e, -cost_number * 2 AS f ORDER BY date, account",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Cash",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "2026-01-02",
+          "Expenses:Food",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "2026-01-03",
+          "Assets:Broker",
+          -2026,
+          "-100.00",
+          "100.00",
+          "102.00",
+          "-200.00"
+        ],
+        [
+          "2026-01-03",
+          "Assets:Cash",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "2026-01-04",
+          "Assets:Cash",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "2026-01-04",
+          "Equity:Opening",
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-control-sum": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "-sum(number)"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT -sum(number)",
+      "rows": [
+        [
+          "197.00"
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-controls": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "a"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "b"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT date, account, neg(cost_number) AS a, 0 - cost_number AS b, -number AS c ORDER BY date, account",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Cash",
+          null,
+          null,
+          "12.5"
+        ],
+        [
+          "2026-01-02",
+          "Expenses:Food",
+          null,
+          null,
+          "-12.5"
+        ],
+        [
+          "2026-01-03",
+          "Assets:Broker",
+          "-100.00",
+          "-100.00",
+          "-2"
+        ],
+        [
+          "2026-01-03",
+          "Assets:Cash",
+          null,
+          null,
+          "200.00"
+        ],
+        [
+          "2026-01-04",
+          "Assets:Cash",
+          null,
+          null,
+          "-10.00"
+        ],
+        [
+          "2026-01-04",
+          "Equity:Opening",
+          null,
+          null,
+          "9.00"
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-cost-number": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT date, account, -cost_number AS n ORDER BY date, account",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Cash",
+          null
+        ],
+        [
+          "2026-01-02",
+          "Expenses:Food",
+          null
+        ],
+        [
+          "2026-01-03",
+          "Assets:Broker",
+          "-100.00"
+        ],
+        [
+          "2026-01-03",
+          "Assets:Cash",
+          null
+        ],
+        [
+          "2026-01-04",
+          "Assets:Cash",
+          null
+        ],
+        [
+          "2026-01-04",
+          "Equity:Opening",
+          null
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-distinct": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT DISTINCT -cost_number AS n ORDER BY n",
+      "rows": [
+        [
+          null
+        ],
+        [
+          "-100.00"
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-having": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "m"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, max(cost_number) AS m GROUP BY account HAVING -max(cost_number) < 0 ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          "100.00"
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-order-by": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT date, account, number ORDER BY -cost_number, date, account",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Cash",
+          "-12.5"
+        ],
+        [
+          "2026-01-02",
+          "Expenses:Food",
+          "12.5"
+        ],
+        [
+          "2026-01-03",
+          "Assets:Cash",
+          "-200.00"
+        ],
+        [
+          "2026-01-04",
+          "Assets:Cash",
+          "10.00"
+        ],
+        [
+          "2026-01-04",
+          "Equity:Opening",
+          "-9.00"
+        ],
+        [
+          "2026-01-03",
+          "Assets:Broker",
+          "2"
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-parenthesized": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT date, account, -(cost_number * 2) AS n ORDER BY date, account",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Cash",
+          null
+        ],
+        [
+          "2026-01-02",
+          "Expenses:Food",
+          null
+        ],
+        [
+          "2026-01-03",
+          "Assets:Broker",
+          "-200.00"
+        ],
+        [
+          "2026-01-03",
+          "Assets:Cash",
+          null
+        ],
+        [
+          "2026-01-04",
+          "Assets:Cash",
+          null
+        ],
+        [
+          "2026-01-04",
+          "Equity:Opening",
+          null
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-price-number": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT date, account, -number(price) AS n ORDER BY date, account",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Cash",
+          null
+        ],
+        [
+          "2026-01-02",
+          "Expenses:Food",
+          null
+        ],
+        [
+          "2026-01-03",
+          "Assets:Broker",
+          null
+        ],
+        [
+          "2026-01-03",
+          "Assets:Cash",
+          null
+        ],
+        [
+          "2026-01-04",
+          "Assets:Cash",
+          "-0.90"
+        ],
+        [
+          "2026-01-04",
+          "Equity:Opening",
+          null
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-subquery": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT -c AS n FROM (SELECT date, account, cost_number AS c) ORDER BY date, account",
+      "rows": [
+        [
+          null
+        ],
+        [
+          null
+        ],
+        [
+          "-100.00"
+        ],
+        [
+          null
+        ],
+        [
+          null
+        ],
+        [
+          null
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-sum": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT account, sum(-cost_number) AS n GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          "-100.00"
+        ],
+        [
+          "Assets:Cash",
+          "0"
+        ],
+        [
+          "Equity:Opening",
+          "0"
+        ],
+        [
+          "Expenses:Food",
+          "0"
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-unaliased": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "-cost_number"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT date, account, -cost_number ORDER BY date, account",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Cash",
+          null
+        ],
+        [
+          "2026-01-02",
+          "Expenses:Food",
+          null
+        ],
+        [
+          "2026-01-03",
+          "Assets:Broker",
+          "-100.00"
+        ],
+        [
+          "2026-01-03",
+          "Assets:Cash",
+          null
+        ],
+        [
+          "2026-01-04",
+          "Assets:Cash",
+          null
+        ],
+        [
+          "2026-01-04",
+          "Equity:Opening",
+          null
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
+    "null-negation-where": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "null-negation.bean",
+      "query": "SELECT date, account WHERE -cost_number < 0 ORDER BY date, account",
+      "rows": [
+        [
+          "2026-01-03",
+          "Assets:Broker"
+        ]
+      ],
+      "source": "w31-routine/651"
+    },
     "only-absent-currency": {
       "columns": [
         {
@@ -20102,5 +20730,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "49f0c8741f522348f035db49d9c26cf1984074b5263e88fb1a7dd92a88adec7b"
+  "sourceHash": "89d2077f00c3c59a24f851655b58bd0af51d68b961c64517aa0958b3219eef89"
 }

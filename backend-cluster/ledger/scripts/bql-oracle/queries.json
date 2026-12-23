@@ -3315,5 +3315,101 @@
     "ledger": "null-price-dates.bean",
     "source": "w6/050",
     "query": "SELECT getprice('eur', 'usd') LIMIT 1"
+  },
+  {
+    "id": "null-negation-cost-number",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, -cost_number AS n ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-price-number",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, -number(price) AS n ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-parenthesized",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, -(cost_number * 2) AS n ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-where",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account WHERE -cost_number < 0 ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-sum",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT account, sum(-cost_number) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-negation-unaliased",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, -cost_number ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-calls",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, -year(cost_date) AS y, -abs(cost_number) AS a, --cost_number AS d, 2 - -cost_number AS e, -cost_number * 2 AS f ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-aggregates",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT account, -sum(number) AS s, -max(cost_number) AS m GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-negation-having",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT account, max(cost_number) AS m GROUP BY account HAVING -max(cost_number) < 0 ORDER BY account"
+  },
+  {
+    "id": "null-negation-order-by",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, number ORDER BY -cost_number, date, account"
+  },
+  {
+    "id": "null-negation-distinct",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT DISTINCT -cost_number AS n ORDER BY n"
+  },
+  {
+    "id": "null-negation-subquery",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT -c AS n FROM (SELECT date, account, cost_number AS c) ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-balances-at-units-where",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "BALANCES AT units WHERE -cost_number < 0"
+  },
+  {
+    "id": "null-negation-controls",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, neg(cost_number) AS a, 0 - cost_number AS b, -number AS c ORDER BY date, account"
+  },
+  {
+    "id": "null-negation-control-sum",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT -sum(number)"
+  },
+  {
+    "id": "null-negation-amount",
+    "ledger": "null-negation.bean",
+    "source": "w31-routine/651",
+    "query": "SELECT date, account, -units(position) AS u WHERE account = 'Assets:Broker'"
   }
 ]

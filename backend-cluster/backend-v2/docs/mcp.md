@@ -2553,6 +2553,14 @@ subquery's column whose date reads NULL on a row it converts is refused with
 rows out first and it answers. See the
 [ledger notes](../../ledger/README.md#bql-getprice-and-convert-at-a-null-date).
 
+A minus reads NULL where its operand is NULL, as in stock: `-cost_number` on a
+posting held without a cost, `-number(price)` on one without a price, in
+`SELECT`, `WHERE`, `GROUP BY`, `ORDER BY` and `HAVING`. The engine refused the
+whole query at the first such row (`negation requires numeric value`), and the
+query path runs it again with each minus as `neg(…)`. A minus of an amount
+(`-units(position)`) answers too, where stock refuses it. See the
+[ledger notes](../../ledger/README.md#bql-minus-of-a-null).
+
 `cost_label` reads as it does in stock: `''` on a posting held without a cost
 (cash, income, expenses), NULL on a lot without a label, and the label
 otherwise. So `WHERE cost_label IS NULL` finds the lots that have no label,

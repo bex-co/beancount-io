@@ -288,6 +288,7 @@ import {
   nullPriceDateError,
   withStockNullPriceDates,
 } from "./stock-null-price-dates";
+import { refusesNegation, withStockNegation } from "./stock-null-negation";
 import { withStockBalancesWhere } from "./stock-balances-where";
 import {
   aggregateOperatingCurrencies,
@@ -2944,9 +2945,12 @@ function withStockArguments(query: string): string {
  * (w31-routine/328), a metadata value compared with a typed one, converted to
  * its type (w31-routine/372), the computed integer arguments of `substr()`,
  * `round()` and `root()` and a negative `root()` count (w31-routine/641),
- * a `getprice()` or `convert()` date that reads NULL (w31-routine/643), and a
+ * a `getprice()` or `convert()` date that reads NULL (w31-routine/643), a
  * negative `splitcomp()` index and a `getprice()` currency in any case
- * (w6/050). Since 0.25 the engine reads `accounts` on `#entries`,
+ * (w6/050), and a unary minus of NULL (w31-routine/651): each text the
+ * engine refuses for a minus runs again with each minus as `neg()`, and
+ * keeps the column names of the query as written. Since 0.25 the engine
+ * reads `accounts` on `#entries`,
  * `findfirst()`, `other_accounts`, `accounts` and the `has_account()` of
  * `#entries` and `#transactions` as stock does, and their rewrites are gone
  * (w6/m14).
@@ -3022,18 +3026,44 @@ function queryAsStock(
     rowWorkError(text, () => tableRowsIn(ledger));
   const hasError = (answer: QueryResult) =>
     answer.errors.some((error) => error.severity === "error");
+  // The engine refuses a minus of NULL, which stock reads as NULL, so a text
+  // it refuses for a minus runs again with each one as `neg()`, which reads
+  // NULL as NULL; a text it answers keeps its minus (w31-routine/651). Also
+  // gives the text that answered.
+  const queryText = (text: string): [QueryResult, string] => {
+    const result = ledger.query(text);
+    if (!refusesNegation(result)) return [result, text];
+    const negated = withStockNegation(text);
+    if (negated === text) return [result, text];
+    return [tooWide(negated) ?? ledger.query(negated), negated];
+  };
+  // The column names the engine gives the query as written.
+  const named = (result: QueryResult) => {
+    const { columns } = mod.query("", query) as QueryResult;
+    if (columns.length > result.columns.length) return finish(result);
+    return finish({
+      ...result,
+      columns: [...columns, ...result.columns.slice(columns.length)],
+    });
+  };
   const refused =
     tooWide(query) ?? (rewritten === query ? undefined : tooWide(rewritten));
   if (refused !== undefined) return refused;
-  if (rewritten === query) return finish(ledger.query(query));
-  let active = rewritten;
-  let result = ledger.query(rewritten);
+  if (rewritten === query) {
+    const [result, answered] = queryText(query);
+    return answered === query || hasError(result)
+      ? finish(result)
+      : named(result);
+  }
+  // `ran` is the text handed the engine, `active` the one that answered.
+  let ran = rewritten;
+  let [result, active] = queryText(rewritten);
   if (hasError(result) && withoutOnly !== rewritten) {
     const withoutOnlyRefused =
       withoutOnly === query ? undefined : tooWide(withoutOnly);
     if (withoutOnlyRefused !== undefined) return withoutOnlyRefused;
-    active = withoutOnly;
-    result = ledger.query(withoutOnly);
+    ran = withoutOnly;
+    [result, active] = queryText(withoutOnly);
   }
   if (hasError(result)) {
     // The arguments stay read as stock reads them, so the error is never a
@@ -3041,9 +3071,9 @@ function queryAsStock(
     // component or a missing price (w6/050).
     const asWritten = withStockArguments(dates.query);
     const fallback =
-      active === asWritten
+      ran === asWritten
         ? dates.finish(result)
-        : dates.finish(tooWide(asWritten) ?? ledger.query(asWritten));
+        : dates.finish(tooWide(asWritten) ?? queryText(asWritten)[0]);
     // A syntax error inside the expanded SELECT (for example `BALANCES WHERE
     // year =` hitting the synthetic `GROUP BY account`) reports the user's own
     // `BALANCES` syntax error when the original query is also a syntax error
@@ -3068,13 +3098,7 @@ function queryAsStock(
     }
     return fallback;
   }
-  if (active === query) return finish(result);
-  const { columns } = mod.query("", query) as QueryResult;
-  if (columns.length > result.columns.length) return finish(result);
-  return finish({
-    ...result,
-    columns: [...columns, ...result.columns.slice(columns.length)],
-  });
+  return active === query ? finish(result) : named(result);
 }
 
 /**
