@@ -839,6 +839,17 @@ function renderPositionString(
   return str;
 }
 
+/**
+ * A width as Python's `len()` and format widths count it, in code points: a
+ * character above U+FFFF (🍕, 𝐀) is two UTF-16 units and one column, and
+ * counting units wrote its line one column short (w31-routine/656).
+ */
+const codePoints = (value: string) => [...value].length;
+const blanks = (value: string, to: number) =>
+  " ".repeat(Math.max(0, to - codePoints(value)));
+const padEnd = (value: string, to: number) => value + blanks(value, to);
+const padStart = (value: string, to: number) => blanks(value, to) + value;
+
 /** Port of beancount `align_position_strings`: align on the first currency char. */
 function alignPositionStrings(strings: string[]): {
   aligned: string[];
@@ -847,34 +858,28 @@ function alignPositionStrings(strings: string[]): {
   let maxBefore = 0;
   let maxAfter = 0;
   let maxUnknown = 0;
-  const items: Array<[number | null, string]> = [];
+  const items: Array<[string, string] | string> = [];
   strings.forEach((str) => {
     const match = FIRST_UPPER_RE.exec(str);
     if (match && match.index !== 0) {
-      const index = match.index;
-      maxBefore = Math.max(index, maxBefore);
-      maxAfter = Math.max(str.length - index, maxAfter);
-      items.push([index, str]);
+      const before = str.slice(0, match.index);
+      const after = str.slice(match.index);
+      maxBefore = Math.max(codePoints(before), maxBefore);
+      maxAfter = Math.max(codePoints(after), maxAfter);
+      items.push([before, after]);
     } else {
-      maxUnknown = Math.max(str.length, maxUnknown);
-      items.push([null, str]);
+      maxUnknown = Math.max(codePoints(str), maxUnknown);
+      items.push(str);
     }
   });
   const maxTotal = Math.max(maxBefore + maxAfter, maxUnknown);
   const maxAfterPrime = maxTotal - maxBefore;
-  const aligned = items.map(([index, str]) => {
-    if (index !== null) {
-      const before = str.slice(0, index).padStart(maxBefore);
-      const after = str.slice(index).padEnd(maxAfterPrime);
-      return `${before}${after}`;
-    }
-    return str.padEnd(maxTotal);
-  });
+  const aligned = items.map((item) =>
+    typeof item === "string"
+      ? padEnd(item, maxTotal)
+      : `${padStart(item[0], maxBefore)}${padEnd(item[1], maxAfterPrime)}`,
+  );
   return { aligned, width: maxTotal };
-}
-
-function padEnd(value: string, width: number): string {
-  return value.length >= width ? value : value.padEnd(width);
 }
 
 /** Each of `values` once, sorted: a frozenset as `sorted()` lists it (w31-routine/417). */
@@ -923,9 +928,7 @@ function renderTransaction(
     return `${flag}${posting.account}`;
   });
   const widthAccount =
-    accounts.length > 0
-      ? Math.max(...accounts.map((account) => account.length))
-      : 1;
+    accounts.length > 0 ? Math.max(...accounts.map(codePoints)) : 1;
   const positions = directive.postings.map((posting) =>
     renderPositionString(posting, options.stockFigures === true),
   );
@@ -1028,9 +1031,8 @@ export function directiveToText(
     case "price": {
       const currency = padEnd(directive.currency, 22);
       const amount = `${directive.amount.number} ${directive.amount.currency}`;
-      const paddedAmount = amount.length >= 22 ? amount : amount.padStart(22);
       raw =
-        `${directive.date} price ${currency} ${paddedAmount}\n` +
+        `${directive.date} price ${currency} ${padStart(amount, 22)}\n` +
         renderMetadata(directive.meta, prefix, options);
       break;
     }
@@ -1123,7 +1125,8 @@ function stripAndAlign(raw: string, currencyColumn: number): string {
     const match = ALIGN_RE.exec(line);
     if (match) {
       const [, prefix, number, rest] = match;
-      const numSpaces = currencyColumn - prefix.length - number.length - 4;
+      const numSpaces =
+        currencyColumn - codePoints(prefix) - codePoints(number) - 4;
       const spaces = numSpaces > 0 ? " ".repeat(numSpaces) : "";
       return `${prefix}${spaces}  ${number} ${rest}`;
     }
