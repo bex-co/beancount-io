@@ -2875,11 +2875,33 @@ the cash, from the lots costed in its currency,
 `'Assets:Brokerage -3 VTI {} @ 130.00 USD'` and
 `'Income:CapitalGains'` with no amount (or the proceeds to write, when the
 leg given no amount was the cash), and a purchase with its cost per unit.
-Bulk input, `bea import` and `bea ask` text are refused as above. A fill into
-an account that already holds that commodity (the other side of an in-kind
-transfer) or whose open lists it, a commodity the account holds no lots of,
+When the leg given no amount is another asset account and no cash is stated,
+the refusal gives the transfer form below as well. Bulk input, `bea import` and
+`bea ask` text are refused as above. A commodity the account holds no lots of
 and `NONE` booking are written as before; an open that lists only other
 currencies refuses the fill with its own message, as before.
+
+A transfer names its lot in both postings. `Assets:OldBroker -4 VTI` beside
+`Assets:NewBroker 4 VTI` balances, but Beancount reduces no lot for it: the old
+account keeps its whole lot beside `-4 VTI`, and the new one gets shares with no
+cost and no purchase date, so their sale never reaches `report capital-gains`. A
+transaction that moves more units out of an account than it holds with no cost,
+where it holds lots of them at cost, is refused (exit **2**, nothing written)
+with the postings to write: `'Assets:OldBroker -4 VTI {100.00 USD, 2025-01-10}'`
+and `'Assets:NewBroker 4 VTI {100.00 USD, 2025-01-10}'`, one group of postings
+per lot when it takes several. Lots are taken in the order of the account's
+booking, oldest first under `STRICT`; name others if those are the ones that
+moved. A network fee paid in the same units (`-0.2 BTC` out, `0.1999 BTC` in,
+`0.0001 BTC` to `Expenses:Fees`) carries the same lot cost, and so do units
+given or spent with no amount in money. A posting given no amount counts as what
+Beancount fills in. Bulk input rejects the row as `Row N, postings.<i>`, with
+the lots the rows before it leave, `bea import` marks it `invalid`, and
+`bea ask` text is refused the same way. Units held with no cost (cash, points,
+shares recorded without one) move as before, as do a commodity the account holds
+no lots of, a transfer undone from the account it went to, a move into an
+account that is short of the commodity, and accounts under `NONE` or `AVERAGE`
+booking, which match no lot. Transfers a ledger already holds in this form are
+not reported; to correct one, undo it, then record it with its lot.
 
 Round-trip guarantee: the `units`, `cost`, `price`, and `price_total` shapes
 in `add transaction --json` output are valid `add transactions` input, so a
