@@ -33,16 +33,18 @@
  * with the flags it compiled it with, so it sees the same syntax the engine
  * does, and a Unicode property such as `\p{L}` as the characters it holds.
  *
- * Two packages run such patterns, and packages share no code, so each keeps
+ * Four packages run such patterns, and packages share no code, so each keeps
  * this file, byte for byte: the ledger service
  * (`backend-cluster/ledger/src/foundation/rustledger/`) for the plugin configs
- * and the `filter` and `account` of the journal and the statements, and
- * backend-v2 (`backend-cluster/backend-v2/src/features/ledger/utils/`) for the
- * `account` argument of the register, the holdings and the capital gains,
- * which it matches itself (w31-routine/387). Change both copies together: each
- * package's `python-pattern.test.ts` fails when they differ, and each runs
- * its `__tests__/pattern-complexity.test.ts`, also kept identical, against
- * its own copy.
+ * and the `filter` and `account` of the journal and the statements; backend-v2
+ * (`backend-cluster/backend-v2/src/features/ledger/utils/`) for the `account`
+ * argument of the register, the holdings and the capital gains, which it
+ * matches itself (w31-routine/387); and the mobile app (`mobile/src/common/`)
+ * and the dashboard (`dashboard/src/common/lib/beancount/`) for the account
+ * filter they pick a transaction's postings with. Change all four copies
+ * together: a test in each package fails when its copy differs. The ledger
+ * service and backend-v2 also each run `__tests__/pattern-complexity.test.ts`,
+ * kept identical too, against their own copy.
  */
 
 /** The longest pattern accepted from a ledger or a request. */

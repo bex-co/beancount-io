@@ -11,6 +11,8 @@ on:
       # stripe-config.test.ts pins the dashboard's prices to these plans.
       - "backend-cluster/backend-v2/src/features/stripe/service/stripe.ts"
       - "scripts/test-changed.py"
+      # pattern-complexity.test.ts compares the dashboard's copy with this file.
+      - "backend-cluster/ledger/src/foundation/rustledger/pattern-complexity.ts"
       - ".github/workflows/ci-dashboard.yml"
   pull_request:
     branches: [main]
@@ -18,6 +20,7 @@ on:
       - "dashboard/**"
       - "backend-cluster/backend-v2/src/features/stripe/service/stripe.ts"
       - "scripts/test-changed.py"
+      - "backend-cluster/ledger/src/foundation/rustledger/pattern-complexity.ts"
       - ".github/workflows/ci-dashboard.yml"
 
 concurrency:

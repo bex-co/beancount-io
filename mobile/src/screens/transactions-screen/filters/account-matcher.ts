@@ -1,6 +1,7 @@
 import { getAccountRoot, type RootNames } from "../../../common/account-root";
 import { foldArabicScript } from "../../../common/arabic-script-fold";
 import { foldDottedI } from "../../../common/merchant-key";
+import { patternRefusal } from "../../../common/pattern-complexity";
 import { foldWidth } from "../../../common/width-fold";
 
 /** Characters that make an account filter a pattern rather than an account name. */
@@ -154,12 +155,38 @@ function compilePattern(pattern: string): RegExp {
 }
 
 /**
+ * The regex `filter` runs as, or null when it is invalid or refused. The limits
+ * (`pattern-complexity.ts`, the ledger's own) read the regex that compiled, not
+ * the filter as written: Python and JavaScript can read one spelling
+ * differently, so the server accepting a filter does not bound its cost here.
+ */
+function runnablePattern(filter: string): RegExp | null {
+  try {
+    const pattern = compilePattern(foldForAccountMatch(filter));
+    const refusal = patternRefusal(pattern.source, pattern.flags, filter);
+    return refusal === undefined ? pattern : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The last filter's pattern: every row of a list asks for the same one. */
+let lastPattern: { filter: string; pattern: RegExp | null } | null = null;
+
+function patternFor(filter: string): RegExp | null {
+  if (lastPattern?.filter !== filter) {
+    lastPattern = { filter, pattern: runnablePattern(filter) };
+  }
+  return lastPattern.pattern;
+}
+
+/**
  * Predicate matching postings against an active `filters.account` value, using
  * the same rules as `toFilterQuery` and the ledger's `directive-filter.ts`:
  *
  * - A value with regex syntax runs as a case-insensitive unanchored regex
  *   (translating Fava/Python constructs, falling back to literal equality if
- *   invalid).
+ *   invalid or past the limits in `pattern-complexity.ts`).
  * - A plain path from a ledger root matches that account and its descendants
  *   only (`^Assets:Cash(:|$)`).
  * - A bare component or non-root name matches any whole component run
@@ -171,12 +198,7 @@ export function makeAccountMatcher(
 ): (account: string) => boolean {
   if (ACCOUNT_REGEX_SYNTAX.test(filter)) {
     const search = foldForAccountMatch(filter);
-    let pattern: RegExp | null = null;
-    try {
-      pattern = compilePattern(search);
-    } catch {
-      pattern = null;
-    }
+    const pattern = patternFor(filter);
     return (account: string): boolean =>
       pattern
         ? pattern.test(foldForAccountMatch(account))
@@ -193,6 +215,7 @@ export function makeAccountMatcher(
       ? ""
       : "(^|:)";
   const after = folded.endsWith(":") ? "" : "(:|$)";
+  // Every character is escaped, so this has no repeats to limit.
   const pattern = new RegExp(`${before}${escaped}${after}`, "i");
   return (account: string): boolean =>
     pattern.test(foldSharpS(foldForAccountMatch(account)));
