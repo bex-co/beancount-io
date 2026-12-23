@@ -15339,6 +15339,130 @@ async function verifySourceLocations(): Promise<void> {
   );
 }
 
+/** A tagged entry with an invoice, and one with neither payee nor invoice. */
+const SUBST_LEDGER = `2026-01-01 open Assets:Bank:Business USD
+2026-01-01 open Equity:Opening USD
+2026-01-02 * "Café" "Tagged opening" #trip-boston-2017
+  invoice: "2026-001"
+  blank: ""
+  Assets:Bank:Business  10 USD
+  Equity:Opening  -10 USD
+2026-01-03 * "Untagged addition"
+  Assets:Bank:Business  5 USD
+  Equity:Opening  -5 USD
+`;
+
+/**
+ * `subst()` writes its replacement as Python's `re.sub` does and passes a
+ * NULL subject through (w6/029). 0.24 read `$1` as a group and `\1` as text,
+ * and refused the whole query over one NULL. The answers are stock beanquery
+ * 0.2.0's.
+ */
+async function verifySubst(): Promise<void> {
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(SUBST_LEDGER) as never,
+    {} as never,
+  );
+  const tableOf = async (query: string) => {
+    const { table } = await shell.queryShell({
+      ledgerId: "synthetic/subst",
+      userId: undefined,
+      query,
+    });
+    assert(table !== undefined, `${query} answers a table`);
+    return table;
+  };
+  const invoice = "str(entry_meta('invoice'))";
+  for (const [query, rows] of [
+    [
+      String.raw`SELECT account, SUBST('([^:]+)$', '\1-copy', account) AS copied_leaf, SUBST(':', '$1', account) AS literal_dollar, SUBST(':', '/', account) AS slash_control LIMIT 2`,
+      [
+        [
+          "Assets:Bank:Business",
+          "Assets:Bank:Business-copy",
+          "Assets$1Bank$1Business",
+          "Assets/Bank/Business",
+        ],
+        [
+          "Equity:Opening",
+          "Equity:Opening-copy",
+          "Equity$1Opening",
+          "Equity/Opening",
+        ],
+      ],
+    ],
+    [
+      `SELECT date, SUBST('^2026-', '', ${invoice}) AS suffix ORDER BY date, account`,
+      [
+        ["2026-01-02", "001"],
+        ["2026-01-02", "001"],
+        ["2026-01-03", null],
+        ["2026-01-03", null],
+      ],
+    ],
+    // An empty string is not a missing one.
+    [
+      "SELECT DISTINCT date, subst('x', 'y', str(entry_meta('blank'))) AS s, subst('é', 'e', payee) AS p",
+      [
+        ["2026-01-02", "", "Cafe"],
+        ["2026-01-03", null, null],
+      ],
+    ],
+    [
+      `SELECT subst('^2026-', '', ${invoice}) AS s, count(*) AS n WHERE subst('x', 'y', payee) IS NULL GROUP BY s`,
+      [[null, 2]],
+    ],
+    [
+      String.raw`SELECT subst('^(\w+):.*', '\1', account) AS root, sum(number) AS n GROUP BY root ORDER BY root`,
+      [
+        ["Assets", "15"],
+        ["Equity", "-15"],
+      ],
+    ],
+  ] as const) {
+    const table = await tableOf(query);
+    deepStrictEqual(table.rows, rows, `${query} (w6/029)`);
+  }
+  // [pattern, replacement, text, answer]
+  for (const [pattern, replacement, text, answer] of [
+    ["zzz", "x", "banana", "banana"],
+    ["a", "aa", "banana", "baanaanaa"],
+    ["aa", "x", "aaaaa", "xxa"],
+    ["a", "", "banana", "bnn"],
+    // Groups: by number, by name, the whole match, one that took no part.
+    [String.raw`(\w+) (\w+)`, String.raw`\2 \1`, "a b c d", "b a d c"],
+    ["(?P<w>a+)", String.raw`<\g<w>>\g<1>0`, "baab", "b<aa>aa0b"],
+    ["a+", String.raw`\g<0>\g<0>`, "baab", "baaaab"],
+    ["(a)(b)?", String.raw`[\1\2]`, "aba", "[ab][a]"],
+    // Escapes: a backslash, an octal character, one kept as written.
+    ["(a)", String.raw`\\1\\\1`, "bab", String.raw`b\1\ab`],
+    ["a", String.raw`\101\.`, "bab", String.raw`bA\.b`],
+    ["(?P<n>a)", "$n ${n} $$ $0 &", "bab", "b$n ${n} $$ $0 &b"],
+  ] as const) {
+    const query = `SELECT subst('${pattern}', '${replacement}', '${text}') AS s LIMIT 1`;
+    deepStrictEqual((await tableOf(query)).rows, [[answer]], `${query} (w6/029)`);
+  }
+  // Stock refuses these too, whether or not the pattern matches.
+  for (const [pattern, replacement, refusal] of [
+    ["a", String.raw`\1`, /invalid group reference 1/],
+    ["zzz", String.raw`\1`, /invalid group reference 1/],
+    ["(a)", String.raw`\10`, /invalid group reference 10/],
+    ["(a)", String.raw`\g<x>`, /unknown group name 'x'/],
+    ["a", String.raw`\q`, /bad escape \\q/],
+    ["a", "\\", /bad escape \(end of pattern\)/],
+    ["[", "x", /unterminated character set/],
+    // Stock answers these; the engine has no lookaround or backreference.
+    ["a(?=b)", "x", /it uses a lookahead/],
+    [String.raw`(a)\1`, "x", /it uses a backreference/],
+  ] as const) {
+    const query = `SELECT subst('${pattern}', '${replacement}', 'bab') AS s`;
+    await rejects(() => tableOf(query), refusal, `${query} is refused (w6/029)`);
+  }
+  console.log(
+    "✓ subst() copies groups, keeps dollar text and passes a NULL subject through, as stock (w6/029)",
+  );
+}
+
 async function verifyStrArguments(): Promise<void> {
   // str() input domain (w23-routine/155): 0.24 refused positions,
   // inventories and sets. Since 0.25 the engine reads a position and an
@@ -21558,6 +21682,7 @@ const CHECKS: Check[] = [
   verifyHiddenOrderKeys,
   verifyQuotedColumns,
   verifySourceLocations,
+  verifySubst,
   verifyStrArguments,
   verifyQuotedIdentifiers,
   verifyInventoryGroupBy,

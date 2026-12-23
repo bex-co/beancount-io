@@ -1176,7 +1176,12 @@ Stock answers these, and 0.24.0 did, but not always as stock: `subst('e*',
 'E', 'here')` was `EhErE` where Python's `re.sub` gives `EhEErEE`. The service
 serves the refusal as the engine writes it, and `verify:rustledger`
 (`scripts/string-output.ts`) fails once an engine bump answers one again
-(w6/m14). With 0.24.0, in process, raw engine:
+(w6/m14). The engine also refuses, by name, the pattern syntax it lacks and
+Python has: lookahead, lookbehind, a backreference inside the pattern, an atomic
+group, a possessive quantifier and `(?x)`. `~`, `grep()` and `grepn()` refuse
+lookahead and backreferences the same way. The rest of `subst()` answers as stock:
+groups, escapes, literal `$`, a refused replacement, and NULL for a NULL subject
+(`verifySubst`, w6/029). With 0.24.0, in process, raw engine:
 
 - `SELECT subst('', '<40,000 × x>', '<40,000 × y>') LIMIT 1`, an 80 KB query,
   built about 1.6 GB and trapped the instance (`unreachable`) in under a
