@@ -95,9 +95,10 @@ class TestRunDeviceFlow:
 
         run_device_flow(make_client(), "https://beancount.io")
 
-        printed = capsys.readouterr().out
-        assert USER_CODE in printed
-        assert DEVICE_CODE not in printed
+        printed = capsys.readouterr()
+        assert USER_CODE in printed.err
+        assert DEVICE_CODE not in printed.err
+        assert printed.out == ""
 
     def test_polls_and_redeems_with_the_device_code(self, httpx_mock: HTTPXMock) -> None:
         _mock_flow(httpx_mock, "PENDING", "AUTHORIZED")

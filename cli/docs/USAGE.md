@@ -4099,6 +4099,10 @@ bea cloud status
 bea cloud logout
 ```
 
+The code and the address are written to stderr, so `bea cloud login | tee log`
+still shows them while it waits, and stdout carries only the result. When stderr
+is redirected and stdout is a terminal, they are shown on stdout.
+
 While it waits for the approval, `cloud login` rides out a dropped connection,
 a rate limit (for as long as `Retry-After` asks, up to a minute) and a server
 error by asking again. It exits **1** with the last error once those have gone

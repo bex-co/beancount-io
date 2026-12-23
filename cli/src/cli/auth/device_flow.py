@@ -10,6 +10,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
+from cli import context, output
 from cli.api.client import call, unwrap
 from cli.api.rest_client.api.ledger_v_1 import (
     consume_cli_auth_session,
@@ -21,6 +22,7 @@ from cli.api.rest_client.models.create_cli_auth_session_body_client import Creat
 from cli.auth.credentials import grant_expiry, require_private_destination, save_credentials
 from cli.config import credentials_path, package_version, settings
 from cli.errors import AuthError, BeaError, UnreadableSuccess, request_id_from
+from cli.utils import single_line
 
 if TYPE_CHECKING:
     from cli.api.rest_client.client import AuthenticatedClient
@@ -81,11 +83,25 @@ def _await_decision(client: AuthenticatedClient, device_code: str, poll_seconds:
         wait = poll_seconds
 
 
+def _show_instructions(user_code: str, verification_url: str) -> None:
+    """Show the person the code, at once and where they can read it (w1/679).
+
+    On stderr, like every question: a redirected stdout is block-buffered, so
+    the code sat there unseen until the login had ended. When only stderr is
+    redirected, the terminal is stdout.
+    """
+    only_stdout_is_seen = context.current().stdout_is_a_terminal and not context.current().stderr_is_a_terminal
+    show = output.success if only_stdout_is_seen else output.note
+    show(f"\n  Your one-time code: {single_line(user_code)}\n")
+    show(f"Open {verification_url} and enter the code to authorize this device.")
+    show("Waiting for authorization (press Ctrl+C to cancel)...")
+
+
 def run_device_flow(client: AuthenticatedClient, dashboard_url: str) -> tuple[str, str]:
     """Authorize this CLI in the browser and store the credential it is granted.
 
     Two codes, and only one of them travels: the device code stays in this
-    process and is what polls and redeems, while the user code is printed for
+    process and is what polls and redeems, while the user code is shown to
     the person to type into the browser. The verification URL therefore carries
     no secret — opening it, or having it opened for you, authorizes nothing.
     """
@@ -106,9 +122,7 @@ def run_device_flow(client: AuthenticatedClient, dashboard_url: str) -> tuple[st
     dashboard = urlsplit(dashboard_url)
     page = f"{dashboard.path.rstrip('/')}/auth/login/device"
     verification_url = urlunsplit(dashboard._replace(path=page, query="", fragment=""))
-    print(f"\n  Your one-time code: {session.user_code}\n")
-    print(f"Open {verification_url} and enter the code to authorize this device.")
-    print("Waiting for authorization (press Ctrl+C to cancel)...")
+    _show_instructions(session.user_code, verification_url)
     webbrowser.open(verification_url)
 
     poll_seconds = session.poll_interval_seconds or FALLBACK_POLL_INTERVAL_SECONDS
