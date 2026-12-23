@@ -17,8 +17,10 @@ from cli.api.rest_client.api.ledger_v_1 import (
     create_cli_auth_session,
     get_cli_auth_session,
 )
+from cli.api.rest_client.models.consume_cli_auth_session_body import ConsumeCliAuthSessionBody
 from cli.api.rest_client.models.create_cli_auth_session_body import CreateCliAuthSessionBody
 from cli.api.rest_client.models.create_cli_auth_session_body_client import CreateCliAuthSessionBodyClient
+from cli.api.rest_client.models.get_cli_auth_session_body import GetCliAuthSessionBody
 from cli.auth.credentials import grant_expiry, require_private_destination, save_credentials
 from cli.config import credentials_path, package_version, settings
 from cli.errors import AuthError, BeaError, UnreadableSuccess, request_id_from
@@ -62,10 +64,18 @@ def _await_decision(client: AuthenticatedClient, device_code: str, poll_seconds:
     while True:
         time.sleep(wait)
         try:
-            status = unwrap(call(get_cli_auth_session.sync_detailed, device_code, client=client)).status.value
+            status = unwrap(
+                call(
+                    get_cli_auth_session.sync_detailed,
+                    client=client,
+                    body=GetCliAuthSessionBody(device_code=device_code),
+                )
+            ).status.value
         except (httpx.TransportError, BeaError) as error:
             retry_after = 0.0
             if isinstance(error, BeaError):
+                if error.http_status in (404, 405):
+                    raise _server_predates_body_routes(error) from error
                 if error.http_status is None or not (error.http_status == 429 or error.http_status >= 500):
                     raise
                 retry_after = error.retry_after or 0.0
@@ -81,6 +91,21 @@ def _await_decision(client: AuthenticatedClient, device_code: str, poll_seconds:
             return status
         failures = 0
         wait = poll_seconds
+
+
+def _server_predates_body_routes(error: BeaError) -> AuthError:
+    """The poll route is missing: the server is older than this bea's login.
+
+    A server that has the route answers any code it does not know as EXPIRED,
+    so a 404 or 405 here means the route itself is absent. Retrying through the
+    old path spelling would put the device code in a URL, so the login ends.
+    """
+    return AuthError(
+        f"{settings().api_url} cannot complete this login (HTTP {error.http_status} from "
+        "POST /api-gateway/v1/cli-sessions/poll): the server is older than this bea, which sends "
+        "the login code only in a request body. Upgrade the server, then run 'bea cloud login' again.",
+        request_id=error.request_id,
+    )
 
 
 def _show_instructions(user_code: str, verification_url: str) -> None:
@@ -104,6 +129,8 @@ def run_device_flow(client: AuthenticatedClient, dashboard_url: str) -> tuple[st
     process and is what polls and redeems, while the user code is shown to
     the person to type into the browser. The verification URL therefore carries
     no secret — opening it, or having it opened for you, authorizes nothing.
+    The device code goes to the API only in request bodies, never in a URL,
+    where a proxy or an access log could keep it.
     """
     # Before a session exists: a folder or file that cannot hold the login is
     # refused now, not after the person approved this device in the browser
@@ -129,7 +156,11 @@ def run_device_flow(client: AuthenticatedClient, dashboard_url: str) -> tuple[st
     status = _await_decision(client, session.device_code, poll_seconds)
 
     if status == "AUTHORIZED":
-        consumed = call(consume_cli_auth_session.sync_detailed, session.device_code, client=client)
+        consumed = call(
+            consume_cli_auth_session.sync_detailed,
+            client=client,
+            body=ConsumeCliAuthSessionBody(device_code=session.device_code),
+        )
         grant = unwrap(consumed)
         # Before the saved credential is replaced: a grant the next command
         # would refuse as unreadable or expired is not a login (w5/894).

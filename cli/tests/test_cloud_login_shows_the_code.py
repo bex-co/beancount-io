@@ -58,6 +58,11 @@ def stub() -> Iterator[Stub]:
             self.rfile.read(int(self.headers.get("Content-Length") or 0))
             if self.path.endswith("/consume"):
                 self._reply({"token": "synthetic", "expireAt": "2099-01-01T00:00:00.000Z"})
+            elif self.path.endswith("/poll"):
+                state.polls += 1
+                # A login nobody can approve ends as denied instead of hanging the test.
+                pending = "PENDING" if state.polls < 10 else "DENIED"
+                self._reply({"status": "AUTHORIZED" if state.approved.is_set() else pending})
             else:
                 self._reply(
                     {
@@ -67,12 +72,6 @@ def stub() -> Iterator[Stub]:
                         "pollIntervalSeconds": 1,
                     }
                 )
-
-        def do_GET(self) -> None:
-            state.polls += 1
-            # A login nobody can approve ends as denied instead of hanging the test.
-            pending = "PENDING" if state.polls < 10 else "DENIED"
-            self._reply({"status": "AUTHORIZED" if state.approved.is_set() else pending})
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     state.url = f"http://127.0.0.1:{server.server_port}"

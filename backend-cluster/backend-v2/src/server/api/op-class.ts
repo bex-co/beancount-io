@@ -138,6 +138,13 @@ export interface VerbEntry {
   readonly gqlExempt?: string;
   readonly restExempt?: string;
   readonly mcpExempt?: string;
+  /**
+   * The verb whose rate-limit budget and bucket this one spends: a deprecated
+   * spelling kept for released clients names its canonical verb, so moving
+   * between the old URL and the new one cannot buy a second allowance. The
+   * named verb must exist with the same class (checked at load).
+   */
+  readonly budgetOf?: string;
 }
 
 /**
@@ -259,6 +266,8 @@ const G = {
     "Server-sent streaming over a long-lived HTTP request; GraphQL's request/response shape cannot carry it, and the dashboard consumes the stream directly.",
   wireCompat:
     "Exists to speak a foreign wire format (OpenAI / Anthropic / MCP) so third-party clients work unchanged; a GraphQL twin would have no client.",
+  deprecatedRestSpelling:
+    "A deprecated REST spelling kept for released clients: the canonical row already binds this operation's GraphQL field, and a second field would be a second name for one operation.",
 } as const;
 
 const NON_PDP = {
@@ -572,8 +581,17 @@ const AUTH_VERB_ENTRIES: readonly VerbEntry[] = [
     verb: "Query.getCliAuthSession",
     class: "session-only",
     gql: "Query.getCliAuthSession",
-    rest: "GET /api-gateway/v1/cli-sessions/{deviceCode}",
+    rest: "POST /api-gateway/v1/cli-sessions/poll",
     mcpExempt: M.credentialMinting,
+  },
+  {
+    // The poll's deprecated path spelling, kept for released CLIs.
+    verb: "Query.getCliAuthSession.legacy",
+    class: "session-only",
+    rest: "GET /api-gateway/v1/cli-sessions/{deviceCode}",
+    gqlExempt: G.deprecatedRestSpelling,
+    mcpExempt: M.credentialMinting,
+    budgetOf: "Query.getCliAuthSession",
   },
   gqlOnly(
     "Query.getCliAuthRequest",
@@ -604,8 +622,16 @@ const AUTH_VERB_ENTRIES: readonly VerbEntry[] = [
     verb: "Mutation.consumeCliAuthSession",
     class: "session-only",
     gql: "Mutation.consumeCliAuthSession",
-    rest: "POST /api-gateway/v1/cli-sessions/{deviceCode}/consume",
+    rest: "POST /api-gateway/v1/cli-sessions/consume",
     mcpExempt: M.credentialMinting,
+  },
+  {
+    verb: "Mutation.consumeCliAuthSession.legacy",
+    class: "session-only",
+    rest: "POST /api-gateway/v1/cli-sessions/{deviceCode}/consume",
+    gqlExempt: G.deprecatedRestSpelling,
+    mcpExempt: M.credentialMinting,
+    budgetOf: "Mutation.consumeCliAuthSession",
   },
 ];
 
@@ -2083,7 +2109,16 @@ function buildOpIndex(): ReadonlyMap<string, VerbEntry> {
     }
     index.set(opId, entry);
   };
+  const verbs = new Map(VERB_TABLE.map((entry) => [entry.verb, entry]));
   for (const entry of VERB_TABLE) {
+    if (entry.budgetOf) {
+      const target = verbs.get(entry.budgetOf);
+      if (!target || target.class !== entry.class || target.budgetOf) {
+        throw new Error(
+          `op-class: ${entry.verb} spends the budget of ${entry.budgetOf}, which must be a classified verb of the same class with a budget of its own`,
+        );
+      }
+    }
     if (entry.gql) claim(gqlOpId(entry.gql), entry);
     if (entry.rest) claim(restOpId(...splitRest(entry.rest)), entry);
     if (entry.mcp) claim(mcpOpId(entry.mcp), entry, true);
@@ -2115,6 +2150,8 @@ export interface OpClassification {
   /** False when the op is absent from the table and defaulted to `write`. */
   readonly found: boolean;
   readonly verb?: string;
+  /** The verb whose budget and bucket this op spends, when not its own. */
+  readonly budgetOf?: string;
   readonly authorizationAction?: AuthorizationAction;
 }
 
@@ -2136,6 +2173,7 @@ export function classifyOp(opId: string): OpClassification {
     class: entry.class,
     found: true,
     verb: entry.verb,
+    ...(entry.budgetOf && { budgetOf: entry.budgetOf }),
     ...(entry.authorizationAction && {
       authorizationAction: entry.authorizationAction,
     }),

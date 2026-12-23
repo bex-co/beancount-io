@@ -65,10 +65,10 @@ def _approved_at_the_first_poll(httpx_mock: HTTPXMock) -> None:
             "pollIntervalSeconds": 2,
         },
     )
-    httpx_mock.add_response(method="GET", url=f"{V1}/cli-sessions/dc", json={"status": "AUTHORIZED"})
+    httpx_mock.add_response(method="POST", url=f"{V1}/cli-sessions/poll", json={"status": "AUTHORIZED"})
     httpx_mock.add_response(
         method="POST",
-        url=f"{V1}/cli-sessions/dc/consume",
+        url=f"{V1}/cli-sessions/consume",
         json={"token": "synthetic-new-login", "expireAt": "2099-01-31T00:00:00.000Z"},
     )
 
@@ -389,10 +389,10 @@ def test_a_directory_put_in_the_way_after_the_check_is_named_after_the_approval(
             "pollIntervalSeconds": 2,
         },
     )
-    httpx_mock.add_callback(in_the_way, method="GET", url=f"{V1}/cli-sessions/dc")
+    httpx_mock.add_callback(in_the_way, method="POST", url=f"{V1}/cli-sessions/poll")
     httpx_mock.add_response(
         method="POST",
-        url=f"{V1}/cli-sessions/dc/consume",
+        url=f"{V1}/cli-sessions/consume",
         json={"token": "synthetic-new-login", "expireAt": "2099-01-31T00:00:00.000Z"},
     )
 

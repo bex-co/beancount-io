@@ -191,6 +191,20 @@ describe("budgets", () => {
     expect(anonymousFamily("/api-gateway/v1/cli-sessions/code/extra")).toBe(
       "default",
     );
+    // The device code in the body: polling is still polling, and redeeming
+    // is not, whichever spelling carries the code.
+    expect(anonymousFamily("/API-GATEWAY/V1/CLI-SESSIONS/POLL/")).toBe(
+      "device-poll",
+    );
+    expect(anonymousFamily("/api-gateway/v1/cli-sessions/consume")).toBe(
+      "default",
+    );
+    expect(anonymousFamily("/API-GATEWAY/V1/CLI-SESSIONS/CONSUME/")).toBe(
+      "default",
+    );
+    expect(anonymousFamily("/api-gateway/v1/cli-sessions/code/consume")).toBe(
+      "default",
+    );
     expect(
       anonymousFamily("/API-GATEWAY/V1/LEDGERS/owner/books/ARCHIVE/main.zip/"),
     ).toBe("archive");
@@ -385,6 +399,34 @@ describe("charging", () => {
     const keys = new Set(counter.mock.calls.map(([key]) => key));
     expect(keys.size).toBe(2);
   });
+
+  it.each([
+    [
+      "Query.getCliAuthSession",
+      "REST POST /api-gateway/v1/cli-sessions/poll",
+      "REST GET /api-gateway/v1/cli-sessions/{deviceCode}",
+    ],
+    [
+      "Mutation.consumeCliAuthSession",
+      "REST POST /api-gateway/v1/cli-sessions/consume",
+      "REST POST /api-gateway/v1/cli-sessions/{deviceCode}/consume",
+    ],
+  ])(
+    "charges %s's GraphQL field, body route and deprecated path route to one counter",
+    async (verb, ...routes) => {
+      // Moving to the old URL must not buy a second allowance.
+      for (const opId of [`GQL ${verb}`, ...routes]) {
+        respond(1);
+        await consume({ opId, identity: session, ip: "ip" });
+        expect(budgetFor(opId, classifyOp(opId))).toEqual(
+          CLASS_BUDGETS["session-only"],
+        );
+      }
+      expect(new Set(counter.mock.calls.map(([key]) => key))).toEqual(
+        new Set([`ratelimit:usr:usr_1:verb:${verb}`]),
+      );
+    },
+  );
 
   it("follows a per-op override to aliases that never spelled it", async () => {
     // The 10/minute temp-upload budget is declared once, on the GraphQL alias.

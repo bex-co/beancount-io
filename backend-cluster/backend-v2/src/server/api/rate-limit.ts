@@ -44,6 +44,10 @@ const ARCHIVE_VERBS = new Set([
 ]);
 const ARCHIVE_DOWNLOAD_BUCKET = "REST archive-download";
 
+/** The verb whose budget and bucket a classified op spends: `budgetOf`, else its own. */
+const budgetVerb = ({ found, verb, budgetOf }: OpClassification) =>
+  found ? (budgetOf ?? verb) : undefined;
+
 /**
  * The MCP endpoint's transport op id, and the op its handshake spends instead.
  *
@@ -256,7 +260,11 @@ export function anonymousFamily(path: string): keyof typeof ANONYMOUS_BUDGETS {
   // @koa/router accepts static path case variants and one trailing slash.
   // Family classification must agree or those aliases earn another budget.
   path = path.toLowerCase().replace(/\/$/, "");
-  if (/^\/api-gateway\/v1\/cli-sessions\/[^/]+$/.test(path))
+  // The status poll in both spellings: `POST …/poll` with the code in the
+  // body, and the deprecated `GET …/{deviceCode}`. Redeeming is not polling:
+  // `…/consume` in either spelling stays in the default family, so a login
+  // that polled up to its allowance can still collect its token.
+  if (/^\/api-gateway\/v1\/cli-sessions\/(?!consume$)[^/]+$/.test(path))
     return "device-poll";
   if (
     /^\/api-gateway\/(?:v1\/ledgers\/[^/]+\/[^/]+|ledgers\/[^/]+)\/archive\/[^/]+$/.test(
@@ -301,8 +309,8 @@ function subjectKeys(identity: Identity | undefined, ip: string): string[] {
 const VERB_BUDGETS: ReadonlyMap<string, Budget> = (() => {
   const map = new Map<string, Budget>();
   for (const [opId, budget] of Object.entries(OP_BUDGETS)) {
-    const { found, verb } = classifyOp(opId);
-    if (!found || !verb) continue;
+    const verb = budgetVerb(classifyOp(opId));
+    if (!verb) continue;
     const existing = map.get(verb);
     if (
       existing &&
@@ -323,10 +331,10 @@ export function budgetFor(
 ): Budget {
   const explicit = OP_BUDGETS[opId];
   if (explicit) return explicit;
-  const { found, verb } = classification;
   // Archive aliases inherit the 30/minute budget here too: the two REST
   // spellings sit in OP_BUDGETS, so VERB_BUDGETS carries both archive verbs.
-  const inherited = found && verb ? VERB_BUDGETS.get(verb) : undefined;
+  const verb = budgetVerb(classification);
+  const inherited = verb ? VERB_BUDGETS.get(verb) : undefined;
   return inherited ?? CLASS_BUDGETS[classification.class];
 }
 
@@ -335,16 +343,18 @@ export function budgetFor(
  * over GraphQL, REST, and MCP is still one operation, so its aliases share the
  * classified verb's counter rather than earning one budget per surface. The
  * archive family goes further: two verbs — canonical and compatibility — share
- * one deliberately expensive bucket. An unclassified op falls back to its own
- * id; the coverage test already makes that state a bug.
+ * one deliberately expensive bucket, and a deprecated spelling spends its
+ * canonical verb's (`VerbEntry.budgetOf`). An unclassified op falls back to
+ * its own id; the coverage test already makes that state a bug.
  */
 function operationBucket(
   opId: string,
   classification: OpClassification,
 ): string {
-  const { found, verb } = classification;
-  if (verb && ARCHIVE_VERBS.has(verb)) return ARCHIVE_DOWNLOAD_BUCKET;
-  return found && verb ? `verb:${verb}` : opId;
+  if (classification.verb && ARCHIVE_VERBS.has(classification.verb))
+    return ARCHIVE_DOWNLOAD_BUCKET;
+  const verb = budgetVerb(classification);
+  return verb ? `verb:${verb}` : opId;
 }
 
 export interface RateLimitDecision {

@@ -4156,6 +4156,12 @@ a rate limit (for as long as `Retry-After` asks, up to a minute) and a server
 error by asking again. It exits **1** with the last error once those have gone
 on for about a minute.
 
+The private code `cloud login` polls and redeems with goes to the server only
+in request bodies (`POST /api-gateway/v1/cli-sessions/poll` and `…/consume`),
+never in a URL. A self-hosted server older than these routes cannot complete
+the login: `cloud login` exits **3** saying the server is older than this bea,
+and asks you to upgrade it.
+
 Only the dashboard of the server that issued a code can approve it, so
 `BEA_API_URL` and `BEA_DASHBOARD_URL` name one deployment: both left at the
 managed service, or both set to your stack. When one names another server and

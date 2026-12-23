@@ -76,8 +76,8 @@ class _Handler(BaseHTTPRequestHandler):
                     "expiresAt": "2099-01-01T00:10:00.000Z",
                     "pollIntervalSeconds": 2,
                 },
-                "/api-gateway/v1/cli-sessions/dc": {"status": "AUTHORIZED"},
-                "/api-gateway/v1/cli-sessions/dc/consume": {
+                "/api-gateway/v1/cli-sessions/poll": {"status": "AUTHORIZED"},
+                "/api-gateway/v1/cli-sessions/consume": {
                     "token": "synthetic-new-login",
                     "expireAt": "2099-01-31T00:00:00.000Z",
                 },
@@ -436,10 +436,10 @@ def _logged_in_by_device_flow(httpx_mock: HTTPXMock, api_url: str) -> CliRunner:
             "pollIntervalSeconds": 2,
         },
     )
-    httpx_mock.add_response(method="GET", url=f"{v1}/cli-sessions/dc", json={"status": "AUTHORIZED"})
+    httpx_mock.add_response(method="POST", url=f"{v1}/cli-sessions/poll", json={"status": "AUTHORIZED"})
     httpx_mock.add_response(
         method="POST",
-        url=f"{v1}/cli-sessions/dc/consume",
+        url=f"{v1}/cli-sessions/consume",
         json={"token": "synthetic-new-login", "expireAt": "2099-01-31T00:00:00.000Z"},
     )
     return CliRunner()
@@ -586,10 +586,10 @@ def test_login_with_both_urls_on_one_self_hosted_server_opens_its_device_page(
 
     assert result.exit_code == 0, result.output
     assert opened == [f"{issuer.url}/auth/login/device"]
-    assert [path for _, path, _ in issuer.requests] == [
-        "/api-gateway/v1/cli-sessions",
-        "/api-gateway/v1/cli-sessions/dc",
-        "/api-gateway/v1/cli-sessions/dc/consume",
+    assert [(method, path) for method, path, _ in issuer.requests] == [
+        ("POST", "/api-gateway/v1/cli-sessions"),
+        ("POST", "/api-gateway/v1/cli-sessions/poll"),
+        ("POST", "/api-gateway/v1/cli-sessions/consume"),
     ]
     assert json.loads(_stored(bea_config_dir).read_text())["apiUrl"] == issuer.url
 

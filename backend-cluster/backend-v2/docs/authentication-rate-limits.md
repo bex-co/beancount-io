@@ -239,9 +239,19 @@ Anonymous REST intake is keyed by source IP and family:
 | GraphQL introspection       |                   30 |
 | Default/unmatched intake    |                  120 |
 
-Polling different device codes, accepted static-path case variants or a
-trailing slash does not create another polling allowance. Device polling,
-password requests and mail requests are separate families/operations. GraphQL
+CLI device status polling covers both spellings of the poll:
+`POST /api-gateway/v1/cli-sessions/poll`, which takes the device code in the
+body, and the deprecated `GET /api-gateway/v1/cli-sessions/{deviceCode}` that
+`bea` 0.5.0 and earlier send. Alternating the spellings, polling different
+device codes, accepted static-path case variants or a trailing slash does not
+create another polling allowance. Redeeming the token
+(`POST /api-gateway/v1/cli-sessions/consume`, or the deprecated
+`POST /api-gateway/v1/cli-sessions/{deviceCode}/consume`) is not polling: it
+is in the default family, so a login that polled up to its allowance can still
+collect its token. A caller that sends a credential to these routes spends
+the GraphQL twin's operation bucket instead, one per operation whichever
+spelling it uses. Device polling, password requests and mail requests are
+separate families/operations. GraphQL
 session refresh has its own canonical operation bucket (300/minute); OAuth
 refresh requests share the OAuth IP intake above, not a dedicated refresh
 allowance. Anonymous GraphQL root fields use their operation's IP bucket.
