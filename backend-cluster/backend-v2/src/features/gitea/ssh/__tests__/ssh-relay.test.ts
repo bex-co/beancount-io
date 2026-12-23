@@ -143,8 +143,8 @@ async function refused(client: Client): Promise<boolean> {
 interface Outcome {
   stdout: Buffer;
   stderr: string;
+  /** Null when the channel closed without an exit status. */
   code: number | null;
-  exitBeforeClose: boolean;
 }
 
 /** What a channel prints until it closes. `live` shows stdout so far. */
@@ -154,22 +154,17 @@ function outcome(channel: ClientChannel): {
 } {
   const stdout: Buffer[] = [];
   let stderr = "";
-  let code: number | null = null;
-  let sawExit = false;
   channel.on("data", (c: Buffer) => stdout.push(c));
   channel.stderr.on("data", (c: Buffer) => (stderr += c.toString()));
-  channel.on("exit", (c: number) => {
-    sawExit = true;
-    code = c;
-  });
   return {
     done: new Promise((resolve) =>
-      channel.on("close", () =>
+      // `close` carries the status ssh2 recorded. `exit` can fire before the
+      // caller of `openExec` resumes, too early for a listener added here.
+      channel.on("close", (code?: number | null) =>
         resolve({
           stdout: Buffer.concat(stdout),
           stderr,
-          code,
-          exitBeforeClose: sawExit,
+          code: code ?? null,
         }),
       ),
     ),
@@ -327,7 +322,7 @@ describe("SSH to HTTP bridge", () => {
       "git-receive-pack '/alice/ledger.git'",
       MAIN_PUSH,
     );
-    expect(result.exitBeforeClose).toBe(true);
+    expect(result.code).toBe(0);
   });
 
   it.each([

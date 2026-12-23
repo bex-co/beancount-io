@@ -516,7 +516,6 @@ linked under Dropped.
 
 ## Inbox
 
-- [052](052.md) — Read the exit code from the close event in the SSH relay test (trivial; backend-v2 tests; ~15m) ← user request via /pmx, 2026-12-23; user routed to w6
 - [053](053.md) — Report every failed check in one verify:rustledger run (minor; ledger scripts; ~45m) ← user request via /pmx, 2026-12-23; user routed to w6
 - [054](054.md) — Check Markdown heading anchors in check-repo-rules.py (minor; scripts and docs; ~45m) ← user request via /pmx, 2026-12-23; user routed to w6
 
