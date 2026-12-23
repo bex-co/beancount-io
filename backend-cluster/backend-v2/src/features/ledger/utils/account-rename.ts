@@ -181,6 +181,11 @@ function accountTokenNames(text: string): string[] {
   return names;
 }
 
+/** Every distinct account name `texts` spell outside strings and comments. */
+export function accountNamesIn(texts: readonly string[]): Set<string> {
+  return new Set(texts.flatMap(accountTokenNames));
+}
+
 /** The full name of the account token starting at `offset`. */
 function nameAt(text: string, offset: number, prefixLength: number): string {
   let end = offset + prefixLength;

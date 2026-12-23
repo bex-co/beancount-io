@@ -1521,7 +1521,8 @@ that undo it on each surface, a delete of what the commit added and then a
 create of what it removed, the commit details that show what it removed, and
 `git revert` over Git (w31-routine/463).
 Undoing a `renameAccount` commit also moves back the bank mappings it moved,
-and lists them in `bankMappings`
+and lists them in `bankMappings`. A mapping moves only when the files the
+ledger loads after the undo name the old account and no longer name the new one
 ([Renaming an account](#renaming-an-account-w1m43)).
 
 ## Resources

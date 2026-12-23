@@ -2074,18 +2074,20 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     // revert moves them back after the files (w31-routine/150). The commit's
     // content says whether it renamed one, whatever its message (w31-routine/458).
     const modified = modifiedTexts(files, atRevisions);
+    const overlays = overlaysOf(plan.operations);
     const mappingMoves =
       (await this.accountRename?.revertedBankMappings({
         identity,
         ledgerId,
         files: modified,
+        overlays,
       })) ?? [];
     // Pre-existing errors follow a reverted same-content file rename back to
     // its original path and a reverted account rename back to its original
     // name, as renameLedgerFile and renameAccount do (w31-routine/620).
     const renames = revertedFileRenames(files, atRevisions);
     const account = revertedAccountRename(modified);
-    await onProjectedFiles(overlaysOf(plan.operations), {
+    await onProjectedFiles(overlays, {
       ...(renames.size > 0 && { renames }),
       ...(account && { account }),
     });

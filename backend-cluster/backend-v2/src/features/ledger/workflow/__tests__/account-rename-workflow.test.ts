@@ -658,7 +658,7 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
         id: "pacc_1",
         plaidItemId: "pi_1",
         ledgerAccount: "Assets:Bank:Checking",
-        name: "Chase Checking ••1234",
+        name: "Chase Checking",
       },
       {
         id: "pacc_2",
@@ -689,7 +689,7 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
       });
       expect(result.bankMappings).toEqual([
         {
-          plaidAccount: "Chase Checking ••1234",
+          plaidAccount: "Chase Checking",
           from: "Assets:Bank:Checking",
           to: "Assets:Bank:Main",
           updated: false,
@@ -774,7 +774,7 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
         id: "pacc_1",
         plaidItemId: "pi_1",
         ledgerAccount: "Assets:Bank:Main",
-        name: "Chase Checking ••1234",
+        name: "Chase Checking",
       },
       {
         id: "pacc_2",
@@ -808,6 +808,10 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
         identity: IDENTITY,
         ledgerId: LEDGER_ID,
         ...commit,
+        overlays: commit.files.map(({ path, before }) => ({
+          path,
+          content: before,
+        })),
       });
 
     it("moves back each mapping that names an account the commit renamed", async () => {
@@ -816,7 +820,7 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
         {
           id: "pacc_1",
           plaidItemId: "pi_1",
-          plaidAccount: "Chase Checking ••1234",
+          plaidAccount: "Chase Checking",
           from: "Assets:Bank:Main",
           to: "Assets:Bank:Checking",
         },

@@ -13,7 +13,11 @@ import type {
 } from "@/features/ledger/service/ledger-repo-service";
 import type { ILedgerDataService } from "@/features/ledger/service/ledger-data-service";
 import type { ILedgerAccountService } from "@/features/ledger/service/ledger-account-service";
-import { gateFileWrite } from "@/features/ledger/utils/file-write-gate";
+import {
+  type FileOverlay,
+  gateFileWrite,
+} from "@/features/ledger/utils/file-write-gate";
+import { rootOf } from "@/features/ledger/utils/budget-account-check";
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
 import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
 import {
@@ -31,6 +35,7 @@ import {
 import {
   type AccountRenameChange,
   accountNamesAt,
+  accountNamesIn,
   accountNamesUnder,
   accountTokenOffsets,
   accountsRenamedByCommit,
@@ -314,10 +319,12 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
     identity,
     ledgerId,
     files,
+    overlays,
   }: {
     identity: Identity;
     ledgerId: string;
     files: CommitTextChange[];
+    overlays: FileOverlay[];
   }): Promise<BankMappingMove[]> {
     const renamed = accountsRenamedByCommit(files);
     if (renamed.size === 0) return [];
@@ -326,9 +333,22 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
       action: AUTHORIZATION_ACTIONS.LEDGER_FILES_WRITE,
       resource: ledgerResource(ledgerId),
     });
-    return this.mappingMoves(ledgerId, identity, (account) =>
-      renamed.get(account),
+    const moves = (
+      await this.mappingMoves(ledgerId, identity, (account) =>
+        renamed.get(account),
+      )
+    ).filter(
+      ({ from, to }) => rootOf(from) === rootOf(to) && loadsAsAccount(to),
     );
+    if (moves.length === 0) return [];
+    // One edited posting reads as a rename of its account, and a file nothing
+    // includes renames none: only the loaded files say the account moved.
+    const names = await this.projectedAccountNames(
+      ledgerId,
+      identity,
+      overlays,
+    );
+    return moves.filter(({ from, to }) => !names.has(from) && names.has(to));
   }
 
   async moveBankMappings({
@@ -357,6 +377,31 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
       });
       return false;
     }
+  }
+
+  /** The account names in the files the ledger loads once `overlays` land. */
+  private async projectedAccountNames(
+    ledgerId: string,
+    identity: Identity,
+    overlays: FileOverlay[],
+  ): Promise<Set<string>> {
+    const written = new Map(
+      overlays.map(({ path, content }) => [path, content]),
+    );
+    const loaded = await this.ledgerRepo.projectedSourceFiles({
+      ledgerId,
+      identity,
+      overlays,
+    });
+    const paths = loaded.filter((path) => !written.has(path));
+    const unchanged =
+      paths.length === 0
+        ? []
+        : await this.ledgerRepo.getFilesContent({ ledgerId, identity, paths });
+    return accountNamesIn([
+      ...loaded.flatMap((path) => written.get(path) ?? []),
+      ...unchanged.map((file) => file.content),
+    ]);
   }
 
   /** Every member's mappings whose account `rename` gives another name. */
@@ -587,8 +632,8 @@ function assertRenamable(from: string, to: string): void {
   if (from === to) {
     throw new BadUserInputError("from and to are the same account");
   }
-  const [fromRoot] = from.split(":");
-  const [toRoot] = to.split(":");
+  const fromRoot = rootOf(from);
+  const toRoot = rootOf(to);
   if (fromRoot !== toRoot) {
     throw new BadUserInputError(
       `${from} is under ${fromRoot} and ${to} under ${toRoot}: moving an account to another root changes how every report reads it, so it is not a rename. Keep the ${fromRoot} root.`,

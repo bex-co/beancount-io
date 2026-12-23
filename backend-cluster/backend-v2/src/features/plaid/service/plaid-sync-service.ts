@@ -43,7 +43,10 @@ import {
   plaidErrorOf,
 } from "../utils/plaid-error";
 import { assertBankId, assertBankIds } from "../utils/assert-bank-id";
-import { assertValidBankTransactionSubmission } from "../utils/assert-bank-account";
+import {
+  assertBankLedgerAccount,
+  assertValidBankTransactionSubmission,
+} from "../utils/assert-bank-account";
 import { plaidImportId } from "../utils/plaid-constants";
 import type { PlaidAccount } from "../data/plaid-account-model";
 import type { PlaidTransaction } from "../data/plaid-transaction-model";
@@ -867,6 +870,8 @@ export class PlaidSyncService implements IPlaidSyncService {
           `Account ${tx.plaidAccountId} not mapped to ledger account`,
         );
       }
+      // A given sourceAccount passed this with the input; a stored one may not.
+      assertBankLedgerAccount(sourceAccount);
 
       beancountTransactions.push(
         buildBeancountTransaction(

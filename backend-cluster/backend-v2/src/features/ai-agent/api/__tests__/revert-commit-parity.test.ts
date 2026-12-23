@@ -1377,7 +1377,7 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
         id: "pa_own",
         plaidItemId: "pi_alice",
         ledgerAccount: "Assets:Bank:Checking",
-        name: "Chase Checking ••1234",
+        name: "Chase Checking",
       },
       {
         id: "pa_joint",
@@ -1389,7 +1389,7 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
         id: "pa_card",
         plaidItemId: "pi_alice",
         ledgerAccount: "Expenses:Coffee",
-        name: "Chase Card ••9876",
+        name: "Chase Card",
       },
     ];
     const BEFORE = {
@@ -1404,7 +1404,7 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
     };
     const movedBack = (updated: boolean) => [
       {
-        plaidAccount: "Chase Checking ••1234",
+        plaidAccount: "Chase Checking",
         from: "Assets:Bank:Main",
         to: "Assets:Bank:Checking",
         updated,
@@ -1473,7 +1473,7 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
           subject: `Revert "${SUBJECT}"`,
           bankMappings: [
             {
-              plaidAccount: "Chase Checking ••1234",
+              plaidAccount: "Chase Checking",
               from: "Assets:Bank:Checking",
               to: "Assets:Bank:Main",
               updated: true,
@@ -1514,7 +1514,7 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
 
         const redo = (updated: boolean) => [
           {
-            plaidAccount: "Chase Checking ••1234",
+            plaidAccount: "Chase Checking",
             from: "Assets:Bank:Checking",
             to: "Assets:Bank:Main",
             updated,
@@ -1609,6 +1609,63 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
         }
         expect(f.snapshot()).toEqual(BANK);
         expect(bank.accounts().pa_own).toBe("Assets:Bank:Main");
+      } finally {
+        await f.close();
+      }
+    });
+
+    // A commit can read as a rename from the files it changed alone and still
+    // rename no account of the ledger: the mapping then stays where it is.
+    const CHECKING = "Assets:Bank:Checking";
+    const open = (...accounts: string[]) =>
+      accounts.map((account) => `2026-01-01 open ${account} USD\n`).join("");
+    const lunch = (account: string) =>
+      `2026-03-01 * "Lunch"\n  Expenses:Food  10 USD\n  ${account}\n`;
+    it.each<[string, Snapshot, Snapshot]>([
+      [
+        "one posting's account, both accounts still open",
+        {
+          "main.bean": `include "trip.bean"\n${open(CHECKING, "Assets:Cash", "Expenses:Food")}`,
+          "trip.bean": lunch("Assets:Cash"),
+        },
+        { "trip.bean": lunch(CHECKING) },
+      ],
+      [
+        "a file nothing includes, the account still loaded",
+        {
+          "main.bean": open(CHECKING, "Assets:Cash"),
+          "notes.bean": open("Assets:Cash"),
+        },
+        { "notes.bean": open(CHECKING) },
+      ],
+      [
+        "a file nothing includes, neither account loaded",
+        {
+          "main.bean": open("Expenses:Food"),
+          "notes.bean": open("Assets:Cash"),
+        },
+        { "notes.bean": open(CHECKING) },
+      ],
+      [
+        "an account under another root",
+        { "main.bean": open("Expenses:Food") },
+        { "main.bean": open(CHECKING) },
+      ],
+      [
+        "an account whose old name Beancount does not load",
+        { "main.bean": open("Assets:日本") },
+        { "main.bean": open(CHECKING) },
+      ],
+    ])("moves no mapping when the commit changed %s", async (_, was, now) => {
+      const bank = fakeBank(MAPPINGS);
+      const f = await fixture([was, { ...was, ...now }], writer, bank);
+      try {
+        for (const dryRun of [true, false]) {
+          const answer = await f.call(surface, { sha: "c1", dryRun });
+          expect(common(answer)).toMatchObject({ ok: true, bankMappings: [] });
+        }
+        expect(f.snapshot()).toEqual(was);
+        expect(bank.accounts()).toEqual(BEFORE);
       } finally {
         await f.close();
       }

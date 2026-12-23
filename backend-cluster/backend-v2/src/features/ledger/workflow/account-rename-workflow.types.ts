@@ -1,6 +1,7 @@
 import type { Identity } from "@/server/api/identity";
 import type { WriteValidation } from "@/features/ledger/utils/bean-check-errors";
 import type { AccountRenameChange } from "@/features/ledger/utils/account-rename";
+import type { FileOverlay } from "@/features/ledger/utils/file-write-gate";
 
 export interface RenameAccountInput {
   from: string;
@@ -72,12 +73,16 @@ export interface IAccountRenameWorkflow {
    * unless every file the commit modified is exactly one account rename of
    * its parent, whatever the commit's message (w31-routine/458). Then each
    * mapping, every member's, that names an account the commit renamed goes
-   * back to its name before.
+   * back to its name before, provided renameAccount could make that move: the
+   * two names share a root, the name before is one Beancount loads, and once
+   * the revert's `overlays` land the loaded files name it and no longer name
+   * the other.
    */
   revertedBankMappings(params: {
     identity: Identity;
     ledgerId: string;
     files: CommitTextChange[];
+    overlays: FileOverlay[];
   }): Promise<BankMappingMove[]>;
   /**
    * Point each mapping at its `to`, after the commit that renames its account

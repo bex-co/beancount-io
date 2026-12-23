@@ -1172,6 +1172,35 @@ describe("PlaidSyncService", () => {
       expect(result.success).toBe(true);
     });
 
+    it.each([true, false])(
+      "refuses a stored mapping that is no account name (dryRun %s)",
+      async (dryRun) => {
+        mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
+          mockTransactions,
+        );
+        mockPlaidAccountModel.getById.mockResolvedValue({
+          ...mockAccount,
+          ledgerAccount: "Assets:日本",
+        });
+        mockPlaidItemModel.getById.mockResolvedValue(mockItem);
+
+        await expect(
+          service.submitTransactionsToLedger(
+            systemIdentity(userId),
+            ledgerOwner,
+            ledgerName,
+            txInputs,
+            undefined,
+            dryRun,
+          ),
+        ).rejects.toMatchObject({
+          category: "BAD_USER_INPUT",
+          metadata: { field: "ledgerAccount" },
+        });
+        expect(mockFavaApiClient.entries.addBulkEntries).not.toHaveBeenCalled();
+      },
+    );
+
     it("should call assertLedgerAccess with the constructed ledgerId", async () => {
       mockPlaidTransactionModel.getByTransactionIds.mockResolvedValue(
         mockTransactions,

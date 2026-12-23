@@ -78,7 +78,7 @@ function fixture() {
 }
 
 describe("PlaidLedgerBankMappings", () => {
-  it("lists every member's mapped accounts on the ledger, naming only the caller's", async () => {
+  it("lists every member's mapped accounts on the ledger, naming only the caller's, without the card digits", async () => {
     const { mappings } = fixture();
     await expect(
       mappings.list({ ledgerId: "alice/main", identity: ALICE }),
@@ -87,7 +87,7 @@ describe("PlaidLedgerBankMappings", () => {
         id: "pacc_a1",
         plaidItemId: "pi_alice",
         ledgerAccount: "Assets:Bank:Checking",
-        name: "Chase Checking ••1234",
+        name: "Chase Checking",
       },
       {
         id: "pacc_b1",
