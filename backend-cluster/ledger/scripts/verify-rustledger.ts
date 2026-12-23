@@ -17630,6 +17630,187 @@ async function main(): Promise<void> {
       `${plugin} reports what bean-check does (got ${JSON.stringify(strict)})`,
     );
   }
+  // w31-routine/020: 0.24's check_average_cost warned with no line, which
+  // the server drops, and averaged an inventory of its own: lots in another
+  // cost currency counted, a sale removed at the average, short positions
+  // skipped, the average rounded, any config read as the default. Since 0.25
+  // the engine refuses in stock's words, on the transaction's line, from
+  // stock's lots per account, currency and cost currency (w6/m14). The
+  // errors are bean-check 3.2.3's on the same text; for a config that is no
+  // float, stock's `Error applying plugin …` ends in the engine's message.
+  const averageCostSale = [
+    '2026-08-30 * "qa" "lot a"',
+    "  Assets:QA:Avg      5 QAST {1.00 USD}",
+    "  Assets:Bank:Checking     -5.00 USD",
+    "",
+    '2026-08-30 * "qa" "lot b"',
+    "  Assets:QA:Avg      5 QAST {3.00 USD}",
+    "  Assets:Bank:Checking    -15.00 USD",
+    "",
+    '2026-08-31 * "qa" "sell below average"',
+    "  Assets:QA:Avg     -5 QAST {1.00 USD}",
+    "  Assets:Bank:Checking      5.00 USD",
+  ];
+  const averageCostOpens = [
+    "2026-01-01 open Assets:Bank:Checking USD",
+    '2026-01-01 open Assets:QA:Avg "NONE"',
+  ];
+  const averageCostPlugin = 'plugin "beancount.plugins.check_average_cost"';
+  const averageCostErrors = async (files: FileMap) =>
+    (
+      await parseLedgerFiles(files, "main.beancount", { today: "2099-01-01" })
+    ).errors.map(
+      (e) => `${e.severity} ${e.code} ${e.file}:${e.line} ${e.message}`,
+    );
+  const tooFar = (at: string, sale: string, average: string) =>
+    `error PLUGIN ${at} Cost basis on reducing posting is too far from the average cost (${sale} vs. ${average})`;
+  deepStrictEqual(
+    await averageCostErrors({
+      "main.beancount": [
+        averageCostPlugin,
+        "",
+        ...averageCostOpens,
+        "",
+        ...averageCostSale,
+      ].join("\n"),
+    }),
+    [tooFar("main.beancount:14", "1.00", "2.00")],
+    "check_average_cost refuses a sale below the average on its line, in bean-check's words",
+  );
+  deepStrictEqual(
+    await averageCostErrors({
+      "main.beancount": [
+        averageCostPlugin,
+        'include "trades.beancount"',
+        ...averageCostOpens,
+      ].join("\n"),
+      "trades.beancount": averageCostSale.join("\n"),
+    }),
+    [tooFar("trades.beancount:9", "1.00", "2.00")],
+    "check_average_cost refuses a sale in an included file on that file's line",
+  );
+  // Each leg is a transaction of its own, the first on line 4 (3 without
+  // the header), three lines apart.
+  const averageCostLegs = (
+    legs: string[],
+    { header = averageCostPlugin, booking = ' "NONE"' } = {},
+  ) =>
+    averageCostErrors({
+      "main.beancount": [
+        ...(header === "" ? [] : [header]),
+        "2026-01-01 open Assets:Bank:Checking",
+        `2026-01-01 open Assets:QA:Avg${booking}`,
+        ...legs.flatMap((leg, index) => [
+          `2026-08-${10 + index} * "leg ${index + 1}"`,
+          `  Assets:QA:Avg  ${leg}`,
+          "  Assets:Bank:Checking",
+        ]),
+      ].join("\n"),
+    });
+  const belowAverage = [
+    "5 QAST {1.00 USD}",
+    "5 QAST {3.00 USD}",
+    "-5 QAST {1.00 USD}",
+  ];
+  const notAFloat =
+    "error PLUGIN null:null Invalid configuration for check_average_cost: must be a float";
+  for (const [label, legs, options, expected] of [
+    [
+      "a lot in another cost currency",
+      ["5 QAST {1.00 USD}", "5 QAST {3.00 EUR}", "-5 QAST {1.00 USD}"],
+      {},
+      [],
+    ],
+    [
+      "a short position first",
+      ["-5 QAST {1.00 USD}", "10 QAST {3.00 USD}", "-5 QAST {5.00 USD}"],
+      {},
+      [],
+    ],
+    [
+      "a sale kept at its own cost",
+      ["100 QAST {100 USD}", "-90 QAST {101 USD}", "-10 QAST {91 USD}"],
+      {},
+      [],
+    ],
+    [
+      "a sale at the average after one below it",
+      [...belowAverage, "-5 QAST {3.00 USD}"],
+      {},
+      [tooFar("main.beancount:10", "1.00", "2.00")],
+    ],
+    [
+      "an average with more digits than the costs",
+      ["1 QAST {1.00 USD}", "2 QAST {2.00 USD}", "-1 QAST {1.00 USD}"],
+      {},
+      [tooFar("main.beancount:10", "1.00", "1.666666666666666666666666667")],
+    ],
+    [
+      "a sale after the average moved",
+      [
+        "10 QAST {100.00 USD}",
+        "10 QAST {120.00 USD}",
+        "-5 QAST {100.00 USD}",
+        "-5 QAST {111 USD}",
+      ],
+      {},
+      [
+        tooFar("main.beancount:10", "100.00", "110.00"),
+        tooFar("main.beancount:13", "111", "113.3333333333333333333333333"),
+      ],
+    ],
+    [
+      "a sale costed in another currency",
+      ["10 QAST {100.00 USD}", "10 QAST {120.00 USD}", "-5 QAST {110.00 EUR}"],
+      {},
+      [],
+    ],
+    [
+      "a second short sale",
+      ["-5 QAST {100.00 USD}", "-5 QAST {150.00 USD}"],
+      {},
+      [tooFar("main.beancount:7", "150.00", "100.00")],
+    ],
+    ...(['"1"', '"0"', `"''"`] as const).map(
+      (config) =>
+        [
+          `config ${config}`,
+          belowAverage,
+          { header: `${averageCostPlugin} ${config}` },
+          [notAFloat],
+        ] as const,
+    ),
+    // Controls: stock reports none of these.
+    ["an account not booked NONE", belowAverage, { booking: "" }, []],
+    [
+      "a sale within 1% of the average",
+      ["5 QAST {1.00 USD}", "5 QAST {3.00 USD}", "-5 QAST {1.99 USD}"],
+      {},
+      [],
+    ],
+    [
+      'config "0.6"',
+      belowAverage,
+      { header: `${averageCostPlugin} "0.6"` },
+      [],
+    ],
+    ["no plugin", belowAverage, { header: "" }, []],
+    [
+      "pedantic, which runs no check_average_cost",
+      belowAverage,
+      { header: 'plugin "beancount.plugins.pedantic"' },
+      [
+        "error PLUGIN null:null Missing Commodity directive for 'USD' in 'Assets:Bank:Checking'",
+        "error PLUGIN null:null Missing Commodity directive for 'QAST' in 'Assets:QA:Avg'",
+      ],
+    ],
+  ] as const) {
+    deepStrictEqual(
+      await averageCostLegs([...legs], options),
+      [...expected],
+      `check_average_cost on ${label} answers as bean-check does`,
+    );
+  }
   // w21/740: leafonly, noduplicates and coherent_cost errors had no file or
   // line (coherent_cost none at all), and leafonly came once per posting.
   const placedErrors = (
