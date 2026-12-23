@@ -1,6 +1,10 @@
 import fs from "fs";
 import path from "path";
 import { getFormatDate } from "../../../../common/format-util";
+import {
+  MAX_PATTERN_LENGTH,
+  patternRefusal,
+} from "../../../../common/pattern-complexity";
 import { foldWidth } from "../../../../common/width-fold";
 import { makeAccountMatcher } from "../account-matcher";
 import {
@@ -269,6 +273,50 @@ describe("toFilterQuery", () => {
     expect(matches("Assets:Bank:Checking")).toBe(true);
     expect(pattern.test("Assets:Bank:Checking")).toBe(true);
     expect(pattern.test("Assets:Bank")).toBe(false);
+  });
+
+  // w23-routine/455: the ledger folds ß and ẞ to ss in a plain value but not in
+  // a regex, so the anchored path found only the spelling that was typed.
+  it("selects every spelling of ß and ss, as the row matcher does", () => {
+    const accounts = [
+      "Expenses:Straße",
+      "Expenses:STRAẞE",
+      "Expenses:Strasse",
+      "Expenses:Straße:Bus",
+      "Expenses:Strassen",
+      "Assets:Reimbursable:Expenses:Straße",
+    ];
+    for (const account of [
+      "Expenses:Strasse",
+      "Expenses:Straße",
+      "Expenses:STRASSE",
+      "Expenses:STRAẞE",
+    ]) {
+      const query = toFilterQuery(filters({ account }), TODAY);
+      const pattern = new RegExp(query.account!, "i");
+      const selected = accounts.filter((name) => pattern.test(name));
+      expect(selected).toEqual(accounts.slice(0, 4));
+      expect(selected).toEqual(accounts.filter(makeAccountMatcher(account)));
+    }
+  });
+
+  it("lists the ß spellings in names only, never in the root", () => {
+    expect(
+      toFilterQuery(filters({ account: "Assets:Sparkasse:" }), TODAY).account,
+    ).toBe("^Assets:Sparka(?:ss|[ßẞ])e:");
+  });
+
+  it("keeps the typed spelling when listing ß would pass the length limit", () => {
+    const longest = `Expenses:Strasse:${"a".repeat(224)}`;
+    const listed = toFilterQuery(filters({ account: longest }), TODAY).account!;
+    expect(listed.startsWith("^Expenses:Stra(?:ss|[ßẞ])e:")).toBe(true);
+    expect([...listed].length).toBe(MAX_PATTERN_LENGTH);
+    expect(patternRefusal(listed, "i", listed)).toBe(undefined);
+
+    const account = `${longest}a`;
+    expect(toFilterQuery(filters({ account }), TODAY).account).toBe(
+      `^${account}(:|$)`,
+    );
   });
 
   it("honours a renamed root", () => {

@@ -1,5 +1,6 @@
 import { getFormatDate } from "../../../common/format-util";
 import { type RootNames } from "../../../common/account-root";
+import { MAX_PATTERN_LENGTH } from "../../../common/pattern-complexity";
 import { foldForAccountMatch, isAnchoredRootAccount } from "./account-matcher";
 import {
   NO_FILTERS,
@@ -132,6 +133,28 @@ const statusFilterActive = (filters: TransactionFilters): boolean =>
   !TRANSACTION_STATUSES.every((status) => filters.statuses.includes(status));
 
 /**
+ * The regex that selects the account at `path`, a plain path from a root, and
+ * its children: the accounts `makeAccountMatcher` keeps for the same value.
+ *
+ * A trailing colon already names the boundary (w31-routine/481), so
+ * `Assets:Bank:` anchors as `^Assets:Bank:` — its sub-accounts, as the ledger
+ * reads the plain name — not as `^Assets:Bank:(:|$)`, which asks for an empty
+ * component and matches nothing.
+ *
+ * The ledger reads `ß`, `ẞ` and `ss` as one spelling in a plain value but not
+ * in a regex, so the pattern lists them itself (w23-routine/455). The root is
+ * already written as the ledger names it, which leaves `Assets` alone. A
+ * pattern this would push past the ledger's limit keeps the typed spelling.
+ */
+const anchoredAccountPattern = (path: string): string => {
+  const end = foldForAccountMatch(path).endsWith(":") ? "" : "(:|$)";
+  const rootEnd = path.indexOf(":");
+  const names = path.slice(rootEnd).replace(/ss|[ßẞ]/gi, "(?:ss|[ßẞ])");
+  const pattern = `^${path.slice(0, rootEnd)}${names}${end}`;
+  return [...pattern].length <= MAX_PATTERN_LENGTH ? pattern : `^${path}${end}`;
+};
+
+/**
  * Translates filter state into query fields, omitting whatever is inactive so
  * the variables stay identical to an unfiltered query when nothing is set.
  */
@@ -159,14 +182,8 @@ export const toFilterQuery = (
     // syntax is the server's own Fava regex, as a dashboard link writes it
     // (`^Expenses:(Food|Rent)`, `Expenses:Food.*`), and passes through as it
     // is, the same split the server makes (w21/983).
-    // A trailing colon already names the boundary (w31-routine/481), so
-    // `Assets:Bank:` anchors as `^Assets:Bank:` — its sub-accounts, as the
-    // ledger reads the plain name — not as `^Assets:Bank:(:|$)`, which
-    // asks for an empty component and matches nothing.
     query.account = isAnchoredRootAccount(filters.account, roots)
-      ? foldForAccountMatch(filters.account).endsWith(":")
-        ? `^${filters.account}`
-        : `^${filters.account}(:|$)`
+      ? anchoredAccountPattern(filters.account)
       : filters.account;
   }
 
