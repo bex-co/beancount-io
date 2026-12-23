@@ -212,6 +212,33 @@ describe("expression dtypes on empty input", () => {
     ).toEqual(["str", "int", "int"]);
   });
 
+  it("types filter_currency() as the value it filters, and a sum of positions as an Inventory (w6/035)", () => {
+    const columns = [
+      "filter_currency(position, 'EUR')",
+      "FILTER_CURRENCY(balance, 'EUR')",
+      "filter_currency(sum(position), 'EUR')",
+      "sum(filter_currency(position, 'EUR'))",
+      "sum(position)",
+      "last(filter_currency(position, 'EUR'))",
+      "filter_currency(number, 'EUR')",
+    ];
+    const expected = [
+      "Position",
+      "Inventory",
+      "Inventory",
+      "Inventory",
+      "Inventory",
+      "Position",
+      "unknown",
+    ];
+    const query = `SELECT ${columns.join(", ")}`;
+    expect(emptyDtypes(query, columns)).toEqual(expected);
+    // A posting in another currency reads NULL, so a column can be all NULL.
+    expect(emptyDtypes(query, columns, [columns.map(() => null)])).toEqual(
+      expected,
+    );
+  });
+
   it("types literals as their unfiltered selves", () => {
     expect(
       emptyDtypes("SELECT 1, 'a', 1.5, TRUE, NULL WHERE FALSE", [

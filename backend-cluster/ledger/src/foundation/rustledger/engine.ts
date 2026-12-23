@@ -2955,7 +2955,7 @@ function withStockArguments(query: string): string {
  * `#entries` and `#transactions` as stock does, and their rewrites are gone
  * (w6/m14).
  * If the rewritten query fails and `withStockOnly` changed it (`only()` of one
- * posting's position or amount, which `filter_currency()` refuses, or an
+ * posting's amount, which `filter_currency()` refuses, or an
  * ungrouped `only()` over an empty explicit `FROM` table), the query retries
  * without `withStockOnly` first so every other stock rewrite, column-name
  * preservation and `finish()` stay active (w31-routine/507). If it still fails

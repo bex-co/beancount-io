@@ -25,12 +25,9 @@ import { type ArgSpan, type CallSpan, callSpans } from "./bql-call-args";
  *   refuses a NULL currency, so it reads `coalesce(c, '')` there instead.
  *
  * The engine's own answer stands wherever it reads one; the fallback fills
- * the zero. An inventory argument that reads NULL reads a zero amount too,
- * not NULL, because the engine's `convert()` reads NULL as an empty
- * inventory. Stock reads NULL there, but its inventories are NULL only when
- * a query makes them so (`filter_currency(x, NULL)`). The engine's `sum()`
- * over no rows reads NULL too, where stock returns no row at all: on the
- * default postings scope that reads `0 <currency>`, while over an explicit
+ * the zero. An inventory argument that reads NULL reads NULL, as the
+ * engine's `convert()` of NULL does since 0.25. The engine's `sum()` over no
+ * rows reads NULL too, where stock returns no row at all: over an explicit
  * `FROM` table (`FROM postings`, `FROM #postings`, `FROM #balances`, or a
  * subquery) rustledger 0.24.0 fails `convert()`'s literal currency on an
  * empty ungrouped result (issue #902), so `queryAsStock` retries without
@@ -43,8 +40,7 @@ import { type ArgSpan, type CallSpan, callSpans } from "./bql-call-args";
  * A call without exactly two arguments, which the engine refuses, stays too.
  * The engine's query path runs this last, after the guards and the other
  * stock rewrites. When the rewritten query fails (`only()` of one posting's
- * amount or position, which stock refuses and `filter_currency()` does not
- * take, or an empty explicit-table aggregate hitting issue #902), the query
+ * amount, which stock refuses and `filter_currency()` does not take, or an empty explicit-table aggregate hitting issue #902), the query
  * retries without `withStockOnly` first — preserving every other stock
  * rewrite, `finish()`, and the column names of the query as written
  * (w31-routine/507). The BQL oracle pins the answers against stock

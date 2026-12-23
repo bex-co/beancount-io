@@ -3825,7 +3825,7 @@ async function verifyStockOnly(): Promise<void> {
     "the query path reads only() of a zero sum as a zero amount, as stock",
   );
   // w31-routine/507: when withStockOnly fails (empty explicit-table aggregate
-  // hitting rustledger #902, or only(c, position) refused by filter_currency),
+  // hitting rustledger #902, or only() of an amount, which filter_currency refuses),
   // queryAsStock retries without only() while keeping every other stock
   // rewrite, column names and finish().
   for (const from of ["FROM #postings", "FROM postings"]) {
@@ -20992,6 +20992,114 @@ async function verifyLotCells(): Promise<void> {
   );
 }
 
+/** Lots with a cost, a lot date and a label, a sale, a zero and two currencies. */
+const FILTER_CURRENCY_LEDGER = `2026-01-01 open Assets:Bank
+2026-01-01 open Assets:Crypto
+2026-01-01 open Equity:Opening
+2026-01-02 * "Opening"
+  want: "USD"
+  Assets:Bank  10 USD
+  Equity:Opening  -10 USD
+2026-01-03 * "Lots"
+  want: "ETH"
+  Assets:Crypto  1.50 ETH {2000.00 USD, 2025-12-01, "lot-a"}
+  Assets:Crypto  2 BTC {90000 EUR, "lot-b"}
+  Equity:Opening
+2026-01-04 * "Sell"
+  Assets:Crypto  -0.50 ETH {2000.00 USD, 2025-12-01, "lot-a"} @ 2500 USD
+  Assets:Bank  1250.00 USD
+  Equity:Opening  -250.00 USD
+2026-01-05 * "Zero"
+  Assets:Bank  0.00 USD
+`;
+
+/**
+ * `filter_currency()` of one posting's position: the whole position, or NULL
+ * in another currency, beside the inventory form (w6/035). The answers are
+ * stock beanquery 0.2.0's.
+ */
+async function verifyFilterCurrency(): Promise<void> {
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(FILTER_CURRENCY_LEDGER) as never,
+    {} as never,
+  );
+  const tableOf = async (query: string) => {
+    const { table } = await shell.queryShell({
+      ledgerId: "synthetic/filter-currency",
+      userId: undefined,
+      query,
+    });
+    assert(table !== undefined, `${query} answers a table`);
+    return { dtypes: table.types.map(({ dtype }) => dtype), rows: table.rows };
+  };
+  const lot = '1.50 ETH {2000.00 USD, 2025-12-01, "lot-a"}';
+  const sold = '-0.50 ETH {2000.00 USD, 2025-12-01, "lot-a"}';
+  const btc = '2 BTC {90000 EUR, 2026-01-03, "lot-b"}';
+  const crypto = "WHERE account = 'Assets:Crypto' ORDER BY date, currency DESC";
+  const bank = "WHERE account = 'Assets:Bank' ORDER BY date";
+  for (const [query, dtypes, rows] of [
+    [
+      "SELECT account, filter_currency(position, 'USD') AS matched, filter_currency(position, 'EUR') AS unmatched WHERE date = 2026-01-02",
+      ["str", "Position", "Position"],
+      [
+        ["Assets:Bank", "10 USD", null],
+        ["Equity:Opening", "-10 USD", null],
+      ],
+    ],
+    [
+      `SELECT filter_currency(position, 'ETH') AS e, filter_currency(position, 'BTC') AS b, filter_currency(position, 'eth') AS c ${crypto}`,
+      ["Position", "Position", "Position"],
+      [
+        [lot, null, null],
+        [null, btc, null],
+        [sold, null, null],
+      ],
+    ],
+    [
+      `SELECT filter_currency(position, 'USD') AS f ${bank}`,
+      ["Position"],
+      [["10 USD"], ["1250.00 USD"], ["0.00 USD"]],
+    ],
+    // A currency the row holds, and none on the last two rows.
+    [
+      `SELECT filter_currency(position, str(entry_meta('want'))) AS f ${crypto}`,
+      ["Position"],
+      [[lot], [null], [null]],
+    ],
+    // What is computed from the position keeps its cost, and NULL stays NULL.
+    [
+      `SELECT units(filter_currency(position, 'ETH')) AS u, cost(filter_currency(position, 'ETH')) AS c ${crypto}`,
+      ["Amount", "Amount"],
+      [
+        [{ ETH: "1.50" }, { USD: "3000.0000" }],
+        [null, null],
+        [{ ETH: "-0.50" }, { USD: "-1000.0000" }],
+      ],
+    ],
+    [
+      "SELECT date, position WHERE filter_currency(position, 'ETH') IS NOT NULL",
+      ["date", "Position"],
+      [
+        ["2026-01-03", lot],
+        ["2026-01-04", sold],
+      ],
+    ],
+    // The inventory form, and the inventory a sum of positions makes.
+    [
+      "SELECT units(filter_currency(sum(position), 'ETH')) AS a, cost(sum(filter_currency(position, 'ETH'))) AS b, filter_currency(sum(position), 'JPY') AS c",
+      ["Inventory", "Inventory", "Inventory"],
+      [[{ ETH: "1.00" }, { USD: "2000.0000" }, {}]],
+    ],
+  ] as const) {
+    deepStrictEqual(await tableOf(query), { dtypes, rows }, `${query} (w6/035)`);
+  }
+  await rejects(
+    () => tableOf("SELECT filter_currency(units(position), 'USD') AS f"),
+    /FILTER_CURRENCY expects \(position or inventory, string\)/,
+    "filter_currency() of an amount is refused, as in stock (w6/035)",
+  );
+}
+
 async function verifyInventoryArguments(): Promise<void> {
   // w23-routine/016: 0.24 refused neg() of an inventory and filter_currency() of
   // a position, and the shell named the spellings it took. Since 0.25 the
@@ -21028,6 +21136,7 @@ async function verifyInventoryArguments(): Promise<void> {
       `${query} answers as stock (w6/m14; got ${JSON.stringify(answered)})`,
     );
   }
+  await verifyFilterCurrency();
 
   // w23-routine/020, w1/192: 0.24 answered BALANCES/JOURNAL … AT value in
   // units, failed a BALANCES FROM window that sells an earlier lot, and

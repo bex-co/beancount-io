@@ -1292,15 +1292,15 @@ types"). `convert(sum(position), 'USD')` of a settled account still reads `{}`:
 the engine answers `0.00 USD`, but stock's value is an empty inventory. Three
 things still read otherwise:
 
-- An inventory argument that reads NULL reads `0 <currency>`, not NULL,
-  because the engine's `convert()` reads NULL as an empty inventory. Stock's
-  inventories are NULL only when a query makes them so
-  (`filter_currency(x, NULL)`). The engine's `sum()` over no rows is NULL as
-  well: without a `GROUP BY`, the engine answers one row, which reads `0 USD`
-  on the default postings scope (no `FROM`, or `FROM OPEN`/`CLOSE`/`CLEAR`)
-  and reads `NULL` over an explicit `FROM` table (`FROM postings`,
-  `FROM #postings`, `FROM #balances`, or a subquery — rustledger 0.24.0
-  evaluates literals inside an empty-group table aggregate to NULL, failing
+- An inventory argument that reads NULL reads NULL, as `convert()` of NULL does
+  since 0.25 (0.24.0 read it as an empty inventory, so as `0 <currency>`).
+  The engine sums only NULLs to NULL, where stock's sum is an empty inventory:
+  `only('ETH', sum(filter_currency(position, 'ETH')))` reads NULL, not `0 ETH`,
+  for an account that holds no ETH. The engine's `sum()` over no rows is NULL as
+  well: without a `GROUP BY`, the engine answers one row, which reads NULL on
+  the default postings scope (no `FROM`, or `FROM OPEN`/`CLOSE`/`CLEAR`) and
+  over an explicit `FROM` table (`FROM postings`, `FROM #postings`,
+  `FROM #balances`, or a subquery — the engine evaluates literals inside an empty-group table aggregate to NULL, failing
   `convert()` with issue #902, so the query retries without the `only()`
   rewrite while keeping the other stock rewrites, w31-routine/507). Stock
   answers no row at all.
@@ -1308,10 +1308,16 @@ things still read otherwise:
   inner call is rewritten. The arguments are repeated, so rewriting both would
   double the query at each level of nesting.
 - `only()` of one posting's amount or position (`only('USD', position)`), which
-  stock refuses. `filter_currency()` takes an inventory only, so the `only()`
-  rewrite fails and the query runs again without it while keeping the other
-  stock rewrites (`findfirst()`, `parent()`, `cost_label`, `date_part()`,
-  `date_trunc()`, etc., w31-routine/507).
+  stock refuses, reads the units, or NULL in another currency.
+  `filter_currency()` takes a position since 0.25 but not an amount, so over an
+  amount the `only()` rewrite fails and the query runs again without it while
+  keeping the other stock rewrites (`findfirst()`, `parent()`, `cost_label`,
+  `date_part()`, `date_trunc()`, etc., w31-routine/507).
+
+`filter_currency(position, 'ETH')` answers the posting's whole position, cost,
+lot date and label included, or NULL in another currency, as stock does since
+0.25 (`verifyFilterCurrency`, w6/035). A column that reads only NULL is still
+labelled `Position`.
 
 The oracle queries `only-*` (fixture `only.bean`) pin the answers against
 stock: a settled balance, a currency an account never held, cancelled lots,

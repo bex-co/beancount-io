@@ -353,7 +353,17 @@ function typeOfCall(
     // The engine sums integers in exact decimals and answers a Decimal string,
     // so an integer `sum` is Decimal with rows and must be Decimal without
     // them (w23-routine/215); min/max/first/last keep the integer and its number.
-    return head === SUM_HEAD && arg === "int" ? "Decimal" : arg;
+    if (head !== SUM_HEAD) return arg;
+    if (arg === "int") return "Decimal";
+    // Amounts and positions sum to an Inventory.
+    return arg !== undefined && AMOUNT_KINDS.has(arg) ? "Inventory" : arg;
+  }
+  // The position or inventory it is given, or NULL (w6/035).
+  if (head === "filter_currency") {
+    const [first] = splitTopLevel(argsText, ",");
+    const arg =
+      first === undefined ? undefined : typeOf(first, leafType, depth + 1);
+    return arg === "Position" || arg === "Inventory" ? arg : undefined;
   }
   return undefined;
 }
