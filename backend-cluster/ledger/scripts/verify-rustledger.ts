@@ -4,7 +4,12 @@
  *
  *   yarn ts-node -r tsconfig-paths/register --transpile-only scripts/verify-rustledger.ts
  *
- * Prints each check and exits non-zero on the first failed assertion. This is
+ * Runs every check in `CHECKS`, in order. A failed assertion ends only its own
+ * check; the failed checks are named, with their errors, at the end, and the
+ * script exits 1. After a WASM trap or a stack overflow the run stops and says
+ * how many checks did not run, because a trapped engine instance fails every
+ * later one. Checks must not depend on each other, and each covers one
+ * subject: a failure hides the assertions after it in the same check. This is
  * NOT a jest test — the live WASM path needs `--experimental-vm-modules` under
  * jest, so the fast unit tests cover only the pure mappers and this script
  * covers the end-to-end engine.
@@ -69,6 +74,8 @@ import {
   loadRustledger,
 } from "@/foundation/rustledger/loader";
 import { parseableFiles } from "@/foundation/rustledger/parseable-files";
+import { engineInstanceHealthy } from "@/foundation/rustledger/engine-health";
+import { type Check, runChecks } from "./run-checks";
 import { fileMapRepoFactory, singleFileRepoFactory } from "./single-file-repo";
 import { verifyBqlOracle } from "./bql-oracle/replay-bql-oracle";
 import { verifyReportOracle } from "./bql-oracle/replay-report-oracle";
@@ -10193,15 +10200,15 @@ async function verifyQueryWithBalanceDiagnostic(): Promise<void> {
   );
 }
 
-async function main(): Promise<void> {
-  await verifyQueryWithBalanceDiagnostic();
-  await verifyValidationHints();
+async function verifyEngineVersion(): Promise<void> {
   const version = await getRustledgerVersion();
   assert(
     typeof version === "string" && version.length > 0,
     `version resolved: ${version}`,
   );
+}
 
+async function verifyIncludedFileParse(): Promise<void> {
   const snapshot = await parseLedgerFiles(FILES, "main.beancount");
   assert(snapshot.valid, "multi-file ledger with include is valid");
   assert(
@@ -10217,29 +10224,9 @@ async function main(): Promise<void> {
     types.filter((type) => type === "transaction").length === 2,
     "two transactions parsed",
   );
+}
 
-  await verifyPoisonedWorkerRecovery();
-  await verifyPatternLimits();
-  await verifyWorkerHeapLimit();
-  await verifyTransactionLookups();
-  await verifyLookupCostAndPrice();
-  await verifyBalanceSheetCurrentEarnings();
-  await verifyTrialBalanceAdjustment();
-  await verifyTrialBalanceRounding();
-  await verifyPeriodOpeningEquity();
-  await verifyWindowedPlaintextExport();
-  await verifyPlaintextExportValidityOptions();
-  await verifyPlaintextExportRoots();
-  await verifyPlaintextExportMetadataQuoting();
-  await verifyUnavailableUnrealizedPlugin();
-  await verifyEngineOnlyPluginsRefused();
-  await verifyDottedPluginPathsRefused();
-  await verifyMultiLinePlugins();
-  await verifyCurrencyAccountsBase();
-  await verifyCurrencyAccountDirectives();
-  await verifyCheckClosingMarkers();
-  await verifyJournalRoundTrip();
-
+async function verifyPadExpansion(): Promise<void> {
   const paddedSnapshot = await parseLedgerFiles(
     PAD_FILES,
     "main.beancount",
@@ -10289,7 +10276,9 @@ async function main(): Promise<void> {
     paddedCashBalance?.positions?.[0]?.units?.number === "100",
     "BQL materializes a transformed pad stream exactly once",
   );
+}
 
+async function verifyIncludeForms(): Promise<void> {
   // Non-.bean include: beancount permits `include "accounts.txt"`. The loader
   // fetches such files into the FileMap; confirm the WASM actually resolves the
   // include from a non-.bean key (relative to the including file) end-to-end.
@@ -10326,7 +10315,9 @@ async function main(): Promise<void> {
       globInclude.directives.filter((d) => d.type === "open").length === 2,
     "glob include expands to all matching files in the FileMap",
   );
+}
 
+async function verifyDuplicateEntryIds(): Promise<void> {
   // Duplicate-entry disambiguation: two byte-identical transactions share one
   // content hash, so buildEntryIdMap must give them distinct IDs (base, base:1).
   const dupLedger = await parseLedgerFiles(
@@ -10349,7 +10340,9 @@ async function main(): Promise<void> {
     idA !== idB && idB === `${idA}:1`,
     `duplicate entries get distinct IDs (${idA} vs ${idB})`,
   );
+}
 
+async function verifyIsolatedBlockBooking(): Promise<void> {
   // Source edits locate a transaction by hashing isolated source blocks. The
   // isolated parser must run booking too: raw CostSpecs for total/compound
   // costs hash differently from the full ledger's booked per-unit cost.
@@ -10438,7 +10431,9 @@ async function main(): Promise<void> {
       reductionFound.slice === reductionSlice,
     "lot-reduction source slice resolves with full-ledger inventory",
   );
+}
 
+async function verifyRawValidation(): Promise<void> {
   const validation = await rawValidate(
     {
       "bad.beancount":
@@ -10451,7 +10446,9 @@ async function main(): Promise<void> {
     validation.errors.some((error) => error.code === "E3001"),
     "unbalanced transaction reported as E3001",
   );
+}
 
+async function verifyNumberOnlyPostings(): Promise<void> {
   // Number-only postings must keep the authored amount (upstream interpolate
   // fix in @rustledger/wasm >= 0.24). 0.21 replaced -4 with the residual -10.
   const partialCurrencySnapshot = await parseLedgerFiles(
@@ -10544,7 +10541,9 @@ async function main(): Promise<void> {
     balancedNumberOnly.valid,
     "balanced number-only cash posting remains valid",
   );
+}
 
+async function verifyBqlBlockComments(): Promise<void> {
   const query = await queryLedgerFiles(
     FILES,
     "main.beancount",
@@ -10593,7 +10592,9 @@ async function main(): Promise<void> {
     quotedComment.rows[0].kept === "/* literal */",
     "comment syntax inside a string literal survives normalization byte-for-byte",
   );
+}
 
+async function verifyBqlTerminators(): Promise<void> {
   // Statement terminator (w23-routine/109): 0.24 resolved `FROM <table>;` —
   // a bare table name with no further clause, `;`-terminated — as a column
   // reference while the unterminated form resolved the table, so the shell
@@ -10641,7 +10642,9 @@ async function main(): Promise<void> {
       JSON.stringify(unterminatedCount.rows),
     "normalized ;-terminated query with a trailing comment returns the unterminated query's rows",
   );
+}
 
+async function verifyBqlUnicodeWhitespace(): Promise<void> {
   // Unicode whitespace (w23-routine/162): stock beanquery separates tokens on Python
   // `\s` while the engine only skips ASCII space/tab/CR/LF, so the shell
   // service folds the rest to spaces first. Verify against the LIVE engine
@@ -10682,7 +10685,9 @@ async function main(): Promise<void> {
     (foldedKept.rows[0] as { kept: string }).kept === "a\xa0b",
     "NBSP inside a string literal survives folding byte-for-byte",
   );
+}
 
+async function verifyQuotedFromNames(): Promise<void> {
   // Quoted FROM (w23-routine/115): the engine silently ignores a quoted FROM name and
   // runs in default postings scope, so the shell service unquotes
   // valid-identifier FROM names first. Verify against the LIVE engine that (a)
@@ -10722,7 +10727,9 @@ async function main(): Promise<void> {
       JSON.stringify(unquotedEntries.rows),
     "normalized quoted FROM returns the unquoted query's rows",
   );
+}
 
+async function verifyQuotedFromLiterals(): Promise<void> {
   // Non-SELECT quoted FROM string literals (w31-routine/517): BALANCES and
   // JOURNAL FROM clauses never take a table name, so leading double-quoted
   // string literals must survive normalizeBqlQueryForEngine / queryShell
@@ -10906,7 +10913,9 @@ async function main(): Promise<void> {
       `${quotedTable} keeps matching unquoted table query (w31-routine/524)`,
     );
   }
+}
 
+async function verifyColumnFolds(): Promise<void> {
   // Column fold (w23-routine/116): 0.24 folded a column FROM only in the bare-`;`
   // and `)`-terminated forms, while stock folds it in every form and tables
   // the dual `accounts` in every form — so the shell pipeline re-earns the
@@ -10940,6 +10949,9 @@ async function main(): Promise<void> {
     JSON.stringify(pipelineFold.rows) === JSON.stringify(nativeFold.rows),
     "pipelined with-clause column FROM returns the native-fold rows",
   );
+}
+
+async function verifyMixedCaseColumns(): Promise<void> {
   // w23-routine/176: stock resolves identifiers case-insensitively; the engine only
   // tables and functions, so the pipeline folds column names to lowercase.
   const upperColumn = await queryLedgerFiles(
@@ -10978,13 +10990,17 @@ async function main(): Promise<void> {
       );
     }
   });
-  const caseShell = new LedgerShellService(
-    fileMapRepoFactory({
-      "main.bean": FILES["main.beancount"],
-      "accounts.beancount": FILES["accounts.beancount"],
-    }) as never,
-    {} as never,
-  );
+}
+
+const caseShell = new LedgerShellService(
+  fileMapRepoFactory({
+    "main.bean": FILES["main.beancount"],
+    "accounts.beancount": FILES["accounts.beancount"],
+  }) as never,
+  {} as never,
+);
+
+async function verifyShellMixedCaseColumns(): Promise<void> {
   const caseRows = async (query: string) =>
     (
       await caseShell.queryShell({
@@ -11182,6 +11198,9 @@ async function main(): Promise<void> {
   console.log(
     "✓ mixed-case dotted entry attributes fold to lowercase and return stock values (w31-routine/527)",
   );
+}
+
+async function verifyQuotedAliases(): Promise<void> {
   // w23-routine/188: stock takes a quoted alias, 0.24's alias rule only a bare
   // name, so the pipeline unquotes `AS "p"` and the column answers as `p`.
   // Since 0.25 the engine takes the quoted alias too (w6/m14).
@@ -11239,6 +11258,9 @@ async function main(): Promise<void> {
   console.log(
     "✓ adjacent double-quoted aliases preserve token boundaries (w31-routine/533)",
   );
+}
+
+async function verifyNullBetween(): Promise<void> {
   // w23-routine/191: the engine refuses string BETWEEN once a NULL meets the bounds
   // (a payee-less transaction) but evaluates the ordering pair, so the
   // pipeline rewrites it and both spellings return the same rows.
@@ -11305,6 +11327,9 @@ async function main(): Promise<void> {
       `pipelined BETWEEN over a NULL counts no row: ${nullBetween} read ${JSON.stringify(pipelined.rows)}`,
     );
   }
+}
+
+async function verifyParenthesizedBetween(): Promise<void> {
   // w31-routine/532: parenthesized operands and parenthesized literal bounds
   // must also rewrite and answer stock beanquery's rows through LedgerShellService
   // over a ledger containing NULL payee and NULL cost_number rows.
@@ -11413,6 +11438,9 @@ async function main(): Promise<void> {
   console.log(
     "✓ LedgerShellService answers parenthesized BETWEEN operands and literal bounds over NULL rows (w31-routine/532)",
   );
+}
+
+async function verifyBalanceToleranceGrammar(): Promise<void> {
   // w23-routine/197: the engine's grammar also accepts the stock-invalid mid-currency
   // tolerance, so the snapshot reports it at its line while the valid
   // spelling stays clean.
@@ -11513,6 +11541,9 @@ async function main(): Promise<void> {
       !failingValidParen.errors.some((e) => e.code === "TOLERANCE"),
     "a valid parenthesized tolerance that genuinely fails keeps its E2002 error",
   );
+}
+
+async function verifyStockRefusedDirectives(): Promise<void> {
   // w23-routine/240: stock refuses these three and the engine (0.24.0) loads them, so
   // the snapshot reports each at its line. The raw-engine assertions say when
   // the engine catches up: delete that rule from `stock-syntax-errors.ts`.
@@ -11666,6 +11697,9 @@ async function main(): Promise<void> {
       `a ${first} balance before the open names the open date (got ${JSON.stringify(reported.errors.map((e) => `${e.line} ${e.message}`))})`,
     );
   }
+}
+
+async function verifyStockRefusedPostings(): Promise<void> {
   // w31-routine/120: stock's parser refuses a negative price, a merge cost and a
   // repeated cost component, on the posting's line; the engine (0.24.0) loads
   // each clean, and weighs `10 EUR @ -1.10 USD` as -11.00 USD. The raw-engine
@@ -11764,6 +11798,9 @@ async function main(): Promise<void> {
     postingAccepted.valid,
     `what stock accepts stays clean: a positive, zero or -0 price, a full cost spec, a compound cost (got ${JSON.stringify(postingAccepted.errors.map((e) => `${e.line} ${e.message}`))})`,
   );
+}
+
+async function verifyStockRefusedCosts(): Promise<void> {
   // w31-routine/148: stock refuses a cost and a price in two currencies, a per-unit
   // cost inside a total cost, a total price on a posting with no units, a
   // tags or links line after the first posting, and a `|` between a header's
@@ -12058,6 +12095,9 @@ async function main(): Promise<void> {
     ],
     "an indented comment or org-mode line no directive holds is reported at its line, as stock does; one under its own directive stays clean",
   );
+}
+
+async function verifyStockRefusedSpellings(): Promise<void> {
   // w31-routine/121: stock refuses an account with a colon after it, a string where a
   // dated line's flag goes, and a number with no leading digit. The engine
   // (0.24.0) books `Assets:Cash:` to `Assets:Cash`, reads the flagless header
@@ -12153,6 +12193,9 @@ async function main(): Promise<void> {
     spellingAccepted.valid,
     `what stock accepts stays clean: Assets:Cash- and Assets:9Cash, 0.50, 1. and 1,000.00, txn and a P flag, a key line, a colon in a string, a comment or an org-mode line (got ${JSON.stringify(spellingAccepted.errors.map((e) => `${e.line} ${e.message}`))})`,
   );
+}
+
+async function verifyStockRefusedCurrencies(): Promise<void> {
   // w31-routine/154: stock's currency ends in a capital or a digit, so it refuses
   // `QAB.`, `QAB_` and `QAB'` as an invalid token after `QAB`, and `QAB-` as
   // a `-` its grammar cannot take. The engine (0.24.0) books a currency named
@@ -12481,6 +12524,9 @@ async function main(): Promise<void> {
     strayAccepted.valid,
     `what stock accepts stays clean: a bool value, a grouped number, a tag value, a tag in a comment after a value, a lone capital before a comment, TRUE-1, custom values, a note's tags, a capital in an open list, a tolerance, a price expression, a comment after a close (got ${JSON.stringify(strayAccepted.errors.map((e) => `${e.line} ${e.message}`))})`,
   );
+}
+
+async function verifyRepeatedTerminators(): Promise<void> {
   // w23-routine/199: a run of trailing terminators is empty statements stock
   // tolerates; every `;` has to go or the bare `FROM postings` tail resolves
   // as a column.
@@ -12499,6 +12545,9 @@ async function main(): Promise<void> {
       `a trailing run of terminators answers: ${query}`,
     );
   }
+}
+
+async function verifyZeroBalanceText(): Promise<void> {
   // w23-routine/200: a running balance that nets to zero is blank in the text table,
   // matching the empty structured cell, not an invented `0 USD`.
   const zeroBalanceFiles = {
@@ -12524,6 +12573,9 @@ async function main(): Promise<void> {
     zeroBalanceText.includes("5 USD") && !zeroBalanceText.includes("0 USD"),
     "a zero-net running balance is blank in the text table",
   );
+}
+
+async function verifyMultiLotText(): Promise<void> {
   // w31-routine/434: a commodity held in two lots reads as its units summed in
   // the text table, as the structured cell and stock's units() read it, not as
   // a bare number per lot. Stock lists each lot with its cost; the engine
@@ -12567,6 +12619,9 @@ async function main(): Promise<void> {
       lotsCell.positions.filter((position) => "cost" in position).length === 2,
     `the raw engine's inventory cell carries each lot's cost (w6/m14; got ${JSON.stringify(lotsCell)})`,
   );
+}
+
+async function verifyNullCells(): Promise<void> {
   // w23-routine/m14/t007: through the real engine and mapper, a payee-less posting is
   // a null cell (not ""), a null GROUP BY key stays null beside real keys, and
   // an aggregate over no matches is null with its numeric dtype.
@@ -12609,6 +12664,14 @@ async function main(): Promise<void> {
     noMatch.types[0]?.dtype === "Decimal" && noMatch.rows[0]?.[0] === null,
     "an aggregate over no matches is null with its numeric dtype",
   );
+}
+
+async function verifyNativeFolds(): Promise<void> {
+  const nativeFold = await queryLedgerFiles(
+    FILES,
+    "main.beancount",
+    "SELECT count(*) FROM payee;",
+  );
   const pipelineBareEof = await queryLedgerFiles(
     FILES,
     "main.beancount",
@@ -12648,6 +12711,9 @@ async function main(): Promise<void> {
     JSON.stringify(pipelineStar.rows) === JSON.stringify(nativeStar.rows),
     "pipelined star over a column FROM returns the native-fold rows",
   );
+}
+
+async function verifyDistinctStarFolds(): Promise<void> {
   // w31-routine/496: lowercase/mixed-case `SELECT distinct * FROM <column>` must
   // match uppercase `SELECT DISTINCT *` through LedgerShellService without
   // tripping idColumnError.
@@ -12695,6 +12761,9 @@ async function main(): Promise<void> {
   console.log(
     "✓ lowercase/mixed-case SELECT distinct * FROM <column> matches SELECT DISTINCT * through LedgerShellService (w31-routine/496)",
   );
+}
+
+async function verifyHiddenColumnFolds(): Promise<void> {
   // w31-routine/516: sole `SELECT *` with hidden columns in WHERE/ORDER BY and
   // multi-item `SELECT *, <col>` / `SELECT <col>, *` over fold columns must
   // succeed with native 5/6 columns (without hidden-column lookup failures or
@@ -13284,7 +13353,9 @@ async function main(): Promise<void> {
   console.log(
     "✓ quoted FOLD_COLUMNS FROM names fail as unknown tables while bare fold and quoted tables succeed (w31-routine/526)",
   );
+}
 
+async function verifyStarAliases(): Promise<void> {
   // Star alias (w23-routine/127): the raw engine accepts `SELECT * AS x` and answers
   // it mismatched — one declared column over star-width rows — while stock
   // ParseErrors, so the query path refuses it before it runs.
@@ -13320,7 +13391,9 @@ async function main(): Promise<void> {
     bareStarAlias.errors.some((e) => e.severity === "error"),
     "the bare SELECT * x form stays loud",
   );
+}
 
+async function verifyCompositeEquality(): Promise<void> {
   // Composite equality (w23-routine/128, w31-routine/519): the raw engine
   // answers composite `=` / `!=` constant-False / constant-True while stock
   // refuses, across SELECT, BALANCES, and JOURNAL, so the query path refuses
@@ -13418,6 +13491,9 @@ async function main(): Promise<void> {
     JSON.stringify(scalarEq.rows) === `[{"e":true}]`,
     "scalar self-equality still answers through the guard",
   );
+}
+
+async function verifyShellCompositeEquality(): Promise<void> {
   // w31-routine/519: BALANCES and JOURNAL composite equality through engine + shell.
   const compositeShell = new LedgerShellService(
     fileMapRepoFactory({
@@ -13598,7 +13674,9 @@ async function main(): Promise<void> {
       `scalar extractor/control answers through compositeComparisonError (w31-routine/534): ${query}`,
     );
   }
+}
 
+async function verifyAmountEquality(): Promise<void> {
   // Bare amount equality (w23-routine/152): `amount` lives on balances/prices,
   // which FILES leaves empty, so these pins carry local fixtures. The
   // raw engine answers constant-False while stock refuses
@@ -13659,7 +13737,9 @@ async function main(): Promise<void> {
       ),
     "the query path refuses amount = amount on prices",
   );
+}
 
+async function verifyOrdinalIds(): Promise<void> {
   // Ordinal ids (w23-routine/153, w31-routine/519): the raw engine projects
   // positional ordinals for `id` while stock projects stable content hashes,
   // so the query path refuses any `id` mention before it runs across SELECT,
@@ -13725,6 +13805,9 @@ async function main(): Promise<void> {
     JSON.stringify(idFreeWhere.rows) === `[{"count(*)":2}]`,
     "id-free filtered queries still answer through the guard",
   );
+}
+
+async function verifyIdGroups(): Promise<void> {
   // Grouping and counting read no id value (w31-routine/283). The guard lets them
   // through because the ordinal is one per entry, shared by its postings,
   // so it partitions rows as stock's per-entry hash does; the oracle
@@ -13903,7 +13986,9 @@ async function main(): Promise<void> {
     );
     console.log(`✓ shell still refuses parenthesized value-reading id: ${query}`);
   }
+}
 
+async function verifyStringConcatenation(): Promise<void> {
   // String concatenation (w23-routine/154, w31-routine/520, w31-routine/538):
   // stock concatenates str + str while the raw engine refuses with a generic
   // numeric error across SELECT, BALANCES, and JOURNAL (including through
@@ -14012,7 +14097,9 @@ async function main(): Promise<void> {
       `valid BALANCES/JOURNAL query answers through string-concat guard with ${expectedRows} rows: ${query}`,
     );
   }
+}
 
+async function verifyDateArithmetic(): Promise<void> {
   // Date arithmetic (w23-routine/165): 0.24 refused every date pair, and the
   // query path named date_add/date_diff. Since 0.25 the engine shifts a date
   // by days and counts the days between two, as stock, and the refusal is
@@ -14041,7 +14128,9 @@ async function main(): Promise<void> {
       negDateKept.errors.some((e) => e.severity === "error"),
     "neg(date) is still refused, as stock refuses it",
   );
+}
 
+async function verifyImpossibleDateLiterals(): Promise<void> {
   // Impossible date literals (w31-routine/196): stock refuses `2026-06-31` while the
   // raw engine reads it as `2026 - 06 - 31`, so the query path refuses it by
   // name in every statement form. When the raw check fails, the engine has
@@ -14086,7 +14175,9 @@ async function main(): Promise<void> {
       `a real date and a quoted one still answer through the guard: ${query} (got ${JSON.stringify(realDate.rows)})`,
     );
   }
+}
 
+async function verifyOpenScopeSummaries(): Promise<void> {
   // OPEN-scope summarization (w23-routine/166): stock's `FROM OPEN ON <date>`
   // leads with a synthetic opening-balances entry dated `<date>−1`, where
   // 0.24 filtered a plain suffix. Since 0.25 the engine synthesizes the
@@ -14114,7 +14205,9 @@ async function main(): Promise<void> {
       `${query} answers stock's rows, the summary entry included (w6/m14; got ${JSON.stringify(opened)})`,
     );
   }
+}
 
+async function verifyStrArguments(): Promise<void> {
   // str() input domain (w23-routine/155): 0.24 refused positions,
   // inventories and sets. Since 0.25 the engine reads a position and an
   // inventory as stock, and a set as its members where stock prints
@@ -14144,7 +14237,9 @@ async function main(): Promise<void> {
     JSON.stringify(strScalar.rows) === `[{"s":"3000.00"}]`,
     "scalar str() still stringifies",
   );
+}
 
+async function verifyQuotedIdentifiers(): Promise<void> {
   // Quoted identifiers (w23-routine/157): 0.24 read `"name"` as a string
   // literal where stock reads the column, and the query path refused it.
   // Since 0.25 the engine reads the column too, and the refusal is gone
@@ -14170,7 +14265,9 @@ async function main(): Promise<void> {
     JSON.stringify(quotedFallback.rows) === `[{"\\"nonexistent\\"":"nonexistent"}]`,
     "unknown quoted names still fall back to literals through the guard",
   );
+}
 
+async function verifyInventoryGroupBy(): Promise<void> {
   // Inventory GROUP BY (w23-routine/129): the raw engine collapses GROUP BY balance
   // into one group while DISTINCT finds each value, so the query path
   // refuses the named and ordinal forms — and scalar grouping still answers.
@@ -14264,6 +14361,9 @@ async function main(): Promise<void> {
       !positionUnitsGroups.errors.some((e) => e.severity === "error"),
     "the query path still answers GROUP BY units(position), an amount",
   );
+}
+
+async function verifySetGroupBy(): Promise<void> {
   // Set GROUP BY (w31-routine/351): 0.24 keyed a set by the order its members
   // were written in, so one tag set written in two orders read as two
   // groups. Since 0.25 the engine keys it by its members (w6/m14). The query
@@ -14461,6 +14561,9 @@ async function main(): Promise<void> {
   console.log(
     "✓ GROUP BY coalesce(…) over inventories and sets is refused while scalar forms answer (w31-routine/542)",
   );
+}
+
+async function verifyValueTargets(): Promise<void> {
   // value(position, 'CCY') target (w23-routine/184): the raw engine ignores a target
   // it cannot resolve and returns units, so the query path refuses a literal
   // target the ledger does not name — and a named one still answers.
@@ -14495,6 +14598,9 @@ async function main(): Promise<void> {
       !knownValue.errors.some((e) => e.severity === "error"),
     "a ledger-named value() target still answers through the guard",
   );
+}
+
+async function verifyParenthesizedValueTargets(): Promise<void> {
   // w31-routine/531: parenthesized literal currency targets bypass a bare
   // LITERAL match; the shell refuses unknown/wrong-case ones while allowing
   // known currency and non-literal controls.
@@ -14564,6 +14670,9 @@ async function main(): Promise<void> {
   console.log(
     "✓ LedgerShellService refuses parenthesized unknown/wrong-case value() targets and allows known/date controls (w31-routine/531)",
   );
+}
+
+async function verifyJoinstrArity(): Promise<void> {
   // joinstr arity (w23-routine/186): the raw engine appends the extra arguments to the
   // joined list, so the query path refuses them and the one-argument form
   // still answers.
@@ -14598,6 +14707,9 @@ async function main(): Promise<void> {
       !oneArgJoinstr.errors.some((e) => e.severity === "error"),
     "one-argument joinstr still answers through the guard",
   );
+}
+
+async function verifyOrdinalRange(): Promise<void> {
   // Key-list ordinals (w23-routine/187): past i64::MAX the raw engine constant-folds
   // GROUP/ORDER BY ordinals into silent answers and reads PIVOT BY 0 as
   // column 1, so the query path refuses them while real ordinals answer.
@@ -14643,6 +14755,9 @@ async function main(): Promise<void> {
       !realOrdinal.errors.some((e) => e.severity === "error"),
     "in-range ordinals still answer through the guard",
   );
+}
+
+async function verifyShellOrdinals(): Promise<void> {
   // w31-routine/528: `routeIntegerLiterals` must track parenthesis depth when
   // exempting GROUP BY / ORDER BY / PIVOT BY ordinals so inner `)` never ends
   // the exemption list (turning a dead-zone ordinal into `decimal()` and
@@ -14812,6 +14927,9 @@ async function main(): Promise<void> {
   console.log(
     "✓ LedgerShellService refuses out-of-range ordinals and PIVOT BY 0 after limit/having keys while preserving genuine HAVING/LIMIT clauses (w31-routine/548)",
   );
+}
+
+async function verifyPivotGroupCoverage(): Promise<void> {
   // GROUP-BY coverage on PIVOT BY and function keys (w23-routine/189): the key list
   // ends at the clause word and keeps a function key's parens, so a grouped
   // column after `month(date)` or before `PIVOT BY` is never called bare.
@@ -14831,6 +14949,9 @@ async function main(): Promise<void> {
       `a grouped column is not called bare: ${query.slice(query.indexOf("GROUP"))}`,
     );
   }
+}
+
+async function verifyBooleanPredicates(): Promise<void> {
   // A parenthesized predicate compared to a bool is bool = bool (w23-routine/193): the
   // mixed-comparison guard keeps the group instead of stripping it into a
   // phantom `2 = TRUE`, so the engine answers.
@@ -14853,7 +14974,9 @@ async function main(): Promise<void> {
     scalarGroup.rows.length === 2,
     "scalar grouping still answers through the guard",
   );
+}
 
+async function verifyGroupCoverage(): Promise<void> {
   // GROUP-BY coverage (w23-routine/131): the raw engine reports each group's
   // first-row value for bare non-grouped columns while stock refuses, so
   // the query path refuses — and covered grouping still answers.
@@ -14905,7 +15028,9 @@ async function main(): Promise<void> {
     coveredGroup.rows.length === 3,
     "covered grouping still answers through the guard",
   );
+}
 
+async function verifyNestedGroupCoverage(): Promise<void> {
   // w31-routine/529: per-scope GROUP-BY coverage across subqueries with inner
   // parens, nested grouped subqueries, and parenthesized bare columns/keys.
   const coverageShell = new LedgerShellService(
@@ -15089,7 +15214,9 @@ async function main(): Promise<void> {
   console.log(
     "✓ LedgerShellService refuses expressions of non-grouped columns and keeps functions of keys and aggregates (w31-routine/632)",
   );
+}
 
+async function verifyDuplicateAliases(): Promise<void> {
   // w31-routine/610: duplicate `AS` aliases in `GROUP BY` and `FROM (SELECT …)`
   // subqueries resolve last-wins across all 5 BQL guards and rewriters
   // (`inventory-group-by-guard`, `stock-group-keys`, `stock-meta-comparisons`).
@@ -15192,7 +15319,9 @@ async function main(): Promise<void> {
   console.log(
     "✓ LedgerShellService resolves duplicate AS aliases last-wins across all 5 BQL guards/rewriters (w31-routine/610)",
   );
+}
 
+async function verifyMixedTypeComparisons(): Promise<void> {
   // Mixed-type comparison (w23-routine/132): the raw engine filters everything out
   // instead of coercing, while the typed form matches and stock refuses,
   // so the query path refuses the mixed =/!=/IN forms — and same-typed
@@ -15236,7 +15365,9 @@ async function main(): Promise<void> {
     JSON.stringify(typedEq.rows) === `[{"count(*)":1}]`,
     "same-typed numeric comparison still answers through the guard",
   );
+}
 
+async function verifyParenthesizedMixedTypes(): Promise<void> {
   // w31-routine/530: parenthesized IN / NOT IN operands and elements and
   // parenthesized boolean predicate groups must be refused instead of silently
   // answering 0 rows or all rows, while valid parenthesized controls pass.
@@ -15501,7 +15632,9 @@ async function main(): Promise<void> {
   console.log(
     "✓ LedgerShellService refuses mixed-type comparisons on units, convert, account_balance, abs, neg, weekday, startswith, and endswith (w31-routine/535)",
   );
+}
 
+async function verifyIntegerMagnitudes(): Promise<void> {
   // Integer magnitudes (w23-routine/133): the raw engine throws on dead-zone
   // literals, silently truncates LIMIT past 2^32 to its low 32 bits,
   // misreports past-MAX literals as a position-0 syntax error, and
@@ -15657,6 +15790,9 @@ async function main(): Promise<void> {
       `the query path refuses ${query} naming ${marker}`,
     );
   }
+}
+
+async function verifyCompoundOverflow(): Promise<void> {
   // w31-routine/616: raw engine still NULLs compound constant overflow and
   // rejects overflowing BETWEEN bounds as type errors, while safe controls pass.
   const rawCompoundOverflow = await withLedger(
@@ -15701,7 +15837,9 @@ async function main(): Promise<void> {
       `safe compound/BETWEEN control still runs cleanly: ${safeQuery}`,
     );
   }
+}
 
+async function verifyDecimalPrecision(): Promise<void> {
   // Decimal precision (w23-routine/160): the raw engine silently half-up rounds
   // literals whose mantissa exceeds MAX, and zeroes fractions past the
   // 28-place scale — stock renders both exactly — so the query path
@@ -15782,7 +15920,9 @@ async function main(): Promise<void> {
       smallLimit.rows.length === 1,
     "small arithmetic and small LIMITs still answer through the pipeline",
   );
+}
 
+async function verifyAliasedNullDtypes(): Promise<void> {
   // Aliased all-NULL dtypes (w23-routine/134): the name fallback reports the
   // alias's lookalike type, so the shell attributes dtypes with the
   // query's own SELECT aliases and reports `unknown` for an alias over
@@ -15814,7 +15954,9 @@ async function main(): Promise<void> {
       `${query} reports dtype ${expected}`,
     );
   }
+}
 
+async function verifyMaskedNames(): Promise<void> {
   // Masked unknown names (w23-routine/135, w31-routine/521): the raw engine
   // resolves value-clause names lazily, so empty input masks unknown
   // functions/columns with a clean empty result — the query path re-runs
@@ -15901,7 +16043,9 @@ async function main(): Promise<void> {
       !goodEmptyCount.errors.some((e) => e.severity === "error"),
     "genuinely empty results stay clean through the probe",
   );
+}
 
+async function verifyShellMaskedNames(): Promise<void> {
   // w31-routine/521: postings FROM entry filters, OPEN ON / CLOSE ON windows,
   // and BALANCES probes (without LIMIT 1) through LedgerShellService.
   const maskedShell = new LedgerShellService(
@@ -15959,7 +16103,9 @@ async function main(): Promise<void> {
   console.log(
     "✓ LedgerShellService unmasks FROM filters/windows and BALANCES without breaking valid empties (w31-routine/521)",
   );
+}
 
+async function verifyDerivedColumnDtypes(): Promise<void> {
   // Derived-column dtypes on empty results (w23-routine/136 core): the
   // account-set columns keep their schema dtype with zero rows, like
   // stored columns — while aliases shadowing those names stay `unknown`
@@ -15990,7 +16136,9 @@ async function main(): Promise<void> {
       `${query} keeps dtypes ${expected}`,
     );
   }
+}
 
+async function verifyAmountColumnDtypes(): Promise<void> {
   // Amount-column dtypes without values (w23-routine/167): `price`
   // (postings), `amount` (prices/balances), and `discrepancy`
   // (balances) report `Amount` on zero rows and all-NULL cells, and
@@ -16044,6 +16192,9 @@ async function main(): Promise<void> {
       `${query} keeps dtypes ${expected}`,
     );
   }
+}
+
+async function verifyAccountDates(): Promise<void> {
   // 0.25 reads the accounts table's open and close as the directives, where
   // the service serves their dates (account-dates.ts, w6/m14). Red once the
   // engine reads a date again: the rewrite can go then.
@@ -16076,6 +16227,9 @@ async function main(): Promise<void> {
       )),
     "a subquery over the accounts table reads its open dates too (w6/m14)",
   );
+}
+
+async function verifyNullFromBalance(): Promise<void> {
   // The engine's FROM reads the running balance as NULL, where stock and its
   // own WHERE read an inventory. Red once it agrees: from-column-guard.ts can
   // let `FROM balance IS [NOT] NULL` run then.
@@ -16090,7 +16244,9 @@ async function main(): Promise<void> {
     JSON.stringify(nullBalances) === "[false,true]",
     `the raw engine's FROM has no running balance, its WHERE does (got ${JSON.stringify(nullBalances)})`,
   );
+}
 
+async function verifyStringDtypes(): Promise<void> {
   // Expression-typed string dtypes (w23-routine/146): a string literal or
   // string-function call reports `str` whatever the values look like —
   // value sniffing mistyped `'3000.00'` and `str(number)` as Decimal and
@@ -16117,7 +16273,9 @@ async function main(): Promise<void> {
       `${query} reports dtypes ${expected}`,
     );
   }
+}
 
+async function verifyTextHeaderWidths(): Promise<void> {
   // Text header widths (w23-routine/138): columns size to the wider of header
   // and values, so a long name over narrow values renders in full.
   const narrowText = queryResultToText(
@@ -16144,7 +16302,9 @@ async function main(): Promise<void> {
     emptyText === "",
     "text still renders zero rows as the empty string",
   );
+}
 
+async function verifyNamedWindows(): Promise<void> {
   // Windows over named FROM (w23-routine/139, w31-routine/508): the raw engine
   // numbers windows only in its default postings scope, failing named tables
   // (bare and `#`-sigilled) with a bogus subquery error — so the pipeline drops
@@ -16229,6 +16389,9 @@ async function main(): Promise<void> {
       rescuedQuoted.rows.length === 2,
     "pipelined postings windows number like the bare form",
   );
+}
+
+async function verifyShellNamedWindows(): Promise<void> {
   // w31-routine/508: `#postings` rescues identically to `postings` and bare
   // across LedgerShellService (shared by MCP, REST, and GraphQL).
   const windowShell = new LedgerShellService(
@@ -16492,7 +16655,9 @@ async function main(): Promise<void> {
     (subqueryWindow.table?.rows.length ?? 0) === 2,
     "a window call solely inside a (SELECT …) subquery still runs cleanly (w31-routine/537)",
   );
+}
 
+async function verifyDirectiveCounts(): Promise<void> {
   const count = await countDirectives(
     "2024-01-01 open Assets:Cash USD\n2024-01-02 open Income:Z USD\n",
   );
@@ -16518,7 +16683,9 @@ async function main(): Promise<void> {
     workerCount === 4 && inProcessCount === 4,
     `the worker-pool directive count matches the in-process count across an include (worker ${workerCount}, in-process ${inProcessCount})`,
   );
+}
 
+async function verifySourceFormatting(): Promise<void> {
   const formatted = await formatSource(
     '2024-01-15 * "x" "y"\n  Assets:Cash 100 USD\n  Income:Z -100 USD\n',
   );
@@ -16526,7 +16693,9 @@ async function main(): Promise<void> {
     formatted.formatted !== null && formatted.formatted.includes("Assets:Cash"),
     "format() returns aligned source",
   );
+}
 
+async function verifyDirectiveReports(): Promise<void> {
   // Tier-2 directive-walk reports against REAL parsed WASM directives.
   const directives = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.getDirectives(),
@@ -16619,7 +16788,9 @@ async function main(): Promise<void> {
       assetsTree.balance_children.USD === "2950",
     "Assets subtree rolls up to 2950 USD",
   );
+}
 
+async function verifyCostLotValuation(): Promise<void> {
   // Cost-lot valuation (issue #5): a held-at-cost position with NO market price
   // must value at_value to its COST (fava get_market_value fallback), not units.
   const heldSnapshot = await parseLedgerFiles(
@@ -16643,20 +16814,23 @@ async function main(): Promise<void> {
     heldTree.balance.HOOL === undefined,
     "at_value does not leave the position in raw HOOL units",
   );
+}
 
-  // fava plugin parity: `fava.plugins.*` directives are stripped before parse
-  // (so the WASM does not emit E8005 / mark the ledger invalid) and reapplied in
-  // the TS post-parse layer.
-  const amortizeSource = [
-    'plugin "fava.plugins.amortize_over"',
-    "2017-01-01 open Assets:Prepaid-Expenses",
-    "2017-01-01 open Expenses:Insurance:Auto",
-    '2017-06-01 * "Amortize car insurance"',
-    "  amortize_months: 3",
-    "  Assets:Prepaid-Expenses  -600.00 USD",
-    "  Expenses:Insurance:Auto",
-    "2017-06-15 balance Assets:Prepaid-Expenses -200.00 USD",
-  ].join("\n");
+// fava plugin parity: `fava.plugins.*` directives are stripped before parse
+// (so the WASM does not emit E8005 / mark the ledger invalid) and reapplied in
+// the TS post-parse layer.
+const amortizeSource = [
+  'plugin "fava.plugins.amortize_over"',
+  "2017-01-01 open Assets:Prepaid-Expenses",
+  "2017-01-01 open Expenses:Insurance:Auto",
+  '2017-06-01 * "Amortize car insurance"',
+  "  amortize_months: 3",
+  "  Assets:Prepaid-Expenses  -600.00 USD",
+  "  Expenses:Insurance:Auto",
+  "2017-06-15 balance Assets:Prepaid-Expenses -200.00 USD",
+].join("\n");
+
+async function verifyAmortizeOver(): Promise<void> {
   const amortizeSnap = await parseLedgerFiles(
     { "main.beancount": amortizeSource },
     "main.beancount",
@@ -16709,6 +16883,9 @@ async function main(): Promise<void> {
     !amortizeSnap.errors.some((e) => e.severity === "error"),
     "balance assertions validate against the post-plugin stream",
   );
+}
+
+async function verifyUnusedPadRechecks(): Promise<void> {
   // w21/704: an unused pad re-checks the ledger without it (w21/675); that
   // re-check skipped the plugins, so the amortized balance failed at -600.00.
   const unusedPadSource = [
@@ -16839,6 +17016,9 @@ async function main(): Promise<void> {
       JSON.stringify([["E2003", 6]]),
     `the pad after an unused one raises no Multiple pad directives (got ${padAfterUnused.errors.map((e) => `${e.code}@${e.line}`)})`,
   );
+}
+
+async function verifyTwinPads(): Promise<void> {
   // w31-routine/272: twin pads (one day, account and source) share their key and the
   // one padding the engine books, so neither read as unused: rustledger's
   // "Multiple pad directives" stayed and the 09-05 failure was never checked.
@@ -16898,17 +17078,21 @@ async function main(): Promise<void> {
       JSON.stringify(["E2003@other.beancount:1 Unused Pad entry"]),
     `twin pads across files report the one on the earlier line (got ${JSON.stringify(twinPadsAcrossFiles)})`,
   );
-  // w31-routine/014: rustledger fills a pad's balance in the pass that checks it and
-  // never checks the padding against an `open`, so each of these loaded
-  // clean. The expected errors are bean-check 3.2.3's, on the same lines.
-  const padErrors = async (...lines: string[]) =>
-    (
-      await parseLedgerFiles(
-        { "main.beancount": lines.join("\n") },
-        "main.beancount",
-        { today: "2099-01-01" },
-      )
-    ).errors.map((e) => `${e.code}@${e.line} ${e.message}`);
+}
+
+// w31-routine/014: rustledger fills a pad's balance in the pass that checks it and
+// never checks the padding against an `open`, so each of these loaded
+// clean. The expected errors are bean-check 3.2.3's, on the same lines.
+const padErrors = async (...lines: string[]) =>
+  (
+    await parseLedgerFiles(
+      { "main.beancount": lines.join("\n") },
+      "main.beancount",
+      { today: "2099-01-01" },
+    )
+  ).errors.map((e) => `${e.code}@${e.line} ${e.message}`);
+
+async function verifyPadSizing(): Promise<void> {
   const selfPad = await padErrors(
     "2026-09-01 open Assets:A USD",
     "2026-09-03 pad Assets:A Assets:A",
@@ -17120,24 +17304,28 @@ async function main(): Promise<void> {
       !transformedPads.some((e) => e.includes("Prepaid")),
     `a self pad and a source's currency are checked on amortize_over's stream (got ${JSON.stringify(transformedPads)})`,
   );
-  // w21/708: rustledger books a sale from an AVERAGE position at the average
-  // cost; Beancount 3.2 refuses it, as the CLI does.
-  const averageSource = (booking: string) =>
-    [
-      `2024-01-01 open Assets:Broker VTI "${booking}"`,
-      "2024-01-01 open Assets:Cash USD",
-      "2024-01-01 open Income:Gains USD",
-      '2024-01-02 * "Buy"',
-      "  Assets:Broker  10 VTI {100 USD}",
-      "  Assets:Cash  -1000 USD",
-      '2024-02-02 * "Buy"',
-      "  Assets:Broker  10 VTI {200 USD}",
-      "  Assets:Cash  -2000 USD",
-      '2024-06-01 * "Sell"',
-      "  Assets:Broker  -10 VTI {} @ 300 USD",
-      "  Assets:Cash  3000 USD",
-      "  Income:Gains",
-    ].join("\n");
+}
+
+// w21/708: rustledger books a sale from an AVERAGE position at the average
+// cost; Beancount 3.2 refuses it, as the CLI does.
+const averageSource = (booking: string) =>
+  [
+    `2024-01-01 open Assets:Broker VTI "${booking}"`,
+    "2024-01-01 open Assets:Cash USD",
+    "2024-01-01 open Income:Gains USD",
+    '2024-01-02 * "Buy"',
+    "  Assets:Broker  10 VTI {100 USD}",
+    "  Assets:Cash  -1000 USD",
+    '2024-02-02 * "Buy"',
+    "  Assets:Broker  10 VTI {200 USD}",
+    "  Assets:Cash  -2000 USD",
+    '2024-06-01 * "Sell"',
+    "  Assets:Broker  -10 VTI {} @ 300 USD",
+    "  Assets:Cash  3000 USD",
+    "  Income:Gains",
+  ].join("\n");
+
+async function verifyAverageSales(): Promise<void> {
   const averageErrors = (
     await parseLedgerFiles(
       { "main.beancount": averageSource("AVERAGE") },
@@ -17192,6 +17380,9 @@ async function main(): Promise<void> {
       `the AVERAGE error stays on its sale written ${JSON.stringify(sale)} (got ${located?.file}:${located?.line})`,
     );
   }
+}
+
+async function verifyUniquePrices(): Promise<void> {
   // w21/735: rustledger's unique_prices flagged every same-day repeat, equal
   // ones too; Beancount refuses only prices that disagree, once per day.
   const priceErrors = (
@@ -17216,6 +17407,9 @@ async function main(): Promise<void> {
       JSON.stringify(["main.beancount:7 Disagreeing price entries"]),
     `unique_prices refuses only disagreeing prices, on bean-check's line (got ${JSON.stringify(priceErrors)})`,
   );
+}
+
+async function verifyOneCommodity(): Promise<void> {
   // w21/736: rustledger's onecommodity honoured none of Beancount's opt-outs
   // and repeated an account once per transaction, without a location.
   const oneCommodity = (
@@ -17317,6 +17511,9 @@ async function main(): Promise<void> {
       `${header}${optOut === undefined ? "" : ` with onecommodity: ${optOut}`} reads as Python's re and truthiness do (got ${JSON.stringify(errors)})`,
     );
   }
+}
+
+async function verifyCloseTree(): Promise<void> {
   // w21/737: close_tree's child closes were added after the engine validated,
   // and its auto_accounts opened no account named only by a close.
   const closeTree = async (source: string[]) =>
@@ -17593,6 +17790,9 @@ async function main(): Promise<void> {
     JSON.stringify(beforePosting) === JSON.stringify(lateChild2),
     `the posting to the late child adds no error (got ${JSON.stringify(beforePosting)} then ${JSON.stringify(lateChild2)})`,
   );
+}
+
+async function verifyPromotedPluginErrors(): Promise<void> {
   // w21/739: nounused and check_commodity came back as warnings, which the
   // server drops, and the engine's pedantic ran no nounused.
   for (const plugin of ["nounused", "check_commodity", "pedantic"]) {
@@ -17630,6 +17830,9 @@ async function main(): Promise<void> {
       `${plugin} reports what bean-check does (got ${JSON.stringify(strict)})`,
     );
   }
+}
+
+async function verifyCheckAverageCost(): Promise<void> {
   // w31-routine/020: 0.24's check_average_cost warned with no line, which
   // the server drops, and averaged an inventory of its own: lots in another
   // cost currency counted, a sale removed at the average, short positions
@@ -17811,6 +18014,9 @@ async function main(): Promise<void> {
       `check_average_cost on ${label} answers as bean-check does`,
     );
   }
+}
+
+async function verifyPluginErrorPlaces(): Promise<void> {
   // w21/740: leafonly, noduplicates and coherent_cost errors had no file or
   // line (coherent_cost none at all), and leafonly came once per posting.
   const placedErrors = (
@@ -17860,6 +18066,9 @@ async function main(): Promise<void> {
       ),
     `built-in plugins' errors land on bean-check's lines (got ${JSON.stringify(placedErrors)})`,
   );
+}
+
+async function verifyUniquePricesOrder(): Promise<void> {
   // w21/754: unique_prices counted implicit_prices' prices whatever the order,
   // so a buy beside a written price was refused under pedantic.
   for (const [first, second, refused] of [
@@ -17967,6 +18176,9 @@ async function main(): Promise<void> {
       `w31-routine/608 ${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
     );
   }
+}
+
+async function verifyPluginBundles(): Promise<void> {
   // w31-routine/155: Beancount's two bundles did not run their plugins. The engine
   // refused `auto` with E8005 and opened no account, and its `pedantic` ran
   // no check_drained, so closing an account that held money read clean.
@@ -18061,6 +18273,9 @@ async function main(): Promise<void> {
       `${plugins.join(", ")} closing ${drained ? "a drained" : "a funded"} ${closed} matches bean-check (got ${JSON.stringify(balances)})`,
     );
   }
+}
+
+async function verifyNounusedOrder(): Promise<void> {
   // w21/757: nounused counted close_tree's closes as uses whatever the order.
   for (const [first, second, unused] of [
     ["nounused", "close_tree", true],
@@ -18095,6 +18310,9 @@ async function main(): Promise<void> {
       `${first} then ${second} matches bean-check (got ${JSON.stringify(idle)})`,
     );
   }
+}
+
+async function verifyIncludeErrorPlaces(): Promise<void> {
   // w21/772: a missing file included twice was listed twice at the first
   // include, and a file the ledger does not read could take the blame.
   const missingTwice = (
@@ -18186,6 +18404,9 @@ async function main(): Promise<void> {
       `${name} is placed at ${expected} (got ${JSON.stringify(cycles)})`,
     );
   }
+}
+
+async function verifyAverageErrorPlaces(): Promise<void> {
   // w21/733: a posting flag was read as the sale's account.
   const flagged = (
     await parseLedgerFiles(
@@ -18213,7 +18434,9 @@ async function main(): Promise<void> {
     ).errors.length === 0,
     "the same sale from a FIFO position books cleanly",
   );
+}
 
+async function verifyAmortizedStreams(): Promise<void> {
   const firstElidedAmortizeSource = [
     'plugin "fava.plugins.amortize_over"',
     "2017-01-01 open Assets:Prepaid-Expenses",
@@ -18285,7 +18508,9 @@ async function main(): Promise<void> {
       queriedNarrations.has("Amortize car insurance (3/3)"),
     `BQL observes all 3 amortized transactions (got ${queriedNarrations.size})`,
   );
+}
 
+async function verifyForecastPlugin(): Promise<void> {
   // forecast parity: keep the existing `fava.plugins.forecast` declaration and
   // reproduce the old Fava/dateutil month-end behavior. Rustledger's native
   // forecast clamps Jan 31 to Feb 28 then Mar 28, so this fixture deliberately
@@ -18352,7 +18577,9 @@ async function main(): Promise<void> {
       ),
     "invalid forecast input fails the ledger closed",
   );
+}
 
+async function verifyRefusedPluginEntries(): Promise<void> {
   // A refused forecast template or amortize_months value is placed at its own
   // entry, as `bea check` reads this ledger: f1.bean:20, :24 and :29. It had
   // no file or line, so the two amortize errors could not be told apart
@@ -18584,7 +18811,9 @@ async function main(): Promise<void> {
       amountPreview.newErrors[0]?.source?.lineno === 7,
     `a write adding amortize_months: 3 USD previews it refused at main.bean:7, as bea check does (got ${JSON.stringify(amountPreview)})`,
   );
+}
 
+async function verifyLinkedDocuments(): Promise<void> {
   // link_documents path parity: path-valued metadata must resolve relative to
   // the referencing entry's source file, not broaden to every same-basename,
   // same-account Document in the ledger.
@@ -18621,27 +18850,31 @@ async function main(): Promise<void> {
     linkedDocuments.length === 1,
     `link_documents resolves one source-relative document (got ${linkedDocuments.length})`,
   );
+}
 
-  // A `document:` that matches nothing is fava's DocumentError at the entry:
-  // stock bean-check exits 1 with `main.bean:7: Document not found: …`. It
-  // was an unlocated warning, so every check surface read the ledger as clean
-  // (w31-routine/134).
-  const placed = (errors: readonly BeancountError[]) =>
-    JSON.stringify(
-      errors.map((error) => `${error.file}:${error.line} ${error.severity}`),
-    );
-  const missingDocumentSource = [
-    'option "operating_currency" "USD"',
-    'plugin "fava.plugins.link_documents"',
-    "",
-    "2026-01-01 open Assets:Cash USD",
-    "2026-01-01 open Expenses:Food USD",
-    "",
-    '2026-08-30 * "qa" "with a missing document"',
-    '  document: "qa-missing.pdf"',
-    "  Assets:Cash   -1.00 USD",
-    "  Expenses:Food  1.00 USD",
-  ].join("\n");
+// A `document:` that matches nothing is fava's DocumentError at the entry:
+// stock bean-check exits 1 with `main.bean:7: Document not found: …`. It
+// was an unlocated warning, so every check surface read the ledger as clean
+// (w31-routine/134).
+const placed = (errors: readonly BeancountError[]) =>
+  JSON.stringify(
+    errors.map((error) => `${error.file}:${error.line} ${error.severity}`),
+  );
+
+const missingDocumentSource = [
+  'option "operating_currency" "USD"',
+  'plugin "fava.plugins.link_documents"',
+  "",
+  "2026-01-01 open Assets:Cash USD",
+  "2026-01-01 open Expenses:Food USD",
+  "",
+  '2026-08-30 * "qa" "with a missing document"',
+  '  document: "qa-missing.pdf"',
+  "  Assets:Cash   -1.00 USD",
+  "  Expenses:Food  1.00 USD",
+].join("\n");
+
+async function verifyMissingLinkedDocuments(): Promise<void> {
   const missingDocument = await parseLedgerFiles(
     { "main.bean": missingDocumentSource },
     "main.bean",
@@ -18873,7 +19106,9 @@ async function main(): Promise<void> {
     },
     "a bare number, date or sum names no document; a quoted string, account, currency or tag does (w31-routine/345)",
   );
+}
 
+async function verifyInvalidBqlErrors(): Promise<void> {
   // Invalid BQL does NOT throw — rustledger reports it in QueryResult.errors
   // (the shell service maps these to BadUserInputError instead of returning an
   // empty successful table).
@@ -18918,7 +19153,9 @@ async function main(): Promise<void> {
     String(decimalControl.rows[0]?.[0]).includes("9007199254740993"),
     "decimal literal preserves exact digits",
   );
+}
 
+async function verifySnapshotCache(): Promise<void> {
   // Parsed-snapshot cache: same content + same effective today → the SAME
   // frozen snapshot object (no re-parse); a different today → a distinct entry.
   const cacheFixture = {
@@ -18953,7 +19190,9 @@ async function main(): Promise<void> {
     Object.isFrozen(snapA) && Object.isFrozen(snapA.directives),
     "cached snapshots are frozen (shared across requests)",
   );
+}
 
+async function verifyUnsupportedPlugins(): Promise<void> {
   const unsupportedSnap = await parseLedgerFiles(
     {
       "main.beancount": [
@@ -19000,7 +19239,9 @@ async function main(): Promise<void> {
       ),
     `a misspelled fava plugin is an error on its line with the nearest name (got ${placed(misspelled)})`,
   );
+}
 
+async function verifyDocumentExistence(): Promise<void> {
   // Document existence: the WASM has no filesystem, so its E8001/E7006 checks
   // always fail. `parseLedgerFiles` reconciles them against the real repo file
   // inventory (`repoPaths`).
@@ -19045,6 +19286,9 @@ async function main(): Promise<void> {
     !docMissing.valid,
     "a ledger referencing a missing document is invalid",
   );
+}
+
+async function verifyDocumentPaths(): Promise<void> {
   // w31-routine/393: bean-check 3.2.3 reads each path with `os.path.exists`. A name
   // holding a line break was dropped unread, and a folder was missing.
   for (const [path, valid] of [
@@ -19073,7 +19317,9 @@ async function main(): Promise<void> {
       `document ${JSON.stringify(path)} reads ${valid ? "clean" : "missing"}, as stock (got ${JSON.stringify(shown)})`,
     );
   }
+}
 
+async function verifyDocumentRoots(): Promise<void> {
   // `option "documents"` root (E7006): @rustledger/wasm ≥0.24 no longer emits
   // the check, and could not tell without a filesystem. Discovery reports a
   // root with nothing under it in the repo inventory, once, on its option line
@@ -19107,7 +19353,9 @@ async function main(): Promise<void> {
         ]),
     `option "documents" with a missing root is refused once, located (got ${JSON.stringify(rootMissingShown)})`,
   );
+}
 
+async function verifyIncludedEntryOptions(): Promise<void> {
   // #4: beancount reads option/plugin ONLY from the entry point; the WASM applies
   // them from INCLUDED files too. An included `option "name_assets" "Actif"`
   // renames the Assets root, so the entry-point's `Assets:Cash` open fails
@@ -19139,27 +19387,9 @@ async function main(): Promise<void> {
     scopedIncluded.valid,
     "included option/plugin is neutralized so a valid ledger stays valid (#4)",
   );
+}
 
-  await verifyMultilineSources();
-  await verifyDocumentSourcePaths();
-  await verifyDocumentDiscovery();
-  await verifyDiscoveredDocumentContext();
-  await verifyPluginEntryContext();
-  await verifyWrittenReservedFlags();
-  await verifyWindowedJournalPrices();
-  await verifyQueryDirectiveJournal();
-  await verifyNoteTagsAndLinks();
-  await verifyDocumentFiles();
-  await verifyTypedOpenBooking();
-  await verifyLoneElidedPosting();
-  await verifyStockOptionSpellings();
-  await verifyIncludedOperatingCurrencies();
-  await verifyOptionTrailersAndIncludedValueTargets();
-  await verifyIncludedFileOptions();
-  await verifyZeroUnitsAtCost();
-  await verifyTotalRounding();
-  await verifyUnreadableAccountParts();
-
+async function verifyUndecodableSources(): Promise<void> {
   // w23-routine/011: an undecodable source the entry point does not reach changes
   // nothing; one it includes is reported by path, and the rest still parses.
   const strayExport = await parseLedgerFiles(
@@ -19189,7 +19419,9 @@ async function main(): Promise<void> {
       includedExport.errors[0]?.file === "export.bean",
     "an included undecodable file is the one error, naming it (w23-routine/011)",
   );
+}
 
+async function verifyInventoryConversions(): Promise<void> {
   // w23-routine/012, w31-routine/358, w31-routine/360: 0.24 added an
   // inventory's currencies up under one in cost(), and converted its euros
   // into its lot's currency in value(). Since 0.25 both answer an inventory
@@ -19383,7 +19615,9 @@ async function main(): Promise<void> {
   console.log(
     "✓ cost(coalesce(…)) and value(coalesce(…)) over inventories, positions and lot-free forms answer as stock (w31-routine/541)",
   );
+}
 
+async function verifyLotCells(): Promise<void> {
   // w23-routine/015: a position cell names its lot the way Beancount writes it.
   const lotQuery = await queryLedgerFilesResult(
     {
@@ -19404,7 +19638,9 @@ async function main(): Promise<void> {
       '5 GLD {197.06 USD, 2015-09-15, "lot-a"}',
     "a position cell keeps its lot date and label (w23-routine/015)",
   );
+}
 
+async function verifyInventoryArguments(): Promise<void> {
   // w23-routine/016: 0.24 refused neg() of an inventory and filter_currency() of
   // a position, and the shell named the spellings it took. Since 0.25 the
   // engine takes both as stock does, and the hints are gone (w6/m14).
@@ -19521,7 +19757,9 @@ async function main(): Promise<void> {
         ]),
     `FROM … CLEAR books the ledger's own roots into its earnings account, as stock (w6/m14; got ${JSON.stringify(cleared)})`,
   );
+}
 
+async function verifyPluginNameHints(): Promise<void> {
   // w1/208: the engine reports an unknown bare plugin as E8001 "Plugin not
   // found", the code it also spends on a missing document; it was dropped
   // with the document checks, so a typo silently turned the plugin off.
@@ -19554,6 +19792,9 @@ async function main(): Promise<void> {
       `plugin "${name}" is reported unknown at its line with repair advice`,
     );
   }
+}
+
+async function verifyQualifiedPluginNames(): Promise<void> {
   // Stock imports only the qualified name: bare `noduplicates` is refused
   // (w31-routine/172), so the name that loads clean is Beancount's own.
   const knownPlugin = await parseLedgerFiles(
@@ -19568,7 +19809,9 @@ async function main(): Promise<void> {
     knownPlugin.errors.length === 0,
     'a shipped plugin ("beancount.plugins.noduplicates") still loads without an error',
   );
+}
 
+async function verifyStrictNullArguments(): Promise<void> {
   // The strict camp (w23-routine/m14/t004): 0.24 errored on a NULL argument to
   // these builtins; since 0.25 they read it as NULL, as stock (w6/m14).
   const strictNullFiles = {
@@ -19600,6 +19843,9 @@ async function main(): Promise<void> {
       `${call} reads a NULL payee as NULL, as stock (w6/m14; got ${JSON.stringify(nulls)})`,
     );
   }
+}
+
+async function verifyEntryTolerances(): Promise<void> {
   // w21/648: the entries precheck balances a transaction as the engine does,
   // on the cases where Beancount and rustledger agree.
   const toleranceCases: Array<[string, string[]]> = [
@@ -19723,6 +19969,9 @@ async function main(): Promise<void> {
       `the precheck ${precheck ? "accepts" : "refuses"} ${numbers.join(" / ")} USD${option ? ` under ${option.slice(36)}` : ""}, as the engine does`,
     );
   }
+}
+
+async function verifyRoutedToleranceDefaults(): Promise<void> {
   // w31-routine/103: the engine honors the option only in the entry point, also for a
   // transaction routed to an included file; the precheck scans main.bean alone.
   const routedOption = 'option "inferred_tolerance_default" "USD:0.01"\n';
@@ -19755,7 +20004,9 @@ async function main(): Promise<void> {
       `a routed -0.01 USD residual with the option in ${optionInEntryPoint ? "main.bean" : "the routed file"} is ${optionInEntryPoint ? "accepted" : "refused"} by the engine and the precheck alike`,
     );
   }
+}
 
+async function verifyEntryTokenAgreement(): Promise<void> {
   // w21/653: the entry validator accepts a tag (or a flag) exactly when the
   // engine reads it back as written.
   const accepts = (item: Record<string, unknown>): boolean => {
@@ -19971,7 +20222,9 @@ async function main(): Promise<void> {
       `the validator ${intact ? "accepts" : "refuses"} currency ${currency}, as the engine reads it`,
     );
   }
+}
 
+async function verifyHeadingQuotes(): Promise<void> {
   // w21/654: the engine still opens a string at a `"` on an org heading or a
   // `#` line and loses every entry after it; the parse comments such lines.
   const headingFiles = {
@@ -20014,7 +20267,9 @@ async function main(): Promise<void> {
     JSON.stringify(headingCount.rows) === "[[2]]",
     "BQL counts the postings after a quoted heading",
   );
+}
 
+async function verifyRestoredNoteTags(): Promise<void> {
   // w21/655: the engine still drops a note's tags and links and pushtag on
   // notes and documents; the parse restores them, so the filters see them.
   const noteSnapshot = await parseLedgerFiles(
@@ -20039,7 +20294,9 @@ poptag #trip
   deepStrictEqual(tagged("^case-42"), ["2024-02-01"]);
   deepStrictEqual(tagged("#trip"), ["2024-02-01", "2024-02-02"]);
   console.log("✓ a note's tags and links, and pushed tags, reach the filters");
+}
 
+async function verifyTagVocabularies(): Promise<void> {
   // w31-routine/144: and the tag and link vocabularies list them, as Fava 1.31 does,
   // including a tag only a pushtag puts on a note.
   const vocabularySnapshot = await parseLedgerFiles(
@@ -20065,7 +20322,9 @@ poptag #qa-pushed
   deepStrictEqual(vocabulary.tags, ["qa-notetag", "qa-pushed", "qa-trip"]);
   deepStrictEqual(vocabulary.links, ["qa-link", "qa-notelink"]);
   console.log("✓ a note's tags and links, pushed ones too, reach the vocabularies");
+}
 
+async function verifyRawPluginMode(): Promise<void> {
   // w21/656: the engine still ignores raw mode, so the parse undoes its pad
   // and balance steps, and BQL (over the materialized stream) follows.
   const rawFiles = {
@@ -20092,253 +20351,412 @@ poptag #qa-pushed
     rawBalances.rows.length === 0,
     "BQL over a raw-mode ledger sums no padding",
   );
+}
 
-  await verifyPostingCostFilters();
-  await verifySourceLocationFilters();
+/** Every check, in the order it runs. */
+const CHECKS: Check[] = [
+  verifyQueryWithBalanceDiagnostic,
+  verifyValidationHints,
+  verifyEngineVersion,
+  verifyIncludedFileParse,
+  verifyPoisonedWorkerRecovery,
+  verifyPatternLimits,
+  verifyWorkerHeapLimit,
+  verifyTransactionLookups,
+  verifyLookupCostAndPrice,
+  verifyBalanceSheetCurrentEarnings,
+  verifyTrialBalanceAdjustment,
+  verifyTrialBalanceRounding,
+  verifyPeriodOpeningEquity,
+  verifyWindowedPlaintextExport,
+  verifyPlaintextExportValidityOptions,
+  verifyPlaintextExportRoots,
+  verifyPlaintextExportMetadataQuoting,
+  verifyUnavailableUnrealizedPlugin,
+  verifyEngineOnlyPluginsRefused,
+  verifyDottedPluginPathsRefused,
+  verifyMultiLinePlugins,
+  verifyCurrencyAccountsBase,
+  verifyCurrencyAccountDirectives,
+  verifyCheckClosingMarkers,
+  verifyJournalRoundTrip,
+  verifyPadExpansion,
+  verifyIncludeForms,
+  verifyDuplicateEntryIds,
+  verifyIsolatedBlockBooking,
+  verifyRawValidation,
+  verifyNumberOnlyPostings,
+  verifyBqlBlockComments,
+  verifyBqlTerminators,
+  verifyBqlUnicodeWhitespace,
+  verifyQuotedFromNames,
+  verifyQuotedFromLiterals,
+  verifyColumnFolds,
+  verifyMixedCaseColumns,
+  verifyShellMixedCaseColumns,
+  verifyQuotedAliases,
+  verifyNullBetween,
+  verifyParenthesizedBetween,
+  verifyBalanceToleranceGrammar,
+  verifyStockRefusedDirectives,
+  verifyStockRefusedPostings,
+  verifyStockRefusedCosts,
+  verifyStockRefusedSpellings,
+  verifyStockRefusedCurrencies,
+  verifyRepeatedTerminators,
+  verifyZeroBalanceText,
+  verifyMultiLotText,
+  verifyNullCells,
+  verifyNativeFolds,
+  verifyDistinctStarFolds,
+  verifyHiddenColumnFolds,
+  verifyStarAliases,
+  verifyCompositeEquality,
+  verifyShellCompositeEquality,
+  verifyAmountEquality,
+  verifyOrdinalIds,
+  verifyIdGroups,
+  verifyStringConcatenation,
+  verifyDateArithmetic,
+  verifyImpossibleDateLiterals,
+  verifyOpenScopeSummaries,
+  verifyStrArguments,
+  verifyQuotedIdentifiers,
+  verifyInventoryGroupBy,
+  verifySetGroupBy,
+  verifyValueTargets,
+  verifyParenthesizedValueTargets,
+  verifyJoinstrArity,
+  verifyOrdinalRange,
+  verifyShellOrdinals,
+  verifyPivotGroupCoverage,
+  verifyBooleanPredicates,
+  verifyGroupCoverage,
+  verifyNestedGroupCoverage,
+  verifyDuplicateAliases,
+  verifyMixedTypeComparisons,
+  verifyParenthesizedMixedTypes,
+  verifyIntegerMagnitudes,
+  verifyCompoundOverflow,
+  verifyDecimalPrecision,
+  verifyAliasedNullDtypes,
+  verifyMaskedNames,
+  verifyShellMaskedNames,
+  verifyDerivedColumnDtypes,
+  verifyAmountColumnDtypes,
+  verifyAccountDates,
+  verifyNullFromBalance,
+  verifyStringDtypes,
+  verifyTextHeaderWidths,
+  verifyNamedWindows,
+  verifyShellNamedWindows,
+  verifyDirectiveCounts,
+  verifySourceFormatting,
+  verifyDirectiveReports,
+  verifyCostLotValuation,
+  verifyAmortizeOver,
+  verifyUnusedPadRechecks,
+  verifyTwinPads,
+  verifyPadSizing,
+  verifyAverageSales,
+  verifyUniquePrices,
+  verifyOneCommodity,
+  verifyCloseTree,
+  verifyPromotedPluginErrors,
+  verifyCheckAverageCost,
+  verifyPluginErrorPlaces,
+  verifyUniquePricesOrder,
+  verifyPluginBundles,
+  verifyNounusedOrder,
+  verifyIncludeErrorPlaces,
+  verifyAverageErrorPlaces,
+  verifyAmortizedStreams,
+  verifyForecastPlugin,
+  verifyRefusedPluginEntries,
+  verifyLinkedDocuments,
+  verifyMissingLinkedDocuments,
+  verifyInvalidBqlErrors,
+  verifySnapshotCache,
+  verifyUnsupportedPlugins,
+  verifyDocumentExistence,
+  verifyDocumentPaths,
+  verifyDocumentRoots,
+  verifyIncludedEntryOptions,
+  verifyMultilineSources,
+  verifyDocumentSourcePaths,
+  verifyDocumentDiscovery,
+  verifyDiscoveredDocumentContext,
+  verifyPluginEntryContext,
+  verifyWrittenReservedFlags,
+  verifyWindowedJournalPrices,
+  verifyQueryDirectiveJournal,
+  verifyNoteTagsAndLinks,
+  verifyDocumentFiles,
+  verifyTypedOpenBooking,
+  verifyLoneElidedPosting,
+  verifyStockOptionSpellings,
+  verifyIncludedOperatingCurrencies,
+  verifyOptionTrailersAndIncludedValueTargets,
+  verifyIncludedFileOptions,
+  verifyZeroUnitsAtCost,
+  verifyTotalRounding,
+  verifyUnreadableAccountParts,
+  verifyUndecodableSources,
+  verifyInventoryConversions,
+  verifyLotCells,
+  verifyInventoryArguments,
+  verifyPluginNameHints,
+  verifyQualifiedPluginNames,
+  verifyStrictNullArguments,
+  verifyEntryTolerances,
+  verifyRoutedToleranceDefaults,
+  verifyEntryTokenAgreement,
+  verifyHeadingQuotes,
+  verifyRestoredNoteTags,
+  verifyTagVocabularies,
+  verifyRawPluginMode,
+  verifyPostingCostFilters,
+  verifySourceLocationFilters,
   // w31-routine/278: a filter pattern reads as Python's re reads it.
-  await verifyPythonFilterPatterns();
+  verifyPythonFilterPatterns,
   // w31-routine/279: a filter and an account read ı and İ as i.
-  await verifyTurkishDotlessI();
+  verifyTurkishDotlessI,
   // w31-routine/163: the engine's cost column drops a reduction's sign.
-  await verifyCostColumnSign();
+  verifyCostColumnSign,
   // w31-routine/209: the engine reads cost_label NULL without a cost.
-  await verifyCostLabelWithoutCost();
+  verifyCostLabelWithoutCost,
   // w31-routine/210: the engine reverses parent() and leaf() at a root.
-  await verifyStockParentLeaf();
+  verifyStockParentLeaf,
   // w31-routine/235: the engine keys a group by a number's places, a lot by its units.
-  await verifyStockGroupKeys();
+  verifyStockGroupKeys,
   // w31-routine/353: the engine orders an amount and a position by the number alone.
-  await verifyStockOrderKeys();
+  verifyStockOrderKeys,
   // w31-routine/249, w31-routine/304, w31-routine/352, w31-routine/253: 0.24 read
   // accounts on #entries, other_accounts, accounts and findfirst() unlike
   // stock; 0.25 reads them as stock (w6/m14).
-  await verifyStockEntryAccounts();
-  await verifyStockOtherAccounts();
-  await verifyStockPostingAccounts();
+  verifyStockEntryAccounts,
+  verifyStockOtherAccounts,
+  verifyStockPostingAccounts,
   // w31-routine/631: the engine reads entry.accounts and unknown attributes as NULL.
-  await verifyStockEntryAttributes();
+  verifyStockEntryAttributes,
   // w31-routine/641: the engine refuses a computed integer argument and a negative root() count.
-  await verifyStockIntegerArguments();
+  verifyStockIntegerArguments,
   // w6/050: the engine reads a negative splitcomp() index as 0 and a lowercase getprice() currency as NULL.
-  await verifyStockSplitcompAndGetpriceCase();
+  verifyStockSplitcompAndGetpriceCase,
   // w31-routine/643: the engine reads a NULL getprice() or convert() date as the latest price.
-  await verifyStockNullPriceDates();
+  verifyStockNullPriceDates,
   // w31-routine/513: parenthesized, BETWEEN, negated, and literal-first FROM filters stay postings.
-  await verifyFromFilterPostingsParity();
-  await verifyStockFindfirst();
+  verifyFromFilterPostingsParity,
+  verifyStockFindfirst,
   // w31-routine/254: the engine reads only() of a zero sum as NULL.
-  await verifyStockOnly();
+  verifyStockOnly,
   // w31-routine/327: the engine reads a short year in parse_date() before the year 100.
-  await verifyStockParseDate();
+  verifyStockParseDate,
   // w31-routine/372: the engine compares a metadata value without converting it.
-  await verifyStockMetaComparisons();
+  verifyStockMetaComparisons,
   // w31-routine/328: the engine refuses stock date_part fields,
   // getitem(open_meta()) and repr().
-  await verifyStockFunctionGaps();
+  verifyStockFunctionGaps,
   // w31-routine/268: the engine lists BALANCES by name, stock by account type.
-  await verifyStockBalancesOrder();
+  verifyStockBalancesOrder,
   // w31-routine/598: raw BALANCES WHERE evaluates on the post-aggregation subquery.
-  await verifyStockBalancesWhere();
+  verifyStockBalancesWhere,
   // w23-routine/m20: replay the stock beanquery oracle through the shell service.
-  await verifyFilteredPrint();
+  verifyFilteredPrint,
   // w31-routine/322: the engine's PRINT drops costs, prices and metadata, and windows.
-  await verifyStockPrint();
-  await verifyBqlOracle();
+  verifyStockPrint,
+  verifyBqlOracle,
   // w31-routine/117: and the text table rounds BQL arithmetic like stock.
-  await verifyDecimalContextText();
-  await verifyStoredQueries();
+  verifyDecimalContextText,
+  verifyStoredQueries,
   // w31-routine/143: and the price lookups that chain where stock does not.
-  await verifyChainedPriceLookup();
+  verifyChainedPriceLookup,
   // w31-routine/166: and the price row order backend-v2's holdings settle from.
-  await verifyHoldingsPriceOrder();
+  verifyHoldingsPriceOrder,
   // w31-routine/176, w31-routine/178: and same-day lots across files, booked as stock does.
-  await verifyCrossFileLotOrder();
+  verifyCrossFileLotOrder,
   // w31-routine/318: and a day's rows from two files, in stock's line order.
-  await verifyCrossFileDayOrder();
+  verifyCrossFileDayOrder,
   // w31-routine/324: and a transaction's postings one currency group at a time.
-  await verifyStockPostingOrder();
+  verifyStockPostingOrder,
   // w31-routine/333: and a sale's lots at their units and in stock's order.
-  await verifyStockLotOrder();
-
+  verifyStockLotOrder,
   // w23-routine/m41: replay the reports against the same stock answers.
-  await verifyReportOracle();
-
+  verifyReportOracle,
   // w23-routine/m40: run the BQL the hosted MCP surface tells agents to use.
-  await verifyServedBql();
-
+  verifyServedBql,
   // w1/237: a 1,000-entry batch delete fits the write deadline.
-  await verifyBatchDeleteScale();
+  verifyBatchDeleteScale,
   // w31-routine/336: and a ledger with a parse error on every added line loads in
   // time linear in its size.
-  await verifyRefusedLineScale();
-  await verifyEntryMove();
-  await verifyEntryMoveWithKnownError();
-  await verifyScopedEntryMove();
-  await verifyDocumentEntryMove();
-  await verifyOwnKeyUnderPushmeta();
-  await verifyPushmetaOnTransactionsAlone();
-  await verifyNonColumnZeroPushmeta();
-  await verifyGlobCoveredEntryMove();
-  await verifyMoveIntoOpenPushScopes();
-  await verifyDuplicateTwinEntryMove();
-  await verifySlashDatedEntries();
-  await verifyServedCrlfSource();
-  await verifyEditToNoEntry();
-  await verifyStrayCarriageReturns();
-  await verifyCommentedLineSeparators();
-  await verifyTrailingCommentSeparators();
-  await verifyPostingComments();
-  await verifyProjectedIncludes();
+  verifyRefusedLineScale,
+  verifyEntryMove,
+  verifyEntryMoveWithKnownError,
+  verifyScopedEntryMove,
+  verifyDocumentEntryMove,
+  verifyOwnKeyUnderPushmeta,
+  verifyPushmetaOnTransactionsAlone,
+  verifyNonColumnZeroPushmeta,
+  verifyGlobCoveredEntryMove,
+  verifyMoveIntoOpenPushScopes,
+  verifyDuplicateTwinEntryMove,
+  verifySlashDatedEntries,
+  verifyServedCrlfSource,
+  verifyEditToNoEntry,
+  verifyStrayCarriageReturns,
+  verifyCommentedLineSeparators,
+  verifyTrailingCommentSeparators,
+  verifyPostingComments,
+  verifyProjectedIncludes,
   // w31-routine/462: includes nested past the depth the engine can load.
-  await verifyIncludeDepth();
-  await verifyByteOrderMark();
-  await verifyProjectedDocuments();
-  await verifyKnownLotErrors();
-  await verifyKnownCommodityErrors();
-  await verifyDrainedAndCommodityAttrErrors();
-  await verifyBalanceResiduals();
-  await verifyBalanceFigures();
-  await verifyBalancesDiscrepancy();
-  await verifyKnownPlacedErrors();
-  await verifyEditErrorLines();
-  await verifyProjectedEditLines();
-  await verifyOrphanedBudget();
-  await verifyAverageSaleNotBooked();
-  await verifyBareTotalCostSale();
-  await verifyCompoundCostInterpolation();
-  await verifyCompoundCostUnits();
-  await verifyCostReadShort();
-  await verifyStockStatements();
-  await verifyLowercaseBools();
-  await verifyParseRefusedDirectives();
-  await verifyMisgroupedNumbers();
-  await verifyDirectivesAboveRefusedLines();
-  await verifyHeaderFlagTokens();
-  await verifyUnskippedLines();
-  await verifyTagLines();
-  await verifyRecoveredDeclarations();
-  await verifyRecoveredDatedLines();
-  await verifyRecoveredIndentedLines();
-  await verifyRefusedStatements();
-  await verifyGluedStatementKeywords();
-  await verifyRecoveredNoteTags();
-  await verifyNoteHeaderTags();
-  await verifyRepeatedHeaderTags();
-  await verifyBookingMethods();
-  await verifyGlobIncludes();
-  await verifyPercentFlags();
-  await verifyFlagsAgainstAccounts();
-  await verifyStockDates();
-  await verifyRefusedDates();
-  await verifyStrayQuotes();
-  await verifyTextLineQuotes();
-  await verifyRecoveredRunOnQuotes();
-  await verifyNoneLotDates();
-  await verifyNoneImplicitPrices();
-  await verifyImplicitPriceOrder();
-  await verifyCrossFileDrawnPrices();
-  await verifyCrossFileFeedPrices();
-  await verifyCustomStringEscapes();
-  await verifyStackedSigns();
-  await verifyStockQuotients();
-  await verifyCustomExpressions();
-  await verifyCustomNullValues();
-  await verifyDirectiveFieldTokens();
-  await verifyCostSpecTokens();
-  await verifyPostingOperatorEnds();
-  await verifyDeepExpressions();
+  verifyIncludeDepth,
+  verifyByteOrderMark,
+  verifyProjectedDocuments,
+  verifyKnownLotErrors,
+  verifyKnownCommodityErrors,
+  verifyDrainedAndCommodityAttrErrors,
+  verifyBalanceResiduals,
+  verifyBalanceFigures,
+  verifyBalancesDiscrepancy,
+  verifyKnownPlacedErrors,
+  verifyEditErrorLines,
+  verifyProjectedEditLines,
+  verifyOrphanedBudget,
+  verifyAverageSaleNotBooked,
+  verifyBareTotalCostSale,
+  verifyCompoundCostInterpolation,
+  verifyCompoundCostUnits,
+  verifyCostReadShort,
+  verifyStockStatements,
+  verifyLowercaseBools,
+  verifyParseRefusedDirectives,
+  verifyMisgroupedNumbers,
+  verifyDirectivesAboveRefusedLines,
+  verifyHeaderFlagTokens,
+  verifyUnskippedLines,
+  verifyTagLines,
+  verifyRecoveredDeclarations,
+  verifyRecoveredDatedLines,
+  verifyRecoveredIndentedLines,
+  verifyRefusedStatements,
+  verifyGluedStatementKeywords,
+  verifyRecoveredNoteTags,
+  verifyNoteHeaderTags,
+  verifyRepeatedHeaderTags,
+  verifyBookingMethods,
+  verifyGlobIncludes,
+  verifyPercentFlags,
+  verifyFlagsAgainstAccounts,
+  verifyStockDates,
+  verifyRefusedDates,
+  verifyStrayQuotes,
+  verifyTextLineQuotes,
+  verifyRecoveredRunOnQuotes,
+  verifyNoneLotDates,
+  verifyNoneImplicitPrices,
+  verifyImplicitPriceOrder,
+  verifyCrossFileDrawnPrices,
+  verifyCrossFileFeedPrices,
+  verifyCustomStringEscapes,
+  verifyStackedSigns,
+  verifyStockQuotients,
+  verifyCustomExpressions,
+  verifyCustomNullValues,
+  verifyDirectiveFieldTokens,
+  verifyCostSpecTokens,
+  verifyPostingOperatorEnds,
+  verifyDeepExpressions,
   // w31-routine/381: and a GROUP BY key of inventory calls nested to the size cap.
-  await verifyNestedGroupKeys();
+  verifyNestedGroupKeys,
   // w31-routine/382: and an ORDER BY of many keys over a long SELECT list.
-  await verifyOrderByLookups();
+  verifyOrderByLookups,
   // w31-routine/383: and * items that multiply a subquery's columns.
-  await verifyStarColumns();
+  verifyStarColumns,
   // w31-routine/384, w31-routine/385: and much work done on each of a ledger's rows: many
   // values, or a long IN (…) list.
-  await verifyRowWork();
+  verifyRowWork,
   // w31-routine/386: and a call whose string can pass what a worker holds.
-  await verifyStringOutput();
-  await verifyBareNumberTokens();
-  await verifyFuturesCurrencies();
-  await verifyQueriesBesideDiagnostics();
-  await verifyTradedPrices();
-  await verifyMismatchedPrices();
-  await verifyStockAccountNames();
-  await verifyDuplicateBalances();
-  await verifyRepeatedEntries();
-  await verifyCrossFileDuplicates();
-  await verifyDuplicateTransactions();
-  await verifyPadAtCost();
-  await verifyPadToleranceMultiplier();
-  await verifyNonColumnZeroPadTolerance();
-  await verifyNonColumnZeroInactivePads();
-  await verifyUnbookedChecks();
-  await verifyPadVerdicts();
-  await verifyRawPluginSteps();
-  await verifyCostCurrencyInference();
-  await verifyUnitsCurrencyInference();
-  await verifyRefusedLots();
-  await verifyCurrencyGroups();
-  await verifyUncostedReductions();
-  await verifyPluginsOverRefused();
-  await verifyPluginOrder();
-  await verifyAutoAccountsFirstUse();
-  await verifyAutoAccountsRefused();
-  await verifyInactiveAccountErrors();
-  await verifyReopenedAccounts();
-  await verifyDroppedBlankPostings();
-  await verifyCloseTreeDroppedCloses();
-  await verifyCloseTreeDrainsAndNotes();
-  await verifyInterpolationRounding();
-  await verifySplitTotalPrices();
-  await verifySellGainsTolerance();
-  await verifySellGainsRoots();
-  await verifyStockPerUnit();
-  await verifyStockLotCosts();
-  await verifyWildcardTolerance();
-  await verifyUnbookedAttributes();
-  await verifyUnbookedReads();
-  await verifyLastEntryLinks();
-  await verifySameDayTwins();
-  await verifyAutoPostings();
-  await verifyUnfilledGroups();
-  await verifyPriceAtCost();
-  await verifyBarePriceAtCost();
-  await verifyPricedUnfilledGroups();
-  await verifyFiscalYearEndUnreadable();
-  await verifyFavaBudgetErrors();
-  await verifyAccountJournalIncludeChildren();
-  await verifyAccountJournalRegister();
-  await verifyFavaOptionValueTypes();
-  await verifyTwinPadPadding();
-  await verifyCrossFilePadSource();
-  await verifyCrossFileBalancePad();
-  await verifyCrossFileTwinSources();
-  await verifyPreOpenPads();
-  await verifyPaddingMeta();
-  await verifyPaddingScale();
-  await verifyMetaKeyOrder();
-  await verifyBqlDiscoveredDocuments();
-  await verifyGuardCommentAndBackslashScanning();
-  await verifyStockRewriterParenthesizedArgs();
-  await verifySelectScopeKeywordAliases();
-  await verifySelectAliasKeywordHeaders();
-  await verifyCostLabelAndStockKeysKeywordAliases();
-  await verifyCostAndIdGuardKeywordAliases();
-  await verifyCostColumnAliasPositionsAndCase();
-  await verifyScopedAliasShadowingGuards();
-  await verifyScopedAliasReadsAndStarOrdinals();
-  await verifyStockStringPositions();
-  await verifyStockAmountCallKeys();
-  await verifyQuotedMetaEscapesAndPushmeta();
-  await verifyBulkEntriesOpenPushScopes();
-  await verifyDateGluedSourceSlice();
-  await verifySpacedParenTotalCosts();
-  await verifyMultilineAndDuplicateTotalCosts();
-  await verifyBookErrorHeaderVariants();
+  verifyStringOutput,
+  verifyBareNumberTokens,
+  verifyFuturesCurrencies,
+  verifyQueriesBesideDiagnostics,
+  verifyTradedPrices,
+  verifyMismatchedPrices,
+  verifyStockAccountNames,
+  verifyDuplicateBalances,
+  verifyRepeatedEntries,
+  verifyCrossFileDuplicates,
+  verifyDuplicateTransactions,
+  verifyPadAtCost,
+  verifyPadToleranceMultiplier,
+  verifyNonColumnZeroPadTolerance,
+  verifyNonColumnZeroInactivePads,
+  verifyUnbookedChecks,
+  verifyPadVerdicts,
+  verifyRawPluginSteps,
+  verifyCostCurrencyInference,
+  verifyUnitsCurrencyInference,
+  verifyRefusedLots,
+  verifyCurrencyGroups,
+  verifyUncostedReductions,
+  verifyPluginsOverRefused,
+  verifyPluginOrder,
+  verifyAutoAccountsFirstUse,
+  verifyAutoAccountsRefused,
+  verifyInactiveAccountErrors,
+  verifyReopenedAccounts,
+  verifyDroppedBlankPostings,
+  verifyCloseTreeDroppedCloses,
+  verifyCloseTreeDrainsAndNotes,
+  verifyInterpolationRounding,
+  verifySplitTotalPrices,
+  verifySellGainsTolerance,
+  verifySellGainsRoots,
+  verifyStockPerUnit,
+  verifyStockLotCosts,
+  verifyWildcardTolerance,
+  verifyUnbookedAttributes,
+  verifyUnbookedReads,
+  verifyLastEntryLinks,
+  verifySameDayTwins,
+  verifyAutoPostings,
+  verifyUnfilledGroups,
+  verifyPriceAtCost,
+  verifyBarePriceAtCost,
+  verifyPricedUnfilledGroups,
+  verifyFiscalYearEndUnreadable,
+  verifyFavaBudgetErrors,
+  verifyAccountJournalIncludeChildren,
+  verifyAccountJournalRegister,
+  verifyFavaOptionValueTypes,
+  verifyTwinPadPadding,
+  verifyCrossFilePadSource,
+  verifyCrossFileBalancePad,
+  verifyCrossFileTwinSources,
+  verifyPreOpenPads,
+  verifyPaddingMeta,
+  verifyPaddingScale,
+  verifyMetaKeyOrder,
+  verifyBqlDiscoveredDocuments,
+  verifyGuardCommentAndBackslashScanning,
+  verifyStockRewriterParenthesizedArgs,
+  verifySelectScopeKeywordAliases,
+  verifySelectAliasKeywordHeaders,
+  verifyCostLabelAndStockKeysKeywordAliases,
+  verifyCostAndIdGuardKeywordAliases,
+  verifyCostColumnAliasPositionsAndCase,
+  verifyScopedAliasShadowingGuards,
+  verifyScopedAliasReadsAndStarOrdinals,
+  verifyStockStringPositions,
+  verifyStockAmountCallKeys,
+  verifyQuotedMetaEscapesAndPushmeta,
+  verifyBulkEntriesOpenPushScopes,
+  verifyDateGluedSourceSlice,
+  verifySpacedParenTotalCosts,
+  verifyMultilineAndDuplicateTotalCosts,
+  verifyBookErrorHeaderVariants,
+];
 
-  console.log("\nAll rustledger engine checks passed.");
-}
 
 /**
  * w31-routine/574: date-glued headers (`2026-12-12*"Glued"`,
@@ -21484,6 +21902,14 @@ async function verifyStockStringPositions(): Promise<void> {
   console.log(
     "✓ positional stockDescription/stockJoinstr rewrites handle duplicate aliases, SELECT *, subqueries, #events, and PIVOT BY (w31-routine/617)",
   );
+}
+
+async function main(): Promise<void> {
+  if (await runChecks(CHECKS, engineInstanceHealthy)) {
+    console.log("\nAll rustledger engine checks passed.");
+  } else {
+    process.exitCode = 1;
+  }
 }
 
 void main()
