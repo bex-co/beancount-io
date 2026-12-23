@@ -44,7 +44,7 @@ from cli.amounts import (
 from cli.completion import fixed_values
 from cli.errors import AuthError, BeaError, ConflictError, UsageError
 from cli.paths import expand_path
-from cli.utils import inert_line, on_read_only_file_system, parse_date, read_only_refusal, shell_path
+from cli.utils import CURRENCY_SYMBOL, inert_line, on_read_only_file_system, parse_date, read_only_refusal, shell_path
 
 # Must match `bea_engine.initiating.ACCOUNTS` — the engine builds the template;
 # the frontend only uses this list to validate interactive opening balances.
@@ -66,17 +66,6 @@ _ACCOUNTS = (
 )
 
 
-#: One Beancount commodity token, as the lexer accepts it on an `open` line:
-#: one uppercase letter, optionally followed by the symbol alphabet and an
-#: alphanumeric final character. The general-purpose `CURRENCY_RE` also
-#: matches a trailing underscore, but the lexer refuses it (w5/693). Keep
-#: single-letter tickers such as `F` and internal punctuation such as `NT.TO`.
-#: The leading-`/` commodity-pair form is not an operating currency here.
-#: Restated rather than imported: the frontend loads no Beancount, and
-#: `tests/test_init_currency_symbols.py` verifies the ledger token boundary.
-_CURRENCY_SYMBOL = re.compile(r"[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?")
-
-
 #: The lexer reads these words as literals, never as commodity symbols, so an
 #: `open ... TRUE` line is a syntax error. Only the exact words: `TRUE1` is a
 #: symbol (w5/935).
@@ -90,7 +79,7 @@ def _currency(value: str) -> str:
             f"Invalid operating currency: {currency!r} is a reserved word in ledger syntax, not a commodity "
             "symbol. Use a symbol such as USD or EUR."
         )
-    if not _CURRENCY_SYMBOL.fullmatch(currency):
+    if not CURRENCY_SYMBOL.fullmatch(currency):
         raise typer.BadParameter(f"Invalid operating currency: {currency!r}. Use a symbol such as USD or EUR.")
     return currency
 

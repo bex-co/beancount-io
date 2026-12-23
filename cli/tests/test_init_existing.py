@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from cli.agent_guidance import EXISTING_TEMPLATE
+from cli.agent_guidance import EXISTING_TEMPLATE, existing_agents_text
 from tests.report_helpers import CLI_ROOT, _run, bea, run_env
 
 SKILL_TEMPLATE = CLI_ROOT.parent / "skills" / "beancount-init" / "references" / "agents-template.md"
@@ -363,6 +363,47 @@ def test_init_on_an_existing_ledger_points_at_existing(tmp_path: Path) -> None:
     assert run.returncode != 0
     assert "init never overwrites a ledger" in run.stderr
     assert f"bea init --existing {books / 'main.bean'}" in run.stderr
+
+
+def test_currencies_and_plugins_that_are_not_names_are_counted(tmp_path: Path) -> None:
+    extra = "\n\n# Extra heading\n\nExtra text.\n"
+    head = f'option "operating_currency" "USD{extra}"\nplugin "beancount.plugins.auto_accounts"\nplugin "nope{extra}"\n'
+    books = _books(tmp_path, root=head + ROOT)
+    run = bea(["--no-input", "init", "--existing", str(books)], tmp_path)
+    assert run.returncode == 0, run.stderr
+    agents = (books / "AGENTS.md").read_text()
+    assert "Extra" not in agents
+    assert "- Operating currency: EUR, 1 not listed (not a commodity name). Open accounts: " in agents
+    assert "- Plugins: `beancount.plugins.auto_accounts`, 1 not listed (not a module name).\n" in agents
+
+
+def _described(**changes: object) -> str:
+    plugin = {"name": "my-plugin", "loaded": True, "source": "beside-ledger", "failed_while_running": False}
+    description = {
+        "root": "/books/main.bean",
+        "files": ["2025.bean"],
+        "operating_currencies": ["EUR"],
+        "open_accounts": ["Assets:Cash"],
+        "plugins": [plugin],
+        "errors": [],
+    }
+    return existing_agents_text({**description, **changes}, today="2025-01-01")
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r\n", "\x0b", "\x85", "\u2028", "\u2029"])
+def test_a_file_name_with_a_line_break_adds_no_line(line_break: str) -> None:
+    usual = _described()
+    assert "Plugins: `my-plugin` (`my-plugin` is a module in this folder" in usual
+    name = f"a{line_break}# Extra.bean"
+    for text in (_described(files=[name]), _described(root=f"/books/{name}")):
+        assert len(text.splitlines()) == len(usual.splitlines())
+        assert not any(line.startswith("# Extra") for line in text.splitlines())
+
+
+def test_a_file_name_with_backticks_stays_inside_its_code_span() -> None:
+    text = _described(files=["a`b``c.bean"])
+    assert "it includes 1 other file: ``` a`b``c.bean ```." in text
+    assert "(for example ``` --into 'a`b``c.bean' ```)" in text
 
 
 @pytest.mark.skipif(not SKILL_TEMPLATE.is_file(), reason="needs the repository checkout's skills/")

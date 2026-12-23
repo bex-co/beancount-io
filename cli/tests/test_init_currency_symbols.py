@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from cli.commands.init import _CURRENCY_SYMBOL
+from cli.utils import CURRENCY_SYMBOL
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -47,7 +47,7 @@ def test_the_pattern_matches_real_loader_tokens() -> None:
             symbol = "".join(parts)
             entries, errors, _ = loader.load_string(f"2026-01-01 open Assets:Cash {symbol}\n")
             accepted = not errors and len(entries) == 1 and entries[0].currencies == [symbol]
-            if accepted != bool(_CURRENCY_SYMBOL.fullmatch(symbol)):
+            if accepted != bool(CURRENCY_SYMBOL.fullmatch(symbol)):
                 disagreements.append(symbol)
 
     assert disagreements == []
@@ -55,12 +55,12 @@ def test_the_pattern_matches_real_loader_tokens() -> None:
 
 @pytest.mark.parametrize("symbol", ["F", "C", "X", "FE", "USD", "BTC", "NT.TO", "A_B", "A-B", "A'B", "AAPL2"])
 def test_valid_symbols_are_accepted(symbol: str) -> None:
-    assert _CURRENCY_SYMBOL.fullmatch(symbol), symbol
+    assert CURRENCY_SYMBOL.fullmatch(symbol), symbol
 
 
 @pytest.mark.parametrize("symbol", ["1F", "A.", "A-", "X_", "AB_", "", "US D", "/OIL", "-A"])
 def test_invalid_symbols_are_still_refused(symbol: str) -> None:
-    assert not _CURRENCY_SYMBOL.fullmatch(symbol), symbol
+    assert not CURRENCY_SYMBOL.fullmatch(symbol), symbol
 
 
 def _bea(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:

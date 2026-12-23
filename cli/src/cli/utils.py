@@ -27,6 +27,16 @@ from cli.paths import is_descriptor_path
 #: same pattern and the full reasoning; neither side may import the other.
 CONTROL_CHARACTERS = re.compile(r"[\x00-\x09\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
 
+#: One Beancount commodity token, as the lexer accepts it on an `open` line:
+#: one uppercase letter, optionally followed by the symbol alphabet and an
+#: alphanumeric final character. The general-purpose `CURRENCY_RE` also
+#: matches a trailing underscore, but the lexer refuses it (w5/693). Keep
+#: single-letter tickers such as `F` and internal punctuation such as `NT.TO`.
+#: The leading-`/` commodity-pair form is not an operating currency here.
+#: Restated rather than imported: the frontend loads no Beancount, and
+#: `tests/test_init_currency_symbols.py` verifies the ledger token boundary.
+CURRENCY_SYMBOL = re.compile(r"[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?")
+
 
 def single_line(text: str) -> str:
     """Keep text readable as one table cell, and inert as one terminal line.

@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from cli.errors import AuthError, BeaError, LedgerError
-from cli.utils import inert_text, shell_path
+from cli.utils import CURRENCY_SYMBOL, inert_line, inert_text, shell_path
 
 AGENTS_TEMPLATE = """\
 # Ledger instructions
@@ -261,34 +261,72 @@ def _example_destination(files: list[str]) -> str:
     return next(inside, files[0])
 
 
+#: A dotted Python module path. A hyphen is allowed: `plugin "my-plugin"` loads `my-plugin.py`.
+_MODULE_NAME = re.compile(r"[\w-]+(?:\.[\w-]+)*")
+
+
+def _one_line(text: str) -> str:
+    """`inert_line`, with the Unicode line and paragraph separators escaped too."""
+    return inert_line(text).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+
+
+def _code(text: str) -> str:
+    """`text` as one Markdown code span on one line, fenced longer than any backtick run it holds."""
+    text = _one_line(text)
+    if "`" not in text:
+        return f"`{text}`"
+    fence = "`" * (max(map(len, re.findall("`+", text))) + 1)
+    return f"{fence} {text} {fence}"
+
+
+def _listed(shown: list[str], unlisted: int, kind: str) -> str:
+    """`shown` joined, then how many values were left out because they are not `kind`."""
+    if unlisted:
+        shown = [*shown, f"{unlisted} not listed (not {kind})"]
+    return ", ".join(shown)
+
+
 def existing_agents_text(description: dict[str, Any], *, today: str) -> str:
-    """`EXISTING_TEMPLATE` filled in from `bea-engine describe`'s answer."""
-    root = Path(description["root"]).name
+    """`EXISTING_TEMPLATE` filled in from `bea-engine describe`'s answer.
+
+    Agents read this file as instructions and the ledger may be someone
+    else's, so its text stays data: each value keeps to the line it is on, and
+    a currency or plugin that is not a name is counted instead of quoted.
+    """
+    name = Path(description["root"]).name
+    root = _one_line(name)
     files = description["files"]
     if not files:
         listed = ", which includes no other files"
         destination = f"Put new entries in `{root}`."
     else:
-        names = ", ".join(f"`{name}`" for name in files[:LISTED_FILES])
+        names = ", ".join(_code(file) for file in files[:LISTED_FILES])
         more = f", and {len(files) - LISTED_FILES} more" if len(files) > LISTED_FILES else ""
         listed = f"; it includes {len(files)} other file{'s' if len(files) != 1 else ''}: {names}{more}"
         destination = (
             f"New entries go into `{root}` unless a write names an included file with `--into` "
-            f"(for example `--into {shell_path(_example_destination(files))}`)."
+            f"(for example {_code(f'--into {shell_path(_example_destination(files))}')})."
         )
-    currencies = ", ".join(description["operating_currencies"]) or 'none set (no `option "operating_currency"` line)'
+    operating = description["operating_currencies"]
+    symbols = [value for value in operating if CURRENCY_SYMBOL.fullmatch(value)]
+    currencies = (
+        _listed(symbols, len(operating) - len(symbols), "a commodity name")
+        or 'none set (no `option "operating_currency"` line)'
+    )
     beside = beside_ledger_plugins(description)
     accounts = description["open_accounts"]
     if len(accounts) > LISTED_ACCOUNTS:
         shown = ", ".join(accounts[:LISTED_ACCOUNTS])
         # Not `list open`: it also lists the opens of accounts closed since.
-        every = f'{_bea(root, pythonpath=bool(beside))} query "SELECT account FROM #accounts WHERE close IS NULL"'
-        account_text = f"{len(accounts)}, including {shown} (run `{every}` for all)"
+        every = f'{_bea(name, pythonpath=bool(beside))} query "SELECT account FROM #accounts WHERE close IS NULL"'
+        account_text = f"{len(accounts)}, including {shown} (run `{_one_line(every)}` for all)"
     else:
         account_text = ", ".join(accounts) or "none"
-    plugins = ", ".join(f"`{plugin['name']}`" for plugin in description["plugins"]) or "none"
-    if beside:
-        tops = list(dict.fromkeys(name.split(".", 1)[0] for name in beside))
+    declared = [plugin["name"] for plugin in description["plugins"]]
+    modules_named = [f"`{plugin}`" for plugin in declared if _MODULE_NAME.fullmatch(plugin)]
+    plugins = _listed(modules_named, len(declared) - len(modules_named), "a module name") or "none"
+    tops = list(dict.fromkeys(plugin.split(".", 1)[0] for plugin in beside if _MODULE_NAME.fullmatch(plugin)))
+    if tops:
         modules = ", ".join(f"`{top}`" for top in tops)
         kind = "is a module" if len(tops) == 1 else "are modules"
         plugins += f" ({modules} {kind} in this folder, loaded through `PYTHONPATH=.`)"
@@ -306,7 +344,7 @@ def existing_agents_text(description: dict[str, Any], *, today: str) -> str:
         currencies=currencies,
         accounts=account_text,
         plugins=plugins,
-        check=check_command(root, pythonpath=bool(beside)),
+        check=_one_line(check_command(name, pythonpath=bool(beside))),
         baseline=baseline,
     )
 
