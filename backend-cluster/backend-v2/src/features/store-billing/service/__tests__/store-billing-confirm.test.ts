@@ -388,6 +388,53 @@ describe("confirmStorePurchase for the App Store (ADR 001 D7, D8, D9)", () => {
     });
   });
 
+  describe("when only Apple's current transaction carries a token", () => {
+    const untokened = aTransaction({ appAccountToken: undefined });
+    const readerOfCurrent = (): IAppStoreSubscriptionReader => ({
+      read: async () => ({
+        status: 1,
+        signedTransactionInfo: chain.sign(
+          aTransaction({ signedDate: aTransaction().signedDate + 1000 }),
+        ),
+        signedRenewalInfo: null,
+      }),
+    });
+
+    it("records the purchase for the account it names and refuses another", async () => {
+      const { store, service, confirm } = setup({ reader: readerOfCurrent() });
+      store.identify("usr_alice", TOKEN);
+
+      await expect(confirm(bob, untokened)).rejects.toMatchObject({
+        category: ErrorCategory.CONFLICT,
+        metadata: {
+          reason: "PURCHASE_OWNED_ELSEWHERE",
+          ownerEmail: "a***@e***.com",
+        },
+      });
+
+      expect(store.rows.map((row) => row.userId)).toEqual(["usr_alice"]);
+      await expect(service.grantedStoreTiers("usr_alice")).resolves.toEqual([
+        SubscriptionTier.PREMIUM,
+      ]);
+      await expect(confirm(alice, untokened)).resolves.toMatchObject({
+        grantsPlan: true,
+      });
+    });
+
+    it("leaves a purchase with the owner already stored", async () => {
+      const { store, confirm } = setup({ reader: readerOfCurrent() });
+      // Nobody had the token when Bob claimed the purchase.
+      await confirm(bob, untokened);
+      store.identify("usr_alice", TOKEN);
+
+      await expect(confirm(bob, untokened)).resolves.toMatchObject({
+        grantsPlan: true,
+      });
+
+      expect(store.rows.map((row) => row.userId)).toEqual(["usr_bob"]);
+    });
+  });
+
   it("falls back to the signed transaction when the App Store cannot be read", async () => {
     const reader: IAppStoreSubscriptionReader = {
       read: jest.fn(async () => {

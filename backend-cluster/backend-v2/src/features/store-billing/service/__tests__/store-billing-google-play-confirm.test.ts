@@ -414,6 +414,61 @@ describe("confirmStorePurchase for Google Play (ADR 001 D7, D8, D9)", () => {
     expect(store.rows[0].replacedById).toBe(current.id);
   });
 
+  it.each([
+    ["carries no account ID", { accountId: null }],
+    ["carries an account ID nobody has", { accountId: "gone" }],
+    [
+      "was bought again in Play's subscriptions center",
+      {
+        accountId: null,
+        linkedPurchaseToken: null,
+        outOfAppPurchaseContext: { expiredPurchaseToken: REPLACED_PLAY_TOKEN },
+      },
+    ],
+  ])(
+    "keeps a replacement that %s with the replaced purchase's owner",
+    async (_case, options) => {
+      const { store, service, confirm } = setup({
+        [REPLACED_PLAY_TOKEN]: theReplacedPlaySubscription(),
+        [PLAY_TOKEN]: aPlaySubscription(options),
+      });
+      await confirm(alice, REPLACED_PLAY_TOKEN);
+
+      await expect(confirm(bob)).rejects.toMatchObject({
+        category: ErrorCategory.CONFLICT,
+        metadata: {
+          reason: "PURCHASE_OWNED_ELSEWHERE",
+          ownerEmail: "a***@e***.com",
+        },
+      });
+
+      expect(store.rows.map((row) => row.userId)).toEqual([
+        "usr_alice",
+        "usr_alice",
+      ]);
+      await expect(service.grantedStoreTiers("usr_alice")).resolves.toContain(
+        SubscriptionTier.GROWTH,
+      );
+      await expect(service.grantedStoreTiers("usr_bob")).resolves.toEqual([]);
+      await expect(confirm(alice)).resolves.toMatchObject({ grantsPlan: true });
+    },
+  );
+
+  it("keeps a replacement with its stored owner when the replaced purchase is claimed later", async () => {
+    const { store, confirm } = setup({
+      [REPLACED_PLAY_TOKEN]: theReplacedPlaySubscription({ accountId: null }),
+      [PLAY_TOKEN]: aPlaySubscription({ accountId: null }),
+    });
+    await confirm(bob);
+    await confirm(alice, REPLACED_PLAY_TOKEN);
+
+    await expect(confirm(bob)).resolves.toMatchObject({ grantsPlan: true });
+
+    expect(
+      store.rows.find((row) => row.externalId === PLAY_TOKEN)?.userId,
+    ).toBe("usr_bob");
+  });
+
   it("applies a cycle change within one subscription at once, to the old expiry (D6)", async () => {
     // Play takes only `without-proration` between one subscription's base
     // plans: the new purchase names the old one, and its new base plan runs
