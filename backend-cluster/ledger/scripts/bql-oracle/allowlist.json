@@ -855,5 +855,15 @@
       "backend-cluster/ledger/README.md"
     ],
     "note": "Stock's round() of a negative value that rounds to zero keeps its sign (round(-0.4) is -0, round(-0.004, 2) is -0.00); the engine's reads 0 and 0.00. The places agree, padded as stock gives them (w31-routine/653); only the sign of the zero differs."
+  },
+  {
+    "id": "zero-products-negative-zero",
+    "differences": [
+      "cells"
+    ],
+    "references": [
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "Stock gives a product or remainder that is zero the sign of its operands (0.000 * -2 is -0.000, number * -1 over 0.00 is -0.00, -5.000 % 1 is -0.000); the engine's reads 0.000, 0.00 and 0.000. The places agree, given as stock gives them (w31-routine/654); only the sign of the zero differs."
   }
 ]

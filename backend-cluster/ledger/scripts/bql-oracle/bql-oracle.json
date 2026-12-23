@@ -25563,6 +25563,492 @@
       ],
       "source": "w5/1247"
     },
+    "zero-products-aggregates": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "s"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "t"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "c"
+        }
+      ],
+      "ledger": "zero-products.bean",
+      "query": "SELECT account, sum(number * 2) AS s, sum(number) * 2 AS t, count(*) * 1.5 AS c GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          "10",
+          "10",
+          "3.0"
+        ],
+        [
+          "Assets:Cash",
+          "1573.00",
+          "1573.00",
+          "7.5"
+        ],
+        [
+          "Equity:Opening",
+          "-2000",
+          "-2000",
+          "1.5"
+        ],
+        [
+          "Expenses:Coffee",
+          "25.0",
+          "25.0",
+          "1.5"
+        ],
+        [
+          "Expenses:Fees",
+          "0.00",
+          "0.00",
+          "1.5"
+        ]
+      ],
+      "source": "w31-routine/654"
+    },
+    "zero-products-clauses": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "d"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "zero-products.bean",
+      "query": "SELECT number * 2 AS d, count(*) AS n WHERE number * 2 >= 0 GROUP BY number * 2 HAVING sum(number) * 2 >= 0 ORDER BY number * 2",
+      "rows": [
+        [
+          "0.00",
+          3
+        ],
+        [
+          "4",
+          1
+        ],
+        [
+          "6",
+          1
+        ],
+        [
+          "25.0",
+          1
+        ],
+        [
+          "2000",
+          1
+        ]
+      ],
+      "source": "w31-routine/654"
+    },
+    "zero-products-column": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "d"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "e"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "f"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "g"
+        }
+      ],
+      "ledger": "zero-products.bean",
+      "query": "SELECT account, number, number * 2 AS d, 2 * number AS e, number * 1.5 AS f, number * number AS g WHERE number >= 0 ORDER BY account, number",
+      "rows": [
+        [
+          "Assets:Broker",
+          "2",
+          "4",
+          "4",
+          "3.0",
+          "4"
+        ],
+        [
+          "Assets:Broker",
+          "3",
+          "6",
+          "6",
+          "4.5",
+          "9"
+        ],
+        [
+          "Assets:Cash",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.000",
+          "0.0000"
+        ],
+        [
+          "Assets:Cash",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.000",
+          "0.0000"
+        ],
+        [
+          "Assets:Cash",
+          "1000",
+          "2000",
+          "2000",
+          "1500.0",
+          "1000000"
+        ],
+        [
+          "Expenses:Coffee",
+          "12.5",
+          "25.0",
+          "25.0",
+          "18.75",
+          "156.25"
+        ],
+        [
+          "Expenses:Fees",
+          "0.00",
+          "0.00",
+          "0.00",
+          "0.000",
+          "0.0000"
+        ]
+      ],
+      "source": "w31-routine/654"
+    },
+    "zero-products-cost": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "v"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "c"
+        }
+      ],
+      "ledger": "zero-products.bean",
+      "query": "SELECT account, number * cost_number AS v, cost_number * 2 AS c WHERE account ~ 'Broker|Fees' ORDER BY account, number",
+      "rows": [
+        [
+          "Assets:Broker",
+          "201.0",
+          "201.0"
+        ],
+        [
+          "Assets:Broker",
+          "0.000",
+          "0.000"
+        ],
+        [
+          "Expenses:Fees",
+          null,
+          null
+        ]
+      ],
+      "source": "w31-routine/654"
+    },
+    "zero-products-integers": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "l"
+        },
+        {
+          "dtype": "int",
+          "name": "y"
+        }
+      ],
+      "ledger": "zero-products.bean",
+      "query": "SELECT lineno % 1 AS l, year % 2026 AS y WHERE account ~ 'Fees'",
+      "rows": [
+        [
+          0,
+          0
+        ]
+      ],
+      "source": "w31-routine/654"
+    },
+    "zero-products-literals": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "a"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "b"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "c"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "d"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "e"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "f"
+        }
+      ],
+      "ledger": "zero-products.bean",
+      "query": "SELECT 0.000 * 2 AS a, 2 * 0.000 AS b, 0.00 * 1.5 AS c, 0 * 2.50 AS d, 1.0 * 0 * 5 AS e, (1.0 - 1) * 3 AS f WHERE account ~ 'Fees'",
+      "rows": [
+        [
+          "0.000",
+          "0.000",
+          "0.000",
+          "0.00",
+          "0.0",
+          "0.0"
+        ]
+      ],
+      "source": "w31-routine/654"
+    },
+    "zero-products-negative-zero": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "a"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "b"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "c"
+        }
+      ],
+      "ledger": "zero-products.bean",
+      "query": "SELECT 0.000 * -2 AS a, number * -1 AS b, -5.000 % 1 AS c WHERE account ~ 'Fees'",
+      "rows": [
+        [
+          "-0.000",
+          "-0.00",
+          "-0.000"
+        ]
+      ],
+      "source": "w31-routine/654"
+    },
+    "zero-products-quotient": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "a"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "b"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "c"
+        }
+      ],
+      "ledger": "zero-products.bean",
+      "query": "SELECT number * 2 / 4 AS a, number / 4 * 2 AS b, number * 2 % 3 AS c WHERE account ~ 'Fees'",
+      "rows": [
+        [
+          "0.00",
+          "0.00",
+          "0.00"
+        ]
+      ],
+      "source": "w31-routine/654"
+    },
+    "zero-products-remainder": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "a"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "b"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "c"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "d"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "e"
+        }
+      ],
+      "ledger": "zero-products.bean",
+      "query": "SELECT 0.000 % 2 AS a, 0.0 % 2.50 AS b, number % 2 AS c, number % 0.125 AS d, 7.5 % 2 AS e WHERE account ~ 'Fees'",
+      "rows": [
+        [
+          "0.000",
+          "0.00",
+          "0.00",
+          "0.000",
+          "1.5"
+        ]
+      ],
+      "source": "w31-routine/654"
+    },
+    "zero-products-round": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "s"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "r"
+        }
+      ],
+      "ledger": "zero-products.bean",
+      "query": "SELECT sum(round(number, 3)) * 2 AS s, round(sum(number) * 0, 2) AS r WHERE account ~ 'Fees'",
+      "rows": [
+        [
+          "0.000",
+          "0.00"
+        ]
+      ],
+      "source": "w31-routine/654"
+    },
+    "zero-products-subquery": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "d"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "m"
+        }
+      ],
+      "ledger": "zero-products.bean",
+      "query": "SELECT n * 2 AS d, n % 1 AS m FROM (SELECT number AS n WHERE account ~ 'Fees')",
+      "rows": [
+        [
+          "0.00",
+          "0.00"
+        ]
+      ],
+      "source": "w31-routine/654"
+    },
+    "zero-products-times-zero": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "z"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "y"
+        }
+      ],
+      "ledger": "zero-products.bean",
+      "query": "SELECT account, number * 0 AS z, number * 0.00 AS y WHERE number >= 0 ORDER BY account, number",
+      "rows": [
+        [
+          "Assets:Broker",
+          "0",
+          "0.00"
+        ],
+        [
+          "Assets:Broker",
+          "0",
+          "0.00"
+        ],
+        [
+          "Assets:Cash",
+          "0.00",
+          "0.0000"
+        ],
+        [
+          "Assets:Cash",
+          "0.00",
+          "0.0000"
+        ],
+        [
+          "Assets:Cash",
+          "0",
+          "0.00"
+        ],
+        [
+          "Expenses:Coffee",
+          "0.0",
+          "0.000"
+        ],
+        [
+          "Expenses:Fees",
+          "0.00",
+          "0.0000"
+        ]
+      ],
+      "source": "w31-routine/654"
+    },
+    "zero-products-unaliased": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "number * 2"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "0.000 % 2"
+        }
+      ],
+      "ledger": "zero-products.bean",
+      "query": "SELECT number * 2, 0.000 % 2 WHERE account ~ 'Fees'",
+      "rows": [
+        [
+          "0.00",
+          "0.000"
+        ]
+      ],
+      "source": "w31-routine/654"
+    },
     "zero-scale-balance": {
       "columns": [
         {
@@ -25747,5 +26233,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "8bb215e41eb57aa7dbbee7bc11c4227f7dd2f3a05f6b3214ef006c1421a882e6"
+  "sourceHash": "aca1cceca0edf3393cff1661fe949d93308f03df0a3df0048118b9a8e4476ae0"
 }

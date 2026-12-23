@@ -84,6 +84,7 @@ import {
 import { withStockNegation } from "../stock-null-negation";
 import { withStockNullSums } from "../stock-null-sums";
 import { withStockRoundPlaces } from "../stock-round-places";
+import { withStockZeroProducts } from "../stock-zero-products";
 import { parseDateLiteralError, withStockParseDate } from "../stock-parse-date";
 import { stringConcatError } from "../string-concat-guard";
 import { stringOutputError } from "../string-output";
@@ -1037,6 +1038,38 @@ describe("each query guard at the size cap", () => {
       "a round of a column many subqueries deep (withStockRoundPlaces)",
       withStockRoundPlaces,
       nested("SELECT round(c, 2) ", "FROM (SELECT c ", "", ")"),
+    ],
+    // w31-routine/654: each chain's factors are read once, a run of signs to
+    // a bound, and a text whose rewrite passes its budget is left.
+    [
+      "many products of a decimal (withStockZeroProducts)",
+      withStockZeroProducts,
+      filled("SELECT 1", ", number * 2"),
+    ],
+    [
+      "a long product of decimals (withStockZeroProducts)",
+      withStockZeroProducts,
+      filled("SELECT number", " * number"),
+    ],
+    [
+      "quotients and products in turn (withStockZeroProducts)",
+      withStockZeroProducts,
+      filled("SELECT number", " / 2 * number"),
+    ],
+    [
+      "a run of signs after a product (withStockZeroProducts)",
+      withStockZeroProducts,
+      filled("SELECT number * ", "-", "2"),
+    ],
+    [
+      "products nested in each other (withStockZeroProducts)",
+      withStockZeroProducts,
+      nested("SELECT ", "abs(", "number * 2", ") * 2"),
+    ],
+    [
+      "a product of a column many subqueries deep (withStockZeroProducts)",
+      withStockZeroProducts,
+      nested("SELECT c * 2 ", "FROM (SELECT c ", "", ")"),
     ],
     // w31-routine/544: clause/scope-aware selectScopes stays strictly linear on
     // 262 KB keyword-alias lists and deep parenthesized select references.

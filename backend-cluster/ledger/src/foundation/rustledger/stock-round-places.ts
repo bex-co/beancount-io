@@ -181,7 +181,7 @@ const KIND_PRESERVING: ReadonlySet<string> = new Set([
 const ARITHMETIC: ReadonlySet<string> = new Set(["+", "-", "*", "/", "%"]);
 
 /** Words that are never a name or a call: literals and keywords. */
-const NOT_OPERANDS: ReadonlySet<string> = new Set([
+export const NOT_OPERANDS: ReadonlySet<string> = new Set([
   "null",
   "true",
   "false",
@@ -215,14 +215,17 @@ const NOT_OPERANDS: ReadonlySet<string> = new Set([
 ]);
 
 /** One SELECT, the table its rows come from, and its parenthesis index. */
-type Scope = {
+export type Scope = {
   own: Own[];
   rows: ReturnType<typeof postingRowsOf>;
   index: ScopeIndex;
 };
 
-/** Reads the kind of number expressions of one query, each subquery column once. */
-class Reader {
+/**
+ * Reads the kind of number expressions of one query, each subquery column
+ * once; `stock-zero-products.ts` types the factors of a product with it.
+ */
+export class Reader {
   private readonly scopes = new Map<Own[], Scope>();
   private readonly columns = new Map<Own[], Map<string, Kind | undefined>>();
 

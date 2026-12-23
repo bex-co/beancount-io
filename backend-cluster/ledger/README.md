@@ -310,6 +310,64 @@ The oracle queries `round-places-*` (fixture `round-places.bean`) pin the
 answers against stock, and `yarn verify:rustledger` fails its "round(x, n)"
 check once the raw engine gives the places itself; then the rewrite goes.
 
+## BQL products of a zero
+
+Stock's arithmetic is Python's `Decimal`: a product carries the places of its
+factors added up, and a remainder the larger places of its two operands, zero
+or not. So `0.000 * 2` reads `0.000`, `number * 2` over a `0.00 USD` posting
+`0.00`, `0.00 * 1.5` `0.000`, `number * 0` over `12.5 USD` `0.0` and
+`0.000 % 2` `0.000`. The pinned engine answers a product or remainder with a
+zero operand as a bare `0`, and the `0` spread into what was computed from it:
+`sum(number * 2)` and `sum(round(number, 3)) * 2` of a group of zeros read
+`0` where stock reads `0.00` and `0.000` (w31-routine/654). Every other product
+keeps its places in the engine.
+
+The engine adds two decimals at the larger of their places, and `x - x` is a
+zero at the places of `x`. So the query path runs each chain of `*`, `/` and
+`%` with a `*` or `%` in it, whose value stock types as a decimal, with a zero
+at stock's places added (`stock-zero-products.ts`):
+
+```sql
+-- number * 2, 0.000 * 2, number * cost_number and number % 2
+(number * 2 + (number - number))
+(0.000 * 2 + 0.000)
+(number * cost_number + ((number - number + 1) * (cost_number - cost_number + 1) - 1))
+(number % 2 + (number - number))
+```
+
+- A product's zero is a product of ones at each factor's places, which is
+  never zero, less one. A literal's places and an integer's none are counted
+  from the text; any other factor is read again as `x - x`, so it costs the
+  engine that factor two more times on each row.
+- A `/` keeps the engine's quotient, which already gives a zero stock's
+  places. A product before it gets its zero first; a product after it reads
+  the quotient's places from the quotient.
+- A NULL factor keeps the value NULL. The factors are typed as in "BQL
+  `round()` places" above. An integer chain, which has no places, and a chain
+  with a factor the rewrite cannot type (a metadata value, `CASE`, an amount,
+  a subquery, a date) stay as written, and so do one in a `FROM` filter, one
+  followed by `OVER`, `.` or `[`, and one with more than 28 places written.
+- A chain inside `int()` or `round()`, which drop its places, stays as
+  written, and so do the `GROUP BY` and `ORDER BY` keys, which are read by
+  value: a key groups by value ("BQL `GROUP BY` and `DISTINCT` keys" below),
+  where the engine keys a group by text a bare `0` keeps its zeros one group
+  as stock does, and the engine finds the `ORDER BY` key of a group by its
+  text among the `GROUP BY` keys.
+- It covers `SELECT`, `WHERE`, `HAVING` and every subquery, keeps the column
+  names of the query as written, and stays in the text the query runs again
+  with after a failure.
+- One difference stays: stock gives a zero product the sign of its operands,
+  so `0.000 * -2` reads `-0.000`, `number * -1` over `0.00 USD` reads `-0.00`
+  and `-5.000 % 1` reads `-0.000`, where the engine reads `0.000`, `0.00` and
+  `0.000` (allowlisted as `zero-products-negative-zero`). Giving a zero its
+  sign takes a comparison of each operand on every row and changes no value,
+  so it is not done, as with `round()` above.
+
+The oracle queries `zero-products-*` (fixture `zero-products.bean`) pin the
+answers against stock, and `yarn verify:rustledger` fails its "product or
+remainder of a zero" check once the raw engine keeps the places itself; then
+the rewrite goes.
+
 ## BQL `splitcomp()` from the end
 
 Stock's `splitcomp(x, separator, index)` is `x.split(separator)[index]`, so

@@ -3921,5 +3921,83 @@
     "ledger": "round-places.bean",
     "source": "w31-routine/653",
     "query": "SELECT round(-cost_number, 3) AS r WHERE account ~ 'Cash|Broker' ORDER BY account, number"
+  },
+  {
+    "id": "zero-products-literals",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT 0.000 * 2 AS a, 2 * 0.000 AS b, 0.00 * 1.5 AS c, 0 * 2.50 AS d, 1.0 * 0 * 5 AS e, (1.0 - 1) * 3 AS f WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "zero-products-column",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT account, number, number * 2 AS d, 2 * number AS e, number * 1.5 AS f, number * number AS g WHERE number >= 0 ORDER BY account, number"
+  },
+  {
+    "id": "zero-products-times-zero",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT account, number * 0 AS z, number * 0.00 AS y WHERE number >= 0 ORDER BY account, number"
+  },
+  {
+    "id": "zero-products-unaliased",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT number * 2, 0.000 % 2 WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "zero-products-cost",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT account, number * cost_number AS v, cost_number * 2 AS c WHERE account ~ 'Broker|Fees' ORDER BY account, number"
+  },
+  {
+    "id": "zero-products-aggregates",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT account, sum(number * 2) AS s, sum(number) * 2 AS t, count(*) * 1.5 AS c GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "zero-products-remainder",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT 0.000 % 2 AS a, 0.0 % 2.50 AS b, number % 2 AS c, number % 0.125 AS d, 7.5 % 2 AS e WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "zero-products-quotient",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT number * 2 / 4 AS a, number / 4 * 2 AS b, number * 2 % 3 AS c WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "zero-products-clauses",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT number * 2 AS d, count(*) AS n WHERE number * 2 >= 0 GROUP BY number * 2 HAVING sum(number) * 2 >= 0 ORDER BY number * 2"
+  },
+  {
+    "id": "zero-products-round",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT sum(round(number, 3)) * 2 AS s, round(sum(number) * 0, 2) AS r WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "zero-products-subquery",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT n * 2 AS d, n % 1 AS m FROM (SELECT number AS n WHERE account ~ 'Fees')"
+  },
+  {
+    "id": "zero-products-integers",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT lineno % 1 AS l, year % 2026 AS y WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "zero-products-negative-zero",
+    "ledger": "zero-products.bean",
+    "source": "w31-routine/654",
+    "query": "SELECT 0.000 * -2 AS a, number * -1 AS b, -5.000 % 1 AS c WHERE account ~ 'Fees'"
   }
 ]

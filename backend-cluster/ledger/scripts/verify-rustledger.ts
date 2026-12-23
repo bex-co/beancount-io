@@ -3221,6 +3221,74 @@ async function verifyStockRoundPlaces(): Promise<void> {
 }
 
 /**
+ * The engine's product or remainder of a zero is a bare `0`, where stock's
+ * carries the places of its factors added up (a remainder the larger):
+ * `0.000 * 2` reads `0` for stock's `0.000`, and `number * 2` over a
+ * `0.00 USD` posting `0` for `0.00` (w31-routine/654). The query path adds a
+ * zero at stock's places to each such chain (`stock-zero-products.ts`); the
+ * BQL oracle pins the answers against stock. The raw check turns red once
+ * the engine keeps the places itself, and the rewrite can go then; it also
+ * pins what the rewrite relies on: `x - x` is a zero at the places of `x`, a
+ * product of ones keeps the places added up, a zero added keeps the larger
+ * places, and NULL stays NULL.
+ */
+async function verifyStockZeroProducts(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Expenses:Fees USD",
+      '2026-01-02 * "Waived fee"',
+      "  Expenses:Fees  0.00 USD",
+      "  Assets:Cash  0.00 USD",
+      "",
+    ].join("\n"),
+  };
+  const raw = await withLedger(files, "main.bean", (ledger) => ({
+    zero: ledger.query(
+      "SELECT 0.000 * 2, number * 2, number * 1.5, 0.000 % 2 WHERE account ~ 'Fees'",
+    ).rows,
+    relied: ledger.query(
+      "SELECT number - number, (number - number + 1) * 1.0 - 1, 0 + 0.000, cost_number - cost_number WHERE account ~ 'Fees'",
+    ).rows,
+  }));
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(raw.zero)),
+    [["0", "0", "0", "0"]],
+    "the raw engine's product or remainder of a zero now keeps its places, so the zero-products rewrite may be removable",
+  );
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(raw.relied)),
+    [["0.00", "0.000", "0.000", null]],
+    "the raw engine no longer keeps the places of x - x, of a product of ones or of a zero added, or NULL",
+  );
+  const piped = await Promise.all(
+    [
+      "SELECT 0.000 * 2 AS a, number * 2, number * 1.5 AS c, 0.000 % 2 AS r WHERE account ~ 'Fees'",
+      "SELECT sum(number * 2) AS s, sum(number) * 2 AS t WHERE account ~ 'Fees'",
+    ].map((query) => queryLedgerFilesResult(files, "main.bean", query)),
+  );
+  deepStrictEqual(
+    JSON.parse(
+      JSON.stringify(
+        piped.map(({ errors, columns, rows }) => [errors, columns, rows]),
+      ),
+    ),
+    [
+      [
+        [],
+        ["a", "number * 2", "c", "r"],
+        [["0.000", "0.00", "0.000", "0.000"]],
+      ],
+      [[], ["s", "t"], [["0.00", "0.00"]]],
+    ],
+    "the query path gives a product or remainder of a zero stock's places",
+  );
+  console.log(
+    "✓ a product or remainder of a zero keeps stock's places (w31-routine/654)",
+  );
+}
+
+/**
  * w31-routine/513: parenthesized, `BETWEEN`-rewritten, negated, and literal-first
  * postings `FROM` filters (`FROM (...)`, `FROM ((...))`, `FROM payee BETWEEN …`,
  * `FROM payee NOT BETWEEN …`, `FROM NOT …`, `FROM '<lit>' IN …`, `FROM 2026 = year`)
@@ -22435,6 +22503,8 @@ const CHECKS: Check[] = [
   verifyStockNullSums,
   // w31-routine/653: the engine's round(x, n) keeps fewer places than n.
   verifyStockRoundPlaces,
+  // w31-routine/654: the engine's product or remainder of a zero is a bare 0.
+  verifyStockZeroProducts,
   // w31-routine/513: parenthesized, BETWEEN, negated, and literal-first FROM filters stay postings.
   verifyFromFilterPostingsParity,
   verifyStockFindfirst,

@@ -292,6 +292,7 @@ import {
 import { refusesNegation, withStockNegation } from "./stock-null-negation";
 import { withStockNullSums } from "./stock-null-sums";
 import { withStockRoundPlaces } from "./stock-round-places";
+import { withStockZeroProducts } from "./stock-zero-products";
 import { withStockBalancesWhere } from "./stock-balances-where";
 import {
   aggregateOperatingCurrencies,
@@ -2932,14 +2933,17 @@ async function answerQuery(
 
 /**
  * The rewrites of single arguments, the places of a `round()` of a decimal
- * (w31-routine/653), and the zero of a `sum()` of NULLs over the arguments
+ * (w31-routine/653) and of a product or remainder of a zero
+ * (w31-routine/654), and the zero of a `sum()` of NULLs over the arguments
  * they build (w31-routine/652), which the retry as written keeps.
  */
 function withStockArguments(query: string): string {
   return withStockNullSums(
-    withStockRoundPlaces(
-      withStockIntegerArguments(
-        withStockSplitcomp(withStockGetpriceCase(query)),
+    withStockZeroProducts(
+      withStockRoundPlaces(
+        withStockIntegerArguments(
+          withStockSplitcomp(withStockGetpriceCase(query)),
+        ),
       ),
     ),
   );
@@ -2961,7 +2965,8 @@ function withStockArguments(query: string): string {
  * (w6/050), a `sum()` of a group whose values are all NULL, which reads
  * its type's zero (w31-routine/652), a `SELECT DISTINCT` ordered by a key it
  * does not select (w6/055), the `n` places of a `round(x, n)` of a decimal
- * (w31-routine/653), and a unary minus of NULL
+ * (w31-routine/653), the places of a product or remainder of a zero
+ * (w31-routine/654), and a unary minus of NULL
  * (w31-routine/651): each text the engine refuses for a minus runs again
  * with each minus as `neg()`, and keeps the column names of the query as
  * written. Since 0.25 the engine
@@ -2979,7 +2984,7 @@ function withStockArguments(query: string): string {
  * arguments and sums `withStockArguments` reads, so the error reads the user's spelling, no year comes
  * out before 100, no metadata comparison reads unconverted, no NULL date reads
  * the latest price, no integer argument is refused, no sum of NULLs reads
- * NULL and no round() of a decimal reads fewer places than stock's. If it succeeds, it keeps the column names the engine gives
+ * NULL and no round() of a decimal or product of a zero reads fewer places than stock's. If it succeeds, it keeps the column names the engine gives
  * the query as written.
  * The engine names an unaliased column after its expression, and the user
  * wrote `parent(account)`. Those names come from the same query on an empty
