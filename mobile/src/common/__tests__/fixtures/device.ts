@@ -117,6 +117,7 @@ const stubs: Record<string, unknown> = {
   "expo-localization": { getLocales: () => [{ languageCode: "en" }] },
   "expo-router": { router: { replace: () => undefined } },
   "expo-updates": { isEnabled: false },
+  "expo-web-browser": {},
   "react-native": {
     DevSettings: {},
     I18nManager: { isRTL: false },

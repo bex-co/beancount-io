@@ -15,6 +15,7 @@ import { useTheme } from "@/common/theme";
 import { localeVar } from "@/common/vars";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useReduceMotion } from "@/common/hooks/use-reduce-motion";
+import { useCloseOnLink } from "@/common/hooks/use-close-on-link";
 
 /**
  * Holds the sheet still when Reduce Motion is on. The library's own `Modal`
@@ -147,6 +148,7 @@ export const DatePickerModal: React.FC<ReactNativeModalDateTimePickerProps> = (
   const locale = useReactiveVar(localeVar);
   const { t } = useTranslations();
   const reduceMotion = useReduceMotion();
+  useCloseOnLink(props.isVisible === true, props.onCancel);
   return (
     <RNDateTimePickerModal
       locale={locale || undefined}

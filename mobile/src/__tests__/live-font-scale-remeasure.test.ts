@@ -6749,7 +6749,7 @@ describe("LedgerFileBrowserScreen live font-scale remeasurement", () => {
     expect(crumbRestored.props.key).toEqual(crumbLarge.props.key);
 
     // FlatList keeps its key (its ledger's, w23-routine/434) so it stays
-    // mounted, and createModalVisible stays open across scale changes.
+    // mounted, and the create dialog stays open across scale changes.
     const listKey = findAll(atLarge, ofType("FlatList"))[0].props.key;
     for (const tree of [atLarge, atAx2, atXxxl, atAx1, restoredLarge]) {
       const list = findAll(tree, ofType("FlatList"))[0];

@@ -475,7 +475,10 @@ export function LedgerFileBrowserScreen(): JSX.Element {
   }, [inSubDir, ledgerId, navigation]);
 
   const [refreshing, setRefreshing] = useState(false);
-  const [createModalVisible, setCreateModalVisible] = useState(false);
+  // The ledger New Ledger File was opened on, null while it is closed. It shows
+  // only there: left up while a link switched ledgers, it created its file in
+  // the new one (w23-routine/457).
+  const [createLedger, setCreateLedger] = useState<string | null>(null);
   // Names into other folders found to exist already, shown as "already exists".
   const [knownExisting, setKnownExisting] = useState<string[]>([]);
   // Files a typed path goes through as if they were folders, at any depth,
@@ -489,8 +492,14 @@ export function LedgerFileBrowserScreen(): JSX.Element {
     setKnownExisting([]);
     setKnownFiles([]);
     setIncludeNew(true);
-    setCreateModalVisible(true);
-  }, [setKnownExisting, setKnownFiles, setIncludeNew, setCreateModalVisible]);
+    setCreateLedger(ledgerId);
+  }, [
+    ledgerId,
+    setKnownExisting,
+    setKnownFiles,
+    setIncludeNew,
+    setCreateLedger,
+  ]);
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
   const isHere = useIsHere();
   const createInFlightRef = useRef(false);
@@ -498,12 +507,17 @@ export function LedgerFileBrowserScreen(): JSX.Element {
   // waiting on the folder lookup finds itself void and writes nothing (w21/376).
   const createAttemptRef = useRef(0);
   const [lookingUp, setLookingUp] = useState(false);
-  const cancelCreate = () => {
+  const cancelCreate = useCallback(() => {
     createAttemptRef.current += 1;
     createInFlightRef.current = false;
     setLookingUp(false);
-    setCreateModalVisible(false);
-  };
+    setCreateLedger(null);
+  }, [setLookingUp, setCreateLedger]);
+  // A ledger switch is a Cancel: it voids a lookup still running, and the
+  // dialog does not come back with the ledger.
+  useEffect(() => {
+    if (createLedger !== null && createLedger !== ledgerId) cancelCreate();
+  }, [cancelCreate, createLedger, ledgerId]);
   const deleteInFlightRef = useRef(false);
 
   const { data, loading, error, refetch } = useGetLedgerDirContentQuery({
@@ -745,7 +759,7 @@ export function LedgerFileBrowserScreen(): JSX.Element {
         if (createAttemptRef.current !== attempt) return;
         setLookingUp(false);
       }
-      setCreateModalVisible(false);
+      setCreateLedger(null);
       try {
         const result = await createLedgerFile({
           variables: {
@@ -1132,7 +1146,7 @@ export function LedgerFileBrowserScreen(): JSX.Element {
       )}
 
       <TextInputModal
-        visible={createModalVisible}
+        visible={createLedger === ledgerId}
         title={t("ledgerCreateFileTitle")}
         message={t("ledgerCreateFileMessage")}
         placeholder={t("ledgerCreateFilePlaceholder")}

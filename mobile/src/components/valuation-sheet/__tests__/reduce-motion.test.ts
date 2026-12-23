@@ -81,6 +81,7 @@ const { ValuationSheet } = run(path.join(__dirname, "..", "index.tsx"), {
     useTheme: () => ({ colorTheme: {} }),
   },
   "@/common/hooks/use-theme-style": { useThemeStyle: (fn: any) => fn({}) },
+  "@/common/hooks/use-close-on-link": { useCloseOnLink: () => undefined },
   "@/common/hooks/use-translations": {
     useTranslations: () => ({ t: (key: string) => key, locale: "en" }),
   },

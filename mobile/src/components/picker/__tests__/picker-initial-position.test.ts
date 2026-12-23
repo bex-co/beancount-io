@@ -143,6 +143,7 @@ function loadPicker() {
     "@/common/hooks/use-translations": {
       useTranslations: () => ({ t: (key: string) => key }),
     },
+    "@/common/hooks/use-close-on-link": { useCloseOnLink: () => undefined },
     "@/common/content-column": { sheetColumn: {} },
     "./wheel-position": wheelPosition,
   };

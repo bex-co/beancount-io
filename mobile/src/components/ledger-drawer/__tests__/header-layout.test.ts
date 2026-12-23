@@ -73,7 +73,10 @@ function loadComponent(file: string): any {
       if (id === "@/common/guest/guest-context")
         return { useGuest: () => guest };
       if (id.startsWith("@/common/hooks"))
-        return { useThemeStyle: (fn: any) => fn({}) };
+        return {
+          useThemeStyle: (fn: any) => fn({}),
+          useCloseOnLink: () => undefined,
+        };
       if (id === "./ledger-drawer-context")
         return {
           useLedgerDrawer: () => ({

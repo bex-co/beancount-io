@@ -15,6 +15,7 @@ import { headerActionMaxFontSizeMultiplier, useTheme } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useReduceMotion } from "@/common/hooks/use-reduce-motion";
+import { useCloseOnLink } from "@/common/hooks/use-close-on-link";
 import { formatLedgerDateShort } from "@/common/date-format";
 import { partSeparator } from "@/common/number-locale";
 import { formatHolding, type Holding } from "@/common/balance-display";
@@ -161,6 +162,7 @@ export function ValuationSheet({
   // setting says; with Reduce Motion on the sheet appears in place, as the
   // app's Reanimated sheets do (w23-routine/415).
   const reduceMotion = useReduceMotion();
+  useCloseOnLink(valuation !== null, onClose);
   if (valuation === null) return null;
 
   const stale = stalePrices(valuation);

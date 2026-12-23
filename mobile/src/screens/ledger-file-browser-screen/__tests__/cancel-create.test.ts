@@ -17,7 +17,7 @@ describe("cancelling New File during the folder lookup", () => {
   it("voids the attempt, so nothing is created or opened", () => {
     expect(
       screen.includes(
-        "constcancelCreate=()=>{createAttemptRef.current+=1;createInFlightRef.current=false;setLookingUp(false);setCreateModalVisible(false);};",
+        "constcancelCreate=useCallback(()=>{createAttemptRef.current+=1;createInFlightRef.current=false;setLookingUp(false);setCreateLedger(null);},[setLookingUp,setCreateLedger]);",
       ),
     ).toBe(true);
     expect(screen.includes("onCancel={cancelCreate}")).toBe(true);
@@ -28,9 +28,7 @@ describe("cancelling New File during the folder lookup", () => {
     const guard = screen.lastIndexOf(
       "if(createAttemptRef.current!==attempt)return;",
     );
-    expect(guard < screen.indexOf("setCreateModalVisible(false);try{")).toBe(
-      true,
-    );
+    expect(guard < screen.indexOf("setCreateLedger(null);try{")).toBe(true);
   });
 
   it("bounds the lookup and shows a busy, disabled Create while it runs", () => {

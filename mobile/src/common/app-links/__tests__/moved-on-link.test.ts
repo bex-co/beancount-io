@@ -22,6 +22,7 @@ let replaced: rewrite.ShownRoute[];
 let checks: (() => void)[];
 let initialUrl: string | null;
 let render: () => void;
+let overlayUp: boolean;
 let emit: (url: string) => void;
 
 const go = (href: Href) => {
@@ -103,6 +104,9 @@ function mount() {
     "@/common/site-url": {},
     "@/common/guest/guest-state": {},
     "@/common/unsaved-edits-guard": guard,
+    "@/common/hooks/use-close-on-link": {
+      closeOpenOverlays: async () => void (overlayUp = false),
+    },
     "@/screens/examples/example-routes": {},
     "@/screens/transactions-screen/filters/var": {
       setTransactionFiltersForLedger: (id: string) => filtered.push(id),
@@ -161,6 +165,7 @@ beforeEach(() => {
   ledger = "alice/books";
   filtered = [];
   replaced = [];
+  overlayUp = false;
   checks = [];
   initialUrl = null;
   asked = 0;
@@ -285,6 +290,74 @@ describe("unsaved edits and a ledger link that is still opening", () => {
     await finishCheck();
     await finishCheck();
     expect(shown.pathname).toBe("/reports");
+  });
+});
+
+// w23-routine/457: a sheet, a dialog, a picker and the ledger drawer are drawn
+// over every screen, so one left up covered the page a link opened.
+describe("an overlay that is up when a link arrives", () => {
+  beforeEach(() => {
+    overlayUp = true;
+  });
+
+  it("closes as the link's page opens, before the ledger check", () => {
+    receive(`${BOOKS}/income-statement`);
+    expect(shown.pathname).toBe("/reports");
+    expect(overlayUp).toBe(false);
+  });
+
+  it("closes for a link straight to a screen, and for one to the app itself", () => {
+    receive("beancount:///budget");
+    expect(overlayUp).toBe(false);
+    overlayUp = true;
+    emit("beancount://");
+    expect(overlayUp).toBe(false);
+  });
+
+  it("stays for a link that only opens the browser", () => {
+    emit("beancount:///ledger/alice");
+    expect(overlayUp).toBe(true);
+  });
+
+  it("stays with the unsaved edits under it when the user keeps them", async () => {
+    edit();
+    receive(`${BOOKS}/income-statement`);
+    await finishCheck();
+    receive("beancount:///budget");
+    await settle();
+    expect(asked).toBe(2);
+    expect(overlayUp).toBe(true);
+  });
+
+  it("closes once the user agrees to discard them", async () => {
+    answer = true;
+    edit();
+    receive(`${BOOKS}/income-statement`);
+    expect(overlayUp).toBe(true);
+    await finishCheck();
+    expect(overlayUp).toBe(false);
+    overlayUp = true;
+    receive("beancount:///budget");
+    await settle();
+    expect(overlayUp).toBe(false);
+  });
+});
+
+describe("an overlay opened while a ledger link is still opening", () => {
+  it("stays when the link names the selected ledger", async () => {
+    receive(`${BOOKS}/files`);
+    overlayUp = true;
+    await finishCheck();
+    expect(overlayUp).toBe(true);
+  });
+
+  it("closes when the ledger is about to change under it", async () => {
+    receive(`${ORIGIN}/ledger/bob/taxes/income-statement`);
+    go("/ledger");
+    overlayUp = true;
+    await finishCheck();
+    expect(ledger).toBe("bob/taxes");
+    expect(overlayUp).toBe(false);
   });
 });
 

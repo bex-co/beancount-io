@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { GestureType } from "react-native-gesture-handler";
 import { EdgeSwipeGestureProvider } from "@/common/horizontal-swipe-owner";
+import { useCloseOnLink } from "@/common/hooks/use-close-on-link";
 import { LedgerDrawer, type LedgerDrawerData } from "./ledger-drawer";
 import { AccountLedgerDrawer } from "./account-ledger-drawer";
 
@@ -35,6 +36,7 @@ export function LedgerDrawerProvider({
 
   const openDrawer = useCallback(() => setOpen(true), []);
   const closeDrawer = useCallback(() => setOpen(false), []);
+  useCloseOnLink(open, closeDrawer);
 
   const value = useMemo(() => ({ openDrawer }), [openDrawer]);
 

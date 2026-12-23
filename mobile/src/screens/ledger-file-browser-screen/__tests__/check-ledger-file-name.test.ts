@@ -165,7 +165,7 @@ describe("a new file into a folder that already holds it", () => {
       .readFileSync(path.join(__dirname, "..", "index.tsx"), "utf8")
       .replace(/\s+/g, "");
     const lookup = source.indexOf("query:GetLedgerDirContentDocument");
-    const closes = source.indexOf("setCreateModalVisible(false);try{");
+    const closes = source.indexOf("setCreateLedger(null);try{");
     expect(lookup > -1 && lookup < closes).toBe(true);
   });
 });

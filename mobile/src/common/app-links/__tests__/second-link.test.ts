@@ -79,8 +79,15 @@ function mount() {
         (isCurrentSession() ? navigated : aborted).push(href);
       },
     },
-    "./rewrite-system-path": { isHrefShowing, screenLinkPath },
+    "./rewrite-system-path": {
+      browserFallbackUrl: () => null,
+      isHrefShowing,
+      screenLinkPath,
+    },
     "@/common/unsaved-edits-guard": { hasUnsavedEdits: () => unsaved },
+    "@/common/hooks/use-close-on-link": {
+      closeOpenOverlays: () => undefined,
+    },
     "./pending-app-link": {
       routeIncomingAppLink: () => true,
       takePendingAppLink: () => null,

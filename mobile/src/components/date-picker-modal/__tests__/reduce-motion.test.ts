@@ -146,6 +146,7 @@ const { DatePickerModal } = run(
       useTheme: () => ({ colorTheme: { primary: "green" }, name: "light" }),
     },
     "@/common/vars": { localeVar: {} },
+    "@/common/hooks/use-close-on-link": { useCloseOnLink: () => undefined },
     "@/common/hooks/use-translations": {
       useTranslations: () => ({ t: (key: string) => key }),
     },

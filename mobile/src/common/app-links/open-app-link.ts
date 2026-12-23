@@ -7,6 +7,7 @@ import {
 } from "@/generated-graphql/graphql";
 import { withAppMarker } from "@/common/site-url";
 import { ledgerVar } from "@/common/vars";
+import { closeOpenOverlays } from "@/common/hooks/use-close-on-link";
 import { setTransactionFiltersForLedger } from "@/screens/transactions-screen/filters/var";
 import {
   confirmDiscardUnsavedEdits,
@@ -105,6 +106,7 @@ export async function openScreenLink(
   if (!(await confirmDiscardUnsavedEdits()) || !isCurrentSession()) {
     return { ok: false, reason: "aborted" };
   }
+  void closeOpenOverlays();
   return replaceDiscardingEdits(href, isCurrentSession);
 }
 
@@ -186,6 +188,12 @@ export async function openAppLinkTarget(args: {
     return { ok: false, reason: "aborted" };
   }
 
+  // What was up when the link's page opened has closed already
+  // (`useAppLinkHandler`). A dialog opened since then stays, unless the ledger
+  // it was opened on is about to change under it.
+  if (!isLinkPageShowing || ledgerVar() !== target.ledgerFullName) {
+    void closeOpenOverlays();
+  }
   ledgerVar(target.ledgerFullName);
   // A journal link replaces the filter left in the app with its own (w21/344).
   if (target.filters) {

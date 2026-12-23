@@ -111,6 +111,9 @@ async function pressRow(
         confirmDiscardUnsavedEdits: async () => true,
         hasUnsavedEdits: () => false,
       },
+      "@/common/hooks/use-close-on-link": {
+        closeOpenOverlays: () => undefined,
+      },
       "./oauth-callback-url": {},
     },
   );

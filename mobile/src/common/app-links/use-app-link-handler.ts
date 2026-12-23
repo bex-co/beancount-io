@@ -32,11 +32,13 @@ import type { AppLinkTarget } from "./resolve-app-link";
 import { withAppMarker } from "@/common/site-url";
 import { resolveServerLink } from "./server-link";
 import {
+  browserFallbackUrl,
   isHrefShowing,
   screenLinkPath,
   type ShownRoute,
 } from "./rewrite-system-path";
 import { hasUnsavedEdits } from "@/common/unsaved-edits-guard";
+import { closeOpenOverlays } from "@/common/hooks/use-close-on-link";
 
 /** A link to open: a ledger's, or one straight to a screen. */
 type LinkToOpen =
@@ -119,6 +121,11 @@ export function useAppLinkHandler(): void {
     const handleUrl = async (url: string | null, opened = false) => {
       if (!url || cancelled) return;
       if (isOAuthCallbackUrl(url)) return;
+
+      // Expo Router is opening the link's page, which a sheet, a dialog or the
+      // drawer would cover (w23-routine/457). It stays where it is for a link
+      // that `+native-intent` hands to the browser, and so do they.
+      if (opened && !browserFallbackUrl(url)) void closeOpenOverlays();
 
       const link = resolveServerLink(url, getServerUrl());
       // Another server's link goes to the browser; nothing to replay either.

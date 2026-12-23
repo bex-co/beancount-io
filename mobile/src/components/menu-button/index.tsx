@@ -14,6 +14,7 @@ import { createPendingMenuAction } from "./pending-action";
 import { MENU_SCREEN_MARGIN, menuWidth } from "./menu-width";
 import { fontSizes, fontWeights } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
+import { useCloseOnLink } from "@/common/hooks/use-close-on-link";
 import { ColorTheme } from "@/types/theme-props";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 
@@ -168,6 +169,7 @@ export const MenuButton = ({
     pending.cancel();
     setVisible(false);
   };
+  useCloseOnLink(visible, cancelMenu);
 
   const selectItem = (item: MenuButtonItem) => {
     pending.select(item.onPress);
