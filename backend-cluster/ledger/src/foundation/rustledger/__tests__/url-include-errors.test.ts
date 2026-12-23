@@ -112,6 +112,81 @@ describe("reportUrlIncludes", () => {
     ]);
   });
 
+  // w31-routine/662: the engine drops a trailing `/` and reports the path
+  // without it, so a key that kept the slash never matched and the raw
+  // "virtual filesystem" text went out with no file or line.
+  it("locates a missing include written with a trailing slash", () => {
+    const out = reportUrlIncludes(
+      [readFailure("nope"), readFailure("nope"), readFailure("books/nope")],
+      {
+        "main.bean":
+          'include "nope/"\ninclude "nope"\ninclude "books/a.bean"\n',
+        "books/a.bean": 'include "./nope//"\n',
+      },
+      "main.bean",
+      ORIGINS,
+    );
+    expect(out.map((error) => [error.message, error.file, error.line])).toEqual(
+      [
+        ["Included file not found: nope/", "main.bean", 1],
+        ["Included file not found: nope", "main.bean", 2],
+        ["Included file not found: ./nope//", "books/a.bean", 1],
+      ],
+    );
+    for (const error of out) {
+      expect(error.message).not.toContain("virtual filesystem");
+    }
+  });
+
+  it("names the glob to write for an include of a folder", () => {
+    const files = {
+      "main.bean": 'include "2026/"\ninclude "books"\n',
+      "2026/a.bean": "",
+      "books/b.beancount": 'include "../2026/"\n',
+    };
+    const out = reportUrlIncludes(
+      [readFailure("2026"), readFailure("books")],
+      files,
+      "main.bean",
+      ORIGINS,
+    );
+    expect(
+      out.map((error) => [error.message, error.hint, error.file, error.line]),
+    ).toEqual([
+      [
+        'include "2026/" names a folder; include its files with a glob such as "2026/*.bean"',
+        'Write include "2026/*.bean" in its place, or remove the include line.',
+        "main.bean",
+        1,
+      ],
+      [
+        'include "books" names a folder; include its files with a glob such as "books/*.beancount"',
+        'Write include "books/*.beancount" in its place, or remove the include line.',
+        "main.bean",
+        2,
+      ],
+    ]);
+  });
+
+  it("gives a managed price URL with a trailing slash the URL wording, at its line", () => {
+    const [error] = reportUrlIncludes(
+      [readFailure("https:/beancount.io/prices/BTC-USD")],
+      {
+        "main.bean":
+          '2020-01-01 open Assets:Cash USD\ninclude "https://beancount.io/prices/BTC-USD/"\n',
+      },
+      "main.bean",
+      ORIGINS,
+    );
+    expect([error.message, error.file, error.line]).toEqual([
+      `include "https://beancount.io/prices/BTC-USD/": ${notAllowed("the path must be /prices/<ALIAS> (letters, digits, . _ -)")}`,
+      "main.bean",
+      2,
+    ]);
+    expect(error.message).not.toContain("virtual filesystem");
+    expect(COLLAPSED_SCHEME.test(error.message)).toBe(false);
+  });
+
   it("leaves other errors, and a missing file nothing includes, untouched", () => {
     const other = { ...readFailure("x"), code: "E1001", message: "other" };
     const stray = readFailure("not-included.bean");
@@ -273,6 +348,18 @@ describe("locateIncludeAndPluginErrors", () => {
       "main.bean",
     );
     expect(place(error!)).toEqual(["main.bean", 3]);
+  });
+
+  it("puts a file included again with a trailing slash on that include", () => {
+    const [error] = locateIncludeAndPluginErrors(
+      [engine('Duplicate filename parsed: "sub.bean"')],
+      {
+        "main.bean": 'include "sub.bean"\ninclude "sub.bean/"\n',
+        "sub.bean": "",
+      },
+      "main.bean",
+    );
+    expect(place(error!)).toEqual(["main.bean", 2]);
   });
 
   // w31-routine/460: the engine words a cycle with its chain after the name,

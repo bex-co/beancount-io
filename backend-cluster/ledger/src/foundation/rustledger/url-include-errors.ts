@@ -16,6 +16,52 @@ import { withStockLines } from "./stock-lines";
 const ENGINE_READ_FAILURE = "failed to read file ";
 
 /**
+ * The path the engine looks an include up under, and names when it cannot
+ * read it: {@link resolveIncludeTarget}'s, less any trailing `/`, which the
+ * engine drops (`include "2026/"` is read, and reported, as `2026`). A
+ * pattern keeps it: the engine reports a pattern as written. A key with the
+ * slash never matched, so the engine's raw text went out with no file or
+ * line (w31-routine/662).
+ */
+function engineIncludeKey(file: string, target: string): string {
+  const resolved = resolveIncludeTarget(file, target);
+  return isGlob(resolved) ? resolved : resolved.replace(/\/+$/u, "");
+}
+
+/**
+ * The message and hint for a repository include the engine could not read.
+ * A path naming a folder of the ledger is not a missing file: Beancount
+ * includes no folder, so the message names the glob that would include the
+ * folder's files (stock fails outright with `IsADirectoryError`).
+ */
+function repositoryIncludeMessage(
+  target: string,
+  engineKey: string,
+  files: Readonly<Record<string, string>>,
+): { message: string; hint: string } {
+  const inFolder = Object.keys(files).filter((path) =>
+    path.startsWith(`${engineKey}/`),
+  );
+  if (inFolder.length === 0) {
+    return {
+      message: `Included file not found: ${target}`,
+      hint: `Create "${target}", or remove the include line.`,
+    };
+  }
+  // A folder of `.beancount` files gets a glob that matches them.
+  const extension =
+    inFolder.some((path) => path.endsWith(".beancount")) &&
+    !inFolder.some((path) => path.endsWith(".bean"))
+      ? "beancount"
+      : "bean";
+  const glob = `${target.replace(/\/+$/u, "")}/*.${extension}`;
+  return {
+    message: `include "${target}" names a folder; include its files with a glob such as "${glob}"`,
+    hint: `Write include "${glob}" in its place, or remove the include line.`,
+  };
+}
+
+/**
  * The message for a URL include the engine could not find. An allowed managed
  * price URL is missing only when no validated revision exists yet (the loader
  * overlays every source that has one, ADR 015 section 10); the per-source
@@ -40,7 +86,8 @@ function urlIncludeMessage(target: string, origins: readonly string[]): string {
  * quotes the target, points at the `include` line, and says whether the URL
  * is a managed price source that is currently unavailable or not an allowed
  * source at all. A missing plain path gets the same treatment: located at its
- * `include` line, reading "Included file not found: <as written>" (w21/189).
+ * `include` line, reading "Included file not found: <as written>" (w21/189),
+ * or, for a path naming a folder, the glob to write instead (w31-routine/662).
  *
  * Each include of a target gets an error of its own: the k-th the engine
  * reports for it goes to its k-th `include`, read only in the files the entry
@@ -60,8 +107,7 @@ export function reportUrlIncludes(
   >();
   for (const file of loadedFiles(files, entryPoint)) {
     for (const { target, line } of extractIncludeDeclarations(files[file]!)) {
-      // The key the engine reports: the same join-and-normalize it applies.
-      const engineKey = resolveIncludeTarget(file, target);
+      const engineKey = engineIncludeKey(file, target);
       urlIncludes.set(engineKey, [
         ...(urlIncludes.get(engineKey) ?? []),
         { file, line, target, url: isUrlIncludeTarget(target) },
@@ -80,19 +126,16 @@ export function reportUrlIncludes(
         const count = reported.get(engineKey) ?? 0;
         reported.set(engineKey, count + 1);
         const include = declared[Math.min(count, declared.length - 1)]!;
+        // A plain path is not in the repository: the engine's "file not
+        // found in virtual filesystem: <resolved path>" named neither what
+        // the user typed nor where (w21/189).
+        const wording = include.url
+          ? { message: urlIncludeMessage(include.target, origins), hint: null }
+          : repositoryIncludeMessage(include.target, engineKey, files);
         return {
           ...error,
-          // A plain path is just a file that is not in the repository: the
-          // engine's "file not found in virtual filesystem: <resolved path>"
-          // named neither what the user typed nor where (w21/189).
-          message: include.url
-            ? urlIncludeMessage(include.target, origins)
-            : `Included file not found: ${include.target}`,
-          hint:
-            error.hint ??
-            (include.url
-              ? null
-              : `Create "${include.target}", or remove the include line.`),
+          message: wording.message,
+          hint: error.hint ?? wording.hint,
           file: include.file,
           line: include.line,
         };
@@ -160,7 +203,7 @@ export function locateIncludeAndPluginErrors(
       file,
       line: include.line,
       target: include.target,
-      resolved: resolveIncludeTarget(file, include.target),
+      resolved: engineIncludeKey(file, include.target),
     })),
   );
   const pluginLines = new Map<string, number>();
