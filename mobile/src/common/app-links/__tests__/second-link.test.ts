@@ -97,6 +97,7 @@ function mount() {
       router: { replace: () => undefined },
       usePathname: () => "/",
       useGlobalSearchParams: () => ({}),
+      useNavigationContainerRef: () => ({ current: null }),
     },
     "@/common/guest/guest-state": {
       clearGuestVisit: () => undefined,

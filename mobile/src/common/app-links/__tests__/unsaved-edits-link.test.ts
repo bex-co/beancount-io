@@ -179,7 +179,7 @@ describe("an app link to another ledger with a dirty editor", () => {
     unregister();
     expect(await open("bob/other")).toBe(JSON.stringify({ ok: true }));
     expect(asked).toBe(0);
-    // Expo Router has already navigated; only the usual replace follows.
+    // As at a cold start: nothing says the link's page is open.
     expect(dismissed).toEqual([]);
     expect(replaced).toEqual(["/transactions"]);
     expect(discarding).toEqual([false]);

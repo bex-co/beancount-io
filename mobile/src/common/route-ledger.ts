@@ -1,12 +1,12 @@
 /**
  * Binding a pushed detail route to the ledger it was opened for.
  *
- * `openAppLinkTarget` selects the link's ledger and then `router.replace`s only
- * the *current* history entry, so detail entries opened for the previous ledger
- * stay alive behind it. A native Back revives one of them, and a screen that
- * reads its subject (account, entry hash, payee, commit SHA) from the route but
- * its ledger from the ambient selection would then show — or query — the old
- * subject under the new ledger.
+ * An app link selects its ledger and opens its page as the *current* history
+ * entry, so detail entries opened for the previous ledger stay alive behind it.
+ * A native Back revives one of them, and a screen that reads its subject
+ * (account, entry hash, payee, commit SHA) from the route but its ledger from
+ * the ambient selection would then show — or query — the old subject under the
+ * new ledger.
  *
  * So every in-app push of a ledger-scoped detail route carries a `ledger`
  * param, and the screen resolves it here before mounting anything that reads

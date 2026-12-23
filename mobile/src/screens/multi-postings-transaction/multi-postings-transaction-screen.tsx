@@ -15,6 +15,8 @@ import {
 import { routeText } from "@/common/route-text";
 import { InlineError } from "@/components/inline-error";
 import { memo, useEffect, useRef, useState } from "react";
+import { useReactiveVar } from "@apollo/client";
+import { ledgerVar } from "@/common/vars";
 import { createSingleFlight, type SingleFlight } from "@/common/single-flight";
 import { useAccountCloseDatesState } from "@/common/hooks/use-account-close-dates";
 import { isOpenOn, isSeedableOn } from "@/common/account-close-dates";
@@ -1211,9 +1213,11 @@ const MultiPostingsTransactionScreenComponent = () => {
 };
 
 export const MultiPostingsTransactionScreen = memo(function () {
+  // Starts over on another ledger, as `OpenAccountScreen` does.
+  const ledgerId = useReactiveVar(ledgerVar);
   return (
     <LedgerGuard>
-      <MultiPostingsTransactionScreenComponent />
+      <MultiPostingsTransactionScreenComponent key={ledgerId} />
     </LedgerGuard>
   );
 });

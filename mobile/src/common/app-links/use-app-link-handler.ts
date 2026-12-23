@@ -3,6 +3,7 @@ import { Linking as RnLinking } from "react-native";
 import {
   router,
   useGlobalSearchParams,
+  useNavigationContainerRef,
   usePathname,
   type Href,
 } from "expo-router";
@@ -22,6 +23,7 @@ import {
   isOAuthCallbackUrl,
   openAppLinkTarget,
   openScreenLink,
+  type NoteOpenScreens,
 } from "./open-app-link";
 import {
   clearPendingAppLink,
@@ -46,8 +48,21 @@ type LinkToOpen =
       target: AppLinkTarget;
       sourceUrl: string;
       isLinkPageShowing?: () => boolean;
+      openedNewScreen?: () => boolean;
     }
   | { screen: Href };
+
+type NavigationState = {
+  routes: { key?: string; state?: NavigationState }[];
+};
+
+/** The key of every screen in the navigation state, however deep. */
+function screenKeys(state?: NavigationState): (string | undefined)[] {
+  return (state?.routes ?? []).flatMap((route) => [
+    route.key,
+    ...screenKeys(route.state),
+  ]);
+}
 
 /**
  * Mount once under Providers. Routes https ledger URLs through the resolver,
@@ -75,6 +90,16 @@ export function useAppLinkHandler(): void {
     params: useGlobalSearchParams(),
   };
 
+  const navigation = useNavigationContainerRef();
+  const noteOpenScreens: NoteOpenScreens = () => {
+    const before = screenKeys(navigation.current?.getRootState());
+    return () => {
+      const showing = navigation.current?.getCurrentRoute() as
+        { key: string } | undefined;
+      return !!showing && !before.includes(showing.key);
+    };
+  };
+
   const open = async (link: LinkToOpen) => {
     if (!sessionRef.current) return;
     if (handlingRef.current) {
@@ -100,9 +125,14 @@ export function useAppLinkHandler(): void {
           );
         };
         if ("screen" in next) {
-          await openScreenLink(next.screen, isCurrentSession);
+          await openScreenLink(next.screen, isCurrentSession, noteOpenScreens);
         } else {
-          await openAppLinkTarget({ client, ...next, isCurrentSession });
+          await openAppLinkTarget({
+            client,
+            ...next,
+            isCurrentSession,
+            noteOpenScreens,
+          });
         }
         next = queuedRef.current;
       }
@@ -150,6 +180,8 @@ export function useAppLinkHandler(): void {
           isLinkPageShowing: opened
             ? () => isHrefShowing(target.href, shownRef.current)
             : undefined,
+          // Noted before Expo Router navigates, which it does after this event.
+          openedNewScreen: opened ? noteOpenScreens() : undefined,
         });
         return;
       }

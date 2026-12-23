@@ -72,23 +72,34 @@ const recentlyHandedToBrowser = (url: string): boolean => {
 };
 
 /**
+ * Notes the screens open now, before a navigation. The function it returns
+ * tells whether the one showing by then is new: Expo Router goes back to a
+ * screen already in the stack when it can, with what the user left in it.
+ */
+export type NoteOpenScreens = () => () => boolean;
+
+/**
  * Navigate once the user has agreed to discard. `dismissTo` goes back to a tab
  * or screen already in the stack, as Expo Router's own navigation does, and
- * `replace` then gives a form linked over itself a fresh start. The user is not
- * asked again: the screens' guards let both through.
+ * `replace` then gives a form linked over itself a fresh start. A page that
+ * `dismissTo` opened is fresh, and is not opened again. The user is not asked
+ * again: the screens' guards let both through.
  */
 async function replaceDiscardingEdits(
   href: Href,
   isCurrentSession: () => boolean,
+  noteOpenScreens?: NoteOpenScreens,
 ): Promise<OpenAppLinkResult> {
   let aborted = false;
   await navigateDiscardingUnsavedEdits(async () => {
+    const openedNewScreen = noteOpenScreens?.();
     router.dismissTo(href);
     await afterNavigatorReady();
     if (!isCurrentSession()) {
       aborted = true;
       return;
     }
+    if (openedNewScreen?.()) return;
     router.replace(href);
     await afterNavigatorReady();
   });
@@ -102,12 +113,13 @@ async function replaceDiscardingEdits(
 export async function openScreenLink(
   href: Href,
   isCurrentSession: () => boolean,
+  noteOpenScreens?: NoteOpenScreens,
 ): Promise<OpenAppLinkResult> {
   if (!(await confirmDiscardUnsavedEdits()) || !isCurrentSession()) {
     return { ok: false, reason: "aborted" };
   }
   void closeOpenOverlays();
-  return replaceDiscardingEdits(href, isCurrentSession);
+  return replaceDiscardingEdits(href, isCurrentSession, noteOpenScreens);
 }
 
 /**
@@ -133,6 +145,9 @@ export async function openAppLinkTarget(args: {
    * can lose to the tabs' first route.
    */
   isLinkPageShowing?: () => boolean;
+  /** Whether that page is a new screen (`NoteOpenScreens`). */
+  openedNewScreen?: () => boolean;
+  noteOpenScreens?: NoteOpenScreens;
 }): Promise<OpenAppLinkResult> {
   const { client, sourceUrl, isCurrentSession, isLinkPageShowing } = args;
   let target = args.target;
@@ -205,7 +220,11 @@ export async function openAppLinkTarget(args: {
   }
   if (discarding) {
     // The user chose the link over the edits, wherever they were made.
-    return replaceDiscardingEdits(target.href, isCurrentSession);
+    return replaceDiscardingEdits(
+      target.href,
+      isCurrentSession,
+      args.noteOpenScreens,
+    );
   }
   await afterNavigatorReady();
   if (!isCurrentSession()) {
@@ -214,10 +233,20 @@ export async function openAppLinkTarget(args: {
 
   if (hasMovedOn()) return { ok: true };
 
-  // Expo Router's +native-intent rewrite already navigates to `target.href`.
-  // Always replace: a second push stacked an identical screen so commit/entry
-  // deep links needed two Back taps. Tab links also replace so we do not stack
-  // a duplicate tabs frame on Home.
+  // Expo Router opened the page, and the page reads the ledger selected above.
+  // Navigating to it again slid it in a second time (w23-routine/463). Only its
+  // `ledger` param can still be wrong: it is as the link spelled it
+  // (`canonicalAppLinkTarget`).
+  if (args.openedNewScreen?.()) {
+    if (target.href !== args.target.href) {
+      router.setParams({ ledger: target.ledgerFullName });
+    }
+    return { ok: true };
+  }
+
+  // Otherwise the page is not open yet, or is a screen the user already had
+  // open, which starts fresh. Replace, never push: a second copy of the page
+  // took a second Back.
   router.replace(target.href as Href);
   return { ok: true };
 }
