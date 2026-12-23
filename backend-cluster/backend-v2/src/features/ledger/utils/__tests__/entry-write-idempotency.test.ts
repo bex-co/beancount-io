@@ -4,6 +4,7 @@ import type {
 } from "@/foundation/redis/redis-idempotency";
 import { ConflictError, ValidationError } from "@/shared/errors";
 import {
+  assertRequestId,
   replayedPreviewMessage,
   runIdempotentEntryWrite,
 } from "../entry-write-idempotency";
@@ -56,6 +57,15 @@ const base = {
   committed: (result: unknown) =>
     (result as { success?: boolean } | undefined)?.success !== false,
 };
+
+describe("assertRequestId counts characters, not UTF-16 units", () => {
+  it("accepts 200 astral characters and refuses 201", () => {
+    expect(() => assertRequestId("💰".repeat(200))).not.toThrow();
+    expect(() => assertRequestId("💰".repeat(201))).toThrow(
+      "requestId must be 1-200 characters",
+    );
+  });
+});
 
 describe("runIdempotentEntryWrite", () => {
   it("runs the write exactly as before and touches no store without a requestId", async () => {

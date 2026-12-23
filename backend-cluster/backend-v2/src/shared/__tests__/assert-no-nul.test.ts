@@ -174,3 +174,23 @@ describe("assertNoNulDeep object-key string-length ceiling (w31-routine/596)", (
     );
   });
 });
+
+describe("assertNoNulDeep string-length ceiling counts characters", () => {
+  const AT_LIMIT_ASTRAL = "💰".repeat(maxStringLength);
+  const OVER_LIMIT_ASTRAL = "💰".repeat(maxStringLength + 1);
+
+  it("accepts a string and an object key of exactly the limit in astral characters", () => {
+    expect(() => assertNoNulDeep({ note: AT_LIMIT_ASTRAL })).not.toThrow();
+    expect(() => assertNoNulDeep({ [AT_LIMIT_ASTRAL]: "ok" })).not.toThrow();
+  });
+
+  it("refuses a string one astral character past the limit, counting characters in the refusal", () => {
+    const error = catchThrown(() =>
+      assertNoNulDeep({ note: OVER_LIMIT_ASTRAL }),
+    );
+    expect(error).toBeInstanceOf(BadUserInputError);
+    expect((error as BadUserInputError).message).toBe(
+      `note must be at most ${maxStringLength} characters (received ${maxStringLength + 1})`,
+    );
+  });
+});

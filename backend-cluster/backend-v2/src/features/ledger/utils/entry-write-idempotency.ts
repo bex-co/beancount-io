@@ -21,7 +21,14 @@ export const ENTRY_REQUEST_ID_MAX = CREATE_REQUEST_ID_MAX;
  * rather than silently disabling idempotency or colliding on a blank key.
  */
 export function assertRequestId(requestId: string): void {
-  if (requestId.length < 1 || requestId.length > ENTRY_REQUEST_ID_MAX) {
+  // Characters (code points), as the refusal names them: a UTF-16 length
+  // within the bound holds at most that many characters, so only a longer
+  // id needs counting.
+  const characters =
+    requestId.length > ENTRY_REQUEST_ID_MAX
+      ? [...requestId].length
+      : requestId.length;
+  if (characters < 1 || characters > ENTRY_REQUEST_ID_MAX) {
     throw new ValidationError(
       "requestId",
       `requestId must be 1-${ENTRY_REQUEST_ID_MAX} characters`,

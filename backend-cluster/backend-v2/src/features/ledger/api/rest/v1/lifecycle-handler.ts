@@ -130,7 +130,7 @@ export const ledgerCreateInput = z
         "STARTER (the default) has options and accounts without transactions; SAMPLE has demonstration transactions.",
       ),
     setup: ledgerSetupInput.nullish(),
-    requestId: z.string().min(1).max(CREATE_REQUEST_ID_MAX).nullish(),
+    requestId: maxChars(CREATE_REQUEST_ID_MAX).min(1).nullish(),
     currency: z
       .string()
       .nullish()
