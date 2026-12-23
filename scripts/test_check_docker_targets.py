@@ -3,7 +3,8 @@
 setting that keeps sign-in, the dashboard's API calls and Git working fails on
 its own when it is removed or changed, in either production target and, for
 Git, in docker-mac; so does a
-host port published by a service that must stay internal, a backend-v2 that
+host port published by a service that must stay internal, a docker-mac port
+that listens beyond localhost by default, a backend-v2 that
 can start before its migrations (Compose or bex.yaml) have run, a Caddyfile
 that routes anything but Gitea's avatar images to Gitea, a ledger, in any
 target or on bex, that does not set `MANAGED_PRICE_GATED_HOST` to "", and a
@@ -88,7 +89,7 @@ class RealTargets(unittest.TestCase):
                 self.assertEqual(guard.check(*files(target)), [])
 
     def test_docker_mac_passes(self) -> None:
-        self.assertEqual(guard.check_local(files(LOCAL)[0]), [])
+        self.assertEqual(guard.check_local(*files(LOCAL)), [])
 
     def test_every_target_is_checked_by_default(self) -> None:
         self.assertEqual(guard.DEFAULT_TARGETS, [*TARGETS, LOCAL])
@@ -244,14 +245,14 @@ class EachSettingFailsAlone(unittest.TestCase):
     def test_a_compose_file_without_backend_v2_fails(self) -> None:
         no_backend = "services:\n  dashboard:\n    environment:\n      PORT: 3000\n"
         self.assertEqual(guard.check(no_backend, EXAMPLE_LINE), [guard.NO_BACKEND])
-        self.assertEqual(guard.check_local(no_backend), [guard.NO_BACKEND])
+        self.assertEqual(guard.check_local(no_backend, ""), [guard.NO_BACKEND])
 
 
 class DockerMacGitAddress(unittest.TestCase):
     """docker-mac once named Gitea's port, 42602, which refuses a token (w0/057)."""
 
     def test_dropping_or_redirecting_the_git_proxy_address_fails(self) -> None:
-        compose = files(LOCAL)[0]
+        compose, example = files(LOCAL)
         for new in (
             "",
             "      # " + LOCAL_GIT_LINE.lstrip(),
@@ -260,14 +261,14 @@ class DockerMacGitAddress(unittest.TestCase):
             "      GIT_PUBLIC_URL: ${DASHBOARD_URL:-http://localhost:42600}/git\n",
         ):
             with self.subTest(new=new):
-                found = guard.check_local(replaced(compose, LOCAL_GIT_LINE, new))
+                found = guard.check_local(replaced(compose, LOCAL_GIT_LINE, new), example)
                 self.assertEqual(len(found), 1, found)
                 self.assertIn("GIT_PUBLIC_URL must be `${SERVER_URL}/git`", found[0])
 
     def test_no_oauth_settings_are_required(self) -> None:
         # It signs OAuth with a development key, so the production checks do not apply.
         self.assertNotIn("OAUTH_JWKS_FROM_AUTH_SECRET", files(LOCAL)[0])
-        self.assertEqual(guard.check_local(files(LOCAL)[0]), [])
+        self.assertEqual(guard.check_local(*files(LOCAL)), [])
 
 
 class PublishedPorts(unittest.TestCase):
@@ -291,12 +292,32 @@ class PublishedPorts(unittest.TestCase):
                 self.assertIn("caddy publishes container port 2019", found[0])
 
     def test_docker_mac_keeps_datastores_and_the_ledger_internal(self) -> None:
-        compose = files(LOCAL)[0]
+        compose, example = files(LOCAL)
         for service, port in (("postgres", "5432:5432"), ("redis", "6379:6379"), ("ledger", "42603:8000")):
             with self.subTest(service=service):
-                found = guard.check_local(published(compose, service, port))
+                found = guard.check_local(published(compose, service, port), example)
                 self.assertEqual(len(found), 1, found)
                 self.assertIn(f"{service} publishes host ports; only backend-v2, dashboard, gitea may", found[0])
+
+    def test_a_docker_mac_port_open_beyond_localhost_by_default_fails(self) -> None:
+        compose, example = files(LOCAL)
+        # The last one is the commented Git-over-SSH port, which an operator uncomments as written.
+        for ports in ("42600:3000", "42601:4104", "42602:3000", "42607:42607"):
+            for prefix in ("", "0.0.0.0:", "${BIND_HOST:-0.0.0.0}:", "127.0.0.1:"):
+                with self.subTest(ports=ports, prefix=prefix):
+                    changed = replaced(compose, "${BIND_HOST:-127.0.0.1}:" + ports, prefix + ports)
+                    found = guard.check_local(changed, example)
+                    self.assertEqual(len(found), 1, found)
+                    self.assertIn("every published port must be `${BIND_HOST:-127.0.0.1}:", found[0])
+                    self.assertTrue(found[0].endswith(f": {prefix}{ports}"), found[0])
+
+    def test_a_docker_mac_env_example_that_opens_or_drops_the_bind_address_fails(self) -> None:
+        compose, example = files(LOCAL)
+        for new in ("", "# BIND_HOST=127.0.0.1\n", "BIND_HOST=\n", "BIND_HOST=0.0.0.0\n"):
+            with self.subTest(new=new):
+                found = guard.check_local(compose, replaced(example, "\nBIND_HOST=127.0.0.1\n", "\n" + new))
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("must set BIND_HOST=127.0.0.1", found[0])
 
     def test_ports_in_a_shared_block_fail(self) -> None:
         compose, example = files(TARGETS[0])
@@ -445,7 +466,8 @@ class LedgerPriceRelayOff(unittest.TestCase):
 
     @staticmethod
     def problems(target: pathlib.Path, compose: str) -> list[str]:
-        return guard.check_local(compose) if target == LOCAL else guard.check(compose, files(target)[1])
+        example = files(target)[1]
+        return guard.check_local(compose, example) if target == LOCAL else guard.check(compose, example)
 
     def test_every_target_sets_it_empty(self) -> None:
         for target in [*TARGETS, LOCAL]:
@@ -495,6 +517,7 @@ class LedgerPriceRelayOff(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch:
             broken = pathlib.Path(scratch) / "docker-mac"
             broken.mkdir()
+            shutil.copy(LOCAL / ".env.example", broken)
             (broken / "docker-compose.yml").write_text(replaced_in(files(LOCAL)[0], "ledger", GATED_LINE, ""))
             self.assertEqual(guard.main(["check-docker-targets.py", str(LOCAL)]), 0)
             self.assertEqual(guard.main(["check-docker-targets.py", str(broken)]), 1)
@@ -568,6 +591,7 @@ class CommandLine(unittest.TestCase):
         with tempfile.TemporaryDirectory() as scratch:
             broken = pathlib.Path(scratch) / "docker-mac"
             broken.mkdir()
+            shutil.copy(LOCAL / ".env.example", broken)
             compose = files(LOCAL)[0]
             (broken / "docker-compose.yml").write_text(replaced(compose, LOCAL_GIT_LINE, ""))
             self.assertEqual(guard.main(["check-docker-targets.py", str(LOCAL)]), 0)

@@ -45,7 +45,9 @@ stack is valid only on that stack, so it must not be sent there. Compose takes
 Every target keeps the ledger, PostgreSQL, Redis and the app services on the
 Compose network: in `docker` and `docker-single-psql` only Caddy publishes host
 ports, and only its HTTP(S) edge (80/443); in `docker-mac` only the three
-user-facing development services do. Schema migrations finish before
+user-facing development services do, on `${BIND_HOST:-127.0.0.1}`, the
+commented Git-over-SSH port included, and its `.env.example` sets
+`BIND_HOST=127.0.0.1`. Schema migrations finish before
 backend-v2 serves: in the production targets backend-v2 waits for the one-shot
 `backend-migrate` service to complete, which waits for `postgres-init` when the
 target has one; on bex (the root `bex.yaml`, checked in the default run) the
@@ -92,6 +94,8 @@ GITEA_UPSTREAM = re.compile(r"^(?:https?://)?gitea(?::\d+)?$")
 EDGE_PUBLISHERS = {"caddy"}
 EDGE_PORTS = {"80", "443"}
 LOCAL_PUBLISHERS = {"dashboard", "backend-v2", "gitea"}
+LOCAL_PORT = re.compile(r"^\$\{BIND_HOST:-127\.0\.0\.1\}:\d+:\d+$")
+COMMENTED_PORT = re.compile(r"""^\s*#\s*-\s*["']?([^\s"']*\d+:\d+)["']?\s*$""")
 MIGRATOR = "scripts/migrate-deploy.js"
 
 # The ledger's credential relay to the hosted price pages, off in every target.
@@ -281,6 +285,27 @@ def port_problems(compose: str, publishers: set[str], edge_only: bool) -> list[s
                     f"docker-compose.yml: {name} publishes container port {container}; the edge serves only "
                     "HTTP(S) on 80 and 443 (Git over SSH is the opt-in docker-compose.ssh.yml overlay)"
                 )
+    return problems
+
+
+def bind_problems(compose: str, env_example: str) -> list[str]:
+    """docker-mac's ports, and the ones it offers in comments, listen on BIND_HOST, localhost by default."""
+    entries = [
+        entry.removeprefix("- ").strip().strip("'\"")
+        for name, body in services(compose).items()
+        if name in LOCAL_PUBLISHERS
+        for entry in service_key(body, "ports") or []
+    ]
+    entries += [match.group(1) for line in compose.splitlines() if (match := COMMENTED_PORT.match(line))]
+    problems = [
+        "docker-compose.yml: every published port must be `${BIND_HOST:-127.0.0.1}:<host>:<container>`, so the "
+        f"development stack stays on this machine unless .env says otherwise: {entry}"
+        for entry in entries
+        if not LOCAL_PORT.match(entry)
+    ]
+    bind_host = env_example_values(env_example).get("BIND_HOST")
+    if bind_host != "127.0.0.1":
+        problems.append(f".env.example: must set BIND_HOST=127.0.0.1; a new install copies it: {bind_host or 'unset'}")
     return problems
 
 
@@ -551,14 +576,15 @@ def cookie_domain_example_problems(values: dict[str, str]) -> list[str]:
     ]
 
 
-def check_local(compose: str) -> list[str]:
-    """docker-mac: the Git address, its three published development ports, and the ledger's price relay."""
+def check_local(compose: str, env_example: str) -> list[str]:
+    """docker-mac: the Git address, its three development ports on localhost, and the ledger's price relay."""
     env = backend_environment(compose)
     if not env:
         return [NO_BACKEND]
     return (
         git_problems(env, LOCAL_GIT_PROXY, "${SERVER_URL}/git")
         + port_problems(compose, LOCAL_PUBLISHERS, False)
+        + bind_problems(compose, env_example)
         + compose_relay_problems(compose)
     )
 
@@ -617,11 +643,12 @@ def main(argv: list[str]) -> int:
             print(f"OK: {BLUEPRINT.name} migrates before the API serves and keeps the ledger's price relay off")
     for target in targets:
         compose = (target / "docker-compose.yml").read_text()
+        env_example = (target / ".env.example").read_text()
         local = target.name == LOCAL_TARGET.name
         if local:
-            problems = check_local(compose)
+            problems = check_local(compose, env_example)
         else:
-            problems = check(compose, (target / ".env.example").read_text())
+            problems = check(compose, env_example)
             problems += gitea_route_problems((target / "Caddyfile").read_text())
             if not (target / PREFLIGHT_SCRIPT).is_file():
                 problems.append(f"{PREFLIGHT_SCRIPT}: missing; the {PREFLIGHT} service mounts and runs it")
@@ -632,8 +659,8 @@ def main(argv: list[str]) -> int:
                 print(f"  {problem}", file=sys.stderr)
         elif local:
             print(
-                f"OK: {target.name} serves Git through its proxy, publishes only its development ports, and keeps "
-                "the ledger's price relay off"
+                f"OK: {target.name} serves Git through its proxy, publishes only its development ports, on "
+                "localhost by default, and keeps the ledger's price relay off"
             )
         else:
             print(

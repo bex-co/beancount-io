@@ -4,7 +4,8 @@
 #   docker compose up -d --build
 #   ./post-docker-compose-up-build.sh
 #
-# Only three host ports are published (42600-42602); everything else —
+# Only three host ports are published (42600-42602), on 127.0.0.1 unless .env
+# sets BIND_HOST; everything else —
 # postgres ×2, redis, ledger — stays internal to the compose network and is
 # reachable via `docker compose exec`. See README.md.
 
@@ -31,7 +32,7 @@ services:
     networks:
       - beancount
     ports:
-      - "42600:3000"
+      - "${BIND_HOST:-127.0.0.1}:42600:3000"
     depends_on:
       backend-v2:
         condition: service_healthy
@@ -60,10 +61,10 @@ services:
     networks:
       - beancount
     ports:
-      - "42601:4104"
+      - "${BIND_HOST:-127.0.0.1}:42601:4104"
       # Git-over-SSH proxy (off by default). Uncomment together with
       # SSH_PROXY_ENABLED=true in .env; see README.md "Git over SSH".
-      # - "42607:42607"
+      # - "${BIND_HOST:-127.0.0.1}:42607:42607"
     depends_on:
       postgres-backend:
         condition: service_healthy
@@ -236,7 +237,7 @@ services:
     networks:
       - beancount
     ports:
-      - "42602:3000"
+      - "${BIND_HOST:-127.0.0.1}:42602:3000"
     volumes:
       - ./data/gitea:/data
     depends_on:
@@ -261,6 +262,8 @@ services:
       - GITEA__server__ROOT_URL=${GITEA__server__ROOT_URL:-http://localhost:42602/}
       - GITEA__server__SSH_PORT=${GITEA__server__SSH_PORT:-22}
       - GITEA__server__SSH_LISTEN_PORT=${GITEA__server__SSH_LISTEN_PORT:-22}
+      # Accounts are provisioned through backend-v2, never on Gitea itself.
+      - GITEA__service__DISABLE_REGISTRATION=true
       - GITEA__security__INSTALL_LOCK=${GITEA__security__INSTALL_LOCK:-true}
       - GITEA__security__SECRET_KEY=${GITEA__security__SECRET_KEY:-}
       - GITEA__security__INTERNAL_TOKEN=${GITEA__security__INTERNAL_TOKEN:-}
