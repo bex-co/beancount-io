@@ -1071,6 +1071,57 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
       }
     },
   );
+  // w31-routine/645: REST and MCP counted UTF-16 units, so they refused 1,025
+  // emoji as "at most 2048 characters" while GraphQL and Gitea accepted them.
+  it.each(surfaces)(
+    "counts a description in characters, not UTF-16 units, via %s",
+    async (surface) => {
+      const f = await fixture();
+      const preview = surface === "mcp" ? { dry_run: true } : { dryRun: true };
+      try {
+        for (const description of [
+          "💰".repeat(1100),
+          "a".repeat(1024) + "💰".repeat(1024),
+        ]) {
+          const r = await f.call(surface, "update", {
+            description,
+            ...preview,
+          });
+          expect(r.error).toBeUndefined();
+          expect(r.failed).toBe(false);
+        }
+        expect(f.records.get("alice/main")!.description).toBe("books");
+        for (const description of [
+          "💰".repeat(2049),
+          "a".repeat(2048) + "💰",
+        ]) {
+          const r = await f.call(surface, "update", {
+            description,
+            ...preview,
+          });
+          expect(r.failed).toBe(true);
+          expect(r.error?.message).toContain("at most 2048");
+        }
+        const atLimit = await f.call(surface, "update", {
+          description: "💰".repeat(2048),
+        });
+        expect(atLimit.failed).toBe(false);
+        expect(f.records.get("alice/main")!.description).toBe(
+          "💰".repeat(2048),
+        );
+        const created = await f.call(surface, "create", {
+          name: "emoji",
+          description: "💰".repeat(2048),
+        });
+        expect(created.failed).toBe(false);
+        expect(f.records.get("alice/emoji")!.description).toBe(
+          "💰".repeat(2048),
+        );
+      } finally {
+        await f.close();
+      }
+    },
+  );
   // w23-routine/064: the service slugified `x-` into `x` and `a--b` into `a-b`, so
   // the next call by the name sent found nothing.
   it.each(surfaces)(

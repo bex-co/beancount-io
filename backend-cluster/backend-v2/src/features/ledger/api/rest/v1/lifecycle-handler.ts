@@ -26,6 +26,30 @@ import {
 } from "@/shared/ledger-slug";
 import { MAKE_PUBLIC_FIELD } from "@/features/ledger/utils/ledger-visibility";
 import { LEDGER_STORAGE_SIZE_DESCRIPTION } from "@/features/ledger/utils/ledger-storage-size-description";
+/**
+ * A string of at most `max` characters, counted as code points like Gitea,
+ * GraphQL's @MaxLength and the setup builder do. Zod's `.max` counts UTF-16
+ * units, so it stopped emoji at half the limit on REST and MCP
+ * (w31-routine/645). The schema still publishes `maxLength`, which JSON
+ * Schema counts in characters too.
+ */
+function maxChars(max: number, message?: string) {
+  return z
+    .string()
+    .superRefine((value, ctx) => {
+      if ([...value].length > max) {
+        ctx.addIssue({
+          code: "too_big",
+          origin: "string",
+          maximum: max,
+          inclusive: true,
+          input: value,
+          ...(message && { message }),
+        });
+      }
+    })
+    .meta({ maxLength: max });
+}
 const name = z
   .string()
   .max(LEDGER_NAME_MAX)
@@ -36,12 +60,10 @@ const name = z
   .describe(
     "Lowercase letters, numbers, and underscores, joined by single hyphens.",
   );
-const description = z
-  .string()
-  .max(
-    LEDGER_DESCRIPTION_MAX,
-    `A ledger description can be at most ${LEDGER_DESCRIPTION_MAX} characters`,
-  )
+const description = maxChars(
+  LEDGER_DESCRIPTION_MAX,
+  `A ledger description can be at most ${LEDGER_DESCRIPTION_MAX} characters`,
+)
   .nullish()
   .describe(
     `A short description shown with the ledger, up to ${LEDGER_DESCRIPTION_MAX} characters.`,
@@ -75,7 +97,7 @@ const ledgerSetupInput = z
       )
       .optional()
       .describe("personal@1 only; each module at most once."),
-    title: z.string().max(SETUP_TITLE_MAX).optional(),
+    title: maxChars(SETUP_TITLE_MAX).optional(),
     operatingCurrency: z
       .string()
       .regex(/^[A-Z]{3}$/)

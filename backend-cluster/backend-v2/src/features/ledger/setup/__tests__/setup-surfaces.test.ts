@@ -84,6 +84,13 @@ describe("setup surfaces (w3-routine/m53/t008)", () => {
     expect(() =>
       previewLedgerSetup({ ...SETUP, title: "t".repeat(200) }),
     ).not.toThrow();
+    // Characters, not UTF-16 units (w31-routine/645).
+    expect(() =>
+      previewLedgerSetup({ ...SETUP, title: "💰".repeat(200) }),
+    ).not.toThrow();
+    expect(() =>
+      previewLedgerSetup({ ...SETUP, title: "💰".repeat(201) }),
+    ).toThrow("Title must be at most 200 characters");
   });
 
   // w21/549: a signed opening amount means the same on every surface.
@@ -462,6 +469,62 @@ describe("28-significant-digit setup amount parity across REST, GraphQL, and MCP
           arguments: { setup },
         });
         expect(mcpPreview.isError).toBeFalsy();
+      } finally {
+        await h.close();
+      }
+    },
+  );
+
+  // w31-routine/645: the title was counted in UTF-16 units, so 101 emoji were
+  // refused everywhere as "at most 200 characters".
+  it.each([
+    ["200 emoji", "💰".repeat(200), true],
+    ["201 emoji", "💰".repeat(201), false],
+    ["200 letters and an emoji", "t".repeat(200) + "💰", false],
+  ])(
+    "counts a setup title of %s in characters across MCP, REST, and GraphQL",
+    async (_label, title, accepted) => {
+      const h = await createHarness();
+      try {
+        const restPreview = await fetch(
+          `${h.rest.url}/api-gateway/v1/ledgers/preview`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ setup: { preset: "blank@1", title } }),
+          },
+        );
+        const restBody = (await restPreview.json()) as {
+          files?: Record<string, string>;
+          error?: { message?: string };
+        };
+        const gqlPreview = await graphql({
+          schema,
+          source: `query($setup: LedgerSetupInput!) { previewLedgerSetup(setup: $setup) { files } }`,
+          variableValues: { setup: { preset: "BLANK", title } },
+          contextValue: { identity, getCurrentIdentity: () => identity },
+        });
+        const mcpPreview = await h.client.callTool({
+          name: "previewLedgerSetup",
+          arguments: { setup: { preset: "blank@1", title } },
+        });
+        const mcpContent = mcpPreview.structuredContent as {
+          error?: { message?: string };
+        };
+        if (accepted) {
+          expect(restPreview.status).toBe(200);
+          expect(JSON.stringify(restBody.files)).toContain(title);
+          expect(gqlPreview.errors).toBeUndefined();
+          expect(mcpPreview.isError).toBeFalsy();
+        } else {
+          expect(restPreview.status).toBe(400);
+          expect(restBody.error?.message).toContain("200 characters");
+          expect(gqlPreview.errors?.[0]?.message).toContain(
+            "Title must be at most 200 characters",
+          );
+          expect(mcpPreview.isError).toBe(true);
+          expect(mcpContent.error?.message).toContain("200 characters");
+        }
       } finally {
         await h.close();
       }

@@ -265,7 +265,8 @@ export function previewLedgerSetup(
     presetById(setup.preset) ??
     fail(`Unknown preset "${echoValue(setup.preset)}"`);
 
-  if (setup.title !== undefined && setup.title.length > SETUP_TITLE_MAX) {
+  // Characters, not UTF-16 units: 200 emoji fit (w31-routine/645).
+  if (setup.title !== undefined && [...setup.title].length > SETUP_TITLE_MAX) {
     fail(`Title must be at most ${SETUP_TITLE_MAX} characters`);
   }
   // A line break or other control character in a Beancount string is never
