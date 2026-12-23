@@ -17,30 +17,26 @@ case "$PLATFORM" in
     ;;
 esac
 
-# Install dependencies
-yarn
+# Install exactly what yarn.lock records, including eas-cli.
+yarn install --frozen-lockfile
 
 # No need for login; EXPO_TOKEN (or a prior `eas login`) authenticates the CLI.
-# eas-cli is pinned to one exact version, the same as .github/workflows/deploy.yml;
-# bump both together, within eas.json's `cli.version` constraint.
-EAS_CLI="eas-cli@16.32.0"
+# eas-cli is an exact devDependency, so releases run the version in yarn.lock.
+# Keep it within eas.json's `cli.version` range when upgrading.
 
-# Send Over-the-Air Updates (scoped to the selected platform) ####
-# --environment is required by eas-cli in non-interactive contexts (CI, no TTY).
-npx "$EAS_CLI" update --channel production --platform "$PLATFORM" \
-  --environment production --non-interactive \
-  --message "Production update $(date +'%Y-%m-%d %H:%M:%S')"
+# This never publishes an over-the-air update: that would reach installed store
+# builds at once. Use .github/workflows/mobile-hotfix.yml, which has a reviewer.
 
 deploy_ios() {
   # --auto-submit submits this exact build to the App Store once it finishes
   # (server-side), avoiding the `submit --latest` race with --no-wait.
   echo "Building and submitting iOS app..."
-  npx "$EAS_CLI" build --platform ios --profile production --auto-submit --non-interactive --no-wait
+  ./node_modules/.bin/eas build --platform ios --profile production --auto-submit --non-interactive --no-wait
 }
 
 deploy_android() {
   echo "Building and submitting Android app..."
-  npx "$EAS_CLI" build --platform android --profile production --auto-submit --non-interactive --no-wait
+  ./node_modules/.bin/eas build --platform android --profile production --auto-submit --non-interactive --no-wait
 }
 
 if [[ "$PLATFORM" == "ios" || "$PLATFORM" == "all" ]]; then

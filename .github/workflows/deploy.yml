@@ -13,10 +13,11 @@ name: Release (mobile)
 #   next push, would build and submit the version again. If the re-run fails
 #   too (GitHub can refuse the job's token a tag on an older commit), a
 #   maintainer creates the tag and release on that run's commit.
-# - Everything deploys only on a new version: the OTA update AND the native
-#   build+submit are both gated on the missing tag, so a push without a
-#   `yarn bump` verifies checks but ships nothing. runtimeVersion policy is
-#   `appVersion`, so the OTA only reaches binaries whose version matches.
+# - The native build+submit is gated on the missing tag, so a push without a
+#   `yarn bump` verifies checks but ships nothing.
+# - No over-the-air update is published here. A build already embeds this code,
+#   and on a retry from a newer commit the update would reach the same version's
+#   earlier build, whose native code may differ. See mobile-hotfix.yml.
 
 on:
   push:
@@ -78,7 +79,7 @@ jobs:
 
       - run: yarn install --frozen-lockfile
 
-      # Both OTA and store builds ship to production users — never on red checks.
+      # Store builds ship to production users — never on red checks.
       - name: Verify (lint, typecheck, unit)
         run: yarn test
 
@@ -87,18 +88,6 @@ jobs:
       - name: Verify App Store listing was staged first
         if: steps.state.outputs.needs_release == 'true'
         run: yarn store:staging-check
-
-      - name: OTA update
-        if: steps.state.outputs.needs_release == 'true'
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          COMMIT_MSG: ${{ github.event.head_commit.message }}
-        run: |
-          MSG="${COMMIT_MSG:-manual dispatch}"
-          MSG="${MSG%%$'\n'*}" # eas update wants a short one-line message
-          npx eas-cli@16.32.0 update --channel production --platform all \
-            --environment production --non-interactive \
-            --message "$MSG"
 
       - name: Build and submit
         if: steps.state.outputs.needs_release == 'true'
@@ -131,7 +120,7 @@ jobs:
           # avoiding the `submit --latest` race. Waiting (no --no-wait) makes this
           # step fail when any build errors or any submission does not finish,
           # so a broken store release is never tagged.
-          npx eas-cli@16.32.0 build --platform all --profile production \
+          ./node_modules/.bin/eas build --platform all --profile production \
             --auto-submit --non-interactive
 
   # Runs no npm code: this is the only job whose token can write to the

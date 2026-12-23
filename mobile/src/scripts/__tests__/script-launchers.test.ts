@@ -38,3 +38,44 @@ describe("TypeScript script launchers", () => {
     ).toEqual([]);
   });
 });
+
+describe("Release scripts", () => {
+  const releasePaths = [
+    "deploy.sh",
+    "../.github/workflows/deploy.yml",
+    "../.github/workflows/mobile-hotfix.yml",
+  ].map((file) => [file, fs.readFileSync(path.join(root, file), "utf8")]);
+
+  it("locks eas-cli to one exact version", () => {
+    const version = packageMetadata.devDependencies["eas-cli"] ?? "";
+    expect(/^\d+\.\d+\.\d+$/.test(version)).toBe(true);
+  });
+
+  it("runs the installed eas-cli, not a downloaded one", () => {
+    for (const [file, source] of releasePaths) {
+      const commands = source
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("#"))
+        .join("\n");
+      const launchers = [
+        ...commands.matchAll(/^\s*(.*\S)\s+(?:update|build)(?::[\w-]+)? --/gm),
+      ].map(([, launcher]) => `${file}: ${launcher}`);
+
+      expect(launchers.length > 0).toBe(true);
+      expect(
+        launchers.filter(
+          (launcher) => launcher !== `${file}: ./node_modules/.bin/eas`,
+        ),
+      ).toEqual([]);
+      expect(/\beas-cli\b/.test(commands)).toBe(false);
+    }
+  });
+
+  it("installs from the lockfile before releasing", () => {
+    for (const [, source] of releasePaths) {
+      const install = source.search(/^.*\byarn install --frozen-lockfile$/m);
+      expect(install >= 0).toBe(true);
+      expect(install < source.indexOf("./node_modules/.bin/eas")).toBe(true);
+    }
+  });
+});

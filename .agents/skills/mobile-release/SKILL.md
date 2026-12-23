@@ -78,7 +78,7 @@ API parity does not prove publication. Check the review/publishing state in Play
 
 Review the final diff and run the required secret scan before pushing. Use the repository's [land skill](../land/SKILL.md) for the reviewed release files, including notes and staging receipt. If rebasing changes release contents or bound inputs, update the notes, repeat affected checks and parity verification before the push.
 
-The main push triggers `Release (mobile)`: checks → receipt verification → production OTA → EAS builds for both platforms with auto-submit, waiting for builds and submissions → tag/GitHub release. Use this workflow as the single build kickoff; do not also start duplicate local builds. Locate the run for the landed SHA with `gh`, follow it, and capture the exact EAS build and submission IDs for both platforms. Poll long jobs in bounded waits while giving progress updates.
+The main push triggers `Release (mobile)`: checks → receipt verification → EAS builds for both platforms with auto-submit, waiting for builds and submissions → tag/GitHub release. Use this workflow as the single build kickoff; do not also start duplicate local builds. Locate the run for the landed SHA with `gh`, follow it, and capture the exact EAS build and submission IDs for both platforms. Poll long jobs in bounded waits while giving progress updates.
 
 Complete each store's remaining steps with available authenticated tools, checking current CLI help/documentation:
 
@@ -90,6 +90,15 @@ Use [Expo iOS submission documentation](https://docs.expo.dev/submit/ios/), [sub
 On failure, inspect status/logs before retrying. Resume the failed platform or step using its exact build ID; never use `submit --latest`, delete a release tag to retrigger everything, or rebuild the successful platform unnecessarily. Rerun the workflow only after checking for in-flight jobs and whether the tag gate will skip deployment. If only the workflow's `tag` job failed, rerun just that job (`gh run rerun <run-id> --failed`) before the next mobile push: until the tag exists, a full rerun or a new push submits the version again. A tagged release with a failed submission needs targeted recovery. After a retry encounters the same unresolved failure, stop retrying and report the required fix; do not create endless paid builds.
 
 Finish all automatable steps. If store review is pending, report it explicitly with links and the next action; do not wait indefinitely or call it live. If credentials, mandatory store answers, or an unavailable console action block completion, name the exact action and continue independent work on the other platform.
+
+## Hotfix without a store release
+
+Use `Hotfix (mobile)` (`.github/workflows/mobile-hotfix.yml`) for an urgent JavaScript or bundled-asset fix to the latest released version. Anything it refuses needs a store release: native code, config plugins, permissions, native dependencies, a version bump, or a release built before `eas.json` had the `production` channel. A cut release does not authorize a hotfix; dispatch one only when asked. The `production` reviewer must approve each run.
+
+- **Publish:** land the fix on main without a bump, then run `gh workflow run mobile-hotfix.yml --ref main -f action=publish -f commits="<sha> <sha>" -f message="<summary>"`. The workflow applies those commits to the latest `mobile-v*` tag, so nothing else on main ships. Each update replaces the last one: list every fix since that tag, oldest first, as full SHAs.
+- **Roll back:** run it with `-f action=rollback -f message="<reason>"` to return that version to its store build's own code, or publish again without the bad commit to keep the other fixes.
+
+Installed apps download an update on launch and normally run it on the next one. Confirm the update or rollback on an installed store build of that version, on both platforms, before reporting it as delivered.
 
 ## Report
 

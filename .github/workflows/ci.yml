@@ -8,12 +8,20 @@ on:
     branches: [main]
     paths:
       - "mobile/**"
+      # pattern-complexity.test.ts compares mobile's copy with this file.
+      - "backend-cluster/ledger/src/foundation/rustledger/pattern-complexity.ts"
       - ".github/workflows/ci.yml"
+      # ota-updates.test.ts and script-launchers.test.ts read these two.
+      - ".github/workflows/deploy.yml"
+      - ".github/workflows/mobile-hotfix.yml"
   pull_request:
     branches: [main]
     paths:
       - "mobile/**"
+      - "backend-cluster/ledger/src/foundation/rustledger/pattern-complexity.ts"
       - ".github/workflows/ci.yml"
+      - ".github/workflows/deploy.yml"
+      - ".github/workflows/mobile-hotfix.yml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
