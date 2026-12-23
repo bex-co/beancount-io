@@ -2606,6 +2606,85 @@ async function verifyStockIntegerArguments(): Promise<void> {
 }
 
 /**
+ * The engine reads a NULL date given to `getprice()` or `convert()` as the
+ * latest price, where stock answers NULL (w31-routine/643). The query path
+ * runs each such call inside `possign(…, str(<date>))`, NULL for a NULL date
+ * and the value itself otherwise, and checks a `convert()` of an inventory
+ * after the query with its date inside `date_add(<date>, 0)`
+ * (`stock-null-price-dates.ts`); the BQL oracle pins the answers against
+ * stock. The raw checks turn red once the engine answers NULL itself, and
+ * the rewrite can go then; they also pin the edges the rewrite and the check
+ * rely on.
+ */
+async function verifyStockNullPriceDates(): Promise<void> {
+  const files = {
+    "main.bean": [
+      'option "operating_currency" "USD"',
+      "2025-01-01 open Assets:Cash USD",
+      "2025-01-01 open Assets:Savings EUR",
+      "2025-01-01 open Equity:Opening",
+      "2025-01-01 price EUR 1.10 USD",
+      "2026-01-01 price EUR 1.20 USD",
+      '2025-01-02 * "Opening"',
+      "  Assets:Savings  2000.00 EUR",
+      "  Assets:Cash  100.00 USD",
+      "  Equity:Opening",
+      "",
+    ].join("\n"),
+  };
+  const raw = await withLedger(files, "main.bean", (ledger) => ({
+    latest: ledger.query(
+      "SELECT getprice('EUR', 'USD', cost_date), getprice('USD', 'USD', cost_date), convert(units(position), 'USD', cost_date) WHERE account = 'Assets:Savings'",
+    ).rows,
+    edges: ledger.query(
+      "SELECT str(cost_date), possign(number, str(cost_date)), possign(number, str(date)), possign(units(position), str(date)) WHERE account = 'Assets:Savings'",
+    ).rows,
+    refusal: ledger.query(
+      "SELECT date_add(cost_date, 0) WHERE account = 'Assets:Savings'",
+    ).errors[0]?.message,
+  }));
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(raw.latest)),
+    [["1.20", "1", { number: "2400.0000", currency: "USD" }]],
+    "the raw engine no longer reads a NULL getprice() or convert() date as the latest price, so the NULL price date rewrite may be removable",
+  );
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(raw.edges)),
+    [[null, null, "2000.00", { number: "2000.00", currency: "EUR" }]],
+    "the raw engine's str() and possign() still read the edges the NULL price date rewrite runs on",
+  );
+  deepStrictEqual(
+    raw.refusal,
+    "Query execution error: type error: DATE_ADD: first argument must be a date",
+    "the raw engine's date_add() still refuses a NULL date with the words the NULL convert() date check matches",
+  );
+  const piped = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT getprice('EUR', 'USD', cost_date) AS g, getprice(currency, 'USD', cost_date) AS h, convert(units(position), 'USD', cost_date) AS c, getprice('EUR', 'USD', date) AS d WHERE account = 'Assets:Savings'",
+  );
+  deepStrictEqual(
+    JSON.parse(JSON.stringify([piped.errors, piped.rows])),
+    [[], [[null, null, null, "1.10"]]],
+    "the query path reads a NULL getprice() and convert() date as stock does",
+  );
+  const checked = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT convert(sum(position), 'USD', max(cost_date)) AS c WHERE account = 'Assets:Savings'",
+  );
+  assert(
+    /A date given to convert\(\) reads NULL on a row it converts \(max\(cost_date\)\)/.test(
+      checked.errors[0]?.message ?? "",
+    ),
+    `the query path no longer refuses convert() of an inventory at a NULL date: ${JSON.stringify(checked)}`,
+  );
+  console.log(
+    "✓ getprice() and convert() read a NULL date as stock, or refuse it for an inventory (w31-routine/643)",
+  );
+}
+
+/**
  * w31-routine/513: parenthesized, `BETWEEN`-rewritten, negated, and literal-first
  * postings `FROM` filters (`FROM (...)`, `FROM ((...))`, `FROM payee BETWEEN …`,
  * `FROM payee NOT BETWEEN …`, `FROM NOT …`, `FROM '<lit>' IN …`, `FROM 2026 = year`)
@@ -20307,6 +20386,8 @@ poptag #qa-pushed
   await verifyStockEntryAttributes();
   // w31-routine/641: the engine refuses a computed integer argument and a negative root() count.
   await verifyStockIntegerArguments();
+  // w31-routine/643: the engine reads a NULL getprice() or convert() date as the latest price.
+  await verifyStockNullPriceDates();
   // w31-routine/513: parenthesized, BETWEEN, negated, and literal-first FROM filters stay postings.
   await verifyFromFilterPostingsParity();
   // w31-routine/253: the engine's findfirst() matches anywhere and ignores case.

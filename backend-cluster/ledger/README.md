@@ -548,6 +548,44 @@ from the ledger's own price map. `yarn verify:rustledger` fails its "hosted
 getprice and convert still chain" check once an engine bump stops chaining;
 then this section goes (w31-routine/143).
 
+## BQL `getprice()` and `convert()` at a NULL date
+
+A date that reads NULL on some rows is ordinary BQL: `cost_date` on every
+posting held without a cost, `close_date(account)` on every account still
+open. Stock beanquery answers NULL for any function given a NULL argument. The
+pinned engine reads a NULL date given to `getprice(base, quote, date)` or
+`convert(<amount>, currency, date)` as no date and answers the latest price,
+so "the price on the purchase date" read today's rate on every cash posting,
+and "the value at the account's close" converted every open account at it.
+Upstream 0.25.0 keeps this on purpose, so the query path does not wait for an
+engine bump (w31-routine/643):
+
+- `getprice()`, and `convert()` of an amount or a position (`units(position)`,
+  `position`, `weight`, `price`), run inside `possign(<call>, str(<date>))`:
+  `str()` of a NULL is NULL, the engine's `possign()` reads NULL for a NULL
+  account, and the text of a date names no account type, so every other row
+  keeps its value. A row with a NULL date reads NULL, as in stock, in every
+  clause and inside aggregates. That includes a pair in one currency
+  (`getprice('USD', 'USD', cost_date)`), which the engine reads as `1` at any
+  date.
+- `possign()` refuses an inventory the engine holds in more than one currency,
+  so `convert()` of anything else (`sum(position)`, `balance`, a subquery's
+  column) runs as written, and once it has answered, runs again with each such
+  date inside `date_add(<date>, 0)`, which the engine refuses for a NULL. A
+  refusal there refuses the query with `BAD_USER_INPUT`, naming the date and
+  `WHERE <date> IS NOT NULL`: filter those rows out and it answers. The engine
+  evaluates every operand of `AND` and `OR`, so the filter must sit in a
+  clause that runs first (the `WHERE` of an aggregate, or a subquery).
+
+A date that cannot read NULL stays as written: a date literal, `today()`,
+`date` (`entry.date`), and `min`, `max`, `first` or `last` of one; `date`
+only in a query with one `SELECT` and no `AS date`. `value(position, date)`
+is unchanged: the engine already refuses a NULL date there
+(`VALUE: second argument evaluated to NULL`), where stock reads NULL. The BQL
+oracle pins the answers (`source: w31-routine/643`), and
+`yarn verify:rustledger` fails its "NULL getprice() or convert() date" check
+once the raw engine answers NULL itself; then this section goes.
+
 ## BQL `description` with an empty payee or narration
 
 Stock beanquery joins the payee and narration that are not empty:

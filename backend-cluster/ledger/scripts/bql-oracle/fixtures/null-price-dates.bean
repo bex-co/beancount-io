@@ -1,0 +1,36 @@
+; Offline fixture for the BQL oracle: getprice() and convert() given a date
+; that reads NULL (w31-routine/643). Literal prices only; the lot's cost equals
+; the price on its day, so the engine's own reading of the cost as a price
+; agrees with stock.
+option "title" "null-price-dates"
+option "operating_currency" "USD"
+
+2025-01-01 open Assets:Cash     USD
+2025-01-01 open Assets:Savings  EUR
+2025-01-01 open Assets:Old      EUR
+2025-01-01 open Assets:Broker   VBX
+2025-01-01 open Equity:Opening
+
+2025-01-01 price EUR 1.10 USD
+2025-08-01 price VBX 50.00 USD
+2026-01-01 price EUR 1.20 USD
+2026-01-01 price VBX 60.00 USD
+
+2025-01-02 * "Opening"
+  Assets:Savings  2000.00 EUR
+  Assets:Cash      100.00 USD
+  Equity:Opening
+
+2025-02-01 * "Old savings"
+  Assets:Old  10.00 EUR
+  Equity:Opening
+
+2025-07-01 * "Empty old savings"
+  Assets:Old  -10.00 EUR
+  Equity:Opening
+
+2025-07-02 close Assets:Old
+
+2025-08-01 * "Buy"
+  Assets:Broker  2 VBX {50.00 USD}
+  Assets:Cash   -100.00 USD

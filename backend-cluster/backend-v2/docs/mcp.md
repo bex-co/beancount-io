@@ -2432,6 +2432,17 @@ literal from -1 to -32; a computed negative count is refused naming
 `parent()`. See the
 [ledger notes](../../ledger/README.md#bql-integer-arguments-to-substr-round-and-root).
 
+`getprice(base, quote, date)` and `convert(<amount>, currency, date)` read
+NULL where the date is NULL, as in stock: `getprice(currency, 'USD',
+cost_date)` on a posting held without a cost, or `convert(units(position),
+'USD', close_date(account))` on an account still open. The engine read a NULL
+date as no date and answered the latest price, a figure that looked
+historical. A `convert()` of an inventory (`sum(position)`, `balance`) or of a
+subquery's column whose date reads NULL on a row it converts is refused with
+`BAD_USER_INPUT` naming the date and `WHERE <date> IS NOT NULL`; filter those
+rows out first and it answers. See the
+[ledger notes](../../ledger/README.md#bql-getprice-and-convert-at-a-null-date).
+
 `cost_label` reads as it does in stock: `''` on a posting held without a cost
 (cash, income, expenses), NULL on a lot without a label, and the label
 otherwise. So `WHERE cost_label IS NULL` finds the lots that have no label,

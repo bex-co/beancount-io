@@ -277,6 +277,10 @@ import { functionGapError, withStockOpenMeta } from "./stock-function-gaps";
 import { hasAccountIds, withStockHasAccount } from "./stock-has-account";
 import { parseDateLiteralError, withStockParseDate } from "./stock-parse-date";
 import { withStockMetaComparisons } from "./stock-meta-comparisons";
+import {
+  nullPriceDateError,
+  withStockNullPriceDates,
+} from "./stock-null-price-dates";
 import { withStockBalancesOrder } from "./stock-balances-order";
 import { withStockBalancesWhere } from "./stock-balances-where";
 import {
@@ -2642,6 +2646,9 @@ export async function queryLedgerFilesResultInProcess(
           collapsedInventoryCostError(balancesExpanded, result, run) ??
           convertedInventoryValueError(balancesExpanded, result, run) ??
           unresolvedNameError(query, result, run) ??
+          // A convert() date the query path cannot read as stock's NULL
+          // reads NULL on a row the answer converted (w31-routine/643).
+          nullPriceDateError(query, run) ??
           // The engine lists BALANCES by name, stock by account type (w31-routine/268).
           withStockBalancesOrder(query, result, () =>
             accountTypeRoots(files[entryPoint]),
@@ -2698,8 +2705,9 @@ function withColumnsAsWritten(
  * `#transactions` `has_account()` stock reads and the engine refuses
  * (w31-routine/328, w31-routine/621), and a
  * metadata value compared with a typed one, converted to its type (w31-routine/372),
- * and the computed integer arguments of `substr()`, `round()` and `root()` and
- * a negative `root()` count (w31-routine/641).
+ * the computed integer arguments of `substr()`, `round()` and `root()` and
+ * a negative `root()` count (w31-routine/641), and a `getprice()` or
+ * `convert()` date that reads NULL (w31-routine/643).
  * If the rewritten query fails and `withStockOnly` changed it (`only()` of one
  * posting's position or amount, which `filter_currency()` refuses, or an
  * ungrouped `only()` over an empty explicit `FROM` table, where rustledger
@@ -2707,9 +2715,10 @@ function withColumnsAsWritten(
  * without `withStockOnly` first so every other stock rewrite, column-name
  * preservation and `finish()` stay active (w31-routine/507). If it still fails
  * (or `withStockOnly` made no change), the query runs again as written but for
- * `parse_date()`, the metadata conversions and the integer arguments, so the
- * error reads the user's spelling, no year comes out before 100, no metadata
- * comparison reads unconverted and no integer argument is refused. If it succeeds, it keeps the column names the engine gives
+ * `parse_date()`, the metadata conversions, the NULL price dates and the
+ * integer arguments, so the error reads the user's spelling, no year comes
+ * out before 100, no metadata comparison reads unconverted, no NULL date reads
+ * the latest price and no integer argument is refused. If it succeeds, it keeps the column names the engine gives
  * the query as written.
  * The engine names an unaliased column after its expression, and the user
  * wrote `parent(account)`. Those names come from the same query on an empty
@@ -2727,10 +2736,11 @@ function queryAsStock(
   // `SELECT` so `WHERE` filters postings rather than the post-aggregation
   // subquery (w31-routine/598), the engine's own reading of a short year is a
   // wrong date, not the user's spelling (w31-routine/327), and a metadata value
-  // compared unconverted reads no row (w31-routine/372).
+  // compared unconverted reads no row (w31-routine/372), and a NULL
+  // getprice() or convert() date is never the latest price (w31-routine/643).
   const base = withStockBalancesWhere(query);
   const dates = withStockParseDate(
-    withStockMetaComparisons(base),
+    withStockMetaComparisons(withStockNullPriceDates(base)),
     localTodayStr(),
   );
   const entries = withStockEntryAccounts(dates.query, () =>

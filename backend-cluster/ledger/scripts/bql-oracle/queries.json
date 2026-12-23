@@ -3093,5 +3093,119 @@
     "ledger": "integer-arguments.bean",
     "source": "w31-routine/641",
     "query": "SELECT DISTINCT root(account, 1 - 2) AS r ORDER BY r"
+  },
+  {
+    "id": "null-date-getprice-cost-date",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, currency, getprice(currency, 'USD', cost_date) AS g"
+  },
+  {
+    "id": "null-date-getprice-close-date",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, getprice('EUR', 'USD', close_date(account)) AS g WHERE currency = 'EUR'"
+  },
+  {
+    "id": "null-date-getprice-where",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, number WHERE getprice('EUR', 'USD', cost_date) IS NULL AND currency = 'EUR'"
+  },
+  {
+    "id": "null-date-getprice-group",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT getprice(currency, 'USD', cost_date) AS g, count(*) AS n GROUP BY g ORDER BY n"
+  },
+  {
+    "id": "null-date-getprice-aggregate",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, max(getprice(currency, 'USD', cost_date)) AS g GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-date-getprice-subquery",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, getprice('EUR', 'USD', d) AS g FROM (SELECT account, cost_date AS d WHERE currency = 'EUR')"
+  },
+  {
+    "id": "null-date-getprice-controls",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT getprice('EUR', 'USD') AS latest, getprice('EUR', 'USD', 2015-01-01) AS before, getprice('EUR', 'USD', 2025-06-01) AS dated, getprice('EUR', 'USD', today()) AS now LIMIT 1"
+  },
+  {
+    "id": "null-date-date-column",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT date, getprice('EUR', 'USD', date) AS g, convert(units(position), 'USD', date) AS c WHERE account = 'Assets:Savings'"
+  },
+  {
+    "id": "null-date-convert-cost-date",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, convert(units(position), 'USD', cost_date) AS c"
+  },
+  {
+    "id": "null-date-convert-position",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, convert(position, 'USD', cost_date) AS c WHERE account ~ 'Broker|Savings'"
+  },
+  {
+    "id": "null-date-convert-close-date",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, units(position) AS u, convert(units(position), 'USD', close_date(account)) AS c WHERE currency = 'EUR'"
+  },
+  {
+    "id": "null-date-convert-where",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account WHERE number(convert(units(position), 'USD', cost_date)) > 0"
+  },
+  {
+    "id": "null-date-convert-coalesce",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, coalesce(convert(units(position), 'USD', cost_date), units(position)) AS c WHERE account ~ 'Broker|Savings'"
+  },
+  {
+    "id": "null-date-convert-sum",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, sum(convert(units(position), 'USD', cost_date)) AS s WHERE cost_date IS NOT NULL GROUP BY account"
+  },
+  {
+    "id": "null-date-convert-inventory",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT convert(sum(position), 'USD', max(cost_date)) AS c WHERE account = 'Assets:Savings'"
+  },
+  {
+    "id": "null-date-convert-inventory-filtered",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, convert(sum(position), 'USD', max(cost_date)) AS c WHERE cost_date IS NOT NULL GROUP BY account"
+  },
+  {
+    "id": "null-date-convert-inventory-max-date",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT account, convert(sum(position), 'USD', max(date)) AS c GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "null-date-convert-subquery",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT convert(u, 'USD', d) AS c FROM (SELECT cost_date AS d, units(position) AS u WHERE currency = 'EUR')"
+  },
+  {
+    "id": "null-date-convert-subquery-filtered",
+    "ledger": "null-price-dates.bean",
+    "source": "w31-routine/643",
+    "query": "SELECT convert(u, 'USD', d) AS c FROM (SELECT cost_date AS d, units(position) AS u WHERE cost_date IS NOT NULL)"
   }
 ]

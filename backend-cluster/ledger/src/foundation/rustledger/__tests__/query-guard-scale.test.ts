@@ -88,6 +88,10 @@ import { withStockGroupKeys, withStockOrderKeys } from "../stock-group-keys";
 import { withStockHasAccount } from "../stock-has-account";
 import { withStockIntegerArguments } from "../stock-integer-arguments";
 import { withStockMetaComparisons } from "../stock-meta-comparisons";
+import {
+  nullPriceDateError,
+  withStockNullPriceDates,
+} from "../stock-null-price-dates";
 import { otherAccountsError } from "../stock-other-accounts";
 import { parseDateLiteralError, withStockParseDate } from "../stock-parse-date";
 import { postingAccountsError } from "../stock-posting-accounts";
@@ -1065,6 +1069,28 @@ describe("each query guard at the size cap", () => {
       "negative root() counts nested in each other (withStockIntegerArguments)",
       withStockIntegerArguments,
       nested("SELECT ", "root(", "account", ", -1)"),
+    ],
+    // w31-routine/643: each date is copied once, up to a length and a
+    // budget, and each convert() amount is typed up to a length and a budget.
+    [
+      "getprice() calls nested in each other's dates (withStockNullPriceDates)",
+      withStockNullPriceDates,
+      nested("SELECT ", "getprice('A', 'B', ", "cost_date", ")"),
+    ],
+    [
+      "many getprice() calls (withStockNullPriceDates)",
+      withStockNullPriceDates,
+      filled("SELECT 1", ", getprice(currency, 'USD', cost_date)"),
+    ],
+    [
+      "convert() amounts nested in each other (withStockNullPriceDates)",
+      withStockNullPriceDates,
+      nested("SELECT ", "convert(", "units(position)", ", 'USD', cost_date)"),
+    ],
+    [
+      "convert() inventories nested in each other (nullPriceDateError)",
+      (query) => nullPriceDateError(query, noopRun),
+      nested("SELECT ", "convert(sum(", "position", "), 'USD', cost_date)"),
     ],
     // w31-routine/544: clause/scope-aware selectScopes stays strictly linear on
     // 262 KB keyword-alias lists and deep parenthesized select references.

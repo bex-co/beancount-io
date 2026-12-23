@@ -1116,5 +1116,49 @@
       ".pm/w31-routine/done/641.md"
     ],
     "note": "A computed root() count runs inside int(...), and the engine refuses a negative one; only a literal count is answered as stock reads it, so the refusal names the literal form and parent(). Goes with an engine that reads a negative count (upstream)."
+  },
+  {
+    "id": "null-date-convert-inventory",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31-routine/done/643.md"
+    ],
+    "note": "The engine converts at the latest price where convert()'s date reads NULL. A convert() of an amount or a position runs inside possign(..., str(<date>)) and reads NULL as stock does, but possign() refuses an inventory in more than one currency, so a convert() of an inventory is checked after the query answers and refused when its date reads NULL on a row it converted, naming the date and WHERE cost_date IS NOT NULL. Goes with an engine that reads a NULL date as NULL (upstream 0.25.0 keeps the latest price on purpose)."
+  },
+  {
+    "id": "null-date-convert-subquery",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31-routine/done/643.md"
+    ],
+    "note": "A subquery's column is not typed, so a convert() of one is checked after the query answers, as for an inventory, and refused when its date reads NULL on a row it converted, where stock answers NULL. Filtering the rows inside the subquery answers as stock does (null-date-convert-subquery-filtered). Goes with an engine that reads a NULL date as NULL (upstream)."
+  },
+  {
+    "id": "null-date-convert-inventory-filtered",
+    "differences": [
+      "dtype",
+      "cells"
+    ],
+    "references": [
+      ".pm/w31-routine/done/358.md",
+      ".pm/w31-routine/done/643.md"
+    ],
+    "note": "Answered, as stock answers it, once the rows with a NULL cost_date are filtered out. The engine returns convert() of an inventory that holds one currency as one Amount where stock returns an Inventory, so the column is typed Amount and the cell is one amount (100.00 USD) where stock lists one (w31-routine/358). The value is the same."
+  },
+  {
+    "id": "null-date-convert-inventory-max-date",
+    "differences": [
+      "dtype",
+      "cells"
+    ],
+    "references": [
+      ".pm/w31-routine/done/358.md",
+      ".pm/w31-routine/done/643.md"
+    ],
+    "note": "max(date) never reads NULL in a group, so the query runs as written and answers stock's values. The engine returns convert() of an inventory that holds one currency as one Amount where stock returns an Inventory, so each column cell is one amount where stock lists one, and an empty inventory reads {} (w31-routine/358). The values are the same."
   }
 ]

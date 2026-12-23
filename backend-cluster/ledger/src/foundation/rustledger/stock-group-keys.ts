@@ -619,6 +619,16 @@ function normalized(text: string): string {
   return text.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Whether `text` reads an amount or a position, as far as {@link classify}
+ * can type it: the engine's `convert()` of one reads an amount
+ * (`stock-null-price-dates.ts`, w31-routine/643).
+ */
+export function readsAmountOrPosition(text: string): boolean {
+  const kind = classify(text);
+  return kind === "amount" || kind === "position";
+}
+
 /** What a key expression reads, as far as its grouping is concerned. */
 function classify(text: string, depth = 0): Kind {
   const expr = text.trim().toLowerCase();

@@ -10263,6 +10263,687 @@
       ],
       "source": "w23-routine/016"
     },
+    "null-date-convert-close-date": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "u"
+        },
+        {
+          "dtype": "Amount",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account, units(position) AS u, convert(units(position), 'USD', close_date(account)) AS c WHERE currency = 'EUR'",
+      "rows": [
+        [
+          "Assets:Savings",
+          [
+            "2000.00",
+            "EUR"
+          ],
+          null
+        ],
+        [
+          "Equity:Opening",
+          [
+            "-2000.00",
+            "EUR"
+          ],
+          null
+        ],
+        [
+          "Assets:Old",
+          [
+            "10.00",
+            "EUR"
+          ],
+          [
+            "11.0000",
+            "USD"
+          ]
+        ],
+        [
+          "Equity:Opening",
+          [
+            "-10.00",
+            "EUR"
+          ],
+          null
+        ],
+        [
+          "Assets:Old",
+          [
+            "-10.00",
+            "EUR"
+          ],
+          [
+            "-11.0000",
+            "USD"
+          ]
+        ],
+        [
+          "Equity:Opening",
+          [
+            "10.00",
+            "EUR"
+          ],
+          null
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-convert-coalesce": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account, coalesce(convert(units(position), 'USD', cost_date), units(position)) AS c WHERE account ~ 'Broker|Savings'",
+      "rows": [
+        [
+          "Assets:Savings",
+          [
+            "2000.00",
+            "EUR"
+          ]
+        ],
+        [
+          "Assets:Broker",
+          [
+            "100.00",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-convert-cost-date": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account, convert(units(position), 'USD', cost_date) AS c",
+      "rows": [
+        [
+          "Assets:Savings",
+          null
+        ],
+        [
+          "Equity:Opening",
+          null
+        ],
+        [
+          "Assets:Cash",
+          null
+        ],
+        [
+          "Equity:Opening",
+          null
+        ],
+        [
+          "Assets:Old",
+          null
+        ],
+        [
+          "Equity:Opening",
+          null
+        ],
+        [
+          "Assets:Old",
+          null
+        ],
+        [
+          "Equity:Opening",
+          null
+        ],
+        [
+          "Assets:Broker",
+          [
+            "100.00",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Cash",
+          null
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-convert-inventory": {
+      "columns": [
+        {
+          "dtype": "Inventory",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT convert(sum(position), 'USD', max(cost_date)) AS c WHERE account = 'Assets:Savings'",
+      "rows": [
+        [
+          null
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-convert-inventory-filtered": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account, convert(sum(position), 'USD', max(cost_date)) AS c WHERE cost_date IS NOT NULL GROUP BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          [
+            "100.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-convert-inventory-max-date": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account, convert(sum(position), 'USD', max(date)) AS c GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          [
+            "100.00 USD"
+          ]
+        ],
+        [
+          "Assets:Cash",
+          []
+        ],
+        [
+          "Assets:Old",
+          []
+        ],
+        [
+          "Assets:Savings",
+          [
+            "2200.0000 USD"
+          ]
+        ],
+        [
+          "Equity:Opening",
+          [
+            "-2300.0000 USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-convert-position": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account, convert(position, 'USD', cost_date) AS c WHERE account ~ 'Broker|Savings'",
+      "rows": [
+        [
+          "Assets:Savings",
+          null
+        ],
+        [
+          "Assets:Broker",
+          [
+            "100.00",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-convert-subquery": {
+      "columns": [
+        {
+          "dtype": "Amount",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT convert(u, 'USD', d) AS c FROM (SELECT cost_date AS d, units(position) AS u WHERE currency = 'EUR')",
+      "rows": [
+        [
+          null
+        ],
+        [
+          null
+        ],
+        [
+          null
+        ],
+        [
+          null
+        ],
+        [
+          null
+        ],
+        [
+          null
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-convert-subquery-filtered": {
+      "columns": [
+        {
+          "dtype": "Amount",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT convert(u, 'USD', d) AS c FROM (SELECT cost_date AS d, units(position) AS u WHERE cost_date IS NOT NULL)",
+      "rows": [
+        [
+          [
+            "100.00",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-convert-sum": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "s"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account, sum(convert(units(position), 'USD', cost_date)) AS s WHERE cost_date IS NOT NULL GROUP BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          [
+            "100.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-convert-where": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account WHERE number(convert(units(position), 'USD', cost_date)) > 0",
+      "rows": [
+        [
+          "Assets:Broker"
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-date-column": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "g"
+        },
+        {
+          "dtype": "Amount",
+          "name": "c"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT date, getprice('EUR', 'USD', date) AS g, convert(units(position), 'USD', date) AS c WHERE account = 'Assets:Savings'",
+      "rows": [
+        [
+          "2025-01-02",
+          "1.10",
+          [
+            "2200.0000",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-getprice-aggregate": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "g"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account, max(getprice(currency, 'USD', cost_date)) AS g GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          "50.00"
+        ],
+        [
+          "Assets:Cash",
+          null
+        ],
+        [
+          "Assets:Old",
+          null
+        ],
+        [
+          "Assets:Savings",
+          null
+        ],
+        [
+          "Equity:Opening",
+          null
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-getprice-close-date": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "g"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account, getprice('EUR', 'USD', close_date(account)) AS g WHERE currency = 'EUR'",
+      "rows": [
+        [
+          "Assets:Savings",
+          null
+        ],
+        [
+          "Equity:Opening",
+          null
+        ],
+        [
+          "Assets:Old",
+          "1.10"
+        ],
+        [
+          "Equity:Opening",
+          null
+        ],
+        [
+          "Assets:Old",
+          "1.10"
+        ],
+        [
+          "Equity:Opening",
+          null
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-getprice-controls": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "latest"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "before"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "dated"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "now"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT getprice('EUR', 'USD') AS latest, getprice('EUR', 'USD', 2015-01-01) AS before, getprice('EUR', 'USD', 2025-06-01) AS dated, getprice('EUR', 'USD', today()) AS now LIMIT 1",
+      "rows": [
+        [
+          "1.20",
+          null,
+          "1.10",
+          "1.20"
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-getprice-cost-date": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "currency"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "g"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account, currency, getprice(currency, 'USD', cost_date) AS g",
+      "rows": [
+        [
+          "Assets:Savings",
+          "EUR",
+          null
+        ],
+        [
+          "Equity:Opening",
+          "EUR",
+          null
+        ],
+        [
+          "Assets:Cash",
+          "USD",
+          null
+        ],
+        [
+          "Equity:Opening",
+          "USD",
+          null
+        ],
+        [
+          "Assets:Old",
+          "EUR",
+          null
+        ],
+        [
+          "Equity:Opening",
+          "EUR",
+          null
+        ],
+        [
+          "Assets:Old",
+          "EUR",
+          null
+        ],
+        [
+          "Equity:Opening",
+          "EUR",
+          null
+        ],
+        [
+          "Assets:Broker",
+          "VBX",
+          "50.00"
+        ],
+        [
+          "Assets:Cash",
+          "USD",
+          null
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-getprice-group": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "g"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT getprice(currency, 'USD', cost_date) AS g, count(*) AS n GROUP BY g ORDER BY n",
+      "rows": [
+        [
+          "50.00",
+          1
+        ],
+        [
+          null,
+          9
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-getprice-subquery": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "g"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account, getprice('EUR', 'USD', d) AS g FROM (SELECT account, cost_date AS d WHERE currency = 'EUR')",
+      "rows": [
+        [
+          "Assets:Savings",
+          null
+        ],
+        [
+          "Equity:Opening",
+          null
+        ],
+        [
+          "Assets:Old",
+          null
+        ],
+        [
+          "Equity:Opening",
+          null
+        ],
+        [
+          "Assets:Old",
+          null
+        ],
+        [
+          "Equity:Opening",
+          null
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
+    "null-date-getprice-where": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "null-price-dates.bean",
+      "query": "SELECT account, number WHERE getprice('EUR', 'USD', cost_date) IS NULL AND currency = 'EUR'",
+      "rows": [
+        [
+          "Assets:Savings",
+          "2000.00"
+        ],
+        [
+          "Equity:Opening",
+          "-2000.00"
+        ],
+        [
+          "Assets:Old",
+          "10.00"
+        ],
+        [
+          "Equity:Opening",
+          "-10.00"
+        ],
+        [
+          "Assets:Old",
+          "-10.00"
+        ],
+        [
+          "Equity:Opening",
+          "10.00"
+        ]
+      ],
+      "source": "w31-routine/643"
+    },
     "only-absent-currency": {
       "columns": [
         {
@@ -18908,5 +19589,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "319205dcdf50394ef4404fbc417d5e6a0840dc6921063018fccb31c248b48d33"
+  "sourceHash": "bc12a11da666901ce89076f5b28b359a94fbac9a7b233daaac96b86834f35553"
 }
