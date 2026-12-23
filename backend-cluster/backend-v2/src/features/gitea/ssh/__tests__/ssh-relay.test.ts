@@ -31,7 +31,9 @@ jest.mock("@/shared/logger", () => ({
  * side actually saw.
  */
 
-const pkt = (s: string) => (s.length + 4).toString(16).padStart(4, "0") + s;
+/** One pkt-line; the length counts bytes, which differs once `s` leaves ASCII. */
+const pkt = (s: string) =>
+  (Buffer.byteLength(s) + 4).toString(16).padStart(4, "0") + s;
 
 /** HTTP's advertisement carries a preamble that SSH's does not. */
 const ADVERT_PREAMBLE = (service: string) =>
@@ -340,6 +342,46 @@ describe("SSH to HTTP bridge", () => {
     expect(result.stdout.toString()).toContain(
       `ng ${ref} only refs/heads/main may be pushed`,
     );
+  });
+
+  // git refuses only ASCII spaces and control characters in a ref name, so
+  // `main` followed by any other space is a different branch to Gitea.
+  describe.each([
+    ["a no-break space", "\u00a0"],
+    ["an ideographic space", "\u3000"],
+    ["a zero-width no-break space", "\ufeff"],
+  ])("a ref of main followed by %s", (_label, space) => {
+    const ref = `refs/heads/main${space}`;
+
+    it.each([
+      [
+        "the first command",
+        pkt(`old new ${ref}\0report-status side-band-64k\n`),
+      ],
+      [
+        "a later, newline-terminated command",
+        pkt("old new refs/heads/main\0report-status side-band-64k\n") +
+          pkt(`old new ${ref}\n`),
+      ],
+    ])("is refused as %s without POSTing anything", async (_l, commands) => {
+      const result = await run(proxy, RECEIVE, commands + "0000PACKDATA");
+
+      expect(gitea.posts).toHaveLength(0);
+      expect(result.stdout.toString()).toContain(
+        `ng ${ref} only refs/heads/main may be pushed`,
+      );
+    });
+  });
+
+  it.each([
+    ["with", "old new refs/heads/main\n"],
+    ["without", "old new refs/heads/main"],
+  ])("forwards a push to main %s a trailing newline", async (_l, command) => {
+    const body = pkt(command) + "0000PACKDATA";
+    const result = await run(proxy, RECEIVE, body);
+
+    expect(gitea.posts.map((p) => p.toString())).toEqual([body]);
+    expect(result.code).toBe(0);
   });
 
   it("rejects with bytes identical to the HTTP path", async () => {

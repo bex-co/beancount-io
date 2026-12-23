@@ -817,6 +817,28 @@ describe("setGitProxyHandler", () => {
       ]);
     });
 
+    it("reads each ref as git does: one trailing newline dropped, nothing else", () => {
+      // git's receive-pack chomps one LF from the packet and takes the rest of
+      // the line after `<old> <new> ` as the ref, up to any NUL.
+      const body = Buffer.from(
+        pkt("a b refs/heads/main\u00a0\0caps\n") +
+          pkt("c d refs/heads/main\n") +
+          pkt("e f refs/heads/main") +
+          pkt("g h refs/heads/main\n\n") +
+          pkt("i j refs/heads/main \n") +
+          pkt("k l refs/heads/main extra\n") +
+          "0000",
+      );
+      expect(parseReceivePackRefs(body).refs.map((r) => r.ref)).toEqual([
+        "refs/heads/main\u00a0",
+        "refs/heads/main",
+        "refs/heads/main",
+        "refs/heads/main\n",
+        "refs/heads/main ",
+        "refs/heads/main extra",
+      ]);
+    });
+
     it("reports incomplete when the flush packet has not arrived", () => {
       const full = pkt("a b refs/heads/main\0caps\n") + "0000";
       const { complete } = parseReceivePackRefs(
@@ -897,17 +919,26 @@ describe("setGitProxyHandler", () => {
     const authHeader =
       "Basic " + Buffer.from("gitea-user:pw").toString("base64");
 
+    /** A push of `refs`, capabilities on the first command as git sends them. */
     function pushContext(
       refs: string[],
       headers: Record<string, string> = {},
     ): Router.RouterContext {
-      const first = `old new ${refs[0]}\0report-status side-band-64k\n`;
-      let body = (first.length + 4).toString(16).padStart(4, "0") + first;
-      for (const ref of refs.slice(1)) {
-        const line = `old new ${ref}\n`;
-        body += (line.length + 4).toString(16).padStart(4, "0") + line;
-      }
-      body += "0000PACKDATA";
+      return commandsContext(
+        [
+          `old new ${refs[0]}\0report-status side-band-64k\n`,
+          ...refs.slice(1).map((ref) => `old new ${ref}\n`),
+        ],
+        headers,
+      );
+    }
+
+    /** A push whose command list is exactly `commands`, one pkt-line each. */
+    function commandsContext(
+      commands: string[],
+      headers: Record<string, string> = {},
+    ): Router.RouterContext {
+      const body = commands.map(pkt).join("") + "0000PACKDATA";
       return {
         params: { path: "owner/repo.git/git-receive-pack" },
         method: "POST",
@@ -995,6 +1026,41 @@ describe("setGitProxyHandler", () => {
         "application/x-git-receive-pack-result",
       );
       expect((ctx.body as Buffer).toString()).toContain("ng refs/heads/dump");
+    });
+
+    // git refuses only ASCII spaces and control characters in a ref name, so
+    // `main` followed by any other space is a different branch to Gitea. The
+    // policy has to see the name byte for byte, the way git will.
+    describe.each([
+      ["a no-break space", "\u00a0"],
+      ["an ideographic space", "\u3000"],
+      ["a zero-width no-break space", "\ufeff"],
+    ])("a ref of main followed by %s", (_label, space) => {
+      const ref = `refs/heads/main${space}`;
+
+      it("is refused as the first command", async () => {
+        const ctx = pushContext([ref]);
+        await registeredRoute!.handler(ctx);
+
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect((ctx.body as Buffer).toString()).toContain(`ng ${ref} only`);
+      });
+
+      it("is refused as a later, newline-terminated command", async () => {
+        const ctx = pushContext(["refs/heads/main", ref]);
+        await registeredRoute!.handler(ctx);
+
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect((ctx.body as Buffer).toString()).toContain(`ng ${ref} only`);
+      });
+    });
+
+    it.each([
+      ["with", "old new refs/heads/main\n"],
+      ["without", "old new refs/heads/main"],
+    ])("forwards main %s a trailing newline", async (_label, command) => {
+      await registeredRoute!.handler(commandsContext([command]));
+      expect(mockFetch).toHaveBeenCalled();
     });
 
     it("rejects the whole push when any ref is disallowed", async () => {

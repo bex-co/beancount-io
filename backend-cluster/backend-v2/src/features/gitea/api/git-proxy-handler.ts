@@ -201,9 +201,15 @@ export function advanceCommandListScan(
       return;
     }
 
-    const payload = head
+    // Read the command exactly as git's receive-pack will: drop one trailing
+    // LF, end the line at a NUL, and take everything after `<old> <new> ` as
+    // the ref. Trimming instead would strip Unicode spaces (U+00A0, U+3000,
+    // U+FEFF) that git keeps in a ref name, so `main` plus one of them would
+    // pass the policy as `main` and reach Gitea as a different branch.
+    const raw = head
       .subarray(scan.offset + 4, scan.offset + length)
       .toString("utf8");
+    const payload = raw.endsWith("\n") ? raw.slice(0, -1) : raw;
     const nul = payload.indexOf("\0");
     if (scan.offset === 0 && nul >= 0) {
       // Capabilities ride on the first command only.
@@ -213,10 +219,10 @@ export function advanceCommandListScan(
         .split(/\s+/)
         .filter(Boolean);
     }
-    const line = (nul >= 0 ? payload.slice(0, nul) : payload).trim();
-    const parts = line.split(" ");
-    if (parts.length >= 3) {
-      scan.refs.push({ oldSha: parts[0], newSha: parts[1], ref: parts[2] });
+    const line = nul >= 0 ? payload.slice(0, nul) : payload;
+    const [oldSha, newSha, ...refParts] = line.split(" ");
+    if (refParts.length > 0) {
+      scan.refs.push({ oldSha, newSha, ref: refParts.join(" ") });
     }
     scan.offset += length;
   }
