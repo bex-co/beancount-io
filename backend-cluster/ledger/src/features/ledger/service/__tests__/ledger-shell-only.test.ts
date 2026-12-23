@@ -70,8 +70,8 @@ describe("LedgerShellService only() columns", () => {
       ["Liabilities:CreditCard:Visa", { USD: "0" }, { USD: "0" }],
     ]);
     expect(result.text).toEqual([
-      "Assets:Bank:Checking         829.60 USD  829.60 USD",
-      "Liabilities:CreditCard:Visa  0 USD       0 USD",
+      "Assets:Bank:Checking          829.60 USD                             829.60 USD",
+      "Liabilities:CreditCard:Visa     0    USD                               0    USD",
     ]);
   });
 
@@ -101,6 +101,6 @@ describe("LedgerShellService only() columns", () => {
       [[null, "", "", 4, usd("6.12")]],
     );
     expect(sibling.structured).toEqual([[null, "", "", 4, { USD: "6.12" }]]);
-    expect(sibling.text).toEqual(["         4  6.12 USD"]);
+    expect(sibling.text).toEqual(["         4   6.12 USD"]);
   });
 });

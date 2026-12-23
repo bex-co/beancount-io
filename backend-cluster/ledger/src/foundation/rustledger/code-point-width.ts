@@ -16,3 +16,14 @@ export const padEnd = (value: string, to: number) => value + blanks(value, to);
 /** Python's `str.rjust(to)`. */
 export const padStart = (value: string, to: number) =>
   blanks(value, to) + value;
+
+/**
+ * Python's `str.center(to)`, which beanquery's text table centers its headers
+ * with: an odd space goes on the right, except when the width is odd too, when
+ * it goes on the left (`'number'.center(7)` is ` number`, w31-routine/658).
+ */
+export function center(value: string, to: number): string {
+  const margin = Math.max(0, to - codePoints(value));
+  const left = Math.floor(margin / 2) + (margin & to & 1);
+  return " ".repeat(left) + value + " ".repeat(margin - left);
+}

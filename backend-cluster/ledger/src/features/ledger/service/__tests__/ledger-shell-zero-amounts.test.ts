@@ -78,8 +78,9 @@ describe("LedgerShellService zero amounts", () => {
       ["2015-01-02", "Assets:US:BofA:Checking", { USD: "4841.12" }],
     ]);
     expect(result.text).toEqual([
-      "2015-01-01  Assets:US:Federal:PreTax401k  0 IRAUSD",
-      "2015-01-02  Assets:US:BofA:Checking       4841.12 USD",
+      // Stock's bytes for the same balances (w31-routine/658).
+      "2015-01-01  Assets:US:Federal:PreTax401k      0    IRAUSD",
+      "2015-01-02  Assets:US:BofA:Checking        4841.12 USD",
     ]);
   });
 

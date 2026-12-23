@@ -1,7 +1,13 @@
-import type { AmountValue, CellValue, QueryResult } from "@rustledger/wasm";
+import type {
+  AmountValue,
+  CellValue,
+  CostValue,
+  QueryResult,
+} from "@rustledger/wasm";
 import BigNumber from "bignumber.js";
-import { formatCellValue } from "@/foundation/rustledger";
+import { formatCellValue, formatLotCost } from "@/foundation/rustledger";
 import {
+  center,
   codePoints,
   padEnd,
   padStart,
@@ -40,7 +46,9 @@ function isInventoryCell(
   return typeof cell === "object" && cell !== null && "positions" in cell;
 }
 
-function isPositionCell(cell: CellValue): cell is { units: AmountValue } {
+function isPositionCell(
+  cell: CellValue,
+): cell is { units: AmountValue; cost?: CostValue } {
   return typeof cell === "object" && cell !== null && "units" in cell;
 }
 
@@ -629,11 +637,18 @@ function heldUnits(cell: { positions: { units: AmountValue }[] }): CurrencyMap {
 function formatInventoryText(cell: {
   positions: { units: AmountValue }[];
 }): string {
+  return heldAmounts(cell)
+    .map(({ number, currency }) => `${number} ${currency}`)
+    .join(", ");
+}
+
+function heldAmounts(cell: {
+  positions: { units: AmountValue }[];
+}): AmountValue[] {
   const units = heldUnits(cell);
   return Object.keys(units)
     .sort()
-    .map((currency) => `${units[currency]} ${currency}`)
-    .join(", ");
+    .map((currency) => ({ number: units[currency], currency }));
 }
 
 function alignDecimalColumn(values: string[]): string[] {
@@ -666,18 +681,91 @@ function alignDecimalColumn(values: string[]): string[] {
   });
 }
 
-/** A header over its column, which is sized to hold it (w23-routine/138). */
-function center(value: string, width: number): string {
-  const padding = Math.max(0, width - codePoints(value));
-  const left = Math.floor(padding / 2);
-  return `${" ".repeat(left)}${value}${" ".repeat(padding - left)}`;
+const PLAIN_NUMBER_RE = /^([+-]?)(\d+)(\.\d*)?$/u;
+
+/**
+ * Numbers placed as beancount's dot-aligned formatter places them in
+ * beanquery's amount columns (`DisplayContext.build(Align.DOT)`): a column for
+ * the sign, kept even when nothing is negative, then the widest integer part
+ * and the widest fraction, so every decimal point lines up. Stock first
+ * rounds each number to the ledger's display precision; the engine's digits
+ * are kept here, and a shorter fraction is padded with spaces, as both print
+ * a Decimal column. `undefined` when a number is not plain decimal text.
+ */
+function dotAligned(
+  numbers: string[],
+): ((number: string) => string) | undefined {
+  const parts = new Map<string, RegExpExecArray>();
+  for (const number of numbers) {
+    const match = PLAIN_NUMBER_RE.exec(number);
+    if (match === null) return undefined;
+    parts.set(number, match);
+  }
+  const matches = [...parts.values()];
+  const head = 1 + Math.max(1, ...matches.map((match) => match[2].length));
+  const tail = Math.max(0, ...matches.map((match) => match[3]?.length ?? 0));
+  return (number) => {
+    const match = parts.get(number);
+    if (match === undefined) return number;
+    const [, sign, digits, fraction = ""] = match;
+    return padEnd(padStart(sign + digits, head) + fraction, head + tail);
+  };
+}
+
+/**
+ * An Amount, Position or Inventory column as stock lays it out (beanquery
+ * 0.2 `AmountRenderer`, `PositionRenderer`, `InventoryRenderer`,
+ * w31-routine/658): every number on the column's decimal point, then its
+ * currency, padded to the column's widest, so a lot's cost lines up too. A
+ * lot keeps its cost as Beancount writes it, date and label included, where
+ * stock prints the cost alone (w23-routine/015). `undefined` for any other
+ * column, for one whose numbers are not plain decimal text, and for an
+ * inventory column with a cell that holds two currencies, which keep their
+ * unaligned text: stock gives each currency a sub-column of its own, and the
+ * text joins them with `, ` (the ledger README's "BQL inventory text").
+ */
+function amountColumnText(cells: CellValue[]): string[] | undefined {
+  // The one amount each cell shows, with a lot's cost; null when blank.
+  const lots: ({ units: AmountValue; cost?: CostValue } | null)[] = [];
+  for (const cell of cells) {
+    if (cell === null || cell === undefined) {
+      lots.push(null);
+    } else if (isInventoryCell(cell)) {
+      const held = heldAmounts(cell);
+      if (held.length > 1) return undefined;
+      lots.push(held.length === 1 ? { units: held[0] } : null);
+    } else if (isPositionCell(cell)) {
+      lots.push(cell);
+    } else if (isAmountCell(cell)) {
+      lots.push({ units: cell });
+    } else {
+      return undefined;
+    }
+  }
+  const units = lots.flatMap((lot) => (lot === null ? [] : [lot.units]));
+  if (units.length === 0) return undefined;
+  const field = dotAligned(units.map(({ number }) => number));
+  if (field === undefined) return undefined;
+  const currencyWidth = Math.max(
+    ...units.map(({ currency }) => codePoints(currency)),
+  );
+  const texts = lots.map((lot) => {
+    if (lot === null) return "";
+    const { number, currency } = lot.units;
+    const amount = `${field(number)} ${padEnd(currency, currencyWidth)}`;
+    return lot.cost ? `${amount} {${formatLotCost(lot.cost)}}` : amount;
+  });
+  const width = Math.max(...texts.map(codePoints));
+  return texts.map((text) => padEnd(text, width));
 }
 
 /**
  * Render a BQL result using beanquery 0.2's default text-table conventions:
- * empty result sets produce no text, headers are centered over columns
- * sized to the wider of header and values (w23-routine/138 — never cut to the
- * data width), numeric columns are right-aligned, booleans are
+ * empty result sets produce no text, headers are centered over columns as
+ * Python's `str.center` centers them, in columns sized to the wider of header
+ * and values (w23-routine/138 — never cut to the data width), numeric columns
+ * are right-aligned, amounts, positions and inventories are laid out on the
+ * decimal point as stock lays them out (w31-routine/658), booleans are
  * upper-case, and set values use the renderer's two-space separator.
  * A newline inside a column name flattens to a space: values may span
  * lines, but a header must stay on one. Widths count code points, as stock's
@@ -697,11 +785,15 @@ export function queryResultToText(
   );
   const columns = result.columns.map((name, index) => {
     const dtype = classifyColumnDtype(result.rows, index, name, aliases, heads);
-    const rawValues = result.rows.map((row) =>
-      formatTextCell(withPythonDecimalContext(row[index], dtype)),
+    const cells = result.rows.map((row) =>
+      withPythonDecimalContext(row[index], dtype),
     );
+    const amounts = amountColumnText(cells);
     const values =
-      dtype === "Decimal" ? alignDecimalColumn(rawValues) : rawValues;
+      amounts ??
+      (dtype === "Decimal"
+        ? alignDecimalColumn(cells.map(formatTextCell))
+        : cells.map(formatTextCell));
     return {
       values,
       width: Math.max(
@@ -710,7 +802,8 @@ export function queryResultToText(
         dtype === "date" ? 10 : 0,
         ...values.map(codePoints),
       ),
-      rightAligned: dtype === "Decimal" || dtype === "int",
+      rightAligned:
+        amounts !== undefined || dtype === "Decimal" || dtype === "int",
     };
   });
   const widths = columns.map((column) => column.width);

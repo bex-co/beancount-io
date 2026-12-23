@@ -72,7 +72,7 @@ describe("an emptied lot beside a held one", () => {
   it("reads as the held lot alone in a sum(position) cell", () => {
     const columns = ["account", "sum(position)"];
     const rows = [["Assets:Broker", afterSale]];
-    expect(lines(rows, columns)).toEqual(["Assets:Broker  3 VTI"]);
+    expect(lines(rows, columns)).toEqual(["Assets:Broker          3 VTI"]);
     expect(queryResultToShellResult(result(rows, columns)).table?.rows).toEqual(
       [["Assets:Broker", { VTI: "3" }]],
     );
@@ -86,9 +86,9 @@ describe("an emptied lot beside a held one", () => {
       ["2026-01-04", afterSale],
     ];
     expect(lines(rows, columns)).toEqual([
-      "2026-01-02  5 VTI",
-      "2026-01-03  8 VTI",
-      "2026-01-04  3 VTI",
+      "2026-01-02    5 VTI",
+      "2026-01-03    8 VTI",
+      "2026-01-04    3 VTI",
     ]);
   });
 
@@ -120,7 +120,7 @@ describe("an emptied lot beside a held one", () => {
     expect(queryResultToShellResult(result(rows, columns)).table?.rows).toEqual(
       [["Assets:Broker", { VTI: "3" }]],
     );
-    expect(lines(rows, columns)).toEqual(["Assets:Broker  3 VTI"]);
+    expect(lines(rows, columns)).toEqual(["Assets:Broker          3 VTI"]);
   });
 
   it("still blanks an inventory of emptied lots only", () => {
@@ -281,8 +281,8 @@ describe("an inventory that holds a currency in several lots", () => {
       ],
     ];
     expect(lines(rows, columns)).toEqual([
-      "2020-01-06  3.141592 QAF {10.00 USD, 2020-01-06}  3.141592 QAF",
-      "2020-01-07  2 QAF {10.00 USD, 2020-01-07}         5.141592 QAF",
+      "2020-01-06   3.141592 QAF {10.00 USD, 2020-01-06}   3.141592 QAF",
+      "2020-01-07   2        QAF {10.00 USD, 2020-01-07}   5.141592 QAF",
     ]);
   });
 
@@ -297,8 +297,8 @@ describe("an inventory that holds a currency in several lots", () => {
       ],
       ["account", "sum(position)"],
     );
-    expect(short).toBe("Assets:Short  -10.5 GLD");
-    expect(mixed).toBe("Assets:Both   3 GLD");
+    expect(short).toBe("Assets:Short      -10.5 GLD");
+    expect(mixed).toBe("Assets:Both         3   GLD");
   });
 
   it("reads every inventory cell as the structured cell does", () => {
@@ -317,7 +317,10 @@ describe("an inventory that holds a currency in several lots", () => {
         .map((currency) => `${units[currency]} ${currency}`)
         .join(", "),
     );
-    expect(lines(rows, columns)).toEqual(fromStructured);
+    // The text lines each number up on its decimal point (w31-routine/658).
+    expect(
+      lines(rows, columns).map((line) => line.trim().replace(/ +/gu, " ")),
+    ).toEqual(fromStructured);
     expect(fromStructured).toEqual(["10.25 GLD", "", "4.50 VTI", "4 EUR"]);
   });
 });

@@ -212,6 +212,29 @@ print each lot with it, as stock does and as the single `position` cell
 already does (w23-routine/015). `yarn verify:rustledger` then fails its "the
 raw engine's inventory cell still carries no lot cost" check.
 
+## BQL text table layout
+
+As text, a column is as wide as the wider of its header and its values, so a
+header is never cut to its values as stock's is (w23-routine/138), and widths
+count code points (w31-routine/657). A header is centered as Python's
+`str.center` centers it, as stock does: an odd space goes on the left when the
+width is odd too, so `number` over seven columns reads ` number`. An Amount,
+Position or Inventory column is laid out as stock lays it out (`amountColumnText`
+in `ledger-shell-mappers.ts`, w31-routine/658): every number on the decimal
+point, in a field that keeps a column for the sign, then its currency, padded
+to the column's widest. The amounts keep to the right under a header wider
+than they are, as a number column's do. A single-currency `sum(position)`, a
+running `balance` and a `position` without a cost print stock's bytes.
+
+Three differences stay. Stock rounds every amount to the ledger's display
+precision, the number of decimals most often written for its currency; the
+text keeps the engine's digits and pads a shorter fraction with spaces, as
+both do in a Decimal column, so an interpolated `5002.500 USD` beside
+`1200.00 USD` reads ` 5002.500 USD` and ` 1200.00  USD`, where stock prints
+` 5002.50 USD`. A lot prints its date and label with its cost
+(w23-routine/015). An inventory column with two currencies in one cell keeps
+its `, `-joined text unaligned (see "BQL inventory text").
+
 ## BQL integer arithmetic is `Decimal`
 
 Stock beanquery types integer `sum(...)` and integer `+`, `-`, `*` as `int`
