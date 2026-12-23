@@ -2819,7 +2819,8 @@ names no lot, and the sale is priced in that currency with the proceeds at
 their rate in it. Bulk input rejects the row as `Row N, postings.<i>`, `bea import`
 marks it `invalid`, and `bea ask` text is refused the same way. A `{}` sale
 the write adds that `STRICT` booking finds ambiguous among several lots
-(`Ambiguous matches`) is refused with the same lots named; a sale larger than
+(`Ambiguous matches`) is refused with the same lots named (a transfer gets the
+transfer form below); a sale larger than
 the whole holding is refused as before. `NONE` booking never fills `{}` from a
 held lot, so advice for an account under it always names lots, the same way:
 the oldest lot that covers the sale, or one leg per lot, oldest first. A `{}`
@@ -2902,6 +2903,20 @@ no lots of, a transfer undone from the account it went to, a move into an
 account that is short of the commodity, and accounts under `NONE` or `AVERAGE`
 booking, which match no lot. Transfers a ledger already holds in this form are
 not reported; to correct one, undo it, then record it with its lot.
+
+A transfer that names the lot in only one posting, or as `{}`, writes when
+Beancount finds that lot (`Assets:OldBroker -4 VTI {}` from an account's one lot,
+or from the oldest under `FIFO`, beside `4 VTI {100.00 USD, 2025-01-10}`). Where
+it does not, the refusal gives the same form (exit **2**, nothing written) and
+says why: `STRICT` finds `{}` ambiguous among several lots, `FIFO` takes another
+lot than the one the other posting names, `NONE` never fills `{}` from a held
+lot, or a posting with no cost cannot take the lot's. The lot a posting names is
+the one moved, a fee comes out of the same lot, and units with no lot named leave
+in the order of the account's booking. A transfer is a transaction whose units
+leave one account and all arrive in others, with no price. One that also takes
+in money, for a gains leg or from the account the units go to (as with trading
+accounts), or that takes the units back at a cost no held lot has, is a sale, and
+keeps the sale form above.
 
 Round-trip guarantee: the `units`, `cost`, `price`, and `price_total` shapes
 in `add transaction --json` output are valid `add transactions` input, so a

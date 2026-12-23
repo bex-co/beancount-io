@@ -8,6 +8,7 @@ import errno
 import fnmatch
 import glob
 import hashlib
+import heapq
 import itertools
 import logging
 import operator
@@ -3671,6 +3672,97 @@ def _transfer_form(legs: Sequence[Any], to: str = "") -> str:
     return f"For a transfer{to}, name {named}: {', '.join(written[:-1])} and {written[-1]}."
 
 
+def _taken_in_order(account: str, count: int, currency: str, booking: Any) -> str:
+    """The note that a transfer's lots are the ones the account's booking takes first, `_lots_taken`'s order."""
+    from beancount.core.data import Booking
+
+    order = {Booking.LIFO: "newest", Booking.HIFO: "highest cost"}.get(booking, "oldest")
+    return (
+        f"{account} holds {count} {currency} lots, taken here {order} first; name the lots that moved if they are "
+        "others."
+    )
+
+
+def _names_no_lot(cost: Any) -> bool:
+    """Whether a posting's cost as written says nothing about its lot: none at all, or `{}`."""
+    return cost is None or not (cost.merge or any(part is not None for part in _cost_terms(cost, None)))
+
+
+def _spec_matches(posting: Any, cost: Any) -> bool:
+    """Whether booking could match a posting's cost, as written, to a lot held at `cost`; one that says nothing does."""
+    wanted = _cost_terms(posting.cost, posting.units)
+    held = (cost.number, cost.currency, cost.date, cost.label)
+    return all(part is None or part == own for part, own in zip(wanted, held, strict=True))
+
+
+@dataclass(frozen=True)
+class _SharedLots:
+    """Which lots each posting of a move takes, `given` and `into` in step as `_move_legs` reads them (w1/697)."""
+
+    given: list[MovedLot]
+    into: list[tuple[str, Decimal]]
+    ordered: set[str]  # the accounts whose lots were picked in their booking's order, no posting naming them
+    strayed: bool  # a posting names a lot that holds too few of the units it takes
+
+
+def _share_lots(gives: list[Any], takes: list[Any], lots: list[MovedLot]) -> _SharedLots | None:
+    """Share the `lots` held out to the postings that take a move's units in; None when they do not cover it.
+
+    A posting that names a lot takes that lot while it lasts. The others take
+    from the lots the move already opened, so a fee comes out of the lot its
+    transfer moved, and then in the order given. A posting that names a cost no
+    lot is held at buys the units back rather than moving them, and gets None.
+    """
+    left = [lot.units for lot in lots]
+    owed = [-posting.units.number for posting in gives]
+    parts: list[dict[str, Decimal]] = [{} for _ in lots]
+    sources = sorted(range(len(gives)), key=lambda at: _names_no_lot(gives[at].cost))
+    ordered: set[str] = set()
+
+    def draw(taker: Any, need: Decimal, allowed: Callable[[MovedLot], bool]) -> Decimal:
+        # Takes up to `need` units for `taker` from the allowed lots; what is still missing.
+        for source in sources:
+            posting = gives[source]
+            fit = [
+                at
+                for at, lot in enumerate(lots)
+                if left[at] and lot.account == posting.account and _spec_matches(posting, lot.cost) and allowed(lot)
+            ]
+            for at in sorted(fit, key=lambda at: not parts[at]):
+                count = min(need, owed[source], left[at])
+                if count <= 0:
+                    break
+                if len(fit) > 1 and not parts[at]:
+                    ordered.add(posting.account)
+                parts[at][taker.account] = parts[at].get(taker.account, Decimal(0)) + count
+                left[at] -= count
+                owed[source] -= count
+                need -= count
+        return need
+
+    rest: list[tuple[Any, Decimal]] = []
+    strayed = False
+    for posting in sorted(takes, key=lambda posting: _names_no_lot(posting.cost)):
+        need = posting.units.number
+        if not _names_no_lot(posting.cost):
+            if not any(_spec_matches(posting, lot.cost) for lot in lots):
+                return None
+            need = draw(posting, need, lambda lot, posting=posting: _spec_matches(posting, lot.cost))  # type: ignore[misc]
+            strayed |= need > 0
+        rest.append((posting, need))
+    if any(draw(posting, need, lambda lot: True) for posting, need in rest if need):
+        return None
+    shared = _SharedLots([], [], ordered, strayed)
+    for lot, taken in zip(lots, parts, strict=True):
+        if taken:
+            units = sum(taken.values(), Decimal(0))
+            # As typed where it can be: `4`, not the `4.0` that 3.9 and a fee of 0.1 add up to.
+            typed = (-posting.units.number for posting in gives)
+            shared.given.append(replace(lot, units=next((number for number in typed if number == units), units)))
+            shared.into.extend(taken.items())
+    return shared
+
+
 def _typed_cost(typed: Any, lot: Any) -> tuple[Any, Decimal | None] | None:
     """A cost spec as typed, with the moved `lot`'s date, and its total if typed so; None when it states no number."""
     per = typed.number_per if isinstance(typed.number_per, Decimal) else None
@@ -4126,13 +4218,237 @@ def _uncosted_legs(
 
 @dataclass(frozen=True)
 class _UncostedMove:
-    """A new transaction that moves units held at cost with no cost, and the postings that keep it (w1/696)."""
+    """A new transaction that moves units held at cost without their lot, and the postings that keep it (w1/696)."""
 
-    entry: Any
+    entry: Any  # as loaded; as written, when the load found no lot for it
     posting: Any  # the first leg that takes such units away
     into: tuple[str, ...]  # the accounts that take that leg's commodity in
     postings: tuple[Any, ...]  # the transaction's, with the move written lot by lot
     hint: str
+    why: str = ""  # what kept the load from finding the lot, after the leg's name (w1/697)
+
+
+# Where units go to no asset account: a donation, a fee, a purchase paid in kind (w1/696).
+_GIVEN_AT_COST = (
+    "That carries the units at what they cost and books no gain; for units sold or spent at their value, "
+    "price the posting that gives them up and add a gains leg."
+)
+
+
+def _keep_others(unstated: str | None) -> str:
+    """The note to keep a transfer's other postings, `unstated` being the account given no amount."""
+    return f"Keep the other postings{f', {unstated} with no amount among them' if unstated else ''}."
+
+
+def _written_moves(entry: Any, expenses: str) -> tuple[dict[str, tuple[list[Any], list[Any]]], Any]:
+    """The commodities `entry`, as written, moves whole from some accounts to others, and its leg with no amount.
+
+    Each comes with the postings that give it up and those that take it in,
+    none with a price. The leg given no amount takes the units the others
+    leave when it is an expense account and nothing else is in the entry: the
+    transfer's fee. It is None then, and where there is none.
+    """
+    from beancount.core.amount import Amount
+    from beancount.core.number import MISSING
+
+    stated = [leg for leg in entry.postings if isinstance(getattr(leg.units, "number", None), Decimal)]
+    spare = [leg for leg in entry.postings if leg.units is MISSING]
+    if len(stated) + len(spare) != len(entry.postings) or len(spare) > 1:
+        return {}, None  # Units left for booking to work out: no telling what moves.
+    unstated = next(iter(spare), None)
+    groups: dict[str, list[Any]] = {}
+    for leg in stated:
+        if leg.price is None and isinstance(leg.units.currency, str):
+            groups.setdefault(leg.units.currency, []).append(leg)
+    moved: dict[str, tuple[list[Any], list[Any]]] = {}
+    for currency, group in groups.items():
+        gives = [leg for leg in group if leg.units.number < 0]
+        takes = [leg for leg in group if leg.units.number > 0]
+        rest = -sum((leg.units.number for leg in group), Decimal(0))
+        if rest > 0 and unstated is not None and group == stated and unstated.account.split(":", 1)[0] == expenses:
+            takes.append(unstated._replace(units=Amount(rest, currency)))
+            unstated, rest = None, Decimal(0)
+        if rest or not gives or all(leg.cost is None for leg in group):
+            continue
+        if {leg.account for leg in gives} & {leg.account for leg in takes}:
+            continue  # A split, or one lot's cost restated.
+        moved[currency] = gives, takes
+    return moved, unstated
+
+
+def _left_over(postings: list[Any]) -> dict[str, Decimal] | None:
+    """What postings as written leave unbalanced, by currency; None when one leaves its cost or price to booking."""
+    left: dict[str, Decimal] = {}
+    for leg in postings:
+        weight, currency = leg.units.number, leg.units.currency
+        if leg.cost is not None:
+            per, currency = _cost_terms(leg.cost, leg.units)[:2]
+        elif leg.price is not None:
+            per, currency = leg.price.number, leg.price.currency
+        else:
+            per = Decimal(1)
+        if not isinstance(per, Decimal) or not isinstance(currency, str):
+            return None
+        left[currency] = left.get(currency, Decimal(0)) + weight * per
+    return {currency: number for currency, number in left.items() if number}
+
+
+def _lot_not_found(
+    entry: Any,
+    gives: list[Any],
+    takes: list[Any],
+    shared: _SharedLots,
+    held: dict[str, Any],
+    methods: dict[str, Any],
+    booked: Mapping[Any, Any],
+) -> tuple[Any, str] | None:
+    """The posting of a move, as written, that Beancount finds no lot for, and why; None when it finds them all.
+
+    `held` is what each account giving units up holds, `methods` how it is
+    booked, and `booked` the cost the load gave each posting, by line.
+    """
+    from beancount.core.data import Booking
+    from beancount.core.position import Cost
+    from beancount.parser import booking_full
+
+    into = " and ".join(dict.fromkeys(leg.account for leg in takes))
+
+    def moves(leg: Any, how: str) -> tuple[Any, str]:
+        return leg, f"moves {leg.units.currency} that {leg.account} holds at cost to {into}{how}"
+
+    if (bare := next((leg for leg in gives if leg.cost is None), None)) is not None:
+        return moves(bare, " with no cost, so Beancount reduces no lot for it.")
+    if (bare := next((leg for leg in takes if leg.cost is None), None)) is not None:
+        lost = "has no cost, so the lot's cost and purchase date would not move with the units."
+        return moves(gives[0], f", but the posting to {bare.account} {lost}")
+    empty = next((leg for leg in gives if _names_no_lot(leg.cost)), None)
+    if empty is None:
+        return None
+    for leg in gives:
+        if _names_no_lot(leg.cost) and methods[leg.account] is Booking.NONE:
+            cost = booked.get(leg.meta["lineno"])
+            if any(lot.cost == cost and lot.units.number >= -leg.units.number for lot in held[leg.account]):
+                return None  # Filled with the cost and date of a lot bought that day, which it reduces (w1/473).
+            return moves(leg, " with a {}, which NONE booking never fills from a held lot.")
+    method = methods[empty.account]
+    reduced, errors = booking_full.book_reductions(entry, gives, held, methods)  # type: ignore[no-untyped-call]
+    if errors:
+        count = sum(lot.units.number > 0 for lot in held[empty.account])
+        return moves(
+            empty,
+            f" with a {{}}, which {method.name} booking matches only to "
+            f"{_empty_cost_matches(method, 'the units moved')}, and {empty.account} holds {count} "
+            f"{empty.units.currency} lots.",
+        )
+    filled = _merged_lots([leg for leg in reduced if isinstance(leg.cost, Cost)])
+    if not shared.strayed and {(lot.account, lot.cost, lot.units) for lot in filled} == {
+        (lot.account, lot.cost, lot.units) for lot in shared.given
+    }:
+        return None
+    found = " and ".join(
+        f"{format(lot.units, 'f')} {lot.currency} {lot.spec}" for lot in filled if lot.account == empty.account
+    )
+    named = " and ".join(dict.fromkeys(leg.account for leg in takes if not _names_no_lot(leg.cost))) or into
+    return moves(
+        empty, f" with a {{}}, which {method.name} booking fills from {found}, not from the lot {named} names."
+    )
+
+
+def _empty_cost_matches(booking: Any, units: str = "the units sold") -> str:
+    """What a `{}` reduction matches where an account booked STRICT or STRICT_WITH_SIZE holds several lots (w1/441)."""
+    from beancount.core.data import Booking
+
+    if booking is Booking.STRICT_WITH_SIZE:
+        return f"an account's one lot, its whole holding, or a lot of exactly {units}"
+    return "an account's one lot or its whole holding"
+
+
+def _unfound_move(
+    entry: Any,
+    booked: Mapping[Any, Any],
+    held: Callable[[str, str], Any],
+    short: Callable[[str, str], bool],
+    booking: Callable[[str], Any],
+    *,
+    assets: str,
+    income: str,
+    expenses: str,
+) -> _UncostedMove | None:
+    """The transfer that `entry`, as written, was meant as, when the load found no lot for it (w1/697).
+
+    `-4 VTI {}` beside `4 VTI {100.00 USD, 2025-01-10}` is a transfer: the
+    units one account gives up are the units others take in, no posting prices
+    them, and no money comes in for them. Beancount's own words for one it
+    cannot book, and the sale form, both led to a sale that never happened. The
+    lot a posting names is the one moved; units no posting names a lot for
+    leave in the order of the account's booking. None when the entry is no
+    such move, when the lots held do not cover it, or when it failed for
+    another reason, which keeps the load's words.
+    """
+    from beancount.core.amount import Amount
+    from beancount.core.data import Booking
+
+    moves, unstated = _written_moves(entry, expenses)
+    legs: list[Any] = []
+    notes: list[str] = []
+    moved: dict[str, tuple[Any, str]] = {}  # each commodity moved, with the posting to blame and why
+    taking: list[str] = []
+    for currency, (gives, takes) in moves.items():
+        holding = {leg.account: held(leg.account, currency) for leg in gives}
+        methods = {account: booking(account) for account in holding}
+        if any(short(leg.account, currency) for leg in takes) or Booking.AVERAGE in methods.values():
+            continue
+        lots = [
+            lot
+            for account, inventory in holding.items()
+            for lot in _lots_taken(account, inventory, Decimal("Infinity"), methods[account])
+        ]
+        shared = _share_lots(gives, takes, lots)
+        found = shared and _lot_not_found(entry, gives, takes, shared, holding, methods, booked)
+        if not shared or not found:
+            continue
+        moved[currency] = found
+        taking += [leg.account for leg in takes]
+        legs += _move_legs(shared.given, shared.into)
+        for account in holding:
+            whole = [lot.units for lot in lots if lot.account == account]
+            sent = sum((lot.units for lot in shared.given if lot.account == account), Decimal(0))
+            if account in shared.ordered and sent < sum(whole):
+                notes.append(_taken_in_order(account, len(whole), currency, methods[account]))
+    if not moved:
+        return None
+
+    def root(leg: Any) -> str:
+        return str(leg.account.split(":", 1)[0])
+
+    kept = [
+        leg
+        for leg in entry.postings
+        if isinstance(getattr(leg.units, "number", None), Decimal)
+        and (leg.units.currency not in moved or leg.price is not None)
+    ]
+    left = _left_over(kept)
+    if left and (unstated is None or root(unstated) == income):
+        if any(root(leg) == assets and leg.units.number > 0 for leg in kept):
+            return None  # Money comes in that only a gain explains: a sale.
+    given_away = not any(account.split(":", 1)[0] == assets for account in taking)
+    money = [leg for leg in kept if leg.cost is None]
+    if unstated is not None:
+        money += [unstated._replace(units=Amount(-number, currency)) for currency, number in (left or {}).items()]
+    if any(root(leg) == assets and leg.units.number > 0 for leg in money) and any(
+        leg.units.number < 0 and (leg.account in taking or (given_away and root(leg) != assets)) for leg in money
+    ):
+        return None  # Whoever takes the units pays for them, as trading accounts do: a sale.
+    if given_away:
+        notes.append(_GIVEN_AT_COST)
+    spare = unstated is not None and left == {}
+    if kept:
+        notes.append(_keep_others(None if unstated is None or spare else unstated.account))
+    if spare:
+        notes.append(f"Leave out {unstated.account}: the postings balance without it.")
+    posting, why = next(iter(moved.values()))
+    into = tuple(dict.fromkeys(leg.account for leg in moves[posting.units.currency][1]))
+    return _UncostedMove(entry, posting, into, (*legs, *kept), " ".join([_transfer_form(legs), *notes]), why)
 
 
 def _uncosted_moves(
@@ -4142,6 +4458,9 @@ def _uncosted_moves(
     *,
     assets: str,
     income: str,
+    expenses: str,
+    written: Mapping[tuple[Any, Any], Any],
+    failed: set[tuple[Any, Any]],
 ) -> list[_UncostedMove]:
     """The `own` transactions that move units held at cost to other accounts with neither a cost nor a price.
 
@@ -4165,10 +4484,15 @@ def _uncosted_moves(
     A transaction after a refused one is judged as if that one were written
     with its lots, so a batch's next move out of the account is given the
     next lot, and a move on from the account it went to is refused with it.
+
+    `written` holds the write's own transactions as written, by location. One
+    that names a lot in only some of its postings, or `{}`, is judged so
+    (`_unfound_move`) when its location is among those the load `failed`, or
+    where booking filled the `{}` from the other postings (w1/697).
     """
     from beancount.core.amount import Amount
     from beancount.core.convert import get_weight
-    from beancount.core.data import Booking, Open, Transaction
+    from beancount.core.data import Booking, Open, Transaction, entry_sortkey
     from beancount.core.inventory import Inventory
     from beancount.core.position import Cost
 
@@ -4197,8 +4521,19 @@ def _uncosted_moves(
                 moved[currency] = group
         return moved
 
-    moves = {id(entry): moving(entry) for entry in entries if isinstance(entry, Transaction) and own(entry)}
+    # A transaction the load refuses keeps that refusal: a move that does not
+    # balance, or into an account that is not open or takes no such units.
+    moves = {
+        id(entry): moving(entry)
+        for entry in entries
+        if isinstance(entry, Transaction) and own(entry) and _meta_location(entry) not in failed
+    }
     watched = {(leg.account, currency) for legs in moves.values() for currency, group in legs.items() for leg in group}
+    asked: dict[tuple[Any, Any], Any] = {}
+    for place, entry in written.items():
+        for currency, sides in _written_moves(entry, expenses)[0].items():
+            asked[place] = entry
+            watched |= {(leg.account, currency) for side in sides for leg in side}
     if not watched:
         return []
     opened: dict[str, Any] = {}
@@ -4210,6 +4545,23 @@ def _uncosted_moves(
 
     def matches(account: str) -> bool:
         return booking(account) not in (Booking.NONE, Booking.AVERAGE)
+
+    def short(account: str, currency: str) -> bool:
+        # Whether a posting at cost would have to match a short there.
+        owes = uncosted.get((account, currency), 0) < 0
+        owes |= any(lot.units.number < 0 for lot in lots.get((account, currency), ()))
+        return owes and booking(account) is not Booking.NONE
+
+    def fills_from_others(entry: Any, written: Any) -> bool:
+        # Whether booking filled a `{}` from the other postings, so the entry
+        # loaded with no lot reduced: under NONE booking, or from an account
+        # that holds none until a refused move is written.
+        return any(
+            isinstance(leg.cost, Cost) and leg.cost.currency == leg.units.currency for leg in entry.postings
+        ) or any(
+            leg.cost is not None and _names_no_lot(leg.cost) and booking(leg.account) is Booking.NONE
+            for leg in written.postings
+        )
 
     def takes(entry: Any, currency: str, group: list[Any]) -> list[tuple[str, Decimal]]:
         # What each account takes in, empty when the entry is written as before or is a sale's to judge.
@@ -4223,12 +4575,7 @@ def _uncosted_moves(
             known = getattr(opened.get(fill.account), "currencies", None) or any(lots.get(key, ())) or uncosted.get(key)
             if _fills_gains(entry, fill, income) or (len(into) == 1 and not known):
                 return []
-        for account, _ in into:
-            short = uncosted.get((account, currency), 0) < 0
-            short |= any(lot.units.number < 0 for lot in lots.get((account, currency), ()))
-            if short and booking(account) is not Booking.NONE:
-                return []
-        return into
+        return [] if any(short(account, currency) for account, _ in into) else into
 
     def gives(entry: Any, currency: str, group: list[Any], notes: list[str]) -> list[MovedLot]:
         # The lots the accounts giving units up have to reduce, then what they
@@ -4261,11 +4608,7 @@ def _uncosted_moves(
                     "fewer than it gives up here."
                 )
             elif count > 1 and covered < sum(lot.units.number for lot in held if lot.units.number > 0):
-                order = {Booking.LIFO: "newest", Booking.HIFO: "highest cost"}.get(booking(account), "oldest")
-                notes.append(
-                    f"{account} holds {count} {currency} lots, taken here {order} first; name the lots that moved "
-                    "if they are others."
-                )
+                notes.append(_taken_in_order(account, count, currency, booking(account)))
         return [*taken, *free] if taken else []
 
     def judge(entry: Any) -> _UncostedMove | None:
@@ -4291,18 +4634,16 @@ def _uncosted_moves(
         if not moved:
             return None
         if not any(account.split(":", 1)[0] == assets for taking in moved.values() for account in taking):
-            notes.append(
-                "That carries the units at what they cost and books no gain; for units sold or spent at their value, "
-                "price the posting that gives them up and add a gains leg."
-            )
+            notes.append(_GIVEN_AT_COST)
         kept = [
             leg
             for leg in entry.postings
             if leg.cost is not None or leg.price is not None or getattr(leg.units, "currency", None) not in moved
         ]
         if kept:
-            rest = next((leg.account for leg in kept if (leg.meta or {}).get("__automatic__")), None)
-            notes.append(f"Keep the other postings{f', {rest} with no amount among them' if rest else ''}.")
+            notes.append(
+                _keep_others(next((leg.account for leg in kept if (leg.meta or {}).get("__automatic__")), None))
+            )
         posting = next(
             leg
             for group in moves[id(entry)].values()
@@ -4312,14 +4653,36 @@ def _uncosted_moves(
         hint = " ".join([_transfer_form(legs), *notes])
         return _UncostedMove(entry, posting, moved[posting.units.currency], (*legs, *kept), hint)
 
+    # Booking drops a transaction it cannot file under a currency, so one
+    # asked about may be missing: it stands where it would have loaded.
+    loaded = {_meta_location(entry) for entry in entries if isinstance(entry, Transaction)} if asked else set()
+    missing = sorted((entry for place, entry in asked.items() if place not in loaded), key=entry_sortkey)
     found: list[_UncostedMove] = []
-    for entry in entries:
+    for entry in heapq.merge(entries, missing, key=entry_sortkey) if missing else entries:
         if isinstance(entry, Open):
             opened[entry.account] = entry
         if not isinstance(entry, Transaction):
             continue
         postings: Iterable[Any] = entry.postings
-        if moves.get(id(entry)) and (move := judge(entry)) is not None:
+        place = _meta_location(entry)
+        move = None
+        if place in asked and (place in failed or fills_from_others(entry, asked[place])):
+            booked = {(leg.meta or {}).get("lineno"): leg.cost for leg in entry.postings if isinstance(leg.cost, Cost)}
+            move = _unfound_move(
+                asked[place],
+                booked,
+                lambda account, currency: Inventory(lots.get((account, currency))),
+                short,
+                booking,
+                assets=assets,
+                income=income,
+                expenses=expenses,
+            )
+            if move is None and asked[place] is entry:
+                continue
+        if move is None and moves.get(id(entry)):
+            move = judge(entry)
+        if move is not None:
             found.append(move)
             postings = move.postings
         for leg in postings:
@@ -5280,8 +5643,67 @@ def validate_candidate(
         inspect(entries, filenames)
     target = file.resolve()
     existing_lines = len(original_lines.get(target, []))
+
+    targets: dict[str, bool] = {}
+
+    def _own(entry: Any) -> bool:
+        # Whether a loaded entry is one the write appends to `file`.
+        line = entry.meta.get("lineno")
+        if not isinstance(line, int) or line <= existing_lines:
+            return False
+        name = str(entry.meta.get("filename", ""))
+        if name not in targets:
+            targets[name] = filenames.get(Path(name), Path(name)).resolve() == target
+        return targets[name]
+
+    # The write's own transactions as written, by their line in `file`,
+    # parsed on first use.
+    appended_transactions: dict[int, Any] | None = None
+
+    def _as_written(name: str) -> dict[int, Any]:
+        # Booking drops a currency group it cannot fill and fills the cost of
+        # one it can, so only the text says a cost was written `{}`. `name` is
+        # the path `file`'s loaded entries carry.
+        nonlocal appended_transactions
+        from beancount.parser import parser
+
+        if appended_transactions is None:
+            appended_transactions = {}
+            tail = b"\n".join(lexer_lines(candidate.read_bytes())[existing_lines:]).decode("utf-8", errors="replace")
+
+            def located(meta: Any) -> dict[str, Any]:
+                return {**(meta or {}), "filename": name, "lineno": existing_lines + int(meta["lineno"])}
+
+            for parsed in parser.parse_string(tail)[0]:
+                if isinstance(parsed, Transaction):
+                    appended_transactions[existing_lines + int(parsed.meta["lineno"])] = parsed._replace(
+                        meta=located(parsed.meta),
+                        postings=[posting._replace(meta=located(posting.meta)) for posting in parsed.postings],
+                    )
+        return appended_transactions
+
+    # The moves the write adds that keep no lot, refused below with the
+    # postings that do. One the load could not book is left out of the checks
+    # that read its `{}` as a purchase's or a sale's (w1/696, w1/697).
+    moves: list[_UncostedMove] = []
+    if appended_moves or appended_costs:
+        staged = next((path for path, real in filenames.items() if real.resolve() == target), target)
+        moves = _uncosted_moves(
+            entries,
+            _own if appended_moves else lambda entry: False,
+            options.get("booking_method"),
+            assets=options.get("name_assets", "Assets"),
+            income=options.get("name_income", "Income"),
+            expenses=options.get("name_expenses", "Expenses"),
+            written={_meta_location(entry): entry for entry in _as_written(str(staged)).values()}
+            if appended_costs
+            else {},
+            failed={_meta_location(error.entry) for error in errors if isinstance(error.entry, Transaction)},
+        )
+    unfound = {leg.meta["lineno"] for move in moves if move.why for leg in move.entry.postings}
     if appended_costs:
-        if refused := _booked_self_costs(entries, filenames, target, existing_lines):
+        self_costs = _booked_self_costs(entries, filenames, target, existing_lines)
+        if refused := [item for item in self_costs if item.lineno not in unfound]:
             raise SelfCostRejected(refused)
         # Ahead of the late lots, which a batch writer reads from the load
         # itself, so a batch holding both names each row (w1/555).
@@ -5295,7 +5717,8 @@ def validate_candidate(
         # upstream's words for that blamed the wrong line (w1/402).
         if early := _early_sales(entries, errors, filenames, candidate, target, existing_lines):
             raise EarlySaleRejected(early, ledger)
-        if bare := currency_less_costs(entries, errors, options, filenames, target, existing_lines):
+        currency_less = currency_less_costs(entries, errors, options, filenames, target, existing_lines)
+        if bare := [item for item in currency_less if item.lineno not in unfound]:
             raise CurrencyLessCostRejected(bare)
     type_errors = managed_load.data_type_errors(entries, options)
     errors = _in_line_order([*errors, *type_errors])
@@ -5666,6 +6089,9 @@ def validate_candidate(
         # A leg moving units held at cost with no cost, as written, what that
         # does, and the postings that carry the lot across (w1/696).
         account, units = move.posting.account, move.posting.units
+        if move.why:
+            line = _written_line(move.posting) or account
+            return " ".join(re.sub(r';[^"]*$', "", line).split()), move.why, move.hint
         tail = _UNCOSTED_MOVE.format(currency=units.currency, account=account, into=" and ".join(move.into))
         if (move.posting.meta or {}).get("__automatic__"):
             tail = (
@@ -5674,49 +6100,21 @@ def validate_candidate(
             return account, tail, move.hint
         return f"{account} {format(units.number, 'f')} {units.currency}", tail, move.hint
 
-    targets: dict[str, bool] = {}
-
-    def _own(entry: Any) -> bool:
-        # Whether a loaded entry is one the write appends to `file`.
-        line = entry.meta.get("lineno")
-        if not isinstance(line, int) or line <= existing_lines:
-            return False
-        name = str(entry.meta.get("filename", ""))
-        if name not in targets:
-            targets[name] = filenames.get(Path(name), Path(name)).resolve() == target
-        return targets[name]
-
     # The legs the write adds that book beside their account's lots, refused
     # once every check below has named its own (w1/437, w1/457, w1/473, w1/696).
     uncosted: list[UncostedLeg] = []
-    if appended_prices or appended_fills or appended_moves:
+    if appended_prices or appended_fills or moves:
         assets, income = options.get("name_assets", "Assets"), options.get("name_income", "Income")
         booking_method = options.get("booking_method")
-        # A transaction the load refuses keeps that refusal: a move that does
-        # not balance, or into an account that is not open or takes no such units.
-        failed = {_meta_location(error.entry) for error in errors if isinstance(error.entry, Transaction)}
-        moves = {
-            id(move.entry): move
-            for move in (
-                _uncosted_moves(
-                    entries,
-                    lambda entry: _own(entry) and _meta_location(entry) not in failed,
-                    booking_method,
-                    assets=assets,
-                    income=income,
-                )
-                if appended_moves
-                else ()
-            )
-        }
+        moved_at = {_meta_location(move.entry) for move in moves}
         unbooked = _uncosted_legs(entries, _own, booking_method, assets) if appended_prices else []
         priced = bool(unbooked)
         if not unbooked and appended_fills:
             filled_legs = _uncosted_legs(entries, _own, booking_method, assets, filled=True, income=income)
-            unbooked = [(entry, posting) for entry, posting in filled_legs if id(entry) not in moves]
+            unbooked = [(entry, posting) for entry, posting in filled_legs if _meta_location(entry) not in moved_at]
         for entry, posting, move in [
             *((entry, posting, None) for entry, posting in unbooked),
-            *((move.entry, move.posting, move) for move in moves.values()),
+            *((move.entry, move.posting, move) for move in moves),
         ]:
             # Booking may regroup the postings by currency; their lines keep the order they were written in.
             order = sorted({at for other in entry.postings if isinstance(at := (other.meta or {}).get("lineno"), int)})
@@ -5855,9 +6253,7 @@ def validate_candidate(
                 f"NONE booking never fills {{}} from a held lot, so a sale names the lot it reduces, and "
                 f"{posting.account} holds {held}. {sale}"
             ]
-        matched = "an account's one lot or its whole holding"
-        if booking is Booking.STRICT_WITH_SIZE:
-            matched = "an account's one lot, its whole holding, or a lot of exactly the units sold"
+        matched = _empty_cost_matches(booking)
         return [f"{booking.name} booking matches {{}} only to {matched}, and {posting.account} holds {held}. {sale}"]
 
     def _ambiguous_sale(entry: Any, message: str) -> list[str]:
@@ -5875,32 +6271,6 @@ def validate_candidate(
             ):
                 return _empty_cost_sale(entry, posting)
         return []
-
-    # The write's own transactions as written, by their line in `file`,
-    # parsed on first use.
-    appended_transactions: dict[int, Any] | None = None
-
-    def _as_written(name: str) -> dict[int, Any]:
-        # Booking drops a currency group it cannot fill and fills the cost of
-        # one it can, so only the text says a cost was written `{}`. `name` is
-        # the path `file`'s loaded entries carry.
-        nonlocal appended_transactions
-        from beancount.parser import parser
-
-        if appended_transactions is None:
-            appended_transactions = {}
-            tail = b"\n".join(lexer_lines(candidate.read_bytes())[existing_lines:]).decode("utf-8", errors="replace")
-
-            def located(meta: Any) -> dict[str, Any]:
-                return {**(meta or {}), "filename": name, "lineno": existing_lines + int(meta["lineno"])}
-
-            for parsed in parser.parse_string(tail)[0]:
-                if isinstance(parsed, Transaction):
-                    appended_transactions[existing_lines + int(parsed.meta["lineno"])] = parsed._replace(
-                        meta=located(parsed.meta),
-                        postings=[posting._replace(meta=located(posting.meta)) for posting in parsed.postings],
-                    )
-        return appended_transactions
 
     def _unfilled_sale(metadata: Mapping[str, Any]) -> list[str]:
         # An appended transaction whose currency group had too many numbers
@@ -6100,6 +6470,8 @@ def validate_candidate(
                 continue
             for number, posting in enumerate(written.postings, 1):
                 at = posting.meta["lineno"]
+                if at in unfound:
+                    continue
                 booked: Any = next(
                     (
                         other
