@@ -275,8 +275,13 @@ describe("a sale after a refused transaction that bought a lot", () => {
     );
     expect(queried).toHaveLength(1);
     const ran = queried[0]!;
-    expect(ran).not.toContain('"swap"');
-    expect(ran).not.toContain('"sell all"');
+    // Each refused transaction keeps its entry without its postings, as
+    // stock's booking leaves it for PRINT and #entries (w6/m14).
+    expect(ran).toMatch(/"swap"\n(?![ \t])/u);
+    expect(ran).toMatch(/"sell all"\n(?![ \t])/u);
+    expect(ran).not.toContain("QAA {}");
+    expect(ran).not.toContain("2.5 QAB");
+    expect(ran).not.toContain("-9 QAB");
     expect(ran).toMatch(/Assets:Broker\s+-2 QAB \{10 USD, 2026-01-02\}/u);
   });
 

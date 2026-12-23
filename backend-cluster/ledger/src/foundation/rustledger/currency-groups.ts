@@ -29,6 +29,7 @@ import {
 } from "./posting-syntax-errors";
 import {
   mayHoldUncostedBesideLots,
+  lotlessTransactions,
   uncostedReductionRefusals,
 } from "./uncosted-reductions";
 
@@ -147,6 +148,8 @@ function refusals(
     accounts: string[];
     errors: BeancountError[];
     refused: DirectiveJson[];
+    /** The engine's errors stock's refusal stands in for (w6/m14). */
+    replaced?: ReadonlySet<BeancountError>;
   },
 ): Map<DirectiveJson, Refusal | undefined> {
   const found = new Map<DirectiveJson, Refusal | undefined>();
@@ -178,7 +181,8 @@ function refusals(
   };
 
   const named = new Map<string, number>();
-  for (const error of errors) {
+  const own = errors.filter((error) => !reduced.replaced?.has(error));
+  for (const error of own) {
     const key = reducedAccount(error) && bookErrorEntryKey(error);
     if (key) named.set(key, (named.get(key) ?? 0) + 1);
   }
@@ -197,10 +201,11 @@ function refusals(
     const located = locateBookErrors(errors, files, entryPoint);
     const seen = new Map<string, number>();
     errors.forEach((error, index) => {
-      const reduced = reduction(error);
+      if (reduced.replaced?.has(error)) return;
+      const reducedBy = reduction(error);
       const key = bookErrorEntryKey(error);
       const list = key === undefined ? undefined : transactions.get(key);
-      if (!reduced || !list || list.length !== named.get(key!)) return;
+      if (!reducedBy || !list || list.length !== named.get(key!)) return;
       const nth = seen.get(key!) ?? 0;
       seen.set(key!, nth + 1);
       // Stock lists the AVERAGE refusal of the same sale alone (w31-routine/202).
@@ -209,12 +214,12 @@ function refusals(
         list[nth]!,
         located[index]!,
         {
-          in: (account) => account === reduced.account,
-          commodity: reduced.commodity,
+          in: (account) => account === reducedBy.account,
+          commodity: reducedBy.commodity,
           requested:
-            reduced.requested === undefined
+            reducedBy.requested === undefined
               ? undefined
-              : new BigNumber(reduced.requested),
+              : new BigNumber(reducedBy.requested),
         },
         list.length > 1 ? { key: key!, count: list.length } : undefined,
       );
@@ -501,6 +506,7 @@ function failedSaleGroups(
       files,
       entryPoint,
       unbooked(),
+      lotlessTransactions(errors, directives),
     );
   }
   if (

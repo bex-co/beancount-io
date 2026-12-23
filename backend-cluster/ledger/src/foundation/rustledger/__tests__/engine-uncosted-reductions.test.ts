@@ -92,7 +92,7 @@ function booked(text: string): DirectiveJson[] {
       usd("50"),
     ]),
     price("2026-11-03", "25"),
-    ...(text.includes('"buy more"')
+    ...(text.includes("  Assets:Broker  1 QAV {10 USD}")
       ? [
           transaction("2026-11-04", "buy more", [
             lot("1", "10", "2026-11-04"),
@@ -173,7 +173,7 @@ describe("a buy at cost into an account holding the commodity without a cost", (
     ).toEqual(["2026-11-02", "2026-11-03"]);
   });
 
-  it("is not in the source a BQL query runs over, which keeps its lines", async () => {
+  it("leaves only its entry in the source a BQL query runs over, which keeps its lines", async () => {
     await queryLedgerFilesResultInProcess(
       { "main.bean": SOURCE },
       "main.bean",
@@ -181,7 +181,9 @@ describe("a buy at cost into an account holding the commodity without a cost", (
     );
     expect(queried).toHaveLength(1);
     const ran = queried[0]!;
-    expect(ran).not.toContain('"buy more"');
+    // Stock keeps a buy it could not book, without its postings (w6/m14).
+    expect(ran).toContain('2026-11-04 * "buy more"\n\n\n');
+    expect(ran).not.toContain("1 QAV {10 USD}");
     expect(ran).toContain('"sale written without its cost"');
     expect(ran.split("\n")).toHaveLength(SOURCE.split("\n").length);
   });

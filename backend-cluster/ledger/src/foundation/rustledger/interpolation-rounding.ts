@@ -545,7 +545,7 @@ const unitsLeftOutAtCompound = ({ units, cost }: PostingDecimals): boolean =>
  */
 const MAY_LEAVE_UNITS_OUT_AT_COMPOUND_RE = withStockLines(
   new RegExp(
-    String.raw`^[ \t]+(?:\S[ \t]+)?\S+[ \t]+\/?[A-Z][A-Z0-9'._-]*[ \t]*\{${COST_INNER}#`,
+    String.raw`^[ \t]+(?:\S[ \t]+)?\S+[ \t]+(?:[A-Z]|\/[0-9'._-]*[A-Z])[A-Z0-9'._-]*[ \t]*\{${COST_INNER}#`,
     "mu",
   ),
 );

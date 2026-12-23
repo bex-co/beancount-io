@@ -83,13 +83,14 @@ export async function verifyReopenedAccounts(): Promise<void> {
       ],
       [[11, OPENED_AGAIN]],
     ],
-    // Stock reports a posting between the close and the second open.
+    // Stock reports a posting between the close and the second open, after
+    // the open, as the engine does since 0.25 (w6/m14).
     [
       "the control",
       [...REPRO.slice(0, 10), ...coffee("2026-07-15").slice(1), "", REPRO[10]!],
       [
-        [11, INACTIVE("2026-07-15")],
         [15, OPENED_AGAIN],
+        [11, INACTIVE("2026-07-15")],
       ],
     ],
     // A second close ends the account again; the engine named the first.
@@ -104,11 +105,12 @@ export async function verifyReopenedAccounts(): Promise<void> {
         "",
         `2026-10-20 pad ${COFFEE} Equity:Opening`,
       ],
+      // Stock reports the unused pad first, as the engine does since 0.25.
       [
+        [23, "Unused Pad entry"],
         [11, OPENED_AGAIN],
         [17, `Account ${COFFEE} already closed`],
         [19, INACTIVE("2026-10-15", "2026-10-01")],
-        [23, "Unused Pad entry"],
         [23, PAD],
       ],
     ],

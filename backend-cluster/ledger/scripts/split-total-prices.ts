@@ -6,9 +6,9 @@
  * `-4 QARXT {} @@ 60 USD` across two 2-unit lots read `@ 30 USD` on both,
  * so the journal and BQL's `price` read 30 where stock reads 15, the capital
  * gains built from them doubled the proceeds, `sellgains` refused the sale,
- * and `implicit_prices` drew a 30 USD price. The parse writes stock's
- * per-unit price over such a total and books the source again
- * (`split-total-prices.ts`).
+ * and `implicit_prices` drew a 30 USD price. Since 0.25 the engine divides
+ * the total first, as stock does, and the service hands it the sale as
+ * written (w6/m14).
  *
  * The answers below are stock `bean-check` and `bean-query` 3.2.3's on the
  * same text: clean under `sellgains`, 15 USD on both lots, 17.5 USD on both
@@ -115,8 +115,9 @@ const STOCK_PRICED = [
 ];
 
 export async function verifySplitTotalPrices(): Promise<void> {
-  // The raw engine still divides the total by each lot's units. Once it
-  // divides it by the posting's, drop split-total-prices.ts.
+  // Since 0.25 the raw engine divides the total by the posting's units, as
+  // stock does, and the service no longer writes the per-unit price over it
+  // (w6/m14).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": LEDGER }, "main.bean");
   try {
@@ -124,13 +125,10 @@ export async function verifySplitTotalPrices(): Promise<void> {
       priced(raw.getDirectives() as Transaction[]).filter(
         (line) => line.startsWith("2026-11-04") || line.startsWith("2026-11-07"),
       ),
-      [
-        "2026-11-04 -2 @ 30 USD",
-        "2026-11-04 -2 @ 30 USD",
-        "2026-11-07 -3 @ 23.333333333333333333333333333 USD",
-        "2026-11-07 -1 @ 70 USD",
-      ],
-      "the raw engine still prices each lot of a split `@@` sale at the total over its own units, so split-total-prices.ts is load-bearing",
+      STOCK_PRICED.filter(
+        (line) => line.startsWith("2026-11-04") || line.startsWith("2026-11-07"),
+      ),
+      "the raw engine prices each lot of a split `@@` sale at the total over the posting's units, as stock",
     );
   } finally {
     raw.free();

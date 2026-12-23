@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "@koa/router": "^15.7.0",
-    "@rustledger/wasm": "0.24.0",
+    "@rustledger/wasm": "0.25.0",
     "async-lock": "^1.4.1",
     "bignumber.js": "11.1.5",
     "koa": "^3.2.1",

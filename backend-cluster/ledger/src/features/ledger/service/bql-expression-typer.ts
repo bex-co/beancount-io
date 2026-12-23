@@ -66,6 +66,59 @@ const INT_RE = /^[+-]?\d+$/;
 const DECIMAL_RE = /^[+-]?(?:\d+\.\d*|\.\d+)$/;
 /** One (optionally dotted) identifier: a bare column reference. */
 export const IDENT_RE = /^[A-Za-z_][\w$]*(\.[A-Za-z_][\w$]*)*$/;
+
+/**
+ * The columns of another type than `str` that a double-quoted name reads as.
+ * Stock reads `"number"` as the column when it names one of the table's, as
+ * written, and as a string otherwise (`"NUMBER"`, `"hello"`); since 0.25 the
+ * engine does too, where 0.24 read every one as a string (w6/025, w6/m14).
+ * Across the tables, as the engine reads them: `"number"` on `#entries`,
+ * which has no such column, is a string there and typed as the column here.
+ */
+const QUOTED_COLUMNS = new Set([
+  "date",
+  "year",
+  "month",
+  "day",
+  "id",
+  "lineno",
+  "number",
+  "cost_number",
+  "cost_date",
+  "tags",
+  "links",
+  "other_accounts",
+  "accounts",
+  "price",
+  "weight",
+  "cost",
+  "amount",
+  "discrepancy",
+  "tolerance",
+  "balance",
+  "account_balance",
+  "meta",
+  "entry",
+  "position",
+  "open",
+  "close",
+]);
+
+/** The column `text`, exactly one double-quoted name, reads as, if any. */
+export function quotedColumn(text: string): string | undefined {
+  const match = /^"([a-z_]+)"$/u.exec(text.trim());
+  return match !== null && QUOTED_COLUMNS.has(match[1]!) ? match[1] : undefined;
+}
+
+/**
+ * `text` in lower case but for its quoted literals, whose case decides
+ * whether a double-quoted name is a column ({@link quotedColumn}).
+ */
+function lowerOutsideQuotes(text: string): string {
+  return text.replace(/('[^']*'?|"[^"]*"?)|[^'"]+/gu, (part, quoted) =>
+    quoted === undefined ? part.toLowerCase() : part,
+  );
+}
 const CALL_HEAD_RE = /^([A-Za-z_][\w$]*)\s*\(/;
 const MAX_DEPTH = 50;
 
@@ -105,7 +158,7 @@ export function typeOfSelectExpression(
   columnText: string,
   leafType: (leaf: string) => string,
 ): string | undefined {
-  return typeOf(columnText.trim().toLowerCase(), leafType, 0);
+  return typeOf(lowerOutsideQuotes(columnText.trim()), leafType, 0);
 }
 
 function typeOf(
@@ -115,6 +168,8 @@ function typeOf(
 ): string | undefined {
   const expr = text.trim();
   if (expr === "" || depth > MAX_DEPTH) return undefined;
+  const column = quotedColumn(expr);
+  if (column !== undefined) return leafType(column);
   const literal = typeOfLiteral(expr);
   if (literal !== undefined) return literal;
   const inner = unwrapParens(expr);
@@ -182,7 +237,7 @@ export function amountKindOfSelectExpression(
   columnText: string,
   leafType: (leaf: string) => string,
 ): AmountKind | undefined {
-  return amountKindOf(columnText.trim().toLowerCase(), leafType, 0);
+  return amountKindOf(lowerOutsideQuotes(columnText.trim()), leafType, 0);
 }
 
 function amountKindOf(
@@ -194,8 +249,10 @@ function amountKindOf(
   if (expr === "" || depth > MAX_DEPTH) return undefined;
   const inner = unwrapParens(expr);
   if (inner !== undefined) return amountKindOf(inner, leafType, depth + 1);
-  if (IDENT_RE.test(expr)) {
-    const leaf = leafType(expr);
+  const leafName =
+    quotedColumn(expr) ?? (IDENT_RE.test(expr) ? expr : undefined);
+  if (leafName !== undefined) {
+    const leaf = leafType(leafName);
     return AMOUNT_KINDS.has(leaf) ? (leaf as AmountKind) : undefined;
   }
   const call = parseCall(expr);

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { compatModule } from "./engine-compat";
 
 /**
  * The `@rustledger/wasm` module namespace, typed from the package's own
@@ -26,6 +27,7 @@ const dynamicImport = new Function("specifier", "return import(specifier)") as (
 ) => Promise<RustledgerModule>;
 
 let modulePromise: Promise<RustledgerModule> | null = null;
+let rawModule: RustledgerModule | null = null;
 
 /**
  * Load and one-time-initialize the `@rustledger/wasm` module (idempotent,
@@ -47,7 +49,8 @@ export function loadRustledger(): Promise<RustledgerModule> {
 
       const mod = await dynamicImport("@rustledger/wasm");
       mod.initSync({ module: wasmBytes });
-      return mod;
+      rawModule = mod;
+      return compatModule(mod);
     })();
     // A failed load (e.g. a transient FS error reading the .wasm) must NOT be
     // memoized forever — clear the memo on rejection so the next call retries
@@ -61,4 +64,14 @@ export function loadRustledger(): Promise<RustledgerModule> {
     modulePromise = attempt;
   }
   return modulePromise;
+}
+
+/**
+ * The module as published, without {@link compatModule}: for the live checks
+ * that watch what the engine itself says, which the compat layer rewords or
+ * leaves out. Every other caller reads {@link loadRustledger}.
+ */
+export async function loadRawRustledger(): Promise<RustledgerModule> {
+  await loadRustledger();
+  return rawModule!;
 }

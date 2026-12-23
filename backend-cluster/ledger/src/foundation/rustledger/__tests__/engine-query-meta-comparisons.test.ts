@@ -51,6 +51,7 @@ import {
   clearQueryLedgerCache,
   queryLedgerFilesResult,
 } from "@/foundation/rustledger/engine";
+import { withStockParentLeaf } from "@/foundation/rustledger/parent-leaf-functions";
 
 const FILES = {
   "main.beancount": "2026-01-01 open Assets:Cash USD\n",
@@ -90,16 +91,16 @@ describe("query metadata compared with a typed value", () => {
       rows: [],
       errors: [
         {
-          message: `invalid regex in ${text}`,
+          message: `PARENT expects in ${text}`,
           severity: "error",
         } as QueryResult["errors"][number],
       ],
     });
-    await run("SELECT findfirst('(', tags) WHERE entry_meta('check') = '1'");
-    expect(mockRan).toEqual([
-      "SELECT findfirst('(?-i)^(?:()', tags) WHERE str(entry_meta('check')) = '1'",
-      "SELECT findfirst('(', tags) WHERE str(entry_meta('check')) = '1'",
-    ]);
+    // parent() is rewritten; findfirst() was until 0.25 (w6/m14).
+    await run("SELECT parent(1) AS p WHERE entry_meta('check') = '1'");
+    const converted =
+      "SELECT parent(1) AS p WHERE str(entry_meta('check')) = '1'";
+    expect(mockRan).toEqual([withStockParentLeaf(converted), converted]);
   });
 
   it("runs a query with no metadata comparison as written", async () => {

@@ -3,8 +3,10 @@ import {
   blankCommentsAndStrings,
   type MayStart,
   matchesWhere,
+  withQuotedColumnsBare,
 } from "./bql-guard-scans";
 import { maskShadowedAliases } from "./bql-select-scopes";
+import { ANY_TABLE_COLUMN } from "./stock-table-columns";
 
 /**
  * Mixed-type `=` / `!=` / `IN` without coercion (w23-routine/132).
@@ -73,7 +75,7 @@ import { maskShadowedAliases } from "./bql-select-scopes";
  */
 type ScalarClass = "str" | "date" | "bool" | "number";
 
-export const DATE_COLUMNS = new Set(["date", "cost_date"]);
+const DATE_COLUMNS = new Set(["date", "cost_date"]);
 const NUMBER_COLUMNS = new Set([
   "number",
   "cost_number",
@@ -285,9 +287,14 @@ type Frame =
 export function mixedComparisonError(query: string): QueryResult | undefined {
   // Mask scoped shadowed column mentions before blanking literals so quoted
   // aliases (`AS "date"`) remain visible to `selectScopes`, while string
-  // literals and block comments still cannot trigger comparisons.
+  // literals and block comments still cannot trigger comparisons. A quoted
+  // column name (`"year"`) is the column (w6/m14).
   const unquoted = blankCommentsAndStrings(
-    maskShadowedAliases(query, KNOWN_COLUMNS, UNKNOWN_TOKEN),
+    maskShadowedAliases(
+      withQuotedColumnsBare(query, ANY_TABLE_COLUMN),
+      KNOWN_COLUMNS,
+      UNKNOWN_TOKEN,
+    ),
   );
   // Pick date/composite placeholders that cannot collide with user identifiers.
   let suffix = "";

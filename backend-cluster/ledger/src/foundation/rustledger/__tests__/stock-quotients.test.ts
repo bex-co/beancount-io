@@ -1,4 +1,4 @@
-import { withStockCustomValues, withStockQuotients } from "../stock-quotients";
+import { withStockQuotients } from "../stock-quotients";
 
 // w31-routine/228: Beancount evaluates `5 / 2` with Python's `Decimal` as `2.5`, and
 // infers a tolerance of ±0.05 from it; rustledger 0.24 booked `2.50`, so
@@ -54,7 +54,7 @@ describe("withStockQuotients", () => {
     }
   });
 
-  it("writes a division in a cost, a price, a balance, a price directive, metadata and a custom value", () => {
+  it("writes a division in a cost, a price, a balance, a price directive and metadata", () => {
     const source = [
       '2026-02-01 * "split"',
       "  share: 5 / 2",
@@ -80,7 +80,7 @@ describe("withStockQuotients", () => {
       "  Assets:Cash",
       "2026-02-02 balance Assets:Cash  -2.5   ~ 0.5   USD",
       "2026/02/03 price EUR 1.25  USD",
-      '2026-02-04 custom "split" 2.5   0.75 ',
+      '2026-02-04 custom "split" 5 / 2 3 / 4',
       "",
     ]);
   });
@@ -134,225 +134,45 @@ describe("withStockQuotients", () => {
     const source = '2026/02/01 * "1/2"\n  Assets:Cash  1 USD ; 1/2\n';
     expect(withStockQuotients(source)).toBe(source);
   });
-});
 
-// w31-routine/267: Beancount reads a number expression wherever a custom value holds a
-// number; rustledger 0.24's custom values take a number with at most a sign,
-// so `40 + 10 USD` read as `40` and `10 USD` and `(300) USD` was refused.
-// Every expected value below is what stock beancount 3.2.3 reads for the same
-// text.
-describe("withStockCustomValues", () => {
-  const custom = (values: string) =>
-    `2026-01-01 custom "budget" Expenses:Food "monthly" ${values}`;
+  // w31-routine/267, w6/m14: since 0.25 the engine evaluates a custom line's
+  // values as stock does; a quotient written as a negative number after
+  // another value would read as one subtraction.
+  it("leaves a custom line's values as written, and divides on the lines around it", () => {
+    const source = [
+      '2026-01-02 custom "q" 3.7 54.59 / 6 - 50.31',
+      '2026-01-02 custom "r" "a / b" 5 / 2 USD ; 1 / 2',
+      posting("5 / 2"),
+    ].join("\n");
+    expect(withStockQuotients(source).split("\n")).toEqual([
+      '2026-01-02 custom "q" 3.7 54.59 / 6 - 50.31',
+      '2026-01-02 custom "r" "a / b" 5 / 2 USD ; 1 / 2',
+      posting("2.5  "),
+    ]);
+  });
 
+  // w31-routine/605: a date-glued keyword, a stray `\r` and a byte-order mark
+  // still start a custom line; a `<date> custom` line inside a string does not.
   it.each([
-    // The note's repro and table: stock's column.
-    ["40 + 10 USD", "50", " USD"],
-    ["(300) USD", "300", " USD"],
-    ["5 - 2 USD", "3", " USD"],
-    ["3 * 2 USD", "6", " USD"],
-    ["7 -5 USD", "2", " USD"],
-    ["2 * 3 + 1 USD", "7", " USD"],
-    ["(2 + 3)", "5", ""],
-    ["5 - 2", "3", ""],
-    ["(5) USD", "5", " USD"],
-    ["-(1) USD", "-1", " USD"],
-    ["1 -2.00", "-1.00", ""],
-    // Places, signs, commas, tabs and no spaces, as Decimal gives them.
-    ["1.10 * 3 USD", "3.30", " USD"],
-    ["0.1 + 0.20 USD", "0.30", " USD"],
-    ["2.00 - 2.00 USD", "0.00", " USD"],
-    ["-(-(2))", "2", ""],
-    ["(-1) USD", "-1", " USD"],
-    ["1,000 + 0.5 USD", "1000.5", " USD"],
-    ["2\t+\t3\tUSD", "5", "\tUSD"],
-    ["40+10USD", "50", "USD"],
-    [
-      "1.000000000000000000000000001 * 3 USD",
-      "3.000000000000000000000000003",
-      " USD",
-    ],
-    ["(1200 - 200) / 12 USD", "83.33333333333333333333333333", " USD"],
-  ])("writes %j as stock's %j", (written, value, rest) => {
-    const expression = written.slice(0, written.length - rest.length);
-    expect(withStockCustomValues(custom(written))).toBe(
-      custom(value.padEnd(expression.length) + rest),
+    '2026-01-01custom "budget" Expenses:Food "monthly" 5 / 2 USD',
+    '2026-01-01custom"budget" Expenses:Food "monthly" (5 / 2) USD',
+    '\uFEFF2026-01-01custom "budget" Expenses:Food "monthly" 5 / 2 USD',
+    '2026-01-01\rcustom\r"budget" Expenses:Food "monthly" 5\r/\r2 USD',
+    '2026-01-03 custom "note" "multi\n2026-01-04 custom 5 / 2 USD\nline" 5 / 2 USD',
+  ])("leaves the values of %j as written", (custom) => {
+    expect(withStockQuotients(`${custom}\n${posting("5 / 2")}`)).toBe(
+      `${custom}\n${posting("2.5  ")}`,
     );
   });
 
-  it("leaves a number with at most a sign as written", () => {
-    for (const values of [
-      "1500 USD",
-      "1,000.50 USD",
-      "+5 USD",
-      "- 5 USD",
-      "-5",
-      "2.5   USD",
-      "1 2 USD",
-      "1 2.00 FALSE",
-    ]) {
-      expect(withStockCustomValues(custom(values))).toBe(custom(values));
-    }
-  });
-
-  it("reads each value of the line, past strings, dates, bools and accounts", () => {
-    expect(
-      withStockCustomValues(
-        '2026-01-01 custom "t" "a" 1 + 1 2026-02-01 2 * 2 TRUE Assets:Cash-2 3 - 1 2 + 3 4 USD',
-      ),
-    ).toBe(
-      '2026-01-01 custom "t" "a" 2     2026-02-01 4     TRUE Assets:Cash-2 2     5     4 USD',
-    );
-    // A value after the subtraction stock reads is a value of its own.
-    expect(withStockCustomValues('2026/01/01 custom "t" 3.7 (0 - 2) 1')).toBe(
-      '2026/01/01 custom "t" 3.7 -2      1',
-    );
-  });
-
-  it("leaves strings, comments, the type and every other line alone", () => {
-    const source = [
-      '2026-01-01 custom "1 + 1" "40 + 10 USD" 5 ; 2 + 2',
-      "  share: 40 + 10 USD",
-      '2026-01-02 * "40 + 10"',
-      "  Expenses:Food  40 + 10 USD",
-      "  Assets:Cash",
-      "2026-01-03 price EUR (5) USD",
-      '2026-01-04 event "custom" "1 + 1"',
-      '  custom "budget" 1 + 1 USD',
-      '2026-01-05 custom: "1 + 1"',
-      "",
-    ].join("\n");
-    expect(withStockCustomValues(source)).toBe(source);
-  });
-
-  it("reads past a string that runs over lines, and moves no line", () => {
-    const source = '2026-01-01 custom "t" "multi\nline" 3 + 4 USD\n';
-    const rewritten = withStockCustomValues(source);
-    expect(rewritten).toBe('2026-01-01 custom "t" "multi\nline" 7     USD\n');
-    expect(rewritten.split("\n")).toHaveLength(source.split("\n").length);
-  });
-
-  it("leaves what stock cannot evaluate or the engine cannot hold as written", () => {
-    for (const values of [
-      "5 / 0 USD",
-      "(1 - 1) / (2 - 2)",
-      "5 + USD",
-      "(5 USD",
-      "9999999999999999999999999999 * 10 USD",
-      `${"(".repeat(101)}5${")".repeat(101)} USD`,
-    ]) {
-      expect(withStockCustomValues(custom(values))).toBe(custom(values));
-    }
-    expect(withStockCustomValues(custom("((5)) USD"))).toBe(
-      custom("5     USD"),
-    );
-  });
-
-  it("returns a source with no custom line as it is", () => {
-    const source = '2026-01-01 * "custom"\n  Expenses:Food  40 + 10 USD\n';
-    expect(withStockCustomValues(source)).toBe(source);
-  });
-
-  // w31-routine/605: multiline strings in note comments, transaction
-  // narrations/payees, events, queries, and metadata must never be rewritten
-  // when a line inside them starts with `<date> custom <expr>`, while genuine
-  // spaced and date-glued `custom` directives still evaluate their expressions.
-  it("leaves <date> custom lines inside multiline strings untouched", () => {
-    const noteSource = [
-      "2020-01-01 open Assets:QA:Cash",
-      '2026-01-02 note Assets:QA:Cash "See:',
-      '2026-01-01 custom 40 + 10 USD"',
-      "",
-    ].join("\n");
-    expect(withStockCustomValues(noteSource)).toBe(noteSource);
-
-    const narrationSource = [
-      "2020-01-01 open Assets:QA:Cash USD",
-      "2020-01-01 open Expenses:Food USD",
-      '2026-01-02 * "See:',
-      "2026-01-01 custom (2 + 3) USD",
-      'done"',
-      "  Expenses:Food  10 USD",
-      "  Assets:QA:Cash",
-      "",
-    ].join("\n");
-    expect(withStockCustomValues(narrationSource)).toBe(narrationSource);
-
-    const mixedSource = [
-      '2026-01-02 * "Payee',
-      '2026-01-01 custom 40 + 10 USD" "Narration \\"quoted\\"',
-      '2026-01-01 custom \\"budget\\" (2 + 3) USD',
-      'done"',
-      '  memo: "Line 1 ; not a comment',
-      '2026-01-01custom 40 + 10 USD"',
-      '2026-01-02 event "loc" "Line 1',
-      '2026-01-01 custom 10 + 20 USD"',
-      '2026-01-02 query "q" "SELECT * WHERE narration ~ \'',
-      "2026-01-01 custom 30 + 40 USD'\"",
-      '2026-01-02 note Assets:QA:Cash "path\\\r\n2026-01-01 custom 40 + 10 USD"\r',
-      "",
-    ].join("\n");
-    expect(withStockCustomValues(mixedSource)).toBe(mixedSource);
-  });
-
-  it("handles escaped quotes, comments, skipped lines, and nested custom strings around genuine custom lines", () => {
-    const source = [
-      '; a comment with an unclosed " quote',
-      '* org heading with an unclosed " quote',
-      '2026-01-02 note Assets:QA:Cash "ends with backslash \\\\"',
-      '2026-01-01 custom "budget" Expenses:Food "monthly" (40 + 10) USD ; trailing " quote',
-      '2026-01-02 note Assets:QA:Cash "See:',
-      '2026-01-01 custom 40 + 10 USD"',
-      '2026-01-03 custom "note" "multi',
-      "2026-01-04 custom 10 + 20 USD",
-      'line" (2 + 3) USD',
-      "",
-    ].join("\n");
-    expect(withStockCustomValues(source)).toBe(
+  it("reads on past a custom line in a string and a skipped line's stray quote", () => {
+    const lines = (amount: string) =>
       [
-        '; a comment with an unclosed " quote',
         '* org heading with an unclosed " quote',
-        '2026-01-02 note Assets:QA:Cash "ends with backslash \\\\"',
-        '2026-01-01 custom "budget" Expenses:Food "monthly" 50        USD ; trailing " quote',
-        '2026-01-02 note Assets:QA:Cash "See:',
-        '2026-01-01 custom 40 + 10 USD"',
-        '2026-01-03 custom "note" "multi',
-        "2026-01-04 custom 10 + 20 USD",
-        'line" 5       USD',
-        "",
-      ].join("\n"),
-    );
-  });
-
-  it("evaluates date-glued, quote-glued, and BOM-prefixed custom directives", () => {
-    expect(
-      withStockCustomValues(
-        '2026-01-01custom "budget" Expenses:Food "monthly" (40 + 10) USD',
-      ),
-    ).toBe('2026-01-01custom "budget" Expenses:Food "monthly" 50        USD');
-    expect(
-      withStockCustomValues(
-        '2026-01-01custom"budget" Expenses:Food "monthly" (40 + 10) USD',
-      ),
-    ).toBe('2026-01-01custom"budget" Expenses:Food "monthly" 50        USD');
-    expect(
-      withStockCustomValues(
-        '\uFEFF2026-01-01custom "budget" Expenses:Food "monthly" (40 + 10) USD',
-      ),
-    ).toBe(
-      '\uFEFF2026-01-01custom "budget" Expenses:Food "monthly" 50        USD',
-    );
-    expect(
-      withStockCustomValues(
-        '2026-01-01\rcustom\r"budget" Expenses:Food "monthly" 40\r+\r10 USD',
-      ),
-    ).toBe('2026-01-01\rcustom\r"budget" Expenses:Food "monthly" 50      USD');
-    // Keys or words starting with `custom` stay untouched.
-    const untouched = [
-      '2026-01-01custom: "1 + 1"',
-      '2026-01-01customs "budget" (40 + 10) USD',
-      "",
-    ].join("\n");
-    expect(withStockCustomValues(untouched)).toBe(untouched);
+        '2026-01-02 note Assets:Cash "See:',
+        '2026-01-01 custom 5 / 2 USD"',
+        posting(amount),
+      ].join("\n");
+    expect(withStockQuotients(lines("5 / 2"))).toBe(lines("2.5  "));
   });
 });

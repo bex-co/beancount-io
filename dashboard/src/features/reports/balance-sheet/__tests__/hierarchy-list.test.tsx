@@ -33,6 +33,7 @@ vi.mock("@/common/providers/ledger-provider", () => ({
 vi.mock("@tanstack/react-router", () => ({
   useHydrated: () => true,
   useLocation: () => location,
+  useNavigate: () => vi.fn(),
   Link: ({
     to,
     params,

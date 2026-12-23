@@ -39,6 +39,16 @@ describe("expression string dtypes on full input", () => {
     ).toEqual(["str", "str", "str", "str"]);
   });
 
+  it("reports a double-quoted column name as the column, bare or aliased (w6/m14)", () => {
+    expect(
+      dtypes(
+        'SELECT "number", "date" AS d, "number" * 2 AS n2, "NUMBER", "hello" AS h LIMIT 1',
+        ['"number"', "d", "n2", '"NUMBER"', "h"],
+        [["12000.00", "2026-01-02", "24000.00", "NUMBER", "hello"]],
+      ),
+    ).toEqual(["Decimal", "date", "Decimal", "str", "str"]);
+  });
+
   it("reports str for string literals behind an alias (w23-routine/177)", () => {
     expect(
       dtypes(

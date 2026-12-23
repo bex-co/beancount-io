@@ -144,8 +144,9 @@ async function surfaces(name: string, source: string) {
 }
 
 export async function verifyUncostedReductions(): Promise<void> {
-  // The raw engine still books the buy as a new lot. Once it refuses it
-  // itself, check its words and drop uncosted-reductions.ts.
+  // Since 0.25 the raw engine refuses the buy itself, in its own words
+  // (w6/m14); uncosted-reductions.ts gives stock's, with the balance it is
+  // read against.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(
     { "main.bean": FIXTURES.unmatched },
@@ -155,8 +156,8 @@ export async function verifyUncostedReductions(): Promise<void> {
   raw.free();
   deepStrictEqual(
     rawErrors,
-    [],
-    `the raw engine refuses a buy at cost into an account holding the commodity without a cost now; check it matches stock, then drop uncosted-reductions.ts (w31-routine/203; got ${JSON.stringify(rawErrors)})`,
+    ['No matching lot for QAV in Assets:Broker (2026-11-04, "later")'],
+    `the raw engine refuses a buy at cost into an account holding the commodity without a cost, in its own words (w31-routine/203; got ${JSON.stringify(rawErrors)})`,
   );
 
   // The trial balance values QAV at its last price: 25 USD, which the

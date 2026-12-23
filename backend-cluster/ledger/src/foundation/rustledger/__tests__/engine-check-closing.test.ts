@@ -1,8 +1,9 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31-routine/191): the engine reads each true `closing` value as
- * `TRUE`, the parse takes the key off the marked posting, and BQL runs over
+ * Wiring test (w31-routine/191): the engine is handed each `closing` value as
+ * written, since 0.25 reads a true one such as `"yes"` itself (w6/m14); the
+ * parse takes the key off the marked posting, and BQL runs over
  * that stream rather than the files, where the engine keeps the key. The live
  * check against stock bean-check and bean-query is `verify:rustledger`; here
  * the loader is stubbed and records what it is handed.
@@ -88,12 +89,12 @@ describe("check_closing markers through the engine", () => {
     clearQueryLedgerCache();
   });
 
-  it('hands the engine closing: TRUE for closing: "yes" and drops the key', async () => {
+  it('hands the engine closing: "yes" as written and drops the key', async () => {
     const snapshot = await parseLedgerFilesInProcess(
       { "main.bean": ledger('"yes"') },
       "main.bean",
     );
-    expect(builtFrom[0]!.files["main.bean"]).toBe(ledger("TRUE"));
+    expect(builtFrom[0]!.files["main.bean"]).toBe(ledger('"yes"'));
     const [transaction] = snapshot.directives;
     expect(transaction?.type === "transaction" && transaction.postings).toEqual(
       [
@@ -167,7 +168,7 @@ describe("check_closing markers through the engine", () => {
       "  Liabilities:Loan    60.00 USD",
     ],
   ])(
-    'rewrites closing: "yes" and queries the stripped stream for %s (w31-routine/606)',
+    'hands closing: "yes" on as written and queries the stripped stream for %s (w31-routine/606)',
     async (_label, header, posting) => {
       const mk = (value: string) =>
         [
@@ -182,7 +183,8 @@ describe("check_closing markers through the engine", () => {
         { "main.bean": mk('"yes"') },
         "main.bean",
       );
-      expect(builtFrom[0]!.files["main.bean"]).toBe(mk("TRUE"));
+      // Since 0.25 the engine reads every true `closing` value itself (w6/m14).
+      expect(builtFrom[0]!.files["main.bean"]).toBe(mk('"yes"'));
 
       await queryLedgerFilesResultInProcess(
         { "main.bean": mk('"yes"') },

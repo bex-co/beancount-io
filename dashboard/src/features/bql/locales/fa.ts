@@ -191,11 +191,11 @@ const faBql: Record<string, TranslationEntry> = {
     description:
       "Query error when the pattern after ~ is not a valid regular expression",
   },
-  "bql.errors.dateArithmetic": {
+  "bql.errors.unsupportedRegex": {
     message:
-      "این موتور پرس‌وجو نمی‌تواند با + یا - روز اضافه یا کم کند. برای جابه‌جا کردن تاریخ از {dateAdd} و برای شمردن روزهای بین دو تاریخ از {dateDiff} استفاده کنید.",
+      "این موتور پرس‌وجو از بخشی از این عبارت باقاعده، مانند پیش‌نگری یا ارجاع به عقب، پشتیبانی نمی‌کند. الگوی ساده‌تری بنویسید.",
     description:
-      "Query error for date arithmetic with + or -; {dateAdd} and {dateDiff} are BQL functions left untranslated",
+      "Query error when a valid regular expression uses syntax this query engine does not support",
   },
   "bql.errors.stringConcat": {
     message:
@@ -242,47 +242,11 @@ const faBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
-  "bql.errors.nullFunctionArgument": {
+  "bql.errors.atValuePrice": {
     message:
-      "این تابع با مقدارهای {nullValue} خطا می‌دهد. ابتدا آن‌ها را با شرطی مانند {where} کنار بگذارید یا تابع را پس از تجمیع اجرا کنید.",
+      "{atValue} به قیمت {commodities} نیاز دارد. یک دستور قیمت اضافه کنید یا از {units} یا {cost} استفاده کنید.",
     description:
-      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
-  },
-  "bql.errors.negateInventory": {
-    message:
-      "برای معکوس کردن علامت موقعیت‌ها، تعداد واحدها را با علامت معکوس به کمک {units} جمع کنید. برای عددها از {numbers} استفاده کنید و آن‌ها را بر اساس ارز گروه‌بندی کنید.",
-    description:
-      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
-  },
-  "bql.errors.filterPositionCurrency": {
-    message:
-      "این تابع روی موجودی فیلتر اعمال می‌کند. ابتدا موقعیت‌ها را با {inventory} جمع کنید.",
-    description:
-      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
-  },
-  "bql.errors.balancesWindowLots": {
-    message:
-      "فروشی در این بازه از دسته‌ای استفاده می‌کند که پیش از شروع بازه خریداری شده است. برای جمع کردن ثبت‌های این بازه، {balances} را با {postings} جایگزین کنید و همان فیلتر را نگه دارید.",
-    description:
-      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
-  },
-  "bql.errors.printFrom": {
-    message:
-      "این موتور پرس‌وجو نمی‌تواند با {printFrom} فیلتر کند. برای ردیف‌های فیلترشده از {select} و برای کل دفترکل با نحو Beancount از {print} ساده استفاده کنید.",
-    description:
-      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
-  },
-  "bql.errors.clearScope": {
-    message:
-      "این موتور پرس‌وجو {clear} را نادیده می‌گیرد: مانده‌های درآمد و هزینه همان‌طور می‌مانند و ردیفی برای سود ظاهر نمی‌شود. {clear} را حذف کنید و سود دوره را با {earnings} بخوانید.",
-    description:
-      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
-  },
-  "bql.errors.atValue": {
-    message:
-      "این موتور پرس‌وجو نمی‌تواند {atValue} را اعمال کند: {statement} به‌جای ارزش بازار، تعداد واحدها را برمی‌گرداند. به‌جای آن از {replacement} استفاده کنید.",
-    description:
-      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+      "Query error for BALANCES or JOURNAL … AT value over a commodity with no price directive; {commodities} lists its currency codes, and {atValue}, {units} and {cost} are BQL left untranslated",
   },
   "bql.errors.mixedComparison": {
     message:
@@ -290,11 +254,23 @@ const faBql: Record<string, TranslationEntry> = {
     description:
       "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
   },
-  "bql.errors.quotedColumn": {
+  "bql.errors.fromColumn": {
     message:
-      "علامت نقل‌قول دوتایی در اینجا {quoted} را به متن تبدیل می‌کند، نه به ستون {column}. نام ستون را بدون علامت نقل‌قول بنویسید: {column}.",
+      "{from} نمی‌تواند این پرس‌وجو را فیلتر کند. به‌جای آن از یک شرط مانند {example} استفاده کنید.",
     description:
-      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+      "Query error for a FROM units or FROM balance filter; {from} is the clause from the query and {example} a BQL condition to use instead, both left untranslated",
+  },
+  "bql.errors.quotedFromColumn": {
+    message:
+      "پس از {from}، {quoted} به‌عنوان جدول خوانده می‌شود، نه ستون {column}. نام ستون را بدون علامت نقل‌قول بنویسید: {column}.",
+    description:
+      "Query error for a column name in double quotes after FROM; {from} is the BQL keyword, {quoted} the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.locationColumns": {
+    message:
+      "{filename} و {lineno} برای این دفتر در دسترس نیستند، چون یک pad، افزونه یا سطر ناخوانا ثبت‌هایی را که پرس‌وجو می‌خواند تغییر می‌دهد. این ستون‌ها را از پرس‌وجو حذف کنید.",
+    description:
+      "Query error for the filename and lineno columns on a ledger queried over a copy of its entries; {filename} and {lineno} are BQL column names, and pad is a Beancount directive",
   },
   "bql.errors.starAlias": {
     message:

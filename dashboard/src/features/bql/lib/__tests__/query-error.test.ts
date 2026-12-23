@@ -344,6 +344,11 @@ describe("getQueryErrorFeedback", () => {
       "Invalid BQL query: Query execution error: type error: cannot compare values",
       { key: "bql.errors.typeError" },
     ],
+    [
+      // A pattern stock accepts is no invalid regular expression (w6/m14).
+      "Invalid BQL query: Query execution error: type error: invalid regex '(?=Assets)': it uses a lookahead `(?=...)`, which Python's `re` supports and rledger does not",
+      { key: "bql.errors.unsupportedRegex" },
+    ],
   ])("explains %s", (message, feedback) => {
     expect(
       getQueryErrorFeedback(graphQLError(message, "BAD_USER_INPUT")),
@@ -353,16 +358,6 @@ describe("getQueryErrorFeedback", () => {
   // The ledger's refusals of stock BQL it cannot run faithfully (w2/126),
   // as production returns them.
   it.each([
-    [
-      "Invalid BQL query: Date arithmetic with + and - is not supported by this query engine: it adds numbers only, while stock beanquery shifts dates by day counts. Spell it with date_add(date, days) and date_diff(first, second) instead.",
-      {
-        key: "bql.errors.dateArithmetic",
-        params: {
-          dateAdd: "date_add(date, days)",
-          dateDiff: "date_diff(first, second)",
-        },
-      },
-    ],
     [
       "Invalid BQL query: String concatenation with + is not supported by this query engine: it adds numbers only, while stock beanquery concatenates ('a' + 'b' → ab). BQL has no concat() spelling to rewrite to; concatenate outside the query instead.",
       { key: "bql.errors.stringConcat" },
@@ -378,55 +373,14 @@ describe("getQueryErrorFeedback", () => {
       "Invalid BQL query: Query execution error: type error: invalid regex: (",
       { key: "bql.errors.invalidRegex" },
     ],
+    [
+      // The ledger engine's 0.25 wording (w6/m14).
+      "Invalid BQL query: Query execution error: type error: invalid regex '(': it is not a valid regular expression: missing ), unterminated subpattern",
+      { key: "bql.errors.invalidRegex" },
+    ],
   ])("explains the refusal %s", (message, feedback) => {
     expect(
       getQueryErrorFeedback(graphQLError(message, "BAD_USER_INPUT")),
-    ).toEqual(feedback);
-  });
-
-  it.each([
-    [
-      "type error: STARTSWITH expects two strings. This engine rejects a NULL argument here, where stock (and upper, year, month, day) pass NULL through, so one NULL payee, narration, or date fails the whole query. Drop the NULL rows first (WHERE payee IS NOT NULL), or apply the function after aggregating.",
-      {
-        key: "bql.errors.nullFunctionArgument",
-        params: { nullValue: "NULL", where: "WHERE payee IS NOT NULL" },
-      },
-    ],
-    [
-      "type error: NEG expects a number or amount. This engine negates numbers and amounts, not inventories: negate each posting with sum(neg(units(position))), or a number with neg(sum(number)) grouped by currency.",
-      {
-        key: "bql.errors.negateInventory",
-        params: {
-          units: "sum(neg(units(position)))",
-          numbers: "neg(sum(number))",
-        },
-      },
-    ],
-    [
-      "type error: FILTER_CURRENCY expects (inventory, string). This engine filters an inventory, not a position: use filter_currency(sum(position), 'USD').",
-      {
-        key: "bql.errors.filterPositionCurrency",
-        params: { inventory: "filter_currency(sum(position), 'USD')" },
-      },
-    ],
-    [
-      "evaluation error: No matching lot for VHT in Assets:US:ETrade:VHT. BALANCES with a FROM window fails on this engine when the window sells a lot bought before it: sum the window's postings with SELECT account, sum(position) FROM <the same filter> GROUP BY account.",
-      {
-        key: "bql.errors.balancesWindowLots",
-        params: {
-          balances: "BALANCES FROM",
-          postings: "SELECT account, sum(position) FROM … GROUP BY account",
-        },
-      },
-    ],
-  ])("uses the supported spelling from %s", (message, feedback) => {
-    expect(
-      getQueryErrorFeedback(
-        graphQLError(
-          `Invalid BQL query: Query execution error: ${message}`,
-          "BAD_USER_INPUT",
-        ),
-      ),
     ).toEqual(feedback);
   });
 
@@ -435,67 +389,6 @@ describe("getQueryErrorFeedback", () => {
   // open_ledger/example, each after the query that drew it.
   it.each([
     [
-      "PRINT FROM year = 2016",
-      "Invalid BQL query: This engine cannot apply PRINT FROM predicates to non-transaction directives. Use SELECT … FROM entries WHERE … for filtered rows, or plain PRINT for the complete ledger in Beancount syntax.",
-      {
-        key: "bql.errors.printFrom",
-        params: {
-          printFrom: "PRINT FROM",
-          print: "PRINT",
-          select: "SELECT … FROM entries WHERE …",
-        },
-      },
-    ],
-    [
-      "PRINT FROM OPEN ON 2016-01-01",
-      "Invalid BQL query: This engine does not apply PRINT FROM OPEN ON: it would print every directive in the ledger. Use plain PRINT for the complete ledger in Beancount syntax, or SELECT … FROM entries WHERE date … for the entries in a date range, without OPEN ON's opening balances.",
-      {
-        key: "bql.errors.printFrom",
-        params: {
-          printFrom: "PRINT FROM",
-          print: "PRINT",
-          select: "SELECT … FROM entries WHERE …",
-        },
-      },
-    ],
-    [
-      "SELECT account, sum(position) FROM CLEAR GROUP BY account",
-      "Invalid BQL query: FROM … CLEAR is not supported by this query engine: it ignores the clause, so Income and Expenses keep their balances and no Equity:Earnings:Current row appears. Drop CLEAR and read the period's earnings, which CLEAR would book to Equity:Earnings:Current, with SELECT sum(position) FROM <the same scope> WHERE account ~ '^(Income|Expenses):'.",
-      {
-        key: "bql.errors.clearScope",
-        params: {
-          clear: "CLEAR",
-          earnings:
-            "SELECT sum(position) FROM … WHERE account ~ '^(Income|Expenses):'",
-        },
-      },
-    ],
-    [
-      "BALANCES AT value",
-      "Invalid BQL query: BALANCES … AT value is not supported by this query engine: it would return units, not market values. Use SELECT account, sum(value(position)) GROUP BY account instead.",
-      {
-        key: "bql.errors.atValue",
-        params: {
-          atValue: "AT value",
-          statement: "BALANCES",
-          replacement: "SELECT account, sum(value(position)) GROUP BY account",
-        },
-      },
-    ],
-    [
-      "JOURNAL 'Assets:US:BofA:Checking' AT value",
-      "Invalid BQL query: JOURNAL … AT value is not supported by this query engine: it would return units, not market values. Use SELECT date, account, value(position), value(balance) WHERE account ~ '…' instead.",
-      {
-        key: "bql.errors.atValue",
-        params: {
-          atValue: "AT value",
-          statement: "JOURNAL",
-          replacement:
-            "SELECT date, account, value(position), value(balance) WHERE account ~ '…'",
-        },
-      },
-    ],
-    [
       "SELECT date WHERE date = '2016-01-01' LIMIT 1",
       "Invalid BQL query: Mixed-type comparison (date compared to str with =) is not supported by this query engine: it would silently answer FALSE (TRUE for !=) without coercing. Compare same-typed values instead — date('…') for dates, bare 3000 for decimals.",
       {
@@ -503,12 +396,64 @@ describe("getQueryErrorFeedback", () => {
         params: { date: "date('…')", number: "3000" },
       },
     ],
+    // The ledger's refusals since its 0.25 engine (w6/m14).
     [
-      'SELECT "date" LIMIT 1',
-      "Invalid BQL query: Quoted identifiers are not supported by this query engine outside FROM: \"date\" reads as the string literal 'date' here, while stock beanquery resolves the date column. Use the bare column name (date) instead of the quoted spelling.",
+      "BALANCES AT value over lots without a price",
+      "Invalid BQL query: BALANCES … AT value needs a price for /6E, QAX: no price directive quotes it in its cost currency, and this query engine would value it at what it was traded for. Add a price directive, or use AT units or AT cost.",
       {
-        key: "bql.errors.quotedColumn",
-        params: { quoted: '"date"', column: "date" },
+        key: "bql.errors.atValuePrice",
+        params: {
+          atValue: "AT value",
+          commodities: "/6E, QAX",
+          units: "AT units",
+          cost: "AT cost",
+        },
+      },
+    ],
+    [
+      "SELECT account FROM units",
+      'Invalid BQL query: `FROM units` reads a `units` column, which stock beanquery does not have: it refuses the query (column "units" not found in table "postings").',
+      {
+        key: "bql.errors.fromColumn",
+        params: {
+          from: "FROM units",
+          example: "WHERE account ~ 'Assets'",
+        },
+      },
+    ],
+    [
+      "SELECT account FROM balance",
+      "Invalid BQL query: `FROM balance` filters on the running balance, an inventory, which has no truth value and compares with nothing: stock beanquery refuses the query.",
+      {
+        key: "bql.errors.fromColumn",
+        params: {
+          from: "FROM balance",
+          example: "WHERE account ~ 'Assets'",
+        },
+      },
+    ],
+    [
+      "SELECT account FROM balance IS NOT NULL",
+      "Invalid BQL query: `FROM balance` cannot be tested for NULL on this query engine: it has no running balance until after FROM, so the answer would be the opposite of stock beanquery's.",
+      {
+        key: "bql.errors.fromColumn",
+        params: { from: "FROM balance", example: "WHERE balance IS NOT NULL" },
+      },
+    ],
+    [
+      'SELECT account FROM "payee" = payee',
+      'Invalid BQL query: Quoted identifiers are not supported after FROM: stock beanquery reads FROM "payee" as a table name and refuses the filter (syntax error), while this engine reads the payee column. Use the bare column name (payee) instead of the quoted spelling.',
+      {
+        key: "bql.errors.quotedFromColumn",
+        params: { from: "FROM", quoted: '"payee"', column: "payee" },
+      },
+    ],
+    [
+      "SELECT filename, lineno beside a pad",
+      "Invalid BQL query: `filename` and `lineno` are not available in BQL on this ledger: it is queried over a copy of its entries as Beancount books them (for a pad, a plugin, or a line that does not parse), so they would name the copy, not the ledger's files.",
+      {
+        key: "bql.errors.locationColumns",
+        params: { filename: "filename", lineno: "lineno" },
       },
     ],
     [
@@ -585,43 +530,11 @@ describe("getQueryErrorFeedback", () => {
     ).toEqual(feedback);
   });
 
-  // w31-routine/441: the ledger names its own roots in the CLEAR stand-in;
-  // over Income|Expenses it sums nothing on a ledger that renames them.
-  it.each([
-    [
-      "Ingresos",
-      "Gastos",
-      "Invalid BQL query: FROM … CLEAR is not supported by this query engine: it ignores the clause, so Ingresos and Gastos keep their balances and no Equity:Resultado row appears. Drop CLEAR and read the period's earnings, which CLEAR would book to Equity:Resultado, with SELECT sum(position) FROM <the same scope> WHERE account ~ '^(Ingresos|Gastos):'.",
-    ],
-    [
-      "Доходы",
-      "Расходы",
-      "Invalid BQL query: FROM … CLEAR is not supported by this query engine: it ignores the clause, so Доходы and Расходы keep their balances and no Капитал:Earnings:Current row appears. Drop CLEAR and read the period's earnings, which CLEAR would book to Капитал:Earnings:Current, with SELECT sum(position) FROM <the same scope> WHERE account ~ '^(Доходы|Расходы):'.",
-    ],
-    [
-      "Income",
-      "Expenses",
-      "Invalid BQL query: FROM … CLEAR is not supported by this query engine: it ignores the clause, so <b>x</b> keep their balances. Drop CLEAR, with SELECT sum(position) FROM <the same scope> WHERE account ~ '^(<b>x</b>|Gastos):'.",
-    ],
-  ])(
-    "offers the CLEAR stand-in over the roots %s and %s",
-    (income, expenses, message) => {
-      expect(
-        getQueryErrorFeedback(graphQLError(message, "BAD_USER_INPUT")),
-      ).toEqual({
-        key: "bql.errors.clearScope",
-        params: {
-          clear: "CLEAR",
-          earnings: `SELECT sum(position) FROM … WHERE account ~ '^(${income}|${expenses}):'`,
-        },
-      });
-    },
-  );
-
   it("never interpolates a refused name that is not a plain identifier", () => {
     for (const message of [
-      'Invalid BQL query: Quoted identifiers are not supported by this query engine outside FROM: "<b>x</b>" reads as the string literal',
       "Query refused: its <img src=x>() at position 7 can build a string of up to 9 bytes",
+      'Invalid BQL query: Quoted identifiers are not supported after FROM: stock beanquery reads FROM "<b>x</b>" as a table name',
+      "Invalid BQL query: BALANCES … AT value needs a price for QAX, <b>x</b>: no price directive quotes it",
     ]) {
       expect(
         getQueryErrorFeedback(graphQLError(message, "BAD_USER_INPUT")),
@@ -629,13 +542,34 @@ describe("getQueryErrorFeedback", () => {
     }
   });
 
+  // The ledger caps neither: a portfolio with no price directive names each
+  // commodity it holds, and a currency code has no maximum length.
+  it("names every commodity without a price, however many or long", () => {
+    const commodities = [
+      ...Array.from({ length: 120 }, (_, at) => `FUND${at}`),
+      `LONG${"X".repeat(60)}`,
+    ].join(", ");
+    expect(
+      getQueryErrorFeedback(
+        graphQLError(
+          `Invalid BQL query: JOURNAL … AT value needs a price for ${commodities}: no price directive quotes it in its cost currency`,
+          "BAD_USER_INPUT",
+        ),
+      ),
+    ).toMatchObject({
+      key: "bql.errors.atValuePrice",
+      params: { commodities },
+    });
+  });
+
   it("has an English message for every refusal, with its BQL placeholders", () => {
     for (const [key, placeholders] of Object.entries({
-      printFrom: ["{printFrom}", "{select}", "{print}"],
-      clearScope: ["{clear}", "{earnings}"],
-      atValue: ["{atValue}", "{statement}", "{replacement}"],
       mixedComparison: ["{date}", "{number}"],
-      quotedColumn: ["{quoted}", "{column}"],
+      atValuePrice: ["{atValue}", "{commodities}", "{units}", "{cost}"],
+      fromColumn: ["{from}", "{example}"],
+      quotedFromColumn: ["{from}", "{quoted}", "{column}"],
+      locationColumns: ["{filename}", "{lineno}"],
+      unsupportedRegex: [],
       starAlias: ["{starAlias}", "{star}"],
       compositeComparison: [],
       inventoryGroupBy: ["{groupBy}", "{distinct}", "{column}"],

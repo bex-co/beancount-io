@@ -82,7 +82,7 @@ const NUMBER_RULE: Rule = {
 const RULES: readonly Rule[] = [
   { pattern: /TRUE|FALSE|NULL/y, context: 0 },
   { pattern: /[A-Z][A-Z0-9'._-]*[A-Z0-9]/y, context: 0 },
-  { pattern: /\/[A-Z0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?/y, context: 0 },
+  { pattern: /\/[0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?/y, context: 0 },
   { pattern: /@@|\{\{|\}\}|[|@{},~+\-/()#*:!&?%]/y, context: 0 },
   // A capital alone, before whitespace.
   { pattern: /[A-Z][ \t\n]/y, context: 1 },

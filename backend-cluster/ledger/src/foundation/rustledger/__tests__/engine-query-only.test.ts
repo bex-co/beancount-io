@@ -68,23 +68,6 @@ const FILES = {
 const run = (query: string) =>
   queryLedgerFilesResult(FILES, "main.beancount", query);
 
-const transaction = (...accounts: string[]) =>
-  ({
-    type: "transaction",
-    date: "2026-01-05",
-    flag: "*",
-    tags: [],
-    links: [],
-    postings: accounts.map((account) => ({ account })),
-  }) as unknown as DirectiveJson;
-
-const openDirective = (account: string) =>
-  ({
-    type: "open",
-    date: "2026-01-01",
-    account,
-  }) as unknown as DirectiveJson;
-
 const err = (message: string): QueryResult => ({
   columns: [],
   rows: [],
@@ -200,11 +183,12 @@ describe("query only()", () => {
     expect(result.rows).toEqual([[null, null]]);
   });
 
-  it("retries without only() while keeping findfirst(), parent(), cost_label, date_part() and original column names", async () => {
+  it("retries without only() while keeping parent(), cost_label, date_part() and original column names", async () => {
     const query =
       "SELECT findfirst('Slate', other_accounts), parent('Assets'), cost_label, date_part('isodow', date), only('USD', position) FROM #postings";
-    const withoutOnly = `SELECT findfirst('(?-i)^(?:Slate)', other_accounts), ${withStockParentLeaf("parent('Assets')")}, ${STOCK_COST_LABEL} AS cost_label, int(date_part('dow', date) + 1), only('USD', position) FROM #postings`;
-    const withOnly = `SELECT findfirst('(?-i)^(?:Slate)', other_accounts), ${withStockParentLeaf("parent('Assets')")}, ${STOCK_COST_LABEL} AS cost_label, int(date_part('dow', date) + 1), coalesce(only('USD', position), convert(filter_currency(position, 'USD'), 'USD')) FROM #postings`;
+    // Since 0.25 the engine reads findfirst() as stock does, unrewritten (w6/m14).
+    const withoutOnly = `SELECT findfirst('Slate', other_accounts), ${withStockParentLeaf("parent('Assets')")}, ${STOCK_COST_LABEL} AS cost_label, int(date_part('dow', date) + 1), only('USD', position) FROM #postings`;
+    const withOnly = `SELECT findfirst('Slate', other_accounts), ${withStockParentLeaf("parent('Assets')")}, ${STOCK_COST_LABEL} AS cost_label, int(date_part('dow', date) + 1), coalesce(only('USD', position), convert(filter_currency(position, 'USD'), 'USD')) FROM #postings`;
     const amount = { number: "6.12", currency: "USD" };
     mockEngine.names = [
       "findfirst('Slate', other_accounts)",
@@ -217,7 +201,7 @@ describe("query only()", () => {
       text === withoutOnly
         ? {
             columns: [
-              "findfirst('(?-i)^(?:Slate)', other_accounts)",
+              "findfirst('Slate', other_accounts)",
               "grepn(…)",
               "cost_label",
               "int(…)",
@@ -267,75 +251,13 @@ describe("query only()", () => {
     expect(result.rows).toEqual([[amount]]);
   });
 
-  it("keeps withStockOtherAccounts and withStockHasAccount on the without-only retry", async () => {
-    mockEngine.directives = [
-      openDirective("Assets:Broker"),
-      transaction("Assets:Broker", "Assets:Bank"),
-      transaction("Assets:Broker", "Assets:Broker"),
-    ];
-    const query =
-      "SELECT length(other_accounts), only('USD', position) WHERE account = 'Assets:Broker'";
-    const withoutOnly =
-      "SELECT int(length(other_accounts) + 1 * int(coalesce((1 / int(account != 'Assets:Broker')) = 0, str(id) ~ '^2$'))), only('USD', position) WHERE account = 'Assets:Broker'";
-    const withOnly =
-      "SELECT int(length(other_accounts) + 1 * int(coalesce((1 / int(account != 'Assets:Broker')) = 0, str(id) ~ '^2$'))), coalesce(only('USD', position), convert(filter_currency(position, 'USD'), 'USD')) WHERE account = 'Assets:Broker'";
-    const amount = { number: "10", currency: "USD" };
-    mockEngine.names = ["length(other_accounts)", "only('USD', position)"];
-    mockEngine.answer = (text) =>
-      text === withoutOnly
-        ? {
-            columns: ["int(…)", "only('USD', position)"],
-            rows: [[1, amount]],
-            errors: [],
-          }
-        : err(
-            "Query execution error: type error: FILTER_CURRENCY expects (inventory, string)",
-          );
-    const result = await run(query);
-    expect(mockRan).toEqual([withOnly, withoutOnly]);
-    expect(result.columns).toEqual([
-      "length(other_accounts)",
-      "only('USD', position)",
-    ]);
-    expect(result.rows).toEqual([[1, amount]]);
-
-    mockRan.length = 0;
-    mockNamed.length = 0;
-    const entriesQuery =
-      "SELECT date, only('USD', narration) FROM #entries WHERE has_account('Broker')";
-    const entriesWithoutOnly =
-      "SELECT date, only('USD', narration) FROM #entries WHERE (findfirst('Broker', accounts) IS NOT NULL OR id IN (0))";
-    const entriesWithOnly =
-      "SELECT date, coalesce(only('USD', narration), convert(filter_currency(narration, 'USD'), 'USD')) FROM #entries WHERE (findfirst('Broker', accounts) IS NOT NULL OR id IN (0))";
-    mockEngine.names = ["date", "only('USD', narration)"];
-    mockEngine.answer = (text) => {
-      if (text.startsWith("SELECT 'Assets:Broker' ~ 'Broker'")) {
-        return { columns: ["m"], rows: [[true]], errors: [] };
-      }
-      if (text === entriesWithoutOnly) {
-        return {
-          columns: ["date", "only('USD', narration)"],
-          rows: [["2026-01-01", null]],
-          errors: [],
-        };
-      }
-      return err(
-        "Query execution error: type error: FILTER_CURRENCY expects (inventory, string)",
-      );
-    };
-    const entriesResult = await run(entriesQuery);
-    expect(mockRan.slice(-2)).toEqual([entriesWithOnly, entriesWithoutOnly]);
-    expect(entriesResult.rows).toEqual([["2026-01-01", null]]);
-  });
-
   it("falls back to dates.query for the user's spelling when without-only also fails", async () => {
-    const query = "SELECT findfirst('(', tags), only('USD', position)";
-    const withoutOnly =
-      "SELECT findfirst('(?-i)^(?:()', tags), only('USD', position)";
-    const withOnly =
-      "SELECT findfirst('(?-i)^(?:()', tags), coalesce(only('USD', position), convert(filter_currency(position, 'USD'), 'USD'))";
+    const query =
+      "SELECT cost_label, findfirst('(', tags), only('USD', position)";
+    const withoutOnly = `SELECT ${STOCK_COST_LABEL} AS cost_label, findfirst('(', tags), only('USD', position)`;
+    const withOnly = `SELECT ${STOCK_COST_LABEL} AS cost_label, findfirst('(', tags), coalesce(only('USD', position), convert(filter_currency(position, 'USD'), 'USD'))`;
     mockEngine.answer = (text) =>
-      err(`invalid regex: ${text === query ? "(" : "(?-i)^(?:("}`);
+      err(`invalid regex: ${text === query ? "(" : "( rewritten"}`);
     const result = await run(query);
     expect(mockRan).toEqual([withOnly, withoutOnly, query]);
     expect(result.errors[0]?.message).toBe("invalid regex: (");

@@ -107,8 +107,9 @@ export async function verifyPriceAtCost(): Promise<void> {
   );
   deepStrictEqual(
     [control.errors, fx?.postings[0]?.price],
-    [[], { number: "1.20", currency: "USD" }],
-    "a price left out without a cost reads clean, filled to 1.20 USD as stock fills it (w31-routine/219)",
+    // Stock's 1.2, which the engine writes since 0.25 (w6/m14).
+    [[], { number: "1.2", currency: "USD" }],
+    "a price left out without a cost reads clean, filled to 1.2 USD as stock fills it (w31-routine/219)",
   );
 
   // Stock keeps the sale booked: bean-query's balances.

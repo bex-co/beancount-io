@@ -8,6 +8,7 @@ import {
   headerType,
 } from "./entry-sort-order";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
+import { pricesInAnotherCurrency } from "./mismatched-prices";
 import {
   isGeneratedDirective,
   isUnbookedDirective,
@@ -39,26 +40,19 @@ import { withStockLines } from "./stock-lines";
  * buys in two files, stock's last quote is the one on the higher line, the
  * engine's the one in the file loaded last.
  *
- * Under `NONE` stock books each costed posting as written and dates it on its
- * transaction's day. The engine leaves a posting that runs against the
- * account's holdings undated, and its own `implicit_prices` reads those
- * undated costs as one lot (w31-routine/260). After `2 QA {100 USD}`, a sale
- * `-2 QA {100 USD} @ 120 USD` and a buy back `2 QA {100 USD}`, it read the
- * buy back as a reduction of the sale and drew no 100 USD price, so the
- * holding was valued at the sale's 120. The other way round, a sale written
- * at a lot's very cost and date reduces that lot in stock and draws nothing;
- * undated, it drew the cost again (w31-routine/365).
+ * Under `NONE` rustledger 0.24 left a posting that runs against the
+ * account's holdings undated, and its `implicit_prices` read those undated
+ * costs as one lot, so a buy back drew no price (w31-routine/260,
+ * w31-routine/365). Since 0.25 the engine dates them and draws stock's
+ * prices itself, and the prices are no longer drawn again here (w6/m14).
  *
- * {@link withStockImplicitPrices} draws stock's prices from the booked stream,
- * whose `NONE` lots are dated by then, and lists each day's prices in stock's
- * order. A price the source does not write is the engine's. Only the days
- * whose quotes of one pair differ, or come in another order, change: their
- * prices are listed at the end of the day's entries, where the engine's own
- * drawn prices sit, in stock's order. Remove the `NONE` half with
- * `none-lot-dates.ts`, once the engine dates those lots, and the order once the
- * engine lists a drawn price by its transaction's line; the live checks in
- * `scripts/none-implicit-prices.ts` and `scripts/implicit-price-order.ts` show
- * when.
+ * {@link withStockImplicitPrices} lists each day's prices in stock's order.
+ * A price the source does not write is the engine's. Only the days whose
+ * quotes of one pair come in another order change: their prices are listed
+ * at the end of the day's entries, where the engine's own drawn prices sit,
+ * in stock's order. Remove the rule once the engine lists a drawn price by
+ * its transaction's line; the live check in `scripts/implicit-price-order.ts`
+ * shows when.
  */
 
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
@@ -177,11 +171,12 @@ interface StockDraws {
 /**
  * The prices stock's `implicit_prices` draws from the transactions it reads.
  * A transaction the ledger refuses never reaches it, nor one a fava plugin
- * added after the engine ran.
+ * added after the engine ran. `priceOf` reads a posting's `@` price.
  */
 function stockDrawnPrices(
   directives: readonly DirectiveJson[],
   refused: ReadonlySet<DirectiveJson>,
+  priceOf = (posting: Posting) => posting.price,
 ): StockDraws {
   const prices = new Map<string, Price>();
   const drawnBy = new Map<DirectiveJson, string[]>();
@@ -196,7 +191,8 @@ function stockDrawnPrices(
       continue;
     }
     for (const posting of directive.postings) {
-      const { units, cost, price } = posting;
+      const { units, cost } = posting;
+      const price = priceOf(posting);
       if (units === undefined) continue;
       const number = bookedNumber(units.number);
       if (number === undefined || !number.isFinite()) continue;
@@ -399,6 +395,57 @@ function stockDayOrder(
   return next === transactions.length ? slots : undefined;
 }
 
+/**
+ * `directives` with the prices drawn from a posting whose price is in another
+ * currency than its cost as stock draws them. The engine read the posting
+ * without its price (`mismatched-prices.ts`) and drew its cost, or nothing
+ * from a sale, where stock's plugin draws the price (w6/m14). `directives`
+ * itself when the entry point does not run `implicit_prices` or no posting
+ * has such a price.
+ */
+export function withMismatchedPricesDrawn(
+  directives: DirectiveJson[],
+  refused: ReadonlySet<DirectiveJson>,
+  files: FileMap,
+  entryPoint: string,
+): DirectiveJson[] {
+  if (
+    beancountPluginRuns(files[entryPoint], "implicit_prices").length === 0 ||
+    !directives.some(
+      (directive) =>
+        directive.type === "transaction" &&
+        directive.postings.some(pricesInAnotherCurrency),
+    )
+  ) {
+    return directives;
+  }
+  const engine = stockDrawnPrices(directives, refused, (posting) =>
+    pricesInAnotherCurrency(posting) ? undefined : posting.price,
+  ).prices;
+  const stock = stockDrawnPrices(directives, refused).prices;
+  const gone = new Set([...engine.keys()].filter((key) => !stock.has(key)));
+  const left = new Map(writtenPrices(files, entryPoint).counts);
+  const kept = directives.filter((directive) => {
+    if (directive.type !== "price") return true;
+    const key = keyOf(directive);
+    const count = left.get(key) ?? 0;
+    if (count > 0) {
+      left.set(key, count - 1);
+      return true;
+    }
+    return !gone.delete(key);
+  });
+  // At the end of their day, where the engine lists the prices it draws.
+  const added = new Map<string, Price[]>();
+  for (const [key, price] of stock) {
+    if (!engine.has(key)) dayList(added, price.date).push(price);
+  }
+  return kept.flatMap((directive, at) => {
+    if (kept[at + 1]?.date === directive.date) return [directive];
+    return [directive, ...(added.get(directive.date) ?? [])];
+  });
+}
+
 /** The list `byDay` holds for `date`, made empty the first time. */
 function dayList<T>(byDay: Map<string, T[]>, date: string): T[] {
   const list = byDay.get(date) ?? [];
@@ -433,23 +480,21 @@ const sameCounts = (left: readonly string[], right: readonly string[]) =>
   sameKeys([...left].sort(), [...right].sort());
 
 /**
- * `directives` with each day's prices as stock's `implicit_prices` leaves
- * them, when the entry point runs that plugin (`auto` too): in stock's order,
- * and, with `redraw` (the parse dated a `NONE` lot), the prices stock draws
- * in place of the engine's. `refused` holds the transactions the ledger
- * refuses. `directives` itself when nothing changes.
+ * `directives` with each day's prices in the order stock's `implicit_prices`
+ * leaves them, when the entry point runs that plugin (`auto` too). `refused`
+ * holds the transactions the ledger refuses. `directives` itself when nothing
+ * changes.
  *
- * Without `redraw`, a day is reordered only when the engine drew the prices
- * stock draws there, so the engine's own set is kept; and only a day where a
- * drawn quote sits beside a written quote of its pair, or beside another
- * drawn one from another file, is read at all.
+ * A day is reordered only when the engine drew the prices stock draws there,
+ * so the engine's own set is kept; and only a day where a drawn quote sits
+ * beside a written quote of its pair, or beside another drawn one from
+ * another file, is read at all.
  */
 export function withStockImplicitPrices(
   directives: DirectiveJson[],
   refused: ReadonlySet<DirectiveJson>,
   files: FileMap,
   entryPoint: string,
-  redraw = true,
 ): DirectiveJson[] {
   if (beancountPluginRuns(files[entryPoint], "implicit_prices").length === 0) {
     return directives;
@@ -488,19 +533,17 @@ export function withStockImplicitPrices(
       ([pair, count]) => quoted.has(pair) || (severalFiles && count > 1),
     );
   });
-  if (!redraw && contested.length === 0) return directives;
+  if (contested.length === 0) return directives;
   const stock = stockDrawnPrices(directives, refused);
   const stockDays = new Map<string, string[]>();
   for (const [key, price] of stock.prices) {
     if (readable(price)) dayList(stockDays, price.date).push(key);
   }
-  const days = redraw
-    ? new Set([...engineDays.keys(), ...stockDays.keys()])
-    : new Set(
-        contested.filter((date) =>
-          sameCounts(engineDays.get(date)!, stockDays.get(date) ?? []),
-        ),
-      );
+  const days = new Set(
+    contested.filter((date) =>
+      sameCounts(engineDays.get(date)!, stockDays.get(date) ?? []),
+    ),
+  );
   // The days with a written price are put in order by line.
   const writtenOn = (date: string) =>
     (listed.get(date) ?? []).filter((price) => !engine.has(price));
@@ -526,7 +569,6 @@ export function withStockImplicitPrices(
   const placed: DirectiveJson[] = [];
   for (const date of [...days].sort()) {
     const prices = listed.get(date) ?? [];
-    const drawnByEngine = engineDays.get(date) ?? [];
     const drawnByStock = stockDays.get(date) ?? [];
     const writtenPricesOfDay = writtenOn(date);
     let order: Slot[] | undefined = drawnByStock.map((key) => ({
@@ -546,23 +588,9 @@ export function withStockImplicitPrices(
         order = undefined;
       }
     }
-    if (order === undefined) {
-      // The source does not place the day's written prices: they stay, and
-      // stock's drawn prices follow them in the order drawn (w31-routine/365).
-      if (!redraw || sameKeys(drawnByEngine, drawnByStock)) continue;
-      // Where both draw a price, it stays the engine's own.
-      const shared = new Map<string, Price>();
-      for (const price of prices) {
-        const key = engine.get(price);
-        if (key === undefined) continue;
-        removed.add(price);
-        if (!shared.has(key)) shared.set(key, price);
-      }
-      placed.push(
-        ...drawnByStock.map((key) => shared.get(key) ?? stock.prices.get(key)!),
-      );
-      continue;
-    }
+    // The source does not place the day's written prices: they stay as the
+    // engine lists them.
+    if (order === undefined) continue;
     if (
       samePairOrder(
         prices.map(keyOf),

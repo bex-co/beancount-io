@@ -4,7 +4,7 @@ import {
   deriveBeancountOptions,
   validityOptionLines,
 } from "../beancount-options";
-import { withStockClosingMarkers } from "../check-closing";
+import { marksClosingPostings } from "../check-closing";
 import { stockSyntaxErrors } from "../stock-syntax-errors";
 import {
   scanInferredToleranceDefaults,
@@ -147,11 +147,8 @@ const SCANNERS: Array<
       line('    closing: "yes"'),
       "  Assets:Cash  -50 USD",
     ],
-    (text) =>
-      withStockClosingMarkers({ "main.bean": text }, "main.bean")[
-        "main.bean"
-      ]!.split(/\r?\n/u)[3],
-    "    closing: TRUE",
+    (text) => marksClosingPostings({ "main.bean": text }, "main.bean"),
+    true,
   ],
   [
     "where a routed include goes (routed-includes INCLUDE_LINE_RE)",

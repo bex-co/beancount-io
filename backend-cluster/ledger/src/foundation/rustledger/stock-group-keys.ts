@@ -226,9 +226,15 @@ export function withStockGroupKeys(query: string): {
  * carries its stock sort keys as hidden SELECT columns (w31-routine/497), so
  * skipping `GROUP BY` here leaves those untouched. So is an
  * inventory (`sum(position)`, `balance`): stock compares its sorted position
- * lists, which no key list over one row can spell. Upstream rustledger orders
- * all three as stock does since #2446 (unreleased after 0.24.0);
- * `verify:rustledger` fails its raw check when an engine bump does.
+ * lists, which no key list over one row can spell. Since 0.25 (upstream #2446) the engine orders an
+ * amount as stock does, and a position's unranked currencies by name, so the
+ * position keys stay; `verify:rustledger` fails its raw check when an engine
+ * bump orders positions otherwise (w6/m14).
+ *
+ * `other_accounts` is a sorted list in stock, compared account by account. The
+ * engine leaves its rows as they came, so it is ordered by the joined list,
+ * which sorts the same: `,` ranks below every character of an account name
+ * (w6/m14).
  */
 export function withStockOrderKeys(query: string): string {
   if (!/\border\b/i.test(query)) return query;
@@ -249,7 +255,11 @@ export function withStockOrderKeys(query: string): string {
     const { named, direction } = split;
     const expr = resolveKey(query, named, statement);
     if (expr === undefined) continue;
-    const keys = stockOrderKeys(expr, classify(expr));
+    const keys =
+      statement.distinct === undefined &&
+      expr.trim().toLowerCase() === "other_accounts"
+        ? ["joinstr(other_accounts)"]
+        : stockOrderKeys(expr, classify(expr));
     if (keys === undefined) continue;
     const suffix = direction === undefined ? "" : ` ${direction.text}`;
     edits.push({

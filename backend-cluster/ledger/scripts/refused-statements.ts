@@ -115,7 +115,7 @@ export async function verifyRefusedStatements(): Promise<void> {
   deepStrictEqual(
     await load('  include "probe.bean"'),
     [
-      "main.bean:9 parse error",
+      "main.bean:9 syntax error, unexpected INDENT",
       BALANCE,
     ].sort(),
     "control: a clean standalone indented include still loads the probe file",

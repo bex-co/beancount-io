@@ -67,13 +67,14 @@ async function load(source: string) {
 }
 
 export async function verifyDirectiveFieldTokens(): Promise<void> {
-  // The raw engine still reads past the doubled keyword and opens the
-  // account. Once it refuses the token itself, check its error stands alone
-  // (the scan reports it `unlessEngineRefuses`), and drop the w31-routine/290 note
-  // from `DIRECTIVE_READINGS` (`stock-syntax-errors.ts`).
+  // Since 0.25 the raw engine refuses the doubled keyword itself and opens
+  // no account, as stock does, but in its own words (w6/m14). Once it says
+  // stock's, drop the w31-routine/290 note from `DIRECTIVE_READINGS`
+  // (`stock-syntax-errors.ts`).
   const mod = await loadRustledger();
   for (const open of ["open open", "openopen"]) {
-    const raw = mod.Ledger.fromFiles({ "main.bean": repro(open) }, "main.bean");
+    const files = { "main.bean": repro(open) };
+    const raw = mod.Ledger.fromFiles(files, "main.bean");
     const rawRead = [
       raw.getErrors().map((error) => error.message),
       raw
@@ -81,12 +82,19 @@ export async function verifyDirectiveFieldTokens(): Promise<void> {
         .flatMap((directive: DirectiveJson) =>
           directive.type === "open" ? [directive.account] : [],
         ),
+      mod
+        .parseMultiFile(files, "main.bean")
+        .errors.every((error) => error.message.startsWith("parse error")),
     ];
     raw.free();
     deepStrictEqual(
       rawRead,
-      [[], ["Assets:Cash", "Equity:Opening", "Assets:Qa:Wallet"]],
-      `the raw engine refuses \`${open}\` now; check its error stands alone, then drop the w31-routine/290 reading`,
+      [
+        ["parse errors in main.bean", NEVER_OPENED],
+        ["Assets:Cash", "Equity:Opening"],
+        true,
+      ],
+      `the raw engine says stock's words for \`${open}\` now, or reads past it again; check its error matches stock, then drop the w31-routine/290 reading (w6/m14)`,
     );
   }
 

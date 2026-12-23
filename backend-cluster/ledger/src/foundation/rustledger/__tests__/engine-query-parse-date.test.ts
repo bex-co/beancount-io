@@ -51,6 +51,7 @@ import {
   clearQueryLedgerCache,
   queryLedgerFilesResult,
 } from "@/foundation/rustledger/engine";
+import { withStockParentLeaf } from "@/foundation/rustledger/parent-leaf-functions";
 
 const FILES = {
   "main.beancount": "2026-01-01 open Assets:Cash USD\n",
@@ -98,22 +99,21 @@ describe("query parse_date()", () => {
   });
 
   it("keeps the reading when another rewrite fails and the query runs again", async () => {
-    const query = "SELECT findfirst('(', tags), parse_date(narration) AS d";
+    // parent() is rewritten; findfirst() was until 0.25 (w6/m14).
+    const query = "SELECT parent(1) AS p, parse_date(narration) AS d";
     mockEngine.answer = (text) => ({
       columns: [],
       rows: [],
       errors: [
         {
-          message: `invalid regex in ${text}`,
+          message: `PARENT expects in ${text}`,
           severity: "error",
         } as QueryResult["errors"][number],
       ],
     });
     await run(query);
-    expect(mockRan).toEqual([
-      `SELECT findfirst('(?-i)^(?:()', tags), parse_date(${GUARD("narration")}) AS d`,
-      `SELECT findfirst('(', tags), parse_date(${GUARD("narration")}) AS d`,
-    ]);
+    const read = `SELECT parent(1) AS p, parse_date(${GUARD("narration")}) AS d`;
+    expect(mockRan).toEqual([withStockParentLeaf(read), read]);
   });
 
   it("words the refusal of a year before 100 read from a column", async () => {

@@ -11,7 +11,11 @@ import { withStockLines } from "./stock-lines";
 const PLUGIN = "beancount.plugins.onecommodity";
 
 /** rustledger's own check: once per transaction, with none of the opt-outs. */
-const RUSTLEDGER = withStockLines(/^Account '.*' uses multiple currencies: /u);
+const RUSTLEDGER = withStockLines(
+  // Since 0.25 in Beancount's words, which the check below reports, and a
+  // refused regex of its own beside stock's (w6/m14).
+  /^(?:Account '.*' uses multiple currencies: |More than one (?:cost )?currency in account '.*': |Invalid regular expression for onecommodity: )/u,
+);
 /** A posting line's account, after its flag if it has one. */
 const POSTING = /^\s+(?:[*!&#?%]\s*|[PSTCURM]\s+)?(\S+)/u;
 /** An entry's header; its date any spelling the lexer reads (w31-routine/107). */

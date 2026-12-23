@@ -5,8 +5,9 @@
  * and day from any number, each with `int()`, so `bean-check` 3.2.3 reads
  * each as 2026-11-30 and checks the ledger clean. rustledger 0.24.0 refused
  * the directive with `parse error: unexpected input`, so the transaction left
- * every balance and an `open` left its account never opened. The parse hands
- * the engine each such date at its width (`withStockDates`).
+ * every balance and an `open` left its account never opened, so the parse
+ * handed the engine each such date at its width. Since 0.25 the engine reads
+ * them as stock does, and is handed them as written (w6/m14).
  *
  * The answers below are stock `bean-check`'s on the same text.
  *
@@ -22,7 +23,6 @@ import {
   parseLedgerFiles,
   queryLedgerFilesResult,
 } from "@/foundation/rustledger/engine";
-import { loadRustledger } from "@/foundation/rustledger/loader";
 import { committingRepo } from "./entry-move";
 
 const BEFORE = [
@@ -69,24 +69,6 @@ const parse = (text: string) =>
   parseLedgerFiles({ "main.bean": text }, "main.bean");
 
 export async function verifyStockDates(): Promise<void> {
-  // The raw engine still refuses the date. Once it reads `2026-11-030` as
-  // stock does, drop withStockDates.
-  const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles(
-    { "main.bean": `${BEFORE}${appended("2026-11-030")}` },
-    "main.bean",
-  );
-  const rawRead = [
-    raw.getErrors().some((error) => error.message.startsWith("parse errors")),
-    read(raw.getDirectives()),
-  ];
-  raw.free();
-  deepStrictEqual(
-    rawRead,
-    [true, ["balance 2026-12-01"]],
-    "the raw engine reads 2026-11-030 now; drop withStockDates (w31-routine/258)",
-  );
-
   // Every spelling the note names, and the controls, read clean, with the
   // coffee dated 2026-11-30 and counted in the balance, as in bean-check.
   for (const date of [

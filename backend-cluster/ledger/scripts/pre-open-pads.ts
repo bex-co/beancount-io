@@ -1,13 +1,14 @@
 /**
  * A pad or balance over an account used before its `open`, or never opened,
- * on the live engine (w31-routine/343). rustledger 0.24.0 sizes a pad from the
+ * on the live engine (w31-routine/343). rustledger 0.24.0 sized a pad from the
  * postings dated on or after the account's (or a child's) last `open`, and
- * from none of an account never opened; its balance checks skip a
- * never-opened account, leave one out of its parent's subtree, and skip a pad
- * whose source is one. Every report sums the booked stream, which keeps those
- * postings, so a wallet asserted at 30.00 USD read 130.00 USD and the balance
- * passed. Beancount's pad plugin and balance check read every posting; only
- * `validate_active_accounts` reports the inactive reference.
+ * from none of an account never opened; its balance checks skipped a
+ * never-opened account, left one out of its parent's subtree, and skipped a
+ * pad whose source is one. Every report sums the booked stream, which keeps
+ * those postings, so a wallet asserted at 30.00 USD read 130.00 USD and the
+ * balance passed. Beancount's pad plugin and balance check read every
+ * posting; only `validate_active_accounts` reports the inactive reference.
+ * Since 0.25 the engine pads and checks as Beancount does (w6/m14).
  *
  * Each row's padding, balances and balance verdicts are stock `bean-check`
  * and `bean-query` 3.2.3's on the same text; the errors keep the engine's
@@ -96,9 +97,9 @@ const ROWS: Row[] = [
       ["Equity:Opening", "-30.00"],
     ],
     errors: [
+      [2, NEVER],
       [5, "Pad target account Assets:Bank was never opened"],
       [6, NEVER],
-      [2, NEVER],
     ],
   },
   {
@@ -109,10 +110,11 @@ const ROWS: Row[] = [
       ["Assets:Bank", "100.00"],
       ["Equity:Opening", "-100.00"],
     ],
+    // Balance failures first, as stock lists them (w6/m14).
     errors: [
-      [5, NEVER],
-      [2, NEVER],
       [5, "Balance failed for Assets:Bank: expected 30.00 USD, got 100.00 USD"],
+      [2, NEVER],
+      [5, NEVER],
     ],
   },
   {
@@ -196,8 +198,8 @@ const ROWS: Row[] = [
     padding: [],
     balances: [],
     errors: [
-      [2, NEVER],
       [2, "Balance failed for Assets:Bank: expected 30.00 USD, got 0 USD"],
+      [2, NEVER],
     ],
   },
   {
@@ -241,8 +243,8 @@ const ROWS: Row[] = [
       ["Equity:Opening", "-100.00"],
     ],
     errors: [
-      [2, LATE],
       [6, "Balance failed for Assets:Bank: expected 30.00 USD, got 100.00 USD"],
+      [2, LATE],
     ],
   },
   {
@@ -265,8 +267,7 @@ const ROWS: Row[] = [
 const ledger = (lines: string[]) => ({ [MAIN]: `${lines.join("\n")}\n` });
 
 export async function verifyPreOpenPads(): Promise<void> {
-  // The engine alone still pads from the postings after the open. Once a bump
-  // pads from every posting, drop `pre-open-pads.ts` and its two callers.
+  // Since 0.25 the raw engine pads from every posting, as stock does (w6/m14).
   deepStrictEqual(
     await withLedger(ledger(LATE_OPEN), MAIN, (engine) =>
       engine
@@ -277,8 +278,8 @@ export async function verifyPreOpenPads(): Promise<void> {
             : [],
         ),
     ),
-    ["30.00"],
-    "the raw engine pads a late-opened account from every posting now; check each row still reads as stock's, then drop the w31-routine/343 workaround",
+    ["-70.00"],
+    "the raw engine pads a late-opened account from every posting, as stock does (w31-routine/343)",
   );
 
   for (const row of ROWS) {

@@ -49,18 +49,22 @@ const LIST_ITEM =
   "expecting CAPITAL or CURRENCY: a comma in an open directive's currencies stands between two of them (USD,EUR)";
 
 export async function verifyStockStatements(): Promise<void> {
-  // The raw engine still reads every refused line clean. Once it refuses
-  // them as stock does, drop the readings in `stock-statements.ts`, the
-  // `expect` calls in the OPEN and BALANCE readings, and
-  // `withoutRefusedStatements`.
+  // Since 0.25 the raw engine refuses each line itself, but in its own words,
+  // and an error stock places on the line after (an open's trailing comma,
+  // an option or plugin with no string) on the line itself (w6/m14). Once it
+  // says stock's, drop the readings in `stock-statements.ts`, the `expect`
+  // calls in the OPEN and BALANCE readings, and `withoutRefusedStatements`.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": LEDGER }, "main.bean");
   const rawErrors = raw.getErrors().map((error) => error.message);
   raw.free();
+  const stockWords = mod
+    .parseMultiFile({ "main.bean": LEDGER }, "main.bean")
+    .errors.some((error) => error.message.startsWith("syntax error"));
   deepStrictEqual(
-    rawErrors,
-    [],
-    "the raw engine refuses a line stock's grammar refuses now; check it gives stock's errors, then drop the w31-routine/243 readings",
+    [rawErrors, stockWords],
+    [["parse errors in main.bean"], false],
+    "the raw engine says stock's words for a line stock's grammar refuses now, or reads it clean again; check it gives stock's errors, then drop the w31-routine/243 readings (w6/m14)",
   );
 
   const snapshot = await parseLedgerFiles({ "main.bean": LEDGER }, "main.bean", {

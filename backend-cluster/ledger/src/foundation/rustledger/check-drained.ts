@@ -2,12 +2,14 @@ import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { stockResidual } from "./balance-residual";
 import { deriveReportAccounts } from "./beancount-options";
-import { closeLocations } from "./block-index";
+import { closeLocations, datedCloseLocations } from "./block-index";
 import type { ClosingPosting } from "./check-closing";
 import {
   beancountPluginRuns,
   beancountPluginSteps,
 } from "./plugins/collect-plugins";
+import { isUnbookedDirective } from "./plugins/provenance";
+import { loadedFiles } from "./source-slice";
 import { shiftIsoDate } from "./utc-date";
 
 /**
@@ -185,6 +187,39 @@ export function withoutDroppedCloseDrains(
 }
 
 /**
+ * The ones of `closes`, an account's in date order, by whose day the account
+ * and its sub-accounts still hold `currency`: its zero balance fails there.
+ */
+function drainedCloses<Close extends { date: string }>(
+  directives: readonly DirectiveJson[],
+  account: string,
+  currency: string,
+  closes: readonly Close[],
+): Close[] {
+  const moves = directives.flatMap((directive) =>
+    directive.type === "transaction" && !isUnbookedDirective(directive)
+      ? directive.postings
+          .filter(
+            (posting) =>
+              posting.units?.currency === currency &&
+              `${posting.account}:`.startsWith(`${account}:`),
+          )
+          .map(({ units }) => ({ date: directive.date, units: units! }))
+      : [],
+  );
+  return closes.filter(
+    ({ date }) =>
+      !moves
+        .filter((move) => move.date <= date)
+        .reduce(
+          (sum, { units }) => sum.plus(units.number || 0),
+          new BigNumber(0),
+        )
+        .isZero(),
+  );
+}
+
+/**
  * Beancount's `check_drained` (or `pedantic`) adds a zero balance the day
  * after each close, for each currency the account used, with the close's
  * metadata, so bean-check reports a closed account that still holds money on
@@ -192,7 +227,8 @@ export function withoutDroppedCloseDrains(
  * accumulated 49.75 USD (49.75 too much)". The engine reports its own zero
  * balance with no file or line, in its own words (w31-routine/156). Declared, each of
  * those errors for a closed account takes Beancount's words and the line of
- * the account's written close. A close that close_tree made has no line in
+ * the account's written close; of an account closed twice, the close whose day
+ * it fails on ({@link drainedCloses}). A close that close_tree made has no line in
  * stock either (`<beancount.plugins.close_tree>:0`), so its error stays
  * unlocated.
  *
@@ -266,6 +302,17 @@ export function reconcileCheckDrainedErrors(
     return left > 0;
   };
   let closes: ReturnType<typeof closeLocations> | undefined;
+  // Where the failures left for an account closed twice go, by currency.
+  const failing = new Map<string, Array<{ file: string; line: number }>>();
+  let written: ReturnType<typeof datedCloseLocations> | undefined;
+  let loaded: ReadonlySet<string> | undefined;
+  // A close a later plugin dropped (close_tree's of a parent nothing opened
+  // yet) is not in the stream since 0.25; its zero balance is (w6/m14).
+  const writtenDates = (account: string) => {
+    written ??= datedCloseLocations(files, entryPoint);
+    const found = written.get(account);
+    return found && new Set(found.map(({ date }) => date));
+  };
   return errors.flatMap((error) => {
     if (error.code !== "E2001" || error.file || closing.failed.has(error)) {
       return [error];
@@ -280,7 +327,7 @@ export function reconcileCheckDrainedErrors(
       got = "",
       gotCurrency,
     ] = match;
-    const dates = closeDates.get(account);
+    const dates = closeDates.get(account) ?? writtenDates(account);
     if (dates === undefined || !new BigNumber(expected).isZero()) {
       return [error];
     }
@@ -289,7 +336,24 @@ export function reconcileCheckDrainedErrors(
       return [];
     }
     closes ??= closeLocations(files, entryPoint);
-    const at = closes.get(account);
+    written ??= datedCloseLocations(files, entryPoint);
+    loaded ??= new Set(loadedFiles(files, entryPoint));
+    const several = (written.get(account) ?? []).filter(({ file }) =>
+      loaded!.has(file),
+    );
+    let at = closes.get(account);
+    if (several.length > 1) {
+      const balance = key(account, currency);
+      if (!failing.has(balance)) {
+        failing.set(
+          balance,
+          drainedCloses(directives, account, currency, several)
+            .filter(({ date }) => !checked.has(key(account, date, currency)))
+            .flatMap((close) => runs.map(() => close)),
+        );
+      }
+      at = failing.get(balance)!.shift() ?? at;
+    }
     return [
       {
         ...error,

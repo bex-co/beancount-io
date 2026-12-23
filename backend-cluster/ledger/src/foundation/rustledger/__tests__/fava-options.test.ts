@@ -432,6 +432,8 @@ describe("locateCustomEntries (w31-routine/568)", () => {
         '\uFEFF2026-01-01custom "bom-glued"',
         "",
         '  2026-01-02 custom "indented"',
+        // Blank: a date indented under an entry drops it, as in stock (w6/m14).
+        "",
         '  2026-01-03custom "indented-glued"',
         "",
         'junk 2026-01-04 custom "recovered-junk"',
@@ -453,10 +455,10 @@ describe("locateCustomEntries (w31-routine/568)", () => {
     expect(locateCustomEntries(entries, files, "main.bean", [key])).toEqual([
       { file: "main.bean", line: 1 },
       { file: "main.bean", line: 3 },
-      { file: "main.bean", line: 4 },
-      { file: "main.bean", line: 6 },
-      { file: "main.bean", line: 8 },
-      { file: "main.bean", line: 10 },
+      { file: "main.bean", line: 5 },
+      { file: "main.bean", line: 7 },
+      { file: "main.bean", line: 9 },
+      { file: "main.bean", line: 11 },
     ]);
   });
 });

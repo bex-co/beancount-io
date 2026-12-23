@@ -212,15 +212,6 @@ export function datedCloseLocations(
   return dated;
 }
 
-/** Where every `open` of each account is written, in include order. */
-export function everyOpenLocation(
-  files: FileMap,
-  entryPoint: string,
-  index: BlockIndex = indexBlocks(files),
-): Map<string, Array<{ file: string; line: number }>> {
-  return everyAccountLocation(files, entryPoint, OPEN, index);
-}
-
 /** Where every directive matching `pattern` is written, by account, in include order. */
 function everyAccountLocation(
   files: FileMap,

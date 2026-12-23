@@ -97,6 +97,26 @@ describe("stripFavaPlugins", () => {
 });
 
 describe("stripUnavailablePlugins", () => {
+  // w6/m14: since 0.25 the engine itself runs no step in raw mode, where the
+  // service runs the steps stock still runs there.
+  it("blanks the entry point's raw plugin_processing_mode, keeping every line", () => {
+    const files = {
+      "main.bean": [
+        'option "plugin_processing_mode" "raw"',
+        'option "plugin_processing_mode" "default"',
+        "2026-01-01 open Assets:Cash",
+      ].join("\n"),
+      "other.bean": 'option "plugin_processing_mode" "raw"',
+    };
+    const { strippedFiles } = stripUnavailablePlugins(files, "main.bean");
+    expect(strippedFiles["main.bean"].split("\n")).toEqual([
+      "",
+      'option "plugin_processing_mode" "default"',
+      "2026-01-01 open Assets:Cash",
+    ]);
+    expect(strippedFiles["other.bean"]).toBe(files["other.bean"]);
+  });
+
   it("blanks unrealized in both spellings and reports its original source line", () => {
     const files = {
       "main.bean": [
@@ -331,8 +351,8 @@ describe("stripUnavailablePlugins", () => {
   });
 
   // w31-routine/190: stock's currency_accounts books its legs under
-  // `Equity:CurrencyAccounts` when its config is not a valid account name,
-  // where the engine used the text as written.
+  // `Equity:CurrencyAccounts` when its config is not a valid account name;
+  // since 0.25 the engine does too (w6/m14), so every config stays as written.
   describe("currency_accounts", () => {
     const CURRENCY_ACCOUNTS = "beancount.plugins.currency_accounts";
     const ledger = (pluginLine: string) => ({
@@ -344,74 +364,17 @@ describe("stripUnavailablePlugins", () => {
     });
 
     it.each([
-      ["no root", "CurrencyAccounts"],
-      ["a lower-case component", "Equity:trading"],
-      ["a lower-case root", "equity:Trading"],
-      ["a trailing colon", "Equity:CA:"],
-      ["a space inside", "Equity:Currency Accounts"],
-      ["an underscore", "Equity:Currency_Accounts"],
-      ["an empty config", ""],
-      ["a blank config", "   "],
-    ])(
-      "hands the engine Equity:CurrencyAccounts for a base with %s",
-      (_case, config) => {
-        const result = stripUnavailablePlugins(
-          ledger(`plugin "${CURRENCY_ACCOUNTS}" "${config}" ; trading`),
-          "main.bean",
-        );
-        expect(result.strippedFiles["main.bean"].split("\n")).toEqual([
-          'option "operating_currency" "USD"',
-          `plugin "${CURRENCY_ACCOUNTS}" "Equity:CurrencyAccounts"`,
-          "2026-01-01 open Assets:Cash",
-        ]);
-        expect(result.errors).toEqual([]);
-      },
-    );
-
-    it.each([
+      "CurrencyAccounts",
+      "Equity:trading",
+      "Equity:CA:",
+      "",
+      "  Equity:Trading\\t",
       "Equity:Trading",
-      "Capital:CA",
-      "Equity:CurrencyAccounts:Spot",
-      "Equity:2026",
       "Équité:Währung-FX",
-    ])("leaves the valid base %s as written", (config) => {
+    ])("leaves the base %j as written", (config) => {
       const files = ledger(`plugin "${CURRENCY_ACCOUNTS}" "${config}"`);
       const result = stripUnavailablePlugins(files, "main.bean");
       expect(result.strippedFiles).toBe(files);
-      expect(result.errors).toEqual([]);
-    });
-
-    it("hands the engine a valid base without its surrounding space, as stock strips it", () => {
-      const result = stripUnavailablePlugins(
-        ledger(`plugin "${CURRENCY_ACCOUNTS}" "  Equity:Trading\\t"`),
-        "main.bean",
-      );
-      expect(result.strippedFiles["main.bean"].split("\n")[1]).toBe(
-        `plugin "${CURRENCY_ACCOUNTS}" "Equity:Trading"`,
-      );
-      expect(result.errors).toEqual([]);
-    });
-
-    it("hands the engine the base of a config written over several lines, on its first", () => {
-      const result = stripUnavailablePlugins(
-        {
-          "main.bean": [
-            'option "operating_currency" "USD"',
-            `plugin "${CURRENCY_ACCOUNTS}" "`,
-            "  Equity:Trading",
-            '" ; trading',
-            "2026-01-01 open Assets:Cash",
-          ].join("\n"),
-        },
-        "main.bean",
-      );
-      expect(result.strippedFiles["main.bean"].split("\n")).toEqual([
-        'option "operating_currency" "USD"',
-        `plugin "${CURRENCY_ACCOUNTS}" "Equity:Trading"`,
-        "",
-        "",
-        "2026-01-01 open Assets:Cash",
-      ]);
       expect(result.errors).toEqual([]);
     });
 
@@ -457,7 +420,8 @@ describe("stripUnavailablePlugins", () => {
   });
 });
 
-// w31-routine/155: the engine has no `auto`, and its `pedantic` runs no check_drained.
+// w31-routine/155: the engine has no `auto`. Its `pedantic` runs stock's nine
+// plugins, check_drained among them, since 0.25 (w6/m14).
 describe("runPluginBundlesAsMembers", () => {
   const rewrite = (...lines: string[]) =>
     runPluginBundlesAsMembers({ "main.bean": lines.join("\n") }, "main.bean")[
@@ -475,11 +439,17 @@ describe("runPluginBundlesAsMembers", () => {
     ]);
   });
 
-  it("adds check_drained after pedantic, before the plugins declared after it", () => {
+  it("leaves pedantic to the engine, and moves the plugins after auto with it", () => {
+    const lines = [
+      'plugin "beancount.plugins.leafonly"',
+      'plugin "beancount.plugins.pedantic"',
+      "2026-01-01 open Assets:Cash",
+    ];
+    expect(rewrite(...lines)).toEqual(lines);
     expect(
       rewrite(
         'plugin "beancount.plugins.leafonly"',
-        'plugin "beancount.plugins.pedantic"',
+        'plugin "beancount.plugins.auto"',
         "2026-01-01 open Assets:Cash",
         '  plugin "beancount.plugins.close_tree" ; closes children',
         "2026-01-02 open Assets:Bank",
@@ -490,8 +460,8 @@ describe("runPluginBundlesAsMembers", () => {
       "2026-01-01 open Assets:Cash",
       "",
       "2026-01-02 open Assets:Bank",
-      'plugin "beancount.plugins.pedantic"',
-      'plugin "beancount.plugins.check_drained"',
+      'plugin "beancount.plugins.auto_accounts"',
+      'plugin "beancount.plugins.implicit_prices"',
       '  plugin "beancount.plugins.close_tree" ; closes children',
     ]);
   });
@@ -508,7 +478,7 @@ describe("runPluginBundlesAsMembers", () => {
   it("moves a plugin written over several lines whole, and hands members such a config", () => {
     expect(
       rewrite(
-        'plugin "beancount.plugins.pedantic"',
+        'plugin "beancount.plugins.auto"',
         'plugin "beancount.plugins.check_commodity" "{',
         "  'Assets:.*': 'USD',",
         '}" ; ignore USD',
@@ -520,8 +490,8 @@ describe("runPluginBundlesAsMembers", () => {
       "",
       "",
       "2026-01-01 open Assets:Cash",
-      'plugin "beancount.plugins.pedantic"',
-      'plugin "beancount.plugins.check_drained"',
+      'plugin "beancount.plugins.auto_accounts"',
+      'plugin "beancount.plugins.implicit_prices"',
       'plugin "beancount.plugins.check_commodity" "{',
       "  'Assets:.*': 'USD',",
       '}" ; ignore USD',
@@ -542,7 +512,7 @@ describe("runPluginBundlesAsMembers", () => {
       '; plugin "beancount.plugins.auto"\n',
       '2026-01-01 note Assets:Cash "a\nplugin "beancount.plugins.auto"\nb"\n',
       // Appended inside the open string, the members would not run.
-      'plugin "beancount.plugins.pedantic"\n2026-01-01 note Assets:Cash "open\n',
+      'plugin "beancount.plugins.auto"\n2026-01-01 note Assets:Cash "open\n',
     ]) {
       const files: FileMap = { "main.bean": source };
       expect(runPluginBundlesAsMembers(files, "main.bean")).toBe(files);

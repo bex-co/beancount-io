@@ -6,7 +6,9 @@
  * a header's repeat, so the journal, an entry's context and BQL listed it,
  * `length(tags)` counted it, `SELECT DISTINCT tags` split one set into two
  * rows, and the entry hashed apart from its `#trip` twin. A typed write with
- * `tags: ["trip", "trip"]` wrote the repeat.
+ * `tags: ["trip", "trip"]` wrote the repeat. The parse handed the engine each
+ * repeat blank; since 0.25 the engine reads the set itself, and is handed
+ * the header as written (w6/m14).
  *
  * The tags, links and hashes below are stock's on the same text
  * (`loader.load_string` and `compare.hash_entry(entry, exclude_meta=True)`,
@@ -24,7 +26,6 @@ import { createBookedBlockParser } from "@/foundation/rustledger/booked-block-pa
 import { entryInputToText } from "@/foundation/rustledger/entry-build";
 import { parseLedgerFiles } from "@/foundation/rustledger/engine";
 import { hashEntry } from "@/foundation/rustledger/entry-hash";
-import { loadRustledger } from "@/foundation/rustledger/loader";
 import { committingRepo } from "./entry-move";
 import { fileMapRepoFactory } from "./single-file-repo";
 
@@ -95,18 +96,6 @@ async function parsed(text: string) {
 
 export async function verifyRepeatedHeaderTags(): Promise<void> {
   const text = REPRO.join("\n");
-  // The raw engine still reads the repeat. Once it reads a set, delete
-  // repeated-header-tags.ts and the reads of it.
-  const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles({ "main.bean": text }, "main.bean");
-  const rawTags = transactionsOf(raw.getDirectives())[0]?.tags;
-  raw.free();
-  deepStrictEqual(
-    rawTags,
-    ["trip", "trip"],
-    "the raw engine reads a header's repeated tag once now; check the shapes below with the rewrite gone, then drop the w31-routine/417 workaround",
-  );
-
   const lf = await parsed(text);
   deepStrictEqual(
     { errors: lf.errors.map((error) => error.message), read: read(lf.directives) },

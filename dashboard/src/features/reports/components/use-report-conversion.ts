@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { setCookie } from "@/common/hooks/use-cookie-storage-state/cookie";
+import { keepStatementBranchKey } from "@/common/lib/statement-branch-key";
 import type { ConversionOption } from "@/common/types/chart";
 import {
   reportConversionCookieKey,
@@ -43,6 +44,8 @@ export function useReportConversion(
         to: ".",
         search: (previous) => ({ ...previous, conversion: value }),
         replace: true,
+        // A statement's branch choices stay with the entry it replaces.
+        state: keepStatementBranchKey,
         resetScroll: false,
       }),
     [navigate],

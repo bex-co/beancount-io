@@ -88,10 +88,10 @@ const AMBIGUOUS =
 const UNSOLD = ["Assets:Broker QAX 4"];
 
 export async function verifyBookingMethods(): Promise<void> {
-  // The raw engine books an ambiguous sale under `option "booking_method"
-  // "fifo"`, and drops an `open` naming a method it does not know. Once it
-  // refuses the first and opens the second, check its errors against stock's
-  // and drop withStockBookingMethods.
+  // The raw engine drops an `open` naming a method it does not know. Since
+  // 0.25 it refuses an ambiguous sale under `option "booking_method" "fifo"`
+  // as stock does, in its own words (w6/m14). Once it opens the second too,
+  // check its errors against stock's and drop withStockBookingMethods.
   const mod = await loadRustledger();
   const option = mod.Ledger.fromFiles(
     sale('option "booking_method" "fifo"'),
@@ -101,8 +101,11 @@ export async function verifyBookingMethods(): Promise<void> {
   option.free();
   deepStrictEqual(
     optionErrors,
-    [],
-    'the raw engine no longer books an ambiguous sale under option "booking_method" "fifo"; check its error against stock\'s, then drop the w31-routine/246 option rule',
+    [
+      'Ambiguous lot match for QAX: 2 lots match in Assets:Broker (2026-01-04, "sell")',
+      'Invalid value "fifo" for option "booking_method": expected one of STRICT, STRICT_WITH_SIZE, FIFO, LIFO, HIFO, AVERAGE, NONE',
+    ],
+    'the raw engine refuses an ambiguous sale under option "booking_method" "fifo", in its own words (w31-routine/246)',
   );
   const open = mod.Ledger.fromFiles(
     bought('2026-01-01 open Assets:Broker "fifo"'),

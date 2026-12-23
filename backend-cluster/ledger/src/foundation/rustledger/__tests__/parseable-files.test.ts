@@ -1,23 +1,16 @@
-import type { DirectiveJson, QueryResult } from "@rustledger/wasm";
+import type { DirectiveJson } from "@rustledger/wasm";
 import {
   commentSkippedLines,
   isSkippedLine,
   parseableFiles,
-  percentFlagStandIn,
-  readAsWritten,
   withCompoundTotalCosts,
-  withCollapsedSigns,
   withCurrencyOnlyCompoundCosts,
-  withFlagsSpacedFromAccounts,
   withLeadingZeros,
   withoutLowercaseBoolDirectives,
   withoutOptionsWithTrailers,
   withoutRefusedDateDirectives,
   withoutRefusedStatements,
   withoutStrayQuoteDirectives,
-  withPercentFlagCells,
-  withPercentFlags,
-  withStockDates,
   withStockToleranceFromCost,
   withDeclarationsRecovered,
   withTotalCostsRead,
@@ -127,134 +120,16 @@ describe("withLeadingZeros", () => {
 });
 
 // w31-routine/227: Beancount reads `--5.00` as 5.00; rustledger refused the second
-// sign and kept the posting at -5.00, so a refund counted as a charge.
-describe("withCollapsedSigns", () => {
-  const posting = (amount: string) => `  Expenses:Food  ${amount} USD`;
-
-  it.each([
-    // The note's table: each form as the one sign stock reads it with.
-    ["--5.00", " +5.00"],
-    ["- -5.00", "  +5.00"],
-    ["-+5", " -5"],
-    ["+-5", " -5"],
-    ["---5", "  -5"],
-    ["5 - --2", "5 -  +2"],
-    ["10 EUR @ --1.10", "10 EUR @  +1.10"],
-    // Spaced, before a parenthesis, after `*` and `(`, and in a cost.
-    ["- - 5", "   +5"],
-    ["-+-5", "  +5"],
-    ["++5", " +5"],
-    ["--(2)", " +(2)"],
-    ["5 * --2", "5 *  +2"],
-    ["5*-+2", "5* -2"],
-    ["(1+2)---3", "(1+2)- +3"],
-    ["(--2)", "( +2)"],
-    ["10 VTI {--5", "10 VTI { +5"],
-    // One sign apart from its number after an operator, which the engine
-    // refused as trailing tokens.
-    ["5 * - 2", "5 *  -2"],
-    ["3 + - 5", "3 +  -5"],
-    ["5 - - 2", "5 -  -2"],
-    ["2 + ( + 3)", "2 + (  +3)"],
-  ])("writes %j as %j, keeping every column", (written, read) => {
-    const source = posting(written);
-    const rewritten = withCollapsedSigns(source);
-    expect(rewritten).toBe(posting(read));
-    expect(rewritten).toHaveLength(source.length);
-  });
-
-  it("collapses a run in a balance, a price, a custom value and metadata", () => {
-    const source = [
-      '2026-02-01 * "refund"',
-      "  amount: --5.00 USD",
-      "  Expenses:Food  --5.00 USD",
-      "  Assets:Cash    -5.00 USD",
-      "2026-02-02 balance Assets:Cash  --5.00 ~ --0.01 USD",
-      "2026-02-03 price EUR --1.10 USD",
-      '2026-02-04 custom "budget" Expenses:Food --5 USD',
-      "",
-    ].join("\n");
-    expect(withCollapsedSigns(source).split("\n")).toEqual([
-      '2026-02-01 * "refund"',
-      "  amount:  +5.00 USD",
-      "  Expenses:Food   +5.00 USD",
-      "  Assets:Cash    -5.00 USD",
-      "2026-02-02 balance Assets:Cash   +5.00 ~  +0.01 USD",
-      "2026-02-03 price EUR  +1.10 USD",
-      '2026-02-04 custom "budget" Expenses:Food  +5 USD',
-      "",
-    ]);
-  });
-
-  it("leaves one sign, binary operators and the controls that already read right alone", () => {
-    for (const amount of [
-      "-5.00",
-      "+5",
-      "- 5",
-      "5 - 2",
-      "5 - -2",
-      "5 -2",
-      "5--2",
-      "5 * -2",
-      "-2 * 3 + 4",
-      "-(-5.00)",
-      "1,000.00 - -2",
-    ]) {
-      expect(withCollapsedSigns(posting(amount))).toBe(
-        amount === "- 5" ? posting(" -5") : posting(amount),
-      );
-    }
-  });
-
-  it("leaves strings, comments, accounts, currencies, tags, links, keys and dates alone", () => {
-    const source = [
-      '2026-02-01 * "pay --5" "minus - 5" #tag--5 ^link--5',
-      '  memo--x: "--5"',
-      "  Assets:A--5  1 X--5 ; refund --5, then - 5",
-      "  Assets:B-1--2  -1 AB-C",
-      '2026-02-02 note Assets:A--5 "was\n--5 over two lines"',
-      "",
-    ].join("\n");
-    expect(withCollapsedSigns(source)).toBe(source);
-  });
-
-  it("leaves a run that starts a line, which would otherwise be indented", () => {
-    const source = [
-      '2026-02-01 * "x"',
-      "  Assets:Cash  1 USD",
-      "--5 not a posting",
-      "- 5 not one either",
-      "+ - 5",
-      "",
-    ].join("\n");
-    expect(withCollapsedSigns(source)).toBe(source);
-  });
-
-  it("is applied to the files the engine parses after the leading zero, and nothing else changes", () => {
-    const files = {
-      "main.bean":
-        '2026-02-01 * "refund written by an importer"\n  Expenses:Food  --5.00 USD\n  Assets:Cash  --.5 USD\n',
-    };
-    expect(parseableFiles(files, "main.bean")["main.bean"]).toBe(
-      '2026-02-01 * "refund written by an importer"\n  Expenses:Food   +5.00 USD\n  Assets:Cash   +0.5 USD\n',
-    );
-    const plain = {
-      "main.bean": '2026-02-01 * "a - 5 note"\n  Expenses:Food  -5.00 USD\n',
-    };
-    expect(parseableFiles(plain, "main.bean")).toBe(plain);
-  });
-});
-
-// w31-routine/228: the division rewrite runs after the leading zero and the signs, so
-// it reads the number and the one sign stock reads.
+// sign and kept the posting at -5.00, so a refund counted as a charge. Since
+// 0.25 it reads the signs itself, so they stay as written (w6/m14).
 describe("parseableFiles and a division", () => {
-  it("writes the quotient after the leading zero and the signs", () => {
+  it("writes the quotient after the leading zero and over the signs", () => {
     const files = {
       "main.bean":
         '2026-02-01 * "split"\n  Expenses:Food  .5 / 2 USD\n  Expenses:Food  --5 / 2 USD\n  Assets:Cash  -2.54 USD\n',
     };
     expect(parseableFiles(files, "main.bean")["main.bean"]).toBe(
-      '2026-02-01 * "split"\n  Expenses:Food  0.25    USD\n  Expenses:Food   2.5    USD\n  Assets:Cash  -2.54 USD\n',
+      '2026-02-01 * "split"\n  Expenses:Food  0.25    USD\n  Expenses:Food  2.5     USD\n  Assets:Cash  -2.54 USD\n',
     );
   });
 });
@@ -262,14 +137,17 @@ describe("parseableFiles and a division", () => {
 // w31-routine/267: a custom value is evaluated after the leading zero and the signs,
 // and before the division rewrite, which would hand it a negative number to
 // read as a subtraction from the value before.
+// Since 0.25 the engine evaluates a custom value's expression as stock does
+// (w31-routine/267, w6/m14): only the leading zero is written as stock reads
+// it, and the signs and the quotient are left for the engine.
 describe("parseableFiles and a custom value written as an expression", () => {
-  it("evaluates each custom value whole, as stock does", () => {
+  it("hands the engine each custom value's expression", () => {
     const files = {
       "main.bean":
         '2026-01-01 custom "budget" Expenses:Food "monthly" .5 + --(2) USD\n2026-01-01 custom "pair" 3.7 54.59 / (6) - 50.31\n',
     };
     expect(parseableFiles(files, "main.bean")["main.bean"]).toBe(
-      '2026-01-01 custom "budget" Expenses:Food "monthly" 2.5         USD\n2026-01-01 custom "pair" 3.7 -41.21166666666666666666666667\n',
+      '2026-01-01 custom "budget" Expenses:Food "monthly" 0.5 + --(2) USD\n2026-01-01 custom "pair" 3.7 54.59 / (6) - 50.31\n',
     );
   });
 });
@@ -521,9 +399,8 @@ describe("withoutRefusedDateDirectives", () => {
       "main.bean": [
         ...OPENS,
         "",
-        ...kept.slice(0, 3),
-        "  padded: 2026-02-28 ",
-        ...kept.slice(4),
+        // Since 0.25 the engine reads `2026-02-028` itself (w6/m14).
+        ...kept,
         "popmeta due:",
         "",
         "",
@@ -1416,9 +1293,11 @@ describe("declarations stock's parser reads past an error", () => {
     ]);
   });
 
-  it("reads an indented include outside a dated directive as the engine does", () => {
+  // Since 0.25 the engine drops it, where stock reads it past its
+  // `unexpected INDENT` (w6/m14).
+  it("hands the engine an indented include outside a dated directive from its line's start", () => {
     const lines = [...OPENS, "", '  include "sub.bean"', ""];
-    expect(engine(lines)).toEqual(lines);
+    expect(engine(lines)).toEqual([...OPENS, "", 'include   "sub.bean"', ""]);
   });
 
   it.each([
@@ -2395,7 +2274,6 @@ describe("withCompoundTotalCosts", () => {
     const source = [
       '2026-08-22 * "sell"',
       "  Assets:Broker  -5 VTI {100 # 500 USD}",
-      "  Assets:Broker  -5 VTI {{0 # 500 USD}}",
       "  Assets:Broker  -5 VTI {100 USD}",
       '  Assets:Broker  -5 VTI {500 USD, "lotA"}',
       "  Assets:Broker  -5 VTI {{500}}",
@@ -2522,6 +2400,43 @@ describe("withCompoundTotalCosts", () => {
     ]);
     expect(rewritten.split("\n").length).toBe(source.split("\n").length);
   });
+
+  // w6/m14: since 0.25 the engine refuses a total with a per-unit part and
+  // drops the transaction; stock books the total, ignoring the part.
+  it("writes a total with a per-unit part as its total", () => {
+    expect(
+      withCompoundTotalCosts(
+        "  Assets:Broker  -5 VTI {{0 # 500 USD}}\n  Assets:Broker  -5 VTI {{100 # 5 USD}}",
+      ),
+    ).toBe(
+      "  Assets:Broker  -5 VTI {    0 # 500 USD}\n  Assets:Broker  -5 VTI {      0 # 5 USD}",
+    );
+  });
+
+  // Stock books 10 VTI at 0.5 USD under the label or the date written: the
+  // date read as the transaction's, and the labelled lot was gone (w6/m14).
+  it.each([
+    ['{{"lot1", 100 # 5 USD}}', '{"lot1",       0 # 5 USD}'],
+    ['{{"a # b, c", 100 # 5 USD}}', '{"a # b, c",       0 # 5 USD}'],
+    ["{{2026-01-01, 100 # 5 USD}}", "{2026-01-01,       0 # 5 USD}"],
+    [
+      '{{2026-01-01, "l", 1,000.50 # 5 USD, *}}',
+      '{2026-01-01, "l",            0 # 5 USD, *}',
+    ],
+    ["{{100 # 5 /6E}}", "{      0 # 5 /6E}"],
+  ])("keeps what a total's per-unit part follows: %s", (cost, expected) => {
+    expect(withCompoundTotalCosts(`  Assets:Broker  10 VTI ${cost}`)).toBe(
+      `  Assets:Broker  10 VTI ${expected}`,
+    );
+  });
+
+  it.each(["{{2026-01-01 # 5 USD}}", '{{"lot1" # 5 USD}}', "{{1 2 # 5 USD}}"])(
+    "leaves a part that is no number, a syntax error: %s",
+    (cost) => {
+      const line = `  Assets:Broker  10 VTI ${cost}`;
+      expect(withCompoundTotalCosts(line)).toBe(line);
+    },
+  );
 
   it("leaves a total cost inside a string or a comment alone", () => {
     const source = [
@@ -2753,422 +2668,6 @@ describe("withTotalCostsRead", () => {
  * and refusing the transaction. The parse hands the engine a flag no line of
  * the ledger uses and reads `%` back. The live run is `scripts/percent-flags.ts`.
  */
-describe("% flags", () => {
-  const ledger = [
-    "2026-01-01 open Assets:Cash",
-    "",
-    '2026-02-05 * "posting flags"',
-    "  % Assets:Cash  -7 USD",
-    "\t%\tExpenses:Food  7 USD",
-    "",
-    '2026/2/6 %"transaction flag" "50% off" ; 5% back',
-    "  Assets:Cash  -1 USD",
-    "  Expenses:Food",
-    "",
-  ].join("\n");
-
-  it("writes each % after a date or opening an indented line as the stand-in, keeping every column", () => {
-    const written = withPercentFlags(ledger, "&");
-    expect(written.split("\n")).toEqual([
-      "2026-01-01 open Assets:Cash",
-      "",
-      '2026-02-05 * "posting flags"',
-      "  & Assets:Cash  -7 USD",
-      "\t&\tExpenses:Food  7 USD",
-      "",
-      '2026/2/6 &"transaction flag" "50% off" ; 5% back',
-      "  Assets:Cash  -1 USD",
-      "  Expenses:Food",
-      "",
-    ]);
-    expect(written).toHaveLength(ledger.length);
-  });
-
-  it("leaves a % in a string, a comment, a column-0 line or mid-line alone", () => {
-    const source = [
-      '2026-02-05 note Assets:Cash "rates:',
-      "  % not a flag",
-      '2026-02-06 %"',
-      "; 2026-02-07 % commented",
-      "% org line",
-      "  Assets:Cash  -1 USD ; % fee",
-      "  rate: 5%",
-      "",
-    ].join("\n");
-    expect(withPercentFlags(source, "&")).toBe(source);
-  });
-
-  it("chooses a stand-in no dated or indented line of any file starts with", () => {
-    expect(percentFlagStandIn({ "main.bean": ledger })).toBe("&");
-    expect(
-      percentFlagStandIn({
-        "main.bean": ledger,
-        "b.bean": '2026-03-01 & "x"\n  Assets:Cash 1 USD\n',
-      }),
-    ).toBe("?");
-    // `&` and `?` taken, and a % with no space after it: no capital fits.
-    expect(
-      percentFlagStandIn({
-        "main.bean": ledger,
-        "b.bean": '2026-03-01 & "x"\n  ?Assets:Cash 1 USD\n',
-      }),
-    ).toBeUndefined();
-    // With a space after every %, a capital nobody writes as a flag.
-    expect(
-      percentFlagStandIn({
-        "main.bean":
-          '2026-03-01 & "x"\n  ? Assets:Cash 1 USD\n  Q Assets:Cash 1 USD\n2026-03-02 % "y"\n  % Assets:Cash 1 USD\n',
-      }),
-    ).toBe("X");
-  });
-
-  it("chooses a capital for a bare % header, at the end of its line or its file, beside & and ? flags (w31-routine/303)", () => {
-    const flags =
-      '2026-01-02 & "Bakery"\n  Assets:Cash  -4 USD\n2026-01-03 ? "Cafe"\n  Assets:Cash  -3 USD\n';
-    const bare = "2026-01-17 %\n  Expenses:Food  10 USD\n  Assets:Cash\n";
-    expect(percentFlagStandIn({ "main.bean": `${flags}${bare}` })).toBe("Q");
-    expect(
-      percentFlagStandIn({
-        "main.bean": `${flags}${bare}`.replace(/\n/gu, "\r\n"),
-      }),
-    ).toBe("Q");
-    expect(percentFlagStandIn({ "main.bean": `${flags}2026-01-17 %` })).toBe(
-      "Q",
-    );
-    // A posting's % glued to its account is spaced first (w31-routine/256).
-    expect(
-      percentFlagStandIn({
-        "main.bean": `${flags}${bare}`.replace(
-          "  Assets:Cash\n",
-          "  %Assets:Cash\n",
-        ),
-      }),
-    ).toBe("Q");
-    expect(
-      parseableFiles({ "main.bean": `${flags}${bare}` }, "main.bean"),
-    ).toEqual({
-      "main.bean": `${flags}2026-01-17 Q\n  Expenses:Food  10 USD\n  Assets:Cash\n`,
-    });
-  });
-
-  it("chooses nothing when no % flag is written", () => {
-    expect(
-      percentFlagStandIn({
-        "main.bean":
-          '2026-03-01 * "50% off" ; 5%\n  Assets:Cash 1 USD\n% org\n',
-      }),
-    ).toBeUndefined();
-  });
-
-  it("is applied to the files the engine parses, includes too", () => {
-    const files = {
-      "main.bean": 'include "b.bean"\n2026-03-01 & "x"\n  Assets:Cash 1 USD\n',
-      "b.bean": '2026-03-02 % "y"\n  % Assets:Cash 1 USD\n% org "line\n',
-    };
-    expect(parseableFiles(files, "main.bean")).toEqual({
-      "main.bean": files["main.bean"],
-      "b.bean": '2026-03-02 ? "y"\n  ? Assets:Cash 1 USD\n; org "line\n',
-    });
-  });
-
-  const transaction = (flag: string, postingFlag?: string): DirectiveJson => ({
-    type: "transaction",
-    date: "2026-03-02",
-    flag,
-    narration: "y",
-    tags: [],
-    links: [],
-    postings: [
-      {
-        account: "Assets:Cash",
-        units: { number: "1", currency: "USD" },
-        ...(postingFlag === undefined ? {} : { flag: postingFlag }),
-      },
-    ],
-  });
-
-  it("reads the stand-in back as % on a transaction and a posting, and no other flag", () => {
-    const files = {
-      "main.bean": '2026-03-01 & "x"\n  Assets:Cash 1 USD\n',
-      "b.bean": '2026-03-02 % "y"\n  % Assets:Cash 1 USD\n',
-    };
-    expect(
-      readAsWritten(
-        [transaction("?", "?"), transaction("&", "&"), transaction("*")],
-        files,
-      ),
-    ).toEqual([transaction("%", "%"), transaction("&", "&"), transaction("*")]);
-    const unflagged = [transaction("&", "&")];
-    expect(readAsWritten(unflagged, { "main.bean": "" })).toEqual([
-      transaction("&", "&"),
-    ]);
-  });
-
-  it("reads the stand-in back as % in BQL's flag columns only", () => {
-    const result = (): QueryResult => ({
-      columns: ["flag", "POSTING_FLAG", "entry.flag", "narration", "f"],
-      rows: [
-        ["?", "?", "?", "?", "?"],
-        ["*", null, "*", "x", "*"],
-      ],
-      errors: [],
-    });
-    expect(withPercentFlagCells(result(), "?").rows).toEqual([
-      ["%", "%", "%", "?", "?"],
-      ["*", null, "*", "x", "*"],
-    ]);
-    expect(withPercentFlagCells(result(), undefined)).toEqual(result());
-  });
-});
-
-/**
- * w31-routine/256. Stock's lexer reads `!`, `*`, `&`, `?` and `%` as tokens of their
- * own, so `  !Assets:Cash  -5.00 USD` is a `!` posting; rustledger 0.24
- * refused the line and dropped the posting. The live check against stock is
- * `scripts/flags-against-accounts.ts` (`verify:rustledger`).
- */
-describe("flags written against their accounts", () => {
-  it("spaces each flag stock reads from its account, the space taken from the indent", () => {
-    const source = [
-      '2026-11-30 * "qa"',
-      "  !Assets:Cash  -5.00 USD",
-      "  *Assets:Cash  -5.00 USD",
-      "  &Assets:Cash  -5.00 USD",
-      "  ?Assets:Cash  -5.00 USD",
-      "  %Assets:Cash  -5.00 USD",
-      "\t\t!Expenses:Food  5 USD ; fee",
-      "    !Активы:Cash",
-      "  !资产:现金",
-      "",
-    ].join("\n");
-    const written = withFlagsSpacedFromAccounts(source).split("\n");
-    expect(written).toEqual([
-      '2026-11-30 * "qa"',
-      " ! Assets:Cash  -5.00 USD",
-      " * Assets:Cash  -5.00 USD",
-      " & Assets:Cash  -5.00 USD",
-      " ? Assets:Cash  -5.00 USD",
-      " % Assets:Cash  -5.00 USD",
-      "\t! Expenses:Food  5 USD ; fee",
-      "   ! Активы:Cash",
-      " ! 资产:现金",
-      "",
-    ]);
-    // The account, and every column after it, stays where it was written.
-    const accountAt = (line: string) => line.search(/[^\s!*&?%]/u);
-    source.split("\n").forEach((was, at) => {
-      expect(written[at]).toHaveLength(was.length);
-      expect(accountAt(written[at]!)).toBe(accountAt(was));
-    });
-  });
-
-  it("grows a line by one where a one-character indent has no space to give", () => {
-    expect(
-      withFlagsSpacedFromAccounts(
-        '2026-11-30 * "qa"\n\t!Assets:Cash\t-5.00 USD\n %Assets:Cash\n',
-      ),
-    ).toBe('2026-11-30 * "qa"\n\t! Assets:Cash\t-5.00 USD\n % Assets:Cash\n');
-  });
-
-  it("leaves spaced flags, a tag, a header, a key, a column-0 line, strings and comments alone", () => {
-    const source = [
-      '2026-11-30 !"payee" "flag against the payee"',
-      "  ! Assets:Cash  -5.00 USD",
-      "  &\tAssets:Cash  -5.00 USD",
-      "  M Assets:Cash  -5.00 USD",
-      "  #Assets:Cash  -5.00 USD",
-      "  # Assets:Cash  -5.00 USD",
-      "  PAssets:Cash  -5.00 USD",
-      '  !note: "x"',
-      "  !!Assets:Cash",
-      "!Assets:Cash  -5.00 USD",
-      '2026-12-01 note Assets:Cash "two lines',
-      '  !Assets:Cash inside a string"',
-      "  Assets:Cash  -5.00 USD ; !Assets:Cash",
-      "",
-    ].join("\n");
-    expect(withFlagsSpacedFromAccounts(source)).toBe(source);
-  });
-
-  it("is applied to the files the engine parses, includes too, before the % stand-in", () => {
-    const files = {
-      "main.bean":
-        'include "b.bean"\n2026-03-01 & "x"\n  ?Assets:Cash  1 USD\n  Equity:Opening\n',
-      "b.bean": '2026-03-02 * "y"\n  %Assets:Cash  1 USD\n  Equity:Opening\n',
-    };
-    // `&` and `?` are taken, and the `%` is spaced first, so a capital stands in.
-    expect(percentFlagStandIn(files)).toBe("Q");
-    expect(parseableFiles(files, "main.bean")).toEqual({
-      "main.bean":
-        'include "b.bean"\n2026-03-01 & "x"\n ? Assets:Cash  1 USD\n  Equity:Opening\n',
-      "b.bean": '2026-03-02 * "y"\n Q Assets:Cash  1 USD\n  Equity:Opening\n',
-    });
-  });
-});
-
-/**
- * w31-routine/258. Stock's lexer reads a date's year from four digits or more and its
- * month and day from any number, each with `int()`, so `2026-01-005` is
- * 2026-01-05 and bean-check 3.2.3 reads it clean. rustledger 0.24 refused the
- * directive (`parse error: unexpected input`), lost a cost date's
- * transaction, and read a metadata or `custom` value as 5. The live engine
- * run is `scripts/stock-dates.ts`.
- */
-describe("withStockDates", () => {
-  it("writes each date part the engine cannot read at its width, the token padded to its length", () => {
-    const source = [
-      '2026-01-005 * "x"',
-      '2026-001-05 * "x"',
-      '02026-01-05 * "x"',
-      '002026-01-05 * "x"',
-      '2026/01/005 * "x"',
-      "2026-1-0005 open Assets:Cash",
-      "2026-01-006 balance Assets:Cash  -6 USD",
-      "2026-01-005 price QAX  6 USD",
-      "  Assets:Stock  1 QAX {6 USD, 2026-01-005}",
-      "  Assets:Stock  1 QAX {6 USD,2026-01-005}",
-      "  Assets:Stock  -1 QAX {2026-01-005}",
-      "  due: 2026-01-005",
-      '2026-01-02 custom "x" 2026-01-005 "after"',
-      "",
-    ].join("\n");
-    const written = withStockDates(source).split("\n");
-    expect(written).toEqual([
-      '2026-01-05  * "x"',
-      '2026-01-05  * "x"',
-      '2026-01-05  * "x"',
-      '2026-01-05   * "x"',
-      '2026/01/05  * "x"',
-      "2026-1-05   open Assets:Cash",
-      "2026-01-06  balance Assets:Cash  -6 USD",
-      "2026-01-05  price QAX  6 USD",
-      "  Assets:Stock  1 QAX {6 USD, 2026-01-05 }",
-      "  Assets:Stock  1 QAX {6 USD,2026-01-05 }",
-      "  Assets:Stock  -1 QAX {2026-01-05 }",
-      "  due: 2026-01-05 ",
-      '2026-01-02 custom "x" 2026-01-05  "after"',
-      "",
-    ]);
-    source.split("\n").forEach((was, at) => {
-      expect(written[at]).toHaveLength(was.length);
-    });
-  });
-
-  it("leaves dates the engine reads, values stock refuses, other tokens, strings and comments alone", () => {
-    const source = [
-      '2026-01-05 * "x" "2026-01-005 in a string"',
-      '2026-1-5 * "x"',
-      "2026/01/05 open Assets:Cash ; opened 2026-01-005",
-      '20260-01-05 * "year past 9999"',
-      '00000-01-05 * "year 0"',
-      '2026-01-0100 * "day 100"',
-      '2026-0100-01 * "month 100"',
-      "2026-01-01 open Assets:2026-01-005",
-      '2026-01-01 * "x" #trip-2026-01-005 ^inv-2026-001-05',
-      "  Assets:Cash  1,2026-01-005 USD",
-      "  Assets:Cash  1.2026-01-005 USD",
-      '2026-12-01 note Assets:Cash "two lines',
-      '2026-01-005 inside a string"',
-      "",
-    ].join("\n");
-    expect(withStockDates(source)).toBe(source);
-  });
-
-  it("is applied to the files the engine parses, includes too", () => {
-    const files = {
-      "main.bean":
-        'include "b.bean"\n2026-01-001 open Assets:Cash\n2026-01-01 open Equity:Opening\n',
-      "b.bean": '2026-001-05 * "y"\n  Assets:Cash  1 USD\n  Equity:Opening\n',
-    };
-    expect(parseableFiles(files, "main.bean")).toEqual({
-      "main.bean":
-        'include "b.bean"\n2026-01-01  open Assets:Cash\n2026-01-01 open Equity:Opening\n',
-      "b.bean": '2026-01-05  * "y"\n  Assets:Cash  1 USD\n  Equity:Opening\n',
-    });
-  });
-
-  // w31-routine/609: colon-glued metadata dates (`  due:02026-01-05`,
-  // `pushmeta due:02026-01-05`) are rewritten while account colons, strings,
-  // comments and invalid single-char keys stay untouched.
-  it("rewrites colon-glued extended metadata dates without touching account colons or strings", () => {
-    const source = [
-      "  due:02026-01-05",
-      "    due:02026-01-05",
-      "\tdue:2026-01-005",
-      "  due:2026-001-05",
-      "  due:2026/01/005",
-      "pushmeta due:02026-01-05",
-      "pushmeta\tdue:2026-01-005",
-      "  due:-02026-01-05",
-      "  due:2026/01/05",
-      "2026-01-01 open Assets:2026-01-005",
-      "  due:Assets:2026-01-005",
-      "2026-01-01 open Assets:2025ab:2026-01-005",
-      "  a:02026-01-05",
-      '  memo: "due:02026-01-05"',
-      "  ; due:02026-01-05",
-      "",
-    ].join("\n");
-    const written = withStockDates(source).split("\n");
-    expect(written).toEqual([
-      "  due:2026-01-05 ",
-      "    due:2026-01-05 ",
-      "\tdue:2026-01-05 ",
-      "  due:2026-01-05 ",
-      "  due:2026/01/05 ",
-      "pushmeta due:2026-01-05 ",
-      "pushmeta\tdue:2026-01-05 ",
-      "  due:-2026-01-05 ",
-      "  due:2026/01/05",
-      "2026-01-01 open Assets:2026-01-005",
-      "  due:Assets:2026-01-005",
-      "2026-01-01 open Assets:2025ab:2026-01-005",
-      "  a:02026-01-05",
-      '  memo: "due:02026-01-05"',
-      "  ; due:02026-01-05",
-      "",
-    ]);
-    source.split("\n").forEach((was, at) => {
-      expect(written[at]).toHaveLength(was.length);
-    });
-  });
-
-  it("blanks directives and pushmeta statements holding colon-glued refused dates in parseableFiles", () => {
-    const files = {
-      "main.bean": [
-        "2026-01-01 open Assets:Cash USD",
-        "2026-01-01 open Expenses:Food USD",
-        "pushmeta due:2026-02-30",
-        '2026-01-02 * "Coffee"',
-        "  due:2026-02-30",
-        "  Assets:Cash  -5 USD",
-        "  Expenses:Food  5 USD",
-        '2026-01-03 * "Keep"',
-        "  due:02026-01-05",
-        "  Assets:Cash  -1 USD",
-        "  Expenses:Food  1 USD",
-        "",
-      ].join("\n"),
-    };
-    expect(parseableFiles(files, "main.bean")["main.bean"]).toBe(
-      [
-        "2026-01-01 open Assets:Cash USD",
-        "2026-01-01 open Expenses:Food USD",
-        "",
-        "",
-        "",
-        "",
-        "",
-        '2026-01-03 * "Keep"',
-        "  due:2026-01-05 ",
-        "  Assets:Cash  -1 USD",
-        "  Expenses:Food  1 USD",
-        "",
-      ].join("\n"),
-    );
-  });
-});
-
 // w31-routine/560: `withGlobIncludesListed` runs after declaration recovery
 // and refused-statement blanking, and skips lines inside multiline strings.
 describe("parseableFiles and glob includes", () => {
@@ -3177,9 +2676,8 @@ describe("parseableFiles and glob includes", () => {
       "main.bean":
         '2026-08-30 custom "memo" "first\ninclude " 2 * 3 "second"\n',
     };
-    expect(parseableFiles(custom, "main.bean")["main.bean"]).toBe(
-      '2026-08-30 custom "memo" "first\ninclude " 6     "second"\n',
-    );
+    // The engine evaluates `2 * 3` itself since 0.25 (w6/m14).
+    expect(parseableFiles(custom, "main.bean")).toBe(custom);
 
     const commentedStar = {
       "main.bean": '2026-08-30 custom "memo" "first\ninclude " ; * "\n',
@@ -3192,5 +2690,24 @@ describe("parseableFiles and glob includes", () => {
     expect(parseableFiles(recoveredUnmatched, "main.bean")["main.bean"]).toBe(
       'include    "\0qa-20261214/[*][*].bean"\n',
     );
+  });
+});
+
+// The engine drops a leading byte-order mark on load, so the declaration on
+// the line under it is recovered as on any other line (w31-routine/563, w6/m14).
+describe("parseableFiles and a leading byte-order mark", () => {
+  const pad = "2026-08-02 pad Assets:Cash Equity:Opening";
+  it("recovers an indented declaration behind the mark as without it", () => {
+    const plain = parseableFiles({ "main.bean": `  ${pad}\n` }, "main.bean");
+    expect(
+      parseableFiles({ "main.bean": `\uFEFF  ${pad}\n` }, "main.bean"),
+    ).toEqual(plain);
+    expect(plain["main.bean"]).toMatch(/^2026-08-02 +pad /u);
+  });
+
+  it("hands the engine the text without the mark", () => {
+    expect(
+      parseableFiles({ "main.bean": `\uFEFF${pad}\n` }, "main.bean"),
+    ).toEqual({ "main.bean": `${pad}\n` });
   });
 });

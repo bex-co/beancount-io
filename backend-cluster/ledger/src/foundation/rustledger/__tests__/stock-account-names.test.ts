@@ -63,6 +63,8 @@ describe("an account stock refuses and the engine reads", () => {
     ["Devanagari", "खाना"],
     ["titlecase", "ǅx"],
     ["mixed", "食Food"],
+    // A lowercase letter, which the engine starts a part with since 0.25.
+    ["lowercase", "éx"],
   ])(
     "is reported on every line that writes a first part in %s",
     (_label, part) => {
@@ -161,10 +163,10 @@ describe("an account stock refuses and the engine reads", () => {
     "2026-01-01 open Expenses:Еда USD",
     "2026-01-01 open Expenses:Ǆx USD",
     "2026-01-01 open Expenses:1食物 USD",
-    // A part the engine cannot read is `unreadable-accounts.ts`'s, and a root
-    // it cannot start is its own parse error.
+    // A later part in another script's digits, which the engine reads as
+    // written since 0.25 (w6/m14), and a root it cannot start, its own parse
+    // error.
     "2026-01-01 open Assets:Bank:۱۲۳۴ USD",
-    "2026-01-01 open Expenses:éx USD",
     "2026-01-01 open éxpenses:Food USD",
     // Not an account: a string, a comment, a tag or a link.
     '2026-01-01 note Assets:Cash "moved to Expenses:食物"',
@@ -585,5 +587,21 @@ describe("Beancount's account rules", () => {
     ["", false],
   ])("is_valid_leaf(%j) is %s", (value, valid) => {
     expect(isValidLeafAccount(value)).toBe(valid);
+  });
+});
+
+describe("an engine error in a file the map does not hold", () => {
+  it("is kept, and the stock errors are still reported", () => {
+    const main = "2026-08-30 open Expenses:食物 USD\n";
+    const streamError = engineError(
+      'Invalid account name "Expenses:食物": account must start with one of: Assets, Liabilities, Equity, Income, Expenses.',
+      "E1005",
+      "__plugin_transformed__.bean",
+      3,
+    );
+    expect(errorsOf(main, undefined, [streamError])).toEqual([
+      `__plugin_transformed__.bean:3:1 E1005 ${streamError.message}`,
+      `main.bean:1:17 ${invalid("Expenses:食物")}`,
+    ]);
   });
 });

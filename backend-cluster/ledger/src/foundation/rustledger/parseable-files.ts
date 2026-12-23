@@ -1,4 +1,4 @@
-import type { DirectiveJson, FileMap, QueryResult } from "@rustledger/wasm";
+import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import { UNDECODABLE_SOURCE } from "./file-map-loader";
 import { withCostCurrencies } from "./cost-currency";
 import { withCustomStringsRead } from "./custom-strings";
@@ -7,7 +7,6 @@ import { withGlobIncludesListed } from "./glob-includes";
 import { withoutCostsReadShort } from "./cost-read-short";
 import { withoutDirectivesAboveRefusedLines } from "./parse-refused-directives";
 import { STOCK_CURRENCY } from "./posting-syntax-errors";
-import { withRepeatedHeaderTagsBlank } from "./repeated-header-tags";
 import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { lowercaseBoolOffsets } from "./lowercase-bools";
 import { refusedDates } from "./refused-dates";
@@ -22,14 +21,13 @@ import {
   withStockCompoundUnits,
   withStockInterpolation,
 } from "./interpolation-rounding";
-import { DATE_TOKEN_START, engineSpelling, SOURCE_DATE } from "./source-date";
+import { SOURCE_DATE } from "./source-date";
 import { withStockRootOptions } from "./stock-account-names";
 import { withStockLotCosts } from "./stock-lot-costs";
 import { withStockBookingMethods } from "./stock-booking-methods";
 import { withDoubleCommasRead } from "./stock-numbers";
-import { withStockCustomValues, withStockQuotients } from "./stock-quotients";
-import { withoutUnreadableAccounts } from "./unreadable-accounts";
-import { withoutUnreadableCurrencies } from "./unreadable-currencies";
+import { withStockQuotients } from "./stock-quotients";
+import { withStockKeptLines } from "./stock-kept-lines";
 import { declarationRead, stockRefusesStatement } from "./stock-statements";
 import {
   columnZeroStop,
@@ -38,6 +36,7 @@ import {
   mayHoldDeclaration,
   SKIPPED_LINE,
   STATEMENT_KEYWORD_RE,
+  strayIndentStop,
   type TagLineStop,
 } from "./tag-lines";
 import { withStockLines } from "./stock-lines";
@@ -153,9 +152,12 @@ export function withDeclarationsRecovered(source: string): string {
     }
     let stop: TagLineStop | undefined;
     if (indented) {
+      // One no dated directive holds: stock reads the declaration it starts
+      // with past its `unexpected INDENT`; since 0.25 the engine drops it
+      // (w6/m14).
       stop =
         dated === -1
-          ? undefined
+          ? strayIndentStop(line)
           : indentedLineRecovery(line, transaction)?.stop;
     } else {
       stop = columnZeroStop(line);
@@ -178,7 +180,7 @@ export function withDeclarationsRecovered(source: string): string {
     }
     // Stock's parser drops the directive a declaration is indented in. Its
     // lines are blanked with spaces, so every offset stays where it was.
-    if (indented) {
+    if (indented && dated !== -1) {
       for (let at = dated; at < index; at += 1) {
         lines[at] = " ".repeat(lines[at]!.length);
       }
@@ -204,215 +206,6 @@ export function withDeclarationsAsRead(source: string): string {
   return withDeclarationsRecovered(
     withoutDeepExpressions(withoutStrayQuoteDirectives(source)),
   );
-}
-
-/**
- * A posting flag written against its account (`!Assets:Cash`), its indent and
- * flag captured: first on an indented line, a flag stock's lexer reads as a
- * token of its own, then a capital or a non-ASCII character, which start an
- * account. `#` is left out: stock reads `#Assets` as a tag. Strings and `;`
- * comments are matched whole and left alone.
- */
-const FLAG_AGAINST_ACCOUNT_OR_TOKEN_RE = withStockLines(
-  /^([ \t]+)([*!&?%])(?=[A-Z]|\P{ASCII})|"(?:[^"\\]|\\.)*"|;[^\n]*/gmu,
-);
-const FLAG_AGAINST_ACCOUNT_RE = withStockLines(
-  /^[ \t]+[*!&?%](?:[A-Z]|\P{ASCII})/mu,
-);
-
-/**
- * `source` (after {@link commentSkippedLines}) with a space between each
- * posting flag and the account written against it. Stock's lexer reads `!`,
- * `*`, `&`, `?` and `%` as tokens of their own, so `  !Assets:Cash  -5.00 USD`
- * is a `!` posting, as `  ! Assets:Cash` is. rustledger 0.24 needs the space:
- * it refused the line `parse error: unexpected input` and dropped the posting,
- * so the transaction read unbalanced and each later `balance` on the account
- * failed where `bean-check` reads clean (w31-routine/256). The space is taken from the
- * indent, so the flag moves one column left and the rest of the line keeps its
- * columns; a one-character indent has none to give, and its line grows by one.
- */
-export function withFlagsSpacedFromAccounts(source: string): string {
-  if (!FLAG_AGAINST_ACCOUNT_RE.test(source)) return source;
-  return source.replace(
-    FLAG_AGAINST_ACCOUNT_OR_TOKEN_RE,
-    (token, indent: string | undefined, flag: string | undefined) =>
-      indent === undefined
-        ? token
-        : `${indent.length > 1 ? indent.slice(1) : indent}${flag} `,
-  );
-}
-
-/**
- * A date as stock's lexer reads one ({@link SOURCE_DATE}), where no account,
- * tag, link, currency or number runs into it ({@link DATE_TOKEN_START}).
- * Strings and `;` comments are matched whole and left alone.
- */
-const STOCK_DATE_OR_TOKEN_RE = withStockLines(
-  new RegExp(
-    String.raw`${DATE_TOKEN_START}(${SOURCE_DATE})|"(?:[^"\\]|\\.)*"|;[^\n]*`,
-    "gu",
-  ),
-);
-/** A date part longer than the engine reads: the cheap test first. */
-const LONG_DATE_PART_RE = /\d{5}[-/]\d+[-/]\d|\d{4}[-/](?:\d{3}|\d+[-/]\d{3})/u;
-
-/**
- * `source` (after {@link commentSkippedLines}) with each date the engine's
- * lexer cannot read written as one it reads ({@link engineSpelling}). Stock
- * reads the year from four digits or more and the month and day from any
- * number, each with `int()`, so `2026-01-005`, `2026-001-05` and
- * `02026-01-05` are 2026-01-05, and `bean-check` 3.2.3 reads them clean.
- * rustledger 0.24 reads a four-digit year and a month and day of one or two
- * digits only: a directive so dated was `parse error: unexpected input` and
- * lost, a cost date lost its transaction, and a metadata or `custom` value
- * read as the number 5 (w31-routine/258). The date is padded with spaces to its
- * length, so no other column moves.
- */
-export function withStockDates(source: string): string {
-  if (!LONG_DATE_PART_RE.test(source)) return source;
-  return source.replace(
-    STOCK_DATE_OR_TOKEN_RE,
-    (token, date: string | undefined) =>
-      date === undefined ? token : engineSpelling(date).padEnd(token.length),
-  );
-}
-
-/**
- * A `%` where Beancount's lexer reads a flag, what comes before it captured:
- * right after a dated line's date, or first on an indented line, where it is
- * a posting's flag or stock's syntax error. Strings and `;` comments are
- * matched whole and left alone; a column-0 `%` line is already a comment.
- */
-const PERCENT_FLAG_OR_TOKEN_RE = withStockLines(
-  new RegExp(
-    String.raw`^((?:${SOURCE_DATE})?[ \t]+)%|"(?:[^"\\]|\\.)*"|;[^\n]*`,
-    "gmu",
-  ),
-);
-/** What a dated line's date, or an indented line's indent, is followed by. */
-const FLAG_SLOT_RE = withStockLines(
-  new RegExp(String.raw`^(?:${SOURCE_DATE})?[ \t]+(\S)`, "gmu"),
-);
-/**
- * Flags the engine reads in place of `%`. A capital only where every `%` is
- * followed by a space, a tab, a line break or the end of its file, once a
- * posting's `%` written against its account is spaced
- * ({@link withFlagsSpacedFromAccounts}), since `QAssets:Cash` is an account;
- * none of `PSTCURM`, which Beancount gives meanings. The engine reads a bare
- * `2026-01-17 Q` header, at the end of its line or its file, as flag `Q`
- * (w31-routine/303).
- */
-const PERCENT_STAND_INS = ["&", "?", ..."QXYZWVKJHGFDBNOL"];
-/** What may follow a `%` a capital stands in for: nothing it would join. */
-const SPACED_AFTER_FLAG = new Set([" ", "\t", "\r", "\n"]);
-const standIns = new WeakMap<FileMap, string | null>();
-
-function freeStandIn(files: FileMap): string | null {
-  const sources = Object.values(files).filter(
-    (content) => content !== UNDECODABLE_SOURCE,
-  );
-  let spaced = true;
-  let written = false;
-  for (const source of sources) {
-    if (!source.includes("%")) continue;
-    const commented = withFlagsSpacedFromAccounts(
-      commentSkippedLines(
-        withDeclarationsRecovered(withoutStrayQuoteDirectives(source)),
-      ),
-    );
-    for (const match of commented.matchAll(PERCENT_FLAG_OR_TOKEN_RE)) {
-      if (match[1] === undefined) continue;
-      written = true;
-      // The end of the file ends a `%` as a line break does.
-      const after = commented[match.index + match[0].length] ?? "\n";
-      if (!SPACED_AFTER_FLAG.has(after)) spaced = false;
-    }
-  }
-  if (!written) return null;
-  const used = new Set<string>();
-  for (const source of sources) {
-    for (const match of source.matchAll(FLAG_SLOT_RE)) used.add(match[1]!);
-  }
-  return (
-    PERCENT_STAND_INS.find(
-      (flag) => !used.has(flag) && (spaced || flag === "&" || flag === "?"),
-    ) ?? null
-  );
-}
-
-/**
- * The flag the engine is handed for each `%` flag in `files`, or `undefined`
- * when none is written or every stand-in is a flag the files use. Beancount's
- * lexer reads `%` as a flag, as it reads `!`, `&`, `#` and `?`; rustledger
- * 0.24 reads it as a comment, so an indented `% Assets:Cash -10 USD` posting
- * was dropped without a word, and a `2026-08-30 % "payee"` transaction was
- * refused `parse error: unexpected input` (w31-routine/192). The stand-in is a flag
- * no dated or indented line of `files` starts with, so reading it back as `%`
- * never takes a real flag for one.
- */
-export function percentFlagStandIn(files: FileMap): string | undefined {
-  let standIn = standIns.get(files);
-  if (standIn === undefined) {
-    standIn = freeStandIn(files);
-    standIns.set(files, standIn);
-  }
-  return standIn ?? undefined;
-}
-
-/**
- * `source` (after {@link commentSkippedLines}) with each `%` flag written as
- * `standIn`, one character for one, so no line or column moves. An indented
- * `%` line that is no posting becomes the engine's parse error, as it is
- * stock's, instead of a comment.
- */
-export function withPercentFlags(source: string, standIn: string): string {
-  if (!source.includes("%")) return source;
-  return source.replace(
-    PERCENT_FLAG_OR_TOKEN_RE,
-    (token, head: string | undefined) =>
-      head === undefined ? token : `${head}${standIn}`,
-  );
-}
-
-/**
- * `directives` with each transaction or posting flag the engine read as
- * `standIn` read as the `%` written, in place.
- */
-function withPercentFlagsRead(
-  directives: DirectiveJson[],
-  standIn: string | undefined,
-): DirectiveJson[] {
-  if (standIn === undefined) return directives;
-  for (const directive of directives) {
-    if (directive.type !== "transaction") continue;
-    if (directive.flag === standIn) directive.flag = "%";
-    for (const posting of directive.postings) {
-      if (posting.flag === standIn) posting.flag = "%";
-    }
-  }
-  return directives;
-}
-
-/** BQL's flag columns, as the engine names them: a transaction's and a posting's. */
-const FLAG_COLUMNS = new Set(["flag", "posting_flag", "entry.flag"]);
-
-/**
- * `result` with each `flag` or `posting_flag` cell the engine read as
- * `standIn` read as the `%` written, in place. An aliased or computed flag
- * keeps the stand-in, and a filter on `'%'` matches nothing.
- */
-export function withPercentFlagCells(
-  result: QueryResult,
-  standIn: string | undefined,
-): QueryResult {
-  if (standIn === undefined) return result;
-  const at = result.columns.flatMap((column, index) =>
-    FLAG_COLUMNS.has(column.toLowerCase()) ? [index] : [],
-  );
-  for (const row of result.rows) {
-    for (const index of at) if (row[index] === standIn) row[index] = "%";
-  }
-  return result;
 }
 
 const LEADING_DOT_NUMBER_RE = /(?<![\w.:#^])\.\d/u;
@@ -609,85 +402,6 @@ function withoutDirectivesHolding(source: string, offsets: number[]): string {
   return lines === undefined ? source : lines.join("\n");
 }
 
-/** Two signs, or one and a blank, before a number or a `(`. */
-const SIGN_RUN = String.raw`[-+](?:[ \t]*[-+][ \t]*|[ \t]+)(?:[\d(]|\.\d)`;
-const SIGN_RUN_RE = new RegExp(SIGN_RUN, "u");
-const SIGN_RUN_OR_QUOTED_RE = withStockLines(
-  new RegExp(String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|(${SIGN_RUN})`, "gu"),
-);
-/**
- * A string, a comment, a date, a word a `-` can be part of (an account, a
- * currency, a tag, a link, a key) or a number, matched whole; or the signs
- * before a number or a `(`: after a number or `)` with the first of them, the
- * binary operator, captured apart, or otherwise two or more of them, or one
- * and a blank, not first on a line, which would then be indented.
- */
-const SIGN_RUN_OR_TOKEN_RE = withStockLines(
-  new RegExp(
-    [
-      String.raw`"(?:[^"\\]|\\.)*"`,
-      String.raw`;[^\n]*`,
-      String.raw`\d{4,}[-/]\d+[-/]\d+`,
-      String.raw`[\p{L}_#^][\p{L}\p{M}\p{N}_#^'./:-]*`,
-      String.raw`((?:\d[\d,]*(?:\.\d*)?|\))[ \t]*[-+])((?:[ \t]*[-+])*[ \t]*)(?=[\d(]|\.\d)`,
-      String.raw`(?<=[^\n])(?<![-+][ \t]*)((?:[-+][ \t]*){2,}|[-+][ \t]+)(?=[\d(]|\.\d)`,
-      String.raw`\d[\d,]*(?:\.\d*)?`,
-    ].join("|"),
-    "gu",
-  ),
-);
-
-/**
- * Whether `source` has two signs, or one and a blank, before a number outside
- * its strings and comments: a narration's `- 5` alone costs no full scan.
- */
-function mayHoldSignRun(source: string): boolean {
-  if (!SIGN_RUN_RE.test(source)) return false;
-  for (const match of source.matchAll(SIGN_RUN_OR_QUOTED_RE)) {
-    if (match[1] !== undefined) return true;
-  }
-  return false;
-}
-
-/** `signs` written as the one sign they come to, against what follows. */
-function oneSign(signs: string): string {
-  const minuses = signs.split("-").length - 1;
-  const sign = signs.trim() === "" ? "" : minuses % 2 === 1 ? "-" : "+";
-  return " ".repeat(signs.length - sign.length) + sign;
-}
-
-/**
- * `source` with each run of unary signs written as the one sign it comes to,
- * `-` for an odd number of minuses and `+` otherwise, against its number:
- * `--5.00` is ` +5.00`, `- -5.00` is `  +5.00`, `-+5` is ` -5`, `5 - --2` is
- * `5 -  +2` and `5 * - 2` is `5 *  -2`. Beancount's grammar reads a sign as a
- * unary operator over any number expression, so signs stack and may stand
- * apart from their number: an importer that negates a cell already written
- * `-42.10` writes a 42.10 refund. rustledger 0.24 refuses a second sign at the
- * start of an amount or after an operator, and a sign set apart from its
- * number after an operator, then keeps the posting with only the sign nearest
- * its number, or with the number before the operator, so the refund counted as
- * a 42.10 charge (w31-routine/227). Strings, `;` comments, dates and words
- * (`Assets:A--B`, a `X--5` currency, `#a--b`) are matched first and left as
- * they are; the signs become spaces, so no line or column moves. The live
- * check is `scripts/stacked-signs.ts`.
- */
-export function withCollapsedSigns(source: string): string {
-  if (!mayHoldSignRun(source)) return source;
-  return source.replace(
-    SIGN_RUN_OR_TOKEN_RE,
-    (
-      token,
-      operand: string | undefined,
-      after: string | undefined,
-      run: string | undefined,
-    ) => {
-      if (operand !== undefined) return operand + oneSign(after!);
-      return run === undefined ? token : oneSign(run);
-    },
-  );
-}
-
 /** `"infer_tolerance_from_cost"` as written in a string literal, with any non-control escape (`\o`, `\_`, …). */
 const ESCAPED_TOLERANCE_FROM_COST_NAME = [..."infer_tolerance_from_cost"]
   .map((ch) =>
@@ -805,8 +519,16 @@ export function withoutOptionsWithTrailers(source: string): string {
  * its inside captured. Unquoted newlines remain excluded.
  */
 const TOTAL_COST = String.raw`\{\{((?:[^{}#;"\n]|"(?:[^"\\]|\\.)*")*)\}\}`;
+/**
+ * A total cost with a per-unit part (`{{"lotA", 100 # 5 USD}}`): what comes
+ * up to its `#`, then the rest, captured.
+ */
+const TOTAL_COMPOUND_COST = String.raw`\{\{((?:[^{}#;"\n]|"(?:[^"\\]|\\.)*")*#(?![A-Za-z0-9_\-/.]))((?:[^{}#;"\n]|"(?:[^"\\]|\\.)*")*)\}\}`;
 const TOTAL_COST_OR_TOKEN_RE = withStockLines(
-  new RegExp(String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${TOTAL_COST}`, "gu"),
+  new RegExp(
+    String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${TOTAL_COST}|${TOTAL_COMPOUND_COST}`,
+    "gu",
+  ),
 );
 /** A label or a date read whole, a number with its thousands commas, or a comma. */
 const COST_COMMA_RE = withStockLines(
@@ -953,13 +675,49 @@ function compoundTotalCost(inner: string): string | undefined {
  * 0.24 (rustledger#2306, #2325); the live check in
  * `scripts/bare-total-cost-sale.ts` (`verify:rustledger`) shows when the
  * engine no longer needs this.
+ *
+ * A total cost with a per-unit part (`{{100 # 5 USD}}`) is stock's
+ * `Per-unit cost may not be specified using total cost syntax`, which the
+ * scan reports, and stock books its total, ignoring the part; since 0.25
+ * the engine refuses the line and drops the transaction (w31-routine/148,
+ * w6/m14). It is written as that total, the part alone blanked: a label or a
+ * date before it stays the lot's.
  */
 export function withCompoundTotalCosts(source: string): string {
   if (!source.includes("{{")) return source;
   return source.replace(
     TOTAL_COST_OR_TOKEN_RE,
-    (token, inner: string | undefined) =>
-      (inner === undefined ? undefined : compoundTotalCost(inner)) ?? token,
+    (
+      token,
+      inner: string | undefined,
+      perUnit: string | undefined,
+      rest: string | undefined,
+    ) =>
+      (inner !== undefined
+        ? compoundTotalCost(inner)
+        : rest !== undefined
+          ? totalOfCompoundCost(perUnit!, rest)
+          : undefined) ?? token,
+  );
+}
+
+/**
+ * {@link compoundTotalCost} of `upToHash` and `rest` with the per-unit number
+ * and the `#` that end `upToHash` blanked, or `undefined` when what stands
+ * there is no number.
+ */
+function totalOfCompoundCost(
+  upToHash: string,
+  rest: string,
+): string | undefined {
+  const comma = [...upToHash.matchAll(COST_COMMA_RE)]
+    .filter((match) => match[1] !== undefined)
+    .at(-1);
+  const start = comma === undefined ? 0 : comma.index + 1;
+  const perUnit = upToHash.slice(start, -1);
+  if (perUnit.trim() !== "" && !isNumberExpression(perUnit)) return undefined;
+  return compoundTotalCost(
+    upToHash.slice(0, start) + " ".repeat(upToHash.length - start) + rest,
   );
 }
 
@@ -976,10 +734,13 @@ const COMPOUND_COST_OR_TOKEN_RE = withStockLines(
 const HASH = String.raw`#(?![A-Za-z0-9_\-/.])`;
 /**
  * A compound amount with one number left out, `# 5 USD` or `100 # USD`: what
- * comes before the currency, then the number written, captured.
+ * comes before the currency, then the number written, captured. The currency
+ * starts a token (after no capital or `/` and the run it begins), and the
+ * blanks before it are taken whole, so a long token or run of blanks that
+ * fails is not tried from each of its characters (w6/m14).
  */
 const ONE_NUMBER_COMPOUND_RE = new RegExp(
-  String.raw`^(\s*(?:${HASH}([^#]*?)|([^#]*?)${HASH})\s*)\/?[A-Z][A-Z0-9'._-]*\s*$`,
+  String.raw`^(\s*(?:${HASH}([^#]*?)|([^#]*?)${HASH})(?=(\s*))\4)(?=[A-Z/])(?<![A-Z/][0-9'._-]*)(?:[A-Z]|\/[0-9'._-]*[A-Z])[A-Z0-9'._-]*\s*$`,
   "u",
 );
 
@@ -1075,12 +836,13 @@ export function withTotalCostsRead(
   });
 }
 
+/** A leading UTF-8 byte-order mark, which the engine drops on load. */
+const UTF8_BOM = "\uFEFF";
+
 /**
  * The files the engine parses: undecodable sources read as empty files, a
  * directive or line that holds a stray quote ({@link withoutStrayQuoteDirectives}),
- * a directive that writes an account part the engine cannot start (`:١٢`, see
- * `unreadable-accounts.ts`), a futures currency it reads as a division
- * (`/6E`, see `unreadable-currencies.ts`) or a cost it reads short (`{1 500.00 USD}`, see
+ * a cost it reads short (`{1 500.00 USD}`, see
  * `cost-read-short.ts`), a bool spelled `true`, `True`, `false` or `False`
  * ({@link withoutLowercaseBoolDirectives}) or a date that is no calendar day
  * (`2026-02-30`, {@link withoutRefusedDateDirectives}) read as blank lines, a
@@ -1096,17 +858,12 @@ export function withTotalCostsRead(
  * above a column-0 line whose first token stock's lexer refuses
  * (`remember …`, `withoutDirectivesAboveRefusedLines`) read as blank lines,
  * lines Beancount skips
- * read as comments, a posting flag written against its account given a space after it
- * ({@link withFlagsSpacedFromAccounts}), a date the engine's lexer cannot read
- * (`2026-01-005`) written as one it reads ({@link withStockDates}), an option with text after its value
+ * read as comments, an option with text after its value
  * read as a blank line, a `name_*` option whose value stock refuses read as a blank line, so the
  * root stays the one stock keeps ({@link withStockRootOptions}), a number without its leading zero given one,
  * a number with two commas after its first digit written as the number stock reads ({@link withDoubleCommasRead}),
- * a run of signs written as the one sign it comes to ({@link withCollapsedSigns}),
  * a number expression that divides written as the number stock gives it
- * ({@link withStockQuotients}), a `custom` value written as an expression
- * (`40 + 10 USD`, `(300) USD`) written as the number stock gives it
- * ({@link withStockCustomValues}),
+ * ({@link withStockQuotients}),
  * `infer_tolerance_from_cost` spelled as Beancount reads it, a booking method
  * written as the `Booking` name Beancount applies there
  * ({@link withStockBookingMethods}), a cost currency
@@ -1116,44 +873,37 @@ export function withTotalCostsRead(
  * ({@link withStockInterpolation}), the units a posting leaves out at a
  * compound cost given the number stock books ({@link withStockCompoundUnits}),
  * a total cost written as the compound Beancount reads it as, a compound cost with a number
- * left out written as the currency-only cost Beancount books it as, a `%`
- * flag written as a flag the engine reads ({@link percentFlagStandIn}), each
- * repeat of a tag or a link on a transaction's header read as blanks, a
- * recovered declaration's included, where stock reads a set
- * ({@link withRepeatedHeaderTagsBlank}, w31-routine/417), and, last, after
- * declaration recovery and refused-statement blanking, each glob `include`
- * written as the files Beancount's glob loads for it
+ * left out written as the currency-only cost Beancount books it as, and a
+ * glob `include` written as the files Beancount's glob loads for it
  * ({@link withGlobIncludesListed}), since the engine's matches
  * `txns/2025/b.bean` and `y/.draft.bean` for `include "txns/*.bean"` and
- * `include "y/*.bean"` where Beancount's does not (w21/657, w31-routine/247,
- * w31-routine/560).
+ * `include "y/*.bean"` where Beancount's does not (w21/657, w31-routine/247);
+ * that listing runs last, after declaration recovery and refused-statement
+ * blanking (w31-routine/560).
+ * First, a transaction's line stock reports and books otherwise is written
+ * as stock books it ({@link withStockKeptLines}).
  * {@link readAsWritten} reads the engine's directives back.
  */
 export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
-  const standIn = percentFlagStandIn(files);
   const interpolation = interpolationOptions(files[entryPoint]);
   let changed = false;
   const parseable = Object.create(null) as FileMap;
   for (const [path, content] of Object.entries(files)) {
+    // The engine drops a leading byte-order mark on load; dropped first, the
+    // line under it is read as the engine reads it, so an indented
+    // declaration there is recovered too (w31-routine/563, w6/m14).
+    const body = content.startsWith(UTF8_BOM) ? content.slice(1) : content;
     const commented =
       content === UNDECODABLE_SOURCE
         ? ""
-        : withStockDates(
-            withFlagsSpacedFromAccounts(
-              commentSkippedLines(
-                withoutUnreadableCurrencies(
-                  withoutUnreadableAccounts(
-                    withoutRefusedStatements(
-                      withoutCostsReadShort(
-                        withoutRefusedDateDirectives(
-                          withoutLowercaseBoolDirectives(
-                            withoutDirectivesAboveRefusedLines(
-                              withDeclarationsAsRead(content),
-                              content,
-                            ),
-                          ),
-                        ),
-                      ),
+        : commentSkippedLines(
+            withoutRefusedStatements(
+              withoutCostsReadShort(
+                withoutRefusedDateDirectives(
+                  withoutLowercaseBoolDirectives(
+                    withoutDirectivesAboveRefusedLines(
+                      withDeclarationsAsRead(body),
+                      body,
                     ),
                   ),
                 ),
@@ -1163,31 +913,20 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
     const text =
       content === UNDECODABLE_SOURCE
         ? ""
-        : withRepeatedHeaderTagsBlank(
-            withCurrencyOnlyCompoundCosts(
-              withCompoundTotalCosts(
-                withStockLotCosts(
-                  withStockCompoundUnits(
-                    withStockInterpolation(
-                      withCostCurrencies(
-                        withStockBookingMethods(
-                          withStockToleranceFromCost(
-                            withStockQuotients(
-                              withStockCustomValues(
-                                withCollapsedSigns(
-                                  withLeadingZeros(
-                                    withDoubleCommasRead(
-                                      withStockRootOptions(
-                                        withoutOptionsWithTrailers(
-                                          standIn === undefined
-                                            ? commented
-                                            : withPercentFlags(
-                                                commented,
-                                                standIn,
-                                              ),
-                                        ),
-                                      ),
-                                    ),
+        : withCurrencyOnlyCompoundCosts(
+            withCompoundTotalCosts(
+              withStockLotCosts(
+                withStockCompoundUnits(
+                  withStockInterpolation(
+                    withCostCurrencies(
+                      withStockBookingMethods(
+                        withStockToleranceFromCost(
+                          withStockQuotients(
+                            withLeadingZeros(
+                              withDoubleCommasRead(
+                                withStockRootOptions(
+                                  withoutOptionsWithTrailers(
+                                    withStockKeptLines(commented),
                                   ),
                                 ),
                               ),
@@ -1195,10 +934,10 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                           ),
                         ),
                       ),
-                      interpolation,
                     ),
-                    files[entryPoint],
+                    interpolation,
                   ),
+                  files[entryPoint],
                 ),
               ),
             ),
@@ -1210,17 +949,10 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
 }
 
 /**
- * The engine's `directives` for {@link parseableFiles}`(files)` as Beancount
- * reads `files`: a compound cost written for a total read as the total, each
- * `%` flag's stand-in read as `%`, and each `custom` string value's escapes
- * read ({@link withCustomStringsRead}).
+ * The engine's `directives` for {@link parseableFiles} as Beancount reads the
+ * files: a compound cost written for a total read as the total, and each
+ * `custom` string value's escapes read ({@link withCustomStringsRead}).
  */
-export function readAsWritten(
-  directives: DirectiveJson[],
-  files: FileMap,
-): DirectiveJson[] {
-  return withPercentFlagsRead(
-    withCustomStringsRead(withTotalCostsRead(directives)),
-    percentFlagStandIn(files),
-  );
+export function readAsWritten(directives: DirectiveJson[]): DirectiveJson[] {
+  return withCustomStringsRead(withTotalCostsRead(directives));
 }

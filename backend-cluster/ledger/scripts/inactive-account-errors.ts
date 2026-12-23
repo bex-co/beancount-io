@@ -2,10 +2,11 @@
  * One error per account a transaction names while the account is not open,
  * on the live engine through the real services (w31-routine/338). Stock's
  * `validate_active_accounts` reads an entry's accounts as a set; the engine
- * checks each posting, so a transaction that posted to an unopened or closed
- * account twice read the same error twice, every count carried the copy,
- * and a write preview listed it as new. The lines and the number of errors
- * are `bean-check` 3.2.3's on the same text; the words are the engine's.
+ * checked each posting until 0.25 (w6/m14), so a transaction that posted to
+ * an unopened or closed account twice read the same error twice, every count
+ * carried the copy, and a write preview listed it as new. The lines and the
+ * number of errors are `bean-check` 3.2.3's on the same text; the words are
+ * the engine's.
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
@@ -40,18 +41,17 @@ function fail(message: string): never {
 }
 
 export async function verifyInactiveAccountErrors(): Promise<void> {
-  // The raw engine still reports each posting. Once it does not, check it
-  // matches stock, then drop oncePerAccountPerEntry and the change to
-  // postingsAfterCloses.
+  // Since 0.25 the raw engine reports each account once per entry, as stock
+  // does (w6/m14).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": REPRO }, "main.bean");
   const rawErrors = raw.getErrors().map((error) => error.message);
   raw.free();
   try {
-    deepStrictEqual(rawErrors, [NEVER, NEVER]);
+    deepStrictEqual(rawErrors, [NEVER]);
   } catch {
     fail(
-      `the raw engine no longer reports the repro once per posting (got ${JSON.stringify(rawErrors)}); check it matches stock, then drop oncePerAccountPerEntry (w31-routine/338)`,
+      `the raw engine reports the repro other than once (got ${JSON.stringify(rawErrors)}) (w31-routine/338)`,
     );
   }
 
@@ -69,9 +69,11 @@ export async function verifyInactiveAccountErrors(): Promise<void> {
           "Assets:Cash",
         ),
       ],
+      // Stock reads them as a set, in an order that varies from run to run
+      // (PYTHONHASHSEED); the engine's is by name since 0.25 (w6/m14).
       [
-        [3, NEVER],
         [3, "Account Expenses:Drinks was never opened"],
+        [3, NEVER],
       ],
     ],
     [

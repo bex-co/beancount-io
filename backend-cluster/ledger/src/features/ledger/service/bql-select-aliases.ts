@@ -36,7 +36,7 @@ import {
 } from "@/foundation/rustledger/bql-select-scopes";
 import { type Token, tokenize } from "@/foundation/rustledger/bql-tokens";
 import { stripBqlBlockComments } from "./bql-comments";
-import { IDENT_RE } from "./bql-expression-typer";
+import { IDENT_RE, quotedColumn } from "./bql-expression-typer";
 
 /** `TRUE`, `FALSE` and `NULL` read as identifiers but name no column. */
 const KEYWORD_LITERAL = /^(?:true|false|null)$/iu;
@@ -261,6 +261,10 @@ function sourceRoot(head: string): string {
   }
   if (/^(?:null|true|false)\b/i.test(text)) return "";
   const first = text[0] as string | undefined;
+  // `"number"` is the column, as an identifier is (w6/m14).
+  const quoted = /^"[^"]*"/u.exec(text)?.[0];
+  const column = quoted === undefined ? undefined : quotedColumn(quoted);
+  if (column !== undefined) return column;
   if (first === "'" || first === '"') return STRING_LITERAL_ROOT;
   IDENT.lastIndex = 0;
   const ident = IDENT.exec(text);

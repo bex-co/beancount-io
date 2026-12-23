@@ -5,8 +5,9 @@
  * second sign at the start of an amount or after an operator, and a sign set
  * apart from its number after an operator, then keeps the posting with only
  * the sign nearest its number: an importer's `--5.00` refund booked as a
- * -5.00 charge and left the transaction unbalanced by 10.00. The parse hands
- * the engine one sign per run (`withCollapsedSigns`).
+ * -5.00 charge and left the transaction unbalanced by 10.00, so the parse
+ * handed the engine one sign per run. Since 0.25 the engine reads them as
+ * stock does, and is handed them as written (w6/m14).
  *
  * The answers below are stock `bean-check` and `bean-query`'s on the same
  * text.
@@ -20,7 +21,6 @@ import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-s
 import { LedgerShellService } from "@/features/ledger/service/ledger-shell-service";
 import { projectNewLedgerErrors } from "@/features/ledger/utils/new-ledger-errors";
 import { parseLedgerFiles } from "@/foundation/rustledger/engine";
-import { loadRustledger } from "@/foundation/rustledger/loader";
 import { committingRepo } from "./entry-move";
 import { fileMapRepoFactory } from "./single-file-repo";
 
@@ -82,30 +82,6 @@ const read = (directives: DirectiveJson[]) =>
   );
 
 export async function verifyStackedSigns(): Promise<void> {
-  // The raw engine still refuses the second sign and keeps the nearer one.
-  // Once it reads `--5.00` as 5.00 with no error, drop withCollapsedSigns.
-  const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles(
-    { "main.bean": [...OPENS, ...REFUND].join("\n") },
-    "main.bean",
-  );
-  const rawRead = [
-    raw.getErrors().map((error) => error.message),
-    read(raw.getDirectives()),
-  ];
-  raw.free();
-  deepStrictEqual(
-    rawRead,
-    [
-      [
-        "parse errors in main.bean",
-        "Transaction does not balance: residual -10.00 USD",
-      ],
-      ["Expenses:Food -5.00"],
-    ],
-    "the raw engine reads stacked signs now; drop withCollapsedSigns (w31-routine/227)",
-  );
-
   const files = { "main.bean": LEDGER };
   const snapshot = await parseLedgerFiles(files, "main.bean");
   deepStrictEqual(

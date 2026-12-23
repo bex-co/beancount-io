@@ -1,6 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
 import { idColumnError } from "@/foundation/rustledger/id-column-guard";
-import { quotedColumnError } from "@/foundation/rustledger/quoted-column-guard";
 import { starAliasError } from "@/foundation/rustledger/star-alias-guard";
 import {
   LedgerShellService,
@@ -136,19 +135,19 @@ describe("LedgerShellService column-fold normalization", () => {
     ['SELECT count(*) FROM "entries"', "SELECT count(*) FROM  entries "],
     ['SELECT count(*) FROM "accounts"', "SELECT count(*) FROM  accounts "],
     ["SELECT count(*) FROM payee", "SELECT count(*) FROM (payee)"],
-    ['SELECT count(*) FROM "PAYEE"', "SELECT count(*) FROM  PAYEE "],
+    // A quoted column name in any case names no table: 0.25 folds a bare
+    // PAYEE into the column, so it is sigilled to table-error as stock does.
+    ['SELECT count(*) FROM "PAYEE"', "SELECT count(*) FROM #PAYEE "],
   ])(
-    "keeps table, bare fold, and uppercase quoted controls unchanged for %s (w31-routine/526)",
+    "keeps tables and the bare fold, and sigils a quoted column, for %s (w31-routine/526, w6/m14)",
     (query, expected) => {
       expect(normalizeBqlQueryForEngine(query)).toBe(expected);
     },
   );
 
-  it("keeps SELECT FROM entry-filter expression quoted so quotedColumnError refuses it (w31-routine/524, w31-routine/526)", () => {
+  it("keeps a SELECT FROM entry-filter expression quoted, which the engine reads as the column (w31-routine/524, w31-routine/526, w6/m14)", () => {
     const query = 'SELECT date, payee FROM "payee" = payee';
-    const normalized = normalizeBqlQueryForEngine(query);
-    expect(normalized).toBe(query);
-    expect(quotedColumnError(normalized)).toBeDefined();
+    expect(normalizeBqlQueryForEngine(query)).toBe(query);
   });
 
   it("parenthesizes a trailing-terminator bare column after stripping ;", async () => {
@@ -241,19 +240,19 @@ describe("LedgerShellService column-fold normalization", () => {
     ["SELECT date FROM TRUE;", "SELECT date FROM (TRUE) "],
     [
       "SELECT date FROM (SELECT date FROM TRUE) LIMIT 2",
-      "SELECT date FROM (SELECT date FROM TRUE) LIMIT 2",
+      "SELECT date FROM (SELECT date FROM (TRUE)) LIMIT 2",
     ],
     [
       "SELECT date FROM (SELECT date FROM FALSE)",
-      "SELECT date FROM (SELECT date FROM FALSE)",
+      "SELECT date FROM (SELECT date FROM (FALSE))",
     ],
     [
       "SELECT date FROM (SELECT date FROM NULL)",
-      "SELECT date FROM (SELECT date FROM NULL)",
+      "SELECT date FROM (SELECT date FROM (NULL))",
     ],
     [
       "SELECT date FROM (SELECT date FROM true) LIMIT 2",
-      "SELECT date FROM (SELECT date FROM true) LIMIT 2",
+      "SELECT date FROM (SELECT date FROM (true)) LIMIT 2",
     ],
     [
       "SELECT date FROM TRUE AND year = 2026",

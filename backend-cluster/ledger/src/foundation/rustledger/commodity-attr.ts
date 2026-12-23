@@ -21,9 +21,13 @@ import {
 import { includeTraversalOrder } from "./source-slice";
 import { withStockLines } from "./stock-lines";
 
-/** The engine's two findings, each without a location; this check replaces them. */
+/**
+ * The engine's findings, which this check replaces: 0.24's, unlocated, and
+ * 0.25's, in stock's words on the commodity's line (w6/m14), which still read
+ * the config as 0.25 reads it.
+ */
 const ENGINE_FINDING =
-  /^Commodity '[^']+' (?:missing required attribute '[^']+'|attribute '[^']+' has invalid value '.*' \(allowed: .*\))$/su;
+  /^(?:Commodity '[^']+' (?:missing required attribute '[^']+'|attribute '[^']+' has invalid value '.*' \(allowed: .*\))|Missing attribute '.*' for Commodity directive \S+|Invalid value '.*' for attribute .*, Commodity directive \S+; valid options: .*|Invalid configuration for commodity_attr plugin; skipping\.)$/su;
 const COMMODITY = new RegExp(
   String.raw`^${SOURCE_DATE}\s+commodity\s+(\S+)`,
   "u",
@@ -203,10 +207,7 @@ export function reconcileCommodityAttrErrors(
 
   return [
     ...errors.filter(
-      (error) =>
-        error.code !== "PLUGIN" ||
-        Boolean(error.file) ||
-        !ENGINE_FINDING.test(error.message),
+      (error) => error.code !== "PLUGIN" || !ENGINE_FINDING.test(error.message),
     ),
     ...runs.flatMap((config) => {
       // Stock's plugin needs a config, and raises without one.

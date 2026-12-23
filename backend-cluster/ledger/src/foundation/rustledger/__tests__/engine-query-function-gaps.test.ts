@@ -6,11 +6,12 @@ import type {
 
 /**
  * Wiring test (w31-routine/328): the engine's query path answers the stock
- * `date_part` fields and `date_trunc` units, `getitem(open_meta(account),
- * key)` and `has_account()` on `#entries` under the names the query wrote,
- * runs the query again as written when the rewritten one fails, and refuses
- * `repr()`, a three-argument `getitem()` and a one-argument `open_meta()`
- * before anything runs. The live answers are pinned against stock beanquery
+ * `date_part` fields and `date_trunc` units and `getitem(open_meta(account),
+ * key)` under the names the query wrote, runs the query again as written when
+ * the rewritten one fails, and refuses `repr()` and a one-argument
+ * `open_meta()` before anything runs. Since 0.25 the engine answers
+ * `has_account()` on `#entries` and a three-argument `getitem()` as stock
+ * (w6/m14), and they run as written. The live answers are pinned against stock beanquery
  * by the BQL oracle in `verify:rustledger`. Here the loader is stubbed and
  * records what it runs.
  */
@@ -119,27 +120,6 @@ describe("query the stock forms the engine has no function or field for", () => 
     expect(mockRan).toEqual(["SELECT open_meta(account, 'institution')"]);
   });
 
-  it("runs has_account() on #entries over accounts and the matching other entries' ids", async () => {
-    mockEngine.answer = (text) =>
-      text.startsWith("SELECT 'Assets:")
-        ? { columns: [], rows: [[true, false]], errors: [] }
-        : oneRow();
-    await run("SELECT date FROM #entries WHERE has_account('cash')");
-    expect(mockRan).toEqual([
-      "SELECT 'Assets:Cash' ~ 'cash', 'Assets:Bank' ~ 'cash' FROM #entries LIMIT 1",
-      "SELECT date FROM #entries WHERE (findfirst('cash', accounts) IS NOT NULL OR id IN (0))",
-    ]);
-  });
-
-  it("anchors the findfirst() the user wrote, not the one has_account() runs as", async () => {
-    await run(
-      "SELECT findfirst('Assets', accounts), has_account('Assets') FROM #entries WHERE type = 'transaction'",
-    );
-    expect(mockRan).toEqual([
-      "SELECT findfirst('(?-i)^(?:Assets)', accounts), (findfirst('Assets', accounts) IS NOT NULL) FROM #entries WHERE type = 'transaction'",
-    ]);
-  });
-
   it("runs the query again as written when the rewritten one fails", async () => {
     mockEngine.answer = failing;
     const result = await run("SELECT date_part('isodow', narration)");
@@ -150,13 +130,9 @@ describe("query the stock forms the engine has no function or field for", () => 
     expect(result.errors[0]?.message).toBe("Query execution error: type error");
   });
 
-  it("refuses repr(), getitem() with a default and open_meta() with no key before anything runs", async () => {
+  it("refuses repr() and open_meta() with no key before anything runs", async () => {
     for (const [query, words] of [
       ["SELECT repr(narration)", "Use str(x)"],
-      [
-        "SELECT getitem(commodity_meta(currency), 'name', 'none')",
-        "coalesce(getitem(dict, key), default)",
-      ],
       ["SELECT open_meta(account)", "open_meta(account, 'key')"],
     ] as const) {
       const result = await run(query);
@@ -170,5 +146,16 @@ describe("query the stock forms the engine has no function or field for", () => 
       "SELECT date_part('year', date), date_trunc('month', date) WHERE has_account('Cash')";
     await run(query);
     expect(mockRan).toEqual([query]);
+  });
+
+  it("runs has_account() on #entries and a getitem() default as written (w6/m14)", async () => {
+    for (const query of [
+      "SELECT date FROM #entries WHERE has_account('cash')",
+      "SELECT getitem(commodity_meta(currency), 'name', 'none')",
+    ]) {
+      mockRan.length = 0;
+      await run(query);
+      expect(mockRan).toEqual([query]);
+    }
   });
 });

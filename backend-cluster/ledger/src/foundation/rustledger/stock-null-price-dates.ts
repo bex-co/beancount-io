@@ -10,9 +10,9 @@ import { readsAmountOrPosition } from "./stock-group-keys";
  * A date that reads NULL on some rows is ordinary BQL: `cost_date` on every
  * posting held without a cost, `close_date(account)` on every account still
  * open. Stock beanquery 0.2.0 answers NULL for any function given a NULL
- * argument. rustledger 0.24.0 reads a NULL third argument of `GETPRICE` as
+ * argument. rustledger reads a NULL third argument of `GETPRICE` as
  * today and of `CONVERT` as no date, so both answer the latest price, a
- * figure that looks historical (0.25.0 keeps this on purpose).
+ * figure that looks historical (0.25 keeps this on purpose).
  *
  * So each call whose date can read NULL runs as `possign(<call>,
  * str(<date>))`. `str()` of a NULL is NULL, and the engine's `possign()`
@@ -48,8 +48,9 @@ export function withStockNullPriceDates(query: string): string {
  * (w31-routine/643).
  *
  * After the query has answered, it runs again with each such date inside
- * `date_add(<date>, 0)`, the same day on every other row, which the engine
- * refuses for a NULL. Nothing else changed, so a refusal there is a NULL
+ * `date(coalesce(<date>, '…'))`, the same day on every other row, where the
+ * engine refuses the text a NULL reads as (`date_add()` of a NULL is NULL
+ * since 0.25, w6/m14). Nothing else changed, so a refusal there is a NULL
  * date the answer converted at the latest price. Filtering those rows out
  * first (`WHERE close_date(account) IS NOT NULL`) lets the query answer. The
  * engine evaluates every operand of `AND` and `OR`, so a filter in the same
@@ -62,8 +63,8 @@ export function nullPriceDateError(
   const { checks } = planOf(query);
   if (checks.length === 0) return undefined;
   const edits: Edit[] = checks.flatMap(({ date }) => [
-    { start: date.start, end: date.start, text: "date_add(" },
-    { start: date.end, end: date.end, text: ", 0)" },
+    { start: date.start, end: date.start, text: "date(coalesce(" },
+    { start: date.end, end: date.end, text: `, '${NULL_DATE}'))` },
   ]);
   let probed: QueryResult;
   try {
@@ -72,7 +73,7 @@ export function nullPriceDateError(
     return undefined;
   }
   const failure = probed.errors.find((error) => error.severity === "error");
-  if (failure === undefined || !NULL_DATE_ADD.test(failure.message)) {
+  if (failure === undefined || !failure.message.includes(NULL_DATE)) {
     return undefined;
   }
   return refusal(
@@ -83,8 +84,8 @@ export function nullPriceDateError(
   );
 }
 
-/** The engine's refusal of `date_add()` of a NULL (or of anything not a date). */
-const NULL_DATE_ADD = /DATE_ADD: first argument must be a date/;
+/** What a NULL date reads as in the check, which the engine's refusal of it quotes. */
+const NULL_DATE = "NULL price date";
 
 /**
  * The longest date this copies into `str(…)`, and the most text the copies

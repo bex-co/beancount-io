@@ -125,34 +125,6 @@ describe("dateNoneBookedLots", () => {
     expect(dated(directives)).toEqual(["2024-07-01", undefined]);
   });
 
-  it("says whether it dated a lot, for implicit_prices to draw again (w31-routine/365)", () => {
-    const files = { "main.bean": "" };
-    expect(
-      dateNoneBookedLots(
-        [open("Assets:Crypto", "NONE"), ...repro()],
-        files,
-        "main.bean",
-      ),
-    ).toBe(true);
-    expect(
-      dateNoneBookedLots(
-        [open("Assets:Crypto", "FIFO"), ...repro()],
-        files,
-        "main.bean",
-      ),
-    ).toBe(false);
-    expect(
-      dateNoneBookedLots(
-        [
-          open("Assets:Crypto", "NONE"),
-          trade("2024-01-10", "1", "30000", { lotDate: "2024-01-10" }),
-        ],
-        files,
-        "main.bean",
-      ),
-    ).toBe(false);
-  });
-
   it("gives the posting a new cost and keeps the directive", () => {
     const directives = [open("Assets:Crypto", "NONE"), ...repro()];
     const sale = directives[2]!;

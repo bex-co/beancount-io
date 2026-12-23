@@ -1063,18 +1063,10 @@ is `Error for option …` at its line. The root stays the one stock keeps.
 The structured writes refuse such a name before writing it: `addLedgerEntries`,
 `createLedger`'s setup accounts, `insertReceiptTransaction`'s
 `documentAccount` and the bank tools' accounts (w31-routine/252).
-The other way round, two kinds of text stock loads are reported where the
-pinned engine would misread them: an account part that starts with another
-script's digit (`Assets:Bank:۱۲۳۴`), which the engine reads as its parent, and
-a futures currency with a digit after its slash (`/6E`, `/6JZ26`), which it
-reads as a division, so `2 /6E` would book two sixths of a currency `E`. Each
-line that writes one carries an error naming it, the directive reads nowhere
-until it is renamed or the engine is upgraded, and a write that adds one is
-refused unless `allowInvalid`. A futures currency with a capital after the
-slash (`/ESZ26`) reads as written. The ledger README lists both under
-[an account part that starts with another script's digit](../../ledger/README.md#validation-an-account-part-that-starts-with-another-scripts-digit)
-and
-[a futures currency with a digit after its slash](../../ledger/README.md#validation-a-futures-currency-with-a-digit-after-its-slash).
+An account part that starts with another script's digit (`Assets:Bank:۱۲۳۴`)
+and a futures currency with a digit after its slash (`/6E`, `/6JZ26`) load
+clean and read as written, as in stock; the structured writes take such a
+currency, not such an account.
 New errors are a refusal — `UNBALANCED` when a transaction does not balance —
 unless `allowInvalid` records them deliberately. `dry_run` returns the unified diff
 and the projected errors without committing, with `valid: false` when there are
@@ -2463,27 +2455,16 @@ structured). Neither form shows a lot's cost, because the engine's inventory
 cell carries none, where stock lists each lot with its cost
 (`3 VTI {110.00 USD}`). For costs, select `position` per posting (each
 lot with its cost and date, `3 VTI {110.00 USD, 2026-01-03}`), or
-`cost(sum(position))` for the total cost (`330.00 USD`). The engine answers the
-cost of an inventory as one amount, so a `cost(…)` of an inventory whose lots
-cost in more than one currency (`cost(balance)` of `400.00 EUR, 670.00 USD`,
-or a USD balance beside a currency that has netted to zero ahead of it) is
-refused with `BAD_USER_INPUT`, naming `sum(cost(position))`, which returns one
-amount per currency.
+`cost(sum(position))` for the total cost (`330.00 USD`). It lists one
+amount per cost currency (`cost(balance)` of `400.00 EUR, 670.00 USD` reads
+both).
 
 `value(…)` of an inventory, with or without a date, answers as stock does,
 valuing each lot at its market price in its cost currency and keeping every
-other currency as it is, or is refused with `BAD_USER_INPUT` naming
-`sum(value(position))` (`sum(value(position, <date>))` for a dated call). The
-engine converts every currency an inventory that holds a lot can price into
-that lot's cost currency, so `value(sum(position))` of
-`670.00 USD, 400.00 EUR` beside `2 QAVTI {150.00 USD}` priced at
-`200.00 USD` read `1510.0000 USD` where stock reads
-`(1070.00 USD, 400.00 EUR)`. A `value(sum(position))` grouped so that no group
-holds a lot beside another priced currency (`GROUP BY account` of a brokerage
-account that holds only its lots and their cost currency, or by `currency`
-and `cost_currency`), `value(balance)` of such rows, and a subquery's column
-over them still answer. See the
-[ledger notes](../../ledger/README.md#bql-value-of-an-inventory).
+other currency as it is: `value(sum(position))` of `670.00 USD, 400.00 EUR`
+beside `2 QAVTI {150.00 USD}` priced at `200.00 USD` reads
+`(1070.00 USD, 400.00 EUR)`. See the
+[ledger notes](../../ledger/README.md#bql-cost-and-value-of-an-inventory).
 
 A selected `description` cell joins the payee and narration with ` | ` and
 leaves out an empty one, as stock does: `* "Shop" ""` reads `Shop`,
@@ -2550,48 +2531,23 @@ engine itself reads NULL for both, and the query path rewrites the column in
 `open`, `close`, `balance`, `note` or `document` lists its account, not only a
 transaction. So `SELECT date, type FROM #entries WHERE 'Assets:Cash' IN
 accounts` finds the account's open, balance assertions, notes, documents and
-close with its transactions. The engine itself fills the column for a
-transaction only, and the query path answers a membership test with a string
-literal and a plain `accounts` column. It refuses any other read of the column
-on `#entries` with `BAD_USER_INPUT` naming the forms that work, unless the
-`WHERE` keeps only transactions (`type = 'transaction'`). See the
-[ledger notes](../../ledger/README.md#bql-accounts-on-entries).
+close with its transactions.
 
-`other_accounts` reads as it does in stock when a transaction names one account
-on two or more postings (a buy and its cash in one brokerage account, a sale
-booked against two lots, a charge and its fee on one card): each posting lists
-every other account once, and its own account too when another posting names
-it. So `WHERE 'Assets:Broker' IN other_accounts` finds both legs of a buy
-written in `Assets:Broker`, and the fee leg reads `Assets:Broker` once. The
-engine itself left that account out and repeated the others. On a ledger with
-such a transaction the query path answers a membership test with a string
-literal, `length(other_accounts)` and a plain `other_accounts` column, and
-refuses any other read of the column (`joinstr()`, `findfirst()`, `GROUP BY`,
-`ORDER BY`, a subquery's column) with `BAD_USER_INPUT` naming the forms that
-work. See the
-[ledger notes](../../ledger/README.md#bql-other_accounts-of-a-transaction-that-names-an-account-twice).
-
-`accounts` lists each account of the transaction once, as in stock, when a
-transaction names one account on two or more postings: a payment split over
-two cash postings reads `Assets:Cash  Expenses:Travel` on each of its rows,
-and `length(accounts)` reads 2. The engine itself repeated the account on the
-default table (no `FROM`, or a `FROM` filter); `FROM #postings` and
-`#entries` were right. On a ledger with such a transaction the query path
-answers a membership test, `length(accounts)`, and a plain `accounts` column,
-`SELECT DISTINCT` included, and refuses any other read of the column on the
-default table (`joinstr()`, `findfirst()`, `ORDER BY`, a subquery's column)
-with `BAD_USER_INPUT` naming those forms and `FROM #postings`. See the
-[ledger notes](../../ledger/README.md#bql-accounts-of-a-transaction-that-names-an-account-twice).
+`other_accounts` and `accounts` read as they do in stock when a transaction
+names one account on two or more postings (a buy and its cash in one brokerage
+account, a sale booked against two lots, a charge and its fee on one card).
+`other_accounts` lists every other account once, and the posting's own account
+too when another posting names it, so `WHERE 'Assets:Broker' IN
+other_accounts` finds both legs of a buy written in `Assets:Broker`.
+`accounts` lists each account once.
 
 `entry.accounts` on a posting reads its transaction's accounts, as in stock:
 `'Assets:Cash' IN entry.accounts` counts the postings of every transaction
-that touches the account. The engine itself read it as NULL, and the query
-path reads it as the posting's `accounts` column, the same set, in every
-clause. Any other `entry.<name>` outside stock's eight (`meta`, `date`, `flag`,
-`payee`, `narration`, `tags`, `links`, `accounts`), such as `entry.type` or
-`entry.filename`, is refused with `BAD_USER_INPUT`
-(`structured type has no attribute "<name>"`) where the engine read NULL. See
-the [ledger notes](../../ledger/README.md#bql-entry-attributes-on-a-posting).
+that touches the account. Any other `entry.<name>` outside stock's eight
+(`meta`, `date`, `flag`, `payee`, `narration`, `tags`, `links`, `accounts`),
+such as `entry.type` or `entry.filename`, is refused with `BAD_USER_INPUT`.
+See the
+[ledger notes](../../ledger/README.md#bql-accounts-other_accounts-entryaccounts-and-findfirst).
 
 `GROUP BY` on a set column (`tags`, `links`, `other_accounts` or `accounts`),
 by name, alias or ordinal, is refused with `BAD_USER_INPUT`, as stock refuses
@@ -2628,15 +2584,11 @@ order by it to sort balances in one currency as stock. See the
 [ledger notes](../../ledger/README.md#bql-order-by-on-amounts-positions-and-inventories).
 
 `findfirst(pattern, values)` matches as stock's `re.match` does: at the start
-of each value, and in case. So `findfirst('Bank', other_accounts)` is NULL,
-where the engine itself matched `Assets:Bank:Checking`, and on a payroll
-deposit `findfirst('Income', other_accounts)` reads `Income:Salary`, not
-`Expenses:Taxes:Income`. Write `(?i)` for a match in any case and `.*` for one
-anywhere. The query path rewrites a pattern written as one string literal; a
-pattern read from a column still matches anywhere and in any case. Without a
-`FROM`, `other_accounts` reaches the function in posting order, so when two
-accounts match it can pick another one than stock; `FROM #postings` reads them
-in name order. See the [ledger notes](../../ledger/README.md#bql-findfirst).
+of each value, and in case. So `findfirst('Bank', other_accounts)` is NULL, and
+on a payroll deposit `findfirst('Income', other_accounts)` reads
+`Income:Salary`, not `Expenses:Taxes:Income`. Write `(?i)` for a match in any
+case and `.*` for one anywhere. See the
+[ledger notes](../../ledger/README.md#bql-accounts-other_accounts-entryaccounts-and-findfirst).
 
 `only(currency, inventory)` reads as it does in stock: `0 USD` when the
 inventory holds no USD, because the account never held it or its balance nets

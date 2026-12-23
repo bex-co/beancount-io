@@ -114,16 +114,18 @@ const shell = (source: string, name: string) => {
 };
 
 export async function verifyStockLotCosts(): Promise<void> {
-  // The raw engine still books a total at its own 29-digit quotient. Once a
-  // sale at stock's figure matches the lot, drop withStockLotCosts.
+  // Since 0.25 the raw engine matches a sale at stock's figure to the lot
+  // (w6/m14). withStockLotCosts stays: without it the engine still weighs a
+  // `{{100 USD}}` lot of 3 at `100` where stock weighs
+  // `99.99999999999999999999999999` (w6/m14 t009).
   const mod = await loadRustledger();
   const repro = ledger(ROWS[0]![0], ROWS[0]![1]);
   const raw = mod.Ledger.fromFiles({ "main.bean": repro }, "main.bean");
   try {
     deepStrictEqual(
       raw.getErrors().map((error) => error.message),
-      [REFUSED],
-      "the raw engine still books a total at its own 29 digits, so stock-lot-costs.ts is load-bearing",
+      [],
+      "the raw engine matches a sale at stock's figure to a lot bought with a total",
     );
   } finally {
     raw.free();

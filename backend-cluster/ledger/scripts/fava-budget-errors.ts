@@ -139,6 +139,8 @@ export async function verifyFavaBudgetErrors(): Promise<void> {
       '2026-01-01custom "fava-option" "fiscal-year-end" "99-99"',
       "",
       '  2026-01-02 custom "budget" Expenses:Food "bogus-interval" 100 USD',
+      // Stock drops an entry with a dated line indented right under it (w6/m14).
+      "",
       '  2026-01-02 custom "fava-option" "fiscal-year-end" "99-99"',
       "",
       'junk 2026-01-03 custom "budget" Expenses:Food "bogus-interval" 100 USD',
@@ -166,13 +168,13 @@ export async function verifyFavaBudgetErrors(): Promise<void> {
       ["FAVA_BUDGET", { filename: "main.bean", lineno: 8 }, INTERVAL],
       [
         "FAVA_OPTION",
-        { filename: "main.bean", lineno: 9 },
+        { filename: "main.bean", lineno: 10 },
         "Failed to parse fava-option entry: Invalid 'fiscal_year_end' option: '99-99'.",
       ],
-      ["FAVA_BUDGET", { filename: "main.bean", lineno: 11 }, INTERVAL],
+      ["FAVA_BUDGET", { filename: "main.bean", lineno: 12 }, INTERVAL],
       [
         "FAVA_OPTION",
-        { filename: "main.bean", lineno: 13 },
+        { filename: "main.bean", lineno: 14 },
         "Failed to parse fava-option entry: Invalid 'fiscal_year_end' option: '99-99'.",
       ],
     ],

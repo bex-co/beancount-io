@@ -108,7 +108,10 @@ describe("stockOrderedSource: when a ledger is booked again", () => {
   ])("sees a %s same-day buy across files", (_label, header) => {
     expect(
       rebooks({
-        "main.bean": MAIN.replace('2026-03-02 * "buy at 100"', '2026-03-02* "buy at 100"'),
+        "main.bean": MAIN.replace(
+          '2026-03-02 * "buy at 100"',
+          '2026-03-02* "buy at 100"',
+        ),
         "lots.bean": `${buy(200).replace('2026-03-02 * "buy at 200"', header)}\n\n${OPENS}\n`,
       }),
     ).toBe(true);
@@ -573,12 +576,14 @@ describe("stockOrderedSource", () => {
     )!;
     expect(lots).toBeDefined();
     const lines = lots.files[STOCK_ORDER_ENTRY_POINT]!.split("\n");
+    // An indented declaration is read with its indent moved past its
+    // keyword, every column kept (w6/m14).
     expect(lines.slice(0, 6)).toEqual([
       'option"booking_method" "LIFO"',
-      'option "name_assets" "Actifs"',
+      'option   "name_assets" "Actifs"',
       'option    "operating_currency" "USD"',
       'plugin"beancount.plugins.auto_accounts"',
-      'plugin "beancount.plugins.implicit_prices" "line1',
+      'plugin   "beancount.plugins.implicit_prices" "line1',
       '  line2"',
     ]);
     expect(lots.files[STOCK_ORDER_ENTRY_POINT]).not.toContain("ignored");
@@ -629,7 +634,7 @@ describe("stockOrderedSource", () => {
     expect(aHeader).toBeGreaterThan(-1);
     expect(bHeader).toBeGreaterThan(aHeader);
     expect(lines[aHeader]).toMatch(/^2026-03-02/u);
-    expect(lines[bHeader]).toBe('2026-03-02* "buy at 100"');
+    expect(lines[bHeader]).toBe('2026-03-02  * "buy at 100"');
     expect(lines[bHeader + 2]).toBe("  Assets:Broker   5 QAVTI {100 USD}");
     expect(lots.origins[aHeader]).toEqual({ file: "a.bean", line: 1 });
     expect(lots.origins[bHeader]).toEqual({ file: "b.bean", line: 5 });

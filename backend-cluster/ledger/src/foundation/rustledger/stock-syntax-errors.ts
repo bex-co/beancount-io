@@ -35,7 +35,10 @@ import {
   stockLoadOrder,
   strayQuoteLineRanges,
 } from "./source-slice";
-import { refusesLineStart } from "./parse-refused-directives";
+import {
+  KEPT_DUPLICATE_KEY,
+  refusesLineStart,
+} from "./parse-refused-directives";
 import {
   type DeclarationRead,
   declarationRead,
@@ -58,6 +61,7 @@ import {
   refusedLineStop,
   STATEMENT_KEYWORD_RE,
   statementTrailerStop,
+  strayIndentStop,
   tagLineStop,
 } from "./tag-lines";
 import {
@@ -300,7 +304,7 @@ import { withStockLines } from "./stock-lines";
  * `scripts/verify-rustledger.ts` show when.
  */
 
-const CURRENCY = String.raw`/?[A-Z][A-Z0-9'._-]*`;
+const CURRENCY = String.raw`(?:[A-Z]|/[0-9'._-]*[A-Z])[A-Z0-9'._-]*`;
 const BOOKING_METHODS = "STRICT_WITH_SIZE|STRICT|FIFO|LIFO|HIFO|AVERAGE|NONE";
 /** `open <account> <currencies> <BOOKING>`: a bare word after a currency list. */
 const OPEN_WITH_BARE_BOOKING = withStockLines(
@@ -574,7 +578,7 @@ const LONE_CAPITAL = String.raw`[A-Z](?![ \t\nA-Za-z0-9'._"-]|[^\x00-\x7f]|:(?:[
  */
 const CURRENCY_RUN_OR_TOKEN_RE = withStockLines(
   new RegExp(
-    String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${CURRENCY_START}(?:(?:\/[A-Z0-9'._-]*[A-Z]|[A-Z])[A-Z0-9'._-]*(?<=[-'._])(?![A-Z0-9'._-])|${LONE_CAPITAL})`,
+    String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${CURRENCY_START}(?:(?:\/[0-9'._-]*[A-Z]|[A-Z])[A-Z0-9'._-]*(?<=[-'._])(?![A-Z0-9'._-])|${LONE_CAPITAL})`,
     "gu",
   ),
 );
@@ -1406,7 +1410,7 @@ function directiveSyntaxError(
  * Plain spellings no reading here finds an error in: a string, an account, a
  * currency, a tag, a date or a number, or an amount.
  */
-const PLAIN_CURRENCY = String.raw`\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?(?![A-Z0-9'._-])`;
+const PLAIN_CURRENCY = String.raw`(?:[A-Z]|\/[0-9'._-]*[A-Z])(?:[A-Z0-9'._-]*[A-Z0-9])?(?![A-Z0-9'._-])`;
 const PLAIN_VALUE = String.raw`"(?:[^"\\]|\\.)*"|[A-Z][A-Za-z0-9-]*(?::[A-Z0-9][A-Za-z0-9-]*)+|${PLAIN_CURRENCY}|#[A-Za-z0-9_/.-]+|\d{4}[-/]\d{1,2}[-/]\d{1,2}|-?\d+(?:,\d{3})*(?:\.\d*)?(?:[ \t]+${PLAIN_CURRENCY})?`;
 /** A metadata value that is one plain value: the cheap test before the line is read. */
 const SIMPLE_KEY_VALUE = withStockLines(
@@ -2620,8 +2624,21 @@ function outerLines(
         }
         // An indented line, or text at column 0 that starts no directive.
         // The engine refuses an indented one itself, unless it skips it or
-        // is handed it blank (stray quote or refused statement, w31-routine/604).
+        // is handed it blank (stray quote or refused statement, w31-routine/604),
+        // or is handed the declaration it starts with from column 0
+        // (`  pushtag #p`, `withDeclarationsRecovered`), which stock reads with
+        // its indented lines past its INDENT (w6/m14).
         if (INDENTED.test(line)) {
+          const read = blanked(next)
+            ? undefined
+            : declarationRead(line, strayIndentStop(line));
+          if (read !== undefined) {
+            if (quiet > 0) on.quietIndent(next);
+            else on.indent(next);
+            quiet = 2;
+            readDeclaration(read);
+            continue;
+          }
           const indent = /^[ \t]+/u.exec(line)![0].length;
           const trimmed = line.slice(indent);
           const refusedStatement =
@@ -2685,7 +2702,9 @@ const ENGINE_ERROR_STOCK_PARSES = /^parse error: too many strings\b/u;
  * none of a directive it drops for the line below it (w31-routine/344).
  */
 export const isEngineSyntaxError = (error: BeancountError): boolean =>
-  error.code === "P0012" && !ENGINE_ERROR_STOCK_PARSES.test(error.message);
+  error.code === "P0012" &&
+  !ENGINE_ERROR_STOCK_PARSES.test(error.message) &&
+  !KEPT_DUPLICATE_KEY.test(error.message);
 
 /**
  * Each loaded file's lines, 0-based and in order, where the engine raised a
@@ -2741,23 +2760,116 @@ export function stockSyntaxErrors(
   engineErrors: readonly BeancountError[] = [],
   engineChecked = false,
 ): readonly BeancountError[] {
-  const engineRefusals = engineParseErrorLines(engineErrors);
-  const refusals = `${engineChecked ? "1" : "0"}:${JSON.stringify([...engineRefusals])}`;
+  const refused = engineParseErrorLines(engineErrors);
+  const refusals = `${engineChecked ? "1" : "0"}:${JSON.stringify([...refused])}`;
   const known = scans.get(files);
   if (known?.entryPoint === entryPoint && known.refusals === refusals) {
     return known.errors;
   }
-  const errors = scan(files, entryPoint, engineRefusals, engineChecked);
+  // The lines the engine refused, once it has read the ledger: a silent error
+  // on any other line is one nobody reports (w31-routine/593).
+  const checked = engineChecked ? refused : undefined;
+  // A line this scan has a rule for, which the engine read until 0.25 and now
+  // refuses itself (w6/m14): the rule's words are stock's, so the scan reads
+  // it as it did when the engine read it, and the engine's error gives way.
+  // A line whose reading as refused says all the rule says keeps that
+  // reading, with its hints (`2026-12-06 invalid`), and more where it says
+  // more (`url: https://x.y`, whose rule names the second key and whose
+  // lexer's `x.y` only the refused reading reports); its words stand in for
+  // the engine's error there too.
+  const ruled =
+    refused.size === 0
+      ? NO_SAID
+      : saidOn(scan(files, entryPoint, new Map(), checked));
+  const asRefused =
+    ruled.size === 0 ? undefined : scan(files, entryPoint, refused, checked);
+  const saidRefused = asRefused === undefined ? NO_SAID : saidOn(asRefused);
+  const ruledLines = new Set(
+    [...refused].flatMap(([file, lines]) =>
+      lines
+        .map((line) => `${file}\u0000${line + 1}`)
+        .filter((key) => ruled.has(key)),
+    ),
+  );
+  const native = new Set(
+    [...ruledLines].filter((key) => {
+      const asRead = saidRefused.get(key) ?? NO_LINES;
+      return [...ruled.get(key)!].some((said) => !asRead.has(said));
+    }),
+  );
+  const errors =
+    native.size === 0
+      ? (asRefused ?? scan(files, entryPoint, refused, checked))
+      : scan(
+          files,
+          entryPoint,
+          engineParseErrorLines(
+            engineErrors.filter(
+              (error) => !native.has(`${error.file}\u0000${error.line}`),
+            ),
+          ),
+          checked,
+        );
+  // A restating error stands in for the engine's on its own line; one stock
+  // places a line below the one it reads (an operator ending a posting,
+  // w31-routine/292) answers the engine's error on that line too.
+  const answered = new Set<string>();
+  for (const error of errors) {
+    for (const key of errorLineKeys(error)) {
+      if (!ruledLines.has(key)) continue;
+      restating.add(error);
+      if (key !== `${error.file}\u0000${error.line}`) answered.add(key);
+    }
+  }
+  if (answered.size > 0) {
+    restatedLinesOf.set(
+      errors,
+      new Set([...(restatedLinesOf.get(errors) ?? NO_LINES), ...answered]),
+    );
+  }
   scans.set(files, { entryPoint, refusals, errors });
   return errors;
 }
+
+/**
+ * The line each error this scan reports a line below the one it reads was
+ * read from, as its file and 1-based number joined by a NUL (w6/m14).
+ */
+const readFrom = new WeakMap<BeancountError, string>();
+
+/** `error`'s line, and the line it was read from, each as its file and 1-based number joined by a NUL. */
+const errorLineKeys = (error: BeancountError): string[] => {
+  const from = readFrom.get(error);
+  const at = `${error.file}\u0000${error.line}`;
+  return from === undefined ? [at] : [at, from];
+};
+
+const NO_SAID: ReadonlyMap<string, ReadonlySet<string>> = new Map();
+
+/**
+ * What `errors` say on each line ({@link errorLineKeys}): each error's column
+ * and message.
+ */
+const saidOn = (
+  errors: readonly BeancountError[],
+): ReadonlyMap<string, ReadonlySet<string>> => {
+  const said = new Map<string, Set<string>>();
+  for (const error of errors) {
+    for (const key of errorLineKeys(error)) {
+      const on = said.get(key) ?? new Set<string>();
+      on.add(`${error.column}\u0000${error.message}`);
+      said.set(key, on);
+    }
+  }
+  return said;
+};
 
 /** {@link stockSyntaxErrors}, scanned. */
 function scan(
   files: FileMap,
   entryPoint: string,
   engineRefusals: ReadonlyMap<string, number[]>,
-  engineChecked: boolean,
+  checked: ReadonlyMap<string, readonly number[]> | undefined,
 ): BeancountError[] {
   const index = indexBlocks(files);
   const errors: BeancountError[] = [];
@@ -2853,6 +2965,8 @@ function scan(
       while (refusedLines[refusedAt]! < start) refusedAt += 1;
       return refusedLines[refusedAt]! < end;
     };
+    /** The lines the engine did refuse in this file, once it has read it. */
+    const checkedLines = checked && new Set(checked.get(file));
     /** Whether the engine raised a parse error on 0-based `line` (w31-routine/243). */
     const engineRefusedLine = (line: number) => refusedSet.has(line);
     /** The lines of text a string stock's parser drops opens on, whose words the text scan reads (w31-routine/299). */
@@ -3580,9 +3694,9 @@ function scan(
         syntax.nextLine !== true &&
         toleranceLines?.has(block.startLine) === true;
       const engineMissedSilent =
-        engineChecked &&
+        checkedLines !== undefined &&
         syntax?.silent === true &&
-        !engineRefusedLine(syntaxLine) &&
+        !checkedLines.has(syntaxLine) &&
         !toleranceHandled;
       if (
         syntax !== undefined &&
@@ -3616,7 +3730,12 @@ function scan(
           );
           if (syntax.restates === true) restating.add(syntaxError);
           fileErrors.push(syntaxError);
-          if (engineMissedSilent && syntax.nextLine !== true) {
+          if (syntax.nextLine === true) {
+            readFrom.set(
+              syntaxError,
+              `${file}\u0000${block.startLine + syntax.index}`,
+            );
+          } else if (engineMissedSilent) {
             report(
               block.startLine + syntax.index,
               strayTokenErrors(

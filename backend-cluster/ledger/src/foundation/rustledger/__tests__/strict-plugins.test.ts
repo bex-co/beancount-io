@@ -159,6 +159,25 @@ describe("reconcileCheckCommodityErrors", () => {
     ]);
   });
 
+  // 0.25 words both as Beancount does, beside the check's own (w6/m14).
+  it.each([
+    [
+      "'nope'",
+      "Invalid configuration for check_commodity plugin; skipping.",
+      "Invalid configuration for check_commodity plugin; skipping.",
+    ],
+    [
+      "{'Assets:(': 'USD'}",
+      "Invalid regexp: 'USD' for Assets:(",
+      "Invalid regexp: 'USD' for Assets:(",
+    ],
+  ])("reports a config it cannot read once: %s", (config, engine, stock) => {
+    const reported = check(`${declared} "${config}"`, stream, [
+      { ...warning(engine), severity: "error" },
+    ]).map(([, , message]) => message);
+    expect(reported.filter((message) => message === stock)).toHaveLength(1);
+  });
+
   it("reads prices after accounts, and skips declared commodities", () => {
     const directives: DirectiveJson[] = [
       { type: "commodity", date: "2024-01-01", currency: "USD" },

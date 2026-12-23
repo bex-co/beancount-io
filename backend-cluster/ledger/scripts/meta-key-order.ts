@@ -6,6 +6,10 @@
  * also reads (w31-routine/435). Stock beanquery and the Journal (w21/778) list
  * them as the file writes them, every time. The shell orders
  * every cell (`bql-meta-order.ts`) before GraphQL, REST and MCP render it.
+ * Since 0.25 an entry's and a posting's cell carry `filename` and `lineno`,
+ * which lead, as in stock's dict; the file name is the ledger's own path,
+ * where stock's is absolute, and `commodity_meta()` still carries neither
+ * (w6/m14).
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
 import { deepStrictEqual, notDeepStrictEqual } from "node:assert";
@@ -121,27 +125,30 @@ export async function verifyMetaKeyOrder(): Promise<void> {
     runs,
     Array.from({ length: RUNS }, () => ({
       structured: [
-        ["2000-01-01", "export=CASH, name=US Dollar"],
+        ["2000-01-01", "filename=main.bean, lineno=1, export=CASH, name=US Dollar"],
         [
           "2004-11-01",
-          "export=NYSEARCA:GLD, name=SPDR Gold Trust (ETF), price=USD:google/NYSEARCA:GLD",
+          "filename=main.bean, lineno=4, export=NYSEARCA:GLD, name=SPDR Gold Trust (ETF), price=USD:google/NYSEARCA:GLD",
         ],
         [
           "2010-01-01",
-          "name=Acme Industrial Corp. (fictional), asset-class=equity, quote=USD, dividend-policy=quarterly, paid in cash",
+          "filename=main.bean, lineno=8, name=Acme Industrial Corp. (fictional), asset-class=equity, quote=USD, dividend-policy=quarterly, paid in cash",
         ],
       ],
       text: [
-        "2000-01-01  export=CASH, name=US Dollar",
-        "2004-11-01  export=NYSEARCA:GLD, name=SPDR Gold Trust (ETF), price=USD:google/NYSEARCA:GLD",
-        "2010-01-01  name=Acme Industrial Corp. (fictional), asset-class=equity, quote=USD, dividend-policy=quarterly, paid in cash",
+        "2000-01-01  filename=main.bean, lineno=1, export=CASH, name=US Dollar",
+        "2004-11-01  filename=main.bean, lineno=4, export=NYSEARCA:GLD, name=SPDR Gold Trust (ETF), price=USD:google/NYSEARCA:GLD",
+        "2010-01-01  filename=main.bean, lineno=8, name=Acme Industrial Corp. (fictional), asset-class=equity, quote=USD, dividend-policy=quarterly, paid in cash",
         "",
       ],
       entries: [
-        ["Paper", "po=PO-7, invoice=INV-1, due=2026-11-01"],
-        ["Ink", "invoice=INV-2, due=2026-11-02, po=PO-8"],
+        ["Paper", "filename=main.bean, lineno=15, po=PO-7, invoice=INV-1, due=2026-11-01"],
+        ["Ink", "filename=main.bean, lineno=24, invoice=INV-2, due=2026-11-02, po=PO-8"],
       ],
-      postings: ['step3: "c", step1: "a", step2: "b"', ""],
+      postings: [
+        'filename: "main.bean", lineno: 19, step3: "c", step1: "a", step2: "b"',
+        "",
+      ],
       commodityMeta: [["ACME", acme]],
       currencyMeta: [acme, ""],
     })),

@@ -409,9 +409,15 @@ export function mayLeaveCostCurrencyUnsettled(
   return cachedUnsettled(files, entryPoint).size > 0;
 }
 
-/** Whether `transaction`'s text may be the source of `directive`. */
+/**
+ * Whether `transaction`'s text may be the source of `directive`. Since 0.25
+ * the engine drops a transaction's only posting when it leaves its units out,
+ * at a price too, where stock refuses that one (w6/m14): a text of one posting
+ * may be the source of an entry with none.
+ */
 function writes(transaction: Written, directive: DirectiveJson): boolean {
   if (directive.type !== "transaction") return false;
+  if (directive.postings.length === 0) return transaction.count === 1;
   const accounts = new Set(directive.postings.map(({ account }) => account));
   return (
     [...accounts].every((account) => transaction.accounts.has(account)) &&

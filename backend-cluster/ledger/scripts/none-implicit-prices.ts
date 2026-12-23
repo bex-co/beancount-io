@@ -9,8 +9,8 @@
  * table (which the hosted holdings read) and the `at_value` balance sheet
  * valued the two units at the sale's 120.00: 240 USD, where stock and `bea`
  * read 200. A sale written at a lot's very cost and date reduces that lot in
- * stock and draws nothing; the engine drew its cost again. The parse draws
- * stock's prices (`stock-implicit-prices.ts`).
+ * stock and draws nothing; the engine drew its cost again. Since 0.25 the
+ * engine draws stock's prices itself (w6/m14).
  *
  * The answers below are stock `bean-check` and `bean-query` 3.2.3's and
  * `bea report balance-sheet -x at_value`'s on the same text. The FIFO and
@@ -157,8 +157,8 @@ async function surfaces(name: string, source: string) {
 }
 
 export async function verifyNoneImplicitPrices(): Promise<void> {
-  // The raw engine still draws no price from the buy back. Once it draws
-  // stock's prices itself, drop stock-implicit-prices.ts.
+  // Since 0.25 the raw engine draws the buy back's price, as stock does, and
+  // the service no longer draws the prices again (w6/m14).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(
     { "main.bean": FIXTURES.buyBack },
@@ -172,8 +172,8 @@ export async function verifyNoneImplicitPrices(): Promise<void> {
   raw.free();
   deepStrictEqual(
     rawPrices,
-    ["2026-08-03", "2026-08-06"],
-    `the raw engine draws the NONE buy back's price now; drop stock-implicit-prices.ts (w31-routine/365; got ${JSON.stringify(rawPrices)})`,
+    ["2026-08-03", "2026-08-06", "2026-08-11"],
+    `the raw engine draws the NONE buy back's price, as stock (w31-routine/365; got ${JSON.stringify(rawPrices)})`,
   );
 
   const quote = (date: string, number: string) => [

@@ -1,13 +1,10 @@
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
-import {
-  dropClosingMarkers,
-  marksClosingPostings,
-  withStockClosingMarkers,
-} from "../check-closing";
+import { dropClosingMarkers, marksClosingPostings } from "../check-closing";
 
 /**
  * w31-routine/191: Beancount's `check_closing` reads a posting's `closing` value with
- * Python truthiness; rustledger 0.24's honours only `TRUE`. The live engine
+ * Python truthiness, as rustledger's does since 0.25 (w6/m14); 0.24's honoured
+ * only `TRUE`. The live engine
  * path, against stock bean-check and bean-query, is `verify:rustledger`.
  */
 const PLUGIN = 'plugin "beancount.plugins.check_closing"';
@@ -25,12 +22,12 @@ const loan = (value: string, plugin = PLUGIN) =>
     "",
   ].join("\n");
 
-const rewritten = (files: FileMap, path = "main.bean") =>
-  withStockClosingMarkers(files, "main.bean")[path]!.split("\n");
+const marks = (files: FileMap) => marksClosingPostings(files, "main.bean");
 
-describe("withStockClosingMarkers", () => {
+describe("marksClosingPostings", () => {
   // Stock 3.2.3 adds the zero balance for each of these.
   it.each([
+    "TRUE",
     '"TRUE"',
     '"yes"',
     '"FALSE"',
@@ -50,25 +47,17 @@ describe("withStockClosingMarkers", () => {
     "Assets:Cash",
     "USD",
     "#paid-off",
-  ])("hands the engine closing: TRUE for closing: %s", (value) => {
-    const lines = rewritten({ "main.bean": loan(value) });
-    expect(lines).toHaveLength(loan(value).split("\n").length);
-    expect(lines[5]).toBe("    closing: TRUE");
-    expect(lines.filter((_, at) => at !== 5)).toEqual(
-      loan(value)
-        .split("\n")
-        .filter((_, at) => at !== 5),
-    );
+  ])("is true for closing: %s", (value) => {
+    expect(marks({ "main.bean": loan(value) })).toBe(true);
   });
 
   it("reads a value written right after the colon", () => {
     const source = loan('"yes"').replace('closing: "yes"', 'closing:"yes"');
-    expect(rewritten({ "main.bean": source })[5]).toBe("    closing: TRUE");
+    expect(marks({ "main.bean": source })).toBe(true);
   });
 
-  // Stock adds no balance for these, or the engine already reads it.
+  // Stock adds no balance for these.
   it.each([
-    "TRUE",
     "FALSE",
     "NULL",
     "",
@@ -85,45 +74,32 @@ describe("withStockClosingMarkers", () => {
     ".5",
     "1/0",
     '"yes" extra',
-  ])("leaves closing: %s as written", (value) => {
-    const files: FileMap = { "main.bean": loan(value) };
-    expect(withStockClosingMarkers(files, "main.bean")).toBe(files);
+  ])("is false for closing: %s", (value) => {
+    expect(marks({ "main.bean": loan(value) })).toBe(false);
   });
 
-  it("leaves the files alone when the entry point does not run check_closing", () => {
-    const files: FileMap = { "main.bean": loan('"yes"', "") };
-    expect(withStockClosingMarkers(files, "main.bean")).toBe(files);
-    const included: FileMap = {
-      "main.bean": 'include "loan.bean"\n',
-      "loan.bean": loan('"yes"'),
-    };
-    expect(withStockClosingMarkers(included, "main.bean")).toBe(included);
+  it("is false when the entry point does not run check_closing", () => {
+    expect(marks({ "main.bean": loan("TRUE", "") })).toBe(false);
+    expect(
+      marks({
+        "main.bean": 'include "loan.bean"\n',
+        "loan.bean": loan('"yes"'),
+      }),
+    ).toBe(false);
   });
 
-  it("rewrites a marker in an included file", () => {
-    const files: FileMap = {
-      "main.bean": `${PLUGIN}\ninclude "loan.bean"\n`,
-      "loan.bean": loan('"yes"', ""),
-    };
-    const result = withStockClosingMarkers(files, "main.bean");
-    expect(result["main.bean"]).toBe(files["main.bean"]);
-    expect(result["loan.bean"]!.split("\n")[5]).toBe("    closing: TRUE");
+  it("reads a marker in an included file", () => {
+    expect(
+      marks({
+        "main.bean": `${PLUGIN}\ninclude "loan.bean"\n`,
+        "loan.bean": loan('"yes"', ""),
+      }),
+    ).toBe(true);
   });
 
-  it("writes a string that runs on as TRUE and keeps its lines", () => {
-    const source = loan('"paid\noff" ; done');
-    const lines = rewritten({ "main.bean": source });
-    expect(lines).toHaveLength(source.split("\n").length);
-    expect(lines.slice(5, 8)).toEqual([
-      "    closing: TRUE",
-      "  ;",
-      "  Assets:Cash        -60.00 USD",
-    ]);
-  });
-
-  it("leaves a string that runs on into other text as written", () => {
-    const files: FileMap = { "main.bean": loan('"paid\noff" extra') };
-    expect(withStockClosingMarkers(files, "main.bean")).toBe(files);
+  it("reads a string that runs on, unless other text follows it", () => {
+    expect(marks({ "main.bean": loan('"paid\noff" ; done') })).toBe(true);
+    expect(marks({ "main.bean": loan('"paid\noff" extra') })).toBe(false);
   });
 
   // Only a key after a posting line is the posting's.
@@ -185,8 +161,7 @@ describe("withStockClosingMarkers", () => {
       '2026-08-31 * "repay"\n  Liabilities:Loan  60.00 USD\n    closingx: "yes"\n',
     ],
   ])("leaves %s alone", (_case, entry) => {
-    const files: FileMap = { "main.bean": `${PLUGIN}\n${entry}` };
-    expect(withStockClosingMarkers(files, "main.bean")).toBe(files);
+    expect(marks({ "main.bean": `${PLUGIN}\n${entry}` })).toBe(false);
   });
 
   it.each([
@@ -202,10 +177,7 @@ describe("withStockClosingMarkers", () => {
       `${between === null ? "  " : "    "}closing: "yes"`,
       "  Assets:Cash",
     ].join("\n");
-    const lines = rewritten({ "main.bean": source });
-    expect(lines.at(-2)).toBe(
-      `${between === null ? "  " : "    "}closing: TRUE`,
-    );
+    expect(marks({ "main.bean": source })).toBe(true);
   });
 
   // w31-routine/606: stock accepts any [A-Z] transaction or posting flag and
@@ -219,7 +191,7 @@ describe("withStockClosingMarkers", () => {
     "?",
     "%",
     "txn",
-  ])('rewrites closing: "yes" under transaction flag %s', (flag) => {
+  ])('reads closing: "yes" under transaction flag %s', (flag) => {
     const source = [
       PLUGIN,
       `2026-01-03 ${flag} "Partial repay"`,
@@ -228,7 +200,7 @@ describe("withStockClosingMarkers", () => {
       "  Assets:Cash  50 USD",
       "",
     ].join("\n");
-    expect(rewritten({ "main.bean": source })[3]).toBe("    closing: TRUE");
+    expect(marks({ "main.bean": source })).toBe(true);
   });
 
   it.each([
@@ -245,7 +217,7 @@ describe("withStockClosingMarkers", () => {
     "  ?Assets:Loan  -50 USD",
     "  %Assets:Loan  -50 USD",
     "  # Assets:Loan  -50 USD",
-  ])('rewrites closing: "yes" under posting line %j', (postingLine) => {
+  ])('reads closing: "yes" under posting line %j', (postingLine) => {
     const source = [
       PLUGIN,
       '2026-01-03 * "Partial repay"',
@@ -254,7 +226,7 @@ describe("withStockClosingMarkers", () => {
       "  Assets:Cash  50 USD",
       "",
     ].join("\n");
-    expect(rewritten({ "main.bean": source })[3]).toBe("    closing: TRUE");
+    expect(marks({ "main.bean": source })).toBe(true);
   });
 
   it.each([
@@ -275,7 +247,7 @@ describe("withStockClosingMarkers", () => {
     "2026-01-03*;comment",
     '2026-01-03 *|"Partial repay"',
     "2026-01-03 ##tag",
-  ])('rewrites closing: "yes" under date/flag-glued header %s', (header) => {
+  ])('reads closing: "yes" under date/flag-glued header %s', (header) => {
     const source = [
       PLUGIN,
       header,
@@ -284,7 +256,7 @@ describe("withStockClosingMarkers", () => {
       "  Assets:Cash  50 USD",
       "",
     ].join("\n");
-    expect(rewritten({ "main.bean": source })[3]).toBe("    closing: TRUE");
+    expect(marks({ "main.bean": source })).toBe(true);
   });
 
   it.each([
@@ -294,72 +266,22 @@ describe("withStockClosingMarkers", () => {
     ['2026-01-03 * "Partial repay"', "  A Assets:Loan  -50 USD", '""'],
     ['2026-01-03* "Partial repay"', "  Assets:Loan  -50 USD", "FALSE"],
     ['2026-01-03* "Partial repay"', "  Assets:Loan  -50 USD", '""'],
-  ])(
-    "leaves falsy closing (%s / %s / %s) untouched",
-    (header, postingLine, value) => {
-      const files: FileMap = {
-        "main.bean": [
-          PLUGIN,
-          header,
-          postingLine,
-          `    closing: ${value}`,
-          "  Assets:Cash  50 USD",
-          "",
-        ].join("\n"),
-      };
-      expect(withStockClosingMarkers(files, "main.bean")).toBe(files);
-    },
-  );
-});
-
-describe("marksClosingPostings", () => {
-  it.each(['"yes"', "TRUE", "1"])("is true for closing: %s", (value) => {
-    expect(
-      marksClosingPostings({ "main.bean": loan(value) }, "main.bean"),
-    ).toBe(true);
-  });
-
-  it.each(["FALSE", "0", '""'])("is false for closing: %s", (value) => {
-    expect(
-      marksClosingPostings({ "main.bean": loan(value) }, "main.bean"),
-    ).toBe(false);
-  });
-
-  it.each([
-    ['2026-01-03 A "Partial repay"', "  Assets:Loan  -50 USD", '"yes"', true],
-    ['2026-01-03 A "Partial repay"', "  Assets:Loan  -50 USD", "TRUE", true],
-    ['2026-01-03 A "Partial repay"', "  Assets:Loan  -50 USD", "FALSE", false],
-    ['2026-01-03 A "Partial repay"', "  Assets:Loan  -50 USD", '""', false],
-    ['2026-01-03 * "Partial repay"', "  A Assets:Loan  -50 USD", '"yes"', true],
-    [
-      '2026-01-03 * "Partial repay"',
-      "  A Assets:Loan  -50 USD",
-      "FALSE",
-      false,
-    ],
-    ['2026-01-03* "Partial repay"', "  Assets:Loan  -50 USD", '"yes"', true],
-    ['2026-01-03* "Partial repay"', "  Assets:Loan  -50 USD", '""', false],
-  ])(
-    "marks %s / %s / closing: %s as %s",
-    (header, postingLine, value, expected) => {
-      const source = [
+  ])("reads no falsy closing (%s / %s / %s)", (header, postingLine, value) => {
+    const files: FileMap = {
+      "main.bean": [
         PLUGIN,
         header,
         postingLine,
         `    closing: ${value}`,
         "  Assets:Cash  50 USD",
         "",
-      ].join("\n");
-      expect(marksClosingPostings({ "main.bean": source }, "main.bean")).toBe(
-        expected,
-      );
-    },
-  );
+      ].join("\n"),
+    };
+    expect(marks(files)).toBe(false);
+  });
 
   it("is false without check_closing", () => {
-    expect(
-      marksClosingPostings({ "main.bean": loan("TRUE", "") }, "main.bean"),
-    ).toBe(false);
+    expect(marks({ "main.bean": loan("TRUE", "") })).toBe(false);
   });
 });
 
@@ -393,9 +315,21 @@ describe("dropClosingMarkers", () => {
 
   it("takes the key off each marked posting, as check_closing does", () => {
     const directive = repayment();
+    const source = [
+      PLUGIN,
+      '2026-08-31 * "repay"',
+      "  Liabilities:Loan  60.00 USD",
+      "    closing: TRUE",
+      "  Liabilities:Other  1.00 USD",
+      '    closing: "yes"',
+      '    note: "x"',
+      "  Liabilities:Kept  1.00 USD",
+      "    closing: FALSE",
+      "  Assets:Cash",
+    ].join("\n");
     // Each marked posting, whose zero balance the duplicate rule counts.
     expect(
-      dropClosingMarkers([directive], { "main.bean": PLUGIN }, "main.bean"),
+      dropClosingMarkers([directive], { "main.bean": source }, "main.bean"),
     ).toEqual([
       { date: "2026-08-31", account: "Liabilities:Loan", currency: "USD" },
       { date: "2026-08-31", account: "Liabilities:Other", currency: "USD" },
@@ -428,5 +362,169 @@ describe("dropClosingMarkers", () => {
       dropClosingMarkers([directive], { "main.bean": "" }, "main.bean"),
     ).toEqual([]);
     expect(directive).toEqual(repayment());
+  });
+});
+
+/**
+ * Since 0.25 the engine takes each true key off itself, so the marked
+ * postings are read from the loaded source (w6/m14).
+ */
+describe("dropClosingMarkers reads the marked postings from the source", () => {
+  const booked = (
+    ...postings: Array<[account: string, currency: string]>
+  ): DirectiveJson =>
+    ({
+      type: "transaction",
+      date: "2026-01-05",
+      flag: "*",
+      narration: "repay",
+      postings: postings.map(([account, currency]) => ({
+        account,
+        units: { number: "1", currency },
+      })),
+    }) as unknown as DirectiveJson;
+  const repay = (...postings: string[]) =>
+    [PLUGIN, '2026-01-05 * "repay"', ...postings, ""].join("\n");
+  const LOAN = { date: "2026-01-05", account: "Liabilities:Loan" };
+
+  it("reads only the files the entry point loads", () => {
+    const source = repay(
+      "  Liabilities:Loan  60 USD",
+      "    closing: TRUE",
+      "  Assets:Bank",
+    );
+    expect(
+      dropClosingMarkers(
+        [booked(["Liabilities:Loan", "USD"], ["Assets:Bank", "USD"])],
+        // A backup copy the ledger does not include marks nothing.
+        { "main.bean": source, "backup.bean": source },
+        "main.bean",
+      ),
+    ).toEqual([{ ...LOAN, currency: "USD" }]);
+  });
+
+  it.each([
+    ["a capital-letter posting flag", "  X Liabilities:Loan  60 USD", "*"],
+    ["a capital-letter transaction flag", "  Liabilities:Loan  60 USD", "Q"],
+  ])("reads a posting under %s, as stock does", (_, posting, flag) => {
+    const source = repay(posting, "    closing: TRUE", "  Assets:Bank").replace(
+      "* ",
+      `${flag} `,
+    );
+    expect(
+      dropClosingMarkers(
+        [booked(["Liabilities:Loan", "USD"], ["Assets:Bank", "USD"])],
+        { "main.bean": source },
+        "main.bean",
+      ),
+    ).toEqual([{ ...LOAN, currency: "USD" }]);
+  });
+
+  it("takes the currency written on the marked posting on a day the account moves in two", () => {
+    expect(
+      dropClosingMarkers(
+        [
+          booked(
+            ["Liabilities:Loan", "USD"],
+            ["Liabilities:Loan", "EUR"],
+            ["Assets:Bank", "USD"],
+            ["Assets:Bank", "EUR"],
+          ),
+        ],
+        {
+          "main.bean": repay(
+            "  Liabilities:Loan  50 EUR",
+            "  Liabilities:Loan  (30 + 30) USD @ 0.9 EUR",
+            "    closing: TRUE",
+            "  Assets:Bank",
+          ),
+        },
+        "main.bean",
+      ),
+    ).toEqual([{ ...LOAN, currency: "USD" }]);
+  });
+
+  // Stock gives each posting it fills the blank one's metadata, so each
+  // currency's zero balance is check_closing's: read as none, the second one's
+  // failure went on the account's close as check_drained's.
+  it("takes each currency a blank posting filled, besides those written on its account", () => {
+    const shop = [
+      '2026-01-05 * "Shop" "repay"',
+      "  Assets:Bank  -60 USD",
+      "  Assets:Bank  -5 EUR",
+      "  Liabilities:Loan  1 GBP",
+      "  Liabilities:Loan",
+      "    closing: TRUE",
+      "",
+    ].join("\n");
+    const other = {
+      ...booked(["Liabilities:Loan", "CHF"], ["Assets:Bank", "CHF"]),
+      narration: "other",
+    } as DirectiveJson;
+    const filled = booked(
+      ["Assets:Bank", "USD"],
+      ["Assets:Bank", "EUR"],
+      ["Liabilities:Loan", "GBP"],
+      ["Liabilities:Loan", "USD"],
+      ["Liabilities:Loan", "EUR"],
+    );
+    const marks = (...directives: DirectiveJson[]) =>
+      dropClosingMarkers(
+        directives,
+        { "main.bean": `${PLUGIN}\n${shop}` },
+        "main.bean",
+      );
+    expect(marks(other, filled)).toEqual([
+      { ...LOAN, currency: "EUR" },
+      { ...LOAN, currency: "USD" },
+    ]);
+    // A twin by date and narration that fills it otherwise: neither is told.
+    expect(
+      marks(
+        filled,
+        booked(["Liabilities:Loan", "JPY"], ["Assets:Bank", "JPY"]),
+      ),
+    ).toEqual([]);
+  });
+
+  it("takes the one booked currency for a posting written without units, and both of two", () => {
+    const source = repay(
+      "  Assets:Bank  -60 USD",
+      "  Liabilities:Loan",
+      "    closing: TRUE",
+    );
+    expect(
+      dropClosingMarkers(
+        [booked(["Liabilities:Loan", "USD"], ["Assets:Bank", "USD"])],
+        { "main.bean": source },
+        "main.bean",
+      ),
+    ).toEqual([{ ...LOAN, currency: "USD" }]);
+    expect(
+      dropClosingMarkers(
+        [booked(["Liabilities:Loan", "USD"], ["Liabilities:Loan", "EUR"])],
+        { "main.bean": source },
+        "main.bean",
+      ),
+    ).toEqual([
+      { ...LOAN, currency: "EUR" },
+      { ...LOAN, currency: "USD" },
+    ]);
+  });
+
+  it("marks nothing for a posting no booked posting matches", () => {
+    expect(
+      dropClosingMarkers(
+        [booked(["Assets:Bank", "USD"])],
+        {
+          "main.bean": repay(
+            "  Liabilities:Loan  60 USD",
+            "    closing: TRUE",
+            "  Assets:Bank",
+          ),
+        },
+        "main.bean",
+      ),
+    ).toEqual([]);
   });
 });

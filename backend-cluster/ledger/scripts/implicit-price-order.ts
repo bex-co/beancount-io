@@ -211,9 +211,10 @@ const day = (value: string) => [
 ];
 
 export async function verifyImplicitPriceOrder(): Promise<void> {
-  // The raw engine still lists the written price ahead of the one it draws
-  // from the buy above it. Once it lists them by line, drop the reordering in
-  // stock-implicit-prices.ts.
+  // Since 0.25 the raw engine lists a day's prices by line, as stock does
+  // (w6/m14). The reordering stays: without it a written price and a drawn
+  // one of the same day and pair still come in the other order elsewhere
+  // (w6/m14 t009).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(below(' "FIFO"'), "main.bean");
   const rawPrices = raw
@@ -224,8 +225,8 @@ export async function verifyImplicitPriceOrder(): Promise<void> {
   raw.free();
   deepStrictEqual(
     rawPrices,
-    ["110.00", "100.00"],
-    `the raw engine lists a day's prices by line now; drop the reordering in stock-implicit-prices.ts (w31-routine/368; got ${JSON.stringify(rawPrices)})`,
+    ["100.00", "110.00"],
+    `the raw engine lists a day's prices by line, as stock (w31-routine/368; got ${JSON.stringify(rawPrices)})`,
   );
 
   const later = {

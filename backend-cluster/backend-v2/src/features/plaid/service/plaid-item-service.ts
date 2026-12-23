@@ -57,9 +57,11 @@ const itemServiceLogger = logger.child({ module: "plaid-item-service" });
  * ledger's check on a structured write: one uppercase letter, or an uppercase
  * letter then uppercase letters, digits, and `'._-`, ending in an uppercase
  * letter or digit, of any length (w31-routine/378); or a futures contract, a slash
- * then such a code (w21/651).
+ * then such a code, with digits and `'._-` allowed before its first capital
+ * (`/6E`, w21/651, w6/m14).
  */
-const BEANCOUNT_COMMODITY_RE = /^\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/;
+const BEANCOUNT_COMMODITY_RE =
+  /^(?:\/[0-9'._-]*)?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/;
 
 function assertBankCurrency(currency: string): void {
   if (!BEANCOUNT_COMMODITY_RE.test(currency)) {

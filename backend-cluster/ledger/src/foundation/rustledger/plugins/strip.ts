@@ -2,7 +2,7 @@ import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { OPS_PLUGIN_FUNCTIONS } from "../ops-plugins";
 import { refusedPlugin } from "../plugin-typos";
 import { withStockBookingMethods } from "../stock-booking-methods";
-import { decodeStringLiteral, scanDirectives } from "./collect-plugins";
+import { scanDirectives } from "./collect-plugins";
 import { pluginError } from "./types";
 
 /**
@@ -73,24 +73,6 @@ const CURRENCY_ACCOUNTS = "beancount.plugins.currency_accounts";
 const DEFAULT_CURRENCY_ACCOUNTS_BASE = "Equity:CurrencyAccounts";
 
 /**
- * Stock's `account.is_valid`: a root component, then one or more `:`-joined
- * components (`ACCOUNT_RE`, full match). It does not check the root against
- * the ledger's five root names.
- */
-const VALID_ACCOUNT_RE =
-  /^[\p{Lu}][\p{L}\p{Nd}-]*(?::[\p{Lu}\p{Nd}][\p{L}\p{Nd}-]*)+$/u;
-
-/**
- * The base account stock's `currency_accounts` books its legs under: the
- * config without surrounding space when that is a valid account name, and
- * `Equity:CurrencyAccounts` otherwise.
- */
-export function currencyAccountsBase(config: string): string {
-  const base = config.trim();
-  return VALID_ACCOUNT_RE.test(base) ? base : DEFAULT_CURRENCY_ACCOUNTS_BASE;
-}
-
-/**
  * Settle each entry-point `plugin` line the engine must not read as written,
  * before it reads it. The check path and the query path both read the
  * result, so reports match `bean-check` and `bean-query` on the same file.
@@ -104,11 +86,15 @@ export function currencyAccountsBase(config: string): string {
  *   (`opsSteps`). With a config, stock calls each of the step's functions
  *   with an argument it does not take, and reports each failure (w31-routine/371).
  * - `currency_accounts` with no config is blanked and reported: stock's
- *   plugin requires its config and fails, where the engine ran it with the
- *   default base. A config that is not a valid account name
- *   (`"CurrencyAccounts"`, `"Equity:trading"`) is handed to the engine as
- *   `Equity:CurrencyAccounts`, stock's fallback, where the engine opened
- *   accounts under the text as written (w31-routine/190).
+ *   plugin requires its config and fails, where the engine runs it with the
+ *   default base. A config that is not a valid account name it reads as stock
+ *   does since 0.25, falling back to `Equity:CurrencyAccounts` (w31-routine/190,
+ *   w6/m14).
+ *
+ * - `option "plugin_processing_mode" "raw"` is blanked: since 0.25 the engine
+ *   runs no step in raw mode, where the parse undoes, as stock, only the
+ *   steps the ledger does not name (`opsSteps`), which it reads from the
+ *   source as written (w6/m14).
  *
  * Every line keeps its number.
  */
@@ -144,44 +130,58 @@ export function stripUnavailablePlugins(
         }
         return "";
       }
-      if (name !== CURRENCY_ACCOUNTS) return null;
-      if (rawConfig === undefined) {
-        report(
-          `Plugin "${name}" needs a configuration string: the base account for its currency accounts`,
-          `Add the base account as its config: plugin "${name}" "${DEFAULT_CURRENCY_ACCOUNTS_BASE}"`,
-          line,
-        );
-        return "";
-      }
-      const base = currencyAccountsBase(decodeStringLiteral(rawConfig));
-      return rawConfig === base ? null : `plugin "${name}" "${base}"`;
+      if (name !== CURRENCY_ACCOUNTS || rawConfig !== undefined) return null;
+      report(
+        `Plugin "${name}" needs a configuration string: the base account for its currency accounts`,
+        `Add the base account as its config: plugin "${name}" "${DEFAULT_CURRENCY_ACCOUNTS_BASE}"`,
+        line,
+      );
+      return "";
     },
   );
-  return { strippedFiles, errors };
+  return {
+    strippedFiles: withoutRawProcessing(strippedFiles, entryPoint),
+    errors,
+  };
+}
+
+/** `files` with each entry-point `option "plugin_processing_mode" "raw"` blanked. */
+function withoutRawProcessing(files: FileMap, entryPoint: string): FileMap {
+  const source = files[entryPoint];
+  if (source === undefined || !source.includes("plugin_processing_mode")) {
+    return files;
+  }
+  const scan = scanDirectives(source);
+  const raw = scan.options.filter(
+    (option) =>
+      option.name === "plugin_processing_mode" && option.value === "raw",
+  );
+  if (raw.length === 0) return files;
+  const lines = linesWithBreaks(source);
+  for (const option of raw) {
+    const range = scan.ranges.find(({ line }) => line === option.line);
+    lines.blank(option.line - 1, range?.endLine ?? option.line);
+  }
+  return { ...files, [entryPoint]: lines.text() };
 }
 
 /**
- * What the engine runs for each of Beancount's two plugin bundles: `auto` is
- * `auto_accounts` then `implicit_prices`, and `pedantic` ends with
- * `check_drained`, which the engine's own `pedantic` leaves out.
+ * What the engine runs for Beancount's `auto` bundle: `auto_accounts` then
+ * `implicit_prices`. Its `pedantic` runs stock's nine plugins since 0.25,
+ * `check_drained` among them (w6/m14).
  */
 const BUNDLE_MEMBERS = new Map([
   [
     "beancount.plugins.auto",
     ["beancount.plugins.auto_accounts", "beancount.plugins.implicit_prices"],
   ],
-  [
-    "beancount.plugins.pedantic",
-    ["beancount.plugins.pedantic", "beancount.plugins.check_drained"],
-  ],
 ]);
 
 /**
- * Run Beancount's `auto` and `pedantic` bundles as their plugins. The engine
- * has no `auto`, so it refused the plugin with E8005 and opened no account,
- * and its `pedantic` runs no `check_drained`, so closing an account that
- * still held money read clean (w31-routine/155). Each member gets the bundle's
- * config, as Beancount passes it to every member.
+ * Run Beancount's `auto` bundle as its plugins. The engine has no `auto`, so
+ * it refused the plugin with E8005 and opened no account (w31-routine/155).
+ * Each member gets the bundle's config, as Beancount passes it to every
+ * member.
  *
  * Plugins run in the order declared, and every other line must keep its
  * number, so the bundle and each plugin directive after it are blanked in

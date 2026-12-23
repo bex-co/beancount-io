@@ -23,20 +23,16 @@ import { isValidLeafAccount } from "./stock-account-names";
  * - `[E7007] Option 'account_rounding' is accepted for compatibility but has no
  *   effect`: a compatibility notice, not an error. It is kept, as a warning.
  *
- * Two more spellings `bean-check` loads without a word read red (w31-routine/139):
- *
- * - `[E7003] Option "title" is set more than once; the last value wins`.
- *   Beancount's `option()` overwrites a scalar option and reports nothing, and
- *   the engine applies the last value too. It is kept, as a warning.
- * - `[E7002] Invalid value "yes" for option "render_commas": expected TRUE,
- *   FALSE, 1 or 0`, and the same for `infer_tolerance_from_cost`. Beancount
- *   reads any value of these two without an error (`render_commas` is true
- *   for `1`, `true` or `yes`, `infer_tolerance_from_cost` for `1`, `true` or
- *   `on`), so the error is dropped. `parseableFiles` hands the engine the
- *   second as Beancount reads it, since `on` changes the books; this rule
- *   catches a value it leaves. Every other E7002 (a bad decimal) stays. A
- *   bad booking method never reaches the engine: `parseableFiles` hands it
- *   the method stock applies, and the parse reports stock's error (w31-routine/246).
+ * Two more spellings `bean-check` loads without a word read red under
+ * rustledger 0.24 (w31-routine/139): a scalar option set twice, an error, and a
+ * `render_commas` or `infer_tolerance_from_cost` value other than `TRUE`,
+ * `FALSE`, `1` or `0`. Since 0.25 the engine warns of the first itself and
+ * reads the second as stock does (w6/m14). It also warns, with its code and
+ * line (`E7011`), of a boolean option value it reads as false, such as
+ * `render_commas "maybe"` or `" TRUE"`; stock reads each as false too, without
+ * a word, so that warning is dropped (w6/m14). A bad booking method never reaches
+ * the engine: `parseableFiles` hands it the method stock applies, and the
+ * parse reports stock's error (w31-routine/246).
  *
  * None of these errors carries a source line (their `code` is null; the code
  * is a tag in the message), so they are told apart by that tag, as the
@@ -45,10 +41,8 @@ import { isValidLeafAccount } from "./stock-account-names";
 
 const INVALID_LEAF = /^\[E7002\] Invalid leaf account name: '([^']*)'/u;
 const NO_EFFECT = "[E7007] Option '";
-const SET_TWICE =
-  /^\[E7003\] Option "[^"]*" is set more than once; the last value wins$/u;
-const STOCK_BOOLEAN =
-  /^\[E7002\] Invalid value "[\s\S]*" for option "(?:render_commas|infer_tolerance_from_cost)": expected TRUE, FALSE, 1 or 0$/u;
+const READS_AS_FALSE =
+  /^Value "[\s\S]*" for option "[^"]*" is not a boolean beancount recognizes/u;
 
 export function reconcileOptionErrors(
   errors: readonly BeancountError[],
@@ -56,8 +50,8 @@ export function reconcileOptionErrors(
   return errors.flatMap((error): BeancountError[] => {
     const leaf = INVALID_LEAF.exec(error.message)?.[1];
     if (leaf !== undefined && isValidLeafAccount(leaf)) return [];
-    if (STOCK_BOOLEAN.test(error.message)) return [];
-    if (error.message.startsWith(NO_EFFECT) || SET_TWICE.test(error.message)) {
+    if (error.code === "E7011" && READS_AS_FALSE.test(error.message)) return [];
+    if (error.message.startsWith(NO_EFFECT)) {
       return [{ ...error, severity: "warning" }];
     }
     return [error];

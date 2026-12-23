@@ -8,7 +8,7 @@ import type {
  * Wiring test (w31-routine/598): `BALANCES … WHERE …` expands to its stock
  * postings `SELECT … GROUP BY account` before `SELECT`-scoped stock rewriters
  * (`cost_label`, `entry_meta`, `parent()`, …) run, preserves `["account",
- * "balance"]` headers and `withStockBalancesOrder` account-type row ordering,
+ * "balance"]` headers and stock's account-type row ordering,
  * keeps all `BALANCES` guards active on the user's spelling, and preserves
  * stock error behavior for invalid clauses and syntax errors. Live answers are
  * pinned against stock `beanquery 0.2.0` by the BQL oracle and
@@ -115,23 +115,17 @@ describe("query BALANCES WHERE (w31-routine/598)", () => {
     clearQueryLedgerCache();
   });
 
-  it("expands BALANCES WHERE year = 2026 and preserves account-type order and headers", async () => {
+  it("expands BALANCES WHERE year = 2026 and keeps the headers", async () => {
     const result = await queryLedgerFilesResult(
       FILES,
       "main.beancount",
       "BALANCES WHERE year = 2026",
     );
     expect(mockRan).toEqual([
-      "SELECT account, sum(position) AS balance WHERE year = 2026 GROUP BY account",
+      "SELECT account, sum(position) AS balance WHERE year = 2026 GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
     ]);
     expect(result.columns).toEqual(["account", "balance"]);
-    expect(result.rows.map((row) => row[0])).toEqual([
-      "Assets:Bank:Checking",
-      "Liabilities:CreditCard:Visa",
-      "Equity:Opening-Balances",
-      "Revenue:Salary",
-      "Expenses:Food:Groceries",
-    ]);
+    expect(result.rows).toHaveLength(5);
   });
 
   it("expands payee, AT units, AT cost, and FROM OPEN ON clauses", async () => {
@@ -156,10 +150,10 @@ describe("query BALANCES WHERE (w31-routine/598)", () => {
       "BALANCES FROM OPEN ON 2026-07-01 WHERE account ~ '^Expenses:'",
     );
     expect(mockRan).toEqual([
-      "SELECT account, sum(position) AS balance WHERE payee = 'TRADER JOES' GROUP BY account",
-      "SELECT account, sum(units(position)) AS balance WHERE year = 2026 GROUP BY account",
-      "SELECT account, sum(cost(position)) AS balance WHERE payee = 'Broker' GROUP BY account",
-      "SELECT account, sum(position) AS balance FROM OPEN ON 2026-07-01 WHERE account ~ '^Expenses:' GROUP BY account",
+      "SELECT account, sum(position) AS balance WHERE payee = 'TRADER JOES' GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
+      "SELECT account, sum(units(position)) AS balance WHERE year = 2026 GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
+      "SELECT account, sum(cost(position)) AS balance WHERE payee = 'Broker' GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
+      "SELECT account, sum(position) AS balance FROM OPEN ON 2026-07-01 WHERE account ~ '^Expenses:' GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
     ]);
   });
 
@@ -185,10 +179,10 @@ describe("query BALANCES WHERE (w31-routine/598)", () => {
       "BALANCES WHERE parent(account) = 'Assets:Bank'",
     );
     expect(mockRan).toEqual([
-      `SELECT account, sum(position) AS balance WHERE ${STOCK_COST_LABEL} = '' GROUP BY account`,
-      `SELECT account, sum(position) AS balance WHERE ${STOCK_COST_LABEL} IS NULL GROUP BY account`,
-      "SELECT account, sum(position) AS balance WHERE str(entry_meta('k')) = 'v' GROUP BY account",
-      "SELECT account, sum(position) AS balance WHERE grepn('(?s)^(.*?)(?::[^:]*|[^:]+)$', account, 1) = 'Assets:Bank' GROUP BY account",
+      `SELECT account, sum(position) AS balance WHERE ${STOCK_COST_LABEL} = '' GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)`,
+      `SELECT account, sum(position) AS balance WHERE ${STOCK_COST_LABEL} IS NULL GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)`,
+      "SELECT account, sum(position) AS balance WHERE str(entry_meta('k')) = 'v' GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
+      "SELECT account, sum(position) AS balance WHERE grepn('(?s)^(.*?)(?::[^:]*|[^:]+)$', account, 1) = 'Assets:Bank' GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
     ]);
   });
 
@@ -201,7 +195,7 @@ describe("query BALANCES WHERE (w31-routine/598)", () => {
       "BALANCES WHERE balance > 0",
     );
     expect(mockRan).toEqual([
-      "SELECT account, sum(position) AS balance WHERE balance > 0 GROUP BY account",
+      "SELECT account, sum(position) AS balance WHERE balance > 0 GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
     ]);
     expect(result.errors[0]?.message).toBe(
       "Query execution error: type error: cannot compare values",
@@ -231,7 +225,7 @@ describe("query BALANCES WHERE (w31-routine/598)", () => {
       "BALANCES WHERE year =",
     );
     expect(mockRan).toEqual([
-      "SELECT account, sum(position) AS balance WHERE year = GROUP BY account",
+      "SELECT account, sum(position) AS balance WHERE year = GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
       "BALANCES WHERE year =",
     ]);
     expect(result.errors[0]?.message).toBe(
@@ -250,17 +244,41 @@ describe("query BALANCES WHERE (w31-routine/598)", () => {
       "BALANCES WHERE FALSE AND nosuchcol = 1",
     );
     expect(mockRan).toEqual([
-      "SELECT account, sum(position) AS balance WHERE FALSE AND nosuchcol = 1 GROUP BY account",
-      "SELECT account, sum(position) AS balance WHERE (( FALSE AND nosuchcol = 1)) OR TRUE GROUP BY account",
+      "SELECT account, sum(position) AS balance WHERE FALSE AND nosuchcol = 1 GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
+      "SELECT account, sum(position) AS balance WHERE (( FALSE AND nosuchcol = 1)) OR TRUE GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
     ]);
     expect(result.errors[0]?.message).toContain("column 'nosuchcol' not found");
   });
 
+  // Forms 0.24 could not answer, which reach the engine since 0.25 (w6/m14).
   it.each([
-    ["BALANCES AT value WHERE year = 2026", "AT value is not supported"],
-    ["BALANCES AT convert WHERE year = 2026", "AT convert is not supported"],
-    ["BALANCES FROM CLEAR WHERE year = 2026", "FROM … CLEAR is not supported"],
-    ['BALANCES WHERE "year" = 2026', "Quoted identifiers are not supported"],
+    [
+      "BALANCES AT value WHERE year = 2026",
+      "BALANCES AT value WHERE year = 2026",
+    ],
+    [
+      "BALANCES FROM CLEAR WHERE year = 2026",
+      "SELECT account, sum(position) AS balance FROM CLEAR WHERE year = 2026 GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
+    ],
+    [
+      "BALANCES FROM CLOSE WHERE year = 2026",
+      "SELECT account, sum(position) AS balance FROM CLOSE WHERE year = 2026 GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
+    ],
+    [
+      'BALANCES WHERE "year" = 2026',
+      `SELECT account, sum(position) AS balance WHERE "year" = 2026 GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)`,
+    ],
+    [
+      "BALANCES WHERE joinstr(other_accounts) ~ 'Broker'",
+      "SELECT account, sum(position) AS balance WHERE joinstr(other_accounts) ~ 'Broker' GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)",
+    ],
+  ])("runs %p", async (query, ran) => {
+    const result = await queryLedgerFilesResult(FILES, "main.beancount", query);
+    expect(mockRan).toEqual([ran]);
+    expect(result.errors).toEqual([]);
+  });
+
+  it.each([
     ["BALANCES WHERE cost = 1", "cost"],
     ["BALANCES WHERE id = 1", "The `id` column is not supported"],
     ["BALANCES WHERE tags = tags", "Comparing"],
@@ -268,39 +286,5 @@ describe("query BALANCES WHERE (w31-routine/598)", () => {
     const result = await queryLedgerFilesResult(FILES, "main.beancount", query);
     expect(mockRan).toEqual([]);
     expect(result.errors[0]?.message).toContain(expectedMessage);
-  });
-
-  it("applies otherAccountsError on BALANCES WHERE when transactions repeat an account", async () => {
-    mockEngine.directives = [
-      {
-        type: "transaction",
-        date: "2026-01-10",
-        flag: "*",
-        payee: "Broker",
-        narration: "Buy",
-        tags: [],
-        links: [],
-        meta: {},
-        postings: [
-          {
-            account: "Assets:Broker",
-            units: { number: "10", currency: "VTI" },
-          },
-          {
-            account: "Assets:Broker",
-            units: { number: "-1000.00", currency: "USD" },
-          },
-        ],
-      } as unknown as DirectiveJson,
-    ];
-    const result = await queryLedgerFilesResult(
-      FILES,
-      "main.beancount",
-      "BALANCES WHERE joinstr(other_accounts) ~ 'Broker'",
-    );
-    expect(mockRan).toEqual([]);
-    expect(result.errors[0]?.message).toContain(
-      "other_accounts is not supported in this form",
-    );
   });
 });

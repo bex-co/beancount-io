@@ -77,9 +77,9 @@ async function load(source: string) {
 }
 
 export async function verifyCostSpecTokens(): Promise<void> {
-  // The raw engine still skips each token and books the buy. Once it refuses
-  // them itself, check its error stands alone (the scan reports stock's
-  // `unlessEngineRefuses`), and drop `costRefusal`.
+  // Since 0.25 the raw engine refuses each cost itself and drops the buy, in
+  // its own words: `costRefusal` still gives stock's (w6/m14). Once the
+  // engine reads such a cost again, or says what stock says, revisit it.
   const mod = await loadRustledger();
   for (const [cost] of LIVE) {
     const raw = mod.Ledger.fromFiles({ "main.bean": repro(cost) }, "main.bean");
@@ -92,8 +92,8 @@ export async function verifyCostSpecTokens(): Promise<void> {
     raw.free();
     deepStrictEqual(
       rawRead,
-      [[], 2],
-      `the raw engine refuses \`${cost}\` now; check its error stands alone, then drop costRefusal (w31-routine/291)`,
+      [["parse errors in main.bean", BALANCE_FAILED], 1],
+      `the raw engine no longer refuses \`${cost}\` as 0.25 did; check costRefusal still gives stock's words (w6/m14)`,
     );
   }
 
@@ -188,18 +188,22 @@ export async function verifyCostSpecTokens(): Promise<void> {
       `${cost}: stock's one syntax error, the buy is dropped and the balance fails (w31-routine/291)`,
     );
   }
-  for (const cost of ["{200.00 USD |}", '{200.00 USD "lot"}']) {
-    const { errors, transactions } = await load(table(cost));
+  // A token after the cost's currency, which the engine refuses itself:
+  // stock's words stand in for its own (w6/m14).
+  for (const [cost, unexpected] of [
+    ["{200.00 USD |}", "PIPE"],
+    ['{200.00 USD "lot"}', "STRING"],
+  ]) {
     deepStrictEqual(
-      [errors.map(([line, message]) => [line, String(message).split(":")[0]]), transactions],
-      [
-        [
-          [5, "parse error"],
-          [8, "Balance failed for Assets"],
+      await load(table(cost!)),
+      {
+        errors: [
+          [5, `syntax error, unexpected ${unexpected}, expecting ${COST}`],
+          [8, balanceFailed.split(": ")[0]],
         ],
-        [],
-      ],
-      `${cost}: the engine's own refusal stands alone, as before (w31-routine/291)`,
+        transactions: [],
+      },
+      `${cost}: stock's refusal stands in for the engine's (w31-routine/291, w6/m14)`,
     );
   }
 

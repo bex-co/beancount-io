@@ -64,7 +64,10 @@ import {
 import { STOCK_COST_LABEL } from "@/foundation/rustledger/cost-label-column";
 import { UNDECODABLE_SOURCE } from "@/foundation/rustledger/file-map-loader";
 import { filterDirectives } from "@/foundation/rustledger/directive-filter";
-import { loadRustledger } from "@/foundation/rustledger/loader";
+import {
+  loadRawRustledger,
+  loadRustledger,
+} from "@/foundation/rustledger/loader";
 import { parseableFiles } from "@/foundation/rustledger/parseable-files";
 import { fileMapRepoFactory, singleFileRepoFactory } from "./single-file-repo";
 import { verifyBqlOracle } from "./bql-oracle/replay-bql-oracle";
@@ -185,6 +188,9 @@ import { verifyCrossFileDrawnPrices } from "./cross-file-drawn-prices";
 import { verifyCrossFileFeedPrices } from "./cross-file-feed-prices";
 import { verifyCustomStringEscapes } from "./custom-string-escapes";
 import { verifyFuturesCurrencies } from "./futures-currencies";
+import { verifyQueriesBesideDiagnostics } from "./queries-beside-diagnostics";
+import { verifyTradedPrices } from "./traded-prices";
+import { verifyMismatchedPrices } from "./mismatched-prices";
 import { verifyStockAccountNames } from "./stock-account-names";
 import { verifyStackedSigns } from "./stacked-signs";
 import { verifyStockQuotients } from "./stock-quotients";
@@ -292,10 +298,12 @@ async function verifyBalancesDiscrepancy(): Promise<void> {
   const raw = await withLedger({ "main.bean": source }, "main.bean", (ledger) =>
     ledger.query("SELECT * FROM #balances ORDER BY date"),
   );
+  // Since 0.25 the engine fills discrepancy as stock does, in every shape
+  // below, so the service's fill and refusals may be removable (w6/m14).
   deepStrictEqual(
     raw.rows.map((row) => row[4]),
-    [null, null],
-    "raw engine still leaves balances.discrepancy NULL on a failing assertion",
+    [{ number: "-97029.00", currency: "USD" }, null],
+    "the raw engine fills balances.discrepancy on a failing assertion as stock does",
   );
 
   const shell = new LedgerShellService(
@@ -417,34 +425,32 @@ async function verifyFilteredPrint(): Promise<void> {
     {} as never,
   );
   const params = { ledgerId: "synthetic/print-from", userId: undefined };
-  const predicateError = {
-    name: BadUserInputError.name,
-    message: /PRINT FROM predicates.*non-transaction directives.*SELECT.*WHERE/,
-  };
-  for (const query of [
-    "PRINT FROM payee ~ 'BLUE'",
-    "PRINT FROM year = 2026 AND month = 8",
-    "/* filter */ PrInT\u00a0FrOm /* missing payee */ payee ~ 'no-such-payee';",
-    "PRINT FROM OPEN ON 2026-01-01 CLOSE ON 2027-01-01 (month = 8)",
-  ]) {
-    await rejects(() => shell.queryShell({ ...params, query }), predicateError);
-    await rejects(
-      () => shell.queryShellText({ ...params, query }),
-      predicateError,
+  // 0.24 applied a PRINT filter to transactions only (w5/1201) and no window
+  // at all (w31-routine/322), so the shell refused both. Since 0.25 the engine
+  // prints what stock prints (w6/016, w6/m14). `STOCK` is stock beanquery
+  // 0.2.0's text; the engine writes one space where stock aligns a column.
+  const collapse = (text: string) =>
+    text.replace(/(\S) {2,}/g, "$1 ").replace(/^\n+/, "");
+  for (const [query, stock] of [
+    [
+      "PRINT FROM payee ~ 'BLUE'",
+      '\n2026-07-20 * "BLUE BOTTLE" "July coffee"\n  Expenses:Travel   4.00 USD\n  Assets:Cash      -4.00 USD\n',
+    ],
+    [
+      "PRINT FROM year = 2026 AND month = 8",
+      '\n2026-08-20 * "CITY BUS" "August fare"\n  Expenses:Travel   2.50 USD\n  Assets:Cash      -2.50 USD\n\n2026-08-29 balance Assets:Cash                                     -6.50 USD\n',
+    ],
+    [
+      "PRINT FROM CLOSE ON 2026-08-01",
+      '2026-01-01 open Assets:Cash                                     USD\n2026-01-01 open Expenses:Travel                                 USD\n\n2026-07-10 price CAD                                  0.73 USD\n\n2026-07-20 * "BLUE BOTTLE" "July coffee"\n  Expenses:Travel   4.00 USD\n  Assets:Cash      -4.00 USD\n',
+    ],
+  ] as const) {
+    const printed = await shell.queryShellText({ ...params, query });
+    deepStrictEqual(
+      collapse(printed.text),
+      collapse(stock),
+      `${query} prints stock's directives (w6/m14)`,
     );
-  }
-  // The engine prints the whole ledger for a window (w31-routine/322).
-  const windowError = {
-    name: BadUserInputError.name,
-    message: /does not apply PRINT FROM (OPEN ON|CLOSE ON).*plain PRINT/,
-  };
-  for (const query of [
-    "PRINT FROM OPEN ON 2026-01-01",
-    "PRINT FROM CLOSE ON 2027-01-01",
-    "PRINT FROM OPEN ON 2026-01-01 CLOSE ON 2027-01-01",
-  ]) {
-    await rejects(() => shell.queryShell({ ...params, query }), windowError);
-    await rejects(() => shell.queryShellText({ ...params, query }), windowError);
   }
   const raw = await withLedger({ "main.bean": source }, "main.bean", (ledger) =>
     ledger.query("PRINT"),
@@ -452,17 +458,8 @@ async function verifyFilteredPrint(): Promise<void> {
   const hosted = await shell.queryShellText({ ...params, query: "PRINT" });
   deepStrictEqual(hosted.rowCount, raw.rows.length);
   deepStrictEqual(raw.errors, []);
-  await rejects(
-    () => shell.queryShell({ ...params, query: "PRINT FROM CLEAR" }),
-    /FROM … CLEAR is not supported/,
-  );
-  const alternative = await shell.queryShell({
-    ...params,
-    query: "SELECT date, payee FROM entries WHERE payee ~ 'BLUE'",
-  });
-  deepStrictEqual(alternative.table?.rows, [["2026-07-20", "BLUE BOTTLE"]]);
   console.log(
-    "✓ hosted PRINT rejects predicates and windows and prints every directive",
+    "✓ hosted PRINT FROM prints stock's directives for a predicate and a window (w6/m14)",
   );
 }
 
@@ -1900,8 +1897,9 @@ async function verifyCostLabelWithoutCost(): Promise<void> {
  * together, and lots of one size at different costs stay apart. The query
  * path groups by keys that read as stock compares them
  * (`stock-group-keys.ts`), and the BQL oracle pins the answers against stock.
- * This raw check turns red once the engine keys any of number, amount,
- * position or `DISTINCT` as stock does, and that part of the rewrite can go.
+ * Since 0.25 the engine keys a number by value (w6/m14); amounts, `DISTINCT`
+ * and positions still key as 0.24 did. This raw check turns red once the
+ * engine keys any of them as stock does, and that part of the rewrite can go.
  */
 async function verifyStockGroupKeys(): Promise<void> {
   const files = {
@@ -1928,8 +1926,8 @@ async function verifyStockGroupKeys(): Promise<void> {
   );
   deepStrictEqual(
     raw,
-    { number: 3, amount: 3, distinct: 3, position: 1 },
-    "the raw engine still keys 4.5, 4.50 and 4.500 apart and two lots of 5 QAPX together, so the group-key rewrite is load-bearing",
+    { number: 1, amount: 3, distinct: 3, position: 1 },
+    "the raw engine still keys amounts and DISTINCT numbers 4.5, 4.50 and 4.500 apart and two lots of 5 QAPX together, so the group-key rewrite is load-bearing",
   );
   const piped: Record<string, unknown> = {};
   for (const [key, query] of Object.entries(queries)) {
@@ -1972,11 +1970,11 @@ async function verifyStockGroupKeys(): Promise<void> {
  * where stock orders an amount by currency, then number, and a position by
  * its ranked currency, its cost and its units. The query path orders those
  * keys by their parts (`withStockOrderKeys` in `stock-group-keys.ts`), and the
- * BQL oracle pins the answers against stock (`order-keys-*`). This raw check
- * turns red once an engine bump orders either otherwise, as upstream #2446
- * does: the amount keys can go then. Upstream ranks other currencies by name
- * where stock ranks them by length, so the position keys answer as stock
- * still.
+ * BQL oracle pins the answers against stock (`order-keys-*`). Since 0.25
+ * (upstream #2446) the engine orders an amount as stock does (w6/m14), and
+ * the amount keys are redundant; it ranks a position's other currencies by
+ * name where stock ranks them by length, so the position keys answer as stock
+ * still. This raw check turns red once the engine orders positions otherwise.
  */
 async function verifyStockOrderKeys(): Promise<void> {
   const files = {
@@ -2000,14 +1998,14 @@ async function verifyStockOrderKeys(): Promise<void> {
   deepStrictEqual(
     raw,
     {
-      amount: [["Hotel"], ["Cafe"], ["Broker"]],
+      amount: [["Cafe"], ["Broker"], ["Hotel"]],
       position: [
-        ["VHT", "2"],
         ["GLD", "3"],
         ["VHT", "4"],
+        ["VHT", "2"],
       ],
     },
-    "the raw engine no longer orders a 300 EUR hotel before a 45 USD coffee and lots by their units alone, so the ORDER BY key rewrite may be removable",
+    "the raw engine orders amounts as stock and positions by currency name, so the ORDER BY position keys are load-bearing (w6/m14)",
   );
   const piped: Record<string, unknown> = {};
   for (const [key, query] of Object.entries(queries)) {
@@ -2135,14 +2133,12 @@ async function verifyStockOrderKeys(): Promise<void> {
 }
 
 /**
- * The engine fills `accounts` on `#entries` for a transaction only (w31-routine/249),
+ * 0.24 filled `accounts` on `#entries` for a transaction only (w31-routine/249),
  * where stock also lists the account of an open, close, balance, note and
- * document. The query path widens `'X' IN accounts` by those entries' ids and
- * fills a plain column from them (`entry-accounts.ts`), and the BQL oracle
- * pins the answers against stock. Both lean on the engine's `#entries` id
- * being the entry's index in `getDirectives()`, checked here on two files
- * written out of date order. The raw check turns red once the engine fills
- * the column, and the rewrite can go then.
+ * document, and the query path read those from the parsed ledger. Since 0.25
+ * the engine fills the column itself and the rewrite is gone (w6/m14). The
+ * BQL oracle pins the answers against stock; this checks two files written
+ * out of date order.
  */
 async function verifyStockEntryAccounts(): Promise<void> {
   const files = {
@@ -2166,24 +2162,13 @@ async function verifyStockEntryAccounts(): Promise<void> {
       "",
     ].join("\n"),
   };
-  const raw = await withLedger(files, "main.bean", (ledger) => ({
-    ids: ledger.query("SELECT id, type, date FROM #entries").rows,
-    directives: ledger
-      .getDirectives()
-      .map((directive, index) => [index, directive.type, directive.date]),
-    close: ledger.query(
-      "SELECT type, accounts FROM #entries WHERE type = 'close'",
-    ).rows,
-  }));
-  deepStrictEqual(
-    raw.ids,
-    raw.directives,
-    "the engine's #entries id is no longer the entry's index in getDirectives(), which entry-accounts.ts reads stock's accounts by",
+  const rawClose = await withLedger(files, "main.bean", (ledger) =>
+    ledger.query("SELECT type, accounts FROM #entries WHERE type = 'close'"),
   );
   deepStrictEqual(
-    raw.close,
-    [["close", []]],
-    "the raw engine still reads an empty accounts set on a close, so the #entries accounts rewrite is load-bearing",
+    rawClose.rows,
+    [["close", ["Assets:Bank"]]],
+    "the raw engine reads a close's account on #entries, as stock (w6/m14)",
   );
   const piped = {
     member: (
@@ -2228,15 +2213,12 @@ async function verifyStockEntryAccounts(): Promise<void> {
 }
 
 /**
- * The engine builds a posting's `other_accounts` from the postings whose
- * account differs from its own, and on the default table keeps one member
- * per posting (w31-routine/304), where stock leaves out this posting only and lists
- * each account once. The query path counts each transaction's booked accounts
- * in `getDirectives()` and reads the postings `id` as its index
- * (`stock-other-accounts.ts`), and the BQL oracle pins the answers against
- * stock. The id check turns red if the postings ids or booked postings stop
- * matching the parsed ledger; the raw check turns red once the engine fills
- * the column as stock does, and the rewrite and its refusal can go then.
+ * 0.24 built a posting's `other_accounts` from the postings whose account
+ * differs from its own, and on the default table kept one member per posting
+ * (w31-routine/304), where stock leaves out this posting only and lists each
+ * account once; the query path rewrote it. Since 0.25 the engine reads the
+ * column as stock does and the rewrite is gone (w6/m14). The BQL oracle pins
+ * the answers against stock.
  */
 async function verifyStockOtherAccounts(): Promise<void> {
   const files = {
@@ -2259,35 +2241,22 @@ async function verifyStockOtherAccounts(): Promise<void> {
       "",
     ].join("\n"),
   };
-  const raw = await withLedger(files, "main.bean", (ledger) => ({
-    postings: ledger.query("SELECT id, account FROM #postings").rows,
-    directives: ledger
-      .getDirectives()
-      .flatMap((directive, index) =>
-        directive.type === "transaction"
-          ? directive.postings.map(({ account }) => [index, account])
-          : [],
-      ),
-    column: ledger.query(
+  const rawColumn = await withLedger(files, "main.bean", (ledger) =>
+    ledger.query(
       "SELECT date, account, other_accounts WHERE date != 2026-01-03",
-    ).rows,
-  }));
-  deepStrictEqual(
-    raw.postings,
-    raw.directives,
-    "the engine's postings id and booked postings no longer match getDirectives(), which stock-other-accounts.ts counts each transaction's accounts by",
+    ),
   );
   deepStrictEqual(
-    JSON.parse(JSON.stringify(raw.column)),
+    JSON.parse(JSON.stringify(rawColumn.rows)),
     [
-      ["2026-01-02", "Assets:Broker", []],
-      ["2026-01-02", "Assets:Broker", []],
-      ["2026-01-04", "Assets:Broker", ["Assets:Bank", "Income:Gains"]],
-      ["2026-01-04", "Assets:Broker", ["Assets:Bank", "Income:Gains"]],
-      ["2026-01-04", "Assets:Bank", ["Assets:Broker", "Assets:Broker", "Income:Gains"]],
-      ["2026-01-04", "Income:Gains", ["Assets:Broker", "Assets:Broker", "Assets:Bank"]],
+      ["2026-01-02", "Assets:Broker", ["Assets:Broker"]],
+      ["2026-01-02", "Assets:Broker", ["Assets:Broker"]],
+      ["2026-01-04", "Assets:Broker", ["Assets:Bank", "Assets:Broker", "Income:Gains"]],
+      ["2026-01-04", "Assets:Broker", ["Assets:Bank", "Assets:Broker", "Income:Gains"]],
+      ["2026-01-04", "Assets:Bank", ["Assets:Broker", "Income:Gains"]],
+      ["2026-01-04", "Income:Gains", ["Assets:Bank", "Assets:Broker"]],
     ],
-    "the raw engine no longer leaves a repeated account out of other_accounts or repeats the others, so the other_accounts rewrite may be removable",
+    "the raw engine keeps a repeated account in other_accounts and lists each other account once, as stock (w6/m14)",
   );
   const piped = {
     column: (
@@ -2357,13 +2326,11 @@ async function verifyStockOtherAccounts(): Promise<void> {
 }
 
 /**
- * The engine's default table lists a posting's `accounts` once per posting of
- * its transaction (w31-routine/352), where stock and the engine's own `#postings`
- * list each account once. The query path drops the repeats from a plain
- * column, keeps alike `DISTINCT` rows once, and reads `length()` by the
- * transaction's postings `id` (`stock-posting-accounts.ts`), and the BQL
- * oracle pins the answers against stock. The raw check turns red once the
- * engine lists each account once, and the rewrite and its refusal can go then.
+ * 0.24's default table listed a posting's `accounts` once per posting of its
+ * transaction (w31-routine/352), where stock and the engine's own `#postings`
+ * list each account once; the query path dropped the repeats. Since 0.25 the
+ * engine lists each account once on both tables and the rewrite is gone
+ * (w6/m14). The BQL oracle pins the answers against stock.
  */
 async function verifyStockPostingAccounts(): Promise<void> {
   const files = {
@@ -2391,23 +2358,15 @@ async function verifyStockPostingAccounts(): Promise<void> {
       "SELECT accounts, length(accounts) FROM #postings WHERE date = 2026-01-02",
     ).rows,
   }));
+  const once = [
+    [["Assets:Cash", "Expenses:Travel"], 2],
+    [["Assets:Cash", "Expenses:Travel"], 2],
+    [["Assets:Cash", "Expenses:Travel"], 2],
+  ];
   deepStrictEqual(
-    JSON.parse(JSON.stringify(raw.column)),
-    [
-      [["Expenses:Travel", "Assets:Cash", "Assets:Cash"], 3],
-      [["Expenses:Travel", "Assets:Cash", "Assets:Cash"], 3],
-      [["Expenses:Travel", "Assets:Cash", "Assets:Cash"], 3],
-    ],
-    "the raw engine no longer lists an account once per posting in the default table's accounts, so the accounts rewrite may be removable",
-  );
-  deepStrictEqual(
-    JSON.parse(JSON.stringify(raw.postings)),
-    [
-      [["Assets:Cash", "Expenses:Travel"], 2],
-      [["Assets:Cash", "Expenses:Travel"], 2],
-      [["Assets:Cash", "Expenses:Travel"], 2],
-    ],
-    "the raw engine's #postings no longer lists each account once, which the accounts refusal names as the form that answers",
+    JSON.parse(JSON.stringify([raw.column, raw.postings])),
+    [once, once],
+    "the raw engine lists each account once in accounts on the default table and #postings, as stock (w6/m14)",
   );
   const piped = async (query: string) =>
     JSON.parse(
@@ -2466,12 +2425,9 @@ async function verifyStockPostingAccounts(): Promise<void> {
 }
 
 /**
- * The engine reads a posting's `entry.accounts`, and any name stock's
- * transaction lacks, as NULL with no error (w31-routine/631). The query path
- * reads `entry.accounts` as the posting's `accounts` and refuses every other
- * name outside stock's eight (`entry-attributes.ts`), and the BQL oracle pins
- * both against stock. The raw check turns red once the engine reads either
- * itself, and the rewrite and its refusal can go then.
+ * Since 0.25 the engine reads a posting's `entry.accounts` as stock does and
+ * refuses a name stock's transaction lacks, where it read both as NULL
+ * (w31-routine/631, w6/m14). The BQL oracle pins both against stock.
  */
 async function verifyStockEntryAttributes(): Promise<void> {
   const files = {
@@ -2484,17 +2440,6 @@ async function verifyStockEntryAttributes(): Promise<void> {
       "",
     ].join("\n"),
   };
-  const raw = await withLedger(files, "main.bean", (ledger) => ({
-    member: ledger.query(
-      "SELECT count(*) WHERE 'Assets:Cash' IN entry.accounts",
-    ),
-    unknown: ledger.query("SELECT entry.accounts, entry.bogus"),
-  }));
-  deepStrictEqual(
-    JSON.parse(JSON.stringify([raw.member.rows, raw.unknown.rows])),
-    [[[0]], [[null, null], [null, null]]],
-    "the raw engine no longer reads entry.accounts and entry.bogus as NULL, so the entry attribute rewrite and refusal may be removable",
-  );
   const piped = await queryLedgerFilesResult(
     files,
     "main.bean",
@@ -2526,9 +2471,9 @@ async function verifyStockEntryAttributes(): Promise<void> {
       refused.errors.some(
         (error) =>
           error.severity === "error" &&
-          error.message.startsWith('structured type has no attribute "bogus"'),
+          error.message.includes("has no attribute 'bogus'"),
       ),
-    `the query path no longer refuses entry.bogus as stock does: ${JSON.stringify(refused)}`,
+    `entry.bogus is refused, as stock refuses it: ${JSON.stringify(refused)}`,
   );
   console.log(
     "✓ entry.accounts reads the posting's accounts and an unknown entry attribute is refused, as stock (w31-routine/631)",
@@ -2611,7 +2556,7 @@ async function verifyStockIntegerArguments(): Promise<void> {
  * latest price, where stock answers NULL (w31-routine/643). The query path
  * runs each such call inside `possign(…, str(<date>))`, NULL for a NULL date
  * and the value itself otherwise, and checks a `convert()` of an inventory
- * after the query with its date inside `date_add(<date>, 0)`
+ * after the query with its date inside `date(coalesce(<date>, '…'))`
  * (`stock-null-price-dates.ts`); the BQL oracle pins the answers against
  * stock. The raw checks turn red once the engine answers NULL itself, and
  * the rewrite can go then; they also pin the edges the rewrite and the check
@@ -2641,7 +2586,7 @@ async function verifyStockNullPriceDates(): Promise<void> {
       "SELECT str(cost_date), possign(number, str(cost_date)), possign(number, str(date)), possign(units(position), str(date)) WHERE account = 'Assets:Savings'",
     ).rows,
     refusal: ledger.query(
-      "SELECT date_add(cost_date, 0) WHERE account = 'Assets:Savings'",
+      "SELECT date(coalesce(cost_date, 'NULL price date')) WHERE account = 'Assets:Savings'",
     ).errors[0]?.message,
   }));
   deepStrictEqual(
@@ -2656,8 +2601,8 @@ async function verifyStockNullPriceDates(): Promise<void> {
   );
   deepStrictEqual(
     raw.refusal,
-    "Query execution error: type error: DATE_ADD: first argument must be a date",
-    "the raw engine's date_add() still refuses a NULL date with the words the NULL convert() date check matches",
+    "Query execution error: type error: DATE: cannot parse 'NULL price date' as date",
+    "the raw engine's date() still refuses the text the NULL convert() date check gives a NULL date",
   );
   const piped = await queryLedgerFilesResult(
     files,
@@ -2924,16 +2869,18 @@ async function verifyFromFilterPostingsParity(): Promise<void> {
     "FROM #accounts stays on the accounts table",
   );
 
-  // Negative control: a real FROM (SELECT ...) subquery stays refused for other_accounts.
-  await rejects(
-    () =>
-      shell.queryShell({
-        ...shellParams,
-        query:
-          "SELECT date, other_accounts FROM (SELECT date, other_accounts FROM #postings)",
-      }),
-    /other_accounts is not supported in this form on this ledger/,
-    "FROM (SELECT ...) subquery stays classified as a subquery",
+  // A real FROM (SELECT ...) subquery: refused on 0.24, answered as stock
+  // since 0.25 computes other_accounts itself (w6/m14).
+  deepStrictEqual(
+    await shellRows(
+      "SELECT date, other_accounts FROM (SELECT date, other_accounts FROM #postings) LIMIT 3",
+    ),
+    [
+      ["2026-01-02", "Assets:Broker  Assets:Cash  Expenses:Fees"],
+      ["2026-01-02", "Assets:Broker  Assets:Cash  Expenses:Fees"],
+      ["2026-01-02", "Assets:Broker  Expenses:Fees"],
+    ],
+    "other_accounts through a FROM (SELECT ...) subquery matches stock",
   );
 
   console.log(
@@ -2987,11 +2934,11 @@ async function verifyStockParentLeaf(): Promise<void> {
 }
 
 /**
- * The engine's `findfirst()` matches anywhere in a value and ignores case
- * (w6/034), where stock's `re.match` starts at the beginning and keeps case,
- * so the query path anchors a literal pattern (`stock-findfirst.ts`, w31-routine/253).
- * The BQL oracle pins the answers against stock. This raw check turns red
- * once the engine matches as stock does, and the rewrite can go then.
+ * 0.24's `findfirst()` matched anywhere in a value and ignored case (w6/034),
+ * where stock's `re.match` starts at the beginning and keeps case, so the
+ * query path anchored a literal pattern (w31-routine/253). Since 0.25 the engine
+ * matches as stock does and the rewrite is gone (w6/m14). The BQL oracle pins
+ * the answers against stock.
  */
 async function verifyStockFindfirst(): Promise<void> {
   const files = {
@@ -3017,15 +2964,14 @@ async function verifyStockFindfirst(): Promise<void> {
   const raw = await withLedger(files, "main.bean", (ledger) =>
     ledger.query(query),
   );
-  const tax = "Expenses:Taxes:Income";
   const tag = "trip-boston-2017";
   deepStrictEqual(
     JSON.stringify(raw.rows),
     JSON.stringify([
-      ["Assets:Bank:Checking", null, tax, tax, tag, tag],
-      ["Income:Salary", "Assets:Bank:Checking", tax, tax, tag, tag],
+      ["Assets:Bank:Checking", null, null, "Income:Salary", null, tag],
+      ["Income:Salary", null, null, null, null, tag],
     ]),
-    "the raw engine no longer matches findfirst() anywhere and in any case, so the findfirst() rewrite may be removable (w6/034)",
+    "the raw engine matches findfirst() at the start and in case, as stock (w6/m14)",
   );
   const piped = await queryLedgerFilesResult(files, "main.bean", query);
   deepStrictEqual(
@@ -3238,12 +3184,13 @@ async function verifyStockMetaComparisons(): Promise<void> {
 /**
  * The stock beanquery forms the engine has no function or field for
  * (w31-routine/328): the `date_part` fields and `date_trunc` units built from the
- * engine's parts (`stock-date-fields.ts`), `has_account()` on `#entries`
- * (`stock-has-account.ts`), and `getitem(open_meta(account), key)`, `repr()`,
- * a three-argument `getitem()` and a one-argument `open_meta()`
- * (`stock-function-gaps.ts`). The BQL oracle pins the answers against stock.
- * Each raw check turns red once the engine reads that form itself, and its
- * rewrite or refusal can go then.
+ * engine's parts (`stock-date-fields.ts`), and `getitem(open_meta(account),
+ * key)`, `repr()` and a one-argument `open_meta()` (`stock-function-gaps.ts`).
+ * Since 0.25 the engine reads `has_account()` on `#entries` and a
+ * three-argument `getitem()` as stock does, and their rewrite and refusal are
+ * gone (w6/m14). The BQL oracle pins the answers against stock. Each raw
+ * check turns red once the engine reads that form itself, and its rewrite or
+ * refusal can go then.
  */
 async function verifyStockFunctionGaps(): Promise<void> {
   const files = {
@@ -3274,10 +3221,7 @@ async function verifyStockFunctionGaps(): Promise<void> {
     ...["decade", "century", "millennium"].map(
       (unit) => `SELECT date_trunc('${unit}', date) LIMIT 1`,
     ),
-    "SELECT has_account('Cash') FROM #entries",
-    "SELECT has_account('Cash') FROM #transactions",
     "SELECT getitem(open_meta(account), 'institution') LIMIT 1",
-    "SELECT getitem(open_meta(account, 'institution'), 'x', 'y') LIMIT 1",
     "SELECT repr(narration) LIMIT 1",
   ];
   for (const query of refused) {
@@ -3352,10 +3296,6 @@ async function verifyStockFunctionGaps(): Promise<void> {
   }
   for (const [query, words] of [
     ["SELECT repr(narration) LIMIT 1", "Use str(x)"],
-    [
-      "SELECT getitem(commodity_meta(currency), 'name', 'none') LIMIT 1",
-      "coalesce(getitem(dict, key), default)",
-    ],
     ["SELECT open_meta(account) LIMIT 1", "open_meta(account, 'key')"],
   ] as const) {
     const result = await queryLedgerFilesResult(files, "main.bean", query);
@@ -3366,7 +3306,7 @@ async function verifyStockFunctionGaps(): Promise<void> {
     );
   }
   console.log(
-    "✓ date_part/date_trunc fields, has_account() on #entries and getitem(open_meta()) answer as stock; repr(), getitem() with a default and open_meta() with no key name their spelling (w31-routine/328)",
+    "✓ date_part/date_trunc fields, has_account() on #entries and getitem(open_meta()) answer as stock; repr() and open_meta() with no key name their spelling (w31-routine/328)",
   );
 }
 
@@ -3472,8 +3412,10 @@ async function verifyStockOnly(): Promise<void> {
   );
   deepStrictEqual(
     JSON.stringify({ errors: emptyBare.errors, rows: emptyBare.rows }),
-    JSON.stringify({ errors: [], rows: [[usd("0")]] }),
-    "empty-group bare only() keeps reading 0 USD on the default postings scope",
+    // 0.24's rewrite read 0 USD; since 0.25 the default scope reads NULL, as
+    // FROM postings does (stock returns no row, the 022 shape class; w6/m14).
+    JSON.stringify({ errors: [], rows: [[null]] }),
+    "empty-group bare only() reads [[null]] on the default postings scope, as FROM postings does",
   );
   const findfirstCombo = await queryLedgerFilesResult(
     files,
@@ -3570,13 +3512,11 @@ async function verifyStockOnly(): Promise<void> {
 }
 
 /**
- * The engine lists `BALANCES` by account name (Equity, Expenses and Income
- * before Liabilities), where stock's `ORDER BY account_sortkey(account)` lists
- * them by the type the ledger's `name_*` options give their roots, then by
- * name. The query path sorts the engine's rows by that key
- * (`stock-balances-order.ts`, w31-routine/268), and the BQL oracle pins the order
- * against stock. This raw check turns red once the engine orders the rows
- * itself, and the sort can go then.
+ * Stock's `BALANCES` lists accounts by the type the ledger's `name_*` options
+ * give their roots, then by name (`ORDER BY account_sortkey(account)`). 0.24
+ * listed them by name, and the query path sorted its rows (w31-routine/268); since
+ * 0.25 the engine orders them as stock, and the sort is gone (w6/m14). The
+ * BQL oracle pins the order against stock.
  */
 async function verifyStockBalancesOrder(): Promise<void> {
   const files = {
@@ -3604,17 +3544,6 @@ async function verifyStockBalancesOrder(): Promise<void> {
   const raw = await withLedger(files, "main.bean", (ledger) =>
     ledger.query("BALANCES"),
   );
-  deepStrictEqual(
-    accounts(raw),
-    [
-      "Assets:Cash",
-      "Equity:Opening",
-      "Expenses:Food",
-      "Liabilities:Card",
-      "Revenue:Job",
-    ],
-    "the raw engine no longer lists BALANCES by account name, so the BALANCES sort may be removable",
-  );
   const stock = [
     "Assets:Cash",
     "Liabilities:Card",
@@ -3622,6 +3551,11 @@ async function verifyStockBalancesOrder(): Promise<void> {
     "Revenue:Job",
     "Expenses:Food",
   ];
+  deepStrictEqual(
+    accounts(raw),
+    stock,
+    "the raw engine lists BALANCES by account type, renamed roots included, as stock (w6/m14)",
+  );
   for (const query of ["BALANCES", "BALANCES AT cost WHERE account ~ ':'"]) {
     const piped = await queryLedgerFilesResult(files, "main.bean", query);
     deepStrictEqual(
@@ -3636,15 +3570,12 @@ async function verifyStockBalancesOrder(): Promise<void> {
 }
 
 /**
- * Raw `@rustledger/wasm` 0.24.0 evaluates `BALANCES … WHERE …` against its
- * post-aggregation `(account, balance)` subquery rather than postings, so
- * every postings column other than `account` crashes with
- * `column '<col>' not found in subquery result` (and metadata calls like
- * `entry_meta(...)` silently read NULL). The query path expands
- * `BALANCES … WHERE …` to its stock postings `SELECT … GROUP BY account`
- * before `SELECT`-scoped stock rewriters run (`stock-balances-where.ts`,
- * w31-routine/598). This raw check turns red once the engine evaluates
- * `BALANCES … WHERE …` over postings itself, so the rewrite can be retired.
+ * Since 0.25 the engine reads `BALANCES … WHERE …` over postings, as stock
+ * (w6/m14). The query path still expands it to stock's postings `SELECT`
+ * (`stock-balances-where.ts`, w31-routine/598), so that the rewriters scoped to
+ * a `SELECT` reach its `WHERE`: the engine reads the `cost_label` of a posting
+ * at no cost as NULL where stock reads `''`. This raw check turns red once
+ * `cost_label = ''` keeps those postings, and the expansion may go then.
  */
 async function verifyStockBalancesWhere(): Promise<void> {
   const files = {
@@ -3676,18 +3607,17 @@ async function verifyStockBalancesWhere(): Promise<void> {
     ].join("\n"),
   };
 
-  for (const [query, col] of [
-    ["BALANCES WHERE year = 2026", "year"],
-    ["BALANCES WHERE cost_label = ''", "cost_label"],
+  for (const [query, accounts] of [
+    ["BALANCES WHERE year = 2025", ["Assets:Bank:Checking", "Income:Salary"]],
+    ["BALANCES WHERE cost_label = ''", []],
   ] as const) {
     const raw = await withLedger(files, "main.bean", (ledger) =>
       ledger.query(query),
     );
-    assert(
-      raw.errors[0]?.message.includes(
-        `column '${col}' not found in subquery result`,
-      ) === true,
-      `raw engine still fails ${query} with subquery-column error (if this fails, stock-balances-where.ts may be removable)`,
+    deepStrictEqual(
+      [raw.errors, raw.rows.map((row) => row[0])],
+      [[], accounts],
+      `the raw engine reads ${query} over postings, a blank cost label as NULL (if this fails, stock-balances-where.ts may be removable)`,
     );
   }
 
@@ -3732,6 +3662,20 @@ async function verifyStockBalancesWhere(): Promise<void> {
     ],
     "BALANCES WHERE payee = 'TRADER JOES' matches stock",
   );
+
+  // A window of one word is no table name, nor a filter (w6/m14).
+  for (const window of ["CLEAR", "CLOSE"]) {
+    const windowed = await runShell(`BALANCES FROM ${window} WHERE year = 2026`);
+    assert(
+      windowed.table?.rows.some(
+        ([account, balance]) =>
+          account === "Expenses:Rent" &&
+          (Object.keys(balance as object).length === 0) ===
+            (window === "CLEAR"),
+      ) === true,
+      `BALANCES FROM ${window} WHERE reads the window (got ${JSON.stringify(windowed.table?.rows)})`,
+    );
+  }
 
   const atUnits = await runShell("BALANCES AT units WHERE year = 2026");
   deepStrictEqual(
@@ -4818,13 +4762,19 @@ async function verifyEngineOnlyPluginsRefused(): Promise<void> {
   const opened = (directives: readonly DirectiveJson[]) =>
     directives.flatMap((d) => (d.type === "open" ? [d.account] : []));
 
-  // The cue to drop the rule: the raw engine still runs its own plugin.
-  const raw = await withLedger({ [main]: `${rename}\n${source}` }, main, (l) =>
-    l.getDirectives(),
-  );
+  // Since 0.25 the raw engine refuses the name too, in words about its own
+  // builds (w6/m14): the rule keeps the service's. The cue to revisit it: the
+  // engine runs its plugin again, or says it otherwise.
+  const raw = await withLedger({ [main]: `${rename}\n${source}` }, main, (l) => ({
+    directives: l.getDirectives(),
+    errors: l.getErrors(),
+  }));
   assert(
-    opened(raw).includes("Expenses:Qa20261130:Renamed"),
-    "the raw engine still runs its native rename_accounts for a name stock cannot import",
+    !opened(raw.directives).includes("Expenses:Qa20261130:Renamed") &&
+      raw.errors.some((e) =>
+        e.message.startsWith('Plugin not found: "beancount.plugins.rename_accounts"'),
+      ),
+    `the raw engine still refuses beancount.plugins.rename_accounts in its own words (got ${JSON.stringify(raw.errors.map((e) => e.message))})`,
   );
 
   const checked = await parseLedgerFiles({ [main]: `${rename}\n${source}` }, main);
@@ -4964,13 +4914,18 @@ async function verifyDottedPluginPathsRefused(): Promise<void> {
   const effective = `plugin "beancount_reds_plugins.effective_date.effective_date"\n${source}`;
 
   // The cue to drop the rule: the raw engine still picks its plugin by the
-  // last segment, running rename_accounts and accepting effective_date.
-  const rawRename = await withLedger({ [main]: rename }, main, (l) =>
-    l.getDirectives(),
-  );
+  // last segment, accepting effective_date. Since 0.25 it refuses
+  // foo.rename_accounts, in words about its own builds (w6/m14).
+  const rawRename = await withLedger({ [main]: rename }, main, (l) => ({
+    directives: l.getDirectives(),
+    errors: l.getErrors(),
+  }));
   assert(
-    opened(rawRename).includes("Expenses:Qa20261201:Renamed"),
-    "the raw engine still runs its native rename_accounts for foo.rename_accounts",
+    !opened(rawRename.directives).includes("Expenses:Qa20261201:Renamed") &&
+      rawRename.errors.some((e) =>
+        e.message.startsWith('Python plugin "foo.rename_accounts" requires'),
+      ),
+    `the raw engine still refuses foo.rename_accounts in its own words (got ${JSON.stringify(rawRename.errors.map((e) => e.message))})`,
   );
   const rawEffective = await withLedger({ [main]: effective }, main, (l) =>
     l.getErrors(),
@@ -5062,16 +5017,17 @@ async function verifyCurrencyAccountsBase(): Promise<void> {
       )
     ).rows.map((row) => row[0]);
 
-  // The cue to drop the base rewrite: the raw engine still opens accounts
-  // under an invalid base as written.
+  // The cue to drop the blanking of a config-less plugin: the raw engine
+  // still runs it with its default base, where stock fails. Since 0.25 it
+  // reads an invalid base as stock does (w6/m14).
   const raw = await withLedger(
-    { [main]: `${plugin("CurrencyAccounts")}\n${source}` },
+    { [main]: `${plugin()}\n${source}` },
     main,
     (l) => l.getDirectives(),
   );
   assert(
-    opened(raw).includes("CurrencyAccounts:EUR"),
-    "the raw engine still books currency_accounts legs under an invalid base as written",
+    opened(raw).includes("Equity:CurrencyAccounts:EUR"),
+    "the raw engine still runs a config-less currency_accounts with its default base, so blanking it is load-bearing",
   );
 
   for (const [config, base] of [
@@ -5089,9 +5045,11 @@ async function verifyCurrencyAccountsBase(): Promise<void> {
       `currency_accounts "${config}" checks clean, as bean-check does (got ${JSON.stringify(checked.errors.map((e) => e.message))})`,
     );
     const expected = [`${base}:EUR`, `${base}:USD`];
+    // Stock lists the plugin's opens, on line 0, before a written one of the
+    // same day (w6/m14).
     deepStrictEqual(
       opened(checked.directives).filter((a) => !a.includes("Qa2026")),
-      ["Assets:Cash", ...expected],
+      [...expected, "Assets:Cash"],
       `currency_accounts "${config}" opens the accounts bean-check opens`,
     );
     deepStrictEqual(
@@ -5196,7 +5154,8 @@ async function verifyCurrencyAccountsBase(): Promise<void> {
  * w31-routine/191, with stock Beancount 3.2.3 and beanquery 0.2.0's answers for the
  * same text. Stock's `check_closing` adds a zero balance the day after a
  * posting whose `closing` value Python reads as true, and takes the key off
- * the posting. The engine honoured only `TRUE`, and kept the key.
+ * the posting. rustledger 0.24 honoured only `TRUE`, and kept the key; 0.25
+ * reads each as stock does.
  */
 async function verifyCheckClosingMarkers(): Promise<void> {
   const main = "main.bean";
@@ -5235,17 +5194,17 @@ async function verifyCheckClosingMarkers(): Promise<void> {
   const failed =
     "Balance failed for Liabilities:QA20261201R8:Loan: expected 0 USD, got -40.00 USD";
 
-  // The cue to drop the marker rewrite: the raw engine still ignores a
-  // string marker (upstream rustledger#2642 is unreleased).
+  // Since 0.25 the raw engine reads a string marker with Python's truthiness
+  // (rustledger#2642), so the service hands it each marker as written (w6/m14);
+  // rustledger 0.24's honoured only `TRUE`.
   const raw = await withLedger(
     { [main]: ledger('"TRUE"') },
     main,
     (l) => ({ errors: l.getErrors(), directives: l.getDirectives() }),
   );
   assert(
-    failures(raw.errors).length === 0 &&
-      !raw.directives.some((d) => d.type === "balance"),
-    `the raw engine still adds no balance for closing: "TRUE" (got ${JSON.stringify(failures(raw.errors))})`,
+    raw.directives.some((d) => d.type === "balance"),
+    `the raw engine adds the balance for closing: "TRUE" (got ${JSON.stringify(failures(raw.errors))})`,
   );
 
   // Each value stock's truthiness marks, the TRUE control first.
@@ -6151,8 +6110,10 @@ async function verifyTypedOpenBooking(): Promise<void> {
 
 /**
  * w31-routine/138: stock bean-check 3.2.3 drops a transaction's only posting when it
- * has no amount and reports nothing; the engine reports `BOOK` "cannot infer
- * currency". Each control here is refused or accepted as stock does it.
+ * has no amount and reports nothing, as the engine does since 0.25 (w6/m14).
+ * It drops one with a price too, where stock refuses it `Could not resolve
+ * units currency`, which `cost-currency.ts` reports. Each control here is
+ * refused or accepted as stock does it.
  */
 async function verifyLoneElidedPosting(): Promise<void> {
   const ledger = (...entry: string[]) => ({
@@ -6168,14 +6129,13 @@ async function verifyLoneElidedPosting(): Promise<void> {
   });
   const lone = '2026-09-07 * "qa" "single elided posting"\n  Assets:Cash';
   const files = ledger(lone);
-  const raw = await rawValidate(files, "main.bean");
+  const priced = await rawValidate(
+    ledger('2026-09-07 * "qa" "priced"', "  Assets:Cash @ 1 EUR"),
+    "main.bean",
+  );
   assert(
-    raw.errors.some(
-      (e) =>
-        e.code === "BOOK" &&
-        e.message.startsWith("interpolation failed: cannot infer currency"),
-    ),
-    `the raw engine still refuses a lone elided posting, so its rule is load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))})`,
+    !priced.errors.some((e) => e.severity === "error"),
+    `the raw engine still drops a lone posting with a price and reports nothing, so cost-currency.ts's refusal is load-bearing (got ${JSON.stringify(priced.errors.map((e) => e.message))})`,
   );
   const snapshot = await parseLedgerFiles(files, "main.bean");
   const entry = snapshot.directives.find(
@@ -6476,10 +6436,15 @@ async function verifyIncludedFileOptions(): Promise<void> {
   };
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(renamedInMain, "main.bean");
-  const rawErrors = raw.getErrors().map((error) => error.code);
+  // Since 0.25 it checks each posting's account too (w6/m14).
+  const rawErrors = raw
+    .getErrors()
+    .map((error) => `${error.code} ${error.file}:${error.line}`);
   raw.free();
   assert(
-    rawErrors.filter((code) => code === "E1005").length === 2,
+    ["E1005 sub/b.bean:1", "E1005 sub/b.bean:2"].every((each) =>
+      rawErrors.includes(each),
+    ),
     `the raw engine still checks an included file's open against the entry point's roots (got ${JSON.stringify(rawErrors)}); once it does not, drop the E1005 half of withStockAccountNameErrors`,
   );
 
@@ -6599,21 +6564,20 @@ async function verifyStockOptionSpellings(): Promise<void> {
     ),
     "main.bean",
   );
-  const rawErrors = raw.getErrors().map((error) => error.message);
+  const rawFound = raw.getErrors();
+  const rawErrors = rawFound.map((error) => error.message);
   raw.free();
-  for (const expected of [
-    '[E7003] Option "title" is set more than once; the last value wins',
-    '[E7002] Invalid value "yes" for option "render_commas": expected TRUE, FALSE, 1 or 0',
-    '[E7002] Invalid value "on" for option "infer_tolerance_from_cost": expected TRUE, FALSE, 1 or 0',
-  ]) {
-    assert(
-      rawErrors.includes(expected),
-      `the raw engine still reports ${expected}, so its rule is load-bearing (got ${JSON.stringify(rawErrors)})`,
-    );
-  }
+  // Since 0.25 the raw engine reads both booleans as stock does and reports a
+  // scalar set twice as a warning on its line, so the service no longer
+  // rewrites either (w6/m14).
   assert(
-    rawErrors.some((message) => message.includes("does not balance")),
-    `the raw engine still leaves infer_tolerance_from_cost "on" off (got ${JSON.stringify(rawErrors)})`,
+    rawFound.length === 1 &&
+      rawFound[0]!.code === "E7003" &&
+      rawFound[0]!.severity === "warning" &&
+      rawFound[0]!.line === 3 &&
+      rawErrors[0] ===
+        'Option "title" is set more than once; the last value wins',
+    `the raw engine reads both booleans as stock does and warns of the title set twice on its line (got ${JSON.stringify(rawFound.map((e) => `${e.severity} ${e.code} ${e.line} ${e.message}`))})`,
   );
   for (const [label, options, valid] of [
     [
@@ -6693,6 +6657,31 @@ async function verifyStockOptionSpellings(): Promise<void> {
       `${label} is ${valid ? "accepted" : "refused"}, as stock does (got ${JSON.stringify(checked.errors.map((e) => `${e.severity} ${e.code} ${e.message}`))})`,
     );
   }
+  // 0.25 warns (E7011) of a boolean value it reads as false; stock reads it
+  // as false without a word, so the service drops the warning (w6/m14).
+  const rawFalse = mod.Ledger.fromFiles(
+    ledger('option "render_commas" "maybe"', ...on),
+    "main.bean",
+  );
+  const rawFalseFound = rawFalse
+    .getErrors()
+    .map((error) => `${error.severity} ${error.code}`);
+  rawFalse.free();
+  assert(
+    JSON.stringify(rawFalseFound) === '["warning E7011"]',
+    `the raw engine warns (E7011) of render_commas "maybe" (got ${JSON.stringify(rawFalseFound)})`,
+  );
+  for (const option of [
+    'option "render_commas" "maybe"',
+    'option "insert_pythonpath" " TRUE"',
+    'option "use_precise_interpolation" ""',
+  ]) {
+    const checked = await parseLedgerFiles(ledger(option, ...on), "main.bean");
+    assert(
+      checked.errors.length === 0,
+      `${option} checks without a word, as stock does (got ${JSON.stringify(checked.errors.map((e) => `${e.severity} ${e.code} ${e.message}`))})`,
+    );
+  }
   for (const falseValue of ["yes", "o\\n"]) {
     const checked = await parseLedgerFiles(
       ledger(`option "infer_tolerance_from_cost" "${falseValue}"`),
@@ -6714,15 +6703,17 @@ async function verifyStockOptionSpellings(): Promise<void> {
     `a repeated option stays listed as a warning on its later line (got ${JSON.stringify(repeated.errors)})`,
   );
   console.log(
-    "✓ a scalar option set twice and Beancount's boolean spellings check as bean-check does (w31-routine/139)",
+    "✓ a scalar option set twice and Beancount's boolean spellings check as bean-check does, a value read as false without a word (w31-routine/139, w6/m14)",
   );
 }
 
 /**
  * w31-routine/140: stock bean-check 3.2.3 refuses a posting held at cost whose units
- * are zero, `Amount is zero: "0 VTI"` on the posting's line; the engine books
- * it as an empty lot and reports nothing. An empty cost, and a price without
- * one, stay clean as in stock, and a negative cost is the engine's own E4005.
+ * are zero, `Amount is zero: "0 VTI"` on the posting's line; the engine booked
+ * it as an empty lot and reported nothing, and since 0.25 reports it in its
+ * own words (E4006, w6/m14), which give way to stock's. An empty cost, and a
+ * price without one, stay clean as in stock, and a negative cost is the
+ * engine's own E4005.
  */
 async function verifyZeroUnitsAtCost(): Promise<void> {
   const MAIN = [
@@ -6746,10 +6737,17 @@ async function verifyZeroUnitsAtCost(): Promise<void> {
       "",
     ].join("\n");
   const fixture = `${MAIN}${entry("Assets:Broker  0 VTI {5 USD}")}`;
-  const raw = await rawValidate({ "main.bean": fixture }, "main.bean");
+  // Without the compat layer, which leaves the engine's own finding out.
+  const rawLedger = (await loadRawRustledger()).Ledger.fromFiles(
+    { "main.bean": fixture },
+    "main.bean",
+  );
+  const raw = { errors: rawLedger.getErrors() };
+  rawLedger.free();
   assert(
-    raw.valid,
-    `the raw engine still books zero units at cost clean, so its rule is load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))})`,
+    raw.errors.some((e) => e.code === "E4006") &&
+      !raw.errors.some((e) => e.message === 'Amount is zero: "0 VTI"'),
+    `the raw engine still does not say stock's "Amount is zero", so zero-units-at-cost.ts is load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))})`,
   );
   const rows: Array<[string, string, string, string[]]> = [
     [
@@ -6935,15 +6933,19 @@ async function verifyTotalRounding(): Promise<void> {
     ["5 Transaction does not balance: residual 0.3 USD"],
     "under infer_tolerance_from_cost a total price widens by its per-unit price, as stock's does",
   );
-  // w31-routine/230: stock caps each cost's share at 0.5, which the engine does not,
-  // so `0.05 × 101 = 5.05` covered the -0.6 here. Stock's verdict per row.
+  // w31-routine/230: stock caps each cost's share at 0.5, which the engine did not,
+  // so `0.05 × 101 = 5.05` covered the -0.6 here. Since 0.25 the raw engine
+  // caps it too, and the service no longer rechecks it (w6/m14). Stock's
+  // verdict per row.
   const capped = (posting: string) =>
     `option "infer_tolerance_from_cost" "TRUE"\n${MAIN}${entry(posting, "  -1081.3 USD")}`;
   const COST = capped("Assets:Broker  10.7 QAX {101 USD}");
   const rawCost = await rawValidate({ "main.bean": COST }, "main.bean");
   assert(
-    rawCost.valid,
-    `the raw engine still lets a cost widen past stock's 0.5 cap, so the recheck is load-bearing (got ${JSON.stringify(rawCost.errors.map((e) => e.message))})`,
+    rawCost.errors.some(
+      (e) => e.message === "Transaction does not balance: residual -0.6 USD",
+    ),
+    `the raw engine caps a cost's share at stock's 0.5 (got ${JSON.stringify(rawCost.errors.map((e) => e.message))})`,
   );
   const capRows: Array<[string, string, string[]]> = [
     ["a per-unit cost", COST, [off("-0.6", 5)]],
@@ -7334,8 +7336,9 @@ async function verifyTotalRounding(): Promise<void> {
 
   // w31-routine/234: beside a sale written `{}`, whose lot booking picks, the elided
   // leg books the number stock fills it with (bean-check 3.2.3: -1795 and
-  // -279), on the parse and in BQL; the engine alone rounds it with an
-  // uncapped price share (0.05 × 500 = 25, a quantum of 50).
+  // -279), on the parse and in BQL; the engine alone rounded it with an
+  // uncapped price share (0.05 × 500 = 25, a quantum of 50), and since 0.25
+  // fills stock's number itself (w6/m14).
   const soldFrom = (lot: string, paid: string, sale: string, cash: string) =>
     [
       'option "infer_tolerance_from_cost" "TRUE"',
@@ -7368,8 +7371,8 @@ async function verifyTotalRounding(): Promise<void> {
     (ledger, read) => gainsOf(read(ledger.getDirectives())),
   );
   assert(
-    rawGains[0] === "-1800",
-    `the raw engine still fills the leg beside a {} sale at its own rounding, so booked-fills.ts is load-bearing (w31-routine/234; got ${JSON.stringify(rawGains)})`,
+    rawGains[0] === "-1795",
+    `the raw engine fills the leg beside a {} sale at stock's number (w31-routine/234; got ${JSON.stringify(rawGains)})`,
   );
   for (const [label, text, gains] of [
     ["-4.5 QAY {} @ 500 USD from a 4.5 lot", AT_500, "-1795"],
@@ -7468,8 +7471,8 @@ async function verifyTotalRounding(): Promise<void> {
 
   // w31-routine/236: stock keeps USD's own default only where a line names USD, which
   // `-14 QAPY {}` does not, so it fills the donation 268.9008 and the
-  // statement balance passes (bean-check 3.2.3); the engine alone rounds it
-  // by USD:0.01 to 268.90. LIFO splits `-10.2 QAY {}` across two lots, and
+  // statement balance passes (bean-check 3.2.3); the engine alone rounded it
+  // by USD:0.01 to 268.90 until 0.25 (w6/m14). LIFO splits `-10.2 QAY {}` across two lots, and
   // the parse writes `{USD}` into it to book it (w31-routine/202); stock reads `{}`
   // and keeps 1216.17198.
   const donated = (sale: string, lots: string[], leg: string) =>
@@ -7512,8 +7515,8 @@ async function verifyTotalRounding(): Promise<void> {
       legOf(read(ledger.getDirectives()), "Expenses:Donations"),
   );
   assert(
-    rawDonation[0] === "268.90",
-    `the raw engine still rounds the leg beside a {} sale by a currency no line names, so booked-fills.ts reads own defaults (w31-routine/236; got ${JSON.stringify(rawDonation)})`,
+    rawDonation[0] === "268.9008",
+    `the raw engine fills the leg beside a {} sale unrounded by a currency no line names, as stock does (w31-routine/236; got ${JSON.stringify(rawDonation)})`,
   );
   for (const [label, text, leg, number] of [
     ["-14 QAPY {}", DONATION, "Expenses:Donations", "268.9008"],
@@ -7682,16 +7685,13 @@ async function verifyMultilineSources(): Promise<void> {
 }
 
 /**
- * w31-routine/212: Beancount starts an account part with any decimal digit, and
- * rustledger 0.24.0 only with a letter it reads (`Lu`, `Lt`, `Lo`) or 0-9.
- * It reads `Assets:Qa:Bank:۱۲۳۴` as `Assets:Qa:Bank` — and a later part
- * starting with any other unreadable character the same way
- * (`Assets:Qa:Wallet:€x` as `Assets:Qa:Wallet`): the `open`, `note` and
- * `close` act on the parent with no error, and the posting is refused with
- * amount errors. The parse never hands the engine such a directive and names
- * the account at each line (`unreadable-accounts.ts`). The raw-engine
- * assertion says when the engine reads the part as written: delete that
- * file then.
+ * w31-routine/212: Beancount starts an account part with any decimal digit,
+ * and a later part with any character its lexer takes. rustledger 0.24.0
+ * started one only with a letter it read (`Lu`, `Lt`, `Lo`) or 0-9 and read
+ * `Assets:Qa:Bank:۱۲۳۴` as `Assets:Qa:Bank`, so the parse refused each such
+ * line. Since 0.25 the engine reads every part as written, as stock 3.2.3
+ * does, and the ledger service reads it so too (w6/m14). The raw-engine
+ * assertion says when an engine bump cuts the account again.
  */
 async function verifyUnreadableAccountParts(): Promise<void> {
   const account = "Assets:Qa:Bank:۱۲۳۴";
@@ -7712,6 +7712,15 @@ async function verifyUnreadableAccountParts(): Promise<void> {
       "",
     ].join("\n"),
   };
+  // Stock bean-check 3.2.3 reads the ledger clean, and its accounts so.
+  const stockAccounts = [
+    "Assets:Qa:Bank:12",
+    "Assets:Qa:Bank:X١",
+    `${account}`,
+    "Assets:Qa:Cash",
+    "Assets:Qa:Wallet:€x",
+    "Assets:१२",
+  ];
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(files, "main.bean");
   const rawOpens = raw
@@ -7721,47 +7730,18 @@ async function verifyUnreadableAccountParts(): Promise<void> {
     );
   raw.free();
   assert(
-    rawOpens.includes("Assets:Qa:Bank") &&
-      !rawOpens.includes(account) &&
-      rawOpens.includes("Assets:Qa:Wallet"),
-    `the raw engine still reads ${account} as Assets:Qa:Bank and Assets:Qa:Wallet:€x as Assets:Qa:Wallet, so unreadable-accounts.ts is load-bearing (got ${JSON.stringify(rawOpens)})`,
+    rawOpens.includes(account) &&
+      rawOpens.includes("Assets:Qa:Wallet:€x") &&
+      !rawOpens.includes("Assets:Qa:Bank"),
+    `the raw engine reads ${account} and Assets:Qa:Wallet:€x as written, not as their parents (got ${JSON.stringify(rawOpens)})`,
   );
   const snapshot = await parseLedgerFiles(files, "main.bean");
-  const unreadable = (
-    line: number,
-    column: number,
-    name: string,
-    start: string,
-  ) =>
-    `${line}:${column} P0012 Account "${name}": a part starting with "${start}" cannot be read here; start it with a letter or a digit 0–9`;
   deepStrictEqual(
-    snapshot.errors
-      .filter((error) => error.severity === "error")
-      .map(
-        (error) =>
-          `${error.line}:${error.column} ${error.code} ${error.message}`,
-      ),
-    [
-      unreadable(2, 17, account, "۱"),
-      unreadable(4, 17, account, "۱"),
-      unreadable(6, 3, account, "۱"),
-      unreadable(8, 18, account, "۱"),
-      unreadable(11, 17, "Assets:१२", "१"),
-      unreadable(12, 17, "Assets:Qa:Wallet:€x", "€"),
-    ],
-    "each line that writes an account part the engine cannot start is reported, naming the account, and nothing else",
-  );
-  const named = snapshot.directives.flatMap((directive) =>
-    directive.type === "transaction"
-      ? directive.postings.map((posting) => posting.account)
-      : "account" in directive
-        ? [directive.account]
-        : [],
-  );
-  deepStrictEqual(
-    named,
-    ["Assets:Qa:Cash", "Assets:Qa:Bank:X١", "Assets:Qa:Bank:12"],
-    "nothing is filed under the parent, and the parts the engine reads stay as written",
+    snapshot.errors.map(
+      (error) => `${error.line}:${error.column} ${error.code} ${error.message}`,
+    ),
+    [],
+    "a part in another script's digits or starting with any other character reads clean, as in stock",
   );
   const accounts = await queryLedgerFilesResult(
     files,
@@ -7770,23 +7750,35 @@ async function verifyUnreadableAccountParts(): Promise<void> {
   );
   deepStrictEqual(
     accounts.rows,
-    [["Assets:Qa:Bank:12"], ["Assets:Qa:Bank:X١"], ["Assets:Qa:Cash"]],
-    "BQL lists no parent the account was cut to",
+    stockAccounts.map((name) => [name]),
+    "BQL lists each account as written, as stock does",
+  );
+  const journal = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    `SELECT date, narration, str(position) WHERE account = '${account}'`,
+  );
+  deepStrictEqual(
+    journal.rows,
+    [["2026-08-30", "deposit", "5.00 USD"]],
+    "the deposit is booked to the account it names",
   );
   console.log(
-    "✓ an account part that starts where the engine cannot start one is reported, not read as its parent (w31-routine/212)",
+    "✓ an account part in another script's digits, or starting with any other character, reads as written, as in stock (w31-routine/212)",
   );
 }
 
 /**
  * A worker whose engine instance traps must not poison the requests after it.
  *
- * The engine parses an expression chain by recursive descent, so a long enough
- * flat chain overflows the WASM shadow stack; the instance is unusable from
- * then on, and every later task on that thread — parses for unrelated ledgers
- * included — fails with `memory access out of bounds` until the thread is
- * replaced. This check pins both halves of the response: the API-thread guard
- * refuses the query, and forcing one past the guard costs exactly one request.
+ * An engine instance that traps is unusable from then on, and every later
+ * task on that thread — parses for unrelated ledgers included — fails with
+ * `memory access out of bounds` until the thread is replaced. 0.24 trapped on
+ * a long BQL expression chain; 0.25 refuses one past its nesting bound
+ * itself (w6/m14), and still traps on an include chain 4096 files deep
+ * (`include-depth.ts`). This check pins both: the API-thread guard and the
+ * engine refuse the chain, and a trap forced past the include guard costs
+ * exactly one request.
  *
  * Runs with a single worker so a replacement cannot be mistaken for a second
  * healthy thread that happened to pick up the work.
@@ -7821,13 +7813,22 @@ async function verifyPoisonedWorkerRecovery(): Promise<void> {
       "baseline query runs on a fresh worker",
     );
 
-    let refused = false;
-    try {
-      await pool.query(files, "main.beancount", overScale);
-    } catch {
-      refused = true;
+    const forced = await pool.query(files, "main.beancount", overScale).then(
+      (result) => result.columns.length === 0 && result.errors.length > 0,
+      () => true,
+    );
+    assert(forced, "the engine rejects a chain forced past the guard");
+
+    // The pool skips the request thread's include guard, so this traps.
+    const deep: FileMap = { "main.bean": 'include "c/f0.txt"\n' };
+    for (let n = 0; n < 4096; n += 1) {
+      deep[`c/f${n}.txt`] = n + 1 < 4096 ? `include "f${n + 1}.txt"\n` : "";
     }
-    assert(refused, "the engine rejects a chain forced past the guard");
+    const trapped = await pool.parse(deep, "main.bean", { applyTsPlugins: false }).then(
+      () => false,
+      () => true,
+    );
+    assert(trapped, "an include chain 4096 deep forced past the guard traps its worker");
 
     // Before the fix every one of these failed, permanently.
     assert(
@@ -8011,14 +8012,6 @@ async function verifyGuardCommentAndBackslashScanning(): Promise<void> {
       "String concatenation with +",
     ],
     [
-      "SELECT '/*', date + 1, '*/' FROM postings LIMIT 1",
-      "Date arithmetic with + and -",
-    ],
-    [
-      "BALANCES FROM narration = '/*' AT value WHERE payee = '*/'",
-      "AT value is not supported",
-    ],
-    [
       "SELECT '\\', * AS x, 'y' FROM postings LIMIT 1",
       "SELECT * AS <alias> is not supported",
     ],
@@ -8044,14 +8037,9 @@ async function verifyGuardCommentAndBackslashScanning(): Promise<void> {
       "String concatenation with +",
     ],
     [
-      "SELECT '\\', date + 1, 'x' FROM postings LIMIT 1",
-      "Date arithmetic with + and -",
-    ],
-    [
       "SELECT * FROM (SELECT '\\', account FROM postings ORDER BY 4294967296) WHERE account != 'x' LIMIT 2",
       "Invalid ORDER BY column index 4294967296",
     ],
-    ["JOURNAL 'Assets:Checking\\' AT value", "AT value is not supported"],
     ["SELECT /* don't */ id FROM postings LIMIT 1", "positional ordinals"],
   ] as const) {
     await rejects(
@@ -8089,6 +8077,15 @@ async function verifyGuardCommentAndBackslashScanning(): Promise<void> {
     ['SELECT "/* don\'t */" FROM postings LIMIT 1', [["/* don't */"]]],
     ["SELECT /* don't */ account FROM postings LIMIT 1", [["Assets:Checking"]]],
     ["SELECT /* don't */ 'id' FROM postings LIMIT 1", [["id"]]],
+    // Date arithmetic: refused on 0.24, answered as stock since 0.25 (w6/m14).
+    [
+      "SELECT '/*', date + 1, '*/' FROM postings LIMIT 1",
+      [["/*", "2024-01-16", "*/"]],
+    ],
+    [
+      "SELECT '\\', date + 1, 'x' FROM postings LIMIT 1",
+      [["\\", "2024-01-16", "x"]],
+    ],
   ] as const) {
     const res = await shell.queryShell({
       ledgerId: "synthetic/guard-scans",
@@ -8096,6 +8093,28 @@ async function verifyGuardCommentAndBackslashScanning(): Promise<void> {
       query,
     });
     deepStrictEqual(res.table?.rows, expected, `shell rows for ${query}`);
+  }
+  // AT value: refused on 0.24; since 0.25 the engine refuses both as stock
+  // does, a syntax error and a bad regex (w6/m14).
+  for (const [query, expectedSubstring] of [
+    [
+      "BALANCES FROM narration = '/*' AT value WHERE payee = '*/'",
+      "unexpected token 'at'",
+    ],
+    ["JOURNAL 'Assets:Checking\\' AT value", "bad escape (end of pattern)"],
+  ] as const) {
+    await rejects(
+      () =>
+        shell.queryShell({
+          ledgerId: "synthetic/guard-scans",
+          userId: undefined,
+          query,
+        }),
+      (err: unknown) =>
+        err instanceof BadUserInputError &&
+        err.message.includes(expectedSubstring),
+      `shell refuses ${query} as stock does`,
+    );
   }
   console.log(
     "✓ guard comment/backslash scanning pins passed on raw engine and shell (w31-routine/540)",
@@ -8132,10 +8151,17 @@ async function verifyStockRewriterParenthesizedArgs(): Promise<void> {
     const rawFindfirst = ledger.query(
       "SELECT DISTINCT findfirst(('Bank'), other_accounts) FROM postings ORDER BY 1",
     );
+    // Since 0.25 findfirst() anchors, as stock does (w6/m14).
     deepStrictEqual(
       rawFindfirst.rows,
-      [[null], ["Assets:Bank:Checking"]],
-      "raw engine still runs unanchored findfirst(('Bank'), other_accounts) (w31-routine/543)",
+      [[null]],
+      "raw engine anchors findfirst(('Bank'), other_accounts) as stock does (w31-routine/543)",
+    );
+    // Since 0.25 has_account() runs on #entries, as stock does (w6/m14).
+    deepStrictEqual(
+      ledger.query("SELECT date FROM #entries WHERE has_account(('Cash'))").rows,
+      [["2025-01-01"], ["2025-03-05"], ["2025-03-06"]],
+      "raw engine answers has_account(('Cash')) on #entries as stock does (w31-routine/543)",
     );
 
     const rawParseDate = ledger.query(
@@ -8150,7 +8176,6 @@ async function verifyStockRewriterParenthesizedArgs(): Promise<void> {
     for (const q of [
       "SELECT date_part(('isodow'), date) FROM postings LIMIT 1",
       "SELECT date_trunc(('decade'), date) FROM postings LIMIT 1",
-      "SELECT date FROM #entries WHERE has_account(('Cash'))",
       "SELECT getitem((open_meta(account)), 'institution') FROM postings LIMIT 1",
     ]) {
       const raw = ledger.query(q);
@@ -8308,10 +8333,11 @@ async function verifySelectScopeKeywordAliases(): Promise<void> {
     const rawEntries = ledger.query(
       "SELECT date AS from, accounts FROM #entries WHERE type = 'open' LIMIT 1",
     );
+    // Since 0.25 the engine fills both as stock does (w6/m14).
     deepStrictEqual(
       rawEntries.rows,
-      [["2026-01-01", []]],
-      "raw engine still leaves #entries.accounts empty for open directives past AS from (w31-routine/544)",
+      [["2026-01-01", ["Assets:Bank:Checking"]]],
+      "raw engine fills #entries.accounts for open directives past AS from as stock does (w31-routine/544)",
     );
 
     const rawDiscrepancy = ledger.query(
@@ -8319,8 +8345,8 @@ async function verifySelectScopeKeywordAliases(): Promise<void> {
     );
     deepStrictEqual(
       rawDiscrepancy.rows,
-      [["2026-01-04", null]],
-      "raw engine still leaves balances.discrepancy null past AS from (w31-routine/544)",
+      [["2026-01-04", { number: "65.00", currency: "USD" }]],
+      "raw engine fills balances.discrepancy past AS from as stock does (w31-routine/544)",
     );
   });
 
@@ -8601,7 +8627,8 @@ async function verifySelectAliasKeywordHeaders(): Promise<void> {
   );
   deepStrictEqual(
     metaPastFrom.table?.rows,
-    [["2026-01-02", 'zeta: "last", alpha: "first"']],
+    // Since 0.25 a posting's meta carries its location first, as stock's does (w6/m14).
+    [["2026-01-02", 'filename: "main.bean", lineno: 4, zeta: "last", alpha: "first"']],
     "meta AS m past AS from keeps written metadata key order (w31-routine/545)",
   );
 
@@ -8678,18 +8705,19 @@ async function verifyCostLabelAndStockKeysKeywordAliases(): Promise<void> {
     const rawOrder = ledger.query(
       "SELECT account AS from, units(position) ORDER BY units(position) DESC LIMIT 1",
     );
+    // Since 0.25 both answer as stock does (w6/m14).
     deepStrictEqual(
       rawOrder.rows,
-      [["Assets:BrokerEur", { number: "500.00", currency: "EUR" }]],
-      "raw engine still sorts ORDER BY units(position) DESC numerically (500.00 EUR ahead of 10 VTI) (w31-routine/546)",
+      [["Assets:BrokerUsd", { number: "10", currency: "VTI" }]],
+      "raw engine sorts ORDER BY units(position) DESC by currency first, as stock does (w31-routine/546)",
     );
 
     const rawGroup = ledger.query(
       "SELECT account AS from, number, count(*) WHERE account = 'Expenses:Coffee' GROUP BY from, number",
     );
     assert(
-      rawGroup.errors.length === 0 && rawGroup.rows.length === 2,
-      "raw engine still splits 4.5 and 4.50 into two GROUP BY groups (w31-routine/546)",
+      rawGroup.errors.length === 0 && rawGroup.rows.length === 1,
+      "raw engine keys 4.5 and 4.50 as one GROUP BY group, as stock does (w31-routine/546)",
     );
   });
 
@@ -9223,8 +9251,8 @@ async function verifyCostColumnAliasPositionsAndCase(): Promise<void> {
   deepStrictEqual(
     pivotUpper.table?.rows,
     [
-      ["Assets:Broker:VTI", 3],
       ["Assets:Bank:Checking", 3],
+      ["Assets:Broker:VTI", 3],
       ["Income:CapitalGains", 1],
     ],
     "AS COST with PIVOT BY account, cost succeeds (w31-routine/611)",
@@ -9494,9 +9522,9 @@ async function verifyStockAmountCallKeys(): Promise<void> {
   ].join("\n");
   const files = { "main.bean": source };
 
-  // Pin that raw @rustledger/wasm still sorts value(position), neg(units(position)),
-  // and convert(position, 'USD') numerically across currencies and splits 4.5 USD
-  // vs 4.50 USD in GROUP BY value(position).
+  // Since 0.25 raw @rustledger/wasm sorts value(position), neg(units(position))
+  // and convert(position, 'USD') by currency, then number, as stock (w6/m14);
+  // it still splits 4.5 USD and 4.50 USD in GROUP BY value(position).
   await withLedger(files, "main.bean", (ledger) => {
     const rawValueOrder = ledger.query(
       "SELECT account, value(position) WHERE account = 'Expenses:QA:Food' ORDER BY value(position)",
@@ -9504,12 +9532,12 @@ async function verifyStockAmountCallKeys(): Promise<void> {
     deepStrictEqual(
       JSON.parse(JSON.stringify(rawValueOrder.rows)),
       [
+        ["Expenses:QA:Food", { number: "300.00", currency: "EUR" }],
+        ["Expenses:QA:Food", { number: "5", currency: "NOPRICE" }],
         ["Expenses:QA:Food", { number: "4.5", currency: "USD" }],
         ["Expenses:QA:Food", { number: "4.50", currency: "USD" }],
-        ["Expenses:QA:Food", { number: "5", currency: "NOPRICE" }],
-        ["Expenses:QA:Food", { number: "300.00", currency: "EUR" }],
       ],
-      "raw engine still sorts ORDER BY value(position) numerically across currencies (w31-routine/613)",
+      "raw engine sorts ORDER BY value(position) by currency, then number (w31-routine/613, w6/m14)",
     );
     const rawNegOrder = ledger.query(
       "SELECT neg(units(position)) WHERE account = 'Assets:QA:Broker' ORDER BY neg(units(position))",
@@ -9517,12 +9545,12 @@ async function verifyStockAmountCallKeys(): Promise<void> {
     deepStrictEqual(
       JSON.parse(JSON.stringify(rawNegOrder.rows)),
       [
-        [{ number: "-200.00", currency: "USD" }],
         [{ number: "-50.00", currency: "EUR" }],
         [{ number: "-10", currency: "QAAPL" }],
         [{ number: "-2", currency: "QAVTI" }],
+        [{ number: "-200.00", currency: "USD" }],
       ],
-      "raw engine still sorts ORDER BY neg(units(position)) numerically across currencies (w31-routine/613)",
+      "raw engine sorts ORDER BY neg(units(position)) by currency, then number (w31-routine/613, w6/m14)",
     );
     const rawConvertOrder = ledger.query(
       "SELECT convert(position, 'USD') WHERE account = 'Expenses:QA:Food' ORDER BY convert(position, 'USD')",
@@ -9530,12 +9558,12 @@ async function verifyStockAmountCallKeys(): Promise<void> {
     deepStrictEqual(
       JSON.parse(JSON.stringify(rawConvertOrder.rows)),
       [
+        [{ number: "5", currency: "NOPRICE" }],
         [{ number: "4.5", currency: "USD" }],
         [{ number: "4.50", currency: "USD" }],
-        [{ number: "5", currency: "NOPRICE" }],
         [{ number: "330.0000", currency: "USD" }],
       ],
-      "raw engine still sorts ORDER BY convert(position, 'USD') numerically across currencies (w31-routine/613)",
+      "raw engine sorts ORDER BY convert(position, 'USD') by currency, then number (w31-routine/613, w6/m14)",
     );
     const rawValueGroup = ledger.query(
       "SELECT value(position), count(*) WHERE account = 'Expenses:QA:Food' GROUP BY value(position)",
@@ -9972,7 +10000,43 @@ async function verifyQuotedMetaEscapesAndPushmeta(): Promise<void> {
   );
 }
 
+async function verifyQueryWithBalanceDiagnostic(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2024-01-01 open Assets:Cash USD",
+      "2024-01-01 open Equity:Opening USD",
+      '2024-01-02 * "Opening"',
+      "  Assets:Cash 10 USD",
+      "  Equity:Opening -10 USD",
+      "2024-01-03 balance Assets:Cash 20 USD",
+      "",
+    ].join("\n"),
+  };
+  const snapshot = await parseLedgerFiles(files, "main.bean");
+  assert(
+    snapshot.errors.some((error) => error.code === "E2001"),
+    "the failed balance is still reported by ledger validation",
+  );
+  const result = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT account WHERE account = 'Assets:Cash'",
+  );
+  assert(
+    result.errors.length === 0 &&
+      result.rows.length === 1 &&
+      result.rows[0]?.[0] === "Assets:Cash",
+    "a recoverable balance diagnostic does not refuse a valid query",
+  );
+  const invalid = await queryLedgerFilesResult(files, "main.bean", "SELECT (");
+  assert(
+    invalid.columns.length === 0 && invalid.errors.length > 0,
+    "an invalid query still refuses on a ledger with a balance diagnostic",
+  );
+}
+
 async function main(): Promise<void> {
+  await verifyQueryWithBalanceDiagnostic();
   await verifyValidationHints();
   const version = await getRustledgerVersion();
   assert(
@@ -10334,10 +10398,11 @@ async function main(): Promise<void> {
     "grouped account is Expenses:Food",
   );
 
-  // Block comments: the engine's own parser only skips whitespace, so the
-  // shell service normalizes them away first. Verify against the LIVE engine
-  // that (a) the raw annotated query really does still fail there, and (b) the
-  // normalized query returns exactly the uncommented query's rows.
+  // Block comments: 0.24's parser only skipped whitespace, so the shell
+  // service normalizes them away first. Since 0.25 the engine skips them
+  // itself (w6/m14); the stage stays, as the guards read the engine text.
+  // Verify against the LIVE engine that (a) the raw annotated query answers
+  // as the uncommented one, and (b) so does the normalized query.
   const COMMENTED_QUERY =
     "/* qa */ SELECT account, sum(position) AS total /* pick */ WHERE account ~ 'Expenses' GROUP BY account";
   const rawCommented = await queryLedgerFilesResult(
@@ -10346,8 +10411,10 @@ async function main(): Promise<void> {
     COMMENTED_QUERY,
   );
   assert(
-    rawCommented.errors.some((e) => e.severity === "error"),
-    "engine still rejects a raw block-commented query (normalization is load-bearing)",
+    rawCommented.errors.length === 0 &&
+      JSON.stringify(rawCommented.rows) ===
+        JSON.stringify([["Expenses:Food", query.rows[0].total]]),
+    `raw engine answers a block-commented query as the uncommented one (w6/m14; got ${JSON.stringify(rawCommented)})`,
   );
   const normalizedCommented = await queryLedgerFiles(
     FILES,
@@ -10369,28 +10436,28 @@ async function main(): Promise<void> {
     "comment syntax inside a string literal survives normalization byte-for-byte",
   );
 
-  // Statement terminator (w23-routine/109): the engine resolves `FROM <table>;` —
+  // Statement terminator (w23-routine/109): 0.24 resolved `FROM <table>;` —
   // a bare table name with no further clause, `;`-terminated — as a column
-  // reference while the unterminated form resolves the table, so the shell
-  // service neutralizes a trailing `;` first. Verify against the LIVE engine
-  // that (a) the raw terminated query really does still fail there, and (b)
-  // the normalized query returns exactly the unterminated query's rows.
+  // reference while the unterminated form resolved the table, so the shell
+  // service neutralizes a trailing `;` first. Since 0.25 the engine resolves
+  // the table in both (w6/m14). Verify against the LIVE engine that the raw
+  // terminated query and the normalized one both return the unterminated
+  // query's rows.
   const rawTerminated = await queryLedgerFilesResult(
     FILES,
     "main.beancount",
     "SELECT count(*) FROM postings;",
   );
-  assert(
-    rawTerminated.errors.some(
-      (e) =>
-        e.severity === "error" && /column 'postings' not found/.test(e.message),
-    ),
-    "engine still mis-resolves a bare ;-terminated FROM as a column (normalization is load-bearing)",
-  );
   const unterminatedCount = await queryLedgerFiles(
     FILES,
     "main.beancount",
     "SELECT count(*) FROM postings",
+  );
+  assert(
+    rawTerminated.errors.length === 0 &&
+      JSON.stringify(rawTerminated.rows) ===
+        JSON.stringify(unterminatedCount.rows.map((row) => Object.values(row))),
+    `raw engine resolves a bare ;-terminated FROM as the table (w6/m14; got ${JSON.stringify(rawTerminated)})`,
   );
   const normalizedTerminated = await queryLedgerFiles(
     FILES,
@@ -10589,10 +10656,11 @@ async function main(): Promise<void> {
 
   // SELECT quoted FROM entry-filter expressions (w31-routine/524):
   // `SELECT … FROM "<ident>" <op> …` is an entry filter, not a table name, so
-  // `unquoteBqlFromTables` must leave it quoted. Quoted postings columns then
-  // reach `quotedColumnError` and are refused instead of silently returning
-  // rows, while quoted string literals match their single-quoted equivalents
-  // instead of turning into bogus `column '...' not found` errors.
+  // `unquoteBqlFromTables` must leave it quoted. A quoted column there is a
+  // syntax error in stock, which reads it as a table, and since 0.25 the
+  // engine's column filter: `fromColumnError` refuses it (w6/m14). Quoted
+  // string literals match their single-quoted equivalents instead of turning
+  // into bogus `column '...' not found` errors.
   for (const [query, column] of [
     ['SELECT date, payee FROM "payee" = payee', "payee"],
     ['SELECT date, payee FROM "year" = 2026', "year"],
@@ -10611,7 +10679,7 @@ async function main(): Promise<void> {
         err instanceof BadUserInputError &&
         err.message.includes("Quoted identifiers are not supported") &&
         err.message.includes(bareHint),
-      `LedgerShellService.queryShell refuses ${query} via quotedColumnError (w31-routine/524)`,
+      `LedgerShellService.queryShell refuses ${query} as stock does (w31-routine/524, w6/m14)`,
     );
     await rejects(
       () =>
@@ -10623,7 +10691,7 @@ async function main(): Promise<void> {
         err instanceof BadUserInputError &&
         err.message.includes("Quoted identifiers are not supported") &&
         err.message.includes(bareHint),
-      `LedgerShellService.queryShellText refuses ${query} via quotedColumnError (w31-routine/524)`,
+      `LedgerShellService.queryShellText refuses ${query} as stock does (w31-routine/524, w6/m14)`,
     );
   }
   for (const [doubleQuoted, singleQuoted, expectedRowCount] of [
@@ -10681,31 +10749,29 @@ async function main(): Promise<void> {
     );
   }
 
-  // Column fold (w23-routine/116): the engine folds a column FROM only in the bare-`;`
+  // Column fold (w23-routine/116): 0.24 folded a column FROM only in the bare-`;`
   // and `)`-terminated forms, while stock folds it in every form and tables
   // the dual `accounts` in every form — so the shell pipeline re-earns the
-  // parenthesizes bare-EOF and with-clause fold columns as postings entry
-  // filters (`FROM (<col>)`), and leaves duals and non-columns on the
-  // table/error path.
-  // Verify against the LIVE engine that (a) the split really is still there,
-  // and (b) the pipeline unifies each form with its native-fold rows.
+  // fold for bare-EOF columns, wraps with-clause columns in a folding
+  // subquery, and leaves duals and non-columns on the table/error path. Since
+  // 0.25 the engine folds the with-clause form itself (w6/m14). Verify against
+  // the LIVE engine that the raw form and the pipeline both answer the
+  // native-fold rows.
   const rawFoldWithClause = await queryLedgerFilesResult(
     FILES,
     "main.beancount",
     "SELECT count(*) FROM payee LIMIT 1",
   );
-  assert(
-    rawFoldWithClause.errors.some(
-      (e) =>
-        e.severity === "error" &&
-        /table 'payee' does not exist/.test(e.message),
-    ),
-    "engine still table-errors a with-clause column FROM (normalization is load-bearing)",
-  );
   const nativeFold = await queryLedgerFiles(
     FILES,
     "main.beancount",
     "SELECT count(*) FROM payee;",
+  );
+  assert(
+    rawFoldWithClause.errors.length === 0 &&
+      JSON.stringify(rawFoldWithClause.rows) ===
+        JSON.stringify(nativeFold.rows.map((row) => Object.values(row))),
+    `raw engine folds a with-clause column FROM as stock (w6/m14; got ${JSON.stringify(rawFoldWithClause)})`,
   );
   const pipelineFold = await queryLedgerFiles(
     FILES,
@@ -10735,21 +10801,22 @@ async function main(): Promise<void> {
   // w31-routine/487: alias-shadowed column references in SELECT/WHERE/expressions
   // must still fold to lowercase, while bare ORDER BY alias references must take
   // the alias's declared spelling even when written lowercase.
+  // 0.24 refused each of these raw; since 0.25 the engine resolves them as
+  // stock does, so the fold is no longer load-bearing for them (w6/m14).
   await withLedger(FILES, "main.beancount", (ledger) => {
-    for (const [raw, pattern] of [
-      ["SELECT Account AS Account LIMIT 2", /column 'Account' not found/],
-      ["SELECT payee AS P ORDER BY p LIMIT 2", /column 'p' not found/],
+    for (const [raw, expected] of [
+      ["SELECT Account AS Account LIMIT 2", [["Assets:Checking"], ["Income:Salary"]]],
+      ["SELECT payee AS P ORDER BY p LIMIT 2", [["Employer"], ["Employer"]]],
       [
         "SELECT payee AS P FROM postings ORDER BY p LIMIT 2",
-        /column 'p' not found/,
+        [["Employer"], ["Employer"]],
       ],
     ] as const) {
       const result = ledger.query(raw);
       assert(
-        result.errors.some(
-          (e) => e.severity === "error" && pattern.test(e.message),
-        ),
-        `raw engine still refuses "${raw}" (normalization is load-bearing)`,
+        result.errors.length === 0 &&
+          JSON.stringify(result.rows) === JSON.stringify(expected),
+        `raw engine answers "${raw}" as stock since 0.25 (got ${JSON.stringify(result.rows)})`,
       );
     }
   });
@@ -10866,25 +10933,27 @@ async function main(): Promise<void> {
   );
   // w31-routine/527: dotted attribute access (`entry.DATE`, `entry.PAYEE`, …)
   // must fold the attribute identifier after `.` to lowercase instead of
-  // swallowing `.DATE` into a numeric token (where raw rustledger 0.24.0
-  // silently evaluates unknown attribute casing to NULL / 0 rows).
+  // swallowing `.DATE` into a numeric token. Raw rustledger 0.24.0 evaluated
+  // unknown attribute casing to NULL / 0 rows; since 0.25 it answers as stock
+  // (w6/m14).
   await withLedger(FILES, "main.beancount", (ledger) => {
     const rawEntryDate = ledger.query(
       "SELECT entry.DATE FROM postings LIMIT 2",
     );
     assert(
       rawEntryDate.errors.length === 0 &&
-        rawEntryDate.rows.length === 2 &&
-        rawEntryDate.rows.every((row) => row[0] === null),
-      `raw engine still evaluates un-folded entry.DATE to NULL (normalization is load-bearing; got ${JSON.stringify(rawEntryDate.rows)})`,
+        JSON.stringify(rawEntryDate.rows) ===
+          JSON.stringify([["2024-01-15"], ["2024-01-15"]]),
+      `raw engine answers un-folded entry.DATE as stock since 0.25 (got ${JSON.stringify(rawEntryDate.rows)})`,
     );
     const rawEntryPayeeFilter = ledger.query(
       "SELECT entry.PAYEE FROM postings WHERE entry.PAYEE IS NOT NULL LIMIT 2",
     );
     assert(
       rawEntryPayeeFilter.errors.length === 0 &&
-        rawEntryPayeeFilter.rows.length === 0,
-      `raw engine still returns 0 rows for un-folded WHERE entry.PAYEE IS NOT NULL (got ${JSON.stringify(rawEntryPayeeFilter.rows)})`,
+        JSON.stringify(rawEntryPayeeFilter.rows) ===
+          JSON.stringify([["Employer"], ["Employer"]]),
+      `raw engine answers un-folded WHERE entry.PAYEE IS NOT NULL as stock since 0.25 (got ${JSON.stringify(rawEntryPayeeFilter.rows)})`,
     );
   });
   for (const [foldedQuery, canonicalQuery, expectedRows] of [
@@ -10955,14 +11024,16 @@ async function main(): Promise<void> {
   console.log(
     "✓ mixed-case dotted entry attributes fold to lowercase and return stock values (w31-routine/527)",
   );
-  // w23-routine/188: stock takes a quoted alias, the engine's alias rule only a bare
+  // w23-routine/188: stock takes a quoted alias, 0.24's alias rule only a bare
   // name, so the pipeline unquotes `AS "p"` and the column answers as `p`.
+  // Since 0.25 the engine takes the quoted alias too (w6/m14).
   const rawQuotedAlias = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.query('SELECT payee AS "p" FROM postings LIMIT 1'),
   );
   assert(
-    rawQuotedAlias.errors.some((e) => e.severity === "error"),
-    "raw engine still refuses a quoted alias (normalization is load-bearing)",
+    rawQuotedAlias.errors.length === 0 &&
+      JSON.stringify(rawQuotedAlias.rows) === JSON.stringify([["Employer"]]),
+    `raw engine takes a quoted alias, as stock (w6/m14; got ${JSON.stringify(rawQuotedAlias)})`,
   );
   const pipelinedQuotedAlias = await queryLedgerFiles(
     FILES,
@@ -11217,11 +11288,11 @@ async function main(): Promise<void> {
     "the valid balance tolerance spelling stays clean",
   );
   // w31-routine/594: parenthesized amounts, currencies glued to numbers or `)`,
-  // and date-glued `balance` with a mid-currency `~` are also accepted by raw
-  // rustledger 0.24.0; each must emit a single TOLERANCE error (`valid: false`)
-  // and drop the balance directive so a failing balance never passes or runs
-  // stock-invalid tolerance syntax.
+  // and date-glued `balance` with a mid-currency `~`. Raw rustledger 0.24
+  // accepted each; since 0.25 it refuses them, and the TOLERANCE error, which
+  // names the fix, stands in for its own (w6/m14): one error, and no balance.
   for (const [label, balanceLine] of [
+    ["mid-currency", "2026-08-30 balance Assets:Cash 49.75 USD ~ 0.05 USD"],
     [
       "parenthesized failing balance",
       "2026-08-30 balance Assets:Cash (9999) USD ~ 0.05 USD",
@@ -11246,8 +11317,8 @@ async function main(): Promise<void> {
     const files = toleranceLedger(balanceLine);
     const raw = await rawValidate(files, "main.beancount");
     assert(
-      !raw.errors.some((e) => e.code === "LOAD" || e.code === "P0012"),
-      `the raw engine still parses ${label} without syntax errors, so the rule is load-bearing`,
+      raw.errors.some((e) => e.code === "LOAD" || e.code === "P0012"),
+      `the raw engine refuses the ${label} tolerance itself since 0.25`,
     );
     const parsed = await parseLedgerFiles(files, "main.beancount");
     assert(
@@ -11332,9 +11403,11 @@ async function main(): Promise<void> {
   for (const [label, body, code, line] of stockRefused) {
     const files = stockLedger(body);
     const raw = await rawValidate(files, "main.beancount");
+    // Since 0.25 the raw engine refuses most of these in its own words, or
+    // is handed them as stock books them (`withStockKeptLines`, w6/m14).
     assert(
-      raw.valid,
-      `the raw engine still loads ${label}, so the stock-syntax rule is load-bearing`,
+      raw.errors.every((e) => e.code !== code),
+      `the raw engine reports ${label} as stock does now, so the stock-syntax rule is not load-bearing (w6/m14)`,
     );
     const reported = await parseLedgerFiles(files, "main.beancount");
     assert(
@@ -11385,9 +11458,19 @@ async function main(): Promise<void> {
       stockLedger(refused.join("\n")),
       "main.beancount",
     );
+    // Since 0.25 the raw engine refuses some of them in its own words
+    // (w6/m14); none in stock's.
     assert(
-      raw.valid,
-      `the raw engine loads the four ${first} constructs clean, so the rules are load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))})`,
+      raw.errors.every(
+        (e) =>
+          ![
+            "SYNTAX",
+            "TOLERANCE",
+            "DUPLICATE_COMMODITY",
+            "DUPLICATE_METADATA",
+          ].includes(e.code ?? ""),
+      ),
+      `the raw engine reports the four ${first} constructs as stock does now, so the rules are not load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))}) (w6/m14)`,
     );
     const files = stockLedger(
       [
@@ -11488,9 +11571,11 @@ async function main(): Promise<void> {
   for (const [label, postings, code, message] of postingRefused) {
     const files = postingLedger(postings);
     const raw = await rawValidate(files, "main.beancount");
+    // Since 0.25 the raw engine refuses most of these in its own words, or
+    // is handed them as stock books them (`withStockKeptLines`, w6/m14).
     assert(
-      raw.valid,
-      `the raw engine still loads ${label}, so the posting rule is load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))})`,
+      raw.errors.every((e) => e.message !== message),
+      `the raw engine says stock's words for ${label} now, so the posting rule is not load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))}) (w6/m14)`,
     );
     const reported = await parseLedgerFiles(files, "main.beancount");
     assert(
@@ -11524,9 +11609,12 @@ async function main(): Promise<void> {
   // w31-routine/148: stock refuses a cost and a price in two currencies, a per-unit
   // cost inside a total cost, a total price on a posting with no units, a
   // tags or links line after the first posting, and a `|` between a header's
-  // strings. The engine (0.24.0) loads each clean, and books
+  // strings. The engine (0.24.0) loaded each clean, and booked
   // `10 QAXT {{100 # 5 USD}}` at 1005 USD where stock keeps the 5 USD total.
-  // The raw-engine assertion says when it catches up: delete that rule.
+  // Since 0.25 it refuses each but the `|` in its own words and drops the
+  // transaction stock books, so it is handed each as stock books it
+  // (`withStockKeptLines`, w6/m14). The raw-engine assertion says when it
+  // says stock's words: delete that rule.
   const parserLedger = (...lines: string[]): Record<string, string> => ({
     "main.beancount": [
       "2026-01-01 open Assets:Cash",
@@ -11611,8 +11699,8 @@ async function main(): Promise<void> {
     const files = parserLedger(...lines);
     const raw = await rawValidate(files, "main.beancount");
     assert(
-      raw.valid,
-      `the raw engine still loads ${label}, so the rule is load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))})`,
+      raw.errors.every((e) => e.message !== message),
+      `the raw engine says stock's words for ${label} now, so the rule is not load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))}) (w6/m14)`,
     );
     const reported = await parseLedgerFiles(files, "main.beancount");
     assert(
@@ -11637,8 +11725,8 @@ async function main(): Promise<void> {
     "SELECT position WHERE account = 'Assets:Cash'",
   );
   assert(
-    JSON.stringify(totalCostWeight.rows).includes("-1005"),
-    `the engine still books {{100 # 5 USD}} at 1005 USD, which the error flags (got ${JSON.stringify(totalCostWeight.rows)})`,
+    JSON.stringify(totalCostWeight.rows).includes('"number":"-5"'),
+    `{{100 # 5 USD}} books at its 5 USD total, as stock books it (got ${JSON.stringify(totalCostWeight.rows)}) (w31-routine/148, w6/m14)`,
   );
   const parserAccepted = await parseLedgerFiles(
     parserLedger(
@@ -11796,9 +11884,11 @@ async function main(): Promise<void> {
     "  **",
   );
   const rawStray = await rawValidate(strayIndent, "main.beancount");
+  // Since 0.25 the raw engine refuses the org-mode line in its own words and
+  // still skips the comment (w6/m14).
   assert(
-    rawStray.valid,
-    `the raw engine still skips an indented comment no directive holds, so its rule is load-bearing (got ${JSON.stringify(rawStray.errors.map((e) => `${e.line} ${e.message}`))})`,
+    rawStray.errors.every((e) => !e.message.includes("unexpected INDENT")),
+    `the raw engine says stock's words for an indented line no directive holds now, so its rule is not load-bearing (got ${JSON.stringify(rawStray.errors.map((e) => `${e.line} ${e.message}`))}) (w6/m14)`,
   );
   deepStrictEqual(
     (await parseLedgerFiles(strayIndent, "main.beancount")).errors
@@ -11866,9 +11956,10 @@ async function main(): Promise<void> {
   for (const [label, lines, line, message] of spellingRefused) {
     const files = spellingLedger(...lines);
     const raw = await rawValidate(files, "main.beancount");
+    // Since 0.25 the raw engine refuses these in its own words (w6/m14).
     assert(
-      raw.valid,
-      `the raw engine still loads ${label}, so its rule is load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))})`,
+      raw.errors.every((e) => e.message !== message),
+      `the raw engine says stock's words for ${label} now, so its rule is not load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))}) (w6/m14)`,
     );
     const reported = await parseLedgerFiles(files, "main.beancount");
     assert(
@@ -11983,9 +12074,10 @@ async function main(): Promise<void> {
   for (const [label, lines, line, message] of currencyRefused) {
     const files = currencyLedger(...lines);
     const raw = await rawValidate(files, "main.beancount");
+    // Since 0.25 the raw engine refuses these in its own words (w6/m14).
     assert(
-      raw.valid,
-      `the raw engine still loads ${label}, so its rule is load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))})`,
+      raw.errors.every((e) => e.message !== message),
+      `the raw engine says stock's words for ${label} now, so its rule is not load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))}) (w6/m14)`,
     );
     const reported = await parseLedgerFiles(files, "main.beancount");
     assert(
@@ -12011,9 +12103,10 @@ async function main(): Promise<void> {
     "SELECT units(position) WHERE account = 'Assets:QaCur'",
   ).rows;
   rawTrailingDot.free();
+  // Since 0.25 the raw engine refuses `QAB.` itself (w6/m14).
   assert(
-    JSON.stringify(rawDotRows).includes("QAB."),
-    `the raw engine still books a currency named QAB., which the error flags (got ${JSON.stringify(rawDotRows)})`,
+    !JSON.stringify(rawDotRows).includes("QAB."),
+    `the raw engine no longer books a currency named QAB., so the blanking is not load-bearing (got ${JSON.stringify(rawDotRows)}) (w6/m14)`,
   );
   const bookedTrailingDot = await queryLedgerFiles(
     trailingDot,
@@ -12157,9 +12250,10 @@ async function main(): Promise<void> {
     ];
   for (const [label, files, line, message] of strayRefused) {
     const raw = await rawValidate(files, "main.beancount");
+    // Since 0.25 the raw engine refuses these in its own words (w6/m14).
     assert(
-      raw.valid,
-      `the raw engine still loads ${label}, so its rule is load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))})`,
+      raw.errors.every((e) => e.message !== message),
+      `the raw engine says stock's words for ${label} now, so its rule is not load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))}) (w6/m14)`,
     );
     const reported = await parseLedgerFiles(files, "main.beancount");
     assert(
@@ -12185,10 +12279,14 @@ async function main(): Promise<void> {
     '  statement: "2026-08" #reconciled',
   );
   const taggedBalanceRaw = await rawValidate(taggedBalance, "main.beancount");
+  // Since 0.25 the raw engine refuses the tag in its own words and drops the
+  // balance, as stock does (w6/m14).
   assert(
-    taggedBalanceRaw.errors.length === 1 &&
-      taggedBalanceRaw.errors[0]!.message.startsWith("Balance failed"),
-    `the raw engine keeps a balance with a tag after its metadata value (got ${JSON.stringify(taggedBalanceRaw.errors.map((e) => `${e.line} ${e.message}`))})`,
+    !taggedBalanceRaw.errors.some((e) =>
+      e.message.startsWith("Balance failed"),
+    ) &&
+      taggedBalanceRaw.errors.every((e) => !e.message.startsWith("syntax error")),
+    `the raw engine drops a balance with a tag after its metadata value in its own words now (got ${JSON.stringify(taggedBalanceRaw.errors.map((e) => `${e.line} ${e.message}`))}) (w6/m14)`,
   );
   const taggedBalanceReported = await parseLedgerFiles(
     taggedBalance,
@@ -12301,14 +12399,15 @@ async function main(): Promise<void> {
     lotsRow === "Assets:Broker  5.141592 QAF, 10.00 USD",
     `two lots of one commodity read as their sum in the text table (got ${JSON.stringify(lotsRow)})`,
   );
-  // The cue to print each lot with its cost, as stock does
-  // (`3.141592 QAF {10.00 USD}  2 QAF {12.00 USD}`): the raw engine's
-  // inventory cell still lists the lots with their units alone.
+  // Since 0.25 the engine's inventory cell carries each lot's cost
+  // (w6/m14), the cue to print each lot with its cost as stock does
+  // (`3.141592 QAF {10.00 USD}  2 QAF {12.00 USD}`); the text still sums
+  // them, as the structured cell's units map does.
   const lotsCell = lots.rows[0]?.[1] as { positions?: object[] } | undefined;
   assert(
     lotsCell?.positions?.length === 3 &&
-      lotsCell.positions.every((position) => !("cost" in position)),
-    `the raw engine's inventory cell still carries no lot cost, so the text sums the lots; once it does, print each lot with its cost (got ${JSON.stringify(lotsCell)})`,
+      lotsCell.positions.filter((position) => "cost" in position).length === 2,
+    `the raw engine's inventory cell carries each lot's cost (w6/m14; got ${JSON.stringify(lotsCell)})`,
   );
   // w23-routine/m14/t007: through the real engine and mapper, a payee-less posting is
   // a null cell (not ""), a null GROUP BY key stays null beside real keys, and
@@ -12440,7 +12539,7 @@ async function main(): Promise<void> {
   );
   // w31-routine/516: sole `SELECT *` with hidden columns in WHERE/ORDER BY and
   // multi-item `SELECT *, <col>` / `SELECT <col>, *` over fold columns must
-  // succeed with native 6/7 columns (without hidden-column lookup failures or
+  // succeed with native 5/6 columns (without hidden-column lookup failures or
   // spurious idColumnError), while `* AS alias` and explicit `id` stay refused.
   const foldWildcardShell = new LedgerShellService(
     singleFileRepoFactory(
@@ -12466,7 +12565,8 @@ async function main(): Promise<void> {
     ledgerId: "synthetic/bql-from-fold-wildcards",
     userId: undefined,
   };
-  const starCols = ["date", "flag", "payee", "narration", "account", "position"];
+  // Stock's `SELECT *` over postings: 0.24 added `account`, 0.25 matches (w6/m14).
+  const starCols = ["date", "flag", "payee", "narration", "position"];
   const whereYear = await foldWildcardShell.queryShell({
     ...foldWildcardParams,
     query: "SELECT * FROM payee WHERE year = 2026 LIMIT 1",
@@ -12474,19 +12574,12 @@ async function main(): Promise<void> {
   deepStrictEqual(
     whereYear.table?.types.map((t) => t.name),
     starCols,
-    "SELECT * FROM payee WHERE year = 2026 LIMIT 1 returns the 6 star columns",
+    "SELECT * FROM payee WHERE year = 2026 LIMIT 1 returns the 5 star columns",
   );
   deepStrictEqual(
     whereYear.table?.rows,
     [
-      [
-        "2026-02-10",
-        "*",
-        "NETFLIX",
-        "Streaming subscription",
-        "Expenses:Food",
-        { USD: "15.49" },
-      ],
+      ["2026-02-10", "*", "NETFLIX", "Streaming subscription", "15.49 USD"],
     ],
     "SELECT * FROM payee WHERE year = 2026 LIMIT 1 filters by hidden year",
   );
@@ -12515,7 +12608,7 @@ async function main(): Promise<void> {
   deepStrictEqual(
     orderYearAsc.table?.types.map((t) => t.name),
     starCols,
-    "SELECT * FROM payee ORDER BY year ASC LIMIT 1 returns the 6 star columns",
+    "SELECT * FROM payee ORDER BY year ASC LIMIT 1 returns the 5 star columns",
   );
   assert(
     orderYearAsc.table?.rows[0]?.[0] === "2025-02-10" &&
@@ -12560,7 +12653,7 @@ async function main(): Promise<void> {
     deepStrictEqual(
       limited.table?.types.map((t) => t.name),
       expectedCols,
-      `${limitedQuery} returns the expected 7 columns`,
+      `${limitedQuery} returns the star columns plus one`,
     );
     deepStrictEqual(
       limited.table?.rows,
@@ -12690,19 +12783,9 @@ async function main(): Promise<void> {
     pipelineDual.rows.length === 1 && "open" in pipelineDual.rows[0],
     "pipelined dual FROM stays on the AccountsTable path",
   );
-  // The excluded names error loudly on every pipelined form — including
-  // filename/lineno/meta, which the engine folds to a silent 0 natively
-  // (w23-routine/125), and location/id, which share the native-zero gap.
-  for (const name of [
-    "balance",
-    "cost",
-    "units",
-    "filename",
-    "lineno",
-    "meta",
-    "location",
-    "id",
-  ]) {
+  // The names stock refuses error loudly on every pipelined form: balance
+  // and units (from-column-guard.ts), cost and id (their column guards).
+  for (const name of ["balance", "cost", "units", "id"]) {
     const pipelinedExcluded = await queryLedgerFilesResult(
       FILES,
       "main.beancount",
@@ -12713,24 +12796,36 @@ async function main(): Promise<void> {
       `pipelined ${name} still errors (excluded from the fold set)`,
     );
   }
+  // 0.24 folded filename/lineno/meta/location to a silent 0 (w23-routine/125);
+  // since 0.25 they count every posting, as stock does (w6/m14).
+  for (const name of ["filename", "lineno", "meta", "location"]) {
+    const pipelinedFolded = await queryLedgerFilesResult(
+      FILES,
+      "main.beancount",
+      normalizeBqlQueryForEngine(`SELECT count(*) FROM ${name} LIMIT 1;`),
+    );
+    assert(
+      pipelinedFolded.errors.length === 0 &&
+        JSON.stringify(pipelinedFolded.rows) === JSON.stringify([[4]]),
+      `pipelined ${name} counts every posting, as stock (w6/m14; got ${JSON.stringify(pipelinedFolded)})`,
+    );
+  }
 
-  // Inner bare tables (w23-routine/130): the raw engine resolves a `)`-terminated
-  // inner FROM column-first — real tables error, unknown names misdiagnose
-  // — while bare-EOF and with-clause names take the table path, so the
+  // Inner bare tables (w23-routine/130): 0.24 resolved a `)`-terminated
+  // inner FROM column-first — real tables errored, unknown names misdiagnosed
+  // — while bare-EOF and with-clause names took the table path, so the
   // pipeline rescues the inner form with an identity WHERE true. Fold
-  // columns and the dual keep their native `)` resolution.
+  // columns and the dual keep their native `)` resolution. Since 0.25 the
+  // engine resolves the inner table itself (w6/m14).
   const rawInnerTable = await queryLedgerFilesResult(
     FILES,
     "main.beancount",
     "SELECT count(*) FROM (SELECT * FROM postings)",
   );
   assert(
-    rawInnerTable.errors.some(
-      (e) =>
-        e.severity === "error" &&
-        /column 'postings' not found/.test(e.message),
-    ),
-    "engine still resolves inner bare FROM column-first (normalization is load-bearing)",
+    rawInnerTable.errors.length === 0 &&
+      JSON.stringify(rawInnerTable.rows) === JSON.stringify([[4]]),
+    `raw engine resolves an inner bare FROM as the table (w6/m14; got ${JSON.stringify(rawInnerTable)})`,
   );
   const nativeWhereTrue = await queryLedgerFiles(
     FILES,
@@ -12850,20 +12945,19 @@ async function main(): Promise<void> {
     ),
     "pipelined inner unknown table names the table problem, not a column",
   );
-  // Stock's `#` table spelling joins the rescue (w31-routine/329): raw, the engine
-  // refuses `#postings)` with a syntax error at the subquery's `(`. The
-  // answers themselves are pinned against stock by the oracle's
-  // `inner-hash-*` rows.
+  // Stock's `#` table spelling joins the rescue (w31-routine/329): raw, 0.24
+  // refused `#postings)` with a syntax error at the subquery's `(`; 0.25
+  // takes it (w6/m14). The answers themselves are pinned against stock by
+  // the oracle's `inner-hash-*` rows.
   const rawInnerHashTable = await queryLedgerFilesResult(
     FILES,
     "main.beancount",
     "SELECT count(*) FROM (SELECT * FROM #postings)",
   );
   assert(
-    rawInnerHashTable.errors.some(
-      (e) => e.severity === "error" && /syntax error/.test(e.message),
-    ),
-    "engine still refuses an inner `#postings)` (the # rescue is load-bearing)",
+    rawInnerHashTable.errors.length === 0 &&
+      JSON.stringify(rawInnerHashTable.rows) === JSON.stringify([[4]]),
+    `raw engine takes an inner \`#postings)\` (w6/m14; got ${JSON.stringify(rawInnerHashTable)})`,
   );
   const pipelinedInnerHashTable = await queryLedgerFiles(
     FILES,
@@ -12878,31 +12972,22 @@ async function main(): Promise<void> {
 
   // w31-routine/523: bare boolean/null literal FROM entry filters (`FROM TRUE`,
   // `FROM FALSE`, `FROM NULL`, case-insensitive) work in both subquery and
-  // top-level forms. Raw WASM already evaluates inner `FROM TRUE)` cleanly
-  // (so rescueInnerTableFrom must not append `WHERE true` and turn it into a
-  // missing table lookup), while raw top-level `FROM TRUE LIMIT 2` / `FROM FALSE`
-  // / `FROM NULL` still table-error unless parenthesized by foldBqlColumnFrom.
-  const rawTopFromTrue = await queryLedgerFilesResult(
-    FILES,
-    "main.beancount",
+  // top-level forms. Raw WASM table-errors top-level `FROM TRUE LIMIT 2` /
+  // `FROM FALSE` / `FROM NULL`, and since 0.25 the inner `FROM TRUE)` too
+  // (w6/m14), unless parenthesized by foldBqlColumnFrom.
+  for (const query of [
     "SELECT date FROM TRUE LIMIT 2",
-  );
-  assert(
-    rawTopFromTrue.errors.some(
-      (e) =>
-        e.severity === "error" && /table 'TRUE' does not exist/.test(e.message),
-    ),
-    "raw engine still table-errors top-level FROM TRUE LIMIT 2 (fold parenthesization is load-bearing)",
-  );
-  const rawInnerFromTrue = await queryLedgerFilesResult(
-    FILES,
-    "main.beancount",
     "SELECT date FROM (SELECT date FROM TRUE) LIMIT 2",
-  );
-  assert(
-    rawInnerFromTrue.errors.length === 0 && rawInnerFromTrue.rows.length === 2,
-    "raw engine already evaluates inner FROM (SELECT date FROM TRUE) LIMIT 2",
-  );
+  ]) {
+    const raw = await queryLedgerFilesResult(FILES, "main.beancount", query);
+    assert(
+      raw.errors.some(
+        (e) =>
+          e.severity === "error" && /table 'true' does not exist/i.test(e.message),
+      ),
+      `raw engine still table-errors ${query} (fold parenthesization is load-bearing)`,
+    );
+  }
   for (const [query, expectedCount] of [
     ["SELECT date FROM (SELECT date FROM TRUE) LIMIT 2", 2],
     ["SELECT date FROM (SELECT date FROM FALSE)", 0],
@@ -12951,7 +13036,6 @@ async function main(): Promise<void> {
     ['SELECT date FROM (SELECT date FROM "true")', /table '#true' does not exist/],
     ["SELECT date FROM #true", /table '#true' does not exist/],
     ["SELECT date FROM (SELECT date FROM #true)", /table '#true' does not exist/],
-    ['SELECT "date" FROM TRUE LIMIT 2', /Quoted identifiers are not supported/],
     ["SELECT date FROM (SELECT nosuchcol FROM FALSE)", /column 'nosuchcol' not found/],
     ["SELECT nosuchcol FROM (SELECT date FROM FALSE)", /column 'nosuchcol' not found/],
   ] as const) {
@@ -12990,7 +13074,8 @@ async function main(): Promise<void> {
       'SELECT count(*) FROM (SELECT * FROM "date")',
       /table '#date' does not exist/,
     ],
-    ['SELECT count(*) FROM "PAYEE"', /table 'PAYEE' does not exist/],
+    // Stock looks a quoted name up as a table, case and all (w6/m14).
+    ['SELECT count(*) FROM "PAYEE"', /table '#PAYEE' does not exist/],
   ] as const) {
     await rejects(
       () =>
@@ -13110,13 +13195,18 @@ async function main(): Promise<void> {
       !rawCompositeEq.errors.some((e) => e.severity === "error") &&
       rawBalancesTagsEq.rows.length === 0 &&
       !rawBalancesTagsEq.errors.some((e) => e.severity === "error") &&
-      rawBalancesBalEq.rows.length === 0 &&
-      !rawBalancesBalEq.errors.some((e) => e.severity === "error") &&
-      rawBalancesBalNe.rows.length === 3 &&
-      !rawBalancesBalNe.errors.some((e) => e.severity === "error") &&
       rawJournalTagsEq.rows.length === 0 &&
       !rawJournalTagsEq.errors.some((e) => e.severity === "error"),
-    "raw engine still answers composite equality constant-False/True on SELECT, BALANCES, and JOURNAL (the guard is load-bearing)",
+    "raw engine still answers composite equality constant-False on SELECT, BALANCES, and JOURNAL (the guard is load-bearing)",
+  );
+  // Since 0.25 the engine refuses `balance` in BALANCES' WHERE itself (w6/m14).
+  assert(
+    [rawBalancesBalEq, rawBalancesBalNe].every((raw) =>
+      raw.errors.some(
+        (e) => e.severity === "error" && /column "balance" there is not/.test(e.message),
+      ),
+    ),
+    "raw engine refuses BALANCES WHERE balance = / != balance since 0.25",
   );
   for (const comparison of [
     "tags = tags",
@@ -13280,9 +13370,10 @@ async function main(): Promise<void> {
     (ledger) => ledger.query("BALANCES WHERE (balance) != (balance)"),
   );
   assert(
-    rawParenBalancesNe.rows.length === 3 &&
-      !rawParenBalancesNe.errors.some((e) => e.severity === "error"),
-    "raw engine still answers BALANCES WHERE (balance) != (balance) with all rows (the guard is load-bearing)",
+    rawParenBalancesNe.errors.some(
+      (e) => e.severity === "error" && /column "balance" there is not/.test(e.message),
+    ),
+    "raw engine refuses BALANCES WHERE (balance) != (balance) since 0.25 (w6/m14)",
   );
   for (const query of [
     "SELECT (tags) = (tags) AS e FROM postings LIMIT 1",
@@ -13436,13 +13527,14 @@ async function main(): Promise<void> {
       !rawId.errors.some((e) => e.severity === "error") &&
       rawBalancesIdEq.rows.length === 0 &&
       !rawBalancesIdEq.errors.some((e) => e.severity === "error") &&
-      rawBalancesIdNe.rows.length === 0 &&
+      // Since 0.25 `!=` keeps every row, as stock's hash ids do (w6/m14).
+      rawBalancesIdNe.rows.length === 3 &&
       !rawBalancesIdNe.errors.some((e) => e.severity === "error") &&
       rawJournalIdEq.rows.length === 0 &&
       !rawJournalIdEq.errors.some((e) => e.severity === "error") &&
-      rawJournalIdNe.rows.length === 0 &&
+      rawJournalIdNe.rows.length === 2 &&
       !rawJournalIdNe.errors.some((e) => e.severity === "error"),
-    "raw engine still projects positional ordinals for id and silently returns 0 rows on BALANCES/JOURNAL id filters (the guard is load-bearing)",
+    "raw engine still projects positional ordinals for id (the guard is load-bearing)",
   );
   for (const query of [
     "SELECT id FROM postings LIMIT 1",
@@ -13763,118 +13855,34 @@ async function main(): Promise<void> {
     );
   }
 
-  // Date arithmetic (w23-routine/165, w31-routine/520, w31-routine/538): stock
-  // shifts dates by day counts while the raw engine refuses with the generic
-  // numeric error across SELECT, BALANCES, and JOURNAL (including through deep
-  // parentheses and nested calls) and offers no operator spelling, so the query
-  // path refuses with a message naming the limitation and the
-  // date_add/date_diff workaround — and the workaround itself answers.
-  // `+date + 7` would otherwise die in the engine's missing-unary-plus syntax
-  // error (it.3730); `-date + 7` keeps the generic refusal (stock refuses neg too).
-  for (const rawQuery of [
-    "SELECT date + 7 LIMIT 1",
-    "SELECT ((((date)))) + 1 LIMIT 1",
-    "SELECT date_add(min(date), 1) + 1 LIMIT 1",
-    "BALANCES FROM date + 7 > 2024-01-01",
-    "JOURNAL 'Assets:Checking' FROM date + 7 > 2024-01-01",
-  ]) {
-    const rawDateArith = await withLedger(FILES, "main.beancount", (ledger) =>
-      ledger.query(rawQuery),
-    );
+  // Date arithmetic (w23-routine/165): 0.24 refused every date pair, and the
+  // query path named date_add/date_diff. Since 0.25 the engine shifts a date
+  // by days and counts the days between two, as stock, and the refusal is
+  // gone (w6/m14); `-date` is still refused, as stock refuses neg(date).
+  for (const [query, expected] of [
+    ["SELECT date + 7 AS d LIMIT 1", "2024-01-22"],
+    ["SELECT 7 + date AS d LIMIT 1", "2024-01-22"],
+    ["SELECT +date + 7 AS d LIMIT 1", "2024-01-22"],
+    ["SELECT date - 7 AS d LIMIT 1", "2024-01-08"],
+    ["SELECT date - date AS d LIMIT 1", 0],
+  ] as const) {
+    const shifted = await queryLedgerFilesResult(FILES, "main.beancount", query);
     assert(
-      rawDateArith.rows.length === 0 &&
-        rawDateArith.errors.some(
-          (e) =>
-            e.severity === "error" &&
-            /arithmetic requires numeric values/.test(e.message),
-        ),
-      `raw engine still refuses date + int with the generic numeric error (the guard renames it): ${rawQuery}`,
+      shifted.errors.length === 0 &&
+        JSON.stringify(shifted.rows) === JSON.stringify([[expected]]),
+      `${query} answers as stock (w6/m14; got ${JSON.stringify(shifted)})`,
     );
   }
-  for (const query of [
-    "SELECT date + 7 LIMIT 1",
-    "SELECT ((((date)))) + 1 LIMIT 1",
-    "SELECT date_add(min(date), 1) + 1 LIMIT 1",
-    "SELECT date_trunc('month', min(date)) + 1 LIMIT 1",
-    "SELECT date + length(upper(payee)) FROM postings LIMIT 1",
-    "SELECT 7 + date LIMIT 1",
-    "SELECT date - date LIMIT 1",
-    "SELECT +date + 7 LIMIT 1",
-    "SELECT date + /* inline */ 7 LIMIT 1",
-    "BALANCES FROM date + 7 > 2024-01-01",
-    "BALANCES FROM date - 7 < 2024-01-20",
-    "JOURNAL 'Assets:Checking' FROM date + 7 > 2024-01-01",
-    "JOURNAL 'Assets:Checking' FROM date - 1 < 2024-01-20",
-  ]) {
-    const guardedDateArith = await queryLedgerFilesResult(
-      FILES,
-      "main.beancount",
-      normalizeBqlQueryForEngine(query),
-    );
-    assert(
-      guardedDateArith.rows.length === 0 &&
-        guardedDateArith.errors.some(
-          (e) =>
-            e.severity === "error" &&
-            e.message.includes("Date arithmetic with + and -"),
-        ),
-      `the query path refuses with the date-arithmetic message: ${query}`,
-    );
-    await rejects(
-      () =>
-        arithConcatShell.queryShell({
-          ledgerId: "synthetic/concat-date-balances-journal",
-          userId: undefined,
-          query,
-        }),
-      (err: unknown) =>
-        err instanceof BadUserInputError &&
-        err.message.includes("Date arithmetic with + and -"),
-    );
-  }
-  for (const negQuery of [
-    "SELECT -date + 7 LIMIT 1",
-    "SELECT -(date) + 1 LIMIT 1",
-    "SELECT 7 - (date) LIMIT 1",
-    "SELECT date - (7 - date) LIMIT 1",
-  ]) {
-    const negDateKept = await queryLedgerFilesResult(
-      FILES,
-      "main.beancount",
-      negQuery,
-    );
-    assert(
-      negDateKept.rows.length === 0 &&
-        negDateKept.errors.some((e) => e.severity === "error") &&
-        !negDateKept.errors.some((e) =>
-          e.message.includes("Date arithmetic with + and -"),
-        ),
-      `stock-refused date shape keeps the generic refusal instead of the date-arithmetic message: ${negQuery}`,
-    );
-  }
-  const workaroundAnswers = await queryLedgerFiles(
+  const negDateKept = await queryLedgerFilesResult(
     FILES,
     "main.beancount",
-    "SELECT date_diff(date, date) AS s LIMIT 1",
+    "SELECT -date + 7 LIMIT 1",
   );
   assert(
-    JSON.stringify(workaroundAnswers.rows) === `[{"s":0}]`,
-    "the date_diff workaround answers through the guard",
+    negDateKept.rows.length === 0 &&
+      negDateKept.errors.some((e) => e.severity === "error"),
+    "neg(date) is still refused, as stock refuses it",
   );
-  for (const [query, expectedRows] of [
-    ["BALANCES FROM date_add(date, 7) > 2024-01-01", 3],
-    ["JOURNAL 'Assets:Checking' FROM date_add(date, 7) > 2024-01-01", 2],
-  ] as const) {
-    const res = await arithConcatShell.queryShell({
-      ledgerId: "synthetic/concat-date-balances-journal",
-      userId: undefined,
-      query,
-    });
-    assert(
-      res.table?.rows.length === expectedRows,
-      `date_add BALANCES/JOURNAL query answers with ${expectedRows} rows: ${query}`,
-    );
-  }
 
   // Impossible date literals (w31-routine/196): stock refuses `2026-06-31` while the
   // raw engine reads it as `2026 - 06 - 31`, so the query path refuses it by
@@ -13921,104 +13929,52 @@ async function main(): Promise<void> {
     );
   }
 
-  // OPEN-scope summarization (w23-routine/166, doc-minimum pins): stock's
-  // `FROM OPEN ON <date>` leads with a synthetic opening-balances entry
-  // dated `<date>−1`, while the engine evaluates a plain suffix filter.
-  // On this fixture (`OPEN ON 2024-01-18`) that is 2 suffix rows vs
-  // stock's 6 (4 summary postings dated 2024-01-17); grouped sums miss
-  // the summary legs while the ungrouped total still nets to zero, and
-  // the CLOSE ON mirror agrees. These pins keep the README's
-  // suffix-only claim honest; when the engine synthesizes the entry,
-  // delete them and update the doc.
-  const openCount = await queryLedgerFiles(
-    FILES,
-    "main.beancount",
-    "SELECT count(*) AS n FROM OPEN ON 2024-01-18",
-  );
-  assert(
-    JSON.stringify(openCount.rows) === `[{"n":2}]`,
-    "OPEN ON mid-period counts suffix rows only (stock adds 4 summary postings)",
-  );
-  const openFirstRow = await queryLedgerFiles(
-    FILES,
-    "main.beancount",
-    "SELECT date FROM OPEN ON 2024-01-18 ORDER BY date LIMIT 1",
-  );
-  assert(
-    JSON.stringify(openFirstRow.rows) === `[{"date":"2024-01-20"}]`,
-    "no summary block leads OPEN ON rows (stock's first row is 2024-01-17)",
-  );
-  const openFull = await queryLedgerFiles(
-    FILES,
-    "main.beancount",
-    "SELECT count(*) AS n FROM OPEN ON 2024-01-01",
-  );
-  assert(
-    JSON.stringify(openFull.rows) === `[{"n":4}]`,
-    "OPEN ON at the period start agrees (no pre-activity to summarize)",
-  );
-  const closeCount = await queryLedgerFiles(
-    FILES,
-    "main.beancount",
-    "SELECT count(*) AS n FROM CLOSE ON 2024-01-18",
-  );
-  assert(
-    JSON.stringify(closeCount.rows) === `[{"n":2}]`,
-    "CLOSE ON agrees with stock (the gap is OPEN-summarization only)",
-  );
-  const openGrouped = await withLedger(FILES, "main.beancount", (ledger) =>
-    ledger.query(
+  // OPEN-scope summarization (w23-routine/166): stock's `FROM OPEN ON <date>`
+  // leads with a synthetic opening-balances entry dated `<date>−1`, where
+  // 0.24 filtered a plain suffix. Since 0.25 the engine synthesizes the
+  // entry too (w6/022, w6/m14): on this fixture `OPEN ON 2024-01-18` reads
+  // stock's 6 rows, 4 of them summary postings dated 2024-01-17.
+  for (const [query, expected] of [
+    ["SELECT count(*) AS n FROM OPEN ON 2024-01-18", [[6]]],
+    ["SELECT date FROM OPEN ON 2024-01-18 ORDER BY date LIMIT 1", [["2024-01-17"]]],
+    ["SELECT count(*) AS n FROM OPEN ON 2024-01-01", [[4]]],
+    ["SELECT count(*) AS n FROM CLOSE ON 2024-01-18", [[2]]],
+    [
       "SELECT account, sum(position) AS s FROM OPEN ON 2024-01-18 GROUP BY account ORDER BY account",
-    ),
-  );
-  const openAccounts = openGrouped.rows.map(
-    (row) => (row as [string, unknown])[0],
-  );
-  assert(
-    JSON.stringify(openAccounts) ===
-      JSON.stringify(["Assets:Checking", "Expenses:Food"]),
-    "grouped OPEN sums miss the summary-only groups (stock adds Equity:Earnings:Previous and Equity:Opening-Balances)",
-  );
-  assert(
-    JSON.stringify(
-      ((openGrouped.rows[0] as [string, unknown])[1] as { positions: Array<{ units: { number: string } }> }).positions[0]
-        ?.units.number,
-    ) === `"-50.00"`,
-    "grouped OPEN Checking sums the suffix only (stock 2950.00 with the summary leg)",
-  );
-  const openTotal = await withLedger(FILES, "main.beancount", (ledger) =>
-    ledger.query("SELECT sum(position) AS s FROM OPEN ON 2024-01-18"),
-  );
-  assert(
-    JSON.stringify(
-      ((openTotal.rows[0] as [unknown])[0] as { positions: Array<{ units: { number: string } }> }).positions[0]
-        ?.units.number,
-    ) === `"0.00"`,
-    "ungrouped OPEN sum still nets to zero (stock renders the same total blank)",
-  );
+      [
+        ["Assets:Checking", { positions: [{ units: { number: "2950.00", currency: "USD" } }] }],
+        ["Equity:Earnings:Previous", { positions: [{ units: { number: "-3000.00", currency: "USD" } }] }],
+        ["Equity:Opening-Balances", { positions: [] }],
+        ["Expenses:Food", { positions: [{ units: { number: "50.00", currency: "USD" } }] }],
+      ],
+    ],
+  ] as const) {
+    const opened = await queryLedgerFilesResult(FILES, "main.beancount", query);
+    assert(
+      opened.errors.length === 0 &&
+        JSON.stringify(opened.rows) === JSON.stringify(expected),
+      `${query} answers stock's rows, the summary entry included (w6/m14; got ${JSON.stringify(opened)})`,
+    );
+  }
 
-  // str() input domain (w23-routine/155, doc-minimum pins): stock stringifies
-  // positions, inventories, and sets while the engine refuses with its
-  // whitelist error — and scalar inputs still stringify. These pins
-  // keep the README's no-rewrite claim honest; when the engine grows
-  // the overloads, delete them and update the doc.
-  for (const query of [
-    "SELECT str(position) AS s LIMIT 1",
-    "SELECT str(balance) AS s LIMIT 1",
-    "SELECT str(tags) AS s LIMIT 1",
-  ]) {
-    const refused = await queryLedgerFilesResult(
+  // str() input domain (w23-routine/155): 0.24 refused positions,
+  // inventories and sets. Since 0.25 the engine reads a position and an
+  // inventory as stock, and a set as its members where stock prints
+  // Python's frozenset text (w6/m14; the oracle's str-tags allowlists it).
+  for (const [query, expected] of [
+    ["SELECT str(position) AS s LIMIT 1", "3000.00 USD"],
+    ["SELECT str(balance) AS s LIMIT 1", "(3000.00 USD)"],
+    ["SELECT str(tags) AS s LIMIT 1", "income"],
+  ] as const) {
+    const answered = await queryLedgerFilesResult(
       FILES,
       "main.beancount",
       query,
     );
     assert(
-      refused.rows.length === 0 &&
-        refused.errors.some(
-          (e) =>
-            e.severity === "error" && /STR expects /.test(e.message),
-        ),
-      `the engine still refuses composite str() input: ${query}`,
+      answered.errors.length === 0 &&
+        JSON.stringify(answered.rows) === JSON.stringify([[expected]]),
+      `the engine answers composite str() input: ${query} (w6/m14; got ${JSON.stringify(answered)})`,
     );
   }
   const strScalar = await queryLedgerFiles(
@@ -14031,199 +13987,20 @@ async function main(): Promise<void> {
     "scalar str() still stringifies",
   );
 
-  // Quoted identifiers (w23-routine/157, w31-routine/509, w31-routine/515,
-  // w31-routine/518): stock resolves `"name"` to the column while the raw
-  // engine reads a string literal (for bare, `#`-sigilled, and postings FROM
-  // scope/filter forms, including quoted columns inside FROM filter
-  // expressions, as well as BALANCES FROM/WHERE and JOURNAL FROM), so the
-  // query path refuses quoted known-columns before the query runs — while
-  // unknown quoted names, `AS "name"` aliases, quoted table names, JOURNAL's
-  // optional leading account pattern, and subqueries keep their existing
-  // behavior.
-  const rawQuotedColumn = await withLedger(FILES, "main.beancount", (ledger) =>
-    ledger.query('SELECT "narration" LIMIT 1'),
-  );
-  const rawSigilledQuotedColumn = await withLedger(
-    FILES,
-    "main.beancount",
-    (ledger) => ledger.query('SELECT "account" FROM #postings LIMIT 1'),
-  );
-  const rawOpenQuotedColumn = await withLedger(
-    FILES,
-    "main.beancount",
-    (ledger) =>
-      ledger.query('SELECT "account" FROM OPEN ON 2024-01-01 LIMIT 1'),
-  );
-  const rawFromFilterQuotedColumn = await withLedger(
-    FILES,
-    "main.beancount",
-    (ledger) =>
-      ledger.query(
-        'SELECT account FROM year = 2024 AND "flag" = \'*\' LIMIT 2',
-      ),
-  );
-  const rawFromFilterBareColumn = await withLedger(
-    FILES,
-    "main.beancount",
-    (ledger) =>
-      ledger.query("SELECT account FROM year = 2024 AND flag = '*' LIMIT 2"),
-  );
-  const rawBalancesWhereQuoted = await withLedger(
-    FILES,
-    "main.beancount",
-    (ledger) =>
-      ledger.query('BALANCES WHERE "account" = \'Assets:Checking\''),
-  );
-  const rawBalancesWhereBare = await withLedger(
-    FILES,
-    "main.beancount",
-    (ledger) => ledger.query("BALANCES WHERE account = 'Assets:Checking'"),
-  );
-  const rawBalancesFromQuoted = await withLedger(
-    FILES,
-    "main.beancount",
-    (ledger) => ledger.query('BALANCES FROM year = 2024 AND "flag" = \'*\''),
-  );
-  const rawJournalFromQuoted = await withLedger(
-    FILES,
-    "main.beancount",
-    (ledger) =>
-      ledger.query(
-        'JOURNAL \'Assets:Checking\' FROM ("payee" = \'Employer\')',
-      ),
-  );
-  const rawJournalFromBare = await withLedger(
-    FILES,
-    "main.beancount",
-    (ledger) =>
-      ledger.query("JOURNAL 'Assets:Checking' FROM (payee = 'Employer')"),
-  );
-  assert(
-    JSON.stringify(rawQuotedColumn.rows) === `[["narration"]]` &&
-      !rawQuotedColumn.errors.some((e) => e.severity === "error") &&
-      JSON.stringify(rawSigilledQuotedColumn.rows) === `[["account"]]` &&
-      !rawSigilledQuotedColumn.errors.some((e) => e.severity === "error") &&
-      JSON.stringify(rawOpenQuotedColumn.rows) === `[["account"]]` &&
-      !rawOpenQuotedColumn.errors.some((e) => e.severity === "error") &&
-      rawFromFilterQuotedColumn.rows.length === 0 &&
-      !rawFromFilterQuotedColumn.errors.some((e) => e.severity === "error") &&
-      rawFromFilterBareColumn.rows.length === 2 &&
-      rawBalancesWhereQuoted.rows.length === 0 &&
-      !rawBalancesWhereQuoted.errors.some((e) => e.severity === "error") &&
-      rawBalancesWhereBare.rows.length === 1 &&
-      rawBalancesFromQuoted.rows.length === 0 &&
-      !rawBalancesFromQuoted.errors.some((e) => e.severity === "error") &&
-      rawJournalFromQuoted.rows.length === 0 &&
-      !rawJournalFromQuoted.errors.some((e) => e.severity === "error") &&
-      rawJournalFromBare.rows.length === 1,
-    "raw engine still reads a quoted column as a literal (the guard is load-bearing)",
-  );
-  const quotedShell = new LedgerShellService(
-    fileMapRepoFactory({
-      "main.bean": FILES["main.beancount"],
-      "accounts.beancount": FILES["accounts.beancount"],
-    }) as never,
-    {} as never,
-  );
-  for (const [query, column] of [
-    ['SELECT "narration" LIMIT 1', "narration"],
-    ['SELECT "date" FROM entries LIMIT 1', "date"],
-    ['SELECT count(*) AS n WHERE "account" = \'Assets:Cash\'', "account"],
-    ['SELECT "account" FROM #postings LIMIT 2', "account"],
-    [
-      'SELECT count(*) FROM #postings WHERE "account" = \'Assets:Checking\'',
-      "account",
-    ],
-    ['SELECT "account", "amount" FROM #balances LIMIT 2', "account"],
-    ['SELECT "payee" FROM #entries LIMIT 2', "payee"],
-    ['SELECT "date" FROM #prices LIMIT 2', "date"],
-    ['SELECT "name" FROM #commodities LIMIT 2', "name"],
-    ['SELECT "account" FROM #accounts LIMIT 2', "account"],
-    ['SELECT "type" FROM #events LIMIT 2', "type"],
-    ['SELECT "comment" FROM #notes LIMIT 2', "comment"],
-    ['SELECT "filename" FROM #documents LIMIT 2', "filename"],
-    ['SELECT "payee" FROM #transactions LIMIT 2', "payee"],
-    ['SELECT "account" FROM #POSTINGS LIMIT 2', "account"],
-    // w31-routine/515: postings FROM scope windows, entry filters, and
-    // quoted columns inside FROM filter expressions.
-    ['SELECT "account" FROM OPEN ON 2024-01-01 LIMIT 1', "account"],
-    ['SELECT "account" FROM CLOSE ON 2024-12-31 LIMIT 1', "account"],
-    ['SELECT "account" FROM year = 2024 LIMIT 1', "account"],
-    ['SELECT "account" FROM (year = 2024) LIMIT 1', "account"],
-    ['SELECT "account" FROM ((year = 2024)) LIMIT 1', "account"],
-    ['SELECT "account" FROM payee BETWEEN \'A\' AND \'Z\' LIMIT 1', "account"],
-    ['SELECT "account" FROM NOT flag = \'!\' LIMIT 1', "account"],
-    [
-      'SELECT "account" FROM \'Assets:Checking\' IN accounts LIMIT 1',
-      "account",
-    ],
-    ['SELECT "account" FROM 2024 = year LIMIT 1', "account"],
-    ['SELECT "account" FROM has_account(\'Assets\') LIMIT 1', "account"],
-    [
-      'SELECT account FROM year = 2024 WHERE "account" = \'Assets:Checking\' LIMIT 2',
-      "account",
-    ],
-    ['SELECT account FROM year = 2024 AND "flag" = \'*\' LIMIT 2', "flag"],
-    ['SELECT account FROM ("flag" = \'*\') LIMIT 2', "flag"],
-    // w31-routine/524: leading quoted postings columns in SELECT FROM filters.
-    ['SELECT date, payee FROM "payee" = payee', "payee"],
-    ['SELECT date, payee FROM "year" = 2024', "year"],
-    ['SELECT date, payee FROM "flag" = \'*\'', "flag"],
-    ['SELECT date FROM "payee" IS NOT NULL', "payee"],
-    ['SELECT date FROM "year" BETWEEN 2024 AND 2026', "year"],
-    ['SELECT date, payee FROM "meta" [\'k\'] = \'v\'', "meta"],
-    [
-      'SELECT account FROM OPEN ON 2024-01-01 WHERE "date" >= 2024-01-01 LIMIT 1',
-      "date",
-    ],
-    // w31-routine/518: BALANCES FROM/WHERE and JOURNAL FROM quoted postings columns.
-    ['BALANCES WHERE "account" = \'Assets:Checking\'', "account"],
-    ['BALANCES WHERE "account" != \'Assets:Checking\'', "account"],
-    ['BALANCES FROM year = 2024 AND "flag" = \'*\'', "flag"],
-    ['BALANCES FROM ("flag" = \'*\')', "flag"],
-    ['BALANCES FROM "payee" = \'Employer\'', "payee"],
-    ['BALANCES FROM "year" = 2024', "year"],
-    ['JOURNAL \'Assets:Checking\' FROM year = 2024 AND "flag" = \'*\'', "flag"],
-    ['JOURNAL \'Assets:Checking\' FROM ("payee" = \'Employer\')', "payee"],
-    ['JOURNAL \'Assets:Checking\' FROM "payee" = \'Employer\'', "payee"],
-    ['JOURNAL "Assets:Checking" FROM "flag" = \'*\'', "flag"],
-    ['JOURNAL "date" FROM "flag" = \'*\'', "flag"],
-    // w31-routine/536: AS "from" / AS from / AS where aliases, member-qualified
-    // from, and post-FROM alias references must not disable quotedColumnError.
-    ['SELECT payee AS "from", "account" FROM postings LIMIT 2', "account"],
-    ['SELECT payee AS from, "account" FROM postings LIMIT 2', "account"],
-    ['SELECT date AS "from", "payee" FROM entries LIMIT 2', "payee"],
-    ['SELECT payee AS "where", "account" FROM postings LIMIT 2', "account"],
-    ['SELECT payee AS "from", "account" ORDER BY from LIMIT 2', "account"],
-    ['SELECT entry.from, "account" FROM postings LIMIT 2', "account"],
-  ]) {
-    const guardedQuoted = await queryLedgerFilesResult(
-      FILES,
-      "main.beancount",
-      normalizeBqlQueryForEngine(query),
-    );
-    const bareHint = `Use the bare column name (${column})`;
+  // Quoted identifiers (w23-routine/157): 0.24 read `"name"` as a string
+  // literal where stock reads the column, and the query path refused it.
+  // Since 0.25 the engine reads the column too, and the refusal is gone
+  // (w6/m14); unknown quoted names still read as literals on both sides.
+  for (const [query, expected] of [
+    ['SELECT "narration" LIMIT 1', "Salary"],
+    ['SELECT "date" FROM entries LIMIT 1', "2024-01-01"],
+    ['SELECT count(*) AS n WHERE "account" = \'Assets:Checking\'', 2],
+  ] as const) {
+    const quoted = await queryLedgerFilesResult(FILES, "main.beancount", query);
     assert(
-      guardedQuoted.rows.length === 0 &&
-        guardedQuoted.errors.some(
-          (e) =>
-            e.severity === "error" &&
-            e.message.includes("Quoted identifiers are not supported") &&
-            e.message.includes(bareHint),
-        ),
-      `the query path refuses ${query}`,
-    );
-    await rejects(
-      () =>
-        quotedShell.queryShell({
-          ledgerId: "synthetic/quoted-sigil",
-          userId: undefined,
-          query,
-        }),
-      (err: unknown) =>
-        err instanceof BadUserInputError &&
-        err.message.includes("Quoted identifiers are not supported") &&
-        err.message.includes(bareHint),
+      quoted.errors.length === 0 &&
+        JSON.stringify(quoted.rows) === JSON.stringify([[expected]]),
+      `${query} reads the column, as stock (w6/m14; got ${JSON.stringify(quoted)})`,
     );
   }
   const quotedFallback = await queryLedgerFiles(
@@ -14235,150 +14012,6 @@ async function main(): Promise<void> {
     JSON.stringify(quotedFallback.rows) === `[{"\\"nonexistent\\"":"nonexistent"}]`,
     "unknown quoted names still fall back to literals through the guard",
   );
-  const sigilledQuotedFallback = await quotedShell.queryShell({
-    ledgerId: "synthetic/quoted-sigil",
-    userId: undefined,
-    query: 'SELECT "nonexistent" FROM #postings LIMIT 1',
-  });
-  assert(
-    JSON.stringify(sigilledQuotedFallback.table?.rows) === `[["nonexistent"]]`,
-    "unknown quoted names over #postings still fall back to literals",
-  );
-  const filterQuotedFallback = await quotedShell.queryShell({
-    ledgerId: "synthetic/quoted-sigil",
-    userId: undefined,
-    query: 'SELECT "nonexistent" FROM year = 2024 LIMIT 1',
-  });
-  assert(
-    JSON.stringify(filterQuotedFallback.table?.rows) === `[["nonexistent"]]`,
-    "unknown quoted names over FROM year = 2024 still fall back to literals",
-  );
-  const sigilledQuotedAlias = await quotedShell.queryShell({
-    ledgerId: "synthetic/quoted-sigil",
-    userId: undefined,
-    query: 'SELECT account AS "account" FROM #postings LIMIT 1',
-  });
-  assert(
-    sigilledQuotedAlias.table?.rows.length === 1 &&
-      typeof sigilledQuotedAlias.table.rows[0]?.[0] === "string" &&
-      sigilledQuotedAlias.table.rows[0][0].includes(":"),
-    'AS "account" alias over #postings keeps resolving the column',
-  );
-  const filterQuotedAlias = await quotedShell.queryShell({
-    ledgerId: "synthetic/quoted-sigil",
-    userId: undefined,
-    query: 'SELECT account AS "account" FROM year = 2024 LIMIT 1',
-  });
-  assert(
-    filterQuotedAlias.table?.rows.length === 1 &&
-      typeof filterQuotedAlias.table.rows[0]?.[0] === "string" &&
-      filterQuotedAlias.table.rows[0][0].includes(":"),
-    'AS "account" alias over FROM year = 2024 keeps resolving the column',
-  );
-  // w31-routine/536: bare columns alongside AS "from" / AS from aliases keep
-  // succeeding through LedgerShellService.queryShell, and non-entries quoted
-  // literals over FROM entries remain unrefused.
-  for (const fromAliasControl of [
-    'SELECT payee AS "from", account FROM postings LIMIT 2',
-    "SELECT payee AS from, account FROM postings LIMIT 2",
-  ]) {
-    const res = await quotedShell.queryShell({
-      ledgerId: "synthetic/quoted-sigil",
-      userId: undefined,
-      query: fromAliasControl,
-    });
-    assert(
-      res.table?.rows.length === 2 &&
-        typeof res.table.rows[0]?.[1] === "string" &&
-        res.table.rows[0][1].includes(":"),
-      `AS "from" alias with bare column stays accepted: ${fromAliasControl}`,
-    );
-  }
-  const entriesFromAliasLiteral = await quotedShell.queryShell({
-    ledgerId: "synthetic/quoted-sigil",
-    userId: undefined,
-    query: 'SELECT date AS "from", "account" FROM entries LIMIT 2',
-  });
-  assert(
-    entriesFromAliasLiteral.table?.rows.length === 2 &&
-      entriesFromAliasLiteral.table.rows[0]?.[1] === "account",
-    'SELECT date AS "from", "account" FROM entries keeps literal "account" (not an entries column)',
-  );
-  for (const quotedTableQuery of [
-    'SELECT account FROM "postings" LIMIT 1',
-    'SELECT account FROM "accounts" LIMIT 1',
-  ]) {
-    const res = await quotedShell.queryShell({
-      ledgerId: "synthetic/quoted-sigil",
-      userId: undefined,
-      query: quotedTableQuery,
-    });
-    assert(
-      res.table?.rows.length === 1 &&
-        typeof res.table.rows[0]?.[0] === "string" &&
-        res.table.rows[0][0].includes(":"),
-      `quoted table query stays accepted: ${quotedTableQuery}`,
-    );
-  }
-  // Subqueries keep abstaining (`quoted-column-guard.ts`); fold-columns now
-  // normalize to postings entry filters `FROM (<col>)` (w31-routine/516), so
-  // quoted postings columns over them are refused instead of leaking literals.
-  const subqueryAbstain = await quotedShell.queryShell({
-    ledgerId: "synthetic/quoted-sigil",
-    userId: undefined,
-    query: 'SELECT "account" FROM (SELECT account FROM postings LIMIT 1)',
-  });
-  assert(
-    JSON.stringify(subqueryAbstain.table?.rows) === `[["account"]]`,
-    'subquery keeps abstaining: SELECT "account" FROM (SELECT account FROM postings LIMIT 1)',
-  );
-  for (const foldQuotedQuery of [
-    'SELECT "account" FROM payee',
-    'SELECT "account" FROM payee LIMIT 1',
-  ]) {
-    await rejects(
-      () =>
-        quotedShell.queryShell({
-          ledgerId: "synthetic/quoted-sigil",
-          userId: undefined,
-          query: foldQuotedQuery,
-        }),
-      (err: unknown) =>
-        err instanceof BadUserInputError &&
-        err.message.includes("Use the bare column name (account)"),
-      `fold-column quoted column is refused after entry-filter normalization: ${foldQuotedQuery}`,
-    );
-  }
-  await rejects(
-    () =>
-      quotedShell.queryShell({
-        ledgerId: "synthetic/quoted-sigil",
-        userId: undefined,
-        query: 'SELECT "account" FROM CLEAR LIMIT 1',
-      }),
-    (err: unknown) =>
-      err instanceof BadUserInputError &&
-      err.message.includes("FROM … CLEAR is not supported"),
-  );
-  // w31-routine/518: BALANCES/JOURNAL negative controls stay unrefused.
-  for (const [query, expectedRows] of [
-    ["BALANCES WHERE account = 'Assets:Checking'", 1],
-    ['BALANCES FROM "Employer" = payee', 2],
-    ['BALANCES FROM "Payee" = \'Employer\'', 0],
-    ['JOURNAL "Assets:Checking"', 2],
-    ['JOURNAL "date"', 0],
-    ['JOURNAL "Assets:Checking" FROM "Employer" = payee', 1],
-  ] as const) {
-    const res = await quotedShell.queryShell({
-      ledgerId: "synthetic/quoted-sigil",
-      userId: undefined,
-      query,
-    });
-    assert(
-      res.table?.rows.length === expectedRows,
-      `BALANCES/JOURNAL negative control stays accepted with ${expectedRows} rows: ${query}`,
-    );
-  }
 
   // Inventory GROUP BY (w23-routine/129): the raw engine collapses GROUP BY balance
   // into one group while DISTINCT finds each value, so the query path
@@ -14473,12 +14106,11 @@ async function main(): Promise<void> {
       !positionUnitsGroups.errors.some((e) => e.severity === "error"),
     "the query path still answers GROUP BY units(position), an amount",
   );
-  // Set GROUP BY (w31-routine/351): the raw engine keys a set by the order its
-  // members were written in, so one tag set written in two orders reads as
-  // two groups, while DISTINCT finds it once. The query path refuses the
-  // grouping, as stock does, and the BQL oracle pins the refusal
-  // (`set-group-by-*`). Red once the engine keys a set by its members: the
-  // guard's set arm can go then.
+  // Set GROUP BY (w31-routine/351): 0.24 keyed a set by the order its members
+  // were written in, so one tag set written in two orders read as two
+  // groups. Since 0.25 the engine keys it by its members (w6/m14). The query
+  // path still refuses the grouping, as stock does (GROUP-BY a non-hashable
+  // type), and the BQL oracle pins the refusal (`set-group-by-*`).
   const setOrderFiles = {
     "main.bean": [
       "2026-01-01 open Assets:Cash USD",
@@ -14501,8 +14133,8 @@ async function main(): Promise<void> {
   }));
   deepStrictEqual(
     rawSetGroups,
-    { grouped: 2, distinct: 1 },
-    "the raw engine no longer splits one tag set written in two orders under GROUP BY, so the set arm of inventory-group-by-guard.ts may be removable",
+    { grouped: 1, distinct: 1 },
+    "the raw engine keys one tag set written in two orders as one group (w6/m14)",
   );
   const guardedSetGroups = await queryLedgerFilesResult(
     setOrderFiles,
@@ -14532,8 +14164,8 @@ async function main(): Promise<void> {
   );
   // w31-routine/542: coalesce(...) over an inventory or a set must not bypass
   // inventoryGroupByError: the raw engine collapses GROUP BY coalesce(balance,
-  // balance) / coalesce(NULL, balance) into one group and splits identical
-  // #work #trip / #trip #work sets under GROUP BY coalesce(tags, tags).
+  // balance) / coalesce(NULL, balance) into one group, and stock refuses both
+  // forms as non-hashable.
   const rawCoalesceGroup = await withLedger(
     setOrderFiles,
     "main.bean",
@@ -14560,10 +14192,11 @@ async function main(): Promise<void> {
       balanceDistinct: true,
       balanceCoalesce: 1,
       balanceNullFirst: 1,
-      tagsCoalesce: 2,
-      tagsCoalesceHaving: 0,
+      // Since 0.25 one set written in two orders is one group (w6/m14).
+      tagsCoalesce: 1,
+      tagsCoalesceHaving: 1,
     },
-    "raw engine still collapses GROUP BY coalesce(balance, …) and splits GROUP BY coalesce(tags, tags) (w31-routine/542)",
+    "raw engine still collapses GROUP BY coalesce(balance, …), which stock refuses (w31-routine/542)",
   );
   const coalesceGroupShell = new LedgerShellService(
     singleFileRepoFactory(setOrderFiles["main.bean"]) as never,
@@ -15301,8 +14934,7 @@ async function main(): Promise<void> {
 
   // w31-routine/610: duplicate `AS` aliases in `GROUP BY` and `FROM (SELECT …)`
   // subqueries resolve last-wins across all 5 BQL guards and rewriters
-  // (`inventory-group-by-guard`, `inventory-cost-guard`, `inventory-value-guard`,
-  // `stock-group-keys`, `stock-meta-comparisons`).
+  // (`inventory-group-by-guard`, `stock-group-keys`, `stock-meta-comparisons`).
   const dupAliasFiles = {
     "main.bean": [
       "2026-01-01 open Assets:Bank:Checking",
@@ -15349,19 +14981,27 @@ async function main(): Promise<void> {
       "SELECT balance, count(*) FROM (SELECT account AS balance, balance) GROUP BY balance",
       "inventory column balance",
     ],
-    [
-      "SELECT cost(b) FROM (SELECT account AS b, sum(position) AS b WHERE account = 'Expenses:QA:Food' GROUP BY account)",
-      "sum(cost(position))",
-    ],
-    [
-      "SELECT value(b) FROM (SELECT account AS b, sum(position) AS b WHERE account = 'Expenses:QA:Food' GROUP BY account)",
-      "sum(value(position))",
-    ],
   ] as const) {
     await rejects(
       () => dupAliasShell.queryShell({ ...dupAliasParams, query }),
       (err: unknown) =>
         err instanceof BadUserInputError && err.message.includes(marker),
+    );
+  }
+  // Since 0.25 cost() and value() read a subquery's inventory as stock does
+  // (w6/m14).
+  for (const [call, expected] of [
+    ["cost(b)", { USD: "309.00", EUR: "300.00" }],
+    ["value(b)", { USD: "329.00", EUR: "300.00" }],
+  ] as const) {
+    const summed = await dupAliasShell.queryShell({
+      ...dupAliasParams,
+      query: `SELECT ${call} FROM (SELECT account AS b, sum(position) AS b WHERE account = 'Expenses:QA:Food' GROUP BY account)`,
+    });
+    deepStrictEqual(
+      summed.table?.rows,
+      [[expected]],
+      `${call} reads the inventory the duplicate alias names last (w31-routine/610)`,
     );
   }
   const scalarLastSubquery = await dupAliasShell.queryShell({
@@ -15754,10 +15394,9 @@ async function main(): Promise<void> {
     rawPastMax.rows.length === 0 &&
       rawPastMax.errors.some(
         (e) =>
-          e.severity === "error" &&
-          e.message.includes("syntax error at position 0"),
+          e.severity === "error" && /^syntax error at position \d/.test(e.message),
       ),
-    "raw engine still misreports a past-MAX literal as a position-0 syntax error (the refusal is load-bearing)",
+    "raw engine still misreports a past-MAX literal as a syntax error (the refusal is load-bearing)",
   );
   const rawOverflowNull = await withLedger(FILES, "main.beancount", (ledger) =>
     ledger.query("SELECT 79228162514264337593543950335 + 5 - 5"),
@@ -16031,9 +15670,10 @@ async function main(): Promise<void> {
       !rawMasked.errors.some((e) => e.severity === "error"),
     "raw engine still masks unknown names over empty input (the probe is load-bearing)",
   );
+  // `OPEN ON 2099-01-01` summarizes every entry before it, so its input is not
+  // empty: since 0.25 the engine reports the name there itself (w6/m14).
   for (const rawQuery of [
     "SELECT nosuchfn(payee) FROM year = 1999",
-    "SELECT nosuchcol FROM OPEN ON 2099-01-01",
     "SELECT nosuchcol FROM CLOSE ON 2000-01-01",
     "BALANCES FROM year = 1999 WHERE nosuchcol = 1",
   ]) {
@@ -16148,7 +15788,8 @@ async function main(): Promise<void> {
   for (const [query, expected] of [
     ["SELECT payee FROM year = 1999", []],
     ["SELECT count(payee) FROM year = 1999", [[0]]],
-    ["SELECT payee FROM OPEN ON 2099-01-01", []],
+    // Stock's four summarized opening postings, no payee (w6/m14).
+    ["SELECT payee FROM OPEN ON 2099-01-01", [[null], [null], [null], [null]]],
     ["SELECT payee FROM CLOSE ON 2000-01-01", []],
     ["BALANCES FROM year = 1999 WHERE account ~ 'Assets'", []],
     ["SELECT accounts FROM #entries WHERE FALSE", []],
@@ -16245,6 +15886,52 @@ async function main(): Promise<void> {
       `${query} keeps dtypes ${expected}`,
     );
   }
+  // 0.25 reads the accounts table's open and close as the directives, where
+  // the service serves their dates (account-dates.ts, w6/m14). Red once the
+  // engine reads a date again: the rewrite can go then.
+  const rawOpen = await withLedger(FILES, "main.beancount", (ledger) => [
+    ledger.query("SELECT open FROM accounts LIMIT 1").rows[0]?.[0],
+    ledger.query("SELECT account FROM accounts WHERE open >= 2024-01-01")
+      .errors[0]?.message,
+  ]);
+  assert(
+    typeof rawOpen[0] === "object" &&
+      rawOpen[0] !== null &&
+      "date" in rawOpen[0] &&
+      /cannot compare values/.test(String(rawOpen[1])),
+    `the raw engine reads the accounts table's open as the Open directive, so account-dates.ts is load-bearing (got ${JSON.stringify(rawOpen)})`,
+  );
+  const openDates = async (query: string) => {
+    const { rows, errors } = await queryLedgerFilesResult(
+      FILES,
+      "main.beancount",
+      query,
+    );
+    return JSON.stringify([rows, errors.map((error) => error.message)]);
+  };
+  assert(
+    (await openDates(
+      "SELECT account, open FROM (SELECT account, open FROM #accounts WHERE open >= 2000-01-01) WHERE year(open) >= 2000 ORDER BY account",
+    )) ===
+      (await openDates(
+        "SELECT account, open FROM #accounts WHERE open >= 2000-01-01 ORDER BY account",
+      )),
+    "a subquery over the accounts table reads its open dates too (w6/m14)",
+  );
+  // The engine's FROM reads the running balance as NULL, where stock and its
+  // own WHERE read an inventory. Red once it agrees: from-column-guard.ts can
+  // let `FROM balance IS [NOT] NULL` run then.
+  const nullBalances = await withLedger(FILES, "main.beancount", (ledger) =>
+    ["FROM", "WHERE"].map(
+      (clause) =>
+        ledger.query(`SELECT account ${clause} balance IS NOT NULL`).rows
+          .length > 0,
+    ),
+  );
+  assert(
+    JSON.stringify(nullBalances) === "[false,true]",
+    `the raw engine's FROM has no running balance, its WHERE does (got ${JSON.stringify(nullBalances)})`,
+  );
 
   // Expression-typed string dtypes (w23-routine/146): a string literal or
   // string-function call reports `str` whatever the values look like —
@@ -16506,6 +16193,17 @@ async function main(): Promise<void> {
       );
     }
   }
+  // Since 0.25 the engine runs CLEAR and numbers its rows (w6/m14).
+  const clearWindow = await windowShell.queryShell({
+    ledgerId: "synthetic/window-from-filter",
+    userId: undefined,
+    query: "SELECT account, row_number() OVER () FROM CLEAR LIMIT 2",
+  });
+  deepStrictEqual(
+    clearWindow.table?.rows.map((row) => row[1]),
+    [1, 2],
+    "LedgerShellService numbers SELECT account, row_number() OVER () FROM CLEAR LIMIT 2",
+  );
   for (const [query, marker] of [
     [
       "SELECT row_number() OVER () FROM entries LIMIT 3",
@@ -16534,10 +16232,6 @@ async function main(): Promise<void> {
     [
       "SELECT account, row_number() OVER () FROM (/* comment */ SELECT account FROM postings) LIMIT 2",
       "cannot evaluate over a derived table",
-    ],
-    [
-      "SELECT account, row_number() OVER () FROM CLEAR LIMIT 2",
-      "FROM … CLEAR is not supported",
     ],
     [
       "SELECT flag, row_number() OVER () FROM postings GROUP BY flag LIMIT 5",
@@ -17083,10 +16777,9 @@ async function main(): Promise<void> {
     `a pad from a child of its account fails its balance (got ${JSON.stringify(childPad)})`,
   );
   // bean-check fails both balances: its pad plugin pads B by 50 from B's own
-  // postings, then sums every padding (A 50, B -50). rustledger pads B by 150,
-  // counting A's padding, so the served stream fails only A's, at -50. That
-  // half waits on the engine: update this check when a rustledger bump pads
-  // as Beancount does.
+  // postings, then sums every padding (A 50, B -50). rustledger padded B by
+  // 150, counting A's padding, and failed only A's, at -50; since 0.25 it
+  // pads as Beancount does (w6/m14).
   const mutualPads = await padErrors(
     "2026-09-01 open Assets:A USD",
     "2026-09-01 open Assets:B USD",
@@ -17098,7 +16791,8 @@ async function main(): Promise<void> {
   assert(
     JSON.stringify(mutualPads) ===
       JSON.stringify([
-        "E2001@5 Balance failed for Assets:A: expected 100 USD, got -50 USD",
+        "E2001@5 Balance failed for Assets:A: expected 100 USD, got 50 USD",
+        "E2001@6 Balance failed for Assets:B: expected 50 USD, got -50 USD",
       ]),
     `a pad filled after a balance it posts into re-checks that balance (got ${JSON.stringify(mutualPads)})`,
   );
@@ -18972,11 +18666,18 @@ async function main(): Promise<void> {
     "main.beancount": 'include "opts.beancount"\n2024-01-01 open Assets:Cash',
     "opts.beancount": 'option "name_assets" "Actif"',
   };
-  // Raw WASM (no neutralization) wrongly applies the included option → invalid.
+  // Since 0.25 raw WASM ignores the included option itself, with a warning
+  // on its line (w6/m14).
   const rawIncluded = await rawValidate(includedOptionFiles, "main.beancount");
   assert(
-    !rawIncluded.valid,
-    "raw WASM wrongly applies an included option (renames Assets root → invalid)",
+    rawIncluded.valid &&
+      rawIncluded.errors.some(
+        (e) =>
+          e.code === "E7009" &&
+          e.severity === "warning" &&
+          e.file === "opts.beancount",
+      ),
+    `raw WASM ignores an included option, with a warning on its line (got ${JSON.stringify(rawIncluded.errors.map((e) => `${e.severity} ${e.code} ${e.message}`))})`,
   );
   // parseLedgerFiles neutralizes it → valid, matching beancount's ignore.
   const scopedIncluded = await parseLedgerFiles(
@@ -19038,9 +18739,16 @@ async function main(): Promise<void> {
     "an included undecodable file is the one error, naming it (w23-routine/011)",
   );
 
-  // w23-routine/012: rustledger 0.24.0 collapses cost(sum(position)) over several
-  // currencies into one mislabelled Amount; the query path refuses that. When
-  // a bump fixes the engine, the first check fails and the guard can go.
+  // w23-routine/012, w31-routine/358, w31-routine/360: 0.24 added an
+  // inventory's currencies up under one in cost(), and converted its euros
+  // into its lot's currency in value(). Since 0.25 both answer an inventory
+  // per currency, as stock does, and the query path's refusals are gone
+  // (w6/m14).
+  const inventory = (...amounts: [string, string][]) => ({
+    positions: amounts.map(([number, currency]) => ({
+      units: { number, currency },
+    })),
+  });
   const costFiles: FileMap = {
     "main.bean": [
       "2024-01-01 open Assets:Hours",
@@ -19063,34 +18771,11 @@ async function main(): Promise<void> {
   );
   assert(
     JSON.stringify(rawCost.rows) ===
-      JSON.stringify([[{ number: "4546.74", currency: "VACHR" }]]),
-    "raw engine still collapses a multi-currency cost(sum(position)) (w23-routine/012)",
+      JSON.stringify([
+        [inventory(["4559.74", "USD"], ["-13", "VACHR"])],
+      ]),
+    "raw engine costs a multi-currency cost(sum(position)) per currency, as stock (w6/m14)",
   );
-  const guardedCost = await queryLedgerFilesResult(
-    costFiles,
-    "main.bean",
-    "SELECT cost(sum(position)) WHERE account ~ '^Assets:(Hours|Broker)'",
-  );
-  assert(
-    guardedCost.rows.length === 0 &&
-      guardedCost.errors[0]?.message.includes("sum(cost(position))") === true,
-    "the query path refuses the collapsed cost and names sum(cost(position))",
-  );
-  const singleCost = await queryLedgerFilesResult(
-    costFiles,
-    "main.bean",
-    "SELECT cost(sum(position)) WHERE account ~ '^Assets:Broker'",
-  );
-  assert(
-    JSON.stringify(singleCost.rows) ===
-      JSON.stringify([[{ number: "4559.74", currency: "USD" }]]),
-    "a single-currency cost(sum(position)) is still answered",
-  );
-
-  // w31-routine/358: the engine costs any inventory the same way, `balance` and the
-  // other spellings too, and a currency that has netted to zero still names
-  // the sum when it comes first. The query path checks each against a probe
-  // the engine answers per currency.
   const mixedFiles: FileMap = {
     "main.bean": [
       "2026-08-30 open Assets:Qa:Broker",
@@ -19106,190 +18791,42 @@ async function main(): Promise<void> {
       "",
     ].join("\n"),
   };
-  const rawBalanceCost = await withLedger(mixedFiles, "main.bean", (ledger) =>
-    ledger.query("SELECT cost(balance) WHERE account ~ 'Qa:'"),
+  const balanceCost = await queryLedgerFilesResult(
+    mixedFiles,
+    "main.bean",
+    "SELECT cost(balance) WHERE account ~ 'Qa:'",
   );
   assert(
-    JSON.stringify(rawBalanceCost.rows) ===
-      JSON.stringify([
-        [{ number: "400.00", currency: "EUR" }],
-        [{ number: "1070.00", currency: "EUR" }],
-        [{ number: "1370.00", currency: "EUR" }],
-      ]),
-    "raw engine still adds a balance's currencies under one in cost(balance) (w31-routine/358)",
+    balanceCost.errors.length === 0 &&
+      JSON.stringify(balanceCost.rows) ===
+        JSON.stringify([
+          [inventory(["400.00", "EUR"])],
+          [inventory(["400.00", "EUR"], ["670.00", "USD"])],
+          [inventory(["400.00", "EUR"], ["970.00", "USD"])],
+        ]),
+    `cost(balance) answers a balance per currency, as stock (w6/m14; got ${JSON.stringify(balanceCost)})`,
   );
-  for (const query of [
-    "SELECT date, account, position, balance, cost(balance) AS c WHERE account ~ 'Qa:'",
-    "SELECT cost(last(balance)) WHERE account ~ 'Qa:'",
-    "SELECT last(cost(balance)) WHERE account ~ 'Qa:'",
-    "SELECT cost(units(sum(position))) WHERE account ~ 'Qa:'",
-    "SELECT cost(sum(units(position))) WHERE account ~ 'Qa:'",
-    "SELECT cost(value(sum(position))) WHERE account ~ 'Qa:'",
-    "SELECT account, cost(sum(units(position))) WHERE account ~ 'Wise' GROUP BY account",
-  ]) {
-    const refused = await queryLedgerFilesResult(mixedFiles, "main.bean", query);
+  for (const [query, expected] of [
+    [
+      "SELECT cost(last(balance)) WHERE account ~ 'Qa:'",
+      inventory(["400.00", "EUR"], ["970.00", "USD"]),
+    ],
+    [
+      "SELECT cost(sum(units(position))) WHERE account ~ 'Qa:'",
+      inventory(["400.00", "EUR"], ["2", "QAVTI"], ["670.00", "USD"]),
+    ],
+    [
+      "SELECT cost(t) FROM (SELECT sum(position) AS t WHERE account ~ 'Qa:')",
+      inventory(["400.00", "EUR"], ["970.00", "USD"]),
+    ],
+  ] as const) {
+    const answered = await queryLedgerFilesResult(mixedFiles, "main.bean", query);
     assert(
-      refused.rows.length === 0 &&
-        refused.errors[0]?.message.includes("sum(cost(position))") === true,
-      `the query path refuses ${query} and names sum(cost(position)) (w31-routine/358)`,
+      answered.errors.length === 0 &&
+        JSON.stringify(answered.rows) === JSON.stringify([[expected]]),
+      `${query} answers stock's amounts (w6/m14; got ${JSON.stringify(answered)})`,
     );
   }
-  const oneBalanceCost = await queryLedgerFilesResult(
-    mixedFiles,
-    "main.bean",
-    "SELECT cost(balance), cost(last(balance)) WHERE account ~ 'Broker'",
-  );
-  assert(
-    JSON.stringify(oneBalanceCost.rows) ===
-      JSON.stringify([
-        [
-          { number: "300.00", currency: "USD" },
-          { number: "300.00", currency: "USD" },
-        ],
-      ]),
-    "a one-currency cost(balance) is still answered (w31-routine/358)",
-  );
-  const emptiedCurrency = (first: string, second: string) => ({
-    "main.bean": [
-      "2026-01-01 open Assets:Cash",
-      "2026-01-01 open Equity:Opening",
-      "2026-01-01 open Expenses:Travel",
-      '2026-01-03 * "Opening"',
-      `  Assets:Cash  ${first}`,
-      `  Assets:Cash  ${second}`,
-      "  Equity:Opening",
-      '2026-01-05 * "Hotel"',
-      "  Assets:Cash  -100.00 EUR",
-      "  Expenses:Travel  100.00 EUR",
-      '2026-01-06 * "Cafe"',
-      "  Assets:Cash  -30.00 USD",
-      "  Expenses:Travel  30.00 USD",
-      "",
-    ].join("\n"),
-  });
-  const usdFirst = emptiedCurrency("1000.00 USD", "100.00 EUR");
-  const eurFirst = emptiedCurrency("100.00 EUR", "1000.00 USD");
-  const sumCost =
-    "SELECT account, cost(sum(position)) WHERE account = 'Assets:Cash' GROUP BY account";
-  const rawEmptied = await withLedger(eurFirst, "main.bean", (ledger) =>
-    ledger.query(sumCost),
-  );
-  assert(
-    JSON.stringify(rawEmptied.rows) ===
-      JSON.stringify([
-        ["Assets:Cash", { number: "970.00", currency: "EUR" }],
-      ]),
-    "raw engine still names a USD sum after an emptied first EUR (w31-routine/358)",
-  );
-  const emptiedAfter = await queryLedgerFilesResult(usdFirst, "main.bean", sumCost);
-  assert(
-    emptiedAfter.errors.length === 0 &&
-      JSON.stringify(emptiedAfter.rows) ===
-        JSON.stringify([
-          ["Assets:Cash", { number: "970.00", currency: "USD" }],
-        ]),
-    "cost(sum(position)) beside a currency emptied after it answers (w31-routine/358)",
-  );
-  const emptiedBefore = await queryLedgerFilesResult(eurFirst, "main.bean", sumCost);
-  assert(
-    emptiedBefore.rows.length === 0 &&
-      emptiedBefore.errors[0]?.message.includes("netted to zero") === true,
-    "cost(sum(position)) named by an emptied first currency is refused (w31-routine/358)",
-  );
-  // w5/1450: a group whose costs add up to nothing (a {0 USD} lot alone, an
-  // account of 0 USD postings) gives the probe an inventory with no position.
-  // It answers, empty, as stock's (); a zero-cost lot beside a costed one
-  // answers that lot's cost, and two cost currencies are still refused.
-  const zeroCostFiles: FileMap = {
-    "main.bean": [
-      "2026-07-01 open Assets:Qa:Brokerage",
-      "2026-07-01 open Assets:Qa:Wallet",
-      "2026-07-01 open Assets:Qa:Multi",
-      "2026-07-01 open Assets:Qa:Statement",
-      "2026-07-01 open Income:Qa:Grants",
-      "2026-07-01 open Expenses:Qa:Zero",
-      "2026-07-01 open Equity:Qa",
-      "2026-07-01 open Equity:Qa:Multi",
-      '2026-09-01 * "zero-cost stock grant"',
-      "  Assets:Qa:Brokerage  100 QAZC {0 USD}",
-      "  Income:Qa:Grants  0 USD",
-      '2026-09-02 * "bought lot"',
-      "  Assets:Qa:Brokerage  10 QAZC {5.00 USD}",
-      "  Equity:Qa  -50.00 USD",
-      '2026-09-03 * "zero-cost airdrop"',
-      "  Assets:Qa:Wallet  100 QAAD {0 USD}",
-      "  Income:Qa:Grants  0 USD",
-      '2026-09-04 * "zero statement line"',
-      "  Assets:Qa:Statement  0.00 EUR",
-      "  Expenses:Qa:Zero  0 USD",
-      "  Equity:Qa  0 USD",
-      '2026-09-05 * "two cost currencies"',
-      "  Assets:Qa:Multi  1 QAX {5 USD}",
-      "  Assets:Qa:Multi  1 QAY {7 EUR}",
-      "  Equity:Qa:Multi  -5 USD",
-      "  Equity:Qa:Multi  -7 EUR",
-      "",
-    ].join("\n"),
-  };
-  const zeroCosts = await queryLedgerFilesResult(
-    zeroCostFiles,
-    "main.bean",
-    "SELECT account, cost(sum(position)) WHERE NOT account ~ 'Multi' GROUP BY account ORDER BY account",
-  );
-  // The engine's one Amount is 0 USD for the airdrop's {0 USD} lot and NULL
-  // for an account of zero postings; the shell shows both empty, as stock's ().
-  const usd = (number: string) => ({ number, currency: "USD" });
-  assert(
-    zeroCosts.errors.length === 0 &&
-      JSON.stringify(zeroCosts.rows) ===
-        JSON.stringify([
-          ["Assets:Qa:Brokerage", usd("50.00")],
-          ["Assets:Qa:Statement", null],
-          ["Assets:Qa:Wallet", usd("0")],
-          ["Equity:Qa", usd("-50.00")],
-          ["Expenses:Qa:Zero", null],
-          ["Income:Qa:Grants", null],
-        ]),
-    `cost(sum(position)) answers groups whose costs add up to nothing (w5/1450; got ${JSON.stringify(zeroCosts)})`,
-  );
-  const zeroCostMixed = await queryLedgerFilesResult(
-    zeroCostFiles,
-    "main.bean",
-    "SELECT account, cost(sum(position)) GROUP BY account",
-  );
-  assert(
-    zeroCostMixed.rows.length === 0 &&
-      zeroCostMixed.errors[0]?.message.includes("sum(cost(position))") === true,
-    "a zero-cost group does not hide another group's two cost currencies (w5/1450)",
-  );
-  // w31-routine/360: a subquery's inventory column is checked on the subquery's rows.
-  const subqueryCost = await queryLedgerFilesResult(
-    mixedFiles,
-    "main.bean",
-    "SELECT cost(b) FROM (SELECT balance AS b WHERE account ~ 'Broker')",
-  );
-  assert(
-    subqueryCost.errors.length === 0 &&
-      JSON.stringify(subqueryCost.rows) ===
-        JSON.stringify([[{ number: "300.00", currency: "USD" }]]),
-    "a one-currency cost() of a subquery's balance answers (w31-routine/360)",
-  );
-  const subqueryCosts = await queryLedgerFilesResult(
-    mixedFiles,
-    "main.bean",
-    "SELECT cost(t) FROM (SELECT sum(position) AS t WHERE account ~ 'Qa:')",
-  );
-  assert(
-    subqueryCosts.rows.length === 0 &&
-      subqueryCosts.errors[0]?.message.includes("sum(cost(position))") ===
-        true,
-    "cost() of a subquery's sum over two currencies is refused (w31-routine/360)",
-  );
-
-  // w31-routine/360: the engine values an inventory that holds a lot by converting
-  // every currency it can price into that lot's cost currency; stock values
-  // the lot and keeps the euros. The query path checks each value() of an
-  // inventory against value(position).
   const valueFiles: FileMap = {
     "main.bean": [
       mixedFiles["main.bean"],
@@ -19303,116 +18840,28 @@ async function main(): Promise<void> {
   );
   assert(
     JSON.stringify(rawValue.rows) ===
-      JSON.stringify([
-        [{ positions: [{ units: { number: "1510.0000", currency: "USD" } }] }],
-      ]),
-    "raw engine still converts an inventory's euros into its lot's currency in value(sum(position)) (w31-routine/360)",
+      JSON.stringify([[inventory(["400.00", "EUR"], ["1070.00", "USD"])]]),
+    "raw engine values an inventory position by position, keeping its euros, as stock (w6/m14)",
   );
-  for (const query of [
-    "SELECT value(sum(position)) AS v WHERE account ~ 'Qa:'",
-    "SELECT value(sum(position), 2026-09-01) WHERE account ~ 'Qa:'",
-    "SELECT value(sum(position), today()) WHERE account ~ 'Qa:'",
-    "SELECT date, account, value(balance) WHERE account ~ 'Qa:'",
-    "SELECT date, value(balance, date) WHERE account ~ 'Qa:'",
-    "SELECT value(last(balance), 2026-09-01) WHERE account ~ 'Qa:'",
-    "SELECT last(value(balance)) WHERE account ~ 'Qa:'",
-    "SELECT value(b) FROM (SELECT sum(position) AS b WHERE account ~ 'Qa:')",
-    "SELECT value(b) FROM (SELECT balance AS b WHERE account ~ 'Qa:')",
-  ]) {
-    const refused = await queryLedgerFilesResult(valueFiles, "main.bean", query);
-    assert(
-      refused.rows.length === 0 &&
-        refused.errors[0]?.hint?.includes("sum(value(position") === true,
-      `the query path refuses ${query} and names sum(value(position)) (w31-routine/360)`,
-    );
-  }
-  const valuedByPosition = await queryLedgerFilesResult(
-    valueFiles,
-    "main.bean",
-    "SELECT sum(value(position)) AS v WHERE account ~ 'Qa:'",
-  );
-  assert(
-    valuedByPosition.errors.length === 0 &&
-      JSON.stringify(valuedByPosition.rows) ===
-        JSON.stringify([
-          [
-            {
-              positions: [
-                { units: { number: "400.00", currency: "EUR" } },
-                { units: { number: "1070.00", currency: "USD" } },
-              ],
-            },
-          ],
-        ]),
-    "sum(value(position)) answers stock's two amounts (w31-routine/360)",
-  );
-  const oneValue = await queryLedgerFilesResult(
+  const groupValue = await queryLedgerFilesResult(
     valueFiles,
     "main.bean",
     "SELECT account, value(sum(position)) AS v WHERE account ~ 'Qa:' GROUP BY account ORDER BY account",
   );
   assert(
-    oneValue.errors.length === 0 &&
-      JSON.stringify(oneValue.rows) ===
+    groupValue.errors.length === 0 &&
+      JSON.stringify(groupValue.rows) ===
         JSON.stringify([
-          [
-            "Assets:Qa:Broker",
-            { positions: [{ units: { number: "400.00", currency: "USD" } }] },
-          ],
-          [
-            "Assets:Qa:Wise",
-            {
-              positions: [
-                { units: { number: "400.00", currency: "EUR" } },
-                { units: { number: "670.00", currency: "USD" } },
-              ],
-            },
-          ],
+          ["Assets:Qa:Broker", inventory(["400.00", "USD"])],
+          ["Assets:Qa:Wise", inventory(["400.00", "EUR"], ["670.00", "USD"])],
         ]),
-    "value(sum(position)) of an account whose lot stands alone answers (w31-routine/360)",
-  );
-  const oneBalanceValue = await queryLedgerFilesResult(
-    valueFiles,
-    "main.bean",
-    "SELECT date, value(balance), value(balance, 2026-09-01) WHERE account ~ 'Broker'",
-  );
-  assert(
-    oneBalanceValue.errors.length === 0 &&
-      JSON.stringify(oneBalanceValue.rows) ===
-        JSON.stringify([
-          [
-            "2026-08-31",
-            { positions: [{ units: { number: "400.00", currency: "USD" } }] },
-            { positions: [{ units: { number: "400.00", currency: "USD" } }] },
-          ],
-        ]),
-    "a one-currency value(balance) is still answered, with and without a date (w31-routine/360)",
+    `value(sum(position)) answers each account as stock (w6/m14; got ${JSON.stringify(groupValue)})`,
   );
 
-  // w31-routine/541: wrapping an inventory in coalesce(...) must not bypass
-  // collapsedInventoryCostError or convertedInventoryValueError.
-  const rawCoalesceCost = await withLedger(valueFiles, "main.bean", (ledger) =>
-    ledger.query(
-      "SELECT cost(coalesce(sum(position), sum(position))) WHERE account ~ 'Qa:'",
-    ),
-  );
-  assert(
-    JSON.stringify(rawCoalesceCost.rows) ===
-      JSON.stringify([[{ number: "1370.00", currency: "EUR" }]]),
-    "raw engine still collapses cost(coalesce(sum(position), sum(position))) (w31-routine/541)",
-  );
-  const rawCoalesceValue = await withLedger(valueFiles, "main.bean", (ledger) =>
-    ledger.query(
-      "SELECT value(coalesce(sum(position), sum(position))) WHERE account ~ 'Qa:'",
-    ),
-  );
-  assert(
-    JSON.stringify(rawCoalesceValue.rows) ===
-      JSON.stringify([
-        [{ positions: [{ units: { number: "1510.0000", currency: "USD" } }] }],
-      ]),
-    "raw engine still converts euros in value(coalesce(sum(position), sum(position))) (w31-routine/541)",
-  );
+  // w31-routine/541: wrapping an inventory in coalesce(...) bypassed the 0.24
+  // guards that refused a collapsed cost() or a converted value(). Since 0.25
+  // the engine costs and values an inventory per currency, so the wrapped
+  // forms answer stock's amounts (w6/m14).
   const coalesceShell = new LedgerShellService(
     singleFileRepoFactory(valueFiles["main.bean"] as string) as never,
     {} as never,
@@ -19421,58 +18870,33 @@ async function main(): Promise<void> {
     ledgerId: "synthetic/inventory-coalesce",
     userId: undefined,
   };
-  for (const query of [
-    "SELECT cost(coalesce(sum(position), sum(position))) WHERE account ~ 'Qa:'",
-    "SELECT cost(coalesce(NULL, sum(position))) WHERE account ~ 'Qa:'",
-    "SELECT cost(coalesce(balance, balance)) WHERE account ~ 'Qa:'",
-    "SELECT cost(coalesce(NULL, balance)) WHERE account ~ 'Qa:'",
-    "SELECT cost(coalesce(account_balance, account_balance)) WHERE account ~ 'Qa:'",
-    "SELECT cost(coalesce(units(sum(position)), units(balance))) WHERE account ~ 'Qa:'",
-    "SELECT cost(b) FROM (SELECT coalesce(sum(position), sum(position)) AS b WHERE account ~ 'Qa:')",
-  ]) {
-    const refused = await queryLedgerFilesResult(valueFiles, "main.bean", query);
-    assert(
-      refused.rows.length === 0 &&
-        refused.errors[0]?.message.includes("sum(cost(position))") === true,
-      `the query path refuses ${query} and names sum(cost(position)) (w31-routine/541)`,
-    );
-    await rejects(() => coalesceShell.queryShell({ ...coalesceParams, query }), {
-      name: BadUserInputError.name,
-      message: /sum\(cost\(position\)\)/,
-    });
-    await rejects(
-      () => coalesceShell.queryShellText({ ...coalesceParams, query }),
-      {
-        name: BadUserInputError.name,
-        message: /sum\(cost\(position\)\)/,
-      },
-    );
-  }
-  for (const query of [
-    "SELECT value(coalesce(sum(position), sum(position))) WHERE account ~ 'Qa:'",
-    "SELECT value(coalesce(NULL, sum(position))) WHERE account ~ 'Qa:'",
-    "SELECT value(coalesce(balance, balance)) WHERE account ~ 'Qa:'",
-    "SELECT value(coalesce(NULL, balance)) WHERE account ~ 'Qa:'",
-    "SELECT value(coalesce(account_balance, account_balance)) WHERE account ~ 'Qa:'",
-    "SELECT value(coalesce(units(sum(position)), sum(position))) WHERE account ~ 'Qa:'",
-    "SELECT value(b) FROM (SELECT coalesce(sum(position), sum(position)) AS b WHERE account ~ 'Qa:')",
-  ]) {
-    const refused = await queryLedgerFilesResult(valueFiles, "main.bean", query);
-    assert(
-      refused.rows.length === 0 &&
-        refused.errors[0]?.hint?.includes("sum(value(position") === true,
-      `the query path refuses ${query} and names sum(value(position)) (w31-routine/541)`,
-    );
-    await rejects(() => coalesceShell.queryShell({ ...coalesceParams, query }), {
-      name: BadUserInputError.name,
-      message: /sum\(value\(position/,
-    });
-    await rejects(
-      () => coalesceShell.queryShellText({ ...coalesceParams, query }),
-      {
-        name: BadUserInputError.name,
-        message: /sum\(value\(position/,
-      },
+  for (const [query, expected] of [
+    [
+      "SELECT cost(coalesce(sum(position), sum(position))) WHERE account ~ 'Qa:'",
+      { EUR: "400.00", USD: "970.00" },
+    ],
+    [
+      "SELECT cost(b) FROM (SELECT coalesce(sum(position), sum(position)) AS b WHERE account ~ 'Qa:')",
+      { EUR: "400.00", USD: "970.00" },
+    ],
+    [
+      "SELECT value(coalesce(sum(position), sum(position))) WHERE account ~ 'Qa:'",
+      { EUR: "400.00", USD: "1070.00" },
+    ],
+    [
+      "SELECT value(b) FROM (SELECT coalesce(sum(position), sum(position)) AS b WHERE account ~ 'Qa:')",
+      { EUR: "400.00", USD: "1070.00" },
+    ],
+    [
+      "SELECT value(coalesce(units(sum(position)), sum(position))) WHERE account ~ 'Qa:'",
+      { EUR: "400.00", QAVTI: "2", USD: "670.00" },
+    ],
+  ] as const) {
+    const answered = await coalesceShell.queryShell({ ...coalesceParams, query });
+    deepStrictEqual(
+      answered.table?.rows,
+      [[expected]],
+      `${query} answers stock's amounts through LedgerShellService (w31-routine/541, w6/m14)`,
     );
   }
   const coalescePosCost = await coalesceShell.queryShell({
@@ -19506,7 +18930,7 @@ async function main(): Promise<void> {
     "value(coalesce(units(sum(position)), units(balance))) still answers through LedgerShellService (w31-routine/541)",
   );
   console.log(
-    "✓ cost(coalesce(…)) and value(coalesce(…)) over inventories are refused while position and lot-free forms answer (w31-routine/541)",
+    "✓ cost(coalesce(…)) and value(coalesce(…)) over inventories, positions and lot-free forms answer as stock (w31-routine/541)",
   );
 
   // w23-routine/015: a position cell names its lot the way Beancount writes it.
@@ -19530,9 +18954,9 @@ async function main(): Promise<void> {
     "a position cell keeps its lot date and label (w23-routine/015)",
   );
 
-  // w23-routine/016: documented beanquery forms this engine refuses, and the spellings
-  // the refusals name instead. When a bump accepts the upstream form, the
-  // first check of a pair fails and its ENGINE_GAPS entry can go.
+  // w23-routine/016: 0.24 refused neg() of an inventory and filter_currency() of
+  // a position, and the shell named the spellings it took. Since 0.25 the
+  // engine takes both as stock does, and the hints are gone (w6/m14).
   const gapFiles: FileMap = {
     "main.bean": [
       "2024-01-01 open Assets:Cash",
@@ -19545,52 +18969,32 @@ async function main(): Promise<void> {
   };
   const gap = (query: string) =>
     queryLedgerFilesResult(gapFiles, "main.bean", query);
-  const negInventory = await gap(
-    "SELECT account, neg(sum(position)) WHERE account ~ '^Income' GROUP BY account",
-  );
-  assert(
-    negInventory.errors[0]?.message.includes("NEG expects a number or amount") ===
-      true,
-    "engine still refuses neg(inventory) (w23-routine/016)",
-  );
-  const negUnits = await gap(
-    "SELECT account, sum(neg(units(position))) WHERE account ~ '^Income' GROUP BY account",
-  );
-  assert(
-    negUnits.errors.length === 0 && negUnits.rows.length === 1,
-    "sum(neg(units(position))) runs, as the neg refusal says",
-  );
-  const negNumber = await gap(
-    "SELECT currency, neg(sum(number)) WHERE account ~ '^Income' GROUP BY currency",
-  );
-  assert(
-    negNumber.errors.length === 0 &&
-      JSON.stringify(negNumber.rows) === JSON.stringify([["USD", "100"]]),
-    "neg(sum(number)) grouped by currency runs, as the neg refusal says",
-  );
-  const filterPosition = await gap(
-    "SELECT account, sum(filter_currency(position, 'USD')) GROUP BY account",
-  );
-  assert(
-    filterPosition.errors[0]?.message.includes(
-      "FILTER_CURRENCY expects (inventory, string)",
-    ) === true,
-    "engine still refuses filter_currency(position, ...) (w23-routine/016)",
-  );
-  const filterInventory = await gap(
-    "SELECT account, filter_currency(sum(position), 'USD') GROUP BY account",
-  );
-  assert(
-    filterInventory.errors.length === 0 && filterInventory.rows.length > 0,
-    "filter_currency(sum(position), 'USD') runs, as the refusal says",
-  );
+  const usd = (number: string) => ({
+    positions: [{ units: { number, currency: "USD" } }],
+  });
+  for (const [query, expected] of [
+    [
+      "SELECT account, neg(sum(position)) WHERE account ~ '^Income' GROUP BY account",
+      [["Income:Salary", usd("100")]],
+    ],
+    [
+      "SELECT account, sum(filter_currency(position, 'USD')) WHERE account ~ '^Income' GROUP BY account",
+      [["Income:Salary", usd("-100")]],
+    ],
+  ] as const) {
+    const answered = await gap(query);
+    assert(
+      answered.errors.length === 0 &&
+        JSON.stringify(answered.rows) === JSON.stringify(expected),
+      `${query} answers as stock (w6/m14; got ${JSON.stringify(answered)})`,
+    );
+  }
 
-  // w23-routine/020 & w31-routine/522: BALANCES/JOURNAL … AT <fn> come back
-  // in raw units for every function other than units and cost (including
-  // AT value, stock-valid JOURNAL … AT str, and unknown functions like
-  // AT nosuchfn / AT convert), and a BALANCES FROM window that sells an
-  // earlier lot fails. The first check of each pair fails once an engine bump
-  // fixes it, and its guard or hint can go.
+  // w23-routine/020, w1/192: 0.24 answered BALANCES/JOURNAL … AT value in
+  // units, failed a BALANCES FROM window that sells an earlier lot, and
+  // ignored FROM … CLEAR, so the query path refused or hinted. Since 0.25
+  // the engine answers each as stock (w31-routine/441's renamed roots too), and
+  // the refusals are gone (w6/m14).
   const lotFiles: FileMap = {
     "main.bean": [
       "2020-01-01 open Assets:Broker",
@@ -19610,87 +19014,16 @@ async function main(): Promise<void> {
       "",
     ].join("\n"),
   };
-  for (const rawAtQuery of [
-    "BALANCES AT value WHERE account ~ 'Broker'",
-    "BALANCES AT nosuchfn WHERE account ~ 'Broker'",
-    "BALANCES AT convert WHERE account ~ 'Broker'",
-    "JOURNAL 'Assets:Broker' AT nosuchfn",
-    "JOURNAL 'Assets:Broker' AT str",
-  ]) {
-    const rawAt = await withLedger(lotFiles, "main.bean", (ledger) =>
-      ledger.query(rawAtQuery),
-    );
-    assert(
-      rawAt.errors.length === 0 &&
-        JSON.stringify(rawAt.rows).includes('"currency":"VHT"'),
-      `raw engine still answers ${rawAtQuery} in raw units (w23-routine/020, w31-routine/522)`,
-    );
-  }
-  const guardedAtValue = await queryLedgerFilesResult(
+  const atValue = await queryLedgerFilesResult(
     lotFiles,
     "main.bean",
     "BALANCES AT value WHERE account ~ 'Broker'",
   );
   assert(
-    guardedAtValue.rows.length === 0 &&
-      guardedAtValue.errors[0]?.message.includes("sum(value(position))") ===
-        true,
-    "the query path refuses BALANCES AT value and names sum(value(position))",
-  );
-  const lotShell = new LedgerShellService(
-    fileMapRepoFactory(lotFiles) as never,
-    {} as never,
-  );
-  for (const [query, expectedSnippet] of [
-    ["BALANCES AT value WHERE account ~ 'Broker'", "sum(value(position))"],
-    ["JOURNAL 'Assets:Broker' AT value", "value(balance)"],
-    ["BALANCES AT nosuchfn WHERE account ~ 'Broker'", "AT nosuchfn"],
-    ["BALANCES AT convert WHERE account ~ 'Broker'", "AT convert"],
-    ["BALANCES AT weight WHERE account ~ 'Broker'", "AT weight"],
-    ["JOURNAL 'Assets:Broker' AT nosuchfn", "AT nosuchfn"],
-    ["JOURNAL 'Assets:Broker' AT str", "str(position), str(balance)"],
-    ["JOURNAL AT nosuchfn", "AT nosuchfn"],
-  ] as const) {
-    await rejects(
-      () =>
-        lotShell.queryShell({
-          ledgerId: "synthetic/at-fn-guard",
-          userId: undefined,
-          query,
-        }),
-      (err: unknown) =>
-        err instanceof BadUserInputError &&
-        err.message.includes(expectedSnippet),
-    );
-    console.log(
-      `✓ LedgerShellService refuses ${query} naming ${expectedSnippet}`,
-    );
-  }
-  for (const [query, expectedCurrency] of [
-    ["BALANCES AT units WHERE account ~ 'Broker'", "VHT"],
-    ["BALANCES AT cost WHERE account ~ 'Broker'", "USD"],
-    ["JOURNAL 'Assets:Broker' AT units", "VHT"],
-    ["JOURNAL 'Assets:Broker' AT cost", "USD"],
-  ] as const) {
-    const res = await lotShell.queryShell({
-      ledgerId: "synthetic/at-fn-guard",
-      userId: undefined,
-      query,
-    });
-    assert(
-      (res.table?.rows.length ?? 0) > 0 &&
-        JSON.stringify(res.table?.rows).includes(expectedCurrency),
-      `LedgerShellService keeps ${query} answering in ${expectedCurrency}`,
-    );
-  }
-  const valued = await queryLedgerFilesResult(
-    lotFiles,
-    "main.bean",
-    "SELECT account, sum(value(position)) WHERE account ~ 'Broker' GROUP BY account",
-  );
-  assert(
-    JSON.stringify(valued.rows).includes('"number":"480.00","currency":"USD"'),
-    "sum(value(position)) values the holding at market, as the refusal says",
+    atValue.errors.length === 0 &&
+      JSON.stringify(atValue.rows) ===
+        JSON.stringify([["Assets:Broker", usd("480.00")]]),
+    `BALANCES AT value answers market values, as stock (w6/m14; got ${JSON.stringify(atValue)})`,
   );
   const windowed = await queryLedgerFilesResult(
     lotFiles,
@@ -19698,72 +19031,11 @@ async function main(): Promise<void> {
     "BALANCES FROM year = 2021",
   );
   assert(
-    windowed.errors[0]?.message.includes("No matching lot for VHT") === true,
-    "engine still fails BALANCES FROM a window that sells an earlier lot (w23-routine/020)",
+    windowed.errors.length === 0 &&
+      JSON.stringify(windowed.rows.map(([account]) => account)) ===
+        JSON.stringify(["Assets:Broker", "Assets:Cash", "Income:Gains"]),
+    `BALANCES FROM a window that sells an earlier lot answers, as stock (w6/m14; got ${JSON.stringify(windowed)})`,
   );
-  const windowSum = await queryLedgerFilesResult(
-    lotFiles,
-    "main.bean",
-    "SELECT account, sum(position) FROM year = 2021 GROUP BY account",
-  );
-  assert(
-    windowSum.errors.length === 0 && windowSum.rows.length > 0,
-    "the windowed sum the lot-error hint names runs",
-  );
-
-  // w1/192: the engine parses FROM … CLEAR and ignores it — Income and
-  // Expenses keep their balances and no Equity:Earnings:Current row appears.
-  // The first check fails once an engine bump books the transfer, and the
-  // guard can go.
-  const clearFiles: FileMap = {
-    "main.bean": [
-      "2026-01-01 open Assets:Cash USD",
-      "2026-01-01 open Income:Salary USD",
-      "2026-01-01 open Expenses:Food USD",
-      '2026-02-01 * "pay"',
-      "  Assets:Cash   1000.00 USD",
-      "  Income:Salary",
-      '2026-02-02 * "lunch"',
-      "  Expenses:Food   20.00 USD",
-      "  Assets:Cash",
-      "",
-    ].join("\n"),
-  };
-  const clearQuery =
-    "SELECT account, sum(position) FROM CLOSE ON 2026-08-01 CLEAR GROUP BY account";
-  const rawClear = await withLedger(clearFiles, "main.bean", (ledger) =>
-    ledger.query(clearQuery),
-  );
-  assert(
-    JSON.stringify(rawClear.rows).includes("Income:Salary") &&
-      !JSON.stringify(rawClear.rows).includes("Equity:Earnings:Current"),
-    "raw engine still ignores FROM … CLEAR (w1/192)",
-  );
-  const guardedClear = await queryLedgerFilesResult(
-    clearFiles,
-    "main.bean",
-    clearQuery,
-  );
-  assert(
-    guardedClear.rows.length === 0 &&
-      guardedClear.errors[0]?.message.includes("CLEAR is not supported") ===
-        true,
-    "the query path refuses FROM … CLEAR",
-  );
-  const earnings = await queryLedgerFilesResult(
-    clearFiles,
-    "main.bean",
-    "SELECT sum(position) FROM CLOSE ON 2026-08-01 WHERE account ~ '^(Income|Expenses):'",
-  );
-  assert(
-    earnings.errors.length === 0 &&
-      JSON.stringify(earnings.rows).includes('"number":"-980.00"'),
-    "the earnings sum the CLEAR refusal names runs",
-  );
-  // w31-routine/441: stock's CLEAR reads the income and expenses roots and
-  // the current-earnings account from the options map. The refusal names the
-  // ledger's own, and its stand-in sums what stock's CLEAR books (-2960.00
-  // USD under beanquery 0.2.0); over Income|Expenses it summed nothing.
   const renamedClearFiles: FileMap = {
     "main.bean": [
       'option "operating_currency" "USD"',
@@ -19782,79 +19054,22 @@ async function main(): Promise<void> {
       "",
     ].join("\n"),
   };
-  const renamedClear = (
-    await queryLedgerFilesResult(
-      renamedClearFiles,
-      "main.bean",
-      "SELECT account, sum(position) FROM CLOSE ON 2026-02-01 CLEAR GROUP BY account ORDER BY account",
-    )
-  ).errors[0];
-  const renamedStandIn = renamedClear?.hint
-    ?.match(/are (SELECT .*)\.$/)?.[1]
-    ?.replace("<the same scope>", "CLOSE ON 2026-02-01");
-  assert(
-    renamedClear?.message.includes("no Equity:Resultado row appears") ===
-      true &&
-      renamedStandIn?.endsWith("WHERE account ~ '^(Ingresos|Gastos):'") ===
-        true,
-    "the CLEAR refusal names the ledger's roots and earnings account",
-  );
-  const renamedEarnings = await queryLedgerFilesResult(
+  const cleared = await queryLedgerFilesResult(
     renamedClearFiles,
     "main.bean",
-    renamedStandIn ?? "",
+    "SELECT account, sum(position) FROM CLOSE ON 2026-02-01 CLEAR GROUP BY account ORDER BY account",
   );
   assert(
-    renamedEarnings.errors.length === 0 &&
-      JSON.stringify(renamedEarnings.rows).includes('"number":"-2960.00"'),
-    "the earnings sum the CLEAR refusal names on a renamed ledger runs",
+    cleared.errors.length === 0 &&
+      JSON.stringify(cleared.rows) ===
+        JSON.stringify([
+          ["Assets:Bank", usd("2960.00")],
+          ["Equity:Resultado", usd("-2960.00")],
+          ["Gastos:Comida", { positions: [] }],
+          ["Ingresos:Salario", { positions: [] }],
+        ]),
+    `FROM … CLEAR books the ledger's own roots into its earnings account, as stock (w6/m14; got ${JSON.stringify(cleared)})`,
   );
-  // w31-routine/525: `clear` as an alias or column identifier outside a `FROM`
-  // scope clause (or inside a subquery SELECT list or block comment) succeeds
-  // through `LedgerShellService.queryShell`, while genuine `FROM … CLEAR`
-  // clauses across SELECT, BALANCES, JOURNAL, PRINT, and subqueries stay
-  // refused.
-  const clearShell = new LedgerShellService(
-    fileMapRepoFactory(clearFiles) as never,
-    {} as never,
-  );
-  for (const [query, expectedRows] of [
-    ["SELECT account AS clear FROM postings ORDER BY clear LIMIT 2", 2],
-    ["SELECT account AS clear FROM postings GROUP BY clear LIMIT 2", 2],
-    ["SELECT 1 FROM (SELECT account AS clear FROM postings) LIMIT 1", 1],
-    ["SELECT clear FROM (SELECT account AS clear FROM postings) LIMIT 2", 2],
-    ["SELECT account FROM postings /* clear */ LIMIT 2", 2],
-  ] as const) {
-    const res = await clearShell.queryShell({
-      ledgerId: "synthetic/clear-alias",
-      userId: undefined,
-      query,
-    });
-    assert(
-      res.table?.rows.length === expectedRows,
-      `LedgerShellService runs valid clear-alias query (${expectedRows} rows): ${query}`,
-    );
-  }
-  for (const query of [
-    "SELECT account FROM CLOSE ON 2026-08-01 CLEAR",
-    "SELECT * FROM (SELECT account FROM CLEAR)",
-    "BALANCES FROM CLEAR",
-    "JOURNAL 'Assets' FROM CLEAR",
-    "PRINT FROM CLEAR",
-  ]) {
-    await rejects(
-      () =>
-        clearShell.queryShell({
-          ledgerId: "synthetic/clear-alias",
-          userId: undefined,
-          query,
-        }),
-      (err: unknown) =>
-        err instanceof BadUserInputError &&
-        err.message.includes("FROM … CLEAR is not supported"),
-    );
-    console.log(`✓ LedgerShellService refuses ${query}`);
-  }
 
   // w1/208: the engine reports an unknown bare plugin as E8001 "Plugin not
   // found", the code it also spends on a missing document; it was dropped
@@ -19903,9 +19118,8 @@ async function main(): Promise<void> {
     'a shipped plugin ("beancount.plugins.noduplicates") still loads without an error',
   );
 
-  // The strict camp (w23-routine/m14/t004): the engine still errors on a NULL argument
-  // to these builtins where its siblings pass NULL through, and the
-  // workaround the hint names runs.
+  // The strict camp (w23-routine/m14/t004): 0.24 errored on a NULL argument to
+  // these builtins; since 0.25 they read it as NULL, as stock (w6/m14).
   const strictNullFiles = {
     "main.bean": [
       "2026-01-01 open Assets:Cash USD",
@@ -19921,27 +19135,18 @@ async function main(): Promise<void> {
   };
   for (const call of [
     "substr(payee, 0, 2)",
-    "startswith(payee, 'C')",
     "maxwidth(payee, 5)",
     "subst('a', 'b', payee)",
   ]) {
-    const strict = await queryLedgerFilesResult(
+    const nulls = await queryLedgerFilesResult(
       strictNullFiles,
       "main.bean",
-      `SELECT ${call} FROM postings`,
+      `SELECT ${call} FROM postings WHERE payee IS NULL`,
     );
     assert(
-      strict.errors.some((e) => e.severity === "error"),
-      `the engine still errors on a NULL payee in ${call}`,
-    );
-    const filtered = await queryLedgerFilesResult(
-      strictNullFiles,
-      "main.bean",
-      `SELECT ${call} FROM postings WHERE payee IS NOT NULL`,
-    );
-    assert(
-      filtered.errors.length === 0 && filtered.rows.length > 0,
-      `${call} runs once the NULL rows are filtered out`,
+      nulls.errors.length === 0 &&
+        JSON.stringify(nulls.rows) === JSON.stringify([[null], [null]]),
+      `${call} reads a NULL payee as NULL, as stock (w6/m14; got ${JSON.stringify(nulls)})`,
     );
   }
   // w21/648: the entries precheck balances a transaction as the engine does,
@@ -20130,8 +19335,8 @@ async function main(): Promise<void> {
     );
   }
   // Every flag the validator takes reads back on a transaction and a posting
-  // (w21/650: a `%` posting was read as a comment and silently dropped; the
-  // parse now hands the engine a stand-in for it, w31-routine/192).
+  // (w21/650: a `%` posting was read as a comment and silently dropped; since
+  // 0.25 the engine reads it as a flag, w31-routine/192, w6/m14).
   const unreadFlags: string[] = [];
   for (let code = 0x21; code <= 0x7e; code += 1) {
     const flag = String.fromCharCode(code);
@@ -20196,6 +19401,25 @@ async function main(): Promise<void> {
     "Assets:日本",
     "Assets:ǅ",
   ]);
+  // Since 0.25 the engine reads any part after the first past the root, and
+  // `Assets:١`, intact, and stock loads each clean: the check reads them as
+  // stock does. The validator, whose rule the dashboard and app share, still
+  // refuses them (w6/m14).
+  const engineReadsSince025 = new Set([
+    "Assets:Bank:épargne",
+    "Assets:Bank:€",
+    "Assets:Bank:😀",
+    "Assets:Bank:—",
+    "Assets:Bank:「Foo」",
+    "Assets:Bank:\u200cFoo",
+    "Assets:Bank:\u200dFoo",
+    "Assets:Bank:ʰ",
+    "Assets:Bank:Ⅱ",
+    "Assets:Bank:²",
+    "Assets:Bank:\u0301Foo",
+    "Assets:Bank:١",
+    "Assets:١",
+  ]);
   const accountEngine = await loadRustledger();
   for (const [account, expected] of [
     ["Assets:Bank:Épargne", true],
@@ -20247,12 +19471,14 @@ async function main(): Promise<void> {
     const opened = await parseLedgerFiles(files, "main.bean");
     const hostedIntact = intact(opened.errors, opened.directives);
     const validatorAccepts = accepts({ postings: [{ account }] });
-    const stockLoads = expected && !stockRefuses.has(account);
+    const validatorTakes = expected && !stockRefuses.has(account);
+    const engineReads = expected || engineReadsSince025.has(account);
+    const stockLoads = validatorTakes || engineReadsSince025.has(account);
     assert(
-      engineIntact === expected &&
-        validatorAccepts === stockLoads &&
+      engineIntact === engineReads &&
+        validatorAccepts === validatorTakes &&
         hostedIntact === stockLoads,
-      `the engine ${expected ? "reads" : "refuses"} account ${JSON.stringify(account)}, and the validator and the check both ${stockLoads ? "accept" : "refuse"} it as stock does (validator=${validatorAccepts}, engine=${engineIntact}, check=${hostedIntact})`,
+      `the engine ${engineReads ? "reads" : "refuses"} account ${JSON.stringify(account)}, the check ${stockLoads ? "accepts" : "refuses"} it as stock does, and the validator ${validatorTakes ? "accepts" : "refuses"} it (validator=${validatorAccepts}, engine=${engineIntact}, check=${hostedIntact})`,
     );
   }
 
@@ -20432,11 +19658,11 @@ poptag #qa-pushed
   await verifyStockGroupKeys();
   // w31-routine/353: the engine orders an amount and a position by the number alone.
   await verifyStockOrderKeys();
-  // w31-routine/249: the engine reads accounts on #entries for a transaction only.
+  // w31-routine/249, w31-routine/304, w31-routine/352, w31-routine/253: 0.24 read
+  // accounts on #entries, other_accounts, accounts and findfirst() unlike
+  // stock; 0.25 reads them as stock (w6/m14).
   await verifyStockEntryAccounts();
-  // w31-routine/304: the engine leaves a repeated account out of other_accounts.
   await verifyStockOtherAccounts();
-  // w31-routine/352: the engine's default table lists accounts once per posting.
   await verifyStockPostingAccounts();
   // w31-routine/631: the engine reads entry.accounts and unknown attributes as NULL.
   await verifyStockEntryAttributes();
@@ -20446,7 +19672,6 @@ poptag #qa-pushed
   await verifyStockNullPriceDates();
   // w31-routine/513: parenthesized, BETWEEN, negated, and literal-first FROM filters stay postings.
   await verifyFromFilterPostingsParity();
-  // w31-routine/253: the engine's findfirst() matches anywhere and ignores case.
   await verifyStockFindfirst();
   // w31-routine/254: the engine reads only() of a zero sum as NULL.
   await verifyStockOnly();
@@ -20454,8 +19679,8 @@ poptag #qa-pushed
   await verifyStockParseDate();
   // w31-routine/372: the engine compares a metadata value without converting it.
   await verifyStockMetaComparisons();
-  // w31-routine/328: the engine refuses stock date_part fields, has_account() on
-  // #entries, getitem(open_meta()), repr() and getitem() with a default.
+  // w31-routine/328: the engine refuses stock date_part fields,
+  // getitem(open_meta()) and repr().
   await verifyStockFunctionGaps();
   // w31-routine/268: the engine lists BALANCES by name, stock by account type.
   await verifyStockBalancesOrder();
@@ -20582,6 +19807,9 @@ poptag #qa-pushed
   await verifyStringOutput();
   await verifyBareNumberTokens();
   await verifyFuturesCurrencies();
+  await verifyQueriesBesideDiagnostics();
+  await verifyTradedPrices();
+  await verifyMismatchedPrices();
   await verifyStockAccountNames();
   await verifyDuplicateBalances();
   await verifyRepeatedEntries();
@@ -21295,8 +20523,8 @@ async function verifyBookErrorHeaderVariants(): Promise<void> {
       "Assets:Cash",
       {
         positions: [
-          { units: { number: "-50", currency: "USD" } },
           { units: { number: "-5", currency: "EUR" } },
+          { units: { number: "-50", currency: "USD" } },
         ],
       },
     ],
@@ -21478,13 +20706,12 @@ async function verifyBookErrorHeaderVariants(): Promise<void> {
 }
 
 /**
- * w31-routine/614: `readsAlias` (shared by `entry-accounts.ts`,
- * `stock-other-accounts.ts`, `stock-posting-accounts.ts`, and
- * `bql-balances-discrepancy.ts`) inspects only post-SELECT alias-binding
- * positions (`GROUP BY`, `HAVING`, `ORDER BY`, `PIVOT BY`), never `WHERE`
- * base-column predicates or duplicate `AS` declarations in `SELECT`, and
- * wildcard projections on `#entries` / `#postings` enforce `ordersByOrdinal`
- * against their expanded `accounts` (16) / `other_accounts` (18) positions.
+ * w31-routine/614: `readsAlias` (`bql-balances-discrepancy.ts`) inspects only
+ * post-SELECT alias-binding positions (`GROUP BY`, `HAVING`, `ORDER BY`,
+ * `PIVOT BY`), never `WHERE` base-column predicates or duplicate `AS`
+ * declarations in `SELECT`. Since 0.25 the engine answers `accounts` and
+ * `other_accounts` itself, so ordering by them answers as stock does instead
+ * of being refused (w6/m14).
  */
 async function verifyScopedAliasReadsAndStarOrdinals(): Promise<void> {
   const src = [
@@ -21592,23 +20819,30 @@ async function verifyScopedAliasReadsAndStarOrdinals(): Promise<void> {
     "SELECT date AS d, discrepancy AS d FROM #balances succeeds and fills discrepancy (w31-routine/614)",
   );
 
-  // Repro 4: SELECT * positional ORDER BY on #entries (16) and #postings (18).
-  for (const query of [
-    "SELECT * FROM #entries ORDER BY 16 LIMIT 3",
-    "SELECT * FROM #entries ORDER BY 16 DESC LIMIT 3",
-    "SELECT *, date FROM #entries ORDER BY 16 LIMIT 3",
-    "SELECT date, * FROM #entries ORDER BY 17 LIMIT 3",
-    "SELECT * FROM (SELECT * FROM #entries) ORDER BY 16 LIMIT 3",
-  ]) {
-    await assertRefused(query, /accounts on #entries is not supported here/);
+  // Repro 4: SELECT * positional ORDER BY on #entries' accounts (16). Stock
+  // compares sets by inclusion, so accounts none of which holds another keep
+  // their order, both ways.
+  const FIRST_ACCOUNTS = ["Assets:Cash", "Assets:QA:Broker", "Income:Salary"];
+  for (const [query, at] of [
+    ["SELECT * FROM #entries ORDER BY 16 LIMIT 3", 15],
+    ["SELECT *, date FROM #entries ORDER BY 16 LIMIT 3", 15],
+    ["SELECT date, * FROM #entries ORDER BY 17 LIMIT 3", 16],
+    ["SELECT * FROM (SELECT * FROM #entries) ORDER BY 16 LIMIT 3", 15],
+  ] as const) {
+    deepStrictEqual(
+      (await queryRows(query))?.map((row) => row[at]),
+      FIRST_ACCOUNTS,
+      `${query} answers as stock (w31-routine/614, w6/m14)`,
+    );
   }
+  // Stock's `*` on postings is five columns, and so is the engine's since 0.25.
   await assertRefused(
     "SELECT * FROM #postings ORDER BY 18 LIMIT 2",
-    /other_accounts is not supported in this form on this ledger/,
+    /ORDER BY position 18 is out of range/,
   );
 
-  // Controls: non-accounts wildcard ordinals still succeed and fill accounts,
-  // and post-SELECT alias reads / unknown WHERE names stay refused.
+  // Controls: other wildcard ordinals and post-SELECT alias reads answer too,
+  // and unknown WHERE names stay refused.
   const starBy1 = await queryRows("SELECT * FROM #entries ORDER BY 1 LIMIT 3");
   deepStrictEqual(
     starBy1?.map((row) => [row[0], row[15]]),
@@ -21635,26 +20869,31 @@ async function verifyScopedAliasReadsAndStarOrdinals(): Promise<void> {
     [["2026-01-01", 0, "Assets:Cash"]],
     "SELECT date, * FROM #entries ORDER BY 16 succeeds and fills accounts (w31-routine/614)",
   );
-  await assertRefused(
-    "SELECT date, accounts AS a FROM #entries ORDER BY a",
-    /accounts on #entries is not supported here/,
-  );
-  await assertRefused(
-    "SELECT date, accounts AS type FROM #entries ORDER BY type",
-    /accounts on #entries is not supported here/,
-  );
-  await assertRefused(
-    "SELECT accounts AS d, date AS d FROM #entries ORDER BY d",
-    /accounts on #entries is not supported here/,
-  );
-  await assertRefused(
-    "SELECT date AS d, accounts AS d FROM #entries ORDER BY d",
-    /accounts on #entries is not supported here/,
-  );
-  await assertRefused(
+  for (const [query, at] of [
+    ["SELECT date, accounts AS a FROM #entries ORDER BY a LIMIT 3", 1],
+    ["SELECT date, accounts AS type FROM #entries ORDER BY type LIMIT 3", 1],
+    ["SELECT accounts AS d, date AS d FROM #entries ORDER BY d LIMIT 3", 0],
+    ["SELECT date AS d, accounts AS d FROM #entries ORDER BY d LIMIT 3", 1],
+  ] as const) {
+    deepStrictEqual(
+      (await queryRows(query))?.map((row) => row[at]),
+      FIRST_ACCOUNTS,
+      `${query} answers as stock (w31-routine/614, w6/m14)`,
+    );
+  }
+  // Stock's other_accounts is a sorted list, ordered account by account; the
+  // engine leaves the rows as they came (`withStockOrderKeys`, w6/m14).
+  for (const query of [
     "SELECT date, other_accounts AS account ORDER BY account",
-    /other_accounts is not supported in this form on this ledger/,
-  );
+    "SELECT date, other_accounts ORDER BY other_accounts ASC",
+    "SELECT date, other_accounts ORDER BY 2",
+  ]) {
+    deepStrictEqual(
+      (await queryRows(query))?.map((row) => row[1]),
+      ["Assets:Cash", "Assets:QA:Broker", "Assets:QA:Broker", "Income:Salary"],
+      `${query} orders by the other accounts, as stock (w6/m14)`,
+    );
+  }
   await assertRefused(
     "SELECT date, discrepancy AS account FROM #balances ORDER BY account",
     /balances\.discrepancy cannot be used here/,
@@ -21740,18 +20979,19 @@ async function verifyStockStringPositions(): Promise<void> {
   );
 
   const starPostings = await rows("SELECT * FROM postings LIMIT 1");
+  // Since 0.25 a `*` on postings is stock's five columns, no description (w6/m14).
   deepStrictEqual(
-    starPostings?.[0]?.[12],
-    "Opening balances",
-    "SELECT * FROM postings still normalizes description at index 12 (w31-routine/617)",
+    [starPostings?.[0]?.length, starPostings?.[0]?.[3]],
+    [5, "Opening balances"],
+    "SELECT * FROM postings reads stock's five columns (w31-routine/617)",
   );
   const starWithLiteral = await rows(
     "SELECT *, ' | keep | ' AS description FROM postings LIMIT 1",
   );
   deepStrictEqual(
-    [starWithLiteral?.[0]?.[12], starWithLiteral?.[0]?.[31]],
+    [starWithLiteral?.[0]?.[3], starWithLiteral?.[0]?.[5]],
     ["Opening balances", " | keep | "],
-    "SELECT *, literal AS description normalizes postings description and preserves literal (w31-routine/617)",
+    "SELECT *, literal AS description preserves the literal (w31-routine/617)",
   );
   deepStrictEqual(
     await rows("SELECT * FROM (SELECT ' | keep | ' AS description) LIMIT 1"),

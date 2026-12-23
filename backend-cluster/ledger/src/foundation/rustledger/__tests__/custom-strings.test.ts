@@ -71,9 +71,9 @@ describe("withCustomStringsRead", () => {
   });
 
   it("is how readAsWritten reads the engine's directives", () => {
-    expect(
-      readAsWritten([custom(text(String.raw`C:\\tmp`))], { "main.bean": "" }),
-    ).toEqual([custom(text("C:\\tmp"))]);
+    expect(readAsWritten([custom(text(String.raw`C:\\tmp`))])).toEqual([
+      custom(text("C:\\tmp")),
+    ]);
   });
 
   it("is how the booked block parser reads a block, so a custom entry's ID is found", () => {

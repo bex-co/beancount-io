@@ -7,7 +7,10 @@ import {
   withoutDirectivesStockDrops,
   withoutParseRefusedDirectives,
 } from "../parse-refused-directives";
-import { directivesStockDrops } from "../stock-syntax-errors";
+import {
+  directivesStockDrops,
+  isEngineSyntaxError,
+} from "../stock-syntax-errors";
 import { REFUSED_LINE_STARTS } from "./refused-line-starts";
 
 /**
@@ -106,6 +109,24 @@ describe("withoutParseRefusedDirectives", () => {
     ).toBe(files);
     expect(withoutParseRefusedDirectives(files, [])).toBe(files);
   });
+
+  // Stock reports the key and keeps the transaction (w6/m14).
+  it.each(["filename", "lineno"])(
+    "keeps a transaction whose posting writes its own %s",
+    (key) => {
+      const files = { "main.bean": LEDGER };
+      const own = {
+        ...refused(4),
+        message: `parse error: duplicate posting metadata field \`${key}\`: beancount sets \`filename\` and \`lineno\` on every posting itself`,
+      };
+      expect(withoutParseRefusedDirectives(files, [own])).toBe(files);
+      expect(isEngineSyntaxError(own)).toBe(false);
+      // Another line the engine refused still drops it.
+      expect(
+        withoutParseRefusedDirectives(files, [own, refused(5)])["main.bean"],
+      ).toBe(blank(LEDGER, 4, 7));
+    },
+  );
 
   it("reads only located parse errors of a file it holds", () => {
     const files = { "main.bean": LEDGER };

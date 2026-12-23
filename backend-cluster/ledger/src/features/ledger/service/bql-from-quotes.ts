@@ -35,7 +35,8 @@
  *   `FROM entries x` would silently re-scope to `entries`, worse than today.
  * - Quoted boolean/null literal spellings (`FROM "true"`, `FROM "FALSE"`,
  *   `FROM "null"`, w31-routine/523) and quoted `FOLD_COLUMNS` names
- *   (`FROM "payee"`, `FROM "date"`, `FROM "year"`, w31-routine/526) are
+ *   in any case (`FROM "payee"`, `FROM "DATE"`, `FROM "year"`,
+ *   w31-routine/526, w6/m14) are
  *   rewritten to `#`-sigilled table names (`FROM #true `, `FROM #payee `)
  *   instead of bare words, so later entry-filter stages
  *   (`rescueInnerTableFrom` and `foldBqlColumnFrom`) keep them on the table
@@ -142,6 +143,9 @@ function matchQuotedFromName(
   return {
     openQuote,
     end,
-    sigil: FOLD_LITERALS.has(name.toLowerCase()) || FOLD_COLUMNS.has(name),
+    // Any case: since 0.25 the engine folds `PAYEE` to the column (w6/m14).
+    sigil:
+      FOLD_LITERALS.has(name.toLowerCase()) ||
+      FOLD_COLUMNS.has(name.toLowerCase()),
   };
 }

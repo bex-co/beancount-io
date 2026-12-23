@@ -18,11 +18,18 @@ import { quotedMetaInSource } from "./source-meta-quoting";
  * quoted, as the source wrote it (w31-routine/257), and a cost or price written as a
  * total reads stock's per-unit figure (w31-routine/265).
  *
- * Retire this when the engine's own `PRINT` keeps them: `verify:rustledger`
- * shows the engine's rows still lose the lot cost (w6/016).
+ * Since 0.25 the engine's own `PRINT` keeps them, applies `FROM` to every
+ * entry and prints stock's text but for the spaces that align a column
+ * (w6/016, w6/m14): `PRINT FROM …` is the engine's, and plain `PRINT` stays
+ * here, aligned as stock aligns it.
  */
 export function isPlainPrint(query: string): boolean {
   return /^\s*print\s*;?\s*$/i.test(query);
+}
+
+/** Any BQL `PRINT` statement, plain or with a `FROM` (w6/m14). */
+export function isPrint(query: string): boolean {
+  return /^\s*print\b/i.test(query);
 }
 
 /**
@@ -49,7 +56,7 @@ function printedKind(text: string): string {
 }
 
 /**
- * A plain `PRINT` result as text, the way stock's shell writes it (w31-routine/418):
+ * A `PRINT` result as text, the way stock's shell writes it (w31-routine/418):
  * its `beancount` format, `printer.print_entries`, not the text table. Each
  * directive as it is, a blank line before every transaction and commodity
  * and wherever the directive type changes; no header, rule or padding. The
@@ -60,7 +67,9 @@ export function stockPrintText(result: QueryResult): string {
   let previous: string | undefined;
   return result.rows
     .map(([cell]) => {
-      const text = String(cell);
+      // The engine's own PRINT opens a transaction's row with a blank line
+      // (w6/m14); the gap below is stock's.
+      const text = String(cell).replace(/^\n+/, "");
       const kind = printedKind(text);
       const gap =
         kind === "transaction" ||

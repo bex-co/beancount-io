@@ -54,8 +54,10 @@ import {
   getDirectiveSourceLocation,
   HANDLED_PLUGIN_NAMES,
   inheritDirectiveSourceId,
+  isGeneratedDirective,
   markGeneratedDirective,
   isUnbookedDirective,
+  isUncategorizedDirective,
   markUncategorizedDirective,
   markUnbookedDirective,
   seedDirectiveSourceIds,
@@ -90,6 +92,7 @@ import {
 } from "./cost-currency";
 import {
   mayHoldUncostedBesideLots,
+  lotlessTransactions,
   uncostedReductionRefusals,
   withMatchedLotCosts,
 } from "./uncosted-reductions";
@@ -97,7 +100,13 @@ import { withoutRefusedImplicitPrices } from "./refused-implicit-prices";
 import {
   sourceMayDrawOtherPrices,
   withStockImplicitPrices,
+  withMismatchedPricesDrawn,
 } from "./stock-implicit-prices";
+import {
+  restoreMismatchedPrices,
+  withoutMismatchedPrices,
+  writesMismatchedPrice,
+} from "./mismatched-prices";
 import { scanToleranceMultiplier } from "./tolerance-options";
 import {
   totalOnlyCostErrors,
@@ -106,16 +115,8 @@ import {
 import { priceAtCostErrors } from "./price-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
 import { openAutoAccounts, withoutUnreadAutoOpens } from "./auto-accounts";
-import { checkCurrencyAccounts } from "./currency-accounts";
-import {
-  streamWithAccountsOpenFromStart,
-  withAccountsOpenFromStart,
-} from "./pre-open-pads";
 import { reportPreOpenUses } from "./pre-open-uses";
-import {
-  oncePerAccountPerEntry,
-  withoutDroppedBlankPostingErrors,
-} from "./inactive-account-errors";
+import { withoutDroppedBlankPostingErrors } from "./inactive-account-errors";
 import { orderMetaAsWritten } from "./meta-order";
 import {
   mayHoldPushedMetaPastTransactions,
@@ -145,15 +146,21 @@ import {
   withoutDroppedCloseDrains,
 } from "./check-drained";
 import { drainsOfDroppedCloses } from "./check-runs";
-import {
-  dropClosingMarkers,
-  marksClosingPostings,
-  withStockClosingMarkers,
-} from "./check-closing";
+import { dropClosingMarkers, marksClosingPostings } from "./check-closing";
 import { reconcileCommodityAttrErrors } from "./commodity-attr";
 import { reconcileCoherentCostErrors } from "./coherent-cost";
 import { sellGainsErrors } from "./sell-gains";
 import { reconcileLeafOnlyErrors } from "./leafonly";
+import { STOCK_CURRENCY } from "./posting-syntax-errors";
+import { withStockLines } from "./stock-lines";
+import {
+  atLotsOf,
+  readsPrices,
+  tradedPrices,
+  unquotedValueError,
+  type TradedPrices,
+  withQuotesRestated,
+} from "./traded-prices";
 import { reconcileDuplicateErrors } from "./noduplicates";
 import { locateRepeatedOpenCloseErrors } from "./repeated-opens-closes";
 import { withReopenedAccounts } from "./reopened-accounts";
@@ -172,8 +179,7 @@ import {
 } from "./stock-syntax-errors";
 import { withStockBookingMethodErrors } from "./stock-booking-methods";
 import { dateNoneBookedLots } from "./none-lot-dates";
-import { unreadableAccountErrors } from "./unreadable-accounts";
-import { unreadableCurrencyErrors } from "./unreadable-currencies";
+import { undateInterpolatedLots } from "./interpolated-lot-dates";
 import { withStockAccountNameErrors } from "./stock-account-names";
 import { withIncludedOptionErrors } from "./included-option-errors";
 import { SOURCE_DATE } from "./source-date";
@@ -196,7 +202,6 @@ import { reconcileNounusedErrors } from "./nounused";
 import { reconcileOneCommodityErrors } from "./one-commodity";
 import { reconcileUniquePriceErrors } from "./unique-prices";
 import { failedCurrencyGroups, mayFailOneGroup } from "./currency-groups";
-import { maySplitTotalPrice, withSplitTotalPrices } from "./split-total-prices";
 import {
   captureStockPerUnitFigures,
   markStockPerUnitFigures,
@@ -208,7 +213,6 @@ import { autoPostingRefusals, mayLeaveGroupUnfilled } from "./auto-postings";
 import {
   autoPostingCount,
   locateBookErrors,
-  loneElidedTransactions,
   unbookedTransactions,
   withoutUnbookedTransactions,
 } from "./book-errors";
@@ -225,28 +229,29 @@ import {
 } from "./url-include-errors";
 import {
   parseableFiles,
-  percentFlagStandIn,
   readAsWritten,
   withDeclarationsAsRead,
-  withPercentFlagCells,
 } from "./parseable-files";
 import { filesWithStrayCarriageReturnsAsSpaces } from "./stray-carriage-returns";
 import { filesWithPostingCommentsIndented } from "./posting-comments";
 import { reportUndecodableSources } from "./undecodable-sources";
 import { withGlobIncludesRead } from "./glob-includes";
-import { collapsedInventoryCostError } from "./inventory-cost-guard";
-import { convertedInventoryValueError } from "./inventory-value-guard";
 import { unresolvedNameError } from "./unresolved-name-guard";
 import { integerOverflowError } from "./integer-overflow-guard";
 import { windowFromError } from "./window-from-guard";
-import { atValueError } from "./at-value-guard";
-import { clearScopeError } from "./clear-scope-guard";
-import { printFromError } from "./print-from-guard";
+import {
+  materializedLocationError,
+  mayListEntryLocations,
+  readsLocation,
+  withoutMaterializedLocations,
+} from "./materialized-locations";
 import { isPlainPrint, stockPrintResult } from "./stock-print";
 import { starAliasError } from "./star-alias-guard";
 import { idColumnError } from "./id-column-guard";
 import { costColumnError } from "./cost-column-guard";
-import { quotedColumnError } from "./quoted-column-guard";
+import { fromColumnError } from "./from-column-guard";
+import { readsAccountsTable, withAccountDates } from "./account-dates";
+import { withWrittenBookings } from "./written-bookings";
 import { compositeComparisonError } from "./composite-comparison-guard";
 import { inventoryGroupByError } from "./inventory-group-by-guard";
 import { valueTargetError } from "./value-target-guard";
@@ -263,46 +268,24 @@ import {
 import { collectLedgerCommodities } from "./cost-valuation";
 import { groupByCoverageError } from "./group-by-coverage-guard";
 import { stringConcatError } from "./string-concat-guard";
-import { dateArithmeticError } from "./date-arithmetic-guard";
 import { dateLiteralError } from "./date-literal-guard";
 import { mixedComparisonError } from "./mixed-comparison-guard";
 import { withStockCostLabel } from "./cost-label-column";
 import { withStockParentLeaf } from "./parent-leaf-functions";
 import { withStockIntegerArguments } from "./stock-integer-arguments";
-import { withStockFindfirst } from "./stock-findfirst";
 import { withStockGroupKeys, withStockOrderKeys } from "./stock-group-keys";
 import { withStockOnly } from "./stock-only";
 import { withStockDateFields } from "./stock-date-fields";
 import { functionGapError, withStockOpenMeta } from "./stock-function-gaps";
-import { hasAccountIds, withStockHasAccount } from "./stock-has-account";
 import { parseDateLiteralError, withStockParseDate } from "./stock-parse-date";
 import { withStockMetaComparisons } from "./stock-meta-comparisons";
 import {
   nullPriceDateError,
   withStockNullPriceDates,
 } from "./stock-null-price-dates";
-import { withStockBalancesOrder } from "./stock-balances-order";
 import { withStockBalancesWhere } from "./stock-balances-where";
 import {
-  otherAccountsError,
-  repeatedAccountsOf,
-  type RepeatedAccounts,
-  withStockOtherAccounts,
-} from "./stock-other-accounts";
-import {
-  postingAccountsError,
-  withStockPostingAccounts,
-} from "./stock-posting-accounts";
-import {
-  entryAccountsError,
-  entryAccountsOf,
-  type EntryAccounts,
-  withStockEntryAccounts,
-} from "./entry-accounts";
-import { entryAttributeError, withEntryAccounts } from "./entry-attributes";
-import {
   aggregateOperatingCurrencies,
-  deriveReportAccounts,
   entryPointOptionLines,
 } from "./beancount-options";
 import { directiveToText } from "./journal-serialize";
@@ -430,6 +413,13 @@ export interface LedgerSnapshot {
   sourceDetails?: Record<string, EntrySourceDetails>;
 }
 
+/** Whether two errors say the same thing at the same place. */
+const sameError = (a: BeancountError, b: BeancountError) =>
+  a.code === b.code &&
+  a.message === b.message &&
+  a.file === b.file &&
+  a.line === b.line;
+
 /** Raw WASM snapshot plus the built-in pad plugin's synthesized postings. */
 interface ParsedLedgerSnapshot extends LedgerSnapshot {
   paddingTransactions: DirectiveJson[];
@@ -451,7 +441,7 @@ export interface QueryLedgerOptions {
  * Parse `files` (a `path -> contents` map, with `include` resolved from
  * `entryPoint`) into a stateful WASM {@link Ledger}, run `fn` against it, and
  * ALWAYS release the ledger's native memory afterward. `read` gives the
- * engine's directives as Beancount reads `files` ({@link readAsWritten}).
+ * engine's directives as Beancount reads them ({@link readAsWritten}).
  *
  * `fn` must fully materialize whatever it needs (the WASM accessors return
  * plain JSON) — do not return the live `Ledger` or lazy references to it, since
@@ -465,7 +455,7 @@ export async function withLedger<T>(
   const mod = await loadRustledger();
   const ledger = ledgerFromFiles(mod, files, entryPoint);
   try {
-    return fn(ledger, (directives) => readAsWritten(directives, files));
+    return fn(ledger, readAsWritten);
   } finally {
     ledger.free();
   }
@@ -753,8 +743,7 @@ async function snapshotBookedInHeldCurrencies(
  * in one currency group, or a group has two numbers left out (w31-routine/217),
  * booked again with that group's postings commented out, so the transaction
  * keeps its other groups, as stock books it (w31-routine/201); then, when the engine
- * split a `@@` sale across lots, booked again with stock's per-unit price
- * written over the total (w31-routine/206); then, when it filled an elided leg beside
+ * filled an elided leg beside
  * a sale whose lot booking picks otherwise than stock, booked again with
  * stock's number written into the leg (w31-routine/234).
  * `files` is the source booked, which every later booking of the parse
@@ -785,29 +774,16 @@ async function snapshotBookedByGroup(
           snapshot: await snapshotBooked(groups.files, entryPoint),
           refused: groups.errors,
         };
-  const priced = withSplitTotalPrices(
-    grouped.snapshot.directives,
-    grouped.files,
-    entryPoint,
-  );
-  const settled =
-    priced === undefined
-      ? grouped
-      : {
-          ...grouped,
-          files: priced,
-          snapshot: await snapshotBooked(priced, entryPoint),
-        };
   const filled = withStockBookedFills(
-    settled.snapshot.directives,
-    settled.snapshot.errors,
-    settled.files,
+    grouped.snapshot.directives,
+    grouped.snapshot.errors,
+    grouped.files,
     entryPoint,
     files,
   );
-  if (filled === undefined) return settled;
+  if (filled === undefined) return grouped;
   return {
-    ...settled,
+    ...grouped,
     files: filled,
     snapshot: await snapshotBooked(filled, entryPoint),
   };
@@ -1004,6 +980,8 @@ const MATERIALIZED_ENTRY_POINT = "__plugin_transformed__.bean";
 interface MaterializedDirectiveStream {
   files: FileMap;
   sourceByLine: ReadonlyMap<number, DirectiveSourceLocation>;
+  /** The booking method written for each account the copy opens `"NONE"`. */
+  writtenBookings: ReadonlyMap<string, string | undefined>;
 }
 
 function materializeDirectiveStreamWithSourceMap(
@@ -1013,6 +991,10 @@ function materializeDirectiveStreamWithSourceMap(
     omitPadDirectives?: boolean;
     /** Keep a quoted number- or date-shaped meta value a string (w31-routine/179). */
     quotedMeta?: QuotedMetaLookup;
+    /** Write these transactions without their postings. */
+    headerOnly?: (directive: DirectiveJson) => boolean;
+    /** Open these accounts `"NONE"`: their lots are written as booked. */
+    matchesNoLot?: ReadonlySet<string>;
   } = {},
 ): MaterializedDirectiveStream {
   const { quotedMeta } = materializeOptions;
@@ -1030,12 +1012,21 @@ function materializeDirectiveStreamWithSourceMap(
       )
       .map((directive) => ({
         // The engine reads this text back: an empty payee stays `""`.
-        text: directiveToText(directive, {
-          keepEmptyPayee: true,
-          quotedInSource:
-            quotedMeta &&
-            ((key, value) => quotedMeta(directive.date, key, value)),
-        }),
+        text: directiveToText(
+          directive.type === "transaction" &&
+            materializeOptions.headerOnly?.(directive) === true
+            ? { ...directive, postings: [] }
+            : directive.type === "open" &&
+                materializeOptions.matchesNoLot?.has(directive.account) === true
+              ? { ...directive, booking: "NONE" }
+              : withoutMismatchedPrices(directive),
+          {
+            keepEmptyPayee: true,
+            quotedInSource:
+              quotedMeta &&
+              ((key, value) => quotedMeta(directive.date, key, value)),
+          },
+        ),
         source: getDirectiveSourceLocation(directive),
       })),
   ];
@@ -1058,6 +1049,14 @@ function materializeDirectiveStreamWithSourceMap(
       [MATERIALIZED_ENTRY_POINT]: source.length > 0 ? `${source}\n` : "",
     },
     sourceByLine,
+    writtenBookings: new Map(
+      directives.flatMap((directive) =>
+        directive.type === "open" &&
+        materializeOptions.matchesNoLot?.has(directive.account) === true
+          ? [[directive.account, directive.booking ?? undefined]]
+          : [],
+      ),
+    ),
   };
 }
 
@@ -1167,8 +1166,7 @@ async function transformedValidationErrors(
   // A renderer defect must not replace trustworthy errors from the original
   // parse with validation over a partial synthetic stream.
   if (snapshot.errors.some((error) => error.phase === "parse")) return null;
-  // Each entry has its own line here, a plugin's copies too (w31-routine/338).
-  return oncePerAccountPerEntry(snapshot.errors)
+  return snapshot.errors
     .filter(
       (error) =>
         error.phase === "validate" && !isDocumentValidationError(error),
@@ -1250,6 +1248,49 @@ const PUSHTAG = /pushtag(?![A-Za-z0-9_-]*:)/u;
  */
 function sourceHasPad(files: FileMap): boolean {
   return Object.values(files).some((source) => PAD_LINE.test(source));
+}
+
+/**
+ * A cost spec that leaves its per-unit number out beside a currency:
+ * `{USD}`, `{# 5 USD}`, `{100 # USD}`.
+ */
+const COST_NUMBER_LEFT_OUT = String.raw`\{[ \t]*(?:#[ \t]*[\d.,]+[ \t]*)?(?:${STOCK_CURRENCY}|[A-Z])[ \t]*[,}]|\{(?:"(?:[^"\\]|\\.)*"|[^"{}\n])*#[ \t]*(?:${STOCK_CURRENCY}|[A-Z])[ \t]*[,}]`;
+/**
+ * That cost, captured, or a string or a comment matched whole: `{USD}` in a
+ * narration is text.
+ */
+const COST_NUMBER_LEFT_OUT_OR_TOKEN = withStockLines(
+  new RegExp(
+    String.raw`"(?:[^"\\]|\\.)*(?:"|$)|;[^\n]*|(${COST_NUMBER_LEFT_OUT})`,
+    "gsu",
+  ),
+);
+
+/**
+ * Whether any file may leave a lot's cost number for the booking to fill.
+ * Since 0.25 the engine's `cost()` of such a lot is the residual it filled
+ * from (`1005 USD`), where stock multiplies its units by the per-unit number
+ * it filled (`1005.0 USD`); the snapshot writes that number out (w6/m14).
+ * Only a query that weighs a lot at its cost ({@link WEIGHS_COST}) can tell,
+ * and only by the places written or the last digit, so one that reads
+ * `filename` or `lineno` too, which the copy cannot answer, is not run over it.
+ */
+function sourceLeavesCostNumberOut(files: FileMap): boolean {
+  return Object.values(files).some(
+    (source) =>
+      source.includes("{") &&
+      source
+        .matchAll(COST_NUMBER_LEFT_OUT_OR_TOKEN)
+        .some((match) => match[1] !== undefined),
+  );
+}
+
+/** What multiplies a lot's units by its cost: `cost()`, `AT cost`, `weight`. */
+const WEIGHS_COST = /(?<![\w$])(?:cost|weight)(?![\w$])/iu;
+
+/** Whether any file may hold a posting with a cost or a price. */
+function sourceMayTrade(files: FileMap): boolean {
+  return Object.values(files).some((source) => /[{@]/u.test(source));
 }
 
 /**
@@ -1501,28 +1542,23 @@ async function parseLedgerFilesUncached(
     ? stripFavaPlugins(scoped, entryPoint)
     : undefined;
   // The source the engine reads: Beancount's plugin bundles run as their
-  // plugins (w31-routine/155), and each `closing` value Python reads as true is
-  // `TRUE`, the one check_closing marker the engine honours (w31-routine/191).
+  // plugins (w31-routine/155); since 0.25 the engine's check_closing reads a
+  // `closing` value with Python's truthiness itself (w31-routine/191, w6/m14).
   // Same-day lots in two files are booked in stock's order (w31-routine/178), a
   // sale after a refused transaction without its lots (w31-routine/200), a cost
   // currency left to the account's lots in their currency (w31-routine/202), and a
   // transaction whose sale fails in one currency group with its other groups
-  // (w31-routine/201), and a `@@` sale split across lots at stock's per-unit price
-  // (w31-routine/206): from here on the engine reads the source so written.
+  // (w31-routine/201): from here on the engine reads the source so written. Since
+  // 0.25 the engine prices a `@@` sale split across lots as stock does
+  // (w31-routine/206, w6/m14).
   const booked = await snapshotBookedByGroup(
-    withStockClosingMarkers(
-      runPluginBundlesAsMembers(
-        stripResult?.strippedFiles ?? scoped,
-        entryPoint,
-      ),
-      entryPoint,
-    ),
+    runPluginBundlesAsMembers(stripResult?.strippedFiles ?? scoped, entryPoint),
     entryPoint,
   );
   const engineFiles = booked.files;
   const raw = booked.snapshot;
-  // Beancount's check_closing takes the key off the posting it marks; the
-  // engine's keeps it (w31-routine/191).
+  // Beancount's check_closing takes the key off the posting it marks;
+  // rustledger 0.24's kept it (w31-routine/191).
   const closingPostings = dropClosingMarkers(raw.directives, files, entryPoint);
   // Stock adds each included file's operating currencies to the entry file's
   // (w31-routine/182).
@@ -1571,10 +1607,12 @@ async function parseLedgerFilesUncached(
   // Stock's booking dates every lot a `NONE` account takes; the engine left a
   // posting against its holdings undated (w31-routine/260). Before any plugin copies
   // one, as stock books before plugins run.
-  const datedNoneLots = dateNoneBookedLots(directives, files, entryPoint);
-  // The engine checks each posting against its account's open and close;
-  // stock reports each account an entry names once (w31-routine/338).
-  let errors = [...oncePerAccountPerEntry(located), ...unavailablePlugins];
+  dateNoneBookedLots(directives, files, entryPoint);
+  // Stock gives a lot whose units it fills no date; 0.25 dates it (w6/m14).
+  undateInterpolatedLots(directives, files, entryPoint);
+  // Since 0.25 the engine reports each account an entry names once, as stock
+  // does (w31-routine/338, w6/m14).
+  let errors = [...located, ...unavailablePlugins];
   let paddingTransactions = raw.paddingTransactions;
   // Beancount finds `option "documents"` files before any plugin (w21/738),
   // in its documents step, which raw mode runs only when the ledger names it.
@@ -1622,29 +1660,30 @@ async function parseLedgerFilesUncached(
       syntaxOnly: !needsCompleteSourceIndex,
     });
   }
-  // Stock drops a transaction's only posting when it has no amount, and
-  // reports nothing; the engine fails to book it (w31-routine/138).
-  const loneElided = loneElidedTransactions(errors, directives);
   // A padding entry takes the ID of the pad it came from, so its detail opens
-  // on a ledger with no plugins too (w21/875). An entry booked without its
-  // elided posting keeps the ID its source text hashes to.
+  // on a ledger with no plugins too (w21/875).
+  const mismatchedPrices = writesMismatchedPrice(engineFiles);
   const tracksSourceIds =
     applyTs ||
     sourceDetails !== undefined ||
-    raw.paddingTransactions.length > 0 ||
-    loneElided.transactions.size > 0;
+    // An ID hashes the posting without the price restored below.
+    mismatchedPrices ||
+    raw.paddingTransactions.length > 0;
   if (tracksSourceIds) {
     seedDirectiveSourceIds(directives, sourceDetails);
   }
-  if (loneElided.transactions.size > 0) {
-    errors = errors.filter((error) => !loneElided.errors.has(error));
-    directives = directives.map((directive) => {
-      if (!loneElided.transactions.has(directive)) return directive;
-      const booked = { ...directive, postings: [] } as DirectiveJson;
-      inheritDirectiveSourceId(directive, booked);
-      return booked;
-    });
+  if (mismatchedPrices) {
+    restoreMismatchedPrices(directives, engineFiles, entryPoint);
   }
+  // Before the refusals below, whose prices the engine drew too.
+  const withDrawn = withMismatchedPricesDrawn(
+    directives,
+    new Set(unbookedTransactions(errors, directives)),
+    engineFiles,
+    entryPoint,
+  );
+  const redrawnPrices = withDrawn !== directives;
+  directives = withDrawn;
   if (sourceDetails !== undefined) {
     directives = mergeSourceSyntax(directives, sourceDetails);
   }
@@ -1713,18 +1752,10 @@ async function parseLedgerFilesUncached(
     }
 
     if (hasHandledPlugin) {
-      // Padded and checked with every account open from the first day, as
-      // Beancount pads and checks (w31-routine/343).
-      const opened = streamWithAccountsOpenFromStart(directives);
       paddingTransactions = await expandTransformedPads(
-        opened ?? directives,
+        directives,
         files[entryPoint],
       );
-      const verdicts =
-        opened !== undefined && validatedTransformed
-          ? await transformedValidationErrors(opened, files[entryPoint])
-          : null;
-      if (verdicts !== null) errors = withBalanceVerdictsOf(errors, verdicts);
     }
   }
 
@@ -1810,6 +1841,7 @@ async function parseLedgerFilesUncached(
       ...autoPostings.refused,
       ...uncategorized.refused,
     ]),
+    lotlessTransactions(errors, directives),
   );
   reduced.refused.forEach(markUnbookedDirective);
   errors = [
@@ -1832,18 +1864,15 @@ async function parseLedgerFilesUncached(
     engineFiles,
     entryPoint,
   );
-  // Stock's `implicit_prices` reads each `NONE` lot dated; the engine's read
-  // the ones it left undated as one lot, and drew other prices (w31-routine/365).
-  // And stock lists a drawn price at its transaction's line, among the day's
+  // Stock lists a drawn price at its transaction's line, among the day's
   // written prices; the engine lists the ones it draws after them (w31-routine/368).
   const drawn = withStockImplicitPrices(
     directives,
     new Set([...unbookedTransactions(errors, directives), ...settled]),
     engineFiles,
     entryPoint,
-    datedNoneLots,
   );
-  const stockImplicitPrices = drawn !== directives;
+  const stockImplicitPrices = redrawnPrices || drawn !== directives;
   directives = drawn;
   // Where the posting's group leaves another number out, stock reports that
   // alone (w31-routine/220).
@@ -1910,7 +1939,20 @@ async function parseLedgerFilesUncached(
   // Beancount's noduplicates compares every entry by its fields, on the
   // later copy; the engine's compared transactions only, as written.
   errors = reconcileDuplicateErrors(errors, directives, files, entryPoint);
-  errors = [...errors, ...midCurrencyToleranceErrors(files, entryPoint)];
+  // Since 0.25 the engine refuses that line too, as an unexpected `~`; this
+  // error, which names the fix, stands in for it (w6/m14).
+  const tolerances = midCurrencyToleranceErrors(files, entryPoint);
+  const toleranceLines = new Set(
+    tolerances.map((error) => `${error.file}\u0000${error.line}`),
+  );
+  errors = [
+    ...errors.filter(
+      (error) =>
+        error.code !== "P0012" ||
+        !toleranceLines.has(`${error.file}\u0000${error.line}`),
+    ),
+    ...tolerances,
+  ];
   // Stock refuses an unquoted booking method, a second commodity directive, a
   // metadata key repeated on a transaction or posting, a posting's negative
   // price, merge cost, repeated cost component, or cost and price in two
@@ -1936,24 +1978,61 @@ async function parseLedgerFilesUncached(
     // (w31-routine/270).
     ...linesRestated(scanned),
   ]);
+  // Stock's words for a line the engine refused stand where the engine's
+  // stood, with the scan's words for the file's lines before it, so a parse
+  // error keeps its place in line order before what the engine checked after
+  // it, as in stock (w6/m14).
+  // Each file's scanned words in line order, taken from the front, so the
+  // merge stays linear in a file of thousands of refused lines.
+  const placed = new Set<BeancountError>();
+  const scannedByFile = new Map<string | null, BeancountError[]>();
+  for (const error of scanned) {
+    const inFile = scannedByFile.get(error.file);
+    if (inFile) inFile.push(error);
+    else scannedByFile.set(error.file, [error]);
+  }
+  for (const inFile of scannedByFile.values()) {
+    inFile.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
+  }
+  const taken = new Map<string | null, number>();
+  const inPlaceOf = (refused: BeancountError): BeancountError[] => {
+    const inFile = scannedByFile.get(refused.file) ?? [];
+    let at = taken.get(refused.file) ?? 0;
+    const from = at;
+    while (
+      at < inFile.length &&
+      (inFile[at]!.line ?? 0) <= (refused.line ?? 0)
+    ) {
+      placed.add(inFile[at]!);
+      at += 1;
+    }
+    taken.set(refused.file, at);
+    return inFile.slice(from, at);
+  };
+  // Since 0.25 the engine refuses a number whose commas stock refuses
+  // (`{1,2 USD}`) as `invalid number '1,2'`, where the scan has stock's
+  // ValueError for it (w31-routine/321, w6/m14).
+  const numberFormatLines = new Set(
+    scanned
+      .filter((said) =>
+        said.message.startsWith("ValueError: Invalid number format"),
+      )
+      .map((said) => `${said.file}\u0000${said.line}`),
+  );
+  const numberRestated = (error: BeancountError) =>
+    error.code === "P0005" &&
+    numberFormatLines.has(`${error.file}\u0000${error.line}`);
   errors = [
-    ...errors.filter(
-      (error) =>
-        !ENGINE_PIPE_ERROR.test(error.message) &&
-        !(
-          error.code === "P0012" &&
-          restated.has(`${error.file}\u0000${error.line}`)
-        ),
+    ...errors.flatMap((error) =>
+      ENGINE_PIPE_ERROR.test(error.message)
+        ? []
+        : (error.code === "P0012" &&
+              restated.has(`${error.file}\u0000${error.line}`)) ||
+            numberRestated(error)
+          ? inPlaceOf(error)
+          : [error],
     ),
-    ...scanned,
-    // Stock reads an account part that starts with another script's digit
-    // (`Assets:Bank:۱۲۳۴`); the engine read the parent. The parse never sees
-    // such a directive, and this names the account at each line (w31-routine/212).
-    ...unreadableAccountErrors(files, entryPoint),
-    // Stock reads a futures currency with a digit after its slash (`/6E`);
-    // the engine read `2 /6E` as two sixths of `E`. The parse never sees such
-    // a directive, and this names the currency at each line (w31-routine/250).
-    ...unreadableCurrencyErrors(files, entryPoint),
+    ...scanned.filter((error) => !placed.has(error)),
   ];
   // Stock refuses an account whose first part starts with a caseless or
   // titlecase letter (`Expenses:食物`) or whose root no option names, on
@@ -2000,18 +2079,15 @@ async function parseLedgerFilesUncached(
     entryPoint,
     droppedDrains,
   ));
-  // The engine reads a balance, note, close, pad or document naming an
-  // account currency_accounts opens as never opened (w31-routine/313).
-  const currencyAccounts = checkCurrencyAccounts(
-    directives,
-    errors,
-    files,
-    entryPoint,
-  );
-  errors = currencyAccounts.errors;
+  // Since 0.25 the engine reads a balance, note, close, pad or document
+  // naming an account currency_accounts opens as stock does (w31-routine/313,
+  // w6/m14).
+  // Since 0.25 the engine checks close_tree's closes itself (w6/m14).
   errors = [
     ...errors,
-    ...inactiveAfterGeneratedCloses(directives, files, entryPoint),
+    ...inactiveAfterGeneratedCloses(directives, files, entryPoint).filter(
+      (made) => !errors.some((error) => sameError(error, made)),
+    ),
   ];
   // The engine checks only transactions against a close (w21/756).
   errors = [...errors, ...inactivePads(directives, files, entryPoint)];
@@ -2037,31 +2113,11 @@ async function parseLedgerFilesUncached(
   // source they were checked against, those blanked (w31-routine/195).
   let uncounted: ReadonlySet<DirectiveJson> = new Set();
   let checkedFiles = engineFiles;
-  // The stream a plugin transformed, so checked (w31-routine/343).
-  let checkedStream: readonly DirectiveJson[] = directives;
+  // The stream the pads and balances were checked over. Since 0.25 the
+  // engine pads and checks them over every posting, an account's before its
+  // open or never opened too, as Beancount does (w31-routine/343, w6/m14).
+  const checkedStream: readonly DirectiveJson[] = directives;
   if (steps.pad || steps.balance) {
-    // The engine pads and checks balances without the postings of an account
-    // before its open, or never opened; Beancount reads every one (w31-routine/343).
-    // The padding and the balance verdicts come from the source with each
-    // such account open from the first day; the inactive-account errors stay.
-    // A plugin's stream was padded and checked so already.
-    if (hasHandledPlugin) {
-      checkedStream = streamWithAccountsOpenFromStart(directives) ?? directives;
-    } else {
-      const opened = withAccountsOpenFromStart(
-        engineFiles,
-        entryPoint,
-        raw.directives,
-      );
-      if (opened !== undefined) {
-        const rerun =
-          (await snapshotBookedInStockOrder(opened, entryPoint)) ??
-          (await withLedger(opened, entryPoint, snapshotOf));
-        paddingTransactions = rerun.paddingTransactions;
-        errors = withBalanceVerdictsOf(errors, rerun.errors);
-        checkedFiles = opened;
-      }
-    }
     // Beancount pads and checks balances over what booking returned, without
     // the transactions it refused; the engine counts some of them (w31-routine/195).
     const refused = new Set<DirectiveJson>([
@@ -2129,15 +2185,14 @@ async function parseLedgerFilesUncached(
     ...padAtCostErrors(directives, padding.balances, errors, files, entryPoint),
   ];
   // The engine's errors for the source the balances were checked against,
-  // with pads blanked (`blanked`), or for the stream a plugin transformed with
-  // `removed` swapped for `standIns`. Checked again as the first pass was: the
+  // with pads blanked (`blanked`), or for the stream a plugin transformed
+  // without the pads `removed`. Checked again as the first pass was: the
   // blanked source has no amortize_over or forecast copies, so every balance
   // on an account a plugin moved failed against the untransformed postings
   // (w21/704).
   const recheck = (
     blanked: FileMap,
     removed: readonly DirectiveJson[],
-    standIns: readonly DirectiveJson[],
   ): Promise<readonly BeancountError[] | null> => {
     if (!validatedTransformed) {
       return snapshotBookedInStockOrder(blanked, entryPoint).then(
@@ -2148,25 +2203,21 @@ async function parseLedgerFilesUncached(
           ),
       );
     }
-    // Every used pad can be removed (w31-routine/014): look each up once. A stream
-    // that does not render (null) leaves the first run's verdicts.
+    // A stream that does not render (null) leaves the first run's verdicts.
     const gone = new Set<DirectiveJson>([...removed, ...uncounted]);
     return transformedValidationErrors(
-      [
-        ...checkedStream.filter((directive) => !gone.has(directive)),
-        ...standIns,
-      ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
+      checkedStream
+        .filter((directive) => !gone.has(directive))
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
       files[entryPoint],
     );
   };
   if (steps.pad) {
-    const hidden = await errorsHiddenByUnusedPads(
+    const hidden = errorsHiddenByUnusedPads(
       directives,
       padding.paddingTransactions,
       checkedFiles,
       errors,
-      recheck,
-      currencyAccounts.unchecked,
       entryPoint,
     );
     const cleared = new Set(hidden.cleared);
@@ -2182,7 +2233,7 @@ async function parseLedgerFilesUncached(
     : [];
   const unpadded = pads.length > 0 ? withoutPads(checkedFiles) : undefined;
   if (unpadded !== undefined) {
-    const verdicts = await recheck(unpadded, pads, []);
+    const verdicts = await recheck(unpadded, pads);
     if (verdicts !== null) {
       errors = withUnpaddedBalanceVerdicts(errors, verdicts);
     }
@@ -2415,28 +2466,90 @@ export async function queryLedgerFilesResult(
  * cost more than the query itself on a large ledger.
  */
 const queryStreams = new WeakMap<LedgerSnapshot, MaterializedDirectiveStream>();
+/** The same with every account opened as written, where the two differ. */
+const accountStreams = new WeakMap<
+  LedgerSnapshot,
+  MaterializedDirectiveStream
+>();
+
+/**
+ * Whether a pad wrote `transaction`: one the parse generated, with the
+ * narration stock gives padding. A user's own `P` entry is booked like any
+ * other, and a plugin's copy of one is generated too (w6/m14).
+ */
+const isPadding = (
+  transaction: Extract<DirectiveJson, { type: "transaction" }>,
+): boolean =>
+  transaction.flag === "P" &&
+  isGeneratedDirective(transaction) &&
+  transaction.narration?.startsWith("(Padding inserted for Balance of ") ===
+    true;
+
+/**
+ * The accounts whose padding adds a commodity they also hold at cost. Stock
+ * pads after it books, so a sale at cost never meets the padding; the engine
+ * books the copy with the padding in it, took such a sale for a reduction no
+ * lot matched, and BQL lost the whole transaction (w6/m14). The copy opens
+ * them `"NONE"`, but not for a query that lists the accounts table, and what
+ * `PRINT FROM` prints is put back (`written-bookings.ts`).
+ */
+function accountsPaddedBesideLots(
+  directives: readonly DirectiveJson[],
+): ReadonlySet<string> {
+  const padded = new Set<string>();
+  const atCost = new Map<string, string>();
+  const key = (account: string, currency: string) =>
+    `${account}\u0000${currency}`;
+  for (const directive of directives) {
+    if (directive.type !== "transaction") continue;
+    for (const { account, units, cost } of directive.postings) {
+      if (units === undefined) continue;
+      if (cost != null) atCost.set(key(account, units.currency), account);
+      else if (isPadding(directive)) padded.add(key(account, units.currency));
+    }
+  }
+  return new Set(
+    [...atCost].flatMap(([held, account]) => (padded.has(held) ? account : [])),
+  );
+}
 
 function queryStreamOf(
   snapshot: LedgerSnapshot,
   files: FileMap,
   entryPoint: string,
+  listsAccounts: boolean,
 ): MaterializedDirectiveStream {
-  let stream = queryStreams.get(snapshot);
+  const streams = listsAccounts ? accountStreams : queryStreams;
+  let stream = streams.get(snapshot);
   if (stream === undefined) {
+    const matchesNoLot = accountsPaddedBesideLots(snapshot.directives);
+    if (listsAccounts && matchesNoLot.size === 0) {
+      return queryStreamOf(snapshot, files, entryPoint, false);
+    }
     stream = materializeDirectiveStreamWithSourceMap(
       // What the snapshot leaves out of every balance stays out of BQL:
       // written out booked, a transaction refused for a cost currency stock
-      // cannot tell read as clean again (w31-routine/198).
+      // cannot tell read as clean again (w31-routine/198). Stock keeps a
+      // transaction whose booking failed without its postings, so PRINT and
+      // `#entries` see it, and drops one it cannot categorize (w6/m14).
       snapshot.directives.filter(
-        (directive) => !isUnbookedDirective(directive),
+        (directive) =>
+          !isUnbookedDirective(directive) ||
+          (directive.type === "transaction" &&
+            !isUncategorizedDirective(directive)),
       ),
       files[entryPoint],
       {
-        omitPadDirectives: true,
+        // A pad beside its padding pads nothing more, so PRINT and `#entries`
+        // list it as stock does. Raw mode pads nothing where the engine still
+        // would, so there the line stays out (w21/656, w6/m14).
+        omitPadDirectives: !opsSteps(files, entryPoint).pad,
         quotedMeta: quotedMetaInSource(files, entryPoint),
+        headerOnly: isUnbookedDirective,
+        ...(!listsAccounts && { matchesNoLot }),
       },
     );
-    queryStreams.set(snapshot, stream);
+    streams.set(snapshot, stream);
   }
   return stream;
 }
@@ -2445,15 +2558,15 @@ function queryStreamOf(
 export async function queryLedgerFilesResultInProcess(
   source: FileMap,
   entryPoint: string,
-  written: string,
+  query: string,
   options: QueryLedgerOptions = {},
 ): Promise<QueryResult> {
-  // A posting's `entry.accounts` is its `accounts` (w31-routine/631): every
-  // guard and rewrite below, and the engine, read the column the user meant.
-  const query = withEntryAccounts(written);
   const files = filesAsStockLexes(source);
-  const parseOptions: ParseLedgerOptions =
-    options.repoPaths === undefined ? {} : { repoPaths: options.repoPaths };
+  const parseOptions: ParseLedgerOptions = {
+    ...(options.repoPaths !== undefined && { repoPaths: options.repoPaths }),
+    // The entries' own files and lines, for the copy's (w6/m14).
+    ...(mayListEntryLocations(query) && { includeSourceDetails: true }),
+  };
   let parsedSnapshot: Promise<LedgerSnapshot> | undefined;
   const snapshotOf = () =>
     (parsedSnapshot ??= parseLedgerFilesInProcess(
@@ -2484,6 +2597,9 @@ export async function queryLedgerFilesResultInProcess(
     sourceHasTaggedDocument(files) ||
     sourcePushesTagsOverNotes(files) ||
     sourceHasPad(files) ||
+    (WEIGHS_COST.test(query) &&
+      sourceLeavesCostNumberOut(files) &&
+      !readsLocation(query)) ||
     // The engine's `entry_meta` lets a push override the entry's key (w31-routine/028).
     sourceMayShadowPushedMeta(files) ||
     // The engine lists a day's entries from two files in load order, stock by
@@ -2517,13 +2633,15 @@ export async function queryLedgerFilesResultInProcess(
       (await snapshotOf()).rebookedLots === true) ||
     // And the prices stock's implicit_prices draws (w31-routine/365), in the order
     // stock lists a day's prices (w31-routine/368).
-    (sourceMayDrawOtherPrices(files, entryPoint) &&
+    ((sourceMayDrawOtherPrices(files, entryPoint) ||
+      writesMismatchedPrice(files)) &&
       (await snapshotOf()).stockImplicitPrices === true) ||
     // And `meta()` on a note, event, price or other directive inside a
     // `pushmeta`, which stock gives none of it (w31-routine/370).
     (sourcePushesMeta(files) && (await snapshotOf()).unpushedMeta === true);
+  const listsAccounts = readsAccountsTable(query);
   const streamOf = async () =>
-    queryStreamOf(await snapshotOf(), files, entryPoint);
+    queryStreamOf(await snapshotOf(), files, entryPoint, listsAccounts);
   let materialized = needsMaterializedStream ? await streamOf() : undefined;
   let queryEntryPoint = needsMaterializedStream
     ? MATERIALIZED_ENTRY_POINT
@@ -2551,7 +2669,140 @@ export async function queryLedgerFilesResultInProcess(
       )
     ).files;
   }
-  const stream = materialized;
+  const answerOver = async (
+    source: FileMap,
+    sourceEntryPoint: string,
+    stream: MaterializedDirectiveStream | undefined,
+  ) => {
+    // Stock values at the price directives, the engine at a newer trade too:
+    // the quotes in force are written again on the trades' days (w6/m14). A
+    // ledger read as written has them in its own live parse, which spares the
+    // snapshot's.
+    const prices =
+      readsPrices(query) && sourceMayTrade(files)
+        ? stream === undefined
+          ? await liveTradedPrices(source, sourceEntryPoint, options.repoPaths)
+          : tradedPricesOf(await snapshotOf(), ({ directives }) => directives)
+        : undefined;
+    const priced = withQuotesRestated(
+      source,
+      sourceEntryPoint,
+      prices?.restated ?? [],
+    );
+    const answerTo = (text: string) =>
+      answerQuery(
+        files,
+        entryPoint,
+        text,
+        priced,
+        sourceEntryPoint,
+        stream,
+        options.repoPaths,
+      );
+    const answer = await answerTo(query);
+    if (answer === REFUSES_EVERY_QUERY || answer.columns.length === 0) {
+      return answer;
+    }
+    const atLots = prices?.unquoted.size ? atLotsOf(query) : undefined;
+    if (atLots === undefined) return answer;
+    const lots = await answerTo(atLots);
+    return lots === REFUSES_EVERY_QUERY
+      ? answer
+      : (unquotedValueError(query, lots, prices!.unquoted) ?? answer);
+  };
+  const answer = await answerOver(queryFiles, queryEntryPoint, materialized);
+  if (answer !== REFUSES_EVERY_QUERY) return answer;
+  // Since 0.25 the engine answers no query over a source it could not parse
+  // in full or a transaction it could not book, where stock answers over the
+  // entries it loaded (w6/m14): the snapshot holds those, written out.
+  const stream = await streamOf();
+  return answerOver(
+    (
+      await withoutUnbookedSource(
+        stream.files,
+        MATERIALIZED_ENTRY_POINT,
+        options.repoPaths,
+      )
+    ).files,
+    MATERIALIZED_ENTRY_POINT,
+    stream,
+  ) as Promise<QueryResult>;
+}
+
+/** A parse's traded prices, read once while the parse stays cached. */
+const tradedPricesByParse = new WeakMap<object, TradedPrices>();
+
+function tradedPricesOf<T extends object>(
+  parse: T,
+  directivesOf: (parse: T) => readonly DirectiveJson[],
+): TradedPrices {
+  let prices = tradedPricesByParse.get(parse);
+  if (prices === undefined) {
+    prices = tradedPrices(directivesOf(parse));
+    tradedPricesByParse.set(parse, prices);
+  }
+  return prices;
+}
+
+/** The traded prices of `files`, read off the live ledger its queries share. */
+async function liveTradedPrices(
+  files: FileMap,
+  entryPoint: string,
+  repoPaths: readonly string[] | undefined,
+): Promise<TradedPrices> {
+  const key = buildSnapshotCacheKey({
+    files,
+    entryPoint,
+    effectiveToday: localTodayStr(),
+    repoPaths,
+    applyTsPlugins: undefined,
+    includeSourceDetails: undefined,
+  });
+  return queryLedgerCache.withLedger(
+    key,
+    async () => ledgerFromFiles(await loadRustledger(), files, entryPoint),
+    (ledger) => tradedPricesOf(ledger, (live) => live.getDirectives()),
+  );
+}
+
+/** What {@link answerQuery} gives for a ledger the engine answers no query over. */
+const REFUSES_EVERY_QUERY = Symbol("refuses every query");
+
+/**
+ * Whether the engine refuses every query over `ledger`, as 0.25 does over a
+ * source it could not parse in full or a transaction it could not book: a
+ * query that reads no row gets no columns. Read once per parsed ledger, and
+ * only for one with errors, as both of those leave: a valid ledger answers
+ * without the extra query (w6/m14).
+ */
+const refusesEveryQuery = new WeakMap<Ledger, boolean>();
+
+function refusesQueries(ledger: Ledger): boolean {
+  let refuses = refusesEveryQuery.get(ledger);
+  if (refuses === undefined) {
+    refuses =
+      !ledger.isValid() &&
+      ledger.query("SELECT date LIMIT 0").columns.length === 0;
+    refusesEveryQuery.set(ledger, refuses);
+  }
+  return refuses;
+}
+
+/**
+ * `query` over `queryFiles`, the source {@link queryLedgerFilesResultInProcess}
+ * settled on, `stream` the snapshot's when it is written out; or
+ * {@link REFUSES_EVERY_QUERY} for a source the engine answers no query over,
+ * which is not the snapshot's.
+ */
+async function answerQuery(
+  files: FileMap,
+  entryPoint: string,
+  query: string,
+  queryFiles: FileMap,
+  queryEntryPoint: string,
+  stream: MaterializedDirectiveStream | undefined,
+  repoPaths: readonly string[] | undefined,
+): Promise<QueryResult | typeof REFUSES_EVERY_QUERY> {
   // Reuse a LIVE parsed ledger across queries on the same content: a query
   // needs the WASM object (the snapshot cache can't serve it), and re-running
   // Ledger.fromFiles per query is an expensive synchronous parse. Request-path
@@ -2562,12 +2813,10 @@ export async function queryLedgerFilesResultInProcess(
     files: queryFiles,
     entryPoint: queryEntryPoint,
     effectiveToday: localTodayStr(),
-    repoPaths: options.repoPaths,
+    repoPaths,
     applyTsPlugins: undefined,
     includeSourceDetails: undefined,
   });
-  // A `%` flag is read as its stand-in in the engine's flag columns (w31-routine/192).
-  const percentFlag = percentFlagStandIn(queryFiles);
   const mod = await loadRustledger();
   // QueryResult is plain JSON copied out of the WASM, so it stays valid after
   // the ledger is released/evicted.
@@ -2575,6 +2824,9 @@ export async function queryLedgerFilesResultInProcess(
     key,
     async () => ledgerFromFiles(mod, queryFiles, queryEntryPoint),
     (ledger) => {
+      if (stream === undefined && refusesQueries(ledger)) {
+        return REFUSES_EVERY_QUERY;
+      }
       if (stream !== undefined) {
         const parseErrors = ledger
           .getErrors()
@@ -2588,30 +2840,16 @@ export async function queryLedgerFilesResultInProcess(
       }
       try {
         // An impossible date stops stock's parser before anything else does.
-        // Expand `BALANCES … WHERE …` before SELECT-scoped guards and rewriters
-        // (w31-routine/598); all BALANCES-aware pre-guards above still read the
-        // user's original query.
-        const balancesExpanded = withStockBalancesWhere(query);
         const refused =
           dateLiteralError(query) ??
           parseDateLiteralError(query, localTodayStr()) ??
           integerOverflowError(query) ??
           ordinalRangeError(query) ??
           windowFromError(query) ??
-          atValueError(query) ??
-          clearScopeError(
-            query,
-            () =>
-              deriveReportAccounts({
-                source: files[entryPoint],
-                operatingCurrencies: [],
-              }).clamp,
-          ) ??
-          printFromError(query) ??
           starAliasError(query) ??
           idColumnError(query) ??
           costColumnError(query) ??
-          quotedColumnError(query) ??
+          fromColumnError(query) ??
           compositeComparisonError(query) ??
           inventoryGroupByError(query) ??
           valueTargetError(query, () =>
@@ -2620,20 +2858,13 @@ export async function queryLedgerFilesResultInProcess(
           joinstrArityError(query) ??
           functionGapError(query) ??
           stringConcatError(query) ??
-          dateArithmeticError(query) ??
-          mixedComparisonError(query) ??
-          // After the guards above, so a window, ordinal or quoted name they
-          // refuse beside `entry.from` keeps its refusal (w31-routine/631).
-          entryAttributeError(balancesExpanded) ??
-          // Last: a guard above names a composite comparison more exactly.
-          entryAccountsError(query) ??
-          otherAccountsError(balancesExpanded, () =>
-            repeatedAccountsIn(ledger),
-          ) ??
-          postingAccountsError(balancesExpanded, () =>
-            repeatedAccountsIn(ledger),
-          );
+          mixedComparisonError(query);
         if (refused !== undefined) return refused;
+        // The copy's `filename` and `lineno` are not the ledger's (w6/m14).
+        if (stream !== undefined) {
+          const located = materializedLocationError(query);
+          if (located !== undefined) return located;
+        }
         // After the guards, which read the user's spelling (w31-routine/209).
         const run = (text: string) =>
           queryAsStock(mod, ledger, text, queryFiles);
@@ -2642,19 +2873,24 @@ export async function queryLedgerFilesResultInProcess(
         // whether a successful query would return arbitrary first-row values.
         if (result.errors.some((error) => error.severity === "error"))
           return result;
-        return (
+        const answered =
           groupByCoverageError(query) ??
-          collapsedInventoryCostError(balancesExpanded, result, run) ??
-          convertedInventoryValueError(balancesExpanded, result, run) ??
           unresolvedNameError(query, result, run) ??
           // A convert() date the query path cannot read as stock's NULL
           // reads NULL on a row the answer converted (w31-routine/643).
           nullPriceDateError(query, run) ??
-          // The engine lists BALANCES by name, stock by account type (w31-routine/268).
-          withStockBalancesOrder(query, result, () =>
-            accountTypeRoots(files[entryPoint]),
-          )
-        );
+          result;
+        return stream === undefined
+          ? answered
+          : withWrittenBookings(
+              query,
+              withoutMaterializedLocations(
+                answered,
+                MATERIALIZED_ENTRY_POINT,
+                stream.sourceByLine,
+              ),
+              stream.writtenBookings,
+            );
       } catch (error) {
         if (isUnsupportedIntegerResultError(error)) {
           return unsupportedIntegerResultQueryError(
@@ -2665,32 +2901,7 @@ export async function queryLedgerFilesResultInProcess(
       }
     },
   );
-  return withPercentFlagCells(
-    query === written ? answer : withColumnsAsWritten(mod, answer, written),
-    percentFlag,
-  );
-}
-
-/**
- * The engine's answer under the column names it gives the query as written,
- * which it names after `accounts` where the user wrote `entry.accounts`
- * (w31-routine/631). Those names come from the same query on an empty ledger,
- * as in {@link queryAsStock}, and a PIVOT BY's value columns keep theirs.
- */
-function withColumnsAsWritten(
-  mod: RustledgerModule,
-  result: QueryResult,
-  written: string,
-): QueryResult {
-  if (result.errors.some((error) => error.severity === "error")) return result;
-  const { columns } = mod.query("", written) as QueryResult;
-  if (columns.length === 0 || columns.length > result.columns.length) {
-    return result;
-  }
-  return {
-    ...result,
-    columns: [...columns, ...result.columns.slice(columns.length)],
-  };
+  return answer;
 }
 
 /**
@@ -2698,21 +2909,19 @@ function withColumnsAsWritten(
  * reads differently read as stock reads them: `BALANCES … WHERE …`
  * (w31-routine/598), `GROUP BY` and `DISTINCT` keys
  * (w31-routine/235), `cost_label` (w31-routine/209), `parent()` and `leaf()` (w31-routine/210),
- * `accounts` on `#entries` (w31-routine/249), the `findfirst()` match (w31-routine/253), the
- * zero `only()` reads (w31-routine/254), `other_accounts` and `accounts` of a
- * transaction that names an account twice (w31-routine/304, w31-routine/352), a short year
- * in a one-argument `parse_date()` (w31-routine/327), and the `date_part` fields,
- * `date_trunc` units, `getitem(open_meta(account), key)` and `#entries` /
- * `#transactions` `has_account()` stock reads and the engine refuses
- * (w31-routine/328, w31-routine/621), and a
- * metadata value compared with a typed one, converted to its type (w31-routine/372),
- * the computed integer arguments of `substr()`, `round()` and `root()` and
- * a negative `root()` count (w31-routine/641), and a `getprice()` or
- * `convert()` date that reads NULL (w31-routine/643).
+ * the zero `only()` reads (w31-routine/254), a short year in a one-argument
+ * `parse_date()` (w31-routine/327), the `date_part` fields, `date_trunc` units and
+ * `getitem(open_meta(account), key)` stock reads and the engine refuses
+ * (w31-routine/328), a metadata value compared with a typed one, converted to
+ * its type (w31-routine/372), the computed integer arguments of `substr()`,
+ * `round()` and `root()` and a negative `root()` count (w31-routine/641), and
+ * a `getprice()` or `convert()` date that reads NULL (w31-routine/643). Since 0.25 the engine reads `accounts` on `#entries`,
+ * `findfirst()`, `other_accounts`, `accounts` and the `has_account()` of
+ * `#entries` and `#transactions` as stock does, and their rewrites are gone
+ * (w6/m14).
  * If the rewritten query fails and `withStockOnly` changed it (`only()` of one
  * posting's position or amount, which `filter_currency()` refuses, or an
- * ungrouped `only()` over an empty explicit `FROM` table, where rustledger
- * 0.24.0 fails `convert()`'s literal currency — issue #902), the query retries
+ * ungrouped `only()` over an empty explicit `FROM` table), the query retries
  * without `withStockOnly` first so every other stock rewrite, column-name
  * preservation and `finish()` stay active (w31-routine/507). If it still fails
  * (or `withStockOnly` made no change), the query runs again as written but for
@@ -2744,46 +2953,24 @@ function queryAsStock(
     withStockMetaComparisons(withStockNullPriceDates(base)),
     localTodayStr(),
   );
-  const entries = withStockEntryAccounts(dates.query, () =>
-    entryAccountsIn(ledger),
-  );
-  const others = withStockOtherAccounts(entries.query, () =>
-    repeatedAccountsIn(ledger),
-  );
-  const accounts = withStockPostingAccounts(others.query, () =>
-    repeatedAccountsIn(ledger),
-  );
   const groups = withStockGroupKeys(
-    withStockOpenMeta(withStockDateFields(accounts.query)),
+    withStockOpenMeta(withStockDateFields(withAccountDates(dates.query))),
   );
   // `groups` drops any hidden sort-key columns it added for a rewritten
-  // SELECT DISTINCT (w31-routine/497), before the others drop theirs and
-  // `accounts` fills its cells by their visible place.
-  const finish = (result: QueryResult) =>
-    accounts.finish(
-      dates.finish(entries.finish(others.finish(groups.finish(result)))),
-    );
+  // SELECT DISTINCT (w31-routine/497).
+  const finish = (result: QueryResult) => dates.finish(groups.finish(result));
   // Last, so the integer arguments the other rewrites build are read too and
   // the `parent()` calls a negative `root()` count runs as stay the engine's
   // own (w31-routine/641).
   const withoutOnly = withStockIntegerArguments(
-    withStockHasAccount(
-      withStockFindfirst(
-        withStockParentLeaf(
-          withStockCostLabel(
-            // After the GROUP BY keys: a SELECT DISTINCT they ran as a
-            // GROUP BY already carries its stock ORDER BY keys as hidden
-            // columns (w31-routine/497), while an explicit GROUP BY keeps
-            // its ORDER BY as written (w31-routine/353).
-            withStockOrderKeys(groups.query),
-          ),
-        ),
+    withStockParentLeaf(
+      withStockCostLabel(
+        // After the GROUP BY keys: a SELECT DISTINCT they ran as a GROUP BY
+        // already carries its stock ORDER BY keys as hidden columns
+        // (w31-routine/497), while an explicit GROUP BY keeps its ORDER BY as
+        // written (w31-routine/353).
+        withStockOrderKeys(groups.query),
       ),
-      // After findfirst(), whose anchoring is for the calls the user wrote.
-      (pattern) =>
-        hasAccountIds(entryAccountsIn(ledger), pattern, (text) =>
-          ledger.query(text),
-        ),
     ),
   );
   // Applied last so a `filter_currency()` / empty-table `convert()` refusal
@@ -2859,37 +3046,6 @@ function queryAsStock(
 }
 
 /**
- * The ledger's five root names in stock's account-type order (`name_assets`,
- * `name_liabilities`, `name_equity`, `name_income`, `name_expenses`), from the
- * entry file's `option` lines, which are the ones the engine and stock read.
- */
-function accountTypeRoots(source: string | undefined): string[] {
-  const { roots } = deriveReportAccounts({ source, operatingCurrencies: [] });
-  return [
-    roots.assets,
-    roots.liabilities,
-    roots.equity,
-    roots.income,
-    roots.expenses,
-  ];
-}
-
-/**
- * Stock's `accounts` of each `#entries` row the engine reads none for, read
- * once for each parsed ledger the query cache holds (w31-routine/249).
- */
-const entryAccountsByLedger = new WeakMap<Ledger, EntryAccounts>();
-
-function entryAccountsIn(ledger: Ledger): EntryAccounts {
-  let accounts = entryAccountsByLedger.get(ledger);
-  if (accounts === undefined) {
-    accounts = entryAccountsOf(ledger.getDirectives());
-    entryAccountsByLedger.set(ledger, accounts);
-  }
-  return accounts;
-}
-
-/**
  * The rows of the ledger's largest table, as many as any SELECT reads: its
  * postings, or its entries where they are more. Read once for each parsed
  * ledger the query cache holds, and only for a query that does too much work
@@ -2930,29 +3086,12 @@ function valueWidthsIn(ledger: Ledger, files: FileMap): ValueWidths {
 }
 
 /**
- * The transactions that name an account on two or more postings, read once
- * for each parsed ledger the query cache holds (w31-routine/304).
- */
-const repeatedAccountsByLedger = new WeakMap<Ledger, RepeatedAccounts>();
-
-function repeatedAccountsIn(ledger: Ledger): RepeatedAccounts {
-  let repeats = repeatedAccountsByLedger.get(ledger);
-  if (repeats === undefined) {
-    repeats = repeatedAccountsOf(ledger.getDirectives());
-    repeatedAccountsByLedger.set(ledger, repeats);
-  }
-  return repeats;
-}
-
-/**
  * `files` without the transactions that fail booking, or as given when none
  * does: the engine's own failures, and the AVERAGE sales (w31-routine/183) and the
  * costs of a currency it cannot tell (w31-routine/198) Beancount refuses while the
  * engine books them. A transaction whose sale fails in one currency group
  * loses that group's postings alone, as the snapshot books it (w31-routine/201), and
- * a `@@` sale the engine split across lots reads stock's per-unit price,
- * written over the total as the snapshot writes it (w31-routine/206), and an elided
- * leg beside a sale whose lot booking picks reads stock's number where the
+ * an elided leg beside a sale whose lot booking picks reads stock's number where the
  * engine fills another (w31-routine/234). The probe parse is the one the query
  * reuses when nothing else is dropped or written.
  * `movesLots` says whether a refused transaction the engine booked moved lots
@@ -2969,18 +3108,18 @@ async function withoutUnbookedSource(
   const probe = await probeBookErrors(files, entryPoint, true, repoPaths);
   // Probed again without the failed groups, for what else fails.
   const grouped = probe.groups ?? files;
-  const { bookErrors, movesLots, priced } =
+  const { bookErrors, movesLots } =
     probe.groups === undefined
       ? probe
       : await probeBookErrors(grouped, entryPoint, false, repoPaths);
   const source =
-    (await probeBookedFills(priced ?? grouped, entryPoint, repoPaths)) ??
-    priced ??
-    grouped;
+    (await probeBookedFills(grouped, entryPoint, repoPaths)) ?? grouped;
   if (bookErrors.length === 0) return { files: source, movesLots };
   return {
     files:
-      withoutUnbookedTransactions(source, bookErrors, entryPoint) ?? source,
+      withoutUnbookedTransactions(source, bookErrors, entryPoint, {
+        keepEntries: true,
+      }) ?? source,
     movesLots,
   };
 }
@@ -2990,9 +3129,7 @@ async function withoutUnbookedSource(
  * ledger's refusals, and whether a refused transaction moved lots (see
  * {@link withoutUnbookedSource}). With `byGroup`, `groups` is instead the
  * source with each sale that fails in one currency group commented out, when
- * there is one (w31-routine/201). Otherwise `priced` is the source with stock's
- * per-unit price written over each `@@` sale the engine split across lots,
- * when there is one (w31-routine/206).
+ * there is one (w31-routine/201).
  */
 async function probeBookErrors(
   files: FileMap,
@@ -3003,7 +3140,6 @@ async function probeBookErrors(
   bookErrors: BeancountError[];
   movesLots: boolean;
   groups?: FileMap;
-  priced?: FileMap;
 }> {
   const key = buildSnapshotCacheKey({
     files,
@@ -3035,13 +3171,8 @@ async function probeBookErrors(
       const autos = mayLeaveGroupUnfilled(errors, files);
       const refuses = autos || mayRefuseBookedLots(files, entryPoint);
       const regroups = byGroup && mayFailOneGroup(errors, files, entryPoint);
-      if (!refuses && !regroups) {
-        return {
-          bookErrors: engine,
-          movesLots: false,
-          priced: splitTotalPriceSource(ledger, files, entryPoint),
-        };
-      }
+      if (!refuses && !regroups)
+        return { bookErrors: engine, movesLots: false };
       const directives = stream();
       const groups = regroups
         ? failedCurrencyGroups(directives, errors, files, entryPoint)
@@ -3049,13 +3180,7 @@ async function probeBookErrors(
       if (groups !== undefined) {
         return { bookErrors: [], movesLots: false, groups: groups.files };
       }
-      const priced = splitTotalPriceSource(
-        ledger,
-        files,
-        entryPoint,
-        directives,
-      );
-      if (!refuses) return { bookErrors: engine, movesLots: false, priced };
+      if (!refuses) return { bookErrors: engine, movesLots: false };
       // The refusals read the accounts' lots in stock's order.
       const ordered = restoreEntrySortOrder(
         directives,
@@ -3083,7 +3208,6 @@ async function probeBookErrors(
           // (w31-routine/203).
           withMatchedLotCosts({ directives, errors }, files, entryPoint) !==
             undefined,
-        priced,
       };
     },
   );
@@ -3121,7 +3245,7 @@ async function probeBookedFills(
       if (found === undefined) {
         found =
           withStockBookedFills(
-            readAsWritten(ledger.getDirectives(), files),
+            readAsWritten(ledger.getDirectives()),
             ledger.getErrors(),
             files,
             entryPoint,
@@ -3132,35 +3256,6 @@ async function probeBookedFills(
     },
   );
   return filled ?? undefined;
-}
-
-/** Each probed ledger's {@link splitTotalPriceSource}, `null` for none. */
-const splitTotalPriceSources = new WeakMap<Ledger, FileMap | null>();
-
-/**
- * `files` with stock's per-unit price written over each `@@` sale the engine
- * split across lots in `ledger`, its booking of `files`, as the snapshot
- * writes it (w31-routine/206); `undefined` when it split none. Read once per live
- * ledger, as every query on it probes it again.
- */
-function splitTotalPriceSource(
-  ledger: Ledger,
-  files: FileMap,
-  entryPoint: string,
-  directives?: DirectiveJson[],
-): FileMap | undefined {
-  if (!maySplitTotalPrice(files, entryPoint)) return undefined;
-  let priced = splitTotalPriceSources.get(ledger);
-  if (priced === undefined) {
-    priced =
-      withSplitTotalPrices(
-        directives ?? ledger.getDirectives(),
-        files,
-        entryPoint,
-      ) ?? null;
-    splitTotalPriceSources.set(ledger, priced);
-  }
-  return priced ?? undefined;
 }
 
 /**

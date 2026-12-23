@@ -121,17 +121,10 @@ type Booking = ReadonlyMap<number, Units> | undefined;
 
 /**
  * Whether the engine's numbers leave the transaction off, in a weight
- * currency, by more than stock's tolerance for it on any of `bookings`,
- * where that tolerance is below `ceiling` when one is given. Two engine
- * tolerances pass what stock's refuses. A `*` default: stock takes `*` only
- * for a currency the transaction implies no tolerance for and that has no
- * default of its own (`infer_tolerances` pops it as the fallback), where
- * rustledger 0.24.0 widens every currency to it (w31-routine/229), so `ceiling` is
- * the `*` default. And a cost under `infer_tolerance_from_cost`, whose share
- * stock caps at 0.5 per posting and the engine does not (w31-routine/230), with no
- * ceiling. Such a transaction is weighed again as stock weighs it. One that
- * balances on the engine's numbers, an elided one among them, is not. `DUST`
- * covers the 28th digit, where the two may differ.
+ * currency, by more than stock's tolerance for it on any of `bookings`. Such
+ * a transaction is weighed again as stock weighs it. One that balances on
+ * the engine's numbers, an elided one among them, is not. `DUST` covers the
+ * 28th digit, where the two may differ.
  */
 function stockImbalance(
   directive: Transaction,
@@ -139,7 +132,6 @@ function stockImbalance(
   multiplier: BigNumber,
   defaults: ToleranceDefaults,
   fromCost: boolean,
-  ceiling: BigNumber | undefined,
   bookings: readonly Booking[],
 ): boolean {
   const sums = new Map<string, BigNumber>();
@@ -181,10 +173,7 @@ function stockImbalance(
         implied.get(currency),
         defaults,
       );
-      return (
-        (ceiling === undefined || tolerance.isLessThan(ceiling)) &&
-        sum.abs().plus(DUST).isGreaterThan(tolerance)
-      );
+      return sum.abs().plus(DUST).isGreaterThan(tolerance);
     });
   });
 }
@@ -361,18 +350,15 @@ export function blockFinder(
  * Stock's tolerance follows the same figures: with `infer_tolerance_from_cost`
  * a total price widens its currency by units' half-unit × the per-unit price,
  * where the engine takes the total, so `10.5 EUR @@ 21 USD` against
- * `-20.7 USD` read clean here and stock refuses it. Stock also caps each
- * cost's share at 0.5 (`MAXIMUM_TOLERANCE`), which the engine does not, so
- * `10.7 QAX {101 USD}` against `-1081.3 USD` widened USD by 5.05 here, where
- * stock's 0.5 refuses the -0.6 left over (w31-routine/230).
+ * `-20.7 USD` read clean here and stock refuses it. Since 0.25 the engine
+ * caps each cost's share at 0.5 as stock does (`MAXIMUM_TOLERANCE`,
+ * w31-routine/230, w6/m14).
  *
  * The rule recomputes stock's residual and tolerance for each transaction
  * where the figures can differ: a total cost that does not divide into 28
  * digits, a sale from such a lot, and a price that used all of the engine's
  * precision, or any price with fractional units under
- * `infer_tolerance_from_cost`; and, under that option, a cost with fractional
- * units in a transaction the engine's numbers leave off by more than stock's
- * capped tolerance. A price's kind is read from its source line, since the
+ * `infer_tolerance_from_cost`. A price's kind is read from its source line, since the
  * engine's stream carries a `@@` as the per-unit price. A
  * transaction is left alone when its block is not found, when it elides an
  * amount (stock interpolates it to balance) other than as below, when it is
@@ -382,15 +368,10 @@ export function blockFinder(
  * engine's words and code, so a write is refused `UNBALANCED` as for any
  * other imbalance.
  *
- * The same recheck covers a `*` in `inferred_tolerance_default`: stock reads
- * it only as the fallback for a currency the transaction implies no
- * tolerance for and that has no default of its own, and never widens one it
- * does; the engine widens every currency to it. So under `*:0.01` a one-cent
- * typo (`25.30 USD` against `-25.31 USD`) and under the hosted `*:0.001` a
- * split `3 × 33.333 USD` against `-100 USD` read clean here, where stock
- * refuses both (w31-routine/229). A transaction the engine's numbers leave off by
- * more than stock's tolerance, where that tolerance is below the `*`
- * default, is rechecked.
+ * A `*` in `inferred_tolerance_default` is the fallback for a currency the
+ * transaction implies no tolerance for and that has no default of its own,
+ * in stock and, since 0.25, in the engine; 0.24 widened every currency to it
+ * (w31-routine/229, w6/m14).
  *
  * A sale that takes a whole lot is booked at the lot's units, where the
  * engine keeps the written ones ({@link stockBookedUnits}), and its tolerance
@@ -428,10 +409,9 @@ export function blockFinder(
  * are the ones found so far, and `booked` the units stock books where they
  * differ. The result is the errors to add, the engine's own to withdraw, and
  * `booked` with each elided leg stock fills otherwise.
- * Remove the rule when the engine weighs a total as stock does, caps a
- * cost's share, stops letting `*` widen an implied tolerance and books a
+ * Remove the rule when the engine weighs a total as stock does and books a
  * whole lot at its units; the live checks in `scripts/verify-rustledger.ts`
- * and `scripts/wildcard-tolerance.ts` show when.
+ * show when.
  */
 export function totalRoundingErrors(
   directives: readonly DirectiveJson[],
@@ -446,8 +426,6 @@ export function totalRoundingErrors(
 } {
   const options = toleranceOptions(files[entryPoint]);
   const { fromCost, defaults, multiplier } = options;
-  const star = defaults.get("*");
-  const wildcard = star !== undefined && star.isGreaterThan(0);
   const lots = new Map<string, BigNumber>();
   let unbooked: Set<DirectiveJson> | undefined;
   let find: ReturnType<typeof blockFinder> | undefined;
@@ -466,19 +444,13 @@ export function totalRoundingErrors(
       const units = rebooked?.get(index) ?? directive.postings[index]!.units;
       return units !== undefined && impliedDecimals(units.number) > 0;
     };
-    const capped =
-      fromCost &&
-      directive.postings.some(
-        ({ cost }, index) => cost !== undefined && fractional(index),
-      );
-    const weighed = (ceiling: BigNumber | undefined, bookings: Booking[]) =>
+    const weighed = (bookings: Booking[]) =>
       stockImbalance(
         directive,
         costs,
         multiplier,
         defaults,
         fromCost,
-        ceiling,
         bookings,
       );
     const rebooks =
@@ -503,12 +475,9 @@ export function totalRoundingErrors(
           units !== undefined &&
           (filled(price.number) || (fromCost && fractional(index))),
       ) ||
-      (rebooks
-        ? // Off on the units stock books, or on the written ones the engine
-          // weighed: either may refuse it where the other does not.
-          weighed(undefined, [rebooked, undefined])
-        : (capped || wildcard) &&
-          weighed(capped ? undefined : star, [undefined]));
+      // Off on the units stock books, or on the written ones the engine
+      // weighed: either may refuse it where the other does not.
+      (rebooks && weighed([rebooked, undefined]));
     if (!suspect && !mayElide) continue;
     unbooked ??= new Set(unbookedTransactions(errors, directives));
     if (unbooked.has(directive)) continue;

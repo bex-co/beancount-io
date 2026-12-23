@@ -272,6 +272,46 @@ describe("reconcileCheckDrainedErrors", () => {
       ),
     );
 
+  // Stock drains an account at each of its closes (w6/m14).
+  it("puts an account's failures on the closes it still holds money at", () => {
+    const text = [
+      'plugin "beancount.plugins.check_drained"',
+      "2024-01-01 open Assets:Cash",
+      "2024-08-10 close Assets:Cash",
+      "2024-08-20 close Assets:Cash",
+      "2024-08-30 close Assets:Cash",
+    ].join("\n");
+    const closes = ["2024-08-10", "2024-08-20", "2024-08-30"].map(
+      (date): DirectiveJson => ({ ...close, date }) as DirectiveJson,
+    );
+    const lines = (...dates: string[]) =>
+      locate(
+        dates.map(() => engine("1")),
+        text,
+        [
+          ...dates.map((date) => transaction(date, [["Assets:Cash", "USD"]])),
+          ...closes,
+        ],
+      ).map(([line]) => line);
+    // Held from the first close on, and from the second.
+    expect(lines("2024-08-01").slice(0, 1)).toEqual([3]);
+    expect(lines("2024-08-15", "2024-08-16")).toEqual([4, 5]);
+    // A close in a file the ledger does not load is none of its own.
+    expect(
+      placed(
+        reconcileCheckDrainedErrors(
+          [engine("1")],
+          [transaction("2024-08-01", [["Assets:Cash", "USD"]]), close],
+          {
+            "main.bean": source.replace('include "other.bean"', ""),
+            "backup.bean": "2024-08-01 close Assets:Cash",
+          },
+          "main.bean",
+        ),
+      )[0]?.[0],
+    ).toBe(4);
+  });
+
   it("puts each failure on its close line, in bean-check's words", () => {
     expect(locate([engine("49.75"), engine("-10.500")])).toEqual([
       [
@@ -510,7 +550,10 @@ describe("check_closing's failures beside check_drained's", () => {
     expect(reconcile(alone, [failure("-400")], repro)).toEqual([
       unplaced("-400"),
     ]);
-    expect(reconcile(both, [failure("-400")], repro.slice(0, 3))).toEqual([
+    // A close written in the text but not in the stream is one close_tree
+    // dropped, whose zero balance check_drained still checks (w6/m14).
+    const unclosed = both.slice(0, -1);
+    expect(reconcile(unclosed, [failure("-400")], repro.slice(0, 3))).toEqual([
       unplaced("-400"),
     ]);
   });

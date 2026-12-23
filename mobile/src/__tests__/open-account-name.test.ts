@@ -662,6 +662,7 @@ describe("Open Account's typed currency", () => {
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD",
       ],
       [" /qaesz26 ", "/QAESZ26"],
+      ["/6e", "/6E"],
     ]) {
       expect(typedCurrencyCode(typed)).toBe(code);
     }
@@ -679,7 +680,8 @@ describe("Open Account's typed currency", () => {
       "ABC!",
       `${"A".repeat(39)}-`,
       "/",
-      "/6E",
+      "/6",
+      "/6E-",
     ]) {
       expect(typedCurrencyCode(bad)).toBe(null);
     }

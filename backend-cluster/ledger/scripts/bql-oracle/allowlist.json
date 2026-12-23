@@ -2,32 +2,40 @@
   {
     "id": "print-from-payee",
     "differences": [
-      "outcome"
+      "columns",
+      "dtype",
+      "cells"
     ],
     "references": [
-      "backend-cluster/ledger/src/foundation/rustledger/print-from-guard.ts"
+      ".pm/w6/m14/README.md",
+      "backend-cluster/ledger/scripts/verify-rustledger.ts"
     ],
-    "note": "Stock prints the matching transaction. The hosted query refuses the predicate because the pinned engine also prints every non-transaction directive."
+    "note": "Stock and the engine print the matching transaction. The oracle captures stock's PRINT through its API, which returns the entries as ROW(*) tuples; the shell answers stock's printed text, one directive row each. Since 0.25 the engine applies the filter to every entry as stock does, and the printed text equals stock's but for the spaces that align a column, which verify:rustledger checks (verifyFilteredPrint, w6/m14)."
   },
   {
     "id": "print-from-month",
     "differences": [
-      "outcome"
+      "columns",
+      "dtype",
+      "cells"
     ],
     "references": [
-      "backend-cluster/ledger/src/foundation/rustledger/print-from-guard.ts"
+      ".pm/w6/m14/README.md",
+      "backend-cluster/ledger/scripts/verify-rustledger.ts"
     ],
-    "note": "Stock prints the month's transaction and balance. The hosted query refuses the predicate because the pinned engine also prints directives from other months."
+    "note": "Stock and the engine print the month's transaction and balance. The oracle captures stock's PRINT through its API, which returns the entries as ROW(*) tuples; the shell answers stock's printed text, one directive row each. Since 0.25 the engine applies the filter to every entry as stock does, and the printed text equals stock's but for the spaces that align a column, which verify:rustledger checks (verifyFilteredPrint, w6/m14)."
   },
   {
     "id": "print-from-no-matching-payee",
     "differences": [
-      "outcome"
+      "columns",
+      "dtype"
     ],
     "references": [
-      "backend-cluster/ledger/src/foundation/rustledger/print-from-guard.ts"
+      ".pm/w6/m14/README.md",
+      "backend-cluster/ledger/scripts/verify-rustledger.ts"
     ],
-    "note": "Stock prints no directives. The hosted query refuses the predicate because the pinned engine still prints every non-transaction directive."
+    "note": "Stock and the engine print no directive. The oracle captures stock's PRINT through its API, which returns the entries as ROW(*) tuples; the shell answers stock's printed text, one directive row each. Since 0.25 the engine applies the filter to every entry as stock does, and the printed text equals stock's but for the spaces that align a column, which verify:rustledger checks (verifyFilteredPrint, w6/m14)."
   },
   {
     "id": "concat-literals",
@@ -50,46 +58,6 @@
     "note": "The engine adds numbers only; the refusal names the no-concat limitation."
   },
   {
-    "id": "date-plus-int",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w23-routine/done/165.md"
-    ],
-    "note": "Date operators are refused; date_add and date_diff cover the same arithmetic."
-  },
-  {
-    "id": "date-minus-int",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w23-routine/done/165.md"
-    ],
-    "note": "Date operators are refused; date_add and date_diff cover the same arithmetic."
-  },
-  {
-    "id": "int-plus-date",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w23-routine/done/165.md"
-    ],
-    "note": "Date operators are refused; date_add and date_diff cover the same arithmetic."
-  },
-  {
-    "id": "date-minus-date",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w23-routine/done/165.md"
-    ],
-    "note": "Date operators are refused; date_add and date_diff cover the same arithmetic."
-  },
-  {
     "id": "decimal-max",
     "differences": [
       "outcome"
@@ -102,72 +70,24 @@
   {
     "id": "filter-currency",
     "differences": [
-      "outcome"
+      "cells"
     ],
     "references": [
-      ".pm/w23-routine/done/016.md"
+      ".pm/w23-routine/done/016.md",
+      ".pm/w6/m14/README.md"
     ],
-    "note": "The engine takes an inventory, not a position; the refusal names the accepted spelling."
-  },
-  {
-    "id": "neg-inventory",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w23-routine/done/016.md"
-    ],
-    "note": "The engine takes an inventory, not a position; the refusal names the accepted spelling."
-  },
-  {
-    "id": "str-position",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w23-routine/done/155.md"
-    ],
-    "note": "str() accepts a documented subset of input types."
-  },
-  {
-    "id": "str-balance",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w23-routine/done/155.md"
-    ],
-    "note": "str() accepts a documented subset of input types."
+    "note": "Since 0.25 the engine takes filter_currency() of a position (w6/m14). A group that holds none of the currency sums only NULLs, which the engine reads as NULL where stock sums them to an empty inventory, here Assets:Cash."
   },
   {
     "id": "str-tags",
     "differences": [
-      "outcome"
+      "cells"
     ],
     "references": [
-      ".pm/w23-routine/done/155.md"
+      ".pm/w23-routine/done/155.md",
+      ".pm/w6/m14/README.md"
     ],
-    "note": "str() accepts a documented subset of input types."
-  },
-  {
-    "id": "quoted-column",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w23-routine/done/157.md"
-    ],
-    "note": "A quoted identifier outside FROM is refused rather than read as a string literal."
-  },
-  {
-    "id": "quoted-narration",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w23-routine/done/157.md"
-    ],
-    "note": "A quoted identifier outside FROM is refused rather than read as a string literal."
+    "note": "Since 0.25 the engine takes str() of a set and reads its members (meals), where stock prints Python's frozenset text (frozenset({'meals'})), which the engine cannot build (w6/m14). joinstr(tags) reads the members on both."
   },
   {
     "id": "tail-garbage",
@@ -232,46 +152,13 @@
   {
     "id": "open-on-balances",
     "differences": [
-      "row-count"
-    ],
-    "references": [
-      ".pm/w6/blocked/022.md",
-      ".pm/w23-routine/done/166.md"
-    ],
-    "note": "The engine omits the synthetic opening-balance rows for a mid-range OPEN ON."
-  },
-  {
-    "id": "open-on-start",
-    "differences": [
       "cells"
     ],
     "references": [
-      ".pm/w6/blocked/022.md",
-      ".pm/w23-routine/done/166.md"
+      ".pm/w23-routine/done/166.md",
+      ".pm/w6/m14/README.md"
     ],
-    "note": "The engine omits the synthetic opening-balance rows for a mid-range OPEN ON."
-  },
-  {
-    "id": "open-on-mid",
-    "differences": [
-      "cells"
-    ],
-    "references": [
-      ".pm/w6/blocked/022.md",
-      ".pm/w23-routine/done/166.md"
-    ],
-    "note": "The engine omits the synthetic opening-balance rows for a mid-range OPEN ON."
-  },
-  {
-    "id": "open-on-end",
-    "differences": [
-      "cells"
-    ],
-    "references": [
-      ".pm/w6/blocked/022.md",
-      ".pm/w23-routine/done/166.md"
-    ],
-    "note": "The engine omits the synthetic opening-balance rows for a mid-range OPEN ON."
+    "note": "The shell serves an Inventory cell as fava's units map ({currency: number}), so a lot held at a cost reads its units without its cost, here 10 STOCK where stock lists 10 STOCK {50.00 USD, 2026-02-01}. Since 0.25 the engine's cell carries the lot's cost (w6/m14); the structured cell's shape is the dashboard's, MCP's and the CLI's contract, and keeps the units alone."
   },
   {
     "id": "meta-postings",
@@ -296,18 +183,6 @@
       ".pm/w23-routine/done/022.md"
     ],
     "note": "meta is rendered as text by the engine; stock returns a dict."
-  },
-  {
-    "id": "meta-lineno",
-    "differences": [
-      "dtype",
-      "cells"
-    ],
-    "references": [
-      ".pm/w23-routine/done/016.md",
-      ".pm/w23-routine/done/022.md"
-    ],
-    "note": "The engine yields NULL for meta('lineno') until the upstream location fix."
   },
   {
     "id": "row-number-over",
@@ -464,17 +339,6 @@
     "note": "Stock types every metadata column object; the service infers a label from the cells (README, BQL column types). The cells agree with a pad: \"00123\" stays text, 3 a number, 2025-03-01 a date, and the empty payee ''."
   },
   {
-    "id": "meta-literals-pad-entries-pad",
-    "differences": [
-      "row-count"
-    ],
-    "references": [
-      ".pm/w31-routine/done/179.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "A ledger with a pad is queried over its re-rendered stream, which leaves the pad out so the engine does not pad twice (w21/323), so FROM entries has no pad row where stock has one. The padding transaction itself is there."
-  },
-  {
     "id": "meta-tags-cells-pad",
     "differences": [
       "dtype"
@@ -494,47 +358,6 @@
       ".pm/w31-routine/done/197.md"
     ],
     "note": "The engine's joinstr joins with ', ', so the filter compares 'Assets:Bank:Savings, Assets:Cash, Equity:Opening-Balances' with stock's comma-only text and counts no row, where stock counts 1. The shell rewrites the separator in a selected joinstr(<set column>) cell only; a WHERE or an expression over it still sees the engine's text until the engine joins with ',' (upstream)."
-  },
-  {
-    "id": "joinstr-member-order",
-    "differences": [
-      "cells"
-    ],
-    "references": [
-      ".pm/w31-routine/done/197.md"
-    ],
-    "note": "Stock's other_accounts is a sorted list, so joinstr(other_accounts) joins the accounts in name order (Assets:Bank,Assets:Cash). The engine joins them in posting order (Assets:Cash,Assets:Bank once the shell has rewritten the separator). The shell does not sort the cell: two transactions with the same accounts in different orders are different groups to the engine, and sorting would print the same key twice under GROUP BY or DISTINCT. The bare other_accounts column is sorted and agrees (upstream)."
-  },
-  {
-    "id": "entries-accounts-refused",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/249.md"
-    ],
-    "note": "The engine fills accounts on #entries for a transaction only. The query path answers a membership test and a plain accounts column from the parsed ledger, but an alias read in ORDER BY would order the engine's empty sets, so it refuses the query and names the forms that work, where stock orders by the alias. The refusal goes with the engine release that fills the column (rustledger e3e082a4a9)."
-  },
-  {
-    "id": "findfirst-member-order",
-    "differences": [
-      "cells"
-    ],
-    "references": [
-      ".pm/w31-routine/done/253.md"
-    ],
-    "note": "Stock's findfirst() takes the first match in sorted(values), so on a lunch written Expenses:Food, Liabilities:Card2, Assets:Cash the Expenses:Food row reads findfirst('.*', other_accounts) as Assets:Cash. Without a FROM the engine hands other_accounts over in posting order and reads Liabilities:Card2; FROM #postings hands it over in name order and agrees (findfirst-member-order-postings). The engine has no function that sorts a set, so the query path cannot reorder it; the order is the joinstr-member-order difference (w31-routine/197) and goes when the engine sorts the default table's other_accounts (upstream)."
-  },
-  {
-    "id": "findfirst-non-literal",
-    "differences": [
-      "cells"
-    ],
-    "references": [
-      ".pm/w31-routine/done/253.md",
-      ".pm/w6/blocked/034.md"
-    ],
-    "note": "The query path anchors a string-literal findfirst() pattern and turns case folding off ('(?-i)^(?:<pattern>)'). A pattern read from a column (findfirst(payee, other_accounts), payee 'Bank') keeps the engine's match anywhere in any case, because the engine has no string concatenation to build the anchored pattern: it reads Assets:Bank:Checking where stock reads NULL. It goes with the engine release that matches as stock (w6/034)."
   },
   {
     "id": "balances-type-order",
@@ -577,36 +400,6 @@
     "note": "Stock names the BALANCES column after the SELECT it expands to (SUM((position))); the engine names it balance. The rows, their order and their values agree: the query path sorts the engine's rows by stock's account_sortkey and keeps the engine's column name (w31-routine/268)."
   },
   {
-    "id": "between-select-item",
-    "differences": [
-      "cells"
-    ],
-    "references": [
-      ".pm/w31-routine/done/298.md"
-    ],
-    "note": "The engine refuses BETWEEN once its operand reads NULL on a row, so the query path runs it as the ordering pair (x >= low AND x <= high). In WHERE, HAVING and FROM the rows are stock's. Selected, the pair reads false where stock's BETWEEN reads NULL: the engine's AND reads NULL as false and it has no CASE to keep the NULL (w31-routine/298)."
-  },
-  {
-    "id": "other-accounts-joinstr",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/304.md"
-    ],
-    "note": "On a ledger where a transaction names one account on two postings, the engine leaves that account out of other_accounts and lists the others once per posting. The query path answers a membership test, length() and a plain other_accounts column as stock, and refuses every other read, joinstr() included, naming those forms; stock answers 'Assets:Broker,Expenses:Fees'. The refusal goes when the engine fills the column as stock does (upstream)."
-  },
-  {
-    "id": "posting-accounts-subquery",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/352.md"
-    ],
-    "note": "On a ledger where a transaction names one account on two postings, the engine's default table lists that account once per posting in accounts. The query path answers a membership test, length(), and a plain accounts column of the outer SELECT, DISTINCT included, as stock, and refuses the column read through a FROM (SELECT ...), whose cells it cannot place, naming those forms and FROM #postings; stock answers each transaction's set. The refusal goes when the engine lists each account once on the default table (upstream)."
-  },
-  {
     "id": "parse-date-column-two-digit",
     "differences": [
       "outcome"
@@ -639,12 +432,13 @@
   {
     "id": "getitem-default",
     "differences": [
-      "outcome"
+      "dtype"
     ],
     "references": [
-      ".pm/w31-routine/done/328.md"
+      ".pm/w31-routine/done/328.md",
+      ".pm/w6/m14/README.md"
     ],
-    "note": "The engine's getitem() takes two arguments. The refusal names coalesce(getitem(dict, key), default), which reads the default where the key is missing, as stock does, and also where the dict itself is NULL (a currency with no commodity directive), where stock reads NULL; the engine has no CASE to tell the two apart (w31-routine/328)."
+    "note": "Since 0.25 the engine takes getitem() with a default and answers stock's values (w6/m14). The column is typed by its value (str) where stock types every metadata value object, as getitem-open-meta is."
   },
   {
     "id": "open-meta-dict",
@@ -665,16 +459,6 @@
       ".pm/w31-routine/done/328.md"
     ],
     "note": "The engine cannot build Python's repr() text of a value (it has no string concatenation). The refusal names str(x), or the value itself (w31-routine/328)."
-  },
-  {
-    "id": "has-account-entries-column",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/328.md"
-    ],
-    "note": "has_account() on #entries answers as stock for a string-literal pattern. A pattern read from a column is left to the engine, which has no has_account on #entries: stock's '(?i)' + pattern needs string concatenation the engine lacks. Filter the default postings table, where the engine's has_account(narration) agrees with stock (w31-routine/328)."
   },
   {
     "id": "pad-meta-entry-meta",
@@ -699,18 +483,6 @@
     "note": "Stock types every metadata column object; the service infers a label from the cells (README, BQL column types). The cells agree: the padding carries its pad's metadata and its postings the balance's, \"00123\" stays text, 3 a number, 2026-01-02 a date (w31-routine/350)."
   },
   {
-    "id": "order-keys-grouped-amount",
-    "differences": [
-      "cells"
-    ],
-    "references": [
-      ".pm/w31-routine/done/353.md",
-      ".pm/w6/blocked/018.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "A grouped query orders only by its SELECT items on the engine (ORDER BY expression not found in SELECT), so the ORDER BY key rewrite leaves it as written and the pinned engine orders the amount by its number alone, where stock orders by currency, then number. Upstream rustledger #2446 (33737b2dde) orders amounts, positions and inventories as stock but is in no release after 0.24.0; the engine bump that brings it, the one w6/018 waits on for MIN/MAX, turns this entry stale (w31-routine/353)."
-  },
-  {
     "id": "order-keys-inventory",
     "differences": [
       "cells"
@@ -720,19 +492,7 @@
       ".pm/w6/blocked/018.md",
       "backend-cluster/ledger/README.md"
     ],
-    "note": "The pinned engine orders an inventory by the number of its first position in the order the ledger added it, and a settled account by its zero position; stock compares the sorted position lists, an empty inventory first. No key list over one row spells that, so the query runs as written. Upstream rustledger #2446 (33737b2dde) orders amounts, positions and inventories as stock but is in no release after 0.24.0; the engine bump that brings it, the one w6/018 waits on for MIN/MAX, turns this entry stale (w31-routine/353)."
-  },
-  {
-    "id": "order-keys-balance",
-    "differences": [
-      "cells"
-    ],
-    "references": [
-      ".pm/w31-routine/done/353.md",
-      ".pm/w6/blocked/018.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "balance is an inventory: the pinned engine orders it by the number of its first position, stock by its sorted position list. No key list over one row spells that, so the query runs as written. Upstream rustledger #2446 (33737b2dde) orders amounts, positions and inventories as stock but is in no release after 0.24.0; the engine bump that brings it, the one w6/018 waits on for MIN/MAX, turns this entry stale (w31-routine/353)."
+    "note": "Since 0.25 (#2446) the engine orders an inventory's rows as stock does. Each cell still lists its positions by currency and cost, where stock lists them in the order its inventory holds them: Assets:Wise is 100 CHF, 10000 JPY, 1605.00 EUR in stock and 100 CHF, 1605.00 EUR, 10000 JPY here; the positions agree (w31-routine/353, w6/m14)."
   },
   {
     "id": "zero-scale-balance",
@@ -772,147 +532,13 @@
   {
     "id": "inventory-cost-balance",
     "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/358.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "The pinned engine returns the cost of an inventory as one Amount, every currency's cost added up under one currency's name (here 1070.00 EUR for 400.00 EUR beside 670.00 USD), so the query path refuses cost(balance) where stock answers one amount per currency (400.00 EUR, 670.00 USD), naming sum(cost(position)) (w31-routine/358). A running balance is checked against cost(position) over the same rows."
-  },
-  {
-    "id": "inventory-cost-last-balance",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/358.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "The pinned engine returns the cost of an inventory as one Amount, every currency's cost added up under one currency's name (here 1370.00 EUR), so the query path refuses cost(last(balance)) where stock answers one amount per currency (400.00 EUR, 970.00 USD), naming sum(cost(position)) (w31-routine/358). A running balance is checked against cost(position) over the same rows."
-  },
-  {
-    "id": "inventory-last-cost-balance",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/358.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "The pinned engine returns the cost of an inventory as one Amount, every currency's cost added up under one currency's name (here 1370.00 EUR), so the query path refuses cost(balance) where stock answers one amount per currency (400.00 EUR, 970.00 USD), naming sum(cost(position)) (w31-routine/358). A running balance is checked against cost(position) over the same rows."
-  },
-  {
-    "id": "inventory-cost-units-sum",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/358.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "The pinned engine returns the cost of an inventory as one Amount, every currency's cost added up under one currency's name (here 1072.00 EUR), so the query path refuses cost(units(sum(position))) where stock answers one amount per currency (2 QAVTI, 400.00 EUR, 670.00 USD), naming sum(cost(position)) (w31-routine/358). No probe checks a units() of an inventory, so it is refused as it stands."
-  },
-  {
-    "id": "inventory-cost-sum-units",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/358.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "The pinned engine returns the cost of an inventory as one Amount, every currency's cost added up under one currency's name (here 1070.00 EUR), so the query path refuses cost(sum(units(position))) where stock answers one amount per currency (400.00 EUR, 670.00 USD), naming sum(cost(position)) (w31-routine/358). Each group is checked against sum(cost(units(position)))."
-  },
-  {
-    "id": "inventory-cost-value-sum",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/358.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "The pinned engine returns the cost of an inventory as one Amount, every currency's cost added up under one currency's name (here 1510.0000 USD, valuing the EUR too), so the query path refuses cost(value(sum(position))) where stock answers one amount per currency (1070.00 USD, 400.00 EUR), naming sum(cost(position)) (w31-routine/358). No probe checks a value() of an inventory, so it is refused as it stands."
-  },
-  {
-    "id": "inventory-cost-emptied-currency",
-    "differences": [
-      "dtype",
       "cells"
     ],
     "references": [
       ".pm/w31-routine/done/358.md",
-      "backend-cluster/ledger/README.md"
+      ".pm/w6/m14/README.md"
     ],
-    "note": "Answered, as stock answers it, because every position that still holds units costs in one currency: the EUR the account spent nets to zero after the USD it still holds, so it does not name the sum. The engine returns the cost of an inventory as one Amount where stock returns an Inventory, so the column is typed Amount and the cell is one amount (970.00 USD) where stock lists one (970.00 USD). The value is the same (w31-routine/358)."
-  },
-  {
-    "id": "inventory-cost-one-currency-balance",
-    "differences": [
-      "dtype",
-      "cells"
-    ],
-    "references": [
-      ".pm/w31-routine/done/358.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "Answered, as stock answers it, because every position that still holds units costs in one currency: the lot's units are QAVTI and its cost is USD. The engine returns the cost of an inventory as one Amount where stock returns an Inventory, so the column is typed Amount and the cell is one amount (300.00 USD) where stock lists one (300.00 USD). The value is the same (w31-routine/358)."
-  },
-  {
-    "id": "inventory-value-sum",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/360.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "The pinned engine values an inventory that holds a lot by converting every currency it can price into that lot's cost currency (here 1510.0000 USD, the 400.00 EUR at 1.10 USD), so the query path refuses value(sum(position)) where stock values only the lot and keeps the euros (1070.00 USD, 400.00 EUR), naming sum(value(position)) (w31-routine/360). Each group is checked against sum(value(position))."
-  },
-  {
-    "id": "inventory-value-sum-dated",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/360.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "The pinned engine values an inventory that holds a lot by converting every currency it can price into that lot's cost currency (here 1510.0000 USD, the 400.00 EUR at 1.10 USD), so the query path refuses value(sum(position), 2026-09-01) where stock values only the lot and keeps the euros (1070.00 USD, 400.00 EUR), naming sum(value(position, 2026-09-01)) (w31-routine/360). Each group is checked against sum(value(position, 2026-09-01))."
-  },
-  {
-    "id": "inventory-value-balance",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/360.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "The pinned engine values an inventory that holds a lot by converting every currency it can price into that lot's cost currency (here 1510.0000 USD on the last row, the 400.00 EUR at 1.10 USD), so the query path refuses value(balance) where stock values only the lot and keeps the euros (1070.00 USD, 400.00 EUR), naming sum(value(position)) (w31-routine/360). Every running balance is checked against the running sum of value(position) over the same rows."
-  },
-  {
-    "id": "inventory-value-last-balance-dated",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/360.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "The pinned engine values an inventory that holds a lot by converting every currency it can price into that lot's cost currency (here 1510.0000 USD, the 400.00 EUR at 1.10 USD), so the query path refuses value(last(balance), 2026-09-01) where stock values only the lot and keeps the euros (1070.00 USD, 400.00 EUR), naming sum(value(position, 2026-09-01)) (w31-routine/360). Every running balance is checked against the running sum of value(position, 2026-09-01) over the same rows."
-  },
-  {
-    "id": "inventory-value-subquery",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/360.md",
-      "backend-cluster/ledger/README.md"
-    ],
-    "note": "The pinned engine values an inventory that holds a lot by converting every currency it can price into that lot's cost currency (here 1510.0000 USD, the 400.00 EUR at 1.10 USD), so the query path refuses value(b) where stock values only the lot and keeps the euros (1070.00 USD, 400.00 EUR), naming sum(value(position)) (w31-routine/360). The subquery's sum(position) column is checked on the subquery's own groups."
+    "note": "The shell serves an Inventory cell as fava's units map ({currency: number}), so a lot held at a cost reads its units without its cost, here 2 QAVTI where stock lists 2 QAVTI {150.00 USD, 2026-08-31}. Since 0.25 the engine's cell carries the lot's cost (w6/m14); the structured cell's shape is the dashboard's, MCP's and the CLI's contract, and keeps the units alone. The cost(balance) column answers as stock."
   },
   {
     "id": "meta-compare-bool-number",
@@ -1057,16 +683,6 @@
     "note": "Stock names the BALANCES column after the SELECT it expands to (SUM((position))); the engine names it balance. The rows, their order and their values agree (w31-routine/268, w31-routine/598)."
   },
   {
-    "id": "entry-accounts-through-subquery",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w31-routine/done/631.md"
-    ],
-    "note": "The engine reads entry.accounts as NULL. The query path reads a posting's entry.accounts as its accounts column, the same set, and refuses entry.accounts read through a FROM (SELECT entry ...), which that column cannot reach, naming accounts selected inside the subquery; stock answers the transaction's set. The refusal goes with an engine that reads entry.accounts (upstream)."
-  },
-  {
     "id": "group-by-target-function-of-key",
     "differences": [
       "outcome"
@@ -1085,17 +701,6 @@
       ".pm/w31-routine/done/632.md"
     ],
     "note": "Stock refuses year(date) + 1 under GROUP BY year(date) (by alias here) because the target is not itself a key. year(date) is the group's key, so the engine's first-row value is the group's own and the query path answers it: a superset of stock. month(date) under the same key reads a column the key does not group, and is refused on both sides (w31-routine/632)."
-  },
-  {
-    "id": "int-arg-substr-null-payee",
-    "differences": [
-      "outcome"
-    ],
-    "references": [
-      ".pm/w23-routine/done/m14/done/t004.md",
-      ".pm/w31-routine/done/641.md"
-    ],
-    "note": "The engine's substr() refuses a NULL text where stock reads NULL, and its words are the ones it gives a position that is not an integer, so the refusal names both: drop the NULL rows (WHERE payee IS NOT NULL) or wrap a computed position in int(...). Goes with an engine that passes NULL through (upstream)."
   },
   {
     "id": "int-arg-root-minus-past-limit",
@@ -1160,5 +765,26 @@
       ".pm/w31-routine/done/643.md"
     ],
     "note": "max(date) never reads NULL in a group, so the query runs as written and answers stock's values. The engine returns convert() of an inventory that holds one currency as one Amount where stock returns an Inventory, so each column cell is one amount where stock lists one, and an empty inventory reads {} (w31-routine/358). The values are the same."
+  },
+  {
+    "id": "posting-accounts-joinstr",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w6/m14/README.md"
+    ],
+    "note": "Stock fails on joinstr() of the default table's accounts (AttributeError: __mro__), a stock defect: joinstr(other_accounts) answers there. Since 0.25 the engine lists each account once (w6/m14) and joins them, Assets:Cash,Expenses:Food:Groceries."
+  },
+  {
+    "id": "meta-lineno",
+    "differences": [
+      "dtype"
+    ],
+    "references": [
+      ".pm/w23-routine/done/016.md",
+      ".pm/w6/m14/README.md"
+    ],
+    "note": "Since 0.25 the engine reads meta('lineno') as the entry's line, as stock (w6/m14). The column is typed by its value (int) where stock types every metadata value object, as getitem-open-meta is."
   }
 ]

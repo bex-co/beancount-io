@@ -16,6 +16,7 @@ import {
   amountKindOfSelectExpression,
   IDENT_RE,
   STRING_FUNCTIONS,
+  quotedColumn,
   typeOfSelectExpression,
 } from "./bql-expression-typer";
 
@@ -134,7 +135,9 @@ function classifyColumnDtype(
       // own. A bare-column head keeps `unknown`: the alias may shadow a
       // lookalike name (w23-routine/134).
       const head = heads.get(normalizedName);
-      return head !== undefined && !IDENT_RE.test(head)
+      return head !== undefined &&
+        !IDENT_RE.test(head) &&
+        quotedColumn(head) === undefined
         ? (typeOfSelectExpression(head, dtypeFromColumnName) ?? "unknown")
         : "unknown";
     }
@@ -158,7 +161,10 @@ function classifyColumnDtype(
     ) {
       return "str";
     }
-    if (normalizedName.startsWith("'") || normalizedName.startsWith('"')) {
+    if (
+      normalizedName.startsWith("'") ||
+      (normalizedName.startsWith('"') && quotedColumn(columnName) === undefined)
+    ) {
       return "str";
     }
     const call = /^([a-z_][\w$]*)\s*\(/u.exec(normalizedName);

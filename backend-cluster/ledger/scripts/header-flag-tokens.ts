@@ -151,18 +151,17 @@ const stockPart = (messages: string[], expected: string[]) =>
   });
 
 export async function verifyHeaderFlagTokens(): Promise<void> {
-  // The raw engine still books `**` as a `*` transaction, and `Expenses:Food:`
-  // to Expenses:Food. Once it refuses them as stock does, the header rule
-  // and the drop in `ledgerFromFiles` are the engine's.
+  // Since 0.25 the raw engine refuses `**` and `Expenses:Food:` itself and
+  // drops the transaction, as stock does, but in its own words
+  // (`parse error: unexpected …`, w6/m14). Once it says stock's, the header
+  // rule and the drop in `ledgerFromFiles` are the engine's.
   const mod = await loadRustledger();
   for (const [label, source] of [
     ["**", entry('** "Cafe" "Latte"')],
     ["Expenses:Food:", LINES[1]![1]],
   ] as const) {
-    const raw = mod.Ledger.fromFiles(
-      parseableFiles({ "main.bean": source }, "main.bean"),
-      "main.bean",
-    );
+    const files = parseableFiles({ "main.bean": source }, "main.bean");
+    const raw = mod.Ledger.fromFiles(files, "main.bean");
     const booked = {
       valid: raw.isValid(),
       latte: raw
@@ -171,12 +170,15 @@ export async function verifyHeaderFlagTokens(): Promise<void> {
           (directive: DirectiveJson) =>
             directive.type === "transaction" && directive.narration === "Latte",
         ).length,
+      ownWords: mod
+        .parseMultiFile(files, "main.bean")
+        .errors.every((error) => error.message.startsWith("parse error")),
     };
     raw.free();
     deepStrictEqual(
       booked,
-      { valid: true, latte: 1 },
-      `the raw engine refuses ${label} now; check it reads as stock does, then drop the w31-routine/274 rule`,
+      { valid: false, latte: 0, ownWords: true },
+      `the raw engine says stock's words for ${label} now, or books it again; check it reads as stock does, then drop the w31-routine/274 rule (w6/m14)`,
     );
   }
 
@@ -204,22 +206,23 @@ export async function verifyHeaderFlagTokens(): Promise<void> {
     );
   }
 
-  // Controls. A token the engine refuses itself keeps the engine's words; a
-  // header stock reads books.
+  // Controls. A token the engine refuses itself reads stock's words in
+  // place of the engine's (w6/m14); a header stock reads books.
   for (const [header, token] of [
-    ['* 5 "Cafe" "Latte"', '"5"'],
-    ['* Assets:Cash "Cafe" "Latte"', '"Assets:Cash"'],
-    ['* "Cafe" # "Latte"', '"#"'],
-    ['* "Cafe" "Latte" !', '"!"'],
+    ['* 5 "Cafe" "Latte"', "NUMBER"],
+    ['* Assets:Cash "Cafe" "Latte"', "ACCOUNT"],
+    ['* "Cafe" # "Latte"', "HASH"],
+    ['* "Cafe" "Latte" !', "FLAG"],
   ]) {
     const source = entry(header!);
+    const expected = `5 ${HEADER(token!)}`;
     deepStrictEqual(
-      { errors: await errorsOf(source), food: await food("c", source) },
       {
-        errors: [`5 parse error: unexpected ${token} in transaction header`],
-        food: [],
+        errors: stockPart(await errorsOf(source), [expected]),
+        food: await food("c", source),
       },
-      `control ${header}: the engine's own refusal, unchanged (w31-routine/274)`,
+      { errors: [expected], food: [] },
+      `control ${header}: stock's refusal stands in for the engine's (w31-routine/274, w6/m14)`,
     );
   }
   for (const header of [

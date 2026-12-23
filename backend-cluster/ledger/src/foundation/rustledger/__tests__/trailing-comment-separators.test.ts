@@ -4,7 +4,7 @@ import {
   aggregateOperatingCurrencies,
   deriveBeancountOptions,
 } from "../beancount-options";
-import { withStockClosingMarkers } from "../check-closing";
+import { marksClosingPostings } from "../check-closing";
 import {
   scanInferredToleranceDefaults,
   scanToleranceMultiplier,
@@ -62,7 +62,7 @@ const SCANNERS: Array<
   [
     "a closing posting check_closing checks (check-closing CLOSING_LINE)",
     (char) =>
-      withStockClosingMarkers(
+      marksClosingPostings(
         {
           "main.bean": [
             'plugin "beancount.plugins.check_closing"',
@@ -74,8 +74,8 @@ const SCANNERS: Array<
           ].join("\n"),
         },
         "main.bean",
-      )["main.bean"]!.split("\n")[3],
-    "    closing: TRUE",
+      ),
+    true,
   ],
   [
     "inferred_tolerance_default (tolerance-options)",

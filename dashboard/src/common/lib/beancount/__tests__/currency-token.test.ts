@@ -13,6 +13,8 @@ describe("isCurrencyToken", () => {
     "RS'1",
     "X-1",
     "/ESZ24",
+    "/6E",
+    "/6JZ26",
     "A".repeat(24),
     // w31-routine/378: Beancount 3 and the ledger read a currency of any length.
     "A".repeat(25),
@@ -34,7 +36,9 @@ describe("isCurrencyToken", () => {
     "-USD",
     "USD-",
     "US D",
-    "/6E",
+    "/6",
+    "/6E-",
+    "/6e",
     "/",
     `${"A".repeat(39)}-`,
   ])("refuses %j", (value) => {

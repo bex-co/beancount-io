@@ -219,13 +219,16 @@ export async function verifyStockPostingOrder(): Promise<void> {
     ledgerId: "synthetic/stock-posting-order-currency-accounts",
     query: "SELECT account, position WHERE narration = 'Fx exchange'",
   });
+  // The engine's order, legs last in the order of their currencies since
+  // 0.25 (w6/m14); stock lists each leg after its group (Checking, USD leg,
+  // Eur, EUR leg), which withStockPostingOrder leaves to a later change.
   deepStrictEqual(
     exchange.table?.rows,
     [
       ["Assets:Bank:Checking", "-110.00 USD"],
       ["Assets:Eur", "99.00 EUR"],
-      ["Equity:CurrencyAccounts:EUR", "-99.00 EUR"],
       ["Equity:CurrencyAccounts:USD", "110.00 USD"],
+      ["Equity:CurrencyAccounts:EUR", "-99.00 EUR"],
     ],
     "a transaction currency_accounts rewrites reads as before (w31-routine/313)",
   );

@@ -100,7 +100,7 @@ describe("withStockNullPriceDates", () => {
       return answer();
     });
     expect(ran).toEqual([
-      `SELECT getprice('EUR', 'USD', date_add(${date}, 0))`,
+      `SELECT getprice('EUR', 'USD', date(coalesce(${date}, 'NULL price date')))`,
     ]);
   });
 });
@@ -115,8 +115,8 @@ const failure = (message: string): QueryResult =>
     errors: [{ message, severity: "error" }],
   }) as unknown as QueryResult;
 
-const DATE_ADD_NULL =
-  "Query execution error: type error: DATE_ADD: first argument must be a date";
+const NULL_DATE_REFUSED =
+  "Query execution error: type error: DATE: cannot parse 'NULL price date' as date";
 
 describe("nullPriceDateError", () => {
   it("runs nothing when every date is read as stock reads it", () => {
@@ -136,11 +136,11 @@ describe("nullPriceDateError", () => {
       "SELECT account, convert(sum(position), 'USD', max( cost_date )) GROUP BY account",
       (text) => {
         ran.push(text);
-        return failure(DATE_ADD_NULL);
+        return failure(NULL_DATE_REFUSED);
       },
     );
     expect(ran).toEqual([
-      "SELECT account, convert(sum(position), 'USD', date_add(max( cost_date ), 0)) GROUP BY account",
+      "SELECT account, convert(sum(position), 'USD', date(coalesce(max( cost_date ), 'NULL price date'))) GROUP BY account",
     ]);
     const error = refused?.errors[0];
     expect(error?.severity).toBe("error");
@@ -153,7 +153,7 @@ describe("nullPriceDateError", () => {
   it("names each date once, and the filter for the first", () => {
     const refused = nullPriceDateError(
       "SELECT convert(u, 'USD', close_date(a)), convert(v, 'EUR', d), convert(u, 'USD', close_date(a)) FROM (SELECT units(position) AS u, units(position) AS v, account AS a, cost_date AS d)",
-      () => failure(DATE_ADD_NULL),
+      () => failure(NULL_DATE_REFUSED),
     );
     expect(refused?.errors[0]?.message).toContain(
       "(close_date(a), d). Stock beanquery",

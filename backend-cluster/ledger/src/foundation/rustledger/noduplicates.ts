@@ -38,8 +38,11 @@ import { blockFinder } from "./total-rounding";
 
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 
-/** rustledger's `noduplicates` error, which {@link reconcileDuplicateErrors} replaces. */
-const DUPLICATE = /^Duplicate transaction: /u;
+/**
+ * rustledger's `noduplicates` error, `Duplicate entry` since 0.25 (w6/m14),
+ * which {@link reconcileDuplicateErrors} replaces.
+ */
+const DUPLICATE = /^Duplicate (?:transaction|entry): /u;
 /** A comment after a blank. */
 const COMMENT = withStockLines(/\s;.*$/u);
 /**
@@ -756,11 +759,11 @@ export function duplicateEntryErrors(
 }
 
 /**
- * `errors` with the engine's `noduplicates` errors, `Duplicate transaction:
- * <date> "<narration>"` with no file or line, replaced by stock's
- * ({@link duplicateEntryErrors}), so a copy the engine also caught is
- * reported once. A transaction's keeps the engine's words, which the write
- * gate matches in any file.
+ * `errors` with the engine's `noduplicates` errors, `Duplicate entry: <date>
+ * "<narration>"`, replaced by stock's ({@link duplicateEntryErrors}), so a
+ * copy the engine also caught is reported once. A transaction's keeps the
+ * words 0.24 gave it, `Duplicate transaction`, which the write gate matches
+ * in any file.
  */
 export function reconcileDuplicateErrors(
   errors: readonly BeancountError[],

@@ -33,7 +33,13 @@ const engineRefusal = (line: number) => ({
   end_column: null,
   severity: "error" as const,
 });
-/** {@link check}, the engine refusing each of `lines` (from 1) itself. */
+/**
+ * {@link check}, the engine refusing each of `lines` (from 1) itself. Where a
+ * rule of the scan has stock's words for such a line, they stand in for the
+ * engine's: rustledger 0.25 refuses many lines 0.24 read, in its own words
+ * (w6/m14), so a refused line the scan once left to the engine reads as
+ * {@link check} reads it.
+ */
 const checkRefused = (main: string, ...lines: number[]) =>
   stockSyntaxErrors(
     { "main.bean": main },
@@ -1086,12 +1092,17 @@ describe("a pipe between the header's strings", () => {
   const PIPE_AFTER_TAGS =
     "P0012 syntax error, unexpected PIPE, expecting end of file or EOL or TAG or LINK: a | stands only between the payee and the narration, before any tag or link";
 
+  const PIPE_IN_HEADER =
+    "P0012 syntax error, unexpected PIPE, expecting end of file or EOL or TAG or LINK: a transaction's header is its date, one flag (* or !) or txn, its payee and narration, then only tags and links";
+  const ACCOUNT_IN_HEADER =
+    "P0012 syntax error, unexpected ACCOUNT, expecting end of file or EOL or TAG or LINK: a transaction's header is its date, one flag (* or !) or txn, its payee and narration, then only tags and links";
+
   // A pipe after the tags, or an account in the header, is a syntax error that
   // drops the directive; a pipe before it was already reported. The engine
-  // refuses the account itself, in its words.
+  // refuses the account itself, and stock's words stand in for its (w6/m14).
   it.each([
     ['2026-08-30 * "x" | "z" #tag |', [PIPE, PIPE_AFTER_TAGS], false],
-    ['2026-08-30 * "x" | "z" Assets:Cash', [PIPE], true],
+    ['2026-08-30 * "x" | "z" Assets:Cash', [PIPE, ACCOUNT_IN_HEADER], true],
   ])(
     "stops at the header's syntax error, and nothing below it is reported: %s",
     (header, reported, engineRefuses) => {
@@ -1123,7 +1134,8 @@ describe("a pipe between the header's strings", () => {
       ),
     );
     expect(backtracking.ms).toBeLessThan(backtracking.limit);
-    expect(backtracking.value).toEqual([]);
+    // Stock's words stand in for the engine's (w6/m14).
+    expect(backtracking.value).toEqual([`main.bean:1 ${PIPE_IN_HEADER}`]);
     const many = await scaled(20000, (pipes) =>
       check(
         block(`2026-08-30 * "x"${" |".repeat(pipes)}`, "  Assets:Cash  1 USD"),
@@ -1133,8 +1145,8 @@ describe("a pipe between the header's strings", () => {
     expect(many.value).toHaveLength(20000);
   });
 
-  // The engine loads a pipe after the tags clean, and refuses the rest in its
-  // own words.
+  // The engine loads a pipe after the tags clean, and refuses the rest, where
+  // stock's words stand in for its own (w6/m14).
   it.each([
     ['2026-08-30 * "x" #tag |', true],
     ['2026-08-30 * "x" ^l #t | ; c', true],
@@ -1154,7 +1166,11 @@ describe("a pipe between the header's strings", () => {
       expect(
         found.map((e) => `${e.line}:${e.column} ${e.code} ${e.message}`),
       ).toEqual(
-        reported ? [`1:${header.indexOf("|") + 1} ${PIPE_AFTER_TAGS}`] : [],
+        reported
+          ? [`1:${header.indexOf("|") + 1} ${PIPE_AFTER_TAGS}`]
+          : [
+              `1:21 ${header.includes("|") ? PIPE_IN_HEADER : ACCOUNT_IN_HEADER.replace("ACCOUNT", "STRING")}`,
+            ],
       );
     },
   );
@@ -1384,10 +1400,14 @@ describe("a currency that runs into a minus", () => {
   });
 
   it("leaves a cost's earlier error to the engine where it raises it itself", () => {
-    expect(checkRefused(posting("1 HOO {2026-01-01 1 QAB-}"), 2)).toEqual([]);
+    expect(checkRefused(posting("1 HOO {2026-01-01 1 QAB-}"), 2)).toEqual(
+      check(posting("1 HOO {2026-01-01 1 QAB-}")),
+    );
     // Stock's error is an earlier one, the number after the units' number,
     // which the engine raises itself (w31-routine/297).
-    expect(checkRefused(posting("1 2 QAB-"), 2)).toEqual([]);
+    expect(checkRefused(posting("1 2 QAB-"), 2)).toEqual(
+      check(posting("1 2 QAB-")),
+    );
   });
 });
 
@@ -1638,7 +1658,7 @@ describe("a keyword where a currency goes", () => {
   ])(
     "leaves a bare keyword to the engine where it refuses the line: %j",
     (text, expected) => {
-      expect(checkRefused(text, 1)).toEqual([]);
+      expect(checkRefused(text, 1)).toEqual(check(text));
       expect(check(text)).toEqual([expected]);
     },
   );
@@ -2538,13 +2558,14 @@ describe("an indented comment no dated directive holds", () => {
     const engine = [3, 6].map((line) =>
       engineError(line, "parse error: unexpected input"),
     );
+    // Stock's own error on each `open` stands in for the engine's (w31-routine/290,
+    // w6/m14), on the line after it, and its parser is quiet as before.
     expect(
       stockSyntaxErrors({ "main.bean": text }, "main.bean", engine).map(
         (e) => e.line,
       ),
-    ).toEqual([9]);
-    // Without the engine's word, stock's own error on each `open` stands
-    // (w31-routine/290), on the line after it, and its parser is quiet as before.
+    ).toEqual([4, 7, 9]);
+    // So does it without the engine's word.
     const EOL = (line: number) =>
       `main.bean:${line} P0012 syntax error, unexpected EOL, expecting ACCOUNT: after "open" comes its account, then any currencies (2026-01-01 open Assets:Cash USD)`;
     expect(check(text)).toEqual([EOL(4), EOL(7), INDENT(9)]);
@@ -2731,14 +2752,20 @@ describe("a cost the engine reads short", () => {
     "{1 USD 2 3}",
     '{"a" 1 500 USD}',
   ])("leaves %s to the engine, which refuses it itself", (cost) => {
-    expect(checkRefused(posting(`2 QAB ${cost}`), 2)).toEqual([]);
+    expect(checkRefused(posting(`2 QAB ${cost}`), 2)).toEqual(
+      check(posting(`2 QAB ${cost}`)),
+    );
   });
 
   it("leaves a space before units and a price to the engine, which refuses them", () => {
     // The number after a number with no currency is reported only where the
     // engine reads past it (w31-routine/297).
-    expect(checkRefused(posting("2 500 QAB {1 USD}"), 2)).toEqual([]);
-    expect(checkRefused(posting("2 QAB {1 USD} @ 1 600 USD"), 2)).toEqual([]);
+    expect(checkRefused(posting("2 500 QAB {1 USD}"), 2)).toEqual(
+      check(posting("2 500 QAB {1 USD}")),
+    );
+    expect(checkRefused(posting("2 QAB {1 USD} @ 1 600 USD"), 2)).toEqual(
+      check(posting("2 QAB {1 USD} @ 1 600 USD")),
+    );
   });
 
   it("reports the posting's error only once stock reads it, after an earlier one", () => {
@@ -2943,7 +2970,7 @@ describe("a token stock's grammar refuses inside a cost", () => {
         severity: "error" as const,
       },
     ];
-    expect(checkRefused(text, 2)).toEqual([]);
+    expect(checkRefused(text, 2)).toEqual(check(text));
     expect(directivesStockDrops(files, "main.bean", refused)).toEqual(
       new Map([["main.bean", [[0, 3]]]]),
     );
@@ -2958,7 +2985,9 @@ describe("a token stock's grammar refuses inside a cost", () => {
     "{200.00 USD 2026-02-10}",
     "{200.00 USD)}",
   ])("leaves %s to the engine, which refuses it itself", (cost) => {
-    expect(checkRefused(posting(`2 QAB ${cost}`), 2)).toEqual([]);
+    expect(checkRefused(posting(`2 QAB ${cost}`), 2)).toEqual(
+      check(posting(`2 QAB ${cost}`)),
+    );
   });
 
   it.each([
@@ -3156,7 +3185,7 @@ describe("a number expression stock's grammar gives up on in a posting", () => {
     // The engine refusing the line itself keeps its own error, and the
     // transaction is still handed to it blank.
     for (const rest of ["-5.00 +", "- (", "(5 +", "-5.00 + USD"]) {
-      expect(checkRefused(posting(rest), 2)).toEqual([]);
+      expect(checkRefused(posting(rest), 2)).toEqual(check(posting(rest)));
     }
     expect(
       directivesStockDrops(files, "main.bean", [
@@ -3332,7 +3361,7 @@ describe("a token after a number with no currency", () => {
     '100.00 "s" USD',
     "@ ,",
   ])("leaves %s to the engine where it refuses it itself", (rest) => {
-    expect(checkRefused(posting(rest), 2)).toEqual([]);
+    expect(checkRefused(posting(rest), 2)).toEqual(check(posting(rest)));
     expect(
       directivesStockDrops({ "main.bean": posting(rest) }, "main.bean", [
         engineRefusal(2),
@@ -3517,17 +3546,17 @@ describe("a token where stock's grammar needs another", () => {
     expect(check(`${text}\n`)).toEqual([]);
   });
 
-  it("leaves to the engine a line it refuses itself", () => {
+  it("reads a line the engine refuses itself in stock's words", () => {
     const text =
       "2026-09-01 open Assets:X USD, #tag\n2026-09-01 balance Assets:Cash 1 ~ 0.01 ,\n";
-    // The engine's own errors, here each line's.
+    // Stock's words stand in for the engine's own errors, here each line's
+    // (w6/m14), as they are reported without them.
     expect(
       stockSyntaxErrors({ "main.bean": text }, "main.bean", [
         engineError(1),
         engineError(2),
       ]),
-    ).toEqual([]);
-    // Without them, stock's are reported.
+    ).toEqual(stockSyntaxErrors({ "main.bean": text }, "main.bean"));
     expect(check(text)).toEqual([
       strayError(1, "TAG", LIST_ITEM, COMMA),
       strayError(2, "COMMA", null, BALANCE),
@@ -3709,7 +3738,9 @@ describe("a statement stock's grammar refuses", () => {
       hint: HINT.include,
     });
     // The engine's own error on a line it refuses itself stands.
-    expect(checkRefused('option "title" foo\n', 1)).toEqual([]);
+    expect(checkRefused('option "title" foo\n', 1)).toEqual(
+      check('option "title" foo\n'),
+    );
   });
 
   it("is reported in an included file, at its column", () => {
@@ -3938,7 +3969,7 @@ describe("a statement stock's grammar refuses", () => {
     ]);
   });
 
-  it("leaves to the engine a statement it refuses itself", () => {
+  it("reads a statement the engine refuses itself in stock's words (w6/m14)", () => {
     const engine = [
       {
         message: "parse error: unexpected input",
@@ -3955,7 +3986,7 @@ describe("a statement stock's grammar refuses", () => {
     ];
     expect(
       stockSyntaxErrors({ "main.bean": "plugin 1\n" }, "main.bean", engine),
-    ).toEqual([]);
+    ).toEqual(stockSyntaxErrors({ "main.bean": "plugin 1\n" }, "main.bean"));
   });
 });
 
@@ -6111,11 +6142,12 @@ describe("a token after a transaction's flag", () => {
     '* "Cafe" * "Latte"',
     '* "Cafe" | ! "Latte"',
   ])(
-    "leaves a token the engine refuses itself to the engine's words: %s",
+    "reads a token the engine refuses itself in stock's words, which stand in for its own (w6/m14): %s",
     (header) => {
+      expect(scan(entry(header), 4)).toEqual(scan(entry(header)));
       expect(
-        scan(entry(header), 4).filter((e) => !e.includes("Pipe symbol")),
-      ).toEqual([]);
+        scan(entry(header)).filter((e) => !e.includes("Pipe symbol")),
+      ).toHaveLength(1);
     },
   );
 
@@ -6793,10 +6825,14 @@ describe("a declaration run onto an indented line", () => {
       `6:25 syntax error, unexpected DATE, ${AFTER_UNITS}`,
       "6:54 Invalid token: 'junk'",
     ]);
-    // Its lexer's error stands for the engine's parse error on the line.
+    // Stock's errors on the line stand for the engine's parse error there
+    // (w6/m14).
     expect(
       errors.filter(restatesEngineParseError).map((e) => e.message),
-    ).toEqual(["Invalid token: 'junk'"]);
+    ).toEqual([
+      expect.stringMatching(/^syntax error, unexpected DATE, expecting /u),
+      "Invalid token: 'junk'",
+    ]);
   });
 
   it("reports an error above the line that the engine is handed blank", () => {
@@ -7006,15 +7042,29 @@ describe("a token in place of a directive's field", () => {
     expect(drops(line)).toEqual(DROPPED);
   });
 
-  // A token the engine refuses itself there: its error stands (with stock's
-  // lexer's in its place where there is one), and the directive is dropped
-  // all the same.
+  // A token the engine refuses itself there: stock's words stand in for its
+  // error (w6/m14), and the directive is dropped all the same.
   it.each<[string, string[]]>([
-    ["2026-01-01 open #x Assets:Bank USD", []],
-    ["2026-01-01 open ^x Assets:Bank USD", []],
-    ['2026-01-01 open "x" Assets:Bank USD', []],
-    ["2026-03-01 balance 1 Assets:Cash 5 USD", []],
-    ["2026-03-01 price ~ EUR 1 USD", []],
+    [
+      "2026-01-01 open #x Assets:Bank USD",
+      ["4:17 syntax error, unexpected TAG, expecting ACCOUNT"],
+    ],
+    [
+      "2026-01-01 open ^x Assets:Bank USD",
+      ["4:17 syntax error, unexpected LINK, expecting ACCOUNT"],
+    ],
+    [
+      '2026-01-01 open "x" Assets:Bank USD',
+      ["4:17 syntax error, unexpected STRING, expecting ACCOUNT"],
+    ],
+    [
+      "2026-03-01 balance 1 Assets:Cash 5 USD",
+      ["4:20 syntax error, unexpected NUMBER, expecting ACCOUNT"],
+    ],
+    [
+      "2026-03-01 price ~ EUR 1 USD",
+      ["4:18 syntax error, unexpected TILDE, expecting CAPITAL or CURRENCY"],
+    ],
     // The engine's error gives way to the lexer's after the token, so the
     // syntax error it stood in for is stock's to report (w31-routine/321).
     [
@@ -7025,7 +7075,7 @@ describe("a token in place of a directive's field", () => {
       ],
     ],
   ])(
-    "leaves it to the engine where it refuses the line: %j",
+    "reads it in stock's words where the engine refuses the line: %j",
     (line, errors) => {
       expect(scan(line, 4)).toEqual(errors);
       expect(drops(line, 4)).toEqual(DROPPED);
@@ -7387,4 +7437,32 @@ describe("date-glued directives and mid-currency balance tolerances (w31-routine
       new Map([["main.bean", [[5, 6]]]]),
     );
   });
+});
+
+// A futures currency's run before its first capital overlapped the run after
+// it, so a long token took quadratic time on every line that wrote one (w6/m14).
+describe("a long futures-like token", () => {
+  it.each(["a", "-"])(
+    "is read in linear time when it ends in %p",
+    async (end) => {
+      const token = (size: number) => `/${"A".repeat(size)}${end}`;
+      const source = (size: number) =>
+        [
+          "2026-01-01 open Assets:Cash",
+          `2026-01-01 open Assets:Fut ${token(size)} "FIFO"`,
+          `2026-01-01 commodity ${token(size)}`,
+          `2026-01-02 price ${token(size)} 1 USD`,
+          '2026-01-03 * "x"',
+          `  Assets:Cash  1 ${token(size)}`,
+          `  Assets:Fut  1 STOCK {# 5 ${token(size)}}`,
+          "",
+        ].join("\n");
+      const { ms, limit } = await scaled(20_000, (size) => {
+        const files = { "main.bean": source(size) };
+        stockSyntaxErrors(files, "main.bean");
+        parseableFiles(files, "main.bean");
+      });
+      expect(ms).toBeLessThan(limit);
+    },
+  );
 });

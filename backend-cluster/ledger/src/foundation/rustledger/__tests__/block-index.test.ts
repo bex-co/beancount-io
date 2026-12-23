@@ -2,7 +2,6 @@ import {
   closeLocations,
   datedCloseLocations,
   everyCloseLocation,
-  everyOpenLocation,
   headerNarration,
   NOT_POSTING,
   openLocations,
@@ -130,13 +129,6 @@ describe("date-glued directives in block-index (w31-routine/574)", () => {
         ["Assets:Cash", { file: "main.bean", line: 1 }],
         ["Expenses:Food", { file: "main.bean", line: 2 }],
         ["Assets:Bank", { file: "main.bean", line: 3 }],
-      ]),
-    );
-    expect(everyOpenLocation(files, "main.bean")).toEqual(
-      new Map([
-        ["Assets:Cash", [{ file: "main.bean", line: 1 }]],
-        ["Expenses:Food", [{ file: "main.bean", line: 2 }]],
-        ["Assets:Bank", [{ file: "main.bean", line: 3 }]],
       ]),
     );
     expect(closeLocations(files, "main.bean")).toEqual(

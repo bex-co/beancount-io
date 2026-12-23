@@ -406,6 +406,68 @@ describe("checkRuns", () => {
   });
 });
 
+// w6/m14: since 0.25 the engine's stream holds none of the closes close_tree
+// drops; stock's runs before it read every one of them.
+describe("a parent nobody opens, closed twice", () => {
+  const trip = roundTrip("Assets:Broker");
+  const source = files([
+    ...plugins("check_drained", "noduplicates", "close_tree", "noduplicates"),
+    "",
+    "2026-11-01 open Assets:Broker:Sub",
+    "2026-11-01 open Equity:Opening",
+    "",
+    ...trip.text,
+    "2026-11-30 close Assets:Broker",
+    "2026-12-05 close Assets:Broker",
+    "2026-12-06 balance Assets:Broker  0 USD",
+  ]);
+  const zero = { ...drained("Assets:Broker", "USD"), date: "2026-12-06" };
+  const stream = [
+    open("Assets:Broker:Sub"),
+    open("Equity:Opening"),
+    ...trip.stream,
+    close("Assets:Broker:Sub"),
+    drained("Assets:Broker", "USD"),
+    zero,
+    zero,
+  ];
+
+  it("reads both closes before close_tree, and drains after each", () => {
+    const [before, after] = checkRuns(
+      "noduplicates",
+      stream,
+      source,
+      "main.bean",
+    );
+    const closes = (entries: readonly DirectiveJson[]) =>
+      entries.flatMap((entry) =>
+        entry.type === "close" ? [`${entry.date} ${entry.account}`] : [],
+      );
+    expect(closes(before!.entries)).toEqual([
+      "2026-11-30 Assets:Broker",
+      "2026-12-05 Assets:Broker",
+    ]);
+    expect(closes(after!.entries)).toEqual(["2026-11-30 Assets:Broker:Sub"]);
+    expect(
+      [...before!.drained].map(([{ date }, at]) => [date, at?.line]),
+    ).toEqual([
+      ["2026-12-01", 17],
+      ["2026-12-06", 18],
+    ]);
+  });
+
+  it("reports a written zero balance that repeats the second one", () => {
+    const repeated = [
+      19,
+      "Duplicate entry: Balance: 2026-12-06 balance Assets:Broker 0 USD",
+    ];
+    expect(shown(duplicateEntryErrors(source, "main.bean", stream))).toEqual([
+      repeated,
+      repeated,
+    ]);
+  });
+});
+
 // w31-routine/311: stock's close_tree drops the close of a parent it does not see
 // opened before its check_drained runs, so declared after close_tree, that
 // plugin drains nothing there. The engine's drains it whatever the order.

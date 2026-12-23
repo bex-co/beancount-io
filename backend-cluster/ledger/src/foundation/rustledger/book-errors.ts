@@ -10,6 +10,7 @@ import { readCrossFileSource } from "./cross-file-order";
 import { postingDecimals } from "./posting-syntax-errors";
 import { sourceDateOf } from "./source-date";
 import {
+  endsInsideString,
   isTransactionBlock,
   splitIntoBlocks,
   type SourceBlock,
@@ -40,7 +41,7 @@ import {
  * from the first `(YYYY-MM-DD, "` to the final `")$` captures raw narrations
  * containing quotes, newlines, or parenthesized dates (w31-routine/582).
  */
-const BOOK_ENTRY = /\((\d{4}-\d{2}-\d{2}), "([^]*)"\)$/u;
+export const BOOK_ENTRY = /\((\d{4}-\d{2}-\d{2}), "([^]*)"\)$/u;
 
 type Block = { file: string; line: number };
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
@@ -510,87 +511,41 @@ export function autoPostingCount(directive: DirectiveJson): number {
   ).length;
 }
 
-/** The engine's message for an elided posting it found no currency for. */
-const NO_CURRENCY =
-  /^interpolation failed: cannot infer currency for posting to account (\S+) \((\d{4}-\d{2}-\d{2}), "([^]*)"\)$/u;
-
-/** The account of a transaction's only posting when it has no amount, cost or price. */
-function loneElidedAccount(directive: DirectiveJson): string | undefined {
-  if (directive.type !== "transaction" || directive.postings.length !== 1) {
-    return undefined;
-  }
-  const [posting] = directive.postings;
-  return posting.units == null && posting.cost == null && posting.price == null
-    ? posting.account
-    : undefined;
-}
+/**
+ * An indented line under a transaction's header that is still the entry's,
+ * not a posting's: a metadata key (lowercase first), a tag or link line, or a
+ * comment. A `#` before a blank is a posting's flag, not a tag.
+ */
+const HEADER_LINE = /^[ \t]+(?:[a-z][A-Za-z0-9_-]*:|[#^][A-Za-z0-9_/.-]|;)/u;
 
 /**
- * The transactions whose only posting has no amount, and the `BOOK` errors the
- * engine reports for them. Stock interpolation fills an elided posting from
- * the transaction's residual. With no other posting there is no residual, so
- * stock drops the posting and reports nothing: the entry loads with no
- * postings. The engine reports "cannot infer currency" instead (w31-routine/138).
- *
- * An error is paired with its transaction by date, narration and account.
- * A key is taken only when its transactions and errors are as many, as in
- * {@link unbookedTransactions}. A posting with a cost or a price is left
- * alone: stock cannot resolve its units either and refuses it.
+ * Stock's `CategorizationError`s: `categorize_by_currency` refuses the whole
+ * entry before any booking, where a failed reduction skips its currency
+ * group and leaves the entry.
  */
-export function loneElidedTransactions(
-  errors: readonly BeancountError[],
-  directives: readonly DirectiveJson[],
-): { transactions: Set<DirectiveJson>; errors: Set<BeancountError> } {
-  const byKey = new Map<
-    string,
-    { errors: BeancountError[]; transactions: DirectiveJson[] }
-  >();
-  const slot = (key: string) => {
-    const found = byKey.get(key) ?? { errors: [], transactions: [] };
-    byKey.set(key, found);
-    return found;
-  };
-  for (const error of errors) {
-    if (error.code !== "BOOK") continue;
-    const match = NO_CURRENCY.exec(error.message.trim());
-    if (!match) continue;
-    slot(
-      `${entryKey(match[2]!, parseErrorNarration(match[3]!))}\u0000${match[1]}`,
-    ).errors.push(error);
-  }
-  const found = {
-    transactions: new Set<DirectiveJson>(),
-    errors: new Set<BeancountError>(),
-  };
-  if (byKey.size === 0) return found;
-  for (const directive of directives) {
-    const account = loneElidedAccount(directive);
-    if (account === undefined) continue;
-    const narration = (directive as { narration?: string | null }).narration;
-    const key = `${entryKey(directive.date, narration ?? "")}\u0000${account}`;
-    byKey.get(key)?.transactions.push(directive);
-  }
-  for (const pair of byKey.values()) {
-    if (pair.errors.length !== pair.transactions.length) continue;
-    pair.errors.forEach((error) => found.errors.add(error));
-    pair.transactions.forEach((directive) => found.transactions.add(directive));
-  }
-  return found;
-}
+const CATEGORIZATION =
+  /^(?:Failed to categorize posting \d+|You may not have more than one auto-posting per currency|Could not resolve \w+ currency)/u;
 
 /**
  * `files` with the transactions the `BOOK` errors name blanked out, line for
  * line, so BQL (which books the source itself) sees what Beancount sees: an
- * entry that failed booking is not in the ledger (w21/678). Returns undefined
+ * entry that failed booking books no posting (w21/678). Returns undefined
  * when no error could be placed on a transaction, leaving the files as they
  * are. Blank lines keep every other line number, and so every other error's
  * place, where it was. An error on a posting's line (`Failed to categorize
  * posting 1`, w31-routine/198) blanks the transaction that holds it.
+ *
+ * With `keepEntries`, a transaction whose reduction failed keeps its header
+ * line and the tags, links and metadata written under it, and loses only its
+ * postings, as stock's booking leaves it: `PRINT FROM` prints its header and
+ * `#entries` counts it, where no posting query sees it (w6/m14). One stock
+ * could not categorize goes whole, as stock drops it.
  */
 export function withoutUnbookedTransactions(
   files: Readonly<Record<string, string>>,
   errors: readonly BeancountError[],
   entryPoint: string,
+  { keepEntries = false }: { keepEntries?: boolean } = {},
 ): Record<string, string> | undefined {
   const located = locateBookErrors(errors, files, entryPoint).filter(
     (error) =>
@@ -600,11 +555,13 @@ export function withoutUnbookedTransactions(
       typeof error.line === "number",
   );
   if (located.length === 0) return undefined;
-  const lines = new Map<string, Set<number>>();
+  // Each placed line, and whether the entry under it goes whole.
+  const lines = new Map<string, Map<number, boolean>>();
   for (const error of located) {
-    const set = lines.get(error.file!) ?? new Set<number>();
-    set.add(error.line!);
-    lines.set(error.file!, set);
+    const placed = lines.get(error.file!) ?? new Map<number, boolean>();
+    const whole = !keepEntries || CATEGORIZATION.test(error.message.trim());
+    placed.set(error.line!, placed.get(error.line!) === true || whole);
+    lines.set(error.file!, placed);
   }
   const result: Record<string, string> = { ...files };
   for (const [file, placed] of lines) {
@@ -612,22 +569,33 @@ export function withoutUnbookedTransactions(
     if (content === undefined) continue;
     const text = content.split(/(\r?\n)/u);
     const blocks = splitIntoBlocks(readCrossFileSource(content));
-    const blank = new Set<number>();
-    for (const line of placed) {
-      const zeroBased = line - 1;
+    // Each placed transaction, and whether it goes whole.
+    const unbooked = new Map<SourceBlock, boolean>();
+    for (const [line, whole] of placed) {
       const block = blocks.find(
-        ({ startLine, endLine }) =>
-          startLine <= zeroBased && zeroBased < endLine,
+        ({ startLine, endLine }) => startLine < line && line <= endLine,
       );
       if (block !== undefined) {
-        for (let at = block.startLine; at < block.endLine; at += 1) {
-          blank.add(at);
-        }
+        unbooked.set(block, unbooked.get(block) === true || whole);
       }
     }
-    // `split` keeps the separators at odd indexes: lines are the even ones.
-    for (const at of blank) {
-      if (at * 2 < text.length) text[at * 2] = "";
+    for (const [{ startLine, endLine }, whole] of unbooked) {
+      // Kept: the header and its own tags, links and metadata, until the
+      // first posting.
+      let header = !whole;
+      // A line inside a string the line before opened (a narration or a
+      // metadata value over several lines) goes, or stays, with that line.
+      let inString = false;
+      // `split` keeps the separators at odd indexes: lines are the even ones.
+      const end = Math.min(endLine * 2, text.length);
+      for (let i = startLine * 2; i < end; i += 2) {
+        const source = text[i]!;
+        if (!inString && i > startLine * 2 && source.trim() !== "") {
+          header &&= HEADER_LINE.test(source);
+        }
+        inString = endsInsideString(source, inString);
+        if (!header) text[i] = "";
+      }
     }
     result[file] = text.join("");
   }

@@ -32,38 +32,6 @@ const inactiveAccount = (error: BeancountError): string | undefined =>
     (match) => match !== undefined,
   );
 
-/**
- * One error per account an entry names while the account is not open. Stock's
- * `validate_active_accounts` reads an entry's accounts as a set
- * (`getters.get_entry_accounts`), so a transaction that posts to an unopened
- * or closed account twice is one error. The engine checks each posting, so
- * hosted read the same error once per posting, and a write's preview listed
- * it twice (w31-routine/338). The first error of a code that names an account on an
- * entry's line stays; the engine's "used on … but not opened until …" and its
- * "never opened" for an interpolated posting are one error, as
- * `reportPreOpenUses` words both alike.
- *
- * Read where each entry has a line of its own: the engine's errors over the
- * source, or over the stream a plugin transformed, before its lines are read
- * back as the source's. A copy `amortize_over` makes shares its original's
- * line there, and stock reports the account once for each copy. An error
- * with no line is kept: nothing tells its entry apart.
- */
-export function oncePerAccountPerEntry(
-  errors: readonly BeancountError[],
-): BeancountError[] {
-  const seen = new Set<string>();
-  return errors.filter((error) => {
-    if (!error.file || !error.line) return true;
-    const account = inactiveAccount(error);
-    if (account === undefined) return true;
-    const key = `${error.code}\0${error.file}\0${error.line}\0${account}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 
 /** A transaction block's date and narration, as the stream's entry has them. */

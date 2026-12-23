@@ -336,12 +336,13 @@ export function openAccountCurrencyChoices(
  * Beancount's commodity grammar: one uppercase letter, or an uppercase letter
  * then letters, digits and `'._-`, ending in a letter or digit (EUR, VTI,
  * USDC, A1B), of any length, as Beancount 3 reads one (w31-routine/378); or a futures
- * contract, a slash then such a code (`/ESZ26`). The same rule the backend
+ * contract, a slash then such a code, with digits and `'._-` allowed before
+ * its first capital (`/ESZ26`, `/6E`, w6/m14). The same rule the backend
  * applies to a posting amount (w21/190) and a structured write, so a typed
  * code the app accepts the server accepts too.
  */
 export function isCommodityCode(code: string): boolean {
-  return /^\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/.test(code);
+  return /^(?:\/[0-9'._-]*)?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/.test(code);
 }
 
 /**

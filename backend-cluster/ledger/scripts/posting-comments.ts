@@ -196,16 +196,18 @@ const DOCUMENTS = [
 ].join("\n");
 
 export async function verifyPostingComments(): Promise<void> {
-  // The raw engine still gives the key to the transaction. Once it keeps it
-  // on the posting, delete posting-comments.ts and the reads of it.
+  // Since 0.25 the raw engine keeps the key on the posting, as stock does
+  // (w6/m14). The engine is still handed the comment indented, as the scans
+  // and the block parser read it: check the shapes below with the rewrite
+  // gone, then delete posting-comments.ts and the reads of it.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": LEDGER }, "main.bean");
   const rawOwners = receiptOwners(raw.getDirectives());
   raw.free();
   deepStrictEqual(
     rawOwners,
-    ["transaction r-1"],
-    "the raw engine keeps a key under a comment at the posting's indent on the posting now; check the shapes below with the rewrite gone, then drop the w31-routine/348 workaround",
+    ["Expenses:Food r-1"],
+    "the raw engine gives a key under a comment at the posting's indent to the transaction again; keep the w31-routine/348 rewrite (w6/m14)",
   );
 
   for (const [name, { body, owner }] of Object.entries(SHAPES)) {

@@ -6,6 +6,28 @@ import {
 /** w23-routine/132: the engine answers mixed-type equality without coercing. */
 describe("mixedComparisonError", () => {
   it.each([
+    'SELECT date WHERE "year" = 2024',
+    'SELECT date FROM postings WHERE "number" > 100 AND "year" = 2024',
+    'SELECT "date" = 2024-01-15 AS e FROM postings LIMIT 1',
+  ])(
+    "reads a quoted column name as the column, as stock and 0.25 do (w6/m14): %s",
+    (query) => {
+      expect(mixedComparisonError(query)).toBeUndefined();
+    },
+  );
+
+  it.each([
+    "SELECT date WHERE 'year' = 2024",
+    'SELECT date WHERE "YEAR" = 2024',
+    'SELECT date WHERE "hello" = 2024',
+    "SELECT date WHERE payee = '\"year\"' AND year = '2024'",
+  ])("still refuses a string compared to a number: %s", (query) => {
+    expect(mixedComparisonError(query)?.errors[0]?.message).toMatch(
+      /^Mixed-type comparison \((?:str compared to number|number compared to str)/u,
+    );
+  });
+
+  it.each([
     "SELECT payee FROM postings WHERE date = '2026-01-01'",
     "SELECT count(*) FROM postings WHERE date != '2026-01-01'",
     "SELECT '2026-01-01' = date AS e FROM postings LIMIT 1",

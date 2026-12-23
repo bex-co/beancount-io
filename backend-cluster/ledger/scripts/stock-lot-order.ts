@@ -88,9 +88,9 @@ const FIFO_SALE = [
 ];
 
 export async function verifyStockLotOrder(): Promise<void> {
-  // The engine still lists a STRICT sale's lots by date and books the last
-  // at what is left of the written units. Once it books them as stock does,
-  // retire booked-lots.ts.
+  // The engine still books a sale's last lot at what is left of the written
+  // units; since 0.25 it lists a STRICT sale's lots in stock's order
+  // (w6/m14). Once it books them as stock does, retire booked-lots.ts.
   const raw = await withLedger({ "main.bean": LEDGER }, "main.bean", (ledger) =>
     ledger.getDirectives(),
   );
@@ -107,12 +107,12 @@ export async function verifyStockLotOrder(): Promise<void> {
   deepStrictEqual(
     [...rawSale("sell all"), ...rawSale("fifo sell")],
     [
-      "Assets:Qa:Broker -1 QAR 2026-09-02",
-      "Assets:Qa:Broker -2.0 QAR 2026-09-03",
+      "Assets:Qa:Broker -2 QAR 2026-09-03",
+      "Assets:Qa:Broker -1.0 QAR 2026-09-02",
       "Assets:Qa:Fifo -1.500 QAF 2026-09-05",
       "Assets:Qa:Fifo -2.000 QAF 2026-09-06",
     ],
-    "the engine still lists a STRICT sale's lots by date at the written units, so booked-lots.ts is load-bearing",
+    "the engine still books a sale's last lot at the written units, so booked-lots.ts is load-bearing",
   );
 
   const shell = new LedgerShellService(

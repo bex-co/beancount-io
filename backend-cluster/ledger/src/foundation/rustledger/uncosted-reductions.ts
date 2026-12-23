@@ -442,18 +442,51 @@ const sameCost = (left: Cost, right: Cost) =>
   left.date === right.date &&
   left.label === right.label;
 
+/** 0.25's refusal of a posting at cost that matches no lot (w6/m14). */
+const NO_MATCHING_LOT = /^No matching lot for /u;
+
+/**
+ * The transactions the engine refused only because a posting at cost matched
+ * no lot. Since 0.25 it refuses so a posting stock reads as a reduction of
+ * the account's uncosted position; 0.24 booked it as a new lot. Stock's
+ * verdict on such a transaction stands in for the engine's.
+ */
+export function lotlessTransactions(
+  errors: readonly BeancountError[],
+  directives: readonly DirectiveJson[],
+): Set<DirectiveJson> {
+  const lotless = errors.filter(
+    (error) => error.code === "BOOK" && NO_MATCHING_LOT.test(error.message),
+  );
+  if (lotless.length === 0) return new Set();
+  const others = new Set(
+    unbookedTransactions(
+      errors.filter((error) => !lotless.includes(error)),
+      directives,
+    ),
+  );
+  return new Set(
+    unbookedTransactions(lotless, directives).filter(
+      (directive) => !others.has(directive),
+    ),
+  );
+}
+
 /**
  * Stock's booking of each posting at cost that it reads as a reduction and
  * the engine books as a new lot, over `directives`, the booked stream in
  * stock's order: the accounts' inventories before each transaction. A
- * transaction in `unbooked`, or refused here, holds nothing. A posting whose
- * line cannot be found is left as the engine booked it.
+ * transaction in `unbooked`, or refused here, holds nothing; one also in
+ * `lotless` ({@link lotlessTransactions}) is read for stock's verdict, and
+ * holds what stock books into a lot. A posting whose line cannot be found is
+ * left as the engine booked it.
  */
 function walk(
   directives: readonly DirectiveJson[],
   files: FileMap,
   entryPoint: string,
   unbooked: ReadonlySet<DirectiveJson>,
+  lotless: ReadonlySet<DirectiveJson> = new Set(),
 ): { refused: Refusal[]; intoLots: IntoLot[] } {
   const found = { refused: [] as Refusal[], intoLots: [] as IntoLot[] };
   const tracked = accountsHeldBothWays(files, entryPoint);
@@ -504,7 +537,8 @@ function walk(
   let locate: ReturnType<typeof postingLocator> | undefined;
 
   for (const directive of directives) {
-    if (directive.type !== "transaction" || unbooked.has(directive)) continue;
+    if (directive.type !== "transaction") continue;
+    if (unbooked.has(directive) && !lotless.has(directive)) continue;
     const intoLots = new Map<Posting, IntoLot>();
     // What the transaction added so far, taken back if stock refuses it.
     const added: Array<[string, Position]> = [];
@@ -573,6 +607,7 @@ function walk(
       found.refused.push(refusal);
       continue;
     }
+    if (lotless.has(directive) && intoLots.size === 0) continue;
     for (const posting of directive.postings) {
       if (!tracked.has(posting.account) || !posting.units?.number) continue;
       if (intoLots.has(posting)) continue;
@@ -672,6 +707,7 @@ export function uncostedReductionRefusals(
   files: FileMap,
   entryPoint: string,
   unbooked: ReadonlySet<DirectiveJson>,
+  lotless: ReadonlySet<DirectiveJson> = new Set(),
 ): {
   errors: BeancountError[];
   refused: DirectiveJson[];
@@ -684,7 +720,7 @@ export function uncostedReductionRefusals(
     accounts: [] as string[],
     replaced: new Set<BeancountError>(),
   };
-  const { refused } = walk(directives, files, entryPoint, unbooked);
+  const { refused } = walk(directives, files, entryPoint, unbooked, lotless);
   if (refused.length === 0) return found;
   const sharing = new Map<string, number>();
   for (const directive of directives) {
@@ -761,7 +797,13 @@ export function withMatchedLotCosts(
     entryPoint,
     unbooked,
   ).refused.forEach((directive) => unbooked.add(directive));
-  const { intoLots } = walk(directives, files, entryPoint, unbooked);
+  const { intoLots } = walk(
+    directives,
+    files,
+    entryPoint,
+    unbooked,
+    lotlessTransactions(booked.errors, directives),
+  );
   const lines = new Map<string, string[]>();
   for (const { file, postingLine, from, to, cost, differs } of intoLots) {
     if (!differs) continue;
@@ -790,7 +832,7 @@ export function withMatchedLotCosts(
 }
 
 /** `lines` joined with the line breaks `original` used, each one kept. */
-export function rejoin(original: string, lines: readonly string[]): string {
+function rejoin(original: string, lines: readonly string[]): string {
   const breaks = original.match(/\r?\n/gu) ?? [];
   return lines.map((line, index) => line + (breaks[index] ?? "")).join("");
 }

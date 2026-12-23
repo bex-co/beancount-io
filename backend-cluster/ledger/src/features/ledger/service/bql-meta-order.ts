@@ -16,6 +16,17 @@ type WrittenOrders = Map<string, WrittenForm[]>;
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
+ * The keys stock's meta dict leads with. Since 0.25 the engine's meta cells
+ * carry them too (w6/m14): anywhere in an entry's dict, whose order is a hash
+ * map's, and always first in the postings `meta` text. The source writes
+ * neither, so the rest are placed as written.
+ */
+const LEADING_KEYS: readonly string[] = ["filename", "lineno"];
+
+const writtenKeys = (keys: readonly string[]) =>
+  keys.filter((key) => !LEADING_KEYS.includes(key));
+
+/**
  * A metadata value as text, the same from the parse, from an entries dict cell
  * and from a postings text piece: the parse holds `3` as `"3"` where the cell
  * holds the number, and the text writes NULL as `None`.
@@ -50,7 +61,7 @@ function writtenOrdersOf(directives: readonly DirectiveJson[]): WrittenOrders {
   if (cached !== undefined) return cached;
   const orders: WrittenOrders = new Map();
   const add = (meta: Record<string, unknown> | undefined) => {
-    const order = userKeys(meta);
+    const order = writtenKeys(userKeys(meta));
     if (order.length < 2) return;
     const keys = [...order].sort(byName);
     const forms = orders.get(keys.join(" ")) ?? [];
@@ -159,12 +170,14 @@ function pieceValue(text: string): string {
 function orderedMetaText(text: string, orders: WrittenOrders): string {
   const pieces = metaPieces(text);
   if (pieces === undefined || pieces.size < 2) return text;
-  const order = writtenOrder(
-    [...pieces.keys()],
-    (key) => pieceValue(pieces.get(key)!),
-    orders,
-  );
-  return Object.entries(ordered(Object.fromEntries(pieces), order ?? []))
+  const keys = writtenKeys([...pieces.keys()]);
+  const order =
+    keys.length > 1
+      ? writtenOrder(keys, (key) => pieceValue(pieces.get(key)!), orders)
+      : undefined;
+  return Object.entries(
+    ordered(Object.fromEntries(pieces), [...LEADING_KEYS, ...(order ?? [])]),
+  )
     .map(([key, value]) => `${key}: ${value}`)
     .join(", ");
 }
@@ -180,14 +193,15 @@ function orderedCell(
   const record = keyedCell(cell);
   if (record === undefined) return cell;
   const keys = Object.keys(record);
+  const own = writtenKeys(keys);
   const order =
-    keys.length > 1
-      ? writtenOrder(keys, (key) => record[key], orders)
+    own.length > 1
+      ? writtenOrder(own, (key) => record[key], orders)
       : undefined;
   const values = Object.fromEntries(
     keys.map((key) => [key, orderedCell(record[key] ?? null, false, orders)]),
   );
-  return ordered(values, order ?? []);
+  return ordered(values, [...LEADING_KEYS, ...(order ?? [])]);
 }
 
 /**

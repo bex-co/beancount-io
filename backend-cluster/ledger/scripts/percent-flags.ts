@@ -4,13 +4,13 @@
  * as it reads `!`, `&`, `#` and `?`. rustledger 0.24.0 reads it as a comment:
  * an indented `% Assets:Cash -10.00 USD` posting was dropped without a word,
  * so a balance assertion it breaks read clean, and a `2026-08-26 % "payee"`
- * transaction was refused `parse error: unexpected input`. The parse hands the
- * engine a flag no line of the ledger uses in place of each `%` and reads `%`
- * back (`percentFlagStandIn`).
+ * transaction was refused `parse error: unexpected input`, so the parse
+ * handed the engine a stand-in flag and read `%` back. Since 0.25 the engine
+ * reads `%` as a flag itself and is handed the source as written (w6/m14).
  *
  * The answers below are stock `bean-check` and `bean-query`'s on the same
- * text. The ledger also writes `&` and `?` as real flags, so the stand-in is a
- * capital, and they read back as written.
+ * text. The ledger also writes `&` and `?` as real flags, which read back as
+ * written.
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
@@ -24,7 +24,6 @@ import {
   refuseProjectedErrors,
 } from "@/features/ledger/utils/new-ledger-errors";
 import { parseLedgerFiles } from "@/foundation/rustledger/engine";
-import { loadRustledger } from "@/foundation/rustledger/loader";
 import { committingRepo } from "./entry-move";
 import { fileMapRepoFactory } from "./single-file-repo";
 
@@ -78,27 +77,6 @@ const read = (directives: DirectiveJson[]) =>
   );
 
 export async function verifyPercentFlags(): Promise<void> {
-  // The raw engine still reads `%` as a comment. Once it reads a `%` posting
-  // and transaction as flags, drop percentFlagStandIn and its read-back.
-  const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles(
-    { "main.bean": [...OPENS, ...POSTING_FLAGS].join("\n") },
-    "main.bean",
-  );
-  const rawRead = [raw.getErrors().length, read(raw.getDirectives())];
-  raw.free();
-  deepStrictEqual(
-    rawRead,
-    [
-      0,
-      [
-        ["2026-08-20", "*", "- Assets:Cash 49.75", "- Equity:Opening-Balances -49.75"],
-        ["2026-08-25", "*"],
-      ],
-    ],
-    "the raw engine reads a % posting now; check a % transaction too, then drop the stand-in (w31-routine/192)",
-  );
-
   const files = { "main.bean": LEDGER };
   const snapshot = await parseLedgerFiles(files, "main.bean");
   deepStrictEqual(
@@ -233,9 +211,9 @@ export async function verifyPercentFlags(): Promise<void> {
     "an indented % line that is no posting is stock's invalid tokens at its line, and its transaction leaves the balance, as in bean-check (w31-routine/192, w31-routine/255)",
   );
 
-  // A bare % header, at the end of its line or its file: the capital stand-in
-  // joins nothing there, so the engine reads it as a flag, as stock does
-  // (w31-routine/303).
+  // A bare % header, at the end of its line or its file, beside & and ?
+  // flags: the engine reads it as a flag, as stock does (w31-routine/303,
+  // w6/m14).
   const bare = await parseLedgerFiles(
     {
       "main.bean": `${LEDGER}2026-08-30 %\n  Assets:Cash  -2.00 USD\n  Expenses:Food:Coffee\n\n2026-08-31 balance Assets:Cash 35.75 USD\n2026-09-01 %`,

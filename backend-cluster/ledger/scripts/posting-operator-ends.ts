@@ -79,9 +79,10 @@ async function load(source: string) {
 }
 
 export async function verifyPostingOperatorEnds(): Promise<void> {
-  // The raw engine still reads past each operator with no parse error and
-  // keeps the transaction. Once it refuses them itself, check its error
-  // stands alone (the scan reports stock's `unlessEngineRefuses`).
+  // Since 0.25 the raw engine refuses each line itself and drops the
+  // transaction, in its own words and on the posting's line: the scan's
+  // rule still gives stock's, a line lower (w6/m14). Once the engine says
+  // what stock says, drop the rule.
   const mod = await loadRustledger();
   for (const [posting] of ROWS) {
     const raw = mod.Ledger.fromFiles(
@@ -99,8 +100,8 @@ export async function verifyPostingOperatorEnds(): Promise<void> {
     raw.free();
     deepStrictEqual(
       rawRead,
-      [false, 1],
-      `the raw engine refuses \`${posting}\` now; check its error stands alone (w31-routine/292)`,
+      [true, 0],
+      `the raw engine no longer refuses \`${posting}\` in its own words; check it says what stock says, then drop the scan's rule for it (w6/m14)`,
     );
   }
 
@@ -135,24 +136,19 @@ export async function verifyPostingOperatorEnds(): Promise<void> {
     },
     "an operator ending the file is stock's error on its own line (w31-routine/292)",
   );
-  // Where the engine refuses the line itself, its own error stands alone.
+  // An operand left open is stock's error a line lower too, in place of the
+  // engine's own on the posting's line (w6/m14).
   const refused = await load(repro("Assets:Cash  - ("));
   deepStrictEqual(
-    [
-      refused.errors.map(([line, message]) => [
-        line,
-        String(message).startsWith("parse error") ? "parse error" : message,
-      ]),
-      refused.transactions,
-    ],
+    [refused.errors, refused.transactions],
     [
       [
-        [7, "parse error"],
+        [8, `syntax error, unexpected EOL, expecting ${OPERAND}`],
         [10, BALANCE_FAILED],
       ],
       [],
     ],
-    "`- (`: the engine's own refusal stands alone, as before (w31-routine/292)",
+    "`- (`: stock's refusal stands in for the engine's (w31-routine/292, w6/m14)",
   );
   deepStrictEqual(
     await load(repro("Assets:Cash  -5.00 + 1 USD", "-4.00 USD")),

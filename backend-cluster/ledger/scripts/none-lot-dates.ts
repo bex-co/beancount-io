@@ -86,9 +86,8 @@ async function read(name: string, source: string) {
 }
 
 export async function verifyNoneLotDates(): Promise<void> {
-  // The raw engine still leaves the lots after the first sale undated. Once
-  // it dates them as stock does, delete none-lot-dates.ts and its call in
-  // engine.ts.
+  // Since 0.25 the raw engine dates each lot a booked transaction takes, as
+  // stock does (w6/m14); dateNoneBookedLots still dates a refused one's.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(
     { "main.bean": opened(' "NONE"') },
@@ -106,8 +105,8 @@ export async function verifyNoneLotDates(): Promise<void> {
   raw.free();
   deepStrictEqual(
     rawDates,
-    ["2024-01-10", undefined, undefined, undefined],
-    "the raw engine dates each lot a NONE account takes now; drop the w31-routine/260 workaround (none-lot-dates.ts)",
+    NONE_DATES,
+    "the raw engine dates each lot a NONE account takes, as stock (w31-routine/260)",
   );
 
   const none = await read("open", opened(' "NONE"'));

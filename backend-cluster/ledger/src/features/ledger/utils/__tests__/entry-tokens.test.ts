@@ -9,6 +9,7 @@ import {
   assertSingleEntryText,
   isSingleDirective,
 } from "@/features/ledger/utils/entry-tokens";
+import { scaled } from "@/foundation/rustledger/__tests__/growth";
 
 const txn = (item: Record<string, unknown>) => ({ type: "transaction", item });
 
@@ -179,8 +180,14 @@ describe("assertEntryTokens", () => {
     ["/NQH21_QNEG21C13100", true],
     ["/6.3", false],
     ["/E_", false],
-    // Valid Beancount, but rustledger reads `1 /6E` as 1/6 of `E`.
-    ["/6E", false],
+    // A digit before the first capital, as stock and, since 0.25, the
+    // engine read it (w6/m14).
+    ["/6E", true],
+    ["/6JZ26", true],
+    ["/6.-E", true],
+    ["/6E.B", true],
+    ["/6E-", false],
+    ["/66", false],
     ["/", false],
     // w31-routine/378: Beancount 3's lexer has no length cap, and neither does the
     // engine; 24 characters was Beancount 2's.
@@ -191,7 +198,7 @@ describe("assertEntryTokens", () => {
     ["/QAESZ26", true],
     [`/${"A".repeat(39)}`, true],
     [`${"A".repeat(39)}-`, false],
-    [`/6${"A".repeat(30)}`, false],
+    [`/6${"A".repeat(30)}`, true],
   ])("currency %p is accepted: %p", (currency, ok) => {
     const call = () =>
       assertEntryTokens([
@@ -199,6 +206,24 @@ describe("assertEntryTokens", () => {
       ]);
     if (ok) expect(call).not.toThrow();
     else expect(call).toThrow(/is not a valid currency/);
+  });
+
+  // A futures token's run before its first capital overlapped the run after
+  // it, so a long one that fails took quadratic time (w6/m14).
+  it("refuses a long futures-like currency in linear time", async () => {
+    const { ms, limit } = await scaled(40_000, (size) => {
+      for (const currency of [
+        `/${"A".repeat(size)}a`,
+        `/${"A".repeat(size)}-`,
+      ]) {
+        expect(() =>
+          assertEntryTokens([
+            { type: "commodity", item: { date: "2026-01-01", currency } },
+          ]),
+        ).toThrow(/is not a valid currency/);
+      }
+    });
+    expect(ms).toBeLessThan(limit);
   });
 
   // w31-routine/378: a price, a commodity and a sale in a currency longer than 24
@@ -400,7 +425,7 @@ describe("assertEntryTokens", () => {
   // no schema carries one, so each states its rule after a colon too, and a
   // currency that only lacks capitals is named with them.
   const CURRENCY_RULE =
-    "starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24";
+    "starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract starts with `/` and may hold those before its first capital, as in /ESZ24 or /6E";
   const DATE_RULE =
     "YYYY-MM-DD, a four-digit year, a two-digit month and a two-digit day joined by `-`, as in 2026-02-03";
   it.each([
@@ -425,7 +450,7 @@ describe("assertEntryTokens", () => {
     );
   });
 
-  it.each(["US$", "$", "€", "1USD", "USD-", "US D", "/6E", "/", "us d", "ß"])(
+  it.each(["US$", "$", "€", "1USD", "USD-", "US D", "/66", "/", "us d", "ß"])(
     "states the rule a refused currency %p breaks",
     (currency) => {
       expect(() =>
@@ -469,16 +494,24 @@ describe("assertEntryTokens", () => {
   });
 
   // Every currency the rule describes is one the writer takes.
-  it.each(["V", "USD", "BRK.B", "A'B", "A_1", "A-2", "X9", "/ESZ24", "/E"])(
-    "accepts currency %p, as the rule names it",
-    (currency) => {
-      expect(() =>
-        assertEntryTokens([
-          { type: "commodity", item: { date: "2026-02-03", currency } },
-        ]),
-      ).not.toThrow();
-    },
-  );
+  it.each([
+    "V",
+    "USD",
+    "BRK.B",
+    "A'B",
+    "A_1",
+    "A-2",
+    "X9",
+    "/ESZ24",
+    "/E",
+    "/6E",
+  ])("accepts currency %p, as the rule names it", (currency) => {
+    expect(() =>
+      assertEntryTokens([
+        { type: "commodity", item: { date: "2026-02-03", currency } },
+      ]),
+    ).not.toThrow();
+  });
 
   // w21/650 refused `%`, which rustledger read as a comment; the parse now
   // hands the engine a stand-in and reads `%` back (w31-routine/192).

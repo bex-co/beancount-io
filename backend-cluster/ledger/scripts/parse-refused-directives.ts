@@ -113,15 +113,14 @@ const appended = (balance: string) =>
   ].join("\n");
 
 export async function verifyParseRefusedDirectives(): Promise<void> {
-  // The raw engine still books the note's transaction around the line it
-  // refuses, so the balance stock fails passes. Once it drops the directive
-  // as stock does, delete parse-refused-directives.ts and ledgerFromFiles'
+  // Since 0.25 the raw engine drops the note's transaction itself, as stock
+  // does, so the balance fails, but in its own words (w6/m14). Once it says
+  // stock's, and drops each row below itself, delete
+  // `withoutParseRefusedDirectives` and the blanking in ledgerFromFiles'
   // second load.
   const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles(
-    { "main.bean": `${BEFORE}\n${appended("44.75")}` },
-    "main.bean",
-  );
+  const rawFiles = { "main.bean": `${BEFORE}\n${appended("44.75")}` };
+  const raw = mod.Ledger.fromFiles(rawFiles, "main.bean");
   const rawErrors = raw.getErrors().map((error) => error.message);
   const rawProbe = raw
     .getDirectives()
@@ -131,10 +130,20 @@ export async function verifyParseRefusedDirectives(): Promise<void> {
         directive.narration === "malformed line probe",
     ).length;
   raw.free();
+  const ownWords = mod
+    .parseMultiFile(rawFiles, "main.bean")
+    .errors.every((error) => error.message.startsWith("parse error"));
   deepStrictEqual(
-    [rawErrors, rawProbe],
-    [["parse errors in main.bean"], 1],
-    "the raw engine drops a directive it cannot parse a line of now; check it reads as stock does, then drop the w31-routine/255 workaround",
+    [rawErrors, rawProbe, ownWords],
+    [
+      [
+        "parse errors in main.bean",
+        "Balance failed for Assets:Cash: expected 44.75 USD, got 49.75 USD",
+      ],
+      0,
+      true,
+    ],
+    "the raw engine says stock's words for a line it cannot parse now, or books its directive again; check it reads as stock does, then drop the w31-routine/255 workaround (w6/m14)",
   );
 
   for (const [place, line, expected] of ROWS) {

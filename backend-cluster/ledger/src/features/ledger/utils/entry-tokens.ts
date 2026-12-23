@@ -61,11 +61,11 @@ const TOKEN_RULES = {
   link: /^[A-Za-z0-9_/.-]+$/,
   // Any length, as Beancount 3's lexer and the engine read one; the
   // 24-character cap was Beancount 2's (w31-routine/378). A futures contract starts
-  // with a slash (`/ESZ24`, w21/651). A digit right after it is valid
-  // Beancount (`/6E`), but the hosted check reports it, as rustledger reads
-  // `1 /6E` as one sixth of `E` (w31-routine/250), so the slash must be followed by a
-  // letter.
-  currency: /^\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/,
+  // with a slash (`/ESZ24`, w21/651), and stock's lexer and, since 0.25, the
+  // engine take a digit or `'._-` before its first capital (`/6E`,
+  // w31-routine/250, w6/m14).
+  // Its first capital ends the run before it, so no length backtracks.
+  currency: /^(?:\/[0-9'._-]*)?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/,
   // Not `filename` or `lineno`: the parser sets them to where an entry is
   // written, and the renderer hides them, so a caller's own committed as
   // nothing with a success (w1/217). Two characters at least: the lexer's key
@@ -108,13 +108,12 @@ const FLAG_RULE =
 const SIGIL = { tag: "#", link: "^" } as const;
 /**
  * The currency and date rules, in words, for the same reason (w31-routine/453).
- * A currency is stock 3.2.3's lexer's, except that a futures contract's `/`
- * must be followed by a letter here (w31-routine/250). A date is the one
+ * A currency is stock 3.2.3's lexer's (w31-routine/250, w6/m14). A date is the one
  * spelling a structured entry writes, though stock's lexer also reads
  * `2026/02/03` and `2026-2-3`.
  */
 const CURRENCY_RULE =
-  "starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract puts `/` before one, as in /ESZ24";
+  "starts with a capital letter A–Z, ends with a capital letter or a digit 0–9, and holds only those, `'`, `.`, `_` and `-`, as in USD or BRK.B; a futures contract starts with `/` and may hold those before its first capital, as in /ESZ24 or /6E";
 const DATE_RULE =
   "YYYY-MM-DD, a four-digit year, a two-digit month and a two-digit day joined by `-`, as in 2026-02-03";
 const PRINTABLE_ASCII = /^[\x20-\x7e]+$/;

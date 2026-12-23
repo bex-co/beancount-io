@@ -11,9 +11,11 @@ import type {
  * read the same error once per posting: a preview listed it twice, the
  * error counts were inflated, and a write that only changed how many times
  * one transaction names such an account was refused, or let through. The
- * engine is stubbed with what `@rustledger/wasm` 0.24.0 returns for each
- * ledger (WASM-free); the expected errors are bean-check 3.2.3's, and the
- * live check is `scripts/inactive-account-errors.ts` in `verify:rustledger`.
+ * engine is stubbed with what `@rustledger/wasm` 0.25.0 returns for each
+ * ledger through `engine-compat.ts` (WASM-free): since 0.25 it reports each
+ * account once per entry itself (w6/m14). The expected errors are
+ * bean-check 3.2.3's, and the live check is `scripts/inactive-account-errors.ts`
+ * in `verify:rustledger`.
  */
 type Posting = Extract<
   DirectiveJson,
@@ -98,7 +100,7 @@ const LEDGERS: Record<
         usd("Assets:Cash", "-3.00"),
       ]),
     ],
-    errors: [unopened(SNACKS, 3), unopened(SNACKS, 3)],
+    errors: [unopened(SNACKS, 3)],
   },
   twoAccounts: {
     text: [
@@ -117,7 +119,7 @@ const LEDGERS: Record<
         usd("Assets:Cash", "-3.00"),
       ]),
     ],
-    errors: [unopened(SNACKS, 3), unopened("Expenses:Drinks", 3)],
+    errors: [unopened("Expenses:Drinks", 3), unopened(SNACKS, 3)],
   },
   three: {
     text: [
@@ -138,7 +140,7 @@ const LEDGERS: Record<
         usd("Assets:Cash", "-6.00"),
       ]),
     ],
-    errors: [unopened(SNACKS, 3), unopened(SNACKS, 3), unopened(SNACKS, 3)],
+    errors: [unopened(SNACKS, 3)],
   },
   closed: {
     text: [
@@ -161,7 +163,7 @@ const LEDGERS: Record<
         usd("Assets:Cash", "-3.00"),
       ]),
     ],
-    errors: [closed(SNACKS, 5), closed(SNACKS, 5)],
+    errors: [closed(SNACKS, 5)],
   },
   // The engine words an interpolated posting before the open "never opened"
   // and one with an amount "used on … but not opened until …".
@@ -185,7 +187,6 @@ const LEDGERS: Record<
       open("2026-09-01", SNACKS),
     ],
     errors: [
-      unopened(SNACKS, 4),
       engineError(
         "E1001",
         `Account ${SNACKS} used on 2026-08-30 but not opened until 2026-09-01`,
@@ -218,10 +219,10 @@ const LEDGERS: Record<
         usd("Assets:Cash", "-4.00"),
       ]),
     ],
-    errors: [unopened(SNACKS, 3), unopened(SNACKS, 7), unopened(SNACKS, 7)],
+    errors: [unopened(SNACKS, 3), unopened(SNACKS, 7)],
   },
-  // close_tree's close of the child is one the engine does not check:
-  // `postingsAfterCloses` raises its error.
+  // close_tree's close of the child, which the engine checks since 0.25, as
+  // stock does; `postingsAfterCloses` raised its error before (w6/m14).
   closeTree: {
     text: [
       'plugin "beancount.plugins.close_tree"',
@@ -247,7 +248,7 @@ const LEDGERS: Record<
         usd("Assets:Cash", "-3.00"),
       ]),
     ],
-    errors: [],
+    errors: [closed("Expenses:Food:Snacks", 7)],
   },
   // A write gate's ledgers: one transaction names the account once, then a
   // second transaction is added below it.
@@ -450,10 +451,11 @@ describe("one error per account a transaction names while it is not open", () =>
     ]);
   });
 
+  // Stock's order of the two follows PYTHONHASHSEED; the engine's is by name.
   it("still reads two unopened accounts as two errors", async () => {
     expect(await read("twoAccounts")).toEqual([
-      [3, `Account ${SNACKS} was never opened`],
       [3, "Account Expenses:Drinks was never opened"],
+      [3, `Account ${SNACKS} was never opened`],
     ]);
   });
 

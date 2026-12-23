@@ -5,8 +5,14 @@ import { checkRuns } from "./check-runs";
 import { isUnbookedDirective } from "./plugins/provenance";
 import { withStockLines } from "./stock-lines";
 
-/** rustledger's own finding, a warning, which the server does not show. */
-const RUSTLEDGER = withStockLines(/^Account '.*' is opened but never used$/u);
+/**
+ * rustledger's own finding: a warning, unlocated, which the server does not
+ * show; since 0.25 an error in Beancount's words, which the run below
+ * reports at stock's places (w6/m14).
+ */
+const RUSTLEDGER = withStockLines(
+  /^(?:Account '.*' is opened but never used|Unused account '.*')$/u,
+);
 
 /**
  * Beancount's `nounused` (or `pedantic`) refuses an opened account no other

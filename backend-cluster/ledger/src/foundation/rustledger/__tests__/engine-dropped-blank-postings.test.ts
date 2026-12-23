@@ -12,8 +12,8 @@ import type {
  * engine checks the transaction as written: the leg's account read never
  * opened, closed or not yet opened, a write preview listed that as new and
  * refused the commit, and the engine's `auto_accounts` opened the account. The
- * engine is stubbed with what `@rustledger/wasm` 0.24.0 returns for each
- * ledger (WASM-free); the expected errors and opens are bean-check 3.2.3's,
+ * engine is stubbed with what `@rustledger/wasm` 0.25.0 returns for each
+ * ledger through `engine-compat.ts` (WASM-free); the expected errors and opens are bean-check 3.2.3's,
  * and the live check is `scripts/dropped-blank-postings.ts` in
  * `verify:rustledger`.
  */
@@ -136,7 +136,13 @@ const LEDGERS: Record<
   later: {
     text: ledger([`2026-03-01 open ${TIPS}`]),
     directives: [...opened, coffee(), open("2026-03-01", TIPS)],
-    errors: [unopened(5)],
+    errors: [
+      engineError(
+        "E1001",
+        `Account ${TIPS} used on 2026-01-02 but not opened until 2026-03-01`,
+        5,
+      ),
+    ],
   },
   auto: {
     text: ledger([AUTO, ""]),
@@ -185,14 +191,7 @@ const LEDGERS: Record<
       `2026-01-01 open ${TIPS}`,
     ]),
     directives: [open("2026-01-01", TIPS), ...opened, coffee()],
-    errors: [
-      engineError(
-        "PLUGIN",
-        `Account '${TIPS}' is opened but never used`,
-        null,
-        "warning",
-      ),
-    ],
+    errors: [engineError("PLUGIN", `Unused account '${TIPS}'`, 3, "warning")],
   },
   // The blank leg balances another currency's group, so stock keeps it.
   filled: {
@@ -214,7 +213,7 @@ const LEDGERS: Record<
   amount: {
     text: ledger([], [`  ${TIPS}  0.00 USD`, `  ${TIPS}`]),
     directives: [...opened, coffee(amount(TIPS, "0.00"))],
-    errors: [unopened(4), unopened(4)],
+    errors: [unopened(4)],
   },
 };
 

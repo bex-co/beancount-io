@@ -1183,6 +1183,7 @@ describe("PlaidItemService", () => {
       "QA20261205RLONGCURRENCYTOKEN",
       "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD",
       "/QAESZ26",
+      "/6E",
     ])("accepts valid Beancount currency %j", async (validCurrency) => {
       mockAccountAndItem({ userId: "user_owner", ledgerRepoId: 42 });
       mockPlaidAccountModel.update.mockResolvedValue(undefined);
@@ -1214,7 +1215,8 @@ describe("PlaidItemService", () => {
       "USD\n",
       "USD\x00",
       `${"A".repeat(39)}-`,
-      "/6E",
+      "/6",
+      "/6E-",
       "/",
     ])(
       "refuses invalid currency %j before authorization or lookup",

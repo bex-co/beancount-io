@@ -32,7 +32,8 @@ jest.mock("@/foundation/rustledger/loader", () => ({
         built.push(text);
         return {
           isValid: () => true,
-          getErrors: () => (text.includes("QA Sell") ? [BOOK_ERROR] : []),
+          getErrors: () =>
+            text.includes("-5 VTI {101.00 USD}") ? [BOOK_ERROR] : [],
           getOptions: () =>
             ({ title: null, operating_currencies: [] }) as LedgerOptions,
           getDirectives: () => [] as DirectiveJson[],
@@ -80,7 +81,7 @@ beforeEach(() => {
 });
 
 describe("BQL over a ledger with a transaction that failed booking", () => {
-  it("runs over the source without it, keeping every other line where it was", async () => {
+  it("runs over the source without its postings, keeping every other line where it was", async () => {
     const main = [
       ...GOOD,
       "",
@@ -95,7 +96,8 @@ describe("BQL over a ledger with a transaction that failed booking", () => {
     );
     expect(queried).toHaveLength(1);
     const ran = queried[0];
-    expect(ran).not.toContain("QA Sell");
+    // Stock keeps a sale it could not book, without its postings (w6/m14).
+    expect(ran).toContain('2026-03-01 * "QA Sell"\n\n\n\n');
     expect(ran).not.toContain("Income:Gains");
     expect(ran).toContain("QA Fund");
     expect(ran).toContain("2026-04-01 note");

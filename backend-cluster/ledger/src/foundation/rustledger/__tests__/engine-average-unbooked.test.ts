@@ -228,7 +228,7 @@ describe("a sale from an AVERAGE position", () => {
     );
   });
 
-  it("is not in the source a BQL query runs over, which keeps its lines", async () => {
+  it("leaves only its entry in the source a BQL query runs over, which keeps its lines", async () => {
     await queryLedgerFilesResultInProcess(
       { "main.bean": SOURCE },
       "main.bean",
@@ -236,7 +236,8 @@ describe("a sale from an AVERAGE position", () => {
     );
     expect(queried).toHaveLength(1);
     const ran = queried[0];
-    expect(ran).not.toContain("average sell");
+    // Stock keeps a sale it could not book, without its postings (w6/m14).
+    expect(ran).toContain('2026-08-31 * "average sell"\n\n\n');
     expect(ran).not.toContain("-1 QAVTI");
     expect(ran).toContain("fifo sell");
     expect(ran.split("\n")).toHaveLength(SOURCE.split("\n").length);
@@ -268,7 +269,9 @@ describe("a sale from an AVERAGE position", () => {
       "SELECT account",
     );
     expect(queried).toHaveLength(1);
-    expect(queried[0]).not.toContain("average sell");
+    // Kept by its header, without its postings, as stock keeps it (w6/m14).
+    expect(queried[0]).toContain('2026-08-31 * "average sell"\n\n\n');
+    expect(queried[0]).not.toContain("-1 QAVTI");
     expect(queried[0]).toContain("fifo sell");
 
     queried.length = 0;

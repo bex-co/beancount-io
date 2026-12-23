@@ -102,6 +102,23 @@ describe("reconcileOneCommodityErrors", () => {
     ]);
   });
 
+  it("replaces 0.25's own words for units and costs (w6/m14)", () => {
+    const engine = (kind: string) => ({
+      ...rustledgerError("Expenses:Travel"),
+      message: `More than one ${kind}currency in account 'Expenses:Travel': EUR,USD`,
+    });
+    expect(
+      check(
+        [open("Expenses:Travel"), ...trips],
+        [PLUGIN, ...travel].join("\n"),
+        [engine(""), engine("cost ")],
+      ),
+    ).toEqual([
+      [5, "More than one currency in account 'Expenses:Travel': USD,EUR"],
+      [5, "More than one currency in account 'Equity:Opening': USD,EUR"],
+    ]);
+  });
+
   // w31-routine/107: the last entry is the last by date, however each is written. As
   // text, `2024/01/04` sorts after `2024-01-05`.
   it.each([

@@ -195,7 +195,13 @@ describe("withoutMetaStacks", () => {
     ].join("\n");
     expect(
       withoutMetaStacks({ "main.bean": source })["main.bean"].split("\n"),
-    ).toEqual(["", '  2026-09-26 note Assets:Cash "indented"', "", ""]);
+    ).toEqual([
+      "",
+      // Read as stock reads it past its INDENT error, columns kept (w6/m14).
+      '2026-09-26   note Assets:Cash "indented"',
+      "",
+      "",
+    ]);
   });
 
   it("keeps directives dropped by an indented or refused-start pushmeta blanked (w31-routine/562)", () => {

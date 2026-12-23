@@ -125,9 +125,11 @@ const HELD = [
 ].join("\n");
 
 export async function verifyCostCurrencyInference(): Promise<void> {
-  // The raw engine still takes the EUR lot for a sale priced in USD. Once it
-  // gives `{}` the price's currency, as Beancount does, drop
-  // withCostCurrencies and check costCurrencyRefusals against the engine.
+  // Since 0.25 the raw engine gives `{}` the price's currency, as Beancount
+  // does, and takes the account's lots' currency for the buys below
+  // (w6/m14). Both rules stay: without them a cost the text or the account's
+  // lots settle still books with no currency, and a conversion beside such a
+  // lot books in the cost's currency (w6/m14 t009).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": LEDGER }, "main.bean");
   const sale = (raw.getDirectives() as DirectiveJson[]).find(
@@ -137,11 +139,9 @@ export async function verifyCostCurrencyInference(): Promise<void> {
   raw.free();
   deepStrictEqual(
     sale?.type === "transaction" ? sale.postings[0]?.cost?.currency : null,
-    "EUR",
-    "the raw engine gives a sale's {} its price's currency now; check it matches stock, then drop the rewrite (w31-routine/198)",
+    "USD",
+    "the raw engine gives a sale's {} its price's currency, as stock (w31-routine/198)",
   );
-  // And takes the USD leg's currency for two buys the account's lots give
-  // EUR. Once it takes theirs, drop withHeldCostCurrencies.
   const rawHeld = mod.Ledger.fromFiles({ "main.bean": HELD }, "main.bean");
   const buy = (rawHeld.getDirectives() as DirectiveJson[]).find(
     (directive) =>
@@ -152,8 +152,8 @@ export async function verifyCostCurrencyInference(): Promise<void> {
     buy?.type === "transaction"
       ? buy.postings.map((posting) => posting.cost?.currency)
       : null,
-    ["USD", "USD", undefined],
-    "the raw engine gives a buy's cost the currency of the account's lots now; check it matches stock, then drop withHeldCostCurrencies (w31-routine/202)",
+    ["EUR", "EUR", undefined],
+    "the raw engine gives a buy's cost the currency of the account's lots, as stock (w31-routine/202)",
   );
 
   const lot = (cost: string, held: string, value: string, currency: string) => [
@@ -210,7 +210,8 @@ export async function verifyCostCurrencyInference(): Promise<void> {
     await surfaces("cost-currency-uncategorized", UNCATEGORIZED),
     {
       errors: [[24, "Failed to categorize posting 1"]],
-      sales: { sell: { notBooked: true, cost: ["10 EUR 2026-08-21"] } },
+      // The written `{}`, which the engine leaves unbooked since 0.25 (w6/m14).
+      sales: { sell: { notBooked: true, cost: ["0  "] } },
       trial: {
         "Assets:Broker": { QACC: "10" },
         "Assets:Cash": { USD: "850" },

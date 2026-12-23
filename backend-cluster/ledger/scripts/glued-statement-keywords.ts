@@ -23,7 +23,10 @@ import {
   refuseProjectedErrors,
 } from "@/features/ledger/utils/new-ledger-errors";
 import { parseLedgerFiles } from "@/foundation/rustledger/engine";
-import { loadRustledger } from "@/foundation/rustledger/loader";
+import {
+  loadRawRustledger,
+  loadRustledger,
+} from "@/foundation/rustledger/loader";
 import { committingRepo } from "./entry-move";
 
 const OPENS = [
@@ -80,27 +83,38 @@ async function load(lines: string[], files: Record<string, string> = {}) {
 }
 
 export async function verifyGluedStatementKeywords(): Promise<void> {
-  // The raw engine still reads `pushtag1` as `pushtag` and tags the latte.
-  // Once it refuses the token, check its error stands where stock's does
-  // (`stockSyntaxErrors` gives way on a line the engine refuses itself).
+  // Since 0.25 the raw engine refuses `pushtag1` and pushes nothing, as
+  // stock does, but in its own words; the scan's error stands in for its
+  // (w6/m14). Once it says stock's, check its error stands where stock's
+  // does (`stockSyntaxErrors` gives way on a line the engine refuses itself).
   const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles(
-    {
-      "main.bean": [...OPENS, "pushtag1 #trip", ...LATTE, "poptag #trip", ""]
-        .join("\n"),
-    },
-    "main.bean",
-  );
+  const rawFiles = {
+    "main.bean": [...OPENS, "pushtag1 #trip", ...LATTE, "poptag #trip", ""]
+      .join("\n"),
+  };
+  const raw = mod.Ledger.fromFiles(rawFiles, "main.bean");
   const rawTags = raw
     .getDirectives()
     .flatMap((directive: DirectiveJson) =>
       directive.type === "transaction" ? [directive.tags ?? []] : [],
     );
   raw.free();
+  const rawErrors = (await loadRawRustledger()).parseMultiFile(
+    rawFiles,
+    "main.bean",
+  ).errors;
   deepStrictEqual(
-    rawTags,
-    [["trip"]],
-    "the raw engine refuses `pushtag1 #trip` now; check its error stands where stock's does (w31-routine/294)",
+    [
+      rawTags,
+      rawErrors.length > 0,
+      rawErrors.some(
+        (error) =>
+          error.message.startsWith("syntax error") ||
+          error.message.startsWith("Invalid token"),
+      ),
+    ],
+    [[[]], true, false],
+    "the raw engine says stock's words for `pushtag1 #trip` now, or tags the latte again; check its error stands where stock's does (w31-routine/294, w6/m14)",
   );
 
   // The note's repro: line 5 is the pushtag, line 9 the poptag.

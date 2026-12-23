@@ -113,24 +113,23 @@ const DAY = "ValueError: day is out of range for month";
 const MONTH = "ValueError: month must be in 1..12";
 
 export async function verifyRefusedDates(): Promise<void> {
-  // The raw engine still reads each value without an error. Once it refuses
-  // them as stock does, delete refused-dates.ts, withoutRefusedDateDirectives
-  // and the check in stockRefusesStatement.
+  // Since 0.25 the raw engine refuses each value and drops its directive, as
+  // stock does, but in its own words (`invalid date: …`, w6/m14). Once it
+  // says stock's, delete refused-dates.ts, withoutRefusedDateDirectives and
+  // the check in stockRefusesStatement.
   const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles(
-    {
-      "main.bean": [
-        "2026-01-01 open Assets:Cash",
-        "  since: 10000-01-01",
-        '2026-01-02 * "x"',
-        "  due: 2026-02-30",
-        "  Assets:Cash  1 QAX {6 USD, 2026-13-05}",
-        "  Assets:Cash  -6 USD",
-        "",
-      ].join("\n"),
-    },
-    "main.bean",
-  );
+  const rawFiles = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash",
+      "  since: 10000-01-01",
+      '2026-01-02 * "x"',
+      "  due: 2026-02-30",
+      "  Assets:Cash  1 QAX {6 USD, 2026-13-05}",
+      "  Assets:Cash  -6 USD",
+      "",
+    ].join("\n"),
+  };
+  const raw = mod.Ledger.fromFiles(rawFiles, "main.bean");
   const rawErrors = raw.getErrors().map((error) => error.message);
   const rawRead = raw
     .getDirectives()
@@ -140,10 +139,13 @@ export async function verifyRefusedDates(): Promise<void> {
         : directive.meta,
     );
   raw.free();
+  const stockWords = mod
+    .parseMultiFile(rawFiles, "main.bean")
+    .errors.some((error) => error.message.startsWith("ValueError"));
   deepStrictEqual(
-    [rawErrors, rawRead],
-    [[], [{ since: "9998" }, [{ due: null }, "2026-01-02"]]],
-    "the raw engine refuses a date that is no calendar day now; check it gives stock's errors, then drop the w31-routine/259 workaround",
+    [rawErrors, rawRead, stockWords],
+    [["parse errors in main.bean"], [], false],
+    "the raw engine says stock's words for a date that is no calendar day now, or reads it again; check it gives stock's errors, then drop the w31-routine/259 workaround (w6/m14)",
   );
 
   const read = await surfaces("refused-dates", LEDGER);

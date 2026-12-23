@@ -3,10 +3,11 @@
  * real services (w31-routine/256). Beancount's lexer reads `!`, `*`, `&`, `?` and `%`
  * as tokens of their own, so `  !Assets:Cash  -5.00 USD` is a `!` posting, as
  * `  ! Assets:Cash` is, and `bean-check` 3.2.3 reads it clean. rustledger
- * 0.24.0 needs the space: it refused the line `parse error: unexpected input`
- * and dropped the posting, so the transaction read unbalanced and the
- * `balance` after it failed. The parse hands the engine the flag spaced
- * (`withFlagsSpacedFromAccounts`).
+ * 0.24.0 needed the space: it refused the line `parse error: unexpected
+ * input` and dropped the posting, so the transaction read unbalanced and the
+ * `balance` after it failed, and the parse handed the engine the flag
+ * spaced. Since 0.25 the engine reads it as stock does, and is handed the
+ * source as written (w6/m14).
  *
  * The answers below are stock `bean-check` and `bean-query`'s on the same
  * text.
@@ -20,7 +21,6 @@ import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-s
 import { LedgerShellService } from "@/features/ledger/service/ledger-shell-service";
 import { projectNewLedgerErrors } from "@/features/ledger/utils/new-ledger-errors";
 import { parseLedgerFiles } from "@/foundation/rustledger/engine";
-import { loadRustledger } from "@/foundation/rustledger/loader";
 import { committingRepo } from "./entry-move";
 import { fileMapRepoFactory } from "./single-file-repo";
 
@@ -62,24 +62,6 @@ const errorsOf = async (text: string) =>
   );
 
 export async function verifyFlagsAgainstAccounts(): Promise<void> {
-  // The raw engine still drops the posting. Once it reads `!Assets:Cash` as a
-  // `!` posting, drop withFlagsSpacedFromAccounts.
-  const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles(
-    { "main.bean": `${BEFORE}${appended("  !Assets:Cash  -5.00 USD")}` },
-    "main.bean",
-  );
-  const rawRead = [
-    raw.getErrors().some((error) => error.message.startsWith("parse errors")),
-    read(raw.getDirectives()),
-  ];
-  raw.free();
-  deepStrictEqual(
-    rawRead,
-    [true, ["- Expenses:Food:Coffee 5.00"]],
-    "the raw engine reads a flag written against its account now; drop withFlagsSpacedFromAccounts (w31-routine/256)",
-  );
-
   // Each flag stock reads, at a two-space and a tab indent, reads clean with
   // the posting and its flag, as in bean-check.
   for (const flag of ["!", "*", "&", "?", "%"]) {
@@ -108,8 +90,8 @@ export async function verifyFlagsAgainstAccounts(): Promise<void> {
     `#Assets:Cash stays refused at its line, and the balance fails (got ${JSON.stringify(tagged)})`,
   );
 
-  // An error on the line keeps its column, as written: the space comes from
-  // the indent. Stock refuses the `2` at line 10 too, and the balance fails.
+  // An error on the line keeps its column, as written. Stock refuses the `2`
+  // at line 10 too, then the balance fails.
   const extra = "  !Assets:Cash  -5.00 USD {1 USD 2}";
   deepStrictEqual(
     (await errorsOf(`${BEFORE}${appended(extra)}`)).map(([line, column]) => [

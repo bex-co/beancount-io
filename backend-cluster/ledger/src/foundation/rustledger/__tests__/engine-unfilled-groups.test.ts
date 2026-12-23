@@ -157,7 +157,7 @@ function booked(text: string): {
       errors: [],
     };
   }
-  if (text.includes('"lunch"')) {
+  if (text.includes("  Expenses:Food   10 USD")) {
     return {
       directives: [
         ...["Expenses:Food", "Assets:Bank", "Assets:Cash"].map((account) =>
@@ -271,14 +271,20 @@ describe("a posting with a currency and no number beside a blank one", () => {
     expect(lunch.map(isUncategorizedDirective)).toEqual([false]);
   });
 
-  it("in one currency is not in the source a BQL query runs over", async () => {
+  it("in one currency leaves only its entry, as stock does, in the source a BQL query runs over", async () => {
     await queryLedgerFilesResultInProcess(
       { "main.bean": LUNCH },
       "main.bean",
       "SELECT account",
     );
     expect(queried).toHaveLength(1);
-    expect(queried[0]).not.toContain('"lunch"');
+    // Its header line without its postings, every line where it was (w6/m14).
+    expect(queried[0]!.split("\n").slice(4)).toEqual([
+      '2026-01-05 * "lunch"',
+      "",
+      "",
+      "",
+    ]);
     expect(queried[0]!.split("\n")).toHaveLength(LUNCH.split("\n").length);
   });
 
@@ -335,14 +341,18 @@ describe("a price with no number at a cost beside a blank leg (w31-routine/220)"
     expect(buy.map(isUncategorizedDirective)).toEqual([false]);
   });
 
-  it("leaves the buy out of the source a BQL query runs over", async () => {
+  it("leaves only the buy's entry, as stock does, in the source a BQL query runs over", async () => {
     await queryLedgerFilesResultInProcess(
       { "main.bean": PRICED_BUY },
       "main.bean",
       "SELECT account",
     );
     expect(queried).toHaveLength(1);
-    expect(queried[0]).not.toContain('"buy"');
+    expect(queried[0]!.split("\n").slice(3)).toEqual([
+      '2026-01-05 * "buy"',
+      "",
+      "",
+    ]);
   });
 
   it("keeps a EUR fee booked, the failed group's posting commented out", async () => {

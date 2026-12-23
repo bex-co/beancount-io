@@ -70,8 +70,9 @@ async function served(name: string, source: string) {
 
 export async function verifyDroppedBlankPostings(): Promise<void> {
   // The raw engine still reads the dropped posting's account. Once it does
-  // not, check it matches stock, then drop withoutDroppedBlankPostingErrors
-  // and the w31-routine/356 half of withoutUnreadAutoOpens.
+  // not, check it matches stock, then drop withoutDroppedBlankPostingErrors.
+  // Since 0.25 its auto_accounts opens no account only such a posting names,
+  // as stock's (w6/m14).
   const mod = await loadRustledger();
   const raw = (text: string) => {
     const read = mod.Ledger.fromFiles({ "main.bean": text }, "main.bean");
@@ -91,11 +92,10 @@ export async function verifyDroppedBlankPostings(): Promise<void> {
     deepStrictEqual(raw(ledger(AUTO)).opens, [
       "Expenses:Food:Coffee",
       "Assets:Cash",
-      TIPS,
     ]);
   } catch {
     fail(
-      `the raw engine no longer reads the dropped posting's account (got ${JSON.stringify([raw(REPRO), raw(ledger(AUTO))])}); check it matches stock, then drop withoutDroppedBlankPostingErrors and the w31-routine/356 half of withoutUnreadAutoOpens`,
+      `the raw engine no longer reads the dropped posting's account, or its auto_accounts opens it again (got ${JSON.stringify([raw(REPRO), raw(ledger(AUTO))])}); check it matches stock, then drop withoutDroppedBlankPostingErrors`,
     );
   }
 

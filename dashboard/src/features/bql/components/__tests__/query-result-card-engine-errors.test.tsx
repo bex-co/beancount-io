@@ -113,10 +113,6 @@ describe("QueryResultCard engine diagnostics", () => {
       "round() takes 2 arguments, not 3.",
     ],
     [
-      "Date arithmetic with + and - is not supported by this query engine: it adds numbers only, while stock beanquery shifts dates by day counts. Spell it with date_add(date, days) and date_diff(first, second) instead.",
-      "This query engine can't add or subtract days with + or -. Use date_add(date, days) to shift a date and date_diff(first, second) to count the days between two.",
-    ],
-    [
       "The `id` column is not supported by this query engine except as a GROUP BY key or inside count(): it projects positional ordinals where stock beanquery projects stable content hashes.",
       "The “id” column works here only as a GROUP BY key or inside count(). Use GROUP BY id for one row per transaction.",
     ],
@@ -126,30 +122,15 @@ describe("QueryResultCard engine diagnostics", () => {
       "The pattern after ~ isn't a valid regular expression. Check its brackets and escapes.",
     ],
     [
+      // As the ledger engine's 0.25 words it (w6/m14).
+      "Query execution error: type error: invalid regex '(': it is not a valid regular expression: missing ), unterminated subpattern",
+      "The pattern after ~ isn't a valid regular expression. Check its brackets and escapes.",
+    ],
+    [
       "Query execution error: type error: EMPTY expects an inventory",
       "A value has the wrong type for this comparison or function. Check what the column or function returns.",
     ],
-    [
-      "Query execution error: type error: STARTSWITH expects two strings. This engine rejects a NULL argument here.",
-      "This function fails on NULL values. Filter them out first, for example with WHERE payee IS NOT NULL, or apply the function after aggregating.",
-    ],
-    [
-      "Query execution error: evaluation error: No matching lot for VHT in Assets:US:ETrade:VHT. BALANCES with a FROM window fails on this engine when the window sells a lot bought before it.",
-      "A sale in this window uses a lot bought before it. To total the window's postings, replace BALANCES FROM with SELECT account, sum(position) FROM … GROUP BY account and keep the same filter.",
-    ],
     // The ledger's other refusals, as production words them (w5/1239).
-    [
-      "This engine cannot apply PRINT FROM predicates to non-transaction directives. Use SELECT … FROM entries WHERE … for filtered rows, or plain PRINT for the complete ledger in Beancount syntax.",
-      "This query engine can't filter with PRINT FROM. Use SELECT … FROM entries WHERE … for filtered rows, or plain PRINT for the whole ledger in Beancount syntax.",
-    ],
-    [
-      "BALANCES … AT value is not supported by this query engine: it would return units, not market values. Use SELECT account, sum(value(position)) GROUP BY account instead.",
-      "This query engine can't apply AT value: BALANCES would return units, not market values. Use SELECT account, sum(value(position)) GROUP BY account instead.",
-    ],
-    [
-      "Quoted identifiers are not supported by this query engine outside FROM: \"date\" reads as the string literal 'date' here, while stock beanquery resolves the date column. Use the bare column name (date) instead of the quoted spelling.",
-      'Double quotes make "date" text here, not the date column. Write the column name without quotes: date.',
-    ],
     [
       "Query refused: its subst() at position 7 can build a string of up to 16,818,200 bytes on each row, more than the limit of 16,777,216.",
       "subst() could build too long a string on each row. Shorten the text it works on, nest fewer text functions, or build the string outside the query.",

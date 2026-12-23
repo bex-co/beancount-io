@@ -4,7 +4,12 @@ import {
   markUncategorizedDirective,
 } from "../plugins/provenance";
 import { restoreStockPerUnitFigures } from "../stock-per-unit";
-import { isPlainPrint, stockPrintResult, stockPrintText } from "../stock-print";
+import {
+  isPlainPrint,
+  isPrint,
+  stockPrintResult,
+  stockPrintText,
+} from "../stock-print";
 
 /**
  * w31-routine/322: plain BQL `PRINT` writes what stock beanquery 0.2.0 prints. The
@@ -197,6 +202,15 @@ describe("isPlainPrint", () => {
   ])("leaves %p to the engine", (query) => {
     expect(isPlainPrint(query)).toBe(false);
   });
+
+  it.each([
+    ["PRINT FROM year = 2026", true],
+    [" print from close on 2026-01-03;", true],
+    ["SELECT * FROM entries", false],
+    ["PRINTS", false],
+  ])("reads %p as a PRINT statement: %p", (query, expected) => {
+    expect(isPrint(query)).toBe(expected);
+  });
 });
 
 describe("stockPrintResult", () => {
@@ -387,5 +401,20 @@ describe("stockPrintText", () => {
       "2026-01-01 open Assets:Cash USD\n",
     );
     expect(text()).toBe("");
+  });
+
+  // 0.25's own PRINT opens a transaction's row with a blank line (w6/m14).
+  it("reads the engine's leading blank line as stock's gap, not one more", () => {
+    expect(
+      text(
+        "2026-01-01 open Assets:Cash USD\n",
+        '\n2026-01-02 * "A"\n  Assets:Cash  1 USD\n  Equity:Opening  -1 USD\n',
+        "\n2026-01-03 balance Assets:Cash 1 USD\n",
+      ),
+    ).toBe(
+      "2026-01-01 open Assets:Cash USD\n" +
+        '\n2026-01-02 * "A"\n  Assets:Cash  1 USD\n  Equity:Opening  -1 USD\n' +
+        "\n2026-01-03 balance Assets:Cash 1 USD\n",
+    );
   });
 });

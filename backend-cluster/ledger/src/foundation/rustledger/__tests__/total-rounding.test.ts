@@ -424,174 +424,12 @@ describe("totalRoundingErrors and a lot booked at stock's figure", () => {
 });
 
 /**
- * w31-routine/229: stock reads a `*` in `inferred_tolerance_default` only as the
- * fallback for a currency the transaction implies no tolerance for and that
- * has no default of its own; rustledger 0.24.0 widens every currency to it.
- * Each expectation is stock `bean-check` 3.2.3's verdict on the same text.
- */
-describe("totalRoundingErrors under a `*` tolerance default", () => {
-  const spend = (number: string): Posting => ({
-    account: "Expenses:Food",
-    units: units(number, "USD"),
-  });
-  /** The rule over one transaction dated 2026-09-01, under `options`. */
-  const under = (options: string[], postings: Posting[], lines: string[]) =>
-    added(
-      [txn(postings)],
-      [],
-      {
-        "main.bean": [
-          ...options.map(
-            (value) => `option "inferred_tolerance_default" "${value}"`,
-          ),
-          ...HEADER,
-          '2026-09-01 * "qa" "t"',
-          ...lines,
-          "",
-        ].join("\n"),
-      },
-      "main.bean",
-    ).map((error) => [error.line, error.code, error.message]);
-  const at = (line: number, residual: string) => [
-    line,
-    "E3001",
-    `Transaction does not balance: residual ${residual} USD`,
-  ];
-  const typo = [spend("25.30"), cash("-25.31")];
-  const typoLines = ["  Expenses:Food  25.30 USD", "  Assets:Cash  -25.31 USD"];
-  const split = [
-    spend("33.333"),
-    spend("33.333"),
-    spend("33.333"),
-    cash("-100"),
-  ];
-  const splitLines = [
-    "  Expenses:Food  33.333 USD",
-    "  Expenses:Food  33.333 USD",
-    "  Expenses:Food  33.333 USD",
-    "  Assets:Cash  -100 USD",
-  ];
-
-  it("refuses a one-cent typo `*:0.01` would widen past what 25.30 implies", () => {
-    expect(under(["*:0.01"], typo, typoLines)).toEqual([at(6, "-0.01")]);
-  });
-
-  it("refuses a split the hosted `*:0.001` would widen past what 33.333 implies", () => {
-    expect(under(["*:0.001"], split, splitLines)).toEqual([at(6, "-0.001")]);
-  });
-
-  it("refuses a whole-number leg against one that implies less than `*`", () => {
-    expect(
-      under(
-        ["*:0.001"],
-        [spend("42"), cash("-42.0008")],
-        ["  Expenses:Food  42 USD", "  Assets:Cash  -42.0008 USD"],
-      ),
-    ).toEqual([at(6, "-0.0008")]);
-  });
-
-  it("leaves both clean under a default of the currency's own, a floor", () => {
-    expect(under(["USD:0.01"], typo, typoLines)).toEqual([]);
-    expect(under(["USD:0.001"], split, splitLines)).toEqual([]);
-  });
-
-  it("keeps `*` for a currency the transaction implies nothing for", () => {
-    // 12 × 33.3333 = 399.9996: USD is written only in whole numbers (w31-routine/175).
-    expect(
-      under(
-        ["*:0.001"],
-        [
-          {
-            account: "Assets:Broker",
-            units: units("12", "QAS"),
-            price: units("33.3333", "USD"),
-          },
-          cash("-400"),
-        ],
-        ["  Assets:Broker  12 QAS @ 33.3333 USD", "  Assets:Cash  -400 USD"],
-      ),
-    ).toEqual([]);
-    // 10 × 1.0005 = 10.005: off by less than `*`, which the engine applies
-    // too, so a residual past it is the engine's own error.
-    expect(
-      under(
-        ["*:0.01"],
-        [euro("10", "1.0005"), cash("-10")],
-        ["  Assets:Euro  10 EUR @ 1.0005 USD", "  Assets:Cash  -10 USD"],
-      ),
-    ).toEqual([]);
-  });
-
-  it("does not let `*` widen past a smaller default of the currency's own", () => {
-    expect(
-      under(
-        ["USD:0.001", "*:0.01"],
-        [euro("10", "1.0005"), cash("-10")],
-        ["  Assets:Euro  10 EUR @ 1.0005 USD", "  Assets:Cash  -10 USD"],
-      ),
-    ).toEqual([at(7, "0.005")]);
-  });
-
-  it("accepts a residual within what the transaction implies", () => {
-    expect(
-      under(
-        ["*:0.01"],
-        [spend("25.30"), cash("-25.305")],
-        ["  Expenses:Food  25.30 USD", "  Assets:Cash  -25.305 USD"],
-      ),
-    ).toEqual([]);
-  });
-
-  it("leaves an elided leg alone, which stock interpolates to balance", () => {
-    expect(
-      under(["*:0.01"], typo, ["  Expenses:Food  25.30 USD", "  Assets:Cash"]),
-    ).toEqual([]);
-  });
-
-  it("leaves a ledger with no `*` default, or a zero one, to the engine", () => {
-    expect(under([], typo, typoLines)).toEqual([]);
-    expect(under(["*:0"], typo, typoLines)).toEqual([]);
-  });
-
-  it("adds nothing where the engine already reports the imbalance", () => {
-    const engine: BeancountError = {
-      message: "Transaction does not balance: residual -0.02 USD",
-      code: "E3001",
-      phase: "validate",
-      hint: null,
-      file: "main.bean",
-      line: 6,
-      column: 1,
-      end_line: null,
-      end_column: null,
-      severity: "error",
-    };
-    expect(
-      added(
-        [txn([spend("25.30"), cash("-25.32")])],
-        [engine],
-        {
-          "main.bean": [
-            'option "inferred_tolerance_default" "*:0.01"',
-            ...HEADER,
-            '2026-09-01 * "qa" "t"',
-            "  Expenses:Food  25.30 USD",
-            "  Assets:Cash  -25.32 USD",
-            "",
-          ].join("\n"),
-        },
-        "main.bean",
-      ),
-    ).toEqual([]);
-  });
-});
-
-/**
  * w31-routine/230: under `infer_tolerance_from_cost` stock widens a cost's currency by
  * units' half-unit × the per-unit cost, capped at 0.5 per posting
- * (`MAXIMUM_TOLERANCE`), and sums the legs; rustledger 0.24.0 does not cap a
- * cost, so `0.05 × 101 = 5.05` covered a residual of -0.6. Each expectation
- * is stock `bean-check` 3.2.3's verdict on the same text.
+ * (`MAXIMUM_TOLERANCE`), and sums the legs. Since 0.25 the engine caps a
+ * cost alone as stock does (w6/m14); the rule weighs a priced one with the
+ * same cap. Each expectation is stock `bean-check` 3.2.3's verdict on the
+ * same text.
  */
 describe("totalRoundingErrors caps a cost's share under infer_tolerance_from_cost", () => {
   /** `10.7 QAX` as the engine books it, at `cost`, with an optional price. */
@@ -633,31 +471,6 @@ describe("totalRoundingErrors caps a cost's share under infer_tolerance_from_cos
   ];
   const CASH = "  Assets:Cash  -1081.3 USD";
 
-  it("refuses a per-unit cost whose 5.05 share stock caps at 0.5", () => {
-    expect(
-      ledger(
-        [qax(at101), cash("-1081.3")],
-        ["  Assets:Broker  10.7 QAX {101 USD}", CASH],
-      ),
-    ).toEqual([refusedAt(5, "-0.6")]);
-  });
-
-  it("refuses a total cost the same way", () => {
-    expect(
-      ledger(
-        [
-          qax({
-            kind: "per_unit_from_total",
-            per_unit: "101",
-            total: "1080.7",
-          }),
-          cash("-1081.3"),
-        ],
-        ["  Assets:Broker  10.7 QAX {{1080.7 USD}}", CASH],
-      ),
-    ).toEqual([refusedAt(5, "-0.6")]);
-  });
-
   it("still refuses the priced form", () => {
     expect(
       ledger(
@@ -672,74 +485,6 @@ describe("totalRoundingErrors caps a cost's share under infer_tolerance_from_cos
       ledger(
         [qax(at101, "110"), cash("-1081.3")],
         ["  Assets:Broker  10.7 QAX {101 USD} @ 110 USD", CASH],
-      ),
-    ).toEqual([]);
-  });
-
-  it("sums two capped legs, and refuses past their 1.0", () => {
-    const two = (cashLeg: string) =>
-      ledger(
-        [qax(at101), qax(at101), cash(cashLeg)],
-        [
-          "  Assets:Broker  10.7 QAX {101 USD}",
-          "  Assets:Broker  10.7 QAX {101 USD}",
-          `  Assets:Cash  ${cashLeg} USD`,
-        ],
-      );
-    expect(two("-2162.0")).toEqual([]);
-    expect(two("-2162.5")).toEqual([refusedAt(5, "-1.1")]);
-  });
-
-  it("refuses a sale at cost the cap leaves unbalanced", () => {
-    expect(
-      added(
-        [
-          txn([qax(at101), cash("-1080.7")], "2026-02-02"),
-          txn([qax(at101, undefined, "-2.5"), cash("253.1")], "2026-02-03"),
-        ],
-        [],
-        {
-          "main.bean": [
-            OPTION,
-            ...OPENS,
-            '2026-02-02 * "t0" "cost"',
-            "  Assets:Broker  10.7 QAX {101 USD}",
-            "  Assets:Cash  -1080.7 USD",
-            "",
-            '2026-02-03 * "t1" "sell"',
-            "  Assets:Broker  -2.5 QAX {}",
-            "  Assets:Cash  253.1 USD",
-            "",
-          ].join("\n"),
-        },
-        "main.bean",
-      ).map((error) => [error.line, error.code, error.message]),
-    ).toEqual([refusedAt(9, "0.6")]);
-  });
-
-  it("accepts a residual within the cap", () => {
-    expect(
-      ledger(
-        [qax(at101), cash("-1081.1")],
-        ["  Assets:Broker  10.7 QAX {101 USD}", "  Assets:Cash  -1081.1 USD"],
-      ),
-    ).toEqual([]);
-  });
-
-  it("leaves an elided leg, and a ledger without the option, alone", () => {
-    expect(
-      ledger(
-        [qax(at101), cash("-1080.7")],
-        ["  Assets:Broker  10.7 QAX {101 USD}", "  Assets:Cash"],
-      ),
-    ).toEqual([]);
-    // Without the option the engine implies no cost share and reports the
-    // -0.6 itself.
-    expect(
-      ledger(
-        [qax(at101), cash("-1081.3")],
-        ["  Assets:Broker  10.7 QAX {101 USD}", CASH],
-        [],
       ),
     ).toEqual([]);
   });
@@ -971,25 +716,6 @@ describe("totalRoundingErrors books a sale that takes a whole lot at the lot's u
         head,
       ),
     ).toEqual({ added: [], withdrawn: [14] });
-    // Found, a split sale is capped too (w31-routine/230): -1.0 widens by 0.5, not 5.05.
-    expect(
-      ledger(
-        [
-          buy("3", "2026-01-02", "101", "-303"),
-          buy("4.0", "2026-01-03", "101", "-404.0"),
-          sell(
-            [
-              qay("-3", { cost: "101" }),
-              qay("-1.0", { date: "2026-01-03", cost: "101" }),
-            ],
-            "-4.0 QAY {101 USD}",
-            "404.900",
-          ),
-        ],
-        [],
-        head,
-      ),
-    ).toEqual({ added: [off(14, "0.9")], withdrawn: [] });
   });
 
   it("reads the booked units for their own currency, without the option", () => {

@@ -1,14 +1,19 @@
 import BigNumber from "bignumber.js";
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
+import { headerNarration, indexBlocks } from "./block-index";
 import {
   divideWithPythonDecimalContext,
   roundWithPythonDecimalContext,
 } from "./decimal-context";
 import { isSkippedLine } from "./parseable-files";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
-import { STOCK_ACCOUNT } from "./posting-syntax-errors";
-import { SOURCE_DATE } from "./source-date";
-import { endsInsideString } from "./source-slice";
+import { STOCK_ACCOUNT, STOCK_CURRENCY } from "./posting-syntax-errors";
+import { SOURCE_DATE, sourceDateOf } from "./source-date";
+import {
+  endsInsideString,
+  loadedFiles,
+  type SourceBlock,
+} from "./source-slice";
 import { withStockLines } from "./stock-lines";
 import { withStrayQuotesMasked } from "./stray-quotes";
 
@@ -34,7 +39,7 @@ const POSTING_LINE = new RegExp(
  * An indented `closing` metadata line: the key, then its value as written,
  * a comment holding U+2028 or U+2029 included (w31-routine/402).
  */
-const CLOSING_LINE = withStockLines(/^([ \t]+closing:)(.*)$/u);
+const CLOSING_LINE = withStockLines(/^[ \t]+closing:(.*)$/u);
 /** One string value on its line, then only space or a comment. */
 const STRING_VALUE = withStockLines(
   /^[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:;.*)?$/u,
@@ -47,8 +52,8 @@ const DATE_VALUE = new RegExp(`^${SOURCE_DATE}$`, "u");
 const TAG_VALUE = /^#[A-Za-z0-9\-_/.]+$/u;
 const ACCOUNT_VALUE =
   /^[A-Z\P{ASCII}][A-Za-z0-9\-\P{ASCII}]*(?::[A-Z0-9\P{ASCII}][A-Za-z0-9\-\P{ASCII}]*)+$/u;
-/** A currency as Beancount's lexer reads one. */
-export const CURRENCY = String.raw`\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
+/** A currency as Beancount's lexer reads one, a lone capital or `/6E` too. */
+export const CURRENCY = `(?:${STOCK_CURRENCY}|[A-Z])`;
 const CURRENCY_VALUE = new RegExp(`^${CURRENCY}$`, "u");
 const AMOUNT_VALUE = withStockLines(
   new RegExp(`^(.*?)[ \\t]*${CURRENCY}$`, "u"),
@@ -161,13 +166,11 @@ function closesStringCleanly(line: string): boolean {
 }
 
 interface ClosingMarker {
-  /** The `closing:` line's 0-based index and its key as written. */
-  index: number;
-  key: string;
-  /** The index of the value's last line, later for a string that runs on. */
-  end: number;
-  /** `TRUE` as written, another true value, or a false one. */
-  kind: "TRUE" | "true" | "false";
+  /** Whether Python reads the value as true. */
+  marks: boolean;
+  /** The 0-based lines of its transaction's header and of its posting. */
+  header: number;
+  posting: number;
 }
 
 /**
@@ -179,10 +182,12 @@ interface ClosingMarker {
 function closingMarkers(source: string): ClosingMarker[] {
   if (!source.includes("closing:")) return [];
   const markers: ClosingMarker[] = [];
-  let open: { index: number; key: string } | undefined;
+  let open: { header: number; posting: number } | undefined;
   let inString = false;
   let transaction = false;
   let posting = false;
+  let header = -1;
+  let postingLine = -1;
   // Read with the strings stock reads (w31-routine/266, w31-routine/269).
   const lines = withStrayQuotesMasked(source).split(/\r?\n/u);
   lines.forEach((line, index) => {
@@ -190,7 +195,7 @@ function closingMarkers(source: string): ClosingMarker[] {
       inString = endsInsideString(line, true);
       if (open !== undefined && !inString) {
         if (closesStringCleanly(line)) {
-          markers.push({ ...open, end: index, kind: "true" });
+          markers.push({ ...open, marks: true });
         }
         open = undefined;
       }
@@ -206,29 +211,26 @@ function closingMarkers(source: string): ClosingMarker[] {
     if (!/^[ \t]/u.test(line)) {
       transaction = TRANSACTION_HEADER.test(line);
       posting = false;
+      header = index;
       return;
     }
     if (!transaction) return;
     if (POSTING_LINE.test(line)) {
       posting = true;
+      postingLine = index;
       return;
     }
     const closing = posting ? CLOSING_LINE.exec(line) : null;
     if (closing === null) return;
-    const [, key = "", written = ""] = closing;
+    const written = closing[1] ?? "";
     if (inString) {
       // A string that runs on is never empty: it holds a line break.
-      if (/^[ \t]*"/u.test(written)) open = { index, key };
+      if (/^[ \t]*"/u.test(written)) open = { header, posting: postingLine };
       return;
     }
-    const value = truthy(written);
-    if (value === undefined) return;
-    markers.push({
-      index,
-      key,
-      end: index,
-      kind: !value ? "false" : written.trim() === "TRUE" ? "TRUE" : "true",
-    });
+    const marks = truthy(written);
+    if (marks !== undefined)
+      markers.push({ marks, header, posting: postingLine });
   });
   return markers;
 }
@@ -248,45 +250,9 @@ export function marksClosingPostings(
   return (
     runsCheckClosing(files, entryPoint) &&
     Object.values(files).some((source) =>
-      closingMarkers(source).some((marker) => marker.kind !== "false"),
+      closingMarkers(source).some((marker) => marker.marks),
     )
   );
-}
-
-/**
- * The files the engine reads with each posting's true `closing` value written
- * `TRUE`. Beancount's `check_closing` adds a zero balance the day after any
- * posting whose `closing` Python reads as true: a non-empty string, a
- * non-zero number or amount, a date, an account, a currency or a tag.
- * rustledger 0.24's matches only `TRUE`, so a loan marked `closing: "TRUE"`
- * or `"yes"` and repaid only in part read clean where bean-check fails it
- * (w31-routine/191). Its balance is then the engine's own, as for `TRUE`. A string
- * that runs on keeps its lines as indented comments, so no line moves;
- * `FALSE`, `NULL`, `""` and zeros stay as written. Upstream fixed the plugin
- * after 0.24 (rustledger#2642); `verify:rustledger` shows when the engine no
- * longer needs this.
- */
-export function withStockClosingMarkers(
-  files: FileMap,
-  entryPoint: string,
-): FileMap {
-  if (!runsCheckClosing(files, entryPoint)) return files;
-  let changed = false;
-  const result: FileMap = { ...files };
-  for (const [path, source] of Object.entries(files)) {
-    const markers = closingMarkers(source).filter(
-      (marker) => marker.kind === "true",
-    );
-    if (markers.length === 0) continue;
-    const lines = source.split(/\r?\n/u);
-    for (const { index, key, end } of markers) {
-      lines[index] = `${key} TRUE`;
-      for (let line = index + 1; line <= end; line += 1) lines[line] = "  ;";
-    }
-    result[path] = lines.join("\n");
-    changed = true;
-  }
-  return changed ? result : files;
 }
 
 /** A posting `check_closing` marked: a zero balance follows the day after. */
@@ -300,10 +266,10 @@ export interface ClosingPosting {
 /**
  * Take the `closing` key off each posting `check_closing` marked, as
  * Beancount's plugin deletes it, so BQL's `meta('closing')` and the journal
- * read nothing there; the engine keeps it. Every true marker reads `TRUE`
- * after {@link withStockClosingMarkers}, and a false one keeps its key, as in
- * Beancount. In place, so each directive keeps its identity. Returns the
- * marked postings, which nothing in the stream records once the key is gone.
+ * read nothing there; rustledger 0.24's kept a `TRUE` one. A false one keeps
+ * its key, as in Beancount. In place, so each directive keeps its identity.
+ * Returns the marked postings, which nothing in the stream records once the
+ * key is gone.
  */
 export function dropClosingMarkers(
   directives: readonly DirectiveJson[],
@@ -311,22 +277,125 @@ export function dropClosingMarkers(
   entryPoint: string,
 ): ClosingPosting[] {
   if (!runsCheckClosing(files, entryPoint)) return [];
-  const marked: ClosingPosting[] = [];
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
     for (const posting of directive.postings) {
       if (posting.meta?.closing !== true) continue;
       delete posting.meta.closing;
       if (Object.keys(posting.meta).length === 0) delete posting.meta;
-      const currency = posting.units?.currency;
-      if (currency !== undefined) {
-        marked.push({
-          date: directive.date,
-          account: posting.account,
-          currency,
-        });
+    }
+  }
+  return markedInSource(directives, files, entryPoint);
+}
+
+/**
+ * A posting line's account, after its flag if it has one, then its units as
+ * written, up to a cost, a price or a comment.
+ */
+const POSTING_ACCOUNT =
+  /^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?([^\s;a-z"]\S*:\S*)(?:[ \t]+([^{@;]*))?/u;
+const HEADER_DATE = new RegExp(String.raw`^(${SOURCE_DATE})`, "u");
+const UNITS_CURRENCY = new RegExp(String.raw`(?<![\w'./-])(${CURRENCY})$`, "u");
+
+/**
+ * The postings each true `closing` value in the loaded files marks, read
+ * from the source: since 0.25 the engine's `check_closing` takes the key off
+ * itself, as Beancount's does (w6/m14). A marker names its transaction's date
+ * and its posting's account and units; the currency is the one written, or
+ * for a posting written without one, the one currency the booked postings of
+ * that day and account hold, or of several, each its transaction filled it in
+ * ({@link filledCurrencies}). Each must be one of theirs, so a marker on a
+ * posting that did not book marks nothing.
+ */
+function markedInSource(
+  directives: readonly DirectiveJson[],
+  files: FileMap,
+  entryPoint: string,
+): ClosingPosting[] {
+  const marked: ClosingPosting[] = [];
+  const index = indexBlocks(files);
+  for (const file of loadedFiles(files, entryPoint)) {
+    const source = files[file]!;
+    const markers = closingMarkers(source).filter((marker) => marker.marks);
+    if (markers.length === 0) continue;
+    const lines = source.split(/\r?\n/u);
+    for (const marker of markers) {
+      const written = HEADER_DATE.exec(lines[marker.header] ?? "")?.[1];
+      const posting = POSTING_ACCOUNT.exec(lines[marker.posting] ?? "");
+      const account = posting?.[1];
+      const date = written === undefined ? undefined : sourceDateOf(written);
+      if (date === undefined || account === undefined) continue;
+      const currencies = new Set(
+        directives.flatMap((directive) =>
+          directive.type === "transaction" && directive.date === date
+            ? directive.postings.flatMap((posting) =>
+                posting.account === account && posting.units?.currency
+                  ? [posting.units.currency]
+                  : [],
+              )
+            : [],
+        ),
+      );
+      const own = writtenCurrency(posting);
+      if (own !== undefined || currencies.size === 1) {
+        const currency = own ?? [...currencies][0]!;
+        if (currencies.has(currency)) marked.push({ date, account, currency });
+        continue;
+      }
+      const block = index.at(file, marker.header + 1);
+      if (block === undefined) continue;
+      for (const currency of filledCurrencies(
+        directives,
+        block,
+        date,
+        account,
+      )) {
+        marked.push({ date, account, currency });
       }
     }
   }
   return marked;
+}
+
+/** The currency {@link POSTING_ACCOUNT} read on a posting line, if written. */
+const writtenCurrency = (posting: RegExpExecArray | null) =>
+  UNITS_CURRENCY.exec((posting?.[2] ?? "").trimEnd())?.[1];
+
+/**
+ * The currencies `block`'s transaction booked `account` in besides those its
+ * lines write on that account: the ones its blank posting filled, each of
+ * which carries the posting's `closing`. The transaction is told by its date
+ * and narration; none, when two of them fill it differently.
+ */
+function filledCurrencies(
+  directives: readonly DirectiveJson[],
+  block: SourceBlock,
+  date: string,
+  account: string,
+): string[] {
+  const narration = headerNarration(block);
+  const written = new Set(
+    block.text.split(/\r?\n/u).flatMap((line) => {
+      const posting = POSTING_ACCOUNT.exec(line);
+      return posting?.[1] === account ? (writtenCurrency(posting) ?? []) : [];
+    }),
+  );
+  const fills = directives.flatMap((directive) => {
+    if (
+      directive.type !== "transaction" ||
+      directive.date !== date ||
+      directive.narration !== narration
+    ) {
+      return [];
+    }
+    const currencies = directive.postings.flatMap((posting) =>
+      posting.account === account && posting.units?.currency
+        ? [posting.units.currency]
+        : [],
+    );
+    const filled = currencies.filter((currency) => !written.has(currency));
+    return currencies.length === 0 ? [] : [[...new Set(filled)].sort()];
+  });
+  const [first = []] = fills;
+  return fills.every((other) => other.join() === first.join()) ? first : [];
 }

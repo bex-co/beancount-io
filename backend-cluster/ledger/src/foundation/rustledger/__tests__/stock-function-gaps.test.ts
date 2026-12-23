@@ -86,14 +86,6 @@ describe("functionGapError (w31-routine/328)", () => {
     );
   });
 
-  it("refuses a three-argument getitem() naming coalesce()", () => {
-    expect(
-      message("SELECT getitem(commodity_meta(currency), 'name', currency)"),
-    ).toMatch(
-      /^getitem\(\) takes two arguments on this query engine: .* Write coalesce\(getitem\(dict, key\), default\), .* also where the dict itself is NULL, where stock reads NULL\.$/,
-    );
-  });
-
   it("refuses open_meta() with no key outside getitem(), naming the two-argument form", () => {
     for (const query of [
       "SELECT open_meta(account)",
@@ -124,6 +116,8 @@ describe("functionGapError (w31-routine/328)", () => {
       "SELECT repr()",
       "SELECT open_meta()",
       "SELECT getitem(meta, 'a', 'b', 'c')",
+      // Since 0.25 the engine reads a default as stock does (w6/m14).
+      "SELECT getitem(commodity_meta(currency), 'name', currency)",
     ]) {
       expect(functionGapError(query)).toBeUndefined();
     }

@@ -147,8 +147,8 @@ type StackStatement =
  * bool, or anything else the lexer judges).
  */
 const VALUE_TOKEN =
-  /\s*(?:("(?:[^"\\]|\\.)*(?:"|$))|(\d{4,}[-/]\d+[-/]\d+)|(\d[\d,]*(?:\.\d*)?)|(\/[A-Z][^\s"()]*)|([-+*/()])|([^\s"()+*/-][^\s"()]*))/y;
-const VALUE_CURRENCY = /^\/?[A-Z][A-Z0-9'._-]*$/;
+  /\s*(?:("(?:[^"\\]|\\.)*(?:"|$))|(\d{4,}[-/]\d+[-/]\d+)|(\d[\d,]*(?:\.\d*)?)|(\/[0-9'._-]*[A-Z][^\s"()]*)|([-+*/()])|([^\s"()+*/-][^\s"()]*))/y;
+const VALUE_CURRENCY = /^(?:\/[0-9'._-]*)?[A-Z][A-Z0-9'._-]*$/;
 /** A bool spelled otherwise than `TRUE` or `FALSE`; not a key's or an account's colon. */
 const LOWERCASE_BOOL = /^(?:[tT]rue|[fF]alse)(?![A-Za-z0-9_-]*:)/;
 type ValueToken = { kind: "value" | "number" | "op" | "word"; text: string };

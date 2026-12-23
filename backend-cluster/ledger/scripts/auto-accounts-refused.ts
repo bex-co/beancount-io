@@ -54,8 +54,9 @@ async function served(name: string, source: string) {
 }
 
 export async function verifyAutoAccountsRefused(): Promise<void> {
-  // The raw engine still opens the refused entry's accounts. Once it does
-  // not, check it matches stock, then drop withoutUnreadAutoOpens.
+  // Since 0.25 the raw engine opens none of the refused entry's accounts, as
+  // stock does (w6/m14). withoutUnreadAutoOpens still drops what it opens
+  // for a transaction the ledger refuses and the engine books.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": REPRO }, "main.bean");
   const rawOpens = raw
@@ -65,14 +66,10 @@ export async function verifyAutoAccountsRefused(): Promise<void> {
     );
   raw.free();
   try {
-    deepStrictEqual(rawOpens, [
-      "Assets:Cash:Wallet",
-      "Expenses:Food:Lunch",
-      "Liabilities:Card",
-    ]);
+    deepStrictEqual(rawOpens, []);
   } catch {
     fail(
-      `the raw engine no longer opens the refused entry's accounts (got ${JSON.stringify(rawOpens)}); check it matches stock, then drop withoutUnreadAutoOpens (w31-routine/325)`,
+      `the raw engine opens the refused entry's accounts again (got ${JSON.stringify(rawOpens)}); withoutUnreadAutoOpens drops them (w31-routine/325)`,
     );
   }
 

@@ -29,7 +29,6 @@ import { normalizeBqlQueryForEngine } from "@/features/ledger/service/ledger-she
 import { grown } from "@/foundation/rustledger/__tests__/growth";
 import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine";
 import { MAX_QUERY_WORK, rowWork } from "@/foundation/rustledger/row-work";
-import { TABLE_STAR_COLUMNS } from "@/foundation/rustledger/star-columns";
 
 const CAP = 262_144;
 
@@ -147,7 +146,8 @@ export async function verifyRowWork(): Promise<void> {
     "'Assets:Cash'",
   ].join(", ");
   for (const [files, query, columns, answered] of [
-    [small, "SELECT * FROM #postings", TABLE_STAR_COLUMNS, 1000],
+    // Stock's five postings columns, since 0.25 (w6/m14).
+    [small, "SELECT * FROM #postings", 5, 1000],
     [small, dates(datesAt), datesAt + 1, 1000],
     [small, members(membersAt), 1, 500],
     [

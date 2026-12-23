@@ -10,14 +10,12 @@ import { withStrayQuotesMasked } from "./stray-quotes";
  *
  * Beancount's grammar writes a tolerance as `number ~ number currency` — the
  * currency comes once, at the end (`balance Assets:Cash 49.75 ~ 0.05 USD`).
- * rustledger 0.24.0 also accepts `49.75 USD ~ 0.05 USD`, `(9999) USD ~ 0.05 USD`,
+ * rustledger 0.24 also accepted `49.75 USD ~ 0.05 USD`, `(9999) USD ~ 0.05 USD`,
  * `9999USD ~ 0.05 USD`, and `2026-01-02balance Assets:Cash 50 USD ~ 0.05 USD`,
- * so a line stock `bean-check` rejects (`syntax error, unexpected TILDE`) read
- * as check-clean here and committed without a word. Reported as an error at its
- * line so every surface that reads the ledger's errors — `checkLedger`, the
- * post-write report, entry-write gates — sees what stock would. Remove once the
- * engine rejects the spelling; the live check in `scripts/verify-rustledger.ts`
- * shows when.
+ * which stock `bean-check` rejects (`syntax error, unexpected TILDE`). Since
+ * 0.25 the engine refuses them too, as an `unexpected "~"`; this error stands
+ * in for that one on its line, because it names the spelling to write instead
+ * (w6/m14). The live check is in `scripts/verify-rustledger.ts`.
  *
  * Syntactic and abstaining on doubt: a column-0 line starting with a date (any
  * spelling stock's lexer reads, `2026/08/30` and `2026-8-30` too: w31-routine/107)

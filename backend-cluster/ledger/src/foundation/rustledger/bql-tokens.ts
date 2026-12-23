@@ -1,4 +1,4 @@
-import { FROM_FILTER_WORDS, TABLE_COLUMNS } from "./quoted-column-guard";
+import { FROM_FILTER_WORDS, TABLE_COLUMNS } from "./stock-table-columns";
 
 /**
  * A BQL query split into words, string literals, whitespace runs and single

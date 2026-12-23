@@ -28,9 +28,9 @@ import { withStockLines } from "./stock-lines";
  * stock's words where its lexer or the line's first token says them.
  *
  * A posting flag written against its account (`!Assets:Cash`), which stock
- * reads, reaches the engine spaced (`withFlagsSpacedFromAccounts`, w31-routine/256),
- * so it is no refused line. `verify:rustledger` fails once the raw engine
- * drops such a directive itself, which is the cue to delete this step.
+ * reads, the engine reads too since 0.25 (w31-routine/256, w6/m14), so it is
+ * no refused line. `verify:rustledger` fails once the raw engine drops such a
+ * directive itself, which is the cue to delete this step.
  *
  * Stock's parser drops a dated directive at the line below it too, when that
  * line stands at column 0 and stock's lexer refuses the token it starts with
@@ -39,13 +39,22 @@ import { withStockLines } from "./stock-lines";
  * (`** "Cafe"`, `Expenses:Food:`, w31-routine/274, {@link withoutDirectivesStockDrops}).
  */
 
+/**
+ * What the engine says, since 0.25, of a posting that writes a `filename` or
+ * `lineno` of its own, both of which Beancount sets: stock reports it and
+ * keeps the transaction, so its lines are no refused ones (w6/m14).
+ */
+export const KEPT_DUPLICATE_KEY =
+  /duplicate posting metadata field `(?:filename|lineno)`/u;
+
 /** Each file's 0-based lines the engine raised a parse error on. */
 function refusedLines(
   errors: readonly BeancountError[],
 ): Map<string, Set<number>> {
   const byFile = new Map<string, Set<number>>();
-  for (const { code, file, line } of errors) {
+  for (const { code, file, line, message } of errors) {
     if (code !== "P0012" || !file || !line) continue;
+    if (KEPT_DUPLICATE_KEY.test(message)) continue;
     const lines = byFile.get(file) ?? new Set<number>();
     lines.add(line - 1);
     byFile.set(file, lines);

@@ -68,16 +68,18 @@ export async function verifyStockAccountNames(): Promise<void> {
     .map((error) => `${error.line} ${error.message.split(": account must")[0]}`);
   raw.free();
   // Under the root 支出 every `Expenses:` open is the engine's E1005, and
-  // neither `支出:Food` nor a posting is; `Earnings:本期` passes its check.
+  // `支出:Food` is not. Since 0.25 an `Expenses:` posting is too, and neither
+  // leaf option is refused (w6/m14): the scan's errors stand for stock's.
   deepStrictEqual(
     rawErrors,
     [
       '7 Invalid account name "Expenses:Food:食物"',
       '10 Invalid account name "Expenses:Misc"',
       '11 Invalid account name "Expenses:食Qa20261202R12"',
-      "null [E7002] Invalid leaf account name: '收益'",
+      '14 Invalid account name "Expenses:食Qa20261202R12"',
+      '19 Invalid account name "Expenses:Food:食物"',
     ],
-    "the raw engine applies the root 支出, reads 支出:Food and every posting clean, and checks a leaf's first part alone (w31-routine/251)",
+    "the raw engine applies the root 支出, reads 支出:Food clean and refuses no leaf option, as 0.25 does (w31-routine/251, w6/m14)",
   );
 
   const snapshot = await parseLedgerFiles({ "main.bean": LEDGER }, "main.bean");

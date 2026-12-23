@@ -106,9 +106,9 @@ describe("query NULL price dates", () => {
 
   it("refuses a convert() of an inventory whose date read NULL", async () => {
     mockEngine.answer = (text) =>
-      text.includes("date_add(")
+      text.includes("date(coalesce(")
         ? failure(
-            "Query execution error: type error: DATE_ADD: first argument must be a date",
+            "Query execution error: type error: DATE: cannot parse 'NULL price date' as date",
           )
         : {
             columns: ["c"],
@@ -121,7 +121,7 @@ describe("query NULL price dates", () => {
     // The unresolved-name probe of a one-row aggregate runs in between.
     expect(mockRan[0]).toBe(query);
     expect(mockRan[mockRan.length - 1]).toBe(
-      "SELECT convert(sum(position), 'USD', date_add(max(cost_date), 0)) AS c WHERE account = 'Assets:Cash'",
+      "SELECT convert(sum(position), 'USD', date(coalesce(max(cost_date), 'NULL price date'))) AS c WHERE account = 'Assets:Cash'",
     );
     expect(result.rows).toEqual([]);
     expect(result.errors[0]?.message).toMatch(
@@ -135,7 +135,7 @@ describe("query NULL price dates", () => {
       "SELECT convert(sum(position), 'USD', max(cost_date)) AS c WHERE cost_date IS NOT NULL";
     const result = await run(query);
     expect(mockRan[mockRan.length - 1]).toContain(
-      "date_add(max(cost_date), 0)",
+      "date(coalesce(max(cost_date), 'NULL price date'))",
     );
     expect(result.errors).toEqual([]);
     expect(result.rows).toEqual([[null]]);

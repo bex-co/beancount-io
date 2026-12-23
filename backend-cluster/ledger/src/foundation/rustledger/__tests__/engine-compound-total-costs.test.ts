@@ -113,8 +113,7 @@ describe("spaced parenthesized total costs through the engine (w31-routine/581)"
     expect(handed.length).toBeGreaterThan(0);
     for (const text of handed) {
       expect(text).toContain("-5 VTI { 0 # ( 250 * 2 ) USD }");
-      // withCollapsedSigns collapses `+ (` to ` +(` before withCompoundTotalCosts
-      expect(text).toContain("-5 VTI {  0 # +( 500 ) USD }");
+      expect(text).toContain("-5 VTI { 0 # + ( 500 ) USD }");
       expect(text).toContain('-5 VTI { 0 # ( 500 ) USD, 2026-01-02, "lot1" }');
       // withCostCurrencies fills USD into date-only `{{ 2026-01-02 }}`, and
       // withCompoundTotalCosts leaves the numberless total spec unrewritten.
@@ -245,7 +244,8 @@ describe("spaced parenthesized total costs through the engine (w31-routine/581)"
     );
     expect(
       handed.every(
-        (text) => text.includes("5 VTI {0 # 500 USD}") && !text.includes("{{"),
+        // The repeated amount is blanked in place (w6/m14).
+        (text) => /5 VTI \{0 # 500 USD +\}/u.test(text) && !text.includes("{{"),
       ),
     ).toBe(true);
     expect(parsedDup.errors).toEqual([

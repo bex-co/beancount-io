@@ -1,7 +1,6 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import {
   locateBookErrors,
-  loneElidedTransactions,
   pairBookErrors,
   unbookedTransactions,
   withoutUnbookedTransactions,
@@ -621,77 +620,6 @@ describe("same-day twins in two files, told apart by their text", () => {
   });
 });
 
-// w31-routine/138: stock drops a transaction's only posting when it has no amount and
-// reports nothing; the engine reports it as "cannot infer currency".
-describe("loneElidedTransactions", () => {
-  const tx = (
-    narration: string | undefined,
-    ...postings: object[]
-  ): DirectiveJson =>
-    ({
-      type: "transaction",
-      date: "2026-09-07",
-      ...(narration === undefined ? {} : { narration }),
-      postings,
-    }) as never;
-  const noCurrency = (account: string, narration: string) =>
-    book(
-      `interpolation failed: cannot infer currency for posting to account ${account} (2026-09-07, "${narration}")`,
-    );
-  const cash = { account: "Assets:Cash" };
-
-  it("pairs a lone elided posting with its error", () => {
-    const lone = tx("single elided posting", cash);
-    const error = noCurrency("Assets:Cash", "single elided posting");
-    const other = noCurrency("Assets:Cash", "something else");
-    const found = loneElidedTransactions([error, other], [lone]);
-    expect([...found.transactions]).toEqual([lone]);
-    expect([...found.errors]).toEqual([error]);
-  });
-
-  it("pairs a narrationless one and an escaped quote", () => {
-    const bare = tx(undefined, cash);
-    const quoted = tx('Say "hi"', cash);
-    const found = loneElidedTransactions(
-      [
-        noCurrency("Assets:Cash", ""),
-        noCurrency("Assets:Cash", 'Say \\"hi\\"'),
-      ],
-      [bare, quoted],
-    );
-    expect([...found.transactions]).toEqual([bare, quoted]);
-    expect(found.errors.size).toBe(2);
-  });
-
-  it("leaves two elided postings, a price, a cost and another account", () => {
-    const found = loneElidedTransactions(
-      [
-        noCurrency("Assets:Cash", "two"),
-        noCurrency("Assets:Cash", "priced"),
-        noCurrency("Assets:Cash", "costed"),
-        noCurrency("Assets:Bank", "other account"),
-      ],
-      [
-        tx("two", cash, { account: "Assets:Bank" }),
-        tx("priced", { ...cash, price: { number: "1", currency: "EUR" } }),
-        tx("costed", { ...cash, cost: { currency: "EUR" } }),
-        tx("other account", cash),
-      ],
-    );
-    expect(found.transactions.size).toBe(0);
-    expect(found.errors.size).toBe(0);
-  });
-
-  it("leaves a key alone when its errors and transactions are not as many", () => {
-    const found = loneElidedTransactions(
-      [noCurrency("Assets:Cash", "twin"), noCurrency("Assets:Cash", "twin")],
-      [tx("twin", cash), tx("twin", cash, { account: "Assets:Bank" })],
-    );
-    expect(found.transactions.size).toBe(0);
-    expect(found.errors.size).toBe(0);
-  });
-});
-
 describe("withoutUnbookedTransactions", () => {
   const sale = book(
     'No matching lot for VTI in Assets:Broker (2026-03-01, "QA Sell")',
@@ -760,6 +688,110 @@ describe("withoutUnbookedTransactions", () => {
       source[7],
       source[8],
     ]);
+  });
+
+  it("with keepEntries, keeps a failed sale's header, tags, links and own metadata, blanking its postings (w6/m14)", () => {
+    const tagged = [
+      '2026-02-01 * "QA Buy"',
+      "  Assets:Broker  10 VTI {100.00 USD}",
+      '2026-03-01 * "QA Sell" #trip ^link',
+      '  note: "kept with its entry"',
+      "  #more",
+      "  Assets:Broker  -5 VTI {101.00 USD}",
+      '    lot: "a posting\'s metadata"',
+      "  Income:Gains",
+      "",
+      '2026-04-01 * "After"',
+      "  Assets:Cash  1 USD",
+    ];
+    const out = withoutUnbookedTransactions(
+      { "main.bean": tagged.join("\n") },
+      [sale],
+      "main.bean",
+      { keepEntries: true },
+    )!["main.bean"];
+    expect(out.split("\n")).toEqual([
+      ...tagged.slice(0, 5),
+      "",
+      "",
+      "",
+      ...tagged.slice(8),
+    ]);
+  });
+
+  // `#` before a blank is a flag: kept as a tag line, the posting counted, and
+  // the failed sale's cash showed +500 USD for stock's -500 (w6/m14).
+  it("with keepEntries, blanks a `#`-flagged posting and keeps a tag line", () => {
+    const flagged = [
+      '2026-02-01 * "QA Buy"',
+      "  Assets:Broker  10 VTI {100.00 USD}",
+      '2026-03-01 * "QA Sell"',
+      "  #trip ^link",
+      "  # Assets:Cash  505.00 USD",
+      "  Assets:Broker  -5 VTI {101.00 USD}",
+    ];
+    expect(
+      withoutUnbookedTransactions(
+        { "main.bean": flagged.join("\n") },
+        [sale],
+        "main.bean",
+        { keepEntries: true },
+      )!["main.bean"].split("\n"),
+    ).toEqual([...flagged.slice(0, 4), "", ""]);
+  });
+
+  it("reads a string over several lines as one line: it goes, or stays, with the line that opened it", () => {
+    const multiline = [
+      '2026-02-01 * "QA Buy"',
+      "  Assets:Broker  10 VTI {100.00 USD}",
+      '2026-03-01 * "QA Sell"',
+      '  note: "kept',
+      "2026-05-01 open Assets:Inside",
+      'still the note"',
+      "  Assets:Broker  -5 VTI {101.00 USD}",
+      "    lot: \"a posting's",
+      "  Assets:Cash  5 USD",
+      'metadata"',
+      "  Income:Gains",
+      "",
+      '2026-04-01 * "After"',
+      "  Assets:Cash  1 USD",
+    ];
+    const run = (keepEntries: boolean) =>
+      withoutUnbookedTransactions(
+        { "main.bean": multiline.join("\n") },
+        [sale],
+        "main.bean",
+        { keepEntries },
+      )!["main.bean"].split("\n");
+    // A line inside a string neither ends the transaction nor is a posting.
+    expect(run(false)).toEqual([
+      ...multiline.slice(0, 2),
+      ...Array<string>(9).fill(""),
+      ...multiline.slice(11),
+    ]);
+    expect(run(true)).toEqual([
+      ...multiline.slice(0, 6),
+      ...Array<string>(5).fill(""),
+      ...multiline.slice(11),
+    ]);
+  });
+
+  it("with keepEntries, still blanks a transaction stock could not categorize whole", () => {
+    for (const message of [
+      "Failed to categorize posting 2",
+      "You may not have more than one auto-posting per currency",
+      "Could not resolve cost currency",
+    ]) {
+      const refused = { ...book(message), file: "main.bean", line: 5 };
+      const out = withoutUnbookedTransactions(
+        { "main.bean": source.join("\n") },
+        [sale, refused],
+        "main.bean",
+        { keepEntries: true },
+      )!["main.bean"];
+      expect(out.split("\n").slice(2, 7)).toEqual(["", "", "", "", ""]);
+    }
   });
 
   it("changes nothing when no error can be placed on a transaction", () => {
@@ -939,29 +971,6 @@ describe("transaction header variants and trailing comments (w31-routine/582)", 
         [quoted, slash, multi],
       ),
     ).toEqual([quoted, slash, multi]);
-  });
-
-  it("loneElidedTransactions matches raw unescaped quotes and multiline narrations", () => {
-    const cash = { account: "Assets:Cash" };
-    const makeTx = (narration: string): DirectiveJson =>
-      ({
-        type: "transaction",
-        date: "2026-01-05",
-        narration,
-        postings: [cash],
-      }) as never;
-    const noCurrency = (narration: string) =>
-      book(
-        `interpolation failed: cannot infer currency for posting to account Assets:Cash (2026-01-05, "${narration}")`,
-      );
-    const quoted = makeTx('Say "hi"');
-    const multi = makeTx("line1\nline2");
-    const found = loneElidedTransactions(
-      [noCurrency('Say "hi"'), noCurrency("line1\nline2")],
-      [quoted, multi],
-    );
-    expect([...found.transactions]).toEqual([quoted, multi]);
-    expect(found.errors.size).toBe(2);
   });
 
   it.each([

@@ -790,6 +790,14 @@ function renderMetadata(
 }
 
 /**
+ * `currency` before a `,` or a `}`: stock's lexer, and the engine's since
+ * 0.25, reads a one-letter currency only before a blank (`{100 X , …}`), and
+ * refuses the line otherwise (w6/m14).
+ */
+const beforePunctuation = (currency: string) =>
+  currency.length === 1 ? `${currency} ` : currency;
+
+/**
  * Render a posting's position string (`units [{cost}] [@ price]`), at the
  * engine's figures unless `stockFigures` says otherwise: the parse reads this
  * text back, and a lot it writes at stock's per-unit cost would not match the
@@ -807,7 +815,10 @@ function renderPositionString(
       const perUnit = stockFigures
         ? shownPerUnitCost(posting, posting.cost.number)
         : costNumberToPerUnit(posting.cost.number, posting.units.number);
-      parts.push(`${perUnit} ${posting.cost.currency ?? ""}`.trim());
+      const { currency } = posting.cost;
+      parts.push(
+        currency ? `${perUnit} ${beforePunctuation(currency)}` : perUnit,
+      );
     }
     if (posting.cost.date) parts.push(posting.cost.date);
     if (posting.cost.label) parts.push(`"${escapeString(posting.cost.label)}"`);
@@ -963,7 +974,11 @@ export function directiveToText(
     }
     case "open": {
       const account = padEnd(directive.account, 47);
-      const currencies = directive.currencies.join(",");
+      const currencies = directive.currencies
+        .map((currency, index, { length }) =>
+          index === length - 1 ? currency : beforePunctuation(currency),
+        )
+        .join(",");
       const booking = directive.booking ? `"${directive.booking}"` : "";
       raw =
         `${directive.date} open ${account} ${currencies} ${booking}`.replace(

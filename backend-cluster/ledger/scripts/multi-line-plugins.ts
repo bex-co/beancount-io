@@ -104,12 +104,14 @@ const accounts = (directives: readonly DirectiveJson[]) =>
 
 async function verifyRefusedAndIgnored(): Promise<void> {
   const main = [...RENAME, ...FOOD].join("\n");
-  // The cue to drop the rule: the raw engine runs the directive as written.
+  // Since 0.25 the raw engine refuses `beancount.plugins.rename_accounts`
+  // itself, as stock cannot import it (w6/m14); the rule still settles the
+  // plugins below and where each error stands. The cue: it runs it again.
   const raw = await withLedger({ "main.bean": main }, "main.bean", (ledger) =>
     ledger.getDirectives(),
   );
-  if (accounts(raw).includes("Expenses:Food:Coffee")) {
-    fail("the raw engine no longer runs a rename_accounts written over lines");
+  if (!accounts(raw).includes("Expenses:Food:Coffee")) {
+    fail("the raw engine runs a rename_accounts written over lines again");
   }
 
   same(

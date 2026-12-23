@@ -421,18 +421,18 @@ const PRICED_UNITS = [
 ].join("\n");
 
 export async function verifyPricedUnfilledGroups(): Promise<void> {
-  // The raw engine books the buy with no price, the bank leg taking the
-  // residual, and reports only the assertion. Once it reports a price left
-  // out at cost, check it says what stock says, then drop the text scan of
-  // auto-postings.ts for one.
+  // The raw engine reads the buy clean, and since 0.25 reports not even the
+  // assertion (w6/m14). Once it reports a price left out at cost, check it
+  // says what stock says, then drop the text scan of auto-postings.ts for
+  // one.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": PRICED_BUY }, "main.bean");
   const rawErrors = raw.getErrors().map((error) => [error.line, error.code]);
   raw.free();
   deepStrictEqual(
     rawErrors,
-    [[13, "E2001"]],
-    `the raw engine no longer books a price left out at cost beside a blank leg; check it matches stock, then drop the price scan of auto-postings.ts (w31-routine/220; got ${JSON.stringify(rawErrors)})`,
+    [],
+    `the raw engine still reads a price left out at cost beside a blank leg clean, so the price scan of auto-postings.ts is load-bearing (w31-routine/220; got ${JSON.stringify(rawErrors)})`,
   );
 
   deepStrictEqual(

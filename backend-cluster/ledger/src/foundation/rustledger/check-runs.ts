@@ -1,6 +1,10 @@
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import { deriveReportAccounts } from "./beancount-options";
-import { closeLocations, indexBlocks, type BlockIndex } from "./block-index";
+import {
+  datedCloseLocations,
+  indexBlocks,
+  type BlockIndex,
+} from "./block-index";
 import { numberValue } from "./check-closing";
 import { BALANCE } from "./duplicate-balances";
 import { closeTreeKeeps } from "./generated-closes";
@@ -28,6 +32,9 @@ export interface CheckRun {
    */
   drained: ReadonlyMap<Balance, MadeAt>;
 }
+
+/** Every dated `close` the source writes, by account. */
+type WrittenCloses = ReturnType<typeof datedCloseLocations>;
 
 const key = (...parts: string[]) => parts.join("\u0000");
 
@@ -88,7 +95,7 @@ function engineDrained(
  */
 function stockDrained(
   entries: readonly DirectiveJson[],
-  closes: ReadonlyMap<string, { file: string; line: number }>,
+  closes: WrittenCloses,
   source: string | undefined,
 ): Map<Balance, MadeAt> {
   const { assets, liabilities, equity } = deriveReportAccounts({
@@ -143,10 +150,43 @@ function stockDrained(
         account: close.account,
         amount: { number: "0", currency },
       };
-      made.set(balance, closes.get(close.account) ?? null);
+      const at = closes
+        .get(close.account)
+        ?.find(({ date }) => date === close.date);
+      made.set(balance, at ? { file: at.file, line: at.line } : null);
     }
   }
   return made;
+}
+
+/**
+ * `directives` with each written close close_tree drops put back, for the
+ * runs before it: since 0.25 the engine leaves them out (w6/m14). close_tree
+ * drops all of an account's closes or none, so an account with one in the
+ * stream has them all. A close sorts after its day's other entries.
+ */
+function withDroppedCloses(
+  directives: readonly DirectiveJson[],
+  closes: WrittenCloses,
+  keeps: (account: string) => boolean,
+): readonly DirectiveJson[] {
+  const inStream = new Set(
+    directives.flatMap((directive) =>
+      directive.type === "close" ? [directive.account] : [],
+    ),
+  );
+  const dropped = [...closes].flatMap(([account, written]): DirectiveJson[] =>
+    inStream.has(account) || keeps(account)
+      ? []
+      : written.map(({ date }) => ({ type: "close", date, account })),
+  );
+  if (dropped.length === 0) return directives;
+  const stream = [...directives];
+  for (const close of dropped) {
+    const at = stream.findIndex(({ date }) => date > close.date);
+    stream.splice(at === -1 ? stream.length : at, 0, close);
+  }
+  return stream;
 }
 
 /** The streams of a parse among its plugins. */
@@ -189,12 +229,14 @@ function viewsOf(
   if (treeAt !== -1 || drainSteps.length > 0) {
     // One split of the source for all three.
     const index = split ?? indexBlocks(files);
-    const closes = closeLocations(files, entryPoint, index);
+    const closes = datedCloseLocations(files, entryPoint, index);
     const keeps = closeTreeKeeps(files, entryPoint, index);
     const engineMade =
       drainSteps.length === 0
         ? new Set<DirectiveJson>()
         : engineDrained(directives, files, entryPoint, index);
+    const before =
+      treeAt === -1 ? directives : withDroppedCloses(directives, closes, keeps);
     // Each check_drained run's balances; a second run makes them again.
     const made: { step: number; balances: Map<Balance, MadeAt> }[] = [];
     const seen = new Map<number, Omit<CheckRun, "config">>();
@@ -202,7 +244,7 @@ function viewsOf(
       const known = seen.get(step);
       if (known !== undefined) return known;
       const treeRan = treeAt !== -1 && treeAt < step;
-      const written = directives.filter((directive) => {
+      const written = (treeRan ? directives : before).filter((directive) => {
         if (directive.type === "close" && treeAt !== -1) {
           // A close the source does not write is close_tree's; one it
           // writes of an account close_tree does not see opened, it drops,

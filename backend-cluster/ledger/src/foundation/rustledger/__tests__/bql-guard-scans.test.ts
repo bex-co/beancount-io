@@ -3,6 +3,7 @@ import {
   matchesWhere,
   type MayStart,
   numberOperandMayStart,
+  withQuotedColumnsBare,
 } from "../bql-guard-scans";
 import { itemSpans, keyLists } from "../bql-key-lists";
 import { COMPARED, comparisonMayStart } from "../mixed-comparison-guard";
@@ -199,7 +200,7 @@ describe("blankCommentsAndStrings (w31-routine/540)", () => {
 
 describe("numberOperandMayStart", () => {
   // The operand `numberOperandMayStart` is written for, as
-  // `string-concat-guard.ts` and `date-arithmetic-guard.ts` spell it.
+  // `string-concat-guard.ts` spells it.
   const OPERAND = String.raw`(?:''|\d{4}-\d{2}-\d{2}|[+-]?(?:\d+(?:\.\d+)?|\.\d+)|true|false|null|(?<![\w.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?(?:\s*\([^()]*\))?)`;
   const PAIR = new RegExp(
     String.raw`(${OPERAND})\s*(?<!\+)\+(?!\+)\s*(${OPERAND})`,
@@ -589,5 +590,21 @@ describe("keyLists", () => {
         items: ["NOT having", "true AND having", "9007199254740993"],
       },
     ]);
+  });
+});
+
+describe("withQuotedColumnsBare (w6/m14)", () => {
+  const columns = new Set(["year", "payee"]);
+  it.each([
+    ['SELECT "year" = 2024', "SELECT  year  = 2024"],
+    ['SELECT "payee", "YEAR", "other"', 'SELECT  payee , "YEAR", "other"'],
+    ['SELECT \'"year"\', "year"', "SELECT '\"year\"',  year "],
+    ['SELECT 1 /* "year" */, "year"', 'SELECT 1 /* "year" */,  year '],
+    ['SELECT "year', 'SELECT "year'],
+    ["SELECT year", "SELECT year"],
+  ])("rewrites %s as %s, keeping every offset", (query, expected) => {
+    const bare = withQuotedColumnsBare(query, columns);
+    expect(bare).toBe(expected);
+    expect(bare).toHaveLength(query.length);
   });
 });

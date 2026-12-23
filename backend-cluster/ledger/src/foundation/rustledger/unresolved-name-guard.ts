@@ -1,5 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { FROM_FILTER_WORDS, TABLE_COLUMNS } from "./quoted-column-guard";
+import { FROM_FILTER_WORDS, TABLE_COLUMNS } from "./stock-table-columns";
 
 /**
  * Unknown names masked by empty input (w23-routine/135, w31-routine/521).
@@ -39,8 +39,7 @@ import { FROM_FILTER_WORDS, TABLE_COLUMNS } from "./quoted-column-guard";
  * `scripts/verify-rustledger.ts` shows when.
  */
 const NAME_ERROR = /no function matches|not found/i;
-const AGGREGATE_CALL =
-  /\b(?:count|sum|avg|min|max|first|last)\s*\(/i;
+const AGGREGATE_CALL = /\b(?:count|sum|avg|min|max|first|last)\s*\(/i;
 const TRAILING_TERMINATOR = /;\s*$/;
 const CLAUSE_WORD = /^(?:group|order|limit|having|pivot)$/i;
 const IDENT = /[A-Za-z_][\w$]*/y;
@@ -104,7 +103,8 @@ export function buildResolutionProbe(query: string): string | undefined {
   for (let idx = 0; idx < tokens.length; idx += 1) {
     const token = tokens[idx] as ProbeToken;
     if (token.kind === "from") {
-      const endToken = fromEnds.get(idx) ?? (tokens[tokens.length - 1] as ProbeToken);
+      const endToken =
+        fromEnds.get(idx) ?? (tokens[tokens.length - 1] as ProbeToken);
       const owner: StatementKind | undefined =
         token.depth === 0 ? statement : "select";
       const action = classifyFrom(stripped, token.end, endToken.start, owner);
@@ -379,7 +379,11 @@ function matchLeadingWindows(
     if (word === undefined) break;
     const lower = word.toLowerCase();
     if (lower === "open" || lower === "close") {
-      const afterWord = skipSpaceAndComments(query, at + word.length, clauseEnd);
+      const afterWord = skipSpaceAndComments(
+        query,
+        at + word.length,
+        clauseEnd,
+      );
       const onWord = matchIdentAt(query, afterWord, clauseEnd);
       if (onWord !== undefined && onWord.toLowerCase() === "on") {
         const dateStart = skipSpaceAndComments(

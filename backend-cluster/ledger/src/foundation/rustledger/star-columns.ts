@@ -52,8 +52,9 @@ import { countOf, type Token, tokenize } from "./bql-tokens";
 export const MAX_SELECT_COLUMNS = 131_072;
 
 /**
- * What a `*` over a table counts as: the widest table's columns, `#postings`
- * with 31 (the default table has 6, `#entries` 16).
+ * What a `*` over a table counts as: 0.24's widest table, `#postings` with 31.
+ * Since 0.25 `#postings` reads stock's 5 and the widest is `#entries` with 16
+ * (w6/m14); the bound stays, so the limits refuse no query 0.24 answered.
  */
 export const TABLE_STAR_COLUMNS = 31;
 

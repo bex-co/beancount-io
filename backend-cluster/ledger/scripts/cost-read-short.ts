@@ -135,26 +135,26 @@ const ENGINE_REFUSED = [
 ].join("\n");
 
 export async function verifyCostReadShort(): Promise<void> {
-  // The raw engine still reads every refused buy clean, at its first number
-  // or first cost (the sale, read at 1 USD, matches the lots the buys left).
-  // Once it refuses them as stock does, delete cost-read-short.ts and the
-  // `readShort` stray it reads.
+  // Since 0.25 the raw engine refuses every buy it read short itself, but in
+  // its own words (w6/m14). Once it says stock's, delete cost-read-short.ts
+  // and the `readShort` stray it reads.
   const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles(
-    {
-      "main.bean": [
-        ...HEAD,
-        ...TRANSACTIONS.filter((_, at) => REFUSED[Math.floor(at / 4)]![0] !== "sell"),
-      ].join("\n"),
-    },
-    "main.bean",
-  );
+  const buys = {
+    "main.bean": [
+      ...HEAD,
+      ...TRANSACTIONS.filter((_, at) => REFUSED[Math.floor(at / 4)]![0] !== "sell"),
+    ].join("\n"),
+  };
+  const raw = mod.Ledger.fromFiles(buys, "main.bean");
   const rawErrors = raw.getErrors().map((error) => error.message);
   raw.free();
+  const stockWords = mod
+    .parseMultiFile(buys, "main.bean")
+    .errors.some((error) => error.message.startsWith("syntax error"));
   deepStrictEqual(
-    rawErrors,
-    [],
-    "the raw engine refuses a cost it read short now; check it gives stock's errors, then drop withoutCostsReadShort (w31-routine/242)",
+    [rawErrors, stockWords],
+    [["parse errors in main.bean"], false],
+    "the raw engine says stock's words for a cost it read short now, or reads it clean again; check it gives stock's errors, then drop withoutCostsReadShort (w31-routine/242, w6/m14)",
   );
 
   deepStrictEqual(
@@ -185,8 +185,13 @@ export async function verifyCostReadShort(): Promise<void> {
     .map((error) => [error.line, error.message.split(":")[0]]);
   deepStrictEqual(
     refused,
-    [5, 9, 13, 17].map((line) => [line, "parse error"]),
-    "a cost the engine refuses itself keeps the engine's own error, and only it (w31-routine/242)",
+    [
+      [5, "syntax error, unexpected DATE, expecting RCURL or COMMA"],
+      [9, "syntax error, unexpected STRING, expecting RCURL or COMMA"],
+      [13, "syntax error, unexpected NUMBER, expecting RCURL or COMMA"],
+      [17, "syntax error, unexpected CURRENCY, expecting RCURL or COMMA"],
+    ],
+    "a cost the engine refuses itself reads stock's error in place of the engine's, and only it (w31-routine/242, w6/m14)",
   );
   console.log(
     "✓ a cost the engine reads short is stock's syntax error and leaves every balance, as stock drops it (w31-routine/242)",

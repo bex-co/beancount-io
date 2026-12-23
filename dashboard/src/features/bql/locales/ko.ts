@@ -181,11 +181,11 @@ const koBql: Record<string, TranslationEntry> = {
     description:
       "Query error when the pattern after ~ is not a valid regular expression",
   },
-  "bql.errors.dateArithmetic": {
+  "bql.errors.unsupportedRegex": {
     message:
-      "이 쿼리 엔진은 + 또는 -로 날짜를 더하거나 뺄 수 없습니다. 날짜를 옮기려면 {dateAdd}, 두 날짜 사이의 일수를 세려면 {dateDiff}를 사용하세요.",
+      "이 쿼리 엔진은 전방 탐색이나 역참조처럼 이 정규식의 일부 구문을 지원하지 않습니다. 더 간단한 패턴을 쓰세요.",
     description:
-      "Query error for date arithmetic with + or -; {dateAdd} and {dateDiff} are BQL functions left untranslated",
+      "Query error when a valid regular expression uses syntax this query engine does not support",
   },
   "bql.errors.stringConcat": {
     message:
@@ -227,47 +227,11 @@ const koBql: Record<string, TranslationEntry> = {
     description:
       "Query error when a value has the wrong type for a comparison or function",
   },
-  "bql.errors.nullFunctionArgument": {
+  "bql.errors.atValuePrice": {
     message:
-      "이 함수는 {nullValue} 값에서 오류가 납니다. 먼저 {where} 같은 조건으로 이 값을 제외하거나 집계한 뒤 함수를 적용하세요.",
+      "{atValue}에는 {commodities}의 가격이 필요합니다. 가격 지시문을 추가하거나 {units} 또는 {cost}를 사용하세요.",
     description:
-      "Query error for a function that rejects NULL; {nullValue} is NULL and {where} is a BQL filter, both left untranslated",
-  },
-  "bql.errors.negateInventory": {
-    message:
-      "포지션의 부호를 바꾸려면 {units}로 부호를 바꾼 수량을 합산하세요. 숫자의 부호를 바꾸려면 {numbers}를 사용하고 통화별로 그룹화하세요.",
-    description:
-      "Query error when negating an inventory; {units} and {numbers} are BQL expressions left untranslated",
-  },
-  "bql.errors.filterPositionCurrency": {
-    message:
-      "이 함수는 보유 내역을 필터링합니다. {inventory}로 포지션을 먼저 합산하세요.",
-    description:
-      "Query error when filtering a single position by currency; {inventory} is a BQL expression left untranslated",
-  },
-  "bql.errors.balancesWindowLots": {
-    message:
-      "이 기간의 매도 중에는 기간 시작 전에 매수한 로트가 포함되어 있습니다. 기간 내 기입 항목을 합산하려면 {balances}를 {postings}로 바꾸고 같은 필터를 유지하세요.",
-    description:
-      "Query error when a balance report sells a lot opened before its date window; {balances} and {postings} are BQL statements left untranslated",
-  },
-  "bql.errors.printFrom": {
-    message:
-      "이 쿼리 엔진은 {printFrom}(으)로 필터링할 수 없습니다. 필터링된 행에는 {select}을(를), Beancount 구문의 전체 원장에는 조건 없는 {print}을(를) 사용하세요.",
-    description:
-      "Query error for PRINT FROM with a filter this query engine cannot apply; {printFrom}, {select} and {print} are BQL left untranslated",
-  },
-  "bql.errors.clearScope": {
-    message:
-      "이 쿼리 엔진은 {clear}을(를) 무시합니다. 수익과 비용 잔액이 그대로 남고 이익 행도 나타나지 않습니다. {clear}을(를) 제거하고 기간 이익은 {earnings}(으)로 확인하세요.",
-    description:
-      "Query error for FROM … CLEAR, which this query engine ignores; {clear} and {earnings} are BQL left untranslated",
-  },
-  "bql.errors.atValue": {
-    message:
-      "이 쿼리 엔진은 {atValue}을(를) 적용할 수 없습니다. {statement}은(는) 시장 가치가 아니라 수량을 반환합니다. 대신 {replacement}을(를) 사용하세요.",
-    description:
-      "Query error for BALANCES or JOURNAL … AT value; {atValue}, {statement} (BALANCES or JOURNAL) and {replacement} are BQL left untranslated",
+      "Query error for BALANCES or JOURNAL … AT value over a commodity with no price directive; {commodities} lists its currency codes, and {atValue}, {units} and {cost} are BQL left untranslated",
   },
   "bql.errors.mixedComparison": {
     message:
@@ -275,11 +239,23 @@ const koBql: Record<string, TranslationEntry> = {
     description:
       "Query error for comparing values of different types; {date} and {number} are BQL examples left untranslated",
   },
-  "bql.errors.quotedColumn": {
+  "bql.errors.fromColumn": {
     message:
-      "큰따옴표를 쓰면 {quoted}은(는) 여기서 {column} 열이 아니라 텍스트가 됩니다. 열 이름은 따옴표 없이 {column}(으)로 쓰세요.",
+      "{from}(으)로는 이 쿼리를 필터링할 수 없습니다. 대신 {example} 같은 조건을 사용하세요.",
     description:
-      "Query error for a column name written in double quotes; {quoted} is the quoted spelling from the query and {column} the bare column name",
+      "Query error for a FROM units or FROM balance filter; {from} is the clause from the query and {example} a BQL condition to use instead, both left untranslated",
+  },
+  "bql.errors.quotedFromColumn": {
+    message:
+      "{from} 뒤의 {quoted}은(는) {column} 열이 아니라 테이블로 읽힙니다. 열 이름은 따옴표 없이 {column}(으)로 쓰세요.",
+    description:
+      "Query error for a column name in double quotes after FROM; {from} is the BQL keyword, {quoted} the quoted spelling from the query and {column} the bare column name",
+  },
+  "bql.errors.locationColumns": {
+    message:
+      "pad, 플러그인 또는 읽을 수 없는 줄 때문에 쿼리가 읽는 항목이 달라지므로 이 장부에서는 {filename}과 {lineno}를 사용할 수 없습니다. 쿼리에서 이 열을 빼세요.",
+    description:
+      "Query error for the filename and lineno columns on a ledger queried over a copy of its entries; {filename} and {lineno} are BQL column names, and pad is a Beancount directive",
   },
   "bql.errors.starAlias": {
     message:

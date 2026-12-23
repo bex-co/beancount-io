@@ -62,14 +62,12 @@ const draw = (
     source = PLUGIN,
     files = { "main.bean": source },
     refused = new Set<DirectiveJson>(),
-    redraw = true,
   }: {
     source?: string;
     files?: Record<string, string>;
     refused?: Set<DirectiveJson>;
-    redraw?: boolean;
   } = {},
-) => withStockImplicitPrices(directives, refused, files, "main.bean", redraw);
+) => withStockImplicitPrices(directives, refused, files, "main.bean");
 
 const listed = (directives: DirectiveJson[]) =>
   directives.map((directive) =>
@@ -87,130 +85,6 @@ const SELL = transaction(
 const BUY_BACK = transaction("2026-08-11", lot("2", "100.00", "2026-08-11"));
 
 describe("withStockImplicitPrices", () => {
-  it("draws the buy back the engine read as a reduction", () => {
-    const drawn = draw([
-      BUY,
-      price("2026-08-03", "100.00"),
-      SELL,
-      price("2026-08-06", "120.00"),
-      BUY_BACK,
-    ]);
-    expect(listed(drawn)).toEqual([
-      "2026-08-03 transaction",
-      "2026-08-03 price 100.00",
-      "2026-08-06 transaction",
-      "2026-08-06 price 120.00",
-      "2026-08-11 transaction",
-      "2026-08-11 price 100.00",
-    ]);
-  });
-
-  it("returns the stream itself when the engine drew stock's prices", () => {
-    const directives = [
-      BUY,
-      price("2026-08-03", "100.00"),
-      SELL,
-      price("2026-08-06", "120.00"),
-      BUY_BACK,
-      price("2026-08-11", "100"),
-    ];
-    expect(draw(directives)).toBe(directives);
-  });
-
-  it("drops the cost a sale at a lot's very cost and date drew", () => {
-    const buy = transaction("2026-08-03", lot("3", "100", "2026-08-06"));
-    const bought = price("2026-08-03", "100");
-    const sale = transaction("2026-08-06", lot("-1", "100.00", "2026-08-06"));
-    const drawn = draw([buy, bought, sale, price("2026-08-06", "100.00")]);
-    expect(listed(drawn)).toEqual([
-      "2026-08-03 transaction",
-      "2026-08-03 price 100",
-      "2026-08-06 transaction",
-    ]);
-    // A price both draw stays the engine's own.
-    expect(drawn[1]).toBe(bought);
-  });
-
-  it("lists a day's prices in the order stock draws them, which decides its last quote", () => {
-    // The engine drew the 150 from the second buy, after the sale's 100.
-    const buy = transaction("2026-08-09", lot("3", "150", "2026-08-09"));
-    const sale = transaction(
-      "2026-08-09",
-      lot("-3", "100", "2026-08-09", { price: "100" }),
-    );
-    const other = transaction("2026-08-09", {
-      ...lot("3", "150", "2026-08-09"),
-      account: "Assets:Other",
-    });
-    expect(
-      listed(
-        draw([
-          buy,
-          sale,
-          other,
-          price("2026-08-09", "100"),
-          price("2026-08-09", "150"),
-        ]),
-      ),
-    ).toEqual([
-      "2026-08-09 transaction",
-      "2026-08-09 transaction",
-      "2026-08-09 transaction",
-      "2026-08-09 price 150",
-      "2026-08-09 price 100",
-    ]);
-  });
-
-  it("reads a lot of another label as another position", () => {
-    const buy = transaction(
-      "2026-08-03",
-      lot("3", "100", "2026-08-06", { label: "a" }),
-    );
-    const sale = transaction("2026-08-06", lot("-1", "100", "2026-08-06"));
-    expect(
-      listed(draw([buy, price("2026-08-03", "100"), sale])).filter((line) =>
-        line.includes("price"),
-      ),
-    ).toEqual(["2026-08-03 price 100", "2026-08-06 price 100"]);
-  });
-
-  it("keeps a written price beside the one drawn", () => {
-    const drawn = draw(
-      [
-        BUY,
-        price("2026-08-03", "100.00"),
-        SELL,
-        price("2026-08-06", "120.00"),
-        price("2026-08-11", "100.00"),
-        BUY_BACK,
-      ],
-      { source: `${PLUGIN}2026-08-11 price QA 100.00 USD\n` },
-    );
-    expect(
-      listed(drawn).filter((line) => line.startsWith("2026-08-11")),
-    ).toEqual([
-      "2026-08-11 price 100.00",
-      "2026-08-11 transaction",
-      "2026-08-11 price 100.00",
-    ]);
-  });
-
-  it("leaves a day whose written number it cannot read as the engine drew it", () => {
-    const directives = [
-      BUY,
-      price("2026-08-03", "100.00"),
-      SELL,
-      price("2026-08-06", "120.00"),
-      BUY_BACK,
-      price("2026-08-11", "50"),
-    ];
-    expect(
-      draw(directives, {
-        source: `${PLUGIN}2026-08-11 price QA (100 / 2) USD\n`,
-      }),
-    ).toBe(directives);
-  });
-
   // w31-routine/490 audit: comma-only price text or unfilled empty posting units
   // must not crash BigNumber.
   it("ignores malformed comma-only price lines and unfilled posting units without throwing", () => {
@@ -233,64 +107,6 @@ describe("withStockImplicitPrices", () => {
       ).filter((line) => line.includes("price")),
     ).toEqual(["2026-08-03 price 100.00", "2026-08-06 price 120.00"]);
   });
-
-  it("draws nothing from a refused transaction, nor counts its lots", () => {
-    const refusedSale = transaction(
-      "2026-08-06",
-      lot("-2", "100.00", "2026-08-11"),
-    );
-    const drawn = draw(
-      [BUY, price("2026-08-03", "100.00"), refusedSale, BUY_BACK],
-      { refused: new Set([refusedSale]) },
-    );
-    expect(listed(drawn).filter((line) => line.includes("price"))).toEqual([
-      "2026-08-03 price 100.00",
-      "2026-08-11 price 100.00",
-    ]);
-  });
-
-  it("draws a day's price before its documents and closes", () => {
-    const close: DirectiveJson = {
-      type: "close",
-      date: "2026-08-11",
-      account: "Assets:Other",
-    };
-    const next = transaction("2026-08-12", lot("1", "90", "2026-08-12"));
-    expect(
-      listed(
-        draw([
-          BUY,
-          price("2026-08-03", "100.00"),
-          SELL,
-          price("2026-08-06", "120.00"),
-          BUY_BACK,
-          close,
-          next,
-          price("2026-08-12", "90"),
-        ]),
-      ).slice(4),
-    ).toEqual([
-      "2026-08-11 transaction",
-      "2026-08-11 price 100.00",
-      "2026-08-11 close",
-      "2026-08-12 transaction",
-      "2026-08-12 price 90",
-    ]);
-  });
-
-  it("runs under auto, and not without implicit_prices", () => {
-    const directives = [
-      BUY,
-      price("2026-08-03", "100.00"),
-      SELL,
-      price("2026-08-06", "120.00"),
-      BUY_BACK,
-    ];
-    expect(
-      draw(directives, { source: 'plugin "beancount.plugins.auto"\n' }),
-    ).toHaveLength(6);
-    expect(draw(directives, { source: "" })).toBe(directives);
-  });
 });
 
 describe("withStockImplicitPrices, a day's order (w31-routine/368)", () => {
@@ -312,8 +128,7 @@ describe("withStockImplicitPrices, a day's order (w31-routine/368)", () => {
   const reorder = (
     directives: DirectiveJson[],
     files: Record<string, string>,
-    redraw = false,
-  ) => draw(directives, { files, redraw });
+  ) => draw(directives, { files });
 
   it("lists a price written below a same-day buy after the buy's, its last quote", () => {
     const buy = bought("100.00");
@@ -486,48 +301,6 @@ describe("withStockImplicitPrices, a day's order (w31-routine/368)", () => {
     expect(reorder(unplaced, { "main.bean": `${PLUGIN}${PRICE_LINE}\n` })).toBe(
       unplaced,
     );
-  });
-
-  it("lists a NONE buy back's drawn price before a price written below it", () => {
-    // The engine drew nothing from the buy back (w31-routine/365).
-    const writtenPrice = price("2026-08-11", "110.00");
-    expect(
-      quotes(
-        draw(
-          [
-            BUY,
-            price("2026-08-03", "100.00"),
-            SELL,
-            price("2026-08-06", "120.00"),
-            BUY_BACK,
-            writtenPrice,
-          ],
-          {
-            source: [
-              PLUGIN,
-              '2026-08-03 * "Buy"',
-              "  Assets:Broker  2 QA {100.00 USD}",
-              "  Assets:Cash",
-              "",
-              '2026-08-06 * "Sell"',
-              "  Assets:Broker  -2 QA {100.00 USD} @ 120.00 USD",
-              "  Assets:Cash",
-              "",
-              '2026-08-11 * "Buy back"',
-              "  Assets:Broker  2 QA {100.00 USD}",
-              "  Assets:Cash",
-              "",
-              "2026-08-11 price QA 110.00 USD",
-            ].join("\n"),
-          },
-        ),
-      ),
-    ).toEqual([
-      "2026-08-03 price 100.00",
-      "2026-08-06 price 120.00",
-      "2026-08-11 price 100.00",
-      "2026-08-11 price 110.00",
-    ]);
   });
 
   it.each([

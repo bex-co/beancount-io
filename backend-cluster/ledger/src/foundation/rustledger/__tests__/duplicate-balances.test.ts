@@ -109,6 +109,27 @@ describe("duplicateBalanceErrors", () => {
   // engine keeps it as a directive past its own column-0 error — so an
   // indented figure counts toward the day's one figure, as a column-0 one
   // does.
+  // The engine's own finding is left to this check, which read a currency only
+  // with a capital right after its slash (w6/m14).
+  it.each(["/6E", "/6JZ26", "/ESZ26", "V"])(
+    "reads two figures in %s",
+    (currency) => {
+      const figure = (number: string) => ({
+        ...balance(number),
+        amount: { number, currency },
+      });
+      expect(
+        placed(
+          [figure("2"), figure("3")],
+          main(
+            `2026-11-03 balance Assets:Cash  2 ${currency}`,
+            `2026-11-03 balance Assets:Cash  3 ${currency}`,
+          ),
+        ),
+      ).toEqual(["main.bean:9"]);
+    },
+  );
+
   it("counts an indented figure no dated directive holds", () => {
     expect(
       placed(

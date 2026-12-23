@@ -10,7 +10,8 @@ const POSTING =
 
 /** rustledger's own finding: unlocated, and only for an `@` price with no cost. */
 const RUSTLEDGER = withStockLines(
-  /^Currency '.*' is used with both cost and price-only notation - this may cause inconsistencies$/u,
+  // Since 0.25 in Beancount's words, which the check below reports (w6/m14).
+  /^Currency '.*' is used (?:with both cost and price-only notation - this may cause inconsistencies|both with and without cost)$/u,
 );
 
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;

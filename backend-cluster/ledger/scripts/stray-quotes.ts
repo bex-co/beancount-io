@@ -115,6 +115,21 @@ const APPENDED = [
   "",
 ].join("\n");
 
+/**
+ * Whether every syntax error the raw engine raises over `files` is in its own
+ * words (`parse error: …`), not stock's `Invalid token: …`.
+ */
+const engineWords = (
+  mod: Awaited<ReturnType<typeof loadRustledger>>,
+  files: Record<string, string>,
+): boolean => {
+  const { errors } = mod.parseMultiFile(files, "main.bean");
+  return (
+    errors.length > 0 &&
+    errors.every((error) => error.message.startsWith("parse error"))
+  );
+};
+
 const invalid = (line: number, token: string) =>
   [line, `Invalid token: '${token}'`] as const;
 
@@ -130,14 +145,14 @@ const TEA = [
 const BALANCE = "2026-08-31 balance Assets:Cash  49.75 USD\n";
 
 export async function verifyStrayQuotes(): Promise<void> {
-  // The raw engine still opens a string at `Monitor"` and loses the coffee
-  // below it. Once it reads the quote as stock does, delete stray-quotes.ts,
+  // Since 0.25 the raw engine reads `Monitor"` as one invalid token and
+  // books the coffee below it, as stock does, but in its own words
+  // (`parse error: unexpected input: invalid token …`, w6/m14). Once it says
+  // stock's `Invalid token: …`, delete stray-quotes.ts,
   // withoutStrayQuoteDirectives and the masked reads.
   const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles(
-    { "main.bean": `${BEFORE}\n${APPENDED}` },
-    "main.bean",
-  );
+  const rawFiles = { "main.bean": `${BEFORE}\n${APPENDED}` };
+  const raw = mod.Ledger.fromFiles(rawFiles, "main.bean");
   const rawNarrations = raw
     .getDirectives()
     .flatMap((directive: DirectiveJson) =>
@@ -145,9 +160,9 @@ export async function verifyStrayQuotes(): Promise<void> {
     );
   raw.free();
   deepStrictEqual(
-    rawNarrations.includes("Coffee"),
-    false,
-    "the raw engine reads a quote inside an invalid token as stock does now; check it gives stock's errors, then drop the w31-routine/266 workaround",
+    [rawNarrations.includes("Coffee"), engineWords(mod, rawFiles)],
+    [true, true],
+    "the raw engine says stock's words for a quote inside an invalid token now, or loses the entry after it again; check it gives stock's errors, then drop the w31-routine/266 workaround (w6/m14)",
   );
 
   const read = await surfaces("stray-quotes", LEDGER);
@@ -351,8 +366,9 @@ const TEXT_LINE_APPENDED = [
  */
 export async function verifyTextLineQuotes(): Promise<void> {
   const ledger = `${BEFORE_TEXT_LINE}\n${TEXT_LINE_APPENDED}`;
-  // The raw engine opens the same string and reads every header after it a
-  // quote off. Once it books the Market, drop the w31-routine/299 runaway reading.
+  // Since 0.25 the raw engine books the Market, as stock does, but in its
+  // own words (w6/m14). Once it says stock's, drop the w31-routine/299
+  // runaway reading.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": ledger }, "main.bean");
   const rawNarrations = raw
@@ -362,9 +378,12 @@ export async function verifyTextLineQuotes(): Promise<void> {
     );
   raw.free();
   deepStrictEqual(
-    rawNarrations.includes("qa-20261203-r14 apples"),
-    false,
-    "the raw engine books the entry after a line of text's string now; check it gives stock's errors, then drop the w31-routine/299 reading",
+    [
+      rawNarrations.includes("qa-20261203-r14 apples"),
+      engineWords(mod, { "main.bean": ledger }),
+    ],
+    [true, true],
+    "the raw engine says stock's words for a line of text's string now, or loses the entry after it again; check it gives stock's errors, then drop the w31-routine/299 reading (w6/m14)",
   );
 
   const read = await surfaces("text-line-quote", ledger);
@@ -466,8 +485,9 @@ const RECOVERED_APPENDED = [
  */
 export async function verifyRecoveredRunOnQuotes(): Promise<void> {
   const ledger = `${BEFORE_TEXT_LINE}\n${RECOVERED_APPENDED}`;
-  // The raw engine refuses the line, and reads the Bakery's closing quote as
-  // the start of a string. Once it books the Market, drop the w31-routine/301 reading.
+  // Since 0.25 the raw engine books the Market, but the Bakery too, which
+  // stock drops with the Cafe whose narration runs into it (w6/m14). Once it
+  // drops the Bakery, drop the w31-routine/301 reading.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(
     { "main.bean": ledger.replace("old 2026-08-30", "2026-08-30    ") },
@@ -480,9 +500,9 @@ export async function verifyRecoveredRunOnQuotes(): Promise<void> {
     );
   raw.free();
   deepStrictEqual(
-    rawNarrations.includes("apples"),
-    false,
-    "the raw engine books the entry after a run-on narration now; check it gives stock's errors, then drop the w31-routine/301 reading",
+    [rawNarrations.includes("apples"), rawNarrations.includes("bread")],
+    [true, true],
+    "the raw engine drops the entry a run-on narration runs into now, or loses the one after it again; check it gives stock's errors, then drop the w31-routine/301 reading (w6/m14)",
   );
 
   const read = await surfaces("recovered-run-on", ledger);

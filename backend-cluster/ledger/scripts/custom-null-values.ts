@@ -61,23 +61,27 @@ const customs = (directives: readonly DirectiveJson[]) =>
   );
 
 export async function verifyCustomNullValues(): Promise<void> {
-  // The raw engine still reads a NULL custom value as none, with no error.
-  // Once it refuses one itself, put "NONE" back in the CUSTOM reading's
-  // `refused` list so the error is not reported twice.
+  // Since 0.25 the raw engine refuses a NULL custom value itself and drops
+  // the directive, as stock does, but in its own words; the scan's error
+  // stands in for its (w6/m14). Once it says stock's, put "NONE" back in the
+  // CUSTOM reading's `refused` list so the error is not reported twice.
   const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles(
-    { "main.bean": `${OPENS}\n2026-02-01 custom "x" "a" NULL "b"\n` },
-    "main.bean",
-  );
+  const rawFiles = {
+    "main.bean": `${OPENS}\n2026-02-01 custom "x" "a" NULL "b"\n`,
+  };
+  const raw = mod.Ledger.fromFiles(rawFiles, "main.bean");
   const rawRead = [
     raw.getErrors().map((error) => error.message),
     customs(raw.getDirectives()),
+    mod
+      .parseMultiFile(rawFiles, "main.bean")
+      .errors.every((error) => error.message.startsWith("parse error")),
   ];
   raw.free();
   deepStrictEqual(
     rawRead,
-    [[], [["x", ["a", "b"], {}]]],
-    "the raw engine refuses a NULL custom value now; drop the w31-routine/288 report so it is not doubled",
+    [["parse errors in main.bean"], [], true],
+    "the raw engine says stock's words for a NULL custom value now, or reads it as none again; check the scan's error is not doubled, then drop the w31-routine/288 report (w6/m14)",
   );
 
   const snapshot = await parseLedgerFiles({ "main.bean": LEDGER }, "main.bean");

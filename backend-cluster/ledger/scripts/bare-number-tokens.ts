@@ -93,9 +93,9 @@ async function load(source: string) {
 }
 
 export async function verifyBareNumberTokens(): Promise<void> {
-  // The raw engine still skips each token with no parse error and keeps the
-  // transaction. Once it refuses them itself, its own error stands alone
-  // (the scan reports stock's `unlessEngineRefuses`).
+  // Since 0.25 the raw engine refuses each line itself and drops the
+  // transaction, in its own words: the scan's rule still gives stock's
+  // (w6/m14). Once the engine says what stock says, drop the rule.
   const mod = await loadRustledger();
   for (const [leg] of ROWS) {
     const raw = mod.Ledger.fromFiles({ "main.bean": repro(leg) }, "main.bean");
@@ -110,8 +110,8 @@ export async function verifyBareNumberTokens(): Promise<void> {
     raw.free();
     deepStrictEqual(
       rawRead,
-      [false, 2],
-      `the raw engine refuses \`${leg}\` now; check its error stands alone (w31-routine/297)`,
+      [true, 1],
+      `the raw engine no longer refuses \`${leg}\` in its own words; check it says what stock says, then drop the scan's rule for it (w6/m14)`,
     );
   }
 
@@ -130,19 +130,22 @@ export async function verifyBareNumberTokens(): Promise<void> {
       `\`${leg}\`: stock's syntax error at its line, and the transaction is dropped (w31-routine/297)`,
     );
   }
-  // Where the engine refuses the line itself, its own error stands alone,
-  // and the transaction is dropped all the same.
-  for (const leg of ["-3.00 7", "-3.00 , USD"]) {
+  // Where the engine refuses the line itself, stock's words stand in for
+  // its own (w6/m14), and the transaction is dropped all the same.
+  for (const [leg, unexpected] of [
+    ["-3.00 7", "NUMBER"],
+    ["-3.00 , USD", "COMMA"],
+  ]) {
     deepStrictEqual(
       await load(repro(leg)),
       {
         errors: [
-          [12, "parse error"],
+          [12, `syntax error, unexpected ${unexpected}, expecting ${AFTER_UNITS}`],
           [14, BALANCE_FAILED],
         ],
         transactions: ["Opening"],
       },
-      `\`${leg}\`: the engine's own refusal stands alone (w31-routine/297)`,
+      `\`${leg}\`: stock's refusal stands in for the engine's (w31-routine/297, w6/m14)`,
     );
   }
   // The note's controls book as before, and the balance passes.

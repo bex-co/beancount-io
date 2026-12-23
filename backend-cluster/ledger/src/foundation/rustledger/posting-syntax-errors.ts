@@ -113,7 +113,7 @@ const NUMBER = /(?:\d[\d,]*\d|\d)(?:\.\d*)?/y;
  * `'._-`, ending in a capital or a digit, or a futures contract (`/` and a run
  * with a capital in it). `QAB.` is `QAB` and then a `.` (w31-routine/154).
  */
-export const STOCK_CURRENCY = String.raw`[A-Z][A-Z0-9'._-]*[A-Z0-9]|\/[A-Z0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
+export const STOCK_CURRENCY = String.raw`[A-Z][A-Z0-9'._-]*[A-Z0-9]|\/[0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
 const CURRENCY = new RegExp(`(?:${STOCK_CURRENCY})`, "y");
 /** A lone capital is a currency only before whitespace, as stock's lexer reads it. */
 const CAPITAL = /[A-Z](?=[ \t\r]|$)/y;
@@ -684,6 +684,8 @@ interface ReadPosting {
   };
   /** The `@` price (`total`: `@@`). */
   price?: { total: boolean; number?: Decimal; currency?: string };
+  /** Where the price's `@` starts, counted from `offset`, when the line has one. */
+  priceFrom?: number;
   /** Where the price ends, counted from `offset`, when the line has one. */
   priceEnd?: number;
 }
@@ -728,6 +730,7 @@ function readPosting(line: string): ReadPosting | null {
     const price = incompleteAmount(tokens.slice(at + 1));
     if (price === null) return null;
     read.price = { total: isOp(tokens[at], "@@"), ...price };
+    read.priceFrom = tokens[at]!.start;
     read.priceEnd = tokens.at(-1)!.end;
   } else if (at < tokens.length) {
     return null;
@@ -787,6 +790,118 @@ export function postingSyntaxErrors(line: string): PostingSyntaxError[] {
     }
   }
   return errors;
+}
+
+/** The errors after which stock books the posting without its price. */
+const PRICE_IGNORED: ReadonlySet<string> = new Set([
+  "TOTAL_PRICE_WITHOUT_UNITS",
+  "COST_PRICE_CURRENCY",
+]);
+
+/**
+ * `line`, a posting line, with its price blanked where stock reports it and
+ * books the posting without it in balances: a total price on a posting with
+ * no units, which stock drops, and a price in another currency than the
+ * cost, whose weight is the cost's (w31-routine/148). Since 0.25 the engine
+ * refuses either line and drops the transaction (w6/m14). Stock keeps the
+ * second price, which `mismatched-prices.ts` puts back. `line` itself
+ * otherwise; no column moves.
+ */
+export function withoutStockIgnoredPrice(line: string): string {
+  if (!line.includes("@")) return line;
+  if (!postingSyntaxErrors(line).some(({ code }) => PRICE_IGNORED.has(code))) {
+    return line;
+  }
+  const posting = readPosting(line)!;
+  const from = posting.offset + posting.priceFrom!;
+  const to = posting.offset + posting.priceEnd!;
+  return line.slice(0, from) + " ".repeat(to - from) + line.slice(to);
+}
+
+/**
+ * The price stock keeps on a posting line it reports `Cost and price
+ * currencies must match` for: a `@@` total divided by the units, and a
+ * negative one with its sign dropped, as its parser does. `undefined` for any
+ * other line, and for a price with no number.
+ */
+export function mismatchedPrice(
+  line: string,
+): { number: string; currency: string } | undefined {
+  if (
+    !postingSyntaxErrors(line).some(
+      ({ code }) => code === "COST_PRICE_CURRENCY",
+    )
+  ) {
+    return undefined;
+  }
+  const { units, price } = readPosting(line)!;
+  if (price?.number === undefined) return undefined;
+  const written = { ...price.number, value: price.number.value.abs() };
+  const perUnit = price.total
+    ? (divided(written, {
+        ...units.number!,
+        value: units.number!.value.abs(),
+      }) ?? { value: new BigNumber(0), exponent: 0 })
+    : written;
+  return {
+    number: perUnit.value.toFixed(Math.max(0, -perUnit.exponent)),
+    currency: price.currency!,
+  };
+}
+
+/**
+ * `line`, a posting line, with each cost component stock reports as a
+ * repeat (`Duplicate cost`, `Duplicate date`, `Duplicate label`) blanked
+ * with the comma before it: stock books the first (w6/m14), where 0.25
+ * refuses the line and drops the transaction. `line` itself otherwise; no
+ * column moves.
+ */
+export function withoutStockRepeatedCostParts(line: string): string {
+  if (!line.includes(",")) return line;
+  const posting = readPosting(line);
+  if (
+    posting?.cost === undefined ||
+    !costSpec(posting.cost.tokens, posting.cost.total)?.errors.some(
+      ({ code }) => code === "DUPLICATE_COST_COMPONENT",
+    )
+  ) {
+    return line;
+  }
+  const seen = new Set<string>();
+  let written = line;
+  let comma: Token | undefined;
+  let component: Token[] = [];
+  const close = () => {
+    const [only] = component;
+    const kind =
+      component.length !== 1
+        ? "cost"
+        : only!.kind === "date"
+          ? "date"
+          : only!.kind === "string"
+            ? "label"
+            : isOp(only, "*")
+              ? "merge"
+              : "cost";
+    if (kind !== "merge" && seen.has(kind) && comma !== undefined) {
+      const from = posting.offset + comma.start;
+      const to = posting.offset + component.at(-1)!.end;
+      written =
+        written.slice(0, from) + " ".repeat(to - from) + written.slice(to);
+    }
+    seen.add(kind);
+  };
+  for (const token of posting.cost.tokens) {
+    if (!isOp(token, ",")) {
+      component.push(token);
+      continue;
+    }
+    close();
+    comma = token;
+    component = [];
+  }
+  close();
+  return written;
 }
 
 /** A posting line's amounts as stock reads them; numbers may be expressions. */
@@ -1102,7 +1217,7 @@ const STOCK_KEYWORD =
 const STOCK_KEY = /[a-z][A-Za-z0-9_-]+(?=:)/y;
 const STOCK_ACCOUNT_TOKEN = new RegExp(STOCK_ACCOUNT, "uy");
 const STOCK_CURRENCY_TOKEN = /[A-Z][A-Z0-9'._-]*[A-Z0-9]/y;
-const FUTURES_CURRENCY = /\/[A-Z0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?/y;
+const FUTURES_CURRENCY = /\/[0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?/y;
 const STOCK_BOOL = /TRUE|FALSE|NULL/y;
 const STOCK_TAG = /[#^][A-Za-z0-9_/.-]+/y;
 /** A number as stock's lexer takes one, then refuses unless it reads its commas ({@link stockReadsCommas}). */

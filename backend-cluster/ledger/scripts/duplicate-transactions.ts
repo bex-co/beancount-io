@@ -6,8 +6,9 @@
  * postings in the order written and a `@@` total as written, so a copy with
  * its legs swapped read clean and a write that added it passed every gate,
  * and a copy it did catch but whose text read otherwise (`txn` for `*`, a
- * lot's date written out) had no file or line. `noduplicates.ts` compares
- * as stock does.
+ * lot's date written out) had no file or line. 0.25 compares as stock
+ * does, but can mark the other copy of a pair in two files.
+ * `noduplicates.ts` compares and marks as stock does.
  *
  * The answers below are stock `bean-check` 3.2.3's on the same text.
  *
@@ -70,23 +71,26 @@ async function duplicates(files: Record<string, string>): Promise<string[]> {
 }
 
 export async function verifyDuplicateTransactions(): Promise<void> {
-  // The raw engine still misses the swapped pair. Once it flags it, check
-  // the rows below against it before dropping the transaction comparison in
-  // noduplicates.ts.
+  // Since 0.25 the raw engine flags every copy below too, but sorts one day's
+  // transactions file by file, where Beancount sorts them by line number: of
+  // a pair in two files it can mark the other copy. Once it marks stock's,
+  // check the rows below against it before dropping the transaction
+  // comparison in noduplicates.ts.
+  const included = {
+    "main.bean": [...HEAD, 'include "inc.bean"', LATTE, CASH, FOOD].join("\n"),
+    "inc.bean": ['2026-02-03 txn "Cafe" "Latte"', FOOD, CASH].join("\n"),
+  };
   const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles(
-    { "main.bean": SWAPPED.join("\n") },
-    "main.bean",
-  );
+  const raw = mod.Ledger.fromFiles(included, "main.bean");
   const rawErrors = raw
     .getErrors()
-    .map((error) => error.message)
-    .filter((message) => /duplicate/iu.test(message));
+    .filter((error) => /duplicate/iu.test(error.message))
+    .map((error) => `${error.file}:${error.line} ${error.message}`);
   raw.free();
   deepStrictEqual(
     rawErrors,
-    [],
-    "the raw engine flags a copy with its legs swapped now; check noduplicates.ts against it (w31-routine/646)",
+    ['inc.bean:1 Duplicate entry: 2026-02-03 "Latte"'],
+    "the raw engine marks another copy of a transaction repeated across files now; check noduplicates.ts against it (w31-routine/646)",
   );
 
   const main = (...lines: string[]) => ({
@@ -174,12 +178,7 @@ export async function verifyDuplicateTransactions(): Promise<void> {
     ],
     [
       "a copy in an included file, on a lower line",
-      {
-        "main.bean": [...HEAD, 'include "inc.bean"', LATTE, CASH, FOOD].join(
-          "\n",
-        ),
-        "inc.bean": ['2026-02-03 txn "Cafe" "Latte"', FOOD, CASH].join("\n"),
-      },
+      included,
       ["main.bean:10"],
     ],
     [

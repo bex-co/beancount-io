@@ -32,6 +32,24 @@ describe("typeOfSelectExpression literals", () => {
     expect(typeOf(text)).toBe(dtype);
   });
 
+  it.each([
+    ['"number"', "Decimal"],
+    ['"date"', "date"],
+    ['"number" * 2', "Decimal"],
+    ['"date" + 1', "date"],
+    ['sum("number")', "Decimal"],
+    // As written: stock and the engine read these as strings.
+    ['"NUMBER"', "str"],
+    ['"Date"', "str"],
+    ['"hello"', "str"],
+    ["'number'", "str"],
+  ])(
+    "types the double-quoted column name %p as the column (w6/m14)",
+    (text, dtype) => {
+      expect(typeOf(text)).toBe(dtype);
+    },
+  );
+
   it("leaves exponent form untyped (both engines refuse it)", () => {
     expect(typeOf("1e3")).toBeUndefined();
   });

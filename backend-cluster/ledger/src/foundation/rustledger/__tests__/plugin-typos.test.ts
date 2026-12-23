@@ -63,6 +63,13 @@ describe("refusedPlugin", () => {
       "generate_base_ccy_prices",
       "rx_txn_plugin",
       "beancount.plugins.forecast",
+      // 0.25 runs the first two natively under their bare names (w6/m14).
+      "check_option_assignment",
+      "beancount.plugins.check_option_assignment",
+      "check_option_expiry",
+      "beancount.plugins.check_option_expiry",
+      "option_symbol",
+      "beancount.plugins.option_symbol",
     ]) {
       expect(refusedPlugin(name)?.message).toBe(unknown(name));
     }

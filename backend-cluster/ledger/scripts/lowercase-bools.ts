@@ -105,12 +105,13 @@ const invalid = (line: number, token: string) =>
   [line, `Invalid token: '${token}'`] as const;
 
 export async function verifyLowercaseBools(): Promise<void> {
-  // The raw engine still reads every spelling as a bool, clean. Once it
-  // refuses them as stock does, delete lowercase-bools.ts,
+  // Since 0.25 the raw engine refuses every spelling and drops its
+  // directive or statement, as stock does, but in its own words (`parse
+  // error: invalid token 'true' (booleans are written TRUE or FALSE)`,
+  // w6/m14). Once it says stock's, delete lowercase-bools.ts,
   // withoutLowercaseBoolDirectives and the check in stockRefusesStatement.
   const mod = await loadRustledger();
-  const raw = mod.Ledger.fromFiles(
-    {
+  const rawFiles = {
       "main.bean": [
         "2026-01-01 open Assets:Cash USD",
         "  qa-r10-tracked: True",
@@ -124,9 +125,8 @@ export async function verifyLowercaseBools(): Promise<void> {
         '2026-01-02 custom "x" true',
         "",
       ].join("\n"),
-    },
-    "main.bean",
-  );
+    };
+  const raw = mod.Ledger.fromFiles(rawFiles, "main.bean");
   const rawErrors = raw.getErrors().map((error) => error.message);
   const rawMeta = raw
     .getDirectives()
@@ -138,20 +138,13 @@ export async function verifyLowercaseBools(): Promise<void> {
           : directive.meta,
     );
   raw.free();
+  const stockWords = mod
+    .parseMultiFile(rawFiles, "main.bean")
+    .errors.some((error) => error.message.startsWith("Invalid token"));
   deepStrictEqual(
-    [rawErrors, rawMeta],
-    [
-      [],
-      [
-        { "qa-r10-tracked": true },
-        [
-          { "qa-r10-reviewed": true, "qa-r10-pushed": false },
-          { "qa-r10-ok": false },
-        ],
-        [{ type: "bool", value: true }],
-      ],
-    ],
-    "the raw engine refuses a lowercase bool now; check it gives stock's errors, then drop the w31-routine/248 workaround",
+    [rawErrors, rawMeta, stockWords],
+    [["parse errors in main.bean"], [], false],
+    "the raw engine says stock's words for a lowercase bool now, or reads it again; check it gives stock's errors, then drop the w31-routine/248 workaround (w6/m14)",
   );
 
   const read = await surfaces("lowercase-bools", LEDGER);

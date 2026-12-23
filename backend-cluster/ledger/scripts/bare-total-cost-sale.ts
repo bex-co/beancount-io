@@ -198,9 +198,9 @@ export const units = (number: string, currency: string) => ({
 });
 
 export async function verifyBareTotalCostSale(): Promise<void> {
-  // The raw engine still books a bare total against the sale's date. Once it
-  // books this sale (rustledger#2306) and refuses `{{505 USD}}` here too
-  // (rustledger#2325), drop withCompoundTotalCosts and withTotalCostsRead.
+  // Since 0.25 the raw engine books this sale (rustledger#2306, w6/m14).
+  // Once it refuses `{{505 USD}}` here too (rustledger#2325), drop
+  // withCompoundTotalCosts and withTotalCostsRead.
   const mod = await loadRustledger();
   // Only the long sale: the engine panics on the cover.
   const sale = LEDGER.slice(0, LEDGER.indexOf('2026-08-22 * "cover"'));
@@ -209,8 +209,8 @@ export async function verifyBareTotalCostSale(): Promise<void> {
   raw.free();
   deepStrictEqual(
     rawErrors,
-    ['No matching lot for QAVTI in Assets:Broker (2026-08-22, "sell")'],
-    "the raw engine books a bare total cost sale now; check it refuses {{505 USD}} as stock does, then drop the rewrite (w31-routine/187)",
+    [],
+    "the raw engine books a bare total cost sale (w31-routine/187)",
   );
 
   const lots = (qavti: [string, string]) => [

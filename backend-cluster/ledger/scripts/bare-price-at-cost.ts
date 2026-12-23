@@ -8,8 +8,8 @@
  * BQL's `price` was NULL on MCP, REST and GraphQL, the journal showed no
  * price, and the capital gains listed the sale only as an unpriced
  * reduction. The parse writes the cost's currency after the price's number
- * (`withCostCurrencies`, `withHeldCostCurrencies`), and a split `@@` sale
- * takes it with stock's per-unit price (`split-total-prices.ts`).
+ * (`withCostCurrencies`, `withHeldCostCurrencies`); since 0.25 the engine
+ * prices a split `@@` sale as stock does (w6/m14).
  *
  * The answers below are stock `bean-check` and `bean-query` 3.2.3's on the
  * same text: clean under `implicit_prices` and `sellgains`, a price on every
@@ -140,15 +140,19 @@ const STOCK_PRICED = [
 ];
 
 export async function verifyBarePriceAtCost(): Promise<void> {
-  // The raw engine still drops a price with no currency at a cost. Once it
-  // gives it the cost's, drop the price inserts in cost-currency.ts.
+  // Since 0.25 the raw engine gives a price with no currency at a cost the
+  // cost's currency (w6/m14), but still divides such a `@@` total by each
+  // lot's units. Once it reads every row as stock does, drop the price
+  // inserts in cost-currency.ts.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": LEDGER }, "main.bean");
   try {
     deepStrictEqual(
       priced(raw.getDirectives() as DirectiveJson[]),
-      ["2026-09-06 Assets:Euro 100.00 @ 1.10 USD"],
-      "the raw engine gives a price with no currency at a cost the cost's currency now; check it matches stock, then drop the rewrite (w31-routine/300)",
+      STOCK_PRICED.map((line) =>
+        line.startsWith("2026-09-05") ? line.replace("@ 15", "@ 30") : line,
+      ),
+      "the raw engine still prices each lot of a split `@@` total with no currency at the total over its own units (w31-routine/300)",
     );
   } finally {
     raw.free();

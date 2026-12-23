@@ -1735,10 +1735,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@rustledger/wasm@npm:0.24.0":
-  version: 0.24.0
-  resolution: "@rustledger/wasm@npm:0.24.0"
-  checksum: 10c0/b3bd4e512e7406f68820685cc64fae2b10e9920befbbfa19a4e9f8adee5caf2b2f9995d541689fa8cc92efe69293897a02e0df0ba669d76b3bfba71a33aaeca9
+"@rustledger/wasm@npm:0.25.0":
+  version: 0.25.0
+  resolution: "@rustledger/wasm@npm:0.25.0"
+  checksum: 10c0/2f5d2276b02d01f583dcaafa3fa4507247271027a92a575353ce049ddb9d05d4893cd3ebe4e65f4e39c8587fb162cc08baf870ffe3ce815f91c16c01a34d340f
   languageName: node
   linkType: hard
 
@@ -2699,7 +2699,7 @@ __metadata:
   dependencies:
     "@eslint/js": "npm:10.0.1"
     "@koa/router": "npm:^15.7.0"
-    "@rustledger/wasm": "npm:0.24.0"
+    "@rustledger/wasm": "npm:0.25.0"
     "@types/async-lock": "npm:^1.4.2"
     "@types/jest": "npm:^30.0.0"
     "@types/koa": "npm:3.0.3"

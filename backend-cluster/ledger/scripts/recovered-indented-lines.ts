@@ -110,10 +110,11 @@ async function load(files: Record<string, string>) {
 }
 
 export async function verifyRecoveredIndentedLines(): Promise<void> {
-  // The raw engine reads past the header on the posting's line, so the
-  // coffee's postings join the bread. Once it refuses the line as stock
-  // does, check it reads the coffee, then drop the w31-routine/289 reading from
-  // `indentedLineRecovery` (`tag-lines.ts`).
+  // Since 0.25 the raw engine refuses the header on the posting's line and
+  // drops the bread, as stock does, but loses the coffee stock reads after
+  // it (w6/m14). Once it reads the coffee, check it gives stock's errors,
+  // then drop the w31-routine/289 reading from `indentedLineRecovery`
+  // (`tag-lines.ts`).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(
     { "main.bean": REPROS[0]![1] },
@@ -127,8 +128,8 @@ export async function verifyRecoveredIndentedLines(): Promise<void> {
   raw.free();
   deepStrictEqual(
     rawNarrations,
-    ["fund", "Bread"],
-    "the raw engine reads a header run onto a posting's line now; check it gives stock's errors, then drop the w31-routine/289 reading",
+    ["fund"],
+    "the raw engine reads the coffee after a header run onto a posting's line now, or books the bread again; check it gives stock's errors, then drop the w31-routine/289 reading (w6/m14)",
   );
 
   const { factory } = committingRepo({

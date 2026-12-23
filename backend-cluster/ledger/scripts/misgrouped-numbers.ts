@@ -82,9 +82,11 @@ const DOUBLE_COMMAS = [
 ].join("\n");
 
 export async function verifyMisgroupedNumbers(): Promise<void> {
-  // The raw engine still keeps the probe with `note: 1,2` and refuses
-  // `1,,000.00 USD`. Once it refuses the one and reads the other as stock
-  // does, drop misgroupedNumbers' report and withDoubleCommasRead.
+  // Since 0.25 the raw engine refuses `note: 1,2` and drops the probe, as
+  // stock does, but in its own words (w6/m14); it still refuses
+  // `1,,000.00 USD`. Once it says stock's ValueError for the one and reads the
+  // other as stock does, drop misgroupedNumbers' report and
+  // withDoubleCommasRead.
   const mod = await loadRustledger();
   const raw = (source: string) => {
     const ledger = mod.Ledger.fromFiles({ "main.bean": source }, "main.bean");
@@ -98,10 +100,16 @@ export async function verifyMisgroupedNumbers(): Promise<void> {
     ledger.free();
     return [errors, probes];
   };
+  const noted = { "main.bean": ledger("meta", "  note: 1,2") };
   deepStrictEqual(
-    raw(ledger("meta", "  note: 1,2")),
-    [[], 1],
-    "the raw engine refuses note: 1,2 now; check it drops the transaction as stock does, then drop the w31-routine/321 report",
+    [
+      raw(noted["main.bean"]),
+      mod
+        .parseMultiFile(noted, "main.bean")
+        .errors.some((error) => error.message.startsWith("ValueError")),
+    ],
+    [[["parse errors in main.bean", FAILED], 0], false],
+    "the raw engine says stock's ValueError for note: 1,2 now, or keeps its transaction again; check it reads as stock does, then drop the w31-routine/321 report (w6/m14)",
   );
   deepStrictEqual(
     (raw(DOUBLE_COMMAS)[0] as string[])[0],

@@ -61,37 +61,28 @@ describe("reconcileOptionErrors", () => {
     ]);
   });
 
-  // w31-routine/139: bean-check overwrites a scalar option set twice and reports
-  // nothing; the engine applies the last value too.
-  it("downgrades a repeated scalar option to a warning", () => {
-    for (const name of ["title", "booking_method", "name_income"]) {
-      const repeated = error(
-        `[E7003] Option "${name}" is set more than once; the last value wins`,
-      );
-      expect(reconcileOptionErrors([repeated])).toEqual([
-        { ...repeated, severity: "warning" },
-      ]);
-    }
-  });
-
-  // w31-routine/139: bean-check reads any value of these two booleans without error.
-  it("drops E7002 for a boolean spelling Beancount reads", () => {
-    for (const [name, value] of [
-      ["render_commas", "yes"],
-      ["render_commas", "no"],
-      ["render_commas", "on"],
-      ["infer_tolerance_from_cost", "maybe"],
-      ["infer_tolerance_from_cost", "yes"],
-      ["infer_tolerance_from_cost", ""],
-    ]) {
-      expect(
-        reconcileOptionErrors([
-          error(
-            `[E7002] Invalid value "${value}" for option "${name}": expected TRUE, FALSE, 1 or 0`,
-          ),
-        ]),
-      ).toEqual([]);
-    }
+  // w6/m14: stock reads such a value as false without a word.
+  it("drops 0.25's E7011 for a boolean value it reads as false", () => {
+    const readsFalse = (option: string, value: string) => ({
+      ...error(
+        `Value "${value}" for option "${option}" is not a boolean beancount recognizes, so it reads as false (true: 1, true, yes; false: 0, false, no)`,
+        "warning",
+      ),
+      code: "E7011",
+      line: 1,
+    });
+    expect(
+      reconcileOptionErrors([
+        readsFalse("render_commas", "maybe"),
+        readsFalse("insert_pythonpath", " TRUE"),
+        readsFalse("use_precise_interpolation", ""),
+      ]),
+    ).toEqual([]);
+    const other = {
+      ...error("Value 7 is out of range", "warning"),
+      code: "E7011",
+    };
+    expect(reconcileOptionErrors([other])).toEqual([other]);
   });
 
   it("keeps every other invalid option value", () => {

@@ -378,6 +378,19 @@ export function indentedLineError(
 const DECLARATION_START =
   /option|plugin|include|pushtag|poptag|pushmeta|popmeta|\d{4,}[-/]\d+[-/]\d+[ \t]*[*!&#?%A-Za-z]/u;
 
+/**
+ * How stock reads `line`, an indented line no dated directive's block holds,
+ * after its `unexpected INDENT`: from its first token it drops each up to one
+ * a declaration starts with, as on any line it errs on (`  pushtag #p`,
+ * `  2026-03-06 note …`, `  Assets:Cash 5 USD 2026-03-08 * "x"`);
+ * `undefined` where none may start. rustledger 0.24 read such a declaration
+ * past its own error; 0.25 drops it (w31-routine/295, w6/m14).
+ */
+export function strayIndentStop(line: string): TagLineStop | undefined {
+  if (!/^[ \t]/u.test(line) || !DECLARATION_START.test(line)) return undefined;
+  return stopFrom(line, line.length - line.trimStart().length);
+}
+
 /** Whether a declaration may start somewhere on `line` ({@link DECLARATION_START}): the cheap test before it is read for one. */
 export const mayHoldDeclaration = (line: string): boolean =>
   DECLARATION_START.test(line);

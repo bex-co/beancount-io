@@ -343,7 +343,12 @@ export function reconcileUniquePriceErrors(
   files: FileMap,
   entryPoint: string,
 ): BeancountError[] {
+  // Since 0.25 the engine's own run reports in Beancount's words, without
+  // the pair and day: each day is judged again, and its report gives way
+  // (w6/m14).
+  const engineJudged = errors.some((error) => error.message === MESSAGE);
   const declared =
+    engineJudged ||
     beancountPluginRuns(files[entryPoint], "unique_prices").length > 0;
   if (!declared && !errors.some((error) => DUPLICATE.test(error.message))) {
     return [...errors];
@@ -417,6 +422,7 @@ export function reconcileUniquePriceErrors(
     });
   };
   for (const error of errors) {
+    if (error.message === MESSAGE) continue;
     const duplicate = DUPLICATE.exec(error.message);
     if (duplicate === null) {
       reconciled.push(error);

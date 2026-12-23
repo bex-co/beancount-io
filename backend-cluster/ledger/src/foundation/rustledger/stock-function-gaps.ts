@@ -8,9 +8,9 @@ import {
 import { applyEdits, type Edit } from "./bql-select-scopes";
 
 /**
- * Three stock beanquery 0.2.0 function forms rustledger 0.24.0 has no
- * equivalent of, refused naming the spelling that works, and one it can
- * answer (w31-routine/328).
+ * Two stock beanquery 0.2.0 function forms rustledger has no equivalent of,
+ * refused naming the spelling that works, and one it can answer
+ * (w31-routine/328).
  *
  * - `getitem(open_meta(account), key)`, the beancount 2 spelling of an open
  *   directive's metadata value, runs as `open_meta(account, key)`. Stock reads
@@ -19,11 +19,9 @@ import { applyEdits, type Edit } from "./bql-select-scopes";
  * - `open_meta(account)` anywhere else is refused: stock returns the open
  *   directive's metadata as a dict, and the engine has no dict value to
  *   return (its own one-argument `commodity_meta()` reads a string).
- * - `getitem(dict, key, default)` is refused: the engine takes two arguments.
- *   `coalesce(getitem(dict, key), default)` reads the default where the key is
- *   missing, as stock does, but also where the dict itself is NULL (a currency
- *   with no `commodity` directive), which stock reads as NULL. The engine has
- *   no `CASE` to tell the two apart, so the query is not rewritten to it.
+ * - `getitem(dict, key, default)` was refused while 0.24 took two arguments.
+ *   Since 0.25 the engine reads it as stock does, NULL where the dict itself
+ *   is NULL, and the refusal is gone (w6/m14).
  * - `repr(x)` is refused: stock returns Python's `repr()` text
  *   (`'lunch'`, `datetime.date(2025, 3, 5)`, `Decimal('10.00')`), which the
  *   engine cannot build: it has no string concatenation.
@@ -93,12 +91,6 @@ export function functionGapError(query: string): QueryResult | undefined {
     return refusal(
       "repr() is not supported on this query engine: it cannot build Python's repr() text of a value. Use str(x) for text, or select the value itself.",
       "Use str(x), or select the value itself.",
-    );
-  }
-  if (callArgSpans(query, "getitem").some((args) => given(args) === 3)) {
-    return refusal(
-      "getitem() takes two arguments on this query engine: it has no default value. Write coalesce(getitem(dict, key), default), which reads the default where the key is missing, as stock beanquery does, and also where the dict itself is NULL, where stock reads NULL.",
-      "Use coalesce(getitem(dict, key), default).",
     );
   }
   const rewritten = withStockOpenMeta(query);

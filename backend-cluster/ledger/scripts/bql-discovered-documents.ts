@@ -115,8 +115,9 @@ export async function verifyBqlDiscoveredDocuments(): Promise<void> {
   deepStrictEqual(
     bqlEntries.table?.rows,
     [
-      ["2026-01-01", "open", "", ""],
-      ["2026-01-01", "open", "", ""],
+      // An open has no tags or links: stock reads None, as 0.25 does (w6/m14).
+      ["2026-01-01", "open", null, null],
+      ["2026-01-01", "open", null, null],
       ["2026-01-02", "transaction", "", "dok-2026-01-02"],
       ["2026-01-03", "document", "linked", "dok-2026-01-02"],
     ],

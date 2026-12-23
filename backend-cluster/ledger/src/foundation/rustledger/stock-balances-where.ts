@@ -13,23 +13,17 @@ import { isParenthesizedSelect, type Token, tokenize } from "./bql-tokens";
  *   GROUP BY account, account_sortkey(account)
  *   ORDER BY account_sortkey(account)
  *
- * so `WHERE` filters postings before grouping by account. rustledger 0.24.0
- * instead evaluates `BALANCES`'s `WHERE` over its post-aggregation
- * `(account, balance)` subquery result, so every postings column other than
- * `account` crashes with `column '<col>' not found in subquery result` (and
- * metadata calls like `entry_meta(...)` silently read NULL and drop every
- * row). Separately, `SELECT`-scoped rewriters (`cost-label-column.ts`,
- * `parent-leaf-functions.ts`, `stock-only.ts`, `stock-findfirst.ts`,
- * `stock-date-fields.ts`, …) skip `BALANCES` altogether.
+ * so `WHERE` filters postings before grouping by account. rustledger 0.24
+ * evaluated it over the grouped result and failed on any column but `account`;
+ * since 0.25 the engine reads it as stock does (w6/m14). The expansion stays
+ * for the `SELECT`-scoped rewriters (`cost-label-column.ts`,
+ * `parent-leaf-functions.ts`, `stock-only.ts`, `stock-date-fields.ts`, …),
+ * which skip a `BALANCES`: unexpanded, `BALANCES WHERE cost_label = ''` keeps
+ * no posting, where stock keeps each one held at no cost.
  *
- * Expanding `BALANCES … WHERE …` here to:
- *
- *   SELECT account, sum(<fn>(position)) AS balance [FROM <from>] WHERE <where> GROUP BY account
- *
- * (or `sum(position)` when `AT` is absent) lets rustledger filter postings
- * before aggregation and lets every `SELECT`-scoped stock rewriter process the
- * `WHERE` clause, while keeping `["account", "balance"]` headers and
- * `withStockBalancesOrder` account-type row ordering on the original query.
+ * `BALANCES … WHERE …` becomes stock's own `SELECT` above (`sum(position)`
+ * when `AT` is absent), its sum named `balance` to keep the engine's
+ * `["account", "balance"]` headers.
  *
  * Left untouched (so existing guards and the engine's own `BALANCES` path
  * handle them as before):
@@ -41,11 +35,11 @@ import { isParenthesizedSelect, type Token, tokenize } from "./bql-tokens";
  * - trailing `SELECT`-only clauses (`LIMIT`, `ORDER BY`, `GROUP BY`, `HAVING`,
  *   `PIVOT BY`, `UNION`/`INTERSECT`/`EXCEPT`, duplicate `FROM`/`WHERE`),
  *   multi-statement `; …`, empty clauses, or unbalanced delimiters.
- *
- * Remove once raw `@rustledger/wasm` evaluates `BALANCES … WHERE …` over
- * postings; `verify:rustledger` checks the raw engine and fails when it does.
  */
 
+/** The grouping stock's expansion ends with, which sorts accounts by type. */
+const STOCK_GROUPING =
+  "GROUP BY account, account_sortkey(account) ORDER BY account_sortkey(account)";
 const LEADING_BALANCES = /^\s*balances\b/i;
 const HAS_WHERE = /\bwhere\b/i;
 
@@ -121,9 +115,12 @@ export function withStockBalancesWhere(query: string): string {
     // (never a table name). In `SELECT`, a single bare word after `FROM`
     // resolves as a table name (`accounts`, `prices`, `balances`, `entries`,
     // `postings`, `TRUE`, `payee`, …), so parenthesizing keeps it in the
-    // postings entry-filter grammar.
+    // postings entry-filter grammar. `CLOSE` and `CLEAR` alone are windows,
+    // which no parentheses may hold (w6/m14).
     fromClause =
-      fromTokens.length === 1 && firstFrom.kind === "word"
+      fromTokens.length === 1 &&
+      firstFrom.kind === "word" &&
+      !/^(?:close|clear)$/i.test(firstFrom.text)
         ? ` FROM (${rawFrom})`
         : ` FROM ${rawFrom}`;
     cursor = whereAt;
@@ -151,7 +148,7 @@ export function withStockBalancesWhere(query: string): string {
   const whereSlice = query.slice(whereFirst.start, whereLast.end);
   const positionExpr =
     summaryFn === undefined ? "position" : `${summaryFn}(position)`;
-  return `SELECT account, sum(${positionExpr}) AS balance${fromClause} WHERE ${whereSlice} GROUP BY account`;
+  return `SELECT account, sum(${positionExpr}) AS balance${fromClause} WHERE ${whereSlice} ${STOCK_GROUPING}`;
 }
 
 /**

@@ -149,8 +149,12 @@ const APPENDED = [
 ].join("\r\r\n");
 
 export async function verifyStrayCarriageReturns(): Promise<void> {
-  // The raw engine still refuses a stray `\r`. Once it reads one as stock
-  // does, delete stray-carriage-returns.ts and the reads of it.
+  // Since 0.25 the raw engine reads a stray `\r` between tokens as stock
+  // does, but refuses a line a leading `\r` takes the indent off in its own
+  // words (`parse error: unexpected input`, w6/m14), which the scans give as
+  // stock's, reading the source with the rewrite. Once the engine says
+  // stock's words there too, hand it the source as written
+  // (`filesAsStockLexes`); the scans keep the rewrite.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles(
     { "main.bean": LF.replaceAll("\n", "\r\r\n") },
@@ -158,10 +162,22 @@ export async function verifyStrayCarriageReturns(): Promise<void> {
   );
   const rawErrors = raw.getErrors().length;
   raw.free();
+  const unindented = mod.parseMultiFile(
+    {
+      "main.bean": [
+        "2026-01-01 open Assets:Cash USD",
+        '2026-01-06 * "x"',
+        "  Assets:Cash  5 USD",
+        "\r  Assets:Bank",
+        "",
+      ].join("\n"),
+    },
+    "main.bean",
+  );
   deepStrictEqual(
-    rawErrors > 0,
-    true,
-    "the raw engine reads a stray \\r as stock does now; check the shapes below with the rewrite gone, then drop the w31-routine/347 workaround",
+    [rawErrors, unindented.errors.map((error) => [error.line, error.message])],
+    [0, [[4, "parse error: unexpected input"]]],
+    "the raw engine reads a stray \\r otherwise now; check the shapes below with the engine handed the source as written, then drop the w31-routine/347 rewrite from what it is handed (w6/m14)",
   );
 
   deepStrictEqual(

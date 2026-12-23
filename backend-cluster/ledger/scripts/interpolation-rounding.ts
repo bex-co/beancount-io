@@ -76,8 +76,10 @@ async function surfaces(name: string, source: string) {
 }
 
 export async function verifyInterpolationRounding(): Promise<void> {
-  // The raw engine still books the night unrounded. Once it rounds the
-  // elided leg as Beancount does, drop withStockInterpolation.
+  // Since 0.25 the raw engine rounds the elided leg as Beancount does
+  // (w6/m14). withStockInterpolation stays: under use_precise_interpolation
+  // the engine still fills `-401.87 + 368.51 - 466.8 USD`'s elided leg
+  // `500.2` where stock fills `500.16` (w6/m14 t009).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": HOTEL }, "main.bean");
   const first = (raw.getDirectives() as DirectiveJson[]).find(
@@ -86,8 +88,8 @@ export async function verifyInterpolationRounding(): Promise<void> {
   raw.free();
   deepStrictEqual(
     first?.type === "transaction" ? first.postings[1]?.units?.number : null,
-    "-87.496000",
-    "the raw engine rounds an elided leg under `*:0.005` now; check it matches stock, then drop the rewrite (w31-routine/199)",
+    "-87.50",
+    "the raw engine rounds an elided leg under `*:0.005`, as stock (w31-routine/199)",
   );
 
   deepStrictEqual(

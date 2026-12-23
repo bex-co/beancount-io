@@ -5,8 +5,11 @@ import { isUnbookedDirective } from "./plugins/provenance";
 import { pythonStr, readPythonLiteral } from "./python-literal";
 import { withStockLines } from "./stock-lines";
 
-/** rustledger's own finding, a warning, which the server does not show. */
-const RUSTLEDGER = withStockLines(/^commodity '.*' used but not declared$/u);
+/** rustledger's own findings, the first a warning, which the server does not show. */
+const RUSTLEDGER = withStockLines(
+  // Since 0.25 in Beancount's words, which the check below reports (w6/m14).
+  /^(?:commodity '.*' used but not declared|Missing Commodity directive for '.*' in '.*'|Invalid configuration for check_commodity plugin; skipping\.|Invalid regexp: '.*' for .*)$/su,
+);
 const PRICE_CONTEXT = "Price Directive Context";
 
 const unlocated = (message: string): BeancountError => ({

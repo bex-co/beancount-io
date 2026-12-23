@@ -2,11 +2,8 @@ import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { scanDirectives } from "./plugins/collect-plugins";
 import { pythonStringRepr } from "./python-literal";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
-import {
-  ACCOUNT_TOKEN_RE,
-  ENGINE_ROOT_START,
-  UNREADABLE_PART,
-} from "./unreadable-accounts";
+import { STOCK_ACCOUNT } from "./posting-syntax-errors";
+import { withStockLines } from "./stock-lines";
 
 /**
  * Account names stock Beancount refuses and the engine reads (w31-routine/251).
@@ -38,12 +35,20 @@ import {
  * `Error for option 'account_current_earnings': Invalid leaf account name:
  * '收益'`; the engine checks a leaf its own way, and only its first part.
  *
- * Syntactic, like `unreadable-accounts.ts`: an account token is read as
- * stock's lexer reads one, outside strings and `;` comments, in a dated
- * directive's lines or a `pushmeta` value. A token the engine cannot read
- * at all (a part `unreadable-accounts.ts` reports, a root it cannot start)
- * is left to that error.
+ * Syntactic: an account token is read as stock's lexer reads one, outside
+ * strings and `;` comments, in a dated directive's lines or a `pushmeta`
+ * value. A root the engine cannot start is left to the engine's error.
  */
+
+/** A string or a comment, matched whole and skipped, or an account token. */
+const ACCOUNT_TOKEN_RE = withStockLines(
+  new RegExp(
+    String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|(?<![A-Za-z0-9'._/#^:-]|[^\x00-\x7f])(${STOCK_ACCOUNT})`,
+    "gu",
+  ),
+);
+/** A root the engine reads as one: an uppercase, titlecase or caseless letter. */
+const ENGINE_ROOT_START = /^[\p{Lu}\p{Lt}\p{Lo}]/u;
 
 /** Beancount's root names, by the option that renames each. */
 export const DEFAULT_ROOTS = {
@@ -227,13 +232,7 @@ function stockFindings(source: string): Finding[] {
     if (!block.isDated && !PUSHMETA_RE.test(block.text)) continue;
     for (const match of block.text.matchAll(ACCOUNT_TOKEN_RE)) {
       const account = match[1];
-      if (
-        account === undefined ||
-        !ENGINE_ROOT_START.test(account) ||
-        UNREADABLE_PART.test(account)
-      ) {
-        continue;
-      }
+      if (account === undefined || !ENGINE_ROOT_START.test(account)) continue;
       const before = block.text.slice(0, match.index);
       const line = block.startLine + before.split("\n").length - 1;
       applyOptionsBefore(line);
@@ -320,8 +319,22 @@ export function withStockAccountNameErrors(
     }
     return !stockTakesAccountAt(options, line - 1, account);
   });
+  // Since 0.25 the engine checks a posting's account too (w6/m14): on an
+  // indented line stock's words stand in for its own, as before.
+  const linesOf = new Map<string, string[]>();
+  // An engine error may name a file the map does not hold (a stream the
+  // service wrote out): no line of it is indented.
+  const indented = (file: string, line: number): boolean => {
+    let lines = linesOf.get(file);
+    if (lines === undefined) {
+      lines = files[file]?.split("\n") ?? [];
+      linesOf.set(file, lines);
+    }
+    return /^[ \t]/u.test(lines[line - 1] ?? "");
+  };
   const found: BeancountError[] = [];
   const leaves = new Set<string>();
+  const stockSays = new Set<string>();
   let engineReported: Set<string> | undefined;
   for (const file of loaded) {
     for (const finding of stockFindings(files[file]!)) {
@@ -329,16 +342,18 @@ export function withStockAccountNameErrors(
         engineReported ??= new Set(
           engine.flatMap(({ code, file: at, line, message }) => {
             const named = ENGINE_INVALID_ACCOUNT_RE.exec(message)?.[1];
-            return code === "E1005" && named !== undefined
+            return code === "E1005" &&
+              named !== undefined &&
+              at &&
+              line &&
+              !indented(at, line)
               ? [`${at}\n${line}\n${named}`]
               : [];
           }),
         );
-        if (
-          engineReported.has(`${file}\n${finding.line + 1}\n${finding.account}`)
-        ) {
-          continue;
-        }
+        const key = `${file}\n${finding.line + 1}\n${finding.account}`;
+        if (engineReported.has(key)) continue;
+        stockSays.add(key);
       }
       if (finding.leaf !== undefined) leaves.add(finding.leaf);
       found.push({
@@ -356,12 +371,13 @@ export function withStockAccountNameErrors(
     }
   }
   if (found.length === 0) return [...engine];
-  const kept =
-    leaves.size === 0
-      ? engine
-      : engine.filter(({ code, message }) => {
-          const leaf = ENGINE_INVALID_LEAF_RE.exec(message)?.[1];
-          return code !== "E7002" || leaf === undefined || !leaves.has(leaf);
-        });
+  const kept = engine.filter(({ code, file, line, message }) => {
+    if (code === "E1005") {
+      const named = ENGINE_INVALID_ACCOUNT_RE.exec(message)?.[1];
+      return !stockSays.has(`${file}\n${line}\n${named}`);
+    }
+    const leaf = ENGINE_INVALID_LEAF_RE.exec(message)?.[1];
+    return code !== "E7002" || leaf === undefined || !leaves.has(leaf);
+  });
   return [...kept, ...found];
 }

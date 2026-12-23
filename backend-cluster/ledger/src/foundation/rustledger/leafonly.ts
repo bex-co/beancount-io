@@ -6,7 +6,8 @@ import { withStockLines } from "./stock-lines";
 
 /** rustledger's own finding, once per posting and without a location. */
 const RUSTLEDGER = withStockLines(
-  /^Posting to non-leaf account '.*' - has child accounts$/u,
+  // Since 0.25 in Beancount's words, which the check below reports (w6/m14).
+  /^(?:Posting to non-leaf account '.*' - has child accounts|Non-leaf account '.*' has postings on it)$/u,
 );
 
 /** What each account holds, as Beancount's `realization.postings_by_account`. */

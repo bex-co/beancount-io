@@ -75,7 +75,6 @@ const DRAWN = [
   "  Assets:Bank:Checking     -356.91 USD",
   "",
 ].join("\n");
-const ENGINE_DRAWN = "1.3864351474187157673930777299";
 /** Stock's `implicit_prices` and Fava 1.31's `prices("QAFXR", "USD")`. */
 const STOCK_DRAWN = "1.386435147418715767393077730";
 
@@ -109,8 +108,9 @@ const figures = (postings: readonly Posting[]) =>
     ]);
 
 export async function verifyStockPerUnit(): Promise<void> {
-  // The raw engine still divides at its own precision. Once it reads
-  // stock's figures, drop stock-per-unit.ts.
+  // The raw engine still divides some totals at its own precision: since
+  // 0.25 (w6/m14) the first quotient is stock's, the second still one digit
+  // short. Once it reads stock's figures, drop stock-per-unit.ts.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": LEDGER }, "main.bean");
   try {
@@ -120,7 +120,7 @@ export async function verifyStockPerUnit(): Promise<void> {
     ) as Extract<DirectiveJson, { type: "transaction" }>;
     deepStrictEqual(
       sale.postings.slice(0, 2).map((posting) => posting.price?.number),
-      ["15.015015015015015015015015015", "0.0333333333333333333333333333"],
+      ["15.01501501501501501501501502", "0.0333333333333333333333333333"],
       "the raw engine still divides a `@@` total at its own precision, so stock-per-unit.ts is load-bearing",
     );
   } finally {
@@ -150,8 +150,9 @@ export async function verifyStockPerUnit(): Promise<void> {
 }
 
 async function verifyDrawnTotalPrice(): Promise<void> {
-  // The raw engine still draws its own quotient. Once it draws stock's,
-  // drop withStockDrawnFigures.
+  // Since 0.25 the raw engine draws stock's quotient here (w6/m14), but not
+  // every one (`10 USD / 257.43` is a digit short), so withStockDrawnFigures
+  // stays (w6/m14 t009).
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": DRAWN }, "main.bean");
   try {
@@ -159,8 +160,8 @@ async function verifyDrawnTotalPrice(): Promise<void> {
       (raw.getDirectives() as DirectiveJson[]).flatMap((directive) =>
         directive.type === "price" ? [directive.amount.number] : [],
       ),
-      [ENGINE_DRAWN],
-      "the raw engine still draws its own quotient of a `@@` total, so withStockDrawnFigures is load-bearing",
+      [STOCK_DRAWN],
+      "the raw engine draws stock's quotient of a `@@` total",
     );
   } finally {
     raw.free();

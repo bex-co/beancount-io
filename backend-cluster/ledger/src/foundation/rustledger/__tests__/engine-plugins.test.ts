@@ -560,8 +560,13 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
       "SELECT account",
     );
     const materializedSource = String(result.rows[0][0]);
-    expect(materializedSource).toContain("Padding inserted for Balance");
-    expect(materializedSource).not.toContain("pad Assets:Cash Equity:Opening");
+    expect(
+      materializedSource.split("Padding inserted for Balance"),
+    ).toHaveLength(2);
+    // The pad line stays beside its padding, as stock lists it (w6/m14).
+    expect(
+      materializedSource.split("pad Assets:Cash Equity:Opening"),
+    ).toHaveLength(2);
   });
 
   it("does not execute BQL over a materialized stream with parse errors", async () => {

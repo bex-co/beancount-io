@@ -11,15 +11,15 @@
  * verbatim, which reloads clean; rows and the text compare with the spaces
  * that align a column collapsed. The text is stock's layout, a blank line
  * before each transaction and commodity and between runs of one directive
- * type (w31-routine/418). The engine also ignored `FROM OPEN ON` and `FROM CLOSE ON` and
- * printed the whole ledger, so the shell refuses them.
+ * type (w31-routine/418). Since 0.25 the engine's own `PRINT` keeps what stock
+ * prints and applies `FROM`, aligning no column (w6/016, w6/m14): plain
+ * `PRINT` stays on the snapshot for stock's alignment.
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
-import { deepStrictEqual, rejects } from "node:assert";
+import { deepStrictEqual } from "node:assert";
 import { LedgerShellService } from "@/features/ledger/service/ledger-shell-service";
 import { withLedger } from "@/foundation/rustledger";
-import { BadUserInputError } from "@/shared/errors";
 import { singleFileRepoFactory } from "./single-file-repo";
 
 const LEDGER = String.raw`option "operating_currency" "USD"
@@ -95,15 +95,16 @@ const collapsed = (text: string): string[] =>
     .map((line) => line.replace(/(\S) {2,}/g, "$1 ").trimEnd());
 
 export async function verifyStockPrint(): Promise<void> {
-  // The engine's own PRINT still drops the lot cost, the price, metadata and
-  // the custom values. Once it keeps them, retire stock-print.ts (w6/016).
+  // Since 0.25 the engine's own PRINT keeps the lot cost, the price and
+  // metadata and applies a window, as stock does (w6/016, w6/m14); it writes
+  // one space where stock aligns a column, so plain PRINT stays here.
   const raw = await withLedger({ "main.bean": LEDGER }, "main.bean", (ledger) =>
     ledger.query("PRINT"),
   );
   deepStrictEqual(
-    raw.rows.find(([cell]) => String(cell).includes('"Buy"')),
-    ['2026-01-03 * "Buy"\n  Assets:Broker  10 VTI\n  Equity:Opening  -1500.00 USD\n'],
-    "the engine's PRINT still drops a lot cost, so stock-print.ts is load-bearing",
+    raw.rows.map(([cell]) => collapsed(String(cell)).filter(Boolean)),
+    STOCK.split(/\n+(?=\d{4}-\d{2}-\d{2} )/).map(collapsed),
+    "the engine's PRINT prints stock's directives, alignment aside (w6/m14)",
   );
   const window = await withLedger(
     { "main.bean": LEDGER },
@@ -112,8 +113,8 @@ export async function verifyStockPrint(): Promise<void> {
   );
   deepStrictEqual(
     window.rows.length,
-    raw.rows.length,
-    "the engine's PRINT still ignores CLOSE ON, so print-from-guard.ts refuses it",
+    7,
+    "the engine's PRINT applies CLOSE ON, as stock (w6/m14)",
   );
 
   const shell = new LedgerShellService(
@@ -139,27 +140,34 @@ export async function verifyStockPrint(): Promise<void> {
     "no PRINT text line ends in a space",
   );
 
-  for (const [query, clause] of [
-    ["PRINT FROM CLOSE ON 2026-01-03", "CLOSE ON"],
-    ["PRINT FROM OPEN ON 2026-01-04", "OPEN ON"],
-    ["PRINT FROM OPEN ON 2026-01-04 CLOSE ON 2026-01-10", "OPEN ON … CLOSE ON"],
+  // The engine prints a window as stock does (w6/m14): the rows stock
+  // prints, with OPEN ON's summarization entries, and the text laid out as
+  // plain PRINT's. This ledger has a pad, so it is queried as written out
+  // again, the `pad` line beside the padding transaction.
+  for (const [query, rows] of [
+    ["PRINT FROM CLOSE ON 2026-01-03", 7],
+    ["PRINT FROM OPEN ON 2026-01-04", 15],
+    ["PRINT FROM type = 'pad'", 1],
+    ["PRINT FROM OPEN ON 2026-01-04 CLOSE ON 2026-01-10", 11],
   ] as const) {
-    const refused = {
-      name: BadUserInputError.name,
-      message: new RegExp(
-        `does not apply PRINT FROM ${clause}: .*plain PRINT .*SELECT … FROM entries WHERE date`,
-      ),
-    };
-    await rejects(() => shell.queryShell({ ...params, query }), refused);
-    await rejects(() => shell.queryShellText({ ...params, query }), refused);
+    const windowed = await shell.queryShellText({ ...params, query });
+    deepStrictEqual(
+      [windowed.rowCount, windowed.text.includes('S "Opening balance for')],
+      [rows, query.includes("OPEN ON")],
+      `${query} prints ${rows} directives, as stock (w6/m14)`,
+    );
+    deepStrictEqual(
+      windowed.text.split("\n").filter((line) => line.endsWith(" ")),
+      [],
+      `${query} as text pads no line (w6/m14)`,
+    );
   }
-  // The alternative the refusal names runs.
   const dated = await shell.queryShell({
     ...params,
     query: "SELECT date, type FROM entries WHERE date < 2026-01-03",
   });
   deepStrictEqual(dated.table?.rows.length, 7);
   console.log(
-    "✓ hosted PRINT prints the lot costs, prices, metadata, flags, booking, tolerance, custom values and pad stock prints, with its strings escaped, and refuses OPEN ON/CLOSE ON windows (w31-routine/322); as text it is Beancount in stock's layout, not a padded table (w31-routine/418)",
+    "✓ hosted PRINT prints the lot costs, prices, metadata, flags, booking, tolerance, custom values and pad stock prints, with its strings escaped (w31-routine/322), and OPEN ON/CLOSE ON windows as stock (w6/m14); as text it is Beancount in stock's layout, not a padded table (w31-routine/418)",
   );
 }

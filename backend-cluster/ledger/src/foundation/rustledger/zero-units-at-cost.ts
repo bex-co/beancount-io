@@ -72,8 +72,10 @@ function mayWrite(line: string, posting: Posting): boolean {
  * Each error is placed on the posting's line: in the first unclaimed dated
  * block that day, in include order, holding a line that may write it. A
  * posting not found there takes its block's first line, and one whose block is
- * not found has no place. Remove the rule when the engine raises it; the live
- * check in `scripts/verify-rustledger.ts` shows when.
+ * not found has no place. Since 0.25 the engine raises it in its own words
+ * (E4006, "… held at a cost in posting to …"), which give way to stock's in
+ * `engine-compat.ts` (w6/m14); the live check in `scripts/verify-rustledger.ts`
+ * shows when the engine says what stock says.
  */
 export function zeroUnitsAtCostErrors(
   directives: readonly DirectiveJson[],

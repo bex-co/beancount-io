@@ -584,3 +584,46 @@ describe("serializeDirective metadata order", () => {
     ]);
   });
 });
+
+describe("a one-letter currency (w6/m14)", () => {
+  // Stock's lexer, and the engine's since 0.25, reads one only before a blank.
+  it("is written with a blank before a cost's date or brace", () => {
+    const text = (date?: string) =>
+      directiveToText({
+        type: "transaction",
+        date: "2026-01-02",
+        flag: "*",
+        payee: null,
+        narration: "buy",
+        tags: [],
+        links: [],
+        meta: {},
+        postings: [
+          {
+            account: "Assets:Broker",
+            units: { number: "5", currency: "VTI" },
+            cost: {
+              number: { kind: "per_unit", value: "100" },
+              currency: "X",
+              ...(date !== undefined && { date }),
+            },
+          },
+        ],
+      } as unknown as DirectiveJson);
+    expect(text("2026-01-02")).toContain("5 VTI {100 X , 2026-01-02}");
+    expect(text()).toContain("5 VTI {100 X }");
+  });
+
+  it("is written with a blank before the next currency of an open", () => {
+    expect(
+      directiveToText({
+        type: "open",
+        date: "2026-01-01",
+        account: "Assets:Cash",
+        currencies: ["X", "USD", "Y"],
+        booking: null,
+        meta: {},
+      } as unknown as DirectiveJson),
+    ).toMatch(/ X ,USD,Y$/mu);
+  });
+});
