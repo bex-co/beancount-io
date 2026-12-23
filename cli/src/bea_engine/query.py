@@ -67,6 +67,7 @@ from pathlib import Path
 from typing import Any, NamedTuple, TextIO, get_args, get_origin
 
 from bea_engine import protocol, stopping
+from bea_engine.compat import without_line_editor
 from bea_engine.paths import expand_path, is_descriptor_path
 
 LEDGER_DSN = "beancount:"
@@ -999,7 +1000,8 @@ def _native_shell(source: str, *, interactive: bool, format: str, numberify: boo
     """
     from urllib.parse import urlparse
 
-    from beanquery.shell import BQLShell
+    with without_line_editor():
+        from beanquery.shell import BQLShell
 
     _patch_beanquery()
     dsn = source if re.match("[a-z]{2,}:", source) else "beancount:" + source
@@ -1244,12 +1246,19 @@ def _with_line_editor(make: Callable[[], Any]) -> Any:
     its first prompt. The constructor therefore runs without the line editor,
     which is then set up here as upstream does it, except that a history
     problem costs the history and one line rather than the session.
+
+    The editor is loaded here and nowhere else: upstream's module was imported
+    without it (`compat.without_line_editor`). It is handed back to that module
+    for `.history` and `.clear`.
     """
     import atexit
 
     import beanquery.shell as upstream
 
-    readline = upstream.readline
+    try:
+        import readline
+    except ImportError:
+        readline = None  # type: ignore[assignment]  # Python built without one.
     upstream.readline = None
     try:
         shell = make()
@@ -1916,8 +1925,10 @@ def build_shell(
     """Upstream's `BQLShell`, attached to the exact file and rendering at result precision."""
     from beanquery.cursor import Column
     from beanquery.numberify import numberify_results
-    from beanquery.shell import FORMATS, BQLShell
     from beanquery.sources.beancount import Metadata
+
+    with without_line_editor():
+        from beanquery.shell import FORMATS, BQLShell
 
     _patch_beanquery()
 

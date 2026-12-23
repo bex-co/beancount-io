@@ -11,11 +11,16 @@ from beancount.core.display_context import DisplayContext
 from beanquery import CompilationError, Cursor, ParseError, connect
 from beanquery.numberify import numberify_results
 from beanquery.render.text import render as render_text
-from beanquery.shell import BQLShell
+
+from bea_engine.compat import without_line_editor
 
 from ..core.query import COLUMNS, ObjectColumn, QueryResultTable, QueryResultText
 from ..helpers import FavaAPIError
 from ..util.excel import HAVE_EXCEL, to_csv, to_excel
+
+
+with without_line_editor():
+    from beanquery.shell import BQLShell
 
 
 if TYPE_CHECKING:  # pragma: no cover

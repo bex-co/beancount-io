@@ -11,8 +11,10 @@ from __future__ import annotations
 import functools
 import io
 import os
+import sys
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 UTF8_BOM = b"\xef\xbb\xbf"
@@ -56,6 +58,27 @@ def install() -> None:
     _install_lexer()
     _install_source_locations()
     _install_account_walk()
+
+
+@contextmanager
+def without_line_editor() -> Iterator[None]:
+    """Import `beanquery.shell` inside this, so that `readline` does not load with it (w1/685).
+
+    libedit's `readline` prints two lines on stderr as it loads when the system
+    does not know `TERM`, and upstream's shell module imports it whatever it is
+    imported for. Every report, whose Fava ledger builds a query shell, and
+    every one-shot query said "No entry for terminal type". Upstream falls back
+    to no line editor when the import fails; `bea_engine.query` loads the real
+    one for an interactive session.
+    """
+    if "readline" in sys.modules:
+        yield
+        return
+    sys.modules["readline"] = None  # type: ignore[assignment]  # The import system's own "cannot be imported".
+    try:
+        yield
+    finally:
+        del sys.modules["readline"]
 
 
 def _install_account_walk() -> None:

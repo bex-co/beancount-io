@@ -40,7 +40,14 @@ def kill_session(process: subprocess.Popen[bytes]) -> None:
 
 
 class QueryTerminal:
-    def __init__(self, directory: Path, args: list[str], *, env: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        directory: Path,
+        args: list[str],
+        *,
+        env: dict[str, str] | None = None,
+        program: Path = ROOT / ".venv/bin/bea",
+    ) -> None:
         startup = directory / "startup"
         startup.mkdir(exist_ok=True)
         # Only storage constants change; the executable and every query handler
@@ -72,7 +79,7 @@ class QueryTerminal:
         # ECHO is already off, and Ctrl-D then fails to end the session.
         try:
             self.process = subprocess.Popen(
-                [str(ROOT / ".venv/bin/bea"), *args],
+                [str(program), *args],
                 cwd=directory,
                 env=child_env,
                 stdin=slave,
