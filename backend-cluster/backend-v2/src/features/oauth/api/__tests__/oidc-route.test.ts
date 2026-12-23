@@ -99,6 +99,16 @@ const TEST_USER = {
   isBlocked: false,
 };
 
+// The session row TEST_TOKEN names; consent saves a grant only while it stands.
+const TEST_SESSION_ID = "jwt_test";
+// A session a password reset or logout has ended since the request resolved it.
+const ENDED_TOKEN = "ended-session-token";
+const ENDED_SESSION_ID = "jwt_ended";
+/** A database whose transactions run on itself, for models that ignore it. */
+const inlineTransactions = {
+  transaction: async (run: (tx: unknown) => unknown) => run(inlineTransactions),
+} as never;
+
 const OTHER_TOKEN = "other-bearer-token";
 const OTHER_USER = { ...TEST_USER, id: "user_other456", ledger_username: "bo" };
 
@@ -487,12 +497,21 @@ describe("oidc-route: unified MCP + identity provider", () => {
           userId: TEST_USER.id,
           method: "session",
           scopes: new Set(),
+          tokenId: TEST_SESSION_ID,
         };
       } else if (ctx.headers.authorization === `Bearer ${OTHER_TOKEN}`) {
         ctx.state.identity = {
           userId: OTHER_USER.id,
           method: "session",
           scopes: new Set(),
+          tokenId: "jwt_other",
+        };
+      } else if (ctx.headers.authorization === `Bearer ${ENDED_TOKEN}`) {
+        ctx.state.identity = {
+          userId: TEST_USER.id,
+          method: "session",
+          scopes: new Set(),
+          tokenId: ENDED_SESSION_ID,
         };
       } else if (ctx.headers.authorization === `Bearer ${TEST_SCOPED_TOKEN}`) {
         ctx.state.identity = {
@@ -507,16 +526,19 @@ describe("oidc-route: unified MCP + identity provider", () => {
     });
     const router = new Router();
 
+    const findUser = async (_db: unknown, id: string) =>
+      [TEST_USER, OTHER_USER].find((user) => user.id === id) ?? null;
     const models = {
       user: {
-        getById: jest.fn(
-          async (_db: unknown, id: string) =>
-            [TEST_USER, OTHER_USER].find((user) => user.id === id) ?? null,
-        ),
+        getById: jest.fn(findUser),
+        getByIdForUpdate: jest.fn(findUser),
       },
       jwt: {
         verify: jest.fn(async (_db: unknown, token: string) =>
           token === TEST_TOKEN ? TEST_USER.id : null,
+        ),
+        exists: jest.fn(
+          async (_db: unknown, tokenId: string) => tokenId !== ENDED_SESSION_ID,
         ),
       },
     };
@@ -535,7 +557,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
     setOidcRoutes(
       router,
       {
-        database: { db: {} as never, models: models as never },
+        database: { db: inlineTransactions, models: models as never },
         clients: {} as never,
       },
       config,
@@ -2803,6 +2825,29 @@ describe("oidc-route: unified MCP + identity provider", () => {
     }
   });
 
+  // A password reset ends every session and revokes every grant. A session
+  // it ended after the request resolved it approves nothing; the
+  // interleavings run against PostgreSQL in consent-reset-race.integration.
+  it("consent: a session that has ended since the request resolved it saves no grant", async () => {
+    const { jar, uid } = await startAuthorization();
+    const upsert = jest.spyOn(MemoryAdapter.prototype, "upsert");
+
+    const res = await postInteractionLogin({
+      uid,
+      jar,
+      bearer: ENDED_TOKEN,
+      body: { ledgerId: "ada/personal" },
+    });
+    const saved = upsert.mock.contexts.map(
+      (adapter) => (adapter as MemoryAdapter).model,
+    );
+    upsert.mockRestore();
+
+    expect(res.status).toBe(401);
+    expect(saved).not.toContain("Grant");
+    expect(res.headers.get("location")).toBeNull();
+  });
+
   it("MCP flow: dynamic client registration still works, and a ledger-pinned grant gets ledger-scoped claims", async () => {
     const { clientId, redirectUri } = await registerMcpClient();
 
@@ -4914,6 +4959,7 @@ describe("oidc-route: path-prefixed public issuer", () => {
           userId: TEST_USER.id,
           method: "session",
           scopes: new Set(),
+          tokenId: TEST_SESSION_ID,
         };
       } else if (ctx.headers.authorization === `Bearer ${TEST_SCOPED_TOKEN}`) {
         ctx.state.identity = {
@@ -4941,13 +4987,16 @@ describe("oidc-route: path-prefixed public issuer", () => {
       router,
       {
         database: {
-          db: {} as never,
+          db: inlineTransactions,
           models: {
             user: {
               getById: jest.fn(async (_db: unknown, id: string) =>
                 id === TEST_USER.id ? TEST_USER : null,
               ),
+              getByIdForUpdate: async (_db: unknown, id: string) =>
+                id === TEST_USER.id ? TEST_USER : null,
             },
+            jwt: { exists: async () => true },
           } as never,
         },
         clients: {} as never,

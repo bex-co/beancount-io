@@ -21,8 +21,8 @@ import {
   ForbiddenError,
   RateLimitedError,
   ServiceUnavailableError,
-  UnauthenticatedError,
 } from "@/shared/errors";
+import { whileSessionStands } from "./session-standing";
 
 /** CLI auth sessions expire 10 minutes after creation. */
 const SESSION_TTL_MINS = 10;
@@ -160,24 +160,13 @@ export class CliAuthService implements ICliAuthService {
     const session = await this.findByUserCode(userCode, identity);
     assertPending(session);
 
-    // A password reset locks this row while it ends every session. Under the
-    // same lock, the CLI's token is minted only while the browser session
-    // approving it stands: a reset that comes later ends the token too, and
-    // one that came first has ended the session.
-    const { token, expireAt } = await this.postgresDb.transaction(
+    // A password reset ends every session, so the CLI's token minted here ends
+    // with the browser session that approved it.
+    const { token, expireAt } = await whileSessionStands(
+      this.postgresDb,
+      this.models,
+      identity,
       async (tx) => {
-        const user = await this.models.user.getByIdForUpdate(
-          tx,
-          identity.userId,
-        );
-        if (
-          !user ||
-          !identity.tokenId ||
-          !(await this.models.jwt.exists(tx, identity.tokenId))
-        ) {
-          throw new UnauthenticatedError("This session has ended");
-        }
-
         // Claim before minting: two clicks on Authorize must not put two live
         // one-month credentials into the world, only one of which is ever
         // revoked.

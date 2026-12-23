@@ -8,7 +8,7 @@ import {
 import type { IncomingMessage } from "node:http";
 import Router from "@koa/router";
 import { errors, interactionPolicy, Provider } from "oidc-provider";
-import type { KoaContextWithOIDC } from "oidc-provider";
+import type { Grant, KoaContextWithOIDC } from "oidc-provider";
 import {
   type DatabaseLayer,
   type ClientFactoryLayer,
@@ -18,6 +18,7 @@ import { MemoryAdapter } from "../data/memory-adapter";
 import { withRefreshReuseGrace } from "../data/refresh-reuse-grace";
 import { createPostgresAdapterFactory } from "../data/oauth-adapter-model";
 import { resolveAuthUser } from "@/features/ai-agent/utils/route-guards";
+import { whileSessionStands } from "@/features/auth/service/session-standing";
 import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
 import {
   accountMayAuthenticate,
@@ -806,18 +807,18 @@ export function setOidcRoutes(
       const requestedScope = supportedScope(params.scope);
 
       let accountId: string;
-      let grantId: string;
+      let grant: Grant;
+      let pinnedRepoId: number | undefined;
 
       if (isIdentityOAuthClient(params.client_id)) {
         // Identity-only login (e.g. the Discourse forum) — no ledger concept, no
         // resource scope: this client never gets a resource (see defaultResource).
         accountId = user.id;
-        const grant = new provider.Grant({
+        grant = new provider.Grant({
           accountId,
           clientId: params.client_id as string,
         });
         grant.addOIDCScope(requestedScope);
-        grantId = await grant.save();
       } else {
         const { ledgerId } = interactionBody;
 
@@ -856,7 +857,7 @@ export function setOidcRoutes(
 
         // The repository the person approved, taken from the same lookup that
         // checked their access, so the pin names the ledger they saw.
-        const pinnedRepoId = ledgerId
+        pinnedRepoId = ledgerId
           ? (
               await assertLedgerAccess(ledgerId, user.id, {
                 models: layers.database.models,
@@ -868,7 +869,7 @@ export function setOidcRoutes(
 
         accountId = ledgerId ? `${user.id}:${ledgerId}` : user.id;
 
-        const grant = new provider.Grant({
+        grant = new provider.Grant({
           accountId,
           clientId: params.client_id as string,
         });
@@ -912,14 +913,26 @@ export function setOidcRoutes(
             grant.addResourceScope(resource, requestedScope);
           }
         }
-
-        grantId = await grant.save();
-        // Before any code is issued, so the grant's first token already
-        // carries the approved repository.
-        if (pinnedRepoId !== undefined) {
-          await ledgerPins.of({ grantId, accountId }).bind(pinnedRepoId);
-        }
       }
+
+      // A password reset revokes every grant, so one saved here ends with the
+      // session that approved it.
+      const grantId = await whileSessionStands(
+        layers.database.db,
+        layers.database.models,
+        identity,
+        async () => {
+          const saved = await grant.save();
+          // Before any code is issued, so the grant's first token already
+          // carries the approved repository.
+          if (pinnedRepoId !== undefined) {
+            await ledgerPins
+              .of({ grantId: saved, accountId })
+              .bind(pinnedRepoId);
+          }
+          return saved;
+        },
+      );
 
       await provider.interactionFinished(
         ctx.req,
