@@ -189,6 +189,7 @@ import {
   verifyTextLineQuotes,
 } from "./stray-quotes";
 import { verifyNoneLotDates } from "./none-lot-dates";
+import { verifySameTransactionLots } from "./same-transaction-lots";
 import { verifyNoneImplicitPrices } from "./none-implicit-prices";
 import { verifyImplicitPriceOrder } from "./implicit-price-order";
 import { verifyCrossFileDrawnPrices } from "./cross-file-drawn-prices";
@@ -21083,6 +21084,7 @@ const CHECKS: Check[] = [
   verifyTextLineQuotes,
   verifyRecoveredRunOnQuotes,
   verifyNoneLotDates,
+  verifySameTransactionLots,
   verifyNoneImplicitPrices,
   verifyImplicitPriceOrder,
   verifyCrossFileDrawnPrices,
