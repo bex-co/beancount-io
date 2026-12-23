@@ -115,6 +115,20 @@ bea --json list transaction --limit 100
 bea --shell zsh --show-completion
 ```
 
+`--install-completion` adds the completion script to your shell's own files:
+
+| Shell | What it writes |
+|---|---|
+| bash | `~/.bash_completions/bea.sh`, and a line in `~/.bashrc` that sources it |
+| zsh | `~/.zfunc/_bea`, and a line in `~/.zshrc` that loads it; also a menu-selection `zstyle` when that file sets no `zstyle` |
+| fish | `~/.config/fish/completions/bea.fish` |
+| powershell, pwsh | The script itself, at the end of the profile that shell reports as `$PROFILE` |
+
+It never changes PowerShell's execution policy. Under `Restricted` or
+`AllSigned`, PowerShell does not load the profile, so bea names the policy and
+prints the command that allows it, `Set-ExecutionPolicy RemoteSigned -Scope
+CurrentUser`, for you to run or not.
+
 ### Choosing the ledger
 
 Local commands resolve their target in this order:

@@ -1,12 +1,17 @@
 """Completion callbacks with an explicit shell when detection is unavailable."""
 
 import os
+import subprocess
 from collections.abc import Callable, Iterable
-from typing import Any
+from pathlib import Path
+from typing import Any, NoReturn
 
-from cli.errors import UsageError
+from cli.errors import BeaError, UsageError
 
 _SHELLS = ("bash", "zsh", "fish", "powershell", "pwsh")
+
+#: Execution policies under which PowerShell refuses an unsigned profile.
+_POLICIES_BLOCKING_PROFILES = ("restricted", "allsigned")
 
 _BASH_GLOB_ESCAPES = str.maketrans({"*": r"\*", "?": r"\?", "[": r"\["})
 
@@ -76,6 +81,73 @@ def show(ctx: Any, param: Any, value: bool) -> None:
 
 def install(ctx: Any, param: Any, value: bool) -> None:
     if value and not ctx.resilient_parsing:
+        shell = _shell(ctx)
+        if shell in ("powershell", "pwsh"):
+            _install_powershell(shell, _script(ctx, shell))
         from typer import completion
 
-        completion.install_callback(ctx, param, _shell(ctx))
+        completion.install_callback(ctx, param, shell)
+
+
+def _script(ctx: Any, shell: str) -> str:
+    from typer._completion_shared import get_completion_script
+
+    name = str(ctx.find_root().info_name)
+    variable = f"_{name.replace('-', '_').upper()}_COMPLETE"
+    return get_completion_script(prog_name=name, complete_var=variable, shell=shell)
+
+
+def _install_powershell(shell: str, script: str) -> NoReturn:
+    """Add the script to the user's PowerShell profile and exit.
+
+    Typer's installer first runs `Set-ExecutionPolicy Unrestricted -Scope
+    CurrentUser`, which lets every unsigned script run for that user and says
+    nothing about it (w1/687). The policy is the user's to change: bea reads
+    it and prints the command when the profile cannot load under it.
+    """
+    import typer
+
+    profile = _ask_powershell(shell, "echo $profile")
+    if not profile:
+        raise BeaError(f"{shell} did not report the path of its profile, so completion was not installed.")
+    policy = _ask_powershell(shell, "Get-ExecutionPolicy")
+    path = Path(profile)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    present = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    if script not in present:
+        with path.open("a", encoding="utf-8") as file:
+            # The profile's last line may lack its newline.
+            file.write(f"\n{script}\n" if present else f"{script}\n")
+    typer.secho(f"{shell} completion installed in {path}", fg="green")
+    if policy.lower() in _POLICIES_BLOCKING_PROFILES:
+        typer.echo(
+            f"{shell} will not load that profile while its execution policy is {policy}, "
+            "and bea does not change the policy.\n"
+            "To let scripts written on this computer run unsigned, run this in "
+            f"{shell}, then restart the terminal:\n"
+            "  Set-ExecutionPolicy RemoteSigned -Scope CurrentUser"
+        )
+    else:
+        typer.echo("Completion will take effect once you restart the terminal")
+    raise typer.Exit
+
+
+def _ask_powershell(shell: str, command: str) -> str:
+    """What a new session of `shell` answers to `command`; empty when it fails."""
+    # A session started with `-ExecutionPolicy` hands that policy to its
+    # children in this variable; the next terminal will not have it.
+    env = {key: value for key, value in os.environ.items() if key.upper() != "PSEXECUTIONPOLICYPREFERENCE"}
+    try:
+        answer = subprocess.run(
+            [shell, "-NoProfile", "-Command", command], stdin=subprocess.DEVNULL, capture_output=True, env=env
+        )
+    except OSError as exc:
+        raise UsageError(f"Cannot run {shell} to find its profile: {exc.strerror}.") from None
+    if answer.returncode:
+        return ""
+    for encoding in ("utf-8", "cp1252"):
+        try:
+            return answer.stdout.decode(encoding).strip()
+        except UnicodeDecodeError:
+            continue
+    return answer.stdout.decode("cp850").strip()

@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [687](./687.md) — `bea --shell pwsh --install-completion` sets the user's PowerShell execution policy to `Unrestricted` without saying so (A2; routine cli-qa, 2026-12-22; seen with a stand-in `pwsh`)
 - [686](./686.md) — `bea engine status` promises a rebuild for a `BEA_ENGINE_DIR` bea refuses to build in, and a non-executable `BEA_UV` fails with a bare `[Errno 13]` (A1; routine cli-qa, 2026-12-22; gaps in w5/419 and w5/011)
 - [685](./685.md) — With a `TERM` the system does not know, every `balance`, `report` and `query` prints "No entry for terminal type" on stderr (A1; routine cli-qa, 2026-12-22)
 - [684](./684.md) — In bash 4+, TAB after `bea --file=main.bean report` offers the top-level commands, and `--interval=mon` completes nothing in bash or zsh (A1; routine cli-qa, 2026-12-22)
