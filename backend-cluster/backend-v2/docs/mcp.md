@@ -1540,7 +1540,10 @@ the order `listLedgers` returns them. A page of 20 carries an opaque
 page without one is the last, so when the ledger count is a multiple of 20 the
 last page is empty. A ledger-pinned credential lists its one ledger on one
 page. A `cursor` the server did not issue is refused with `-32602` and
-`BAD_USER_INPUT` (w31-routine/472). A template with a required argument a URI
+`BAD_USER_INPUT` (w31-routine/472). `tools/list`, `resources/templates/list`
+and `prompts/list` each send their whole list in one page and never a
+`nextCursor`, so they refuse any `params.cursor`, `""` included, the same way
+(w31-routine/640). A template with a required argument a URI
 cannot guess, such as `{archive}` or `{prNumber}`, is not enumerable and
 appears only in the template list. Clients vary in how they expose these reads
 to an agent.

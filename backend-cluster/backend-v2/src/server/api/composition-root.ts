@@ -1109,6 +1109,9 @@ export function assembleMcpRegistry(
   // The other three list methods keep the SDK's handlers, but a malformed
   // `params` (a non-string `cursor`) failed the SDK's own parse as `-32603`
   // with the raw zod dump. Each is wrapped to answer like the methods above.
+  // Each comes in one page and never sends a `nextCursor`, so any cursor is
+  // one this server did not issue: it is refused like a stale `resources/list`
+  // cursor, not answered with the whole list again (w31-routine/640).
   const sdkHandlers = (
     server.server as unknown as {
       _requestHandlers: Map<
@@ -1123,7 +1126,7 @@ export function assembleMcpRegistry(
     [ListPromptsRequestSchema, "prompts/list"],
   ] as const) {
     const sdkHandler = sdkHandlers.get(inventory)!;
-    const listParamsHint = `\`${inventory}\` takes an optional string \`params.cursor\` and no other parameters.`;
+    const listParamsHint = `\`${inventory}\` sends its whole list in one page; send it without \`params.cursor\`.`;
     Protocol.prototype.setRequestHandler.call(
       server.server,
       schema.pick({ method: true }).passthrough(),
@@ -1132,6 +1135,15 @@ export function assembleMcpRegistry(
         const validated = schema.safeParse(rawRequest);
         if (!validated.success) {
           return refuseMcpParameters(validated.error, listParamsHint);
+        }
+        if (validated.data.params?.cursor !== undefined) {
+          return refuseMcpParameters(
+            new BadUserInputError(
+              "`params.cursor` is not a cursor this server issued",
+              "params.cursor",
+            ),
+            listParamsHint,
+          );
         }
         return sdkHandler(rawRequest, extra);
       },
