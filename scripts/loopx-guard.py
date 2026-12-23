@@ -89,7 +89,9 @@ work still lands in public commits, which must not give it away: `leaks` checks
 the unpushed commits for a path under `.internal/` (message or added line) or
 the private item's id (message), and `scripts/git-guard.py` runs it before
 every push in a session that loops on a private board. `outcome` reports
-`leaks` too, once they are already public.
+`leaks` too, once they are already public. Its moves are never staged, so no
+index check catches one `/pm` left half-made: `board`, `outcome` and `tidy`
+first move its finished tasks, milestones and notes into their `done/` folders.
 
 Modes:
 
@@ -126,6 +128,10 @@ Modes:
                                 private board away (JSON), exit 1 when any does;
                                 with no workstream, the calling session's loop
                                 and its in-flight item, if it is private
+    loopx-guard.py tidy .internal/.pm/<wN>
+                                move the private board's finished work into
+                                its done/ folders (JSON: moved, skipped);
+                                `board` and `outcome` do it first by themselves
     loopx-guard.py settle       clear the in-flight mark by hand
     loopx-guard.py env <wN> [set <key> [--user] [--check <cmd>] <text...> | drop <key>]
                                 list, record, or drop facts about the host
@@ -576,6 +582,115 @@ def actionable_at(ref: str, workstream: str) -> dict | None:
 
 def next_pick(workstream: str, milestones: list[str], notes: list[str]) -> str:
     return f"{workstream}/{milestones[0]}" if milestones else f"{workstream}/{notes[0]}"
+
+
+# A closed inbox note carries the paragraph `/pm done` appends.
+RESOLVED = re.compile(r"^\*\*Resolved\b", re.M)
+# A milestone README's status field, up to the next bold field on its line.
+STATUS_FIELD = re.compile(r"(\*\*Status:\*\*)[^\n]*?(?=[ \t]+\*\*[A-Z][\w ]*:\*\*|[ \t]*$)", re.M)
+
+
+def is_done(path: pathlib.Path) -> bool:
+    """A task or note `/pm done` finished: `status: done`, or a note's **Resolved** paragraph."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if frontmatter(text).get("status", "").lower() == "done":
+        return True
+    return not TASK_FILE.fullmatch(path.name) and bool(RESOLVED.search(text))
+
+
+def task_files(directory: pathlib.Path) -> list[pathlib.Path]:
+    if not directory.is_dir():
+        return []
+    return sorted((p for p in directory.iterdir() if p.is_file() and TASK_FILE.fullmatch(p.name)), key=lambda p: natural(p.name))
+
+
+def rewrite(path: pathlib.Path, *changes: tuple[str, object]) -> None:
+    """Apply (pattern, replacement) substitutions to PATH, multiline, writing only on change."""
+    if not path.is_file():
+        return
+    before = path.read_text(encoding="utf-8")
+    after = before
+    for pattern, replacement in changes:
+        after = re.sub(pattern, replacement, after, flags=re.M)
+    if after != before:
+        path.write_text(after, encoding="utf-8")
+
+
+def tidy(workstream: str) -> dict:
+    """Move a private board's finished work into its `done/` folders: the moves `/pm done` makes.
+
+    Nothing checks a private board's moves, because none are staged, and
+    finished work left in the open tree misleads every later pick: a done task
+    there still holds back the tasks that depend on it, and a finished
+    milestone is dispatched again. So `board`, `outcome` and `tidy` move
+    - a task whose `status:` is done to `mN/done/`, marking its table row DONE;
+    - a milestone with no open task left and at least one done to `done/mN/`,
+      with `**Status:** done` and its workstream checkbox checked;
+    - an inbox note with its `**Resolved` paragraph (or `status: done`) to
+      `done/`, dropping its workstream bullet.
+    A move whose destination already exists is skipped and reported, never
+    overwritten. The public board is never touched: its moves are commits.
+    """
+    moved: list[str] = []
+    skipped: list[str] = []
+    root = project_dir() / ws_dir(workstream)
+    if not private(workstream) or not root.is_dir():
+        return {"moved": moved, "skipped": skipped}
+
+    def free(source: pathlib.Path, target: pathlib.Path) -> bool:
+        if target.exists():
+            skipped.append(f"{source.relative_to(root).as_posix()}: {target.relative_to(root).as_posix()} already exists")
+            return False
+        return True
+
+    def move(source: pathlib.Path, target: pathlib.Path) -> None:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        source.rename(target)
+        moved.append(f"{source.relative_to(root).as_posix()} -> {target.relative_to(root).as_posix()}")
+
+    def done_row(found: re.Match) -> str:
+        head, title, tail = found.groups()
+        return found.group(0) if "**DONE**" in title else f"{head}{title} — **DONE**{tail}"
+
+    readme = root / "README.md"
+    for milestone in sorted((p for p in root.iterdir() if p.is_dir() and p.name.startswith("m")), key=lambda p: natural(p.name)):
+        for task in task_files(milestone):
+            target = milestone / "done" / task.name
+            if is_done(task) and free(task, target):
+                move(task, target)
+                task_id = re.escape(re.match(r"t\d+", task.name).group(0))
+                rewrite(milestone / "README.md", (rf"^(\|\s*{task_id}\s*\|)([^|\n]*?)(\s*\|)", done_row))
+        target = root / "done" / milestone.name
+        if task_files(milestone) or not task_files(milestone / "done") or not free(milestone, target):
+            continue
+        rewrite(milestone / "README.md", (STATUS_FIELD.pattern, r"\1 done"))
+        move(milestone, target)
+        name = re.escape(milestone.name)
+        rewrite(
+            readme,
+            (rf"^([ \t]*- \[) (\][ \t]+\*\*{name}\*\*)", r"\1x\2"),
+            (rf"\]\((\./)?{name}/", rf"](\g<1>done/{milestone.name}/"),
+        )
+    for note in sorted((p for p in root.iterdir() if p.is_file() and p.suffix == ".md" and p.name.lower() != "readme.md"), key=lambda p: natural(p.name)):
+        target = root / "done" / note.name
+        if is_done(note) and free(note, target):
+            move(note, target)
+            name = re.escape(note.name)
+            rewrite(
+                readme,
+                (rf"^- \[{re.escape(note.stem)}\]\((\./)?{name}\)[^\n]*\n?", ""),
+                (rf"\]\((\./)?{name}\)", rf"](\g<1>done/{note.name})"),
+            )
+    return {"moved": moved, "skipped": skipped}
+
+
+def tidied(workstream: str) -> dict:
+    """`tidy`'s report for a JSON payload: empty when nothing moved; a failure is reported, never raised."""
+    try:
+        report = tidy(workstream)
+    except (OSError, UnicodeError) as error:
+        report = {"moved": [], "skipped": [f"tidy stopped: {error}"]}
+    return {"tidied": report} if report["moved"] or report["skipped"] else {}
 
 
 def pid_alive(pid: object) -> bool:
@@ -1708,12 +1823,14 @@ def cmd_outcome(workstream: str, item: str, shas: list[str], check: bool = False
     fetched = git("fetch", "-q", "origin", "main").returncode == 0
 
     where = "n/a"
+    swept: dict = {}
     if not pseudo:
         stem = item.removesuffix(".md")
 
         def matches(name: str) -> bool:
             return name == stem or name.removesuffix(".md") == stem or name.startswith(f"{stem}-")
 
+        swept = tidied(workstream)  # a private item `/pm` left half-moved
         tree = board_tree(workstream, REMOTE_REF)
         root = ws_dir(workstream)
         where = "absent"
@@ -1755,6 +1872,7 @@ def cmd_outcome(workstream: str, item: str, shas: list[str], check: bool = False
                 "settled_reason": reason,
             }
             | ({"leaks": leaked} if leaked is not None else {})
+            | swept
         )
     )
 
@@ -1786,6 +1904,7 @@ def cmd_leaks(args: list[str]) -> None:
 
 def cmd_board(workstream: str) -> None:
     check_workstream(workstream)
+    swept = tidied(workstream)  # before reading: finished work must not be picked again
     facts = board(board_tree(workstream), workstream)
     ci = own_ci(workstream, mark=True)
     env, env_cleared = env_facts(workstream)  # before the review: a cleared fact resets it
@@ -1819,8 +1938,17 @@ def cmd_board(workstream: str) -> None:
                 "env": [{k: fact[k] for k in ("key", "text", "user")} for fact in env],
             }
             | ({"env_cleared": env_cleared} if env_cleared else {})
+            | swept
         )
     )
+
+
+def cmd_tidy(workstream: str) -> None:
+    check_workstream(workstream)
+    if not private(workstream):
+        print("loopx guard: tidy is for the private board; the public board's moves are /pm's commits", file=sys.stderr)
+        sys.exit(2)
+    print(json.dumps(tidied(workstream).get("tidied", {"moved": [], "skipped": []})))
 
 
 def cmd_hook() -> None:
@@ -2005,6 +2133,8 @@ def main() -> None:
         cmd_env(args[1], args[2:])
     elif args[0] == "board" and len(args) == 2:
         cmd_board(args[1])
+    elif args[0] == "tidy" and len(args) == 2:
+        cmd_tidy(args[1])
     elif args[0] == "leaks" and len(args) <= 3:
         cmd_leaks(args[1:])
     elif args[0] == "dispatch" and len(args) == 2:

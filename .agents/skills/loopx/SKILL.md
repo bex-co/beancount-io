@@ -35,6 +35,8 @@ Its work still ships in public commits, so nothing of the board may leave this m
 
 In Claude Code, `scripts/git-guard.py` refuses a push from this session while an unpushed commit names `.internal/` or the in-flight item (`loopx-guard.py leaks` decides). `outcome` also reports `leaks`, but a leak found there is already public: tell the user at once, in one line, and never rewrite pushed history yourself.
 
+Finished work still leaves the open tree, but here no index check catches a move that `/pm` left half-made. So on this board, `board` and `outcome` first move finished work into its `done/` folders, the moves `/pm done` makes. A task with `status: done` goes to `mN/done/`, a milestone with no open task left goes to `done/mN/`, and a note with its **Resolved** paragraph goes to `done/`. Both list what moved under `tidied`. `tidied.skipped` names a move whose destination already exists: tell the user in one line, and never overwrite either copy. At [Exit](#exit), `python3 scripts/loopx-guard.py tidy <wN>` sweeps it once more, because the board can change while the loop listens.
+
 ## The loop
 
 ### 1. Pick the next step
@@ -211,7 +213,7 @@ Stop the loop and give a final summary **only** when one of these holds:
 
 **Not an exit:** "checkpoint", "budget", "long enough", "several items landed already", "the queue is empty for now" (that is **Listen**), or "resume with `/loopx <wN>` to pick up at NNN" while actionable items remain. If you can name the next pick, dispatch it and continue.
 
-When one of the three exits genuinely holds, clear the guard with `python3 scripts/loopx-guard.py end`, then give the final report. Until you run that, the `Stop` hook keeps handing the turn back with the next pick, or with the instruction to start the listener. That is the intended behaviour, not a fault to work around. Never clear it to end a run that has an actionable item left. (The guard clears itself when the listener gives up after 24 hours.)
+When one of the three exits genuinely holds, clear the guard with `python3 scripts/loopx-guard.py end`, then give the final report. On the private board, run `tidy <wN>` first and name what it moved in that report. Until you run that, the `Stop` hook keeps handing the turn back with the next pick, or with the instruction to start the listener. That is the intended behaviour, not a fault to work around. Never clear it to end a run that has an actionable item left. (The guard clears itself when the listener gives up after 24 hours.)
 
 ## Guardrails
 

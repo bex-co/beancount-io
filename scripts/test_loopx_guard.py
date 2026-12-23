@@ -1895,6 +1895,70 @@ class PrivateBoardTest(RemoteFixture):
         self.git(self.repo, "commit", "-q", "--amend", "-a", "-m", "fix(cli): a crash")
         self.assertEqual(push_verdict(A), {})
 
+    def test_board_moves_finished_private_work_into_done(self) -> None:
+        self.private(
+            "README.md",
+            "# private w1\n\n- [ ] **m3** — [Build](./m3/README.md) (2 tasks)\n- [ ] **m4** — [Ship](./m4/README.md) (1 task)\n\n"
+            "## Inbox\n\n- [005](./005.md) — a fixed bug\n- [006](./006.md) — an open bug, after [005](./005.md)\n",
+        )
+        self.private(
+            "m3/README.md",
+            "# w1 · m3\n\n**Worker:** worker1 **Status:** todo\n\n| id | title | est | depends_on |\n| --- | --- | --- | --- |\n"
+            "| t001 | Build it | 1h | — |\n| t002 | Closeout | 15m | t001 |\n",
+        )
+        self.private("m3/t001.md", task_text("w1/m3/t001.md", status="done"))
+        self.private("m3/t002.md", task_text("w1/m3/t002.md", depends_on=["w1/m3/t001"]))
+        self.private("005.md", "a bug\n\n---\n\n**Resolved 2026-12-22** — fixed in `abc1234` (`cli`)\n")
+        self.private("006.md", "an open bug that cites a **Resolved** one\n")
+        root = self.repo / PRIVATE
+
+        facts = self.json_of("board", PRIVATE)
+        self.assertEqual(facts["tidied"], {"moved": ["m3/t001.md -> m3/done/t001.md", "005.md -> done/005.md"], "skipped": []})
+        self.assertEqual(facts["ready"], ["m3", "006.md"])  # t002's dependency is done once t001 sits in done/
+        self.assertEqual(facts["waiting"], {"m4": ["w1/m3"]})
+        self.assertIn("| t001 | Build it — **DONE** | 1h | — |\n| t002 | Closeout | 15m | t001 |", (root / "m3/README.md").read_text())
+        readme = (root / "README.md").read_text()
+        self.assertNotIn("- [005]", readme)
+        self.assertIn("- [006](./006.md) — an open bug, after [005](./done/005.md)", readme)
+        self.assertNotIn("tidied", self.json_of("board", PRIVATE))  # nothing left to move
+
+        self.private("m3/t002.md", task_text("w1/m3/t002.md", status="done", depends_on=["w1/m3/t001"]))
+        facts = self.json_of("board", PRIVATE)
+        self.assertEqual(facts["tidied"]["moved"], ["m3/t002.md -> m3/done/t002.md", "m3 -> done/m3"])
+        self.assertEqual((facts["ready"], facts["waiting"]), (["m4", "006.md"], {}))
+        self.assertFalse((root / "m3").exists())
+        self.assertEqual(sorted(p.name for p in (root / "done/m3/done").iterdir()), ["t001.md", "t002.md"])
+        milestone = (root / "done/m3/README.md").read_text()
+        self.assertIn("**Worker:** worker1 **Status:** done\n", milestone)
+        self.assertIn("| t002 | Closeout — **DONE** | 15m | t001 |", milestone)
+        self.assertIn("- [x] **m3** — [Build](./done/m3/README.md)", (root / "README.md").read_text())
+        self.assertIn("- [ ] **m4** — [Ship](./m4/README.md)", (root / "README.md").read_text())
+
+        # An existing destination is reported, never overwritten; an empty milestone is left for triage.
+        self.private("done/006.md", "an older note\n")
+        self.private("006.md", "an open bug\n\n**Resolved 2026-12-22** — fixed\n")
+        self.private("m9/README.md", "milestone with no tasks yet\n")
+        facts = self.json_of("board", PRIVATE)
+        self.assertEqual(facts["tidied"], {"moved": [], "skipped": ["006.md: done/006.md already exists"]})
+        self.assertEqual((root / "done/006.md").read_text(), "an older note\n")
+        self.assertIn("m9", facts["ready"])
+
+        # The public board is never tidied: its moves are /pm's commits.
+        self.assertEqual(self.run_guard("tidy", "w2").returncode, 2)
+        (root / "done/006.md").unlink()
+        tidy = self.run_guard("tidy", PRIVATE)
+        self.assertEqual(tidy.returncode, 0, tidy.stderr)
+        self.assertEqual(json.loads(tidy.stdout), {"moved": ["006.md -> done/006.md"], "skipped": []})
+
+    def test_outcome_finishes_a_move_the_worker_left_half_made(self) -> None:
+        self.run_guard("start", PRIVATE, session=A)
+        self.run_guard("dispatch", f"{PRIVATE}/005.md", session=A)
+        fix = self.commit("cli/fix.py", "x = 1\n", "fix(cli): handle an empty row")
+        self.private("005.md", "a bug\n\n---\n\n**Resolved 2026-12-22** — fixed\n")  # resolved, never moved
+        verified = self.json_of("outcome", PRIVATE, "005", fix, session=A)
+        self.assertEqual((verified["ok"], verified["where"], verified["settled"]), (True, "done", True))
+        self.assertEqual(verified["tidied"]["moved"], ["005.md -> done/005.md"])
+
     def test_a_private_routine_list_is_read_from_the_working_tree(self) -> None:
         shutil.rmtree(self.repo / PRIVATE / "m3")
         shutil.rmtree(self.repo / PRIVATE / "m4")
