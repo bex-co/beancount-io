@@ -30,6 +30,7 @@ import {
 } from "@/foundation/fava";
 import { logger } from "@/shared/logger";
 import type { Identity } from "@/server/api/identity";
+import { revokePinnedCredentials } from "@/features/ledger/operations/revoke-pinned-credentials";
 import {
   AUTHORIZATION_ACTIONS,
   ledgerResource,
@@ -248,9 +249,50 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     private readonly favaClientFactory: IFavaClientFactory,
     private readonly tiers: TierDeps,
     private readonly authorization: IAuthorizationService,
-    private readonly models: Pick<IModels, "user">,
+    private readonly models: Pick<IModels, "user" | "apiKey" | "oauthGrant">,
     private readonly db: DbExecutor,
   ) {}
+
+  /**
+   * End the API keys and OAuth grants a former member holds pinned to the
+   * ledger, now that they are off it: an owner who removes someone ends that
+   * person's agents and keys there with their access, and adding them back
+   * restores none of it. Their other credentials, and everyone else's, stay.
+   * Best-effort and after the change, which has already ended their access:
+   * a failure is logged, never thrown.
+   */
+  private async revokeFormerMemberCredentials(
+    member: { userId: string } | { username: string },
+    ledgerId: string,
+  ): Promise<void> {
+    try {
+      const userId =
+        "userId" in member
+          ? member.userId
+          : (await this.models.user.getUserByUsername(this.db, member.username))
+              ?.id;
+      // A login no account here holds has no credentials of ours.
+      if (userId === undefined) return;
+      const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
+      const ledger = await unwrapFavaResponse(
+        this.favaClientFactory
+          .getAdminClient()
+          .ledgers.getLedger(ledgerOwner, ledgerName),
+        "get ledger",
+      );
+      await revokePinnedCredentials(
+        this.models,
+        this.db,
+        { ledgerRepoId: ledger.id, ledgerId },
+        { holder: userId },
+      );
+    } catch (error) {
+      moduleLogger.warn(
+        "Could not revoke a former member's credentials pinned to the ledger",
+        { ledgerId, error },
+      );
+    }
+  }
 
   /**
    * Every collaborator on the ledger, for the limit check and for previews
@@ -532,6 +574,10 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     }
 
     if (response.data?.success) {
+      await this.revokeFormerMemberCredentials(
+        { username: collaborator },
+        ledgerId,
+      );
       return {
         success: true,
         message: "Collaborator deleted successfully",
@@ -698,6 +744,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
       );
 
     if (response.data?.success) {
+      await this.revokeFormerMemberCredentials({ userId }, ledgerId);
       return {
         success: true,
         message: "Removed self from repository successfully",

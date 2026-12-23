@@ -4,6 +4,11 @@ import type { ApiKey } from "@/features/apikeys/data/api-key-model";
 import { apiKeyDigest } from "@/features/apikeys/service/api-key-service";
 import { configureLedgerPinResolver, resolveIdentity } from "../identity";
 
+/** A PDP under which every holder can still read their pinned ledger. */
+const EVERY_HOLDER_READS = {
+  authorize: async () => ({ allowed: true }),
+} as unknown as Parameters<typeof configureLedgerPinResolver>[1];
+
 /**
  * The API-key half of the one authentication gate (ADR 0006 D2 + D6).
  *
@@ -211,10 +216,13 @@ describe("a pinned key follows its ledger's repository", () => {
   ]);
 
   beforeEach(() => {
-    configureLedgerPinResolver({
-      repoIdOf: async (name) => ids.get(name),
-      nameOf: async (id) => repos.get(id),
-    });
+    configureLedgerPinResolver(
+      {
+        repoIdOf: async (name) => ids.get(name),
+        nameOf: async (id) => repos.get(id),
+      },
+      EVERY_HOLDER_READS,
+    );
   });
   afterEach(() => {
     configureLedgerPinResolver(undefined);
@@ -248,14 +256,17 @@ describe("a pinned key follows its ledger's repository", () => {
   });
 
   it("lets a failed lookup surface instead of reading as a match", async () => {
-    configureLedgerPinResolver({
-      repoIdOf: async () => {
-        throw new Error("lookup down");
+    configureLedgerPinResolver(
+      {
+        repoIdOf: async () => {
+          throw new Error("lookup down");
+        },
+        nameOf: async () => {
+          throw new Error("lookup down");
+        },
       },
-      nameOf: async () => {
-        throw new Error("lookup down");
-      },
-    });
+      EVERY_HOLDER_READS,
+    );
     const { database } = databaseWith(bound);
     await expect(
       resolveIdentity(bearer(PLAINTEXT), database, config),

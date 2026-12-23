@@ -34,7 +34,13 @@ import {
   setOidcRoutes,
 } from "../oidc-route";
 import { MemoryAdapter } from "../../data/memory-adapter";
+import { AUTHORIZATION_ACTIONS } from "@/server/api/authorization";
 import { OPENCLAW_CLIENT_METADATA } from "../../utils/openclaw-client-metadata";
+
+/** A PDP under which every holder can still read their pinned ledger. */
+const EVERY_HOLDER_READS = {
+  authorize: async () => ({ allowed: true }),
+} as unknown as Parameters<typeof configureLedgerPinResolver>[1];
 
 // Mock logger to avoid winston-loki dependency issues (same pattern as
 // git-proxy-handler.test.ts).
@@ -3131,10 +3137,13 @@ describe("oidc-route: unified MCP + identity provider", () => {
     beforeEach(() => {
       repoOfName = new Map([[PINNED, APPROVED_REPO]]);
       nameOfRepo = new Map([[APPROVED_REPO, PINNED]]);
-      configureLedgerPinResolver({
-        repoIdOf: async (name) => repoOfName.get(name),
-        nameOf: async (repoId) => nameOfRepo.get(repoId),
-      });
+      configureLedgerPinResolver(
+        {
+          repoIdOf: async (name) => repoOfName.get(name),
+          nameOf: async (repoId) => nameOfRepo.get(repoId),
+        },
+        EVERY_HOLDER_READS,
+      );
     });
     afterEach(() => configureLedgerPinResolver(undefined));
 
@@ -3314,6 +3323,73 @@ describe("oidc-route: unified MCP + identity provider", () => {
       await connection.revoke();
       await expect(grants.find(connection.grantId)).resolves.toBeUndefined();
       await expect(pins.find(connection.grantId)).resolves.toBeUndefined();
+    });
+
+    // A grant follows a rename only while its holder can still read the
+    // ledger; otherwise a removed collaborator's connector learned each new
+    // name. Its token is refused and its refresh told invalid_grant.
+    describe("after a rename", () => {
+      let readable: boolean;
+      const authorize = jest.fn(async () => ({ allowed: readable }));
+
+      beforeEach(() => {
+        readable = true;
+        authorize.mockClear();
+        configureLedgerPinResolver(
+          {
+            repoIdOf: async (name) => repoOfName.get(name),
+            nameOf: async (repoId) => nameOfRepo.get(repoId),
+          },
+          { authorize } as never,
+        );
+      });
+
+      it("follows it for a holder who can still read the ledger, asking only once the name differs", async () => {
+        const connection = await connect();
+        await expect(
+          identityOf(await connection.refresh()),
+        ).resolves.toMatchObject({ ledgerScope: PINNED });
+        expect(authorize).not.toHaveBeenCalled();
+
+        rename(APPROVED_REPO, "ada/books");
+        const refreshed = await connection.refresh();
+        await expect(identityOf(refreshed)).resolves.toMatchObject({
+          ledgerScope: "ada/books",
+          ledgerScopeRepoId: APPROVED_REPO,
+        });
+        expect(authorize).toHaveBeenCalledWith({
+          principal: expect.objectContaining({
+            userId: TEST_USER.id,
+            method: "oauth",
+            ledgerScope: "ada/books",
+          }),
+          action: AUTHORIZATION_ACTIONS.LEDGER_METADATA_READ,
+          resource: "ledger:ada/books",
+        });
+      });
+
+      it("refuses its token and its refresh once the holder cannot read the ledger", async () => {
+        const connection = await connect();
+        readable = false;
+        // Under the approved name, each request's own check decides.
+        await expect(identityOf(connection.accessToken)).resolves.toMatchObject(
+          { ledgerScope: PINNED },
+        );
+
+        rename(APPROVED_REPO, "ada/books");
+
+        await expect(
+          identityOf(connection.accessToken),
+        ).resolves.toBeUndefined();
+        const response = await connection.exchangeRefresh();
+        expect(response.status).toBe(400);
+        const body = await response.text();
+        expect(JSON.parse(body)).toMatchObject({ error: "invalid_grant" });
+        expect(body).not.toContain("ada/books");
+        // Refused, not revoked: the refusal lasts while the holder cannot
+        // read the ledger. Removal through the API revokes the grant itself.
+        await expect(grants.find(connection.grantId)).resolves.toBeDefined();
+      });
     });
 
     // w41 w1/m3/010: once the approved ledger is deleted, a refresh used to

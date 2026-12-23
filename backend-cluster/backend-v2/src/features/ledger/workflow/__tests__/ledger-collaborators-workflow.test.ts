@@ -625,3 +625,162 @@ describe("LedgerCollaboratorsWorkflow authorization", () => {
     },
   );
 });
+
+// A member's pinned API keys and OAuth grants end when they leave or are
+// removed, so access ends with membership rather than at the next rename, and
+// adding them back restores none of it.
+describe("LedgerCollaboratorsWorkflow pinned-credential revocation", () => {
+  const REPO_ID = 42;
+  const deleteLedgerCollaborator = jest.fn();
+  const getLedger = jest.fn();
+  const getUserByUsername = jest.fn();
+  const revokeUserPinnedKeys = jest.fn();
+  const revokeUserPinnedGrants = jest.fn();
+  const revokeEveryonesKeys = jest.fn();
+  const revokeEveryonesGrants = jest.fn();
+  let workflow: LedgerCollaboratorsWorkflow;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    deleteLedgerCollaborator.mockResolvedValue({ data: { success: true } });
+    getLedger.mockResolvedValue({
+      data: { success: true, data: { id: REPO_ID, private: true } },
+    });
+    getUserByUsername.mockImplementation(async (_db: unknown, login: string) =>
+      login.toLowerCase() === "reader" ? { id: "usr_reader" } : null,
+    );
+    revokeUserPinnedKeys.mockResolvedValue(undefined);
+    revokeUserPinnedGrants.mockResolvedValue(undefined);
+    const favaApiClient = {
+      collaborators: {
+        deleteLedgerCollaborator,
+        getLedgerCollaboratorPermission: jest.fn().mockResolvedValue({
+          data: { success: true, data: { permission: "read" } },
+        }),
+      },
+      ledgers: { getLedger },
+    };
+    workflow = new LedgerCollaboratorsWorkflow(
+      {
+        getPublicApiClient: async () => favaApiClient,
+        getApiContext: async () => ({
+          favaApiClient,
+          favaUser: { username: "reader" },
+        }),
+        getAdminClient: () => favaApiClient,
+      } as never,
+      {} as never,
+      { authorizeOrThrow: jest.fn().mockResolvedValue({}) } as never,
+      {
+        user: { getUserByUsername },
+        apiKey: {
+          revokeUserPinnedToLedger: revokeUserPinnedKeys,
+          revokePinnedToLedger: revokeEveryonesKeys,
+        },
+        oauthGrant: {
+          revokeUserPinnedToLedger: revokeUserPinnedGrants,
+          revokePinnedToLedger: revokeEveryonesGrants,
+        },
+      } as never,
+      {} as never,
+    );
+  });
+
+  const remove = (collaborator = "Reader") =>
+    workflow.deleteCollaborator({ identity, ledgerId, collaborator });
+  const leave = () =>
+    workflow.leaveLedger({
+      identity: { ...identity, userId: "usr_reader" },
+      ledgerId,
+    });
+
+  it.each([
+    ["removed by an admin", () => remove()],
+    ["leaving", leave],
+  ] as const)(
+    "revokes only that member's credentials pinned to the ledger when %s",
+    async (_how, end) => {
+      await expect(end()).resolves.toMatchObject({ success: true });
+
+      expect(deleteLedgerCollaborator).toHaveBeenCalledTimes(1);
+      expect(getLedger).toHaveBeenCalledWith("owner", "main");
+      expect(revokeUserPinnedGrants).toHaveBeenCalledWith(
+        {},
+        "usr_reader",
+        REPO_ID,
+        ledgerId,
+      );
+      expect(revokeUserPinnedKeys).toHaveBeenCalledWith(
+        {},
+        "usr_reader",
+        REPO_ID,
+        ledgerId,
+        expect.any(Date),
+      );
+      // Nobody else's: not the acting admin's, not the ledger's other members'.
+      expect(revokeEveryonesGrants).not.toHaveBeenCalled();
+      expect(revokeEveryonesKeys).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [
+      "remove",
+      () =>
+        workflow.deleteCollaborator({
+          identity,
+          ledgerId,
+          collaborator: "reader",
+          input: { dryRun: true },
+        }),
+    ],
+    [
+      "leave",
+      () =>
+        workflow.leaveLedger({ identity, ledgerId, input: { dryRun: true } }),
+    ],
+  ] as const)("revokes nothing on a %s preview", async (_op, preview) => {
+    await expect(preview()).resolves.toMatchObject({ dryRun: true });
+    expect(revokeUserPinnedGrants).not.toHaveBeenCalled();
+    expect(revokeUserPinnedKeys).not.toHaveBeenCalled();
+  });
+
+  it("revokes nothing when the removal fails", async () => {
+    deleteLedgerCollaborator.mockResolvedValueOnce({
+      data: { success: false },
+    });
+    await expect(remove()).rejects.toMatchObject({
+      category: "INTERNAL_SERVER_ERROR",
+    });
+    expect(revokeUserPinnedGrants).not.toHaveBeenCalled();
+    expect(revokeUserPinnedKeys).not.toHaveBeenCalled();
+  });
+
+  it("revokes nothing for a login no account here holds", async () => {
+    await expect(remove("stranger")).resolves.toMatchObject({ success: true });
+    expect(getLedger).not.toHaveBeenCalled();
+    expect(revokeUserPinnedGrants).not.toHaveBeenCalled();
+    expect(revokeUserPinnedKeys).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "the ledger cannot be read",
+      () => getLedger.mockRejectedValueOnce(new FavaApiError("down", 503)),
+    ],
+    [
+      "a revocation fails",
+      () => revokeUserPinnedGrants.mockRejectedValueOnce(new Error("db down")),
+    ],
+  ])("still reports the removal done when %s", async (_what, fail) => {
+    fail();
+    await expect(remove()).resolves.toMatchObject({ success: true });
+    await expect(leave()).resolves.toMatchObject({ success: true });
+  });
+
+  it("still revokes the keys when revoking the grants fails", async () => {
+    revokeUserPinnedGrants.mockRejectedValueOnce(new Error("db down"));
+    await remove();
+    expect(revokeUserPinnedKeys).toHaveBeenCalledTimes(1);
+  });
+});

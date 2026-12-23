@@ -169,12 +169,19 @@ A pin identifies its ledger by repository ID, not by the name it was granted
 with. Each request resolves the ID to the ledger's current `owner/name`, so
 renaming `personal` to `personal-2025` keeps a pinned API key or OAuth token
 working under the new name on every surface, and the pin's listings and refusals
-show that name. The key list follows a rename only while the caller can still
+show that name. A ledger-pinned credential follows its ledger through a rename
+only while its holder can still read the ledger; once they cannot, it is refused
+and never shown the new name: 401 on REST and GraphQL, MCP's credential refusal,
+`active: false` on introspection and `invalid_grant` on an OAuth refresh. The
+check runs only when the current name differs from the one the credential was
+granted with. The key list follows a rename only while the caller can still
 read the ledger; otherwise it shows the name the key was minted with. A new ledger that takes the old name does not inherit the pin,
 and a pin whose repository was deleted is refused. Deleting a ledger, or its
 owner's account, also ends the credentials pinned to it, whoever holds them: API
 keys are revoked at once and list as revoked, and OAuth grants go with their
-refresh tokens. A pin created before IDs were
+refresh tokens. Removing a collaborator, or their leaving, revokes the API keys
+and OAuth grants they hold pinned to that ledger; adding them back restores none
+of them. A pin created before IDs were
 recorded (a key without `ledger_scope_repo_id`, a token without `ledger_repo_id`)
 binds to the repository its name resolves to the first time it is used.
 

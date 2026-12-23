@@ -64,7 +64,7 @@ Three facts are worth more to a validator than most of RFC 7662 and appear in no
 
 - `bio_credential_kind` — `session` | `oauth` | `apikey`
 - `bio_assurance` — `interactive` | `delegated` | `workload`, from `identityAssurance`
-- `bio_ledger_scope` — the single ledger this credential may touch, present only when confined
+- `bio_ledger_scope` — the single ledger this credential may touch, present only when confined. It is the ledger's current name (see Amendments, 2026-12-23).
 
 RFC 7662 §3.1 asks extensions to use collision-resistant names. The prefix also marks them as ours at a glance, so a reader can tell which half of the response is portable across providers and which is not.
 
@@ -141,6 +141,12 @@ The end state would still not tell a validator whether a credential was revoked,
 Introspection resolved OAuth tokens for the application API audience (`{issuer}/v1`) only, so every token a DCR or CIMD host holds (`{issuer}/api-gateway/mcp`), live and accepted by the MCP endpoint, read `{"active": false}`. And an OAuth access token is a JWT the provider never stores: revoking its grant left it verifying, so the APIs accepted it and introspection reported it active until `exp`, against the Context table above and RFC 7662 §4 ("the authorization server MUST determine whether or not such a revocation has taken place").
 
 **Decision.** Each access token carries the grant it was issued under (`grant_id`), and `resolveIdentity` refuses an OAuth token whose grant is gone, or which names none, on every surface. That is one primary-key read per OAuth request, beside the account read the same path already makes. Introspection still resolves through `resolveIdentity` (D8), once per audience this server issues (the application API, then MCP), and reports the audience that admitted the token as RFC 7662's `aud`. So `active` stays exactly what the API surfaces would accept.
+
+### 2026-12-23 — A pinned credential whose holder lost the ledger
+
+A pin names a repository, so `resolveIdentity` reports the ledger's current name as `bio_ledger_scope` and every surface follows a rename. A ledger's name is the ledger's to disclose, so following it belongs to holders who may still read the ledger.
+
+**Decision.** A ledger-pinned credential follows its ledger through a rename only while its holder can still read the ledger; once they cannot, it is refused and never shown the new name. `resolveIdentity` asks the PDP for `ledger.metadata.read` on the current name, as the credential, only when the current name differs from the one the credential was granted with, so an unrenamed pin costs nothing extra. A refused credential gets `401` on REST and GraphQL, MCP's credential refusal, and `{"active": false}` here (D7); its OAuth refresh is told `invalid_grant`. Removing a collaborator, or their leaving, revokes the API keys and OAuth grants they hold pinned to that ledger; adding them back restores none of them. Deleting a ledger revokes every credential pinned to it, whoever holds it.
 
 ## See also
 

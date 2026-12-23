@@ -2,7 +2,10 @@ import type { RouterContext } from "@koa/router";
 import type { AppConfig } from "@/config/config";
 import type { DatabaseLayer } from "@/foundation/composition";
 import { getTokenFromCtx } from "@/features/auth/utils/auth";
-import { resolveOidcIdentity } from "@/features/oauth/utils/oidc-verify";
+import {
+  type OidcIdentity,
+  resolveOidcIdentity,
+} from "@/features/oauth/utils/oidc-verify";
 import { OAUTH_CONFIG, type OAuthResource } from "@/features/oauth/data/config";
 import {
   API_KEY_PLAINTEXT_PREFIX,
@@ -15,6 +18,11 @@ import { updateRequestContext } from "@/shared/async-context";
 import { sameLedger } from "@/shared/str";
 import { ForbiddenError } from "@/shared/errors";
 import type { LedgerPinResolver } from "@/features/ledger/utils/ledger-pin-resolver";
+import {
+  AUTHORIZATION_ACTIONS,
+  ledgerResource,
+} from "@/server/api/authorization/authorization-contract";
+import type { IAuthorizationService } from "@/server/api/authorization/authorization-service";
 import type { User } from "@/features/auth/data/user-model/types";
 
 const identityLogger = logger.child({ module: "identity" });
@@ -363,15 +371,25 @@ export function assertSessionIdentity(
  */
 let pinResolver: LedgerPinResolver | undefined;
 
+let pinAuthorization: Pick<IAuthorizationService, "authorize"> | undefined;
+
 /**
  * Installs the lookup that turns a credential's pin into its ledger's
- * repository ID and current name. Set once by the composition root; without
- * it a pin stays the name it was granted with.
+ * repository ID and current name, and the PDP a renamed pin is checked
+ * against. Set once by the composition root; without the resolver a pin stays
+ * the name it was granted with.
  */
+export function configureLedgerPinResolver(resolver: undefined): void;
+export function configureLedgerPinResolver(
+  resolver: LedgerPinResolver,
+  authorization: Pick<IAuthorizationService, "authorize">,
+): void;
 export function configureLedgerPinResolver(
   resolver: LedgerPinResolver | undefined,
+  authorization?: Pick<IAuthorizationService, "authorize">,
 ): void {
   pinResolver = resolver;
+  pinAuthorization = authorization;
 }
 
 /** A pin as stored on a credential: the name it was granted with, and its ID once bound. */
@@ -397,6 +415,36 @@ export async function resolveLedgerPin(
   if (repoId === undefined) return { name: stored.name };
   const name = await pinResolver.nameOf(repoId);
   return name === undefined ? null : { name, repoId };
+}
+
+/**
+ * Whether a credential granted for `grantedName` still reaches its ledger now
+ * that the ledger is called `holder.ledgerScope`. A pin follows a rename only
+ * while its holder can read the ledger: otherwise a removed collaborator, or
+ * a reader of a ledger made private, would learn every new name through the
+ * credential. The PDP decides, asked as the credential for
+ * `LEDGER_METADATA_READ` on the current name. Under the name it was granted
+ * with, each request's own PDP check decides, so this asks nothing.
+ */
+async function pinFollowsRename(
+  holder: Identity,
+  grantedName: string | undefined,
+): Promise<boolean> {
+  const current = holder.ledgerScope;
+  if (
+    current === undefined ||
+    grantedName === undefined ||
+    !pinAuthorization ||
+    sameLedger(current, grantedName)
+  ) {
+    return true;
+  }
+  const decision = await pinAuthorization.authorize({
+    principal: holder,
+    action: AUTHORIZATION_ACTIONS.LEDGER_METADATA_READ,
+    resource: ledgerResource(current),
+  });
+  return decision.allowed;
 }
 
 export async function resolveIdentity(
@@ -541,6 +589,21 @@ export async function resolveApiKeyIdentity(
       })
     : undefined;
   if (pin === null) return undefined;
+  const identity: Identity = {
+    userId: key.userId,
+    principal: { type: "user", id: key.userId },
+    method: "apikey",
+    scopes: new Set(key.scopes),
+    capabilities: capabilitiesFromScopes(key.scopes),
+    assurance: { type: "delegated" },
+    ledgerScope: pin?.name,
+    ledgerScopeRepoId: pin?.repoId,
+    tokenId: key.id,
+    issuedAt: epochSeconds(key.createdAt),
+    expiresAt: epochSeconds(key.expiresAt),
+  };
+  if (!(await pinFollowsRename(identity, key.ledgerScope))) return undefined;
+
   if (pin?.repoId !== undefined && key.ledgerScopeRepoId === undefined) {
     void database.models.apiKey
       .bindLedgerScopeRepoId(database.db, key.id, pin.repoId)
@@ -554,19 +617,7 @@ export async function resolveApiKeyIdentity(
 
   if (recordUsage) void stampLastUsed(key.id, database);
 
-  return {
-    userId: key.userId,
-    principal: { type: "user", id: key.userId },
-    method: "apikey",
-    scopes: new Set(key.scopes),
-    capabilities: capabilitiesFromScopes(key.scopes),
-    assurance: { type: "delegated" },
-    ledgerScope: pin?.name,
-    ledgerScopeRepoId: pin?.repoId,
-    tokenId: key.id,
-    issuedAt: epochSeconds(key.createdAt),
-    expiresAt: epochSeconds(key.expiresAt),
-  };
+  return identity;
 }
 
 /**
@@ -672,10 +723,20 @@ async function resolveOAuthIdentity(
   if (pin === null) {
     return undefined;
   }
+  const identity = oauthIdentity(oidc, pin);
+  if (!(await pinFollowsRename(identity, oidc.ledgerId))) return undefined;
   identityLogger.debug("Resolved OAuth identity", {
     userId: oidc.userId,
     hasLedgerScope: Boolean(oidc.ledgerId),
   });
+  return identity;
+}
+
+/** What a token of this grant may do, confined to `pin` when it has one. */
+function oauthIdentity(
+  oidc: Omit<OidcIdentity, "accountId">,
+  pin: { name: string; repoId?: number } | undefined,
+): Identity {
   return {
     userId: oidc.userId,
     principal: { type: "user", id: oidc.userId },
@@ -695,6 +756,28 @@ async function resolveOAuthIdentity(
     issuedAt: oidc.issuedAt,
     expiresAt: oidc.expiresAt,
   };
+}
+
+/**
+ * Whether a grant may refresh: the token endpoint's half of the rename rule
+ * (`pinFollowsRename`). A holder who can no longer read the renamed ledger is
+ * refused here too, so their host is told `invalid_grant` and asks them to
+ * connect again, rather than being handed tokens every request refuses. A
+ * ledger that is gone is left to the resource, where its tokens match
+ * nothing; deleting it revoked its grants.
+ */
+export async function oauthGrantMayRefresh(
+  grant: Omit<OidcIdentity, "accountId">,
+): Promise<boolean> {
+  if (!grant.ledgerId) return true;
+  const pin = await resolveLedgerPin({
+    name: grant.ledgerId,
+    repoId: grant.ledgerRepoId,
+  });
+  return (
+    pin === null ||
+    (await pinFollowsRename(oauthIdentity(grant, pin), grant.ledgerId))
+  );
 }
 
 function capabilitiesFromScopes(

@@ -121,3 +121,46 @@ describe("OauthGrantPostgresModel.revokePinnedToLedger", () => {
     expect(values).toEqual(["Grant", "LedgerPin", "7", "LedgerPin", "7"]);
   });
 });
+
+// Removing a collaborator, or their leaving, ends the grants that one user
+// holds pinned to the ledger. Also run against Postgres (revoke-pinned-to-ledger
+// integration test) with grants bound, unbound, elsewhere and held by others.
+describe("OauthGrantPostgresModel.revokeUserPinnedToLedger", () => {
+  it("deletes only the user's grants pinned to the repository or, unbound, naming the ledger, in one statement", async () => {
+    const { db, queries } = capturingDb();
+
+    await new OauthGrantPostgresModel().revokeUserPinnedToLedger(
+      db,
+      "usr_bob",
+      7,
+      "Alice/Books",
+    );
+
+    expect(queries).toHaveLength(1);
+    const [{ text, values }] = queries;
+    expect(text).toMatch(/^delete from "oauth_adapter_storage"/);
+    // Held by the user: matched on the account id's user segment, never by
+    // prefix.
+    expect(text).toContain(
+      `split_part("oauth_adapter_storage"."payload"->>'accountId', ':', 1) = $`,
+    );
+    expect(text).not.toMatch(/like/i);
+    // An unbound grant is one no LedgerPin row names.
+    expect(text).toMatch(/"oauth_adapter_storage"\."id" not in \(select/);
+    expect(values).toEqual([
+      "Grant",
+      "usr_bob",
+      "LedgerPin",
+      "7",
+      "Grant",
+      "usr_bob:alice/books",
+      "LedgerPin",
+      "usr_bob",
+      "LedgerPin",
+      "7",
+      "Grant",
+      "usr_bob:alice/books",
+      "LedgerPin",
+    ]);
+  });
+});

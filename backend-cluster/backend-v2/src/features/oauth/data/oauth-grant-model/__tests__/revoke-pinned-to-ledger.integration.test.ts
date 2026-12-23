@@ -146,3 +146,47 @@ describe("OauthGrantPostgresModel.revokePinnedToLedger", () => {
     expect(await rows()).toEqual(before);
   });
 });
+
+// Removing a collaborator, or their leaving, ends the grants that one user
+// holds pinned to the ledger, and nobody else's.
+describe("OauthGrantPostgresModel.revokeUserPinnedToLedger", () => {
+  it("removes the user's grants pinned to the repository or, unbound, naming the ledger, with their tokens and pins", async () => {
+    await connect("bob_bound", "usr_bob:alice/shared", 9);
+    // Approved under the ledger's earlier name; the stored pin follows it.
+    await connect("bob_renamed_since", "usr_bob:alice/older", 9);
+    // Approved before consent stored a repository: its next token binds to
+    // whatever holds the name, which is this ledger.
+    await connect("bob_unbound", "usr_bob:Alice/Shared");
+    // Bound elsewhere under the same name: another repository's grant.
+    await connect("bob_same_name_other_repo", "usr_bob:alice/shared", 91);
+    await connect("bob_other_ledger", "usr_bob:carol/main", 90);
+    await connect("bob_account_wide", "usr_bob");
+    await connect("alice_bound", "usr_alice:alice/shared", 9);
+    await connect("alice_unbound", "usr_alice:alice/shared");
+    await connect("bobby_bound", "usr_bobby:alice/shared", 9);
+    const before = await rows();
+
+    await model.revokeUserPinnedToLedger(db, "usr_bob", 9, "alice/shared");
+
+    const revoked = [
+      ...issuedUnder("bob_bound"),
+      ...issuedUnder("bob_renamed_since"),
+      ...issuedUnder("bob_unbound").filter(
+        (row) => !row.startsWith(`${GRANT_LEDGER_PIN_MODEL}:`),
+      ),
+    ];
+    expect(await rows()).toEqual(
+      before.filter((row) => !revoked.includes(row)),
+    );
+    for (const standing of [
+      "bob_same_name_other_repo",
+      "bob_other_ledger",
+      "bob_account_wide",
+      "alice_bound",
+      "alice_unbound",
+      "bobby_bound",
+    ]) {
+      await expect(model.findLive(db, standing)).resolves.toBeDefined();
+    }
+  });
+});

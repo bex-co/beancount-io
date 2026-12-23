@@ -14,6 +14,11 @@ import { asyncContext, getRequestContext } from "@/shared/async-context";
 import { ForbiddenError } from "@/shared/errors";
 import { MOBILE_CLIENT_ID } from "@/features/oauth/data/config";
 
+/** A PDP under which every holder can still read their pinned ledger. */
+const EVERY_HOLDER_READS = {
+  authorize: async () => ({ allowed: true }),
+} as unknown as Parameters<typeof configureLedgerPinResolver>[1];
+
 /**
  * `resolveIdentity` is the single authentication gate for GraphQL, REST, and
  * MCP (ADR 0006 D2), which makes it a single point of failure: if it is wrong,
@@ -282,11 +287,14 @@ describe("resolveIdentity — OAuth credential", () => {
       [99, "alice/p1"],
     ]);
     beforeEach(() => {
-      configureLedgerPinResolver({
-        repoIdOf: async (name) =>
-          name === "alice/p2" ? 42 : name === "alice/p1" ? 99 : undefined,
-        nameOf: async (id) => names.get(id),
-      });
+      configureLedgerPinResolver(
+        {
+          repoIdOf: async (name) =>
+            name === "alice/p2" ? 42 : name === "alice/p1" ? 99 : undefined,
+          nameOf: async (id) => names.get(id),
+        },
+        EVERY_HOLDER_READS,
+      );
     });
     afterEach(() => {
       configureLedgerPinResolver(undefined);

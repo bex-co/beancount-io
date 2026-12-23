@@ -158,9 +158,10 @@ export function buildServiceLayer(input: {
   );
   // Every plan source a tier check reads (ADR 001 D3).
   const tiers: TierDeps = { stripe, stores: storeBilling };
-  // Credential pins identify a ledger by repository ID (w23-routine/065).
+  // Credential pins identify a ledger by repository ID (w23-routine/065), and
+  // follow a rename only for a holder who can still read the ledger.
   const pins = createLedgerPinResolver(input.clients.favaClientFactory);
-  configureLedgerPinResolver(pins);
+  configureLedgerPinResolver(pins, authorization);
   const apiKey = new ApiKeyService({
     pins,
     db: input.database.db,

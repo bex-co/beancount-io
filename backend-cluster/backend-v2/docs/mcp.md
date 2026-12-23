@@ -35,8 +35,12 @@ on tools and with the `{owner}/{name}` components of resource URIs.
    and optionally fill **Ledger restriction (optional)** with `alice/books`.
    A pinned key defaults every call to that ledger and cannot widen past it; an
    unpinned key works too, but must then select `ledger: "owner/name"` on each
-   ledger tool call and name the ledger in resource URIs. A pinned key follows
-   its ledger through a rename, and deleting the ledger revokes it.
+   ledger tool call and name the ledger in resource URIs. A ledger-pinned
+   credential follows its ledger through a rename only while its holder can
+   still read the ledger; once they cannot, it is refused and never shown the
+   new name. Removing a collaborator, or their leaving, revokes the API keys
+   and OAuth grants they hold pinned to that ledger; adding them back restores
+   none of them. Deleting the ledger revokes every credential pinned to it.
 3. Copy the plaintext key when it is shown. Only its digest and display prefix
    are stored, so the plaintext cannot be retrieved later.
 4. Add the endpoint and bearer header to your MCP client's private configuration.
@@ -351,7 +355,12 @@ by the requested scopes. Neither choice is selected automatically. Account-wide
 approval works before creating a ledger; choosing to create the first ledger
 returns to the same interaction. The backend rejects an omitted choice or a
 combined ledger pin and account-wide choice. Refresh preserves the chosen
-restriction and the MCP audience.
+restriction and the MCP audience. A ledger-pinned credential follows its
+ledger through a rename only while its holder can still read the ledger; once
+they cannot, it is refused and never shown the new name, and its refresh is
+told `invalid_grant`. Removing a collaborator, or their leaving, revokes the
+API keys and OAuth grants they hold pinned to that ledger; adding them back
+restores none of them.
 
 The registry lists all tools regardless of the caller's permissions; discovery
 is not proof that a call is authorized. Identity is resolved for each HTTP

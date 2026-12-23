@@ -92,3 +92,40 @@ describe("ApiKeyPostgresModel.revokePinnedToLedger", () => {
     });
   });
 });
+
+// Removing a collaborator, or their leaving, revokes the keys that one user
+// holds pinned to the ledger, and nobody else's.
+describe("ApiKeyPostgresModel.revokeUserPinnedToLedger", () => {
+  it("revokes the user's bound and unbound keys of the ledger, and no one else's", async () => {
+    await mint("bob_bound", "usr_bob", "alice/shared", 9);
+    await mint("bob_renamed_since", "usr_bob", "alice/older", 9);
+    await mint("bob_unbound", "usr_bob", "Alice/Shared");
+    await mint("bob_other_ledger", "usr_bob", "carol/main", 90);
+    await mint("bob_same_name_other_repo", "usr_bob", "alice/shared", 91);
+    await mint("bob_account_wide", "usr_bob");
+    await mint("alice_bound", "usr_alice", "alice/shared", 9);
+    await mint("alice_unbound", "usr_alice", "alice/shared");
+    await mint("carol_bound", "usr_carol", "alice/shared", 9);
+
+    await model.revokeUserPinnedToLedger(db, "usr_bob", 9, "alice/shared", NOW);
+
+    const keys = [
+      ...(await model.listByUserId(db, "usr_bob")),
+      ...(await model.listByUserId(db, "usr_alice")),
+      ...(await model.listByUserId(db, "usr_carol")),
+    ].filter((key) => /^(bob|alice|carol)_/.test(key.id));
+    expect(
+      Object.fromEntries(keys.map((key) => [key.id, key.revokedAt])),
+    ).toEqual({
+      bob_bound: NOW,
+      bob_renamed_since: NOW,
+      bob_unbound: NOW,
+      bob_other_ledger: undefined,
+      bob_same_name_other_repo: undefined,
+      bob_account_wide: undefined,
+      alice_bound: undefined,
+      alice_unbound: undefined,
+      carol_bound: undefined,
+    });
+  });
+});

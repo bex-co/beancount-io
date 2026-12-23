@@ -3,6 +3,7 @@ import { config as shippedConfig } from "@/config/config";
 import type { ApiKey } from "@/features/apikeys/data/api-key-model";
 import { apiKeyDigest } from "@/features/apikeys/service/api-key-service";
 import { FavaApiError } from "@/foundation/fava";
+import { AUTHORIZATION_ACTIONS } from "@/server/api/authorization";
 import {
   configureLedgerPinResolver,
   resolveIdentity,
@@ -34,10 +35,17 @@ const ALICE: Identity = {
   method: "session",
   scopes: new Set(),
 };
+const BOB: Identity = {
+  userId: "usr_bob",
+  method: "session",
+  scopes: new Set(),
+};
 
 function setup(ledgerScopeRepoId: number | undefined) {
   /** The host's repositories: ID to `owner/name`. */
   const repos = new Map([[1, "alice/books"]]);
+  /** Each repository's collaborators: ID to login to permission. */
+  const members = new Map([[1, new Map([["bob", "read"]])]]);
   let nextId = 2;
   const ok = (data?: unknown) => ({ data: { success: true, data } });
   const view = (id: number) => ({
@@ -57,6 +65,21 @@ function setup(ledgerScopeRepoId: number | undefined) {
     throw new FavaApiError("missing", 404);
   };
   const api = {
+    collaborators: {
+      getLedgerCollaboratorPermission: async (
+        owner: string,
+        name: string,
+        login: string,
+      ) => ok({ permission: members.get(find(owner, name))?.get(login) }),
+      deleteLedgerCollaborator: async (
+        owner: string,
+        name: string,
+        login: string,
+      ) => {
+        members.get(find(owner, name))?.delete(login);
+        return ok();
+      },
+    },
     ledgers: {
       getLedger: async (owner: string, name: string) =>
         ok(view(find(owner, name))),
@@ -113,7 +136,10 @@ function setup(ledgerScopeRepoId: number | undefined) {
           email: `${id}@example.com`,
           ledger_username: id.replace("usr_", ""),
         }),
-        getUserByUsername: async () => null,
+        getUserByUsername: async (_db: unknown, login: string) =>
+          ["alice", "bob"].includes(login)
+            ? { id: `usr_${login}`, ledger_username: login }
+            : null,
         updateUsername: nothing,
         deleteByUserId: nothing,
       },
@@ -132,8 +158,29 @@ function setup(ledgerScopeRepoId: number | undefined) {
           if ((key.ledgerScopeRepoId ?? repoId) !== repoId) return;
           if (key.ledgerScope === ledgerId) key.revokedAt = revokedAt;
         },
+        revokeUserPinnedToLedger: jest.fn(
+          async (
+            _db: unknown,
+            userId: string,
+            repoId: number,
+            ledgerId: string,
+            revokedAt: Date,
+          ) => {
+            if (key.userId !== userId) return;
+            if ((key.ledgerScopeRepoId ?? repoId) !== repoId) return;
+            if (
+              key.ledgerScopeRepoId !== undefined ||
+              key.ledgerScope === ledgerId
+            )
+              key.revokedAt = revokedAt;
+          },
+        ),
       },
-      oauthGrant: { revokeAllForUser: nothing, revokePinnedToLedger: nothing },
+      oauthGrant: {
+        revokeAllForUser: nothing,
+        revokePinnedToLedger: nothing,
+        revokeUserPinnedToLedger: jest.fn(nothing),
+      },
       plaidItem: {
         getByUserId: none,
         getByLedgerRepoId: none,
@@ -152,7 +199,10 @@ function setup(ledgerScopeRepoId: number | undefined) {
     favaClientFactory: {
       getAdminClient: () => api,
       getPublicApiClient: async () => api,
-      getApiContext: async () => ({ favaApiClient: api }),
+      getApiContext: async (userId: string) => ({
+        favaApiClient: api,
+        favaUser: { username: userId.replace("usr_", "") },
+      }),
     },
     giteaClientFactory: {},
     plaidClient: {},
@@ -167,6 +217,8 @@ function setup(ledgerScopeRepoId: number | undefined) {
 
   return {
     key,
+    database,
+    members,
     services,
     workflows,
     recreate: (fullName = "alice/books") => repos.set(nextId++, fullName),
@@ -254,6 +306,97 @@ describe("a credential pinned to one ledger", () => {
       expect(f.key.revokedAt).toBeInstanceOf(Date);
       await expect(f.reaches()).resolves.toBeUndefined();
       await expect(f.pinReaches()).resolves.toBeUndefined();
+    },
+  );
+
+  it("asks the PDP whether its holder can read the ledger only once its name has changed", async () => {
+    const f = setup(1);
+    const authorize = jest.spyOn(f.services.authorization, "authorize");
+    await expect(f.reaches()).resolves.toBe("alice/books");
+    expect(authorize).not.toHaveBeenCalled();
+
+    await f.workflows.ledger.updateLedger({
+      identity: ALICE,
+      ledgerId: "alice/books",
+      input: { name: "household" },
+    });
+    authorize.mockClear();
+
+    await expect(f.reaches()).resolves.toBe("alice/household");
+    expect(authorize).toHaveBeenCalledTimes(1);
+    expect(authorize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: AUTHORIZATION_ACTIONS.LEDGER_METADATA_READ,
+        resource: "ledger:alice/household",
+        principal: expect.objectContaining({
+          userId: "usr_bob",
+          method: "apikey",
+          ledgerScope: "alice/household",
+        }),
+      }),
+    );
+  });
+
+  // A collaborator removed before removal revoked anything, or a reader of a
+  // ledger made private, kept a key that followed every rename.
+  it("is refused after a rename once its holder cannot read the ledger, and introspects as inactive", async () => {
+    const f = setup(1);
+    const introspect = () =>
+      f.services.tokenIntrospection.introspect(BOB, { token: PLAINTEXT });
+    await expect(introspect()).resolves.toMatchObject({
+      active: true,
+      bio_ledger_scope: "alice/books",
+    });
+
+    f.members.get(1)!.delete("bob");
+    // Under the name it was minted for, each request's own check decides.
+    await expect(f.reaches()).resolves.toBe("alice/books");
+    await f.workflows.ledger.updateLedger({
+      identity: ALICE,
+      ledgerId: "alice/books",
+      input: { name: "household" },
+    });
+
+    await expect(f.reaches()).resolves.toBeUndefined();
+    await expect(introspect()).resolves.toEqual({ active: false });
+    // Refused, not revoked: the refusal lasts while the holder cannot read
+    // the ledger. Removal through the API revokes the key itself.
+    expect(f.key.revokedAt).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "removed by the owner",
+      (f: ReturnType<typeof setup>) =>
+        f.workflows.ledgerCollaborators.deleteCollaborator({
+          identity: ALICE,
+          ledgerId: "alice/books",
+          collaborator: "bob",
+        }),
+    ],
+    [
+      "leaving",
+      (f: ReturnType<typeof setup>) =>
+        f.workflows.ledgerCollaborators.leaveLedger({
+          identity: BOB,
+          ledgerId: "alice/books",
+        }),
+    ],
+  ])(
+    "is revoked when its holder is %s, and adding them back restores nothing",
+    async (_how, end) => {
+      const f = setup(1);
+      await expect(f.reaches()).resolves.toBe("alice/books");
+
+      await end(f);
+
+      expect(f.members.get(1)!.has("bob")).toBe(false);
+      expect(f.key.revokedAt).toBeInstanceOf(Date);
+      expect(
+        f.database.models.oauthGrant.revokeUserPinnedToLedger,
+      ).toHaveBeenCalledWith(expect.anything(), "usr_bob", 1, "alice/books");
+      f.members.get(1)!.set("bob", "read");
+      await expect(f.reaches()).resolves.toBeUndefined();
     },
   );
 });

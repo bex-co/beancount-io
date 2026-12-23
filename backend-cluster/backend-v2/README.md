@@ -424,7 +424,7 @@ produce that identical body on purpose — a response that distinguished them
 would let a caller enumerate which credentials were once real and when each was
 revoked.
 
-Three things to know before you build against it:
+What to know before you build against it:
 
 - **It is never anonymous.** The endpoint requires its own credential. Without
   that rule it would turn any stolen token into "valid, user X, may write
@@ -442,6 +442,12 @@ Three things to know before you build against it:
   or `{issuer}/api-gateway/mcp` for the token an MCP host holds, which REST and
   GraphQL refuse. Once its grant is revoked, the token reads inactive at the
   same moment every surface starts refusing it.
+- **`bio_ledger_scope` is the pinned ledger's current name.** A
+  ledger-pinned credential follows its ledger through a rename only while its
+  holder can still read the ledger; once they cannot, it is refused and never
+  shown the new name, and reads inactive here. Removing a collaborator, or
+  their leaving, revokes the API keys and OAuth grants they hold pinned to that
+  ledger; adding them back restores none of them.
 
 Fields prefixed `bio_` are ours rather than RFC 7662; everything else is the
 standard document. The same operation is on GraphQL as `Query.introspectToken`.
@@ -873,7 +879,11 @@ The backend serves a stateless Streamable HTTP endpoint at
 `/api-gateway/mcp`. Connect with an OAuth grant for that resource or a `bcio_`
 API key. Ledger tools accept `ledger: "owner/name"`; a ledger-pinned credential
 defaults to its pin and cannot select a different ledger. Unpinned credentials
-must select a ledger per call; account tools need no ledger.
+must select a ledger per call; account tools need no ledger. A ledger-pinned
+credential follows its ledger through a rename only while its holder can still
+read the ledger; once they cannot, it is refused and never shown the new name.
+Removing a collaborator, or their leaving, revokes the API keys and OAuth
+grants they hold pinned to that ledger; adding them back restores none of them.
 
 ```json
 {

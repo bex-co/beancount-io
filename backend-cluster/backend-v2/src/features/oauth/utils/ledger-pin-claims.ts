@@ -67,6 +67,11 @@ export function userIdOf(accountId: string): string {
   return accountId.split(":")[0];
 }
 
+/** The ledger an account id is pinned to, or "" for an account-wide one. */
+export function ledgerIdOf(accountId: string): string {
+  return accountId.split(":").slice(1).join(":");
+}
+
 /**
  * The pin claims for an access token, from the grant's account id
  * (`userId:ledgerId` for a grant pinned to one ledger, `userId` otherwise).
@@ -88,7 +93,7 @@ export async function ledgerPinClaims(
   grant: GrantPin | undefined,
   resolve: (pin: { name: string }) => Promise<{ repoId?: number } | null>,
 ): Promise<{ ledger_id?: string; ledger_repo_id?: number }> {
-  const ledgerId = accountId.split(":").slice(1).join(":");
+  const ledgerId = ledgerIdOf(accountId);
   if (!ledgerId) return { ledger_id: undefined };
 
   const bound = await grant?.boundRepoId();

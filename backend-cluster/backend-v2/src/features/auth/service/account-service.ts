@@ -521,7 +521,9 @@ export class AccountService implements IAccountService {
     // The account's own credentials went in the transaction; these are
     // collaborators'.
     for (const ledger of ownedLedgers) {
-      await revokePinnedCredentials(this.models, this.db, ledger, { userId });
+      await revokePinnedCredentials(this.models, this.db, ledger, {
+        context: { userId },
+      });
     }
 
     // Delete Redis data (separate storage, outside transaction)

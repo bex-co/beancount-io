@@ -1,6 +1,7 @@
 import {
   GRANT_LEDGER_PIN_MODEL,
   grantLedgerPins,
+  ledgerIdOf,
   ledgerPinClaims,
   userIdOf,
 } from "@/features/oauth/utils/ledger-pin-claims";
@@ -22,6 +23,7 @@ import {
   accountMayAuthenticate,
   API_SCOPES,
   assertSessionIdentity,
+  oauthGrantMayRefresh,
   resolveLedgerPin,
 } from "@/server/api/identity";
 import { identityFromState } from "@/server/rest/identity-middleware";
@@ -441,12 +443,28 @@ export function setOidcRoutes(
     //
     // No account means refused: `invalid_grant` on a token request, 401 on
     // UserInfo, and the login prompt (`policy` above) on an authorization.
-    findAccount: async (_ctx, sub) => {
+    // A refresh is also refused when its grant's pinned ledger was renamed
+    // and its holder can no longer read it (`oauthGrantMayRefresh`).
+    findAccount: async (_ctx, sub, token) => {
+      const userId = userIdOf(sub);
       const user = await layers.database.models.user.getById(
         layers.database.db,
-        userIdOf(sub),
+        userId,
       );
       if (!user || !accountMayAuthenticate(user)) return undefined;
+      const ledgerId = ledgerIdOf(sub);
+      if (token?.kind === "RefreshToken" && token.grantId && ledgerId) {
+        const mayRefresh = await oauthGrantMayRefresh({
+          userId,
+          clientId: token.clientId,
+          scopes: token.scope?.split(" ") ?? [],
+          ledgerId,
+          ledgerRepoId: await ledgerPins
+            .of({ grantId: token.grantId, accountId: sub })
+            .boundRepoId(),
+        });
+        if (!mayRefresh) return undefined;
+      }
       return {
         accountId: sub,
         claims: (_use, scope): IdentityClaims => {

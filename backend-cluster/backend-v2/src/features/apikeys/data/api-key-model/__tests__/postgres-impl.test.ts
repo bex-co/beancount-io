@@ -64,4 +64,26 @@ describe("ApiKeyPostgresModel", () => {
     );
     expect(predicate.params).toEqual([7, "alice/books"]);
   });
+
+  // Also run against Postgres (revoke-pinned-to-ledger integration test).
+  it("revokes one user's live keys pinned to the ledger, and no one else's", async () => {
+    const revokedAt = new Date("2026-08-29T00:00:00.000Z");
+    await new ApiKeyPostgresModel().revokeUserPinnedToLedger(
+      mockDb,
+      "usr_bob",
+      7,
+      "Alice/books",
+      revokedAt,
+    );
+
+    expect(mockDb.set).toHaveBeenCalledWith({
+      revokedAt,
+      updatedAt: revokedAt,
+    });
+    const predicate = new PgDialect().sqlToQuery(mockDb.where.mock.calls[0][0]);
+    expect(predicate.sql).toBe(
+      '("api_keys"."user_id" = $1 and ("api_keys"."revoked_at" is null and ("api_keys"."ledger_scope_repo_id" = $2 or ("api_keys"."ledger_scope_repo_id" is null and lower("api_keys"."ledger_scope") = $3))))',
+    );
+    expect(predicate.params).toEqual(["usr_bob", 7, "alice/books"]);
+  });
 });

@@ -28,6 +28,19 @@ export interface IOauthGrantModel {
   revokePinnedToLedger(db: DbExecutor, ledgerRepoId: number): Promise<void>;
 
   /**
+   * Delete the grants one user holds pinned to one ledger, and every row
+   * issued under them: those whose stored pin names the repository, and
+   * those with no stored pin whose account id names `ledgerId`. Every other
+   * user's grants, and this user's other grants, stay.
+   */
+  revokeUserPinnedToLedger(
+    db: DbExecutor,
+    userId: string,
+    ledgerRepoId: number,
+    ledgerId: string,
+  ): Promise<void>;
+
+  /**
    * The grant an access token was issued under, if it still stands: present
    * and unexpired, read exactly as the provider reads it. Revocation, refresh
    * reuse, a password reset and account deletion all delete the grant row.
