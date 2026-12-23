@@ -882,6 +882,10 @@ must select a ledger per call; account tools need no ledger.
 }
 ```
 
+With OAuth, Claude, Claude Code, ChatGPT, Codex and VS Code need only the URL.
+Cursor also needs `"auth": { "CLIENT_ID": "cursor" }`, and Cline the client id
+`cline`; see [per-host notes](./docs/mcp.md#per-host-notes).
+
 Beancount.io's hosted endpoint is listed on the official MCP Registry as
 `io.beancount/beancount`, so registry-aware clients add it from a list and sign
 in with OAuth; see [From the MCP Registry](./docs/mcp.md#from-the-mcp-registry).

@@ -3,6 +3,7 @@
     "beancount": {
       "type": "streamableHttp",
       "url": "https://beancount.io/api-gateway/mcp",
+      "oauthClient": { "clientId": "cline" },
       "disabled": false,
       "autoApprove": []
     }

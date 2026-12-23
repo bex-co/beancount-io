@@ -247,7 +247,8 @@ current signed-in web client's actual supported path is
 [Settings → Connectors](https://app.lobehub.com/settings/connector) →
 **Add Custom Connector** (the dialog says Add Custom MCP Skill).
 Streamable HTTP, beancount-io and the canonical endpoint are selected, with
-OAuth and automatic dynamic client registration (client ID/secret left blank).
+OAuth and the client ID and secret left blank: LobeHub then identifies itself by
+its own metadata document, `https://app.lobehub.com/oauth/connector/client-metadata.json`.
 
 Authorize & Connect reaches the real Beancount.io consent page returning to
 app.lobehub.com. It requests openid/offline_access/profile/email and

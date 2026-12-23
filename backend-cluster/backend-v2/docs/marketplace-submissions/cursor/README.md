@@ -1,6 +1,14 @@
 # Cursor marketplace preparation
 
 This package contains one hosted MCP connection with URL-based OAuth discovery.
+
+**Client ID.** Cursor signs in with the fixed client ID `cursor`, set as
+`"auth": { "CLIENT_ID": "cursor" }` beside `url`
+([setup](../../mcp.md#cursor)). The two configurations clients install,
+`official/mcp.json` and `directory/.mcp.json`, still carry only the URL. They
+install from `main`, so they gain the ID once beancount.io accepts it, together
+with the cursor.directory entry and the official submission.
+
 `official/` follows Cursor's `.cursor-plugin/plugin.json` and `mcp.json` format;
 `directory/` supplies the separate `.mcp.json` detected by cursor.directory.
 Neither package contains skills, a local server, API keys or automatic approvals.

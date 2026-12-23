@@ -157,7 +157,8 @@ Code:
 claude mcp add --transport http beancount https://<APP_DOMAIN>/api-gateway/mcp
 ```
 
-then sign in from `/mcp`. A host that takes a header can instead send a
+then sign in from `/mcp`. Cursor also needs `"auth": { "CLIENT_ID": "cursor" }`
+beside `url` in its `mcp.json`, and Cline needs the client id `cline`. A host that takes a header can instead send a
 personal access token from Settings → Personal access tokens as
 `Authorization: Bearer <token>`. The [MCP docs](../../backend-cluster/backend-v2/docs/mcp.md)
 have the tools, the credentials, and notes for each client.
