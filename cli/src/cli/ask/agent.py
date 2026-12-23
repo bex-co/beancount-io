@@ -657,8 +657,13 @@ def make_agent(
         try:
             # Rows and columns, not the rendered table: the row count, a visible
             # zero and a bounded result all need the typed shape (`ask.results`).
+            # Each number at the digits `bea query` prints, since the model
+            # copies them to a person (w1/675). The helper ships in this
+            # release, so it always knows the option.
             # After `--`, so a query that begins with a dash stays a query.
-            data = launch.helper_json(["query", "--file", str(ctx.deps.file), "--format", "json", "--", query])
+            data = launch.helper_json(
+                ["query", "--file", str(ctx.deps.file), "--format", "json", "--display-digits", "--", query]
+            )
         except BeaError as exc:
             raise ModelRetry(_query_failure(exc)) from exc
         return format_result(query, data)

@@ -17,7 +17,8 @@ wrong answers rather than cosmetics:
   transaction" put a 15,000-row table into the request body, which the gateway
   refuses with `request entity too large` (w3-routine/448).
 
-So the tool asks the engine for rows and columns (`--format json`) and renders
+So the tool asks the engine for rows and columns (`--format json`, each number
+at the digits `bea query`'s table prints: `--display-digits`) and renders
 them here: a row count, the relation and what one of its rows is, cells whose
 zero is visible, footnotes for the two mistakes the shape of BQL invites, and a
 documented truncation budget that the model is told about so it can disclose it.
@@ -173,7 +174,7 @@ def _row_grain(query: str, table: str) -> str:
 def format_result(query: str, answer: Mapping[str, Any]) -> str:
     """One query's rows, as the text the model is given.
 
-    `answer` is the engine's `query --format json` envelope: `columns` carrying
+    `answer` is the engine's `query --format json --display-digits` envelope: `columns` carrying
     a name and a declared type, and JSON-ready `rows`.
     """
     columns = list(answer.get("columns") or [])

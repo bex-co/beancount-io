@@ -716,20 +716,32 @@ def _remedy_for(file: Path, *, json_mode: bool) -> str:
 
 
 def rows_answer(
-    file: Path, query_string: str, *, allow_errors: bool = False, numberify: bool = False
+    file: Path,
+    query_string: str,
+    *,
+    allow_errors: bool = False,
+    numberify: bool = False,
+    display_digits: bool = False,
 ) -> dict[str, Any]:
     """Columns, rows and load errors for one query, as JSON the frontend renders.
 
     The rows are JSON-ready: amounts as strings, a lot keeping the acquisition
-    date and label that tell it from another lot at the same price.
+    date and label that tell it from another lot at the same price. Numbers
+    are exact, division residue included, unless `display_digits` asks for
+    the digits the text table prints (`_displayed_rows`).
     """
+    if display_digits and numberify:
+        raise protocol.UsageError("--display-digits cannot be combined with --numberify.")
     # Built only when a hint is printed: a query that succeeds asks nothing of the cwd.
     _REMEDY.set(lambda: _remedy_for(file, json_mode=True))
     conn = connect(file)
     errors = _gate(format_errors(conn.errors, file), allow_errors, file)
-    cursor = _executed(conn, query_string, conn.execute, errors, file=file)
-    rows = cursor.fetchall() if cursor.description is not None else []
-    description = cursor.description
+    if display_digits:
+        description, rows = _executed(conn, query_string, partial(_displayed_rows, conn), errors, file=file)
+    else:
+        cursor = _executed(conn, query_string, conn.execute, errors, file=file)
+        rows = cursor.fetchall() if cursor.description is not None else []
+        description = cursor.description
     if numberify and description is not None:
         from beanquery.numberify import numberify_results
 
@@ -2911,6 +2923,61 @@ def _marked_sums(query: Any, description: Sequence[Any]) -> list[Any]:
     ]
 
 
+def _displayed_rows(conn: Any, statement: str) -> tuple[Any, list[list[Any]]]:
+    """A query's columns and typed rows, each number at the digits its text table prints (w1/675).
+
+    `bea ask`'s query tool needs the types, which tell an empty inventory from
+    an empty set, but the model copies its figures to a person: three shares
+    bought for `{{1000.00 USD}}` cost `999.9999999999999999999999999 USD` in
+    the exact rows and `1000.00 USD` in the table. The table's own renderers
+    size each column here, so the two cannot disagree.
+    """
+    from beancount.core.amount import Amount
+    from beancount.core.inventory import Inventory
+    from beancount.core.position import Cost, Position
+    from beanquery.query_render import RenderContext
+
+    from bea_engine.report import written_precision
+
+    # Compiled here rather than through a cursor, as the shell does: which
+    # columns sum is read off the targets.
+    query = conn.compile(conn.parse(statement))
+    description, rows = query()
+    if not description or not rows:
+        return description, rows or []
+    entries = conn.tables["entries"]
+    ctx = RenderContext(_text_context(written_precision(entries.entries, entries.options)))
+    shown = [list(row) for row in rows]
+    with _fixed_point_text():
+        for index, column in enumerate(_marked_sums(query, description)):
+            if column.datatype not in (Decimal, _SummedNumber, Amount, Cost, Position, Inventory):
+                continue
+            renderer = _renderer_for(column.datatype, ctx)
+            for row in rows:
+                if row[index] is not None:
+                    renderer.update(row[index])
+            renderer.prepare()
+            for row in shown:
+                if row[index] is not None:
+                    row[index] = _displayed(renderer, row[index])
+    return description, shown
+
+
+def _displayed(renderer: Any, value: Any) -> Any:
+    """The value with each number as a primed text renderer prints it; an inventory as the list of its positions."""
+    from beancount.core.inventory import Inventory
+    from beancount.core.position import Cost, Position
+
+    if isinstance(value, Inventory):
+        return [_displayed(renderer.renderers[position.units.currency], position) for position in value]
+    if isinstance(value, Position):
+        cost = value.cost and renderer.cost_renderer.shown(value.cost)
+        return value._replace(units=renderer.units_renderer.shown(value.units), cost=cost)
+    if isinstance(value, Cost):
+        return renderer.amount_renderer.shown(value)
+    return renderer.shown(value)
+
+
 def _whole(value: Decimal) -> Decimal:
     """A positive-exponent decimal as the same number with its zeros written out.
 
@@ -2984,7 +3051,7 @@ def _text_renderers() -> dict[type, type]:
             places = max(clean or self.places, kept)
             self.places = max([places, *(_significant_places(value, places, self.summed) for value in noisy)])
             for value in self.values:
-                shown = self._shown(value)
+                shown = self.shown(value)
                 if shown.is_finite():
                     super().update(shown)
                 else:
@@ -2992,7 +3059,8 @@ def _text_renderers() -> dict[type, type]:
             self.values.clear()
             return int(super().prepare())
 
-        def _shown(self, value: Decimal) -> Decimal:
+        def shown(self, value: Decimal) -> Decimal:
+            """The number as this column prints it, once `prepare` has sized the column."""
             if not value.is_finite():
                 return value
             value = _whole(value)
@@ -3001,7 +3069,7 @@ def _text_renderers() -> dict[type, type]:
             return value if value else value.copy_abs()
 
         def format(self, value: Decimal) -> str:
-            value = self._shown(value)
+            value = self.shown(value)
             if not value.is_finite():
                 return str(value).rjust(self.nintegral).ljust(self.maxwidth)
             # Upstream's padding with a fixed-point spelling: the widths it
@@ -3071,11 +3139,13 @@ def _text_renderers() -> dict[type, type]:
             self.values.clear()
             return int(super().prepare())
 
+        def shown(self, value: Any) -> Any:
+            """The amount, or the per-unit cost, at the digits this column prints, once every value is in."""
+            number = self.quantize(value.number, value.currency)
+            return value._replace(number=number if number else number.copy_abs())
+
         def format(self, value: Any) -> str:
-            number = value.number
-            if isinstance(number, Decimal) and number.is_signed() and not self.quantize(number, value.currency):
-                value = value._replace(number=number.copy_abs())
-            return str(super().format(value))
+            return str(super().format(self.shown(value)))
 
     class SummedInventoryRenderer(query_render.InventoryRenderer):  # type: ignore[misc]
         """Upstream's inventory column, whose units are sums (w1/326)."""

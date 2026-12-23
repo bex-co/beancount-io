@@ -153,6 +153,10 @@ def query(
     numberify: Annotated[
         bool, typer.Option("--numberify", "-m", help="Split amounts into per-currency columns.")
     ] = False,
+    display_digits: Annotated[
+        bool,
+        typer.Option("--display-digits", help="With --format json, give each number the digits --format text prints."),
+    ] = False,
     allow_errors: Annotated[
         bool, typer.Option("--allow-errors", help="Answer even when the ledger has load errors.")
     ] = False,
@@ -163,8 +167,9 @@ def query(
     """Run one query and answer with its result.
 
     `--format json` answers `{"columns": [...], "rows": [...]}` with amounts as
-    strings. Any other format answers `{"text": "..."}` holding upstream's own
-    rendering, dispatched through the shell so `PRINT` prints directives rather
+    strings, exact unless `--display-digits` asks for the text table's. Any
+    other format answers `{"text": "..."}` holding upstream's own rendering,
+    dispatched through the shell so `PRINT` prints directives rather
     than a `ROW(*)` table.
 
     Both shapes also carry `errors`, the ledger's load errors formatted as
@@ -176,8 +181,16 @@ def query(
         from bea_engine import query as bql
 
         resolved = _ledger(file)
+        if display_digits and format != "json":
+            raise protocol.UsageError("--display-digits needs --format json.")
         if format == "json":
-            answer.data = bql.rows_answer(resolved, query_string, allow_errors=allow_errors, numberify=numberify)
+            answer.data = bql.rows_answer(
+                resolved,
+                query_string,
+                allow_errors=allow_errors,
+                numberify=numberify,
+                display_digits=display_digits,
+            )
         else:
             answer.data = bql.text_answer(
                 resolved,
