@@ -135,6 +135,12 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black80,
       textAlign: "center",
     },
+    // Starts where a state does and ends clear of the bottom like a transaction.
+    sourceContent: {
+      paddingHorizontal: gutter,
+      paddingTop: 32,
+      paddingBottom: 40,
+    },
     // The page's one action, so it reads as one (Back on a missing entry's page
     // is drawn the same). The padding keeps it clear of the source at every text
     // size and makes one line of label a tap box over 44 pt (w23-routine/467).
@@ -774,46 +780,52 @@ const TransactionDetailImpl = ({
             headerRight: () => null,
           }}
         />
-        <View style={styles.stateContainer}>
-          {loading ? (
-            <DetailSkeleton />
-          ) : error ? (
-            // A cold link whose read failed (not "gone": that returned above)
-            // is not "no data": it can be retried (w21/296). `flush`: the
-            // state container already insets it (w23-routine/352).
-            <CardLoadFailure flush onRetry={retryContext} />
-          ) : sourceSlice ? (
-            // The plugin's source has no parsed entry, only its written text
-            // (w21/660): show that, and let a writer edit it.
-            <View>
-              <View style={LTR_SOURCE}>
-                <Text
-                  key={`source-slice-${fontScale}`}
-                  style={styles.sourceSlice}
-                  selectable
-                >
-                  {entrySourceText(sourceSlice)}
-                </Text>
-              </View>
-              {canWrite && sha256sum ? (
-                <Pressable
-                  style={styles.sourceEdit}
-                  onPress={() => handleEdit(kind ?? undefined)}
-                  accessibilityRole="button"
-                  accessibilityLabel={editLabel}
-                >
-                  <Text key={`edit-${fontScale}`} style={styles.sourceEditText}>
-                    {editLabel}
-                  </Text>
-                </Pressable>
-              ) : null}
+        {sourceSlice && !loading && !error ? (
+          // The plugin's source has no parsed entry, only its written text
+          // (w21/660): show that, and let a writer edit it. It can be taller
+          // than the screen, so it scrolls (w23-routine/468).
+          <ScrollView
+            contentContainerStyle={styles.sourceContent}
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={LTR_SOURCE}>
+              <Text
+                key={`source-slice-${fontScale}`}
+                style={styles.sourceSlice}
+                selectable
+              >
+                {entrySourceText(sourceSlice)}
+              </Text>
             </View>
-          ) : (
-            <Text key={`no-data-${fontScale}`} style={styles.stateText}>
-              {t("journalNoData")}
-            </Text>
-          )}
-        </View>
+            {canWrite && sha256sum ? (
+              <Pressable
+                style={styles.sourceEdit}
+                onPress={() => handleEdit(kind ?? undefined)}
+                accessibilityRole="button"
+                accessibilityLabel={editLabel}
+              >
+                <Text key={`edit-${fontScale}`} style={styles.sourceEditText}>
+                  {editLabel}
+                </Text>
+              </Pressable>
+            ) : null}
+          </ScrollView>
+        ) : (
+          <View style={styles.stateContainer}>
+            {loading ? (
+              <DetailSkeleton />
+            ) : error ? (
+              // A cold link whose read failed (not "gone": that returned above)
+              // is not "no data": it can be retried (w21/296). `flush`: the
+              // state container already insets it (w23-routine/352).
+              <CardLoadFailure flush onRetry={retryContext} />
+            ) : (
+              <Text key={`no-data-${fontScale}`} style={styles.stateText}>
+                {t("journalNoData")}
+              </Text>
+            )}
+          </View>
+        )}
       </SafeAreaView>
     );
   }

@@ -66,28 +66,26 @@ function element(root: ts.Node, tag: string, needle: string): ts.JsxElement {
 }
 
 /** The key in `style={styles.<key>}`, or "" for an element with no style. */
-function styleKey(node: ts.JsxElement): string {
+function styleKey(node: ts.JsxElement, name = "style"): string {
   const attribute = node.openingElement.attributes.properties
     .filter(ts.isJsxAttribute)
-    .find((attr) => attr.name.getText() === "style");
+    .find((attr) => attr.name.getText() === name);
   return (
     /^\{styles\.(\w+)\}$/.exec(attribute?.initializer?.getText() ?? "")?.[1] ??
     ""
   );
 }
 
+const screen = ts.createSourceFile(
+  file,
+  text,
+  ts.ScriptTarget.Latest,
+  true,
+  ts.ScriptKind.TSX,
+);
+
 describe("the edit action under an entry's source", () => {
-  const button = element(
-    ts.createSourceFile(
-      file,
-      text,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TSX,
-    ),
-    "Pressable",
-    "{editLabel}",
-  );
+  const button = element(screen, "Pressable", "{editLabel}");
   const label = element(button, "Text", "{editLabel}");
 
   for (const name of ["light", "dark"] as ThemeName[]) {
@@ -100,7 +98,7 @@ describe("the edit action under an entry's source", () => {
       expect(
         colorUtils.contrastRatio(
           drawn.color,
-          styles.stateContainer.backgroundColor,
+          styles.container.backgroundColor,
         ) >= 4.5,
       ).toBe(true);
       expect(styles.stateText.color).toBe(theme.black80);
@@ -115,5 +113,34 @@ describe("the edit action under an entry's source", () => {
     const line = styles[styleKey(label)].fontSize;
     expect(line + padding * 2 >= spacing.iconActionSize).toBe(true);
     expect(padding >= spacing.space.lg).toBe(true);
+  });
+});
+
+// w23-routine/468: the source was drawn in the box made for a skeleton or one
+// sentence, which does not scroll, so a query longer than the screen lost its
+// end and the edit action under it.
+describe("an entry's source that is taller than the screen", () => {
+  it("scrolls, with the edit action at its end", () => {
+    const page = element(screen, "ScrollView", "{editLabel}");
+    const source = page.getText().indexOf("{entrySourceText(sourceSlice)}");
+    expect(source > 0).toBe(true);
+    expect(source < page.getText().indexOf("{editLabel}")).toBe(true);
+
+    const styles = stylesIn("light");
+    const content = styles[styleKey(page, "contentContainerStyle")];
+    // Content held to the height of the screen has nothing to scroll to.
+    for (const key of ["flex", "height", "maxHeight"]) {
+      expect(content[key]).toBe(undefined);
+    }
+    expect(content.paddingBottom).toBe(styles.scrollContent.paddingBottom);
+  });
+
+  it("starts where the page's skeleton and its one sentence do", () => {
+    const styles = stylesIn("light");
+    const page = element(screen, "ScrollView", "{editLabel}");
+    const content = styles[styleKey(page, "contentContainerStyle")];
+    const state = styles.stateContainer;
+    expect(content.paddingTop).toBe(state.paddingTop);
+    expect(content.paddingHorizontal).toBe(state.paddingHorizontal);
   });
 });
