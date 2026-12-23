@@ -31,6 +31,7 @@ import {
 } from "@/foundation/ledger-api-types";
 import BigNumber from "bignumber.js";
 import { subtractDecimal } from "./balance-residual";
+import { codePoints, padEnd, padStart } from "./code-point-width";
 import { isIsoDate } from "./directive-filter";
 import type { EntryDocumentFiles } from "./document-files";
 import { documentFilePath } from "./document-validation";
@@ -838,17 +839,6 @@ function renderPositionString(
   }
   return str;
 }
-
-/**
- * A width as Python's `len()` and format widths count it, in code points: a
- * character above U+FFFF (🍕, 𝐀) is two UTF-16 units and one column, and
- * counting units wrote its line one column short (w31-routine/656).
- */
-const codePoints = (value: string) => [...value].length;
-const blanks = (value: string, to: number) =>
-  " ".repeat(Math.max(0, to - codePoints(value)));
-const padEnd = (value: string, to: number) => value + blanks(value, to);
-const padStart = (value: string, to: number) => blanks(value, to) + value;
 
 /** Port of beancount `align_position_strings`: align on the first currency char. */
 function alignPositionStrings(strings: string[]): {

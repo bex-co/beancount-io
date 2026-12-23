@@ -2,6 +2,11 @@ import type { AmountValue, CellValue, QueryResult } from "@rustledger/wasm";
 import BigNumber from "bignumber.js";
 import { formatCellValue } from "@/foundation/rustledger";
 import {
+  codePoints,
+  padEnd,
+  padStart,
+} from "@/foundation/rustledger/code-point-width";
+import {
   bookedNumber,
   decimalTextWithPythonContext,
 } from "@/foundation/rustledger/decimal-context";
@@ -661,11 +666,11 @@ function alignDecimalColumn(values: string[]): string[] {
   });
 }
 
+/** A header over its column, which is sized to hold it (w23-routine/138). */
 function center(value: string, width: number): string {
-  const clipped = value.slice(0, width);
-  const padding = Math.max(0, width - clipped.length);
+  const padding = Math.max(0, width - codePoints(value));
   const left = Math.floor(padding / 2);
-  return `${" ".repeat(left)}${clipped}${" ".repeat(padding - left)}`;
+  return `${" ".repeat(left)}${value}${" ".repeat(padding - left)}`;
 }
 
 /**
@@ -675,7 +680,8 @@ function center(value: string, width: number): string {
  * data width), numeric columns are right-aligned, booleans are
  * upper-case, and set values use the renderer's two-space separator.
  * A newline inside a column name flattens to a space: values may span
- * lines, but a header must stay on one.
+ * lines, but a header must stay on one. Widths count code points, as stock's
+ * `len()` does, so an emoji is one column (w31-routine/657).
  */
 export function queryResultToText(
   engineResult: QueryResult,
@@ -700,9 +706,9 @@ export function queryResultToText(
       values,
       width: Math.max(
         1,
-        headers[index]?.length ?? 0,
+        codePoints(headers[index] ?? ""),
         dtype === "date" ? 10 : 0,
-        ...values.map((value) => value.length),
+        ...values.map(codePoints),
       ),
       rightAligned: dtype === "Decimal" || dtype === "int",
     };
@@ -717,8 +723,8 @@ export function queryResultToText(
       .map((column) => {
         const value = column.values[rowIndex];
         return column.rightAligned
-          ? value.padStart(column.width)
-          : value.padEnd(column.width);
+          ? padStart(value, column.width)
+          : padEnd(value, column.width);
       })
       .join("  "),
   );
