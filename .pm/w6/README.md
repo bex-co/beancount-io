@@ -455,6 +455,7 @@ Prioritize the major correctness findings (PRINT/FROM/JOURNAL, authored location
 
 ## Milestones
 
+- [ ] **m14** — [Upgrade Rustledger without breaking ledger queries](./m14/README.md) (11 tasks; A1) — t001–t010 done: 0.25.0 pinned, CI green, and the local Docker stack answers through the Query page, REST, GraphQL and MCP; t011 closes it once the change lands.
 - [x] **m13** — [Help readers fix a refused BQL query](./done/m13/README.md) (8 tasks; A1/A2) ← user request via /pmx, 2026-12-08; user routed to w6. All thirteen refusals and quote diagnostics passed production verification on December 9.
 
 - [ ] **m12** — [Publish the hosted MCP connector on Muse and Gemini Apps](blocked/m12/README.md) (9 tasks; A3/A1/A2) ← explicit owner request2026-10-30. **Next:** independent t001 Muse intake and t003 Gemini Connected Console/domain/auth; actual accepted receipts, public availability and native accounting remain required. — **blocked:** Muse publisher authenticator; Google production publishing preview request accepted, awaiting selection; registered review/public/native and closing tasks defer.
