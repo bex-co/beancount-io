@@ -1558,7 +1558,16 @@ cells, as 0.24 had neither. A `SELECT *` over `#entries`, the one table whose
 `*` lists both, answers with each entry's own place from the snapshot, NULL
 for an entry a plugin made. A name an alias gives another item (`payee AS
 filename`) is that item. `yarn verify:rustledger` checks both sides
-(`queries-beside-diagnostics.ts`).
+(`queries-beside-diagnostics.ts`), and the answers over included files
+(`verifySourceLocations`, w6/026).
+
+On a ledger queried as written, the engine still reads the two keys as NULL,
+where stock has them, in a few lookups: `entry_meta()`, `meta()` and
+`any_meta()` over a named postings table (`FROM postings`, `FROM #postings`),
+`open_meta(account, 'lineno')`, and the `meta` of `#transactions` and `#notes`.
+A filter such as `WHERE entry_meta('filename') ~ 'x'` matches no row there.
+Select from the default table, or read `filename`, `lineno`, `meta['lineno']`
+or `entry.meta['lineno']`, which answer over a named postings table too.
 
 ## A padding transaction's metadata
 

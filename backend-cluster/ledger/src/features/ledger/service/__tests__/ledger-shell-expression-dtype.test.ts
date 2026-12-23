@@ -202,6 +202,16 @@ describe("expression dtypes on empty input", () => {
     ).toEqual(["int", "Decimal", "date", "str"]);
   });
 
+  it("types lineno as the int its rows hold (w6/026)", () => {
+    expect(
+      emptyDtypes("SELECT filename, lineno, max(lineno) WHERE FALSE", [
+        "filename",
+        "lineno",
+        "max(lineno)",
+      ]),
+    ).toEqual(["str", "int", "int"]);
+  });
+
   it("types literals as their unfiltered selves", () => {
     expect(
       emptyDtypes("SELECT 1, 'a', 1.5, TRUE, NULL WHERE FALSE", [

@@ -15147,6 +15147,128 @@ async function verifyQuotedColumns(): Promise<void> {
   );
 }
 
+/** Two included files, one nested; both entry headers sit above metadata. */
+const SOURCE_PLACES: Record<string, string> = {
+  "main.bean": `2025-01-01 open Assets:Bank
+2025-01-01 open Assets:Due
+2025-01-01 open Income:Sales
+2025-01-01 open Expenses:Food
+include "transactions/invoicing.bean"
+`,
+  "transactions/invoicing.bean": `; Invoices
+2026-01-23 * "Contoso" "Invoice 7"
+  invoice: "INV-7"
+  due: 2026-02-22
+  Assets:Due  9500.00 USD
+    pm: "posting key"
+  ; a comment between the postings
+  Income:Sales  -9500.00 USD
+2026-02-21 note Assets:Bank "chased"
+include "../more/spending.bean"
+`,
+  "more/spending.bean": `
+2026-03-01 * "Cafe" "Dinner"
+  Expenses:Food  30.00 USD
+  Assets:Bank
+`,
+};
+
+/**
+ * `filename` and `lineno` name the file and line each posting was written on,
+ * in included files too, and select by them (w6/026). 0.24 read both as NULL,
+ * so a filter on either matched no row. The answers are stock beanquery
+ * 0.2.0's, with paths relative to the ledger.
+ */
+async function verifySourceLocations(): Promise<void> {
+  const shell = new LedgerShellService(
+    fileMapRepoFactory(SOURCE_PLACES) as never,
+    {} as never,
+  );
+  const tableOf = async (query: string) => {
+    const { table } = await shell.queryShell({
+      ledgerId: "synthetic/source-locations",
+      userId: undefined,
+      query,
+    });
+    assert(table !== undefined, `${query} answers a table`);
+    return table;
+  };
+  const [invoicing, spending] = [
+    "transactions/invoicing.bean",
+    "more/spending.bean",
+  ];
+  const due = ["Assets:Due", invoicing, 5];
+  const sales = ["Income:Sales", invoicing, 8];
+  const food = ["Expenses:Food", spending, 3];
+  const bank = ["Assets:Bank", spending, 4];
+  const select = "SELECT account, filename, lineno";
+  for (const from of ["", " FROM postings", " FROM #postings"]) {
+    for (const [tail, rows] of [
+      ["", [due, sales, food, bank]],
+      [" WHERE date = 2026-01-23 AND account = 'Assets:Due'", [due]],
+      [" WHERE account = 'Assets:Due' AND filename ~ 'invoicing'", [due]],
+      [" WHERE filename ~ '^more/'", [food, bank]],
+      [" WHERE NOT filename ~ 'invoicing' AND lineno > 3", [bank]],
+      // The transaction's header line is no posting's.
+      [" WHERE filename ~ 'invoicing' AND lineno = 2", []],
+      [" WHERE filename IS NULL OR lineno IS NULL", []],
+      [" ORDER BY filename, lineno DESC", [bank, food, sales, due]],
+    ] as const) {
+      const query = `${select}${from}${tail}`;
+      // Twice: the second reads the cached parse.
+      for (const run of ["fresh", "cached"]) {
+        const table = await tableOf(query);
+        deepStrictEqual(
+          { dtypes: table.types.map(({ dtype }) => dtype), rows: table.rows },
+          { dtypes: ["str", "str", "int"], rows },
+          `${query}, ${run} (w6/026)`,
+        );
+      }
+    }
+  }
+  for (const [query, rows] of [
+    [
+      "SELECT filename, count(*) AS n, max(lineno) AS last GROUP BY filename ORDER BY filename",
+      [
+        [spending, 2, 4],
+        [invoicing, 2, 8],
+      ],
+    ],
+    // An entry's own line is its header's.
+    [
+      "SELECT entry_meta('filename'), entry_meta('lineno'), meta('lineno') WHERE account = 'Assets:Due'",
+      [[invoicing, 2, 5]],
+    ],
+    [
+      "SELECT type, filename, lineno FROM #entries WHERE date > 2026-01-01",
+      [
+        ["transaction", invoicing, 2],
+        ["note", invoicing, 9],
+        ["transaction", spending, 2],
+      ],
+    ],
+    [
+      "SELECT entry.meta['lineno'], meta['lineno'] FROM #postings WHERE entry.meta['filename'] ~ 'invoicing'",
+      [
+        [2, 5],
+        [2, 8],
+      ],
+    ],
+  ] as const) {
+    deepStrictEqual((await tableOf(query)).rows, rows, `${query} (w6/026)`);
+  }
+  // Tripwire: stock answers 2 and 2. When this fails, drop the README's note
+  // on `entry_meta('lineno')` over a named postings table.
+  deepStrictEqual(
+    (await tableOf("SELECT entry_meta('lineno') FROM #postings LIMIT 2")).rows,
+    [[null], [null]],
+    "the engine reads no location key through entry_meta() over a named postings table (w6/026)",
+  );
+  console.log(
+    "✓ filename and lineno name and select each posting's own place, in included files too, as stock (w6/026)",
+  );
+}
+
 async function verifyStrArguments(): Promise<void> {
   // str() input domain (w23-routine/155): 0.24 refused positions,
   // inventories and sets. Since 0.25 the engine reads a position and an
@@ -21365,6 +21487,7 @@ const CHECKS: Check[] = [
   verifyFromPredicates,
   verifyHiddenOrderKeys,
   verifyQuotedColumns,
+  verifySourceLocations,
   verifyStrArguments,
   verifyQuotedIdentifiers,
   verifyInventoryGroupBy,

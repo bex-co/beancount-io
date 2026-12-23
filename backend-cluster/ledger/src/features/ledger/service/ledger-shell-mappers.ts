@@ -223,6 +223,7 @@ const INT_COLUMNS = new Set([
   "year",
   "month",
   "day",
+  "lineno",
   "id",
   // Implemented window calls, which the engine names as bare words with int
   // values — never via a `endsWith("_number")` guess (w23-routine/164).
