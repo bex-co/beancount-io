@@ -52,6 +52,15 @@ describe("forwardedContextHeaders", () => {
 });
 
 describe("forwardedContextHeaders — session token", () => {
+  const originalSelfHost = process.env.SELF_HOST;
+  beforeEach(() => {
+    delete process.env.SELF_HOST;
+  });
+  afterEach(() => {
+    if (originalSelfHost === undefined) delete process.env.SELF_HOST;
+    else process.env.SELF_HOST = originalSelfHost;
+  });
+
   const withContext = (sessionToken?: string) =>
     asyncContext.run({ requestId: "req-1", sessionToken }, () =>
       forwardedContextHeaders(),
@@ -70,6 +79,24 @@ describe("forwardedContextHeaders — session token", () => {
       );
     }
   });
+
+  it.each(["true", "1"])(
+    "sends only the request id when SELF_HOST=%s",
+    (selfHost) => {
+      process.env.SELF_HOST = selfHost;
+      for (const token of ["bcio_AAAABBBBCCCC", "oauth-token", "a.b.c"]) {
+        expect(withContext(token)).toBe("request-id=req-1");
+      }
+    },
+  );
+
+  it.each(["", "false"])(
+    "still relays the credential when SELF_HOST=%p",
+    (selfHost) => {
+      process.env.SELF_HOST = selfHost;
+      expect(withContext("a.b.c")).toBe("request-id=req-1,session-token=a.b.c");
+    },
+  );
 
   it("omits the field when the request carried no credential", () => {
     expect(withContext(undefined)).toBe("request-id=req-1");
