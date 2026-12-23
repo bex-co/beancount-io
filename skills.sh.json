@@ -42,6 +42,7 @@
         "qa-find-bugs-dashboard",
         "qa-find-bugs-mcp",
         "qa-find-bugs-mobile",
+        "recap-fix-by-the-way",
         "rt-abstraction-improver",
         "rt-abstraction-police",
         "rt-dead-code-removal",
