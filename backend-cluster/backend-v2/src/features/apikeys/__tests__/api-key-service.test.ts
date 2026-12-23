@@ -457,6 +457,30 @@ describe("minting", () => {
       expect(model.create).not.toHaveBeenCalled();
     },
   );
+
+  // The refusal says "200 characters", and a character is a code point:
+  // 200 emoji are 200 characters however many UTF-16 units they occupy
+  // (the same miscount w31-routine/645 fixed for a ledger description).
+  it.each(["💰".repeat(200), "a".repeat(100) + "💰".repeat(100)])(
+    "accepts a 200-character name of astral characters (%j)",
+    async (name) => {
+      const { service, created } = makeService();
+      await service.mint(session, { name, scopes: ["ledger.read"] });
+      expect(created).toHaveLength(1);
+      expect(created[0]).toMatchObject({ name });
+    },
+  );
+
+  it.each(["💰".repeat(201), "a".repeat(200) + "💰"])(
+    "rejects a 201-character name of astral characters (%j)",
+    async (name) => {
+      const { service, model } = makeService();
+      await expect(
+        service.mint(session, { name, scopes: ["ledger.read"] }),
+      ).rejects.toBeInstanceOf(ValidationError);
+      expect(model.create).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("scope validation", () => {
