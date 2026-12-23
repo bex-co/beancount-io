@@ -27,7 +27,7 @@
 ## Source + Goal linkage
 
 - **Source:** The owner's delegated unblock decision on December 9. The existing [upgrade investigation](../../../w31-routine/done/404.md) remains the source of technical evidence. This milestone owns the implementation.
-- **Evidence:** The direct upgrade failed at least 273 native verification assertions. Isolated 0.25.0 WASM probes passed for [016](../../blocked/016.md), [017](../../blocked/017.md), [018](../../blocked/018.md), [022](../../blocked/022.md), [023](../../blocked/023.md), [024](../../blocked/024.md), [025](../../blocked/025.md), [026](../../blocked/026.md), [029](../../blocked/029.md), [034](../034.md), [035](../../035.md) and [037](../../037.md).
+- **Evidence:** The direct upgrade failed at least 273 native verification assertions. Isolated 0.25.0 WASM probes passed for [016](../../blocked/016.md), [017](../../blocked/017.md), [018](../../blocked/018.md), [022](../../blocked/022.md), [023](../../blocked/023.md), [024](../../blocked/024.md), [025](../../blocked/025.md), [026](../../blocked/026.md), [029](../../blocked/029.md), [034](../034.md), [035](../../blocked/035.md) and [037](../../037.md).
 - **Goal linkage:** A1. Readers and agents can query, validate and interpret a ledger consistently across the supported interfaces.
 - **Expected outcome:** Adopt one verified engine release and proceed with the existing user-visible BQL acceptance work.
 - **Why now:** The release contains the requisite query fixes. Stage compatible changes while the old pin remains safe, then take the pin and release-specific changes together after the gates pass. The adoption task verifies the changed user-facing query and validation paths.
