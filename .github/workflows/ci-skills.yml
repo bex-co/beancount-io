@@ -29,8 +29,10 @@ on:
       - ".github/workflows/ci-skills.yml"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # Each push to main is its own group: a push's run skips what that push did
+  # not touch, so a newer run must not replace it.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -53,6 +55,19 @@ jobs:
       - name: Sync CLI (customer bea + upstream oracle)
         working-directory: cli
         run: uv sync --all-groups --locked
+      - name: Did anything customers install change
+        id: customer
+        # The slow customer-suite tests below never read the development skills
+        # in .agents/skills. An unknown base counts as changed.
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- skills scripts/skills docs/skills \
+            .claude-plugin plugin.json skills.sh.json .agents/plugins .github/workflows/ci-skills.yml; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Run skills checks
         env:
           SKILLS_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -64,12 +79,16 @@ jobs:
       - name: Run cookbook verifier tests
         run: python3 scripts/skills/test_verify_bql_cookbook.py
       - name: Run report-pack build tests
+        if: steps.customer.outputs.changed == 'true'
         run: python3 scripts/skills/test_report_pack.py
       - name: Run business-metrics script tests
+        if: steps.customer.outputs.changed == 'true'
         run: python3 scripts/skills/test_business_metrics.py
       - name: Run customer-suite installer and first-query tests
+        if: steps.customer.outputs.changed == 'true'
         run: python3 scripts/skills/test_beancount_skills.py
       - name: Run bea recipe tests against the published minimum bea
+        if: steps.customer.outputs.changed == 'true'
         # The step above runs the checkout's bea; customers run a release.
         # Install the minimum bea-cli.md declares and run the recipes on it.
         run: |

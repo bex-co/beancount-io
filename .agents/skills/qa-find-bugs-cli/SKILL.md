@@ -113,4 +113,4 @@ Finish with findings by severity, coverage/skips, dedupe/filing status, and
 cleanup. Retain sanitized reproducible evidence; remove disposable credentials
 and stop only processes started by this run. Report remaining test resources.
 Do not implement fixes unless requested; if requested, add meaningful regression
-coverage and run `make check-all` inside `cli/` before handoff.
+coverage and run `make check-changed` inside `cli/` before handoff.

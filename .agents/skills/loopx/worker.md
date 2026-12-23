@@ -39,13 +39,15 @@ Do the actual engineering, following `depends_on` order inside a milestone:
 
 - Follow all `AGENTS.md` rules, root and the scoped `<package>/AGENTS.md` for every package you touch. Lockfiles are never hand-edited. Changes stay scoped to one package. `cd` into the package before running its scripts. No secrets. Every scope's guidance stays in a real `AGENTS.md`.
 - Run the checks the change touches and make them pass before considering the item done:
-  - `dashboard/` → `yarn format:check`, `yarn lint`, `yarn test`, `yarn build`
-  - `mobile/` → `yarn format:check`, `yarn lint`, `yarn typecheck`, `yarn test:unit`
-  - `cli/` → `make check-all`
+  - `dashboard/` → `yarn format:check`, `yarn lint`, `python3 scripts/test-changed.py dashboard`, `yarn build`
+  - `mobile/` → `yarn format:check`, `yarn lint`, `yarn typecheck`, `python3 scripts/test-changed.py mobile`
+  - `cli/` → `make check-changed`
   - `skills/` or `.agents/skills/` → `python3 scripts/skills/ci-check.py` (from the repo root)
-  - `backend-cluster/*`, `deploy/` → the commands in that package's scoped `AGENTS.md`
+  - `backend-cluster/*`, `deploy/` → the commands in that package's scoped `AGENTS.md`, with `python3 scripts/test-changed.py backend-v2` or `ledger` for the tests
   - any `AGENTS.md` or skill change → `python3 scripts/check-agent-guidance.py` (from the repo root)
   - before every landing → `python3 scripts/scan-secrets.py`
+
+  `test-changed.py` (from the repo root) runs the tests the change can affect and falls back to the whole suite by itself when it cannot tell. Do not run a whole suite on top of it: the scheduled `CI full (...)` workflows do that on `main`, and their red comes back to the loop. Never run two suites at once.
 
   Never mark an item complete on unverified code. When a check fails, [Failing checks](#failing-checks) decides what happens next.
 
@@ -139,6 +141,7 @@ env: <host facts the next worker needs, `<key>: <what is wrong and how it is fix
 When the dispatch says you are a **CI-fix worker**, there is no board item either. A workflow on `main` went red on a commit this loop pushed, and the dispatch gives you the workflow, that commit, and the run URL. Your one job is to turn that workflow green again:
 
 - Read the failure first: `gh run view <run id> --log-failed`, where the run id is the last part of the URL. Then reproduce it locally when the environment allows. Some jobs cannot be reproduced on this machine (another operating system, another Python version, a built artifact): work from the log.
+- A `CI full (...)` or `CI (cli install)` run covers every commit since the run before it, so the cause may be someone else's. If it is, and it is already fixed or being fixed on `main`, report that with the commit and end with `outcome: blocked`.
 - Fix the cause in the code or the test that is wrong. Never delete, skip, or weaken the failing check, and never revert someone else's commit to get to green.
 - Run the checks for every package you change (step 2's list), then land through `/land`. Do not wait for CI: the orchestrator reads the result of your push and comes back if it is still red.
 - If the cause is outside this repository (a runner outage, an expired secret, an upstream release), there is nothing to fix here. File one inbox note through `/pm add` in the dispatching workstream, with the run URL and what a person has to do, land it, and report `outcome: blocked`.

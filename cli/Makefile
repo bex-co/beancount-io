@@ -1,6 +1,6 @@
 # Beancount.io CLI - Development Makefile
 
-.PHONY: help install install-dev install-tool reinstall-tool dev lint deadcode deadcode-fix format format-check typecheck test live-prices codegen check-all release-check release-lock engine-release-lock engine-optional-locks release-artifacts spec-check spec-sync docs docs-check
+.PHONY: help install install-dev install-tool reinstall-tool dev lint deadcode deadcode-fix format format-check typecheck test test-changed live-prices codegen check-static check-changed check-all release-check release-lock engine-release-lock engine-optional-locks release-artifacts spec-check spec-sync docs docs-check
 
 # Default target
 help:
@@ -27,7 +27,10 @@ help:
 	@echo "  make release-artifacts - Build beancount-io wheel/sdist into dist/"
 	@echo "  make docs             - Regenerate docs/REFERENCE.md from the command tree"
 	@echo "  make docs-check       - Fail if docs/REFERENCE.md drifted or a docs link is broken"
-	@echo "  make check-all        - Run lint + format-check + typecheck + test + spec-check + docs-check"
+	@echo "  make test-changed     - Run only the tests the change since origin/main can affect"
+	@echo "  make check-static     - Run every check except the tests"
+	@echo "  make check-changed    - Run check-static + test-changed: the gate for a change"
+	@echo "  make check-all        - Run check-static + the whole test suite"
 
 install:
 	uv sync
@@ -65,6 +68,10 @@ typecheck:
 
 test:
 	uv run pytest tests/ -n auto
+
+# Only the tests the change since origin/main can affect.
+test-changed:
+	python3 ../scripts/test-changed.py cli
 
 live-prices:
 	uv run python scripts/live_prices.py
@@ -133,4 +140,10 @@ codegen:
 	uv run python scripts/gen_cloud_commands.py
 	uv run ruff format src/cli/api/rest_client src/cli/commands/cloud/generated
 
-check-all: lint deadcode format-check typecheck test spec-check docs-check
+check-static: lint deadcode format-check typecheck spec-check docs-check
+
+# The gate for a change: the scheduled `CI full (cli)` workflow runs every test.
+check-changed: check-static test-changed
+
+# Everything, as a release runs it.
+check-all: check-static test

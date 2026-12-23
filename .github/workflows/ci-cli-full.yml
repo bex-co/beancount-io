@@ -1,0 +1,65 @@
+name: CI full (cli)
+
+# The whole CLI suite on main, every six hours when something it covers changed
+# since the last pass. ci-cli.yml runs only the tests a push can affect; this
+# catches what that selection misses. A red run belongs to whoever pushed to
+# cli/ since the previous run (`BATCH_RUNS` in scripts/loopx-guard.py).
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: anything new to test
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.needed.outputs.run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/ci-full-needed.py ci-cli-full.yml
+          cli
+          backend-cluster/backend-v2/docs/openapi/v1.json
+          dashboard/src/features/importer/utils/csv-validator.ts
+          scripts/test-changed.py
+          .github/workflows/ci-cli-full.yml
+          | tee -a "$GITHUB_OUTPUT"
+
+  tests:
+    name: cli ${{ matrix.shard }}/4
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: cli/uv.lock
+      - name: Install dependencies
+        working-directory: cli
+        run: uv sync --all-groups --locked
+      - run: python3 scripts/test-changed.py cli --full --shard ${{ matrix.shard }}/4

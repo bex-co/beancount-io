@@ -136,11 +136,11 @@ When an item is blocked, keep going. Milestones that depend on it show up under 
 
 ## Own CI failures
 
-`/land` ends at the push, so nothing else reads CI. The guard records the commits of every verified worker and asks `gh` about them, on each `board` call and on each poll while listening. It reports a workflow only when the first failing run of its current red streak is on one of this loop's commits. Red that began on someone else's commit is not this loop's to chase (`worker.md`, failing checks).
+`/land` ends at the push, so nothing else reads CI. The guard records the commits of every verified worker and asks `gh` about them, on each `board` call and on each poll while listening. It reports a workflow only when the first failing run of its current red streak is on one of this loop's commits. Red that began on someone else's commit is not this loop's to chase (`worker.md`, failing checks). A scheduled `CI full (...)` or `CI (cli install)` run tests a batch: its red is reported when one of this loop's commits touched that package since the run before it.
 
-A run whose every failed job was cancelled before GitHub gave it a runner is an outage, not a failure: `board` lists it under `ci.starved` with its run URL, never under `own_failures`, and it does not raise `attempt`. Dispatch nothing for it (`CI (cli) runner retry` re-runs `CI (cli)` once by itself), and name any run still listed there in the drained report.
+A run whose every failed job was cancelled before GitHub gave it a runner is an outage, not a failure: `board` lists it under `ci.starved` with its run URL, never under `own_failures`, and it does not raise `attempt`. Dispatch nothing for it (`CI (cli) runner retry` re-runs `CI (cli install)` once by itself), and name any run still listed there in the drained report.
 
-CI takes ten minutes to an hour, and the loop never waits for it. A failure therefore surfaces one or two items after the push that caused it. When `board` lists one, it comes before any board item:
+CI takes minutes for the tests a push affects and up to six hours for a full run, and the loop never waits for it. A failure therefore surfaces one or more items after the push that caused it. When `board` lists one, it comes before any board item:
 
 1. `dispatch <label>` with the entry's `label` (for example `ci:ci-cli`), then launch a worker and its `watch` the same way as for an item (step 2), with this prompt:
 

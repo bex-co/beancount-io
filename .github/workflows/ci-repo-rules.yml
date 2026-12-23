@@ -25,3 +25,5 @@ jobs:
       - run: python3 scripts/check-repo-rules.py
       - name: checker tests
         run: python3 scripts/test_check_repo_rules.py
+      - name: test selection tests
+        run: python3 scripts/test_test_changed.py

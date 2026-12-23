@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Tests for scripts/test-changed.py and scripts/ci-full-needed.py: what a change selects, and when everything runs."""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import subprocess
+import unittest
+from pathlib import Path
+from unittest import mock
+
+
+def load(name: str):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), Path(__file__).with_name(f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+changed = load("test-changed")
+full_needed = load("ci-full-needed")
+
+ADD = "cli/tests/test_add_open.py"
+ENGINE = "cli/tests/test_lots.py"
+PAST = "cli/tests/test_rounding.py"
+OTHER = "cli/tests/test_report.py"
+TESTS = {
+    ADD: "run('add')",
+    ENGINE: "from bea_engine.ledger import text, adding\n",
+    PAST: "run('add')",
+    OTHER: "run('report')",
+    **{f"cli/tests/test_filler{n}.py": "from cli.main import app\n" for n in range(16)},
+}
+
+
+class CliSelectionTest(unittest.TestCase):
+    def select(self, *paths: str, related: dict | None = None) -> set[str] | None:
+        return changed.select_cli(list(paths), TESTS, related or {})[0]
+
+    def test_a_module_selects_tests_named_after_it_importing_it_or_changed_with_it(self) -> None:
+        self.assertEqual(self.select("cli/src/cli/commands/add.py"), {ADD})
+        self.assertEqual(self.select("cli/src/bea_engine/ledger/adding.py"), {ENGINE})
+        past = {"cli/src/bea_engine/ledger/adding.py": {PAST, "cli/tests/test_deleted_since.py"}}
+        self.assertEqual(self.select("cli/src/bea_engine/ledger/adding.py", related=past), {ENGINE, PAST})
+
+    def test_a_changed_test_runs_and_a_deleted_one_does_not(self) -> None:
+        self.assertEqual(self.select(OTHER, "cli/tests/test_gone.py"), {OTHER})
+
+    def test_the_app_every_test_imports_selects_by_history_only(self) -> None:
+        self.assertEqual(self.select("cli/src/cli/main.py", related={"cli/src/cli/main.py": {PAST}}), {PAST})
+
+    def test_shared_and_unmapped_files_run_everything(self) -> None:
+        for path in ("cli/uv.lock", "cli/pyproject.toml", "cli/tests/conftest.py", "cli/tests/fixtures/a.csv", "cli/src/cli/brand_new.py"):
+            with self.subTest(path):
+                self.assertIsNone(self.select(ADD, path))
+
+    def test_documents_and_other_packages_files_select_the_tests_that_name_them(self) -> None:
+        reads = {**TESTS, OTHER: 'open("USAGE.md"); open("csv-validator.ts")'}
+        for path in ("cli/docs/USAGE.md", "dashboard/src/csv-validator.ts"):
+            with self.subTest(path):
+                self.assertEqual(changed.select_cli([path], reads, {path: {PAST}})[0], {OTHER})
+        self.assertEqual(self.select("cli/README.md", "mobile/app.ts"), set())
+
+
+class JsSelectionTest(unittest.TestCase):
+    SOURCE = "dashboard/src/router.tsx"
+
+    def select(self, *paths: str) -> set[str] | None:
+        return changed.select_js("dashboard", list(paths), {"dashboard/src/test/scan.test.ts"})[0]
+
+    def test_sources_join_the_tests_that_read_files(self) -> None:
+        self.assertEqual(self.select(self.SOURCE, "cli/x.py"), {self.SOURCE, "dashboard/src/test/scan.test.ts"})
+
+    def test_config_and_deleted_sources_run_everything(self) -> None:
+        for path in ("dashboard/package.json", "dashboard/yarn.lock", "dashboard/vitest.config.ts", "dashboard/src/gone.ts"):
+            with self.subTest(path):
+                self.assertIsNone(self.select(path))
+
+    def test_the_example_source_exists(self) -> None:
+        self.assertTrue((changed.ROOT / self.SOURCE).exists())
+
+
+class PlanTest(unittest.TestCase):
+    def test_an_unknown_base_and_the_switch_run_everything(self) -> None:
+        with mock.patch.dict(os.environ, {"TEST_SELECTION": ""}):
+            self.assertIsNone(changed.plan("cli", "0" * 40)[0])
+        with mock.patch.dict(os.environ, {"TEST_SELECTION": "full"}):
+            self.assertEqual(changed.plan("cli", "HEAD"), (None, "TEST_SELECTION=full"))
+
+    def test_shards_cover_every_file_once(self) -> None:
+        files = [f"t{n}" for n in range(10)]
+        parts = [changed.shard(files, f"{n}/4") for n in range(1, 5)]
+        self.assertEqual(sorted(sum(parts, [])), sorted(files))
+        with self.assertRaises(ValueError):
+            changed.shard(files, "5/4")
+
+
+class FullNeededTest(unittest.TestCase):
+    def needed(self, sha: str, code: int = 0, **env: str) -> bool:
+        real = subprocess.run
+
+        def run(argv, **kwargs):
+            return subprocess.CompletedProcess(argv, code, sha + "\n", "") if argv[0] == "gh" else real(argv, **kwargs)
+
+        with mock.patch.object(subprocess, "run", run), mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": "schedule", **env}):
+            return full_needed.needed("ci-cli-full.yml", ["cli"])
+
+    def test_only_an_unchanged_tree_since_the_last_pass_is_skipped(self) -> None:
+        self.assertFalse(self.needed("HEAD"))
+        self.assertTrue(self.needed(""))
+        self.assertTrue(self.needed("0" * 40))
+        self.assertTrue(self.needed("HEAD", code=1))
+        self.assertTrue(self.needed("HEAD", GITHUB_EVENT_NAME="workflow_dispatch"))
+
+
+if __name__ == "__main__":
+    unittest.main()

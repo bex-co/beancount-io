@@ -1,5 +1,9 @@
 name: CI (cli)
 
+# Static checks, the tests the change can affect, and one install smoke test.
+# The whole suite runs in ci-cli-full.yml and the install matrix in
+# ci-cli-install.yml, both on a schedule; a release runs both itself.
+
 on:
   push:
     branches: [main]
@@ -10,8 +14,8 @@ on:
       # It also checks its header names against Smart Import's (w1/605).
       - "dashboard/src/features/importer/utils/csv-validator.ts"
       - ".github/workflows/ci-cli.yml"
-      - ".github/workflows/cli-install.yml"
       - ".github/workflows/release-cli.yml"
+      - "scripts/test-changed.py"
   pull_request:
     branches: [main]
     paths:
@@ -19,12 +23,14 @@ on:
       - "backend-cluster/backend-v2/docs/openapi/v1.json"
       - "dashboard/src/features/importer/utils/csv-validator.ts"
       - ".github/workflows/ci-cli.yml"
-      - ".github/workflows/cli-install.yml"
       - ".github/workflows/release-cli.yml"
+      - "scripts/test-changed.py"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # Each push to main is its own group: a push's run tests only that push's
+  # change, so a newer run must not replace it.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -38,28 +44,24 @@ jobs:
         working-directory: cli
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # test selection reads the change and past commits' file lists
+          filter: blob:none
       - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           enable-cache: true
           cache-dependency-glob: cli/uv.lock
       - name: Install dependencies
         run: uv sync --all-groups --locked
-      - name: Run all checks
-        run: make check-all
+      - name: Static checks
+        run: make check-static
+      - name: Tests the change can affect
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TEST_SELECTION: ${{ vars.CI_TEST_SELECTION }} # "full" turns selection off
+        run: python3 ../scripts/test-changed.py cli --base "$BASE"
 
       - name: Build installation artifacts
         run: make release-artifacts
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: cli-install
-          path: |
-            cli/dist/*.whl
-            cli/dist/*.tar.gz
-
-  installation:
-    needs: cli
-    uses: ./.github/workflows/cli-install.yml
-    with:
-      artifact: cli-install
-    permissions:
-      contents: read
+      - name: Install the wheel and test customer workflows
+        run: python3 scripts/test-install.py dist/beancount_io-*.whl --python 3.12 --installer uv

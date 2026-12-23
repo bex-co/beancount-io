@@ -75,7 +75,8 @@ ready. Run state stays in `.git/loopx/`, never on the public board.
 
 `/land` ends at the push and nobody reads CI afterwards, so the guard does:
 `outcome` records the commits a worker pushed, and `board` and `wait` ask `gh`
-whether one of those commits is where a workflow on main first went red.
+whether one of those commits is where a workflow on main first went red, or is
+in the batch a scheduled full run went red on.
 Red that started on someone else's commit is not reported. A run whose only
 failures are jobs GitHub never gave a runner is not red either: `board` lists
 it under `ci.starved`. Without `gh` the check is skipped and says so.
@@ -210,8 +211,19 @@ ENV_CHECK_TIMEOUT = 30
 ROUTINE_FAILURES_BEFORE_PAUSE = 3
 ROUTINE_PAUSED_INTERVAL = 24 * 3600.0
 # CI: how long a pushed commit is watched, and how many runs one `gh` call reads.
-CI_WINDOW = 6 * 3600.0
-CI_RUNS = 200
+# The window outlasts the six hours between scheduled full runs, plus the run itself.
+CI_WINDOW = 12 * 3600.0
+CI_RUNS = 300
+# Workflows that test a batch of commits on a schedule, and the paths they cover:
+# their red belongs to whoever pushed such a path since the previous verdict.
+BATCH_RUNS = {
+    "CI full (cli)": ("cli", "backend-cluster/backend-v2/docs/openapi/v1.json"),
+    "CI full (dashboard)": ("dashboard",),
+    "CI (cli install)": ("cli",),
+}
+# Workflows that run only the tests a push affects, and the full run of each. A
+# pass on another commit may never have run the test that failed on ours.
+SELECTED_RUNS = {"CI (cli)": "CI full (cli)", "CI (dashboard)": "CI full (dashboard)"}
 # While a pushed commit's CI is still running, poll at least this often.
 CI_WATCH_PAUSE = 300.0
 # A red workflow that has not run again for this long is no longer tracked.
@@ -1148,6 +1160,48 @@ def starved_jobs(run: dict, cache: dict) -> list[str]:
     return cache[key]
 
 
+def carries_ours(workflow: str, run: dict, after: str, ours: set) -> bool:
+    """Whether RUN is a verdict on a commit in OURS.
+
+    A push run judges its head commit. A batch run judges every commit since
+    AFTER, the commit of the verdict before it, that touches its paths.
+    """
+    head = str(run.get("headSha", ""))
+    if workflow not in BATCH_RUNS:
+        return head in ours
+
+    def reaches(sha: str, tip: str) -> bool:
+        return bool(tip) and git("merge-base", "--is-ancestor", sha, tip).returncode == 0
+
+    return any(
+        reaches(sha, head)
+        and not reaches(sha, after)
+        and git("show", "--format=", "--name-only", sha, "--", *BATCH_RUNS[workflow]).stdout.strip()
+        for sha in ours
+    )
+
+
+def verdicts(workflow: str, by_workflow: dict[str, list[dict]], ours: set) -> list[dict]:
+    """WORKFLOW's runs, oldest first, that can say whether it is red.
+
+    Once a selected workflow failed on our commit, a pass on someone else's
+    commit is dropped, and a pass of its full run counts instead.
+    """
+    sequence = by_workflow[workflow]
+    if workflow not in SELECTED_RUNS:
+        return sequence
+    failed = [r for r in sequence if r.get("conclusion") == "failure" and r.get("headSha") in ours]
+    if not failed:
+        return sequence
+    since = str(failed[0].get("createdAt", ""))
+    kept = [
+        r for r in sequence
+        if r.get("conclusion") != "success" or r.get("headSha") in ours or str(r.get("createdAt", "")) < since
+    ]
+    kept += [r for r in by_workflow.get(SELECTED_RUNS[workflow], []) if r.get("conclusion") == "success"]
+    return sorted(kept, key=lambda r: str(r.get("createdAt", "")))
+
+
 def own_ci(workstream: str, mark: bool = False) -> dict:
     """Workflows on main that one of this loop's pushes turned red.
 
@@ -1155,6 +1209,7 @@ def own_ci(workstream: str, mark: bool = False) -> dict:
     is on a commit this loop pushed. It stays ours until a run passes, and is
     reported again only when another of our commits (a fix attempt) fails too.
     Red that began on someone else's commit is theirs: never reported here.
+    `carries_ours` and `verdicts` say how scheduled and selected runs count.
     A failed run whose failed jobs all never got a runner (`starved_jobs`) is
     no verdict: it is left out of the streak, so it neither starts one nor
     counts as another attempt, and when it is on our commit it is listed under
@@ -1186,7 +1241,8 @@ def own_ci(workstream: str, mark: bool = False) -> dict:
     failures = []
     starved = []
     pending = 0
-    for workflow, sequence in by_workflow.items():
+    for workflow in by_workflow:
+        sequence = verdicts(workflow, by_workflow, ours)
         pending += sum(1 for r in sequence if r.get("status") != "completed" and r.get("headSha") in ours)
         settled = [r for r in sequence if r.get("status") == "completed" and r.get("conclusion") in ("success", "failure")]
         trailing: list[dict] = []
@@ -1194,17 +1250,23 @@ def own_ci(workstream: str, mark: bool = False) -> dict:
             if run.get("conclusion") != "failure":
                 break
             trailing.insert(0, run)
-        if trailing and workflow not in owned and not any(r.get("headSha") in ours for r in trailing):
+        judged = str(settled[-len(trailing) - 1].get("headSha", "")) if len(settled) > len(trailing) else ""
+        if trailing and workflow not in owned and not any(carries_ours(workflow, r, judged, ours) for r in trailing):
             continue  # red with none of our commits in it: no need to read its jobs
         streak: list[dict] = []
         no_verdict: dict[object, str] = {}  # starved run id -> its commit
+        mine = set()  # runs that judge a commit of ours
         for run in trailing:
             names = starved_jobs(run, jobs)
+            is_mine = carries_ours(workflow, run, judged, ours)
             if not names:
                 streak.append(run)
+                judged = str(run.get("headSha", ""))
+                if is_mine:
+                    mine.add(run.get("databaseId"))
                 continue
             no_verdict[run.get("databaseId")] = run.get("headSha", "")
-            if run.get("headSha") in ours:
+            if is_mine:
                 starved.append(
                     {
                         "workflow": workflow,
@@ -1226,10 +1288,10 @@ def own_ci(workstream: str, mark: bool = False) -> dict:
                 del owned[workflow]  # its red began on a starved run, so it never was red
                 entry = None
         if not isinstance(entry, dict):
-            if streak[0].get("headSha") not in ours:
+            if streak[0].get("databaseId") not in mine:
                 continue  # it went red on someone else's commit
             entry = owned[workflow] = {"since": streak[0].get("headSha", ""), "reported": [], "at": now}
-        fresh = [r for r in streak if r.get("headSha") in ours and r.get("databaseId") not in entry["reported"]]
+        fresh = [r for r in streak if r.get("databaseId") in mine and r.get("databaseId") not in entry["reported"]]
         if fresh:
             failures.append(
                 {

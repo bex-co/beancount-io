@@ -1,5 +1,8 @@
 name: CI (dashboard)
 
+# Runs the tests the change can affect. ci-dashboard-full.yml runs them all on
+# a schedule.
+
 on:
   push:
     branches: [main]
@@ -7,17 +10,21 @@ on:
       - "dashboard/**"
       # stripe-config.test.ts pins the dashboard's prices to these plans.
       - "backend-cluster/backend-v2/src/features/stripe/service/stripe.ts"
+      - "scripts/test-changed.py"
       - ".github/workflows/ci-dashboard.yml"
   pull_request:
     branches: [main]
     paths:
       - "dashboard/**"
       - "backend-cluster/backend-v2/src/features/stripe/service/stripe.ts"
+      - "scripts/test-changed.py"
       - ".github/workflows/ci-dashboard.yml"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # Each push to main is its own group: a push's run tests only that push's
+  # change, so a newer run must not replace it.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -31,6 +38,9 @@ jobs:
         working-directory: dashboard
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # test selection reads the change and past commits' file lists
+          filter: blob:none
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
@@ -41,7 +51,11 @@ jobs:
       - run: yarn install --immutable
       - run: yarn format:check
       - run: yarn lint
-      - run: yarn test
+      - name: Tests the change can affect
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TEST_SELECTION: ${{ vars.CI_TEST_SELECTION }} # "full" turns selection off
+        run: python3 ../scripts/test-changed.py dashboard --base "$BASE"
       # Explicit public API URL so production builds are deterministic without a
       # checked-in .env (VITE_API_URL is required for the browser Apollo client).
       - run: yarn build

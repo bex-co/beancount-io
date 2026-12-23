@@ -1,6 +1,6 @@
 name: CI (cli) runner retry
 
-# Re-runs a failed `CI (cli)` push run on main once when every job that did not
+# Re-runs a failed `CI (cli install)` run on main once when every job that did not
 # pass is one GitHub never gave a runner: cancelled after about 15 minutes with
 # no runner and no steps, annotated "The job was not acquired by Runner of type
 # hosted even after multiple attempts". Hosted macOS arm64 capacity does this
@@ -11,7 +11,7 @@ name: CI (cli) runner retry
 # matrix: if the one re-run is starved again, the run stays red, because a
 # macOS install nobody ran is not a pass.
 #
-# The re-run is skipped when a newer `CI (cli)` run on main exists. main shares
+# The re-run is skipped when a newer `CI (cli install)` run on main exists. main shares
 # one concurrency group, so re-running an older run could cancel the newer
 # run's pending slot, and the newer run checks a commit that contains this one.
 #
@@ -21,7 +21,7 @@ name: CI (cli) runner retry
 
 on:
   workflow_run:
-    workflows: ["CI (cli)"]
+    workflows: ["CI (cli install)"]
     types: [completed]
     branches: [main]
 
@@ -32,7 +32,7 @@ jobs:
   rerun-unassigned:
     name: Re-run jobs that never got a runner
     if: >-
-      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.event != 'pull_request' &&
       github.event.workflow_run.conclusion == 'failure' &&
       github.event.workflow_run.run_attempt == 1
     runs-on: ubuntu-latest
@@ -66,10 +66,10 @@ jobs:
             note "Not re-running $RUN_URL: $((n_failed - n_unassigned)) of $n_failed failed jobs started, so the failure is real."
             exit 0
           fi
-          newest=$(gh run list --workflow ci-cli.yml --branch main --event push --limit 1 \
+          newest=$(gh run list --workflow ci-cli-install.yml --branch main --limit 1 \
             --json databaseId --jq '.[0].databaseId')
           if [ "$newest" != "$RUN_ID" ]; then
-            note "Not re-running $RUN_URL: newer CI (cli) run $newest on main covers it. Unassigned: $names"
+            note "Not re-running $RUN_URL: newer CI (cli install) run $newest on main covers it. Unassigned: $names"
             exit 0
           fi
           note "Re-running $n_unassigned job(s) of $RUN_URL that never got a runner: $names"

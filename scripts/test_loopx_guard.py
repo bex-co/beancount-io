@@ -1255,10 +1255,53 @@ class CITest(RemoteFixture):
         self.gh_says(*history)
         second = self.ci()["own_failures"]
         self.assertEqual((len(second), second[0]["attempt"], second[0]["since"]), (1, 2, self.ours[:9]))
-        history.append(self.run_on("CI (cli)", "e" * 40, "success"))
+        history.append(self.run_on("CI full (cli)", "e" * 40, "success"))
         self.gh_says(*history)
         green = self.ci()
         self.assertEqual((green["own_failures"], green["still_red"]), ([], []))
+
+    def test_a_pass_on_someone_elses_commit_does_not_hide_our_selected_red(self) -> None:
+        """`CI (cli)` runs only the tests a push affects: another push's pass may never have run ours."""
+        self.pushed(self.ours)
+        history = [
+            self.run_on("CI (cli)", self.theirs, "success"),
+            self.run_on("CI (cli)", self.ours, "failure"),
+            self.run_on("CI (cli)", "f" * 40, "success"),
+        ]
+        self.gh_says(*history)
+        self.assertEqual([f["since"] for f in self.ci()["own_failures"]], [self.ours[:9]])
+        history.append(self.run_on("CI full (cli)", "e" * 40, "success"))
+        self.gh_says(*history)
+        self.assertEqual(self.ci()["still_red"], [])
+
+    def test_a_red_full_run_is_ours_when_our_commit_is_in_its_batch(self) -> None:
+        self.pushed(self.ours)
+        tip = self.local_commit("docs/other.md", "x\n")  # someone else's, on top of ours
+        history = [self.run_on("CI full (cli)", self.theirs, "success"), self.run_on("CI full (cli)", tip, "failure")]
+        self.gh_says(*history)
+        first = self.ci()["own_failures"]
+        self.assertEqual([(f["workflow"], f["attempt"], f["since"]) for f in first], [("CI full (cli)", 1, tip[:9])])
+        # The next scheduled run is still red with nothing new of ours in it: not another attempt.
+        history.append(self.run_on("CI full (cli)", self.local_commit("docs/other.md", "y\n"), "failure"))
+        self.gh_says(*history)
+        self.assertEqual(self.ci()["own_failures"], [])
+        fix = self.local_commit("cli/app.py", "print(2)\n")
+        self.pushed(fix)
+        history.append(self.run_on("CI full (cli)", fix, "failure"))
+        self.gh_says(*history)
+        self.assertEqual([f["attempt"] for f in self.ci()["own_failures"]], [2])
+
+    def test_a_red_full_run_is_not_ours_without_our_paths_or_after_a_pass(self) -> None:
+        self.pushed(self.ours)
+        tip = self.local_commit("docs/other.md", "x\n")
+        self.gh_says(
+            self.run_on("CI full (dashboard)", self.theirs, "success"),
+            self.run_on("CI full (dashboard)", tip, "failure"),  # ours touched only cli/
+            self.run_on("CI full (cli)", self.ours, "success"),
+            self.run_on("CI full (cli)", tip, "failure"),  # ours had already passed
+        )
+        ci = self.ci()
+        self.assertEqual((ci["own_failures"], ci["still_red"]), ([], []))
 
     def test_without_a_working_gh_the_check_is_skipped_and_says_so(self) -> None:
         self.pushed(self.ours)  # no runs.json: the fake gh exits 1, as when not signed in
@@ -1296,7 +1339,7 @@ class CITest(RemoteFixture):
         calls = self.gh_calls()
         self.assertEqual(self.ci()["starved"], [listed])  # listed until a later run passes,
         self.assertEqual(self.gh_calls(), calls + 1)  # with its jobs read only once
-        self.gh_says(base, starved, self.run_on("CI (cli)", "e" * 40, "success"))
+        self.gh_says(base, starved, self.run_on("CI full (cli)", "e" * 40, "success"))
         self.assertEqual(self.ci()["starved"], [])
 
     def test_a_job_that_started_or_got_a_runner_keeps_the_run_a_failure(self) -> None:

@@ -204,8 +204,8 @@ quick, otherwise carry on and name it in the summary. Never delete, skip, or wea
   `eslint --fix` leaves uncommitted rewrites, rejects mangled `Bearer [REDACTED]`
   redactor artifacts in added production source lines, and runs agent-guidance,
   skill, and secret checks when applicable.
-- `dashboard/` → `yarn format:check`, `yarn lint`, `yarn test`, `yarn build`
-- `mobile/` → `yarn format:check`, `yarn lint`, `yarn typecheck`, `yarn test:unit`
+- `dashboard/` → `yarn format:check`, `yarn lint`, `python3 scripts/test-changed.py dashboard`, `yarn build`
+- `mobile/` → `yarn format:check`, `yarn lint`, `yarn typecheck`, `python3 scripts/test-changed.py mobile`
 - `backend-cluster/ledger/` → **`yarn lint`**, `yarn typecheck`, `yarn test`,
   `yarn verify:rustledger` (`CI (ledger)` only runs `yarn lint:deadcode`, NOT
   ESLint, so running `yarn lint` locally before pushing is mandatory)
@@ -213,7 +213,7 @@ quick, otherwise carry on and name it in the summary. Never delete, skip, or wea
   `yarn typecheck`, `yarn test` (`CI (backend parity)` only runs
   `yarn lint:deadcode`, NOT ESLint, so running `yarn lint` locally before
   pushing is mandatory)
-- `cli/` → `make check-all`
+- `cli/` → `make check-changed`
 - `skills/` or `.agents/skills/` → `python3 scripts/skills/ci-check.py` (from the repo root)
 - other `backend-cluster/*`, `deploy/` → the commands in that package's scoped `AGENTS.md` (including `yarn lint` whenever the package defines one)
 - any `AGENTS.md` or skill change → `python3 scripts/check-agent-guidance.py` (from the repo root)
