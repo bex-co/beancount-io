@@ -2416,8 +2416,21 @@ and `parent('')` and `leaf('')` are NULL. So
 accounts, and a `parent()` chain groups them under `''`. The engine itself
 reverses both edges, and the query path rewrites every call in every clause.
 An unaliased call keeps its column name, and an error names the function as
-written. `root(account, n)` agrees with stock as well. See the
+written. See the
 [ledger notes](../../ledger/README.md#bql-parent-and-leaf-at-a-root).
+
+An integer computed with `+`, `-` or `*` works as a `substr()` position, a
+`round()` place count or a `root()` count, as in stock:
+`substr(narration, 0, length(narration) - 3)` cuts a suffix and
+`root(account, year(date) - 2014)` counts components. The engine computes that
+arithmetic as a whole decimal and refused it there, and the query path runs
+the argument inside `int(…)`. One it cannot type, such as a subquery's column,
+is still refused with `BAD_USER_INPUT` naming `int(…)`. `root(account, -1)`
+drops the last component, as stock does (`Assets:US:BofA` for
+`Assets:US:BofA:Checking`, `''` once none is left), for a count written as a
+literal from -1 to -32; a computed negative count is refused naming
+`parent()`. See the
+[ledger notes](../../ledger/README.md#bql-integer-arguments-to-substr-round-and-root).
 
 `cost_label` reads as it does in stock: `''` on a posting held without a cost
 (cash, income, expenses), NULL on a lot without a label, and the label

@@ -1,0 +1,20 @@
+; Offline fixture for the BQL oracle: integer arguments computed with + - *
+; and negative root() counts (w31-routine/641). Literal amounts only.
+option "title" "integer-arguments"
+option "operating_currency" "USD"
+
+2015-01-01 open Assets:US:BofA:Checking  USD
+2015-01-01 open Expenses:Food:Groceries  USD
+2015-01-01 open Equity:Opening           USD
+
+2015-01-02 * "Opening" "opening balance"
+  Assets:US:BofA:Checking  3490.523 USD
+  Equity:Opening
+
+2015-01-05 * "Whole Foods" "Buying groceries"
+  Expenses:Food:Groceries  1350.605 USD
+  Assets:US:BofA:Checking
+
+2016-02-01 * "a:b::c"
+  Expenses:Food:Groceries  2.555 USD
+  Assets:US:BofA:Checking

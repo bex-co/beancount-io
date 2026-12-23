@@ -268,6 +268,7 @@ import { dateLiteralError } from "./date-literal-guard";
 import { mixedComparisonError } from "./mixed-comparison-guard";
 import { withStockCostLabel } from "./cost-label-column";
 import { withStockParentLeaf } from "./parent-leaf-functions";
+import { withStockIntegerArguments } from "./stock-integer-arguments";
 import { withStockFindfirst } from "./stock-findfirst";
 import { withStockGroupKeys, withStockOrderKeys } from "./stock-group-keys";
 import { withStockOnly } from "./stock-only";
@@ -2696,7 +2697,9 @@ function withColumnsAsWritten(
  * `date_trunc` units, `getitem(open_meta(account), key)` and `#entries` /
  * `#transactions` `has_account()` stock reads and the engine refuses
  * (w31-routine/328, w31-routine/621), and a
- * metadata value compared with a typed one, converted to its type (w31-routine/372).
+ * metadata value compared with a typed one, converted to its type (w31-routine/372),
+ * and the computed integer arguments of `substr()`, `round()` and `root()` and
+ * a negative `root()` count (w31-routine/641).
  * If the rewritten query fails and `withStockOnly` changed it (`only()` of one
  * posting's position or amount, which `filter_currency()` refuses, or an
  * ungrouped `only()` over an empty explicit `FROM` table, where rustledger
@@ -2704,9 +2707,9 @@ function withColumnsAsWritten(
  * without `withStockOnly` first so every other stock rewrite, column-name
  * preservation and `finish()` stay active (w31-routine/507). If it still fails
  * (or `withStockOnly` made no change), the query runs again as written but for
- * `parse_date()` and the metadata conversions, so the error reads the user's
- * spelling, no year comes out before 100 and no metadata comparison reads
- * unconverted. If it succeeds, it keeps the column names the engine gives
+ * `parse_date()`, the metadata conversions and the integer arguments, so the
+ * error reads the user's spelling, no year comes out before 100, no metadata
+ * comparison reads unconverted and no integer argument is refused. If it succeeds, it keeps the column names the engine gives
  * the query as written.
  * The engine names an unaliased column after its expression, and the user
  * wrote `parent(account)`. Those names come from the same query on an empty
@@ -2749,23 +2752,28 @@ function queryAsStock(
     accounts.finish(
       dates.finish(entries.finish(others.finish(groups.finish(result)))),
     );
-  const withoutOnly = withStockHasAccount(
-    withStockFindfirst(
-      withStockParentLeaf(
-        withStockCostLabel(
-          // After the GROUP BY keys: a SELECT DISTINCT they ran as a
-          // GROUP BY already carries its stock ORDER BY keys as hidden
-          // columns (w31-routine/497), while an explicit GROUP BY keeps
-          // its ORDER BY as written (w31-routine/353).
-          withStockOrderKeys(groups.query),
+  // Last, so the integer arguments the other rewrites build are read too and
+  // the `parent()` calls a negative `root()` count runs as stay the engine's
+  // own (w31-routine/641).
+  const withoutOnly = withStockIntegerArguments(
+    withStockHasAccount(
+      withStockFindfirst(
+        withStockParentLeaf(
+          withStockCostLabel(
+            // After the GROUP BY keys: a SELECT DISTINCT they ran as a
+            // GROUP BY already carries its stock ORDER BY keys as hidden
+            // columns (w31-routine/497), while an explicit GROUP BY keeps
+            // its ORDER BY as written (w31-routine/353).
+            withStockOrderKeys(groups.query),
+          ),
         ),
       ),
+      // After findfirst(), whose anchoring is for the calls the user wrote.
+      (pattern) =>
+        hasAccountIds(entryAccountsIn(ledger), pattern, (text) =>
+          ledger.query(text),
+        ),
     ),
-    // After findfirst(), whose anchoring is for the calls the user wrote.
-    (pattern) =>
-      hasAccountIds(entryAccountsIn(ledger), pattern, (text) =>
-        ledger.query(text),
-      ),
   );
   // Applied last so a `filter_currency()` / empty-table `convert()` refusal
   // retries `withoutOnly` without discarding the other stock rewrites
@@ -2799,10 +2807,13 @@ function queryAsStock(
     result = ledger.query(withoutOnly);
   }
   if (hasError(result)) {
+    // The integer arguments stay read as stock reads them, so the error is
+    // never a refusal of one stock answers (w31-routine/641).
+    const asWritten = withStockIntegerArguments(dates.query);
     const fallback =
-      active === dates.query
+      active === asWritten
         ? dates.finish(result)
-        : dates.finish(tooWide(dates.query) ?? ledger.query(dates.query));
+        : dates.finish(tooWide(asWritten) ?? ledger.query(asWritten));
     // A syntax error inside the expanded SELECT (for example `BALANCES WHERE
     // year =` hitting the synthetic `GROUP BY account`) reports the user's own
     // `BALANCES` syntax error when the original query is also a syntax error

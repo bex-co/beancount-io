@@ -2535,6 +2535,77 @@ async function verifyStockEntryAttributes(): Promise<void> {
 }
 
 /**
+ * The engine computes integer `+ - *` as a whole decimal, which its
+ * `substr()`, `round()` and `root()` refuse, and refuses a negative `root()`
+ * count, where stock answers both (w31-routine/641). The query path runs the
+ * computed argument inside `int(…)` and a literal negative count as the
+ * engine's own `parent()` calls (`stock-integer-arguments.ts`), and the BQL
+ * oracle pins the answers against stock. The raw checks turn red once the
+ * engine reads either itself, and the rewrite can go then; they also pin the
+ * words `ENGINE_GAPS` matches, and the `parent()` edges the chain relies on.
+ */
+async function verifyStockIntegerArguments(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:US:Cash USD",
+      "2026-01-01 open Expenses:Food USD",
+      '2026-01-02 * "Buying groceries"',
+      "  Expenses:Food  4.555 USD",
+      "  Assets:US:Cash",
+      "",
+    ].join("\n"),
+  };
+  const refusals = {
+    substr: "SELECT substr(narration, 0, length(narration) - 3)",
+    round: "SELECT round(number, 3 - 1)",
+    root: "SELECT root(account, 1 + 1)",
+    negative: "SELECT root(account, -1)",
+  };
+  const raw = await withLedger(files, "main.bean", (ledger) => ({
+    messages: Object.values(refusals).map(
+      (query) => ledger.query(query).errors[0]?.message,
+    ),
+    edges: ledger.query(
+      "SELECT parent('A::B'), parent('A:'), parent(':'), parent('A'), parent(''), grep('^', ''), grep('^', payee) LIMIT 1",
+    ).rows,
+  }));
+  deepStrictEqual(
+    raw.messages,
+    [
+      "Query execution error: type error: SUBSTR expects (string, int, [int])",
+      "Query execution error: type error: ROUND second arg must be integer",
+      "Query execution error: type error: ROOT second arg must be integer",
+      "Query execution error: type error: ROOT second arg must be a non-negative integer, got -1",
+    ],
+    "the raw engine no longer refuses a computed integer argument or a negative root() count with these words, so the integer argument rewrite and its ENGINE_GAPS hints may be removable",
+  );
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(raw.edges)),
+    [["A:", "A", "", null, null, "", null]],
+    "the raw engine's parent() and grep('^', …) still read the edges a negative root() count runs on",
+  );
+  const piped = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT substr(narration, 0, length(narration) - 3) AS s, round(number, 3 - 1) AS r, root(account, 1 + 1) AS t, root(account, -1) AS u, root(payee, -1) AS v ORDER BY t",
+  );
+  deepStrictEqual(
+    JSON.parse(JSON.stringify([piped.errors, piped.rows])),
+    [
+      [],
+      [
+        ["Buying grocer", "-4.56", "Assets:US", "Assets:US", null],
+        ["Buying grocer", "4.56", "Expenses:Food", "Expenses", null],
+      ],
+    ],
+    "the query path reads computed integer arguments and a negative root() count as stock does",
+  );
+  console.log(
+    "✓ substr(), round() and root() read a computed integer argument and root() a negative count, as stock (w31-routine/641)",
+  );
+}
+
+/**
  * w31-routine/513: parenthesized, `BETWEEN`-rewritten, negated, and literal-first
  * postings `FROM` filters (`FROM (...)`, `FROM ((...))`, `FROM payee BETWEEN …`,
  * `FROM payee NOT BETWEEN …`, `FROM NOT …`, `FROM '<lit>' IN …`, `FROM 2026 = year`)
@@ -20234,6 +20305,8 @@ poptag #qa-pushed
   await verifyStockPostingAccounts();
   // w31-routine/631: the engine reads entry.accounts and unknown attributes as NULL.
   await verifyStockEntryAttributes();
+  // w31-routine/641: the engine refuses a computed integer argument and a negative root() count.
+  await verifyStockIntegerArguments();
   // w31-routine/513: parenthesized, BETWEEN, negated, and literal-first FROM filters stay postings.
   await verifyFromFilterPostingsParity();
   // w31-routine/253: the engine's findfirst() matches anywhere and ignores case.

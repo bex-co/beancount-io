@@ -7259,6 +7259,772 @@
       ],
       "source": "w23-routine/130"
     },
+    "int-arg-root-aggregates": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "s"
+        },
+        {
+          "dtype": "str",
+          "name": "m"
+        },
+        {
+          "dtype": "str",
+          "name": "f"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT root('A:B:C', sum(1)) AS s, root('A:B:C', max(1 + 1)) AS m, root('A:B:C', first(year) - 2013) AS f",
+      "rows": [
+        [
+          "A:B:C",
+          "A:B",
+          "A:B"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-column": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "r"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT root(account, year - 2013) AS r ORDER BY r",
+      "rows": [
+        [
+          "Assets:US"
+        ],
+        [
+          "Assets:US:BofA"
+        ],
+        [
+          "Equity:Opening"
+        ],
+        [
+          "Expenses:Food"
+        ],
+        [
+          "Expenses:Food:Groceries"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-group-by": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "r"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT root(account, 1 + 1) AS r, count(*) AS n GROUP BY r ORDER BY r",
+      "rows": [
+        [
+          "Assets:US",
+          3
+        ],
+        [
+          "Equity:Opening",
+          1
+        ],
+        [
+          "Expenses:Food",
+          2
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-isodow": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "r"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT date, account, root(account, date_part('isodow', date) - 1) AS r ORDER BY date, account",
+      "rows": [
+        [
+          "2015-01-02",
+          "Assets:US:BofA:Checking",
+          "Assets:US:BofA:Checking"
+        ],
+        [
+          "2015-01-02",
+          "Equity:Opening",
+          "Equity:Opening"
+        ],
+        [
+          "2015-01-05",
+          "Assets:US:BofA:Checking",
+          ""
+        ],
+        [
+          "2015-01-05",
+          "Expenses:Food:Groceries",
+          ""
+        ],
+        [
+          "2016-02-01",
+          "Assets:US:BofA:Checking",
+          ""
+        ],
+        [
+          "2016-02-01",
+          "Expenses:Food:Groceries",
+          ""
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-minus-computed": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "r"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT root(account, 1 - 2) AS r ORDER BY r",
+      "rows": [
+        [
+          "Assets:US:BofA"
+        ],
+        [
+          "Equity"
+        ],
+        [
+          "Expenses:Food"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-minus-edges": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "a"
+        },
+        {
+          "dtype": "str",
+          "name": "b"
+        },
+        {
+          "dtype": "str",
+          "name": "c"
+        },
+        {
+          "dtype": "str",
+          "name": "d"
+        },
+        {
+          "dtype": "str",
+          "name": "e"
+        },
+        {
+          "dtype": "str",
+          "name": "f"
+        },
+        {
+          "dtype": "str",
+          "name": "g"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT root('', -1) AS a, root(':', -1) AS b, root('A::B', -1) AS c, root('A:', -1) AS d, root('A', -1) AS e, root(account, -0) AS f, root(account, (-1)) AS g LIMIT 1",
+      "rows": [
+        [
+          "",
+          "",
+          "A:",
+          "A",
+          "",
+          "",
+          "Assets:US:BofA"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-minus-group-by": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "p"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT root(account, -1) AS p, count(*) AS n GROUP BY p ORDER BY p",
+      "rows": [
+        [
+          "Assets:US:BofA",
+          3
+        ],
+        [
+          "Equity",
+          1
+        ],
+        [
+          "Expenses:Food",
+          2
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-minus-nested": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "r"
+        },
+        {
+          "dtype": "str",
+          "name": "s"
+        },
+        {
+          "dtype": "str",
+          "name": "t"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT account, root(root(account, -1), -1) AS r, root(parent(account), -1) AS s, parent(root(account, -3)) AS t ORDER BY account",
+      "rows": [
+        [
+          "Assets:US:BofA:Checking",
+          "Assets:US",
+          "Assets:US",
+          ""
+        ],
+        [
+          "Equity:Opening",
+          "",
+          "",
+          null
+        ],
+        [
+          "Expenses:Food:Groceries",
+          "Expenses",
+          "Expenses",
+          null
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-minus-nine": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "r"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT account, root(account, -9) AS r ORDER BY account",
+      "rows": [
+        [
+          "Assets:US:BofA:Checking",
+          ""
+        ],
+        [
+          "Equity:Opening",
+          ""
+        ],
+        [
+          "Expenses:Food:Groceries",
+          ""
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-minus-one": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "r"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT account, root(account, -1) AS r ORDER BY account",
+      "rows": [
+        [
+          "Assets:US:BofA:Checking",
+          "Assets:US:BofA"
+        ],
+        [
+          "Equity:Opening",
+          "Equity"
+        ],
+        [
+          "Expenses:Food:Groceries",
+          "Expenses:Food"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-minus-past-limit": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "r"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT root(account, -33) AS r",
+      "rows": [
+        [
+          ""
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-minus-text": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "p"
+        },
+        {
+          "dtype": "str",
+          "name": "q1"
+        },
+        {
+          "dtype": "str",
+          "name": "q2"
+        },
+        {
+          "dtype": "str",
+          "name": "q3"
+        },
+        {
+          "dtype": "str",
+          "name": "q4"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT narration, root(payee, -1) AS p, root(narration, -1) AS q1, root(narration, -2) AS q2, root(narration, -3) AS q3, root(narration, -4) AS q4 ORDER BY narration",
+      "rows": [
+        [
+          "Buying groceries",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        [
+          "a:b::c",
+          null,
+          "a:b:",
+          "a:b",
+          "a",
+          ""
+        ],
+        [
+          "opening balance",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-minus-two": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "r"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT account, root(account, -2) AS r ORDER BY account",
+      "rows": [
+        [
+          "Assets:US:BofA:Checking",
+          "Assets:US"
+        ],
+        [
+          "Equity:Opening",
+          ""
+        ],
+        [
+          "Expenses:Food:Groceries",
+          "Expenses"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-minus-where": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT count(*) AS n WHERE root(account, -2) = 'Assets:US'",
+      "rows": [
+        [
+          3
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-modulo": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "r"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT account, root(account, (1 + 1) % 3) AS r ORDER BY account",
+      "rows": [
+        [
+          "Assets:US:BofA:Checking",
+          "Assets:US"
+        ],
+        [
+          "Equity:Opening",
+          "Equity:Opening"
+        ],
+        [
+          "Expenses:Food:Groceries",
+          "Expenses:Food"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-sum": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "r"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT account, root(account, 1 + 1) AS r ORDER BY account",
+      "rows": [
+        [
+          "Assets:US:BofA:Checking",
+          "Assets:US"
+        ],
+        [
+          "Equity:Opening",
+          "Equity:Opening"
+        ],
+        [
+          "Expenses:Food:Groceries",
+          "Expenses:Food"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-root-year": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "int",
+          "name": "y"
+        },
+        {
+          "dtype": "str",
+          "name": "r"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT account, year(date) AS y, root(account, year(date) - 2014) AS r ORDER BY account, y",
+      "rows": [
+        [
+          "Assets:US:BofA:Checking",
+          2015,
+          "Assets"
+        ],
+        [
+          "Assets:US:BofA:Checking",
+          2016,
+          "Assets:US"
+        ],
+        [
+          "Equity:Opening",
+          2015,
+          "Equity"
+        ],
+        [
+          "Expenses:Food:Groceries",
+          2015,
+          "Expenses"
+        ],
+        [
+          "Expenses:Food:Groceries",
+          2016,
+          "Expenses:Food"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-round-decimal": {
+      "error": "compile",
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT round(number, number) AS r",
+      "source": "w31-routine/641"
+    },
+    "int-arg-round-places": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "r"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT account, round(number, 3 - 1) AS r, number ORDER BY account, number",
+      "rows": [
+        [
+          "Assets:US:BofA:Checking",
+          "-1350.60",
+          "-1350.605"
+        ],
+        [
+          "Assets:US:BofA:Checking",
+          "-2.56",
+          "-2.555"
+        ],
+        [
+          "Assets:US:BofA:Checking",
+          "3490.52",
+          "3490.523"
+        ],
+        [
+          "Equity:Opening",
+          "-3490.52",
+          "-3490.523"
+        ],
+        [
+          "Expenses:Food:Groceries",
+          "2.56",
+          "2.555"
+        ],
+        [
+          "Expenses:Food:Groceries",
+          "1350.60",
+          "1350.605"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-substr-both": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "s"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT account, substr(account, 1 + 1, 2 * 2) AS s ORDER BY account",
+      "rows": [
+        [
+          "Assets:US:BofA:Checking",
+          "se"
+        ],
+        [
+          "Equity:Opening",
+          "ui"
+        ],
+        [
+          "Expenses:Food:Groceries",
+          "pe"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-substr-int-control": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "s"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT narration, substr(narration, 0, int(length(narration) - 3)) AS s ORDER BY narration",
+      "rows": [
+        [
+          "Buying groceries",
+          "Buying grocer"
+        ],
+        [
+          "a:b::c",
+          "a:b"
+        ],
+        [
+          "opening balance",
+          "opening bala"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-substr-length": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "s"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT DISTINCT narration, substr(narration, 0, length(narration) - 3) AS s ORDER BY narration",
+      "rows": [
+        [
+          "Buying groceries",
+          "Buying grocer"
+        ],
+        [
+          "a:b::c",
+          "a:b"
+        ],
+        [
+          "opening balance",
+          "opening bala"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-substr-null-payee": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "p"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT substr(payee, 0, 3) AS p ORDER BY p",
+      "rows": [
+        [
+          null
+        ],
+        [
+          null
+        ],
+        [
+          "Ope"
+        ],
+        [
+          "Ope"
+        ],
+        [
+          "Who"
+        ],
+        [
+          "Who"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-substr-unaliased": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "substr(narration, 0, length(narration) - 3)"
+        },
+        {
+          "dtype": "str",
+          "name": "root(account, -1)"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT substr(narration, 0, length(narration) - 3), root(account, -1) WHERE narration = 'Buying groceries' AND account ~ 'Checking'",
+      "rows": [
+        [
+          "Buying grocer",
+          "Assets:US:BofA"
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
+    "int-arg-substr-where": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "integer-arguments.bean",
+      "query": "SELECT count(*) AS n WHERE substr(narration, 0, length(narration) - 3) = 'Buying grocer'",
+      "rows": [
+        [
+          2
+        ]
+      ],
+      "source": "w31-routine/641"
+    },
     "int-plus-date": {
       "columns": [
         {
@@ -18142,5 +18908,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "922c74ea7ad0ca5944d8e7015bdddff37bcb9f126d172f6b63833767ef30bec5"
+  "sourceHash": "319205dcdf50394ef4404fbc417d5e6a0840dc6921063018fccb31c248b48d33"
 }

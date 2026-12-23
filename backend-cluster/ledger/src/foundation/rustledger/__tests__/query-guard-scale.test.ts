@@ -86,6 +86,7 @@ import { withStockFindfirst } from "../stock-findfirst";
 import { functionGapError, withStockOpenMeta } from "../stock-function-gaps";
 import { withStockGroupKeys, withStockOrderKeys } from "../stock-group-keys";
 import { withStockHasAccount } from "../stock-has-account";
+import { withStockIntegerArguments } from "../stock-integer-arguments";
 import { withStockMetaComparisons } from "../stock-meta-comparisons";
 import { otherAccountsError } from "../stock-other-accounts";
 import { parseDateLiteralError, withStockParseDate } from "../stock-parse-date";
@@ -1041,6 +1042,29 @@ describe("each query guard at the size cap", () => {
       "nested parenthesized getitem((open_meta(...))) calls (functionGapError)",
       functionGapError,
       nested("SELECT ", "getitem((open_meta(", "a", ")), 'k')"),
+    ],
+    // w31-routine/641: each argument is typed once, up to a length and a
+    // budget, and a nest of negative root() counts stops at a depth.
+    [
+      "substr() positions nested in each other (withStockIntegerArguments)",
+      withStockIntegerArguments,
+      nested("SELECT ", "substr(narration, 0, length(", "narration", ") - 1)"),
+    ],
+    [
+      "many computed root() counts (withStockIntegerArguments)",
+      withStockIntegerArguments,
+      filled("SELECT 1", ", root(account, year(date) - 2014)"),
+    ],
+    [
+      "deep parentheses around a root() count (withStockIntegerArguments)",
+      withStockIntegerArguments,
+      (size) =>
+        `${nested("SELECT root(account, ", "(", "1 + 1", ")")(size - 1)})`,
+    ],
+    [
+      "negative root() counts nested in each other (withStockIntegerArguments)",
+      withStockIntegerArguments,
+      nested("SELECT ", "root(", "account", ", -1)"),
     ],
     // w31-routine/544: clause/scope-aware selectScopes stays strictly linear on
     // 262 KB keyword-alias lists and deep parenthesized select references.

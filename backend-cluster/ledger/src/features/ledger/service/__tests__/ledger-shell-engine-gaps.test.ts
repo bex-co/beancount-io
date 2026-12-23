@@ -108,6 +108,41 @@ describe("refusals for BQL forms this engine does not accept", () => {
     },
   );
 
+  it.each([
+    "Query execution error: type error: SUBSTR expects (string, int, [int])",
+    "Query execution error: type error: ROUND second arg must be integer",
+    "Query execution error: type error: ROOT second arg must be integer",
+  ])(
+    "names int(…) after the refusal of a decimal integer argument %p (w31-routine/641)",
+    async (engineMessage) => {
+      const message = await refusal(engineMessage);
+      expect(message).toContain(engineMessage);
+      expect(message).toContain("wrap any other");
+      expect(message).toContain("in int(…)");
+    },
+  );
+
+  it("does not call a decimal position a NULL argument alone (w31-routine/641)", async () => {
+    const message = await refusal(
+      "Query execution error: type error: SUBSTR expects (string, int, [int])",
+    );
+    expect(message).toContain(
+      "Either a position is not an integer or the text is NULL.",
+    );
+  });
+
+  it("names parent() after a negative root() count (w31-routine/641)", async () => {
+    const message = await refusal(
+      "Query execution error: type error: ROOT second arg must be a non-negative integer, got -1",
+    );
+    expect(message).toContain("got -1. Stock drops that many components");
+    expect(message).toContain(
+      "from -1 to -32 as stock does (root(account, -1))",
+    );
+    expect(message).toContain("nest parent() once for each component");
+    expect(message).not.toContain("int(…)");
+  });
+
   it("leaves any other refusal as the engine wrote it", async () => {
     expect(await refusal("syntax error at SELEKT")).toBe(
       "Invalid BQL query: syntax error at SELEKT",

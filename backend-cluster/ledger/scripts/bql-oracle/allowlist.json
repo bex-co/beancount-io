@@ -1085,5 +1085,36 @@
       ".pm/w31-routine/done/632.md"
     ],
     "note": "Stock refuses year(date) + 1 under GROUP BY year(date) (by alias here) because the target is not itself a key. year(date) is the group's key, so the engine's first-row value is the group's own and the query path answers it: a superset of stock. month(date) under the same key reads a column the key does not group, and is refused on both sides (w31-routine/632)."
+  },
+  {
+    "id": "int-arg-substr-null-payee",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w23-routine/done/m14/done/t004.md",
+      ".pm/w31-routine/done/641.md"
+    ],
+    "note": "The engine's substr() refuses a NULL text where stock reads NULL, and its words are the ones it gives a position that is not an integer, so the refusal names both: drop the NULL rows (WHERE payee IS NOT NULL) or wrap a computed position in int(...). Goes with an engine that passes NULL through (upstream)."
+  },
+  {
+    "id": "int-arg-root-minus-past-limit",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31-routine/done/641.md"
+    ],
+    "note": "The engine refuses a negative root() count. The query path answers a literal one from -1 to -32 as stock does, as that many of the engine's parent() calls, and leaves a longer one to the engine's refusal, which names parent(). Goes with an engine that reads a negative count (upstream)."
+  },
+  {
+    "id": "int-arg-root-minus-computed",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31-routine/done/641.md"
+    ],
+    "note": "A computed root() count runs inside int(...), and the engine refuses a negative one; only a literal count is answered as stock reads it, so the refusal names the literal form and parent(). Goes with an engine that reads a negative count (upstream)."
   }
 ]

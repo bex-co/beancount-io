@@ -202,6 +202,58 @@ GraphQL and MCP and needs a rule for results past 2^53, so it is not done
 (w23-routine/215, option b). The one remaining oracle difference is recorded in
 `scripts/bql-oracle/allowlist.json` as `inner-sum1`.
 
+## BQL integer arguments to `substr()`, `round()` and `root()`
+
+The engine's `substr()` positions, `round()` places and `root()` count take
+an integer value only, and a whole `Decimal` is a type error there. So the
+integer arithmetic above was refused where stock answers:
+`substr(narration, 0, length(narration) - 3)` read `SUBSTR expects (string,
+int, [int])`, and `round(number, 3 - 1)`, `root(account, 1 + 1)` and
+`root(account, year(date) - 2014)` read `… second arg must be integer`
+(w31-routine/641). The query path runs each such argument stock types as an
+integer inside `int(…)`, which reads the same whole number
+(`stock-integer-arguments.ts`): `+`, `-` and `*` over integers, `%` over a
+computed one, `sum()` of integers, and `round()`, `min()`, `max()`, `first()`
+and `last()` of those. A literal, a negated literal, the integer columns
+(`year`, `month`, `day`, `lineno`), `length()`, `count()`, `int()` and the
+date-part functions are integers to the engine and stay as written. So does
+an argument stock types as a decimal (`round(number, number)`, `4 / 2`),
+which both refuse, and one the scan cannot type, such as a subquery's column
+or a metadata value: the engine refuses it, and the refusal now says to wrap
+it in `int(…)`. The `SUBSTR` refusal has the same words for a NULL text, so it
+names both causes; it used to blame NULL alone.
+
+Stock's `root(x, n)` is `':'.join(x.split(':')[:n])`, so a negative count
+drops that many components from the end: `root('Assets:US:BofA:Checking',
+-1)` is `Assets:US:BofA`, and the count reads `''` once it reaches every
+component. The engine refuses any negative count. A count written as a
+literal from -1 to -32 runs as that many of the engine's own `parent()` calls
+under `coalesce(…, grep('^', x))`:
+
+```sql
+-- root(x, -2)
+coalesce(parent(parent(x)), grep('^', x))
+```
+
+The engine's `parent()` drops the last component of a text with a `:` in it,
+as stock's split does (`A::B` gives `A:`, `:` gives `''`), and reads NULL for
+a text without one, where the chain has dropped every component.
+`grep('^', x)` then reads `''`, or NULL where `x` itself is NULL, as stock
+does. These calls are not the `parent()` rewrite below: they run as the
+engine's own, which cost no pattern on each row. A computed negative count
+(`root(account, 1 - 2)`) or one past -32 is still refused, naming the literal
+form and `parent()`.
+
+Both rewrites cover every clause and subquery, run after the guards, which
+read the query as written, and stay in the text the query runs again with
+after a failure, so no error is a refusal stock would not give. An unaliased
+column keeps its name. The oracle queries `int-arg-*` (fixture
+`integer-arguments.bean`) pin the answers against stock, and allowlist the
+refusals of a NULL `substr()` text, a computed negative count and one past
+the limit. `yarn verify:rustledger` fails its "raw engine no longer refuses a
+computed integer argument or a negative root() count" check once an engine
+bump reads either, and the rewrite can go then.
+
 ## BQL string concatenation
 
 Stock beanquery concatenates strings with `+` (`'a' + 'b'` → `ab`), but the
@@ -603,7 +655,9 @@ reports PARENT and not GREPN. An unaliased call keeps its column name.
 The names come from the query as written, run on an empty ledger. That also
 names a `PIVOT BY` key column.
 
-`root(account, n)` agrees with stock with or without the rewrite. The oracle
+`root(account, n)` with `n` 0 or more agrees with stock with or without the
+rewrite, and a negative `n` is read as stock reads it (see "BQL integer
+arguments to `substr()`, `round()` and `root()`" above). The oracle
 queries from w31-routine/164 and w31-routine/210 (`parent-*`, `leaf-*`) pin the answers
 against stock, and every query that calls `parent()` or `leaf()` fails with
 the rewrite turned off. `yarn verify:rustledger` fails its "raw engine still

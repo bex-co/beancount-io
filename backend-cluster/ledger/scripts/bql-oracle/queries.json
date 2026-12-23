@@ -2943,5 +2943,155 @@
     "ledger": "main.bean",
     "source": "w31-routine/632",
     "query": "SELECT year(date) AS y, year(date) + 1 AS z, count(*) AS n GROUP BY y ORDER BY y"
+  },
+  {
+    "id": "int-arg-substr-length",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT narration, substr(narration, 0, length(narration) - 3) AS s ORDER BY narration"
+  },
+  {
+    "id": "int-arg-substr-both",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, substr(account, 1 + 1, 2 * 2) AS s ORDER BY account"
+  },
+  {
+    "id": "int-arg-substr-int-control",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT narration, substr(narration, 0, int(length(narration) - 3)) AS s ORDER BY narration"
+  },
+  {
+    "id": "int-arg-substr-where",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT count(*) AS n WHERE substr(narration, 0, length(narration) - 3) = 'Buying grocer'"
+  },
+  {
+    "id": "int-arg-substr-unaliased",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT substr(narration, 0, length(narration) - 3), root(account, -1) WHERE narration = 'Buying groceries' AND account ~ 'Checking'"
+  },
+  {
+    "id": "int-arg-substr-null-payee",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT substr(payee, 0, 3) AS p ORDER BY p"
+  },
+  {
+    "id": "int-arg-round-places",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT account, round(number, 3 - 1) AS r, number ORDER BY account, number"
+  },
+  {
+    "id": "int-arg-round-decimal",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT round(number, number) AS r"
+  },
+  {
+    "id": "int-arg-root-sum",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, root(account, 1 + 1) AS r ORDER BY account"
+  },
+  {
+    "id": "int-arg-root-year",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, year(date) AS y, root(account, year(date) - 2014) AS r ORDER BY account, y"
+  },
+  {
+    "id": "int-arg-root-column",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT root(account, year - 2013) AS r ORDER BY r"
+  },
+  {
+    "id": "int-arg-root-modulo",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, root(account, (1 + 1) % 3) AS r ORDER BY account"
+  },
+  {
+    "id": "int-arg-root-group-by",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT root(account, 1 + 1) AS r, count(*) AS n GROUP BY r ORDER BY r"
+  },
+  {
+    "id": "int-arg-root-aggregates",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT root('A:B:C', sum(1)) AS s, root('A:B:C', max(1 + 1)) AS m, root('A:B:C', first(year) - 2013) AS f"
+  },
+  {
+    "id": "int-arg-root-isodow",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT date, account, root(account, date_part('isodow', date) - 1) AS r ORDER BY date, account"
+  },
+  {
+    "id": "int-arg-root-minus-one",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, root(account, -1) AS r ORDER BY account"
+  },
+  {
+    "id": "int-arg-root-minus-two",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, root(account, -2) AS r ORDER BY account"
+  },
+  {
+    "id": "int-arg-root-minus-nine",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, root(account, -9) AS r ORDER BY account"
+  },
+  {
+    "id": "int-arg-root-minus-group-by",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT root(account, -1) AS p, count(*) AS n GROUP BY p ORDER BY p"
+  },
+  {
+    "id": "int-arg-root-minus-where",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT count(*) AS n WHERE root(account, -2) = 'Assets:US'"
+  },
+  {
+    "id": "int-arg-root-minus-text",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT narration, root(payee, -1) AS p, root(narration, -1) AS q1, root(narration, -2) AS q2, root(narration, -3) AS q3, root(narration, -4) AS q4 ORDER BY narration"
+  },
+  {
+    "id": "int-arg-root-minus-edges",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT root('', -1) AS a, root(':', -1) AS b, root('A::B', -1) AS c, root('A:', -1) AS d, root('A', -1) AS e, root(account, -0) AS f, root(account, (-1)) AS g LIMIT 1"
+  },
+  {
+    "id": "int-arg-root-minus-nested",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT account, root(root(account, -1), -1) AS r, root(parent(account), -1) AS s, parent(root(account, -3)) AS t ORDER BY account"
+  },
+  {
+    "id": "int-arg-root-minus-past-limit",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT root(account, -33) AS r"
+  },
+  {
+    "id": "int-arg-root-minus-computed",
+    "ledger": "integer-arguments.bean",
+    "source": "w31-routine/641",
+    "query": "SELECT DISTINCT root(account, 1 - 2) AS r ORDER BY r"
   }
 ]

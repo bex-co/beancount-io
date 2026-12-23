@@ -18,6 +18,7 @@ import {
 } from "@/foundation/rustledger/stock-print";
 import type { CacheHelper } from "@/shared/cache";
 import { BadUserInputError } from "@/shared/errors";
+import { MAX_DROPPED } from "@/foundation/rustledger/stock-integer-arguments";
 import {
   queryResultToShellResult,
   queryResultToText,
@@ -305,6 +306,12 @@ function assertQuerySucceeded(result: QueryResult): void {
   }
 }
 
+const NULL_ARGUMENT =
+  "This engine rejects a NULL argument here, where stock (and upper, year, month, day) pass NULL through, so one NULL payee, narration, or date fails the whole query. Drop the NULL rows first (WHERE payee IS NOT NULL), or apply the function after aggregating.";
+
+const COMPUTED_INTEGER =
+  "This engine takes only an integer value here, and reads an integer computed with +, - or * as a decimal, where stock keeps it an integer. This service wraps the ones it can type: wrap any other (a subquery's column, a metadata value) in int(…).";
+
 /**
  * Documented beanquery forms the pinned engine (rustledger 0.24.0) refuses,
  * and the spelling it does accept (w23-routine/016). The refusal is the engine's own
@@ -331,9 +338,24 @@ const ENGINE_GAPS: ReadonlyArray<{ match: RegExp; supported: string }> = [
     // where `upper`, `year`, `month`, and `day` read NULL as NULL, as stock
     // does. A NULL payee, narration, or date makes the whole query fail.
     match:
-      /DATE: argument must be a string or date|WEEKDAY expects a date|SUBSTR expects \(string|SUBST expects \(pattern|STARTSWITH expects two strings|MAXWIDTH: first argument must be a string/,
-    supported:
-      "This engine rejects a NULL argument here, where stock (and upper, year, month, day) pass NULL through, so one NULL payee, narration, or date fails the whole query. Drop the NULL rows first (WHERE payee IS NOT NULL), or apply the function after aggregating.",
+      /DATE: argument must be a string or date|WEEKDAY expects a date|SUBST expects \(pattern|STARTSWITH expects two strings|MAXWIDTH: first argument must be a string/,
+    supported: NULL_ARGUMENT,
+  },
+  {
+    // The engine's words for a NULL text and for a position that is not an
+    // integer, such as a computed one the query path cannot type
+    // (w31-routine/641).
+    match: /SUBSTR expects \(string/,
+    supported: `Either a position is not an integer or the text is NULL. ${COMPUTED_INTEGER} ${NULL_ARGUMENT}`,
+  },
+  {
+    match: /(?:ROUND|ROOT) second arg must be integer/,
+    supported: COMPUTED_INTEGER,
+  },
+  {
+    // A literal count runs as stock reads it (w31-routine/641).
+    match: /ROOT second arg must be a non-negative integer/,
+    supported: `Stock drops that many components from the end. This service answers a literal count from -1 to -${MAX_DROPPED} as stock does (root(account, -1)); for any other, nest parent() once for each component to drop.`,
   },
   {
     match: /FILTER_CURRENCY expects \(inventory, string\)/,
