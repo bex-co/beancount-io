@@ -28,6 +28,19 @@ job fails. Fix and review the ledger locally, then push the correction to
 rerun the checks. No Beancount.io login is needed for these local-ledger
 checks.
 
+## Ledgers you do not trust
+
+`bea check` runs the ledger's plugins, as `bean-check` does, and a ledger can
+ship its own plugin code (`option "insert_pythonpath" "TRUE"`). A pull request
+can therefore run any Python in the job that checks it:
+
+- Keep the `pull_request` trigger from the example. Do not run the action under
+  `pull_request_target`.
+- Do not give the job secrets or a write token when it checks code from a fork.
+- Do not check forks on a self-hosted runner you trust, and do not check an
+  untrusted ledger on your own machine, with `bea` or the pre-commit hook. Use
+  a disposable container or virtual machine without your credentials.
+
 ## Pre-commit hooks
 
 The same checks run before each commit. Install `bea` once

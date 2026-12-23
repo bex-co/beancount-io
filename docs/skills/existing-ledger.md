@@ -57,9 +57,16 @@ Needs attention before an agent works on this ledger:
     Next: Run bea from this folder with PYTHONPATH=. set: cd … && PYTHONPATH=. bea --file household.beancount check
 ```
 
-That one item is expected here: your own plugin code runs only when you say
-so. The `AGENTS.md` it wrote tells agents to run every check as
-`PYTHONPATH=. bea --file household.beancount check` from this folder.
+That one item is expected here: this ledger does not say where its plugin
+module is, so you do, with `PYTHONPATH`. The `AGENTS.md` it wrote tells agents
+to run every check as `PYTHONPATH=. bea --file household.beancount check` from
+this folder.
+
+Loading a ledger runs its plugins. A ledger that sets
+`option "insert_pythonpath" "TRUE"`, in its root or any included file, runs the
+plugin code beside it without `PYTHONPATH`, and this step loads the ledger too.
+Run `bea` only on books you trust; open someone else's in a disposable
+container or virtual machine that holds none of your credentials.
 
 On your own books, the list may also name:
 

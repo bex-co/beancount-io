@@ -867,6 +867,15 @@ bea query "PRINT"          # parseable directives, not a table
 bea query                  # needs a terminal; exits 2 without one
 ```
 
+Loading a ledger runs its plugins, as `bean-check` does: `bea check` and every
+other command that loads the ledger execute the Python its `plugin` lines name.
+With `option "insert_pythonpath" "TRUE"` in the root or any included file, that
+includes modules shipped beside the ledger. Do not check an untrusted ledger on
+a machine you trust: use a disposable container or virtual machine without your
+credentials. In CI, do not check a fork's ledger under `pull_request_target` or
+in a job that holds secrets; see
+[Check a ledger with GitHub Actions](examples/ledger-check.md#ledgers-you-do-not-trust).
+
 `bea check` reports a `plugin` line that cannot be imported as `FILE:LINE:
 Cannot import plugin "NAME": CAUSE` followed by the next step. That step is
 to check the spelling and the installation, unless the missing module is a
