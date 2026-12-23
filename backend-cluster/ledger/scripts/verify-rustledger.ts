@@ -2052,6 +2052,127 @@ async function verifyStockGroupKeys(): Promise<void> {
   );
 }
 
+/** Signed amounts in USD, lots of one stock, and prices on two postings only. */
+const AMOUNT_EXTREMA_LEDGER = `2026-01-01 open Assets:Bank
+2026-01-01 open Assets:Broker
+2026-01-01 open Expenses:Food USD
+2026-01-01 open Equity:Opening
+2026-01-02 * "Opening"
+  Assets:Bank      1000.00 USD
+  Equity:Opening  -1000.00 USD
+2026-01-05 * "Lunch"
+  Expenses:Food      9.50 USD
+  Assets:Bank       -9.50 USD
+2026-01-06 * "Rent"
+  Expenses:Food    110.25 USD
+  Assets:Bank     -110.25 USD
+2026-02-01 * "Buy ten"
+  Assets:Broker      10 ACME {40.00 USD}
+  Assets:Bank      -400.00 USD
+2026-02-02 * "Buy five"
+  Assets:Broker       5 ACME {60.00 USD}
+  Assets:Bank      -300.00 USD
+2026-02-03 * "Exchange"
+  Assets:Bank        50.00 EUR @ 1.10 USD
+  Assets:Bank       -55.00 USD
+2026-02-04 * "Exchange"
+  Assets:Bank        20.00 EUR @ 1.25 USD
+  Assets:Bank       -25.00 USD
+`;
+
+/**
+ * `MIN()` and `MAX()` of amounts, positions and inventories (w6/018), which
+ * 0.24 refused with `cannot compare values`. The answers are stock beanquery
+ * 0.2.0's but for the two the README documents: `MAX(position)`, and the NULL
+ * row of an aggregate over no postings, where stock returns no row.
+ */
+async function verifyAmountExtrema(): Promise<void> {
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(AMOUNT_EXTREMA_LEDGER) as never,
+    {} as never,
+  );
+  const table = async (query: string) => {
+    const { table: answer } = await shell.queryShell({
+      ledgerId: "synthetic/amount-extrema",
+      userId: undefined,
+      query,
+    });
+    assert(answer !== undefined, `${query} answers a table`);
+    return answer;
+  };
+  const usd = (number: string) => ({ USD: number });
+  const extrema = (value: string) => `SELECT MIN(${value}), MAX(${value})`;
+  const units = extrema("units(position)");
+  const bank = "WHERE account = 'Assets:Bank' AND currency = 'USD'";
+  for (const [query, dtype, rows] of [
+    [`${units} ${bank}`, "Amount", [[usd("-400.00"), usd("1000.00")]]],
+    [
+      `${units} ${bank} AND number < 0`,
+      "Amount",
+      [[usd("-400.00"), usd("-9.50")]],
+    ],
+    [
+      `${extrema("neg(units(position))")} ${bank}`,
+      "Amount",
+      [[usd("-1000.00"), usd("400.00")]],
+    ],
+    [
+      `${units} WHERE currency = 'USD' GROUP BY account ORDER BY account`,
+      "Amount",
+      [
+        [usd("-400.00"), usd("1000.00")],
+        [usd("-1000.00"), usd("-1000.00")],
+        [usd("9.50"), usd("110.25")],
+      ],
+    ],
+    [extrema("weight"), "Amount", [[usd("-1000.00"), usd("1000.00")]]],
+    [
+      `${extrema("cost(position)")} WHERE account = 'Assets:Broker'`,
+      "Amount",
+      [[usd("300.00"), usd("400.00")]],
+    ],
+    // A posting without a price is skipped; no price at all reads NULL.
+    [extrema("price"), "Amount", [[usd("1.10"), usd("1.25")]]],
+    [`${extrema("price")} WHERE price IS NULL`, "Amount", [[null, null]]],
+    // Currencies rank as `ORDER BY` ranks them.
+    [units, "Amount", [[{ ACME: "5" }, usd("1000.00")]]],
+    [
+      `${extrema("balance")} WHERE account = 'Expenses:Food'`,
+      "Inventory",
+      [[usd("9.50"), usd("119.75")]],
+    ],
+    [
+      `${extrema("position")} WHERE account = 'Assets:Broker'`,
+      "Position",
+      [["10 ACME {40.00 USD, 2026-02-01}", "5 ACME {60.00 USD, 2026-02-02}"]],
+    ],
+    [`${extrema("number")} ${bank}`, "Decimal", [["-400.00", "1000.00"]]],
+    [extrema("date"), "date", [["2026-01-02", "2026-02-04"]]],
+    [extrema("narration"), "str", [["Buy five", "Rent"]]],
+  ] as const) {
+    const answer = await table(query);
+    deepStrictEqual(answer.rows, rows, `${query} (w6/018)`);
+    deepStrictEqual(
+      answer.types.map((column) => column.dtype),
+      [dtype, dtype],
+      `${query} dtypes`,
+    );
+  }
+  deepStrictEqual((await table(`${units} WHERE FALSE`)).rows, [[null, null]]);
+
+  // The sorted endpoints, which 0.24 already answered, are the same amounts.
+  const [ends] = (await table(`${units} ${bank}`)).rows;
+  for (const [index, direction] of ["ASC", "DESC"].entries()) {
+    const sorted = await table(
+      `SELECT units(position) ${bank} ORDER BY units(position) ${direction} LIMIT 1`,
+    );
+    deepStrictEqual(sorted.rows, [[ends?.[index]]], `${direction} endpoint`);
+  }
+  console.log(
+    "✓ MIN() and MAX() of amounts match the sorted endpoints, skip NULL and rank as ORDER BY (w6/018)",
+  );
+}
+
 /**
  * The engine orders an amount and a position by the number alone (w31-routine/353),
  * where stock orders an amount by currency, then number, and a position by
@@ -20633,6 +20754,7 @@ const CHECKS: Check[] = [
   verifyStockGroupKeys,
   // w31-routine/353: the engine orders an amount and a position by the number alone.
   verifyStockOrderKeys,
+  verifyAmountExtrema,
   // w31-routine/249, w31-routine/304, w31-routine/352, w31-routine/253: 0.24 read
   // accounts on #entries, other_accounts, accounts and findfirst() unlike
   // stock; 0.25 reads them as stock (w6/m14).
