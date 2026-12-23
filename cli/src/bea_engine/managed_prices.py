@@ -39,6 +39,8 @@ from urllib.request import (
     getproxies,
 )
 
+from bea_engine import price_credential
+
 DEFAULT_ORIGINS = ("https://beancount.io",)
 """The origin allowlist when nothing else is configured (ADR 015 section 2)."""
 
@@ -332,7 +334,7 @@ def _relayed_credential(url: str) -> tuple[bool, str, str | None]:
     """Whether `url` may carry the frontend's credential, then the bearer and login problem it carries."""
     if not isinstance(parse_managed_price_url(url, DEFAULT_ORIGINS), AllowedUrl):
         return False, "", None
-    return True, os.environ.get("BEA_MANAGED_PRICE_TOKEN", ""), os.environ.get("BEA_MANAGED_PRICE_AUTH_ERROR")
+    return True, price_credential.token(), os.environ.get("BEA_MANAGED_PRICE_AUTH_ERROR")
 
 
 def credential_fingerprint(url: str) -> str:

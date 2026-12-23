@@ -748,6 +748,7 @@ def test_a_price_fetch_carries_what_the_relay_hands_over_and_names_the_way_to_a_
     from unittest.mock import Mock
     from urllib.error import HTTPError
 
+    from bea_engine import price_credential
     from bea_engine.managed_prices import FetchFailed, fetch_managed_price_feed
     from cli.engine.launch import _helper_env
 
@@ -759,6 +760,8 @@ def test_a_price_fetch_carries_what_the_relay_hands_over_and_names_the_way_to_a_
             monkeypatch.setenv(name, child[name])
         else:
             monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(price_credential, "_token", "")
+    price_credential.take_from_environment()
     url = "https://beancount.io/prices/BTC-USD"
     opener = Mock()
     opener.open.side_effect = HTTPError(url, 401, "", Message(), None)

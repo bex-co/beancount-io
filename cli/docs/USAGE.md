@@ -3818,7 +3818,8 @@ general remote include: only allowlisted origins and exact
 `/prices/<ALIAS>` paths resolve, redirects are refused, and the request
 carries no ledger name or ledger content. Sign in with `bea cloud login` or
 set `BEA_TOKEN` before fetching Beancount.io prices. The frontend relays the
-credential to the helper in its environment; only the exact HTTPS
+credential to the helper, which removes it from its environment before any
+plugin or importer runs; only the exact HTTPS
 `beancount.io/prices/<ALIAS>` endpoint receives a bearer header. Additional
 allowlisted origins and redirects never receive it. `BEA_TOKEN` is relayed
 only while `BEA_API_URL` names the managed service (unset, or
@@ -4191,6 +4192,12 @@ managed service issued it. `BEA_TOKEN` belongs to the server the shell's
 `BEA_API_URL` names, and every command sends it there; a price include carries
 it only when that is the managed service, and otherwise carries a stored login
 the managed service issued, or none.
+
+Plugins, importers, ingest scripts and price sources do not receive
+`BEA_TOKEN` or the price credential: bea leaves both out of the environment
+they run in. A script that calls Beancount.io itself needs its own variable,
+under another name. This prevents accidental leaks and is not a sandbox: such
+code runs as you and can read the files you can, `credentials.json` included.
 
 `cloud logout` revokes the stored session and deletes the credential file
 after an attempted revocation, including when that attempt fails. It first
@@ -4569,7 +4576,7 @@ select targets, endpoints, and state directories:
 | Variable | Default | Description |
 |---|---|---|
 | `BEA_FILE` | — | Ledger entry file, when `--file` is not passed |
-| `BEA_TOKEN` | — | Hosted credential for unattended jobs; never written to disk |
+| `BEA_TOKEN` | — | Hosted credential for unattended jobs; never written to disk, and not passed to plugins, importers or ingest scripts |
 | `BEA_CONFIG_DIR` | `$XDG_CONFIG_HOME/bea`, else `~/.config/bea` | Per-user state: credentials, `ask` history, user skills. The query shell's history and init file stay at Beanquery's `~/.config/beanquery/` |
 | `XDG_DATA_HOME` | `~/.local/share` | Root for the managed PyPI engine under `…/bea/engine/<version>` |
 | `XDG_CACHE_HOME` | `~/.cache` | Root for ledger write locks under `…/bea/locks`, managed price feeds under `…/bea/managed-prices` and Beancount's load cache under `…/bea/load-cache` |

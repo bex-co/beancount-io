@@ -337,6 +337,9 @@ a token-free `BEA_MANAGED_PRICE_AUTH_ERROR` state in the child environment:
 login the managed service issued. Under another server it also sets
 `BEA_MANAGED_PRICE_OTHER_SERVER=1`, and a refused fetch's login advice then
 points to a beancount.io login instead of that server's credentials.
+`python -m bea_engine` moves the bearer from the environment into
+`price_credential` before it runs any command, so plugins, importers and the
+programs they start do not inherit it. `BEA_TOKEN` itself never crosses.
 The helper does not import frontend credentials or settings. The fetcher sends
 the bearer only to exact HTTPS `beancount.io/prices/<ALIAS>` requests and
 refuses redirects; custom allowlisted origins receive no bearer. Offline loads

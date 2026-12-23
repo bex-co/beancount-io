@@ -459,7 +459,13 @@ def _packages_importable(python: Path, packages: list[str]) -> bool:
     # path, so a `beanprice.py` in whatever folder bea ran from was executed
     # and a folder of that name made the feature look installed (w5/174).
     try:
-        completed = subprocess.run([str(python), "-P", "-c", probe], capture_output=True, text=True, check=False)
+        completed = subprocess.run(
+            [str(python), "-P", "-c", probe],
+            env=paths.child_environment(),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
     except OSError as exc:
         if exc.errno in SPAWN_LIMITS:
             raise ProbeNotRun(exc) from exc

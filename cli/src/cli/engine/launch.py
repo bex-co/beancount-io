@@ -279,7 +279,8 @@ def _native_env(ledger: Path | str | None = None) -> dict[str, str]:
     """
     root = paths.helper_source_root()
     inherited = os.environ.get("PYTHONPATH", "")
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join([inherited, str(root)]) if inherited else str(root)}
+    search_path = os.pathsep.join([inherited, str(root)]) if inherited else str(root)
+    env = {**paths.child_environment(), "PYTHONPATH": search_path}
     if ledger is not None:
         env[LOAD_CACHE_ENV] = load_cache_pattern(ledger)
     # Ledger text out of upstream is UTF-8 whatever the locale, as bea's own is:
@@ -349,7 +350,7 @@ def run_optional_script(feature: str, script: Path, args: Sequence[str], *, ledg
     if not script.is_file():
         raise UsageError(f"Ingest script not found: {script}")
     python = engine_python()
-    env = _helper_env()
+    env = _helper_env(relay_credential=False)
     if ledger is not None:
         env = {**(env if env is not None else os.environ), LOAD_CACHE_ENV: load_cache_pattern(ledger)}
     return _spawn([str(python), str(script), *args], env)
@@ -1042,7 +1043,7 @@ def engine_load_failure(python: Path) -> str | None:
     try:
         probe = subprocess.run(
             [str(python), "-P", "-c", f"import bea_engine.main; print({sentinel!r})"],
-            env=_helper_env(),
+            env=_helper_env(relay_credential=False),
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -1157,7 +1158,7 @@ def _delivered(command: list[str], args: Sequence[str], stdin: str | None) -> tu
     return [*command, _ARGUMENTS_ON_STDIN], json.dumps(list(args)) + "\n" + (stdin or "")
 
 
-def _helper_env(source_root: Path | None = None) -> dict[str, str] | None:
+def _helper_env(source_root: Path | None = None, *, relay_credential: bool = True) -> dict[str, str] | None:
     """Expose bundled helper sources only to child interpreters.
 
     Checkouts use src; installed releases use cli/_runtime. Neither adds the
@@ -1168,13 +1169,17 @@ def _helper_env(source_root: Path | None = None) -> dict[str, str] | None:
     them through each command's argv. Flags win over the process environment;
     without them the managed-price settings are inherited. Bytecode writing
     stays disabled so importing local plugins never adds files beside books.
+
+    `relay_credential` is off for a child that fetches no managed prices, such
+    as a user's ingest script. The helper takes the credential out of its own
+    environment before it runs any plugin or importer.
     """
     root = source_root if source_root is not None else paths.helper_source_root()
     if root is None:
         return None
     inherited = os.environ.get("PYTHONPATH", "")
     search_path = os.pathsep.join([str(root), inherited]) if inherited else str(root)
-    env = {**os.environ, "PYTHONPATH": search_path, "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {**paths.child_environment(), "PYTHONPATH": search_path, "PYTHONDONTWRITEBYTECODE": "1"}
     # Helper output is UTF-8 whatever the parent exports: under utf-16 the
     # engine probe read gibberish and called a healthy engine damaged
     # (w5/724), as upstream output already is (w5/404).
@@ -1192,10 +1197,7 @@ def _helper_env(source_root: Path | None = None) -> dict[str, str] | None:
     # Credentials cross only in the child environment, never argv or requests
     # describing the ledger. Missing/invalid login must not break local books:
     # no failure reading the credential, of any kind, stops a local command (w5/589).
-    env.pop("BEA_MANAGED_PRICE_TOKEN", None)
-    env.pop("BEA_MANAGED_PRICE_AUTH_ERROR", None)
-    env.pop("BEA_MANAGED_PRICE_OTHER_SERVER", None)
-    if env.get("MANAGED_PRICE_OFFLINE", "").strip().lower() not in {"1", "true", "yes", "on"}:
+    if relay_credential and env.get("MANAGED_PRICE_OFFLINE", "").strip().lower() not in {"1", "true", "yes", "on"}:
         # The engine sends it only to beancount.io's price feeds, so a stored
         # login is relayed only when the managed service issued it, whatever
         # BEA_API_URL says (w1/487), and BEA_TOKEN only when BEA_API_URL names

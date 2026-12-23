@@ -25,6 +25,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from bea_engine import price_credential
 from bea_engine.managed_load import (
     LoadedLedger,
     apply_ledger_price_precedence,
@@ -1928,7 +1929,7 @@ class TestManagedPriceFailureText:
         from unittest.mock import Mock
         from urllib.error import HTTPError
 
-        monkeypatch.delenv("BEA_MANAGED_PRICE_TOKEN", raising=False)
+        monkeypatch.setattr(price_credential, "_token", "")
         monkeypatch.delenv("BEA_MANAGED_PRICE_AUTH_ERROR", raising=False)
         origin = "https://beancount.io"
         url = f"{origin}/prices/BTC-USD"
@@ -2110,7 +2111,7 @@ class TestHostedFeedLive:
 
     @pytest.mark.skipif(os.environ.get("BEA_LIVE_PRICE_TESTS") != "1", reason="explicit live probe only")
     def test_anonymous_feed_requires_login(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("BEA_MANAGED_PRICE_TOKEN", raising=False)
+        monkeypatch.setattr(price_credential, "_token", "")
         monkeypatch.delenv("BEA_MANAGED_PRICE_AUTH_ERROR", raising=False)
         result = fetch_managed_price_feed("https://beancount.io/prices/BTC-USD")
         assert isinstance(result, FetchFailed)
@@ -2137,7 +2138,7 @@ class TestAuthenticatedPrices:
         from unittest.mock import Mock
         from urllib.response import addinfourl
 
-        monkeypatch.setenv("BEA_MANAGED_PRICE_TOKEN", "synthetic-price-credential")
+        monkeypatch.setattr(price_credential, "_token", "synthetic-price-credential")
         opener = Mock()
         opener.open.return_value = addinfourl(BytesIO(b"2026-09-11 price BTC 92000 USD\n"), {}, url, 200)
         result = fetch_managed_price_feed(url, opener=opener)
@@ -2159,7 +2160,7 @@ class TestAuthenticatedPrices:
         from urllib.error import HTTPError
 
         secret = "synthetic-price-credential"
-        monkeypatch.setenv("BEA_MANAGED_PRICE_TOKEN", secret)
+        monkeypatch.setattr(price_credential, "_token", secret)
         url = "https://beancount.io/prices/BTC-USD"
         headers = Message()
         headers["Location"] = "https://other.example/"
@@ -2176,7 +2177,7 @@ class TestAuthenticatedPrices:
         from unittest.mock import Mock
         from urllib.error import HTTPError
 
-        monkeypatch.delenv("BEA_MANAGED_PRICE_TOKEN", raising=False)
+        monkeypatch.setattr(price_credential, "_token", "")
         url = "https://beancount.io/prices/BTC-USD"
         headers = Message()
         headers["Location"] = "/auth/login"
@@ -2210,7 +2211,7 @@ class TestAuthenticatedPrices:
         from unittest.mock import Mock
         from urllib.error import HTTPError
 
-        monkeypatch.delenv("BEA_MANAGED_PRICE_TOKEN", raising=False)
+        monkeypatch.setattr(price_credential, "_token", "")
         url = "https://beancount.io/prices/BTC-USD"
         headers = Message()
         headers["Location"] = location
@@ -2230,7 +2231,7 @@ class TestAuthenticatedPrices:
         from unittest.mock import Mock
         from urllib.error import HTTPError
 
-        monkeypatch.setenv("BEA_MANAGED_PRICE_TOKEN", "synthetic-rejected-credential")
+        monkeypatch.setattr(price_credential, "_token", "synthetic-rejected-credential")
         url = "https://beancount.io/prices/BTC-USD"
         headers = Message()
         headers["Location"] = "http://beancount.io/auth/login?next=%2Fprices%2FBTC-USD"
@@ -2264,6 +2265,8 @@ class TestAuthenticatedPrices:
             monkeypatch.delenv(name, raising=False)
         for name, value in relayed.items():
             monkeypatch.setenv(name, value)
+        monkeypatch.setattr(price_credential, "_token", "")
+        price_credential.take_from_environment()
         monkeypatch.setenv("BEA_MANAGED_PRICE_OTHER_SERVER", "1")
         url = "https://beancount.io/prices/BTC-USD"
         opener = Mock()
@@ -2297,7 +2300,7 @@ class TestAuthenticatedPrices:
         from unittest.mock import Mock
         from urllib.error import HTTPError
 
-        monkeypatch.delenv("BEA_MANAGED_PRICE_TOKEN", raising=False)
+        monkeypatch.setattr(price_credential, "_token", "")
         url = "https://beancount.io/prices/BTC-USD"
         headers = Message()
         if location:
@@ -2569,12 +2572,15 @@ def _feed_opener() -> Any:
 
 def _use_credential(monkeypatch: pytest.MonkeyPatch, credential: str | None) -> None:
     """Stand in for the frontend: `token:<t>` relays a bearer, `login:<state>` a login problem."""
-    monkeypatch.delenv("BEA_MANAGED_PRICE_TOKEN", raising=False)
+    monkeypatch.setattr(price_credential, "_token", "")
     monkeypatch.delenv("BEA_MANAGED_PRICE_AUTH_ERROR", raising=False)
     if credential is None:
         return
     kind, value = credential.split(":", 1)
-    monkeypatch.setenv("BEA_MANAGED_PRICE_TOKEN" if kind == "token" else "BEA_MANAGED_PRICE_AUTH_ERROR", value)
+    if kind == "token":
+        monkeypatch.setattr(price_credential, "_token", value)
+    else:
+        monkeypatch.setenv("BEA_MANAGED_PRICE_AUTH_ERROR", value)
 
 
 class TestAuthFailureRetryWindow:
