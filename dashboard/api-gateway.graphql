@@ -12,11 +12,6 @@ type Query {
   deploymentInfo: DeploymentInfoResponse!
 
   """
-  Whether the signed-in account can sign in through the configured OIDC provider.
-  """
-  oidcLinked: Boolean!
-
-  """
   Describe the CLI authentication request a user code names, so the consent screen can show who is asking before anyone approves.
   """
   getCliAuthRequest(userCode: String!): GetCliAuthRequestResponse!
@@ -25,6 +20,16 @@ type Query {
   Poll the status of a CLI authentication session. Only the initiating CLI can call this: it takes the device code, which never leaves that process.
   """
   getCliAuthSession(deviceCode: String!): GetCliAuthSessionResponse!
+
+  """
+  Whether the configured OIDC provider is linked to the signed-in account.
+  """
+  oidcLinked: Boolean!
+
+  """
+  Preview a ledger setup (ADR026) without creating anything: the files, account list, and validation result the specification would produce.
+  """
+  previewLedgerSetup(setup: LedgerSetupInput!): LedgerSetupPreview!
 
   """List all ledgers for the current user"""
   listLedgers(page: Float, limit: Float): [Ledger!]!
@@ -38,23 +43,155 @@ type Query {
   """Get a specific ledger"""
   getLedger(ledgerId: String!): Ledger!
 
+  """
+  Get the effective beancount options of a ledger: title, account-root names, conversion and earnings accounts, comma rendering, and operating currencies
+  """
+  getLedgerOptions(ledgerId: String!): LedgerOptions!
+
+  """
+  Get the effective Fava options of a ledger: fiscal year end, conversion currencies, upcoming-events horizon, display settings, and the other `fava-option` values, defaults included
+  """
+  getLedgerFavaOptions(ledgerId: String!): FavaOptions!
+
+  """
+  Get the beancount.io options of a ledger: the default file and the file each directive type is routed to, plus receipt storage
+  """
+  getLedgerBcioOptions(ledgerId: String!): BcioOptions!
+
   """Get the content of a specific ledger file"""
-  getLedgerFile(path: String!, ledgerId: String!): LedgerFileContent
+  getLedgerFile(
+    path: String!
+
+    """
+    Fail a missing file with NOT_FOUND and a directory path with BAD_USER_INPUT, as REST and MCP do, instead of returning null. Defaults to false so clients that read null as 'no such file' keep working.
+    """
+    missingAsError: Boolean
+    ledgerId: String!
+  ): LedgerFileContent
 
   """Get the content of a specific ledger directory"""
   getLedgerDirContent(dirPath: String, ledgerId: String!): [LedgerFileContent!]!
 
   """Get the overview of a specific ledger"""
-  getLedgerOverview(account: String, filter: String, time: String, conversion: String! = "USD", interval: String! = "monthly", ledgerId: String!): LedgerOverview!
+  getLedgerOverview(
+    account: String
+    filter: String
+
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+
+    """
+    Value amounts as: a currency code; `units` (unconverted); `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost` (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held without a cost). Default: the ledger's operating currency.
+    """
+    conversion: String
+
+    """
+    Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.
+    """
+    interval: String! = "monthly"
+    ledgerId: String!
+  ): LedgerOverview!
 
   """Get the income statement of a specific ledger"""
-  getLedgerIncomeStatement(account: String, filter: String, time: String, conversion: String! = "USD", interval: String! = "monthly", ledgerId: String!): IncomeStatementData!
+  getLedgerIncomeStatement(
+    account: String
+    filter: String
 
-  """Get the balance sheet of a specific ledger"""
-  getLedgerBalanceSheet(account: String, filter: String, time: String, conversion: String! = "USD", interval: String! = "monthly", ledgerId: String!): BalanceSheetData!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+
+    """
+    Value amounts as: a currency code; `units` (unconverted); `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost` (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held without a cost). Default: the ledger's operating currency.
+    """
+    conversion: String
+
+    """
+    Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.
+    """
+    interval: String! = "monthly"
+    ledgerId: String!
+  ): IncomeStatementData!
+
+  """
+  Get the balance sheet of a specific ledger, including report-only current earnings in equity and its interval series under the configured account names
+  """
+  getLedgerBalanceSheet(
+    account: String
+    filter: String
+
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+
+    """
+    Value amounts as: a currency code; `units` (unconverted); `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost` (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held without a cost). Default: the ledger's operating currency.
+    """
+    conversion: String
+
+    """
+    Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.
+    """
+    interval: String! = "monthly"
+    ledgerId: String!
+  ): BalanceSheetData!
 
   """Get the trial balance of a specific ledger"""
-  getLedgerTrialBalance(account: String, filter: String, time: String, conversion: String! = "USD", interval: String! = "monthly", ledgerId: String!): TrialBalanceData!
+  getLedgerTrialBalance(
+    account: String
+    filter: String
+
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+
+    """
+    Value amounts as: a currency code; `units` (unconverted); `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost` (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held without a cost). Default: the ledger's operating currency.
+    """
+    conversion: String
+    ledgerId: String!
+  ): TrialBalanceData!
+
+  """Get the holdings of a specific ledger"""
+  getLedgerHoldings(
+    account: String
+    conversion: String
+    groupBy: String
+
+    """Alias of groupBy, as the read echoes it."""
+    group_by: String
+    ledgerId: String!
+  ): HoldingsData!
+
+  """Get the register of a specific ledger account"""
+  getLedgerRegister(
+    account: String!
+
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+    conversion: String
+    ledgerId: String!
+  ): RegisterData!
+
+  """Get the realized capital gains of a specific ledger"""
+  getLedgerCapitalGains(
+    account: String
+
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+    fromDate: String
+    toDate: String
+    ledgerId: String!
+  ): GainsData!
 
   """Get the filter options of a specific ledger"""
   getLedgerAttributes(ledgerId: String!): LedgerAttributes!
@@ -62,25 +199,67 @@ type Query {
   """
   Get the commodity pairs of a specific ledger and their prices, optionally only the prices inside a time window
   """
-  getLedgerCommodities(time: String, ledgerId: String!): [CommodityPairWithPrices!]!
+  getLedgerCommodities(
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+    ledgerId: String!
+  ): [CommodityPairWithPrices!]!
 
   """Export events from a specific ledger with optional filtering"""
-  getLedgerEvents(account: String, filter: String, time: String, ledgerId: String!): [Event!]!
+  getLedgerEvents(
+    account: String
+    filter: String
+
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+    ledgerId: String!
+  ): [Event!]!
 
   """Get documents from a specific ledger with optional filtering"""
-  getLedgerDocuments(account: String, filter: String, time: String, ledgerId: String!): [Document!]!
+  getLedgerDocuments(
+    account: String
+    filter: String
 
-  """Get the transactions for a payee"""
-  getLedgerPayeeTransactions(payee: String!, ledgerId: String!): Transaction!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+    ledgerId: String!
+  ): [Document!]!
 
-  """Get the transactions for a narration"""
-  getLedgerNarrationTransactions(narration: String!, ledgerId: String!): Transaction!
+  """Get the most recent transaction for a payee, or null when none matches"""
+  getLedgerPayeeTransactions(payee: String!, ledgerId: String!): Transaction
+
+  """
+  Get the most recent transaction for a narration, or null when none matches
+  """
+  getLedgerNarrationTransactions(narration: String!, ledgerId: String!): Transaction
 
   """Get the accounts for a payee"""
   getLedgerPayeeAccounts(payee: String!, ledgerId: String!): [String!]!
 
-  """Get all errors from the ledger"""
-  getLedgerErrors(ledgerId: String!): [BeancountError!]!
+  """
+  Status of every managed price include the ledger names: feed pair and source, serving revision, newest price date, fetched/next-refresh times, freshness and the last refresh error. Empty when the ledger has none.
+  """
+  getLedgerManagedPrices(ledgerId: String!): [ManagedPriceSource!]!
+
+  """
+  Get the ledger's errors, in file and line order: what bean-check fails on. The engine's warnings (a one-posting entry, closing an account with a balance) are not listed. `limit` and `offset` read a page; `extensions.page.total` counts every error.
+  """
+  getLedgerErrors(
+    """Errors to skip before the page starts; defaults to 0."""
+    offset: Int
+
+    """
+    Errors per page, 1 to 1000, in file and line order. Omitted, REST and GraphQL return every error; MCP returns 100.
+    """
+    limit: Int
+    ledgerId: String!
+  ): [BeancountError!]!
 
   """Get the currencies of a specific ledger"""
   getLedgerCurrencies(ledgerId: String!): [String!]!
@@ -104,19 +283,93 @@ type Query {
   getLedgerPayees(ledgerId: String!): [String!]!
 
   """Get the last entries of assets and liabilities accounts"""
-  getLedgerAccountLastEntries(account: String, filter: String, time: String, ledgerId: String!): [AccountLastEntry!]!
+  getLedgerAccountLastEntries(
+    account: String
+    filter: String
 
-  """Get the count of entries per type"""
-  getLedgerEntriesCountPerType(account: String, filter: String, time: String, ledgerId: String!): [EntriesByType!]!
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+    ledgerId: String!
+  ): [AccountLastEntry!]!
+
+  """
+  Get the count of entries per type. Managed price feed directives are not counted, because the plan limit reads this count; the journal and BQL do include them, so Price here can be lower than their count.
+  """
+  getLedgerEntriesCountPerType(
+    account: String
+    filter: String
+
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+    ledgerId: String!
+  ): [EntriesByType!]!
+
+  """
+  The ledger's size, measured as its owner's size limit measures it, and that limit. A write that would leave the ledger above the limit and larger than before is refused; deleting files or entries always works.
+  """
+  getLedgerSize(ledgerId: String!): LedgerSize!
 
   """Count postings per account over the filtered Statistics report stream"""
-  getLedgerPostingsPerAccount(account: String, filter: String, time: String, ledgerId: String!): [PostingsPerAccount!]!
+  getLedgerPostingsPerAccount(
+    account: String
+    filter: String
+
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+    ledgerId: String!
+  ): [PostingsPerAccount!]!
 
   """Get the report of a specific account"""
-  getLedgerAccountReport(account: String, filter: String, time: String, conversion: String! = "USD", interval: String! = "monthly", accountName: String!, ledgerId: String!): AccountReport!
+  getLedgerAccountReport(
+    account: String
+    filter: String
+
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+
+    """
+    Value amounts as: a currency code; `units` (unconverted); `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost` (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held without a cost). Default: the ledger's operating currency.
+    """
+    conversion: String
+
+    """
+    Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.
+    """
+    interval: String! = "monthly"
+    accountName: String!
+    ledgerId: String!
+  ): AccountReport!
 
   """Get interval totals for a specific account"""
-  getLedgerIntervalTotals(account: String, filter: String, time: String, conversion: String! = "USD", interval: String! = "monthly", accountName: String!, ledgerId: String!): [IntervalTotalItem!]!
+  getLedgerIntervalTotals(
+    account: String
+    filter: String
+
+    """
+    Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+    """
+    time: String
+
+    """
+    Value amounts as: a currency code; `units` (unconverted); `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost` (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held without a cost). Default: the ledger's operating currency.
+    """
+    conversion: String
+
+    """
+    Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.
+    """
+    interval: String! = "monthly"
+    accountName: String!
+    ledgerId: String!
+  ): [IntervalTotalItem!]!
 
   """is the server healthy?"""
   health: String!
@@ -124,12 +377,20 @@ type Query {
   """Returns the public quota limits for all subscription tiers."""
   allTierQuotas: [TierQuotaItem!]!
 
-  """Returns your subscription status. Requires a full signed-in session."""
+  """
+  Returns your subscription status. Requires a full signed-in session or the Beancount app.
+  """
   subscriptionStatus: CustomerSubscriptionStatus!
+
   """
   Previews switching your plan to a price: the kind of change, when it takes effect, and what is charged today. Requires a full signed-in session.
   """
   previewPlanChange(priceId: String!, clientId: String!): PlanChangePreview!
+
+  """
+  Returns your store billing identifiers, creating them on first read. Requires a full signed-in session or the Beancount app.
+  """
+  storeBillingIdentity: StoreBillingIdentity!
 
   """List all public keys for the current user"""
   listPublicKeys(page: Float, limit: Float): [PublicKey!]!
@@ -139,19 +400,30 @@ type Query {
   listLedgerCollaborators(page: Float, limit: Float, ledgerId: String!): [CollaboratorUser!]!
   getLedgerCollaboratorPermission(ledgerId: String!, collaborator: String!): LedgerCollaborator!
 
-  """Execute a shell query on a ledger"""
+  """
+  Execute a shell query on a ledger. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes. today() is the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it; for the user's date, write it as a literal such as 2026-12-04.
+  """
   queryShell(ledgerId: String!, query: String!): QueryResult
 
-  """Execute a shell query on a ledger and return plain text output"""
+  """
+  Execute a shell query on a ledger and return plain text output. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes. today() is the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it; for the user's date, write it as a literal such as 2026-12-04.
+  """
   queryShellText(ledgerId: String!, query: String!): QueryShellTextResult
 
   """Get journal entries for a specific ledger"""
   getLedgerJournal(query: JournalQueryInput, ledgerId: String!): JournalResponse!
 
   """Get context for a specific journal entry"""
-  getLedgerEntryContext(entryHash: String!, ledgerId: String!): EntryContext!
+  getLedgerEntryContext(
+    """Alias of entryHash, as list output spells it."""
+    entry_hash: String
+    entryHash: String
+    ledgerId: String!
+  ): EntryContext!
 
-  """Get plaintext journal in beancount format"""
+  """
+  Get plaintext journal in beancount format. The text holds the ledger's transactions, balance assertions and pads only, under a header of the options that decide how they balance and book and the open directive of each account that names a booking method; it has no other open, close, commodity, price, event, note, document or custom directives, so it is not a copy of the ledger: read the ledger's source files or its archive for that.
+  """
   getLedgerPlaintextJournal(query: PlaintextJournalQueryInput, ledgerId: String!): PlaintextJournalResponse!
 
   """Get account journal with change and balance information"""
@@ -178,7 +450,7 @@ type Query {
   getLedgerArchiveDownloadUrl(ledgerId: String!): LedgerAssetDownloadUrlResult!
 
   """Get a specific ledger"""
-  ledgerMeta(userId: String!, ledgerId: String): LedgerMetaResponse!
+  ledgerMeta(userId: String, ledgerId: String): LedgerMetaResponse!
   accountHierarchy(userId: String!, ledgerId: String): AccountHierarchyResponse!
   homeCharts(userId: String!, ledgerId: String): HomeChartsResponse!
 
@@ -223,11 +495,18 @@ type Query {
     """Group entries by: date, account, payee"""
     groupBy: String
   ): JournalEntriesResponse!
-  featureFlags(userId: String!): JSONObject!
+  featureFlags(userId: String): JSONObject!
   getLatestLedgerCommit(branchName: String! = "main", ledgerId: String!): LedgerCommit
   getFeed(
+    """Items to skip: a non-negative integer."""
     offset: Float! = 0
+
+    """Items per page: an integer from 1 to 100."""
     limit: Float! = 10
+
+    """
+    Restrict the feed to one source: BLOG, LEDGER_RSS, or CHANGELOG. Omit for the merged feed.
+    """
     source: String
 
     """
@@ -243,7 +522,7 @@ type Query {
   ): PublicUserProfileResponse!
 
   """
-  One page of a profile's ledgers that the caller may see: the owner's own view includes their private ledgers, everyone else sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty page.
+  One page of a profile's ledgers that the caller may see: the owner's own view with an account-wide credential includes their private ledgers; everyone else, and a credential pinned to one ledger, sees public ones. Searched, sorted and paged by the server; total counts every match. An unknown username is NOT_FOUND, and a failed read is an error rather than an empty page.
   """
   getUserRepositories(
     """The profile's username"""
@@ -293,11 +572,17 @@ type Query {
     limit: Float = 20
   ): RepositoryListResponse!
   getPullRequestDetails(prNumber: Int!, ledgerName: String!, ledgerOwner: String!): PullRequestDetails!
-  listCommits(limit: Int! = 30, page: Int! = 1, branch: String! = "main", ledgerId: String!): [CommitListItem!]!
+  listCommits(
+    """Commits per page, 1 to 50; a larger value is refused."""
+    limit: Int! = 30
+    page: Int! = 1
+    branch: String! = "main"
+    ledgerId: String!
+  ): [CommitListItem!]!
   getCommitDetails(sha: String!, ledgerId: String!): CommitDetails!
 
   """
-  Suggest transaction categories based on payee, description, and transaction history. At most 500 transactions per call; split a larger import into several calls.
+  Suggest transaction categories based on payee, description, and transaction history. At least 1 and at most 500 transactions per call; split a larger import into several calls.
   """
   suggestTransactionCategories(transactions: [TransactionToCategorizeInput!]!, ledgerId: String!): [CategorySuggestion!]!
 
@@ -305,8 +590,14 @@ type Query {
   Generate a presigned download URL for a temporary asset uploaded by the current user. Foreign, malformed, and permanent keys are not exposed. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif, .tiff, .csv, or .txt (any case) inline and downloads any other file as an attachment; a file without an extension previews when its stored content type is one of those formats.
   """
   generateTempAssetDownloadUrl(
+    """Alias of objectKey, as the insert path spells it."""
+    receiptObjectKey: String
+
+    """Alias of objectKey, as the parse routes spell it."""
+    s3ObjectKey: String
+
     """S3 object key returned by generateTempAssetUploadUrl"""
-    objectKey: String!
+    objectKey: String
   ): TempAssetDownloadUrl!
 
   """Get Plaid Items for the current user, scoped to a ledger."""
@@ -324,17 +615,25 @@ type Query {
   getPlaidAccountsForLedger(ledgerId: String!): [PlaidAccountWithInstitutionType!]!
 
   """
-  Get unsynced transactions for a Plaid account, or for the whole ledger when accountId is omitted
+  Get unsynced transactions for a Plaid account, or for the whole ledger when accountId is omitted. Pass limit (at most 100) and page to read them in pages (page alone reads pages of 30); omit both for every row.
   """
-  getUnsyncedPlaidTransactions(accountId: String, ledgerId: String!): [PlaidTransactionType!]!
+  getUnsyncedPlaidTransactions(
+    """Page size, at most 100; defaults to 30 when page is set"""
+    limit: Float
+
+    """1-based page number"""
+    page: Float
+    accountId: String
+    ledgerId: String!
+  ): [PlaidTransactionType!]!
 
   """
-  Suggest target accounts for unsynced Plaid transactions using AI, for one account or the whole ledger when accountId is omitted. Requires ledger-content read, bank-connection read, and AI-use authority.
+  Suggest target accounts for unsynced Plaid transactions using AI, for one account or the whole ledger when accountId is omitted. Each suggestion names its row's `transactionId`. Counts against the plan's AI allowance; a spent allowance is refused with RESOURCE_LIMIT_REACHED. Requires ledger-content read, bank-connection read, and AI-use authority.
   """
   suggestPlaidTransactionCategories(accountId: String, ledgerId: String!): [CategorySuggestion!]!
 
   """
-  Suggest Beancount account mappings for a Plaid Item's unmapped accounts using AI. Requires ledger-content read, bank-connection read, and AI-use authority.
+  Suggest Beancount account mappings for a Plaid Item's unmapped accounts using AI. Counts against the plan's AI allowance; a spent allowance is refused with RESOURCE_LIMIT_REACHED. Requires ledger-content read, bank-connection read, and AI-use authority.
   """
   suggestPlaidAccountMapping(itemId: String!, ledgerId: String!): [PlaidAccountMappingSuggestion!]!
 
@@ -343,15 +642,25 @@ type Query {
 
   """Your API keys"""
   apiKeys: [ApiKeyType!]!
+
+  """
+  Check whether a credential is live — an OAuth access token, a `bcio_` API key, or a session token. You may introspect your own credentials; anyone else's reads as inactive, exactly as an invalid one does.
+  """
+  introspectToken(tokenTypeHint: String, token: String!): IntrospectionType!
 }
 
 type UserProfileResponse {
   id: String!
   email: String!
   locale: String!
-  defaultCurrency: String
   firstName: String
   lastName: String
+
+  """
+  Saved currency preference (ADR026): the currency a creation flow suggests first. API creation never reads it.
+  """
+  defaultCurrency: String
+  avatarUrl: String
   emailReportStatus: ReportStatus
   username: String
   tier: String!
@@ -433,6 +742,102 @@ type GetCliAuthSessionResponse {
   status: CliAuthStatus!
 }
 
+type LedgerSetupPreview {
+  preset: String!
+  operatingCurrency: String!
+  historyStart: String!
+  accounts: [String!]!
+  files: JSONObject!
+
+  """bean-check's verdict on the files; creation refuses on errors."""
+  validation: LedgerSetupValidation!
+}
+
+"""
+The `JSONObject` scalar type represents JSON objects as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
+"""
+scalar JSONObject @specifiedBy(url: "http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf")
+
+type LedgerSetupValidation {
+  ok: Boolean!
+  errors: [LedgerSetupValidationError!]!
+}
+
+type LedgerSetupValidationError {
+  message: String!
+  source: String
+}
+
+input LedgerSetupInput {
+  preset: LedgerSetupPreset!
+
+  """
+  Account groups added to a PERSONAL ledger, each at most once. Refused with any other preset.
+  """
+  modules: [LedgerSetupModuleInput!]
+  title: String
+  operatingCurrency: String
+
+  """
+  First day of the books, YYYY-MM-DD: every account opens on it. Omitted, it is the server's UTC date, which can be the user's tomorrow, so an entry dated their today fails as using an inactive account. Pass the user's local date.
+  """
+  historyStart: String
+
+  """
+  Per optional question: enabled, declined, or deferred, keyed by question id.
+  """
+  capabilities: JSONObject
+  accounts: [LedgerSetupAccountInput!]
+}
+
+"""Versioned starter preset from the setup catalog (ADR026)"""
+enum LedgerSetupPreset {
+  PERSONAL
+  FREELANCE
+  BUSINESS
+  PORTFOLIO
+  RENTAL
+  SHARED_EXPENSES
+  COMMUNITY
+  BLANK
+}
+
+input LedgerSetupModuleInput {
+  id: LedgerSetupModule!
+
+  """
+  rental-property@1 only: the property's ASCII account component, default Property1.
+  """
+  propertyName: String
+}
+
+"""
+Versioned personal-only account group from the setup catalog (ADR026 personal modules)
+"""
+enum LedgerSetupModule {
+  INVESTMENTS
+  RENTAL_PROPERTY
+  SIDE_BUSINESS
+}
+
+input LedgerSetupAccountInput {
+  name: String!
+  currency: String
+  openingState: LedgerOpeningState
+
+  """
+  Required with openingState known, refused otherwise: the account's own opening posting; unsigned on a liability means owed. Its balance assertion on historyStart counts the accounts under it, so a parent asserts its amount plus theirs.
+  """
+  amount: String
+}
+
+"""Whether an account's opening balance is unknown, zero, or known"""
+enum LedgerOpeningState {
+  UNKNOWN
+  ZERO
+  KNOWN
+}
+
 type Ledger {
   id: String!
   name: String!
@@ -445,10 +850,22 @@ type Ledger {
   private: Boolean!
   createdAt: String!
   updatedAt: String!
+
+  """
+  The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree.
+  """
   size: Float!
   permissions: Permission
   description: String
   isStarred: Boolean
+
+  """
+  True when this is an updateLedger preview: the checks ran and nothing was committed. Reads and creates omit it.
+  """
+  dryRun: Boolean
+
+  """The rendered current→new diff; present only on updateLedger previews."""
+  preview: LedgerUpdatePreview
 
   """Get the filter options (attributes) of a ledger"""
   attributes: LedgerAttributes!
@@ -467,6 +884,30 @@ type Permission {
   admin: Boolean!
   pull: Boolean!
   push: Boolean!
+}
+
+type LedgerUpdatePreview {
+  name: LedgerUpdateStringChange
+  description: LedgerUpdateNullableStringChange
+
+  """Current and new visibility, when changing it."""
+  private: LedgerUpdateBooleanChange
+  warnings: [String!]!
+}
+
+type LedgerUpdateStringChange {
+  from: String!
+  to: String!
+}
+
+type LedgerUpdateNullableStringChange {
+  from: String
+  to: String!
+}
+
+type LedgerUpdateBooleanChange {
+  from: Boolean!
+  to: Boolean!
 }
 
 type LedgerAttributes {
@@ -541,8 +982,16 @@ type LedgerFileContent {
   content: String
   encoding: String
   lastCommitSha: String
+
+  """The sha of the commit this write made; absent on a preview or a read."""
+  commit: String
   lastCommitterDate: String
   lastAuthorDate: String
+
+  """
+  On a create or update: ledger files the write made that no loaded file includes. Their entries don't count and bean-check did not read them.
+  """
+  notLoaded: [String!]
 }
 
 type LedgerOverview {
@@ -564,11 +1013,6 @@ type DateAndBalance {
   balance: JSONObject!
 }
 
-"""
-The `JSONObject` scalar type represents JSON objects as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
-"""
-scalar JSONObject @specifiedBy(url: "http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf")
-
 type SerializableTreeNode {
   account: String!
   balance: JSONObject!
@@ -583,6 +1027,27 @@ type DateAndBalanceWithAccountBalance {
   date: String!
   balance: JSONObject!
   accountBalances: JSONObject!
+
+  """
+  Days a currency conversion left an amount in this row unconverted before its pair's first price. Absent when there are none; a pair with no price at any date is not listed.
+  """
+  missingPriceDates: [MissingPriceDate!]
+}
+
+type MissingPriceDate {
+  """The currency the amount stayed in"""
+  from: String!
+
+  """The conversion currency it was not valued in"""
+  to: String!
+
+  """
+  The day the amount was valued on: an income or expenses posting's own date, or the row's end for a balance
+  """
+  date: String!
+
+  """The first day the ledger has a `from` price in `to`"""
+  firstPriceDate: String!
 }
 
 type IncomeStatementData {
@@ -591,6 +1056,11 @@ type IncomeStatementData {
   expensesData: [DateAndBalanceWithAccountBalance!]!
   incomeHierarchyData: SerializableTreeNode!
   expensesHierarchyData: SerializableTreeNode!
+
+  """
+  Posted accounts omitted because they sit outside the entry file's roots.
+  """
+  unrootedAccounts: [String!]
 }
 
 type BalanceSheetData {
@@ -601,6 +1071,11 @@ type BalanceSheetData {
   assetsHierarchyData: SerializableTreeNode!
   liabilitiesHierarchyData: SerializableTreeNode!
   equityHierarchyData: SerializableTreeNode!
+
+  """
+  Posted accounts omitted because they sit outside the entry file's roots.
+  """
+  unrootedAccounts: [String!]
 }
 
 type TrialBalanceData {
@@ -609,6 +1084,182 @@ type TrialBalanceData {
   equityHierarchyData: SerializableTreeNode!
   expensesHierarchyData: SerializableTreeNode!
   assetsHierarchyData: SerializableTreeNode!
+
+  """
+  Trees for posted accounts outside the entry file's five roots, sorted by root.
+  """
+  otherHierarchyData: [SerializableTreeNode!]
+
+  """
+  What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and roundingResidual sum to zero. {} when there is none. The equity tree leaves the time filter's conversion booking and opening plugs to it. Null under units and units_by_cost, with ledger errors, and while a root holds a commodity the conversion could not value.
+  """
+  valuationAdjustment: JSONObject
+
+  """
+  The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two 3.333 USD legs against -6.67 USD leave 0.004 USD), valued like the roots. With a time filter it counts earlier transactions too, unless the opening plugs stay. {} when there is none. Null whenever valuationAdjustment is.
+  """
+  roundingResidual: JSONObject
+}
+
+type HoldingsData {
+  groupBy: String!
+  groups: [HoldingsGroup!]!
+  totals: JSONObject!
+
+  """
+  False when a group's cost basis is unknown; totals.cost_basis then leaves it out
+  """
+  costBasisComplete: Boolean!
+  valuation: String!
+  missingPrices: [MissingPriceLeg!]!
+  missingPriceSummary: [String!]!
+  asOf: String!
+}
+
+type HoldingsGroup {
+  account: String
+  accounts: [String!]
+  commodity: String!
+  units: HoldingsMoney!
+  averageCost: HoldingsMoney
+  costBasis: HoldingsMoney
+  marketValue: HoldingsMoney!
+  price: HoldingsMoney
+}
+
+type HoldingsMoney {
+  number: String!
+  currency: String!
+}
+
+type MissingPriceLeg {
+  from: String!
+  to: String!
+}
+
+type RegisterData {
+  account: String
+  rows: [RegisterRow!]!
+}
+
+type RegisterRow {
+  date: String!
+
+  """
+  A row's `entry` is `transaction`, `balance` (an assertion, which moves nothing) or `closing`. A time window opens with one summary per account, as `bea report register` lists them: each counts its own account's legs only, not its plug on the opening-balances account, so an equity register never runs through amounts the account did not hold. Each row is valued on its own date; when a quote moved the holdings after the last row, a last `closing` row, dated the as-of date (the window's last day, else the ledger's last dated entry) and moving nothing, carries their value then, so the register ends at the trial balance's figure. There is none under `units`, `at_cost` or `units_by_cost`, and none for an income or expenses register, whose postings keep the value they had on their own dates.
+  """
+  entry: String!
+  payee: String
+  narration: String
+  postings: [RegisterPosting!]!
+  change: JSONObject!
+  balance: JSONObject!
+
+  """
+  A balance row's asserted account and amount; the row moves nothing, so it has no postings. Null on transaction rows.
+  """
+  asserted: RegisterAssertion
+
+  """
+  A failed balance assertion's accumulated minus asserted amount; null when the check passed and on transaction rows.
+  """
+  difference: HoldingsMoney
+}
+
+type RegisterPosting {
+  account: String!
+  amount: HoldingsMoney!
+  cost: RegisterCost
+}
+
+type RegisterCost {
+  number: String!
+  currency: String!
+  date: String!
+
+  """
+  The lot's label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day.
+  """
+  label: String
+}
+
+type RegisterAssertion {
+  account: String!
+  number: String!
+  currency: String!
+}
+
+type GainsData {
+  rows: [GainsRow!]!
+
+  """
+  Lot reductions without a price that the same transaction does not offset. A split or an own-account transfer takes the same commodity back in, and a ticker change or a stock-for-stock merger holds only lots at cost, so neither is listed. Any other one, such as a sale to cash or a merger paid partly in cash, has a leg outside the lots and may be a sale the rows and totals leave out because no proceeds were stated. Adding @ PRICE to the posting reports one as a sale.
+  """
+  unpricedReductions: [GainsUnpricedReduction!]!
+
+  """
+  Sales of a lot dated after them, which only a hand edit writes: each one's row has no holding period (heldDays and longHeld null) and its gain totals under holding_unknown, never a negative hold. Correct the lot's date where the lot was acquired.
+  """
+  lotsDatedAfterSale: [GainsLotDatedAfterSale!]!
+  totals: JSONObject!
+}
+
+type GainsRow {
+  account: String!
+  commodity: String!
+  acquired: String
+
+  """
+  The lot's label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day.
+  """
+  label: String
+  sold: String!
+  heldDays: Float
+  longHeld: Boolean
+  quantity: HoldingsMoney!
+  proceeds: HoldingsMoney!
+  basis: HoldingsMoney!
+  gain: HoldingsMoney!
+}
+
+type GainsUnpricedReduction {
+  date: String!
+
+  """
+  The reducing transaction's entry hash; getEntryContext returns its file, line and text.
+  """
+  entryHash: String!
+  account: String!
+  commodity: String!
+  acquired: String
+
+  """
+  The lot's label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day.
+  """
+  label: String
+  quantity: HoldingsMoney!
+
+  """The lot's booked cost per unit."""
+  cost: HoldingsMoney!
+}
+
+type GainsLotDatedAfterSale {
+  date: String!
+
+  """
+  The sale's entry hash; getEntryContext returns its file, line and text.
+  """
+  entryHash: String!
+  account: String!
+  commodity: String!
+
+  """The lot's date, which is after the sale."""
+  acquired: String!
+
+  """
+  The lot's label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day.
+  """
+  label: String
 }
 
 type CommodityPairWithPrices {
@@ -651,12 +1302,74 @@ type Posting {
   amount: String!
   commodity: String!
   price: String
+
+  """The currency of `price`, null without a price."""
+  priceCurrency: String
+
+  """
+  The per-unit cost as the journal shows it, null without a cost: `2 VTI {50.00 EUR, 2026-12-20} @ 55.00 EUR` writes the posting back.
+  """
+  cost: PostingCost
+}
+
+type PostingCost {
+  number: String!
+  currency: String!
+  date: String!
+  label: String
+}
+
+"""
+Status of one managed price include (ADR 015). `freshness` is `recent` while the feed's newest price is at most seven days old, `stale` beyond it, and `unavailable` when no revision has validated.
+"""
+type ManagedPriceSource {
+  url: String!
+  alias: String!
+  includedFrom: [ManagedPriceInclude!]!
+  commodity: String
+  quote: String
+  source: String
+  revision: String
+  etag: String
+  observedAt: String
+
+  """ISO date of the feed's newest price; `freshness` is judged by it."""
+  latestPriceDate: String
+  fetchedAt: String
+  nextRefreshAt: String
+  freshness: String!
+  error: String
+  shadowedCount: Int!
+}
+
+"""One include line that names a managed price URL."""
+type ManagedPriceInclude {
+  file: String!
+  line: Int!
+
+  """The include target as written."""
+  target: String!
 }
 
 type BeancountError {
   filename: String
   lineno: Float
   message: String!
+
+  """
+  `error` for what bean-check fails on; the engine's `warning`s are not returned by getLedgerErrors.
+  """
+  severity: String!
+
+  """
+  Stable engine error code, e.g. E3001 for a transaction that does not balance. Classify on this, not on the message. The same value REST and MCP return.
+  """
+  code: String
+
+  """
+  The engine's own remediation hint for this error, when it has one. The same value REST and MCP return.
+  """
+  hint: String
 }
 
 type AccountLastEntry {
@@ -675,6 +1388,24 @@ type EntriesByType {
   number: Float!
 }
 
+"""
+A ledger's size against its owner's size limit. Each field is null when it cannot be known right now, and the limit is null to a caller who cannot write to the ledger.
+"""
+type LedgerSize {
+  """
+  Uncompressed bytes of every file in the ledger's main tree, ledger files and attached documents alike: what the size limit measures.
+  """
+  bytes: Float
+
+  """The commit measured."""
+  sha: String
+
+  """
+  The ledger owner's plan limit in KB (1 MB = 1024 KB); -1 means unlimited. Null to a caller who cannot write to the ledger, since the limit names the owner's plan.
+  """
+  maxRepoSizeKb: Float
+}
+
 type PostingsPerAccount {
   account: String!
   count: Float!
@@ -690,6 +1421,11 @@ type IntervalTotalItem {
   date: String!
   balance: JSONObject!
   accountBalances: JSONObject!
+
+  """
+  Days a currency conversion left an amount in this row unconverted before its pair's first price. Absent when there are none; a pair with no price at any date is not listed.
+  """
+  missingPriceDates: [MissingPriceDate!]
 }
 
 type TierQuotaItem {
@@ -698,11 +1434,22 @@ type TierQuotaItem {
   maxLedgers: Float!
   maxCollaboratorsPerLedger: Float!
   maxDirectives: Float!
+
+  """
+  Each ledger's size limit in KB (1 MB = 1024 KB): the uncompressed bytes of every file in its main tree, attached documents included. -1 means unlimited.
+  """
+  maxRepoSizeKb: Float!
 }
 
 type CustomerSubscriptionStatus {
+  """
+  Whether Stripe holds a paid subscription. A store plan is reported under `billing`.
+  """
   hasActiveSubscription: Boolean!
   subscriptions: [Subscription!]!
+
+  """Who bills the account's plan, whichever source that is."""
+  billing: PlanBilling!
 }
 
 type Subscription {
@@ -715,6 +1462,7 @@ type Subscription {
   canceledAt: DateTimeISO
   cancelAtPeriodEnd: Boolean!
   items: [SubscriptionItem!]!
+
   """The card renewals and plan changes charge, when known."""
   paymentMethod: PaymentMethodSummary
 
@@ -727,6 +1475,49 @@ type Subscription {
   With past_due: when Stripe next retries the failed renewal. The plan is kept until it stops retrying.
   """
   nextPaymentAttempt: DateTimeISO
+
+  """
+  The latest invoice and what it collected, discounts applied; on the full subscription view.
+  """
+  latestInvoice: SubscriptionInvoice
+
+  """
+  What the next renewal charges, in minor units, after the discounts still running then. Null when the plan ends or changes at the period end.
+  """
+  nextChargeAmount: Int
+}
+
+"""
+A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `date-time` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.This scalar is serialized to a string in ISO 8601 format and parsed from a string in ISO 8601 format.
+"""
+scalar DateTimeISO
+
+type SubscriptionItem {
+  id: ID!
+  price: SubscriptionPrice!
+  product: SubscriptionProduct
+  quantity: Float!
+}
+
+type SubscriptionPrice {
+  id: ID!
+  amount: Float!
+  currency: String!
+  interval: String!
+  intervalCount: Float
+  trialPeriodDays: Float
+}
+
+type SubscriptionProduct {
+  id: ID!
+  name: String!
+  description: String
+  images: [String!]
+}
+
+type PaymentMethodSummary {
+  brand: String!
+  last4: String!
 }
 
 """
@@ -734,12 +1525,84 @@ A plan change that takes effect at the end of the paid period. Nothing is charge
 """
 type ScheduledPlanChange {
   priceId: String!
+
+  """
+  The tier the change moves to, as `userProfile.tier` names it. Null for a price outside the catalog.
+  """
+  tier: String
+
+  """
+  The billing cycle the change moves to: `month` or `year`. Null for a price outside the catalog.
+  """
+  interval: String
   effectiveAt: DateTimeISO!
 }
 
-type PaymentMethodSummary {
-  brand: String!
-  last4: String!
+type SubscriptionInvoice {
+  id: ID!
+
+  """Collected, in minor units, discounts applied."""
+  amountPaid: Int!
+  currency: String!
+  billingReason: String
+
+  """When Stripe created the invoice."""
+  created: DateTimeISO!
+}
+
+type PlanBilling {
+  source: BillingSource!
+
+  """More than one subscription is set to renew, so the account pays twice."""
+  duplicateBilling: Boolean!
+
+  """The account's live store subscription, when it has one."""
+  store: StoreSubscriptionSummary
+
+  """
+  Stripe will bill the account again: a plan that renews, or one waiting for a store plan to end.
+  """
+  stripeRenews: Boolean!
+
+  """
+  When a Stripe plan bought beside a store plan starts, its first charge deferred to the store plan's end.
+  """
+  stripeStartsAt: DateTimeISO
+}
+
+"""Who bills a plan, which is also where it is managed."""
+enum BillingSource {
+  NONE
+  STRIPE
+  APP_STORE
+  GOOGLE_PLAY
+}
+
+type StoreSubscriptionSummary {
+  provider: BillingSource!
+  productId: String!
+
+  """Absent for a product outside the catalog."""
+  tier: String
+  interval: String
+  status: String!
+
+  """When the paid or grace period ends."""
+  accessEndsAt: DateTimeISO
+  willRenew: Boolean!
+
+  """The plan the store moves to at the next renewal."""
+  scheduledChange: StorePlan
+
+  """
+  The web page that manages this plan. Apple has none, so App Store plans are managed on the device.
+  """
+  managementUrl: String
+}
+
+type StorePlan {
+  tier: String!
+  interval: String!
 }
 
 """
@@ -767,6 +1630,7 @@ type PlanChangePreview {
   alternativePriceId: String
   limitChanges: [PlanLimitChange!]!
   paymentMethod: PaymentMethodSummary
+  storeOverlap: StorePlanOverlap
 
   """The scheduled change this choice would replace."""
   replacesScheduledChange: ScheduledPlanChange
@@ -809,70 +1673,28 @@ type PlanLimitChange {
   to: Int!
 }
 
-"""Why a subscriber cancels, when they say."""
-enum CancellationReason {
-  TOO_EXPENSIVE
-  MISSING_FEATURES
-  UNUSED
-  SWITCHED_SERVICE
-  OTHER
-}
+"""A store plan still running beside a Stripe purchase."""
+type StorePlanOverlap {
+  provider: BillingSource!
 
-enum PlanChangeStatus {
-  ACTIVE
-  SCHEDULED
-  REQUIRES_ACTION
-  FAILED
-  REFUSED
-}
-
-type PlanChangeResult {
-  status: PlanChangeStatus!
-  kind: PlanChangeKind
-  refusal: PlanChangeRefusal
-  message: String
-
-  """With REQUIRES_ACTION: confirm the payment with Stripe.js."""
-  clientSecret: String
-
-  """Stripe's hosted page to pay or authenticate this change's invoice."""
-  hostedInvoiceUrl: String
-  subscriptionId: String
-  newTier: String
-  currentPeriodEnd: DateTimeISO
+  """When the store plan ends."""
+  endsAt: DateTimeISO!
 
   """
-  With SCHEDULED: when the new price takes over. Nothing is charged until then.
+  Whether the first Stripe charge waits for the store plan to end; otherwise it is charged today.
   """
-  effectiveAt: DateTimeISO
+  deferred: Boolean!
 }
 
 """
-A date-time string at UTC, such as 2007-12-03T10:15:30Z, compliant with the `date-time` format outlined in section 5.6 of the RFC 3339 profile of the ISO 8601 standard for representation of dates and times using the Gregorian calendar.This scalar is serialized to a string in ISO 8601 format and parsed from a string in ISO 8601 format.
+What the app attaches to a store purchase so the purchase names this account.
 """
-scalar DateTimeISO
+type StoreBillingIdentity {
+  """Apple's appAccountToken."""
+  appleAppAccountToken: String!
 
-type SubscriptionItem {
-  id: ID!
-  price: SubscriptionPrice!
-  product: SubscriptionProduct
-  quantity: Float!
-}
-
-type SubscriptionPrice {
-  id: ID!
-  amount: Float!
-  currency: String!
-  interval: String!
-  intervalCount: Float
-  trialPeriodDays: Float
-}
-
-type SubscriptionProduct {
-  id: ID!
-  name: String!
-  description: String
-  images: [String!]
+  """Google Play's obfuscated account ID."""
+  googleObfuscatedAccountId: String!
 }
 
 type PublicKey {
@@ -888,10 +1710,26 @@ type CollaboratorUser {
   id: Float
   login: String
   fullName: String
+
+  """
+  Always null: collaborator results keep each member's email and account activity private to them.
+  """
   email: String
+
+  """
+  Always null: collaborator results keep each member's email and account activity private to them.
+  """
   active: Boolean
+
+  """
+  Always null: collaborator results keep each member's email and account activity private to them.
+  """
   isAdmin: Boolean
   created: String
+
+  """
+  Always null: collaborator results keep each member's email and account activity private to them.
+  """
   lastLogin: String
   permission: String
 }
@@ -962,6 +1800,7 @@ type QueryResultText {
 
 type QueryShellTextResult {
   text: String!
+  rowCount: Int
 }
 
 type JournalResponse {
@@ -972,13 +1811,45 @@ type JournalResponse {
 
 input JournalQueryInput {
   account: String
+
+  """
+  Fava filter. `#tag`/`^link` match exactly. Words match transaction narration/payee or note comments. `field:value` searches `account` (including postings), `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata. Source filenames are ledger-relative. Line numbers start at 1 and match as text. Words and values are case-insensitive regular expressions that match a substring, and a backslash makes `. * + ? ( ) [ ] { } | ^ $ \` literal (`payee:"SQ \*COFFEE"`). Use `^…$` to match the whole text. `field>100` compares amounts and `>100` posting units by magnitude. `<0` matches nothing. `any(...)`/`all(...)` test postings (`any(lineno:"^12")`). Put tags, links and words outside (`#trip any(account:Food)`). `-` negates, `,` is OR, spaces are AND, parentheses group. Quote values starting with a digit or containing anything beyond letters, digits, `_` and `-` (`account:"Assets:Bank"`, `"AT&T"`, `date:"2026"`). Use a quote mark the value does not contain.
+  """
   filter: String
+
+  """
+  Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+  """
   time: String
   limit: Float = 20
   offset: Float = 0
+
+  """
+  Attach each entry's source as {path, lineno, text, sha256sum}: the text and checksum entry context returns, ready for the entry-source update and deletes. null where an entry has no editable source (a plugin's or a pad's copy, a managed price line). At most 200 entries per page with it.
+  """
+  includeSource: Boolean
+
+  """Alias of includeSource, as REST and MCP spell it."""
+  include_source: Boolean
+
+  """
+  Directive kinds to include, e.g. ["Transaction"]: any of Transaction, Balance, Commodity, Close, Custom, Document, Event, Note, Open, Pad, Price, Query, in any case. Omitted, every kind is returned.
+  """
   directiveTypes: [String!]
+
+  """
+  Transaction flag filter: narrows transactions only — other directive families pass through. Combine with directiveTypes to restrict the families returned.
+  """
   transactionSubtypes: [String!]
+
+  """
+  Document subtype filter: narrows documents only — other directive families pass through. Combine with directiveTypes to restrict the families returned.
+  """
   documentSubtypes: [String!]
+
+  """
+  Custom-directive subtype filter: narrows custom directives only — other families pass through. Combine with directiveTypes to restrict the families returned.
+  """
   customSubtypes: [String!]
 }
 
@@ -988,16 +1859,49 @@ type EntryContext {
   balances_after: JSONObject
   sha256sum: String!
   slice: String!
+
+  """
+  The feed URL when the entry comes from a managed price include; such an entry is read-only.
+  """
+  managed_source: String
+
+  """
+  The entry hash of the source entry when this entry is a copy a plugin or a pad generated from it (amortize_over, forecast, padding). A copy shares its source's text and checksum, so editing or deleting it changes the source and every other copy.
+  """
+  generated_from: String
+
+  """
+  The repository path of the file when this entry is a document the `option "documents"` folder supplied. It has no line in the ledger, so `slice` and `sha256sum` are empty and it can't be edited or deleted as text: updateLedgerEntrySourceSlice and deleteLedgerEntrySourceSlice refuse it. Rename, move or delete the file instead.
+  """
+  document_file: String
 }
 
 type PlaintextJournalResponse {
   content: String!
+
+  """Entries the filters select, before offset and limit."""
+  total: Int!
+
+  """Whether entries remain after this page."""
+  truncated: Boolean!
 }
 
 input PlaintextJournalQueryInput {
   account: String
+
+  """
+  Fava filter. `#tag`/`^link` match exactly. Words match transaction narration/payee or note comments. `field:value` searches `account` (including postings), `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata. Source filenames are ledger-relative. Line numbers start at 1 and match as text. Words and values are case-insensitive regular expressions that match a substring, and a backslash makes `. * + ? ( ) [ ] { } | ^ $ \` literal (`payee:"SQ \*COFFEE"`). Use `^…$` to match the whole text. `field>100` compares amounts and `>100` posting units by magnitude. `<0` matches nothing. `any(...)`/`all(...)` test postings (`any(lineno:"^12")`). Put tags, links and words outside (`#trip any(account:Food)`). `-` negates, `,` is OR, spaces are AND, parentheses group. Quote values starting with a digit or containing anything beyond letters, digits, `_` and `-` (`account:"Assets:Bank"`, `"AT&T"`, `date:"2026"`). Use a quote mark the value does not contain.
+  """
   filter: String
+
+  """
+  Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+  """
   time: String
+
+  """Entries per page, 1 to 1000; omitted, every entry."""
+  limit: Int
+  offset: Int
 }
 
 type AccountJournalResponse {
@@ -1015,19 +1919,54 @@ type AccountJournalEntry {
 
 input AccountJournalQueryInput {
   account: String!
+
   """
   Optional shared report-stream AccountFilter (URL ?account=). Distinct from the required target `account`.
   """
   filterAccount: String
+
+  """Alias of filterAccount, as MCP and REST spell it."""
+  filter_account: String
+
+  """
+  Fava filter. `#tag`/`^link` match exactly. Words match transaction narration/payee or note comments. `field:value` searches `account` (including postings), `tag`, `link`, `payee`, `narration`, `date`, `filename`, `lineno`, or entry metadata. Source filenames are ledger-relative. Line numbers start at 1 and match as text. Words and values are case-insensitive regular expressions that match a substring, and a backslash makes `. * + ? ( ) [ ] { } | ^ $ \` literal (`payee:"SQ \*COFFEE"`). Use `^…$` to match the whole text. `field>100` compares amounts and `>100` posting units by magnitude. `<0` matches nothing. `any(...)`/`all(...)` test postings (`any(lineno:"^12")`). Put tags, links and words outside (`#trip any(account:Food)`). `-` negates, `,` is OR, spaces are AND, parentheses group. Quote values starting with a digit or containing anything beyond letters, digits, `_` and `-` (`account:"Assets:Bank"`, `"AT&T"`, `date:"2026"`). Use a quote mark the value does not contain.
+  """
   filter: String
+
+  """
+  Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.
+  """
   time: String
   limit: Float = 20
   offset: Float = 0
-  with_children: Boolean = true
+
+  """
+  Include the entries of the account's sub-accounts. Omitted, the ledger's `account-journal-include-children` Fava option decides, as in Fava's account report: true when the ledger does not set it. The response's with_children is the value applied.
+  """
+  with_children: Boolean
+
+  """Alias of with_children."""
+  withChildren: Boolean
   conversion: String = "at_cost"
+
+  """
+  Directive kinds to include, e.g. ["Transaction"]: any of Transaction, Balance, Commodity, Close, Custom, Document, Event, Note, Open, Pad, Price, Query, in any case. Omitted, every kind is returned.
+  """
   directiveTypes: [String!]
+
+  """
+  Transaction flag filter: narrows transactions only — other directive families pass through. Combine with directiveTypes to restrict the families returned.
+  """
   transactionSubtypes: [String!]
+
+  """
+  Document subtype filter: narrows documents only — other directive families pass through. Combine with directiveTypes to restrict the families returned.
+  """
   documentSubtypes: [String!]
+
+  """
+  Custom-directive subtype filter: narrows custom directives only — other families pass through. Combine with directiveTypes to restrict the families returned.
+  """
   customSubtypes: [String!]
 }
 
@@ -1036,7 +1975,14 @@ type LedgerAccountItem {
   openedAt: String!
   closedAt: String
   balance: JSONObject
+
+  """Postings on this account — not a directive count"""
   entryCount: Float!
+
+  """
+  Loaded directives naming this account, excluding its open and close. Null when the ledger service cannot supply the count.
+  """
+  referenceCount: Float
   entryHash: String!
   closeEntryHash: String
 
@@ -1228,6 +2174,7 @@ type FeedItem {
 enum FeedSource {
   BLOG
   LEDGER_RSS
+  CHANGELOG
 }
 
 type PublicUserProfileResponse {
@@ -1352,6 +2299,12 @@ type CommitFileChange {
   filename: String!
   additions: Int!
   deletions: Int!
+
+  """What the commit did to the file: added, removed, modified or renamed."""
+  status: String!
+
+  """The path before a rename; null unless status is renamed."""
+  previousFilename: String
 }
 
 type CommitStats {
@@ -1495,27 +2448,64 @@ type ApiKeyType {
   createdAt: DateTimeISO!
 }
 
+type IntrospectionType {
+  """
+  Whether the credential is usable right now. False covers expired, malformed, revoked, never-issued, and belonging to another user — deliberately indistinguishable, and the only field set when false.
+  """
+  active: Boolean!
+  sub: String
+
+  """
+  Effective capability in the ledger scope vocabulary, space-delimited — not the raw grant. A session token is not scope-constrained and reports all three.
+  """
+  scope: String
+  client_id: String
+
+  """
+  For an OAuth access token, the one resource that accepts it: `{issuer}/v1` for REST and GraphQL, or `{issuer}/api-gateway/mcp` for the MCP endpoint. Absent for API keys and session tokens.
+  """
+  aud: String
+  jti: String
+  iat: Float
+  exp: Float
+
+  """`session`, `oauth`, or `apikey`"""
+  bio_credential_kind: String
+
+  """`interactive`, `delegated`, or `workload`"""
+  bio_assurance: String
+
+  """The one ledger this credential may touch, if it is confined"""
+  bio_ledger_scope: String
+}
+
 type Mutation {
-  """
-  A short-lived URL that links the configured OIDC provider to the signed-in account. Open it in the browser.
-  """
-  createOidcLinkUrl(next: String): String!
-
-  """
-  Stop signing in to this account through the configured OIDC provider. Needs a password on the account.
-  """
-  unlinkOidc: Boolean!
-
   """delete user account and its associated data"""
   deleteAccount: Boolean!
   updateUsername(username: String!): UserProfileResponse!
 
-  """Update user profile (firstName and lastName)"""
-  updateProfile(firstName: String, lastName: String): UserProfileResponse!
+  """
+  Update user profile: firstName and lastName, and the saved defaultCurrency
+  """
+  updateProfile(
+    firstName: String
+    lastName: String
+
+    """
+    Saved currency preference, an ISO 4217 code a new ledger can take; null clears it. Sent alone, it leaves the names unchanged.
+    """
+    defaultCurrency: String
+  ): UserProfileResponse!
 
   """Logout user, revoke JWT token and clear httpOnly cookie"""
   logout: LogoutResponse!
   signIn(email: String!, password: String!): TokenAuthResponse!
+
+  """Request an email ownership code to continue password sign-in"""
+  requestSignInRecovery(email: String!, returnTo: String): RequestSignInRecoveryResponse!
+
+  """Sign in with a one-use email ownership code and the correct password"""
+  signInWithEmailCode(email: String!, challengeId: String!, code: String!, password: String!): TokenAuthResponse!
 
   """
   Refresh authentication token - issues a new token and revokes the current one
@@ -1556,32 +2546,203 @@ type Mutation {
   """
   consumeCliAuthSession(deviceCode: String!): ConsumeCliAuthSessionResponse!
 
-  """Create a new ledger for the current user"""
-  createLedger(name: String!, description: String, private: Boolean, template: LedgerTemplate, currency: String): Ledger!
+  """
+  A short-lived URL that links the configured OIDC provider to the signed-in account. Open it in the browser.
+  """
+  createOidcLinkUrl(
+    """Local dashboard path to return to after linking."""
+    next: String
+  ): String!
+
+  """
+  Stop signing in to this account through the configured OIDC provider, by email too, until it is linked again with createOidcLinkUrl. Needs a password on the account.
+  """
+  unlinkOidc: Boolean!
+
+  """
+  Create a new ledger for the current user. STARTER (the default, including null) contains options and accounts without transactions or opening balances; SAMPLE contains demonstration transactions. currency sets a STARTER ledger's operating currency (default USD). Existing ledgers are unchanged. Refused with FORBIDDEN for a ledger-pinned credential: use a credential without a pin.
+  """
+  createLedger(
+    name: String!
+    description: String
+
+    """
+    true or omitted keeps the ledger visible only to its owner and collaborators; false makes it public: its transactions, balances, files and full commit history, including every earlier version of each file and each commit's author name and email become readable by anyone with the link and by search engines.
+    """
+    private: Boolean
+    template: LedgerTemplate
+
+    """Setup specification (ADR026); mutually exclusive with template."""
+    setup: LedgerSetupInput
+
+    """
+    Client-generated idempotency identifier: a retry with the same id and request returns the original ledger.
+    """
+    requestId: String
+
+    """
+    Operating currency of a STARTER ledger, an ISO 4217 code such as EUR; omitted or null keeps USD. Refused with template SAMPLE or a setup (set setup.operatingCurrency instead).
+    """
+    currency: String
+  ): Ledger!
 
   """Update a specific ledger"""
-  updateLedger(name: String, description: String, private: Boolean, ledgerId: String!): Ledger!
+  updateLedger(
+    name: String
+    description: String
+
+    """
+    true makes the ledger visible only to its owner and collaborators; false makes it public: its transactions, balances, files and full commit history, including every earlier version of each file and each commit's author name and email become readable by anyone with the link and by search engines; omitted leaves it as it is.
+    """
+    private: Boolean
+
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+    ledgerId: String!
+  ): Ledger!
 
   """Delete a specific ledger"""
-  deleteLedger(ledgerId: String!): DeleteLedgerResponse!
+  deleteLedger(
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+    ledgerId: String!
+  ): DeleteLedgerResponse!
 
   """Create a new file in a specific ledger"""
-  createLedgerFile(path: String!, content: String!, message: String, ledgerId: String!): LedgerFileContent!
+  createLedgerFile(
+    path: String!
+
+    """Base64-encoded file content, at most 1 MiB (1,048,576 decoded bytes)."""
+    content: String!
+    message: String
+
+    """Alias of message, as the MCP file tools spell it."""
+    description: String
+    ledgerId: String!
+  ): LedgerFileContent!
 
   """Update an existing file in a specific ledger"""
-  updateLedgerFile(path: String!, content: String!, sha: String!, message: String, ledgerId: String!): LedgerFileContent!
+  updateLedgerFile(
+    path: String!
 
-  """Delete a file from a specific ledger"""
-  deleteLedgerFile(path: String!, sha: String!, message: String, ledgerId: String!): DeleteLedgerFileResponse!
+    """
+    Base64-encoded full replacement content, at most 1 MiB (1,048,576 decoded bytes).
+    """
+    content: String!
+    sha: String!
+    message: String
+
+    """Alias of message, as the MCP file tools spell it."""
+    description: String
+    ledgerId: String!
+  ): LedgerFileContent!
+
+  """
+  Delete a file from a specific ledger. Deleting a file still `include`d by another ledger file is refused as `BAD_USER_INPUT` naming the includers; remove the include from the including file(s) first, then delete. An include counts when its target resolves to the deleted path the way the ledger loads it, relative to the directory of the file that declares it, and glob includes never count. `removeIncludes` (alias `remove_includes`) drops those exact include lines in the same commit; globs stay.
+  """
+  deleteLedgerFile(
+    path: String!
+    sha: String!
+    message: String
+
+    """Alias of message, as the MCP file tools spell it."""
+    description: String
+
+    """
+    Also drop the exact `include` lines of other ledger files that reach this file, in the same commit. Without it, deleting an included file is refused. Glob includes are left as they are.
+    """
+    removeIncludes: Boolean
+
+    """Alias of removeIncludes, as MCP spells it."""
+    remove_includes: Boolean
+    ledgerId: String!
+  ): DeleteLedgerFileResponse!
 
   """Rename a file in a specific ledger"""
-  renameLedgerFile(newPath: String!, oldPath: String!, message: String, ledgerId: String!): RenameLedgerFileResponse!
+  renameLedgerFile(
+    newPath: String!
+    oldPath: String!
+    message: String
+
+    """Alias of message, as the MCP file tools spell it."""
+    description: String
+    updateIncludes: Boolean
+
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+    ledgerId: String!
+  ): RenameLedgerFileResponse!
+
+  """
+  Rename an account and every account under it across the ledger's loaded files in one commit: account tokens outside strings and comments, whole names only, and the value of each account_current_* or account_previous_* option whose equity leaf names one of them. Its folders under each option "documents" root move in the same commit, each document line naming a moved file is rewritten to its new path, and bank mappings move with it. Refused for an invalid name, another root, a name the ledger already uses, a name such an option cannot hold, or a documents folder of the new name that already holds files; new bean-check errors refuse the commit unless allowInvalid. dryRun previews without committing: the changed lines, moved documents and bank mappings. revertLedgerCommit undoes the commit.
+  """
+  renameLedgerAccount(
+    """The account to rename; every account under it is renamed too."""
+    from: String!
+
+    """The new name; it must stay under the same root."""
+    to: String!
+
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+
+    """
+    Commit even when the rename adds bean-check errors the ledger did not have.
+    """
+    allowInvalid: Boolean
+
+    """Alias of allowInvalid."""
+    allow_invalid: Boolean
+    ledgerId: String!
+  ): RenameLedgerAccountResponse!
+
+  """
+  Undo one commit of a specific ledger as a new commit; refused when a later commit changed any file it touched. Reverting a renameLedgerAccount commit also moves back the bank mappings it moved.
+  """
+  revertLedgerCommit(
+    """
+    The commit to undo: a sha that a write result returned or the commits read lists, or a branch name for its latest commit.
+    """
+    sha: String!
+
+    """
+    The revert commit's message; defaults to `Revert "<subject>"` and the sha it reverts.
+    """
+    message: String
+
+    """Alias of message, as the MCP file tools spell it."""
+    description: String
+
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+    ledgerId: String!
+  ): RevertLedgerCommitResponse!
 
   """Star a specific ledger"""
   starLedger(ledgerId: String!): StarLedgerResponse!
 
   """Unstar a specific ledger"""
   unstarLedger(ledgerId: String!): StarLedgerResponse!
+
+  """
+  Re-fetch every managed price feed the ledger includes and return the same records as getLedgerManagedPrices. A feed checked in the last 30 seconds is not fetched again; its current status is returned. Never touches the repository; a failed re-fetch keeps the last validated revision and reports its error. Requires write capability on the ledger.
+  """
+  refreshLedgerManagedPrices(ledgerId: String!): [ManagedPriceSource!]!
 
   """
   Applies an upgrade or a switch to yearly at the previewed proration time, and schedules a downgrade or a switch to monthly for the end of the paid period. Requires a full signed-in session.
@@ -1601,7 +2762,7 @@ type Mutation {
   """
   Creates a Stripe-hosted checkout session. Requires a full signed-in session.
   """
-  createSubscriptionSession(priceId: String!, clientId: String!): SubscriptionSessionResult!
+  createSubscriptionSession(returnTo: CheckoutReturnTo, priceId: String!, clientId: String!): SubscriptionSessionResult!
 
   """
   Creates a Stripe-hosted customer portal session. Requires a full signed-in session.
@@ -1624,22 +2785,124 @@ type Mutation {
   """Upgrades your subscription. Requires a full signed-in session."""
   upgradeSubscription(priceId: String!, clientId: String!): UpgradeSubscriptionResult!
 
+  """
+  Verifies a store purchase with the store and records it for your account, which then has its plan. Also restores purchases and claims one made before sign-in. A purchase that belongs to another account is refused with a CONFLICT naming that account's masked email. Requires a full signed-in session or the Beancount app.
+  """
+  confirmStorePurchase(input: ConfirmStorePurchaseInput!): StorePurchase!
+
   """Create a new public key for the current user"""
   createPublicKey(key: String!, title: String!, readOnly: Boolean = false): PublicKey!
 
   """Delete a specific public key by ID"""
   deletePublicKey(keyId: Float!): DeletePublicKeyResponse!
-  addOrUpdateLedgerCollaborator(ledgerId: String!, collaborator: String!, permission: String): AddCollaboratorResponse!
-  deleteLedgerCollaborator(ledgerId: String!, collaborator: String!): DeleteCollaboratorResponse!
-  leaveLedger(ledgerId: String!): DeleteCollaboratorResponse!
+  addOrUpdateLedgerCollaborator(
+    ledgerId: String!
+    collaborator: String!
+    permission: String
+
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+  ): AddCollaboratorResponse!
+  deleteLedgerCollaborator(
+    ledgerId: String!
+    collaborator: String!
+
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+  ): DeleteCollaboratorResponse!
+  leaveLedger(
+    ledgerId: String!
+
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+  ): DeleteCollaboratorResponse!
 
   """Add one or more entries to a specific ledger (atomic)"""
-  bulkEntries(entries: [AddEntryInput!]!, ledgerId: String!): AddLedgerEntryResponse!
+  bulkEntries(
+    """
+    Client-generated retry key, 1-200 characters. Send a new one per write and reuse it only to retry the same write: within 24 hours the same id and request return the first result without writing again; the same id with a different request is refused (VALIDATION_FAILED); a repeat while the first attempt is still writing is CONFLICT, so wait and retry with the same id. Omitted, the write is not deduplicated.
+    """
+    requestId: String
+
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+
+    """Alias of allowInvalid."""
+    allow_invalid: Boolean
+
+    """
+    Record entries deliberately even when they are unbalanced (UNBALANCED) or would add bean-check errors such as a second open for an open account (VALIDATION_FAILED), instead of refusing them
+    """
+    allowInvalid: Boolean
+    entries: [AddEntryInput!]!
+    ledgerId: String!
+  ): AddLedgerEntryResponse!
+
+  """
+  Append Beancount directive text to a ledger, routed by type and date and inserted in date order
+  """
+  appendLedgerText(
+    """
+    Client-generated retry key, 1-200 characters. Send a new one per write and reuse it only to retry the same write: within 24 hours the same id and request return the first result without writing again; the same id with a different request is refused (VALIDATION_FAILED); a repeat while the first attempt is still writing is CONFLICT, so wait and retry with the same id. Omitted, the write is not deduplicated.
+    """
+    requestId: String
+
+    """Alias of allowInvalid."""
+    allow_invalid: Boolean
+
+    """Commit even when the text introduces new bean-check errors"""
+    allowInvalid: Boolean
+
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+
+    """
+    Run every check and return the diff and projected errors without committing
+    """
+    dryRun: Boolean
+
+    """
+    Target file; omitted, each directive routes to the file the ledger's own options assign it
+    """
+    path: String
+
+    """
+    Beancount directive text, with a transaction's postings indented beneath it
+    """
+    text: String!
+    ledgerId: String!
+  ): AppendDirectiveTextResponse!
 
   """
   Upload a receipt and insert a transaction entry. Storage strategy (S3 or git) is controlled by the `receipt_storage` beancountio-option.
   """
-  insertReceiptTransaction(input: InsertReceiptTransactionInput!, receiptObjectKey: String!, ledgerId: String!): InsertReceiptResult!
+  insertReceiptTransaction(
+    """
+    Client-generated retry key, 1-200 characters. Send a new one per write and reuse it only to retry the same write: within 24 hours the same id and request return the first result without writing again; the same id with a different request is refused (VALIDATION_FAILED); a repeat while the first attempt is still writing is CONFLICT, so wait and retry with the same id. Omitted, the write is not deduplicated.
+    """
+    requestId: String
+
+    """Alias of receiptObjectKey, as the parse routes spell it."""
+    s3ObjectKey: String
+
+    """Alias of receiptObjectKey, as the upload URL spells it."""
+    objectKey: String
+    input: InsertReceiptTransactionInput!
+    receiptObjectKey: String
+    ledgerId: String!
+  ): InsertReceiptResult!
 
   """Delete a source slice for a specific journal entry"""
   deleteLedgerEntrySourceSlice(input: DeleteSourceSliceInput!, ledgerId: String!): DeleteSourceSliceResponse!
@@ -1649,9 +2912,22 @@ type Mutation {
   """
   deleteMultipleLedgerEntrySourceSlices(input: DeleteMultiSourceSlicesInput!, ledgerId: String!): DeleteMultiSourceSlicesResponse!
 
+  """
+  Move entries into another ledger file in one commit: each entry's source text leaves its file and is appended to toPath in ledger order. An entry inside its file's pushtag or pushmeta scope keeps that scope's tags and metadata, written onto the entry, so its hash stays but its text and sha256sum change. A document's relative filename is rewritten for toPath's folder, so movedHashes gives its new hash. listLedgerEntries with include_source returns each hash and sha256sum. Refused, writing nothing: a toPath the ledger does not load unless includeFrom is given, a stale sha256sum (CONFLICT), an entry already in toPath, and a move that adds a bean-check error (VALIDATION_FAILED, unless allowInvalid). dryRun previews without committing: each moved entry's text and file. revertLedgerCommit undoes the commit.
+  """
+  moveLedgerEntrySources(input: MoveEntrySourcesInput!, ledgerId: String!): MoveEntrySourcesResponse!
+
   """Update a source slice for a specific journal entry"""
   updateLedgerEntrySourceSlice(input: UpdateSourceSliceInput!, ledgerId: String!): UpdateSourceSliceResponse!
-  addEntries(entriesInput: [EntryInput!]!, ledgerId: String): AddEntryResponse!
+  addEntries(
+    entriesInput: [EntryInput!]!
+    ledgerId: String
+
+    """
+    Client-generated retry key, 1-200 characters. Send a new one per write and reuse it only to retry the same write: within 24 hours the same id and request return the first result without writing again; the same id with a different request is refused (VALIDATION_FAILED); a repeat while the first attempt is still writing is CONFLICT, so wait and retry with the same id. Omitted, the write is not deduplicated.
+    """
+    requestId: String
+  ): AddEntryResponse!
 
   """Follow a user"""
   followUser(
@@ -1672,11 +2948,19 @@ type Mutation {
   Parse an uploaded file (multimodal support for PDF/images/any format) into structured transactions. File must be uploaded to S3 first.
   """
   parseFile(
-    """File format type (e.g., csv, pdf, xlsx, json, etc.)"""
+    """
+    File format type (e.g., csv, ofx, qif, pdf, jpg); export a spreadsheet as CSV first
+    """
     fileFormat: String!
 
+    """Alias of s3ObjectKey, as the insert path spells it."""
+    receiptObjectKey: String
+
+    """Alias of s3ObjectKey, as the upload URL spells it."""
+    objectKey: String
+
     """S3 object key from upload"""
-    s3ObjectKey: String!
+    s3ObjectKey: String
   ): FileParseResult!
 
   """
@@ -1686,8 +2970,14 @@ type Mutation {
     """Ledger ID used to fetch available accounts for recommendation"""
     ledgerId: String!
 
+    """Alias of s3ObjectKey, as the insert path spells it."""
+    receiptObjectKey: String
+
+    """Alias of s3ObjectKey, as the upload URL spells it."""
+    objectKey: String
+
     """S3 object key of the receipt (image or PDF only)"""
-    s3ObjectKey: String!
+    s3ObjectKey: String
   ): ReceiptParseResult!
 
   """
@@ -1711,7 +3001,15 @@ type Mutation {
   """
   Re-read the accounts Plaid shares for an Item and reconcile them against stored accounts. Call this after an update-mode Link session with Account Select.
   """
-  reconcilePlaidAccounts(ledgerId: String!, itemId: String!): PlaidAccountReconcileResult!
+  reconcilePlaidAccounts(
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+    ledgerId: String!
+    itemId: String!
+  ): PlaidAccountReconcileResult!
 
   """Exchange Plaid public token for access token and store Item"""
   exchangePlaidPublicToken(publicToken: String!, ledgerId: String!): PlaidItemType!
@@ -1728,13 +3026,35 @@ type Mutation {
   refreshPlaidItemStatus(ledgerId: String!, itemId: String!): PlaidItemType!
 
   """Unlink a Plaid Item (remove from Plaid and delete from database)"""
-  unlinkPlaidItem(ledgerId: String!, itemId: String!): Boolean!
+  unlinkPlaidItem(
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+    ledgerId: String!
+    itemId: String!
+  ): Boolean!
 
   """Manually sync transactions for a specific Plaid Item"""
-  syncPlaidTransactions(ledgerId: String!, itemId: String!): PlaidSyncResult!
+  syncPlaidTransactions(
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+    ledgerId: String!
+    itemId: String!
+  ): PlaidSyncResult!
 
   """Submit Plaid transactions with user-reviewed target accounts to ledger"""
   submitPlaidTransactionsToLedger(
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+
     """
     Existing ledger file to write the transactions to; defaults to main.bean
     """
@@ -1744,7 +3064,15 @@ type Mutation {
   ): PlaidSubmitResult!
 
   """Delete pending (unsynced) Plaid transactions from the review list"""
-  deletePlaidTransactions(transactionIds: [String!]!, ledgerId: String!): PlaidDeleteResult!
+  deletePlaidTransactions(
+    """Alias of dryRun, as MCP spells it."""
+    dry_run: Boolean
+
+    """Run every check and return the preview without committing"""
+    dryRun: Boolean
+    transactionIds: [String!]!
+    ledgerId: String!
+  ): PlaidDeleteResult!
 
   """Mint an API key. Requires a paid plan; an API key cannot mint another."""
   createApiKey(input: CreateApiKeyInputType!): MintedApiKeyType!
@@ -1760,6 +3088,10 @@ type LogoutResponse {
 type TokenAuthResponse {
   token: String!
   expireAt: DateTimeISO!
+}
+
+type RequestSignInRecoveryResponse {
+  success: Boolean!
 }
 
 type CreateOneTimeTokenResponse {
@@ -1831,20 +3163,242 @@ enum LedgerTemplate {
 
 type DeleteLedgerResponse {
   ledgerId: String!
+
+  """
+  True when this is a deleteLedger preview: the checks ran and nothing was destroyed. Commits echo false.
+  """
+  dryRun: Boolean
+
+  """The destroy summary; present only on deleteLedger previews."""
+  preview: LedgerDeletePreview
+}
+
+type LedgerDeletePreview {
+  ledgerId: String!
+  name: String!
+  description: String
+  private: Boolean!
+  empty: Boolean!
+
+  """
+  The ledger's Git repository storage in KiB (1 KiB = 1024 bytes), whole history included, as the Git server reports it. Not the size the ledger's size limit measures: its size read returns that as `bytes`, the uncompressed bytes of the files in its main tree.
+  """
+  size: Float!
+  warnings: [String!]!
 }
 
 type DeleteLedgerFileResponse {
   path: String!
+
+  """The sha of the commit this write made; absent on a preview or a read."""
+  commit: String
 }
 
 type RenameLedgerFileResponse {
+  errorsBefore: Float!
+  errorsAfter: Float!
+  newErrors: [SliceWriteError!]!
+
+  """
+  True only when the write adds no bean-check error; gate a preview on this.
+  """
+  valid: Boolean!
+
+  """
+  Present, as false, when bean-check could not run, so the other fields say nothing; checkError says why.
+  """
+  checked: Boolean
+  checkError: String
+  message: String!
+  dryRun: Boolean!
   newPath: String!
   oldPath: String!
+  updatedIncludes: [String!]!
+
+  """Per-file rewritten include lines; populated on dry runs only"""
+  preview: [RenamePreviewFile!]!
+
+  """The sha of the commit this write made; absent on a preview or a read."""
+  commit: String
+}
+
+type SliceWriteError {
+  message: String!
+  source: String
+
+  """The engine's stable error code, such as E3001"""
+  code: String
+}
+
+type RenamePreviewFile {
+  path: String!
+  text: String!
+}
+
+type RenameLedgerAccountResponse {
+  errorsBefore: Float!
+  errorsAfter: Float!
+  newErrors: [SliceWriteError!]!
+
+  """
+  True only when the write adds no bean-check error; gate a preview on this.
+  """
+  valid: Boolean!
+
+  """
+  Present, as false, when bean-check could not run, so the other fields say nothing; checkError says why.
+  """
+  checked: Boolean
+  checkError: String
+  message: String!
+  dryRun: Boolean!
+  from: String!
+  to: String!
+  accounts: [RenamedAccount!]!
+  files: [AccountRenameFile!]!
+
+  """
+  Each file moved from a renamed account's folder under an option "documents" root to the same place under the new name's folder, so its statements stay documents of the account. A document line that names it is rewritten to its new path and listed in files.
+  """
+  documents: [AccountRenameDocument!]!
+  bankMappings: [AccountRenameBankMapping!]!
+
+  """The sha of the commit this write made; absent on a preview or a read."""
+  commit: String
+}
+
+type RenamedAccount {
+  from: String!
+  to: String!
+}
+
+type AccountRenameFile {
+  path: String!
+  changes: [AccountRenameLine!]!
+}
+
+type AccountRenameLine {
+  """1-based line of the file."""
+  line: Int!
+  before: String!
+  after: String!
+}
+
+type AccountRenameDocument {
+  """The file's path before the rename."""
+  from: String!
+
+  """Its path under the new name's folder."""
+  to: String!
+}
+
+type AccountRenameBankMapping {
+  """The caller's own bank account; null for another member's."""
+  plaidAccount: String
+  from: String!
+  to: String!
+
+  """False on a preview, and when the update after the commit failed."""
+  updated: Boolean!
+}
+
+type RevertLedgerCommitResponse {
+  errorsBefore: Float!
+  errorsAfter: Float!
+  newErrors: [SliceWriteError!]!
+
+  """
+  True only when the write adds no bean-check error; gate a preview on this.
+  """
+  valid: Boolean!
+
+  """
+  Present, as false, when bean-check could not run, so the other fields say nothing; checkError says why.
+  """
+  checked: Boolean
+  checkError: String
+
+  """The full sha of the commit the revert undoes."""
+  sha: String!
+
+  """The first line of that commit's message."""
+  subject: String!
+
+  """The revert's own commit message."""
+  message: String!
+
+  """Each file the commit touched, and what the revert does to it."""
+  files: [RevertedFile!]!
+
+  """
+  Bank mappings moved back, when the commit renamed an account (renameAccount); empty otherwise.
+  """
+  bankMappings: [AccountRenameBankMapping!]!
+  dryRun: Boolean!
+
+  """
+  The sha of the revert commit; absent on a preview, and when another commit landed in between.
+  """
+  commit: String
+}
+
+type RevertedFile {
+  path: String!
+
+  """What the revert does to the file: created, updated or deleted."""
+  change: String!
 }
 
 type StarLedgerResponse {
   success: Boolean!
   isStarred: Boolean!
+  message: String
+}
+
+type PlanChangeResult {
+  status: PlanChangeStatus!
+  kind: PlanChangeKind
+  refusal: PlanChangeRefusal
+  message: String
+
+  """With REQUIRES_ACTION: confirm the payment with Stripe.js."""
+  clientSecret: String
+
+  """Stripe's hosted page to pay or authenticate this change's invoice."""
+  hostedInvoiceUrl: String
+  subscriptionId: String
+  newTier: String
+  currentPeriodEnd: DateTimeISO
+
+  """
+  With SCHEDULED: when the new price takes over. Nothing is charged until then.
+  """
+  effectiveAt: DateTimeISO
+
+  """
+  With ACTIVE or REQUIRES_ACTION: the invoice this change charges, a stable id to count the purchase once.
+  """
+  invoiceId: String
+
+  """
+  With ACTIVE or REQUIRES_ACTION: what the change's invoice charges, in the currency's minor unit (cents). Paid with ACTIVE; to be approved by the bank with REQUIRES_ACTION.
+  """
+  amountCharged: Int
+
+  """With ACTIVE or REQUIRES_ACTION: the invoice's currency."""
+  currency: String
+}
+
+enum PlanChangeStatus {
+  ACTIVE
+  SCHEDULED
+  REQUIRES_ACTION
+  FAILED
+  REFUSED
+}
+
+type SubscriptionActionResult {
+  success: Boolean!
   message: String
 }
 
@@ -1855,9 +3409,21 @@ type SubscriptionSessionResult {
   sessionUrl: String
 }
 
-type SubscriptionActionResult {
-  success: Boolean!
-  message: String
+"""
+Where a Checkout began, so an abandoned one returns there: the pricing page (the default) or Billing settings.
+"""
+enum CheckoutReturnTo {
+  PRICING
+  BILLING
+}
+
+"""Why a subscriber cancels, when they say."""
+enum CancellationReason {
+  TOO_EXPENSIVE
+  MISSING_FEATURES
+  UNUSED
+  SWITCHED_SERVICE
+  OTHER
 }
 
 type UpgradeSubscriptionResult {
@@ -1868,6 +3434,47 @@ type UpgradeSubscriptionResult {
   newTier: String
 }
 
+"""
+A store purchase the server verified with the store and recorded for this account.
+"""
+type StorePurchase {
+  provider: StoreProvider!
+
+  """PRODUCTION, or SANDBOX for App Review, TestFlight and test purchases."""
+  environment: String!
+  productId: String!
+  tier: String
+  interval: String
+
+  """ACTIVE, GRACE, PENDING, ON_HOLD, EXPIRED, REVOKED or UNKNOWN."""
+  status: String!
+
+  """When the paid or grace period ends."""
+  accessEndsAt: DateTimeISO
+  willRenew: Boolean!
+
+  """Whether the purchase gives this account its plan now."""
+  grantsPlan: Boolean!
+}
+
+"""The store a purchase was made in."""
+enum StoreProvider {
+  APP_STORE
+  GOOGLE_PLAY
+}
+
+input ConfirmStorePurchaseInput {
+  provider: StoreProvider!
+
+  """
+  For the App Store: the transaction's jwsRepresentation from StoreKit 2.
+  """
+  signedTransaction: String
+
+  """For Google Play: the purchase's purchaseToken from Play Billing."""
+  purchaseToken: String
+}
+
 type DeletePublicKeyResponse {
   id: Float!
 }
@@ -1875,16 +3482,72 @@ type DeletePublicKeyResponse {
 type AddCollaboratorResponse {
   success: Boolean!
   message: String
+
+  """
+  True when this is a preview: the checks ran and nothing changed. Commits echo false.
+  """
+  dryRun: Boolean
+
+  """The rendered would-be access change; present only on previews."""
+  preview: CollaboratorPreview
+}
+
+type CollaboratorPreview {
+  collaborator: String!
+  current: String
+  requested: String
+  warnings: [String!]!
 }
 
 type DeleteCollaboratorResponse {
   success: Boolean!
   message: String
+
+  """
+  True when this is a preview: the checks ran and nothing changed. Commits echo false.
+  """
+  dryRun: Boolean
+
+  """The rendered would-be access change; present only on previews."""
+  preview: CollaboratorPreview
 }
 
 type AddLedgerEntryResponse {
   success: Boolean!
   message: String
+  dryRun: Boolean!
+
+  """
+  The hash each committed entry now carries, in request order, for getLedgerEntryContext and the source-slice update and delete; empty on a dry run, or when it could not be resolved after the commit
+  """
+  entryHashes: [String!]!
+
+  """Per-file entry text; populated on dry runs only"""
+  preview: [EntryPreviewFile!]!
+
+  """The sha of the commit this write made; absent on a preview or a read."""
+  commit: String
+  errorsBefore: Float!
+  errorsAfter: Float!
+  newErrors: [DirectiveTextError!]!
+
+  """
+  True only when the write adds no bean-check error. A dry run returns the new errors instead of refusing, so gate on this, not on success.
+  """
+  valid: Boolean!
+}
+
+type EntryPreviewFile {
+  path: String!
+  text: String!
+}
+
+type DirectiveTextError {
+  message: String!
+  source: String
+
+  """The engine's stable error code, such as E3001"""
+  code: String
 }
 
 input AddEntryInput {
@@ -1896,12 +3559,15 @@ input AddEntryInput {
   balance: LedgerBalanceInput
   open: LedgerOpenInput
   close: LedgerCloseInput
+  pad: LedgerPadInput
   budget: LedgerBudgetInput
   document: LedgerDocumentInput
   event: LedgerEventInput
 }
 
-"""Discriminator selecting which entry payload to add"""
+"""
+Discriminator selecting which entry payload to add. custom, query, option, and plugin are deliberately excluded — add them as raw text via file writes
+"""
 enum LedgerEntryType {
   TRANSACTION
   COMMODITY
@@ -1910,6 +3576,7 @@ enum LedgerEntryType {
   BALANCE
   OPEN
   CLOSE
+  PAD
   BUDGET
   DOCUMENT
   EVENT
@@ -1923,14 +3590,47 @@ input LedgerTransactionInput {
   postings: [LedgerPostingInput!]!
   tags: [String!]
   links: [String!]
+
+  """
+  Metadata written beneath the directive; every value is a string, written quoted as given
+  """
   meta: JSONObject
 }
 
 input LedgerPostingInput {
-  units: LedgerAmountInput!
+  """
+  Posting amount; omit on at most one posting per transaction to elide it
+  """
+  units: LedgerAmountInput
   account: String!
+
+  """Per-unit price (`@` annotation); exclusive with the total price"""
   price: LedgerAmountInput
+
+  """Total price (`@@`); exclusive with the per-unit price"""
+  totalPrice: LedgerAmountInput
+
+  """Alias of totalPrice."""
+  total_price: LedgerAmountInput
+
+  """
+  Lot basis `{number currency [, date] [, label]}`; needs units like price
+  """
+  cost: LedgerCostInput
   flag: String
+
+  """
+  Refused: beancount postings have no tag slot; put tags on the transaction instead
+  """
+  tags: [String!]
+
+  """
+  Refused: beancount postings have no link slot; put links on the transaction instead
+  """
+  links: [String!]
+
+  """Posting metadata, written beneath the posting"""
+  meta: JSONObject
 }
 
 input LedgerAmountInput {
@@ -1938,38 +3638,111 @@ input LedgerAmountInput {
   currency: String!
 }
 
+input LedgerCostInput {
+  number: String!
+  currency: String!
+  date: String
+  label: String
+}
+
 input LedgerCommodityInput {
   date: String!
   currency: String!
+
+  """
+  Metadata written beneath the directive; every value is a string, written quoted as given
+  """
+  meta: JSONObject
 }
 
 input LedgerPriceInput {
   date: String!
   currency: String!
   amount: LedgerAmountInput!
+
+  """
+  Metadata written beneath the directive; every value is a string, written quoted as given
+  """
+  meta: JSONObject
 }
 
 input LedgerNoteInput {
   date: String!
   content: String!
   account: String!
+
+  """
+  Metadata written beneath the directive; every value is a string, written quoted as given
+  """
+  meta: JSONObject
 }
 
 input LedgerBalanceInput {
   date: String!
   account: String!
   amount: LedgerAmountInput!
+
+  """Explicit balance tolerance as a plain decimal"""
+  tolerance: String
+
+  """
+  Metadata written beneath the directive; every value is a string, written quoted as given
+  """
+  meta: JSONObject
 }
 
 input LedgerOpenInput {
   date: String!
   account: String!
-  currencies: [String!]!
+
+  """Valid currencies for the account; omit for a bare open line"""
+  currencies: [String!]
+
+  """
+  Booking method for the account: STRICT, STRICT_WITH_SIZE, NONE, FIFO, LIFO or HIFO. AVERAGE is refused: beancount cannot reduce a position booked that way
+  """
+  booking: BookingMethod
+
+  """
+  Metadata written beneath the directive; every value is a string, written quoted as given
+  """
+  meta: JSONObject
+}
+
+"""Booking method for the account"""
+enum BookingMethod {
+  STRICT
+  STRICT_WITH_SIZE
+  NONE
+  FIFO
+  LIFO
+  HIFO
 }
 
 input LedgerCloseInput {
   date: String!
   account: String!
+
+  """
+  Metadata written beneath the directive; every value is a string, written quoted as given
+  """
+  meta: JSONObject
+}
+
+input LedgerPadInput {
+  date: String!
+  account: String!
+
+  """Account to pad from"""
+  sourceAccount: String
+
+  """Alias of sourceAccount. One of the two is required."""
+  source_account: String
+
+  """
+  Metadata written beneath the directive; every value is a string, written quoted as given
+  """
+  meta: JSONObject
 }
 
 input LedgerBudgetInput {
@@ -1979,13 +3752,17 @@ input LedgerBudgetInput {
   amount: LedgerAmountInput!
 }
 
-"""Budget recurrence interval"""
+"""
+Budget recurrence uses daily, weekly, monthly, quarterly or yearly. A fiscal-year-end other than 12-31 also permits fiscal_year, and fiscal_quarter when the fiscal year starts on the first of a month.
+"""
 enum BudgetInterval {
   DAILY
   WEEKLY
   MONTHLY
   QUARTERLY
   YEARLY
+  FISCAL_YEAR
+  FISCAL_QUARTER
 }
 
 input LedgerDocumentInput {
@@ -1994,16 +3771,80 @@ input LedgerDocumentInput {
   filename: String!
   tags: [String!]
   links: [String!]
+
+  """
+  Metadata written beneath the directive; every value is a string, written quoted as given
+  """
+  meta: JSONObject
 }
 
 input LedgerEventInput {
   date: String!
   type: String!
   description: String!
+
+  """
+  Metadata written beneath the directive; every value is a string, written quoted as given
+  """
+  meta: JSONObject
+}
+
+type AppendDirectiveTextResponse {
+  success: Boolean!
+  message: String!
+  dryRun: Boolean!
+
+  """Directives parsed out of the text"""
+  count: Float!
+  wrote: [AppendedDirective!]!
+
+  """
+  The hash each committed entry now carries, in request order, for getLedgerEntryContext and the source-slice update and delete; empty on a dry run, or when it could not be resolved after the commit
+  """
+  entryHashes: [String!]!
+
+  """Unified diff per touched file; populated on dry runs only"""
+  diff: [DirectiveTextDiff!]!
+  errorsBefore: Float!
+  errorsAfter: Float!
+  newErrors: [DirectiveTextError!]!
+
+  """
+  True only when the write adds no bean-check error. A dry run returns the new errors instead of refusing, so gate on this, not on success.
+  """
+  valid: Boolean!
+
+  """
+  Files whose directives were not in date order, so these were appended at the end
+  """
+  appendedUnsorted: [String!]!
+
+  """The sha of the commit this write made; absent on a preview or a read."""
+  commit: String
+}
+
+type AppendedDirective {
+  path: String!
+
+  """1-based line the directive landed on"""
+  line: Float!
+}
+
+type DirectiveTextDiff {
+  path: String!
+  diff: String!
 }
 
 type InsertReceiptResult {
   success: Boolean!
+
+  """
+  The hash each committed entry now carries, in request order, for getLedgerEntryContext and the source-slice update and delete; empty when it could not be resolved after the commit
+  """
+  entryHashes: [String!]!
+
+  """The sha of the commit this write made; absent on a preview or a read."""
+  commit: String
 }
 
 input InsertReceiptTransactionInput {
@@ -2022,38 +3863,210 @@ input ReceiptPostingInput {
 
 type DeleteSourceSliceResponse {
   message: String!
+  dryRun: Boolean!
   entryHash: String!
+
+  """Per-file affected text; populated on dry runs only"""
+  preview: [SlicePreviewFile!]!
+  errorsBefore: Float!
+  errorsAfter: Float!
+  newErrors: [SliceWriteError!]!
+
+  """
+  True only when the write adds no bean-check error; gate a preview on this.
+  """
+  valid: Boolean!
+
+  """The sha of the commit this write made; absent on a preview or a read."""
+  commit: String
+}
+
+type SlicePreviewFile {
+  path: String!
+  text: String!
 }
 
 input DeleteSourceSliceInput {
-  entryHash: String!
+  """The entry's hash. One of entryHash/entry_hash is required."""
+  entryHash: String
+
+  """Alias of entryHash, as list output spells it."""
+  entry_hash: String
   sha256sum: String!
+
+  """
+  Delete the entry even when that would add bean-check errors (VALIDATION_FAILED), instead of refusing
+  """
+  allowInvalid: Boolean
+
+  """Alias of allowInvalid."""
+  allow_invalid: Boolean
+
+  """Run every check and return the preview without committing"""
+  dryRun: Boolean
+
+  """Alias of dryRun, as MCP spells it."""
+  dry_run: Boolean
 }
 
 type DeleteMultiSourceSlicesResponse {
   message: String!
-  deletedHashes: [String!]!
+  dryRun: Boolean!
+  deletedCount: Int!
+
+  """Per-file affected text; populated on dry runs only"""
+  preview: [SlicePreviewFile!]!
+  errorsBefore: Float!
+  errorsAfter: Float!
+  newErrors: [SliceWriteError!]!
+
+  """
+  True only when the write adds no bean-check error; gate a preview on this.
+  """
+  valid: Boolean!
+
+  """The sha of the commit this write made; absent on a preview or a read."""
+  commit: String
 }
 
 input DeleteMultiSourceSlicesInput {
   entries: [DeleteMultiSourceSliceItemInput!]!
+
+  """
+  Delete the entries even when that would add bean-check errors (VALIDATION_FAILED), instead of refusing
+  """
+  allowInvalid: Boolean
+
+  """Alias of allowInvalid."""
+  allow_invalid: Boolean
+
+  """Run every check and return the preview without committing"""
+  dryRun: Boolean
+
+  """Alias of dryRun, as MCP spells it."""
+  dry_run: Boolean
 }
 
 input DeleteMultiSourceSliceItemInput {
-  entryHash: String!
+  """The entry's hash. One of entryHash/entry_hash is required."""
+  entryHash: String
+
+  """Alias of entryHash, as list output spells it."""
+  entry_hash: String
   sha256sum: String!
+}
+
+type MoveEntrySourcesResponse {
+  message: String!
+  dryRun: Boolean!
+
+  """The moved entries' hashes, each once, in ledger order"""
+  movedHashes: [String!]!
+  toPath: String!
+
+  """
+  Whether includeFrom gained toPath's include line (on a preview, would gain it)
+  """
+  includeAdded: Boolean!
+
+  """Each moved entry's text as toPath receives it, with the file it leaves"""
+  preview: [SlicePreviewFile!]!
+  errorsBefore: Float!
+  errorsAfter: Float!
+  newErrors: [SliceWriteError!]!
+
+  """
+  True only when the write adds no bean-check error; gate a preview on this.
+  """
+  valid: Boolean!
+
+  """The sha of the commit this write made; absent on a preview or a read."""
+  commit: String
+}
+
+input MoveEntrySourcesInput {
+  entries: [DeleteMultiSourceSliceItemInput!]!
+
+  """
+  Repository path of the .bean or .beancount file the entries move into; created when absent.
+  """
+  toPath: String!
+
+  """
+  A file the ledger loads that gains include "<toPath>" (relative to it) when toPath is not loaded yet. Without it, an unloaded toPath is refused.
+  """
+  includeFrom: String
+
+  """
+  Move the entries even when that would add bean-check errors (VALIDATION_FAILED), instead of refusing
+  """
+  allowInvalid: Boolean
+
+  """Alias of allowInvalid."""
+  allow_invalid: Boolean
+
+  """Run every check and return the preview without committing"""
+  dryRun: Boolean
+
+  """Alias of dryRun, as MCP spells it."""
+  dry_run: Boolean
 }
 
 type UpdateSourceSliceResponse {
   message: String!
-  entryHash: String!
+  dryRun: Boolean!
+
+  """The same as newEntryHash."""
+  entryHash: String
   newSha256sum: String!
+
+  """
+  The entry's hash after the edit, for its next edit; null when newContent is not read as an entry.
+  """
+  newEntryHash: String
+
+  """
+  True when the edit leaves the entry's text as it was: nothing was written and no commit was made.
+  """
+  unchanged: Boolean!
+
+  """Per-file affected text; populated on dry runs only"""
+  preview: [SlicePreviewFile!]!
+  errorsBefore: Float!
+  errorsAfter: Float!
+  newErrors: [SliceWriteError!]!
+
+  """
+  True only when the write adds no bean-check error; gate a preview on this.
+  """
+  valid: Boolean!
+
+  """The sha of the commit this write made; absent on a preview or a read."""
+  commit: String
 }
 
 input UpdateSourceSliceInput {
-  entryHash: String!
+  """The entry's hash. One of entryHash/entry_hash is required."""
+  entryHash: String
+
+  """Alias of entryHash, as list output spells it."""
+  entry_hash: String
   sha256sum: String!
   newContent: String!
+
+  """
+  Commit the edit even when it would add bean-check errors (VALIDATION_FAILED), instead of refusing
+  """
+  allowInvalid: Boolean
+
+  """Alias of allowInvalid."""
+  allow_invalid: Boolean
+
+  """Run every check and return the preview without committing"""
+  dryRun: Boolean
+
+  """Alias of dryRun, as MCP spells it."""
+  dry_run: Boolean
 }
 
 type AddEntryResponse {
@@ -2087,14 +4100,38 @@ type PullRequestResult {
   message: String
   prNumber: Int
   prUrl: String
+
+  """
+  The pull request's base branch, read back from the repository — never a default
+  """
+  baseBranch: String
+
+  """
+  The pull request's head branch, read back from the repository — never a default
+  """
+  headBranch: String
 }
 
 input CreatePRFromPatchInput {
   ledgerOwner: String!
   ledgerName: String!
+
+  """Must not be empty"""
   title: String!
-  description: String
+
+  """Must not be empty — describe what the pull request changes and why"""
+  description: String!
   baseBranch: String! = "main"
+
+  """
+  Commit message for the pull request branch's file changes; must not be empty
+  """
+  clearCommitMessage: String!
+
+  """
+  Skip the diff-less verification and open the pull request even when the branch does not differ from base
+  """
+  fastForward: Boolean
   changes: [FileChangeInput!]!
 }
 
@@ -2119,6 +4156,7 @@ type ReceiptParseResult {
   payee: String!
   description: String!
   amount: Float!
+  currency: String
   sourceAccount: String
   targetAccount: String
 }
@@ -2127,6 +4165,11 @@ type TempAssetUploadUrl {
   uploadUrl: String!
   objectKey: String!
   expiresIn: Float!
+
+  """
+  Headers the PUT must send; present when mimeType was given, which the URL signs.
+  """
+  uploadHeaders: JSONObject
 }
 
 type PlaidLinkToken {
@@ -2143,6 +4186,16 @@ type PlaidAccountReconcileResult {
   Stored accounts Plaid no longer shares; these were deleted along with their transactions
   """
   removedCount: Float!
+  dryRun: Boolean
+  wouldAdd: [PlaidReconcileAccountChange!]
+  wouldDelete: [PlaidReconcileAccountChange!]
+}
+
+type PlaidReconcileAccountChange {
+  accountId: String!
+  accountName: String!
+  mask: String
+  ledgerAccount: String
 }
 
 type PlaidSyncResult {
@@ -2152,20 +4205,35 @@ type PlaidSyncResult {
   transactionsModified: Float!
   transactionsRemoved: Float!
   message: String
+  dryRun: Boolean
+  wouldAdd: Float
+  wouldModify: Float
+  wouldRemove: Float
+  morePagesAvailable: Boolean
 }
 
 type PlaidSubmitResult {
   success: Boolean!
   addedCount: Float!
   message: String
+  dryRun: Boolean
+  wouldAddCount: Float
+  preview: [JSONObject!]
 }
 
 input PlaidTransactionSubmitInput {
+  """
+  The staged row's transactionId. camelCase only here; the MCP bank tool also accepts transaction_id.
+  """
   transactionId: String!
+
+  """
+  The ledger account to book this against. camelCase only here; the MCP bank tool also accepts target_account.
+  """
   targetAccount: String!
 
   """
-  Overrides the source account normally derived from the Plaid account's mapping
+  Overrides the source account normally derived from the Plaid account's mapping. camelCase only here; the MCP bank tool also accepts source_account.
   """
   sourceAccount: String
 }
@@ -2174,6 +4242,15 @@ type PlaidDeleteResult {
   success: Boolean!
   deletedCount: Float!
   message: String
+  dryRun: Boolean
+  wouldDeleteCount: Float
+  preview: [PlaidDeletePreviewRow!]
+}
+
+type PlaidDeletePreviewRow {
+  transactionId: String!
+  name: String!
+  amount: String!
 }
 
 type MintedApiKeyType {

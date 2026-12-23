@@ -13,6 +13,8 @@ on:
       - "cli/openapi/v1.json"
       # Generated from the agent tools' Zod schemas; a hand edit must fail too.
       - "dashboard/src/features/ai-agent/types/agent-tool-types.ts"
+      # Printed from the GraphQL schema's source; a hand edit must fail too.
+      - "dashboard/api-gateway.graphql"
       - ".github/workflows/ci-backend-parity.yml"
   pull_request:
     branches: [main]
@@ -26,6 +28,8 @@ on:
       - "cli/openapi/v1.json"
       # Generated from the agent tools' Zod schemas; a hand edit must fail too.
       - "dashboard/src/features/ai-agent/types/agent-tool-types.ts"
+      # Printed from the GraphQL schema's source; a hand edit must fail too.
+      - "dashboard/api-gateway.graphql"
       - ".github/workflows/ci-backend-parity.yml"
 
 concurrency:
@@ -76,3 +80,9 @@ jobs:
       # (from backend-cluster/backend-v2: yarn generate-agent-tool-types).
       - run: yarn generate-agent-tool-types
       - run: git diff --exit-code ../../dashboard/src/features/ai-agent/types/agent-tool-types.ts
+      # The dashboard's codegen reads this copy of the GraphQL schema: a schema
+      # change must reprint it in the same change (from
+      # backend-cluster/backend-v2: yarn schema:print ../../dashboard/api-gateway.graphql)
+      # and regenerate the dashboard's types from it, which CI (dashboard) checks.
+      - run: yarn schema:print ../../dashboard/api-gateway.graphql
+      - run: git diff --exit-code ../../dashboard/api-gateway.graphql

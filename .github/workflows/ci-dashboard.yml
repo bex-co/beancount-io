@@ -52,6 +52,12 @@ jobs:
       # runs `yarn` before Corepack is enabled and fails on the global Yarn 1.x.
       - run: corepack enable
       - run: yarn install --immutable
+      # The GraphQL types are codegen output from the api-gateway.graphql
+      # snapshot, which CI (backend parity) keeps equal to backend-v2's schema.
+      - run: yarn codegen
+        env:
+          CODEGEN_SCHEMA_FILE: api-gateway.graphql
+      - run: git diff --exit-code src/graphql/definitions.ts
       - run: yarn format:check
       - run: yarn lint
       - name: Tests the change can affect

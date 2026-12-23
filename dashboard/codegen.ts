@@ -11,9 +11,10 @@ const schemaUrl = `${apiUrl}`;
 
 // Override: load the schema from a local SDL file instead of introspecting
 // the live gateway. Needed when the schema has queries the running backend
-// does not serve yet (emit one from backend-v2 source with its TypeGraphQL
-// buildSchema + printSchema). File loading needs no directive sanitizing —
-// the DIRECTIVE_DEFINITION issue only comes from gateway introspection.
+// does not serve yet, and what CI uses: `api-gateway.graphql`, printed from
+// backend-v2 source by its `yarn schema:print`. File loading needs no
+// directive sanitizing — the DIRECTIVE_DEFINITION issue only comes from
+// gateway introspection.
 const schemaFile = process.env.CODEGEN_SCHEMA_FILE;
 
 const config: CodegenConfig = {

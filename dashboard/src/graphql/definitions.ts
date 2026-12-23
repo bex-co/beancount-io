@@ -1672,7 +1672,7 @@ export type Mutation = {
   syncPlaidTransactions: PlaidSyncResult;
   /** Unfollow a user */
   unfollowUser: FollowUserResponse;
-  /** Stop signing in to this account through the configured OIDC provider. Needs a password on the account. */
+  /** Stop signing in to this account through the configured OIDC provider, by email too, until it is linked again with createOidcLinkUrl. Needs a password on the account. */
   unlinkOidc: Scalars['Boolean']['output'];
   /** Unlink a Plaid Item (remove from Plaid and delete from database) */
   unlinkPlaidItem: Scalars['Boolean']['output'];
@@ -2763,7 +2763,7 @@ export type Query = {
   listPublicKeys: Array<PublicKey>;
   /** List all user owned ledgers for the current user */
   listUserOwnedLedgers: Array<Ledger>;
-  /** Whether the signed-in account can sign in through the configured OIDC provider. */
+  /** Whether the configured OIDC provider is linked to the signed-in account. */
   oidcLinked: Scalars['Boolean']['output'];
   /** Preview a ledger setup (ADR026) without creating anything: the files, account list, and validation result the specification would produce. */
   previewLedgerSetup: LedgerSetupPreview;

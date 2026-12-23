@@ -118,6 +118,8 @@ Both handlers live in `server/` as global Nitro middleware and do nothing unless
 | `yarn format:check`      | Check formatting (Prettier)                                  |
 | `yarn codegen`           | Regenerate GraphQL types from the schema                     |
 
+After a backend-v2 GraphQL change, reprint the schema snapshot and regenerate the types from it (CI fails when either differs): `(cd ../backend-cluster/backend-v2 && yarn schema:print ../../dashboard/api-gateway.graphql) && CODEGEN_SCHEMA_FILE=api-gateway.graphql yarn codegen`.
+
 `node scripts/qa/run-self-host-sign-up.mjs --url <address>` is a browser smoke test for a deployed self-hosted stack: sign-up, signed-in landing, cookie, reload, ledger creation, no plan limit. It needs Playwright installed where you run it and is described in `../deploy/bex/README.md`.
 
 ## Translation performance
