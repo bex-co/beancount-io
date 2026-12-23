@@ -70,6 +70,10 @@ def answer(
         # A cost with no currency that neither the other legs nor the account's lots give one (w1/637).
         bare = refused.costs[0]
         raise protocol.UsageError(f"Write rejected: {bare.account}: {bare.tail}") from None
+    except ledger_write.LotCurrencyRejected as refused:
+        # Lots selected at a cost with no currency, in an account whose lots are in more than one (w1/698).
+        lot = refused.transactions[0][0]
+        raise protocol.UsageError(f"Write rejected: posting {lot.number}, {lot.account}: {refused.advice}") from None
     if dry_run:
         seed = ledger_write.new_include_seed(snapshot, target)
         seeded = seed + snapshot.require_target(target, into=into)

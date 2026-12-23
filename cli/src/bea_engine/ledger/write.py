@@ -11,6 +11,7 @@ import hashlib
 import heapq
 import itertools
 import logging
+import math
 import operator
 import os
 import re
@@ -20,7 +21,7 @@ import stat
 import sys
 import time
 import unicodedata
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from contextvars import ContextVar
@@ -2799,9 +2800,8 @@ class CurrencyLessCost:
     lineno: int
 
     @property
-    def tail(self) -> str:
-        """What is missing and what to write, worded to follow the posting's name and a colon."""
-        alone = not self.stated and not self.others
+    def why(self) -> str:
+        """What is missing, and why the other postings do not give it."""
         if self.others:
             numbers = " and ".join(str(number) for number in self.others)
             if len(self.others) > 1:
@@ -2814,13 +2814,19 @@ class CurrencyLessCost:
             why = "no other posting states one"
             if self.amountless:
                 why += f" ({' and '.join(self.amountless)} {'have' if len(self.amountless) > 1 else 'has'} no amount)"
+        return f"the cost {_cost_spec_text(self.cost)} has no currency, and {why}"
+
+    @property
+    def tail(self) -> str:
+        """What is missing and what to write, worded to follow the posting's name and a colon."""
+        alone = not self.stated and not self.others
         remedy = f"write '{_cost_spec_text(self.cost, self.currency)}'"
         if not isinstance(self.cost.number_per, Decimal):
             remedy = f"{'a purchase records its cost, so ' if self.purchase else ''}{remedy} with the cost per unit"
         if alone and self.amountless:
             own = "their amounts" if len(self.amountless) > 1 else "its amount"
             remedy += f", or give {' and '.join(self.amountless)} {own}"
-        return f"the cost {_cost_spec_text(self.cost)} has no currency, and {why}: {remedy}."
+        return f"{self.why}: {remedy}."
 
 
 class CurrencyLessCostRejected(CandidateRejected):
@@ -2867,34 +2873,18 @@ def currency_less_costs(
     postings, when they state one currency and no other posting needs it, or
     from the lots the account holds, and drops the transaction with "Failed to
     categorize posting N" when neither gives one. Only a posting adding units
-    at a per-unit or empty cost is named: a total cost with no currency is
-    refused before it is written, and a sale that names no currency is another
-    mistake, left to upstream's words.
+    is named here; one that gives them up is `lot_currencies`' to answer.
     """
     from beancount.core.data import Open
     from beancount.core.number import MISSING
-    from beancount.parser.booking_full import CategorizationError
 
     found: list[CurrencyLessCost] = []
     opened: dict[str, list[str]] | None = None
-    for error in errors:
-        if not isinstance(error, CategorizationError):
-            continue
-        meta = error.source or {}
-        at = meta.get("lineno")
-        path = Path(str(meta.get("filename", "")))
-        source = filenames.get(path, path)
-        if not isinstance(at, int) or at <= lines or source.resolve() != target:
-            continue
-        postings: list[Any] = list(error.entry.postings)
-        number = next((n for n, p in enumerate(postings, start=1) if (p.meta or {}).get("lineno") == at), None)
-        if number is None:
-            continue
+    for entry, number, source in _currency_less_postings(errors, filenames, target, lines):
+        postings: list[Any] = list(entry.postings)
         posting = postings[number - 1]
         cost, units = posting.cost, posting.units
-        if cost is None or cost.currency is not MISSING or isinstance(cost.number_total, Decimal):
-            continue
-        if not isinstance(getattr(units, "number", None), Decimal) or units.number <= 0:
+        if units.number <= 0:
             continue
         stated: list[str] = []
         others: list[int] = []
@@ -2937,9 +2927,294 @@ def currency_less_costs(
                 tuple(amountless),
                 purchase,
                 source,
-                at,
+                posting.meta["lineno"],
             )
         )
+    return found
+
+
+def _currency_less_postings(
+    errors: list[Any], filenames: Mapping[Path, Path], target: Path, lines: int
+) -> Iterator[tuple[Any, int, Path]]:
+    """Each posting appended past `target`'s first `lines` lines whose cost booking found no currency for.
+
+    It comes as its transaction as written, its 1-based number there and its
+    file. A total cost with no currency is refused before it is written.
+    """
+    from beancount.core.number import MISSING
+    from beancount.parser.booking_full import CategorizationError
+
+    for error in errors:
+        if not isinstance(error, CategorizationError):
+            continue
+        meta = error.source or {}
+        at = meta.get("lineno")
+        path = Path(str(meta.get("filename", "")))
+        source = filenames.get(path, path)
+        if not isinstance(at, int) or at <= lines or source.resolve() != target:
+            continue
+        for number, posting in enumerate(error.entry.postings, start=1):
+            if (posting.meta or {}).get("lineno") != at:
+                continue
+            cost: Any = posting.cost
+            if (
+                cost is not None
+                and cost.currency is MISSING
+                and not isinstance(cost.number_total, Decimal)
+                and isinstance(getattr(posting.units, "number", None), Decimal)
+            ):
+                yield error.entry, number, source
+            break
+
+
+@dataclass(frozen=True)
+class LotCurrency:
+    """What to write in one posting of a transaction that reduces lots at a cost naming no currency (w1/698)."""
+
+    account: str
+    number: int  # 1-based, in the transaction's posting order
+    tail: str  # what is missing and what to write, worded to follow the posting's name and a colon
+    also: str  # the same after the transaction's first such posting, worded to follow "In posting N, "
+    entry: Any  # the transaction, as written
+    source: Path
+    lineno: int
+
+
+class LotCurrencyRejected(CandidateRejected):
+    """A refused candidate where new postings reduce lots at a cost whose currency booking found nowhere (w1/698).
+
+    Booking looks for the currency in everything the account holds, so in an
+    account with a US fund and a euro fund two lots selected by date
+    (`-10 VTI {2025-01-10}`) got upstream's bare "Failed to categorize
+    posting 1". It carries every error the load found, as `CandidateRejected`
+    does: another order of a batch's rows can still book it.
+    """
+
+    def __init__(self, transactions: list[list[LotCurrency]], message: str, **refused: Any) -> None:
+        super().__init__(message, **refused)
+        self.transactions = transactions
+
+    @property
+    def advice(self) -> str:
+        """What to write in each such posting of the first transaction, worded to follow the first one's name."""
+        first, *others = self.transactions[0]
+        return " ".join([first.tail, *(f"In posting {item.number}, {item.also}" for item in others)])
+
+
+#: How many ways to complete one transaction's costs are booked to find the ones that write.
+_COST_TRIALS = 64
+
+
+def _cost_choices(
+    columns: Sequence[list[Any]], writes: Callable[[Sequence[Any]], bool]
+) -> tuple[list[list[Any]], set[int]]:
+    """The costs in each of `columns` a transaction `writes` with, one from every column; empty when none do.
+
+    Any of the costs given for one column writes with any given for the
+    others: `{USD}` or `{EUR}` for a sale either fits. Where that would not
+    hold, as for two sales that cannot both take one lot, each column has
+    the first cost that writes, and the positions of those with others left
+    come back too.
+    """
+    first: Sequence[Any] | None = next(
+        filter(writes, itertools.islice(itertools.product(*columns), _COST_TRIALS)), None
+    )
+    if first is None:
+        return [], set()
+    choices = [
+        [cost for cost in column if writes((*first[:at], cost, *first[at + 1 :]))] for at, column in enumerate(columns)
+    ]
+    if math.prod(map(len, choices)) <= _COST_TRIALS and all(map(writes, itertools.product(*choices))):
+        return choices, set()
+    return [[cost] for cost in first], {at for at, costs in enumerate(choices) if len(costs) > 1}
+
+
+def lot_currencies(
+    entries: list[Any],
+    errors: list[Any],
+    options: Mapping[str, Any],
+    filenames: Mapping[Path, Path],
+    target: Path,
+    lines: int,
+    added: Iterable[CurrencyLessCost],
+) -> list[list[LotCurrency]]:
+    """What to write in each new transaction that reduces lots at a cost booking found no currency for (w1/698).
+
+    Each such posting is matched to the lots of its own commodity, and gets
+    the currency they are held in, or the whole cost of each lot it could
+    take where the currency alone would not tell them apart. The transaction
+    is booked with those costs, against what its accounts hold where it
+    sorts, and only the ones it balances with are given. When none do, the
+    refusal says what is still wrong. A posting that adds units at such a
+    cost in the same transaction (one of `added`, or a short moved) takes a
+    lot's own cost, as a transfer does, or its currency beside the number it
+    states. A transaction whose every such posting adds units is
+    `currency_less_costs`' to answer.
+
+    A transaction after a refused one is judged as if that one were written
+    with its costs, so a batch's next reduction is given the next lot.
+    """
+    from beancount.core.data import Booking, Open, Transaction, entry_sortkey
+    from beancount.core.inventory import Inventory
+    from beancount.core.position import Cost, CostSpec
+    from beancount.ops import validation
+    from beancount.parser import booking_full
+
+    failed: dict[tuple[Any, Any], tuple[Any, Path, list[int]]] = {}
+    for entry, number, source in _currency_less_postings(errors, filenames, target, lines):
+        if entry.postings[number - 1].units.number:
+            failed.setdefault(_meta_location(entry), (entry, source, []))[2].append(number)
+    if not failed:
+        return []
+    additions = {item.lineno: item for item in added}
+    default = options.get("booking_method") or Booking.STRICT
+    methods: dict[str, Any] = defaultdict(lambda: default)
+    held: dict[str, Any] = defaultdict(Inventory)
+
+    def booked(entry: Any, costs: Mapping[int, Any]) -> tuple[list[Any], str | None]:
+        # The entry's postings with these costs, by number, and what keeps it from writing.
+        legs = [leg._replace(cost=costs.get(n, leg.cost)) for n, leg in enumerate(entry.postings, start=1)]
+        balances = defaultdict(Inventory, {leg.account: Inventory(held[leg.account]) for leg in legs})
+        try:
+            loaded, wrong = booking_full.book([entry._replace(postings=legs)], options, methods, balances)  # type: ignore[no-untyped-call]
+            wrong = wrong or validation.validate_check_transaction_balances(loaded, options)  # type: ignore[no-untyped-call]
+        except InvalidOperation:
+            return [], "it has to calculate an amount wider than the 28 significant digits Beancount keeps"
+        if not wrong:
+            return loaded[0].postings, None
+        place = wrong[0].source or {}
+        text = format_error(wrong[0]).removeprefix(f"{place.get('filename')}:{place.get('lineno')}: ")
+        return [leg for one in loaded for leg in one.postings], text.rstrip(".")
+
+    def whole(lot: MovedLot) -> Any:
+        return CostSpec(lot.cost.number, None, lot.cost.currency, lot.cost.date, lot.cost.label, False)
+
+    def selectors(entry: Any, leg: Any, lots: list[MovedLot]) -> list[Any]:
+        # The costs that could select a posting's lots: as typed with each
+        # currency they are in, or lot by lot where that would be ambiguous.
+        # NONE booking matches nothing, so there the whole cost is the lot.
+        found: list[Any] = []
+        for currency in dict.fromkeys(lot.cost.currency for lot in lots):
+            cost = leg.cost._replace(currency=currency)
+            if methods[leg.account] is not Booking.NONE:
+                if not booking_full.book_reductions(entry, [leg._replace(cost=cost)], held, methods)[1]:  # type: ignore[no-untyped-call]
+                    found.append(cost)
+                    continue
+            group = [lot for lot in lots if lot.cost.currency == currency]
+            found += map(whole, [lot for lot in group if lot.units >= abs(leg.units.number)] or group)
+        return found
+
+    def reducible(leg: Any) -> list[MovedLot]:
+        # The lots of a posting's commodity that it could reduce, in the order its account's booking takes them.
+        if leg.cost is None or not isinstance(getattr(leg.units, "number", None), Decimal):
+            return []
+        lots = [
+            lot._replace(units=lot.units._replace(number=abs(lot.units.number)))
+            for lot in held[leg.account]
+            if lot.cost is not None
+            and lot.units.currency == leg.units.currency
+            and (lot.units.number > 0) != (leg.units.number > 0)
+        ]
+        return _lots_taken(leg.account, lots, Decimal("Infinity"), methods[leg.account])
+
+    def judge(entry: Any, source: Path, numbers: list[int]) -> tuple[list[LotCurrency], list[Any]]:
+        # The entry's refusal, empty when each such posting adds units, and its postings as they would book.
+        legs = {number: entry.postings[number - 1] for number in numbers}
+        sides = {number: lots for number, leg in legs.items() if (lots := reducible(leg))}
+        matching = {n: [lot for lot in lots if _spec_matches(legs[n], lot.cost)] for n, lots in sides.items()}
+        # Units added at a cost no short is held at are a purchase, not a cover.
+        sides = {n: lots for n, lots in sides.items() if matching[n] or legs[n].units.number < 0}
+        if not sides and all(leg.units.number > 0 for leg in legs.values()):
+            return [], []
+        taken = [lot for leg in entry.postings for lot in reducible(leg) if _spec_matches(leg, lot.cost)]
+        stated = [currency for leg in entry.postings if (currency := _bucket_currency(leg)) is not None]
+
+        def completed(number: int, leg: Any) -> list[Any]:
+            # The costs a posting could have: a reduction's lots, or the lots the units it adds came from.
+            if number in sides:
+                return selectors(entry, leg, matching[number])
+            own = [lot for lot in taken if lot.currency == leg.units.currency]
+            if not isinstance(leg.cost.number_per, Decimal):
+                return list(dict.fromkeys(whole(lot) for lot in own if _spec_matches(leg, lot.cost)))
+            if not own and leg.units.number < 0:
+                return []  # A sale from the wrong account, more likely than a short opened.
+            currencies = dict.fromkeys([*(lot.cost.currency for lot in own or taken), *stated])
+            return [leg.cost._replace(currency=currency) for currency in currencies]
+
+        def writes(costs: Sequence[Any]) -> bool:
+            return booked(entry, dict(zip(numbers, costs, strict=True)))[1] is None
+
+        columns = [completed(number, leg) for number, leg in legs.items()]
+        choices, ordered = _cost_choices(columns, writes)
+        notes = [
+            _taken_in_order(leg.account, len(sides[n]), leg.units.currency, methods[leg.account], "it takes")
+            for at, (n, leg) in enumerate(legs.items())
+            if at in ordered and n in sides
+        ]
+        if not choices and all(columns):
+            # Something else is wrong too: only the currencies are given, with what that is.
+            choices = [
+                [leg.cost._replace(currency=c) for c in dict.fromkeys(lot.cost.currency for lot in matching[n])]
+                if n in sides and methods[leg.account] is not Booking.NONE
+                else column
+                for (n, leg), column in zip(legs.items(), columns, strict=True)
+            ]
+        choices = choices or columns
+        postings: list[Any] = []
+        if all(choices):
+            postings, wrong = booked(entry, {n: costs[0] for n, costs in zip(numbers, choices, strict=True)})
+            if wrong is not None:
+                notes.append(f"Beancount would still refuse the transaction: {wrong}.")
+
+        def words(number: int, leg: Any, costs: list[Any]) -> tuple[str, str]:
+            # What the first of the entry's postings is told, and what a later one is.
+            account, commodity = leg.account, leg.units.currency
+            unnamed = f"the cost {_cost_spec_text(leg.cost)} names no currency"
+            write = f"write {' or '.join(shlex.quote(_cost_spec_text(cost)) for cost in costs)}"
+            write += ", whichever lot it takes." if len(costs) > 1 else "."
+            if number in sides and not costs:
+                lots = " or ".join(dict.fromkeys(shlex.quote(lot.spec) for lot in sides[number]))
+                none = f"{unnamed} and matches none of the {commodity} lots {account} holds"
+                none += f": name the lot it takes, {lots}."
+                return none, none
+            if number in sides:
+                held_in = dict.fromkeys(lot.cost.currency for lot in held[account] if lot.cost is not None)
+                return f"{unnamed}, and {account} holds lots in {' and '.join(held_in)}: {write}", write
+            if (item := additions.get(leg.meta["lineno"])) is not None:
+                return (f"{item.why}: {write}", write) if costs else (item.tail, item.tail)
+            none = f"{unnamed}, and {account} holds no {commodity} lots to take one from"
+            if costs:
+                return f"{none}: {write}", write
+            none += (
+                ": name the account that holds them, or write the cost with its number and currency to open a short."
+            )
+            return none, none
+
+        said = [words(*leg, costs) for leg, costs in zip(legs.items(), choices, strict=True)]
+        first, later = said[-1]
+        said[-1] = " ".join([first, *dict.fromkeys(notes)]), " ".join([later, *dict.fromkeys(notes)])
+        return [
+            LotCurrency(leg.account, number, tail, also, entry, source, leg.meta["lineno"])
+            for (number, leg), (tail, also) in zip(legs.items(), said, strict=True)
+        ], postings
+
+    watched = {leg.account for entry, _, _ in failed.values() for leg in entry.postings}
+    found: list[list[LotCurrency]] = []
+    dropped = sorted((entry for entry, _, _ in failed.values()), key=entry_sortkey)
+    for entry in heapq.merge(entries, dropped, key=entry_sortkey):
+        if isinstance(entry, Open) and entry.booking:
+            methods[entry.account] = entry.booking
+        if not isinstance(entry, Transaction):
+            continue
+        postings: Iterable[Any] = entry.postings
+        if (place := _meta_location(entry)) in failed:
+            items, postings = judge(*failed[place])
+            if items:
+                found.append(items)
+        for leg in postings:
+            counted = isinstance(getattr(leg.units, "number", None), Decimal)
+            if leg.account in watched and isinstance(leg.cost, Cost | None) and counted:
+                held[leg.account].add_position(leg)
     return found
 
 
@@ -2960,15 +3235,15 @@ def _bucket_currency(posting: Any) -> str | None:
 
 
 def _cost_spec_text(spec: Any, currency: str | None = None) -> str:
-    """A parsed cost as written, `{250.00}` or `{}`, or written in `currency`: `{250.00 USD}`, `{NUMBER USD}`."""
+    """A parsed cost as written, `{250.00}` or `{USD, 2025-01-10}`, or in `currency`: `{250.00 USD}`, `{NUMBER USD}`."""
     from beancount.utils.misc_utils import escape_string
 
     number = format(spec.number_per, "f") if isinstance(spec.number_per, Decimal) else None
     parts = []
     if currency is not None:
         parts.append(f"{number or 'NUMBER'} {currency}")
-    elif number is not None:
-        parts.append(number)
+    elif stated := [part for part in (number, spec.currency) if isinstance(part, str)]:
+        parts.append(" ".join(stated))
     if spec.date:
         parts.append(spec.date.isoformat())
     if spec.label:
@@ -3171,6 +3446,18 @@ def _rewritten_costs(uneven: Sequence[str], restated: Sequence[str]) -> list[str
             "transaction would not balance."
         )
     return why
+
+
+def _with_lot_currencies(moves: list[UndatedMove], lots: list[list[LotCurrency]]) -> list[UndatedMove]:
+    """`moves`, each told the currency its transaction's other costs need where booking found them none (w1/698)."""
+    dated = {move.lineno for move in moves}
+    needed: dict[int, list[str]] = {}
+    for items in lots:
+        others = [f"In posting {item.number}, {item.also}" for item in items if item.lineno not in dated]
+        if others:
+            told = ["Give the other costs a currency too, since booking finds none for them here.", *others]
+            needed |= {leg.meta["lineno"]: told for leg in items[0].entry.postings}
+    return [replace(move, sources=(*move.sources, *needed.get(move.lineno, ()))) for move in moves]
 
 
 class UndatedMoveRejected(CandidateRejected):
@@ -4627,6 +4914,8 @@ def _unfound_move(
     notes: list[str] = []
     moved: dict[str, tuple[Any, str]] = {}  # each commodity moved, with the posting to blame and why
     taking: list[str] = []
+    beside: dict[str, _SharedLots] = {}  # what moves whose lots the load would find take
+    costed_in: set[str] = set()
     for currency, (gives, takes) in moves.items():
         holding = {leg.account: held(leg.account, currency) for leg in gives}
         methods = {account: booking(account) for account in holding}
@@ -4639,6 +4928,9 @@ def _unfound_move(
         ]
         shared = _share_lots(gives, takes, lots)
         found = shared and _lot_not_found(entry, gives, takes, shared, holding, methods, booked)
+        costed_in |= {lot.cost.currency for lot in shared.given} if shared else set()
+        if shared and not found:
+            beside[currency] = shared
         if not shared or not found:
             continue
         moved[currency] = found
@@ -4651,6 +4943,13 @@ def _unfound_move(
                 notes.append(_taken_in_order(account, len(whole), currency, methods[account]))
     if not moved:
         return None
+    for currency, shared in beside.items():
+        # Beside lots costed in another currency, a cost that names none is given whole too (w1/698).
+        gives, takes = moves[currency]
+        if len(costed_in) > 1 and any(not isinstance(leg.cost.currency, str) for leg in (*gives, *takes)):
+            moved[currency] = gives[0], ""
+            taking += [leg.account for leg in takes]
+            legs += _move_legs(shared.given, shared.into)
 
     def root(leg: Any) -> str:
         return str(leg.account.split(":", 1)[0])
@@ -5845,11 +6144,13 @@ def validate_candidate(
     commodity is refused (`SelfCostRejected`, w1/355), as is one opening or
     adding to a lot dated after itself (`LateLotRejected`, w1/549), one
     moving lots without a price that adds them back with no date, so booking
-    re-dates them to the move (`UndatedMoveRejected`, w1/555), and one
-    with a `{}` sale on an account under NONE booking that booked as a new
-    short beside the account's lots (`UncostedLegRejected`, w1/473). A rewrite moves
-    existing entries past those lines and keeps it off; an append with no
-    `{` cannot book a cost and pays for no walk of the entries.
+    re-dates them to the move (`UndatedMoveRejected`, w1/555), one reducing
+    lots at a cost whose currency booking found nowhere
+    (`LotCurrencyRejected`, w1/698), and one with a `{}` sale on an account
+    under NONE booking that booked as a new short beside the account's lots
+    (`UncostedLegRejected`, w1/473). A rewrite moves existing entries past
+    those lines and keeps it off; an append with no `{` cannot book a cost
+    and pays for no walk of the entries.
     `appended_prices` says the same of an append holding an `@`: one of its
     transactions that sells units its account holds at cost for a price
     alone, naming no lot, is refused with the sale form that reduces the lot
@@ -6013,6 +6314,9 @@ def validate_candidate(
             failed={_meta_location(error.entry) for error in errors if isinstance(error.entry, Transaction)},
         )
     unfound = {leg.meta["lineno"] for move in moves if move.why for leg in move.entry.postings}
+    # The reductions the write adds whose cost names no currency and booking
+    # found none for: worded with the load's errors below, by line (w1/698).
+    lot_costs: list[list[LotCurrency]] = []
     if appended_costs:
         self_costs = _booked_self_costs(entries, filenames, target, existing_lines)
         if refused := [item for item in self_costs if item.lineno not in unfound]:
@@ -6020,8 +6324,11 @@ def validate_candidate(
         # Ahead of the late lots, which a batch writer reads from the load
         # itself, so a batch holding both names each row (w1/555).
         moved = undated_moves(entries, filenames, candidate, target, existing_lines, options.get("booking_method"))
+        currency_less = currency_less_costs(entries, errors, options, filenames, target, existing_lines)
+        unsettled = [error for error in errors if (error.source or {}).get("lineno") not in unfound]
+        lot_costs = lot_currencies(entries, unsettled, options, filenames, target, existing_lines, currency_less)
         if moved:
-            raise UndatedMoveRejected(moved)
+            raise UndatedMoveRejected(_with_lot_currencies(moved, lot_costs))
         if late := late_lots(entries, filenames, target, existing_lines):
             raise LateLotRejected(late)
         # Judged before the load's errors are read: a sale booked ahead of its
@@ -6029,9 +6336,10 @@ def validate_candidate(
         # upstream's words for that blamed the wrong line (w1/402).
         if early := _early_sales(entries, errors, filenames, candidate, target, existing_lines):
             raise EarlySaleRejected(early, ledger)
-        currency_less = currency_less_costs(entries, errors, options, filenames, target, existing_lines)
-        if bare := [item for item in currency_less if item.lineno not in unfound]:
+        answered = {item.lineno for items in lot_costs for item in items}
+        if bare := [item for item in currency_less if item.lineno not in unfound | answered]:
             raise CurrencyLessCostRejected(bare)
+    lot_costs_at = {item.lineno: item for items in lot_costs for item in items}
     type_errors = managed_load.data_type_errors(entries, options)
     errors = _in_line_order([*errors, *type_errors])
     original_line_counts = {path: len(lines) for path, lines in original_lines.items()}
@@ -6954,6 +7262,9 @@ def validate_candidate(
         lineno = metadata.get("lineno")
         appended, is_new = on_appended[index], introduced[index]
         unused_open = is_unused_open(error)
+        named = lot_costs_at.get(lineno) if appended and lineno is not None and source.resolve() == target else None
+        if named is not None:
+            message = f"{source}:{lineno}: Posting {named.number}, {named.account}: {named.tail}"
         # Candidate validation invents line numbers past EOF when the append
         # is rejected. Do not send agents to a line that will not exist.
         if appended and (not allow_errors or is_new):
@@ -7547,8 +7858,9 @@ def validate_candidate(
                     records=plain,
                     preexisting_only=True,
                 )
+        rejected = partial(LotCurrencyRejected, lot_costs) if lot_costs else CandidateRejected
         if not allow_errors:
-            raise CandidateRejected(
+            raise rejected(
                 "The change would leave the ledger invalid; nothing was written.",
                 details=messages,
                 locations=locations,
@@ -7585,7 +7897,7 @@ def validate_candidate(
             )
             for error, occurrence in zip(standing, unlocated_occurrences(standing), strict=True)
         ]
-        raise CandidateRejected(
+        raise rejected(
             message,
             details=_collapse_repeats([records[index] for index in blocking]),
             locations=[locations[index] for index in blocking],

@@ -2766,6 +2766,11 @@ def _transaction(
         # found no currency and upstream said only "Failed to categorize" (w1/637).
         bare = refused.costs[0]
         raise protocol.UsageError(f"--posting {bare.number}: {bare.tail} Nothing was written.") from None
+    except write.LotCurrencyRejected as refused:
+        # `-10 VTI {2025-01-10}` beside another such lot, in an account that also holds a fund bought in
+        # another currency: booking found no currency and upstream said only "Failed to categorize" (w1/698).
+        number = refused.transactions[0][0].number
+        raise protocol.UsageError(f"--posting {number}: {refused.advice} Nothing was written.") from None
     return {
         "written": 1,
         "directive": directive,
@@ -3391,6 +3396,12 @@ def _transactions(
             batch_texts = [writer.format_transaction(d) for _, d in valid]
             batch_error = _batch_refusal(file, batch_texts, allow_errors=allow_errors, into=into)
     if batch_error is not None:
+        unpriced = _lot_currency_rows(file, valid, batch_error, into=into)
+
+        def described(number: int, lines: list[str]) -> list[str]:
+            # A refused row's detail lines: each posting's own where a cost needs a currency (w1/698).
+            return unpriced.get(number) or [f"Row {valid[number][0] + 1}: {'; '.join(lines)}"]
+
         if not partial:
             message = str(batch_error)
             details = list(batch_error.details)
@@ -3404,11 +3415,7 @@ def _transactions(
             # valid rows" and left the user to bisect for the 50th (w5/337).
             named = _named_rows(file, batch_texts, batch_error, allow_errors=allow_errors, into=into)
             if named is not None:
-                details = [
-                    f"Row {index + 1}: {'; '.join(named[number])}"
-                    for number, (index, _) in enumerate(valid)
-                    if number in named
-                ]
+                details = [line for number in sorted(named) for line in described(number, named[number])]
                 result["rejected_rows"] = [index for number, (index, _) in enumerate(valid) if number in named]
                 recoverable = len(valid) - len(named)
                 if recoverable:
@@ -3444,7 +3451,7 @@ def _transactions(
         if named is not None:
             for number, (index, directive) in enumerate(valid):
                 if number in named:
-                    rejected.append(f"Row {index + 1}: {'; '.join(named[number])}")
+                    rejected.extend(described(number, named[number]))
                     rejected_rows.append(index)
                 else:
                     accepted.append((index, directive))
@@ -3455,7 +3462,7 @@ def _transactions(
                 if err is None:
                     accepted.append((index, directive))
                 else:
-                    rejected.append(f"Row {index + 1}: {'; '.join(err.details) or str(err)}")
+                    rejected.extend(described(number, err.details or [str(err)]))
                     rejected_rows.append(index)
         valid = accepted
 
@@ -4223,6 +4230,27 @@ def _placed_uncosted(
                 f"Row {index + 1}, postings.{leg.number - 1}: {shlex.quote(leg.leg)} {leg.tail} {leg.hint}"
             )
     return problems
+
+
+def _lot_currency_rows(
+    file: Path, rows: list[tuple[int, Any]], error: protocol.LedgerError, *, into: Path | None
+) -> dict[int, list[str]]:
+    """Each position in `rows` that `error` refuses for costs with no currency, with what to write in each (w1/698)."""
+    if not isinstance(error, write.LotCurrencyRejected):
+        return {}
+    texts = [writer.format_transaction(directive) for _, directive in rows]
+    target = write.destination(file, into)
+    try:
+        original = target.read_bytes() if target.exists() else b""
+        spans = _appended_spans(write.appended_content(original, texts), texts)
+    except (OSError, UnicodeDecodeError):
+        return {}
+    return {
+        number: [f"Row {rows[number][0] + 1}, postings.{item.number - 1}.cost: {item.tail}" for item in items]
+        for items in error.transactions
+        for number, (first, last) in enumerate(spans)
+        if first <= items[0].lineno <= last
+    }
 
 
 def _rounded_rows(target: Path, rows: list[tuple[int, Any]], rounded: list[tuple[int, str]]) -> list[str]:

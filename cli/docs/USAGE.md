@@ -2771,6 +2771,23 @@ amount, the posting is refused (exit **2** for `--posting`, nothing written;
 `Row N, postings.<i>.cost` in bulk input, where `--partial` writes the other
 rows) with the cost to write (`{250.00 USD}`) or the leg to give its amount,
 instead of Beancount's `Failed to categorize posting 1`.
+Beancount looks for that currency in everything the account holds, not in the
+lots of the posting's own commodity. So in an account that holds a US fund and
+a euro fund, a split, a transfer or a sale with no price that selects two lots
+by date (`-10 VTI {2025-01-10}`), cost or label finds none. It is refused the
+same way, with the currency of the lots each posting selects:
+
+```text
+--posting 1: the cost {2025-01-10} names no currency, and Assets:Broker holds
+lots in USD and EUR: write '{USD, 2025-01-10}'. In posting 3, write
+'{USD, 2025-02-10}'.
+```
+
+Where the currency alone would not single a lot out (two lots bought that day,
+or an account booked `"NONE"`), the refusal gives the lot's whole cost, or each
+lot the transaction balances with. A cost that matches no lot is answered with
+the lots the account holds, and a transaction that would still fail with those
+costs (one that does not balance, say) is told why.
 A `@@` total is written back with `@@` and its exact total, never divided
 into a repeating unit price. A cost is written whole: a total cost keeps its
 total (`{0 # 250.00 USD}`, the same lot as `{{250.00 USD}}`), a currency-only
