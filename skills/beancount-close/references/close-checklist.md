@@ -66,7 +66,7 @@ SELECT coalesce(payee, narration) as merchant, year(date) as year, month(date) a
 WHERE account ~ '^Expenses:' GROUP BY merchant, year, month ORDER BY merchant, year, month
 ```
 
-Read the month-grid per merchant: present in all prior months of the window, absent in the close month, amounts steady (±20%) → **recurring gap** finding. Variable-amount recurrers (groceries, gas) are *not* gaps — mention only subscriptions-like patterns. For each gap ask: charge missing from import? cancelled? moved cards? The answer routes to `beancount-import` (missing data), to a prefilled `beancount-add` proposal the close composes in-session when the user confirms the charge happened and separately approves that exact entry (the skill's Recurring completeness step), or to nothing (genuinely cancelled — note it).
+On a ledger that renames its expenses root (`option "name_expenses"`), select that root instead, as beancount-ask's `references/bql-recipes.md` (Renamed roots) says. Read the month-grid per merchant: present in all prior months of the window, absent in the close month, amounts steady (±20%) → **recurring gap** finding. Variable-amount recurrers (groceries, gas) are *not* gaps — mention only subscriptions-like patterns. For each gap ask: charge missing from import? cancelled? moved cards? The answer routes to `beancount-import` (missing data), to a prefilled `beancount-add` proposal the close composes in-session when the user confirms the charge happened and separately approves that exact entry (the skill's Recurring completeness step), or to nothing (genuinely cancelled — note it).
 
 ## Flag sweep
 
@@ -93,7 +93,7 @@ bea --file "$ledger" --json --no-input report income-statement --time "$month" -
 bea --file "$ledger" --json --no-input report balance-sheet --time "$month" -x at_cost
 ```
 
-`-x at_cost` keeps a cost-basis lot at its cost and shows a commodity with no price — an `@`-priced foreign charge, an option lot — in its own units, so neither stops the close. Without it a report values every row at market in the operating currency and, under `--json`, exits 1 with `result.missing_prices` when a price is missing: a valuation gap to disclose, never an engine failure to repair. Income and expense totals in the operating currency come from beancount-ask's `weight` recipes (sum over `^Income:` negated, `^Expenses:` by account and total), which count a priced foreign charge at the amount paid. State book-value caveats exactly as beancount-ask does.
+`-x at_cost` keeps a cost-basis lot at its cost and shows a commodity with no price — an `@`-priced foreign charge, an option lot — in its own units, so neither stops the close. Without it a report values every row at market in the operating currency and, under `--json`, exits 1 with `result.missing_prices` when a price is missing: a valuation gap to disclose, never an engine failure to repair. Income and expense totals in the operating currency come from beancount-ask's `weight` recipes (sum over the income root negated, the expenses root by account and total: `^Income:` and `^Expenses:` unless the ledger renames them), which count a priced foreign charge at the amount paid. State book-value caveats exactly as beancount-ask does.
 
 ## Commit convention
 

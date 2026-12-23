@@ -7,7 +7,8 @@ All queries below are verified against beanquery ≥ 0.2. Run them with `bea --f
 - **Income accumulates negative** (−3000 salary means $3000 earned). Negate for prose or use `neg()`.
 - **Expenses accumulate positive** — totals read naturally.
 - **Spend in the currency paid:** `weight` is what a posting cost in the currency it settled in — a `{cost}` lot at its cost, and an `@`/`@@`-priced foreign charge (`300 EUR @ 1.10 USD`) at the 330 USD paid. Use `sum(weight)` for spending answers; a charge paid from a euro account stays in EUR there, so group by `currency(weight)` before summing `number(weight)`. `cost(position)` converts only `{cost}` lots, so a priced foreign charge stays `300 EUR` and its number is compared as if it were dollars; keep it for book-value balances. `sum(position)` returns raw units (multi-currency ledgers render mixed units), and market value needs price directives and `value(position)`.
-- **Spending ≠ cash out**: transfers and credit-card payments move money between own accounts. Selecting `account ~ '^Expenses:'` is what makes the recipes immune to that trap.
+- **Spending ≠ cash out**: transfers and credit-card payments move money between own accounts. Selecting the expenses root (`account ~ '^Expenses:'`) is what makes the recipes immune to that trap.
+- **Renamed roots:** the recipes write Beancount's default root names. A ledger that sets `option "name_expenses" "Gastos"` (or `name_income`, `name_assets`, `name_liabilities`) opens its accounts under its own root, where `'^Expenses:'` matches nothing. Read the `option "name_…"` lines in the main file, put those roots in every pattern (`'^Gastos:'`, `'^Gastos:Comida:'`), and name the root in the answer. No rows under a default root on such a ledger is the wrong root, never "no spending".
 
 ## 1. Top expenses (period)
 
