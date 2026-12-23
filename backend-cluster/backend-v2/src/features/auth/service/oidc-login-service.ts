@@ -355,7 +355,15 @@ export class OidcLoginService implements IOidcLoginService {
     if (!email) throw new OidcLoginFailure("email_unverified");
     const existing = await this.models.user.getByMail(this.db, email);
     if (existing) {
-      if (!this.settings().linkByEmail) {
+      // An account that unlinked links again only from Settings.
+      if (
+        !this.settings().linkByEmail ||
+        (await this.models.oidcIdentity.hasUnlinked(
+          this.db,
+          existing.id,
+          issuer,
+        ))
+      ) {
         throw new OidcLoginFailure("email_in_use");
       }
       return this.link(existing.id, sub);

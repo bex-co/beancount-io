@@ -48,6 +48,8 @@ function setup(options: {
   const tickets = new Map<string, string>();
   const identities = new Map<string, string>();
   if (options.linkedUserId) identities.set("user-sub", options.linkedUserId);
+  // Accounts that unlinked, as the Postgres model keeps them.
+  const unlinked = new Set<string>();
 
   const models = {
     user: {
@@ -66,16 +68,29 @@ function setup(options: {
           identities.get(sub) ?? null,
       ),
       link: jest.fn(
-        async (_db: unknown, input: { sub: string; userId: string }) => {
+        async (
+          _db: unknown,
+          input: { issuer: string; sub: string; userId: string },
+        ) => {
           if (identities.has(input.sub)) return false;
           identities.set(input.sub, input.userId);
+          unlinked.delete(`${input.userId} ${input.issuer}`);
           return true;
         },
       ),
       isLinked: jest.fn(async (_db: unknown, userId: string) =>
         [...identities.values()].includes(userId),
       ),
-      unlink: jest.fn(async () => undefined),
+      unlink: jest.fn(async (_db: unknown, userId: string, issuer: string) => {
+        for (const [sub, owner] of identities) {
+          if (owner === userId) identities.delete(sub);
+        }
+        unlinked.add(`${userId} ${issuer}`);
+      }),
+      hasUnlinked: jest.fn(
+        async (_db: unknown, userId: string, issuer: string) =>
+          unlinked.has(`${userId} ${issuer}`),
+      ),
     },
     oidcLoginState: {
       saveState: jest.fn(async (state: string, record: OidcLoginState) => {
@@ -322,6 +337,44 @@ describe("OidcLoginService", () => {
       userId: "other",
     });
     expect(auth.registerOidcUser).not.toHaveBeenCalled();
+  });
+
+  it("does not link by email an account that unlinked", async () => {
+    const { service, signIn, models } = setup({
+      linkedUserId: "other",
+      existingEmail: true,
+      linkByEmail: true,
+    });
+    await service.unlink("other");
+    const url = await signIn({ next: "/oauth/consent?interaction=x" });
+    expect(url.pathname).toBe("/auth/login");
+    expect(url.searchParams.get("oidcError")).toBe("email_in_use");
+    expect(url.searchParams.get("next")).toBe("/oauth/consent?interaction=x");
+    expect(models.oidcIdentity.link).not.toHaveBeenCalled();
+    expect(models.magicLinkToken.regenerateToken).not.toHaveBeenCalled();
+    expect(await service.isLinked("other")).toBe(false);
+  });
+
+  it("signs in by provider again once an unlinked account links from Settings", async () => {
+    const { service, signIn } = setup({
+      linkedUserId: "other",
+      existingEmail: true,
+      linkByEmail: true,
+    });
+    await service.unlink("other");
+    const linkUrl = new URL(
+      await service.createLinkUrl("other", "/settings/general"),
+    );
+    const linked = await signIn({
+      linkTicket: linkUrl.searchParams.get("link")!,
+      next: "/settings/general",
+      sessionUserId: "other",
+    });
+    expect(linked.toString()).toBe(`${DASHBOARD}/settings/general`);
+    expect(await service.isLinked("other")).toBe(true);
+
+    const url = await signIn();
+    expect(url.searchParams.get("oneTimeToken")).toBe("once-other");
   });
 
   it("still refuses an unverified email when set to link by email", async () => {

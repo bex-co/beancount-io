@@ -19,7 +19,7 @@ export class OidcLoginResolver {
   @Authenticated()
   @Query(() => Boolean, {
     description:
-      "Whether the signed-in account can sign in through the configured OIDC provider.",
+      "Whether the configured OIDC provider is linked to the signed-in account.",
   })
   public async oidcLinked(@Ctx() ctx: IContext): Promise<boolean> {
     return this.oidcLogin.isLinked(ctx.getCurrentIdentity().userId);
@@ -43,7 +43,7 @@ export class OidcLoginResolver {
   @Authenticated()
   @Mutation(() => Boolean, {
     description:
-      "Stop signing in to this account through the configured OIDC provider. Needs a password on the account.",
+      "Stop signing in to this account through the configured OIDC provider, by email too, until it is linked again with createOidcLinkUrl. Needs a password on the account.",
   })
   public async unlinkOidc(@Ctx() ctx: IContext): Promise<boolean> {
     await this.oidcLogin.unlink(ctx.getCurrentIdentity().userId);

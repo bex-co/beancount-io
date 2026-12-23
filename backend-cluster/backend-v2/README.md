@@ -255,6 +255,9 @@ unless you set `OIDC_LINK_BY_EMAIL=true`:
   `OIDC_LINK_BY_EMAIL=true` the ID is linked to that account and signs in to
   it instead. Turn it on only when you trust the provider's verified emails,
   because whoever controls an email there gets the account that uses it.
+- An account whose user unlinked the provider in Settings is not linked by
+  email, even with `OIDC_LINK_BY_EMAIL=true` set before or after the unlink.
+  That user links again in Settings to sign in with the provider.
 - An unverified email or a blocked account is refused.
 
 `OIDC_ALLOWED_EMAILS` is a comma-separated list of verified emails that may use
@@ -266,9 +269,10 @@ server at start. With a provider anyone can join, such as a public one, list
 only the addresses or domains you trust: `@gmail.com` lets anyone with a Gmail
 address sign up here.
 
-Don't change `OIDC_ISSUER` once accounts are linked. Links are stored per
-issuer, so every linked user then counts as a new ID. An account the provider
-created has no password, so its user can't sign in and link the new ID.
+Don't change `OIDC_ISSUER` once accounts are linked. Links and unlinks are
+stored per issuer, so the new issuer sees every account as never linked. An
+account the provider created has no password, so its user can't sign in and
+link the new ID.
 
 `deploymentInfo { oidcProviderName }` returns the button name, or null when
 OIDC is off.
