@@ -27,7 +27,8 @@ vi.mock("@tanstack/react-router", () => ({
   useHydrated: () => true,
   Link: ({ children }: { children: ReactNode }) => <a href="#">{children}</a>,
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
+  LedgerProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   useLedger: () => ({
     ledgerName: "Demo Books",
     ledgerData: {
@@ -44,11 +45,21 @@ vi.mock("@/common/hooks/use-ledger", () => ({
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
   useLedgerPermission: () => ({ canWrite: true }),
 }));
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
-  useLedgerSearchParams: () => ({
-    searchParams: { account: "", filter: "", time: "2016" },
-  }),
-}));
+vi.mock("@/common/providers/ledger-search-params-provider", async () => {
+  const { createContext } = await import("react");
+  return {
+    LedgerSearchParamsContext: createContext({
+      searchParams: { account: "", filter: "", time: "" },
+      setSearchParams: () => {},
+    }),
+    LedgerSearchParamsProvider: ({ children }: { children: ReactNode }) => (
+      <>{children}</>
+    ),
+    useLedgerSearchParams: () => ({
+      searchParams: { account: "", filter: "", time: "2016" },
+    }),
+  };
+});
 vi.mock("@/common/components/related-links", () => ({
   RelatedLinks: () => null,
 }));

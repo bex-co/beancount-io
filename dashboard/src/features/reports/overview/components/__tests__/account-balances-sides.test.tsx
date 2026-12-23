@@ -11,8 +11,8 @@ import { node, renderInLedger } from "./overview-chart-test-utils";
  */
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
-vi.mock("@/common/hooks/use-ledger", async (original) => ({
-  ...(await original<typeof import("@/common/hooks/use-ledger")>()),
+vi.mock("@/common/providers/ledger-provider", async (original) => ({
+  ...(await original<typeof import("@/common/providers/ledger-provider")>()),
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({

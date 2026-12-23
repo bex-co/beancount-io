@@ -7,7 +7,7 @@ import {
 } from "@/common/components/ui/alert";
 import { buttonVariants } from "@/common/components/ui/button";
 import { useAuthStatus } from "@/common/hooks/use-auth-status";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useSafeReturnPath } from "@/common/hooks/use-safe-return-path";
 import { AuthUnavailableNotice } from "./auth-unavailable-notice";

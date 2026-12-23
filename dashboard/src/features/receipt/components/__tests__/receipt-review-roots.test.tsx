@@ -9,7 +9,7 @@ vi.mock("@/common/hooks/use-date-locale", () => ({
 
 // A ledger with renamed roots: no `Assets:`, `Liabilities:` or `Expenses:`
 // account exists on it (w5/1189).
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerData: {
       bcioOptions: { receiptStorage: "git" },

@@ -18,7 +18,7 @@ import { AlertCircle, FileText, Hash } from "lucide-react";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { formatUngrouped } from "@/common/lib/format/format-number";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { QueryView } from "@/common/components/query-view";
 
 export default function LedgerErrorsPage() {

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { ReactECharts } from "@/common/components/react-echarts";
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
+import { useIsDarkTheme } from "@/common/providers/theme-provider";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {

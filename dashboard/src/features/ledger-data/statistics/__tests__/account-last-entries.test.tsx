@@ -52,7 +52,7 @@ vi.mock("@apollo/client/react", () => ({
   useQuery: vi.fn(),
 }));
 
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({ searchParams: route.search }),
 }));
 

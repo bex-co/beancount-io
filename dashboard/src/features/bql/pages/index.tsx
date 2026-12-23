@@ -21,14 +21,14 @@ import { useParams, useNavigate, useSearch } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
 import { MonacoEditor as Editor } from "@/common/components/monaco-editor";
 import type * as monacoType from "monaco-editor";
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
+import { useIsDarkTheme } from "@/common/providers/theme-provider";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useQueryHistory } from "../hooks/use-query-history";
 import { QueryResultCard } from "../components/query-result-card";
 import { BQL_LANGUAGE_ID, registerBqlLanguage } from "../lib/bql-language";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { useRootContext } from "@/common/hooks/use-root-context";
 import { track } from "@/common/analytics";
 import {

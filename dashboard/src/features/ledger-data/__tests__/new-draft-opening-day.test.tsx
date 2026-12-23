@@ -24,7 +24,7 @@ vi.mock("@apollo/client/react", () => ({
   }),
 }));
 // Add Budget reads the ledger's income root.
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: { options: { nameIncome: "Income" } } }),
 }));
 vi.mock("@/common/lib/errors/error-message", () => ({

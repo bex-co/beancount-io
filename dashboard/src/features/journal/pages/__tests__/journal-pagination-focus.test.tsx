@@ -24,10 +24,12 @@ import {
   useParams,
 } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { journalActionSearchSchema } from "@/common/lib/ledger-action-search";
 import { ledgerFilterSearchSchema } from "@/common/lib/ledger-search-params";
-import { LedgerSearchParamsProvider } from "@/common/providers/ledger-search-params-provider";
+import {
+  LedgerSearchParamsProvider,
+  useLedgerSearchParams,
+} from "@/common/providers/ledger-search-params-provider";
 import { AccountJournalTable } from "@/features/reports/account";
 import { accountJournalSearchSchema } from "@/features/reports/account/search";
 import { createLocalization } from "@/i18n/init";

@@ -26,7 +26,7 @@ vi.mock("@apollo/client/react", () => ({
 vi.mock("../settings/collaborators-section/use-ledger-collaborators", () => ({
   useLedgerCollaborators: vi.fn(),
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerName: "books" }),
 }));
 vi.mock("@/common/hooks/use-file-navigate", () => ({

@@ -6,7 +6,7 @@ import { useParams, ClientOnly } from "@tanstack/react-router";
 import { ImportWorkflowContainer } from "../components/import-workflow-container";
 import { AiCfoUpgradePanel } from "@/common/components/ai-cfo-upgrade-panel";
 import { createLedgerId } from "@/common/lib/utils/encode";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { LedgerWriteAccessNotice } from "@/common/components/ledger-write-access-notice";

@@ -26,7 +26,7 @@ import { accountBudgetCurrencies } from "./account-budget-currencies";
 import { DeleteBudgetDialog } from "./delete-budget-dialog";
 import { BudgetChartCard } from "./budget-chart-card";
 import { BudgetFilterPills, BudgetFilterSelect } from "./budget-filter-pills";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import type { ConversionOption } from "@/common/types/chart";
 import type { BudgetGroup } from "./types";
 import { useBudgetEntries } from "./use-budget-entries";

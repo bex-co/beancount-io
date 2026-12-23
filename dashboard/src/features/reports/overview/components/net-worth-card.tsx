@@ -30,7 +30,7 @@ import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import { partSeparator } from "@/common/lib/format/part-separator";
 import { CHART_PALETTE } from "@/common/lib/chart/color";
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
+import { useIsDarkTheme } from "@/common/providers/theme-provider";
 import { compactTickFormatter, formatDateAxis } from "@/common/lib/chart/chart";
 import type { DataSeries } from "../lib/overview-utils";
 import { isPositiveDecimalNumber } from "@/common/lib/beancount/decimal-number";

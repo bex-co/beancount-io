@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import React from "react";
 import { LedgerSearchParamsContext } from "@/common/providers/ledger-search-params-provider/context";
-import { useLedgerSearchParams } from "../use-ledger-search-params";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 
 describe("useLedgerSearchParams", () => {
   beforeEach(() => {

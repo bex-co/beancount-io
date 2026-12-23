@@ -2,8 +2,8 @@ import { useParams } from "@tanstack/react-router";
 import { RecordedPlacesProvider } from "@/features/reports/components/recorded-places";
 import { useQuery } from "@apollo/client/react";
 import { GetLedgerTrialBalanceDocument } from "@/graphql/definitions";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {

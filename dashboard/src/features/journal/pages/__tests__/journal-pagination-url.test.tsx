@@ -21,7 +21,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LedgerLayout } from "@/common/components/ledger-layout";
 import { MarkFilterLink } from "@/common/components/mark-filter-link";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { journalActionSearchSchema } from "@/common/lib/ledger-action-search";
 import { ledgerFilterSearchSchema } from "@/common/lib/ledger-search-params";
 import { parseRouterSearch } from "@/common/lib/search-params/router-search";

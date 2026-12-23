@@ -26,7 +26,9 @@ vi.mock("@/common/hooks/use-apollo-cache", () => ({
   useApolloCacheClear: () => vi.fn(),
   useLedgerWriteRefresh: () => vi.fn(),
 }));
-vi.mock("@/common/hooks/use-theme", () => ({ useIsDarkTheme: () => false }));
+vi.mock("@/common/providers/theme-provider", () => ({
+  useIsDarkTheme: () => false,
+}));
 vi.mock("@/common/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 // Monaco cannot run in jsdom; a textarea honours the same value, change and
 // readOnly contract the panel gives the editor.

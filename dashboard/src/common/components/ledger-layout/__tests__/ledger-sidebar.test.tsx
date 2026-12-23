@@ -77,7 +77,7 @@ vi.mock("@/common/lib/fava-options", () => ({
   getUpcomingEventsDays: () => mocks.upcomingEventsDays,
 }));
 
-vi.mock("@/common/hooks/use-ledger.ts", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: {} }),
 }));
 

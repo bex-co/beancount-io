@@ -1,4 +1,4 @@
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { useRootContext } from "@/common/hooks/use-root-context";
 
 /** Whether `username` owns a ledger owned by `ledgerOwner`. Usernames ignore case. */

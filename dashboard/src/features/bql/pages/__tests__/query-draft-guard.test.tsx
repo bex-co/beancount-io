@@ -48,13 +48,15 @@ vi.mock("@/common/components/monaco-editor", () => ({
     />
   ),
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerName: "books" }),
 }));
 vi.mock("@/common/hooks/use-root-context", () => ({
   useRootContext: () => ({ userProfile: null }),
 }));
-vi.mock("@/common/hooks/use-theme", () => ({ useIsDarkTheme: () => false }));
+vi.mock("@/common/providers/theme-provider", () => ({
+  useIsDarkTheme: () => false,
+}));
 vi.mock("@/common/analytics", () => ({ track: vi.fn() }));
 
 const TYPED = "SELECT account WHERE number > 0";

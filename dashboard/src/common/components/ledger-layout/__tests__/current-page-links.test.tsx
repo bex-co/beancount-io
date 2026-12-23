@@ -114,7 +114,7 @@ vi.mock("@/common/lib/utils/encode.ts", () => ({
 vi.mock("@/common/lib/fava-options", () => ({
   getUpcomingEventsDays: () => 7,
 }));
-vi.mock("@/common/hooks/use-ledger.ts", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: {} }),
 }));
 vi.mock("../ledger-switcher", () => ({

@@ -13,7 +13,7 @@ import { accountBudgetCurrencies } from "../account-budget-currencies";
 import { AddBudgetDialog } from "../add-budget-dialog";
 
 // The dialog reads the ledger's income root; these budgets use Expenses.
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: { options: { nameIncome: "Income" } } }),
 }));
 

@@ -34,13 +34,13 @@ vi.mock("@/common/hooks/use-ledger-readme", () => ({
   useLedgerReadme: () => ({ content: null, loading: false }),
 }));
 
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({
     searchParams: { account: "", filter: "", time: "1000 - 2026" },
   }),
 }));
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     primaryCurrency: "USD",
     ledgerName: "Example",

@@ -35,7 +35,7 @@ vi.mock("@apollo/client/react", () => ({
   useQuery: vi.fn(),
 }));
 
-vi.mock("@/common/hooks/use-theme", () => ({
+vi.mock("@/common/providers/theme-provider", () => ({
   useTheme: () => ({
     theme: "system",
     setTheme: mockSetTheme,

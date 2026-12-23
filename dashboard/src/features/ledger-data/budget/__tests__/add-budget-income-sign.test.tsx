@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "@apollo/client/react";
 import { AddBudgetDialog } from "../add-budget-dialog";
 
 const ledger = vi.hoisted(() => ({ nameIncome: "Income" }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: { options: ledger } }),
 }));
 

@@ -27,7 +27,7 @@ import {
   defaultRowsFilter,
   unitsFirstRowsFilter,
 } from "./utils";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 
 const LedgerHoldingsTabs = () => {
   const { t } = useTranslations();

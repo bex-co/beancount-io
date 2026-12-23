@@ -24,7 +24,7 @@ import {
 import { ReactECharts } from "@/common/components/react-echarts";
 import { AccountName } from "@/common/components/account-name";
 import { LedgerWritePermission } from "@/common/components/ledger-permission/write";
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
+import { useIsDarkTheme } from "@/common/providers/theme-provider";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { getChartColors, opacity } from "@/common/lib/chart/color";

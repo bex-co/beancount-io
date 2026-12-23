@@ -31,7 +31,7 @@ import {
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerName: "My books" }),
 }));
 vi.mock("@/common/components/related-links", () => ({

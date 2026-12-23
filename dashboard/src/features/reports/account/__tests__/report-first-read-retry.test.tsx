@@ -29,12 +29,12 @@ vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({}),
   useBlocker: () => ({ status: "idle", reset: vi.fn(), proceed: vi.fn() }),
 }));
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({
     searchParams: { account: "", filter: "", time: "2016-04" },
   }),
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     primaryCurrency: "USD",
     ledgerName: "Example",

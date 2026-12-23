@@ -21,7 +21,7 @@ import {
 } from "../balance-sheet/hierarchy-list";
 import { reportConversionCookieKey } from "../lib/report-conversion";
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerOwner: "alice",
     ledgerName: "books",

@@ -12,9 +12,11 @@ import {
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
 import { ledgerFilterSearchSchema } from "@/common/lib/ledger-search-params";
-import { LedgerSearchParamsProvider } from "@/common/providers/ledger-search-params-provider";
+import {
+  LedgerSearchParamsProvider,
+  useLedgerSearchParams,
+} from "@/common/providers/ledger-search-params-provider";
 import { accountJournalSearchSchema } from "../search";
 import { AccountJournalTable } from "../index";
 
@@ -61,7 +63,7 @@ vi.mock("@apollo/client/react", () => ({
   },
 }));
 
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: {} }),
 }));
 vi.mock("@/common/components/authenticated", () => ({

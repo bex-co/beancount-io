@@ -19,7 +19,7 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => route.params,
   Link: ({ children }: { children: ReactNode }) => <a href="#">{children}</a>,
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerName: "Stock example" }),
 }));
 vi.mock("@/common/hooks/use-ledger-permission", () => ({

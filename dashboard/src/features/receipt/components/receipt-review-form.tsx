@@ -32,7 +32,7 @@ import {
   CurrencyCombobox,
 } from "@/common/components/ledger-comboboxes";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import {
   exceedsLedgerDigits,

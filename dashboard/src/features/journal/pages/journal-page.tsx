@@ -46,7 +46,7 @@ import {
   useJournalFilterState,
 } from "@/features/journal/hooks/use-journal-filter-state";
 import { useJournalMoney } from "@/features/journal/hooks/use-journal-money";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { clearLedgerFilters } from "@/common/lib/ledger-search-params/clear";
 import { makeAccountMatcher } from "@/common/lib/beancount/transaction-summary";
 import { readTimeFilter } from "@/common/lib/fava-options/time-filter";
@@ -68,7 +68,7 @@ import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { Authenticated } from "@/common/components/authenticated";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import {
   JOURNAL_MAX_OFFSET,

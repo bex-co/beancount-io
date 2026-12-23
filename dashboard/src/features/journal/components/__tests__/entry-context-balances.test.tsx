@@ -25,7 +25,9 @@ vi.mock("@/common/hooks/use-apollo-cache", () => ({
   useApolloCacheClear: () => vi.fn(),
   useLedgerWriteRefresh: () => vi.fn(),
 }));
-vi.mock("@/common/hooks/use-theme", () => ({ useIsDarkTheme: () => false }));
+vi.mock("@/common/providers/theme-provider", () => ({
+  useIsDarkTheme: () => false,
+}));
 vi.mock("@/common/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("@/common/lib/editor/monaco-beancount-language-vscode", () => ({
   registerBeancountLanguage: vi.fn(),

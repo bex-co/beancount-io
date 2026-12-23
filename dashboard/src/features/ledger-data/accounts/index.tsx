@@ -20,7 +20,7 @@ import { useApolloClient, useQuery } from "@apollo/client/react";
 import { GetLedgerAccountDirectivesDocument } from "@/graphql/definitions";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import { LedgerSearchParamsContext } from "@/common/providers/ledger-search-params-provider";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { OpenAccountDialog } from "@/features/ledger-data/accounts/open-account-dialog";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import {

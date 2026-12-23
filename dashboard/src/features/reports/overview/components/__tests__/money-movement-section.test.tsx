@@ -8,13 +8,13 @@ import { useOverviewMonth } from "../../hooks/use-overview-month";
 import type { IntervalDataSeries } from "../../lib/overview-utils";
 
 const searchParams = vi.hoisted(() => ({ account: "", filter: "", time: "" }));
-vi.mock("@/common/hooks/use-ledger-search-params", () => ({
+vi.mock("@/common/providers/ledger-search-params-provider", () => ({
   useLedgerSearchParams: () => ({ searchParams }),
 }));
 vi.mock("@/common/components/react-echarts", () => ({
   ReactECharts: () => <div data-testid="echarts-mock" />,
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({ ledgerData: { options: {} } }),
 }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({

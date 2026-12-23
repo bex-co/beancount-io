@@ -15,7 +15,9 @@ const marks = vi.hoisted(() => ({
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({ t: (key: string) => key }),
 }));
-vi.mock("@/common/hooks/use-theme", () => ({ useIsDarkTheme: () => false }));
+vi.mock("@/common/providers/theme-provider", () => ({
+  useIsDarkTheme: () => false,
+}));
 vi.mock("@/common/lib/editor/monaco-beancount-language-vscode", () => ({
   registerBeancountLanguage: vi.fn(),
 }));

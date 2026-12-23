@@ -59,7 +59,7 @@ const authentication = vi.hoisted(() => ({ signedIn: true }));
 vi.mock("@/common/hooks/use-is-authenticated", () => ({
   useIsAuthenticated: () => authentication.signedIn,
 }));
-vi.mock("@/common/hooks/use-ledger", () => ({
+vi.mock("@/common/providers/ledger-provider", () => ({
   useLedger: () => ({
     ledgerData: { permissions: { admin: false, pull: true, push: false } },
   }),

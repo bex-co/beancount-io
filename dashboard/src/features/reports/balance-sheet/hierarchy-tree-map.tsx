@@ -7,7 +7,7 @@ import type {
 } from "echarts";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 import { getTreeMapColors } from "@/common/lib/chart/color";
-import { useIsDarkTheme } from "@/common/hooks/use-theme";
+import { useIsDarkTheme } from "@/common/providers/theme-provider";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useFormatPercent } from "@/common/hooks/use-format-percent";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";

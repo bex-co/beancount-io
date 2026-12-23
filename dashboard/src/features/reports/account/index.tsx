@@ -30,7 +30,7 @@ import {
   type GetLedgerAccountJournalQueryVariables,
 } from "@/graphql/definitions";
 import { DateBalanceChart } from "@/features/reports/income-statement/date-balance-chart";
-import { useLedgerSearchParams } from "@/common/hooks/use-ledger-search-params";
+import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { clearLedgerFilters } from "@/common/lib/ledger-search-params/clear";
 import { useState, useEffect, useId, useMemo, useRef } from "react";
 import type { Dispatch, SetStateAction } from "react";
@@ -76,7 +76,7 @@ import {
   ReportErrorState,
 } from "@/common/components/state-components";
 import { EntryContextDialog } from "@/features/journal/components/entry-context-dialog";
-import { useLedger } from "@/common/hooks/use-ledger";
+import { useLedger } from "@/common/providers/ledger-provider";
 import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import { createLedgerId } from "@/common/lib/utils/encode";
 import {
