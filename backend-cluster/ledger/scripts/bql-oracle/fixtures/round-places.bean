@@ -1,0 +1,33 @@
+; Offline fixture for the BQL oracle: round(x, n) of a decimal gives n places,
+; as stock's Decimal round does, padded where the value has fewer
+; (w31-routine/653). Literal amounts only.
+option "title" "round-places"
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Cash        USD
+2026-01-01 open Assets:Broker
+2026-01-01 open Expenses:Coffee    USD
+2026-01-01 open Expenses:Fees      USD
+2026-01-01 open Equity:Opening     USD
+
+2026-01-02 * "Opening"
+  Assets:Cash      1000 USD
+  Equity:Opening
+
+2026-01-05 * "Cafe" "Coffee"
+  Expenses:Coffee  12.5 USD
+  Assets:Cash
+
+2026-01-06 * "Cafe" "Coffee"
+  Expenses:Coffee  6.75 USD
+  Assets:Cash
+
+2026-01-07 * "Broker" "Buy"
+  Assets:Broker    2 QAVT {100.5 USD}
+  Assets:Cash      -201.0 USD
+
+2026-01-08 * "Bank" "Fee refund"
+  Expenses:Fees    -0.004 USD
+  Assets:Cash
+
+2026-01-09 price QAVT 101.25 USD

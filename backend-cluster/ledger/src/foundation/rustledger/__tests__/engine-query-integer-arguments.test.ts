@@ -106,8 +106,8 @@ describe("query integer arguments", () => {
       "SELECT parent(account), round(number, 3 - 1), root(account, -1)",
     );
     expect(mockRan).toEqual([
-      `SELECT grepn('${STOCK_PARENT_PATTERN}', account, 1), round(number, int(3 - 1)), coalesce(parent(account), grep('^', account))`,
-      "SELECT parent(account), round(number, int(3 - 1)), coalesce(parent(account), grep('^', account))",
+      `SELECT grepn('${STOCK_PARENT_PATTERN}', account, 1), round(0.0000000000000000000000000000 + number, int(3 - 1)), coalesce(parent(account), grep('^', account))`,
+      "SELECT parent(account), round(0.0000000000000000000000000000 + number, int(3 - 1)), coalesce(parent(account), grep('^', account))",
     ]);
     expect(result.errors[0]?.message).toBe("type error: something else");
   });

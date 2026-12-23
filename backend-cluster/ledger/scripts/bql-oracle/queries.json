@@ -3807,5 +3807,119 @@
     "ledger": "distinct-order.bean",
     "source": "w6/056",
     "query": "SELECT DISTINCT account AS a, abs(number) AS n ORDER BY account, abs(number) DESC"
+  },
+  {
+    "id": "round-places-column",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number, 2) AS r2, round(number, 3) AS r3, round(12.5, 2) AS l, number WHERE account ~ 'Coffee' ORDER BY number"
+  },
+  {
+    "id": "round-places-unaliased",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number, 3), round( number , 2 ) WHERE account ~ 'Coffee' ORDER BY number"
+  },
+  {
+    "id": "round-places-controls",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number, 0) AS r0, round(number) AS r, round(1.005, 2) AS half, round(number, -1) AS tens WHERE account ~ 'Coffee' ORDER BY number"
+  },
+  {
+    "id": "round-places-negative-zero",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(-0.4) AS whole, round(number, 2) AS r2 WHERE account ~ 'Fees'"
+  },
+  {
+    "id": "round-places-aggregates",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT account, first(round(number, 3)) AS f, max(round(number, 3)) AS m, sum(round(number(weight), 3)) * 2 AS s WHERE account ~ 'Coffee' GROUP BY account"
+  },
+  {
+    "id": "round-places-of-sum",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT account, round(sum(number), 2) AS s WHERE account ~ '^(Assets|Equity|Expenses:Coffee)' GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "round-places-of-aggregates",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(count(*) / 2, 2) AS q, round(max(number), 2) AS m, round(sum(number) / count(*), 3) AS a, round(first(year), 2) AS y WHERE account ~ 'Coffee'"
+  },
+  {
+    "id": "round-places-computed",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number, 3 - 1) AS a, round(number, length('abc')) AS b, round(number, year - 2024) AS c WHERE account ~ 'Coffee' ORDER BY number"
+  },
+  {
+    "id": "round-places-integers",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(year, 2) AS y, round(4, 2) AS i, round(4 / 2, 2) AS q, round(decimal(4), 2) AS d, round(safediv(1.0, 4), 3) AS s WHERE account ~ 'Coffee' ORDER BY number"
+  },
+  {
+    "id": "round-places-null",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(cost_number, 3) AS c, round(number(price), 3) AS p, round(getprice('QAVT', 'USD'), 3) AS g, round(number(convert(units(position), 'USD')), 3) AS v WHERE account ~ 'Broker|Coffee' ORDER BY account, number"
+  },
+  {
+    "id": "round-places-subquery",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(n, 2) AS n2, round(y, 2) AS y2 FROM (SELECT number AS n, year AS y WHERE account ~ 'Coffee') ORDER BY n"
+  },
+  {
+    "id": "round-places-having-order",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT account, round(sum(number), 3) AS s GROUP BY account HAVING round(sum(number), 3) > 0 ORDER BY round(sum(number), 3)"
+  },
+  {
+    "id": "round-places-group-by",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number, 2) AS r, count(*) AS c WHERE account ~ 'Coffee' GROUP BY round(number, 2) ORDER BY r"
+  },
+  {
+    "id": "round-places-distinct",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT DISTINCT round(number, 3) AS r WHERE account ~ 'Coffee' ORDER BY r"
+  },
+  {
+    "id": "round-places-where",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number, 2) AS r WHERE round(number, 2) = 12.5"
+  },
+  {
+    "id": "round-places-nested",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(abs(number), 2) AS a, round(neg(number), 2) AS n, round(number * 2, 3) AS m, round(number + 1, 3) AS p, round(round(number, 1), 3) AS r WHERE account ~ 'Coffee' ORDER BY number"
+  },
+  {
+    "id": "round-places-prices",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(number(amount), 3) AS r FROM #prices"
+  },
+  {
+    "id": "round-places-null-sum",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT account, sum(round(cost_number, 3)) AS s GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "round-places-null-minus",
+    "ledger": "round-places.bean",
+    "source": "w31-routine/653",
+    "query": "SELECT round(-cost_number, 3) AS r WHERE account ~ 'Cash|Broker' ORDER BY account, number"
   }
 ]

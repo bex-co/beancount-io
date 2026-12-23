@@ -3160,6 +3160,67 @@ async function verifyStockNullSums(): Promise<void> {
 }
 
 /**
+ * The engine's `round(x, n)` keeps a decimal with fewer than `n` places as
+ * it is, where stock's gives it `n` places: `round(12.5, 2)` reads `12.5`
+ * for stock's `12.50` (w31-routine/653). The query path runs each such call
+ * as `round(0.0000000000000000000000000000 + x, n)` (`stock-round-places.ts`);
+ * the BQL oracle pins the answers against stock. The raw check turns red
+ * once the engine pads the places itself, and the rewrite can go then; it
+ * also pins what the rewrite relies on: a zero at 28 places added to a
+ * value keeps the value, its sign when it is a zero, and NULL.
+ */
+async function verifyStockRoundPlaces(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Expenses:Coffee USD",
+      '2026-01-02 * "Coffee"',
+      "  Expenses:Coffee  12.5 USD",
+      "  Assets:Cash",
+      "",
+    ].join("\n"),
+  };
+  const zero = "0.0000000000000000000000000000";
+  const raw = await withLedger(files, "main.bean", (ledger) => ({
+    rounded: ledger.query(
+      "SELECT round(number, 2), round(number, 3), round(12.5, 2) WHERE account ~ 'Coffee'",
+    ).rows,
+    padded: ledger.query(
+      `SELECT round(${zero} + number, 2), round(${zero} + neg(0.0), 2), round(${zero} + cost_number, 2), round(${zero} + number, -1) WHERE account ~ 'Coffee'`,
+    ).rows,
+  }));
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(raw.rounded)),
+    [["12.5", "12.5", "12.5"]],
+    "the raw engine's round(x, n) now gives a decimal n places, so the round-places rewrite may be removable",
+  );
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(raw.padded)),
+    [["12.50", "-0.00", null, "10"]],
+    "the raw engine no longer rounds a decimal at 28 places to n places, keeping a zero's sign and NULL",
+  );
+  const piped = await Promise.all(
+    [
+      "SELECT round(number, 2), round(number, 1 + 2) AS r, round(year, 2) AS y WHERE account ~ 'Coffee'",
+      "SELECT sum(round(number, 3)) * 2 AS s WHERE account ~ 'Coffee'",
+    ].map((query) => queryLedgerFilesResult(files, "main.bean", query)),
+  );
+  deepStrictEqual(
+    JSON.parse(
+      JSON.stringify(
+        piped.map(({ errors, columns, rows }) => [errors, columns, rows]),
+      ),
+    ),
+    [
+      [[], ["round(number, 2)", "r", "y"], [["12.50", "12.500", 2026]]],
+      [[], ["s"], [["25.000"]]],
+    ],
+    "the query path gives a round() of a decimal stock's places",
+  );
+  console.log("✓ round(x, n) gives a decimal n places as stock (w31-routine/653)");
+}
+
+/**
  * w31-routine/513: parenthesized, `BETWEEN`-rewritten, negated, and literal-first
  * postings `FROM` filters (`FROM (...)`, `FROM ((...))`, `FROM payee BETWEEN …`,
  * `FROM payee NOT BETWEEN …`, `FROM NOT …`, `FROM '<lit>' IN …`, `FROM 2026 = year`)
@@ -22372,6 +22433,8 @@ const CHECKS: Check[] = [
   verifyStockNullNegation,
   // w31-routine/652: the engine reads a sum() of NULLs as NULL.
   verifyStockNullSums,
+  // w31-routine/653: the engine's round(x, n) keeps fewer places than n.
+  verifyStockRoundPlaces,
   // w31-routine/513: parenthesized, BETWEEN, negated, and literal-first FROM filters stay postings.
   verifyFromFilterPostingsParity,
   verifyStockFindfirst,

@@ -83,6 +83,7 @@ import {
 } from "../stock-null-price-dates";
 import { withStockNegation } from "../stock-null-negation";
 import { withStockNullSums } from "../stock-null-sums";
+import { withStockRoundPlaces } from "../stock-round-places";
 import { parseDateLiteralError, withStockParseDate } from "../stock-parse-date";
 import { stringConcatError } from "../string-concat-guard";
 import { stringOutputError } from "../string-output";
@@ -1014,6 +1015,28 @@ describe("each query guard at the size cap", () => {
       "a sum of a column many subqueries deep (withStockNullSums)",
       withStockNullSums,
       nested("SELECT sum(c) ", "FROM (SELECT c ", "", ")"),
+    ],
+    // w31-routine/653: each round's value is read to a depth, a subquery's
+    // column once, and a text with more rounds than the rewrite holds is left.
+    [
+      "many rounds of a decimal (withStockRoundPlaces)",
+      withStockRoundPlaces,
+      filled("SELECT 1", ", round(number, 2)"),
+    ],
+    [
+      "a round of a long arithmetic chain (withStockRoundPlaces)",
+      withStockRoundPlaces,
+      filled("SELECT round(number", " * -number", ", 2)"),
+    ],
+    [
+      "rounds nested in each other (withStockRoundPlaces)",
+      withStockRoundPlaces,
+      nested("SELECT ", "round(abs(", "number", "), 2)"),
+    ],
+    [
+      "a round of a column many subqueries deep (withStockRoundPlaces)",
+      withStockRoundPlaces,
+      nested("SELECT round(c, 2) ", "FROM (SELECT c ", "", ")"),
     ],
     // w31-routine/544: clause/scope-aware selectScopes stays strictly linear on
     // 262 KB keyword-alias lists and deep parenthesized select references.

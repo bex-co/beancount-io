@@ -277,6 +277,39 @@ refusals of a computed negative count and one past the limit. `yarn verify:rustl
 computed integer argument or a negative root() count" check once an engine
 bump reads either, and the rewrite can go then.
 
+## BQL `round()` places
+
+Stock's `round(x, n)` of a decimal is Python's `round(Decimal, n)`, which
+quantizes, so the result always carries `n` places: `round(12.5, 2)` reads
+`12.50` and `round(6.75, 3)` reads `6.750`. The pinned engine rounds a value
+with more places than `n` and keeps one with fewer as it is, so it read `12.5`
+and `6.75`, and the places carried into what was computed from them:
+`sum(round(number, 3)) * 2` read `38.50` where stock reads `38.500`
+(w31-routine/653). The engine adds two decimals at the larger of their places,
+so the query path runs each `round(x, n)` whose `x` stock types as a decimal
+as `round(0.0000000000000000000000000000 + x, n)` (`stock-round-places.ts`):
+the same value at 28 places, which the engine rounds to `n`. That covers every
+clause a row's value is computed in, subqueries, a count of places computed
+(`round(number, 3 - 1)`) or written from 1 to 28, and the column names of the
+query as written.
+
+- `x` is a decimal when it is a decimal literal, `number` or `cost_number`,
+  `number()`, `decimal()`, `safediv()` or `getprice()`, `abs()`, `neg()`,
+  `round()`, `sum()`, `min()`, `max()`, `first()`, `last()` or `coalesce()` of
+  a decimal, or arithmetic over numbers with a decimal or a `/` in it.
+- An integer stays as written, as stock rounds it to itself:
+  `round(year, 2)` reads `2026`. So does a value the rewrite cannot type, such
+  as a metadata value, a literal count of `0`, which already gives no places,
+  one past 28, which stock refuses, and a decimal count, which both refuse.
+- One difference stays: a negative value that rounds to zero keeps its sign in
+  stock, so `round(-0.4)` reads `-0` and `round(-0.004, 2)` reads `-0.00`,
+  where the engine reads `0` and `0.00` (allowlisted as
+  `round-places-negative-zero`).
+
+The oracle queries `round-places-*` (fixture `round-places.bean`) pin the
+answers against stock, and `yarn verify:rustledger` fails its "round(x, n)"
+check once the raw engine gives the places itself; then the rewrite goes.
+
 ## BQL `splitcomp()` from the end
 
 Stock's `splitcomp(x, separator, index)` is `x.split(separator)[index]`, so

@@ -845,5 +845,15 @@
       "backend-cluster/ledger/README.md"
     ],
     "note": "An aggregate over no rows answers one row here and none in stock. The zero a sum of NULLs reads (w31-routine/652) is a sum over the same rows, so that row still reads NULL."
+  },
+  {
+    "id": "round-places-negative-zero",
+    "differences": [
+      "cells"
+    ],
+    "references": [
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "Stock's round() of a negative value that rounds to zero keeps its sign (round(-0.4) is -0, round(-0.004, 2) is -0.00); the engine's reads 0 and 0.00. The places agree, padded as stock gives them (w31-routine/653); only the sign of the zero differs."
   }
 ]
