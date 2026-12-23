@@ -16,8 +16,9 @@ import { PostgresAdapter } from "../../oauth-adapter-model";
 import { OauthGrantPostgresModel } from "../postgres-impl";
 
 // w41 w1/m3/010: deleting a ledger revokes the OAuth grants approved for that
-// repository alone. Rows are written through the same adapter and pin store
-// the provider uses, shaped as oidc-provider writes them.
+// repository alone, and those approved for its name before consent recorded
+// a repository. Rows are written through the same adapter and pin store the
+// provider uses, shaped as oidc-provider writes them.
 
 const MIGRATIONS = join(process.cwd(), "src/drizzle/migrations");
 const DAY = 24 * 60 * 60;
@@ -85,16 +86,29 @@ const issuedUnder = (grantId: string) => [
   `RefreshToken:RefreshToken_${grantId}`,
 ];
 
+/** The same rows for a grant that never had a stored pin. */
+const issuedUnderUnbound = (grantId: string) =>
+  issuedUnder(grantId).filter(
+    (row) => !row.startsWith(`${GRANT_LEDGER_PIN_MODEL}:`),
+  );
+
 describe("OauthGrantPostgresModel.revokePinnedToLedger", () => {
-  it("removes every grant pinned to the repository, whoever holds it, with its tokens and pin", async () => {
+  it("removes every grant pinned to the repository or, unbound, naming the ledger, whoever holds it, with its tokens and pin", async () => {
     await connect("grant_owner", "usr_alice:alice/books", DELETED_REPO);
     // A collaborator's connection to the same ledger.
     await connect("grant_collaborator", "usr_bob:alice/books", DELETED_REPO);
+    // Approved before consent stored the repository and unused since: its
+    // next token would bind to whatever then holds the name.
+    await connect("grant_unbound", "usr_alice:alice/books");
+    await connect("grant_collaborator_unbound", "usr_bob:Alice/Books");
     await connect("grant_other_ledger", "usr_alice:alice/main", 70);
     await connect("grant_suffix_ledger", "usr_alice:alice/old", 17);
     await connect("grant_account_wide", "usr_alice");
-    // Approved before consent stored the repository: nothing says which one.
-    await connect("grant_unbound", "usr_alice:alice/books");
+    await connect("grant_unbound_other_ledger", "usr_alice:alice/main");
+    await connect("grant_unbound_longer_name", "usr_alice:alice/books-old");
+    // Bound under the same name to another repository: the ledger that held
+    // it before being renamed away.
+    await connect("grant_same_name_other_repo", "usr_alice:alice/books", 91);
     await store("Session").upsert(
       "session_alice",
       {
@@ -113,35 +127,44 @@ describe("OauthGrantPostgresModel.revokePinnedToLedger", () => {
     );
     const before = await rows();
 
-    await model.revokePinnedToLedger(db, DELETED_REPO);
+    await model.revokePinnedToLedger(db, DELETED_REPO, "alice/books");
 
     const revoked = [
       ...issuedUnder("grant_owner"),
       ...issuedUnder("grant_collaborator"),
+      ...issuedUnderUnbound("grant_unbound"),
+      ...issuedUnderUnbound("grant_collaborator_unbound"),
     ];
     expect(await rows()).toEqual(
       before.filter((row) => !revoked.includes(row)),
     );
-    await expect(model.findLive(db, "grant_owner")).resolves.toBeUndefined();
-    await expect(
-      model.findLive(db, "grant_collaborator"),
-    ).resolves.toBeUndefined();
+    for (const gone of [
+      "grant_owner",
+      "grant_collaborator",
+      "grant_unbound",
+      "grant_collaborator_unbound",
+    ]) {
+      await expect(model.findLive(db, gone)).resolves.toBeUndefined();
+    }
     for (const standing of [
       "grant_other_ledger",
       "grant_suffix_ledger",
       "grant_account_wide",
-      "grant_unbound",
+      "grant_unbound_other_ledger",
+      "grant_unbound_longer_name",
+      "grant_same_name_other_repo",
     ]) {
       await expect(model.findLive(db, standing)).resolves.toBeDefined();
     }
   });
 
-  it("removes nothing when no grant is pinned to the repository", async () => {
+  it("removes nothing when no grant is pinned to the repository or names the ledger", async () => {
     await connect("grant_other_ledger", "usr_alice:alice/main", 70);
+    await connect("grant_unbound_other_ledger", "usr_alice:alice/main");
     await connect("grant_account_wide", "usr_alice");
     const before = await rows();
 
-    await model.revokePinnedToLedger(db, DELETED_REPO);
+    await model.revokePinnedToLedger(db, DELETED_REPO, "alice/books");
 
     expect(await rows()).toEqual(before);
   });
@@ -171,9 +194,7 @@ describe("OauthGrantPostgresModel.revokeUserPinnedToLedger", () => {
     const revoked = [
       ...issuedUnder("bob_bound"),
       ...issuedUnder("bob_renamed_since"),
-      ...issuedUnder("bob_unbound").filter(
-        (row) => !row.startsWith(`${GRANT_LEDGER_PIN_MODEL}:`),
-      ),
+      ...issuedUnderUnbound("bob_unbound"),
     ];
     expect(await rows()).toEqual(
       before.filter((row) => !revoked.includes(row)),

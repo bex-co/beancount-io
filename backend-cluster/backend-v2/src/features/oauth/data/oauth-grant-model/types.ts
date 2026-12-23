@@ -19,13 +19,17 @@ export interface IOauthGrantModel {
   revokeAllForUser(db: DbExecutor, userId: string): Promise<void>;
 
   /**
-   * Delete every grant pinned to the repository with this id, whoever holds
-   * it, and every row issued under those grants, as `revokeAllForUser` does
-   * for a user's. A grant is pinned to the repository its stored ledger pin
-   * names (`ledger-pin-claims.ts`), so a grant for the whole account, a grant
-   * pinned to another repository and a grant with no stored pin stay.
+   * Delete every grant pinned to one ledger, whoever holds it, and every row
+   * issued under those grants, as `revokeAllForUser` does for a user's: those
+   * whose stored pin (`ledger-pin-claims.ts`) names the repository, and those
+   * with no stored pin whose account id names `ledgerId`. A grant for the
+   * whole account and a grant whose stored pin names another repository stay.
    */
-  revokePinnedToLedger(db: DbExecutor, ledgerRepoId: number): Promise<void>;
+  revokePinnedToLedger(
+    db: DbExecutor,
+    ledgerRepoId: number,
+    ledgerId: string,
+  ): Promise<void>;
 
   /**
    * Delete the grants one user holds pinned to one ledger, and every row

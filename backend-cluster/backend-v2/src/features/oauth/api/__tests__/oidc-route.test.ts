@@ -38,6 +38,7 @@ import {
 import { MemoryAdapter } from "../../data/memory-adapter";
 import { AUTHORIZATION_ACTIONS } from "@/server/api/authorization";
 import { OPENCLAW_CLIENT_METADATA } from "../../utils/openclaw-client-metadata";
+import { ledgerIdOf } from "../../utils/ledger-pin-claims";
 
 /** A PDP under which every holder can still read their pinned ledger. */
 const EVERY_HOLDER_READS = {
@@ -3477,14 +3478,24 @@ describe("oidc-route: unified MCP + identity provider", () => {
 
       /**
        * What deleting a ledger does to the provider's rows: each grant whose
-       * stored pin names the repository goes, with every row issued under
-       * it (`OauthGrantPostgresModel.revokePinnedToLedger`, whose statement
-       * its integration test runs against Postgres). The in-memory store
-       * cannot be searched, so the grants to check are passed in.
+       * stored pin names the repository, or with no stored pin whose account
+       * names the ledger, goes, with every row issued under it
+       * (`OauthGrantPostgresModel.revokePinnedToLedger`, whose statement its
+       * integration test runs against Postgres). The in-memory store cannot
+       * be searched, so the grants to check are passed in.
        */
-      async function revokeGrantsPinnedTo(repoId: number, grantIds: string[]) {
+      async function revokeGrantsPinnedTo(
+        repoId: number,
+        ledgerId: string,
+        grantIds: string[],
+      ) {
         for (const grantId of grantIds) {
-          if ((await pins.find(grantId))?.ledgerRepoId !== repoId) continue;
+          const pin = await pins.find(grantId);
+          const accountId = (await grants.find(grantId))?.accountId as string;
+          const pinned = pin
+            ? pin.ledgerRepoId === repoId
+            : ledgerIdOf(accountId).toLowerCase() === ledgerId.toLowerCase();
+          if (!pinned) continue;
           await grants.destroy(grantId);
           for (const model of [
             "AccessToken",
@@ -3505,6 +3516,10 @@ describe("oidc-route: unified MCP + identity provider", () => {
       it("refuses the next refresh with invalid_grant, and leaves other grants working", async () => {
         const pinned = await connect();
         const pinnedAgain = await connect();
+        // Approved before consent recorded a repository and unused since: its
+        // next refresh would bind to whatever then holds the name.
+        const unbound = await connect();
+        await pins.destroy(unbound.grantId);
         const otherLedger = await connect({
           ledger: OTHER,
           repoId: OTHER_REPO,
@@ -3515,12 +3530,16 @@ describe("oidc-route: unified MCP + identity provider", () => {
         deleteLedger(APPROVED_REPO);
         await revokeGrantsPinnedTo(
           APPROVED_REPO,
-          [pinned, pinnedAgain, otherLedger, accountWide].map(
+          PINNED,
+          [pinned, pinnedAgain, unbound, otherLedger, accountWide].map(
             ({ grantId }) => grantId,
           ),
         );
+        // The owner creates a ledger under the deleted one's name.
+        repoOfName.set(PINNED, 99);
+        nameOfRepo.set(99, PINNED);
 
-        for (const connection of [pinned, pinnedAgain]) {
+        for (const connection of [pinned, pinnedAgain, unbound]) {
           const refused = await connection.exchangeRefresh();
           expect(refused.status).toBe(400);
           expect((await refused.json()) as object).toMatchObject({
@@ -3584,8 +3603,11 @@ describe("oidc-route: unified MCP + identity provider", () => {
             },
             oauthGrant: {
               revokeAllForUser: async () => undefined,
-              revokePinnedToLedger: (_db: unknown, repoId: number) =>
-                revokeGrantsPinnedTo(repoId, grantIds),
+              revokePinnedToLedger: (
+                _db: unknown,
+                repoId: number,
+                ledgerId: string,
+              ) => revokeGrantsPinnedTo(repoId, ledgerId, grantIds),
             },
             paidCustomer: nothing,
             plaidItem: nothing,

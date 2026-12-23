@@ -21,6 +21,12 @@ import type { IOauthGrantModel, LiveGrant } from "./types";
 const rowUserId = sql`split_part(${oauthAdapterStorage.payload}->>'accountId', ':', 1)`;
 
 /**
+ * The ledger an adapter row's account id is pinned to: what follows the user
+ * segment and its colon, or "" for an account-wide one (`ledgerIdOf`).
+ */
+const rowLedgerId = sql`substr(${oauthAdapterStorage.payload}->>'accountId', length(${rowUserId}) + 2)`;
+
+/**
  * Delete the grants with these ids, and every row that names one of them:
  * refresh tokens, codes, stored access tokens and ledger pins. A JWT access
  * token is not stored; `findLive` no longer finding its grant stops it.
@@ -38,6 +44,48 @@ async function deleteGrants(
           inArray(oauthAdapterStorage.id, grantIds),
         ),
         inArray(oauthAdapterStorage.grantId, grantIds),
+      ),
+    );
+}
+
+/**
+ * The ids of the grants pinned to one ledger, held by `holder` alone when one
+ * is named: those whose stored pin names the repository, and those with no
+ * stored pin whose account id names `ledgerId`. Such a grant binds, at its
+ * next token, to whatever then holds that name: this ledger, or one created
+ * under its name once it is gone. A grant whose stored pin names another
+ * repository stays. Names are compared as the host reads them, without case.
+ */
+function grantsPinnedTo(
+  db: DbExecutor,
+  ledgerRepoId: number,
+  ledgerId: string,
+  holder?: string,
+) {
+  const pinRows = db
+    .select({ id: oauthAdapterStorage.id })
+    .from(oauthAdapterStorage)
+    .where(eq(oauthAdapterStorage.model, GRANT_LEDGER_PIN_MODEL));
+  return db
+    .select({ id: oauthAdapterStorage.id })
+    .from(oauthAdapterStorage)
+    .where(
+      and(
+        holder === undefined ? undefined : sql`${rowUserId} = ${holder}`,
+        or(
+          // A ledger pin row is keyed by its grant's id and stores the
+          // repository as a JSON number; `->>` reads it as text, so compare
+          // it as text.
+          and(
+            eq(oauthAdapterStorage.model, GRANT_LEDGER_PIN_MODEL),
+            sql`${oauthAdapterStorage.payload}->>'ledgerRepoId' = ${String(ledgerRepoId)}`,
+          ),
+          and(
+            eq(oauthAdapterStorage.model, "Grant"),
+            sql`lower(${rowLedgerId}) = ${ledgerId.toLowerCase()}`,
+            notInArray(oauthAdapterStorage.id, pinRows),
+          ),
+        ),
       ),
     );
 }
@@ -61,20 +109,9 @@ export class OauthGrantPostgresModel implements IOauthGrantModel {
   public async revokePinnedToLedger(
     db: DbExecutor,
     ledgerRepoId: number,
+    ledgerId: string,
   ): Promise<void> {
-    // A ledger pin row is keyed by its grant's id and stores the repository
-    // as a JSON number; `->>` reads it as text, so compare it as text.
-    const pinnedGrants = db
-      .select({ id: oauthAdapterStorage.id })
-      .from(oauthAdapterStorage)
-      .where(
-        and(
-          eq(oauthAdapterStorage.model, GRANT_LEDGER_PIN_MODEL),
-          sql`${oauthAdapterStorage.payload}->>'ledgerRepoId' = ${String(ledgerRepoId)}`,
-        ),
-      );
-
-    await deleteGrants(db, pinnedGrants);
+    await deleteGrants(db, grantsPinnedTo(db, ledgerRepoId, ledgerId));
   }
 
   public async revokeUserPinnedToLedger(
@@ -83,35 +120,7 @@ export class OauthGrantPostgresModel implements IOauthGrantModel {
     ledgerRepoId: number,
     ledgerId: string,
   ): Promise<void> {
-    const pinRows = db
-      .select({ id: oauthAdapterStorage.id })
-      .from(oauthAdapterStorage)
-      .where(eq(oauthAdapterStorage.model, GRANT_LEDGER_PIN_MODEL));
-    // The user's grants whose stored pin names the repository, and those
-    // with no stored pin whose account id names the ledger: such a grant
-    // binds, at its next token, to whatever holds that name, which is this
-    // ledger. Names are compared as the host reads them, without case.
-    const revoked = db
-      .select({ id: oauthAdapterStorage.id })
-      .from(oauthAdapterStorage)
-      .where(
-        and(
-          sql`${rowUserId} = ${userId}`,
-          or(
-            and(
-              eq(oauthAdapterStorage.model, GRANT_LEDGER_PIN_MODEL),
-              sql`${oauthAdapterStorage.payload}->>'ledgerRepoId' = ${String(ledgerRepoId)}`,
-            ),
-            and(
-              eq(oauthAdapterStorage.model, "Grant"),
-              sql`lower(${oauthAdapterStorage.payload}->>'accountId') = ${`${userId}:${ledgerId}`.toLowerCase()}`,
-              notInArray(oauthAdapterStorage.id, pinRows),
-            ),
-          ),
-        ),
-      );
-
-    await deleteGrants(db, revoked);
+    await deleteGrants(db, grantsPinnedTo(db, ledgerRepoId, ledgerId, userId));
   }
 
   // The provider's own read of a Grant row, so "live" cannot mean something

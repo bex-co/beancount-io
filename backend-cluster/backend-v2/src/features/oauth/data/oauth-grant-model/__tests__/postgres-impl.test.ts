@@ -99,17 +99,22 @@ describe("OauthGrantPostgresModel.revokeAllForUser", () => {
 // integration test) with grants pinned to that repository, to another one
 // and to none, held by two users.
 describe("OauthGrantPostgresModel.revokePinnedToLedger", () => {
-  it("deletes the grants whose stored pin names the repository, and every row issued under them, in one statement", async () => {
+  it("deletes the grants pinned to the repository or, unbound, naming the ledger, whoever holds them, and every row issued under them, in one statement", async () => {
     const { db, queries } = capturingDb();
 
-    await new OauthGrantPostgresModel().revokePinnedToLedger(db, 7);
+    await new OauthGrantPostgresModel().revokePinnedToLedger(
+      db,
+      7,
+      "Alice/Books",
+    );
 
     expect(queries).toHaveLength(1);
     const [{ text, values }] = queries;
     expect(text).toMatch(/^delete from "oauth_adapter_storage"/);
-    // The grants are the ones a LedgerPin row names, matched on the whole
-    // stored repository id.
-    const pinnedGrants = `select "id" from "oauth_adapter_storage" where ("oauth_adapter_storage"."model" = $N and "oauth_adapter_storage"."payload"->>'ledgerRepoId' = $N)`;
+    // The grants a LedgerPin row names, matched on the whole stored
+    // repository id, and the Grant rows no LedgerPin row names whose account
+    // id's ledger segment is the ledger's name, compared without case.
+    const pinnedGrants = `select "id" from "oauth_adapter_storage" where (("oauth_adapter_storage"."model" = $N and "oauth_adapter_storage"."payload"->>'ledgerRepoId' = $N) or ("oauth_adapter_storage"."model" = $N and lower(substr("oauth_adapter_storage"."payload"->>'accountId', length(split_part("oauth_adapter_storage"."payload"->>'accountId', ':', 1)) + 2)) = $N and "oauth_adapter_storage"."id" not in (select "id" from "oauth_adapter_storage" where "oauth_adapter_storage"."model" = $N)))`;
     const numbered = text.replace(/\$\d+/g, "$N");
     expect(numbered).toContain(
       `("oauth_adapter_storage"."model" = $N and "oauth_adapter_storage"."id" in (${pinnedGrants}))`,
@@ -117,8 +122,11 @@ describe("OauthGrantPostgresModel.revokePinnedToLedger", () => {
     expect(numbered).toContain(
       `"oauth_adapter_storage"."grant_id" in (${pinnedGrants})`,
     );
-    expect(text).not.toMatch(/like|accountId/i);
-    expect(values).toEqual(["Grant", "LedgerPin", "7", "LedgerPin", "7"]);
+    // Whoever holds them: no user segment is compared, and names are matched
+    // whole, never by prefix.
+    expect(text).not.toMatch(/like|split_part\([^)]*\) = /i);
+    const pinned = ["LedgerPin", "7", "Grant", "alice/books", "LedgerPin"];
+    expect(values).toEqual(["Grant", ...pinned, ...pinned]);
   });
 });
 
@@ -147,20 +155,14 @@ describe("OauthGrantPostgresModel.revokeUserPinnedToLedger", () => {
     expect(text).not.toMatch(/like/i);
     // An unbound grant is one no LedgerPin row names.
     expect(text).toMatch(/"oauth_adapter_storage"\."id" not in \(select/);
-    expect(values).toEqual([
-      "Grant",
+    const pinned = [
       "usr_bob",
       "LedgerPin",
       "7",
       "Grant",
-      "usr_bob:alice/books",
+      "alice/books",
       "LedgerPin",
-      "usr_bob",
-      "LedgerPin",
-      "7",
-      "Grant",
-      "usr_bob:alice/books",
-      "LedgerPin",
-    ]);
+    ];
+    expect(values).toEqual(["Grant", ...pinned, ...pinned]);
   });
 });

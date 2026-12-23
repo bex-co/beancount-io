@@ -46,7 +46,7 @@ export async function revokePinnedCredentials(
   await Promise.all([
     attempt("oauth_grant", () =>
       holder === undefined
-        ? models.oauthGrant.revokePinnedToLedger(db, ledgerRepoId)
+        ? models.oauthGrant.revokePinnedToLedger(db, ledgerRepoId, ledgerId)
         : models.oauthGrant.revokeUserPinnedToLedger(
             db,
             holder,

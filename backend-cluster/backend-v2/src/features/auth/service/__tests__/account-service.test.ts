@@ -1013,8 +1013,8 @@ describe("AccountService", () => {
           order.push("user row");
         });
         mockModels.oauthGrant.revokePinnedToLedger.mockImplementation(
-          async (_db: unknown, ledgerRepoId: number) => {
-            order.push(`revoke ${ledgerRepoId}`);
+          async (_db: unknown, ledgerRepoId: number, ledgerId: string) => {
+            order.push(`revoke ${ledgerRepoId} ${ledgerId}`);
           },
         );
         mockModels.apiKey.revokePinnedToLedger.mockImplementation(
@@ -1031,18 +1031,20 @@ describe("AccountService", () => {
           "list testuser",
           "purge",
           "user row",
-          "revoke 11",
+          "revoke 11 testuser/personal",
           "revoke keys 11 testuser/personal",
-          "revoke 12",
+          "revoke 12 testuser/household",
           "revoke keys 12 testuser/household",
         ]);
         expect(mockModels.oauthGrant.revokePinnedToLedger).toHaveBeenCalledWith(
           mockDb,
           11,
+          "testuser/personal",
         );
         expect(mockModels.oauthGrant.revokePinnedToLedger).toHaveBeenCalledWith(
           mockDb,
           12,
+          "testuser/household",
         );
       });
 
@@ -1080,7 +1082,7 @@ describe("AccountService", () => {
         ).toHaveBeenCalledTimes(2);
         expect(
           mockModels.oauthGrant.revokePinnedToLedger,
-        ).toHaveBeenLastCalledWith(mockDb, 12);
+        ).toHaveBeenLastCalledWith(mockDb, 12, "testuser/household");
         expect(logger.warn).toHaveBeenCalledWith(
           expect.any(String),
           expect.objectContaining({ userId, ledgerRepoId: 11, error: failure }),

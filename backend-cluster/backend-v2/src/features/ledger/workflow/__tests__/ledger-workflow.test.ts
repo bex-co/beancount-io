@@ -1660,6 +1660,7 @@ describe("LedgerWorkflow", () => {
       expect(models.oauthGrant.revokePinnedToLedger).toHaveBeenCalledWith(
         db,
         LEDGER_REPO_ID,
+        ledgerId,
       );
       expect(models.apiKey.revokePinnedToLedger).toHaveBeenCalledTimes(1);
       expect(models.apiKey.revokePinnedToLedger).toHaveBeenCalledWith(

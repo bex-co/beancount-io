@@ -81,8 +81,12 @@ async function fixture(
       revokeAllForUser: remove("oauth"),
       // w41 w1/m3/014: collaborators' grants pinned to a ledger the account
       // owned go once the deletion commits.
-      revokePinnedToLedger: async (_db: unknown, ledgerRepoId: number) => {
-        expect(ledgerRepoId).toBe(7);
+      revokePinnedToLedger: async (
+        _db: unknown,
+        ledgerRepoId: number,
+        ledgerId: string,
+      ) => {
+        expect([ledgerRepoId, ledgerId]).toEqual([7, "ada/personal"]);
         effects.push("pinned-oauth");
       },
     },
