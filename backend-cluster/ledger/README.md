@@ -843,12 +843,14 @@ postings with no subquery:
   `number` key keeps a call named `number()` so `PIVOT BY …, number` still
   finds it;
 - `SELECT DISTINCT` with no `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate,
-  over items it can read, and an `ORDER BY` that names only those items, runs
-  as a `GROUP BY` of every item's key. Both keep the first of each set of
-  equal rows, in order. When that `ORDER BY` sorts by an amount or position,
-  the stock sort keys are projected as hidden trailing SELECT columns
-  referenced by ordinal in `ORDER BY` and stripped from the answer
-  (w31-routine/497);
+  over items it can read, runs as a `GROUP BY` of every item's key. Both keep
+  the first of each set of equal rows, in order. When an `ORDER BY` sorts by a
+  selected amount or position, the stock sort keys are projected as hidden
+  trailing SELECT columns referenced by ordinal in `ORDER BY` and stripped
+  from the answer (w31-routine/497). When it names a key left out of the SELECT, the rows are
+  sorted in a subquery first (w6/055). Amounts and positions that differ only
+  in written places (`2 USD`, `2.00 USD`) are one row here, where stock's
+  `DISTINCT` lists both;
 - strings, dates, accounts and integers group as written, as they did. A
   set and an inventory are refused (below).
 
@@ -1005,11 +1007,20 @@ A key need not be selected. Since 0.25 `ORDER BY` also reads a column or
 aggregate the SELECT leaves out over a `FROM (SELECT …)` and in a grouped query
 over a table (`SELECT account FROM #postings GROUP BY account ORDER BY
 count(*) DESC`), which 0.24 refused; `yarn verify:rustledger` checks both
-(`verifyHiddenOrderKeys`, w6/024). `SELECT DISTINCT` with such a key still
-differs from stock, which sorts the rows and then keeps the first of each:
-`SELECT DISTINCT payee ORDER BY date DESC` repeats a payee once per date, and
-over a table or a subquery each payee ranks by its first row, not its latest.
-Group instead: `SELECT payee GROUP BY payee ORDER BY max(date) DESC`.
+(`verifyHiddenOrderKeys`, w6/024).
+
+`SELECT DISTINCT` may leave its key out too. Stock sorts the rows, keeps the
+first of each set of equal ones, and then applies `LIMIT`, so
+`SELECT DISTINCT payee ORDER BY date DESC` lists each payee once, at its latest
+date. The engine repeats a payee once per date over the default postings, and
+over a table or a subquery ranks each payee by its first row. So such a SELECT,
+in a subquery too, runs as `SELECT DISTINCT * FROM (SELECT payee ORDER BY date
+DESC)` (`withStockDistinctOrder` in `stock-distinct-order.ts`, w6/055), and one
+the `GROUP BY` rewrite above reads sorts its values and group keys in a
+subquery and groups those. The oracle queries `distinct-order-*` (fixture
+`distinct-order.bean`) pin the answers against stock, and
+`yarn verify:rustledger` fails its raw check once the engine sorts first. One
+with a `PIVOT BY` runs as written.
 
 ## BQL `ORDER BY` of many keys
 

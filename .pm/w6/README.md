@@ -543,7 +543,6 @@ linked under Dropped.
 - [035](./blocked/035.md) — Adopt FILTER_CURRENCY Position overload (minor; ledger; 35–50m after upstream support) — **blocked:** native and local API acceptance pass; the hosted check waits for the owner to deploy the 0.25.0 ledger service.
 
 - [037](./blocked/037.md) — Adopt short-circuit BQL logical guards (minor; ledger; 45–60m after upstream support) — **blocked:** native and local API acceptance pass; the hosted check waits for the owner to deploy the 0.25.0 ledger service.
-- [055](055.md) — Answer `SELECT DISTINCT` ordered by an unselected key as stock does (minor; ledger; ~60m)
 
 ## Continuation decisions — 2026-10-19
 

@@ -277,6 +277,7 @@ import { withStockCostLabel } from "./cost-label-column";
 import { withStockParentLeaf } from "./parent-leaf-functions";
 import { withStockGetpriceCase } from "./stock-getprice-case";
 import { withStockIntegerArguments } from "./stock-integer-arguments";
+import { withStockDistinctOrder } from "./stock-distinct-order";
 import { withStockGroupKeys, withStockOrderKeys } from "./stock-group-keys";
 import { withStockOnly } from "./stock-only";
 import { splitcompIndexError, withStockSplitcomp } from "./stock-splitcomp";
@@ -2953,7 +2954,8 @@ function withStockArguments(query: string): string {
  * a `getprice()` or `convert()` date that reads NULL (w31-routine/643), a
  * negative `splitcomp()` index and a `getprice()` currency in any case
  * (w6/050), a `sum()` of a group whose values are all NULL, which reads
- * its type's zero (w31-routine/652), and a unary minus of NULL
+ * its type's zero (w31-routine/652), a `SELECT DISTINCT` ordered by a key it
+ * does not select (w6/055), and a unary minus of NULL
  * (w31-routine/651): each text the engine refuses for a minus runs again
  * with each minus as `neg()`, and keeps the column names of the query as
  * written. Since 0.25 the engine
@@ -3005,7 +3007,7 @@ function queryAsStock(
   // Last, so the integer arguments the other rewrites build are read too and
   // the `parent()` and `leaf()` calls a negative `root()` count or
   // `splitcomp()` index runs as stay the engine's own (w31-routine/641, w6/050).
-  const withoutOnly = withStockArguments(
+  const singles = withStockArguments(
     withStockParentLeaf(
       withStockCostLabel(
         // After the GROUP BY keys: a SELECT DISTINCT they ran as a GROUP BY
@@ -3019,7 +3021,11 @@ function queryAsStock(
   // Applied last so a `filter_currency()` / empty-table `convert()` refusal
   // retries `withoutOnly` without discarding the other stock rewrites
   // (w31-routine/507).
-  const rewritten = withStockOnly(withoutOnly);
+  const only = withStockOnly(singles);
+  // A SELECT DISTINCT ordered by a key it does not select sorts its rows in a
+  // subquery, which the rewrites above do not read (w6/055).
+  const withoutOnly = withStockDistinctOrder(singles);
+  const rewritten = withStockDistinctOrder(only);
   // No text reaches the engine whose `*` items stand for more columns than a
   // query can name (w31-routine/383), whose ORDER BY keys it would take seconds to
   // find, even when the stock ORDER BY keys grew it past the limit the
@@ -3078,10 +3084,16 @@ function queryAsStock(
     // refusal of one stock answers (w31-routine/641), and no answer is another
     // component or a missing price (w6/050).
     const asWritten = withStockArguments(dates.query);
-    const fallback =
-      ran === asWritten
-        ? dates.finish(result)
-        : dates.finish(tooWide(asWritten) ?? queryText(asWritten)[0]);
+    const sorted = withStockDistinctOrder(asWritten);
+    let answer =
+      ran === sorted ? result : (tooWide(sorted) ?? queryText(sorted)[0]);
+    if (sorted !== asWritten && hasError(answer)) {
+      // Only for the error of the user's own text: its rows are the engine's
+      // reading of the DISTINCT, not stock's (w6/055).
+      const unsorted = tooWide(asWritten) ?? queryText(asWritten)[0];
+      if (hasError(unsorted)) answer = unsorted;
+    }
+    const fallback = dates.finish(answer);
     // A syntax error inside the expanded SELECT (for example `BALANCES WHERE
     // year =` hitting the synthetic `GROUP BY account`) reports the user's own
     // `BALANCES` syntax error when the original query is also a syntax error

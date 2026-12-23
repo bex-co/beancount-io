@@ -59,14 +59,15 @@ import {
  *   key resolves to it, and a call resolves to the column its function is
  *   named after, so `PIVOT BY payee, number` still finds its key.
  * - `SELECT DISTINCT` with no `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate,
- *   whose items are all scalar columns, numbers, amounts or positions, and
- *   whose `ORDER BY` names only its items, runs as a `GROUP BY` of every
+ *   whose items are all scalar columns, numbers, amounts or positions, runs as a `GROUP BY` of every
  *   item's key. Both keep the first row of each set of equal rows, in the
  *   order the rows came. When that `ORDER BY` sorts by an amount or
  *   position, the stock order keys are projected as hidden trailing SELECT
  *   columns referenced by ordinal in `ORDER BY` and stripped by `finish`
  *   (w31-routine/497), so rewriting `DISTINCT` as `GROUP BY` does not revert
- *   ordering to rustledger's numeric-only sort.
+ *   ordering to rustledger's numeric-only sort. When the `ORDER BY` names a
+ *   key it does not select, the rows are sorted in a subquery first
+ *   ({@link rewriteSortedDistinct}, w6/055).
  * - A key whose type this cannot read (a date, a string, a set, a value it
  *   does not know) stays as written: it groups as it did before.
  *
@@ -256,11 +257,7 @@ export function withStockOrderKeys(query: string): string {
     const { named, direction } = split;
     const expr = resolveKey(query, named, statement);
     if (expr === undefined) continue;
-    const keys =
-      statement.distinct === undefined &&
-      expr.trim().toLowerCase() === "other_accounts"
-        ? ["joinstr(other_accounts)"]
-        : stockOrderKeys(expr, classify(expr));
+    const keys = stockOrderKeys(expr, classify(expr));
     if (keys === undefined) continue;
     const suffix = direction === undefined ? "" : ` ${direction.text}`;
     edits.push({
@@ -288,6 +285,9 @@ const RANKED_CURRENCIES = [
 
 /** The keys that order `expr` as stock does, or `undefined` when it already does. */
 function stockOrderKeys(expr: string, kind: Kind): string[] | undefined {
+  if (expr.trim().toLowerCase() === "other_accounts") {
+    return ["joinstr(other_accounts)"];
+  }
   if (kind === "amount") return [`currency(${expr})`, `number(${expr})`];
   if (kind === "position") {
     return [
@@ -524,7 +524,9 @@ function rewriteDistinct(
         statement,
         itemIndexByNorm,
       );
-      if (itemIndex === undefined) return unchanged;
+      if (itemIndex === undefined) {
+        return rewriteSortedDistinct(query, statement, kinds, itemIndexByNorm);
+      }
       const expr = (items[itemIndex] as Item).expr;
       const kind = kinds[itemIndex] as Kind;
       const norm = itemNorms[itemIndex] as string;
@@ -572,6 +574,82 @@ function rewriteDistinct(
       hiddenCount === 0
         ? identity
         : (result) => dropHiddenColumns(result, hiddenCount, minColumns),
+  };
+}
+
+/**
+ * {@link rewriteDistinct} of a SELECT whose `ORDER BY` reads a key it does not
+ * select (w6/055). A `GROUP BY` would sort each group by its first row, where
+ * stock sorts the rows and then keeps the first of each, so the rows are
+ * sorted in a subquery that holds each item's value and group key:
+ * `SELECT v1, … FROM (SELECT <item> AS v1, …, <key> AS k1, … ORDER BY …)
+ * GROUP BY k1, … LIMIT n`. The new names leave a column read in the sort keys
+ * its own name, as stock reads it there.
+ */
+function rewriteSortedDistinct(
+  query: string,
+  statement: Statement,
+  kinds: Kind[],
+  itemIndexByNorm: ReadonlyMap<string, number>,
+): { query: string; finish: (result: QueryResult) => QueryResult } {
+  const { distinct, items, listEnd, clauses } = statement;
+  const order = clauses.get("order") as Clause;
+  const sorts: string[] = [];
+  const sorted = new Set<number>();
+  for (const key of splitList(order.body)) {
+    const { named, direction } = orderKey(key ?? []) ?? {};
+    if (named === undefined) return { query, finish: identity };
+    const index = resolveOrderItemIndex(
+      query,
+      named,
+      statement,
+      itemIndexByNorm,
+    );
+    // An item that already sorted the rows sorts them no further.
+    if (index !== undefined && sorted.has(index)) continue;
+    if (index !== undefined) sorted.add(index);
+    const expr = index === undefined ? undefined : (items[index] as Item).expr;
+    const text = expr ?? spanText(query, named);
+    // An ordinal out of range fails in the query as written.
+    if (index === undefined && /^\d+$/.test(text)) {
+      return { query, finish: identity };
+    }
+    const suffix = direction === undefined ? "" : ` ${direction.text}`;
+    const parts = stockOrderKeys(text, classify(text)) ?? [
+      index === undefined ? text : `${index + 1}`,
+    ];
+    sorts.push(...parts.map((part) => `${part}${suffix}`));
+  }
+  const values = items.map((_, index) => `distinct_value_${index + 1}`);
+  const columns = items.map(({ expr }, index) => `${expr} AS ${values[index]}`);
+  const groups: string[] = [];
+  items.forEach(({ expr }, index) => {
+    const keys = stockKeys(expr, kinds[index] as Kind);
+    if (keys === undefined) {
+      groups.push(values[index] as string);
+      return;
+    }
+    for (const key of keys) {
+      const name = `distinct_key_${groups.length + 1}`;
+      columns.push(`${key} AS ${name}`);
+      groups.push(name);
+    }
+  });
+  const orderEnd = (order.body[order.body.length - 1] as Token).end;
+  return {
+    query: applyEdits(query, [
+      {
+        start: (distinct as Token).start,
+        end: listEnd,
+        text: `${values.join(", ")} FROM (SELECT ${columns.join(", ")}`,
+      },
+      {
+        start: order.keyword.start,
+        end: orderEnd,
+        text: ` ORDER BY ${sorts.join(", ")}) GROUP BY ${groups.join(", ")}`,
+      },
+    ]),
+    finish: identity,
   };
 }
 
@@ -627,7 +705,11 @@ function orderKey(
 }
 
 function normalized(text: string): string {
-  return text.toLowerCase().replace(/\s+/g, " ").trim();
+  return text
+    .replace(/'[^']*'|"[^"]*"|[^'"]+/g, (part) =>
+      /^['"]/.test(part) ? part : part.toLowerCase().replace(/\s+/g, " "),
+    )
+    .trim();
 }
 
 /**

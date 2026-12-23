@@ -166,6 +166,20 @@ describe("withStockGroupKeys", () => {
       "SELECT DISTINCT cost_number AS c ORDER BY c",
       `SELECT cost_number AS c GROUP BY ${COST} ORDER BY c`,
     ],
+    // DISTINCT ordered by a key it does not select sorts its rows in a
+    // subquery first (w6/055). A repeated item sorts them no further.
+    [
+      "SELECT DISTINCT number ORDER BY date DESC",
+      `SELECT distinct_value_1 FROM (SELECT number AS distinct_value_1, number(${N}) AS distinct_key_1  ORDER BY date DESC) GROUP BY distinct_key_1`,
+    ],
+    [
+      "SELECT DISTINCT payee AS p, number FROM postings WHERE number > 0 ORDER BY p DESC, date, 1 LIMIT 2",
+      `SELECT distinct_value_1, distinct_value_2 FROM (SELECT payee AS distinct_value_1, number AS distinct_value_2, number(${N}) AS distinct_key_2 FROM postings WHERE number > 0  ORDER BY 1 DESC, date) GROUP BY distinct_value_1, distinct_key_2 LIMIT 2`,
+    ],
+    [
+      "SELECT DISTINCT number ORDER BY weight DESC, other_accounts",
+      `SELECT distinct_value_1 FROM (SELECT number AS distinct_value_1, number(${N}) AS distinct_key_1  ORDER BY currency(weight) DESC, number(weight) DESC, joinstr(other_accounts)) GROUP BY distinct_key_1`,
+    ],
     // DISTINCT ordered by an amount or position projects hidden sort keys
     // and orders by their ordinals (w31-routine/497).
     [
@@ -290,13 +304,13 @@ describe("withStockGroupKeys", () => {
     "SELECT number, count(*) GROUP BY 3",
     "SELECT meta('x') AS m, count(*) GROUP BY m",
     "SELECT units(balance) AS u, count(*) GROUP BY u",
-    // No grouping; DISTINCT over an aggregate, an unread item, HAVING, an
-    // ORDER BY that names no item, or a wildcard.
+    // No grouping; DISTINCT over an aggregate, an unread item, an ordinal out
+    // of range, or a wildcard.
     "SELECT number, payee WHERE number > 1",
     "SELECT DISTINCT number, count(*)",
     "SELECT DISTINCT number, balance",
     "SELECT DISTINCT number, meta('x')",
-    "SELECT DISTINCT number ORDER BY date",
+    "SELECT DISTINCT number ORDER BY date, 2",
     "SELECT DISTINCT *",
     // Another table, a subquery, or more than one SELECT.
     "SELECT number, count(*) FROM #prices GROUP BY number",

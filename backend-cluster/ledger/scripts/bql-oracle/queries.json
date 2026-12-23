@@ -3507,5 +3507,149 @@
     "ledger": "null-negation.bean",
     "source": "w31-routine/652",
     "query": "SELECT sum(cost_number) AS s, sum(cost_number) + 1 AS t WHERE account = 'Nope'"
+  },
+  {
+    "id": "distinct-order-default",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee ORDER BY date DESC"
+  },
+  {
+    "id": "distinct-order-default-asc",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee ORDER BY date"
+  },
+  {
+    "id": "distinct-order-default-limit",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee ORDER BY date DESC LIMIT 2"
+  },
+  {
+    "id": "distinct-order-postings",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee FROM postings ORDER BY date DESC"
+  },
+  {
+    "id": "distinct-order-postings-asc-limit",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee FROM postings ORDER BY date ASC LIMIT 3"
+  },
+  {
+    "id": "distinct-order-hash-postings",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee FROM #postings ORDER BY date DESC LIMIT 3"
+  },
+  {
+    "id": "distinct-order-subquery",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee FROM (SELECT payee, date, number, account FROM postings) ORDER BY date DESC"
+  },
+  {
+    "id": "distinct-order-subquery-asc-limit",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee FROM (SELECT payee, date, number, account FROM postings) ORDER BY date LIMIT 3"
+  },
+  {
+    "id": "distinct-order-in-subquery",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT payee AS p FROM (SELECT DISTINCT payee ORDER BY date DESC LIMIT 3)"
+  },
+  {
+    "id": "distinct-order-in-subquery-count",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT count(*) AS n FROM (SELECT DISTINCT payee ORDER BY date DESC)"
+  },
+  {
+    "id": "distinct-order-transactions",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee FROM #transactions ORDER BY date DESC, narration"
+  },
+  {
+    "id": "distinct-order-ties",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee, account WHERE number > 0 ORDER BY month, length(narration) DESC"
+  },
+  {
+    "id": "distinct-order-two-keys",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT account, payee ORDER BY date DESC, number LIMIT 6"
+  },
+  {
+    "id": "distinct-order-mixed-keys",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee AS who, account ORDER BY who DESC, date, 2"
+  },
+  {
+    "id": "distinct-order-null-key",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee ORDER BY cost_number DESC, date"
+  },
+  {
+    "id": "distinct-order-alias-shadows",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee AS date ORDER BY date DESC"
+  },
+  {
+    "id": "distinct-order-number",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT number WHERE account ~ 'Food' ORDER BY date DESC"
+  },
+  {
+    "id": "distinct-order-number-limit",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee, number AS n WHERE number > 0 ORDER BY date DESC, n LIMIT 4"
+  },
+  {
+    "id": "distinct-order-position",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT position WHERE account = 'Assets:Broker' ORDER BY date DESC, cost_number"
+  },
+  {
+    "id": "distinct-order-by-amount",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee WHERE account ~ 'Expenses' ORDER BY units(position) DESC"
+  },
+  {
+    "id": "distinct-order-amount-and-date",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT weight, account WHERE account ~ 'Expenses' AND number != 4.5 ORDER BY weight DESC, date LIMIT 3"
+  },
+  {
+    "id": "distinct-order-grouped",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee GROUP BY payee, date ORDER BY date DESC"
+  },
+  {
+    "id": "distinct-order-grouped-aggregate",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT payee GROUP BY payee, account ORDER BY count(*) DESC, max(date) DESC, account"
+  },
+  {
+    "id": "distinct-order-cost-label",
+    "ledger": "distinct-order.bean",
+    "source": "w6/055",
+    "query": "SELECT DISTINCT account, cost_label ORDER BY date DESC, account"
   }
 ]

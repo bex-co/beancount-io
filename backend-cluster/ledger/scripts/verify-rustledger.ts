@@ -15223,6 +15223,57 @@ async function verifyHiddenOrderKeys(): Promise<void> {
       [["Cy"], ["Cafe"]],
     );
   }
+  // A SELECT DISTINCT sorts the rows, then keeps the first of each (w6/055).
+  // The last date of each payee: Cafe 2026-02-01, none 2025-02-20,
+  // Ada 2025-02-10, Cy 2025-02-05, Bob 2025-01-20; the first: none 2024-12-31,
+  // Ada 2025-01-10, Bob 2025-01-20, Cy 2025-02-05, Cafe 2025-03-05.
+  const latest = [["Cafe"], [null], ["Ada"], ["Cy"], ["Bob"]];
+  const oldest = [[null], ["Ada"], ["Bob"], ["Cy"], ["Cafe"]];
+  for (const from of ["", "FROM postings", "FROM #postings", nested]) {
+    const select = `SELECT DISTINCT payee ${from}`;
+    await check(`${select} ORDER BY date DESC`, ["payee"], latest);
+    await check(`${select} ORDER BY date`, ["payee"], oldest);
+    await check(
+      `${select} ORDER BY date DESC LIMIT 2`,
+      ["payee"],
+      latest.slice(0, 2),
+    );
+    await check(
+      `${select} ORDER BY date LIMIT 4`,
+      ["payee"],
+      oldest.slice(0, 4),
+    );
+    await check(
+      `SELECT * FROM (${select} ORDER BY date DESC LIMIT 3)`,
+      ["payee"],
+      latest.slice(0, 3),
+    );
+    await rejects(
+      () => tableOf(`${select} ORDER BY missing`),
+      /column 'missing' not found/,
+      "a key no row has is still refused (w6/055)",
+    );
+  }
+  const raw = async (query: string) =>
+    (
+      await withLedger(
+        { "main.bean": HIDDEN_KEYS_LEDGER },
+        "main.bean",
+        (ledger) => ledger.query(query),
+      )
+    ).rows;
+  const [rawDefault, rawPostings] = [
+    await raw("SELECT DISTINCT payee ORDER BY date DESC"),
+    await raw("SELECT DISTINCT payee FROM postings ORDER BY date DESC"),
+  ];
+  assert(
+    rawDefault.length > latest.length &&
+      JSON.stringify(rawPostings) !== JSON.stringify(latest),
+    "the raw engine still keeps a SELECT DISTINCT's rows before it sorts them by an unselected key, so stock-distinct-order.ts and the sorted subquery in stock-group-keys.ts are load-bearing (w6/055)",
+  );
+  console.log(
+    "✓ SELECT DISTINCT sorts by keys it leaves out before keeping each row once, as stock (w6/055)",
+  );
   await rejects(
     () => tableOf(`SELECT account ${due} ORDER BY missing`),
     /column 'missing' not found/,

@@ -2751,6 +2751,714 @@
       ],
       "source": "w31-routine/161"
     },
+    "distinct-order-alias-shadows": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "date"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee AS date ORDER BY date DESC",
+      "rows": [
+        [
+          "Cy"
+        ],
+        [
+          "Broker"
+        ],
+        [
+          "Bob"
+        ],
+        [
+          "Ann"
+        ],
+        [
+          null
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-amount-and-date": {
+      "columns": [
+        {
+          "dtype": "Amount",
+          "name": "weight"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT weight, account WHERE account ~ 'Expenses' AND number != 4.5 ORDER BY weight DESC, date LIMIT 3",
+      "rows": [
+        [
+          [
+            "9",
+            "USD"
+          ],
+          "Expenses:Food"
+        ],
+        [
+          [
+            "2",
+            "USD"
+          ],
+          "Expenses:Food"
+        ],
+        [
+          [
+            "-1",
+            "USD"
+          ],
+          "Expenses:Food"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-by-amount": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee WHERE account ~ 'Expenses' ORDER BY units(position) DESC",
+      "rows": [
+        [
+          "Ann"
+        ],
+        [
+          "Bob"
+        ],
+        [
+          null
+        ],
+        [
+          "Cy"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-cost-label": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "cost_label"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT account, cost_label ORDER BY date DESC, account",
+      "rows": [
+        [
+          "Assets:Broker",
+          null
+        ],
+        [
+          "Assets:Cash",
+          ""
+        ],
+        [
+          "Expenses:Food",
+          ""
+        ],
+        [
+          "Expenses:Travel",
+          ""
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-default": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee ORDER BY date DESC",
+      "rows": [
+        [
+          "Broker"
+        ],
+        [
+          null
+        ],
+        [
+          "Cy"
+        ],
+        [
+          "Bob"
+        ],
+        [
+          "Ann"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-default-asc": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee ORDER BY date",
+      "rows": [
+        [
+          "Ann"
+        ],
+        [
+          "Bob"
+        ],
+        [
+          null
+        ],
+        [
+          "Cy"
+        ],
+        [
+          "Broker"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-default-limit": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee ORDER BY date DESC LIMIT 2",
+      "rows": [
+        [
+          "Broker"
+        ],
+        [
+          null
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-grouped": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee GROUP BY payee, date ORDER BY date DESC",
+      "rows": [
+        [
+          "Broker"
+        ],
+        [
+          null
+        ],
+        [
+          "Cy"
+        ],
+        [
+          "Bob"
+        ],
+        [
+          "Ann"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-grouped-aggregate": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee GROUP BY payee, account ORDER BY count(*) DESC, max(date) DESC, account",
+      "rows": [
+        [
+          "Broker"
+        ],
+        [
+          null
+        ],
+        [
+          "Bob"
+        ],
+        [
+          "Ann"
+        ],
+        [
+          "Cy"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-hash-postings": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee FROM #postings ORDER BY date DESC LIMIT 3",
+      "rows": [
+        [
+          "Broker"
+        ],
+        [
+          null
+        ],
+        [
+          "Cy"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-in-subquery": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "p"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT payee AS p FROM (SELECT DISTINCT payee ORDER BY date DESC LIMIT 3)",
+      "rows": [
+        [
+          "Broker"
+        ],
+        [
+          null
+        ],
+        [
+          "Cy"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-in-subquery-count": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT count(*) AS n FROM (SELECT DISTINCT payee ORDER BY date DESC)",
+      "rows": [
+        [
+          5
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-mixed-keys": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "who"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee AS who, account ORDER BY who DESC, date, 2",
+      "rows": [
+        [
+          "Cy",
+          "Assets:Cash"
+        ],
+        [
+          "Cy",
+          "Expenses:Travel"
+        ],
+        [
+          "Broker",
+          "Assets:Broker"
+        ],
+        [
+          "Broker",
+          "Assets:Cash"
+        ],
+        [
+          "Bob",
+          "Assets:Cash"
+        ],
+        [
+          "Bob",
+          "Expenses:Food"
+        ],
+        [
+          "Ann",
+          "Assets:Cash"
+        ],
+        [
+          "Ann",
+          "Expenses:Food"
+        ],
+        [
+          null,
+          "Assets:Cash"
+        ],
+        [
+          null,
+          "Expenses:Food"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-null-key": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee ORDER BY cost_number DESC, date",
+      "rows": [
+        [
+          "Broker"
+        ],
+        [
+          "Ann"
+        ],
+        [
+          "Bob"
+        ],
+        [
+          null
+        ],
+        [
+          "Cy"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-number": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT number WHERE account ~ 'Food' ORDER BY date DESC",
+      "rows": [
+        [
+          "-1"
+        ],
+        [
+          "4.50"
+        ],
+        [
+          "9"
+        ],
+        [
+          "-2"
+        ],
+        [
+          "2"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-number-limit": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee, number AS n WHERE number > 0 ORDER BY date DESC, n LIMIT 4",
+      "rows": [
+        [
+          "Broker",
+          "5"
+        ],
+        [
+          null,
+          "1"
+        ],
+        [
+          "Bob",
+          "4.50"
+        ],
+        [
+          "Cy",
+          "30"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-position": {
+      "columns": [
+        {
+          "dtype": "Position",
+          "name": "position"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT position WHERE account = 'Assets:Broker' ORDER BY date DESC, cost_number",
+      "rows": [
+        [
+          [
+            [
+              "5",
+              "ACME"
+            ],
+            [
+              "10",
+              "USD",
+              "2025-01-06",
+              null
+            ]
+          ]
+        ],
+        [
+          [
+            [
+              "5",
+              "ACME"
+            ],
+            [
+              "12",
+              "USD",
+              "2025-01-06",
+              null
+            ]
+          ]
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-postings": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee FROM postings ORDER BY date DESC",
+      "rows": [
+        [
+          "Broker"
+        ],
+        [
+          null
+        ],
+        [
+          "Cy"
+        ],
+        [
+          "Bob"
+        ],
+        [
+          "Ann"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-postings-asc-limit": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee FROM postings ORDER BY date ASC LIMIT 3",
+      "rows": [
+        [
+          "Ann"
+        ],
+        [
+          "Bob"
+        ],
+        [
+          null
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-subquery": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee FROM (SELECT payee, date, number, account FROM postings) ORDER BY date DESC",
+      "rows": [
+        [
+          "Broker"
+        ],
+        [
+          null
+        ],
+        [
+          "Cy"
+        ],
+        [
+          "Bob"
+        ],
+        [
+          "Ann"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-subquery-asc-limit": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee FROM (SELECT payee, date, number, account FROM postings) ORDER BY date LIMIT 3",
+      "rows": [
+        [
+          "Ann"
+        ],
+        [
+          "Bob"
+        ],
+        [
+          null
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-ties": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee, account WHERE number > 0 ORDER BY month, length(narration) DESC",
+      "rows": [
+        [
+          null,
+          "Assets:Cash"
+        ],
+        [
+          "Ann",
+          "Expenses:Food"
+        ],
+        [
+          "Bob",
+          "Expenses:Food"
+        ],
+        [
+          "Cy",
+          "Expenses:Travel"
+        ],
+        [
+          "Broker",
+          "Assets:Broker"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-transactions": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT payee FROM #transactions ORDER BY date DESC, narration",
+      "rows": [
+        [
+          "Broker"
+        ],
+        [
+          null
+        ],
+        [
+          "Bob"
+        ],
+        [
+          "Cy"
+        ],
+        [
+          "Ann"
+        ]
+      ],
+      "source": "w6/055"
+    },
+    "distinct-order-two-keys": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        }
+      ],
+      "ledger": "distinct-order.bean",
+      "query": "SELECT DISTINCT account, payee ORDER BY date DESC, number LIMIT 6",
+      "rows": [
+        [
+          "Assets:Cash",
+          "Broker"
+        ],
+        [
+          "Assets:Broker",
+          "Broker"
+        ],
+        [
+          "Expenses:Food",
+          null
+        ],
+        [
+          "Assets:Cash",
+          null
+        ],
+        [
+          "Assets:Cash",
+          "Cy"
+        ],
+        [
+          "Assets:Cash",
+          "Bob"
+        ]
+      ],
+      "source": "w6/055"
+    },
     "double-semicolon-bare": {
       "columns": [
         {
@@ -21299,5 +22007,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "241b4af369b21b8328f011757434e8381e1f036c05b4ed9e8f76700ccb589bb8"
+  "sourceHash": "86342444c9cb378ae83b10cdb126fe6c69b08156afc91c15b92afd0dbd48ec4b"
 }
