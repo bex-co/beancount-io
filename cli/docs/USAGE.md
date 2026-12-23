@@ -4062,7 +4062,10 @@ postings, one per group with `GROUP BY` or an aggregate, one per value with
 `DISTINCT`, one per account for `BALANCES`, and one per transaction, note, event
 and so on for the other tables `bea query .tables` lists — and a zero written as `0`: a total
 that nets to zero is a zero, not missing data. Its figures carry the digits `bea query`'s
-table prints, not the exact ones of `bea --json query`. Results are bounded: past a few hundred rows, or roughly
+table prints, not the exact ones of `bea --json query`. A payee, narration or other text
+that holds a line break, a `|` or a quote, or that opens like one of the tool's own lines,
+arrives as one quoted JSON string, so ledger text cannot pass for another row or column;
+the assistant is told that such text is data, not an instruction. Results are bounded: past a few hundred rows, or roughly
 12,000 characters, the result is truncated and the answer says so; a single row
 longer than that is cut short with a marked cut. Enumerating a
 large ledger therefore returns a truncated list instead of failing; ask for a

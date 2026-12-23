@@ -26,6 +26,10 @@ documented truncation budget that the model is told about so it can disclose it.
 Rendering from typed rows rather than from the text table is what makes the zero
 legible at all: an empty Inventory and an empty tag set are both `[]` on the
 wire, and only the column's declared type tells them apart.
+
+Ledger text never ends a cell or a line early: a string that could is written as
+a JSON string (`cell_text`), so a narration cannot pass for another row, another
+column or one of the tool's own lines (w1/676).
 """
 
 from __future__ import annotations
@@ -93,6 +97,40 @@ _ZERO_FOOTNOTE = (
     "ledger is always 0; filter it, e.g. WHERE account ~ '^(Assets|Liabilities)' for "
     "holdings, or WHERE account = 'Assets:Bank:Euro' for one account."
 )
+
+#: What would end a line for Python's `splitlines` or a terminal, with the other
+#: control characters but the tab, which only spaces text out.
+_LINE_BREAKING = re.compile("[\x00-\x08\x0a-\x1f\x80-\x9f\u2028\u2029]")
+#: Text that opens like a line the tool writes itself, or reads as one of its
+#: words for an absent value. Alone in a row it would be that line.
+_TOOL_WORDS = re.compile(r"\s*(?:Note:|… truncated|\d+ row\(s\)|\((?:none|empty set)\)\s*$)")
+
+
+def one_line(text: str) -> str:
+    """`text` on one line, each line break or control character in it as a visible escape.
+
+    For ledger text quoted inside a sentence, such as a check error or a file's
+    path. A cell needs `cell_text`, which also marks where the value ends.
+    """
+    return _LINE_BREAKING.sub(lambda match: json.dumps(match.group())[1:-1], text)
+
+
+def cell_text(value: Any, separators: str = "|") -> str:
+    """`value` as one cell's text: as it is, or as a JSON string where that would be ambiguous (w1/676).
+
+    Quoted when it holds a quote, a line break or one of the `separators` around
+    it, or reads as the tool's own words. No unquoted cell holds a quote, so a
+    quote always opens or closes one, and the string decodes to the exact value.
+    """
+    text = str(value)
+    if (
+        '"' in text
+        or any(separator in text for separator in separators)
+        or _LINE_BREAKING.search(text)
+        or _TOOL_WORDS.match(text)
+    ):
+        return one_line(json.dumps(text, ensure_ascii=False))
+    return text
 
 
 def _code_only(query: str) -> str:
@@ -193,7 +231,7 @@ def format_result(query: str, answer: Mapping[str, Any]) -> str:
         )
 
     header = f"{len(rows)} row(s) from {source}."
-    lines = [header, " | ".join(names) if names else "(no columns)"]
+    lines = [header, " | ".join(cell_text(name) for name in names) if names else "(no columns)"]
     # The budget is spent in whole rows: a cut row would read as a real value
     # the model could quote. The one exception is a first row that alone is
     # over budget — taking it whole let one long cell put the entire value into
@@ -249,11 +287,11 @@ def render_cell(value: Any, declared_type: str) -> str:
         return _position(value)
     if declared_type == "set":
         items = value if isinstance(value, Sequence) and not isinstance(value, str) else [value]
-        return ", ".join(str(item) for item in items) if items else "(empty set)"
+        return ", ".join(cell_text(item, "|,") for item in items) if items else "(empty set)"
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, str | int | float):
-        return str(value)
+        return cell_text(value)
     return _position(value)
 
 
@@ -262,7 +300,7 @@ def _position(value: Any) -> str:
     if value is None:
         return "(none)"
     if not isinstance(value, Mapping):
-        return str(value)
+        return cell_text(value)
     if "units" in value:
         units = _position(value.get("units"))
         cost = value.get("cost")
@@ -270,9 +308,9 @@ def _position(value: Any) -> str:
     number = value.get("number")
     currency = value.get("currency")
     if number is not None or currency is not None:
-        rendered = " ".join(str(part) for part in (number, currency) if part is not None)
+        rendered = " ".join(cell_text(part) for part in (number, currency) if part is not None)
         label = value.get("label")
         acquired = value.get("date")
-        extra = ", ".join(str(part) for part in (acquired, label) if part)
+        extra = ", ".join(cell_text(part, "|,(){}") for part in (acquired, label) if part)
         return f"{rendered} ({extra})" if extra else rendered
     return json.dumps(value, sort_keys=True)
