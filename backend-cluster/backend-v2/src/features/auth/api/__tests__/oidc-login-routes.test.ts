@@ -79,6 +79,7 @@ describe("setOidcLoginRoutes", () => {
       code: "c",
       state: "s1",
       cookieState: "s1",
+      sessionUserId: undefined,
       ip: "1.2.3.4",
     });
     expect(c.cookies.set).toHaveBeenCalledWith(
@@ -88,6 +89,21 @@ describe("setOidcLoginRoutes", () => {
     );
     expect(c.redirect).toHaveBeenCalledWith(
       "https://money.example.com/auth/callback",
+    );
+  });
+
+  it.each([
+    ["the signed-in account", "session", "user-1"],
+    ["no account for an API key", "apikey", undefined],
+  ])("finishes with %s", async (_case, method, sessionUserId) => {
+    const { oidc, handler, ctx } = setup();
+    const c = ctx(
+      { code: "c", state: "s1" },
+      { identity: { userId: "user-1", method } },
+    );
+    await handler(OIDC_CALLBACK_PATH)(c);
+    expect(oidc.finish).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionUserId }),
     );
   });
 });

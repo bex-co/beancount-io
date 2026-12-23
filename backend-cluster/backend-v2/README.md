@@ -258,6 +258,9 @@ unless you set `OIDC_LINK_BY_EMAIL=true`:
 - An account whose user unlinked the provider in Settings is not linked by
   email, even with `OIDC_LINK_BY_EMAIL=true` set before or after the unlink.
   That user links again in Settings to sign in with the provider.
+- A link started in Settings completes only if the browser comes back from the
+  provider still signed in to that account. Otherwise it is refused and nothing
+  is linked.
 - An unverified email or a blocked account is refused.
 
 `OIDC_ALLOWED_EMAILS` is a comma-separated list of verified emails that may use

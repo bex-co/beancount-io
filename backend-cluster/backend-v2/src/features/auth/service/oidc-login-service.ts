@@ -35,6 +35,8 @@ export interface OidcCallbackParams {
   state?: string;
   /** The `state` the start route stored in this browser's cookie. */
   cookieState?: string;
+  /** The account this browser is signed in to, if any. */
+  sessionUserId?: string;
   ip: string;
 }
 
@@ -179,6 +181,10 @@ export class OidcLoginService implements IOidcLoginService {
 
     try {
       if (!params.code) throw new OidcLoginFailure("failed");
+      // A link finishes only in the session that started it, still signed in.
+      if (record.linkUserId && record.linkUserId !== params.sessionUserId) {
+        throw new OidcLoginFailure("failed");
+      }
       const claims = await this.verifiedClaims(params.code, record);
       this.assertAllowed(claims);
       const userId = record.linkUserId

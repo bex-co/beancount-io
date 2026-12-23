@@ -179,8 +179,12 @@ function setup(options: {
     fetchImpl as unknown as typeof fetch,
   );
 
+  /** The callback carries the start's session unless `callbackSession` is given. */
   const signIn = async (
     params: { next?: string; linkTicket?: string; sessionUserId?: string } = {},
+    callbackSession: { sessionUserId?: string } = {
+      sessionUserId: params.sessionUserId,
+    },
   ) => {
     const { redirectUrl, state } = await service.start(params);
     if (!state) return new URL(redirectUrl);
@@ -190,6 +194,7 @@ function setup(options: {
         code: "c",
         state,
         cookieState: state,
+        sessionUserId: callbackSession.sessionUserId,
         ip: "1.2.3.4",
       }),
     );
@@ -456,6 +461,30 @@ describe("OidcLoginService", () => {
     expect(url.searchParams.get("oidcError")).toBe("failed");
     expect(models.oidcIdentity.link).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["no session", undefined],
+    ["another account's session", "user-2"],
+  ])(
+    "refuses a link whose callback arrives with %s",
+    async (_case, callbackUserId) => {
+      const { service, signIn, models } = setup({});
+      const linkUrl = new URL(await service.createLinkUrl("user-1"));
+      const url = await signIn(
+        {
+          linkTicket: linkUrl.searchParams.get("link")!,
+          next: "/settings/general",
+          sessionUserId: "user-1",
+        },
+        { sessionUserId: callbackUserId },
+      );
+      expect(url.pathname).toBe("/settings/general");
+      expect(url.searchParams.get("oidcError")).toBe("failed");
+      expect(models.oidcIdentity.link).not.toHaveBeenCalled();
+      expect(models.magicLinkToken.regenerateToken).not.toHaveBeenCalled();
+      expect(await service.isLinked("user-1")).toBe(false);
+    },
+  );
 
   it("returns an expired link to Settings", async () => {
     const { signIn } = setup({});
