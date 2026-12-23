@@ -40,7 +40,7 @@ jobs:
     name: bex Blueprint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Blueprint writes no hostname, internal address or input
         run: python3 scripts/check-bex-blueprint.py
       - name: Blueprint guard tests
@@ -52,7 +52,7 @@ jobs:
     name: Docker targets
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: OAuth key from AUTH_SECRET, Git through the proxy
         run: python3 scripts/check-docker-targets.py
       - name: Docker target guard tests
