@@ -1310,14 +1310,14 @@
           "location": {
             "type": "string",
             "format": "uri",
-            "description": "Dashboard URL with one-time authentication token",
+            "description": "Dashboard URL, with a one-time authentication token only for a request that sent an Authorization header",
             "example": "https://beancount.io/auth?oneTimeToken=507f1f77bcf86cd799439011"
           }
         },
         "required": [
           "location"
         ],
-        "description": "Redirect response to dashboard with one-time token for seamless authentication"
+        "description": "Redirect response to the dashboard"
       },
       "LedgerEditorError": {
         "type": "object",
@@ -2271,8 +2271,8 @@
     },
     "/ledger/editor/": {
       "get": {
-        "summary": "Redirect to dashboard with one-time authentication token",
-        "description": "Generates a one-time authentication token for the logged-in user and redirects to the dashboard.\n\nThis endpoint facilitates seamless authentication between the backend and dashboard by:\n1. Verifying the user's JWT token from cookies or Authorization header\n2. Creating a one-time authentication token\n3. Redirecting to the dashboard with the one-time token in the URL\n\nIf an optional ledgerId query parameter is provided:\n1. Validates the ledgerId query parameter\n2. Validates that the user owns the specified ledger\n3. Redirects to the dashboard ledger editor for the specific ledger\n\nThe one-time token can be exchanged for a full JWT token on the dashboard.",
+        "summary": "Redirect to the dashboard's ledger editor",
+        "description": "Kept for older mobile builds, which open the editor in a web view.\n\n- With an Authorization header, verifies the session token, creates a one-time token and redirects to the dashboard's sign-in callback with it.\n- With only the browser's session cookie, redirects straight to the page. No token is created.\n\nWith a ledgerId the destination is that ledger's editor; without one it is the dashboard's default page. The lang and theme query parameters are kept.",
         "tags": [
           "Ledger"
         ],
@@ -2296,7 +2296,7 @@
         ],
         "responses": {
           "302": {
-            "description": "Redirect to dashboard with one-time token",
+            "description": "Redirect to the dashboard",
             "content": {
               "application/json": {
                 "schema": {
@@ -2306,7 +2306,7 @@
             }
           },
           "400": {
-            "description": "Token not found, invalid token, or invalid ledgerId format",
+            "description": "Token not found, or invalid ledgerId format",
             "content": {
               "application/json": {
                 "schema": {
@@ -2317,16 +2317,6 @@
           },
           "401": {
             "description": "User not found or token invalid",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LedgerEditorError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "User does not have access to this ledger",
             "content": {
               "application/json": {
                 "schema": {

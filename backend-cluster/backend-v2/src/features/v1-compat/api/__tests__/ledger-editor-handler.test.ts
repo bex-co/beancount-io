@@ -1,390 +1,142 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import Koa from "koa";
 import Router from "@koa/router";
-import { AppConfig } from "@/config/config";
-import { setV1CompatRedirectRoutes } from "../redirect-handler";
+import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
+import { restErrorMiddleware } from "@/server/rest/error-middleware";
+import { COOKIE_NAME } from "@/shared/cookie-utils";
+import { base64UrlEncode } from "@/shared/str";
+import { setV1CompatRedirectRoutes } from "../redirect-handler";
 
-// Mock auth utils
-jest.mock("@/features/auth/utils/auth", () => ({
-  getTokenFromCtx: jest.fn(),
-}));
+const DASHBOARD = "https://dashboard.example.test";
+const SESSION = "synthetic-session";
+const bearer = { authorization: `Bearer ${SESSION}` };
+const cookie = { cookie: `${COOKIE_NAME}=${SESSION}` };
 
-// Mock shared utils
-jest.mock("@/shared/str", () => ({
-  parseLedgerId: jest.fn(),
-  base64UrlDecode: jest.fn((s: string) => s),
-}));
+describe("GET /ledger/editor/", () => {
+  const verify = jest.fn();
+  const getById = jest.fn();
+  const regenerateToken = jest.fn();
+  let server: http.Server;
 
-describe("setLedgerEditorHandler", () => {
-  /** What `jwt.verify` returns now: the user plus the token's own lifetime. */
-  const sessionVerification = (userId: string) => ({
-    userId,
-    issuedAt: 1_700_000_000,
-    expiresAt: 1_800_000_000,
-  });
-
-  let router: Router;
-  let mockServices: {
-    database: {
-      db: any;
-      models: {
-        jwt: { verify: jest.Mock };
-        magicLinkToken: { regenerateToken: jest.Mock };
-        user: { getById: jest.Mock };
-      };
-    };
-  };
-  let mockConfig: AppConfig;
-  let mockCtx: Router.RouterContext;
-  let getTokenFromCtx: jest.Mock;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-
-    // Mock router
-    router = new Router();
-    router.get = jest.fn();
-
-    // Mock services
-    mockServices = {
-      database: {
-        db: {} as any,
-        models: {
-          jwt: { verify: jest.fn() },
-          magicLinkToken: { regenerateToken: jest.fn() },
-          user: { getById: jest.fn() },
-        },
-      },
-    };
-
-    // Mock config
-    mockConfig = {
-      dashboard: {
-        url: "https://dashboard.example.com",
-      },
-    } as unknown as AppConfig;
-
-    // Mock context
-    mockCtx = {
-      query: {},
-      request: {
-        href: "https://example.com/ledger/editor/",
-      },
-      redirect: jest.fn(),
-      throw: jest.fn().mockImplementation((status: number, message: string) => {
-        const error: Error & { status?: number } = new Error(message);
-        error.status = status;
-        throw error;
-      }),
-    } as unknown as Router.RouterContext;
-
-    // Get the mocked function
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    getTokenFromCtx = require("@/features/auth/utils/auth").getTokenFromCtx;
-  });
-
-  it("should register GET /ledger/editor/ route", () => {
+  beforeAll(async () => {
+    const router = new Router();
+    // As the composition root installs it, ahead of every route.
+    router.use(restErrorMiddleware());
     setV1CompatRedirectRoutes(
       router,
-      mockServices as unknown as AppLayers,
-      mockConfig,
+      {
+        database: {
+          db: {},
+          models: {
+            jwt: { verify },
+            user: { getById },
+            magicLinkToken: { regenerateToken },
+          },
+        },
+      } as unknown as AppLayers,
+      { dashboard: { url: DASHBOARD } } as AppConfig,
     );
-
-    expect(router.get).toHaveBeenCalledWith(
-      "/ledger/editor/",
-      expect.any(Function),
-    );
+    const app = new Koa();
+    app.use(router.routes());
+    server = http.createServer(app.callback());
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   });
 
-  describe("GET /ledger/editor/ handler", () => {
-    let routeHandler: Router.Middleware;
+  afterAll(() => new Promise((done) => server.close(done)));
 
-    beforeEach(() => {
-      setV1CompatRedirectRoutes(
-        router,
-        mockServices as unknown as AppLayers,
-        mockConfig,
+  beforeEach(() => {
+    verify
+      .mockReset()
+      .mockImplementation(async (_db, token) =>
+        token === SESSION ? { userId: "user-1" } : null,
       );
-      // Get the handler function from the router.get mock call
-      const getCalls = (router.get as jest.Mock).mock.calls;
-      const editorRoute = getCalls.find(
-        (call) => call[0] === "/ledger/editor/",
-      );
-      routeHandler = editorRoute[1];
-    });
+    getById.mockReset().mockResolvedValue({ id: "user-1" });
+    regenerateToken.mockReset().mockResolvedValue({ id: "once" });
+  });
 
-    it("should redirect to dashboard with one-time token when token is valid", async () => {
-      const token = "valid-jwt-token";
-      const userId = "user123";
-      const oneTimeToken = { id: "onetime123" };
+  const open = (query: string, headers: Record<string, string>) =>
+    fetch(
+      `http://127.0.0.1:${(server.address() as AddressInfo).port}/ledger/editor/${query}`,
+      { headers, redirect: "manual" },
+    );
 
-      getTokenFromCtx.mockReturnValue(token);
-      mockServices.database.models.jwt.verify.mockResolvedValue(
-        sessionVerification(userId),
-      );
-      mockServices.database.models.magicLinkToken.regenerateToken.mockResolvedValue(
-        oneTimeToken,
-      );
+  const NEXT = "next=%2Fledger%2Falice%2Fbooks%2Ffiles%2Fcontent";
+  const legacyId = base64UrlEncode("alice/books");
 
-      await routeHandler(mockCtx, async () => {});
+  it.each([
+    ["", "/auth/callback?oneTimeToken=once"],
+    [
+      "?lang=zh&theme=dark",
+      "/auth/callback?oneTimeToken=once&lang=zh&theme=dark",
+    ],
+    ["?ledgerId=alice/books", `/auth/callback?oneTimeToken=once&${NEXT}`],
+    [
+      `?ledgerId=${legacyId}&lang=en`,
+      `/auth/callback?oneTimeToken=once&${NEXT}&lang=en`,
+    ],
+  ])("signs a bearer request in: %s", async (query, location) => {
+    // An old web view can hold a cookie as well; the header still decides.
+    for (const headers of [bearer, { ...bearer, ...cookie }]) {
+      const response = await open(query, headers);
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toBe(`${DASHBOARD}${location}`);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(regenerateToken).toHaveBeenLastCalledWith("user-1");
+    }
+  });
 
-      expect(getTokenFromCtx).toHaveBeenCalledWith(mockCtx);
-      expect(mockServices.database.models.jwt.verify).toHaveBeenCalledWith(
-        expect.any(Object),
-        token,
-      );
-      expect(
-        mockServices.database.models.magicLinkToken.regenerateToken,
-      ).toHaveBeenCalledWith(userId);
-      expect(mockCtx.redirect).toHaveBeenCalledWith(
-        "https://dashboard.example.com/auth/callback?oneTimeToken=onetime123",
-      );
-    });
+  it.each([
+    ["", "/"],
+    ["?lang=zh&theme=dark", "/?lang=zh&theme=dark"],
+    ["?ledgerId=alice/books", "/ledger/alice/books/files/content"],
+    [
+      `?ledgerId=${legacyId}&theme=light`,
+      "/ledger/alice/books/files/content?theme=light",
+    ],
+  ])("sends a cookie request to the page: %s", async (query, location) => {
+    const response = await open(query, cookie);
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(`${DASHBOARD}${location}`);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(regenerateToken).not.toHaveBeenCalled();
+  });
 
-    it("should throw 400 error when token not found", async () => {
-      getTokenFromCtx.mockReturnValue(null);
-
-      await expect(routeHandler(mockCtx, async () => {})).rejects.toThrow(
-        "token not found",
-      );
-
-      expect(mockServices.database.models.jwt.verify).not.toHaveBeenCalled();
-      expect(
-        mockServices.database.models.magicLinkToken.regenerateToken,
-      ).not.toHaveBeenCalled();
-      expect(mockCtx.redirect).not.toHaveBeenCalled();
-    });
-
-    it("should throw 400 error when token is undefined", async () => {
-      getTokenFromCtx.mockReturnValue(undefined);
-
-      await expect(routeHandler(mockCtx, async () => {})).rejects.toThrow(
-        "token not found",
-      );
-
-      expect(mockServices.database.models.jwt.verify).not.toHaveBeenCalled();
-      expect(
-        mockServices.database.models.magicLinkToken.regenerateToken,
-      ).not.toHaveBeenCalled();
-      expect(mockCtx.redirect).not.toHaveBeenCalled();
-    });
-
-    it("should throw 400 error when token is empty string", async () => {
-      getTokenFromCtx.mockReturnValue("");
-
-      await expect(routeHandler(mockCtx, async () => {})).rejects.toThrow(
-        "token not found",
-      );
-
-      expect(mockServices.database.models.jwt.verify).not.toHaveBeenCalled();
-      expect(
-        mockServices.database.models.magicLinkToken.regenerateToken,
-      ).not.toHaveBeenCalled();
-      expect(mockCtx.redirect).not.toHaveBeenCalled();
-    });
-
-    it("should preserve lang and theme query parameters in redirect URL", async () => {
-      const token = "valid-jwt-token";
-      const userId = "user123";
-      const oneTimeToken = { id: "onetime123" };
-
-      mockCtx.request.href =
-        "https://example.com/ledger/editor/?lang=zh&theme=dark";
-
-      getTokenFromCtx.mockReturnValue(token);
-      mockServices.database.models.jwt.verify.mockResolvedValue(
-        sessionVerification(userId),
-      );
-      mockServices.database.models.magicLinkToken.regenerateToken.mockResolvedValue(
-        oneTimeToken,
-      );
-
-      await routeHandler(mockCtx, async () => {});
-
-      expect(mockCtx.redirect).toHaveBeenCalledWith(
-        "https://dashboard.example.com/auth/callback?oneTimeToken=onetime123&lang=zh&theme=dark",
-      );
-    });
-
-    it("should preserve only lang when theme is not present", async () => {
-      const token = "valid-jwt-token";
-      const userId = "user123";
-      const oneTimeToken = { id: "onetime123" };
-
-      mockCtx.request.href = "https://example.com/ledger/editor/?lang=en";
-
-      getTokenFromCtx.mockReturnValue(token);
-      mockServices.database.models.jwt.verify.mockResolvedValue(
-        sessionVerification(userId),
-      );
-      mockServices.database.models.magicLinkToken.regenerateToken.mockResolvedValue(
-        oneTimeToken,
-      );
-
-      await routeHandler(mockCtx, async () => {});
-
-      expect(mockCtx.redirect).toHaveBeenCalledWith(
-        "https://dashboard.example.com/auth/callback?oneTimeToken=onetime123&lang=en",
-      );
-    });
-
-    describe("with ledgerId parameter", () => {
-      const parseLedgerId = jest.requireMock("@/shared/str").parseLedgerId;
-
-      it("should redirect to specific ledger editor when valid ledgerId is provided", async () => {
-        const token = "valid-jwt-token";
-        const userId = "user123";
-        const ledgerId = "base64encodedid";
-        const oneTimeToken = { id: "onetime123" };
-        const user = { _id: userId, username: "testuser" };
-
-        mockCtx.query = { ledgerId };
-        getTokenFromCtx.mockReturnValue(token);
-        mockServices.database.models.jwt.verify.mockResolvedValue(
-          sessionVerification(userId),
-        );
-        mockServices.database.models.user.getById.mockResolvedValue(user);
-        parseLedgerId.mockReturnValue({
-          ledgerOwner: "testuser",
-          ledgerName: "my-ledger",
-        });
-        mockServices.database.models.magicLinkToken.regenerateToken.mockResolvedValue(
-          oneTimeToken,
-        );
-
-        await routeHandler(mockCtx, async () => {});
-
-        expect(parseLedgerId).toHaveBeenCalledWith(ledgerId);
-        expect(mockServices.database.models.user.getById).toHaveBeenCalledWith(
-          expect.any(Object),
-          userId,
-        );
-        expect(mockCtx.redirect).toHaveBeenCalledWith(
-          "https://dashboard.example.com/auth/callback?oneTimeToken=onetime123&next=%2Fledger%2Ftestuser%2Fmy-ledger%2Ffiles%2Fcontent",
-        );
+  it.each(["", "?ledgerId=alice/books"])(
+    "answers 401 to an invalid bearer token, even beside a cookie: %s",
+    async (query) => {
+      const response = await open(query, {
+        ...cookie,
+        authorization: "Bearer expired",
       });
+      expect(response.status).toBe(401);
+      expect(regenerateToken).not.toHaveBeenCalled();
+    },
+  );
 
-      it("should preserve query params when redirecting with ledgerId", async () => {
-        const token = "valid-jwt-token";
-        const userId = "user123";
-        const ledgerId = "base64encodedid";
-        const oneTimeToken = { id: "onetime123" };
-        const user = { _id: userId, username: "testuser" };
+  it("answers 401 when the bearer's user is gone", async () => {
+    getById.mockResolvedValue(null);
+    const response = await open("?ledgerId=alice/books", bearer);
+    expect(response.status).toBe(401);
+    expect(regenerateToken).not.toHaveBeenCalled();
+  });
 
-        mockCtx.query = { ledgerId };
-        mockCtx.request.href =
-          "https://example.com/ledger/editor/?ledgerId=abc&lang=en&theme=light";
+  it.each([
+    ["no credential", "", {}],
+    ["a malformed ledgerId with a bearer", "?ledgerId=nope", bearer],
+    ["a malformed ledgerId with a cookie", "?ledgerId=nope", cookie],
+    ["a ledgerId that leaves the path", "?ledgerId=../x", cookie],
+  ])("answers 400 to %s", async (_name, query, headers) => {
+    const response = await open(query, headers as Record<string, string>);
+    expect(response.status).toBe(400);
+    expect(regenerateToken).not.toHaveBeenCalled();
+  });
 
-        getTokenFromCtx.mockReturnValue(token);
-        mockServices.database.models.jwt.verify.mockResolvedValue(
-          sessionVerification(userId),
-        );
-        mockServices.database.models.user.getById.mockResolvedValue(user);
-        parseLedgerId.mockReturnValue({
-          ledgerOwner: "testuser",
-          ledgerName: "my-ledger",
-        });
-        mockServices.database.models.magicLinkToken.regenerateToken.mockResolvedValue(
-          oneTimeToken,
-        );
-
-        await routeHandler(mockCtx, async () => {});
-
-        expect(mockCtx.redirect).toHaveBeenCalledWith(
-          "https://dashboard.example.com/auth/callback?oneTimeToken=onetime123&next=%2Fledger%2Ftestuser%2Fmy-ledger%2Ffiles%2Fcontent&lang=en&theme=light",
-        );
-      });
-
-      it("should throw 401 error when user not found", async () => {
-        const token = "valid-jwt-token";
-        const userId = "user123";
-        const ledgerId = "base64encodedid";
-
-        mockCtx.query = { ledgerId };
-        getTokenFromCtx.mockReturnValue(token);
-        mockServices.database.models.jwt.verify.mockResolvedValue(
-          sessionVerification(userId),
-        );
-        mockServices.database.models.user.getById.mockResolvedValue(null);
-
-        await expect(routeHandler(mockCtx, async () => {})).rejects.toThrow(
-          "User not found",
-        );
-
-        expect(mockServices.database.models.user.getById).toHaveBeenCalledWith(
-          expect.any(Object),
-          userId,
-        );
-        expect(mockCtx.redirect).not.toHaveBeenCalled();
-      });
-
-      it("should throw 400 error when ledgerId format is invalid", async () => {
-        const token = "valid-jwt-token";
-        const userId = "user123";
-        const ledgerId = "invalid";
-        const user = { _id: userId, username: "testuser" };
-
-        mockCtx.query = { ledgerId };
-        getTokenFromCtx.mockReturnValue(token);
-        mockServices.database.models.jwt.verify.mockResolvedValue(
-          sessionVerification(userId),
-        );
-        mockServices.database.models.user.getById.mockResolvedValue(user);
-        parseLedgerId.mockImplementation(() => {
-          throw new Error("Invalid ledgerId");
-        });
-
-        await expect(routeHandler(mockCtx, async () => {})).rejects.toThrow(
-          "Invalid ledgerId format",
-        );
-
-        expect(mockCtx.redirect).not.toHaveBeenCalled();
-      });
-
-      it("should throw 400 error when ledgerId cannot be decoded", async () => {
-        const token = "valid-jwt-token";
-        const userId = "user123";
-        const ledgerId = "cantdecode";
-        const user = { _id: userId, username: "testuser" };
-
-        mockCtx.query = { ledgerId };
-        getTokenFromCtx.mockReturnValue(token);
-        mockServices.database.models.jwt.verify.mockResolvedValue(
-          sessionVerification(userId),
-        );
-        mockServices.database.models.user.getById.mockResolvedValue(user);
-        parseLedgerId.mockImplementation(() => {
-          throw new Error("Failed to decode base64");
-        });
-
-        await expect(routeHandler(mockCtx, async () => {})).rejects.toThrow(
-          "Invalid ledgerId format",
-        );
-
-        expect(mockCtx.redirect).not.toHaveBeenCalled();
-      });
-
-      it("should throw 500 error for unexpected errors during ledgerId processing", async () => {
-        const token = "valid-jwt-token";
-        const userId = "user123";
-        const ledgerId = "base64encodedid";
-        const user = { _id: userId, username: "testuser" };
-
-        mockCtx.query = { ledgerId };
-        getTokenFromCtx.mockReturnValue(token);
-        mockServices.database.models.jwt.verify.mockResolvedValue(
-          sessionVerification(userId),
-        );
-        mockServices.database.models.user.getById.mockResolvedValue(user);
-        parseLedgerId.mockImplementation(() => {
-          throw new Error("Unexpected database error");
-        });
-
-        await expect(routeHandler(mockCtx, async () => {})).rejects.toThrow(
-          "Failed to process request: Unexpected database error",
-        );
-
-        expect(mockCtx.redirect).not.toHaveBeenCalled();
-      });
-    });
+  it("answers 500, not a redirect, when the token store fails", async () => {
+    regenerateToken.mockRejectedValue(new Error("store down"));
+    const response = await open("?ledgerId=alice/books", bearer);
+    expect(response.status).toBe(500);
+    expect(response.headers.get("location")).toBeNull();
   });
 });
