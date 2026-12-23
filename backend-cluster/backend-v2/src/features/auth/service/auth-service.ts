@@ -516,7 +516,21 @@ export class AuthService implements IAuthService {
         "A CLI sign-in cannot create a one-time sign-in token. Sign in from a browser instead.",
       );
     }
-    return this.models.magicLinkToken.regenerateToken(identity.userId);
+    // A password reset locks this row while it ends every session and purges
+    // pending links. Under the same lock, a link is made only while the session
+    // asking for it stands: a reset that comes later purges the link, and one
+    // that came first has ended the session.
+    return this.db.transaction(async (tx) => {
+      const user = await this.models.user.getByIdForUpdate(tx, identity.userId);
+      if (
+        !user ||
+        !identity.tokenId ||
+        !(await this.models.jwt.exists(tx, identity.tokenId))
+      ) {
+        throw new UnauthenticatedError("This session has ended");
+      }
+      return this.models.magicLinkToken.regenerateToken(identity.userId);
+    });
   };
 
   public sendForgotPasswordLink = async (

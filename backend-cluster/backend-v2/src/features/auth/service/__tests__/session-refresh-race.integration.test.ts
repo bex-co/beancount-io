@@ -8,19 +8,25 @@ import { createCache } from "cache-manager";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
-import { fakeRedisAdmission as mockFakeRedisAdmission } from "@/foundation/redis/__tests__/fake-redis-counter";
+import {
+  fakeRedisAdmission as mockFakeRedisAdmission,
+  fakeRedisCounter as mockFakeRedisCounter,
+} from "@/foundation/redis/__tests__/fake-redis-counter";
+import { CliAuthSessionRedisModel } from "@/features/auth/data/cli-auth-session-model/redis-impl";
 import { JwtPostgresModel } from "@/features/auth/data/jwt-model";
 import { MagicLinkTokenRedisModel } from "@/features/auth/data/magic-link-token-model";
 import { UserPostgresModel } from "@/features/auth/data/user-model/postgres-impl";
-import type { Identity } from "@/server/api/identity";
-import { UnauthenticatedError } from "@/shared/errors";
+import { resolveSessionIdentity, type Identity } from "@/server/api/identity";
+import { BadUserInputError, UnauthenticatedError } from "@/shared/errors";
 import { AuthService } from "../auth-service";
+import { CliAuthService } from "../cli-auth-service";
 
 jest.mock("@/foundation/redis/redis-admission", () => mockFakeRedisAdmission);
+jest.mock("@/foundation/redis/redis-counter", () => mockFakeRedisCounter);
 
 // The same races as session-refresh-concurrency.test.ts, against PostgreSQL's
 // own row locks and READ COMMITTED snapshots. Each pool stands for one server
-// instance.
+// instance; the Redis-backed stores are shared, as Redis is.
 
 const MIGRATIONS = join(process.cwd(), "src/drizzle/migrations");
 
@@ -100,24 +106,34 @@ async function setUp() {
   });
   // Where a test holds one instance inside its transaction.
   const beforeInsert = checkpoint();
+  const beforeLinkMint = checkpoint();
   const afterSessionsEnded = checkpoint();
+  const sessions = {
+    isCliSession: () => false,
+    revoke: jwt.revoke.bind(jwt),
+    exists: jwt.exists.bind(jwt),
+    async create(db: never, id: string, expiresInMins?: number) {
+      await beforeInsert.pass();
+      return jwt.create(db, id, expiresInMins);
+    },
+    async deleteByUserId(db: never, id: string) {
+      await jwt.deleteByUserId(db, id);
+      await afterSessionsEnded.pass();
+    },
+  };
+  const magicLinkToken = new MagicLinkTokenRedisModel({ cache: createCache() });
+  const regenerateToken = magicLinkToken.regenerateToken.bind(magicLinkToken);
+  magicLinkToken.regenerateToken = async (id, expMins) => {
+    await beforeLinkMint.pass();
+    return regenerateToken(id, expMins);
+  };
+  const cliAuthSession = new CliAuthSessionRedisModel({ cache: createCache() });
   const service = (pool: Pool) =>
     new AuthService(
       {
         user,
-        jwt: {
-          isCliSession: () => false,
-          revoke: jwt.revoke.bind(jwt),
-          async create(db: never, id: string) {
-            await beforeInsert.pass();
-            return jwt.create(db, id);
-          },
-          async deleteByUserId(db: never, id: string) {
-            await jwt.deleteByUserId(db, id);
-            await afterSessionsEnded.pass();
-          },
-        },
-        magicLinkToken: new MagicLinkTokenRedisModel({ cache: createCache() }),
+        jwt: sessions,
+        magicLinkToken,
         emailToken: {
           findOne: async () => ({ userId: account.id }),
           findOneAndDelete: async () => ({ userId: account.id }),
@@ -144,13 +160,27 @@ async function setUp() {
     );
     return rows[0].n as number;
   };
+  const cliAuth = (pool: Pool) =>
+    new CliAuthService(
+      { user, jwt: sessions, cliAuthSession } as never,
+      drizzle(pool),
+    );
   const { token } = await jwt.create(drizzle(pools[0]), account.id);
+  const browser = await resolveSessionIdentity(token, {
+    db: drizzle(pools[0]),
+    models: { jwt },
+  });
+  if (!browser) throw new Error("the browser session does not resolve");
   return {
     first: service(pools[0]),
     second: service(pools[1]),
+    firstCli: cliAuth(pools[0]),
+    secondCli: cliAuth(pools[1]),
     beforeInsert,
+    beforeLinkMint,
     afterSessionsEnded,
     identity,
+    browser,
     token,
     sessionCount,
     live: async (presented: string) =>
@@ -207,5 +237,79 @@ it("ends the session a refresh issued when the reset waited for it", async () =>
   const [refreshed] = await Promise.all([refresh, reset]);
 
   expect(await s.live(refreshed.token)).toBe(false);
+  expect(await s.sessionCount()).toBe(0);
+});
+
+const settled = <T>(promise: Promise<T>) =>
+  promise.then(
+    (value) => ({ value }),
+    (error: unknown) => ({ error }),
+  );
+
+it("refuses a one-time link to a session a reset is ending", async () => {
+  const s = await setUp();
+  s.afterSessionsEnded.arm();
+  const reset = s.first.resetPassword("reset-token", "new-password");
+  await s.afterSessionsEnded.reached;
+
+  const create = settled(s.second.createOneTimeToken(s.browser));
+  await someoneWaitsForALock();
+  s.afterSessionsEnded.resume();
+  await reset;
+
+  expect(await create).toEqual({ error: expect.any(UnauthenticatedError) });
+  expect(await s.sessionCount()).toBe(0);
+});
+
+it("purges the one-time link a reset waited for", async () => {
+  const s = await setUp();
+  s.beforeLinkMint.arm();
+  const create = s.first.createOneTimeToken(s.browser);
+  await s.beforeLinkMint.reached;
+
+  const reset = s.second.resetPassword("reset-token", "new-password");
+  await someoneWaitsForALock();
+  s.beforeLinkMint.resume();
+  const [link] = await Promise.all([create, reset]);
+
+  await expect(
+    s.first.signInWithMagicLinkToken({ token: link.id }),
+  ).rejects.toBeInstanceOf(BadUserInputError);
+  expect(await s.sessionCount()).toBe(0);
+});
+
+it("refuses a CLI approval from a session a reset is ending", async () => {
+  const s = await setUp();
+  const login = await s.firstCli.createSession({ name: "bea" });
+  s.afterSessionsEnded.arm();
+  const reset = s.first.resetPassword("reset-token", "new-password");
+  await s.afterSessionsEnded.reached;
+
+  const approve = settled(
+    s.secondCli.authorizeSession(login.userCode, s.browser),
+  );
+  await someoneWaitsForALock();
+  s.afterSessionsEnded.resume();
+  await reset;
+
+  expect(await approve).toEqual({ error: expect.any(UnauthenticatedError) });
+  expect(await s.firstCli.getSessionStatus(login.deviceCode)).toBe("pending");
+  expect(await s.sessionCount()).toBe(0);
+});
+
+it("ends the CLI token of an approval the reset waited for", async () => {
+  const s = await setUp();
+  const login = await s.firstCli.createSession({ name: "bea" });
+  s.beforeInsert.arm();
+  const approve = s.firstCli.authorizeSession(login.userCode, s.browser);
+  await s.beforeInsert.reached;
+
+  const reset = s.second.resetPassword("reset-token", "new-password");
+  await someoneWaitsForALock();
+  s.beforeInsert.resume();
+  await Promise.all([approve, reset]);
+
+  const { token } = await s.secondCli.consumeSession(login.deviceCode);
+  expect(await s.live(token)).toBe(false);
   expect(await s.sessionCount()).toBe(0);
 });

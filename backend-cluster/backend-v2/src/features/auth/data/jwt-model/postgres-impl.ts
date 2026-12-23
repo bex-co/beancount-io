@@ -143,6 +143,15 @@ export class JwtPostgresModel implements IJwtModel {
     };
   }
 
+  public async exists(db: DbExecutor, tokenId: string): Promise<boolean> {
+    const result = await db
+      .select({ id: jwts.id })
+      .from(jwts)
+      .where(eq(jwts.id, tokenId))
+      .limit(1);
+    return result.length > 0;
+  }
+
   public async deleteByUserId(db: DbExecutor, userId: string): Promise<void> {
     await db.delete(jwts).where(eq(jwts.userId, userId));
   }

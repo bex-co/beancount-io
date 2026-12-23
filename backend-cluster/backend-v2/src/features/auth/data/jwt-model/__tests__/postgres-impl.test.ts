@@ -122,6 +122,22 @@ describe("JwtPostgresModel", () => {
     });
   });
 
+  // Minting from a presented session relies on this to refuse one a password
+  // reset ended after the request was authenticated.
+  describe("exists", () => {
+    it("reports true while the session row is there", async () => {
+      mockDb.limit.mockResolvedValueOnce([{ id: "jwt-id-123" }]);
+
+      await expect(model.exists(mockDb, "jwt-id-123")).resolves.toBe(true);
+    });
+
+    it("reports false once the session row is gone", async () => {
+      mockDb.limit.mockResolvedValueOnce([]);
+
+      await expect(model.exists(mockDb, "jwt-id-123")).resolves.toBe(false);
+    });
+  });
+
   describe("verify", () => {
     it("should return null if JWT signature is invalid", async () => {
       mockVerifyJwt.mockResolvedValue(null);

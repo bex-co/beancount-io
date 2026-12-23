@@ -21,6 +21,7 @@ import {
   ForbiddenError,
   RateLimitedError,
   ServiceUnavailableError,
+  UnauthenticatedError,
 } from "@/shared/errors";
 
 /** CLI auth sessions expire 10 minutes after creation. */
@@ -96,7 +97,7 @@ export interface ICliAuthService {
  */
 export class CliAuthService implements ICliAuthService {
   constructor(
-    private readonly models: Pick<IModels, "cliAuthSession" | "jwt">,
+    private readonly models: Pick<IModels, "cliAuthSession" | "jwt" | "user">,
     private readonly postgresDb: NodePgDatabase,
   ) {}
 
@@ -159,17 +160,38 @@ export class CliAuthService implements ICliAuthService {
     const session = await this.findByUserCode(userCode, identity);
     assertPending(session);
 
-    // Claim before minting: two clicks on Authorize must not put two live
-    // one-month credentials into the world, only one of which is ever revoked.
-    await this.claimOnce(
-      CACHE_KEYS.auth.cliAuthApprovalClaim(session.id),
-      "CLI authorization",
-    );
+    // A password reset locks this row while it ends every session. Under the
+    // same lock, the CLI's token is minted only while the browser session
+    // approving it stands: a reset that comes later ends the token too, and
+    // one that came first has ended the session.
+    const { token, expireAt } = await this.postgresDb.transaction(
+      async (tx) => {
+        const user = await this.models.user.getByIdForUpdate(
+          tx,
+          identity.userId,
+        );
+        if (
+          !user ||
+          !identity.tokenId ||
+          !(await this.models.jwt.exists(tx, identity.tokenId))
+        ) {
+          throw new UnauthenticatedError("This session has ended");
+        }
 
-    const { token, expireAt } = await this.models.jwt.create(
-      this.postgresDb,
-      identity.userId,
-      CLI_SESSION_TTL_MINS,
+        // Claim before minting: two clicks on Authorize must not put two live
+        // one-month credentials into the world, only one of which is ever
+        // revoked.
+        await this.claimOnce(
+          CACHE_KEYS.auth.cliAuthApprovalClaim(session.id),
+          "CLI authorization",
+        );
+
+        return this.models.jwt.create(
+          tx,
+          identity.userId,
+          CLI_SESSION_TTL_MINS,
+        );
+      },
     );
 
     await this.models.cliAuthSession.authorize(

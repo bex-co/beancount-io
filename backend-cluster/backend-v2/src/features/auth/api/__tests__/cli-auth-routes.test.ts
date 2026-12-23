@@ -68,15 +68,25 @@ const jwt = {
     expireAt: new Date("2099-01-01T00:00:00.000Z"),
   }),
   isCliSession: () => false,
+  exists: async () => true,
 } as unknown as IModels["jwt"];
+const user = {
+  getByIdForUpdate: async (_tx: unknown, id: string) => ({ id }),
+} as unknown as IModels["user"];
+const postgresDb = {
+  transaction: async <T>(run: (tx: unknown) => Promise<T>) => run({}),
+} as unknown as NodePgDatabase;
+/** The browser session that approves: a resolved one always names its row. */
+const approver = { ...sessionIdentity, tokenId: "ses_approver" };
 
 function newService(): CliAuthService {
   return new CliAuthService(
     {
       cliAuthSession: new CliAuthSessionRedisModel({ cache: createCache() }),
       jwt,
+      user,
     },
-    {} as NodePgDatabase,
+    postgresDb,
   );
 }
 
@@ -165,7 +175,7 @@ describe("the CLI device flow over REST", () => {
       const { deviceCode, userCode } = await startSession(server);
       expect(await statusOf(await api.poll(deviceCode))).toBe("PENDING");
 
-      await service.authorizeSession(userCode, sessionIdentity);
+      await service.authorizeSession(userCode, approver);
       expect(await statusOf(await api.poll(deviceCode))).toBe("AUTHORIZED");
 
       const redeemed = await api.consume(deviceCode);
@@ -180,7 +190,7 @@ describe("the CLI device flow over REST", () => {
 
     it("reads DENIED once the person refuses, and redeems nothing", async () => {
       const { deviceCode, userCode } = await startSession(server);
-      await service.denySession(userCode, sessionIdentity);
+      await service.denySession(userCode, approver);
 
       expect(await statusOf(await api.poll(deviceCode))).toBe("DENIED");
       expect(await errorOf(await api.consume(deviceCode))).toEqual(REFUSED);
@@ -210,7 +220,7 @@ describe("the CLI device flow over REST", () => {
     // the service call, not just its shape.
     const [body, path] = spellings(() => server);
     const { deviceCode, userCode } = await startSession(server);
-    await service.authorizeSession(userCode, sessionIdentity);
+    await service.authorizeSession(userCode, approver);
 
     expect(await statusOf(await path.poll(deviceCode))).toBe("AUTHORIZED");
     expect((await body.consume(deviceCode)).status).toBe(200);
@@ -272,7 +282,7 @@ describe("the CLI device flow's anonymous budgets", () => {
     expect((await path.poll(deviceCode)).status).toBe(429);
 
     // A login that polled up to its allowance still collects its token.
-    await service.authorizeSession(userCode, sessionIdentity);
+    await service.authorizeSession(userCode, approver);
     expect((await body.consume(deviceCode)).status).toBe(200);
     expect((await path.consume(deviceCode)).status).toBe(400);
   });

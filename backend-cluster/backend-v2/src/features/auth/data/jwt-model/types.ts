@@ -68,6 +68,11 @@ export interface IJwtModel {
    */
   verify(db: DbExecutor, token: string): Promise<SessionJwtVerification | null>;
   /**
+   * Whether the session row a verified token named (its `tokenId`) is still
+   * there: logout, a refresh and a password reset each delete it.
+   */
+  exists(db: DbExecutor, tokenId: string): Promise<boolean>;
+  /**
    * Delete the token's session row. True only when this call deleted it: a
    * token already logged out, rotated or ended by a password reset gives false.
    */

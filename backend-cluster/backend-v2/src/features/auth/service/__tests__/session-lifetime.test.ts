@@ -64,10 +64,13 @@ function fixture(expMins = YEAR_MINS) {
     status: "pending",
     createdAt: new Date(START).toISOString(),
   };
+  const user = {
+    getByIdForUpdate: async (_db: unknown, id: string) => ({ id }),
+  };
   const auth = new AuthService(
     {
       jwt,
-      user: { getByIdForUpdate: async (_db: unknown, id: string) => ({ id }) },
+      user,
       magicLinkToken: new MagicLinkTokenRedisModel({ cache: createCache() }),
     } as any,
     db as any,
@@ -80,6 +83,7 @@ function fixture(expMins = YEAR_MINS) {
   const cliAuth = new CliAuthService(
     {
       jwt,
+      user: user as any,
       cliAuthSession: { findByUserCode: async () => pending, authorize } as any,
     },
     db as any,
