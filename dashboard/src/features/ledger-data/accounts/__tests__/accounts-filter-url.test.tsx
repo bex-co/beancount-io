@@ -119,6 +119,7 @@ vi.mock("@/common/components/ui/sidebar", () => ({
 }));
 
 vi.mock("@/common/providers/ledger-provider", () => ({
+  LedgerProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
   useLedger: () => ({
     ledgerName: "My books",
     ledgerData: {
