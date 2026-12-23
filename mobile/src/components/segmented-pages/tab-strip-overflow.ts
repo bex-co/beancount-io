@@ -64,7 +64,7 @@ export function tabStripHasMoreAfter({
 
 /**
  * Where to scroll the tab strip so the tapped or active tab shows whole, or
- * `null` when it already does. A tab cut off at the trailing edge stayed cut
+ * `null` when it is in place. A tab cut off at the trailing edge stayed cut
  * off after it was selected ("Liabilitie" under the fade) (w21/886), and an
  * RTL strip or live text-size resize pushed the active tab past the edge
  * (w23-routine/297). `gutter` leaves a little of the strip beyond it.
@@ -72,9 +72,12 @@ export function tabStripHasMoreAfter({
  * Beyond the first and last tabs there is only the strip's padding, so a
  * reveal there goes on to the end of the strip. Stopping a gutter short left
  * the first tab 4 pt into its 16 pt inset, out of line with the card below it
- * until relaunch (w23-routine/425). `TimeRangePills` reveals its chips with
- * this too: its own copy left the account picker's first chip 3 pt into the
- * row's inset (w23-routine/426).
+ * until relaunch (w23-routine/425). That holds for a first or last tab that is
+ * already whole, too: Spanish's strip at AX1 is scrolled exactly its inset to
+ * show the second tab, which left the first one whole against the card's edge
+ * (w23-routine/465). `TimeRangePills` reveals its chips with this too: its own
+ * copy left the account picker's first chip 3 pt into the row's inset
+ * (w23-routine/426).
  */
 export function tabRevealScrollX({
   tabX,
@@ -108,28 +111,32 @@ export function tabRevealScrollX({
     maxOffset !== undefined
       ? Math.max(0, Math.min(offset, maxOffset))
       : Math.max(0, offset);
-  if (
-    tabX >= clampedOffset &&
-    tabX + tabWidth <= clampedOffset + viewportWidth
-  ) {
-    return null;
-  }
+  const wholeAt = (x: number) =>
+    tabX >= x && tabX + tabWidth <= x + viewportWidth;
+  // A gutter before the first tab would hold nothing but padding, and likewise
+  // after the last.
+  const first = tabX - gutter < insetLeft;
+  const last =
+    maxOffset !== undefined &&
+    tabX + tabWidth - viewportWidth + gutter > maxOffset - insetRight;
   let raw: number;
-  if (tabX < clampedOffset) {
-    // A gutter before the first tab would hold nothing but padding.
-    raw = tabX - gutter < insetLeft ? 0 : tabX - gutter;
+  if (first && wholeAt(0)) {
+    raw = 0;
+  } else if (last && wholeAt(maxOffset)) {
+    raw = maxOffset;
+  } else if (wholeAt(clampedOffset)) {
+    return null;
+  } else if (tabX < clampedOffset) {
+    raw = first ? 0 : tabX - gutter;
   } else {
-    raw = tabX + tabWidth - viewportWidth + gutter;
-    // Likewise after the last.
-    if (maxOffset !== undefined && raw > maxOffset - insetRight) {
-      raw = maxOffset;
-    }
+    raw = last ? maxOffset : tabX + tabWidth - viewportWidth + gutter;
   }
   const target =
     maxOffset !== undefined
       ? Math.max(0, Math.min(raw, maxOffset))
       : Math.max(0, raw);
-  return target === clampedOffset ? null : target;
+  // Under a point is rounding between the tab's layout and the reported offset.
+  return Math.abs(target - clampedOffset) < 1 ? null : target;
 }
 
 /**
@@ -138,14 +145,30 @@ export function tabRevealScrollX({
  */
 const MIN_TAB_VIEWPORT = 160;
 
+/** The tab strip's inset before its first tab, and after its last. */
+export const STRIP_INSET = 16;
+
+/** Width of the fade over the strip's trailing edge while more tabs follow. */
+export const STRIP_FADE_WIDTH = 28;
+
+/**
+ * Viewport that shows a tab whole at the strip's resting place: behind the
+ * strip's inset, and clear of the fade over its far end.
+ */
+export function restingTabRoom(tabWidth: number): number {
+  return STRIP_INSET + tabWidth + STRIP_FADE_WIDTH;
+}
+
 /**
  * Whether the trailing action ("See all") should move to its own row. It shares
- * the tab row while the remaining viewport can still show the widest tab whole
- * (and at least {@link MIN_TAB_VIEWPORT}), so scrolling reveals every label.
- * Enlarged or long translated text breaks that, and then the tabs get the full
- * width. A strip whose labels all fit in less never needs more. Widths are the
- * header row's and the action's natural width, so the answer holds once the
- * action has moved.
+ * the tab row while the remaining viewport has {@link restingTabRoom} for the
+ * widest tab (and is at least {@link MIN_TAB_VIEWPORT}). Enlarged or long
+ * translated text breaks that, and then the tabs get the full width. Room for
+ * the tab alone is not enough: Spanish at AX1 opened with "Patrimonio neto"
+ * scrolled out past the card's edge, and French with its end under the fade and
+ * no other tab in sight (w23-routine/465). A strip whose labels all fit in less
+ * never needs more. Widths are the header row's and the action's natural width,
+ * so the answer holds once the action has moved.
  */
 export function trailingNeedsOwnRow({
   rowWidth,
@@ -159,7 +182,7 @@ export function trailingNeedsOwnRow({
   widestTabWidth: number;
 }): boolean {
   if (rowWidth <= 0 || trailingWidth <= 0) return false;
-  const wanted = Math.max(MIN_TAB_VIEWPORT, widestTabWidth);
+  const wanted = Math.max(MIN_TAB_VIEWPORT, restingTabRoom(widestTabWidth));
   const needed =
     tabsContentWidth > 0 ? Math.min(tabsContentWidth, wanted) : wanted;
   return rowWidth - trailingWidth < needed;

@@ -16,7 +16,10 @@ import { useHorizontalSwipeOwnerGesture } from "@/common/horizontal-swipe-owner"
 import { fontSizes, fontWeights, useTheme } from "@/common/theme";
 import { iconActionSize } from "@/common/theme/spacing";
 import {
+  STRIP_FADE_WIDTH,
+  STRIP_INSET,
   effectiveStripOffset,
+  restingTabRoom,
   tabRevealScrollX,
   tabStripHasMoreAfter,
   trailingNeedsOwnRow,
@@ -44,8 +47,6 @@ const TAB_HEIGHT = 6 * 2 + 19;
  */
 const TAB_SLOP_V = Math.ceil((iconActionSize - TAB_HEIGHT) / 2);
 const TAB_HIT_SLOP = { top: TAB_SLOP_V, bottom: TAB_SLOP_V };
-/** The tab strip's inset before its first tab, and after its last. */
-const STRIP_INSET = 16;
 /** The end inset beside a trailing action, which brings its own. */
 const STRIP_INSET_BESIDE_TRAILING = 8;
 const SELECTED_LABEL_WEIGHT = fontWeights.medium;
@@ -72,8 +73,10 @@ const getStyles = (theme: ColorTheme) =>
     // The tab strip scrolls horizontally: at 16px three labels can outrun the
     // screen in longer locales (de: "Net Worth" + "Vermögen" +
     // "Verbindlichkeiten"), and truncating a tab name reads worse than a nudge.
+    // No `flex: 1`: its zero basis is the strip's height once the action has
+    // its own row, and the next layout pass (the status line's) squeezed the
+    // labels out of the tabs (w23-routine/465).
     tabsScroll: {
-      flex: 1,
       marginVertical: -TAB_SLOP_V,
     },
     tabsWrap: {
@@ -89,7 +92,7 @@ const getStyles = (theme: ColorTheme) =>
       top: 0,
       bottom: 0,
       end: 0,
-      width: 28,
+      width: STRIP_FADE_WIDTH,
       flexDirection: "row",
     },
     tabsFadeStep: {
@@ -252,10 +255,12 @@ export function SegmentedPages({
       tabsContentWidth: strip.contentWidth,
       widestTabWidth: Math.max(0, ...Object.values(tabWidths)),
     });
+  const besideTrailing = trailing != null && !stacked;
+  const besideTrailingRef = useRef(besideTrailing);
+  besideTrailingRef.current = besideTrailing;
   // The strip's padding on each physical side, for a reveal of the first or
   // last tab to go on to the end. The leading inset is on the right in RTL.
-  const endInset =
-    trailing != null && !stacked ? STRIP_INSET_BESIDE_TRAILING : STRIP_INSET;
+  const endInset = besideTrailing ? STRIP_INSET_BESIDE_TRAILING : STRIP_INSET;
   const stripInsetsRef = useRef({ left: 0, right: 0 });
   stripInsetsRef.current = I18nManager.isRTL
     ? { left: endInset, right: STRIP_INSET }
@@ -308,6 +313,16 @@ export function SegmentedPages({
         layout.label !== tabsListRef.current[index] ||
         viewportWidth <= 0 ||
         (I18nManager.isRTL && contentWidth <= 0)
+      ) {
+        return;
+      }
+      // The strip is laid out beside the trailing action before that action is
+      // measured. A tab short of room there is about to get the full row, and
+      // the strip's layout reveals it then: scrolling for the narrow viewport
+      // first would only jolt the strip there and back (w23-routine/465).
+      if (
+        besideTrailingRef.current &&
+        viewportWidth < restingTabRoom(layout.width)
       ) {
         return;
       }
@@ -478,7 +493,7 @@ export function SegmentedPages({
               scrollEventThrottle={16}
               contentContainerStyle={[
                 styles.tabsContent,
-                trailing != null && !stacked && styles.tabsContentWithTrailing,
+                besideTrailing && styles.tabsContentWithTrailing,
               ]}
               accessibilityRole="tablist"
             >

@@ -110,6 +110,35 @@ describe("trailingNeedsOwnRow", () => {
     ).toBe(true);
   });
 
+  // w23-routine/465: behind the strip's 16 pt inset and clear of the 28 pt
+  // fade, a tab needs 44 pt more than its own width. Spanish at AX1 had 3.67 pt
+  // more, and French 18.
+  it("keeps the action beside the tabs only when the widest one rests whole, clear of the fade", () => {
+    const stacksWithRoom = (extra: number) =>
+      trailingNeedsOwnRow({
+        rowWidth: 357,
+        trailingWidth: 357 - (220 + extra),
+        tabsContentWidth: 500,
+        widestTabWidth: 220,
+      });
+    expect([0, 15, 16, 43, 44].map(stacksWithRoom)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      false,
+    ]);
+    // English at AX2: 232 pt beside "See all", 179 pt of "Net Worth".
+    expect(
+      trailingNeedsOwnRow({
+        rowWidth: 357.33,
+        trailingWidth: 125.33,
+        tabsContentWidth: 509.67,
+        widestTabWidth: 179,
+      }),
+    ).toBe(false);
+  });
+
   it("never asks for more room than labels that already fit", () => {
     expect(
       trailingNeedsOwnRow({
@@ -216,6 +245,33 @@ describe("tabRevealScrollX", () => {
         insetLeft: 16,
       }),
     ).toBe(0);
+  });
+
+  // w23-routine/465: a whole first tab could still be up to 16 pt out of line.
+  it("takes a first or last tab to its end of the strip even when it is whole", () => {
+    // Spanish at AX1, scrolled exactly the inset by a tap on the second tab.
+    const strip = {
+      viewportWidth: 357.33,
+      contentWidth: 506,
+      insetLeft: 16,
+      insetRight: 16,
+    };
+    const first = { tabX: 16, tabWidth: 222.67 };
+    const last = { tabX: 365.33, tabWidth: 120.67 };
+    expect(tabRevealScrollX({ ...strip, ...first, offset: 16 })).toBe(0);
+    expect(tabRevealScrollX({ ...strip, ...first, offset: 0 })).toBe(null);
+    expect(tabRevealScrollX({ ...strip, ...last, offset: 140 })).toBe(
+      506 - 357.33,
+    );
+    // A tab between them stays where it is once whole.
+    expect(
+      tabRevealScrollX({
+        ...strip,
+        tabX: 242.67,
+        tabWidth: 118.67,
+        offset: 16,
+      }),
+    ).toBe(null);
   });
 
   it("keeps the gutter before a later tab, whatever the inset", () => {
@@ -723,6 +779,110 @@ describe("SegmentedPages reveal and RTL overflow fade (w23-routine/297)", () => 
         );
         expect(spoken.length).toBe(1);
       }
+    });
+  });
+
+  // w23-routine/465: the strip is laid out beside See all before See all is
+  // measured. The reveal then scrolled a first tab with less than its 16 pt
+  // inset to spare, and the strip stayed scrolled.
+  describe("when the first tab has too little room beside See all", () => {
+    // Widths the iPhone 17e reports: the 357.33 pt row, See all, and the tabs.
+    const ROW = 357.33;
+    const SPANISH_AX1 = { trailing: 131, tabs: [222.67, 118.67, 120.67] };
+    const PERSIAN_AX2 = { trailing: 157, tabs: [187, 134, 129.67] };
+    const ENGLISH_AX2 = { trailing: 125.33, tabs: [179, 127.67, 167] };
+    type Widths = typeof SPANISH_AX1;
+
+    const headerRowOf = (tree: Node) =>
+      findAll(
+        tree,
+        (node) =>
+          node.type === "View" && typeof node.props.onLayout === "function",
+      )[0];
+    const flatten = (style: unknown): Record<string, unknown> =>
+      Array.isArray(style)
+        ? Object.assign({}, ...style.map(flatten))
+        : ((style || {}) as Record<string, unknown>);
+    const isStacked = (tree: Node) =>
+      flatten(headerRowOf(tree).props.style).flexDirection === "column-reverse";
+
+    // One native layout pass over the rendered tree, its events in the order
+    // the device sends them: See all comes last.
+    const layOut = (tree: Node, { trailing, tabs }: Widths): void => {
+      const stacked = isStacked(tree);
+      const content =
+        16 +
+        tabs.reduce((sum, width) => sum + width + 4, 0) +
+        (stacked ? 16 : 8);
+      headerRowOf(tree).props.onLayout({
+        nativeEvent: { layout: { width: ROW } },
+      });
+      scrollViewOf(tree).props.onLayout({
+        nativeEvent: { layout: { width: stacked ? ROW : ROW - trailing } },
+      });
+      scrollViewOf(tree).props.onContentSizeChange(content, 60);
+      let x = 16;
+      tabsOf(tree).forEach((tab, index) => {
+        const width = tabs[index];
+        fireTabLayout(tab, isRTL ? content - x - width : x, width);
+        x += width + 4;
+      });
+      findAll(
+        tree,
+        (node) =>
+          node.type === "View" && typeof node.props.onLayout === "function",
+      )[1].props.onLayout({ nativeEvent: { layout: { width: trailing } } });
+    };
+
+    const mount = (widths: Widths) => {
+      let tree = renderStrip(isRTL ? rtlTabs : ltrTabs);
+      const scrollCalls = attachScrollSpy(tree);
+      // Until the layout settles: a change of row lays the strip out again.
+      for (let pass = 0; pass < 3; pass++) {
+        layOut(tree, widths);
+        tree = renderStrip(isRTL ? rtlTabs : ltrTabs);
+      }
+      return { tree, scrollCalls };
+    };
+
+    for (const [name, widths, rtl] of [
+      ["Spanish at AX1", SPANISH_AX1, false],
+      ["the same widths right to left", SPANISH_AX1, true],
+      ["Persian at AX2", PERSIAN_AX2, true],
+    ] as [string, Widths, boolean][]) {
+      it(`gives See all its own row without scrolling the strip: ${name}`, () => {
+        isRTL = rtl;
+        const { tree, scrollCalls } = mount(widths);
+        expect(scrollCalls).toEqual([]);
+        expect(isStacked(tree)).toBe(true);
+        expect(hasFade(tree)).toBe(true);
+      });
+    }
+
+    it("keeps one row for English at AX2, which has the room", () => {
+      const { tree, scrollCalls } = mount(ENGLISH_AX2);
+      expect(scrollCalls).toEqual([]);
+      expect(isStacked(tree)).toBe(false);
+    });
+
+    it("brings the first tab back to its place after the second was tapped", () => {
+      const { tree, scrollCalls } = mount(SPANISH_AX1);
+      tabsOf(tree)[1].props.onPress();
+      const next = renderStrip(ltrTabs);
+      expect(scrollCalls.length).toBe(1);
+      expect(Math.round(scrollCalls[0].x)).toBe(16);
+      tabsOf(next)[0].props.onPress();
+      expect(scrollCalls[1]).toEqual({ x: 0, animated: true });
+    });
+
+    // Yoga takes a zero basis as the strip's height inside the auto-height
+    // row, and the status line's layout pass left every tab without its label.
+    it("takes the strip's height from its tabs", () => {
+      const { tree } = mount(SPANISH_AX1);
+      const style = flatten(scrollViewOf(tree).props.style);
+      expect(style.flex).toBe(undefined);
+      expect(style.flexBasis).toBe(undefined);
+      expect(style.height).toBe(undefined);
     });
   });
 
