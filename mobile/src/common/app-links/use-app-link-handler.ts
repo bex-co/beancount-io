@@ -1,6 +1,11 @@
 import { useEffect, useRef } from "react";
 import { Linking as RnLinking } from "react-native";
-import { router, type Href } from "expo-router";
+import {
+  router,
+  useGlobalSearchParams,
+  usePathname,
+  type Href,
+} from "expo-router";
 import * as ExpoLinking from "expo-linking";
 import { useApolloClient, useReactiveVar } from "@apollo/client";
 import { sessionVar } from "@/common/vars";
@@ -26,12 +31,21 @@ import {
 import type { AppLinkTarget } from "./resolve-app-link";
 import { withAppMarker } from "@/common/site-url";
 import { resolveServerLink } from "./server-link";
-import { screenLinkPath } from "./rewrite-system-path";
+import {
+  isHrefShowing,
+  screenLinkPath,
+  type ShownRoute,
+} from "./rewrite-system-path";
 import { hasUnsavedEdits } from "@/common/unsaved-edits-guard";
 
 /** A link to open: a ledger's, or one straight to a screen. */
 type LinkToOpen =
-  { target: AppLinkTarget; sourceUrl: string } | { screen: Href };
+  | {
+      target: AppLinkTarget;
+      sourceUrl: string;
+      isLinkPageShowing?: () => boolean;
+    }
+  | { screen: Href };
 
 /**
  * Mount once under Providers. Routes https ledger URLs through the resolver,
@@ -53,6 +67,11 @@ export function useAppLinkHandler(): void {
   const generationRef = useRef(0);
   const sessionRef = useRef(session);
   sessionRef.current = session;
+  const shownRef = useRef<ShownRoute>({ pathname: "/", params: {} });
+  shownRef.current = {
+    pathname: usePathname(),
+    params: useGlobalSearchParams(),
+  };
 
   const open = async (link: LinkToOpen) => {
     if (!sessionRef.current) return;
@@ -93,7 +112,11 @@ export function useAppLinkHandler(): void {
   useEffect(() => {
     let cancelled = false;
 
-    const handleUrl = async (url: string | null) => {
+    /**
+     * `opened`: Expo Router opens the link's page itself, in a running app and
+     * unless `rewriteSystemPath` held the link because of unsaved edits.
+     */
+    const handleUrl = async (url: string | null, opened = false) => {
       if (!url || cancelled) return;
       if (isOAuthCallbackUrl(url)) return;
 
@@ -114,7 +137,13 @@ export function useAppLinkHandler(): void {
       const { target, url: candidate } = link;
 
       if (routeIncomingAppLink(target, candidate, !!sessionRef.current)) {
-        await open({ target, sourceUrl: candidate });
+        await open({
+          target,
+          sourceUrl: candidate,
+          isLinkPageShowing: opened
+            ? () => isHrefShowing(target.href, shownRef.current)
+            : undefined,
+        });
         return;
       }
       // Signed out, a link to a public example opens it as a guest instead of
@@ -148,7 +177,7 @@ export function useAppLinkHandler(): void {
     });
 
     const subscription = ExpoLinking.addEventListener("url", ({ url }) => {
-      void handleUrl(url);
+      void handleUrl(url, !hasUnsavedEdits());
     });
 
     return () => {

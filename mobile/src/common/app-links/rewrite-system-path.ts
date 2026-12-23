@@ -156,3 +156,34 @@ export function hrefToPath(href: Href): string {
     .join("&");
   return query ? `${pathname}?${query}` : pathname;
 }
+
+/** The route showing: `usePathname` and `useGlobalSearchParams`. */
+export type ShownRoute = {
+  pathname: string;
+  params: Record<string, string | string[] | undefined>;
+};
+
+/**
+ * Whether the route showing is `href`'s page. A param the page has dropped does
+ * not count: the file editor clears `initialLine` once it has jumped there.
+ */
+export function isHrefShowing(href: Href, shown: ShownRoute): boolean {
+  const { pathname, params = {} } =
+    typeof href === "string" ? { pathname: href } : href;
+  return (
+    pathname === shown.pathname &&
+    Object.entries(params).every(([key, value]) => {
+      const current = shown.params[key];
+      return current === undefined || current === decodedParam(String(value));
+    })
+  );
+}
+
+/** Expo Router decodes a param once more after parsing the URL (`routeText`). */
+function decodedParam(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}

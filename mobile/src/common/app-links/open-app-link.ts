@@ -124,13 +124,25 @@ export async function openAppLinkTarget(args: {
    * replace.
    */
   navigation?: "replace" | "push";
+  /**
+   * Whether the link's page is still the one showing. Given only for a link
+   * Expo Router has itself opened in a running app; without it the link is
+   * navigated to here, as at a cold start, where Expo Router's own navigation
+   * can lose to the tabs' first route.
+   */
+  isLinkPageShowing?: () => boolean;
 }): Promise<OpenAppLinkResult> {
-  const { client, sourceUrl, isCurrentSession } = args;
+  const { client, sourceUrl, isCurrentSession, isLinkPageShowing } = args;
   let target = args.target;
   const incoming = args.navigation !== "push";
-  // Read as the link arrives, as `rewriteSystemPath` did: an incoming link that
-  // found a screen with unsaved edits was left for this function to navigate.
-  const held = incoming && hasUnsavedEdits();
+  // An incoming link that found a screen with unsaved edits was left by
+  // `rewriteSystemPath` for this function to navigate.
+  let discarding = incoming && !isLinkPageShowing && hasUnsavedEdits();
+  // The link's page opened before the ledger check below. Whoever has since gone
+  // to another screen, or typed in the form the link opened, stays there: the
+  // late replace took them back to the link's page (w23-routine/456).
+  const hasMovedOn = () =>
+    !!isLinkPageShowing && (!isLinkPageShowing() || hasUnsavedEdits());
   if (recentlyHandedToBrowser(sourceUrl)) {
     return { ok: false, reason: "unreadable" };
   }
@@ -162,12 +174,13 @@ export async function openAppLinkTarget(args: {
   // (w21/090), and an incoming link replaces the screen showing, whichever
   // ledger it names, by a navigation that skips the screen's own guard
   // (w23-routine/446). Cancel keeps the screen, its draft and the ledger. A
-  // link tapped inside the app to the same ledger pushes over the screen.
-  if (
-    (incoming || ledgerVar() !== target.ledgerFullName) &&
-    !(await confirmDiscardUnsavedEdits())
-  ) {
-    return { ok: false, reason: "aborted" };
+  // link tapped inside the app to the same ledger pushes over the screen, and
+  // one the user has moved on from replaces nothing.
+  if (ledgerVar() !== target.ledgerFullName || (incoming && !hasMovedOn())) {
+    discarding ||= incoming && hasUnsavedEdits();
+    if (!(await confirmDiscardUnsavedEdits())) {
+      return { ok: false, reason: "aborted" };
+    }
   }
   if (!isCurrentSession()) {
     return { ok: false, reason: "aborted" };
@@ -182,14 +195,16 @@ export async function openAppLinkTarget(args: {
     if (target.href !== "/") router.push(target.href as Href);
     return { ok: true };
   }
-  if (held) {
-    // Expo Router left this link to us.
+  if (discarding) {
+    // The user chose the link over the edits, wherever they were made.
     return replaceDiscardingEdits(target.href, isCurrentSession);
   }
   await afterNavigatorReady();
   if (!isCurrentSession()) {
     return { ok: false, reason: "aborted" };
   }
+
+  if (hasMovedOn()) return { ok: true };
 
   // Expo Router's +native-intent rewrite already navigates to `target.href`.
   // Always replace: a second push stacked an identical screen so commit/entry

@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
-import { screenLinkPath } from "../rewrite-system-path";
+import { isHrefShowing, screenLinkPath } from "../rewrite-system-path";
 
 /**
  * w21/298: a link that arrived while another was opening was dropped, and the
@@ -79,14 +79,18 @@ function mount() {
         (isCurrentSession() ? navigated : aborted).push(href);
       },
     },
-    "./rewrite-system-path": { screenLinkPath },
+    "./rewrite-system-path": { isHrefShowing, screenLinkPath },
     "@/common/unsaved-edits-guard": { hasUnsavedEdits: () => unsaved },
     "./pending-app-link": {
       routeIncomingAppLink: () => true,
       takePendingAppLink: () => null,
       clearPendingAppLink: () => undefined,
     },
-    "expo-router": { router: { replace: () => undefined } },
+    "expo-router": {
+      router: { replace: () => undefined },
+      usePathname: () => "/",
+      useGlobalSearchParams: () => ({}),
+    },
     "@/common/guest/guest-state": {
       clearGuestVisit: () => undefined,
       startGuestVisit: () => undefined,
