@@ -47,8 +47,8 @@ import { SOURCE_DATE } from "./source-date";
  *   the written ones by it.
  * - An account used before its open: 0.25 says it "is inactive on D (not
  *   opened until O)"; `pre-open-uses.ts` and `inactive-account-errors.ts` read
- *   0.24's "used on D but not opened until O", and a pad target's "was never
- *   opened".
+ *   0.24's "used on D but not opened until O", and a pad target's or
+ *   source's "was never opened" (w31-routine/659).
  * - An `option` line refused or set twice: 0.25 files it under the parse
  *   phase, 0.24 under none.
  * - A query: 0.25 answers over the load's other errors and lists them beside
@@ -81,10 +81,11 @@ const SUPPLIED: ReadonlyArray<(error: BeancountError) => boolean> = [
     error.file !== null &&
     PLUGIN_FILE.test(error.file) &&
     error.message.endsWith(" was never opened"),
-  // `inactivePads` in `generated-closes.ts`, in stock's words.
+  // `inactivePads` in `generated-closes.ts`, in stock's words, for either
+  // account of the pad (w31-routine/659).
   (error) =>
     error.code === "E1003" &&
-    /^Pad target account \S+ is inactive on \S+ \(closed on \S+\)$/u.test(
+    /^Pad (?:target|source) account \S+ is inactive on \S+ \(closed on \S+\)$/u.test(
       error.message,
     ),
   // `price-at-cost.ts`, on the posting's line; stock books the posting.
@@ -121,7 +122,7 @@ const unlocated = {
 
 /** 0.25's words for an account used before its open. */
 const NOT_YET_OPENED =
-  /^(Pad target account|Account) (\S+) is inactive on (\S+) \(not opened until (\S+)\)$/u;
+  /^(Pad target account|Pad source account|Account) (\S+) is inactive on (\S+) \(not opened until (\S+)\)$/u;
 
 /** 0.24's words for what {@link NOT_YET_OPENED} matched, else `message`. */
 function as024Words(message: string): string {
@@ -130,7 +131,7 @@ function as024Words(message: string): string {
   const [, subject, account, used, opened] = match;
   return subject === "Account"
     ? `Account ${account} used on ${used} but not opened until ${opened}`
-    : `Pad target account ${account} was never opened`;
+    : `${subject} ${account} was never opened`;
 }
 
 /** A line that starts a directive: a date at column 0, any spelling the lexer reads. */

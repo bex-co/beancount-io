@@ -64,6 +64,8 @@ describe("reportPreOpenUses", () => {
             ),
             engineError("Account Assets:Live was never opened", 8),
             engineError("Pad target account Assets:Live was never opened", 9),
+            // w31-routine/659: 0.25's source, in 0.24's words.
+            engineError("Pad source account Equity:Init was never opened", 9),
             engineError(
               "Invalid reference to unknown account 'Assets:Live'",
               10,
@@ -89,6 +91,10 @@ describe("reportPreOpenUses", () => {
       [
         9,
         "Account Assets:Live used on 2019-06-01 but not opened until 2020-01-01",
+      ],
+      [
+        9,
+        "Account Equity:Init used on 2019-06-01 but not opened until 2020-01-01",
       ],
       [
         10,

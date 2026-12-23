@@ -16,6 +16,10 @@
  * account`, `… unknown account`, `Balance failed for '…': expected … !=
  * accumulated …`). Run by `verify-rustledger.ts` (live engine; not a jest
  * test).
+ *
+ * {@link CLOSED_ROWS}: a pad that names an account closed before it. Since
+ * 0.25 the engine reports a closed source too, which the service already
+ * does in stock's words, and both read the same pad (w31-routine/659).
  */
 import { deepStrictEqual } from "node:assert";
 import {
@@ -264,6 +268,79 @@ const ROWS: Row[] = [
   },
 ];
 
+/** Lines 1–2: both accounts opened; a pad on 01-10, from `Equity:Open`. */
+const OPENED = ["2026-01-01 open Assets:Cash", "2026-01-01 open Equity:Open"];
+const PAD = "2026-01-10 pad Assets:Cash Equity:Open";
+const USED = "2026-01-11 balance Assets:Cash 50.00 USD";
+const PADDED: Pick<Row, "padding" | "balances"> = {
+  padding: ["50.00"],
+  balances: [
+    ["Assets:Cash", "50.00"],
+    ["Equity:Open", "-50.00"],
+  ],
+};
+const inactive = (account: string) =>
+  `Invalid reference to inactive account '${account}'`;
+
+/**
+ * Stock reports the inactive reference once more for the padding a used pad
+ * makes; the service, once per pad (`inactivePads`).
+ */
+const CLOSED_ROWS: Row[] = [
+  {
+    name: "a pad from a source closed before it, unused",
+    lines: [...OPENED, "2026-01-05 close Equity:Open", PAD],
+    padding: [],
+    balances: [],
+    errors: [
+      [4, "Unused Pad entry"],
+      [4, inactive("Equity:Open")],
+    ],
+  },
+  {
+    name: "a pad from a source closed before it, used",
+    lines: [...OPENED, "2026-01-05 close Equity:Open", PAD, USED],
+    ...PADDED,
+    errors: [[4, inactive("Equity:Open")]],
+  },
+  {
+    name: "a pad into a target closed before it, used",
+    lines: [...OPENED, "2026-01-05 close Assets:Cash", PAD, USED],
+    ...PADDED,
+    errors: [[4, inactive("Assets:Cash")]],
+  },
+  {
+    name: "a pad from a source closed and opened again before it",
+    lines: [
+      ...OPENED,
+      "2026-01-05 close Equity:Open",
+      "2026-01-07 open Equity:Open",
+      PAD,
+      USED,
+    ],
+    ...PADDED,
+    errors: [
+      [4, "Account Equity:Open is opened again after its close on 2026-01-05"],
+    ],
+  },
+  {
+    name: "a pad from a source opened after it",
+    lines: [
+      "2026-01-01 open Assets:Cash",
+      PAD,
+      USED,
+      "2026-01-15 open Equity:Open",
+    ],
+    ...PADDED,
+    errors: [
+      [
+        2,
+        "Account Equity:Open used on 2026-01-10 but not opened until 2026-01-15",
+      ],
+    ],
+  },
+];
+
 const ledger = (lines: string[]) => ({ [MAIN]: `${lines.join("\n")}\n` });
 
 export async function verifyPreOpenPads(): Promise<void> {
@@ -282,7 +359,7 @@ export async function verifyPreOpenPads(): Promise<void> {
     "the raw engine pads a late-opened account from every posting, as stock does (w31-routine/343)",
   );
 
-  for (const row of ROWS) {
+  for (const row of [...ROWS, ...CLOSED_ROWS]) {
     const files = ledger(row.lines);
     const { directives, errors } = await parseLedgerFiles(files, MAIN);
     deepStrictEqual(
@@ -302,7 +379,7 @@ export async function verifyPreOpenPads(): Promise<void> {
         ).rows.map(([account, number]) => [account, String(number)]),
       },
       { padding: row.padding, errors: row.errors, balances: row.balances },
-      `${row.name}: pads and checks balances as bean-check 3.2.3 does (w31-routine/343)`,
+      `${row.name}: pads and checks balances as bean-check 3.2.3 does (${CLOSED_ROWS.includes(row) ? "w31-routine/659" : "w31-routine/343"})`,
     );
   }
 
@@ -335,6 +412,6 @@ export async function verifyPreOpenPads(): Promise<void> {
     "the register pads a late-opened account down to its balance (w31-routine/343)",
   );
   console.log(
-    "✓ a pad or balance over an account used before its open, or never opened, reads every posting, as bean-check does (w31-routine/343)",
+    "✓ a pad or balance over an account used before its open, or never opened, reads every posting, and a pad naming a closed account is reported once, as bean-check does (w31-routine/343, w31-routine/659)",
   );
 }

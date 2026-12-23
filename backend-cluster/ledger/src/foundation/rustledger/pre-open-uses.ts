@@ -7,7 +7,7 @@ import { withStockLines } from "./stock-lines";
 const UNOPENED = [
   /^Account (\S+) was never opened$/u,
   withStockLines(/^Invalid reference to unknown account '(.+)'$/u),
-  /^Pad target account (\S+) was never opened$/u,
+  /^Pad (?:target|source) account (\S+) was never opened$/u,
 ];
 
 export function unopenedAccountOf(message: string): string | undefined {

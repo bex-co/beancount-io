@@ -87,6 +87,17 @@ describe("asLoadErrors", () => {
           code: "PLUGIN",
           message: "Invalid price vs. proceeds/gains: x",
         }),
+        // `inactivePads`, for either account of the pad (w31-routine/659).
+        error({
+          code: "E1003",
+          message:
+            "Pad target account A:B is inactive on 2026-01-10 (closed on 2026-01-05)",
+        }),
+        error({
+          code: "E1003",
+          message:
+            "Pad source account C:D is inactive on 2026-01-10 (closed on 2026-01-05)",
+        }),
       ]),
     ).toEqual([]);
     // A duplicated transaction keeps the engine's error.
@@ -127,10 +138,17 @@ describe("asLoadErrors", () => {
           message:
             "Pad target account A:B is inactive on 2026-01-02 (not opened until 2026-01-03)",
         }),
+        error({
+          code: "E1001",
+          message:
+            "Pad source account C:D is inactive on 2026-01-02 (not opened until 2026-01-03)",
+        }),
       ]).map((found) => found.message),
     ).toEqual([
       "Account A:B used on 2026-01-02 but not opened until 2026-01-03",
       "Pad target account A:B was never opened",
+      // w31-routine/659: `pre-open-uses.ts` reads it as the target's.
+      "Pad source account C:D was never opened",
     ]);
   });
 
