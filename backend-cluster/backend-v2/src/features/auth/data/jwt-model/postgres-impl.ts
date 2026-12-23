@@ -1,13 +1,23 @@
 import { randomUUID } from "crypto";
 import { eq, and, lt } from "drizzle-orm";
 import { getExpireEpoch } from "@/shared/expire-epoch";
-import { IJwtModel, SessionJwtVerification } from "./types";
+import {
+  CLI_SESSION_TTL_MINS,
+  IJwtModel,
+  SessionJwtVerification,
+} from "./types";
 import { jwts } from "./schema";
 import { logger } from "@/shared/logger";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import { signJwt, verifyJwt } from "@/features/auth/utils/jwt-crypto-utils";
 
 const jwtLogger = logger.child({ module: "jwt-model" });
+
+/**
+ * `exp` and `iat` are read from the clock separately and rounded down to whole
+ * seconds, so a token's `exp - iat` can miss the life it was given slightly.
+ */
+const LIFETIME_TOLERANCE_SECONDS = 60;
 
 type Opts = {
   secret: string;
@@ -28,6 +38,7 @@ export class JwtPostgresModel implements IJwtModel {
     db: DbExecutor,
     userId: string,
     expiresInMins?: number,
+    notAfter?: Date,
   ): Promise<{ token: string; expireAt: Date }> {
     // A caller may only shorten the configured life, never extend it: the
     // narrowing exists for credentials that should live less than a browser
@@ -37,7 +48,9 @@ export class JwtPostgresModel implements IJwtModel {
       expiresInMins === undefined
         ? this.expMins
         : Math.min(expiresInMins, this.expMins);
-    const expireAt = new Date(getExpireEpoch(lifetimeMins));
+    const expireAt = new Date(
+      Math.min(getExpireEpoch(lifetimeMins), notAfter?.getTime() ?? Infinity),
+    );
     const createAt = new Date();
 
     // Generate UUID for new PostgreSQL JWTs (not ObjectId)
@@ -68,6 +81,22 @@ export class JwtPostgresModel implements IJwtModel {
     );
 
     return { token, expireAt: record.expireAt };
+  }
+
+  public isCliSession({
+    issuedAt,
+    expiresAt,
+  }: {
+    issuedAt?: number;
+    expiresAt?: number;
+  }): boolean {
+    // Every resolved session carries both claims; only other identities do not.
+    if (issuedAt === undefined || expiresAt === undefined) return false;
+    const lifetime = expiresAt - issuedAt;
+    return (
+      lifetime <= CLI_SESSION_TTL_MINS * 60 + LIFETIME_TOLERANCE_SECONDS &&
+      lifetime < this.expMins * 60 - LIFETIME_TOLERANCE_SECONDS
+    );
   }
 
   public async revoke(db: DbExecutor, token: string): Promise<void> {

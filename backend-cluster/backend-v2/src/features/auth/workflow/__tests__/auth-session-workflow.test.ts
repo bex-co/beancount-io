@@ -422,7 +422,10 @@ describe("AuthSessionWorkflow default community follow", () => {
   it("does not follow on token refresh", async () => {
     const fixture = createFixture();
 
-    await fixture.authService.refreshToken(fixture.user.id, "old-token");
+    await fixture.authService.refreshToken(
+      { userId: fixture.user.id, method: "session", scopes: new Set() },
+      "old-token",
+    );
 
     expect(fixture.fetch).not.toHaveBeenCalled();
   });

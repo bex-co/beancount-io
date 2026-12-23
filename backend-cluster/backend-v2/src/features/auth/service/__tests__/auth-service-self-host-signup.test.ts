@@ -3,6 +3,7 @@ import {
   fakeRedisAdmission as mockFakeRedisAdmission,
   fakeRedisAdmissionState,
 } from "@/foundation/redis/__tests__/fake-redis-counter";
+import type { Identity } from "@/server/api/identity";
 import { AuthService } from "../auth-service";
 import { ErrorCategory, ForbiddenError } from "@/shared/errors";
 import type { IsPwnedPassword } from "@/features/auth/operations/is-pwned-password";
@@ -25,6 +26,12 @@ afterEach(() => {
   if (original === undefined) delete process.env.SELF_HOST;
   else process.env.SELF_HOST = original;
 });
+
+const browserIdentity: Identity = {
+  userId: "user-1",
+  method: "session",
+  scopes: new Set(),
+};
 
 function createService(existingAccounts = 0) {
   let accounts = existingAccounts;
@@ -268,7 +275,7 @@ describe("what an account is told and sent", () => {
     delete process.env.SELF_HOST;
     const { service } = createService(3);
 
-    await expect(service.refreshToken("user-1", "t")).rejects.toThrow(
+    await expect(service.refreshToken(browserIdentity, "t")).rejects.toThrow(
       "User is banned. If you need help, please contact https://beancount.io/tg.",
     );
   });
@@ -281,7 +288,7 @@ describe("what an account is told and sent", () => {
     await settle();
     expect(sendgrid.sendMail).not.toHaveBeenCalled();
 
-    await expect(service.refreshToken("user-1", "t")).rejects.toThrow(
+    await expect(service.refreshToken(browserIdentity, "t")).rejects.toThrow(
       "contact the person who runs this server",
     );
   });

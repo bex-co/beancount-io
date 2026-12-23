@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { createCache } from "cache-manager";
 import { AuthService } from "../auth-service";
 import { MagicLinkTokenRedisModel } from "@/features/auth/data/magic-link-token-model";
+import type { Identity } from "@/server/api/identity";
 import { BadUserInputError } from "@/shared/errors";
 import { PasswordPolicyError } from "@/features/auth/utils/password-policy";
 import type { IsPwnedPassword } from "@/features/auth/operations/is-pwned-password";
@@ -9,6 +10,12 @@ import type { IsPwnedPassword } from "@/features/auth/operations/is-pwned-passwo
 // A password reset ends every session and OAuth grant the old password issued
 // (w0/m4). Before, it changed the password and left year-long sessions and
 // refresh tokens working, so a reset could not evict someone who held one.
+
+const browser = (userId: string): Identity => ({
+  userId,
+  method: "session",
+  scopes: new Set(),
+});
 
 type Session = { token: string; userId: string };
 type Grant = { id: string; userId: string };
@@ -50,6 +57,7 @@ function createStore() {
   const live = (tx: unknown) => tx as Tx;
 
   const jwt = {
+    isCliSession: () => false,
     create: jest.fn(async (_db: unknown, userId: string) => {
       const session = { token: `jwt-${++next}`, userId };
       committed = [...committed, session];
@@ -196,7 +204,7 @@ describe("resetPassword", () => {
 
   it("refuses a one-time sign-in link minted before the reset", async () => {
     const { service } = createStore();
-    const { id: pending } = await service.createOneTimeToken("user-1");
+    const { id: pending } = await service.createOneTimeToken(browser("user-1"));
 
     await service.resetPassword("reset-token", "new-password");
 
@@ -207,10 +215,10 @@ describe("resetPassword", () => {
 
   it("lets a link minted after the reset, or another user's link, sign in", async () => {
     const { service, verifies } = createStore();
-    const { id: theirs } = await service.createOneTimeToken("user-2");
+    const { id: theirs } = await service.createOneTimeToken(browser("user-2"));
 
     await service.resetPassword("reset-token", "new-password");
-    const { id: fresh } = await service.createOneTimeToken("user-1");
+    const { id: fresh } = await service.createOneTimeToken(browser("user-1"));
 
     const mine = await service.signInWithMagicLinkToken({ token: fresh });
     const other = await service.signInWithMagicLinkToken({ token: theirs });

@@ -1,5 +1,6 @@
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { IModels } from "@/foundation/models";
+import { CLI_SESSION_TTL_MINS } from "@/features/auth/data/jwt-model";
 import type {
   CliAuthClientInfo,
   CliAuthSession,
@@ -17,6 +18,7 @@ import { CACHE_KEYS } from "@/shared/cache";
 import { assertSessionIdentity, type Identity } from "@/server/api/identity";
 import {
   BadUserInputError,
+  ForbiddenError,
   RateLimitedError,
   ServiceUnavailableError,
 } from "@/shared/errors";
@@ -26,15 +28,6 @@ const SESSION_TTL_MINS = 10;
 
 /** How long an atomic claim on one session outlives the session itself. */
 const CLAIM_TTL_MS = (SESSION_TTL_MINS + 5) * 60 * 1000;
-
-/**
- * The CLI's credential lives 30 days, not the browser session's year.
- *
- * The ceremony's whole purpose is to hand a token to a machine that keeps it on
- * disk, where it is neither watched nor logged out of. A shorter life is the one
- * thing that bounds a token nobody notices has escaped.
- */
-const CLI_TOKEN_TTL_MINS = 30 * 24 * 60;
 
 /** Attempts to name a user code, per approving user, before we stop answering. */
 const USER_CODE_ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
@@ -158,6 +151,11 @@ export class CliAuthService implements ICliAuthService {
    */
   async authorizeSession(userCode: string, identity: Identity): Promise<void> {
     assertSessionIdentity(identity, "Approving CLI authentication");
+    if (this.models.jwt.isCliSession(identity)) {
+      throw new ForbiddenError(
+        "A CLI sign-in cannot approve another one. Sign in from a browser to approve it.",
+      );
+    }
     const session = await this.findByUserCode(userCode, identity);
     assertPending(session);
 
@@ -171,7 +169,7 @@ export class CliAuthService implements ICliAuthService {
     const { token, expireAt } = await this.models.jwt.create(
       this.postgresDb,
       identity.userId,
-      CLI_TOKEN_TTL_MINS,
+      CLI_SESSION_TTL_MINS,
     );
 
     await this.models.cliAuthSession.authorize(

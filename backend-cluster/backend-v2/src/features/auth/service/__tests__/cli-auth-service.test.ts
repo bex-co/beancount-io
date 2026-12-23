@@ -77,6 +77,7 @@ describe("CliAuthService", () => {
 
     mockJwt = {
       create: jest.fn(),
+      isCliSession: jest.fn().mockReturnValue(false),
       verify: jest.fn(),
       revoke: jest.fn(),
       deleteByUserId: jest.fn(),

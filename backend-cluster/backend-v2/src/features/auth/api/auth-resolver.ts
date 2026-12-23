@@ -307,7 +307,7 @@ export class AuthResolver {
       throw new UnauthenticatedError("No token provided");
     }
     const result = await this.authService.refreshToken(
-      ctx.getCurrentUserId(),
+      ctx.getCurrentIdentity(),
       ctx.token,
     );
     setAuthCookie(
@@ -343,7 +343,7 @@ export class AuthResolver {
     @Ctx() ctx: IContext,
   ): Promise<CreateOneTimeTokenResponse> {
     const result = await this.authService.createOneTimeToken(
-      ctx.getCurrentUserId(),
+      ctx.getCurrentIdentity(),
     );
     return { id: result.id, expireAt: result.expireAt };
   }

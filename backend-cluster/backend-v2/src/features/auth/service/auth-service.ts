@@ -1,5 +1,6 @@
 import type { IModels } from "@/foundation/models";
 import type { DbExecutor } from "@/drizzle/drizzle";
+import type { Identity } from "@/server/api/identity";
 import type { ISendGrid } from "@/foundation/sendgrid";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import { type AppConfig } from "@/config/config";
@@ -205,9 +206,9 @@ export interface IAuthService {
   signInWithMagicLinkToken(
     params: SignInWithOneTimeTokenParams,
   ): Promise<AuthResponse>;
-  refreshToken(userId: string, currentToken: string): Promise<AuthResponse>;
+  refreshToken(identity: Identity, currentToken: string): Promise<AuthResponse>;
   logout(token: string): Promise<void>;
-  createOneTimeToken(userId: string): Promise<MagicLinkToken>;
+  createOneTimeToken(identity: Identity): Promise<MagicLinkToken>;
   sendForgotPasswordLink(email: string, ip?: string): Promise<void>;
   validateEmailToken(token: string): Promise<boolean>;
   resetPassword(token: string, newPassword: string): Promise<void>;
@@ -472,9 +473,10 @@ export class AuthService implements IAuthService {
   };
 
   public refreshToken = async (
-    userId: string,
+    identity: Identity,
     currentToken: string,
   ): Promise<AuthResponse> => {
+    const { userId, expiresAt } = identity;
     const user = await this.models.user.getById(this.db, userId);
     if (!user) {
       throw new NotFoundError("User", userId);
@@ -483,8 +485,20 @@ export class AuthService implements IAuthService {
       throw new ForbiddenError(bannedUserMessage());
     }
 
+    // A browser session renews for its full life; a CLI sign-in is replaced by
+    // one that ends when it would have.
+    const notAfter =
+      expiresAt !== undefined && this.models.jwt.isCliSession(identity)
+        ? new Date(expiresAt * 1000)
+        : undefined;
+
     return this.db.transaction(async (tx) => {
-      const { token, expireAt } = await this.models.jwt.create(tx, userId);
+      const { token, expireAt } = await this.models.jwt.create(
+        tx,
+        userId,
+        undefined,
+        notAfter,
+      );
       await this.models.jwt.revoke(tx, currentToken);
       return { token, expireAt };
     });
@@ -495,9 +509,14 @@ export class AuthService implements IAuthService {
   };
 
   public createOneTimeToken = async (
-    userId: string,
+    identity: Identity,
   ): Promise<MagicLinkToken> => {
-    return this.models.magicLinkToken.regenerateToken(userId);
+    if (this.models.jwt.isCliSession(identity)) {
+      throw new ForbiddenError(
+        "A CLI sign-in cannot create a one-time sign-in token. Sign in from a browser instead.",
+      );
+    }
+    return this.models.magicLinkToken.regenerateToken(identity.userId);
   };
 
   public sendForgotPasswordLink = async (

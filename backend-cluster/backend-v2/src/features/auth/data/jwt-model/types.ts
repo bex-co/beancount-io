@@ -1,5 +1,14 @@
 type UserId = string;
 
+/**
+ * The CLI's credential lives 30 days, not the browser session's year.
+ *
+ * The ceremony's whole purpose is to hand a token to a machine that keeps it on
+ * disk, where it is neither watched nor logged out of. A shorter life is the one
+ * thing that bounds a token nobody notices has escaped.
+ */
+export const CLI_SESSION_TTL_MINS = 30 * 24 * 60;
+
 type AuthJwt = {
   jti: string;
   sub: UserId;
@@ -37,13 +46,22 @@ export interface IJwtModel {
   /**
    * Mint a session JWT. `expiresInMins` narrows this one token's life below the
    * configured session default — a credential handed to a non-browser client
-   * has no reason to inherit a browser session's year.
+   * has no reason to inherit a browser session's year. `notAfter` caps it at a
+   * fixed moment, for a token that replaces one with a deadline to keep.
    */
   create(
     db: DbExecutor,
     userId: string,
     expiresInMins?: number,
+    notAfter?: Date,
   ): Promise<{ token: string; expireAt: Date }>;
+  /**
+   * Whether a session is a CLI sign-in rather than a browser one, told by its
+   * own lifetime: at most `CLI_SESSION_TTL_MINS`, and less than this deployment
+   * gives a browser. Where browser sessions are configured no longer than a CLI
+   * sign-in, the two have the same life and this is false for both.
+   */
+  isCliSession(session: { issuedAt?: number; expiresAt?: number }): boolean;
   /**
    * Check signature *and* that the session row still exists — logout deletes
    * it, so a structurally valid token whose row is gone is not valid here.
