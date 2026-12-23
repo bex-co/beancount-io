@@ -29,6 +29,12 @@ import { iconActionSize } from "@/common/theme/spacing";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { tabRevealScrollX } from "@/components/segmented-pages/tab-strip-overflow";
 import { selectedPillRevealOffset } from "./reveal-offset";
+import {
+  PILL_MARGIN,
+  PILL_PADDING_H,
+  pillPaddingWithCue,
+  pillRevealGutter,
+} from "./row-cue";
 
 /**
  * A pill's key. `null` is a legal key so a row can carry an "All" sentinel
@@ -85,8 +91,6 @@ type PillLayout = { x: number; y: number; width: number; height: number };
 const NULL_KEY = "\u0000null";
 const layoutKey = (key: PillKey): string => key ?? NULL_KEY;
 
-/** Half the gap between neighbouring pills; each carries it on both sides. */
-const PILL_MARGIN = 3;
 const PILL_PADDING_V = 6;
 
 /**
@@ -146,7 +150,6 @@ const getStyles = (theme: ColorTheme) =>
     // Pill internals are a self-contained segmented control; these compact
     // metrics are intentional and not part of the shared spacing scale.
     pill: {
-      paddingHorizontal: 10,
       paddingVertical: PILL_PADDING_V,
       borderRadius: PILL_RADIUS,
       marginHorizontal: PILL_MARGIN,
@@ -211,6 +214,7 @@ export function TimeRangePills<T extends PillKey>({
   const scrollRef = useRef<ScrollView>(null);
   const viewportRef = useRef(0);
   const contentWidthRef = useRef(0);
+  const labelWidths = useRef<Record<string, number>>({});
   const revealedRef = useRef(false);
   const offsetRef = useRef(0);
   // Distance from the leading (physical right) edge in RTL. Both iOS Fabric
@@ -226,6 +230,7 @@ export function TimeRangePills<T extends PillKey>({
   // The white active label is legible only over the fill, so it waits for the
   // indicator's first placement instead of following `value` on its own.
   const [indicatorPlaced, setIndicatorPlaced] = useState(false);
+  const [padding, setPadding] = useState(PILL_PADDING_H);
   // Bumped to send the indicator's resting style again, so a JS stall cannot
   // leave the fill under the old pill (w23-routine/436).
   const { resync, onSettled } = useSettleResync();
@@ -277,11 +282,35 @@ export function TimeRangePills<T extends PillKey>({
     return Math.max(0, maxOffset - rtlOffsetFromRightRef.current);
   }, []);
 
+  const rowInset = scrollable ? SCROLL_ROW_INSET : FIT_ROW_INSET;
+  const labelSize = fontSizes.sm * fontScale;
+  const revealGutterRef = useRef(0);
+  revealGutterRef.current = pillRevealGutter(padding, labelSize);
+
+  // Called from every layout handler that can change the answer; it waits for
+  // the viewport and all the labels. Measured on the labels, which the padding
+  // does not change, so the answer cannot chase itself.
+  const fitPadding = () => {
+    const labels = options
+      .map((option) => labelWidths.current[layoutKey(option.key)])
+      .filter((width) => width !== undefined);
+    if (viewportRef.current <= 0 || labels.length < options.length) {
+      return;
+    }
+    setPadding(
+      pillPaddingWithCue({
+        labels,
+        viewport: viewportRef.current,
+        inset: rowInset,
+        fontSize: labelSize,
+      }),
+    );
+  };
+
   // Where to scroll so a pill shows whole, from where the row is, or `null`
   // when it does. The same reveal as Home's chart tabs: past the first and last
   // pills lies only the row's padding, so bringing either in goes on to the
   // end. A gutter short left the first chip 3 pt into its inset (w23-routine/426).
-  const rowInset = scrollable ? SCROLL_ROW_INSET : FIT_ROW_INSET;
   const pillScrollTarget = useCallback(
     (layout: PillLayout, viewport: number) =>
       tabRevealScrollX({
@@ -291,7 +320,7 @@ export function TimeRangePills<T extends PillKey>({
         offset: currentScrollOffset(),
         contentWidth:
           contentWidthRef.current > 0 ? contentWidthRef.current : undefined,
-        gutter,
+        gutter: revealGutterRef.current,
         insetLeft: rowInset,
         insetRight: rowInset,
       }),
@@ -378,7 +407,9 @@ export function TimeRangePills<T extends PillKey>({
   const handleLayout = (key: T) => (event: LayoutChangeEvent) => {
     layouts.current[layoutKey(key)] = event.nativeEvent.layout;
     if (key === value) {
-      moveTo(key, placedRef.current);
+      // The labels jump to their new places, so the fill does too: sliding, it
+      // trailed its label as Reports opened with a changed padding.
+      moveTo(key, false);
       if (revealedRef.current) {
         revealPill(key, false);
       } else {
@@ -415,7 +446,7 @@ export function TimeRangePills<T extends PillKey>({
         return (
           <TouchableOpacity
             key={layoutKey(option.key)}
-            style={styles.pill}
+            style={[styles.pill, { paddingHorizontal: padding }]}
             hitSlop={PILL_HIT_SLOP}
             onLayout={handleLayout(option.key)}
             onPress={() => {
@@ -437,6 +468,11 @@ export function TimeRangePills<T extends PillKey>({
           >
             <Text
               key={fontScale}
+              onLayout={(event) => {
+                labelWidths.current[layoutKey(option.key)] =
+                  event.nativeEvent.layout.width;
+                fitPadding();
+              }}
               style={[
                 styles.label,
                 active && indicatorPlaced && styles.labelActive,
@@ -464,6 +500,7 @@ export function TimeRangePills<T extends PillKey>({
         const resized =
           viewportRef.current > 0 && nextWidth !== viewportRef.current;
         viewportRef.current = nextWidth;
+        fitPadding();
         if (I18nManager.isRTL && contentWidthRef.current > 0) {
           const maxOffset = Math.max(0, contentWidthRef.current - nextWidth);
           rtlOffsetFromRightRef.current = Math.min(
@@ -482,6 +519,7 @@ export function TimeRangePills<T extends PillKey>({
           contentWidthRef.current > 0 &&
           nextContentWidth !== contentWidthRef.current;
         contentWidthRef.current = nextContentWidth;
+        fitPadding();
         if (I18nManager.isRTL) {
           const maxOffset = Math.max(0, nextContentWidth - viewportRef.current);
           rtlOffsetFromRightRef.current = Math.min(

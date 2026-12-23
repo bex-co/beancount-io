@@ -199,7 +199,9 @@ describe("small controls take taps in a 44 pt box", () => {
       expect(hitSlop.bottom).toBe(slop);
       expect(height + slop * 2 >= 44).toBe(true);
       expect(
-        source.includes("style={styles.pill}hitSlop={PILL_HIT_SLOP}"),
+        source.includes(
+          "style={[styles.pill,{paddingHorizontal:padding}]}hitSlop={PILL_HIT_SLOP}",
+        ),
       ).toBe(true);
     });
 

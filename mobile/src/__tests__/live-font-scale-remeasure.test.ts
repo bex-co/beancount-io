@@ -14,6 +14,7 @@ import * as selectBreakdownRows from "../screens/reports-screen/selectors/select
 import * as entryRowFlag from "../screens/transactions-screen/entry-row/entry-row-flag";
 import * as drawerLedgersModule from "../components/ledger-drawer/drawer-ledgers";
 import * as flattenRowsModule from "../components/account-table/flatten-rows";
+import * as rowCue from "../components/time-range-pills/row-cue";
 import * as accountUtil from "../common/account-util";
 import * as ledgerFileBrowserUtils from "../screens/ledger-file-browser-screen/utils";
 import * as budgetFocus from "../screens/budget-screen/budget-focus";
@@ -347,10 +348,18 @@ describe("TimeRangePills live font-scale remeasurement", () => {
     },
     "@/common/hooks/use-theme-style": themeHooks,
     "@/common/haptics": { haptics: { selection() {} } },
+    "@/common/theme": {
+      durations: { fast: 150 },
+      fontSizes: { sm: 13 },
+      fontWeights: { medium: "500" },
+      gutter: 16,
+      space: { sm: 8 },
+    },
     "@/common/theme/spacing": { iconActionSize: 44 },
     "./reveal-offset": {
       selectedPillRevealOffset: (layout: { x: number }) => layout.x,
     },
+    "./row-cue": rowCue,
     "@/components/segmented-pages/tab-strip-overflow": {
       tabRevealScrollX: () => null,
     },
