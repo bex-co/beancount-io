@@ -119,9 +119,9 @@ def sync_detailed(
 
      Authorize ownership of objectKey and presign a GET using the configured download lifetime. No ledger
     selector is required. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic,
-    .heif, .avif, .bmp, .tif, .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any
-    other file as an attachment; a file without an extension previews when its stored content type is
-    one of those formats.
+    .heif, .avif, .bmp, .tif, .tiff, .csv, or .txt (any case) inline and downloads any other file as an
+    attachment; a file without an extension previews when its stored content type is one of those
+    formats.
 
     Args:
         object_key (str | Unset):
@@ -160,9 +160,9 @@ def sync(
 
      Authorize ownership of objectKey and presign a GET using the configured download lifetime. No ledger
     selector is required. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic,
-    .heif, .avif, .bmp, .tif, .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any
-    other file as an attachment; a file without an extension previews when its stored content type is
-    one of those formats.
+    .heif, .avif, .bmp, .tif, .tiff, .csv, or .txt (any case) inline and downloads any other file as an
+    attachment; a file without an extension previews when its stored content type is one of those
+    formats.
 
     Args:
         object_key (str | Unset):
@@ -196,9 +196,9 @@ async def asyncio_detailed(
 
      Authorize ownership of objectKey and presign a GET using the configured download lifetime. No ledger
     selector is required. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic,
-    .heif, .avif, .bmp, .tif, .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any
-    other file as an attachment; a file without an extension previews when its stored content type is
-    one of those formats.
+    .heif, .avif, .bmp, .tif, .tiff, .csv, or .txt (any case) inline and downloads any other file as an
+    attachment; a file without an extension previews when its stored content type is one of those
+    formats.
 
     Args:
         object_key (str | Unset):
@@ -235,9 +235,9 @@ async def asyncio(
 
      Authorize ownership of objectKey and presign a GET using the configured download lifetime. No ledger
     selector is required. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic,
-    .heif, .avif, .bmp, .tif, .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any
-    other file as an attachment; a file without an extension previews when its stored content type is
-    one of those formats.
+    .heif, .avif, .bmp, .tif, .tiff, .csv, or .txt (any case) inline and downloads any other file as an
+    attachment; a file without an extension previews when its stored content type is one of those
+    formats.
 
     Args:
         object_key (str | Unset):

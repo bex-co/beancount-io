@@ -2623,7 +2623,7 @@ export type Query = {
   /** What the browser sign-in and sign-up pages need to know about this deployment before anyone is signed in. Part of the sign-up ceremony, so it has no REST or MCP twin. */
   deploymentInfo: DeploymentInfoResponse;
   featureFlags: Scalars['JSONObject']['output'];
-  /** Generate a presigned download URL for a temporary asset uploaded by the current user. Foreign, malformed, and permanent keys are not exposed. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif, .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any other file as an attachment; a file without an extension previews when its stored content type is one of those formats. */
+  /** Generate a presigned download URL for a temporary asset uploaded by the current user. Foreign, malformed, and permanent keys are not exposed. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif, .tiff, .csv, or .txt (any case) inline and downloads any other file as an attachment; a file without an extension previews when its stored content type is one of those formats. */
   generateTempAssetDownloadUrl: TempAssetDownloadUrl;
   /** Describe the CLI authentication request a user code names, so the consent screen can show who is asking before anyone approves. */
   getCliAuthRequest: GetCliAuthRequestResponse;
@@ -2646,7 +2646,7 @@ export type Query = {
   getLedgerAccounts: Array<Scalars['String']['output']>;
   /** Get a downloadable URL for a ledger Git archive (main.zip). Authenticated callers receive the standard token-authenticated v1 URL; public ledgers are readable without auth. */
   getLedgerArchiveDownloadUrl: LedgerAssetDownloadUrlResult;
-  /** Get a presigned S3 download URL for a ledger asset. Validates ledger access — public ledgers require no auth; private ledgers require a valid session. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif, .tiff, .csv, .txt, .html, or .htm (any case) inline and downloads any other file as an attachment; a file without an extension previews when its stored content type is one of those formats. */
+  /** Get a presigned S3 download URL for a ledger asset. Validates ledger access — public ledgers require no auth; private ledgers require a valid session. The URL previews a file ending in .pdf, .jpg, .jpeg, .png, .gif, .webp, .heic, .heif, .avif, .bmp, .tif, .tiff, .csv, or .txt (any case) inline and downloads any other file as an attachment; a file without an extension previews when its stored content type is one of those formats. */
   getLedgerAssetDownloadUrl: LedgerAssetDownloadUrlResult;
   /** Get the filter options of a specific ledger */
   getLedgerAttributes: LedgerAttributes;
@@ -3832,9 +3832,9 @@ export type TrialBalanceData = {
   liabilitiesHierarchyData: SerializableTreeNode;
   /** Trees for posted accounts outside the entry file's five roots, sorted by root. */
   otherHierarchyData: Maybe<Array<SerializableTreeNode>>;
-  /** The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two 3.333 USD legs against -6.67 USD leave 0.004 USD), valued like the roots. With a time filter it starts at the period's first day, since the opening balances net earlier transactions. {} when there is none. Null whenever valuationAdjustment is. */
+  /** The rest of what the roots leave unbalanced, negated per currency. It is the rounding Beancount's tolerance accepted in transactions no price weighs (two 3.333 USD legs against -6.67 USD leave 0.004 USD), valued like the roots. With a time filter it counts earlier transactions too, unless the opening plugs stay. {} when there is none. Null whenever valuationAdjustment is. */
   roundingResidual: Maybe<Scalars['JSONObject']['output']>;
-  /** What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and roundingResidual sum to zero. {} when there is none. The equity tree leaves the time filter's conversion booking to it. Null under units and units_by_cost, with ledger errors, and while a root holds a commodity the conversion could not value. */
+  /** What valuing leaves the roots unbalanced by, negated per currency (a holding's unrealized gain, a currency's translation, at cost a priced exchange's conversion). All roots plus this and roundingResidual sum to zero. {} when there is none. The equity tree leaves the time filter's conversion booking and opening plugs to it. Null under units and units_by_cost, with ledger errors, and while a root holds a commodity the conversion could not value. */
   valuationAdjustment: Maybe<Scalars['JSONObject']['output']>;
 };
 

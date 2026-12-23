@@ -4,8 +4,7 @@ import { mediaTypeEssence } from "@/shared/media-type";
 /**
  * The media types a download a person opens may be served as, and the type
  * each is served with: documents, images and plain text, which browsers
- * preview without running script, and HTML e-receipts, which keep previewing
- * on the storage host's origin, never the dashboard's. Bank CSVs read as text.
+ * preview without running script. Bank CSVs read as text.
  */
 const VIEW_TYPES: Readonly<Record<string, string>> = {
   "application/pdf": "application/pdf",
@@ -22,7 +21,6 @@ const VIEW_TYPES: Readonly<Record<string, string>> = {
   "image/tiff": "image/tiff",
   "text/plain": "text/plain",
   "text/csv": "text/plain",
-  "text/html": "text/html; charset=utf-8",
 };
 
 /** The media type each extension names, by the lowercased extension. */
@@ -41,8 +39,6 @@ const EXTENSION_TYPES: Readonly<Record<string, string>> = {
   ".tiff": "image/tiff",
   ".csv": "text/csv",
   ".txt": "text/plain",
-  ".html": "text/html",
-  ".htm": "text/html",
 };
 
 /**

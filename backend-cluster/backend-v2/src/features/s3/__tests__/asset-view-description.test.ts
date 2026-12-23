@@ -29,7 +29,16 @@ const previews = async (objectKey: string) =>
   (await viewResponseOverrides(objectKey, async () => undefined))
     .ResponseContentDisposition === undefined;
 
-it.each([...PREVIEW_EXTENSIONS, ".svg", ".xml", ".xhtml", ".js", ".eml"])(
+it.each([
+  ...PREVIEW_EXTENSIONS,
+  ".html",
+  ".htm",
+  ".svg",
+  ".xml",
+  ".xhtml",
+  ".js",
+  ".eml",
+])(
   "names %s exactly when a file ending in it previews, in any case",
   async (extension) => {
     const preview = await previews(`assets/repo_42/receipt${extension}`);

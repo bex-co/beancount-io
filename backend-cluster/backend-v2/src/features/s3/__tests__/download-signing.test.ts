@@ -76,8 +76,7 @@ describe("a key with an extension is served by its extension alone", () => {
     ["assets/repo_42/photo.heic", "image/heic"],
     ["assets/repo_42/scan.tiff", "image/tiff"],
     ["assets/repo_42/statement.csv", "text/plain"],
-    ["assets/repo_42/e-receipt.html", "text/html; charset=utf-8"],
-    ["assets/repo_42/e-receipt.htm", "text/html; charset=utf-8"],
+    ["assets/repo_42/statement.txt", "text/plain"],
     ["tmp/usr_1/2026-12-21-abcdefgh.pdf", "application/pdf"],
   ])("serves %s inline as %s without a HEAD", async (objectKey, type) => {
     stored("text/html");
@@ -86,6 +85,8 @@ describe("a key with an extension is served by its extension alone", () => {
   });
 
   it.each([
+    ["assets/repo_42/e-receipt.html", 'attachment; filename="e-receipt.html"'],
+    ["assets/repo_42/E-RECEIPT.HTM", 'attachment; filename="E-RECEIPT.HTM"'],
     ["assets/repo_42/logo.svg", 'attachment; filename="logo.svg"'],
     ["assets/repo_42/feed.xml", 'attachment; filename="feed.xml"'],
     ["assets/repo_42/page.xhtml", 'attachment; filename="page.xhtml"'],
@@ -121,7 +122,6 @@ describe("a key without an extension is served by its stored type", () => {
     ["application/pdf", "application/pdf"],
     ["text/plain; charset=windows-1252", "text/plain"],
     ["text/csv", "text/plain"],
-    ["text/html", "text/html; charset=utf-8"],
   ])("serves one stored as %s inline as %s", async (storedType, type) => {
     stored(storedType);
     expect(await viewed(objectKey)).toEqual({ type, disposition: null });
@@ -129,6 +129,8 @@ describe("a key without an extension is served by its stored type", () => {
   });
 
   it.each([
+    "text/html",
+    "Text/HTML; charset=utf-8",
     "image/svg+xml",
     "text/xml",
     "application/xhtml+xml",

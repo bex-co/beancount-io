@@ -109,8 +109,8 @@ export class LedgerAssetService
    * Validate that the caller has access to the ledger identified by its stable
    * numeric repoId, then return a presigned S3 download URL for the asset.
    * The URL is opened by a person (the journal's receipt link) or a client,
-   * so it is presigned with `view`: PDFs, images, text and HTML e-receipts
-   * preview, and any other file downloads as an attachment.
+   * so it is presigned with `view`: PDFs, images and text preview, and
+   * any other file downloads as an attachment.
    *
    * `ledgerRepoId` has to be resolved to the `owner/name` id `authorizeLedger`
    * expects before the seam can run — that resolution is itself one Fava

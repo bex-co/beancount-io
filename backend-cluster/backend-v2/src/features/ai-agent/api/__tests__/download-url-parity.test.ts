@@ -617,7 +617,12 @@ describe("download URL discovery and authorized HTTP consumption", () => {
   );
   it.each([
     ["receipts/receipt.pdf", "text/html", "application/pdf", null],
-    ["receipts/e-receipt.html", "text/html", "text/html; charset=utf-8", null],
+    [
+      "receipts/e-receipt.html",
+      "text/html",
+      "application/octet-stream",
+      'attachment; filename="e-receipt.html"',
+    ],
     [
       "receipts/logo.svg",
       "image/png",

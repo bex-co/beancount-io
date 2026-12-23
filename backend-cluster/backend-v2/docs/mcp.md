@@ -1344,8 +1344,8 @@ input schema is in [`bank-import-tool.ts`](../src/features/ai-agent/tools/bank-i
 relative to its asset directory. The service resolves the ledger, enforces the
 credential pin and file-read permission, and signs the URL. REST exposes this
 at `GET /api-gateway/v1/asset-download-url` with the same query arguments.
-This URL and the temporary asset URL below preview PDFs, images, `.csv`, `.txt`
-and `.html` files inline and download any other file as an attachment; the
+This URL and the temporary asset URL below preview PDFs, images, `.csv`
+and `.txt` files inline and download any other file as an attachment; the
 description of each binding on every surface lists the extensions
 (`ASSET_VIEW_DESCRIPTION` in `src/features/s3/asset-view-description.ts`).
 An ID the caller cannot use is refused the same way whether a ledger has it or
