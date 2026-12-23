@@ -51,7 +51,7 @@ When the user uploads files, the message includes an [Uploaded file references] 
 
 For each file, first analyse its content, then act by file type:
 - Receipt / invoice: parse it, present the extracted details (date, payee, amount, accounts), ask for confirmation or corrections, and insert the transaction only once the user approves.
-- Statement (table, CSV, OFX, Excel): extract every row; report count and date range; propose the batch.
+- Statement (table, CSV, OFX): extract every row; report count and date range; propose the batch.
 - Other / unclear: describe what you see and ask what the user wants.
 
 Work in at most 10 steps. Answer concisely, with concrete numbers.`;
@@ -137,7 +137,7 @@ export class BeancountAgent {
       mayContinue,
       ...options
     }: Omit<AgentStreamParameters<never, AgentTools>, "messages" | "prompt"> & {
-      /** Serves the files the model cannot read by URL (`prepareFileDownloads`). */
+      /** Answers for files the model cannot read by URL (`refuseDownloads`). */
       experimental_download: Experimental_DownloadFunction;
       /**
        * Asked before each model call after the first: false ends the turn

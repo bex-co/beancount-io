@@ -515,6 +515,94 @@ describe("the files a turn reads", () => {
     expect(fetched).toHaveBeenCalledTimes(1);
   });
 
+  // Browsers give an OFX no type, and Windows gives a CSV Excel's.
+  it.each([
+    ["a CSV", "csv", "text/csv"],
+    ["a CSV typed as Excel", "csv", "application/vnd.ms-excel"],
+    ["an untyped OFX", "ofx", "application/octet-stream"],
+    ["an untyped QFX", "qfx", "application/octet-stream"],
+    ["a typed QFX", "qfx", "application/vnd.intu.qfx"],
+  ])("gives the model %s as text", async (_name, extension, mediaType) => {
+    const f = await setup();
+    // "Café" in Windows-1252, as banks export it.
+    storage(() => Buffer.from("Caf\u00e9 4.50", "latin1"), {
+      headers: { "content-type": mediaType },
+    });
+
+    await f.ask(
+      withFiles(
+        file(
+          await presign(f, `tmp/usr_alice/2026-12-01-abcdefgh.${extension}`),
+          mediaType,
+        ),
+      ),
+    );
+
+    expect(f.refusals).toEqual([]);
+    const { messages } = JSON.parse(f.provider.bodies[0]) as {
+      messages: { content: { type: string; text?: string }[] }[];
+    };
+    expect(messages[0].content.map(({ type }) => type)).toEqual([
+      "text",
+      "text",
+    ]);
+    expect(messages[0].content[1].text).toContain("Caf\u00e9 4.50");
+  });
+
+  it("gives the model a CSV sent as a data: URL as text", async () => {
+    const f = await setup();
+
+    await f.ask(withFiles(file("data:text/csv,Coffee%204.50", "text/csv")));
+
+    expect(f.refusals).toEqual([]);
+    expect(f.provider.bodies[0]).toContain("Coffee 4.50");
+  });
+
+  it.each([
+    [
+      "xlsx",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ],
+    ["xls", "application/vnd.ms-excel"],
+  ])(
+    "refuses an %s workbook before the model",
+    async (extension, mediaType) => {
+      const f = await setup();
+      const fetched = storage(() => "unused");
+      const url = await presign(
+        f,
+        `tmp/usr_alice/2026-12-01-abcdefgh.${extension}`,
+      );
+
+      await f.ask(withFiles(file(url, mediaType)));
+
+      expect(f.refusals).toEqual([expect.any(BadUserInputError)]);
+      expect(fetched).not.toHaveBeenCalled();
+      expect(f.provider.bodies).toHaveLength(0);
+      expect(f.count()).toBe(5_000);
+    },
+  );
+
+  it("refuses a text file whose bytes are not text", async () => {
+    const f = await setup();
+    storage(() => new Uint8Array([97, 0, 98]));
+
+    await f.ask(withFiles(file(await presign(f))));
+
+    expect(f.refusals).toEqual([expect.any(BadUserInputError)]);
+    expect(f.provider.bodies).toHaveLength(0);
+  });
+
+  it("downloads nothing for an image the provider cannot fetch", async () => {
+    const f = await setup();
+    const fetched = storage(() => "secret");
+
+    await f.ask(withFiles(file("file:///etc/hosts", "image/png")));
+
+    expect(fetched).not.toHaveBeenCalled();
+    expect(f.provider.bodies).toHaveLength(0);
+  });
+
   it.each([
     ["image", "https://x.test/a.png", "image/png"],
     ["PDF", "https://x.test/a.pdf", "application/pdf"],

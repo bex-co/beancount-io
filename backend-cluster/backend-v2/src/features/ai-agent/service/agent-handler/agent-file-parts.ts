@@ -1,4 +1,18 @@
-import type { Experimental_DownloadFunction, ModelMessage } from "ai";
+import type {
+  Experimental_DownloadFunction,
+  FilePart,
+  ModelMessage,
+  TextPart,
+} from "ai";
+import {
+  decodeTextUpload,
+  UndecodableTextError,
+} from "@/features/llm/utils/decode-text-upload";
+import {
+  classifyFile,
+  isUnreadableFile,
+  uploadedMediaType,
+} from "@/features/llm/utils/media-type-utils";
 import type { IAssetStorageService } from "@/features/s3/service/asset-storage-service";
 import {
   isTempAssetOwnedBy,
@@ -7,6 +21,7 @@ import {
 import { tempAssetTooLargeError } from "@/features/s3/temp-asset-size";
 import type { Identity } from "@/server/api/identity";
 import { BadUserInputError, ServiceUnavailableError } from "@/shared/errors";
+import { mediaTypeCharset } from "@/shared/media-type";
 import { BodyTooLargeError, readCappedBody } from "@/shared/read-capped-body";
 
 /** What a turn needs to read the caller's own uploads. */
@@ -15,8 +30,6 @@ export interface AgentUploads {
   /** The most bytes one turn downloads, all its files together. */
   maxBytes: number;
 }
-
-type AgentFile = { data: Uint8Array; mediaType: string | undefined };
 
 /** How long a turn's downloads may take, all its files together. */
 const DOWNLOAD_TIMEOUT_MS = 30_000;
@@ -42,27 +55,34 @@ function isReadByProvider(mediaType: string): boolean {
   );
 }
 
-/** The URLs in the conversation's file parts that this server must read. */
-function urlsToDownload(messages: ModelMessage[]): Set<string> {
-  const urls = new Set<string>();
-  for (const { role, content } of messages) {
-    if (role !== "user" || typeof content === "string") continue;
-    for (const part of content) {
-      if (part.type !== "file" || isReadByProvider(part.mediaType)) continue;
-      // `convertToModelMessages` gives a file as its URL; a data: URL holds
-      // the file itself.
-      const { data } = part;
-      if (
-        typeof data === "object" &&
-        "type" in data &&
-        data.type === "url" &&
-        data.url instanceof URL &&
-        data.url.protocol !== "data:"
-      )
-        urls.add(data.url.toString());
-    }
-  }
-  return urls;
+/**
+ * The URL a file part carries, or undefined for one the provider already
+ * holds. `convertToModelMessages` gives every other file as its URL.
+ */
+function fileUrlOf({ data }: FilePart): URL | undefined {
+  return typeof data === "object" &&
+    "type" in data &&
+    data.type === "url" &&
+    data.url instanceof URL
+    ? data.url
+    : undefined;
+}
+
+/**
+ * The type a file is read as: its declared one, or the one its URL's extension
+ * names when the models read no such type. Browsers give an OFX no type, and
+ * Windows gives a CSV Excel's.
+ */
+function readableMediaType(declared: string, { pathname }: URL): string {
+  const mediaType = uploadedMediaType(declared, pathname);
+  if (mediaType && !isUnreadableFile("", mediaType)) return mediaType;
+  const named = uploadedMediaType(undefined, pathname);
+  if (named && !isUnreadableFile("", named)) return named;
+  throw new BadUserInputError(
+    `messages has a file of a type the assistant cannot read: ${mediaType ?? declared}`,
+    "messages",
+    "Start a new conversation and attach a CSV, OFX, QIF, PDF, JPEG, PNG, GIF or WEBP file. Save a spreadsheet as CSV first.",
+  );
 }
 
 /**
@@ -90,12 +110,12 @@ async function presignOwnUpload(
   return downloadUrl;
 }
 
-async function downloadUpload(
+async function readTextFile(
   url: string,
   remainingBytes: number,
   maxBytes: number,
   signal: AbortSignal,
-): Promise<AgentFile> {
+): Promise<{ text: string; byteLength: number }> {
   try {
     const response = await fetch(url, { signal });
     if (!response.ok) {
@@ -108,13 +128,23 @@ async function downloadUpload(
         );
       throw new ServiceUnavailableError(`File download (${response.status})`);
     }
+    const bytes = await readCappedBody(response, remainingBytes);
+    const charset = mediaTypeCharset(
+      response.headers.get("content-type") ?? undefined,
+    );
     return {
-      data: await readCappedBody(response, remainingBytes),
-      mediaType: response.headers.get("content-type") ?? undefined,
+      text: decodeTextUpload(bytes, charset),
+      byteLength: bytes.byteLength,
     };
   } catch (error) {
     if (error instanceof BodyTooLargeError)
       throw tempAssetTooLargeError("messages", maxBytes);
+    if (error instanceof UndecodableTextError)
+      throw new BadUserInputError(
+        `messages has a text file that cannot be read; ${error.message}`,
+        "messages",
+        "Start a new conversation and attach the file saved as UTF-8.",
+      );
     if (
       error instanceof BadUserInputError ||
       error instanceof ServiceUnavailableError
@@ -125,47 +155,90 @@ async function downloadUpload(
 }
 
 /**
- * Reads the files the model cannot fetch by URL (text, for one) before the
- * turn starts, and returns the AI SDK's download hook serving only those. A
- * URL that is not the caller's own upload is refused before anything is
- * downloaded. Each file is read once a turn, one after another, within one
- * byte budget and one deadline.
+ * The conversation with each text file (CSV, OFX, plain text) replaced by its
+ * content as a text part, since the providers take only images and PDFs as
+ * files. A file that is neither, and a URL that is not the caller's own
+ * upload, are refused before anything is downloaded. Each file is read once a
+ * turn, one after another, within one byte budget and one deadline.
  */
-export async function prepareFileDownloads(
+export async function inlineTextFiles(
   messages: ModelMessage[],
   identity: Identity,
   { assetStorage, maxBytes }: AgentUploads,
   abortSignal: AbortSignal,
-): Promise<Experimental_DownloadFunction> {
-  const uploads: { fileUrl: string; downloadUrl: string }[] = [];
-  for (const fileUrl of urlsToDownload(messages))
-    uploads.push({
-      fileUrl,
-      downloadUrl: await presignOwnUpload(fileUrl, identity, assetStorage),
-    });
+): Promise<ModelMessage[]> {
+  const downloadUrls = new Map<string, string>();
+  const readableParts = new Map<FilePart, FilePart>();
+  const textParts = new Map<FilePart, string>();
+  for (const { role, content } of messages) {
+    if (role !== "user" || typeof content === "string") continue;
+    for (const part of content) {
+      if (part.type !== "file" || isReadByProvider(part.mediaType)) continue;
+      const url = fileUrlOf(part);
+      if (!url) continue;
+      const mediaType = readableMediaType(part.mediaType, url);
+      if (classifyFile("", mediaType) !== "text") {
+        readableParts.set(part, { ...part, mediaType });
+        continue;
+      }
+      const fileUrl = url.toString();
+      textParts.set(part, fileUrl);
+      // A data: URL holds the file itself.
+      if (!downloadUrls.has(fileUrl))
+        downloadUrls.set(
+          fileUrl,
+          url.protocol === "data:"
+            ? fileUrl
+            : await presignOwnUpload(fileUrl, identity, assetStorage),
+        );
+    }
+  }
 
-  const files = new Map<string, AgentFile>();
+  const texts = new Map<string, string>();
   const signal = AbortSignal.any([
     abortSignal,
     AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
   ]);
   let remainingBytes = maxBytes;
-  for (const { fileUrl, downloadUrl } of uploads) {
-    const file = await downloadUpload(
+  for (const [fileUrl, downloadUrl] of downloadUrls) {
+    const { text, byteLength } = await readTextFile(
       downloadUrl,
       remainingBytes,
       maxBytes,
       signal,
     );
-    remainingBytes -= file.data.byteLength;
-    files.set(fileUrl, file);
+    remainingBytes -= byteLength;
+    texts.set(fileUrl, text);
   }
 
-  return async (requested) =>
-    requested.map(({ url, isUrlSupportedByModel }) => {
-      if (isUrlSupportedByModel) return null;
-      const file = files.get(url.toString());
-      if (!file) throw refusedFileError();
-      return file;
-    });
+  const inlined = (part: FilePart): FilePart | TextPart => {
+    const fileUrl = textParts.get(part);
+    if (fileUrl === undefined) return readableParts.get(part) ?? part;
+    return {
+      type: "text",
+      text: `[Content of the attached file ${JSON.stringify(part.filename ?? "file")}]\n${texts.get(fileUrl)}`,
+    };
+  };
+  return messages.map((message) =>
+    message.role !== "user" || typeof message.content === "string"
+      ? message
+      : {
+          ...message,
+          content: message.content.map((part) =>
+            part.type === "file" ? inlined(part) : part,
+          ),
+        },
+  );
 }
+
+/**
+ * The AI SDK's download hook for a turn: the provider fetches the images and
+ * PDFs, and this server downloads nothing a message names.
+ */
+export const refuseDownloads: Experimental_DownloadFunction = async (
+  requested,
+) =>
+  requested.map(({ isUrlSupportedByModel }) => {
+    if (!isUrlSupportedByModel) throw refusedFileError();
+    return null;
+  });

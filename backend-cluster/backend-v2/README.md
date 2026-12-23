@@ -571,7 +571,9 @@ closed.
 A `file` part sent to `POST /api-gateway/agent` must carry the download URL of
 the caller's own temporary upload; any other URL is refused with
 `BAD_USER_INPUT` (400). Images and PDFs may also be linked from elsewhere,
-because the model provider fetches them. One turn reads at most 20 MiB of
+because the model provider fetches them. Text files (CSV, OFX, QIF, plain
+text) reach the model as text; any other type, such as a spreadsheet workbook,
+is refused with `BAD_USER_INPUT` too. One turn reads at most 20 MiB of
 uploads, all its files together. A turn whose client disconnects stops, and
 uses the monthly AI allowance for what it had generated; a turn that fails
 uses it for the model calls that finished first. A receipt parse inside a turn

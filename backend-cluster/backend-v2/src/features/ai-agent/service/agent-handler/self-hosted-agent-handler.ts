@@ -23,7 +23,11 @@ import type { IAuthorizationService } from "@/server/api/authorization";
 import { resolveAgentAccessMode } from "../../agent-access";
 import { BeancountAgent, estimateAgentStepTokens } from "./beancount-agent";
 import type { IAgentHandler, AgentHandlerContext } from "./agent-handler";
-import { prepareFileDownloads, type AgentUploads } from "./agent-file-parts";
+import {
+  inlineTextFiles,
+  refuseDownloads,
+  type AgentUploads,
+} from "./agent-file-parts";
 import { TurnUsageMeter } from "./turn-usage-meter";
 import {
   settleApprovedToolCalls,
@@ -268,7 +272,7 @@ export class SelfHostedAgentHandler implements IAgentHandler {
         throw new BadUserInputError("invalid message format");
       }
 
-      const download = await prepareFileDownloads(
+      modelMessages = await inlineTextFiles(
         modelMessages,
         identity,
         this.uploads,
@@ -278,7 +282,7 @@ export class SelfHostedAgentHandler implements IAgentHandler {
 
       result = await agent.stream(modelMessages, {
         abortSignal: disconnected.signal,
-        experimental_download: download,
+        experimental_download: refuseDownloads,
         onToolExecutionStart: async ({ toolCall }) => {
           if (SELF_METERED_TOOLS.has(toolCall.toolName))
             await allowance.settleSoFar();
