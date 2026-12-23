@@ -14,7 +14,8 @@ import os
 import subprocess
 import sys
 import threading
-import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -119,15 +120,13 @@ _HOLDER = (
     "from cli.engine.provision import provisioning_lock\n"
     "with provisioning_lock(Path(sys.argv[1])):\n"
     "    print('READY', flush=True)\n"
-    "    time.sleep(30)\n"
+    "    time.sleep(300)\n"
 )
 
 
-@pytest.mark.parametrize("as_json", [False, True], ids=["human", "json"])
-def test_waiting_notices_promptly_and_stays_silent_as_json(tmp_path: Path, as_json: bool) -> None:
-    env = _env(tmp_path)
-    engine = tmp_path / "managed" / "engine"
-    env["BEA_ENGINE_DIR"] = str(engine)
+@contextmanager
+def _held_lock(engine: Path) -> Iterator[None]:
+    """Another process holds the engine's provisioning lock."""
     holder = subprocess.Popen(
         [sys.executable, "-c", _HOLDER.format(src=str(ROOT / "src")), str(engine)],
         stdout=subprocess.PIPE,
@@ -135,34 +134,60 @@ def test_waiting_notices_promptly_and_stays_silent_as_json(tmp_path: Path, as_js
         stdin=subprocess.DEVNULL,
         text=True,
     )
-    assert holder.stdout is not None and holder.stdout.readline().strip() == "READY"
-    args = ["--json", "-f", "main.bean", "check"] if as_json else ["-f", "main.bean", "check"]
-    waiter = subprocess.Popen(
-        [sys.executable, "-m", "cli.main", *args],
-        env=env,
-        cwd=tmp_path,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        stdin=subprocess.DEVNULL,
-    )
     try:
-        time.sleep(2.5)
-        assert waiter.poll() is None, "bea left the held lock instead of waiting"
-        waiter.kill()
-        _, stderr = waiter.communicate(timeout=15)
+        assert holder.stdout is not None and holder.stdout.readline().strip() == "READY"
+        yield
     finally:
         holder.kill()
-        holder.wait(timeout=15)
-        if waiter.poll() is None:
+        holder.communicate(timeout=15)
+
+
+def test_waiting_prints_a_notice_while_it_still_waits(tmp_path: Path) -> None:
+    from cli.engine import provision
+
+    assert provision._PROVISION_LOCK_NOTICE_SECONDS <= 1
+
+    env = _env(tmp_path)
+    engine = tmp_path / "managed" / "engine"
+    env["BEA_ENGINE_DIR"] = str(engine)
+    with _held_lock(engine):
+        waiter = subprocess.Popen(
+            [sys.executable, "-m", "cli.main", "-f", "main.bean", "check"],
+            env=env,
+            cwd=tmp_path,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            stdin=subprocess.DEVNULL,
+        )
+        try:
+            # Blocks until bea writes a line, however slowly it starts. Without
+            # the notice that line is the refusal after the 60-second timeout.
+            assert waiter.stderr is not None
+            notice = waiter.stderr.readline()
+            assert waiter.poll() is None, "bea left the held lock instead of waiting"
+        finally:
             waiter.kill()
             waiter.communicate(timeout=15)
 
-    if as_json:
-        assert "Waiting up to" not in stderr
-    else:
-        assert "Waiting up to 60 seconds for another bea to finish installing the engine" in stderr
-        assert str(engine) in stderr
+    assert "Waiting up to 60 seconds for another bea to finish installing the engine" in notice
+    assert str(engine) in notice
+
+
+def test_waiting_prints_no_notice_as_json(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    # Outlasts the notice delay, so the refusal proves the notice was due.
+    with (tmp_path / "bootstrap" / "sitecustomize.py").open("a") as bootstrap:
+        bootstrap.write("from cli.engine import provision\nprovision._PROVISION_LOCK_TIMEOUT = 2.0\n")
+    engine = tmp_path / "managed" / "engine"
+    env["BEA_ENGINE_DIR"] = str(engine)
+    with _held_lock(engine):
+        result = _bea(tmp_path, env, "--json", "-f", "main.bean", "check")
+
+    error = json.loads(result.stderr)["error"]
+    assert error["category"] == "conflict"
+    assert "Timed out after 2 seconds" in result.stderr
+    assert "Waiting up to" not in result.stderr
 
 
 def test_waiting_gives_up_after_the_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
