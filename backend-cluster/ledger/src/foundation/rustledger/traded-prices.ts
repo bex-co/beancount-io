@@ -27,12 +27,17 @@ import { buildPriceMap } from "./price-map";
  * `value()` answers it so, a documented difference (w1/229); `AT value`, which
  * 0.24 refused, is refused when its answer holds such a lot
  * ({@link unquotedValueError}). A position without a cost is in units in both.
+ *
+ * A query that lists the directives themselves ({@link listsPrices}) cannot
+ * run over restated ones, which would show as rows. It runs over the source
+ * as written, and is refused when a trade's price reached its answer
+ * ({@link tradedLookupError}, w6/051).
  */
 
 /** What reads the engine's prices: a valuing function's call, or `AT value`. */
 const READS_PRICES =
   /(?<![\w$])(?:value|convert|getprice)[ \t\r\n]*\(|(?<![\w$])at[ \t\r\n]+value(?![\w$])/iu;
-/** A table that lists the `price` directives, where a restated one would show. */
+/** A table that lists the `price` directives. */
 const LISTS_PRICES =
   /(?<![\w$])(?:from|join)[ \t\r\n("#]*(?:prices|entries)(?![\w$])/iu;
 const IS_PRINT = /^[ \t\r\n]*print(?![\w$])/iu;
@@ -47,15 +52,30 @@ const readable = (query: string) =>
 /** Whether `query` values anything at the engine's prices. */
 export function readsPrices(query: string): boolean {
   if (!/value|convert|getprice/iu.test(query)) return false;
+  return READS_PRICES.test(readable(query));
+}
+
+/** Whether `query` lists the `price` directives, where a restated one would show. */
+export function listsPrices(query: string): boolean {
   const text = readable(query);
-  return (
-    READS_PRICES.test(text) && !LISTS_PRICES.test(text) && !IS_PRINT.test(text)
-  );
+  return LISTS_PRICES.test(text) || IS_PRINT.test(text);
+}
+
+/** A trade whose day has no `price` directive in its direction. */
+interface DisplacedQuote {
+  date: string;
+  account: string;
+  base: string;
+  /** The quote in force that day, which the engine passes over. */
+  number: string;
+  currency: string;
 }
 
 export interface TradedPrices {
   /** The `price` lines that restate the quote in force on a trade's day. */
   restated: readonly string[];
+  /** The quotes the engine passes over for a trade, once per day and pair. */
+  displaced: readonly DisplacedQuote[];
   /**
    * Each commodity held at a cost no `price` directive quotes it in, with
    * those cost currencies.
@@ -85,19 +105,23 @@ export function tradedPrices(
 ): TradedPrices {
   const quotes = buildPriceMap([...directives]);
   const quotedDays = new Set<string>();
+  /** The same, in the direction written: `<date> <base> <quote>`. */
+  const written = new Set<string>();
   for (const directive of directives) {
     if (directive.type !== "price") continue;
     const { date, currency, amount } = directive;
     quotedDays.add(pairKey(date, currency, amount.currency));
+    written.add(`${date} ${currency} ${amount.currency}`);
   }
   const restated = new Set<string>();
+  const displaced = new Map<string, DisplacedQuote>();
   /** Each written quote to restore, by the day and pair it is restored on. */
   const restored = new Map<string, string>();
   const dividedDays = new Set<string>();
   const unquoted = new Map<string, Set<string>>();
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
-    for (const { units, cost, price } of directive.postings) {
+    for (const { account, units, cost, price } of directive.postings) {
       if (!units?.currency) continue;
       const base = units.currency;
       if (cost?.currency && quotes.firstDate(base, cost.currency) === null) {
@@ -108,18 +132,23 @@ export function tradedPrices(
         if (!currency || currency === base) continue;
         const rate = quotes.getScaledRate(base, currency, directive.date);
         if (rate === null) continue;
-        const { inverseOf: written } = rate;
-        const number = written
-          ? reciprocal(written.value)
+        const { inverseOf: quote } = rate;
+        const number = quote
+          ? reciprocal(quote.value)
           : rate.value.toFixed(rate.scale);
-        restated.add(`${directive.date} price ${base} ${number} ${currency}`);
-        if (!written) continue;
+        const { date } = directive;
+        restated.add(`${date} price ${base} ${number} ${currency}`);
+        const day = `${date} ${base} ${currency}`;
+        if (!written.has(day)) {
+          displaced.set(day, { date, account, base, number, currency });
+        }
+        if (!quote) continue;
         dividedDays.add(pairKey(directive.date, base, currency));
         const next = addDays(directive.date, 1);
         if (next.length > directive.date.length) continue; // past year 9999
         restored.set(
           pairKey(next, base, currency),
-          `${next} price ${currency} ${written.value.toFixed(written.scale)} ${base}`,
+          `${next} price ${currency} ${quote.value.toFixed(quote.scale)} ${base}`,
         );
       }
     }
@@ -128,19 +157,108 @@ export function tradedPrices(
     // The day's own quote stands, and a divided one is restored a day later.
     if (!quotedDays.has(day) && !dividedDays.has(day)) restated.add(line);
   }
-  return { restated: [...restated], unquoted };
+  return {
+    restated: [...restated],
+    displaced: [...displaced.values()],
+    unquoted,
+  };
 }
 
-/** `files` with `restated` written after the entry point's last line. */
-export function withQuotesRestated(
+/** `files` with `lines` written after the entry point's last line. */
+export function withLinesAppended(
   files: FileMap,
   entryPoint: string,
-  restated: readonly string[],
+  lines: readonly string[],
 ): FileMap {
-  if (restated.length === 0) return files;
+  if (lines.length === 0) return files;
   return {
     ...files,
-    [entryPoint]: `${files[entryPoint] ?? ""}\n${restated.join("\n")}\n`,
+    [entryPoint]: `${files[entryPoint] ?? ""}\n${lines.join("\n")}\n`,
+  };
+}
+
+const PROBE = "beancount.io quote probe";
+/** No `.bean`, so that an `include "*.bean"` loads it no earlier. */
+const PROBE_FILE = "beancount-io-quote-probe";
+
+/**
+ * `files` twice, apart in the prices the engine reads and in no row a table
+ * lists: each with a transaction of no units on the day of every displaced
+ * quote, without a price (`traded`: the trade's stands) or at the quote
+ * (`quoted`). The engine reads a day's last transaction in load order, so they
+ * are in a file included last. A query that answers the two alike read no
+ * trade's price where a quote was in force.
+ */
+export function withQuoteProbes(
+  files: FileMap,
+  entryPoint: string,
+  displaced: readonly DisplacedQuote[],
+): { traded: FileMap; quoted: FileMap } {
+  const folder = entryPoint.slice(0, entryPoint.lastIndexOf("/") + 1);
+  const source = withLinesAppended(files, entryPoint, [
+    `include "${PROBE_FILE}"`,
+  ]);
+  const probed = (priced: boolean): FileMap => ({
+    ...source,
+    [`${folder}${PROBE_FILE}`]: displaced
+      .map(
+        ({ date, account, base, number, currency }, index) =>
+          `${date} * "${PROBE} ${index}"\n  ${account}  0 ${base}${priced ? ` @ ${number} ${currency}` : ""}\n`,
+      )
+      .join(""),
+  });
+  return { traded: probed(false), quoted: probed(true) };
+}
+
+/**
+ * An answer to compare: without the probes `PRINT` lists, and each number to
+ * 20 digits, past which a divided quote is rounding, without its zeros.
+ */
+function comparable({ rows }: QueryResult): string {
+  return JSON.stringify(
+    rows.filter(
+      ([cell]) => !(typeof cell === "string" && cell.includes(PROBE)),
+    ),
+    (_, value: unknown) =>
+      typeof value === "string" && /^-?\d+(?:\.\d+)?$/u.test(value)
+        ? new BigNumber(value).precision(20).toFixed()
+        : value,
+  );
+}
+
+/**
+ * The refusal of a price lookup in a query that lists the `price` directives,
+ * when its answers over the two {@link withQuoteProbes} differ, or `undefined`.
+ */
+export function tradedLookupError(
+  traded: QueryResult,
+  quoted: QueryResult,
+): QueryResult | undefined {
+  if (comparable(traded) === comparable(quoted)) return undefined;
+  return refusal(
+    "getprice(), convert() and value() over #prices or #entries, or in PRINT FROM, would read what a commodity was traded for here, not the last price directive before it. Look the price up over postings, as in SELECT DISTINCT getprice('HOOL', 'USD') FROM #postings.",
+    "Look the price up over postings: SELECT DISTINCT getprice('HOOL', 'USD') FROM #postings.",
+  );
+}
+
+function refusal(message: string, hint: string): QueryResult {
+  return {
+    columns: [],
+    rows: [],
+    errors: [
+      {
+        message,
+        code: null,
+        phase: "query",
+        hint,
+        file: null,
+        line: null,
+        column: null,
+        end_line: null,
+        end_column: null,
+        severity: "error",
+      },
+    ],
   };
 }
 
@@ -192,22 +310,8 @@ export function unquotedValueError(
   if (held.size === 0) return undefined;
   const names = [...held].sort().join(", ");
   const statement = AT_STATEMENT.exec(blankCommentsAndStrings(query))![1]!;
-  return {
-    columns: [],
-    rows: [],
-    errors: [
-      {
-        message: `${statement.toUpperCase()} … AT value needs a price for ${names}: no price directive quotes it in its cost currency, and this query engine would value it at what it was traded for. Add a price directive, or use AT units or AT cost.`,
-        code: null,
-        phase: "query",
-        hint: `Add a price directive for ${names}, or use AT units or AT cost.`,
-        file: null,
-        line: null,
-        column: null,
-        end_line: null,
-        end_column: null,
-        severity: "error",
-      },
-    ],
-  };
+  return refusal(
+    `${statement.toUpperCase()} … AT value needs a price for ${names}: no price directive quotes it in its cost currency, and this query engine would value it at what it was traded for. Add a price directive, or use AT units or AT cost.`,
+    `Add a price directive for ${names}, or use AT units or AT cost.`,
+  );
 }

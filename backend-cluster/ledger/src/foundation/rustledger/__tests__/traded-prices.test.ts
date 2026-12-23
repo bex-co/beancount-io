@@ -1,10 +1,13 @@
 import type { DirectiveJson, QueryResult } from "@rustledger/wasm";
 import {
   atLotsOf,
+  listsPrices,
   readsPrices,
+  tradedLookupError,
   tradedPrices,
   unquotedValueError,
-  withQuotesRestated,
+  withLinesAppended,
+  withQuoteProbes,
 } from "../traded-prices";
 import { scaled } from "./growth";
 
@@ -144,16 +147,104 @@ describe("tradedPrices", () => {
   });
 });
 
-describe("withQuotesRestated", () => {
+describe("displaced quotes", () => {
+  const displacedOf = (...directives: DirectiveJson[]) =>
+    tradedPrices(directives).displaced;
+
+  it("are the ones in force on a trade's day, once per day and pair", () => {
+    expect(
+      displacedOf(
+        trade("2024-01-01", "QAX", { cost: "USD" }),
+        price("2024-01-05", "QAX", "200.50", "USD"),
+        trade("2024-01-10", "QAX", { cost: "USD" }),
+        trade("2024-01-10", "QAX", { cost: "USD", price: "USD" }),
+      ),
+    ).toEqual([
+      {
+        date: "2024-01-10",
+        account: "Assets:Broker",
+        base: "QAX",
+        number: "200.50",
+        currency: "USD",
+      },
+    ]);
+  });
+
+  // The engine reads a directive before a trade of its day, in its direction.
+  it("hold none for a day quoted the way it is traded", () => {
+    const buy = trade("2024-01-10", "EUR", { price: "USD" });
+    expect(displacedOf(price("2024-01-10", "EUR", "1.25", "USD"), buy)).toEqual(
+      [],
+    );
+    expect(
+      displacedOf(price("2024-01-10", "USD", "0.8", "EUR"), buy),
+    ).toMatchObject([{ base: "EUR", number: "1.25", currency: "USD" }]);
+  });
+});
+
+describe("withQuoteProbes", () => {
+  it("includes last, beside the entry point, a file with and without the quote", () => {
+    const { traded, quoted } = withQuoteProbes(
+      { "books/main.bean": "a" },
+      "books/main.bean",
+      tradedPrices([
+        price("2024-01-05", "QAX", "200", "USD"),
+        trade("2024-01-10", "QAX", { cost: "USD" }),
+      ]).displaced,
+    );
+    const main = 'a\ninclude "beancount-io-quote-probe"\n';
+    const entry = '2024-01-10 * "beancount.io quote probe 0"\n';
+    expect(traded).toEqual({
+      "books/main.bean": main,
+      "books/beancount-io-quote-probe": `${entry}  Assets:Broker  0 QAX\n`,
+    });
+    expect(quoted).toEqual({
+      "books/main.bean": main,
+      "books/beancount-io-quote-probe": `${entry}  Assets:Broker  0 QAX @ 200 USD\n`,
+    });
+  });
+});
+
+describe("tradedLookupError", () => {
+  const answer = (...rows: unknown[][]) =>
+    ({ columns: ["x"], rows, errors: [] }) as unknown as QueryResult;
+
+  it("refuses two answers that differ, naming the postings form", () => {
+    expect(
+      tradedLookupError(answer(["150"]), answer(["200"]))!.errors[0],
+    ).toMatchObject({
+      severity: "error",
+      message: expect.stringContaining("FROM #postings"),
+    });
+  });
+
+  it.each([
+    ["the same rows", answer(["200", null]), answer(["200", null])],
+    [
+      "one number, its zeros or its last divided digit apart",
+      answer([{ number: "200" }, "0.9000000000000000000000000001"]),
+      answer([{ number: "200.00" }, "0.900"]),
+    ],
+    [
+      "PRINT rows apart in the probe alone",
+      answer(['2024-01-10 * "beancount.io quote probe 0"\n  A  0 QAX\n']),
+      answer(),
+    ],
+  ])("lets %s through", (_, traded, quoted) => {
+    expect(tradedLookupError(traded, quoted)).toBeUndefined();
+  });
+});
+
+describe("withLinesAppended", () => {
   it("writes them after the entry point's last line, moving none", () => {
     const files = { "main.bean": "a\nb", "other.bean": "c" };
     expect(
-      withQuotesRestated(files, "main.bean", ["2024-01-10 price QAX 200 USD"]),
+      withLinesAppended(files, "main.bean", ["2024-01-10 price QAX 200 USD"]),
     ).toEqual({
       "main.bean": "a\nb\n2024-01-10 price QAX 200 USD\n",
       "other.bean": "c",
     });
-    expect(withQuotesRestated(files, "main.bean", [])).toBe(files);
+    expect(withLinesAppended(files, "main.bean", [])).toBe(files);
   });
 });
 
@@ -168,16 +259,13 @@ describe("readsPrices", () => {
     expect(readsPrices(query)).toBe(true);
   });
 
-  // A restated quote would show in a table of the directives.
   it.each([
     "BALANCES",
     "BALANCES AT cost",
     "SELECT account WHERE narration = 'value(x) AT value'",
     "SELECT account /* AT value */",
-    "SELECT date, convert(amount, 'EUR') FROM #prices",
-    "SELECT convert(amount, 'EUR') FROM \"prices\"",
-    "SELECT value(1), date FROM entries",
-    "PRINT FROM value(position) > 1",
+    "SELECT date, amount FROM #prices",
+    "PRINT",
   ])("is not so of %p", (query) => {
     expect(readsPrices(query)).toBe(false);
   });
@@ -192,6 +280,27 @@ describe("readsPrices", () => {
       expect(ms).toBeLessThan(limit);
     },
   );
+});
+
+describe("listsPrices", () => {
+  it.each([
+    "SELECT date, convert(amount, 'EUR') FROM #prices",
+    "SELECT getprice('qax', 'usd') FROM \"prices\"",
+    "SELECT value(1), date FROM entries",
+    "SELECT getprice('QAX', 'USD', date) from /* all */ #Entries",
+    "SELECT max(p) FROM (SELECT getprice('QAX', 'USD') AS p FROM #prices)",
+    "PRINT FROM getprice('QAX', 'USD', date) > 1",
+  ])("is so of %p", (query) => {
+    expect(listsPrices(query)).toBe(true);
+  });
+
+  it.each([
+    "SELECT getprice('QAX', 'USD')",
+    "SELECT getprice('QAX', 'USD') FROM #postings WHERE narration = 'from #prices'",
+    "SELECT getprice('QAX', 'USD') /* FROM #prices */ FROM #notes",
+  ])("is not so of %p", (query) => {
+    expect(listsPrices(query)).toBe(false);
+  });
 });
 
 describe("atLotsOf", () => {

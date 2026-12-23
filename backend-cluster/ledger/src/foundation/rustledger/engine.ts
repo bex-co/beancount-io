@@ -155,11 +155,14 @@ import { STOCK_CURRENCY } from "./posting-syntax-errors";
 import { withStockLines } from "./stock-lines";
 import {
   atLotsOf,
+  listsPrices,
   readsPrices,
+  tradedLookupError,
   tradedPrices,
   unquotedValueError,
   type TradedPrices,
-  withQuotesRestated,
+  withLinesAppended,
+  withQuoteProbes,
 } from "./traded-prices";
 import { reconcileDuplicateErrors } from "./noduplicates";
 import { locateRepeatedOpenCloseErrors } from "./repeated-opens-closes";
@@ -2686,17 +2689,20 @@ export async function queryLedgerFilesResultInProcess(
           ? await liveTradedPrices(source, sourceEntryPoint, options.repoPaths)
           : tradedPricesOf(await snapshotOf(), ({ directives }) => directives)
         : undefined;
-    const priced = withQuotesRestated(
+    // A table of the directives would list those lines: it reads the source as
+    // written, and is refused below when a trade's price shows (w6/051).
+    const listed = prices !== undefined && listsPrices(query);
+    const priced = withLinesAppended(
       source,
       sourceEntryPoint,
-      prices?.restated ?? [],
+      listed ? [] : (prices?.restated ?? []),
     );
-    const answerTo = (text: string) =>
+    const answerTo = (text: string, over: FileMap = priced) =>
       answerQuery(
         files,
         entryPoint,
         text,
-        priced,
+        over,
         sourceEntryPoint,
         stream,
         options.repoPaths,
@@ -2704,6 +2710,19 @@ export async function queryLedgerFilesResultInProcess(
     const answer = await answerTo(query);
     if (answer === REFUSES_EVERY_QUERY || answer.columns.length === 0) {
       return answer;
+    }
+    if (listed) {
+      if (prices.displaced.length === 0) return answer;
+      const probed = withQuoteProbes(
+        source,
+        sourceEntryPoint,
+        prices.displaced,
+      );
+      const traded = await answerTo(query, probed.traded);
+      const quoted = await answerTo(query, probed.quoted);
+      return traded === REFUSES_EVERY_QUERY || quoted === REFUSES_EVERY_QUERY
+        ? answer
+        : (tradedLookupError(traded, quoted) ?? answer);
     }
     const atLots = prices?.unquoted.size ? atLotsOf(query) : undefined;
     if (atLots === undefined) return answer;

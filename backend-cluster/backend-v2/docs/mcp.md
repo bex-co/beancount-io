@@ -2521,6 +2521,15 @@ so does a currency read from a column or metadata. The engine itself read NULL
 for a lowercase currency. See the
 [ledger notes](../../ledger/README.md#bql-getprice-with-lowercase-currencies).
 
+`getprice()`, `convert()` and `value()` read the last `price` directive, as in
+stock, not a newer trade's price. Over `#prices` or `#entries` (or `prices`,
+`entries`, a subquery of either, or `PRINT FROM`), a lookup that would read
+the trade's price instead is refused with `BAD_USER_INPUT`. Look the price up
+over postings: `SELECT DISTINCT getprice('HOOL', 'USD') FROM #postings`.
+Listing either table still answers, and so does a lookup no newer trade
+affects. See the
+[ledger notes](../../ledger/README.md#bql-market-values-and-a-newer-trade).
+
 `getprice(base, quote, date)` and `convert(<amount>, currency, date)` read
 NULL where the date is NULL, as in stock: `getprice(currency, 'USD',
 cost_date)` on a posting held without a cost, or `convert(units(position),

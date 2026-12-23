@@ -6,9 +6,13 @@
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
-import { deepStrictEqual, rejects } from "node:assert";
+import { deepStrictEqual, match, rejects } from "node:assert";
 import { LedgerShellService } from "@/features/ledger/service/ledger-shell-service";
-import { parseLedgerFiles, withLedger } from "@/foundation/rustledger/engine";
+import {
+  parseLedgerFiles,
+  queryLedgerFilesResult,
+  withLedger,
+} from "@/foundation/rustledger/engine";
 import { singleFileRepoFactory } from "./single-file-repo";
 
 const OPENS = [
@@ -45,6 +49,98 @@ const errorsOf = async (source: string) =>
     .filter(({ severity }) => severity === "error")
     .map(({ line, message }) => [line, message]);
 
+/**
+ * A price lookup over a table of the directives, where a quote cannot be
+ * restated unseen (w6/051): refused where the trade's price would show, and
+ * stock's answer everywhere else.
+ */
+async function verifyLookupsOverDirectives(): Promise<void> {
+  const NOTE = '2024-01-20 note Assets:Cash "Later"';
+  const traded = text(
+    ...FUND,
+    QUOTE,
+    "2024-01-05 price EUR 1.1 USD",
+    ...BUY,
+    NOTE,
+  );
+  const refused = {
+    name: "BadUserInputError",
+    message: /would read what a commodity was traded for.*FROM #postings/u,
+  };
+  const LATEST = "SELECT getprice('STOCK', 'USD') FROM";
+  const ON_NOTES = "SELECT getprice('STOCK', 'USD', date) FROM";
+  for (const query of [
+    `${LATEST} #prices`,
+    `${LATEST} prices`,
+    "SELECT getprice('stock', 'Usd') FROM #prices",
+    `${ON_NOTES} #entries WHERE type = 'note'`,
+    `${ON_NOTES} entries WHERE type = 'note' LIMIT 1`,
+    "SELECT getprice('stock', 'usd', date) FROM #entries WHERE type = 'note'",
+    "SELECT max(p) FROM (SELECT getprice('STOCK', 'USD') AS p FROM #prices)",
+    "SELECT date FROM #entries WHERE getprice('STOCK', 'USD', date) = 200",
+    "PRINT FROM getprice('STOCK', 'USD', date) = 200",
+    "PRINT FROM type = 'note' AND getprice('stock', 'usd', date) = 200",
+  ]) {
+    await rejects(
+      rowsOf(traded, query),
+      refused,
+      `${query} is refused beside a newer trade (w6/051)`,
+    );
+  }
+  // An amount in the quote's own terms: 220 USD is 1.1 STOCK, not 1.4666….
+  await rejects(
+    rowsOf(
+      text(QUOTE, "2024-01-06 price CAR 220 USD", ...FUND, ...BUY),
+      "SELECT convert(amount, 'STOCK') FROM #prices WHERE currency = 'CAR'",
+    ),
+    refused,
+    "convert() over #prices is refused beside a newer trade (w6/051)",
+  );
+  for (const [query, rows] of [
+    ["SELECT date, currency, amount FROM #prices WHERE currency = 'STOCK'", [["2024-01-05", "STOCK", { USD: "200" }]]],
+    ["SELECT date, type FROM #entries WHERE type = 'note'", [["2024-01-20", "note"]]],
+    ["SELECT DISTINCT getprice('stock', 'usd') FROM #postings", [["200"]]],
+    ["SELECT DISTINCT getprice('eur', 'USD') FROM #prices", [["1.1"]]],
+    ["SELECT getprice('STOCK', 'USD', date) FROM #prices WHERE currency = 'STOCK'", [["200"]]],
+    ["PRINT FROM type = 'note' AND getprice('EUR', 'USD', date) = 1.1", [[`${NOTE}\n`]]],
+  ] as const) {
+    deepStrictEqual(
+      await rowsOf(traded, query),
+      rows,
+      `${query} answers as stock beside a newer trade (w6/051)`,
+    );
+  }
+  for (const [name, source, price] of [
+    ["no trade", text(...FUND, QUOTE, NOTE), "200"],
+    ["a quote newer than the trade", text(...FUND, QUOTE, ...BUY, "2024-01-15 price STOCK 210 USD", NOTE), "210"],
+    ["a quote on the trade's day", text(...FUND, ...BUY, "2024-01-10 price STOCK 200 USD", NOTE), "200"],
+  ] as const) {
+    deepStrictEqual(
+      [
+        await rowsOf(source, "SELECT DISTINCT getprice('stock', 'USD') FROM #prices"),
+        await rowsOf(source, `${ON_NOTES} #entries WHERE type = 'note'`),
+        await rowsOf(source, `PRINT FROM type = 'note' AND getprice('STOCK', 'USD', date) = ${price}`),
+      ],
+      [[[price]], [[price]], [[`${NOTE}\n`]]],
+      `lookups over #prices and #entries answer beside ${name} (w6/051)`,
+    );
+  }
+  // The engine reads a day's last trade in load order, included files last.
+  const included = await queryLedgerFilesResult(
+    {
+      "books/main.bean": `include "buys.bean"\n${text(...FUND, QUOTE)}`,
+      "books/buys.bean": `${"\n".repeat(50)}${BUY.join("\n")}\n`,
+    },
+    "books/main.bean",
+    `${LATEST} #prices`,
+  );
+  match(
+    included.errors[0]?.message ?? "",
+    refused.message,
+    "a lookup over #prices is refused beside a newer trade in an included file (w6/051)",
+  );
+}
+
 export async function verifyTradedPrices(): Promise<void> {
   const quoted = text(...FUND, QUOTE, ...BUY);
   const raw = await withLedger(
@@ -79,6 +175,8 @@ export async function verifyTradedPrices(): Promise<void> {
     [["2024-01-05", "STOCK", { USD: "200" }]],
     "#prices lists the ledger's own price alone (w6/m14)",
   );
+
+  await verifyLookupsOverDirectives();
 
   // The trade is priced the other way round from the quote: 0.9 stays exact.
   // The engine pads a rate it divides, as the one on the trade's day, with zeros.

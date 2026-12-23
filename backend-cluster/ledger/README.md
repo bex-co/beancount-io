@@ -352,10 +352,21 @@ takes a price from each posting's cost and `@`, so ten shares quoted at 200 USD
 and bought later at 150 were worth 1500 USD, not 2000. A `price` directive wins
 over a trade of its own day, so a query that values anything runs over the
 source with the quote in force written again on the day of each trade, after
-the entry point's last line (`traded-prices.ts`, w6/m14). No line moves, and a
-query over `#prices` or `#entries`, or a `PRINT`, runs without those lines, so
-one that also values something (`getprice('HOOL', 'USD', date) FROM #entries`)
-still reads the newer trade's price, unlike stock.
+the entry point's last line (`traded-prices.ts`, w6/m14). No line moves.
+
+A query over `#prices` or `#entries`, or a `PRINT FROM`, would list those
+lines, so it runs without them. When it also looks a price up
+(`getprice('HOOL', 'USD', date) FROM #entries`) and the answer holds a trade's
+price where a quote was in force, it is refused with `BAD_USER_INPUT` naming
+the postings form, `SELECT DISTINCT getprice('HOOL', 'USD') FROM #postings`
+(w6/051). To tell, the query runs twice more, with a transaction of no units
+on each trade's day that carries the quote in force or no price: the rows are
+the same, so only a price can differ. The rest answers as stock: a plain
+listing, a ledger without trades, a quote newer than the trades, a lookup of
+another pair or of a day before the trade. A filter that keeps such an added
+transaction and not the trade itself (`WHERE narration != 'Buy'`) can refuse
+an answer that was right.
+
 Only a line in the trade's own direction displaces its price, so a quote
 written the other way (`price USD 0.9 EUR` beside `100 EUR @ 1.2 USD`) is
 restated divided on that day and as written the day after, which keeps 0.9

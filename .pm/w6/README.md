@@ -516,7 +516,6 @@ linked under Dropped.
 
 ## Inbox
 
-- [051](051.md) — Refuse a BQL price lookup over #prices or #entries that would read a trade's price (minor; ledger; ~45m) ← user request via /pmx, 2026-12-23; user routed to w6
 - [052](052.md) — Read the exit code from the close event in the SSH relay test (trivial; backend-v2 tests; ~15m) ← user request via /pmx, 2026-12-23; user routed to w6
 - [053](053.md) — Report every failed check in one verify:rustledger run (minor; ledger scripts; ~45m) ← user request via /pmx, 2026-12-23; user routed to w6
 - [054](054.md) — Check Markdown heading anchors in check-repo-rules.py (minor; scripts and docs; ~45m) ← user request via /pmx, 2026-12-23; user routed to w6
