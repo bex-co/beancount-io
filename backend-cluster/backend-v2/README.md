@@ -606,7 +606,8 @@ response where every token must stop at once.
 
 `src/features/oauth/data/config.ts` is the single source for OAuth client,
 audience, and lifetime policy: the static Mobile and Discourse clients, the
-dynamic-registration profile used by MCP clients, issuer-relative audiences,
+fixed client ids agents use, the client metadata documents (CIMD) this server
+fetches, the dynamic-registration profile, issuer-relative audiences,
 token/grant lifetimes, and refresh rotation. `AppConfig.oauth` contains only
 deployment inputs — the issuer, interaction origin, signing keys, and optional
 Discourse secret — so a test or deployment cannot silently change a client ID,
@@ -623,7 +624,13 @@ refresh grants are bound to that exact audience.
 | ---------------------- | ------------ | -------------------------------------------------------- | -------------------------------- |
 | Beancount Mobile       | Static       | Public client + PKCE                                     | Application API (`<issuer>/v1`)  |
 | Discourse forum        | Static       | `client_secret_basic` + PKCE                             | UserInfo only (no API resource)  |
-| MCP/agent integrations | DCR or CIMD  | Registered or published metadata (usually public + PKCE) | MCP (`<issuer>/api-gateway/mcp`) |
+| Agent fixed ids        | Static       | Public client + PKCE                                     | MCP (`<issuer>/api-gateway/mcp`) |
+| Other MCP integrations | CIMD or DCR  | Published or registered metadata (usually public + PKCE) | MCP (`<issuer>/api-gateway/mcp`) |
+
+The fixed ids are `claude`, `codex`, `cursor`, `pi` and `cline`. A metadata
+document is fetched only when its publisher is listed in
+`OAUTH_CONFIG.clientMetadataDocuments`; any other is refused as `invalid_client`
+(ADR 019 D6).
 
 | Credential                   | Lifetime               | Notes                                               |
 | ---------------------------- | ---------------------- | --------------------------------------------------- |
@@ -649,7 +656,7 @@ days. Both are overridden by the policy functions in
 catalog, not environment variables, because deployments should not silently
 disagree about credential lifetime.
 
-An MCP host's connection (any DCR or CIMD client) works the same way with two
+An MCP host's connection (a fixed id, or any CIMD or DCR client) works the same way with two
 differences ([ADR 019](../../docs/adrs/ADR019-backend-v2-mcp-host-compatibility.md)
 D5). Its idle window is **45 days** — a bookkeeping connector's rhythm is the
 monthly close, and a 30-day window lapses for anyone whose closes fall 31 days

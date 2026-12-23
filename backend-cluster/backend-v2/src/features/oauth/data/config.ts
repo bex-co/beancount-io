@@ -62,6 +62,65 @@ export const OAUTH_CONFIG = {
       resource: null,
     },
   },
+  // Agents that connect with a fixed client id instead of registering (ADR 019
+  // D6). Public PKCE clients, and third parties in every other respect: MCP
+  // audience, consent on every authorization, the `thirdParty` lifetimes. A
+  // loopback redirect matches on any port because the clients are native.
+  agentClients: [
+    {
+      clientId: "claude",
+      clientName: "Claude",
+      redirectUris: [
+        "http://localhost/callback",
+        "http://127.0.0.1/callback",
+        "https://claude.ai/api/mcp/auth_callback",
+      ],
+    },
+    {
+      clientId: "codex",
+      clientName: "Codex",
+      redirectUris: ["http://127.0.0.1/callback", "http://localhost/callback"],
+    },
+    {
+      clientId: "cursor",
+      clientName: "Cursor",
+      redirectUris: [
+        "http://localhost:8787/callback",
+        "https://www.cursor.com/agents/mcp/oauth/callback",
+        "cursor://anysphere.cursor-mcp/oauth/callback",
+      ],
+    },
+    {
+      clientId: "pi",
+      clientName: "Pi",
+      redirectUris: ["http://localhost/callback", "http://127.0.0.1/callback"],
+    },
+    {
+      clientId: "cline",
+      clientName: "Cline",
+      redirectUris: [
+        "http://127.0.0.1/mcp/oauth/callback",
+        "http://localhost/mcp/oauth/callback",
+      ],
+    },
+  ],
+  // The client metadata documents (CIMD) this server fetches (ADR 019 D6). A
+  // host is listed when only its publisher can put a document there, and all
+  // of its documents are accepted: Claude has three and may use any of them.
+  // Anything else is listed by exact URL, `github.io` above all, where anyone
+  // can publish a page.
+  clientMetadataDocuments: {
+    hosts: ["claude.ai", "chatgpt.com", "vscode.dev", "insiders.vscode.dev"],
+    urls: [
+      // Hermes Agent
+      "https://nousresearch.github.io/hermes-agent/docs/oauth/client-metadata.json",
+      "https://app.lobehub.com/oauth/connector/client-metadata.json",
+      "https://glama.ai/mcp/inspector/oauth/client-metadata.json",
+      "https://glama.ai/api/app/mcp/oauth/client-metadata.json",
+      "https://cursor.com/oauth/mcp-client.json",
+      "https://muse.ai/oauth/client.json",
+    ],
+  },
   dynamicRegistration: {
     enabled: true,
     resource: OAUTH_RESOURCE_BINDINGS.mcp,
@@ -70,8 +129,8 @@ export const OAUTH_CONFIG = {
     // asks for exactly that set also gets a refresh token.
     scopePrefix: ["openid", "offline_access"],
   },
-  // Every client that is not one of the static clients above: DCR and CIMD
-  // hosts (Claude, ChatGPT, Cursor, VS Code, …). ADR 019 D5: a connector's
+  // Every client that is not one of the first-party `clients` above: the
+  // `agentClients`, and DCR and CIMD hosts (Claude, ChatGPT, VS Code, …). ADR 019 D5: a connector's
   // rhythm is the monthly close, so a connection lasts while it is used at
   // least every 45 days, and is re-approved a year after authorization —
   // these hosts keep refresh tokens with ledger write authority on their own
@@ -148,12 +207,26 @@ export const isMobileOAuthClient = (clientId: unknown): boolean =>
 export const isIdentityOAuthClient = (clientId: unknown): boolean =>
   clientId === DISCOURSE_CLIENT_ID;
 
-/** A DCR or CIMD host — any client that is not one of the static clients. */
+/**
+ * An agent or MCP host: a fixed `agentClients` id, a CIMD document or a DCR
+ * registration. Any client that is not one of the first-party ones.
+ */
 export const isThirdPartyOAuthClient = (clientId: unknown): boolean =>
   typeof clientId === "string" &&
   clientId !== "" &&
   !isMobileOAuthClient(clientId) &&
   !isIdentityOAuthClient(clientId);
+
+/** Whether a client metadata document may be fetched (ADR 019 D6). */
+export function isReviewedClientMetadataDocument(clientId: string): boolean {
+  const { hosts, urls } = OAUTH_CONFIG.clientMetadataDocuments;
+  const url = URL.parse(clientId);
+  return (
+    url?.protocol === "https:" &&
+    ((hosts as readonly string[]).includes(url.host) ||
+      (urls as readonly string[]).includes(clientId))
+  );
+}
 
 /**
  * The lifetimes one class of client gets, in seconds, and whether its grant
@@ -286,6 +359,17 @@ export function buildStaticOAuthClients(input: {
       token_endpoint_auth_method: mobile.tokenEndpointAuthMethod,
       scope: [...mobile.scopePrefix, ...input.apiScopes].join(" "),
     },
+    ...OAUTH_CONFIG.agentClients.map(
+      (agent): StaticClient => ({
+        client_id: agent.clientId,
+        client_name: agent.clientName,
+        application_type: "native",
+        redirect_uris: [...agent.redirectUris],
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+      }),
+    ),
   ];
 
   if (!input.discourseClientSecret) return clients;

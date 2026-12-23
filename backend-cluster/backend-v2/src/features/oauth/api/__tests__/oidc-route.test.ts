@@ -3732,6 +3732,109 @@ describe("oidc-route: unified MCP + identity provider", () => {
     expect(location.searchParams.get("error")).toBe("login_required");
   });
 
+  // ── Fixed agent client ids (ADR 019 D6) ──────────────────────────────────
+
+  /** Consent, code exchange and one refresh, all bound to the MCP resource. */
+  async function expectSignInAndRefresh(clientId: string, redirectUri: string) {
+    const resource = `${ISSUER}/api-gateway/mcp`;
+    const { code, verifier } = await driveAuthorizationCode({
+      clientId,
+      clientAuth: "",
+      scope: "openid offline_access ledger.read",
+      redirectUri,
+      resource,
+      loginBody: { ledgerId: "ada/personal" },
+    });
+    const tokens = await exchangeToken({
+      code,
+      verifier,
+      clientId,
+      redirectUri,
+      resource,
+    });
+    expect(decodeJwt(tokens.access_token as string)).toMatchObject({
+      aud: resource,
+      ledger_id: "ada/personal",
+    });
+    const refreshed = await refresh(clientId, tokens.refresh_token as string);
+    expect(refreshed.status).toBe(200);
+  }
+
+  describe("fixed agent client ids", () => {
+    it.each([
+      ["claude", "Claude", "http://localhost:51999/callback"],
+      ["claude", "Claude", "http://127.0.0.1:3118/callback"],
+      ["claude", "Claude", "https://claude.ai/api/mcp/auth_callback"],
+      ["codex", "Codex", "http://127.0.0.1:53211/callback"],
+      ["codex", "Codex", "http://localhost:53211/callback"],
+      ["cursor", "Cursor", "http://localhost:8787/callback"],
+      ["cursor", "Cursor", "http://localhost:51999/callback"],
+      ["cursor", "Cursor", "https://www.cursor.com/agents/mcp/oauth/callback"],
+      ["cursor", "Cursor", "cursor://anysphere.cursor-mcp/oauth/callback"],
+      ["pi", "Pi", "http://localhost:19876/callback"],
+      ["pi", "Pi", "http://127.0.0.1:19876/callback"],
+      ["cline", "Cline", "http://127.0.0.1:1456/mcp/oauth/callback"],
+      ["cline", "Cline", "http://localhost:1458/mcp/oauth/callback"],
+    ])(
+      "%s reaches consent as %s from %s",
+      async (clientId, name, redirectUri) => {
+        expect(await authorizeHost(clientId, redirectUri)).toEqual({
+          status: 303,
+          path: "/oauth/consent",
+        });
+        expect(await interactionFor(clientId, redirectUri)).toMatchObject({
+          client: clientId,
+          client_name: name,
+          client_id_host: null,
+          redirect_uri: redirectUri,
+        });
+      },
+    );
+
+    it.each(OAUTH_CONFIG.agentClients.map((agent) => agent.clientId))(
+      "%s is refused a redirect it does not list",
+      async (clientId) => {
+        const res = await fetch(
+          authUrlFor(clientId, "https://attacker.example.test/callback"),
+          { redirect: "manual" },
+        );
+        expect(res.status).toBe(400);
+        expect(res.headers.get("location")).toBeNull();
+        expect(await res.text()).toContain("invalid_redirect_uri");
+      },
+    );
+
+    it("signs in with no secret, on the MCP resource, and refreshes", async () => {
+      await expectSignInAndRefresh("cursor", "http://localhost:8787/callback");
+    });
+
+    it("asks for consent again in a browser that already approved", async () => {
+      const cookieJar = new CookieJar();
+      const signIn = {
+        clientId: "claude",
+        clientAuth: "",
+        scope: "openid ledger.read",
+        redirectUri: "http://localhost:51999/callback",
+        loginBody: { ledgerId: "ada/personal" },
+        cookieJar,
+      };
+      await driveAuthorizationCode(signIn);
+      expect(cookieJar.header()).toContain("_session=");
+      // Expects the consent page before it returns a second code.
+      await driveAuthorizationCode(signIn);
+    });
+
+    it("lasts as long as any third-party connection", () => {
+      const lifetimes = oauthLifetimes();
+      for (const { clientId } of OAUTH_CONFIG.agentClients) {
+        expect(lifetimes.refreshToken(clientId)).toBe(45 * DAY_SECONDS);
+        expect(lifetimes.grant(clientId, 0, 360 * DAY_SECONDS)).toBe(
+          5 * DAY_SECONDS,
+        );
+      }
+    });
+  });
+
   // ── CIMD (ADR 019 D6) ─────────────────────────────────────────────────────
 
   it("advertises client ID metadata documents alongside dynamic registration", async () => {
@@ -3744,8 +3847,8 @@ describe("oidc-route: unified MCP + identity provider", () => {
     expect(body.registration_endpoint).toBeTruthy();
   });
 
-  // Hosts' metadata documents as published (re-verified 2026-10-06, ADR 019
-  // Amendments). oidc-provider fetches them through its configurable `fetch`,
+  // Hosts' metadata documents as published (fetched 2026-12-23), without the
+  // fields oidc-provider ignores. oidc-provider fetches them through its configurable `fetch`,
   // which defaults to the global one; tests answer these URLs locally and pass
   // every other request through, so nothing reaches the network.
   const CIMD_DOCUMENTS: Record<string, Record<string, unknown>> = {
@@ -3754,6 +3857,50 @@ describe("oidc-route: unified MCP + identity provider", () => {
       client_name: "Claude Code",
       client_uri: "https://claude.ai",
       redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      application_type: "native",
+      token_endpoint_auth_method: "none",
+    },
+    // claude.ai, Desktop and mobile.
+    "https://claude.ai/oauth/mcp-oauth-client-metadata": {
+      client_id: "https://claude.ai/oauth/mcp-oauth-client-metadata",
+      client_name: "Claude",
+      client_uri: "https://claude.ai",
+      redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
+      grant_types: [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      ],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    // The one Claude may choose because discovery lists `private_key_jwt`.
+    "https://claude.ai/oauth/mcp-oauth-client-metadata/confidential_client": {
+      client_id:
+        "https://claude.ai/oauth/mcp-oauth-client-metadata/confidential_client",
+      client_name: "Claude",
+      client_uri: "https://claude.ai",
+      redirect_uris: ["https://claude.ai/api/mcp/auth_callback"],
+      grant_types: [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      ],
+      response_types: ["code"],
+      token_endpoint_auth_method: "private_key_jwt",
+      token_endpoint_auth_signing_alg: "ES256",
+      jwks_uri: "https://claude.ai/v1/mcp/jwks",
+    },
+    "https://insiders.vscode.dev/oauth/client-metadata.json": {
+      client_id: "https://insiders.vscode.dev/oauth/client-metadata.json",
+      client_name: "Visual Studio Code",
+      application_type: "native",
+      redirect_uris: [
+        "http://127.0.0.1:33418/",
+        "https://insiders.vscode.dev/redirect",
+      ],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
@@ -3785,11 +3932,80 @@ describe("oidc-route: unified MCP + identity provider", () => {
           `http://localhost:${port}/callback`,
         ]),
       },
-    // ChatGPT's document URL is not published; the shape follows its auth docs.
-    "https://chatgpt.example.test/oauth/client-metadata.json": {
-      client_id: "https://chatgpt.example.test/oauth/client-metadata.json",
+    "https://chatgpt.com/oauth/client.json": {
+      client_id: "https://chatgpt.com/oauth/client.json",
       client_name: "ChatGPT",
+      client_uri: "https://chatgpt.com/",
       redirect_uris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+      grant_types: [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      ],
+      response_types: ["code"],
+      token_endpoint_auth_method: "private_key_jwt",
+      token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+      token_endpoint_auth_signing_alg: "RS256",
+      jwks_uri: "https://chatgpt.com/oauth/jwks.json",
+    },
+    "https://chatgpt.com/oauth/codex/client.json": {
+      client_id: "https://chatgpt.com/oauth/codex/client.json",
+      client_name: "Codex",
+      client_uri: "https://chatgpt.com/codex",
+      application_type: "native",
+      redirect_uris: ["http://127.0.0.1/callback", "http://localhost/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+      token_endpoint_auth_methods_supported: ["none"],
+    },
+    "https://cursor.com/oauth/mcp-client.json": {
+      client_id: "https://cursor.com/oauth/mcp-client.json",
+      client_name: "Cursor",
+      client_uri: "https://cursor.com",
+      redirect_uris: [
+        "https://www.cursor.com/agents/mcp/oauth/callback",
+        "https://www.cursor.com/bot/mcp/oauth/callback",
+        "https://grok.com/connectors-oauth-exchange-code/",
+        "http://localhost:8787/callback",
+        "http://127.0.0.1:8787/callback",
+      ],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    "https://app.lobehub.com/oauth/connector/client-metadata.json": {
+      client_id: "https://app.lobehub.com/oauth/connector/client-metadata.json",
+      client_name: "LobeHub",
+      client_uri: "https://app.lobehub.com/",
+      redirect_uris: ["https://app.lobehub.com/oauth/connector/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    "https://glama.ai/mcp/inspector/oauth/client-metadata.json": {
+      client_id: "https://glama.ai/mcp/inspector/oauth/client-metadata.json",
+      client_name: "Glama MCP Inspector",
+      client_uri: "https://glama.ai/mcp/inspector",
+      redirect_uris: ["https://glama.ai/mcp/inspector/oauth/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    "https://glama.ai/api/app/mcp/oauth/client-metadata.json": {
+      client_id: "https://glama.ai/api/app/mcp/oauth/client-metadata.json",
+      client_name: "Glama",
+      client_uri: "https://glama.ai/",
+      redirect_uris: ["https://glama.ai/api/app/mcp/oauth/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    "https://muse.ai/oauth/client.json": {
+      client_id: "https://muse.ai/oauth/client.json",
+      client_name: "Muse",
+      client_uri: "https://muse.ai/",
+      redirect_uris: ["https://muse.ai/api/hatch/oauth/callback"],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
       token_endpoint_auth_method: "none",
@@ -3844,14 +4060,14 @@ describe("oidc-route: unified MCP + identity provider", () => {
     >([
       [
         "a client whose metadata document cannot be fetched",
-        "https://gone.example.test/oauth/client-metadata.json",
-        "https://gone.example.test/callback",
+        "https://claude.ai/oauth/gone-client-metadata",
+        "https://claude.ai/api/mcp/auth_callback",
         "invalid_client",
         () => new Response("not found", { status: 404 }),
       ],
       [
         "a document that names a different client_id",
-        "https://impostor.example.test/oauth/client-metadata.json",
+        "https://vscode.dev/oauth/another-client-metadata.json",
         "http://localhost:51999/callback",
         "invalid_client",
         () =>
@@ -3863,24 +4079,63 @@ describe("oidc-route: unified MCP + identity provider", () => {
       ],
       [
         "a redirect the document does not list",
-        "https://chatgpt.example.test/oauth/client-metadata.json",
+        "https://chatgpt.com/oauth/client.json",
         "https://attacker.example.test/callback",
         "invalid_redirect_uri",
-        undefined,
-      ],
-      // Not served: the request reaches oidc-provider's SSRF-protected
-      // dispatcher, which refuses loopback before connecting.
-      [
-        "a client_id on a special-use address without fetching it",
-        "https://127.0.0.1/oauth/client-metadata.json",
-        "http://localhost:51999/callback",
-        "invalid_client",
         undefined,
       ],
     ])("refuses %s", async (_case, clientId, redirectUri, error, serve) => {
       if (serve) served[clientId] = serve;
       await expectRefused(clientId, redirectUri, error);
     });
+
+    // Each would be served if it were fetched, so a refusal is the allowlist's.
+    it.each([
+      ["another publisher", "https://agent.example.test/oauth/client.json"],
+      ["a special-use address", "https://127.0.0.1/oauth/client-metadata.json"],
+      [
+        "another page on Hermes Agent's host",
+        "https://someone.github.io/hermes-agent/docs/oauth/client-metadata.json",
+      ],
+      [
+        "another path on a host listed by exact URL",
+        "https://nousresearch.github.io/other/client-metadata.json",
+      ],
+      [
+        "a listed URL with a query",
+        "https://muse.ai/oauth/client.json?redirect=1",
+      ],
+      [
+        "a subdomain of a listed host",
+        "https://pages.claude.ai/oauth/client.json",
+      ],
+      [
+        "a listed host as a prefix",
+        "https://claude.ai.example.test/oauth/client.json",
+      ],
+      [
+        "a listed host on another port",
+        "https://claude.ai:8443/oauth/claude-code-client-metadata",
+      ],
+    ])(
+      "refuses a document from %s without requesting it",
+      async (_case, clientId) => {
+        const redirectUri = "http://localhost:51999/callback";
+        const serve = jest.fn(() =>
+          Response.json({
+            client_id: clientId,
+            client_name: "Unreviewed",
+            redirect_uris: [redirectUri],
+            grant_types: ["authorization_code"],
+            response_types: ["code"],
+            token_endpoint_auth_method: "none",
+          }),
+        );
+        served[clientId] = serve;
+        await expectRefused(clientId, redirectUri, "invalid_client");
+        expect(serve).not.toHaveBeenCalled();
+      },
+    );
 
     it.each([
       [
@@ -3905,10 +4160,73 @@ describe("oidc-route: unified MCP + identity provider", () => {
         false,
       ],
       [
-        "ChatGPT-shaped",
-        "https://chatgpt.example.test/oauth/client-metadata.json",
+        "VS Code Insiders (fallback port)",
+        "https://insiders.vscode.dev/oauth/client-metadata.json",
+        "http://127.0.0.1:50123/",
+        "insiders.vscode.dev",
+        false,
+      ],
+      [
+        "Claude (claude.ai, Desktop, mobile)",
+        "https://claude.ai/oauth/mcp-oauth-client-metadata",
+        "https://claude.ai/api/mcp/auth_callback",
+        "claude.ai",
+        false,
+      ],
+      [
+        "Claude (confidential client)",
+        "https://claude.ai/oauth/mcp-oauth-client-metadata/confidential_client",
+        "https://claude.ai/api/mcp/auth_callback",
+        "claude.ai",
+        false,
+      ],
+      [
+        "ChatGPT",
+        "https://chatgpt.com/oauth/client.json",
         "https://chatgpt.com/connector_platform_oauth_redirect",
-        "chatgpt.example.test",
+        "chatgpt.com",
+        false,
+      ],
+      [
+        "Codex",
+        "https://chatgpt.com/oauth/codex/client.json",
+        "http://127.0.0.1:53211/callback",
+        "chatgpt.com",
+        true,
+      ],
+      [
+        "Cursor (desktop)",
+        "https://cursor.com/oauth/mcp-client.json",
+        "http://localhost:8787/callback",
+        "cursor.com",
+        false,
+      ],
+      [
+        "LobeHub",
+        "https://app.lobehub.com/oauth/connector/client-metadata.json",
+        "https://app.lobehub.com/oauth/connector/callback",
+        "app.lobehub.com",
+        false,
+      ],
+      [
+        "Glama (Inspector)",
+        "https://glama.ai/mcp/inspector/oauth/client-metadata.json",
+        "https://glama.ai/mcp/inspector/oauth/callback",
+        "glama.ai",
+        false,
+      ],
+      [
+        "Glama (chat)",
+        "https://glama.ai/api/app/mcp/oauth/client-metadata.json",
+        "https://glama.ai/api/app/mcp/oauth/callback",
+        "glama.ai",
+        false,
+      ],
+      [
+        "Muse",
+        "https://muse.ai/oauth/client.json",
+        "https://muse.ai/api/hatch/oauth/callback",
+        "muse.ai",
         false,
       ],
       [
@@ -3936,6 +4254,24 @@ describe("oidc-route: unified MCP + identity provider", () => {
         expect(
           await new MemoryAdapter("Client").find(clientId),
         ).toBeUndefined();
+      },
+    );
+
+    it.each([
+      [
+        "Claude Code",
+        "https://claude.ai/oauth/claude-code-client-metadata",
+        "http://localhost:51999/callback",
+      ],
+      [
+        "claude.ai",
+        "https://claude.ai/oauth/mcp-oauth-client-metadata",
+        "https://claude.ai/api/mcp/auth_callback",
+      ],
+    ])(
+      "%s signs in through its document and refreshes",
+      async (_host, clientId, redirectUri) => {
+        await expectSignInAndRefresh(clientId, redirectUri);
       },
     );
 

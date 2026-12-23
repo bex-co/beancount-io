@@ -32,6 +32,7 @@ import {
   buildStaticOAuthClients,
   isIdentityOAuthClient,
   isMobileOAuthClient,
+  isReviewedClientMetadataDocument,
   isThirdPartyOAuthClient,
   oauthLifetimes,
   oauthResources,
@@ -65,7 +66,7 @@ function supportedScope(scope: unknown): string {
 }
 
 /**
- * Refuse a DCR or CIMD authorization request that asks for no ledger scope
+ * Refuse a third-party authorization request that asks for no ledger scope
  * (w31-routine/446). RFC 6749 §3.3 lets a server either apply a default to
  * such a request or fail it as `invalid_scope`. This server publishes no
  * default, and a grant without a ledger scope can do nothing at MCP, so the
@@ -316,8 +317,15 @@ export function setOidcRoutes(
       // requester and the vouching domain) are in place: Claude Code's
       // document states no application_type and needs any-port loopback.
       // oidc-provider ships it as experimental; when an upgrade moves the
-      // draft, construction fails until this ack is re-reviewed. DCR stays on.
-      clientIdMetadataDocument: { enabled: true, ack: CIMD_DRAFT },
+      // draft, construction fails until this ack is re-reviewed. Only reviewed
+      // publishers' documents are fetched; any other id is `invalid_client`
+      // with no outbound request.
+      clientIdMetadataDocument: {
+        enabled: true,
+        ack: CIMD_DRAFT,
+        allowFetch: async (_ctx, clientId) =>
+          isReviewedClientMetadataDocument(clientId),
+      },
       resourceIndicators: {
         enabled: true,
         // The identity client (Discourse) never gets a resource — leaving it
