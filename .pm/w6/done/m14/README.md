@@ -1,6 +1,6 @@
 # w6 · m14 — Upgrade Rustledger without breaking ledger queries
 
-**Worker:** worker1 **Goal:** Users gain the approved BQL fixes while existing ledger queries and validation retain their supported behavior. **Status:** in progress (t001–t010 done; t011 waits for the change to land)
+**Worker:** worker1 **Goal:** Users gain the approved BQL fixes while existing ledger queries and validation retain their supported behavior. **Status:** done
 
 ## Tasks (in order)
 
@@ -16,7 +16,7 @@
 | [t008](./done/t008.md) | Adoption surface — **DONE** | 25m | t007 |
 | [t009](./done/t009.md) | Simplify — **DONE** | 30m | t008 |
 | [t010](./done/t010.md) | Test coverage — **DONE** | 45m | t008 |
-| [t011](./t011.md) | Closeout | 15m | t009, t010 |
+| [t011](./done/t011.md) | Closeout — **DONE** | 15m | t009, t010 |
 
 ## Definition of done
 
@@ -26,8 +26,8 @@
 
 ## Source + Goal linkage
 
-- **Source:** The owner's delegated unblock decision on December 9. The existing [upgrade investigation](../../w31-routine/blocked/404.md) remains the source of technical evidence. This milestone owns the implementation.
-- **Evidence:** The direct upgrade failed at least 273 native verification assertions. Isolated 0.25.0 WASM probes passed for [016](../blocked/016.md), [017](../blocked/017.md), [018](../blocked/018.md), [022](../blocked/022.md), [023](../blocked/023.md), [024](../blocked/024.md), [025](../blocked/025.md), [026](../blocked/026.md), [029](../blocked/029.md), [034](../blocked/034.md), [035](../blocked/035.md) and [037](../blocked/037.md).
+- **Source:** The owner's delegated unblock decision on December 9. The existing [upgrade investigation](../../../w31-routine/done/404.md) remains the source of technical evidence. This milestone owns the implementation.
+- **Evidence:** The direct upgrade failed at least 273 native verification assertions. Isolated 0.25.0 WASM probes passed for [016](../../016.md), [017](../../017.md), [018](../../018.md), [022](../../022.md), [023](../../023.md), [024](../../024.md), [025](../../025.md), [026](../../026.md), [029](../../029.md), [034](../../034.md), [035](../../035.md) and [037](../../037.md).
 - **Goal linkage:** A1. Readers and agents can query, validate and interpret a ledger consistently across the supported interfaces.
 - **Expected outcome:** Adopt one verified engine release and proceed with the existing user-visible BQL acceptance work.
 - **Why now:** The release contains the requisite query fixes. Stage compatible changes while the old pin remains safe, then take the pin and release-specific changes together after the gates pass. The adoption task verifies the changed user-facing query and validation paths.

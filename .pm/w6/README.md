@@ -396,13 +396,13 @@ are unchanged; no identical native policy/search repro is repeated.
 
 | Items | Verified state | Action that clears the blocker |
 | --- | --- | --- |
-| [016](blocked/016.md), [017](blocked/017.md), [018](blocked/018.md), [022](blocked/022.md), [023](blocked/023.md), [024](blocked/024.md), [025](blocked/025.md), [029](blocked/029.md), [034](blocked/034.md), [037](blocked/037.md), [035](blocked/035.md) | Eleven retained merged source candidates still lack a suitable published WASM artifact. | Rustledger maintainer publishes a compatible artifact; repository worker adopts it with the owning package manager and verifies each exact native/API case. |
-| [m2](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m2/README.md), [026](blocked/026.md), [027](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/027.md), [028](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/028.md), [031](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/031.md), [032](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/032.md), [033](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/033.md), [036](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/036.md), [038](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/038.md) | The exact contract/semantic requirements remain unmet; a version increase alone is insufficient. Static table metadata does not clear m2's expression/WASM schema requirement. | Rustledger maintainers implement and publish the required contracts; repository worker adopts and verifies. Any outward upstream request still needs explicit authorization. |
+| [016](016.md), [017](017.md), [018](018.md), [022](022.md), [023](023.md), [024](024.md), [025](025.md), [029](029.md), [034](034.md), [037](037.md), [035](035.md) | Eleven retained merged source candidates still lack a suitable published WASM artifact. | Rustledger maintainer publishes a compatible artifact; repository worker adopts it with the owning package manager and verifies each exact native/API case. |
+| [m2](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/m2/README.md), [026](026.md), [027](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/027.md), [028](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/028.md), [031](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/031.md), [032](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/032.md), [033](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/033.md), [036](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/036.md), [038](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/038.md) | The exact contract/semantic requirements remain unmet; a version increase alone is insufficient. Static table metadata does not clear m2's expression/WASM schema requirement. | Rustledger maintainers implement and publish the required contracts; repository worker adopts and verifies. Any outward upstream request still needs explicit authorization. |
 | [039](https://github.com/bex-co/beancount-io/blob/c1b8af4ebd27b6fb67177f4b51ed8cc4bd342326/.pm/w6/blocked/039.md) | Current init1.0.4 native control is DANGEROUS/18findings with no installed directory; host scanner unchanged. | Hermes maintainers provide a compatible policy/install path; worker rehearses no-force consent/validation/existing-file preservation. |
 | [040](https://github.com/bex-co/beancount-io/blob/a8fc3a8ee42b9166957cd7bff7d60f57bdf8bf77/.pm/w6/blocked/040.md) | The m6 closeout's fresh default search now finds all13suite names among16results. The previously observed explicit-source failure remains independently tracked and is not retested by this closeout. | Hermes host/index correction or genuinely changed relevant input; worker verifies bounded source-filter controls and an actually returned listing install without force. |
 
 
-**Source/publication follow-through — 2026-10-23T21:01:46Z:** [035](blocked/035.md)
+**Source/publication follow-through — 2026-10-23T21:01:46Z:** [035](035.md)
 now has merged Rustledger source candidate [330e70e / #2708](https://github.com/rustledger/rustledger/commit/330e70e6213e87e87ab400bda2d70e5f5dd1c783)
 for FILTER_CURRENCY(Position, currency). The canonical npm metadata still has
 0.24.0 / 58 versions and identical artifact integrity. The current split is
@@ -459,10 +459,11 @@ Prioritize the major correctness findings (PRINT/FROM/JOURNAL, authored location
 ## Rustledger adoption recheck — 2026-12-09
 
 Published WASM 0.25.0 passed isolated synthetic probes for 016, 017, 018, 022,
-023, 024, 025, 026, 029, 034, 035 and 037. The ledger service still pins 0.24.0.
+023, 024, 025, 026, 029, 034, 035 and 037. The ledger service still pinned 0.24.0
+then; [m14](./done/m14/README.md) moved it to 0.25.0 on December 23.
 The upgrade's service compatibility checks must pass before these twelve items
 can proceed to full native and REST, GraphQL and MCP acceptance.
-[Staged upgrade](./m14/README.md) · [Original upgrade verification](../w31-routine/blocked/404.md)
+[Staged upgrade](./done/m14/README.md) · [Original upgrade verification](../w31-routine/done/404.md)
 
 The same artifact still misses the core behavior in m2, 027, 028, 031, 032,
 033, 036 and 038. The probes covered expression-type metadata, price currency
@@ -474,7 +475,7 @@ linked under Dropped.
 
 ## Milestones
 
-- [ ] **m14** — [Upgrade Rustledger without breaking ledger queries](./m14/README.md) (11 tasks; A1) — t001–t010 done: 0.25.0 pinned, CI green, and the local Docker stack answers through the Query page, REST, GraphQL and MCP; t011 closes it once the change lands.
+- [x] **m14** — [Upgrade Rustledger without breaking ledger queries](./done/m14/README.md) (11 tasks; A1) — 0.25.0 landed in `6f18f5173` with CI green; the twelve notes it held are open again.
 
 - [x] **m13** — [Help readers fix a refused BQL query](./done/m13/README.md) (8 tasks; A1/A2) ← user request via /pmx, 2026-12-08; user routed to w6. All thirteen refusals and quote diagnostics passed production verification on December 9.
 
@@ -515,34 +516,36 @@ linked under Dropped.
 
 ## Inbox
 
-
-
-- [016](blocked/016.md) — Adopt corrected PRINT filtering and cost-preserving rendering (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
-
-- [017](blocked/017.md) — Adopt upstream BQL date subtraction support (minor; ledger; 35–50m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
-
-- [018](blocked/018.md) — Adopt upstream MIN/MAX support for posting amounts (minor; ledger; 35–50m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
+- [050](050.md) — Stop negative `splitcomp()` and lowercase `getprice()` from answering wrong (minor; ledger; ~45m)
 
 
 
-- [022](blocked/022.md) — Adopt BQL JOURNAL date windows and opening summaries (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
+- [016](016.md) — Adopt corrected PRINT filtering and cost-preserving rendering (major; ledger; 45–60m after release) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
 
-- [023](blocked/023.md) — Adopt correct FROM predicate evaluation in BQL (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
+- [017](017.md) — Adopt upstream BQL date subtraction support (minor; ledger; 35–50m after release) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
 
-- [024](blocked/024.md) — Adopt hidden ORDER BY keys in subqueries and table groups (minor; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
-
-- [025](blocked/025.md) — Adopt quoted BQL column resolution (major; ledger; 45–60m after release) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
-
-- [026](blocked/026.md) — Restore authored BQL source locations (minor; ledger; 45–60m after upstream support) — **blocked:** published WASM 0.25.0 passed the synthetic probes. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
-
-- [029](blocked/029.md) — Preserve Beanquery SUBST replacement and null semantics (minor; ledger; 35–50m after upstream support) — **blocked:** published WASM 0.25.0 passed the synthetic probes. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
+- [018](018.md) — Adopt upstream MIN/MAX support for posting amounts (minor; ledger; 35–50m after release) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
 
 
-- [034](blocked/034.md) — Preserve FINDFIRST prefix and case matching (minor; ledger; 35–50m after upstream support) — **blocked:** published WASM 0.25.0 passed the synthetic probes. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
 
-- [035](blocked/035.md) — Adopt FILTER_CURRENCY Position overload (minor; ledger; 35–50m after upstream support) — **blocked:** the published WASM fix passed a synthetic smoke check. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
+- [022](022.md) — Adopt BQL JOURNAL date windows and opening summaries (major; ledger; 45–60m after release) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
 
-- [037](blocked/037.md) — Adopt short-circuit BQL logical guards (minor; ledger; 45–60m after upstream support) — **blocked:** published WASM 0.25.0 passed the synthetic probes. Await the compatible ledger upgrade tracked in [m14](./m14/README.md).
+- [023](023.md) — Adopt correct FROM predicate evaluation in BQL (major; ledger; 45–60m after release) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
+
+- [024](024.md) — Adopt hidden ORDER BY keys in subqueries and table groups (minor; ledger; 45–60m after release) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
+
+- [025](025.md) — Adopt quoted BQL column resolution (major; ledger; 45–60m after release) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
+
+- [026](026.md) — Restore authored BQL source locations (minor; ledger; 45–60m after upstream support) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
+
+- [029](029.md) — Preserve Beanquery SUBST replacement and null semantics (minor; ledger; 35–50m after upstream support) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
+
+
+- [034](034.md) — Preserve FINDFIRST prefix and case matching (minor; ledger; 35–50m after upstream support) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
+
+- [035](035.md) — Adopt FILTER_CURRENCY Position overload (minor; ledger; 35–50m after upstream support) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
+
+- [037](037.md) — Adopt short-circuit BQL logical guards (minor; ledger; 45–60m after upstream support) — 0.25.0 landed ([m14](./done/m14/README.md)); native, REST, GraphQL, MCP and hosted acceptance remain.
 
 ## Continuation decisions — 2026-10-19
 
