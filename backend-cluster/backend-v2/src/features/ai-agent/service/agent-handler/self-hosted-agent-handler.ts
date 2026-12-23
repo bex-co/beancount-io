@@ -3,7 +3,7 @@ import {
   pipeUIMessageStreamToResponse,
   type UIMessage,
 } from "ai";
-import type { LanguageModel } from "ai";
+import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type { ServerResponse } from "node:http";
 import { logger } from "@/shared/logger";
 import { BadUserInputError } from "@/shared/errors";
@@ -22,6 +22,8 @@ import type { IAuthorizationService } from "@/server/api/authorization";
 import { resolveAgentAccessMode } from "../../agent-access";
 import { BeancountAgent, estimateAgentStepTokens } from "./beancount-agent";
 import type { IAgentHandler, AgentHandlerContext } from "./agent-handler";
+import { prepareFileDownloads, type AgentUploads } from "./agent-file-parts";
+import { TurnUsageMeter } from "./turn-usage-meter";
 import {
   settleApprovedToolCalls,
   streamSettledToolCalls,
@@ -71,13 +73,14 @@ const SELF_METERED_TOOLS: ReadonlySet<string> = new Set(["parseReceipt"]);
 
 /**
  * A turn's hold on the AI allowance, settled once: to the turn's usage when
- * it ends, or released (settled to 0) when the turn fails, its response
- * closes first, or it runs a self-metered tool. A turn that released its hold
- * is charged its usage when it ends, as every turn was before holds existed,
- * and a turn that never ends is not charged.
+ * it ends, to what it had used when its client disconnects first, or released
+ * (settled to 0) when the turn fails or runs a self-metered tool. A turn that
+ * released its hold for a tool is still charged its usage, and no turn is
+ * charged twice.
  */
 class TurnAllowance {
   private held: AiUsageHold | undefined;
+  private charged = false;
 
   constructor(
     private readonly usage: IAiCfoUsageService,
@@ -102,17 +105,21 @@ class TurnAllowance {
   }
 
   /**
-   * Charge the finished turn's usage, recording its hold against the model
-   * that answered: a provider fallback's when the primary failed.
+   * Charge the turn's usage, recording its hold against the model that
+   * answered (a provider fallback's when the primary failed), or the one
+   * asked when none did. Only the first charge counts: a disconnected turn
+   * may still finish.
    */
-  async charge(totalTokens: number, answeredBy: string): Promise<void> {
+  async charge(totalTokens: number, answeredBy?: string): Promise<void> {
+    if (this.charged) return;
+    this.charged = true;
     const held = this.held;
     this.held = undefined;
     try {
       if (held)
         await this.usage.settle(
           this.userId,
-          { ...held, model: answeredBy },
+          { ...held, model: answeredBy ?? held.model },
           totalTokens,
         );
       else await this.usage.addTokenUsage(this.userId, totalTokens);
@@ -133,11 +140,12 @@ class TurnAllowance {
  */
 export class SelfHostedAgentHandler implements IAgentHandler {
   constructor(
-    private readonly model: LanguageModel,
+    private readonly model: LanguageModelV4,
     private readonly aiCfoUsage: IAiCfoUsageService,
     private readonly llmService: ILLMService,
     private readonly ledgerReceiptWorkflow: ILedgerReceiptWorkflow,
     private readonly authorization: IAuthorizationService,
+    private readonly uploads: AgentUploads,
   ) {}
 
   async handle(ctx: AgentHandlerContext, res: ServerResponse): Promise<void> {
@@ -153,10 +161,7 @@ export class SelfHostedAgentHandler implements IAgentHandler {
     // same CONFIGURATION_ERROR envelope (503 plus hint) as every other AI
     // operation instead of an error part inside a 200 stream (ADR029 D5).
     // The injected model, not the environment, decides: it is what streams.
-    if (
-      typeof this.model !== "string" &&
-      this.model.provider === UNCONFIGURED_PROVIDER
-    ) {
+    if (this.model.provider === UNCONFIGURED_PROVIDER) {
       throw llmNotConfiguredError();
     }
     // One step's worth of the allowance is held before any agent work. A turn
@@ -168,17 +173,31 @@ export class SelfHostedAgentHandler implements IAgentHandler {
         estimateAgentStepTokens(messages),
       )),
       surface: "agent",
-      model: typeof this.model === "string" ? this.model : this.model.modelId,
+      model: this.model.modelId,
     });
-    // A turn that errors or is cut off never finishes: the response closing
-    // releases its hold, which a finished turn has already settled.
-    res.once("close", () => void allowance.release());
+    const meter = new TurnUsageMeter();
+    const disconnected = new AbortController();
+    const onClose = () => {
+      if (res.writableEnded) {
+        // The turn ended here: a finished one is already charged, and a
+        // failed one is not.
+        void allowance.release();
+        return;
+      }
+      // The client left first. Charge what the turn used so far, then stop
+      // the model call. A tool that is already running completes.
+      void allowance.charge(meter.tokens(), meter.answeredBy);
+      disconnected.abort();
+    };
+    res.once("close", onClose);
+    // It may have closed while the turn was being admitted.
+    if (res.destroyed) onClose();
 
     let result;
     let settled;
     try {
       const agent = new BeancountAgent(
-        this.model,
+        meter.wrap(this.model),
         {
           services,
           identity,
@@ -213,7 +232,17 @@ export class SelfHostedAgentHandler implements IAgentHandler {
         throw new BadUserInputError("invalid message format");
       }
 
+      const download = await prepareFileDownloads(
+        modelMessages,
+        identity,
+        this.uploads,
+        disconnected.signal,
+      );
+      if (disconnected.signal.aborted) return;
+
       result = await agent.stream(modelMessages, {
+        abortSignal: disconnected.signal,
+        experimental_download: download,
         onToolExecutionStart: async ({ toolCall }) => {
           if (SELF_METERED_TOOLS.has(toolCall.toolName))
             await allowance.release();
@@ -234,6 +263,7 @@ export class SelfHostedAgentHandler implements IAgentHandler {
       });
     } catch (err) {
       await allowance.release();
+      if (disconnected.signal.aborted) return;
       throw err;
     }
 

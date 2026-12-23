@@ -40,6 +40,7 @@ describe("SelfHostedAgentHandler authorization boundary", () => {
       {} as never,
       {} as never,
       authorization,
+      {} as never,
     );
     const principal = {
       userId: "usr_1",
@@ -88,6 +89,7 @@ describe("SelfHostedAgentHandler authorization boundary", () => {
       {} as never,
       {} as never,
       authorization,
+      {} as never,
     );
 
     await expect(

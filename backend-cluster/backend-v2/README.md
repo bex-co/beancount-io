@@ -544,6 +544,13 @@ If that upgrade is denied, the answer still runs in read-only mode without edit
 tools or a writable Git remote; an authorization-source outage still fails
 closed.
 
+A `file` part sent to `POST /api-gateway/agent` must carry the download URL of
+the caller's own temporary upload; any other URL is refused with
+`BAD_USER_INPUT` (400). Images and PDFs may also be linked from elsewhere,
+because the model provider fetches them. One turn reads at most 20 MiB of
+uploads, all its files together. A turn whose client disconnects stops, and
+uses the monthly AI allowance for what it had generated.
+
 ### User-domain authorization
 
 Protected user profile, lifecycle, API-key-management, and billing operations map to

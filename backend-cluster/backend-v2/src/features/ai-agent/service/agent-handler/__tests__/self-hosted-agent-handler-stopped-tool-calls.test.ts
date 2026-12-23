@@ -266,6 +266,7 @@ async function ask(
       // The write upgrade: refused, the turn gets the read-only agent.
       authorize: jest.fn().mockResolvedValue({ allowed: access === "write" }),
     },
+    {} as never,
   );
   const { res, chunks } = fakeResponse();
   await handler.handle(

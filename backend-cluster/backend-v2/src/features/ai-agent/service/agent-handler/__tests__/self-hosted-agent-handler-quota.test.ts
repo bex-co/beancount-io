@@ -1,7 +1,8 @@
 import "reflect-metadata";
 import { EventEmitter } from "node:events";
 import { createAnthropic } from "@ai-sdk/anthropic";
-import type { LanguageModel, UIMessage } from "ai";
+import type { LanguageModelV4 } from "@ai-sdk/provider";
+import type { UIMessage } from "ai";
 import { config } from "@/config/config";
 import { AiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
 import { FeatureUsageService } from "@/features/feature-usage/service/feature-usage-service";
@@ -208,8 +209,11 @@ function openAiStep(model: string): string {
     .join("");
 }
 
-/** A response that closes as Node's does, after its end. */
-function fakeResponse() {
+/**
+ * A response that closes as Node's does, after its end, or as soon as the
+ * client has read `leaveAt`.
+ */
+function fakeResponse(leaveAt?: string) {
   let text = "";
   let finish!: () => void;
   const ended = new Promise<void>((resolve) => (finish = resolve));
@@ -219,10 +223,13 @@ function fakeResponse() {
     write(chunk: string | Uint8Array) {
       text +=
         typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+      if (leaveAt && text.includes(leaveAt)) res.emit("close");
       return true;
     },
+    writableEnded: false,
     end(chunk?: string | Uint8Array) {
       if (chunk) res.write(chunk);
+      res.writableEnded = true;
       finish();
       res.emit("close");
     },
@@ -257,7 +264,7 @@ const anthropicOnly = (fetch: typeof globalThis.fetch) =>
 function setup(
   initialCount: number,
   replies: (requestIndex: number, url: string) => Response,
-  model: (fetch: typeof globalThis.fetch) => LanguageModel = anthropicOnly,
+  model: (fetch: typeof globalThis.fetch) => LanguageModelV4 = anthropicOnly,
 ) {
   const row = memoryUsageRow(initialCount);
   const allow = {
@@ -303,9 +310,10 @@ function setup(
       // The write upgrade is refused: the turn gets the read-only agent.
       authorize: jest.fn().mockResolvedValue({ allowed: false }),
     },
+    {} as never,
   );
-  const ask = () => {
-    const { res, chunks } = fakeResponse();
+  const ask = (leaveAt?: string) => {
+    const { res, chunks } = fakeResponse(leaveAt);
     return handler
       .handle(
         {
@@ -401,6 +409,15 @@ describe("the agent turn's AI allowance on a free plan", () => {
       expect.objectContaining({ type: "text-delta" }),
     );
     expect(f.count()).toBe(FREE_QUOTA - 1 + STEP_TOKENS);
+  });
+
+  it("charges a turn once when its client leaves as the answer ends", async () => {
+    const f = setup(5_000, () => reply(step("text")));
+
+    await f.ask('"type":"finish"');
+    await drain();
+
+    expect(f.count()).toBe(5_000 + STEP_TOKENS);
   });
 
   it("hands its hold back before a receipt parse, which is admitted as it is outside a turn", async () => {

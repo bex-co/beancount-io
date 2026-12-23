@@ -1,6 +1,6 @@
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
-import { APICallError, type LanguageModel } from "ai";
+import { APICallError } from "ai";
 import {
   type LanguageModelV4,
   type LanguageModelV4CallOptions,
@@ -68,7 +68,7 @@ export function isLlmConfigured(): boolean {
  * whose calls fail with {@link llmNotConfiguredError}, so services can be
  * built — and the server can boot — without any LLM credential.
  */
-export function createFallbackLanguageModel(): LanguageModel {
+export function createFallbackLanguageModel(): LanguageModelV4 {
   const anthropicKey = config.anthropic.apiKey;
   const openaiKey = config.openai.apiKey;
 
@@ -95,7 +95,7 @@ export function createFallbackLanguageModel(): LanguageModel {
       doGenerate: async () => fail(),
       doStream: async () => fail(),
     };
-    return unconfigured as LanguageModel;
+    return unconfigured;
   }
 
   const primary = providers[0];
@@ -151,5 +151,5 @@ export function createFallbackLanguageModel(): LanguageModel {
     },
   };
 
-  return model as LanguageModel;
+  return model;
 }

@@ -192,7 +192,9 @@ describe("a failed model call's log lines", () => {
       "read",
     );
 
-    const result = await agent.stream(MESSAGES);
+    const result = await agent.stream(MESSAGES, {
+      experimental_download: async (files) => files.map(() => null),
+    });
     const chunks: unknown[] = [];
     for await (const chunk of result.toUIMessageStream()) chunks.push(chunk);
 

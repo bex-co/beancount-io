@@ -25,8 +25,15 @@ export function setAgentRoute(
     layers.services.llm,
     layers.workflows.ledgerReceipt,
     layers.services.authorization,
+    {
+      assetStorage: layers.services.assetStorage,
+      maxBytes: config.tempAssetMaxBytes,
+    },
   );
 
+  // Files: a `file` part's URL must be the download URL of the caller's own
+  // upload, except images and PDFs, which the model provider fetches. Any
+  // other URL is a 400, and one turn reads at most `tempAssetMaxBytes`.
   router.post("/api-gateway/agent", async (ctx) => {
     agentLogger.debug("Received agent request");
 

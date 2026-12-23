@@ -3,6 +3,7 @@ import {
   stepCountIs,
   type AgentCallParameters,
   type AgentStreamParameters,
+  type Experimental_DownloadFunction,
   type LanguageModel,
   type ModelMessage,
 } from "ai";
@@ -85,7 +86,7 @@ const AGENT_STEP_MAX_OUTPUT_TOKENS = 8192;
 /**
  * What a turn holds against the AI allowance while it runs (ADR 0011 D4): one
  * model step, the instructions and the conversation as its prompt plus the
- * step's output cap. The hold is settled to the whole turn's usage.
+ * step's output cap. The hold is settled to the turn's usage.
  */
 export function estimateAgentStepTokens(
   conversation: readonly unknown[],
@@ -129,10 +130,13 @@ export class BeancountAgent {
 
   stream(
     messages: ModelMessage[],
-    options?: Omit<
+    options: Omit<
       AgentStreamParameters<never, AgentTools>,
       "messages" | "prompt"
-    >,
+    > & {
+      /** Serves the files the model cannot read by URL (`prepareFileDownloads`). */
+      experimental_download: Experimental_DownloadFunction;
+    },
   ) {
     agentLogger.debug("Starting agent stream");
     return this.agent.stream({
@@ -142,7 +146,8 @@ export class BeancountAgent {
       // the log as its summary. Without this, streamText's default prints the
       // whole error to the console: the request it sent, so the conversation
       // and the signed URLs of its uploads (w2/m2/007). The agent's stream
-      // settings do not declare `onError`; it passes through to streamText.
+      // settings do not declare `onError` or `experimental_download`; both
+      // pass through to streamText.
       onError: ({ error }: { error: unknown }) => {
         agentLogger.error("Agent stream failed", {
           error: summarizeAiError(error),
