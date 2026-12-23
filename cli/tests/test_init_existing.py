@@ -19,6 +19,8 @@ import pytest
 
 from cli.agent_guidance import EXISTING_TEMPLATE, existing_agents_text
 from tests.report_helpers import CLI_ROOT, _run, bea, run_env
+from tests.test_price import _run_bea, _write_managed_ledger
+from tests.test_price import feed_server as feed_server
 
 SKILL_TEMPLATE = CLI_ROOT.parent / "skills" / "beancount-init" / "references" / "agents-template.md"
 
@@ -330,7 +332,19 @@ def test_json_names_the_ledger_and_what_happened_to_each_file(tmp_path: Path) ->
     assert data["operating_currencies"] == ["EUR"]
     assert data["open_accounts"] == ["Assets:Bank:Checking", "Equity:Opening"]
     assert data["plugins"] == [] and data["errors"] == [] and data["attention"] == []
+    assert data["root_encrypted"] is False and data["encrypted_files"] == []
+    assert not any(data["unlisted"].values())
     assert data["agent_files"] == {"AGENTS.md": "created", "CLAUDE.md": "created"}
+
+
+def test_a_managed_price_feed_is_not_offered_as_a_file_to_write(tmp_path: Path, feed_server: str) -> None:
+    """The loader lists the feed's cache among the files it read, and `--into` it is refused."""
+    book = _write_managed_ledger(tmp_path, feed_server, "")
+    run = _run_bea(tmp_path, feed_server, "--json", "init", "--existing", str(book))
+    assert run.returncode == 0, run.stderr
+    data = json.loads(run.stdout)["data"]
+    assert data["files"] == [] and data["errors"] == []
+    assert f"which includes no other files. Put new entries in `{book.name}`." in (tmp_path / "AGENTS.md").read_text()
 
 
 @pytest.mark.parametrize("as_json", [False, True])
@@ -381,9 +395,12 @@ def _described(**changes: object) -> str:
     plugin = {"name": "my-plugin", "loaded": True, "source": "beside-ledger", "failed_while_running": False}
     description = {
         "root": "/books/main.bean",
+        "root_encrypted": False,
         "files": ["2025.bean"],
+        "encrypted_files": [],
         "operating_currencies": ["EUR"],
         "open_accounts": ["Assets:Cash"],
+        "unlisted": {"files": 0, "operating_currencies": 0, "open_accounts": 0, "plugins": 0},
         "plugins": [plugin],
         "errors": [],
     }

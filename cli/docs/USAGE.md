@@ -791,6 +791,23 @@ the ledger's folder loads only through `PYTHONPATH`, because the engine never
 imports from the working directory; the check command then reads
 `PYTHONPATH=. bea --file ROOT check`.
 
+`AGENTS.md` is plain text that is kept, and usually committed, beside the
+ledger, so neither it nor the command's output, `--json` included, repeats what
+only an encrypted file (`.gpg`, or an armored `.asc`) declares. An open account,
+an operating currency or, in an encrypted root, a plugin is listed when a
+plaintext file declares it too, and is counted otherwise, with the query that
+lists every open account. An encrypted include is named and marked
+`(encrypted)`; a file outside the ledger's folder that only an encrypted file
+names is counted. An error in a ledger that holds an encrypted file keeps its
+`file:line`, and its text too when it is a syntax error or an include of a
+plaintext file; any other can quote an encrypted entry or a balance that counts
+one, and `bea check` shows it. When such a ledger cannot be loaded, the refusal
+sends you to `bea check` for the reason, unless gpg could not decrypt a file.
+bea never writes into an encrypted file, so `AGENTS.md` sends new entries, and
+the import rules an agent keeps, to a plaintext file: with an encrypted root, an
+include named with `--into`. When no plaintext file is listed, it says that no
+write has a destination yet.
+
 It then lists what needs attention before an agent works on the ledger, each
 item at its `file:line` with one next step:
 
@@ -827,8 +844,11 @@ about a missing `AGENTS.md`, and about either name holding a dangling link or a
 folder (with the same step `init` gives for it); it writes nothing and exits **0**. A ledger
 with errors still gets its files; the command says how many errors it loads
 with and exits **0**. In JSON mode
-`data` holds the root, `files`, `operating_currencies`, `open_accounts`,
-`plugins` (each with its `file` and `line`, `loaded`, `source`:
+`data` holds the `root` and `root_encrypted`, `files` and those of them that are
+encrypted (`encrypted_files`), `operating_currencies`, `open_accounts`,
+`unlisted` (how many `files`, `operating_currencies`, `open_accounts` and
+`plugins` only an encrypted file declares), `plugins` (each with its `name`,
+`null` when only an encrypted root gives it, its `file` and `line`, `loaded`, `source`:
 `beancount`, `beside-ledger` or `package`, and `replacement`, the bundled
 plugin to use instead or `null`), `errors` (each with `file`,
 `line`, `message`, `option` when it is an option Beancount does not

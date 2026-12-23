@@ -56,7 +56,7 @@ This folder holds an existing Beancount ledger. The root file is
   files.
 - After any change, run `{check}` from this folder. {baseline}
 - Import rules and per-source mappings live in the
-  `;; beancount-import config` block at the top of `{root}`, recorded
+  `;; beancount-import config` block at the top of {config}, recorded
   there when imports start.
 - Ledger workflow skills (init, add, trade, property, import,
   importer-author, reconcile, migrate, ask, close, options, roll-forward,
@@ -70,6 +70,10 @@ CLAUDE_BRIDGE = "@AGENTS.md\n"
 #: counts the rest and says how to list them.
 LISTED_FILES = 10
 LISTED_ACCOUNTS = 30
+
+#: Why a name is counted instead of written: `AGENTS.md` is plain text, kept
+#: and usually committed beside the ledger (w1/695).
+ENCRYPTED_ONLY = "declared only in an encrypted file"
 
 
 class AgentFilesRefused(Exception):
@@ -220,8 +224,11 @@ def _taken(path: Path) -> str:
     return state if state in UNREADABLE_ENTRIES else "kept"
 
 
-def beside_ledger_plugins(description: dict[str, Any]) -> list[str]:
-    """Plugins whose module is in the ledger's folder, so a check needs `PYTHONPATH=.` there."""
+def beside_ledger_plugins(description: dict[str, Any]) -> list[str | None]:
+    """Plugins whose module is in the ledger's folder, so a check needs `PYTHONPATH=.` there.
+
+    None stands for one that only an encrypted root names.
+    """
     return [plugin["name"] for plugin in description["plugins"] if plugin["source"] == "beside-ledger"]
 
 
@@ -279,11 +286,72 @@ def _code(text: str) -> str:
     return f"{fence} {text} {fence}"
 
 
-def _listed(shown: list[str], unlisted: int, kind: str) -> str:
-    """`shown` joined, then how many values were left out because they are not `kind`."""
-    if unlisted:
-        shown = [*shown, f"{unlisted} not listed (not {kind})"]
+def _listed(shown: list[str], encrypted_only: int, *, malformed: str = "", see: str = "") -> str:
+    """`shown` joined, then how many values were left out: `malformed` ones, and those no plaintext file declares."""
+    if malformed:
+        shown = [*shown, malformed]
+    if encrypted_only:
+        shown = [*shown, f"{encrypted_only} not listed ({ENCRYPTED_ONLY}{see})"]
     return ", ".join(shown)
+
+
+def _malformed(count: int, kind: str) -> str:
+    return f"{count} not listed (not {kind})" if count else ""
+
+
+def _files_text(description: dict[str, Any]) -> str:
+    """The included files after the root's name, each encrypted one marked."""
+    files, encrypted = description["files"], set(description["encrypted_files"])
+    unlisted = description["unlisted"]["files"]
+    count = len(files) + unlisted
+    if not count:
+        return ", which includes no other files"
+    names = [f"{_code(file)}{' (encrypted)' if file in encrypted else ''}" for file in files[:LISTED_FILES]]
+    if rest := files[LISTED_FILES:]:
+        hidden = sum(file in encrypted for file in rest)
+        names.append(f"and {len(rest)} more{f' ({hidden} encrypted)' if hidden else ''}")
+    return f"; it includes {count} other file{'s' if count != 1 else ''}: {_listed(names, unlisted)}"
+
+
+def _destination(description: dict[str, Any]) -> tuple[str, str]:
+    """Where new entries go, as a sentence, and the file that keeps the import rules.
+
+    `bea` refuses to write into an encrypted file, and a tool that edits one
+    as text destroys it, so only a plaintext file is named (w1/695).
+    """
+    root = f"`{_one_line(Path(description['root']).name)}`"
+    encrypted = set(description["encrypted_files"])
+    writable = [file for file in description["files"] if file not in encrypted]
+    example = _example_destination(writable) if writable else None
+    into = _code(f"--into {shell_path(example)}") if example is not None else ""
+    reads_only = "bea reads an encrypted file but never writes to one"
+    if not description["root_encrypted"]:
+        only = f" ({reads_only})" if encrypted else ""
+        if example is None:
+            return f"Put new entries in {root}{only}.", root
+        return (
+            f"New entries go into {root} unless a write names an included{' plaintext' if encrypted else ''} file "
+            f"with `--into` (for example {into}){f'; {reads_only}' if encrypted else ''}.",
+            root,
+        )
+    if example is not None:
+        return (
+            f"{root} is encrypted, and {reads_only}: every write names an included plaintext file with `--into` "
+            f"(for example {into}).",
+            _code(example),
+        )
+    return (
+        f"{root} is encrypted, {reads_only}, and no plaintext file is listed here, so no write has a destination "
+        "yet. Ask the user to include a plaintext file in the ledger, then name that file with `--into`.",
+        "that plaintext file",
+    )
+
+
+def every_account_command(root: str, *, pythonpath: bool) -> str:
+    """The command that lists every open account, an encrypted file's included."""
+    # Not `list open`: it also lists the opens of accounts closed since.
+    query = 'query "SELECT account FROM #accounts WHERE close IS NULL"'
+    return f"{_bea(root, pythonpath=pythonpath)} {query}"
 
 
 def existing_agents_text(description: dict[str, Any], *, today: str) -> str:
@@ -291,41 +359,39 @@ def existing_agents_text(description: dict[str, Any], *, today: str) -> str:
 
     Agents read this file as instructions and the ledger may be someone
     else's, so its text stays data: each value keeps to the line it is on, and
-    a currency or plugin that is not a name is counted instead of quoted.
+    a currency or plugin that is not a name is counted instead of quoted. So
+    is each name that only an encrypted file declares.
     """
     name = Path(description["root"]).name
-    root = _one_line(name)
-    files = description["files"]
-    if not files:
-        listed = ", which includes no other files"
-        destination = f"Put new entries in `{root}`."
-    else:
-        names = ", ".join(_code(file) for file in files[:LISTED_FILES])
-        more = f", and {len(files) - LISTED_FILES} more" if len(files) > LISTED_FILES else ""
-        listed = f"; it includes {len(files)} other file{'s' if len(files) != 1 else ''}: {names}{more}"
-        destination = (
-            f"New entries go into `{root}` unless a write names an included file with `--into` "
-            f"(for example {_code(f'--into {shell_path(_example_destination(files))}')})."
-        )
+    destination, config = _destination(description)
+    unlisted = description["unlisted"]
     operating = description["operating_currencies"]
     symbols = [value for value in operating if CURRENCY_SYMBOL.fullmatch(value)]
     currencies = (
-        _listed(symbols, len(operating) - len(symbols), "a commodity name")
+        _listed(
+            symbols,
+            unlisted["operating_currencies"],
+            malformed=_malformed(len(operating) - len(symbols), "a commodity name"),
+        )
         or 'none set (no `option "operating_currency"` line)'
     )
     beside = beside_ledger_plugins(description)
-    accounts = description["open_accounts"]
+    accounts, encrypted_only = description["open_accounts"], unlisted["open_accounts"]
+    every = f"run `{_one_line(every_account_command(name, pythonpath=bool(beside)))}` for all"
+    account_text = _listed(accounts[:LISTED_ACCOUNTS], encrypted_only, see=f"; {every}") or "none"
     if len(accounts) > LISTED_ACCOUNTS:
-        shown = ", ".join(accounts[:LISTED_ACCOUNTS])
-        # Not `list open`: it also lists the opens of accounts closed since.
-        every = f'{_bea(name, pythonpath=bool(beside))} query "SELECT account FROM #accounts WHERE close IS NULL"'
-        account_text = f"{len(accounts)}, including {shown} (run `{_one_line(every)}` for all)"
-    else:
-        account_text = ", ".join(accounts) or "none"
-    declared = [plugin["name"] for plugin in description["plugins"]]
-    modules_named = [f"`{plugin}`" for plugin in declared if _MODULE_NAME.fullmatch(plugin)]
-    plugins = _listed(modules_named, len(declared) - len(modules_named), "a module name") or "none"
-    tops = list(dict.fromkeys(plugin.split(".", 1)[0] for plugin in beside if _MODULE_NAME.fullmatch(plugin)))
+        account_text = f"{len(accounts) + encrypted_only}, including {account_text}"
+        if not encrypted_only:
+            account_text += f" ({every})"
+    named = [plugin["name"] for plugin in description["plugins"] if plugin["name"] is not None]
+    modules_named = [f"`{plugin}`" for plugin in named if _MODULE_NAME.fullmatch(plugin)]
+    malformed = _malformed(len(named) - len(modules_named), "a module name")
+    plugins = _listed(modules_named, unlisted["plugins"], malformed=malformed) or "none"
+    tops = list(
+        dict.fromkeys(plugin.split(".", 1)[0] for plugin in beside if plugin and _MODULE_NAME.fullmatch(plugin))
+    )
+    if unnamed := beside.count(None):
+        plugins += f" ({unnamed} of them loaded from this folder through `PYTHONPATH=.`)"
     if tops:
         modules = ", ".join(f"`{top}`" for top in tops)
         kind = "is a module" if len(tops) == 1 else "are modules"
@@ -338,14 +404,15 @@ def existing_agents_text(description: dict[str, Any], *, today: str) -> str:
     else:
         baseline = "The root check must pass before anything counts as done."
     return EXISTING_TEMPLATE.format(
-        root=root,
-        files=listed,
+        root=_one_line(name),
+        files=_files_text(description),
         destination=destination,
         currencies=currencies,
         accounts=account_text,
         plugins=plugins,
         check=_one_line(check_command(name, pythonpath=bool(beside))),
         baseline=baseline,
+        config=config,
     )
 
 

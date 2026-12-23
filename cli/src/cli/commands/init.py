@@ -20,6 +20,7 @@ import typer
 
 from cli import context, existing_report, output
 from cli.agent_guidance import (
+    ENCRYPTED_ONLY,
     UNREADABLE_ENTRIES,
     AgentFilesRefused,
     baseline_errors,
@@ -28,6 +29,7 @@ from cli.agent_guidance import (
     claude_reads_agents,
     entry_problem,
     entry_state,
+    every_account_command,
     write_agent_files,
     write_existing_agent_files,
 )
@@ -618,14 +620,15 @@ def _init_existing(directory: Path) -> None:
 
     ctx = context.current()
     root = _existing_root(directory)
-    description = launch.helper_json(["describe", "--file", str(root)])
+    # AGENTS.md and this output are plain text that can be kept and shared (w1/695).
+    description = launch.helper_json(["describe", "--file", str(root), "--withhold-encrypted"])
     included_by = description.pop("included_by", None)
     if included_by:
         _refuse_included(f"{root.name} is", included_by)
-    if beside_ledger_plugins(description):
-        check = f"cd {shell_path(str(root.parent))} && {check_command(root.name, pythonpath=True)}"
-    else:
-        check = f"bea --file {shell_path(str(root))} check"
+    # A plugin beside the ledger loads only from its folder.
+    beside = bool(beside_ledger_plugins(description))
+    folder, named = (f"cd {shell_path(str(root.parent))} && ", root.name) if beside else ("", str(root))
+    check = folder + check_command(named, pythonpath=beside)
     items = existing_report.attention(description, check)
     try:
         agent_files = write_existing_agent_files(description, today=datetime.date.today().isoformat())
@@ -636,14 +639,20 @@ def _init_existing(directory: Path) -> None:
     if ctx.json_output:
         output.emit(data, target=output.file_target(root))
         return
-    files = len(description["files"]) + 1
-    accounts = len(description["open_accounts"])
-    currencies = ", ".join(description["operating_currencies"]) or "no operating currency set"
+    unlisted = description["unlisted"]
+    files = len(description["files"]) + unlisted["files"] + 1
+    accounts = len(description["open_accounts"]) + unlisted["open_accounts"]
+    currencies = ", ".join(description["operating_currencies"]) or (
+        "operating currency not shown" if unlisted["operating_currencies"] else "no operating currency set"
+    )
     output.success(
         f"Read {root.name}: {files} file{'s' if files != 1 else ''}, {accounts} open "
         f"account{'s' if accounts != 1 else ''}, {currencies}. No ledger file was changed."
     )
     _report_agent_files(data["agent_files"], Path(description["root"]).parent, root)
+    if any(unlisted.values()):
+        where = "here or in AGENTS.md" if agent_files["AGENTS.md"] == "created" else "here"
+        _report_unlisted(unlisted, where, folder + every_account_command(named, pythonpath=beside))
     # None when a plugin kept beside the ledger did not load: the report says
     # how to load it, and what the ledger reports then was not measured here.
     count = baseline_errors(description)
@@ -655,6 +664,19 @@ def _init_existing(directory: Path) -> None:
         # Paths and plugin names come from the user's files (w5/887), and a
         # path can hold a line break (w1/589).
         typer.echo(inert_line(line))
+
+
+def _report_unlisted(unlisted: dict[str, int], where: str, every_account: str) -> None:
+    """Say how much only an encrypted file declares: neither this output nor `AGENTS.md` names it (w1/695)."""
+    nouns = {
+        "files": ("included file", "included files"),
+        "operating_currencies": ("operating currency", "operating currencies"),
+        "open_accounts": ("open account", "open accounts"),
+        "plugins": ("plugin", "plugins"),
+    }
+    counts = [f"{count} {nouns[kind][count != 1]}" for kind, count in unlisted.items() if count]
+    lists = f" Every open account: {every_account}" if unlisted["open_accounts"] else ""
+    output.note(f"Not named {where}, because {ENCRYPTED_ONLY}: {', '.join(counts)}.{lists}")
 
 
 def _report_agent_files(result: dict[str, str], folder: Path, ledger: Path) -> None:

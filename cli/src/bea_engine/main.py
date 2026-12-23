@@ -67,6 +67,9 @@ def check(
 @app.command()
 def describe(
     file: Annotated[Path, typer.Option("--file", "-f", help="Root ledger file to describe.")],
+    withhold_encrypted: Annotated[
+        bool, typer.Option("--withhold-encrypted", help="Count what only an encrypted file declares; never quote it.")
+    ] = False,
 ) -> None:
     """What a ledger is made of: its files, currencies, open accounts, plugins and errors.
 
@@ -76,7 +79,7 @@ def describe(
     with protocol.answering("describe") as answer:
         from bea_engine.describing import describe as describe_ledger
 
-        answer.data = describe_ledger(_ledger(file))
+        answer.data = describe_ledger(_ledger(file), withhold_encrypted=withhold_encrypted)
 
 
 @app.command()
