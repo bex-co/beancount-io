@@ -17,8 +17,9 @@ Email keys use trimmed, lowercased addresses; Gmail dots and plus aliases are
 not rewritten. Source addresses come from Koa's trusted-proxy handling, not a
 client-selected forwarding-header entry. `TRUSTED_PROXY_HOPS` defaults to 1;
 use 0 for direct connections and configure the actual trusted proxy chain.
-Missing addresses share the `unknown` bucket. Having a valid session cookie
-does not waive these domain limits.
+Missing addresses share the `unknown` bucket. Every per-IP limit groups IPv6
+sources by /64 and counts an IPv4-mapped IPv6 address as its IPv4 address.
+Having a valid session cookie does not waive these domain limits.
 
 | Ordinary password request dimension                         | Allowance | Window                                                             |
 | ----------------------------------------------------------- | --------: | ------------------------------------------------------------------ |

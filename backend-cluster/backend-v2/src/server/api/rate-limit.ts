@@ -1,6 +1,7 @@
 import { incrementInWindow } from "@/foundation/redis/redis-counter";
 import { RateLimitedError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
+import { rateLimitAddress } from "@/server/client-address";
 import { classifyOp, type OpClass, type OpClassification } from "./op-class";
 import type { Identity } from "./identity";
 
@@ -289,9 +290,10 @@ export function anonymousFamily(path: string): keyof typeof ANONYMOUS_BUDGETS {
  * Every authenticated caller spends the user's total, plus a credential
  * sub-budget when it has one. Revocation and successful authentication never
  * clear request volume; replacing a credential cannot buy a fresh allowance.
+ * An anonymous caller spends its source's budget ({@link rateLimitAddress}).
  */
 function subjectKeys(identity: Identity | undefined, ip: string): string[] {
-  if (!identity) return [`ip:${ip}`];
+  if (!identity) return [`ip:${rateLimitAddress(ip)}`];
   const keys = [`usr:${identity.userId}`];
   if (identity.tokenId) keys.push(`tok:${identity.tokenId}`);
   return keys;
@@ -521,7 +523,10 @@ export async function consumeAnonymous(args: {
 }): Promise<RateLimitDecision> {
   const family = anonymousFamily(args.path);
   const budget = ANONYMOUS_BUDGETS[family];
-  return charge([`ratelimit:anon:${family}:${args.ip}`], budget);
+  return charge(
+    [`ratelimit:anon:${family}:${rateLimitAddress(args.ip)}`],
+    budget,
+  );
 }
 
 /**
@@ -533,7 +538,7 @@ export async function consumeIntrospection(
   ip: string,
 ): Promise<RateLimitDecision> {
   return charge(
-    [`ratelimit:anon:introspection:${ip}`],
+    [`ratelimit:anon:introspection:${rateLimitAddress(ip)}`],
     ANONYMOUS_BUDGETS.introspection,
   );
 }

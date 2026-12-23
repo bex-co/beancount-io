@@ -26,7 +26,7 @@ import {
   RateLimitedError,
   ServiceUnavailableError,
 } from "@/shared/errors";
-import { clientAddress } from "@/server/client-address";
+import { clientAddress, rateLimitAddress } from "@/server/client-address";
 import {
   accountMayAuthenticate,
   identityAllowsLedgerScope,
@@ -1072,11 +1072,12 @@ export function setGitProxyHandler(
     return body.pipe(injector);
   }
 
-  // Rate limit: 60 requests/minute per IP for all git operations
+  // Rate limit: 60 requests/minute per source address for all git operations
   const gitRateLimiter = createRateLimiter({
     windowMs: 60_000,
     max: 60,
     message: "Too many git requests, please try again later.",
+    keyGenerator: (ctx) => rateLimitAddress(clientAddress(ctx)),
   });
 
   // Route pattern: /git{/*path} (wildcard catch-all).

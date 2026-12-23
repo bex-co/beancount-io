@@ -44,6 +44,28 @@ test("mail request volume is charged before controlled account key allocation", 
   ).toBe(false);
 });
 
+test("mail requests from one IPv6 /64 spend one source allowance", async () => {
+  for (let n = 0; n < 10; n++)
+    await enforceMailRequestLimits(`p${n}@example.com`, `2001:db8:3:4::${n}`);
+  await expect(
+    enforceMailRequestLimits("new@example.com", "2001:db8:3:4:ffff::1"),
+  ).rejects.toBeInstanceOf(RateLimitedError);
+  await expect(
+    enforceMailRequestLimits("new@example.com", "2001:db8:3:5::1"),
+  ).resolves.toBeUndefined();
+});
+
+test("proof attempts from one IPv6 /64 spend one source allowance", async () => {
+  for (let n = 0; n < 30; n++)
+    await enforceRecoveryProofLimits(`challenge-${n}`, `2001:db8:3:4::${n}`);
+  await expect(
+    enforceRecoveryProofLimits("challenge-x", "2001:db8:3:4:ffff::1"),
+  ).rejects.toBeInstanceOf(RateLimitedError);
+  await expect(
+    enforceRecoveryProofLimits("challenge-x", "2001:db8:3:5::1"),
+  ).resolves.toBeUndefined();
+});
+
 test("OTP challenge attempts cannot be multiplied by rotating source addresses", async () => {
   for (let n = 0; n < 5; n++)
     await enforceRecoveryProofLimits("challenge-a", `192.0.2.${n}`);

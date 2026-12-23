@@ -558,6 +558,30 @@ describe("SshProxyServer", () => {
       expect(await offerKeys(port, [clientKey.privateKey])).toBe(true);
     }, 30_000);
 
+    it("counts every address in one IPv6 /64 as one source", async () => {
+      const { lookups } = await start("user-1");
+      const [unheld] = unheldKeys(1);
+      const offerFrom = async (ip: string, keys: string[]) => {
+        const restore = appearFrom(ip);
+        try {
+          return await offerKeys(port, keys);
+        } finally {
+          restore();
+        }
+      };
+
+      for (let i = 0; i < 61; i++)
+        await offerFrom(`2001:db8:5:6::${(i + 1).toString(16)}`, [unheld]);
+      expect(lookups).toHaveBeenCalledTimes(60);
+
+      expect(
+        await offerFrom("2001:db8:5:6:ffff::1", [clientKey.privateKey]),
+      ).toBe(false);
+      expect(await offerFrom("2001:db8:5:7::1", [clientKey.privateKey])).toBe(
+        true,
+      );
+    }, 30_000);
+
     it("lets a user with six keys in their agent run ten git operations a minute", async () => {
       // The worst case: the held key is the last of the six the agent offers.
       await start("user-1");

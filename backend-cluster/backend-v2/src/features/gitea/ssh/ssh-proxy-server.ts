@@ -2,6 +2,10 @@ import { Server, utils } from "ssh2";
 import type { Connection, ServerChannel, AuthContext } from "ssh2";
 import { logger } from "@/shared/logger";
 import { checkRateLimit, isRateLimited } from "@/shared/rate-limiter";
+import {
+  rateLimitAddress,
+  UNKNOWN_CLIENT_ADDRESS,
+} from "@/server/client-address";
 import { firstChars, RateLimitedError } from "@/shared/errors";
 import {
   parseGitExecCommand,
@@ -925,12 +929,12 @@ export class SshProxyServer {
   }
 }
 
-/** The rate-limit key for refusals from one source address. */
+/** The rate-limit key for refusals from one source ({@link rateLimitAddress}). */
 function addressBucket(remote: string | undefined): string {
-  return `ssh-auth:${remote ?? "unknown"}`;
+  return `ssh-auth:${rateLimitAddress(remote ?? UNKNOWN_CLIENT_ADDRESS)}`;
 }
 
-/** The rate-limit key for keys from one source address never signed with. */
+/** The rate-limit key for keys from one source never signed with. */
 function unsignedProbeBucket(remote: string | undefined): string {
-  return `ssh-unsigned:${remote ?? "unknown"}`;
+  return `ssh-unsigned:${rateLimitAddress(remote ?? UNKNOWN_CLIENT_ADDRESS)}`;
 }

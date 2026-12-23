@@ -540,6 +540,29 @@ describe("setGitProxyHandler", () => {
       );
     });
 
+    it("counts every address in one IPv6 /64 as one source", async () => {
+      setGitProxyHandler(router, mockServices, mockConfig);
+      const middleware = registeredRoute!.middleware;
+      const from = async (ip: string) => {
+        const request = { ...ctx, ip } as Router.RouterContext;
+        let nextCalled = false;
+        await middleware(request, async () => {
+          nextCalled = true;
+        });
+        return { nextCalled, status: request.status };
+      };
+
+      for (let i = 0; i < 60; i++) {
+        expect((await from(`2001:db8:9:0::${i + 1}`)).nextCalled).toBe(true);
+      }
+
+      expect(await from("2001:db8:9:0:ffff::1")).toEqual({
+        nextCalled: false,
+        status: 429,
+      });
+      expect((await from("2001:db8:9:1::1")).nextCalled).toBe(true);
+    });
+
     // Wrong passwords are budgeted per account, across addresses and shared
     // with dashboard sign-in (w0/m7): 10, then a 429 before the password is
     // even checked, for a known and an unknown account alike.
