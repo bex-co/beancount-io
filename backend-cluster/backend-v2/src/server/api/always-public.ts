@@ -107,6 +107,11 @@ export const ALWAYS_PUBLIC: readonly AlwaysPublicEntry[] = [
     reason:
       "Domain-ownership proof for OpenAI's app directory; OpenAI fetches it anonymously to confirm the submitter controls this domain. It serves only the dashboard-issued token, never user data.",
   },
+  {
+    opId: "REST GET /.well-known/openclaw-client-metadata.json",
+    reason:
+      "OAuth client metadata document OpenClaw identifies itself by; an authorization server fetches it anonymously before anyone signs in. It is a constant that lists only loopback redirects.",
+  },
 
   // --- Probes and operator surfaces -------------------------------------
   {

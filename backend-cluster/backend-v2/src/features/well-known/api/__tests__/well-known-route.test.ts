@@ -244,6 +244,24 @@ describe("well-known routes", () => {
     expect(await response.text()).toBe(OPENAI_APPS_CHALLENGE_TOKEN);
   });
 
+  it("serves OpenClaw's client metadata document at the URL it names", async () => {
+    const response = await fetch(
+      `${origin}/.well-known/openclaw-client-metadata.json`,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toMatch(/^application\/json/);
+    const body = (await response.json()) as Record<string, unknown>;
+    // An authorization server refuses a document whose client_id is not the
+    // exact URL it was fetched from.
+    expect(body.client_id).toBe(
+      "https://beancount.io/.well-known/openclaw-client-metadata.json",
+    );
+    expect(body.redirect_uris).toEqual([
+      "http://127.0.0.1:8989/oauth/callback",
+      "http://localhost:8989/oauth/callback",
+    ]);
+  });
+
   it("serves Android assetlinks as JSON", async () => {
     const response = await fetch(`${origin}/.well-known/assetlinks.json`);
     const body = (await response.json()) as Array<{
@@ -313,6 +331,13 @@ describe("well-known routes on a self-hosted deployment", () => {
 
   it("returns 404 for the MCP Registry proof when none is configured", async () => {
     const response = await fetch(`${origin}/.well-known/mcp-registry-auth`);
+    expect(response.status).toBe(404);
+  });
+
+  it("returns 404 for OpenClaw's document on a self-hosted deployment", async () => {
+    const response = await fetch(
+      `${origin}/.well-known/openclaw-client-metadata.json`,
+    );
     expect(response.status).toBe(404);
   });
 

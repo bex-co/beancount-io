@@ -473,6 +473,15 @@ The token is not a secret, so it is a constant in `well-known-route.ts`, not an
 environment variable. Only a deployment whose `DASHBOARD_URL` is
 `https://beancount.io` serves it; every other deployment answers 404.
 
+### OpenClaw's client metadata document
+
+`GET /.well-known/openclaw-client-metadata.json` answers with the OAuth client
+metadata document OpenClaw signs in with (`openclaw-client-metadata.ts`; setup
+in [docs/mcp.md](./docs/mcp.md#per-host-notes)). The document names its
+`https://beancount.io` URL as its client id, so only a deployment whose
+`DASHBOARD_URL` is `https://beancount.io` serves it. A self-hosted deployment
+accepts that same URL and needs outbound access to beancount.io to read it.
+
 ### MCP Registry domain proof
 
 Optional. `MCP_REGISTRY_AUTH_PROOF` holds the public half of the key that

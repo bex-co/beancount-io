@@ -34,6 +34,7 @@ import {
   setOidcRoutes,
 } from "../oidc-route";
 import { MemoryAdapter } from "../../data/memory-adapter";
+import { OPENCLAW_CLIENT_METADATA } from "../../utils/openclaw-client-metadata";
 
 // Mock logger to avoid winston-loki dependency issues (same pattern as
 // git-proxy-handler.test.ts).
@@ -4001,6 +4002,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
       response_types: ["code"],
       token_endpoint_auth_method: "none",
     },
+    [OPENCLAW_CLIENT_METADATA.client_id]: OPENCLAW_CLIENT_METADATA,
     "https://muse.ai/oauth/client.json": {
       client_id: "https://muse.ai/oauth/client.json",
       client_name: "Muse",
@@ -4221,6 +4223,20 @@ describe("oidc-route: unified MCP + identity provider", () => {
         "https://glama.ai/api/app/mcp/oauth/callback",
         "glama.ai",
         false,
+      ],
+      [
+        "OpenClaw (CLI login)",
+        "https://beancount.io/.well-known/openclaw-client-metadata.json",
+        "http://127.0.0.1:8989/oauth/callback",
+        "beancount.io",
+        true,
+      ],
+      [
+        "OpenClaw (CLI login, another port)",
+        "https://beancount.io/.well-known/openclaw-client-metadata.json",
+        "http://localhost:9191/oauth/callback",
+        "beancount.io",
+        true,
       ],
       [
         "Muse",

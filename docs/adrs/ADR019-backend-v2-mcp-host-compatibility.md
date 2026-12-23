@@ -327,8 +327,11 @@ Ledger scope is settled in ADR 0007: [every credential reaches all the ledgers i
 | `chatgpt.com` | Host | ChatGPT (`/oauth/client.json`) and Codex (`/oauth/codex/client.json`). |
 | `vscode.dev`, `insiders.vscode.dev` | Host | VS Code and VS Code Insiders each publish their own. |
 | Hermes Agent, LobeHub, Glama (Inspector and chat), Cursor, Muse | Exact URL | One document each per product. Hermes Agent's is on `github.io`, where anyone can publish. |
+| OpenClaw | Exact URL | OpenClaw publishes no document and has no client id setting, but it accepts a document URL. Beancount.io serves one at `/.well-known/openclaw-client-metadata.json` that lists its CLI's loopback callback. |
 
 Each document was fetched and read on 2026-12-23. Two facts recorded earlier are out of date. Cursor publishes a document (`https://cursor.com/oauth/mcp-client.json`), and so does Muse (`https://muse.ai/oauth/client.json`), whose callback is `https://muse.ai/api/hatch/oauth/callback`.
+
+**What this does not cover.** OpenClaw's Control UI and per-person gateways return to the operator's own address, which no fixed list can hold. They need a personal API key.
 
 **The cost.** A host chooses CIMD because discovery advertises it, not because registration failed, so a host that is not listed fails instead of falling back to DCR. Its user can connect with a personal API key until its document is reviewed and listed.
 

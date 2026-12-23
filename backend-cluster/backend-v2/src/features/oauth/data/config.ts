@@ -1,4 +1,5 @@
 import type { Provider } from "oidc-provider";
+import { OPENCLAW_CLIENT_METADATA } from "../utils/openclaw-client-metadata";
 
 const DAY_SECONDS = 24 * 60 * 60;
 
@@ -119,6 +120,7 @@ export const OAUTH_CONFIG = {
       "https://glama.ai/api/app/mcp/oauth/client-metadata.json",
       "https://cursor.com/oauth/mcp-client.json",
       "https://muse.ai/oauth/client.json",
+      OPENCLAW_CLIENT_METADATA.client_id,
     ],
   },
   dynamicRegistration: {

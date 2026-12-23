@@ -7,6 +7,7 @@ import {
   resourceTemplateFor,
 } from "@/features/ai-agent/api/mcp-resources";
 import { MCP_PROMPTS } from "@/features/ai-agent/api/mcp-prompts";
+import { OPENCLAW_CLIENT_METADATA } from "@/features/oauth/utils/openclaw-client-metadata";
 import { API_SCOPES } from "@/server/api/identity";
 
 /**
@@ -120,6 +121,9 @@ function assetLinks(fingerprints: readonly string[]) {
 }
 
 export function setWellKnownRoutes(router: Router, config: AppConfig): void {
+  const isBeancountIo = () =>
+    new URL(config.dashboard.url).origin === BEANCOUNT_IO_ORIGIN;
+
   router.get("/.well-known/security.txt", (ctx) => {
     ctx.type = "text/plain";
     ctx.set("Cache-Control", "public, max-age=3600");
@@ -168,12 +172,25 @@ export function setWellKnownRoutes(router: Router, config: AppConfig): void {
   // than in the environment. Only Beancount.io's own deployment serves it, so
   // a self-host never vouches for Beancount.io's submission.
   router.get("/.well-known/openai-apps-challenge", (ctx) => {
-    if (new URL(config.dashboard.url).origin !== BEANCOUNT_IO_ORIGIN) {
+    if (!isBeancountIo()) {
       ctx.status = 404;
       return;
     }
     ctx.type = "text/plain";
     ctx.set("Cache-Control", "no-store");
     ctx.body = OPENAI_APPS_CHALLENGE_TOKEN;
+  });
+
+  // The document names its own beancount.io URL as `client_id`, and a copy at
+  // any other address is refused, so only Beancount.io's deployment serves it.
+  // A self-hosted server fetches it from there when OpenClaw signs in.
+  router.get("/.well-known/openclaw-client-metadata.json", (ctx) => {
+    if (!isBeancountIo()) {
+      ctx.status = 404;
+      return;
+    }
+    ctx.type = "application/json";
+    ctx.set("Cache-Control", "public, max-age=3600");
+    ctx.body = OPENCLAW_CLIENT_METADATA;
   });
 }
