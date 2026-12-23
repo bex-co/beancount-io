@@ -54,7 +54,8 @@ class Sandbox:
             BEA_NO_UPDATE_NOTIFIER="1",
             PYTHONPATH=str(ROOT / "src"),
             PYTHONUTF8="1",
-            PATH=f"{self.bin}{os.pathsep}/usr/bin{os.pathsep}/bin",
+            # Nothing else: a machine may have a real pwsh in /usr/bin.
+            PATH=str(self.bin),
             STUB_DIR=str(self.folder),
             STUB_POLICY=policy,
             STUB_PROFILE=str(self.profile),
