@@ -87,11 +87,7 @@ function setup(initialMembers = fixtureMembers) {
                     .slice(offset, offset + limit)
                     .map((member) => ({
                       ...member,
-                      isAdmin: false,
-                      lastLogin: null,
-                      email: `${member.login}@example.com`,
                       created: null,
-                      active: true,
                       permission: "read",
                     })),
                 });
@@ -187,13 +183,19 @@ function setup(initialMembers = fixtureMembers) {
 }
 
 describe("Removing a ledger collaborator", () => {
-  it("keeps the email with the member name for a compact table", async () => {
+  // Collaborator results carry no email, so the table has no column for one.
+  it("lists members by name with no email column or cells", async () => {
     setup();
-    const memberName = await screen.findByText("Sample Alex");
-    const memberCell = memberName.closest("td")!;
-    expect(
-      within(memberCell).getByText("fixture-alex@example.com"),
-    ).toBeInTheDocument();
+    const row = (await screen.findByText("Sample Alex")).closest("tr")!;
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers.map((header) => header.textContent)).toEqual([
+      "User",
+      "Joined",
+      "Permission",
+      "Actions",
+    ]);
+    expect(within(row).getAllByRole("cell")).toHaveLength(headers.length);
+    expect(screen.queryByText(/email/i)).toBeNull();
   });
 
   it("keeps the permission badge in the compact member cell", async () => {

@@ -123,10 +123,6 @@ const zhCollaboration: Record<string, TranslationEntry> = {
     message: "此账本尚无任何协作者。",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "无邮箱",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message: "没有完全匹配的用户。请检查你输入的用户名或电子邮箱地址。",
     description: "Message when the exact user search returns no results",

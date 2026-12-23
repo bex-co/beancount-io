@@ -140,10 +140,6 @@ const frCollaboration: Record<string, TranslationEntry> = {
     message: "Ce grand livre n'a pas encore de collaborateurs.",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "Aucun e-mail",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message:
       "Aucune correspondance exacte. Vérifiez le nom d’utilisateur ou l’adresse e-mail.",

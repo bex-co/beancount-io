@@ -148,10 +148,6 @@ const skCollaboration: Record<string, TranslationEntry> = {
     message: "Táto kniha zatiaľ nemá žiadnych spolupracovníkov.",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "Bez e-mailu",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message:
       "Nenašla sa presná zhoda. Skontrolujte používateľské meno alebo e-mailovú adresu.",

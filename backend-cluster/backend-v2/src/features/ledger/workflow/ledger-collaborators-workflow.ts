@@ -154,31 +154,34 @@ function assertNotOwner(
   }
 }
 
-export type CollaboratorData = {
+/**
+ * Who a collaborator is, by login and name only: never their email or account
+ * activity (see `utils/collaborator-field-descriptions.ts`).
+ */
+type CollaboratorAccount = {
   id?: number;
   login?: string;
   fullName?: string;
-  email?: string;
-  active?: boolean;
-  isAdmin?: boolean;
   created?: string;
-  lastLogin?: string;
+};
+
+function toCollaboratorAccount(user: UserPublic): CollaboratorAccount {
+  return {
+    id: user.id ?? undefined,
+    login: user.login ?? undefined,
+    fullName: user.full_name ?? undefined,
+    created: user.created ?? undefined,
+  };
+}
+
+export type CollaboratorData = CollaboratorAccount & {
   permission?: CollaboratorPermission;
 };
 
 export type CollaboratorPermissionData = {
   permission?: string;
   roleName?: string;
-  user?: {
-    id?: number;
-    login?: string;
-    fullName?: string;
-    email?: string;
-    active?: boolean;
-    isAdmin?: boolean;
-    created?: string;
-    lastLogin?: string;
-  };
+  user?: CollaboratorAccount;
 };
 
 /**
@@ -597,14 +600,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
           : undefined;
 
         return {
-          id: user.id ?? undefined,
-          login: user.login ?? undefined,
-          fullName: user.full_name ?? undefined,
-          email: user.email ?? undefined,
-          active: user.active ?? undefined,
-          isAdmin: user.is_admin ?? undefined,
-          created: user.created ?? undefined,
-          lastLogin: user.last_login ?? undefined,
+          ...toCollaboratorAccount(user),
           permission: validatedPermission,
         };
       })
@@ -645,18 +641,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     return {
       permission: data.permission ?? undefined,
       roleName: data.role_name ?? undefined,
-      user: data.user
-        ? {
-            id: data.user.id ?? undefined,
-            login: data.user.login ?? undefined,
-            fullName: data.user.full_name ?? undefined,
-            email: data.user.email ?? undefined,
-            active: data.user.active ?? undefined,
-            isAdmin: data.user.is_admin ?? undefined,
-            created: data.user.created ?? undefined,
-            lastLogin: data.user.last_login ?? undefined,
-          }
-        : undefined,
+      user: data.user ? toCollaboratorAccount(data.user) : undefined,
     };
   }
 

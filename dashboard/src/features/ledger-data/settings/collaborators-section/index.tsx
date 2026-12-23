@@ -290,13 +290,9 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
                           <Skeleton className="hidden size-8 shrink-0 rounded-full @sm/collaborators:block" />
                           <div className="flex min-w-0 flex-1 flex-col gap-2">
                             <Skeleton className="h-4 w-full max-w-37.5" />
-                            <Skeleton className="h-3 w-full max-w-32 @2xl/collaborators:hidden" />
                             <Skeleton className="h-5 w-15 @min-[300px]/collaborators:hidden" />
                           </div>
                         </div>
-                      </TableCell>
-                      <TableCell className="hidden w-1/3 @2xl/collaborators:table-cell">
-                        <Skeleton className="h-4 w-full max-w-45" />
                       </TableCell>
                       <TableCell className="hidden w-px @2xl/collaborators:table-cell">
                         <Skeleton className="h-4 w-25" />
@@ -386,9 +382,6 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
                   <TableRow>
                     <TableHead className="@2xl/collaborators:min-w-44">
                       {t("collaboration.user")}
-                    </TableHead>
-                    <TableHead className="hidden w-1/3 @2xl/collaborators:table-cell">
-                      {t("auth.email")}
                     </TableHead>
                     <TableHead className="hidden w-px whitespace-nowrap @2xl/collaborators:table-cell">
                       {t("collaboration.joined")}

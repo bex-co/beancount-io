@@ -2028,10 +2028,13 @@ access, even though they do not modify data:
   must be the owner or a collaborator; any other name, whether or not the
   account exists, answers `NOT_FOUND` with the same message.
 
-Optional user fields omitted in REST/MCP appear as `null` when selected in
-GraphQL. The workflow preserves its existing behavior: a failed per-member
-permission request omits that member from listing, while a failed standalone
-permission request fails the call.
+A member's user information is their `id`, `login`, `fullName` and `created`.
+The `email`, `active`, `isAdmin` and `lastLogin` fields stay in the schemas but
+are never filled: adding someone takes no consent from them, so their email and
+account activity stay private to them. Optional user fields omitted in REST/MCP
+appear as `null` when selected in GraphQL. The workflow preserves its existing
+behavior: a failed per-member permission request omits that member from
+listing, while a failed standalone permission request fails the call.
 
 Ledger metadata is available at `beancount://{owner}/{name}/metadata`.
 Its `size`, like the `size` that `listLedgers`, `createLedger`, `updateLedger`

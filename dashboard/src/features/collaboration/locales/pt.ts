@@ -140,10 +140,6 @@ const ptCollaboration: Record<string, TranslationEntry> = {
     message: "Este livro-razão ainda não tem colaboradores.",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "Sem e-mail",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message:
       "Nenhuma correspondência exata. Confira o nome de usuário ou o endereço de e-mail.",

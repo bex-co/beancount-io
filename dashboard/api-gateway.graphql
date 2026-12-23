@@ -906,10 +906,26 @@ type User {
   id: Float
   login: String
   fullName: String
+
+  """
+  Always null: collaborator results keep each member's email and account activity private to them.
+  """
   email: String
+
+  """
+  Always null: collaborator results keep each member's email and account activity private to them.
+  """
   active: Boolean
+
+  """
+  Always null: collaborator results keep each member's email and account activity private to them.
+  """
   isAdmin: Boolean
   created: String
+
+  """
+  Always null: collaborator results keep each member's email and account activity private to them.
+  """
   lastLogin: String
 }
 

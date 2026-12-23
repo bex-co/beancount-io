@@ -11,6 +11,9 @@ import {
 import { Authenticated } from "@/server/graphql/authenticated";
 import { IContext } from "@/server/graphql/context";
 import type { ILedgerCollaboratorsWorkflow } from "@/features/ledger/workflow/ledger-collaborators-workflow";
+import { WITHHELD_GRAPHQL_DESCRIPTION } from "@/features/ledger/utils/collaborator-field-descriptions";
+
+const withheld = { nullable: true, description: WITHHELD_GRAPHQL_DESCRIPTION };
 
 @ObjectType()
 class User {
@@ -23,19 +26,19 @@ class User {
   @Field(() => String, { nullable: true })
   fullName?: string;
 
-  @Field(() => String, { nullable: true })
+  @Field(() => String, withheld)
   email?: string;
 
-  @Field(() => Boolean, { nullable: true })
+  @Field(() => Boolean, withheld)
   active?: boolean;
 
-  @Field(() => Boolean, { nullable: true })
+  @Field(() => Boolean, withheld)
   isAdmin?: boolean;
 
   @Field(() => String, { nullable: true })
   created?: string;
 
-  @Field(() => String, { nullable: true })
+  @Field(() => String, withheld)
   lastLogin?: string;
 }
 

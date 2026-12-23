@@ -120,10 +120,6 @@ const koCollaboration: Record<string, TranslationEntry> = {
     message: "이 장부에는 아직 협력자가 없습니다.",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "이메일 없음",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message:
       "정확히 일치하는 사용자가 없습니다. 사용자 이름이나 이메일 주소를 확인하세요.",

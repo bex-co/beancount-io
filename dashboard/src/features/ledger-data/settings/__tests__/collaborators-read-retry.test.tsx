@@ -100,13 +100,9 @@ function setup(allMembers?: string[]) {
                   listLedgerCollaborators: members.map((login, index) => ({
                     __typename: "CollaboratorUser",
                     login,
-                    lastLogin: null,
-                    isAdmin: false,
                     id: start + index + 1,
                     fullName: `QA ${login}`,
-                    email: null,
                     created: null,
-                    active: true,
                     permission: "read",
                   })),
                 },

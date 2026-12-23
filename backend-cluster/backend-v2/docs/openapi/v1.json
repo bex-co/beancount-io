@@ -7249,19 +7249,23 @@
                         "type": "string"
                       },
                       "email": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                       },
                       "active": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                       },
                       "isAdmin": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                       },
                       "created": {
                         "type": "string"
                       },
                       "lastLogin": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                       },
                       "permission": {
                         "type": "string",
@@ -7447,19 +7451,23 @@
                           "type": "string"
                         },
                         "email": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                         },
                         "active": {
-                          "type": "boolean"
+                          "type": "boolean",
+                          "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                         },
                         "isAdmin": {
-                          "type": "boolean"
+                          "type": "boolean",
+                          "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                         },
                         "created": {
                           "type": "string"
                         },
                         "lastLogin": {
-                          "type": "string"
+                          "type": "string",
+                          "description": "Always omitted: collaborator results keep each member's email and account activity private to them."
                         }
                       }
                     }

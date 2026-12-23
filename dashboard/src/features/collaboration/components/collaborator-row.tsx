@@ -1,7 +1,7 @@
 import { TableCell, TableRow } from "@/common/components/ui/table";
 import { Button } from "@/common/components/ui/button";
 import { Badge } from "@/common/components/ui/badge";
-import { User, UserMinus, Shield } from "lucide-react";
+import { User, UserMinus } from "lucide-react";
 import type { ListLedgerCollaboratorsQuery } from "@/graphql/definitions";
 import { formatDateISO } from "@/common/lib/format/format-date-iso";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -60,32 +60,14 @@ export function CollaboratorRow({
             <User className="size-4 text-muted-foreground" aria-hidden="true" />
           </div>
           <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <bdi className="min-w-0 wrap-anywhere font-medium text-muted-foreground">
-                {name}
-              </bdi>
-              {collaborator.isAdmin && (
-                <Badge variant="secondary" className="text-xs">
-                  <Shield className="size-3" aria-hidden="true" />
-                  {t("collaboration.admin")}
-                </Badge>
-              )}
-            </div>
-            {collaborator.email && (
-              <bdi className="block wrap-anywhere text-sm text-muted-foreground @2xl/collaborators:hidden">
-                {collaborator.email}
-              </bdi>
-            )}
+            <bdi className="wrap-anywhere font-medium text-muted-foreground">
+              {name}
+            </bdi>
             <div className="@min-[300px]/collaborators:hidden">
               {permissionBadge}
             </div>
           </div>
         </div>
-      </TableCell>
-      <TableCell className="hidden @2xl/collaborators:table-cell">
-        <bdi className="block wrap-anywhere text-muted-foreground">
-          {collaborator.email || t("collaboration.noEmail")}
-        </bdi>
       </TableCell>
       <TableCell className="hidden whitespace-nowrap text-muted-foreground @2xl/collaborators:table-cell">
         <bdi dir={joined ? "ltr" : "auto"}>{joined || t("common.unknown")}</bdi>

@@ -148,10 +148,6 @@ const ruCollaboration: Record<string, TranslationEntry> = {
     message: "У этой книги пока нет соавторов.",
     description: "Empty state description for collaborators",
   },
-  "collaboration.noEmail": {
-    message: "Нет email",
-    description: "Label when user has no email",
-  },
   "collaboration.noUsersFound": {
     message:
       "Точного совпадения нет. Проверьте имя пользователя или адрес электронной почты.",
