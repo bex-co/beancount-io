@@ -414,6 +414,57 @@ async function verifyBalancesDiscrepancy(): Promise<void> {
   );
 }
 
+/**
+ * Every directive kind a `PRINT` predicate has to judge, and a transfer that
+ * carries two lots (w6/016). `PRINT_KINDS` is stock beanquery 0.2.0's `PRINT`
+ * of it, one item per directive.
+ */
+const PRINT_KINDS_LEDGER = `option "operating_currency" "USD"
+
+2026-01-01 commodity BTC
+2026-01-01 open Assets:Bank USD
+2026-01-01 open Assets:Exchange BTC
+2026-01-01 open Assets:Wallet BTC
+2026-01-01 open Equity:Opening
+2026-01-02 * "Fund the bank"
+  Assets:Bank     20000.00 USD
+  Equity:Opening
+2026-02-10 * "Buy BTC"
+  Assets:Exchange       0.08 BTC {94384.59 USD}
+  Assets:Bank
+2026-03-10 * "Buy more BTC"
+  Assets:Exchange       0.02 BTC {105000.00 USD}
+  Assets:Bank
+2026-03-31 event "location" "Oakland"
+2026-04-05 * "Withdraw BTC to wallet"
+  Assets:Exchange      -0.08 BTC {94384.59 USD, 2026-02-10}
+  Assets:Exchange      -0.02 BTC {105000.00 USD, 2026-03-10}
+  Assets:Wallet         0.08 BTC {94384.59 USD, 2026-02-10}
+  Assets:Wallet         0.02 BTC {105000.00 USD, 2026-03-10}
+2026-04-30 price BTC 110000.00 USD
+2026-05-01 balance Assets:Wallet  0.10 BTC
+`;
+const PRINT_KINDS = {
+  opens: [
+    "2026-01-01 open Assets:Bank USD",
+    "2026-01-01 open Assets:Exchange BTC",
+    "2026-01-01 open Assets:Wallet BTC",
+    "2026-01-01 open Equity:Opening",
+  ],
+  commodity: "2026-01-01 commodity BTC",
+  funding:
+    '2026-01-02 * "Fund the bank"\n  Assets:Bank 20000.00 USD\n  Equity:Opening -20000.00 USD',
+  buys: [
+    '2026-02-10 * "Buy BTC"\n  Assets:Exchange 0.08 BTC {94384.59 USD, 2026-02-10}\n  Assets:Bank -7550.7672 USD',
+    '2026-03-10 * "Buy more BTC"\n  Assets:Exchange 0.02 BTC {105000.00 USD, 2026-03-10}\n  Assets:Bank -2100.0000 USD',
+  ],
+  event: '2026-03-31 event "location" "Oakland"',
+  transfer:
+    '2026-04-05 * "Withdraw BTC to wallet"\n  Assets:Exchange -0.08 BTC {94384.59 USD, 2026-02-10}\n  Assets:Exchange -0.02 BTC {105000.00 USD, 2026-03-10}\n  Assets:Wallet 0.08 BTC {94384.59 USD, 2026-02-10}\n  Assets:Wallet 0.02 BTC {105000.00 USD, 2026-03-10}',
+  price: "2026-04-30 price BTC 110000.00 USD",
+  balance: "2026-05-01 balance Assets:Wallet 0.10 BTC",
+};
+
 /** The stock answers for this fixture are captured in the BQL oracle. */
 async function verifyFilteredPrint(): Promise<void> {
   const source = readFileSync(
@@ -458,8 +509,37 @@ async function verifyFilteredPrint(): Promise<void> {
   const hosted = await shell.queryShellText({ ...params, query: "PRINT" });
   deepStrictEqual(hosted.rowCount, raw.rows.length);
   deepStrictEqual(raw.errors, []);
+
+  // 0.24 judged transactions only, so `FROM FALSE` printed every other
+  // directive, and wrote a posting without its lot cost (w6/016).
+  const kinds = new LedgerShellService(
+    singleFileRepoFactory(PRINT_KINDS_LEDGER) as never,
+    {} as never,
+  );
+  const { opens, commodity, funding, buys, event, transfer, price, balance } =
+    PRINT_KINDS;
+  for (const [query, stock] of [
+    ["PRINT FROM FALSE", []],
+    ["PRINT FROM type = 'balance'", [balance]],
+    ["PRINT FROM date >= 2026-04-30", [price, balance]],
+    ["PRINT FROM has_account('Wallet')", [opens[2], transfer, balance]],
+    ["PRINT FROM narration = 'Withdraw BTC to wallet'", [transfer]],
+    [
+      "PRINT",
+      [...opens, commodity, funding, ...buys, event, transfer, price, balance],
+    ],
+  ] as const) {
+    const printed = await kinds.queryShell({ ...params, query });
+    deepStrictEqual(
+      printed.table?.rows.map(([cell]) => collapse(String(cell)).trimEnd()),
+      stock,
+      `${query} prints stock's directives, lot costs included (w6/016)`,
+    );
+    const text = await kinds.queryShellText({ ...params, query });
+    deepStrictEqual(text.rowCount, stock.length);
+  }
   console.log(
-    "✓ hosted PRINT FROM prints stock's directives for a predicate and a window (w6/m14)",
+    "✓ hosted PRINT FROM prints stock's directives for a predicate and a window (w6/m14), judging every directive kind and keeping lot costs (w6/016)",
   );
 }
 
