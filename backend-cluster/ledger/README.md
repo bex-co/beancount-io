@@ -1089,13 +1089,23 @@ key that reads an amount (`weight`, `price`, `units(position)`,
 sort keys are appended as hidden SELECT columns referenced by ordinal and
 stripped from the answer). The parentheses matter: the engine reads a bare call
 as the selected column its function is named after, so beside `currency`, or an
-item `AS currency`, a bare `currency(weight)` key sorts by that column (w6/056);
-one a query writes itself still does. A key on one currency orders as before.
+item `AS currency`, a bare `currency(weight)` key sorts by that column (w6/056).
+A key on one currency orders as before.
 Rows equal on every key keep their order on both sides. An amount beside a NULL
 (`ORDER BY price` over postings without a price) fails in stock with
 `AttributeError`, and answers here with the NULLs first. The parts cost about
 0.03 s per 100,000 postings for an amount key and 0.2 s for a position key (in
 process, Node 22).
+
+A call a query writes itself as a sort key is read the same way, so in any
+SELECT, `ORDER BY currency(weight)` beside `currency`, or `ORDER BY
+length(account)` beside an item `AS length`, sorted by that column, and a
+`LIMIT` kept the wrong rows. Such a key now sorts by the call, as in stock
+(`call-order-keys.ts`, w6/056). It runs as the ordinal of the item that spells
+the same call, else in parentheses. A `GROUP BY` key the SELECT leaves out runs
+as a hidden trailing column, stripped from the answer. Two grouped shapes still
+sort by the column: such a key inside a subquery, and one beside a `PIVOT BY`.
+The oracle queries `call-key-*` pin the answers against stock.
 
 Since 0.25 (#2446, #2493) the engine itself orders amounts, positions and
 inventories as stock does, except that it ranks the currencies outside stock's

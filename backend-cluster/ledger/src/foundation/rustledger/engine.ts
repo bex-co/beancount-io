@@ -279,6 +279,7 @@ import { withStockGetpriceCase } from "./stock-getprice-case";
 import { withStockIntegerArguments } from "./stock-integer-arguments";
 import { withStockDistinctOrder } from "./stock-distinct-order";
 import { withStockGroupKeys, withStockOrderKeys } from "./stock-group-keys";
+import { withCallOrderKeys } from "./call-order-keys";
 import { withStockOnly } from "./stock-only";
 import { splitcompIndexError, withStockSplitcomp } from "./stock-splitcomp";
 import { withStockDateFields } from "./stock-date-fields";
@@ -3009,12 +3010,16 @@ function queryAsStock(
     withStockMetaComparisons(withStockNullPriceDates(base)),
     localTodayStr(),
   );
+  // Also kept by the retry: a call key read as the selected column of its
+  // name sorts by the wrong value.
+  const calls = withCallOrderKeys(dates.query);
   const groups = withStockGroupKeys(
-    withStockOpenMeta(withStockDateFields(withAccountDates(dates.query))),
+    withStockOpenMeta(withStockDateFields(withAccountDates(calls.query))),
   );
   // `groups` drops any hidden sort-key columns it added for a rewritten
-  // SELECT DISTINCT (w31-routine/497).
-  const finish = (result: QueryResult) => dates.finish(groups.finish(result));
+  // SELECT DISTINCT (w31-routine/497), and `calls` those of a grouped SELECT.
+  const finish = (result: QueryResult) =>
+    dates.finish(calls.finish(groups.finish(result)));
   // Last, so the integer arguments the other rewrites build are read too and
   // the `parent()` and `leaf()` calls a negative `root()` count or
   // `splitcomp()` index runs as stay the engine's own (w31-routine/641, w6/050).
@@ -3094,7 +3099,7 @@ function queryAsStock(
     // The arguments stay read as stock reads them, so the error is never a
     // refusal of one stock answers (w31-routine/641), and no answer is another
     // component or a missing price (w6/050).
-    const asWritten = withStockArguments(dates.query);
+    const asWritten = withStockArguments(calls.query);
     const sorted = withStockDistinctOrder(asWritten);
     let answer =
       ran === sorted ? result : (tooWide(sorted) ?? queryText(sorted)[0]);
@@ -3104,7 +3109,7 @@ function queryAsStock(
       const unsorted = tooWide(asWritten) ?? queryText(asWritten)[0];
       if (hasError(unsorted)) answer = unsorted;
     }
-    const fallback = dates.finish(answer);
+    const fallback = dates.finish(calls.finish(answer));
     // A syntax error inside the expanded SELECT (for example `BALANCES WHERE
     // year =` hitting the synthetic `GROUP BY account`) reports the user's own
     // `BALANCES` syntax error when the original query is also a syntax error

@@ -2061,6 +2061,1238 @@
       ],
       "source": "w31-routine/298"
     },
+    "call-key-aggregate-alias": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "sum"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "sum(number)"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT currency AS sum, sum(number) GROUP BY currency ORDER BY sum(number) DESC",
+      "rows": [
+        [
+          "JPY",
+          "10000"
+        ],
+        [
+          "CHF",
+          "100"
+        ],
+        [
+          "VHT",
+          "6"
+        ],
+        [
+          "GLD",
+          "3"
+        ],
+        [
+          "EUR",
+          "-95.00"
+        ],
+        [
+          "USD",
+          "-164.0000"
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-aggregate-unselected": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "sum"
+        },
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT currency AS sum, count(*) GROUP BY currency ORDER BY sum(number)",
+      "rows": [
+        [
+          "USD",
+          16
+        ],
+        [
+          "EUR",
+          5
+        ],
+        [
+          "GLD",
+          1
+        ],
+        [
+          "VHT",
+          2
+        ],
+        [
+          "CHF",
+          1
+        ],
+        [
+          "JPY",
+          1
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-alias-length": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "length"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT account AS length, number ORDER BY length(account), number",
+      "rows": [
+        [
+          "Assets:Wise",
+          "-300.00"
+        ],
+        [
+          "Assets:Wise",
+          "-95.00"
+        ],
+        [
+          "Assets:Cash",
+          "-67.0000"
+        ],
+        [
+          "Assets:Cash",
+          "-45.00"
+        ],
+        [
+          "Assets:Cash",
+          "-40.00"
+        ],
+        [
+          "Assets:Cash",
+          "-33.00"
+        ],
+        [
+          "Assets:Cash",
+          "-30.00"
+        ],
+        [
+          "Assets:Cash",
+          "-24.00"
+        ],
+        [
+          "Assets:Cash",
+          "-12.50"
+        ],
+        [
+          "Assets:Cash",
+          "-5.00"
+        ],
+        [
+          "Assets:Wise",
+          "100"
+        ],
+        [
+          "Assets:Wise",
+          "2000.00"
+        ],
+        [
+          "Assets:Cash",
+          "5000.00"
+        ],
+        [
+          "Assets:Wise",
+          "10000"
+        ],
+        [
+          "Assets:Broker",
+          "2"
+        ],
+        [
+          "Assets:Broker",
+          "3"
+        ],
+        [
+          "Assets:Broker",
+          "4"
+        ],
+        [
+          "Expenses:Food",
+          "12.50"
+        ],
+        [
+          "Expenses:Food",
+          "30.00"
+        ],
+        [
+          "Equity:Opening",
+          "-5000.00"
+        ],
+        [
+          "Equity:Opening",
+          "-2000.00"
+        ],
+        [
+          "Liabilities:Card",
+          "-30.00"
+        ],
+        [
+          "Liabilities:Card",
+          "30.00"
+        ],
+        [
+          "Expenses:Qa:Travel",
+          "5.00"
+        ],
+        [
+          "Expenses:Qa:Travel",
+          "45.00"
+        ],
+        [
+          "Expenses:Qa:Travel",
+          "300.00"
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-alias-year": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "year"
+        },
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT account AS year, date, number ORDER BY year(date), month(date) DESC, day(date) DESC, number",
+      "rows": [
+        [
+          "Assets:Wise",
+          "2026-09-08",
+          "-95.00"
+        ],
+        [
+          "Assets:Wise",
+          "2026-09-08",
+          "100"
+        ],
+        [
+          "Assets:Cash",
+          "2026-09-07",
+          "-67.0000"
+        ],
+        [
+          "Assets:Wise",
+          "2026-09-07",
+          "10000"
+        ],
+        [
+          "Assets:Cash",
+          "2026-09-06",
+          "-40.00"
+        ],
+        [
+          "Assets:Broker",
+          "2026-09-06",
+          "4"
+        ],
+        [
+          "Assets:Cash",
+          "2026-09-05",
+          "-33.00"
+        ],
+        [
+          "Assets:Cash",
+          "2026-09-05",
+          "-24.00"
+        ],
+        [
+          "Assets:Broker",
+          "2026-09-05",
+          "2"
+        ],
+        [
+          "Assets:Broker",
+          "2026-09-05",
+          "3"
+        ],
+        [
+          "Assets:Cash",
+          "2026-09-04",
+          "-30.00"
+        ],
+        [
+          "Liabilities:Card",
+          "2026-09-04",
+          "30.00"
+        ],
+        [
+          "Assets:Cash",
+          "2026-09-03",
+          "-12.50"
+        ],
+        [
+          "Expenses:Food",
+          "2026-09-03",
+          "12.50"
+        ],
+        [
+          "Liabilities:Card",
+          "2026-09-02",
+          "-30.00"
+        ],
+        [
+          "Expenses:Food",
+          "2026-09-02",
+          "30.00"
+        ],
+        [
+          "Assets:Cash",
+          "2026-09-01",
+          "-5.00"
+        ],
+        [
+          "Expenses:Qa:Travel",
+          "2026-09-01",
+          "5.00"
+        ],
+        [
+          "Assets:Cash",
+          "2026-08-31",
+          "-45.00"
+        ],
+        [
+          "Expenses:Qa:Travel",
+          "2026-08-31",
+          "45.00"
+        ],
+        [
+          "Assets:Wise",
+          "2026-08-30",
+          "-300.00"
+        ],
+        [
+          "Expenses:Qa:Travel",
+          "2026-08-30",
+          "300.00"
+        ],
+        [
+          "Equity:Opening",
+          "2026-08-02",
+          "-5000.00"
+        ],
+        [
+          "Equity:Opening",
+          "2026-08-02",
+          "-2000.00"
+        ],
+        [
+          "Assets:Wise",
+          "2026-08-02",
+          "2000.00"
+        ],
+        [
+          "Assets:Cash",
+          "2026-08-02",
+          "5000.00"
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-beside-currency": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "currency"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT currency, number ORDER BY currency(weight), number",
+      "rows": [
+        [
+          "EUR",
+          "-2000.00"
+        ],
+        [
+          "EUR",
+          "-300.00"
+        ],
+        [
+          "EUR",
+          "-95.00"
+        ],
+        [
+          "CHF",
+          "100"
+        ],
+        [
+          "EUR",
+          "300.00"
+        ],
+        [
+          "EUR",
+          "2000.00"
+        ],
+        [
+          "USD",
+          "-5000.00"
+        ],
+        [
+          "USD",
+          "-67.0000"
+        ],
+        [
+          "USD",
+          "-45.00"
+        ],
+        [
+          "USD",
+          "-40.00"
+        ],
+        [
+          "USD",
+          "-33.00"
+        ],
+        [
+          "USD",
+          "-30.00"
+        ],
+        [
+          "USD",
+          "-30.00"
+        ],
+        [
+          "USD",
+          "-24.00"
+        ],
+        [
+          "USD",
+          "-12.50"
+        ],
+        [
+          "USD",
+          "-5.00"
+        ],
+        [
+          "VHT",
+          "2"
+        ],
+        [
+          "GLD",
+          "3"
+        ],
+        [
+          "VHT",
+          "4"
+        ],
+        [
+          "USD",
+          "5.00"
+        ],
+        [
+          "USD",
+          "12.50"
+        ],
+        [
+          "USD",
+          "30.00"
+        ],
+        [
+          "USD",
+          "30.00"
+        ],
+        [
+          "USD",
+          "45.00"
+        ],
+        [
+          "USD",
+          "5000.00"
+        ],
+        [
+          "JPY",
+          "10000"
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-beside-currency-desc-limit": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "currency"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT currency, number ORDER BY currency(weight) DESC, number LIMIT 3",
+      "rows": [
+        [
+          "USD",
+          "-5000.00"
+        ],
+        [
+          "USD",
+          "-67.0000"
+        ],
+        [
+          "USD",
+          "-45.00"
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-beside-number": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        },
+        {
+          "dtype": "str",
+          "name": "currency"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT number, currency ORDER BY number(weight), account LIMIT 6",
+      "rows": [
+        [
+          "-5000.00",
+          "USD"
+        ],
+        [
+          "-2000.00",
+          "EUR"
+        ],
+        [
+          "-300.00",
+          "EUR"
+        ],
+        [
+          "-95.00",
+          "EUR"
+        ],
+        [
+          "-67.0000",
+          "USD"
+        ],
+        [
+          "-45.00",
+          "USD"
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-distinct": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "currency"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT DISTINCT currency ORDER BY currency(weight)",
+      "rows": [
+        [
+          "EUR"
+        ],
+        [
+          "CHF"
+        ],
+        [
+          "USD"
+        ],
+        [
+          "VHT"
+        ],
+        [
+          "GLD"
+        ],
+        [
+          "JPY"
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-distinct-number": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "currency"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT DISTINCT currency, number ORDER BY currency(weight), number",
+      "rows": [
+        [
+          "EUR",
+          "-2000.00"
+        ],
+        [
+          "EUR",
+          "-300.00"
+        ],
+        [
+          "EUR",
+          "-95.00"
+        ],
+        [
+          "CHF",
+          "100"
+        ],
+        [
+          "EUR",
+          "300.00"
+        ],
+        [
+          "EUR",
+          "2000.00"
+        ],
+        [
+          "USD",
+          "-5000.00"
+        ],
+        [
+          "USD",
+          "-67.0000"
+        ],
+        [
+          "USD",
+          "-45.00"
+        ],
+        [
+          "USD",
+          "-40.00"
+        ],
+        [
+          "USD",
+          "-33.00"
+        ],
+        [
+          "USD",
+          "-30.00"
+        ],
+        [
+          "USD",
+          "-24.00"
+        ],
+        [
+          "USD",
+          "-12.50"
+        ],
+        [
+          "USD",
+          "-5.00"
+        ],
+        [
+          "VHT",
+          "2"
+        ],
+        [
+          "GLD",
+          "3"
+        ],
+        [
+          "VHT",
+          "4"
+        ],
+        [
+          "USD",
+          "5.00"
+        ],
+        [
+          "USD",
+          "12.50"
+        ],
+        [
+          "USD",
+          "30.00"
+        ],
+        [
+          "USD",
+          "45.00"
+        ],
+        [
+          "USD",
+          "5000.00"
+        ],
+        [
+          "JPY",
+          "10000"
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-group-own-alias": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "currency"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "paid"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT currency(weight) AS currency, sum(number(weight)) AS paid GROUP BY currency ORDER BY currency(weight) DESC",
+      "rows": [
+        [
+          "USD",
+          "0.0000"
+        ],
+        [
+          "EUR",
+          "0.00"
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-group-selected": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "currency"
+        },
+        {
+          "dtype": "str",
+          "name": "c"
+        },
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT currency, currency(weight) AS c, count(*) GROUP BY currency, c ORDER BY currency(weight) DESC, currency",
+      "rows": [
+        [
+          "GLD",
+          "USD",
+          1
+        ],
+        [
+          "JPY",
+          "USD",
+          1
+        ],
+        [
+          "USD",
+          "USD",
+          16
+        ],
+        [
+          "VHT",
+          "USD",
+          2
+        ],
+        [
+          "CHF",
+          "EUR",
+          1
+        ],
+        [
+          "EUR",
+          "EUR",
+          5
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-group-unselected": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "currency"
+        },
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT currency, count(*) GROUP BY currency, currency(weight) ORDER BY currency(weight), currency",
+      "rows": [
+        [
+          "CHF",
+          1
+        ],
+        [
+          "EUR",
+          5
+        ],
+        [
+          "GLD",
+          1
+        ],
+        [
+          "JPY",
+          1
+        ],
+        [
+          "USD",
+          16
+        ],
+        [
+          "VHT",
+          2
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-inside-subquery": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        },
+        {
+          "dtype": "str",
+          "name": "currency"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT number, currency FROM (SELECT currency, number ORDER BY currency(weight), number LIMIT 4)",
+      "rows": [
+        [
+          "-2000.00",
+          "EUR"
+        ],
+        [
+          "-300.00",
+          "EUR"
+        ],
+        [
+          "-95.00",
+          "EUR"
+        ],
+        [
+          "100",
+          "CHF"
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-over-subquery": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "currency"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT currency, number FROM (SELECT currency, weight, number) ORDER BY currency(weight), number",
+      "rows": [
+        [
+          "EUR",
+          "-2000.00"
+        ],
+        [
+          "EUR",
+          "-300.00"
+        ],
+        [
+          "EUR",
+          "-95.00"
+        ],
+        [
+          "CHF",
+          "100"
+        ],
+        [
+          "EUR",
+          "300.00"
+        ],
+        [
+          "EUR",
+          "2000.00"
+        ],
+        [
+          "USD",
+          "-5000.00"
+        ],
+        [
+          "USD",
+          "-67.0000"
+        ],
+        [
+          "USD",
+          "-45.00"
+        ],
+        [
+          "USD",
+          "-40.00"
+        ],
+        [
+          "USD",
+          "-33.00"
+        ],
+        [
+          "USD",
+          "-30.00"
+        ],
+        [
+          "USD",
+          "-30.00"
+        ],
+        [
+          "USD",
+          "-24.00"
+        ],
+        [
+          "USD",
+          "-12.50"
+        ],
+        [
+          "USD",
+          "-5.00"
+        ],
+        [
+          "VHT",
+          "2"
+        ],
+        [
+          "GLD",
+          "3"
+        ],
+        [
+          "VHT",
+          "4"
+        ],
+        [
+          "USD",
+          "5.00"
+        ],
+        [
+          "USD",
+          "12.50"
+        ],
+        [
+          "USD",
+          "30.00"
+        ],
+        [
+          "USD",
+          "30.00"
+        ],
+        [
+          "USD",
+          "45.00"
+        ],
+        [
+          "USD",
+          "5000.00"
+        ],
+        [
+          "JPY",
+          "10000"
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-postings-table": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "currency"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT currency, number FROM #postings ORDER BY CURRENCY (weight), number",
+      "rows": [
+        [
+          "EUR",
+          "-2000.00"
+        ],
+        [
+          "EUR",
+          "-300.00"
+        ],
+        [
+          "EUR",
+          "-95.00"
+        ],
+        [
+          "CHF",
+          "100"
+        ],
+        [
+          "EUR",
+          "300.00"
+        ],
+        [
+          "EUR",
+          "2000.00"
+        ],
+        [
+          "USD",
+          "-5000.00"
+        ],
+        [
+          "USD",
+          "-67.0000"
+        ],
+        [
+          "USD",
+          "-45.00"
+        ],
+        [
+          "USD",
+          "-40.00"
+        ],
+        [
+          "USD",
+          "-33.00"
+        ],
+        [
+          "USD",
+          "-30.00"
+        ],
+        [
+          "USD",
+          "-30.00"
+        ],
+        [
+          "USD",
+          "-24.00"
+        ],
+        [
+          "USD",
+          "-12.50"
+        ],
+        [
+          "USD",
+          "-5.00"
+        ],
+        [
+          "VHT",
+          "2"
+        ],
+        [
+          "GLD",
+          "3"
+        ],
+        [
+          "VHT",
+          "4"
+        ],
+        [
+          "USD",
+          "5.00"
+        ],
+        [
+          "USD",
+          "12.50"
+        ],
+        [
+          "USD",
+          "30.00"
+        ],
+        [
+          "USD",
+          "30.00"
+        ],
+        [
+          "USD",
+          "45.00"
+        ],
+        [
+          "USD",
+          "5000.00"
+        ],
+        [
+          "JPY",
+          "10000"
+        ]
+      ],
+      "source": "w6/056"
+    },
+    "call-key-selected-too": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "currency"
+        },
+        {
+          "dtype": "str",
+          "name": "currency(weight)"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT currency, currency(weight), number ORDER BY currency(weight) DESC, number",
+      "rows": [
+        [
+          "USD",
+          "USD",
+          "-5000.00"
+        ],
+        [
+          "USD",
+          "USD",
+          "-67.0000"
+        ],
+        [
+          "USD",
+          "USD",
+          "-45.00"
+        ],
+        [
+          "USD",
+          "USD",
+          "-40.00"
+        ],
+        [
+          "USD",
+          "USD",
+          "-33.00"
+        ],
+        [
+          "USD",
+          "USD",
+          "-30.00"
+        ],
+        [
+          "USD",
+          "USD",
+          "-30.00"
+        ],
+        [
+          "USD",
+          "USD",
+          "-24.00"
+        ],
+        [
+          "USD",
+          "USD",
+          "-12.50"
+        ],
+        [
+          "USD",
+          "USD",
+          "-5.00"
+        ],
+        [
+          "VHT",
+          "USD",
+          "2"
+        ],
+        [
+          "GLD",
+          "USD",
+          "3"
+        ],
+        [
+          "VHT",
+          "USD",
+          "4"
+        ],
+        [
+          "USD",
+          "USD",
+          "5.00"
+        ],
+        [
+          "USD",
+          "USD",
+          "12.50"
+        ],
+        [
+          "USD",
+          "USD",
+          "30.00"
+        ],
+        [
+          "USD",
+          "USD",
+          "30.00"
+        ],
+        [
+          "USD",
+          "USD",
+          "45.00"
+        ],
+        [
+          "USD",
+          "USD",
+          "5000.00"
+        ],
+        [
+          "JPY",
+          "USD",
+          "10000"
+        ],
+        [
+          "EUR",
+          "EUR",
+          "-2000.00"
+        ],
+        [
+          "EUR",
+          "EUR",
+          "-300.00"
+        ],
+        [
+          "EUR",
+          "EUR",
+          "-95.00"
+        ],
+        [
+          "CHF",
+          "EUR",
+          "100"
+        ],
+        [
+          "EUR",
+          "EUR",
+          "300.00"
+        ],
+        [
+          "EUR",
+          "EUR",
+          "2000.00"
+        ]
+      ],
+      "source": "w6/056"
+    },
     "composite-equal-other-accounts": {
       "error": "compile",
       "ledger": "main.bean",
@@ -26233,5 +27465,5 @@
       "source": "w31-routine/357"
     }
   },
-  "sourceHash": "aca1cceca0edf3393cff1661fe949d93308f03df0a3df0048118b9a8e4476ae0"
+  "sourceHash": "b365cefee56d7ae543b215016c81a2c58567d8b5dd8c0ee45eec17790bb0332f"
 }

@@ -2430,7 +2430,7 @@ async function verifyStockOrderKeys(): Promise<void> {
   deepStrictEqual(
     bareCall,
     ["USD", "USD", "USD", "EUR", "EUR", "ACME"],
-    "the raw engine still reads a bare currency(weight) key as the selected currency column, so the parentheses withStockOrderKeys writes are load-bearing (w6/056)",
+    "the raw engine still reads a bare currency(weight) key as the selected currency column, so call-order-keys.ts and the parentheses withStockOrderKeys writes are load-bearing (w6/056)",
   );
   console.log(
     "✓ ORDER BY orders amounts by currency, then number, and positions by stock's sort key, SELECT DISTINCT included (w31-routine/353, w31-routine/497)",
