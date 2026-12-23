@@ -903,13 +903,24 @@ The engine's is the order `ORDER BY` and `MIN()` use; 0.24 refused both.
 positions by currency and cost, where stock lists them in the order its
 inventory holds them (`100 CHF, 10000 JPY, 1605.00 EUR`); that cell order is
 allowlisted (`order-keys-inventory`). An explicit grouped query (`GROUP BY`,
-`HAVING`, `PIVOT BY` or an aggregate) still orders only by its SELECT items
-(`ORDER BY expression not found in SELECT`), so the key stays as written: select
-`currency(x)` and `number(x)` and order by them. A `SELECT DISTINCT` the
-`GROUP BY` rewrite above runs as a `GROUP BY` carries stock's keys as hidden
-columns (w31-routine/497). The oracle
-queries `order-keys-*` (fixture `order-keys.bean`) pin the answers against
-stock. The position keys stay while the engine ranks currencies by name.
+`HAVING`, `PIVOT BY` or an aggregate) keeps its keys as written: it sorts on
+group keys, SELECT items and aggregates, and refuses `currency(x), number(x)`
+of a group key x, as stock does. To rank a position there as stock does, select
+and group by `currency(x)` and `number(x)` and order by them. A
+`SELECT DISTINCT` the `GROUP BY` rewrite above runs as a `GROUP BY` carries
+stock's keys as hidden columns (w31-routine/497). The oracle queries
+`order-keys-*` (fixture `order-keys.bean`) pin the answers against stock. The
+position keys stay while the engine ranks currencies by name.
+
+A key need not be selected. Since 0.25 `ORDER BY` also reads a column or
+aggregate the SELECT leaves out over a `FROM (SELECT …)` and in a grouped query
+over a table (`SELECT account FROM #postings GROUP BY account ORDER BY
+count(*) DESC`), which 0.24 refused; `yarn verify:rustledger` checks both
+(`verifyHiddenOrderKeys`, w6/024). `SELECT DISTINCT` with such a key still
+differs from stock, which sorts the rows and then keeps the first of each:
+`SELECT DISTINCT payee ORDER BY date DESC` repeats a payee once per date, and
+over a table or a subquery each payee ranks by its first row, not its latest.
+Group instead: `SELECT payee GROUP BY payee ORDER BY max(date) DESC`.
 
 ## BQL `ORDER BY` of many keys
 

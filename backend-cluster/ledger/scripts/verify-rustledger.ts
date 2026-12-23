@@ -14822,6 +14822,175 @@ async function verifyFromPredicates(): Promise<void> {
   );
 }
 
+/** Accounts whose balance, posting count and name each rank differently. */
+const HIDDEN_KEYS_LEDGER = `2024-01-01 open Assets:Bank
+2024-01-01 open Assets:Broker
+2024-01-01 open Assets:Due:Ada
+2024-01-01 open Assets:Due:Bob
+2024-01-01 open Assets:Due:Cy
+2024-01-01 open Expenses:Food
+2024-01-01 open Income:Sales
+2024-01-01 open Equity:Opening
+2024-12-31 * "Opening"
+  Assets:Bank          100.00 USD
+  Equity:Opening      -100.00 USD
+2025-01-10 * "Ada" "Invoice"
+  Assets:Due:Ada       300.00 USD
+  Income:Sales        -300.00 USD
+2025-01-20 * "Bob" "Invoice"
+  Assets:Due:Bob       900.00 USD
+  Income:Sales        -900.00 USD
+2025-02-05 * "Cy" "Invoice"
+  Assets:Due:Cy        500.00 USD
+  Income:Sales        -500.00 USD
+2025-02-10 * "Ada" "Paid"
+  Assets:Bank          200.00 USD
+  Assets:Due:Ada      -200.00 USD
+2025-02-20 * "Buy"
+  Assets:Bank          -80.00 USD
+  Assets:Broker          2 ACME {40.00 USD}
+2025-03-05 * "Cafe" "Dinner"
+  Expenses:Food         30.00 USD
+  Assets:Bank          -30.00 USD
+2026-02-01 * "Cafe" "Lunch"
+  Expenses:Food          5.00 USD
+  Assets:Bank           -5.00 USD
+`;
+
+/**
+ * `ORDER BY` reads a key the SELECT leaves out, and the answer holds the
+ * requested columns only (w6/024). 0.24 refused such a key over a
+ * `FROM (SELECT …)` and in a grouped query over a named table. The answers are
+ * stock beanquery 0.2.0's.
+ */
+async function verifyHiddenOrderKeys(): Promise<void> {
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(HIDDEN_KEYS_LEDGER) as never,
+    {} as never,
+  );
+  const tableOf = async (query: string) => {
+    const { table } = await shell.queryShell({
+      ledgerId: "synthetic/hidden-order-keys",
+      userId: undefined,
+      query,
+    });
+    assert(table !== undefined, `${query} answers a table`);
+    return table;
+  };
+  const [bank, broker] = ["Assets:Bank", "Assets:Broker"];
+  const [ada, bob, cy] = ["Assets:Due:Ada", "Assets:Due:Bob", "Assets:Due:Cy"];
+  const [food, sales] = ["Expenses:Food", "Income:Sales"];
+  const opening = "Equity:Opening";
+  const due =
+    "FROM (SELECT account, SUM(number) AS outstanding WHERE account ~ '^Assets:Due' GROUP BY account)";
+  const nested = "FROM (SELECT date, account, number, payee FROM postings)";
+  const check = async (
+    query: string,
+    columns: readonly string[],
+    rows: readonly (readonly unknown[])[],
+  ) => {
+    const table = await tableOf(query);
+    deepStrictEqual(
+      { columns: table.types.map(({ name }) => name), rows: table.rows },
+      { columns, rows },
+      `${query} (w6/024)`,
+    );
+  };
+  // Over a subquery. Balances: Bob 900, Cy 500, Ada 100.
+  for (const [query, accounts] of [
+    [`SELECT account ${due} ORDER BY outstanding DESC LIMIT 2`, [bob, cy]],
+    [`SELECT account ${due} ORDER BY outstanding LIMIT 2`, [ada, cy]],
+    [`SELECT account ${due} ORDER BY -outstanding`, [bob, cy, ada]],
+    [`SELECT account ${due} ORDER BY abs(outstanding - 450)`, [cy, ada, bob]],
+    [
+      `SELECT account ${due} WHERE outstanding < 900 ORDER BY outstanding DESC`,
+      [cy, ada],
+    ],
+    [`SELECT DISTINCT account ${due} ORDER BY outstanding DESC`, [bob, cy, ada]],
+    [
+      `SELECT account ${nested} ORDER BY date DESC, number LIMIT 3`,
+      [bank, food, bank],
+    ],
+  ] as const) {
+    await check(
+      query,
+      ["account"],
+      accounts.map((account) => [account]),
+    );
+  }
+  await check(
+    `SELECT account, outstanding ${due} ORDER BY outstanding DESC LIMIT 2`,
+    ["account", "outstanding"],
+    [
+      [bob, "900.00"],
+      [cy, "500.00"],
+    ],
+  );
+  // An alias of the outer SELECT wins over the subquery's column.
+  await check(
+    `SELECT account AS outstanding ${due} ORDER BY outstanding DESC`,
+    ["outstanding"],
+    [[cy], [bob], [ada]],
+  );
+  // Grouped, over a table, a subquery and the default postings. Counts:
+  // bank 5, sales 3, Ada and food 2, the other four 1.
+  for (const from of ["FROM #postings", "FROM postings", nested, ""]) {
+    for (const [tail, accounts] of [
+      ["ORDER BY COUNT(*) DESC, account LIMIT 3", [bank, sales, ada]],
+      [
+        "ORDER BY COUNT(*), account",
+        [broker, bob, cy, opening, ada, food, sales, bank],
+      ],
+      [
+        "ORDER BY COUNT(*) DESC, account DESC",
+        [bank, sales, food, ada, opening, cy, bob, broker],
+      ],
+      ["ORDER BY sum(number) DESC, account LIMIT 3", [bob, cy, bank]],
+      ["ORDER BY max(date) DESC, account LIMIT 3", [bank, food, broker]],
+      [
+        "HAVING count(*) > 1 ORDER BY sum(number) DESC",
+        [bank, ada, food, sales],
+      ],
+    ] as const) {
+      await check(
+        `SELECT account ${from} GROUP BY account ${tail}`,
+        ["account"],
+        accounts.map((account) => [account]),
+      );
+    }
+    for (const key of ["n", "COUNT(*)"]) {
+      await check(
+        `SELECT account, COUNT(*) AS n ${from} GROUP BY account ORDER BY ${key} DESC, account LIMIT 3`,
+        ["account", "n"],
+        [
+          [bank, 5],
+          [sales, 3],
+          [ada, 2],
+        ],
+      );
+    }
+    // Controls: no group, and DISTINCT on a selected key.
+    await check(
+      `SELECT account ${from} ORDER BY number DESC LIMIT 2`,
+      ["account"],
+      [[bob], [cy]],
+    );
+    await check(
+      `SELECT DISTINCT payee ${from} WHERE payee != '' ORDER BY payee DESC LIMIT 2`,
+      ["payee"],
+      [["Cy"], ["Cafe"]],
+    );
+  }
+  await rejects(
+    () => tableOf(`SELECT account ${due} ORDER BY missing`),
+    /column 'missing' not found/,
+    "a key the subquery does not have is still refused (w6/024)",
+  );
+  console.log(
+    "✓ ORDER BY reads keys left out of the SELECT, over subqueries and grouped tables, as stock (w6/024)",
+  );
+}
+
 async function verifyStrArguments(): Promise<void> {
   // str() input domain (w23-routine/155): 0.24 refused positions,
   // inventories and sets. Since 0.25 the engine reads a position and an
@@ -21038,6 +21207,7 @@ const CHECKS: Check[] = [
   verifyOpenScopeSummaries,
   verifyDateWindows,
   verifyFromPredicates,
+  verifyHiddenOrderKeys,
   verifyStrArguments,
   verifyQuotedIdentifiers,
   verifyInventoryGroupBy,

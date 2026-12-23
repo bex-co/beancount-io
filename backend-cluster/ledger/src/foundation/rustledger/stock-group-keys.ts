@@ -220,8 +220,9 @@ export function withStockGroupKeys(query: string): {
  * NULL sorts first, as in stock (where an amount beside a NULL fails
  * instead). Rows equal on every key keep their order on both sides.
  *
- * An explicit grouped query is left as written: the engine orders it only by
- * its SELECT items (`ORDER BY expression not found in SELECT`). A `SELECT
+ * An explicit grouped query is left as written: the engine refuses
+ * `currency(E), number(E)` of a group key E, as stock does (`ORDER BY
+ * expression not found in SELECT`). A `SELECT
  * DISTINCT` that {@link withStockGroupKeys} rewrites as a `GROUP BY` already
  * carries its stock sort keys as hidden SELECT columns (w31-routine/497), so
  * skipping `GROUP BY` here leaves those untouched. So is an
