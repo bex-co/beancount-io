@@ -22,7 +22,7 @@ import sys
 import time
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Container, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -3537,6 +3537,49 @@ class UndatedMoveRejected(CandidateRejected):
         return f"{first.tail} {first.advice([move for move in rest if move.entry == first.entry])}"
 
 
+@dataclass(frozen=True)
+class UndatedSwap:
+    """New units with no lot date, for lots of another commodity given up at cost, in an entry that writes (w1/708).
+
+    `-10 FB {}` beside `10 META {100.00 USD}` is a ticker change, which keeps
+    the lot's date, or a swap at exactly the lot's cost, which does not.
+    Nothing in the entry says which, so it writes and is told both.
+    """
+
+    entry: int  # its transaction's line
+    date: datetime.date
+    undated: tuple[Any, ...]  # the postings that add them
+    lots: tuple[MovedLot, ...]  # given up
+    legs: tuple[str, ...]  # the postings that keep the lots' dates; none where the entry leaves open which take which
+    uneven: tuple[str, ...]  # as in `UndatedMove`
+
+    @property
+    def note(self) -> str:
+        """What the entry does, and what to write if its new units keep the old ones' dates."""
+
+        def listed(items: Iterable[str]) -> str:
+            *most, last = items
+            return f"{', '.join(most)} and {last}" if most else last
+
+        one = len(self.undated) == 1
+        added = listed(f"{format(abs(leg.units.number), 'f')} {leg.units.currency}" for leg in self.undated)
+        given = listed(dict.fromkeys(lot.currency for lot in self.lots))
+        dates = "date" if len({lot.cost.date for lot in self.lots}) == 1 else "dates"
+        said = [
+            f"The cost of the {added} added has no date, so {'the lot is' if one else 'those lots are'} dated "
+            f"{self.date}, the transaction's own day, and a sale counts the holding period from then.",
+            "If this is a ticker change, a merger or a spin-off that carries the holding period over, the new units "
+            f"keep the {dates} of the {given} given up:",
+        ]
+        if self.legs:
+            said.append(f"replace the posting{'' if one else 's'} with {listed(map(shlex.quote, self.legs))}.")
+            said += _rewritten_costs(self.uneven, [])
+        else:
+            lots = listed(f"{format(lot.units, 'f')} {lot.currency} {lot.spec}" for lot in self.lots)
+            said.append(f"write a posting for the units each lot became, with that lot's date. The lots are {lots}.")
+        return " ".join(said)
+
+
 def undated_moves(
     entries: list[Any],
     filenames: Mapping[Path, Path],
@@ -3545,7 +3588,7 @@ def undated_moves(
     lines: int,
     options: Mapping[str, Any],
     failed: Iterable[int] = (),
-) -> list[UndatedMove]:
+) -> tuple[list[UndatedMove], list[UndatedSwap]]:
     """The postings appended past `target`'s first `lines` lines that re-date the lots their transaction moves.
 
     A transaction moves a commodity when a posting with no price reduces
@@ -3571,6 +3614,9 @@ def undated_moves(
     reduction (w1/565). A `{}` takes the cost the other legs fill, when its
     entry booked. Such a posting cancels the lot only with the lot's date,
     so the refusal gives it dated too, or says that no one lot matches.
+
+    Beside them come the transactions that give lots up the same way for units
+    of another commodity (`_undated_swap`), which are no error (w1/708).
     """
     from beancount.core import data
     from beancount.core.data import Booking, Open, Transaction
@@ -3594,13 +3640,22 @@ def undated_moves(
             for posting in entry.postings
         )
 
+    income, expenses = options.get("name_income", "Income"), options.get("name_expenses", "Expenses")
+
+    def swaps_at_cost(entry: Any) -> bool:
+        # Every posting is at a cost, one with no date among them, and none is a gain or an expense.
+        return all(
+            posting.cost is not None and posting.account.split(":", 1)[0] not in (income, expenses)
+            for posting in entry.postings
+        ) and any(posting.cost.date is None for posting in entry.postings)
+
     tail = b"\n".join(lexer_lines(candidate.read_bytes())[lines:]).decode("utf-8", errors="replace")
     written: list[Any] = []
     for entry in parser.parse_string(tail)[0]:
-        if isinstance(entry, Transaction) and suspects(entry):
+        if isinstance(entry, Transaction) and (suspects(entry) or swaps_at_cost(entry)):
             written.append(entry._replace(meta={**entry.meta, "lineno": lines + int(entry.meta["lineno"])}))
     if not written:
-        return []
+        return [], []
     source = next((real for staged, real in filenames.items() if real.resolve() == target), target)
     watched = {posting.account for entry in written for posting in entry.postings if posting.cost is not None}
     methods: dict[str, Any] = {}
@@ -3608,18 +3663,18 @@ def undated_moves(
         if isinstance(entry, Open) and entry.booking:
             methods[entry.account] = entry.booking
     default = options.get("booking_method") or Booking.STRICT
-    income, expenses = options.get("name_income", "Income"), options.get("name_expenses", "Expenses")
     balances: dict[str, Any] = {}
     moves: list[UndatedMove] = []
+    swaps: list[UndatedSwap] = []
     typed = tail.split("\n")
     filled: dict[int, Any] | None = None
 
-    def filled_cost(at: int) -> Any:
-        # The cost booking gave the appended posting on line `at`, which for a
-        # `{}` the other legs fill; None when its entry did not book.
+    def filled_leg(at: int) -> Any:
+        # The appended posting on line `at` as booking filled it, which for a
+        # `{}` the other legs do; None when its entry did not book.
         nonlocal filled
         if filled is None:
-            costs: dict[int, Any] = {}
+            legs: dict[int, Any] = {}
             ours: dict[str, bool] = {}
             for entry in entries:
                 name = str(entry.meta.get("filename", ""))
@@ -3631,16 +3686,16 @@ def undated_moves(
                     for posting in entry.postings:
                         where = (posting.meta or {}).get("lineno")
                         if isinstance(posting.cost, Cost) and isinstance(where, int):
-                            costs[where] = posting.cost
-            filled = costs
+                            legs[where] = posting
+            filled = legs
         return filled.get(at)
 
     def with_cost(posting: Any) -> Any:
         # `posting`, a `{}` at the cost booking gave it, if any.
-        cost = filled_cost(lines + posting.meta["lineno"]) if _stated_cost(posting) is None else None
-        if cost is None or not cost.number:
+        leg = filled_leg(lines + posting.meta["lineno"]) if _stated_cost(posting) is None else None
+        if leg is None or not leg.cost.number:
             return posting
-        return posting._replace(cost=posting.cost._replace(number_per=cost.number, currency=cost.currency))
+        return posting._replace(cost=posting.cost._replace(number_per=leg.cost.number, currency=leg.cost.currency))
 
     def none_moves(entry: Any, group: list[Any]) -> dict[str, _NoneMove]:
         # The postings with no price in accounts under NONE booking that reduce
@@ -3681,8 +3736,8 @@ def undated_moves(
             line = posting.meta["lineno"]
             number = booking_full.compute_cost_number(spec, units)  # type: ignore[no-untyped-call]
             empty = number is None
-            if empty and (cost := filled_cost(lines + line)) is not None:
-                number = cost.number
+            if empty and (leg := filled_leg(lines + line)) is not None:
+                number = leg.cost.number
             matches = [
                 position
                 for position in lots
@@ -3737,6 +3792,29 @@ def undated_moves(
             )
         return found
 
+    def swapped(entry: Any, reductions: list[Any], unbooked: dict[str, _NoneMove], moving: set[int]) -> None:
+        # The new units with no date, where the entry gives up lots with no price and takes in units at cost alone.
+        if any(none.unmatched for none in unbooked.values()):
+            return
+        given: dict[int, list[Any]] = {}
+        arriving: dict[int, tuple[Any, Any]] = {}
+        for posting in entry.postings:
+            line = posting.meta["lineno"]
+            if line in moving:
+                given[line] = [leg for leg in reductions if leg.meta["lineno"] == line]
+                given[line] += [
+                    posting._replace(cost=none.lots[line].cost) for none in unbooked.values() if line in none.lots
+                ]
+                if posting.price is not None:
+                    return
+            elif (leg := filled_leg(lines + line)) is not None:
+                cost = posting.cost._replace(currency=leg.cost.currency)
+                arriving[line] = leg, posting._replace(units=leg.units, cost=cost)
+            else:
+                return
+        if (swap := _undated_swap(entry, given, arriving, options)) is not None:
+            swaps.append(swap)
+
     def judge(entry: Any) -> None:
         # Booking skips a posting with no number, so only the costed ones with one go in.
         group = [
@@ -3765,6 +3843,9 @@ def undated_moves(
                 reduced.setdefault(posting.units.currency, []).append(posting)
         ours = {entry.meta["lineno"], *(lines + line for line in order)}
         unbooked = none_moves(entry, group)
+        if swaps_at_cost(entry):
+            taken = [leg for legs in reduced.values() for leg in legs]
+            swapped(entry, taken, unbooked, reducing.union(*(none.lines for none in unbooked.values())))
         for currency in dict.fromkeys([*reduced, *unbooked]):
             reductions = reduced.get(currency, [])
             none = unbooked.get(currency, _NoneMove(False))
@@ -3853,7 +3934,7 @@ def undated_moves(
                 balances.setdefault(posting.account, Inventory()).add_position(posting)
     for entry in pending:
         judge(entry)
-    return moves
+    return moves, swaps
 
 
 @dataclass
@@ -4507,6 +4588,222 @@ def _recosted_legs(posting: Any, taken: list[MovedLot]) -> tuple[list[str], list
             uneven.append(f"{format(owed, 'f')} {cost.currency} over {format(share, 'f')} {commodity}")
         written.extend(split)
     return written, uneven, []
+
+
+def _undated_swap(
+    entry: Any, given: Mapping[int, list[Any]], arriving: Mapping[int, tuple[Any, Any]], options: Mapping[str, Any]
+) -> UndatedSwap | None:
+    """What `entry`, which gives lots up with no price for units at cost, is told of the dates of those units (w1/708).
+
+    By line, `given` is what each posting takes out of its lots as booked, and
+    `arriving` each other posting as booked and as written.
+
+    None when every new unit of another commodity has a date or takes the
+    place of a lot of the entry's own day, and when money is on either side: a
+    currency held at cost, or units that cost exactly one each, as a money
+    market fund or a stablecoin does. That is a purchase or a sale.
+    """
+    from beancount.core.interpolate import compute_residual, infer_tolerances
+
+    from bea_engine.csv_mapper import _iso_currencies
+
+    leaving = [leg for legs in given.values() for leg in sorted(legs, key=lambda leg: leg.cost.date)]
+    old, new = {leg.units.currency for leg in leaving}, {leg.units.currency for leg, _ in arriving.values()}
+    written = {line: leg for line, (_, leg) in arriving.items()}
+    undated = [line for line, leg in written.items() if leg.units.currency not in old and not leg.cost.date]
+    ways = [{leg.units.number.compare(0) for leg in legs} for legs in (leaving, written.values())]
+    if (
+        not undated
+        or ways not in ([{-1}, {1}], [{1}, {-1}])
+        or any(leg.cost.number == 1 for leg in (*leaving, *(leg for leg, _ in arriving.values())))
+        or not (old | new).isdisjoint({*(options.get("operating_currency") or ()), *_iso_currencies()})
+    ):
+        return None
+    lots: dict[tuple[Any, ...], MovedLot] = {}
+    for leg in leaving:
+        place = (leg.account, leg.units.currency, leg.cost)
+        lot = MovedLot(leg.account, abs(leg.units.number), leg.units.currency, leg.cost)
+        lots[place] = replace(lot, units=lot.units + lots[place].units) if place in lots else lot
+    legs: list[str] = []
+    uneven: list[str] = []
+    # Of numbers too wide to share out, the lots alone are named.
+    with suppress(ArithmeticError):
+        shares = _swap_shares(list(lots.values()), written, undated)
+        if shares is not None:
+            if all(cost.date == entry.date for share in shares.values() for cost, _, _ in share):
+                return None
+            offered = {line: _carrying_legs(written[line], shares[line]) for line in undated}
+            # In place of the postings typed, they balance as those do, to the last digit of a cost.
+            postings: list[Any] = []
+            for line in (posting.meta["lineno"] for posting in entry.postings):
+                postings += given.get(line) or (
+                    _booked_legs(offered[line][0]) if line in offered else [arriving[line][0]]
+                )
+            tolerances = infer_tolerances(postings, options)  # type: ignore[no-untyped-call]
+            if compute_residual(postings).is_small(tolerances):  # type: ignore[no-untyped-call]
+                legs = [leg for own, _ in offered.values() for leg in own]
+                uneven = [total for _, totals in offered.values() for total in totals]
+    return UndatedSwap(
+        entry.meta["lineno"],
+        entry.date,
+        tuple(written[line] for line in undated),
+        tuple(lots.values()),
+        tuple(legs),
+        tuple(uneven),
+    )
+
+
+# A lot behind new units, as its cost, with how many of the units are its own and what those cost in all.
+_LotShare = tuple[Any, Decimal, Decimal]
+
+
+def _swap_shares(
+    lots: list[MovedLot], arriving: Mapping[int, Any], undated: Collection[int]
+) -> dict[int, list[_LotShare]] | None:
+    """The lots behind each of a swap's `undated` postings, by line; None where the entry does not say (w1/708).
+
+    Each cost currency balances on its own, and where each account does too,
+    as in one ticker change written for several accounts, its lots stay there.
+    """
+    shares: dict[int, list[_LotShare]] = {}
+    for currency in {lot.cost.currency for lot in lots}:
+        held = [lot for lot in lots if lot.cost.currency == currency]
+        taken = {line: leg for line, leg in arriving.items() if leg.cost.currency == currency}
+        sides = [
+            (
+                [lot for lot in held if lot.account == account],
+                {line: leg for line, leg in taken.items() if leg.account == account},
+            )
+            for account in {lot.account for lot in held}
+        ]
+        if sum(len(legs) for _, legs in sides) < len(taken) or not all(_evens_out(*side) for side in sides):
+            sides = [(held, taken)]
+        for given, legs in sides:
+            new = [line for line in legs if line in undated]
+            found = _carried_shares(
+                given, [leg for line, leg in legs.items() if line not in new], [legs[line] for line in new]
+            )
+            if found is None:
+                return None
+            shares |= zip(new, found, strict=True)
+    return shares if len(shares) == len(undated) else None
+
+
+def _evens_out(lots: list[MovedLot], arriving: Mapping[int, Any]) -> bool:
+    """Whether units cost what `lots` did, within a last digit; one whose cost is left open takes the difference."""
+    costs = [_stated_cost(leg) for leg in arriving.values()]
+    off = sum((lot.units * lot.cost.number for lot in lots), Decimal(0)) - sum(cost[0] for cost in costs if cost)
+    return bool(costs) and (None in costs or abs(off) <= sum(cost[1] for cost in costs if cost))
+
+
+def _carried_shares(lots: list[MovedLot], dated: list[Any], undated: list[Any]) -> list[list[_LotShare]] | None:
+    """`_swap_shares` for `lots` given up for `dated` and `undated` units that cost the same in all.
+
+    Lots of one date give it to every posting. Otherwise the cost that comes
+    back with a lot's date, as the old shares' does in a spin-off, is that
+    lot's, and the rest of each lot goes over to the undated units: to the
+    posting whose cost says so, or to them all alike, since each old share is
+    given what the next one is.
+    """
+    stated = [_stated_cost(leg) for leg in undated]
+    rest = [lot.units * lot.cost.number for lot in lots]
+    returned = [(leg, _stated_cost(leg)) for leg in dated]
+    # Booking fills the one cost left open with what the others leave.
+    others = [cost for cost in [*stated, *(cost for _, cost in returned)] if cost]
+    left = _to_cents(sum(rest, Decimal(0)) - sum(cost[0] for cost in others))
+    totals = [left if cost is None else cost[0] for cost in stated]
+    if len({lot.cost.date for lot in lots}) > 1:
+        back = [Decimal(0)] * len(lots)
+        beside: list[set[str]] = [set() for _ in lots]
+        for leg, cost in returned:
+            fits = [at for at, lot in enumerate(lots) if lot.cost.date == leg.cost.date]
+            if len(fits) > 1:
+                fits = [
+                    at
+                    for at in fits
+                    if lots[at].account == leg.account and leg.cost.label in (None, lots[at].cost.label)
+                ]
+            if len(fits) != 1 or cost is None:
+                return None
+            rest[fits[0]] -= cost[0]
+            beside[fits[0]].add(leg.units.currency)
+            if leg.units.currency == lots[fits[0]].currency:
+                back[fits[0]] += abs(leg.units.number)
+        if min(rest) < -_DUST:
+            return None
+        kept = [at for at, cost in enumerate(rest) if cost > _DUST]
+        alike = {(lots[at].currency, Fraction(back[at]) / Fraction(lots[at].units)) for at in kept}
+        shared = any(leg.units.currency in beside[at] for at in kept for leg in undated)
+        lots, rest = [lots[at] for at in kept], [rest[at] for at in kept]
+        if len({lot.cost.date for lot in lots}) > 1 and (len(alike) > 1 or shared):
+            return None
+    if not lots:
+        return None  # New units that cost nothing.
+    if len({lot.cost.date for lot in lots}) == 1:
+        cost = lots[0].cost if len(lots) == 1 else lots[0].cost._replace(label=None)
+        return [[(cost, abs(leg.units.number), total)] for leg, total in zip(undated, totals, strict=True)]
+    commodities = {leg.units.currency for leg in undated}
+    if len(commodities) == 1 < len(undated):
+        per = [_exact_quotient(cost, lot.units) for lot, cost in zip(lots, rest, strict=True)]
+        if all(per):
+            own = [replace(lot, cost=lot.cost._replace(number=number)) for lot, number in zip(lots, per, strict=True)]
+            shares = _best_shares(undated, own)
+            if shares.agreement[:2] == (True, len(undated)):
+                pieces = shares.pieces
+                costs = _shared_costs(undated, own, pieces)
+                return [
+                    [(lot.cost, *share) for lot, *share in zip(taken, _shared_units(leg, taken), paid, strict=True)]
+                    for leg, taken, paid in zip(undated, pieces, costs, strict=True)
+                ]
+    elif len(commodities) < len(undated):
+        return None
+    split: list[list[Decimal]] = []
+    for at, total in enumerate(totals):
+        owed = [cost - sum(paid[lot] for paid in split) for lot, cost in enumerate(rest)]
+        if at < len(totals) - 1:
+            digit = Decimal(1).scaleb(max(-10, min(_exponent(total), -2)))
+            owed = [(cost * total / sum(rest)).quantize(digit) for cost in rest[:-1]]
+            owed.append(total - sum(owed))
+        split.append(owed)
+    if min(map(min, split)) <= 0:
+        return None
+    return [
+        [(lot.cost, *share) for lot, *share in zip(lots, _shared_units(leg, lots), paid, strict=True)]
+        for leg, paid in zip(undated, split, strict=True)
+    ]
+
+
+def _carrying_legs(leg: Any, shares: list[_LotShare]) -> tuple[list[str], list[str]]:
+    """`leg` written once for each lot whose `shares` it is, with that lot's date, and the totals split in two (w1/708).
+
+    One lot leaves the cost as typed.
+    """
+    written: list[str] = []
+    uneven: list[str] = []
+    for lot, units, total in shares:
+        cost = lot._replace(label=leg.cost.label or lot.label)
+        signed = f"{leg.account} {'-' if leg.units.number < 0 else ''}{format(units, 'f')} {leg.units.currency}"
+        if len(shares) == 1 and (typed := _typed_cost(leg.cost, cost)) is not None:
+            written.append(f"{signed} {_lot_spec(*typed)}")
+            break
+        total = _to_cents(total)
+        each = _exact_quotient(total, units)
+        if each is not None and _exponent(each.normalize()) >= -10:
+            places = min(_exponent(each.normalize()), max(_exponent(total), -2))
+            own = [f"{signed} {_lot_spec(cost._replace(number=each.quantize(Decimal(1).scaleb(places))))}"]
+        else:
+            own = _total_cost_legs(leg.account, units.copy_sign(leg.units.number), leg.units.currency, cost, total)
+            if len(own) > 1:
+                uneven.append(f"{format(total, 'f')} {cost.currency} over {format(units, 'f')} {leg.units.currency}")
+        written += own
+    if leg.price is not None and isinstance(leg.price.number, Decimal):
+        written = [f"{posting} @ {format(leg.price.number, 'f')} {leg.price.currency}" for posting in written]
+    return written, uneven
+
+
+def _to_cents(number: Decimal) -> Decimal:
+    """`number` without the zeros past its cents that multiplying leaves: `45.67`, not `45.67000`."""
+    return number.quantize(Decimal(1).scaleb(min(_exponent(number.normalize()), max(_exponent(number), -2))))
 
 
 def _lots_taken(account: str, held: Iterable[Any], units: Decimal, booking: Any) -> list[MovedLot]:
@@ -7823,6 +8120,7 @@ def validate_candidate(
     appended_fills: bool = False,
     appended_moves: bool = False,
     rounded: list[tuple[int, str]] | None = None,
+    swapped: list[tuple[int, str]] | None = None,
 ) -> list[str]:
     """Refuse a candidate that fails validation, naming what it would break.
 
@@ -7868,7 +8166,9 @@ def validate_candidate(
 
     `rounded` collects, for an append that passes, the line of each of its
     transactions with a filled-in amount Beancount rounded too coarsely, and
-    what to say about it (w1/657).
+    what to say about it (w1/657). `swapped` does the same for those that
+    `appended_costs` finds giving lots up for units of another commodity with
+    no date (`UndatedSwap`, w1/708); without it, that is in the answer.
 
     `--allow-errors` tolerates errors the ledger already had — a failing
     balance assertion stays failing — but nothing the write itself introduces:
@@ -8025,6 +8325,7 @@ def validate_candidate(
     # The reductions the write adds whose cost names no currency and booking
     # found none for: worded with the load's errors below, by line (w1/698).
     lot_costs: list[list[LotCurrency]] = []
+    swaps: list[UndatedSwap] = []
     if appended_costs:
         self_costs = _booked_self_costs(entries, filenames, target, existing_lines)
         if refused := [item for item in self_costs if item.lineno not in unfound]:
@@ -8032,7 +8333,7 @@ def validate_candidate(
         # Ahead of the late lots, which a batch writer reads from the load
         # itself, so a batch holding both names each row (w1/555).
         failed = {error.source["lineno"] for error in errors if _appended(error.source or {})}
-        moved = undated_moves(entries, filenames, candidate, target, existing_lines, options, failed)
+        moved, swaps = undated_moves(entries, filenames, candidate, target, existing_lines, options, failed)
         currency_less = currency_less_costs(entries, errors, options, filenames, target, existing_lines)
         unsettled = [error for error in errors if (error.source or {}).get("lineno") not in unfound]
         lot_costs = lot_currencies(entries, unsettled, options, filenames, target, existing_lines, currency_less)
@@ -9653,6 +9954,9 @@ def validate_candidate(
         for entry in entries:
             if isinstance(entry, Transaction) and _own(entry):
                 rounded.extend((entry.meta["lineno"], note) for note in rounded_leg_notes(entry, options))
+    if swapped is None:
+        return [*messages, *(swap.note for swap in swaps)]
+    swapped.extend((swap.entry, swap.note) for swap in swaps)
     return messages
 
 
@@ -11501,6 +11805,7 @@ def validate_append(
     one_entry_each: bool = True,
     stages_pad: bool = False,
     inspect: Callable[[list[Any], dict[Path, Path]], None] | None = None,
+    swapped: list[tuple[int, str]] | None = None,
 ) -> list[str]:
     """Validate the append without writing; returns the errors `allow_errors` tolerated.
 
@@ -11508,7 +11813,8 @@ def validate_append(
     only raw directive text (`bea-engine append`) does: it counts its own.
     `stages_pad` is the staged-pad carve-out, and only `add pad` passes it: a
     pad-only batch from anywhere else — an import, a raw append — introduced
-    its unused pad like any other error (w5/798).
+    its unused pad like any other error (w5/798). `swapped` is
+    `validate_candidate`'s.
     """
     if one_entry_each:
         require_one_entry_each(texts)
@@ -11529,6 +11835,7 @@ def validate_append(
             appended_prices=_holds_price(texts),
             appended_fills=_leaves_amount(texts),
             appended_moves=_moves_units(texts),
+            swapped=swapped,
         )
     snapshot.verify()
     return warnings + _unread_open_notes(texts, snapshot) + respelled_account_notes(texts, snapshot)
@@ -11742,6 +12049,7 @@ def append(
     stages_pad: bool = False,
     operating_defaults: dict[int, list[str] | None] | None = None,
     rounded: list[tuple[int, str]] | None = None,
+    swapped: list[tuple[int, str]] | None = None,
 ) -> list[str]:
     """Append `texts` to the ledger, validated and written under the lock.
 
@@ -11749,7 +12057,8 @@ def append(
     `operating_defaults` maps 1-based posting numbers to what their account
     allows (None when unconstrained), for postings whose currency fell back
     to the operating currency; hints name them when the guess fails (w5/804).
-    `rounded` collects the filled-in amounts booking rounded (see `validate_candidate`).
+    `rounded` collects the filled-in amounts booking rounded, and `swapped`
+    the lots given up for units with no date (see `validate_candidate`).
 
     `validated` is the answer `validate_append` already gave for these texts
     against this same `snapshot`. The snapshot is verified unchanged here, so
@@ -11815,6 +12124,7 @@ def append(
                     appended_fills=_leaves_amount(texts),
                     appended_moves=_moves_units(texts),
                     rounded=rounded,
+                    swapped=swapped,
                 )
             snapshot.verify()
             if original_stat is None:

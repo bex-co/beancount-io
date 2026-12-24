@@ -2474,10 +2474,11 @@ the one moved. A reduction larger than the holding is written as before.
 `add transactions` names such a row at `postings.<i>.cost`. A move that writes
 a date, even the transaction's own, still writes, as do a sale with a price that
 buys the commodity back, a buy-back at another cost whose difference is booked
-as income, a purchase, and a swap into another commodity. Other
-directive types keep their explicit dates. Only `add transaction`
-defaults the date to today; the other types require it. The transaction flag
-defaults to `*`; `!` marks an entry for review.
+as income, a purchase, and a swap into another commodity, which may be a ticker
+change and is then answered with a warning (see below). Other directive types
+keep their explicit dates. Only `add transaction` defaults the date to today;
+the other types require it. The transaction flag defaults to `*`; `!` marks an
+entry for review.
 
 Tags, links, flags and commodities are written as bare tokens, so each value
 must be exactly one. A tag or link takes an optional leading `#` or `^`, then
@@ -3086,6 +3087,25 @@ have cost and which comes nearest. Bulk input, `bea import` and `bea ask` text a
 refused the same way. The sale form stands alone where money comes in and no units
 do, and wherever a posting has a price or an income account (record a dividend paid
 the same day on its own) or an expense takes the difference.
+
+New shares of another commodity written with no lot date are dated the
+transaction's own day, as a purchase is. `'Assets:Broker -10 FB {}'` beside
+`'Assets:Broker 10 META {100.00 USD}'` is a ticker change that keeps the day FB
+was bought, or a swap at exactly its cost that does not, and nothing in it says
+which. So it is written, with a warning on stderr (in `--json`, under
+`warnings`) that gives the day the new lot is dated and, for when the holding
+period carries over, the posting to write instead
+(`'Assets:Broker 10 META {100.00 USD, 2024-01-10}'`), one for each lot given up.
+Where the transaction does not say which lot became which units, the warning
+lists the lots with their dates. To correct a transaction already written, undo
+it, then record it with those postings. Bulk input says it under `Row N`, as
+`bea import` does in the preview and with `--apply` (in `--json`, under
+`validation_warnings`), and `bea ask` says it of the text it proposes. There is
+no warning when the new lot has a date, even the transaction's own, or when the
+lots given up are of that day. Nor is there one for a sale or a purchase: a
+posting that gives units up has a price, one has no cost (cash, an income or an
+expense account), or either side is money held at cost, which is a currency, or
+units that cost exactly one each, as a money market fund or a stablecoin does.
 
 Round-trip guarantee: the `units`, `cost`, `price`, and `price_total` shapes
 in `add transaction --json` output are valid `add transactions` input, so a

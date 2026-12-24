@@ -3536,13 +3536,11 @@ def _transactions(
                     rejected_rows.append(index)
         valid = accepted
 
-    rounded: list[tuple[int, str]] = []
-    warnings = writer.write_transactions(
-        file, [d for _, d in valid], allow_errors=allow_errors, into=into, rounded=rounded
-    )
+    noted: list[tuple[int, str]] = []
+    warnings = writer.write_transactions(file, [d for _, d in valid], allow_errors=allow_errors, into=into, noted=noted)
     target = str(write.destination(file, into))
-    if rounded:
-        warnings = [*warnings, *_rounded_rows(Path(target), valid, rounded)]
+    if noted:
+        warnings = [*warnings, *_noted_rows(Path(target), valid, noted)]
 
     if rejected:
         count = len(rejected_rows)
@@ -4335,17 +4333,23 @@ def _lot_currency_rows(
     }
 
 
-def _rounded_rows(target: Path, rows: list[tuple[int, Any]], rounded: list[tuple[int, str]]) -> list[str]:
-    """What `rounded` says about the batch just appended to `target`, each by its row (w1/657)."""
+def _noted_rows(target: Path, rows: list[tuple[int, Any]], noted: list[tuple[int, str]]) -> list[str]:
+    """What `noted` says about the batch just appended to `target`, each by its row (w1/657, w1/708)."""
     try:
         content = target.read_bytes().decode("utf-8", "replace")
     except OSError:
-        return [note for _, note in rounded]  # The rows are written: a retry would book them twice.
-    spans = _appended_spans(content, [writer.format_transaction(directive) for _, directive in rows])
+        return [note for _, note in noted]  # The rows are written: a retry would book them twice.
+    texts = [writer.format_transaction(directive) for _, directive in rows]
+    return rows_noted(content, [(index + 1, text) for (index, _), text in zip(rows, texts, strict=True)], noted)
+
+
+def rows_noted(content: str, rows: list[tuple[int, str]], noted: list[tuple[int, str]]) -> list[str]:
+    """The notes `noted` by line, each named by the row whose text holds that line at the end of `content`."""
+    spans = _appended_spans(content, [text for _, text in rows])
     return [
-        f"Row {index + 1}: {note}"
-        for (index, _), (first, last) in zip(rows, spans, strict=True)
-        for line, note in rounded
+        f"Row {number}: {note}"
+        for (number, _), (first, last) in zip(rows, spans, strict=True)
+        for line, note in noted
         if first <= line <= last
     ]
 

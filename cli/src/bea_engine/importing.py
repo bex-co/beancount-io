@@ -1139,6 +1139,7 @@ def answer(
         advisories.extend(unused_quote_advisories(candidate, existing, wanted))
         advisories.extend(_funded_close_advisories(candidate, existing))
 
+    swapped: list[tuple[int, str]] = []
     try:
         validation_warnings = ledger_write.validate_append(
             file,
@@ -1147,8 +1148,16 @@ def answer(
             into=into,
             snapshot=snapshot,
             inspect=inspect if wanted or closes else None,
+            swapped=swapped,
         )
         validation_warnings = [*validation_warnings, *advisories]
+        if swapped:
+            from bea_engine.ledger.adding import rows_noted
+
+            seeded = ledger_write.new_include_seed(snapshot, target) + original
+            kept = [(row["row"], row["entry"]) for row in rows if row["include"]]
+            noted = rows_noted(ledger_write.appended_content(seeded, texts), kept, swapped)
+            validation_warnings = [*validation_warnings, *noted]
     except LedgerError as exc:
         # Only a validation failure belongs in the preview as text. Catching
         # every EngineError here flattened the class away, so a concurrent edit

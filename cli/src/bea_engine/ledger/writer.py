@@ -540,7 +540,7 @@ def _append(
     snapshot: ledger_write.LedgerSnapshot | None = None,
     stages_pad: bool = False,
     validated: list[str] | None = None,
-    rounded: list[tuple[int, str]] | None = None,
+    noted: list[tuple[int, str]] | None = None,
 ) -> list[str]:
     return ledger_write.append(
         file_path,
@@ -550,7 +550,8 @@ def _append(
         snapshot=snapshot,
         stages_pad=stages_pad,
         validated=validated,
-        rounded=rounded,
+        rounded=noted,
+        swapped=noted,
     )
 
 
@@ -639,11 +640,14 @@ def write_transactions(
     *,
     allow_errors: bool = False,
     into: Path | None = None,
-    rounded: list[tuple[int, str]] | None = None,
+    noted: list[tuple[int, str]] | None = None,
 ) -> list[str]:
-    """Append a batch in one open/write. Byte-identical to writing them one at a time."""
+    """Append a batch in one open/write. Byte-identical to writing them one at a time.
+
+    `noted` collects what `append` says of one of them, by its line: its `rounded` and `swapped`.
+    """
     texts = (format_transaction(d) for d in directives)
-    return _append(file_path, *texts, allow_errors=allow_errors, into=into, rounded=rounded)
+    return _append(file_path, *texts, allow_errors=allow_errors, into=into, noted=noted)
 
 
 def _open_entry(directive: OpenDirective) -> Open:
