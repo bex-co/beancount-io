@@ -28,6 +28,7 @@ import {
   useCreateLedgerMutation,
 } from "@/generated-graphql/graphql";
 import { useSavedDefaultCurrency } from "@/common/hooks/use-current-user";
+import { cleanFreeText } from "@/common/clean-free-text";
 import { isUnsupportedDocumentError } from "@/common/graphql-unsupported";
 import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
@@ -339,7 +340,7 @@ export function CreateLedgerScreen(): JSX.Element {
     const common = {
       name,
       private: values.private,
-      description: values.description.trim() || undefined,
+      description: cleanFreeText(values.description) || undefined,
     };
     try {
       // Without a currency, CreateLedger goes out exactly as before the field

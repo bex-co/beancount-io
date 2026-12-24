@@ -4,11 +4,16 @@ import vm from "vm";
 import ts from "typescript";
 import * as names from "../ledger-name";
 import * as currency from "../ledger-currency";
+import * as freeText from "../../../common/clean-free-text";
 import * as unsupported from "../../../common/graphql-unsupported";
 import { setNumberLocale } from "../../../common/number-locale";
 import * as numberUtils from "../../../common/number-utils";
 
-type Values = { template: "STARTER" | "SAMPLE"; currency: string };
+type Values = {
+  template: "STARTER" | "SAMPLE";
+  currency: string;
+  description?: string;
+};
 
 // Run the real submission handler, replacing only UI/form hosts and its IO.
 function screen(
@@ -173,6 +178,7 @@ function screen(
           return {
             getLocales: () => [{ currencyCode: "USD", regionCode: "US" }],
           };
+        if (id === "@/common/clean-free-text") return freeText;
         if (id === "@/common/graphql-unsupported") return unsupported;
         if (id === "@/common/hooks/use-current-user")
           return { useSavedDefaultCurrency: () => null };
@@ -407,6 +413,24 @@ describe("a ledger description", () => {
     const props = screen(false).input("description");
     expect(props.accessibilityLabel).toBe("createLedgerDescription");
     expect(props.maxLength).toBe(undefined);
+  });
+
+  // w23-routine/502: Create before a Pinyin word was chosen sent the
+  // keyboard's U+2006.
+  it("is sent without the gaps of a Pinyin word still being typed", async () => {
+    const { submit, sent } = screen(false, true, {
+      values: {
+        template: "STARTER",
+        currency: "USD",
+        description: " jia\u2006ting 2026 ",
+      },
+    });
+    await submit();
+    expect(sent[0].variables).toEqual({
+      name: "new",
+      private: true,
+      description: "jiating 2026",
+    });
   });
 
   it("passes at 2,048 characters, emoji and other astral ones counting once", () => {

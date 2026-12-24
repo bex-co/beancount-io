@@ -7,9 +7,12 @@
  * Account refused a name that looked fine (w21/965). The zero-width non-joiner
  * and joiner are left, since Persian and Indic words need them.
  *
+ * U+2006 is the one space here: see {@link withoutComposingGaps}. The others
+ * (U+00A0, U+202F, U+2009, ...) are typed or printed on purpose and stay.
+ *
  * Import-free so the unit runner can load it.
  */
-const INVISIBLE_MARKS = /[­؜᠎​‎‏‪-‮⁠-⁤⁦-⁩﻿]/gu;
+const INVISIBLE_MARKS = /[\u2006­؜᠎​‎‏‪-‮⁠-⁤⁦-⁩﻿]/gu;
 
 /** Text without its invisible marks. */
 export function withoutInvisibleMarks(text: string): string {
@@ -24,7 +27,16 @@ export function withoutInvisibleMarks(text: string): string {
  */
 const COMPOSING_GAPS = /\u2006/gu;
 
-/** Text without the gaps the Pinyin keyboard shows between syllables. */
+/**
+ * Text without the gaps the Pinyin keyboard shows between syllables, and with
+ * everything else as typed. {@link cleanFreeText} and
+ * {@link withoutInvisibleMarks} drop the gaps too: `aldi` saved before a word
+ * was chosen went into the ledger with one inside, and a search for `sushi`
+ * found nothing until Return (w23-routine/502).
+ *
+ * Never give a field its own text back through any of the three while it is
+ * being typed in: a changed value ends the word (w23-routine/501).
+ */
 export function withoutComposingGaps(text: string): string {
   return text.replace(COMPOSING_GAPS, "");
 }
@@ -39,7 +51,7 @@ export function withoutComposingGaps(text: string): string {
  * and suggestions.
  */
 const UNSEEN_MARKS =
-  /[\u180e\u200b\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/gu;
+  /[\u180e\u2006\u200b\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/gu;
 
 /** Free text as it is saved: unseen marks gone, direction marks kept, then the ends trimmed. */
 export function cleanFreeText(text: string): string {

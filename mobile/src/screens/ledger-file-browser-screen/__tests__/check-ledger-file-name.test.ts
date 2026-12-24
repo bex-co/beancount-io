@@ -76,6 +76,23 @@ describe("checkLedgerFileName", () => {
     });
   });
 
+  // w23-routine/502: Create before a Pinyin word was chosen made a file with
+  // the keyboard's U+2006 in its name.
+  it("leaves out the gaps of a Pinyin word still being typed", () => {
+    expect(checkLedgerFileName("zhang\u2006dan/yi\u2006yue", existing)).toEqual(
+      {
+        ok: true,
+        filename: "zhangdan/yiyue.bean",
+      },
+    );
+    expect(checkLedgerFileName("ma\u2006in", existing)).toEqual({
+      ok: false,
+      issue: "exists",
+      filename: "main.bean",
+      existing: "main.bean",
+    });
+  });
+
   it("leaves an empty field silently disabled", () => {
     expect(checkLedgerFileName("   ", existing)).toEqual({
       ok: false,

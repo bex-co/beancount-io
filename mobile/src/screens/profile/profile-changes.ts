@@ -1,3 +1,4 @@
+import { cleanFreeText } from "../../common/clean-free-text";
 import { graphQLErrorCodes } from "../../common/graphql-error-codes";
 
 export type ProfileValues = {
@@ -12,12 +13,15 @@ export type ProfileChanges = {
   username?: string;
 };
 
-function trimProfile(values: ProfileValues): ProfileValues {
-  return {
-    firstName: values.firstName.trim(),
-    lastName: values.lastName.trim(),
-    username: values.username.trim(),
-  };
+/**
+ * A field as a save sends it: cleaned like the app's other saved text, a Pinyin
+ * word's gaps included (w23-routine/502). One left as it was keeps its stored
+ * text, so a mark already in it neither counts as an edit nor changes with the
+ * other name.
+ */
+function fieldToSave(saved: string, edited: string): string {
+  const before = saved.trim();
+  return edited.trim() === before ? before : cleanFreeText(edited);
 }
 
 /**
@@ -37,17 +41,18 @@ export function profileChanges(
   saved: ProfileValues,
   edited: ProfileValues,
 ): ProfileChanges {
-  const before = trimProfile(saved);
-  const after = trimProfile(edited);
+  const firstName = fieldToSave(saved.firstName, edited.firstName);
+  const lastName = fieldToSave(saved.lastName, edited.lastName);
+  const username = fieldToSave(saved.username, edited.username);
   const changes: ProfileChanges = {};
   if (
-    before.firstName !== after.firstName ||
-    before.lastName !== after.lastName
+    firstName !== saved.firstName.trim() ||
+    lastName !== saved.lastName.trim()
   ) {
-    changes.name = { firstName: after.firstName, lastName: after.lastName };
+    changes.name = { firstName, lastName };
   }
-  if (before.username !== after.username) {
-    changes.username = after.username;
+  if (username !== saved.username.trim()) {
+    changes.username = username;
   }
   return changes;
 }
@@ -64,7 +69,7 @@ const USERNAME_PATTERN = /^[a-z0-9_]{1,20}$/;
  * a new name must follow the rule.
  */
 export function usernameAllowed(saved: string, edited: string): boolean {
-  const name = edited.trim();
+  const name = fieldToSave(saved, edited);
   return name === saved.trim() || USERNAME_PATTERN.test(name);
 }
 

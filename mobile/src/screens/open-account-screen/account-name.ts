@@ -60,9 +60,7 @@ export function composeAccountName(rootName: string, subPath: string): string {
   const components = subPath
     .normalize("NFC")
     .split(":")
-    .map((component) =>
-      withoutInvisibleMarks(withoutComposingGaps(component)).trim(),
-    )
+    .map((component) => withoutInvisibleMarks(component).trim())
     .filter(Boolean);
 
   return [rootName, ...components].join(":");

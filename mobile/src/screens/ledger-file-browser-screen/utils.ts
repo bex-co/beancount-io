@@ -1,6 +1,7 @@
 import { isolateLtr, isolatePath } from "../../common/bidi";
 import { isBeancountFile } from "../../common/ledger-file-types";
 import { isLedgerGone } from "../../common/graphql-error-codes";
+import { withoutComposingGaps } from "../../common/clean-free-text";
 
 /**
  * Isolate a file or folder path interpolated into a translated sentence
@@ -105,7 +106,9 @@ function breaksPortablePath(path: string): boolean {
  * Check a typed new-file name. A relative path into folders (`sub/notes`)
  * is allowed, as the server and the dashboard allow it (w3-routine/196): each segment
  * must be non-empty and not `.` or `..`, and backslashes and control
- * characters are refused. A last segment with no extension gets `.bean`.
+ * characters are refused. A last segment with no extension gets `.bean`. The
+ * gaps of a Pinyin word still being typed are not part of the name: Create made
+ * a file with U+2006 inside it (w23-routine/502).
  * Each refusal says which rule it broke so the dialog can name it (w21/014).
  */
 export function checkLedgerFileName(
@@ -113,7 +116,7 @@ export function checkLedgerFileName(
   existingNames: readonly string[] = [],
   kinds: { files?: readonly string[]; folders?: readonly string[] } = {},
 ): LedgerFileNameCheck {
-  const trimmed = input.trim();
+  const trimmed = withoutComposingGaps(input).trim();
   if (!trimmed) return { ok: false, issue: "empty" };
   const segments = trimmed.split("/");
   if (
