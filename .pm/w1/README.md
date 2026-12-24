@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [714](./714.md) — `bea list --on-disk` shows a plugin's edits when the plugin changes an entry in place: a leg written `Expenses:Uncategorized` lists as `Expenses:Food`, and `currency_accounts` adds a metadata line no file holds (A1; routine cli-qa, 2026-12-24; gap in w1/509)
 - [715](./715.md) — A plugin error with no `entry` or `source` makes `bea check` print a traceback, and with no `entry` every write fails with `AttributeError` (A1; routine cli-qa, 2026-12-24)
 - [716](./716.md) — Under `noduplicates`, importing two identical charges is refused with a line that is not in the file, and most plugins are not named when they refuse a new entry (A1; routine cli-qa, 2026-12-24; gap in w5/666)
 - [717](./717.md) — With `auto_accounts`, the first `bea add balance` for an account says to move an open that no file holds, or to use a later date, which fails the same way (A1; routine cli-qa, 2026-12-24)

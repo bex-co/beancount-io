@@ -179,18 +179,21 @@ def answer(
         # a categorized leg, a linked document) reads as its lines write it,
         # filters included, as grep finds it (w1/509). It takes the loaded
         # row's place in the booking-order walk too, which dates lots (w1/406).
-        if rewritten := reader.rewritten(options):
-            from bea_engine.managed_load import written_at
-
+        rewritten = reader.rewritten(options)
+        if rewritten:
             as_written = {
-                id(entry): written for entry in entries if (written := rewritten.get(written_at(entry))) is not None
+                id(entry): written
+                for entry in entries
+                if (written := rewritten.get(managed_load.written_at(entry))) is not None
             }
             entries = [as_written.get(id(entry), entry) for entry in entries]
             if "ledger" in filters:
                 filters["ledger"] = [as_written.get(id(entry), entry) for entry in filters["ledger"]]
         # A written line a plugin consumed is on disk too, though no loaded
-        # entry holds it: grep finds it, so this answer lists it (w1/479).
+        # entry holds it: grep finds it, so this answer lists it (w1/479), as
+        # written if a plugin edited the entry before dropping it (w1/714).
         for plugin, entry in reader.held_back(options):
+            entry = rewritten.get(managed_load.written_at(entry), entry)
             if not reader.entry_generated(entry, directive_type):
                 held[id(entry)] = plugin
                 entries.append(entry)

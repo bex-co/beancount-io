@@ -31,7 +31,9 @@ import errno
 import functools
 import glob
 import io
+import itertools
 import json
+import operator
 import os
 import re
 import secrets
@@ -643,8 +645,8 @@ def _load_with_sources(
 #: cache answers: one recorded no files its plugins read (w1/497), one no day
 #: (w1/498), one no plugin code outside the ledger's folder and no Python file a
 #: plugin read by path (w1/499, w1/500), one no written form of the directives
-#: its plugins rewrote in place (w1/509).
-_MANAGED_CACHE_FORMAT = 9
+#: its plugins replaced (w1/509), one none of those they edited in place (w1/714).
+_MANAGED_CACHE_FORMAT = 10
 
 
 def _managed_cache_file(entry: Path) -> Path | None:
@@ -937,9 +939,10 @@ def _record_plugin_configs(loader: Any) -> None:
 #: as booking handed it to the plugins (w1/479).
 HELD_BACK_KEY = "bea_held_back"
 
-#: Options key listing the written directives a load's plugins replaced in
-#: place, each as booking handed it to the plugins: a copy keeping the line's
-#: location and date, but not what the line writes (w1/509).
+#: Options key listing the written directives a load's plugins edited at their
+#: own location and date, each as booking handed it to the plugins: whether the
+#: plugin returned an edited copy (w1/509) or changed the directive it was
+#: given (w1/714), the loaded one is not what the line writes.
 REWRITTEN_KEY = "bea_rewritten"
 
 
@@ -967,9 +970,84 @@ def _unchanged(loaded: Any, written: Any) -> bool:
     if getattr(loaded, "diff_amount", None) is not None:
         loaded = loaded._replace(diff_amount=written.diff_amount)
     try:
-        return bool(loaded == written)
+        return bool(loaded == written) and _same(loaded, written)
     except Exception:
         return False
+
+
+def _same(held: Any, stated: Any) -> bool:
+    """Whether two equal directives, or two values inside them, are spelled alike too.
+
+    `==` takes `5.00` for `5.000` and `1` for `TRUE`. What a plugin left alone
+    is still the object it was handed, so the walk ends there.
+    """
+    if held is stated:
+        return True
+    if type(held) is not type(stated):
+        return False
+    if isinstance(held, (tuple, list)):
+        return len(held) == len(stated) and all(map(_same, held, stated))
+    if isinstance(held, dict):
+        return list(held) == list(stated) and all(map(_same, held.values(), stated.values()))
+    return repr(held) == repr(stated)
+
+
+#: The list a directive of each kind holds. A directive is a tuple, but a
+#: plugin can edit that list, and any metadata, without returning a new one.
+_LIST_FIELDS = {"Transaction": "postings", "Open": "currencies", "Custom": "values"}
+
+#: What parts one container's contents from the next in the run `_contents` answers.
+_NEXT = object()
+
+
+def _contents(entry: Any) -> list[Any]:
+    """What a plugin can edit inside a directive it was handed, as one flat run of references (w1/714).
+
+    Its metadata, the items of its list, then each posting's metadata; a
+    metadata's keys come before its values.
+    """
+    field = _LIST_FIELDS.get(type(entry).__name__)
+    items = (getattr(entry, field) or ()) if field else ()
+    meta = entry.meta or {}
+    run = [*meta, *meta.values(), _NEXT, *items]
+    if field == "postings":
+        for posting in items:
+            run.append(_NEXT)
+            if posting.meta:
+                run += posting.meta
+                run += posting.meta.values()
+    return run
+
+
+def _restored(entry: Any, contents: list[Any]) -> Any:
+    """The directive holding what `_contents` found in it, a copy wherever a plugin edited it since."""
+    rest = iter(contents)
+
+    def part() -> list[Any]:
+        return [*iter(rest.__next__, _NEXT)]
+
+    fields: dict[str, Any] = {"meta": _metadata(entry.meta, part())}
+    field = _LIST_FIELDS.get(type(entry).__name__)
+    items = part()
+    if field == "postings":
+        items = [
+            posting if (meta := _metadata(posting.meta, part())) is posting.meta else posting._replace(meta=meta)
+            for posting in items
+        ]
+    if field and getattr(entry, field) is not None:
+        fields[field] = items
+    return entry._replace(**fields)
+
+
+def _metadata(held: Any, noted: list[Any]) -> Any:
+    """The metadata that held the noted keys and values: `held` itself if it still does."""
+    if held is None:
+        return None
+    size = len(noted) // 2
+    keys, values = noted[:size], noted[size:]
+    if len(held) == size and all(map(operator.is_, held, keys)) and all(map(operator.is_, held.values(), values)):
+        return held
+    return dict(zip(keys, values, strict=True))
 
 
 class _HeldBack:
@@ -988,14 +1066,22 @@ class _HeldBack:
     the plugin after which it went missing. A ledger that declares no plugin
     runs only Beancount's own, which drop nothing written, and pays nothing.
 
-    The same watch keeps the written form of a directive a plugin replaced
-    with an edited copy at its own location and date (w1/509), so `list
-    --on-disk` can answer with what the line writes.
+    The same watch keeps the written form of a directive a plugin edited at
+    its own location and date (w1/509), so `list --on-disk` can answer with
+    what the line writes. A plugin may edit the very directive it was handed,
+    as Beancount's `currency_accounts` does, so what each one held is noted
+    first (w1/714): in one list of references for the whole ledger, because a
+    copy of every directive took six times as long and five times the memory.
     """
 
     def __init__(self, code: Any, bound: Any) -> None:
         self.code = code
         self.inputs = list(bound.arguments["entries"])
+        self.contents: list[Any] = []
+        for entry in self.inputs:
+            contents = _contents(entry)
+            self.contents.append(len(contents))
+            self.contents += contents
         self.options = bound.arguments["options_map"]
         self.passthrough = bound.arguments.get("log_timings")
         self.stages: list[tuple[str, list[Any]]] = []
@@ -1031,19 +1117,35 @@ class _HeldBack:
         if callable(self.passthrough):
             self.passthrough(message)
 
+    def edited(self) -> dict[int, Any]:
+        """Each directive a plugin edited in place, as it was handed over, by the edited one's `id`."""
+        found: dict[int, Any] = {}
+        noted = iter(self.contents)
+        for entry in self.inputs:
+            before = list(itertools.islice(noted, next(noted)))
+            try:
+                now = _contents(entry)
+            except Exception:  # noqa: BLE001 - a plugin can leave anything in a list
+                now = []
+            if len(now) != len(before) or not all(map(operator.is_, now, before)):
+                found[id(entry)] = _restored(entry, before)
+        return found
+
     def finish(self, entries: list[Any]) -> None:
         written = {key: entry for entry in self.inputs if (key := written_at(entry)) is not None}
         kept: dict[Any, list[Any]] = {}
         for entry in entries:
             kept.setdefault(written_at(entry), []).append(entry)
-        # A written directive a plugin replaced with an edited copy at its own
-        # location and date: the amortized first month, a categorized leg, a
-        # linked document. Reads show the copy; `list --on-disk` answers with
-        # what the line writes (w1/509).
+        # A written directive a plugin edited at its own location and date:
+        # the amortized first month, a categorized leg, a linked document.
+        # Reads show the edit; `list --on-disk` answers with what the line
+        # writes (w1/509), also for one edited and then dropped (w1/714).
+        edited = self.edited()
         rewritten = [
-            entry
+            as_handed
             for key, entry in written.items()
-            if key in kept and not any(_unchanged(copy, entry) for copy in kept[key])
+            for as_handed in (edited.get(id(entry), entry),)
+            if not any(_unchanged(copy, as_handed) for copy in kept.get(key, (entry,)))
         ]
         if rewritten:
             self.options[REWRITTEN_KEY] = rewritten
@@ -1738,8 +1840,8 @@ def _changed_since(snapshot: LedgerSnapshot) -> bool:
 #: plugins dropped (w1/479), one no record of the files its plugins read (w1/497),
 #: one no plugin code outside the ledger's folder and no Python file a plugin
 #: read by path (w1/499, w1/500), one no written form of the directives its
-#: plugins rewrote in place (w1/509).
-_ENGINE_CACHE_MARK = b"\nbea-engine-load 7\n"
+#: plugins replaced (w1/509), one none of those they edited in place (w1/714).
+_ENGINE_CACHE_MARK = b"\nbea-engine-load 8\n"
 
 
 def _engine_wrote(cache: Path) -> bool:

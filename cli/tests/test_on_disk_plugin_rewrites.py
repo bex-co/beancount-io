@@ -1,4 +1,4 @@
-"""`list --on-disk` answers each row as its lines write it, whatever a plugin made of it (w1/509).
+"""`list --on-disk` answers each row as its lines write it, whatever a plugin made of it (w1/509, w1/714).
 
 `--on-disk` picked the written rows but answered each with the loaded entry,
 after every plugin had run. A row the plugins dropped (w1/479) was answered as
@@ -6,14 +6,16 @@ written, so two identically written `amortize_months` entries listed two
 ways, and the filters matched names no file line holds: a categorizer's
 account, a payee rewrite, an `open` rename, a `link_documents` link. Each
 written row a plugin replaced in place now reads as booking handed it to the
-plugins. The repro tests drive the real `bea` command; the load record is
-checked in-process.
+plugins. A plugin that edited the entry it was handed, instead of returning a
+new one, still had its edits listed (w1/714): both now list alike. The repro
+tests drive the real `bea` command; the load record is checked in-process.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import pickle
 import subprocess
 import sys
 from pathlib import Path
@@ -315,6 +317,15 @@ def test_plugins_that_edit_no_written_line_record_nothing(tmp_path: Path) -> Non
     assert (row["account"], row["amount"]["number"]) == ("Assets:Cash", "5.00")
 
 
+def test_a_directive_a_plugin_rebuilds_alike_is_no_edit(tmp_path: Path) -> None:
+    # A plugin that returns new objects for every entry would otherwise double the load cache.
+    (tmp_path / "more.bean").write_text(EDITS_INCLUDED)
+    entries, _, _ = managed_load.load_file(_ledger(tmp_path, EDITS.replace("plugin ", "; plugin ", 1)))
+
+    assert len(entries) > 20
+    assert all(managed_load._unchanged(pickle.loads(pickle.dumps(entry)), entry) for entry in entries)
+
+
 def test_a_plugin_free_ledger_records_nothing(tmp_path: Path) -> None:
     file = _ledger(tmp_path, AMORTIZED.replace('plugin "fava.plugins.amortize_over"\n', ""))
 
@@ -323,6 +334,254 @@ def test_a_plugin_free_ledger_records_nothing(tmp_path: Path) -> None:
     assert managed_load.REWRITTEN_KEY not in options
     rows = _bea(tmp_path, "list", "transaction", "--on-disk")
     assert [row["narration"] for row in rows] == ["Annual policy", "Annual policy"]
+
+
+#: Moves the `Cafe` entry's review leg into a category inside the entry it was handed.
+IN_PLACE = """\
+from beancount.core.data import Transaction
+
+__plugins__ = ["cats"]
+
+
+def cats(entries, options_map):
+    for entry in entries:
+        if isinstance(entry, Transaction) and entry.payee == "Cafe":
+            for i, posting in enumerate(entry.postings):
+                if posting.account == "Expenses:Uncategorized":
+                    entry.postings[i] = posting._replace(account="Expenses:Food")
+    return entries, []
+"""
+EDITED_IN_PLACE = """\
+option "insert_pythonpath" "TRUE"
+plugin "cats"
+plugin "beancount.plugins.currency_accounts" "Equity:Conv"
+
+2026-01-01 open Assets:Bank
+2026-01-01 open Expenses:Food USD
+2026-01-01 open Expenses:Uncategorized USD
+
+2026-01-05 * "Cafe" "coffee"
+  Expenses:Uncategorized  5.00 USD
+  Assets:Bank            -5.00 USD
+
+2026-01-06 * "Exchange"
+  Assets:Bank   100.00 EUR @ 1.10 USD
+  Assets:Bank  -110.00 USD
+"""
+
+
+def test_an_entry_a_plugin_edits_in_place_lists_as_its_lines_write_it(tmp_path: Path) -> None:
+    file = _ledger(tmp_path, EDITED_IN_PLACE, cats=IN_PLACE)
+
+    details = _bea(tmp_path, "list", "transaction", "--on-disk", "--details", "--sort", "oldest", as_json=False)
+    assert (
+        f"; {file.resolve()}:9\n"
+        '2026-01-05 * "Cafe" "coffee"\n'
+        "  Expenses:Uncategorized   5.00 USD\n"
+        "  Assets:Bank             -5.00 USD\n"
+        f"\n; {file.resolve()}:13\n"
+        '2026-01-06 * "Exchange"\n'
+        "  Assets:Bank   100.00 EUR @ 1.10 USD\n"
+        "  Assets:Bank  -110.00 USD\n"
+    ) in details
+
+    [row] = _bea(tmp_path, "list", "transaction", "--on-disk", "--account", "Uncategorized")
+    assert _legs(row, "matching_postings") == [("Expenses:Uncategorized", "5.00")]
+    assert _bea(tmp_path, "list", "transaction", "--on-disk", "--account", "Food") == []
+
+    # Plain `list` keeps the plugins' answer.
+    cafe, exchange = _bea(tmp_path, "list", "transaction", "--sort", "oldest")
+    assert _legs(cafe)[0] == ("Expenses:Food", "5.00")
+    assert exchange["meta"] == {"currency_accounts_processed": True}
+
+
+def test_on_disk_rows_added_to_another_ledger_carry_no_plugin_metadata(tmp_path: Path) -> None:
+    _ledger(tmp_path, EDITED_IN_PLACE, cats=IN_PLACE)
+    listed = bea(["--json", "--offline", "--file", "main.bean", "list", "transaction", "--on-disk"], tmp_path)
+    assert listed.returncode == 0, listed.stderr
+    (tmp_path / "rows.json").write_text(json.dumps(json.loads(listed.stdout)["data"]))
+    copy = tmp_path / "copy.bean"
+    copy.write_text("".join(line + "\n" for line in EDITED_IN_PLACE.splitlines() if " open " in line))
+
+    added = bea(
+        ["--no-input", "--offline", "--file", "copy.bean", "add", "transactions", "--from", "rows.json"], tmp_path
+    )
+
+    assert added.returncode == 0, added.stderr
+    text = copy.read_text()
+    assert "currency_accounts_processed" not in text
+    assert "Expenses:Uncategorized" in text.split('"Cafe"')[1] and "100.00 EUR @ 1.10 USD" in text
+
+
+#: Edits each transaction the way its narration names, plus an `open` and a
+#: `custom`. Configured `copies` it edits copies and returns those; `raises`
+#: fails once it is done.
+EDITOR = """\
+import copy
+
+from beancount.core.amount import Amount
+from beancount.core.data import Custom, Open, Posting, Transaction
+from beancount.core.number import D
+
+__plugins__ = ["edit"]
+
+
+def edit(entries, options_map, how):
+    if how == "copies":
+        entries = copy.deepcopy(entries)
+    out = []
+    for e in entries:
+        did = e.narration if isinstance(e, Transaction) else None
+        if isinstance(e, Open) and e.account == "Expenses:Food":
+            e.currencies.append("EUR")
+        elif isinstance(e, Custom):
+            e.values.append(e.values[0])
+            e.meta["memo"] = "changed"
+        elif did == "replace a leg":
+            e.postings[0] = e.postings[0]._replace(account="Expenses:Food")
+        elif did == "append a leg":
+            e.postings.append(Posting("Expenses:Food", Amount(D("0"), "USD"), None, None, None, None))
+        elif did == "remove a leg":
+            del e.postings[0]
+        elif did == "reorder the legs":
+            e.postings.reverse()
+        elif did == "respell an amount":
+            e.postings[0] = e.postings[0]._replace(units=Amount(D("5.00"), "USD"))
+        elif did == "edit metadata":
+            e.meta.update(memo="changed", stamped=True)
+            del e.meta["gone"]
+        elif did == "respell metadata":
+            e.meta["memo"] = e.meta.pop("memo")
+            e.meta["checked"] = 1
+        elif did == "edit a leg's metadata":
+            e.postings[0].meta["stamped"] = True
+            e.postings[1].meta["memo"] = "changed"
+        elif did == "tag and link":
+            e = e._replace(tags=set(e.tags), links=set(e.links))
+            e.tags.add("plugin")
+            e.links.clear()
+        elif did == "edit, then drop":
+            e.postings[0] = e.postings[0]._replace(account="Expenses:Food")
+            continue
+        elif did == "nest metadata":
+            e.meta["odd"] = {"nested": [1]}
+        elif did == "add an entry":
+            out.append(e._replace(date=e.date.replace(year=2027), postings=list(e.postings)))
+        out.append(e)
+    if how == "raises":
+        entries[:] = out
+        raise ValueError("after editing")
+    return out, []
+"""
+EDITS = """\
+option "insert_pythonpath" "TRUE"
+plugin "editor" "HOW"
+
+2026-01-01 open Assets:Bank
+2026-01-01 open Assets:Savings USD
+2026-01-01 open Equity:Opening
+2026-01-01 open Expenses:Food USD
+2026-01-01 open Expenses:Review USD
+
+2026-01-01 custom "budget" Expenses:Food "monthly" 100.00 USD
+  memo: "written"
+
+; The loaded ledger gains the padding, which no line holds.
+2026-01-02 pad Assets:Savings Equity:Opening
+2026-01-03 balance Assets:Savings  50.00 USD
+
+2026-01-05 * "replace a leg"
+  Expenses:Review  5.00 USD
+  Assets:Bank
+
+2026-01-06 * "append a leg"
+  Expenses:Review  5.00 USD
+  Assets:Bank
+
+2026-01-07 * "remove a leg"
+  Expenses:Review  0.00 USD
+  Expenses:Review  5.00 USD
+  Assets:Bank
+
+2026-01-08 * "reorder the legs"
+  Expenses:Review  5.00 USD
+    memo: "written"
+  Assets:Bank
+
+2026-01-09 * "respell an amount"
+  Expenses:Review   5.000 USD
+  Assets:Bank      -5.000 USD
+
+2026-01-10 * "edit metadata"
+  memo: "written"
+  gone: 2026-01-01
+  Expenses:Review  5.00 USD
+  Assets:Bank
+
+2026-01-11 * "respell metadata"
+  memo: "written"
+  checked: TRUE
+  Expenses:Review  5.00 USD
+  Assets:Bank
+
+2026-01-12 * "edit a leg's metadata"
+  Expenses:Review  5.00 USD
+  Assets:Bank
+    memo: "written"
+
+2026-01-13 * "tag and link" #trip ^receipt
+  Expenses:Review  5.00 USD
+  Assets:Bank
+
+2026-01-14 * "edit, then drop"
+  Expenses:Review  5.00 USD
+  Assets:Bank
+
+2026-01-15 * "nest metadata"
+  Expenses:Review  5.00 USD
+  Assets:Bank
+
+include "more.bean"
+"""
+#: An included file, holding a leg on an account never opened and a balance that fails.
+EDITS_INCLUDED = """\
+2026-01-16 * "add an entry"
+  Expenses:Review  5.00 USD
+  Assets:Bank
+
+2026-01-17 * "replace a leg"
+  Expenses:Review  5.00 USD
+  Assets:Nowhere
+
+2026-01-18 balance Assets:Bank  1.00 USD
+"""
+
+
+def test_every_edit_a_plugin_makes_lists_like_the_ledger_without_the_plugin(tmp_path: Path) -> None:
+    (tmp_path / "more.bean").write_text(EDITS_INCLUDED)
+    file = _ledger(tmp_path, EDITS.replace("plugin ", "; plugin ", 1), editor=EDITOR)
+
+    def listings() -> tuple[Any, str, Any, Any]:
+        reading = ["--offline", "--file", "main.bean", "list"]
+        disk = ["--on-disk", "--allow-errors", "--sort", "oldest"]
+        rows, opens, customs = (
+            json.loads(bea(["--json", *reading, kind, *disk], tmp_path).stdout)["data"]
+            for kind in ("transaction", "open", "custom")
+        )
+        # The entries alone: the load's errors, on stderr, count what the plugin made of them.
+        return rows, bea([*reading, "transaction", *disk, "--details"], tmp_path).stdout, opens, customs
+
+    rows, details, opens, customs = listings()
+    assert len(rows) == 13 and "  Expenses:Review   5.000 USD\n" in details
+
+    for how in ("in place", "copies", "raises"):
+        file.write_text(EDITS.replace("HOW", how))
+        edited, edited_details, edited_opens, edited_customs = listings()
+        held = [(row["narration"], by) for row in edited if (by := row.pop("held_back_by", None))]
+        assert held == [("edit, then drop", "editor")], how
+        assert edited == rows, how
+        assert edited_details.replace(" (held back by editor)", "") == details, how
+        assert (edited_opens, edited_customs) == (opens, customs), how
 
 
 #: Loads one ledger twice with every load cached, the second from the cache, and
