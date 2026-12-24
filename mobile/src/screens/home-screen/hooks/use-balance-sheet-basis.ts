@@ -1,5 +1,7 @@
 import { useBalanceSheetBasisQuery } from "@/generated-graphql/graphql";
 import { BALANCE_CONVERSION } from "@/common/balance-util";
+import { useThroughToday } from "@/screens/home-screen/hooks/use-through-today";
+import { basisOnDay } from "@/screens/home-screen/selectors/balances-on-day";
 
 /** Same policy as the market read it explains — see m34 fetch-policy audit. */
 const BALANCE_SHEET_BASIS_FETCH_POLICY = "cache-and-network" as const;
@@ -10,8 +12,8 @@ const BALANCE_SHEET_BASIS_FETCH_POLICY = "cache-and-network" as const;
  * read says which commodities each total holds, so its caption can say which
  * it priced (see `selectValuation`).
  */
-export const useBalanceSheetBasis = (ledgerId: string) => {
-  const { loading, data, error, refetch } = useBalanceSheetBasisQuery({
+export const useBalanceSheetBasis = (ledgerId: string, today: string) => {
+  const history = useBalanceSheetBasisQuery({
     variables: {
       ledgerId,
       costConversion: BALANCE_CONVERSION,
@@ -26,5 +28,5 @@ export const useBalanceSheetBasis = (ledgerId: string) => {
     // basis read with a freshly refetched market total (w23-routine/285).
     notifyOnNetworkStatusChange: true,
   });
-  return { loading, data, error, refetch };
+  return useThroughToday(ledgerId, today, history, basisOnDay);
 };

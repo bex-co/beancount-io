@@ -45,7 +45,7 @@ import {
   isUnbookedDirective,
   linechartSeries,
   ledgerFiscalYearEnd,
-  parseDateRange,
+  parseTimeWindow,
   parseFavaOptions,
   parseLedgerFiles,
   collectLedgerCommodities,
@@ -174,7 +174,7 @@ export class LedgerDataService {
   ): IntervalWindow | undefined {
     if (!time) return undefined;
     try {
-      return parseDateRange(time, fiscalYearEnd);
+      return parseTimeWindow(time, fiscalYearEnd);
     } catch (error) {
       if (error instanceof TimeFilterParseError) {
         throw new BadUserInputError(error.message);
@@ -242,7 +242,7 @@ export class LedgerDataService {
       );
       return {
         directives: clamped,
-        window: { begin: range.begin, end: range.end },
+        window: range,
       };
     } catch (error) {
       if (

@@ -19,7 +19,7 @@ import {
   filterUsesSourceLocations,
   intervalTotals,
   ledgerFiscalYearEnd,
-  parseDateRange,
+  parseTimeWindow,
   parseFavaOptions,
   parseLedgerFiles,
   periodEquityView,
@@ -530,16 +530,15 @@ export class LedgerFinanceService {
           ledgerErrors,
         };
       }
-      const range = parseDateRange(selectors.time, fiscalYearEnd);
+      const window = parseTimeWindow(selectors.time, fiscalYearEnd);
       // Thread the derived clamp account names so the synthesized opening/
       // retained-earnings/conversion entries land under the ledger's actual
       // equity root and the income-statement predicate uses the real
       // income/expenses roots.
-      const window = { begin: range.begin, end: range.end };
       const clamped = clampDirectives(
         filtered,
-        range.begin,
-        range.end,
+        window.begin,
+        window.end,
         reportAccounts.clamp,
       );
       return {

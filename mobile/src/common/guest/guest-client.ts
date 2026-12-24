@@ -34,6 +34,7 @@ const PUBLIC_OPERATIONS = new Set([
   "LedgerReadContext",
   "BalanceSheet",
   "BalanceSheetBasis",
+  "BalanceSheetOnDay",
   "TrialBalance",
   "IncomeStatement",
   "LedgerPrices",

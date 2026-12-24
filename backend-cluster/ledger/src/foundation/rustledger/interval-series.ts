@@ -545,6 +545,11 @@ function seriesRanges(
 export interface IntervalWindow {
   begin: string;
   end: string; // exclusive
+  /**
+   * The `time` expression names its last day (`2026-12-01 - 2026-12-25`), not a
+   * longer period (`2026-12`): {@link accountBalanceSeries} reads through it.
+   */
+  endsOnDay?: boolean;
 }
 
 /** The last day a window covers: fava's `FilteredLedger.end_date`. */
@@ -738,7 +743,11 @@ function valueGroups(
  * series stopped filtering them in w5/083).
  *
  * The interval that holds `today` (the server's local date by default)
- * counts only entries dated through today, valued at today.
+ * counts only entries dated through today, valued at today. The one exception
+ * is a window that ends on a day the caller named: its last point reads
+ * through that day, as the account trees beside it do. The caller's date need
+ * not be the server's, which is UTC: in a morning east of it, a client's
+ * `2026-12-01 - 2026-12-25` lost everything dated that day (w23-routine/480).
  *
  * `fiscalYearEnd` (the ledger's option, `MM-DD`) defines the `fiscal_year`
  * and `fiscal_quarter` intervals, as in {@link intervalTotals}.
@@ -776,11 +785,16 @@ export function accountBalanceSeries(
     }
   };
   const tomorrow = addDays(today, 1);
+  const namedEnd = window?.endsOnDay ? window.end : undefined;
   return ranges.map((range) => {
     // The interval holding today reads through today, not its end: an entry
     // dated later this month lands in the next day's balance, not this
     // point's, so every client's "now" agrees (w21/1014).
-    if (range.begin <= today && tomorrow < range.end) {
+    if (
+      range.begin <= today &&
+      tomorrow < range.end &&
+      range.end !== namedEnd
+    ) {
       advanceTo(tomorrow);
       const point = {
         date: range.endInclusive,

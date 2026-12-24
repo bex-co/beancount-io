@@ -3,6 +3,7 @@ import {
   filterDirectivesAsync,
   filterDirectives,
   parseDateRange,
+  parseTimeWindow,
   TimeFilterParseError,
   AdvancedFilterParseError,
 } from "../directive-filter";
@@ -1746,6 +1747,32 @@ describe("parseDateRange — a range through a day", () => {
       end: "2027-01-01",
     });
   });
+});
+
+// w23-routine/480: a balance series reads through a last day the caller names.
+describe("parseTimeWindow — whether the end names a day", () => {
+  const endsOnDay = (time: string) =>
+    parseTimeWindow(time, undefined, "2026-12-24").endsOnDay;
+
+  it.each([
+    "2026-12-25",
+    "2026-12-01 - 2026-12-25",
+    "2026-12-01 to 2026-12-31",
+    "2026 - 2026-12-25",
+    "day",
+    "month - day+1",
+    "(month)-25",
+  ])("does in %s", (time) => expect(endsOnDay(time)).toBe(true));
+
+  it.each([
+    "2026",
+    "2026-12",
+    "2026-Q4",
+    "2026-W52",
+    "FY2026",
+    "month",
+    "2026-12-01 - 2026-12",
+  ])("does not in %s", (time) => expect(endsOnDay(time)).toBe(false));
 });
 
 describe("filterDirectives — composition (account + filter + time)", () => {

@@ -5,6 +5,7 @@ import {
   GetLedgerErrorsDocument,
   GetLedgerEntryContextDocument,
   AccountReportDocument,
+  BalanceSheetOnDayDocument,
   AccountJournalDocument,
   LedgerAccountCloseDatesDocument,
   LedgerFiscalYearEndDocument,
@@ -25,6 +26,7 @@ const query = gql`
   }
 `;
 const variables = { ledgerId: "open_ledger/example" };
+const noBalances = { netWorthData: [], assetsData: [], liabilitiesData: [] };
 const originalFetch = globalThis.fetch;
 let requests: { url: string; options: RequestInit }[];
 let response: unknown;
@@ -135,6 +137,25 @@ describe("guest read isolation", () => {
       QueryShellDocument,
       { query: "SELECT 1" },
       { queryShell: { table: { rows: [], types: [] } } },
+    ],
+    // w23-routine/480: Home reads its balances through the phone's date while
+    // that is not the server's.
+    [
+      "day's balances",
+      BalanceSheetOnDayDocument,
+      {
+        day: "2026-12-23",
+        conversion: "at_value",
+        costConversion: "at_cost",
+        unitsConversion: "units",
+        byCostConversion: "units_by_cost",
+      },
+      {
+        market: noBalances,
+        cost: noBalances,
+        units: noBalances,
+        byCost: noBalances,
+      },
     ],
     // w23-routine/314: a fiscal-year budget on Home counts its periods from
     // the ledger's fiscal year end.

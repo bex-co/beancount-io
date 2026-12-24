@@ -1797,12 +1797,13 @@ class DateExpressionParser {
     private readonly today: CalendarDay,
   ) {}
 
-  public parse(): [CalendarDay, CalendarDay] {
-    let range = periodRange(this.period());
+  public parse(): { range: [CalendarDay, CalendarDay]; endsOnDay: boolean } {
+    let last = this.period();
+    let range = periodRange(last);
     if (this.atSeparator()) {
       this.advance();
-      const [, end] = periodRange(this.period());
-      range = [range[0], end];
+      last = this.period();
+      range = [range[0], periodRange(last)[1]];
     }
     if (this.pos < this.tokens.length) throw new DateExpressionError();
     if (compareDays(range[0], range[1]) >= 0) {
@@ -1810,7 +1811,7 @@ class DateExpressionParser {
         "the range ends before it begins. Put the earlier period first, such as 2016-01 - 2016-12",
       );
     }
-    return range;
+    return { range, endsOnDay: last.interval === DAY };
   }
 
   private peekKind(offset = 0): DateTokenKind | undefined {
@@ -1905,18 +1906,34 @@ export function parseDateRange(
   fiscalYearEnd?: FiscalYearEndOption,
   today?: string,
 ): DateRange {
+  const { begin, end } = parseTimeWindow(input, fiscalYearEnd, today);
+  return { begin, end };
+}
+
+/**
+ * {@link parseDateRange} with whether the expression's end names a day
+ * (`2026-12-25`, `2026-12-01 - 2026-12-25`, `day`) rather than a longer period
+ * (`2026-12`, `2026-W52`, `month`). The dates alone cannot say:
+ * `2026-12-01 - 2026-12-31` and `2026-12` span the same days.
+ */
+export function parseTimeWindow(
+  input: string,
+  fiscalYearEnd?: FiscalYearEndOption,
+  today?: string,
+): DateRange & { endsOnDay: boolean } {
   const [year, month, day] = (today ?? localTodayStr())
     .split("-")
     .map((part) => Number.parseInt(part, 10));
   let tokens: DateToken[];
   let range: [CalendarDay, CalendarDay];
+  let endsOnDay: boolean;
   try {
     tokens = tokenizeDateExpression(input);
-    range = new DateExpressionParser(
+    ({ range, endsOnDay } = new DateExpressionParser(
       tokens,
       fiscalYearEndOf(fiscalYearEnd),
       calendarDay(year, month, day),
-    ).parse();
+    ).parse());
   } catch (error) {
     if (error instanceof DateExpressionError) {
       throw new TimeFilterParseError(
@@ -1938,7 +1955,7 @@ export function parseDateRange(
       )
     : undefined;
   if (refusal !== undefined) throw new TimeFilterParseError(input, refusal);
-  return { begin: isoText(range[0]), end: isoText(range[1]) };
+  return { begin: isoText(range[0]), end: isoText(range[1]), endsOnDay };
 }
 
 /** Whether a token names a fiscal period: `FY2026`, `fiscal_year`, `fiscal_quarter`. */

@@ -75,6 +75,7 @@ const HomeScreenImpl = (): JSX.Element => {
     error: ledgerMetaError,
   } = useLedgerReadContext(ledgerId);
 
+  const today = useToday();
   // One balance-sheet query feeds all three curves on the card. Home is the
   // only place net worth is charted; the Accounts tab is account lists only.
   const {
@@ -82,12 +83,11 @@ const HomeScreenImpl = (): JSX.Element => {
     loading: balanceSheetLoading,
     refetch: balanceSheetRefetch,
     error: balanceSheetError,
-  } = useBalanceSheet(ledgerId);
+  } = useBalanceSheet(ledgerId, today);
   // Each curve is carried to today: a balance series ends at the month of the
   // ledger's last entry or price, and 1M/3M/6M count back from its last point,
   // so a month with nothing yet showed the last month's change as this one's
   // (w21/414; account detail does the same since w21/240).
-  const today = useToday();
   const netWorthSeries = useMemo(
     () =>
       carryBalanceToToday(selectNetWorthSeries(currency, balanceSheet), today),
@@ -114,7 +114,7 @@ const HomeScreenImpl = (): JSX.Element => {
     loading: basisLoading,
     refetch: basisRefetch,
     error: basisError,
-  } = useBalanceSheetBasis(ledgerId);
+  } = useBalanceSheetBasis(ledgerId, today);
   const {
     prices,
     managed,
