@@ -101,7 +101,9 @@ a backtick. Pass such text so `bea` receives it exactly as written:
   shell changes nothing inside single quotes. Do not type the text into the
   command in place of `$payee`: inside double quotes the shell still acts on
   `$`, backticks, and `\`. A value written straight into a single-quoted
-  argument, such as `--meta 'invoice:O'\''NEIL-7'`, takes the same `'\''`.
+  argument, such as `--meta 'invoice:"O'\''NEIL-7"'`, takes the same `'\''`.
+  Inside the inner double quotes, also write each `\` as `\\` and each `"`
+  as `\"`: the number `7" PIPE` is `--meta 'invoice:"7\" PIPE"'`.
 - Several entries go through the `batch` recipe's JSON file, which needs no
   shell quoting.
 - A BQL string has no escape character, so wrap a value in the quote it does
@@ -198,19 +200,22 @@ payments; they do not group by client. Amounts net only within one currency, so
 quote each row with its `currency`. A document listed in two currencies, unless
 it was issued in both, is a mismatch (usually a payment booked in the wrong
 currency): show the user its postings, never report it as two debts.
+Keep the `str()`: one entry may hold `invoice: 1042`, a number, and another
+`invoice: "1042"`, text. Without it they are two rows, and a paid invoice
+reads as still owed beside a credit. `42` and `"0042"` stay two invoices.
 
 <!-- recipe: invoice-open -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT any_meta('invoice') AS invoice, min(date) AS first, sum(number) AS open, currency WHERE account = '$receivable' GROUP BY invoice, currency HAVING sum(number) != 0 ORDER BY invoice, currency"
+bea --file "$ledger" --json --no-input query "SELECT str(any_meta('invoice')) AS invoice, min(date) AS first, sum(number) AS open, currency WHERE account = '$receivable' GROUP BY invoice, currency HAVING sum(number) != 0 ORDER BY invoice, currency"
 ```
 
-An empty invoice identity is unexplained receivable money; report it rather
-than assigning it to a document. A bill's open balance is negative: the amount
-still owed to its supplier.
+An empty invoice identity (`null`) is unexplained receivable money; report it
+rather than assigning it to a document. A bill's open balance is negative: the
+amount still owed to its supplier.
 
 <!-- recipe: bill-open -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT any_meta('bill') AS bill, min(date) AS first, sum(number) AS open, currency WHERE account = '$payable' GROUP BY bill, currency HAVING sum(number) != 0 ORDER BY bill, currency"
+bea --file "$ledger" --json --no-input query "SELECT str(any_meta('bill')) AS bill, min(date) AS first, sum(number) AS open, currency WHERE account = '$payable' GROUP BY bill, currency HAVING sum(number) != 0 ORDER BY bill, currency"
 ```
 
 ## Open accounts, then write the confirmed batch
@@ -292,9 +297,11 @@ this does not permit an unrelated invalid open or an unchecked manual write.
 Create the approved JSON array in `batch` (a scratch file), or pass that same
 array on stdin using `--from -`. Use decimal **strings**, not floating-point
 numbers. Each transaction has `date`, `flag`, optional `payee`, `narration`,
-`postings`, optional `meta`, `tags`, and `links`. A cash posting looks like
-this complete example; replace the example's native ID with the source row's
-actual ID. Follow beancount-import's `references/dedup.md` for hashed IDs.
+`postings`, optional `meta`, `tags`, and `links`. In `meta`, an `invoice`,
+`bill`, `client` or `project` value is a string, `"1042"`, never a bare
+number. A cash posting looks like this complete example; replace the example's
+native ID with the source row's actual ID. Follow beancount-import's
+`references/dedup.md` for hashed IDs.
 
 <!-- recipe: batch-json -->
 ```json
@@ -338,9 +345,13 @@ it. Set `entry_date`, `payee`, `narration`, and the postings, for example
 binding statement text as [Statement text in commands](#statement-text-in-commands)
 shows.
 Several transactions at once use the `batch` recipe instead. Approved
-transaction metadata, such as the `client:` and `project:` keys, goes on as a
-repeated `--meta 'key:value'`; metadata on one posting needs the `batch`
-recipe, whose postings take a `meta` object.
+transaction metadata goes on as a repeated `--meta 'key:value'`; metadata on
+one posting needs the `batch` recipe, whose postings take a `meta` object.
+Write an `invoice:`, `bill:`, `client:` or `project:` value in inner double
+quotes, `--meta 'invoice:"1042"'`, so that it is stored as text. Unquoted,
+`1042` is stored as a number, `2026-01-15` as a date, and `bea` 0.3.1 stores
+`0042` as the number 42, another invoice. `due:` takes no inner quotes, so
+that it stays a date: `--meta 'due:2026-02-09'`.
 
 <!-- recipe: transaction -->
 ```sh

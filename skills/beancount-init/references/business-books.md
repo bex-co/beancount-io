@@ -49,6 +49,8 @@ number to add it under. The entry does not wait for that edit.
   is `bill: "<supplier>:<number as printed>"`. A single-document entry carries
   it on the transaction. An entry settling several documents has one receivable
   or payable posting per document, each with its own identity in posting metadata.
+  The identity is text even when it is all digits: `invoice: "1042"`, never
+  `invoice: 1042` (beancount-init's `references/bea-cli.md`, One-off entries).
 - Carry a navigation link on every transaction touching a document:
   `^inv-<number>` or `^bill-<supplier>-<number>`, lowercased and using characters
   Beancount links allow (spaces become hyphens). Metadata assigns amounts;
@@ -56,8 +58,9 @@ number to add it under. The entry does not wait for that edit.
 - An issuing invoice carries its confirmed `client:` and its stated `due:`
   date. A received bill carries its stated `due:`. Read the client and due date
   from the issuing entry when reporting aging; payment entries need not repeat
-  them. Open balances group `any_meta('invoice')` or `any_meta('bill')` on the
-  receivable/payable account, never by client.
+  them. Open balances group `str(any_meta('invoice'))` or
+  `str(any_meta('bill'))` on the receivable/payable account, never by client;
+  `str()` joins an identity stored as a number to the same one stored as text.
 - `import-id` identifies an imported source row, independently of its invoice
   or bill identity. Preserve both when a bank or processor row pays a document.
   An accrual schedule retains its own `accrual:<slug>:<period>` identity.
@@ -75,19 +78,20 @@ receivable money: report it rather than assigning it to a document.
 
 ## Client and project
 
-`client:` and `project:` are optional string metadata, with values explicitly
-named by the user or proposed from the ledger's attributed merchant/payee
-history. Manual entries use the `dimension-prior` read; imports use the same
-merchant matches as their category suggestions. For each key, propose a value
-when every attributed match agrees, citing the count; ask when they disagree.
-With no attributed match, leave the key unset unless the user names a value.
-Show the unset attribution in the proposal or review table when the ledger
-uses these keys elsewhere. The proposal's yes approves the final values.
+`client:` and `project:` are optional string metadata, quoted like an invoice's
+number (`project: "2026"`), with values explicitly named by the user or
+proposed from the ledger's attributed merchant/payee history. Manual entries
+use the `dimension-prior` read; imports use the same merchant matches as their
+category suggestions. For each key, propose a value when every attributed
+match agrees, citing the count; ask when they disagree. With no attributed
+match, leave the key unset unless the user names a value. Show the unset
+attribution in the proposal or review table when the ledger uses these keys
+elsewhere. The proposal's yes approves the final values.
 
 Put a key on the transaction by default; a split posting overrides it with its
-own metadata through the batch recipe. Reports read `any_meta('client')` and
-`any_meta('project')`, including the unattributed bucket so totals tie. Tags or
-new accounts per client/project do not represent this dimension.
+own metadata through the batch recipe. Reports read `str(any_meta('client'))`
+and `str(any_meta('project'))`, including the unattributed bucket so totals
+tie. Tags or new accounts per client/project do not represent this dimension.
 
 ## Figures and workflow boundaries
 

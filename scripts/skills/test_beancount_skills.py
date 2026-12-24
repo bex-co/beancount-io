@@ -1601,6 +1601,16 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)["data"]
 
+    def documented_meta(self, key: str, value: str, skill: str = "beancount-invoices") -> tuple[str, str]:
+        """`--meta` and its argument as `skill` prints it for `key`, its placeholder filled the way
+        bea-cli.md's Statement text in commands says; `shell_recipe` adds the outer single quotes."""
+        text = (SUITE / skill / "SKILL.md").read_text(encoding="utf-8")
+        printed = re.search(rf"`--meta '({key}:[^']*)'`", text)
+        self.assertIsNotNone(printed, f"{skill} prints a --meta for {key}")
+        if '"' in printed[1]:
+            value = value.replace("\\", "\\\\").replace('"', '\\"')
+        return "--meta", re.sub(r"<.*>", lambda _: value, printed[1])
+
     def query_recipe(self, name: str, **placeholders: str):
         """Run a shipped BQL recipe, filling its `<placeholder>` slots."""
         query = " ".join(self.block(name, "sql").split())
@@ -1848,8 +1858,9 @@ class TestBeaRecipes(unittest.TestCase):
         rows = self.recipe("dimension-prior", payee="Pizzeria")["rows"]
         self.assertEqual(rows, [["acme", None, 2], [None, None, 1]])
         # The approved key rides on the one-off recipe as transaction metadata.
-        self.recipe("transaction", extra=("--meta", "client:acme"), entry_date="2026-05-07", payee="Pizzeria",
-                    narration="Team lunch", posting_1="Expenses:Dining 12.50 USD", posting_2="Assets:Checking")
+        self.recipe("transaction", extra=self.documented_meta("client", "acme", "beancount-add"),
+                    entry_date="2026-05-07", payee="Pizzeria", narration="Team lunch",
+                    posting_1="Expenses:Dining 12.50 USD", posting_2="Assets:Checking")
         self.assertIn('client: "acme"', self.target.read_text())
         # A split whose postings belong to different projects goes through the batch.
         self.batch([{
@@ -1873,6 +1884,19 @@ class TestBeaRecipes(unittest.TestCase):
         with self.target.open("a", encoding="utf-8") as books:
             books.write('2026-05-09 * "Bakery" "Bread"\n  Expenses:Dining 3.00 USD\n  Assets:Checking\n')
         self.assertEqual(self.recipe("dimension-prior", payee="Bakery")["rows"], [[None, None, 1]])
+
+    def test_project_named_by_a_year_is_one_project_however_it_was_written(self):
+        with self.target.open("a", encoding="utf-8") as books:
+            # What an unquoted `--meta 'project:2026'` wrote before w1/730: a number.
+            books.write('2026-06-02 * "Hotel" "Offsite"\n  project: 2026\n  Expenses:Dining 200.00 USD\n  Assets:Checking\n')
+        self.shell_recipe(
+            "transaction", extra=self.documented_meta("project", "2026", "beancount-add"), entry_date="2026-06-03",
+            payee="Hotel", narration="Offsite", posting_1="Expenses:Dining 50.00 USD", posting_2="Assets:Checking",
+        )
+        self.assertIn('project: "2026"', self.target.read_text(encoding="utf-8"))
+        self.assertEqual(self.recipe("dimension-prior", payee="Hotel")["rows"], [[None, "2026", 2]])
+        ((project, side, total),) = self.query_recipe("dimension-pnl", **{"'client'": "'project'"})
+        self.assertEqual((project, side, total[0]["units"]["number"]), ("2026", "Expenses", "250.00"))
 
     def test_statement_text_with_quotes_and_shell_metacharacters_round_trips(self):
         # Payees and notes copied from a statement, bound as bea-cli.md's
@@ -3157,21 +3181,97 @@ class TestBeaRecipes(unittest.TestCase):
         balances = {row[0]: row[2] for row in self.query_recipe("account-balances")}
         self.assertEqual(balances["Assets:AccountsReceivable"], "0.00")
 
-    def test_invoice_number_with_a_quote_reads_only_its_own_postings(self):
-        self.open_ledger("Assets:AccountsReceivable", "Income:Services")
-        self.values["receivable"] = "Assets:AccountsReceivable"
-        # Numbers as printed on the documents, issued through the shell like any one-off.
-        for day, invoice in enumerate(["INV-031", "O'NEIL-7", "O'NEIL-70"], 1):
+    def test_invoice_number_is_stored_as_printed_and_reads_only_its_own_postings(self):
+        reference = (SUITE / "beancount-init/references/bea-cli.md").read_text(encoding="utf-8")
+        for number in ("1042", "O'NEIL-7", '7" PIPE'):
+            self.assertIn(f"`--meta {single_quoted(self.documented_meta('invoice', number)[1])}`", reference)
+        self.open_ledger("Assets:Checking", "Assets:AccountsReceivable", "Income:Services")
+        self.values.update(receivable="Assets:AccountsReceivable", today="2026-10-31")
+        # Numbers as printed on the documents, issued through the shell like any one-off. Unquoted, Beancount
+        # would read 1042, 42 and 1042.50 as numbers and 2026-10-04 as a date, and bea 0.3.1 0042 as 42.
+        numbers = ["INV-031", "O'NEIL-7", "O'NEIL-70", "1042", "0042", "42", "1042.50", "2026-10-04", "INV 7 B",
+                   '7" PIPE', r"A\n-$HOME-$(touch substituted)-`touch substituted`"]
+        for day, invoice in enumerate(numbers, 1):
             self.shell_recipe(
-                "transaction", extra=("--meta", f"invoice:{invoice}"),
-                entry_date=f"2026-10-0{day}", payee="Client", narration=f"Invoice {invoice}",
+                "transaction",
+                extra=(*self.documented_meta("invoice", invoice), *self.documented_meta("client", "2026"),
+                       *self.documented_meta("due", "2026-10-30")),
+                entry_date=f"2026-10-{day:02}", payee="Client", narration=f"Invoice {invoice}",
                 posting_1=f"Assets:AccountsReceivable {day}00.00 USD", posting_2="Income:Services",
             )
         self.recipe("check")
-        for day, invoice in enumerate(["INV-031", "O'NEIL-7", "O'NEIL-70"], 1):
+        self.assertFalse((self.root / "substituted").exists())
+        written = self.target.read_text(encoding="utf-8")
+        for line in ('  invoice: "1042"\n', '  invoice: "0042"\n', '  client: "2026"\n', "  due: 2026-10-30\n"):
+            self.assertIn(line, written)
+        # Every number reads back as printed, one invoice each, and its due date still counts days.
+        aging = self.recipe("invoice-aging")["rows"]
+        self.assertEqual([(r[0], r[1], r[5], r[6]) for r in aging],
+                         [(number, "2026", 1, f"{day}00.00") for day, number in enumerate(numbers, 1)])
+        self.assertEqual([(r[0], r[2]) for r in self.recipe("invoice-open")["rows"]],
+                         sorted((number, f"{day}00.00") for day, number in enumerate(numbers, 1)))
+        for day, invoice in enumerate(numbers, 1):
+            if '"' in invoice:
+                continue  # BQL's other quote, as Statement text in commands says.
             with self.subTest(invoice=invoice):
                 rows = self.shell_recipe("invoice-postings", invoice=invoice)["rows"]
                 self.assertEqual([(r[2], r[3]) for r in rows], [(f"Invoice {invoice}", f"{day}00.00")])
+        # One payment for them all goes through the batch, whose postings name the same documents.
+        self.batch([{"date": "2026-10-20", "flag": "*", "payee": "Client", "narration": "Payment", "postings": [
+            *(leg("Assets:AccountsReceivable", f"-{day}00.00", invoice=number) for day, number in enumerate(numbers, 1)),
+            leg("Assets:Checking", f"{sum(range(len(numbers) + 1))}00.00"),
+        ]}])
+        self.recipe("batch")
+        self.assertEqual(self.recipe("invoice-open")["rows"], [])
+        self.assertEqual(self.recipe("invoice-aging")["rows"], [])
+
+    def test_document_stored_as_a_number_and_as_text_is_one_document(self):
+        # Books written before the recipes quoted the identity, or typed by hand, hold both forms (w1/730).
+        receivable, payable = "Assets:AccountsReceivable", "Liabilities:AccountsPayable"
+
+        def entry(day, meta, account, amount, other="Income:Services", terms=""):
+            identity = f"  {meta}\n" if meta else ""
+            return f'2026-{day} * "Party" "Entry"\n{identity}{terms}  {account}  {amount} USD\n  {other}\n'
+
+        terms = '  client: "acme"\n  due: 2026-02-09\n'
+        self.open_ledger("Assets:Checking", receivable, payable, "Income:Services", "Expenses:Printing", body="".join([
+            # Paid in full, in both orders.
+            entry("01-10", "invoice: 1042", receivable, "1000.00", terms=terms),
+            entry("02-05", 'invoice: "1042"', receivable, "-1000.00", "Assets:Checking"),
+            entry("01-11", 'invoice: "1043"', receivable, "500.00", terms=terms),
+            entry("02-06", "invoice: 1043", receivable, "-500.00", "Assets:Checking"),
+            # Paid in part: one row, with the terms of the entry that issued it.
+            entry("01-12", "invoice: 1044", receivable, "300.00", terms=terms),
+            entry("02-07", 'invoice: "1044"', receivable, "-240.00", "Assets:Checking"),
+            entry("01-13", "invoice: 1042.50", receivable, "10.00"),
+            entry("02-08", 'invoice: "1042.50"', receivable, "-4.00", "Assets:Checking"),
+            # Another invoice each: a leading zero, and texts that no missing value may join.
+            entry("01-14", 'invoice: "0042"', receivable, "12.00"),
+            entry("01-15", "invoice: 42", receivable, "13.00"),
+            entry("01-16", 'invoice: "None"', receivable, "17.00"),
+            entry("01-17", 'invoice: ""', receivable, "16.00"),
+            # No identity: receivable money no document explains, in one row of its own.
+            entry("01-18", "", receivable, "14.00"),
+            entry("01-19", "", receivable, "15.00"),
+            entry("01-10", "bill: 7781", payable, "-80.00", "Expenses:Printing"),
+            entry("02-05", 'bill: "7781"', payable, "80.00", "Assets:Checking"),
+            entry("01-11", 'bill: "7782"', payable, "-70.00", "Expenses:Printing"),
+            entry("02-06", "bill: 7782", payable, "20.00", "Assets:Checking"),
+        ]))
+        self.values.update(receivable=receivable, payable=payable, today="2026-03-31")
+        expected = [(None, "29.00"), ("", "16.00"), ("0042", "12.00"), ("1042.50", "6.00"),
+                    ("1044", "60.00"), ("42", "13.00"), ("None", "17.00")]
+        self.assertEqual([(r[0], r[2]) for r in self.recipe("invoice-open")["rows"]], expected)
+        aging = {r[0]: r[1:] for r in self.recipe("invoice-aging")["rows"]}
+        self.assertEqual({invoice: row[-2] for invoice, row in aging.items()}, dict(expected))
+        self.assertEqual(aging["1044"], ["acme", "2026-01-12", "2026-02-09", 78, 50, "60.00", "USD"])
+        self.assertEqual([(r[0], r[2]) for r in self.recipe("bill-open")["rows"]], [("7782", "-50.00")])
+        self.assertEqual([(r[0], r[-2]) for r in self.recipe("bill-aging")["rows"]], [("7782", "-50.00")])
+        # The read of one invoice finds the same postings as the read of them all.
+        for invoice, amounts in (("1042", [1000, -1000]), ("1044", [300, -240]), ("42", [13]), ("0042", [12])):
+            with self.subTest(invoice=invoice):
+                rows = self.recipe("invoice-postings", invoice=invoice)["rows"]
+                self.assertEqual([Decimal(r[3]) for r in rows], amounts)
 
     def test_bill_open_balances_follow_partial_payments(self):
         self.open_ledger("Assets:Checking", "Liabilities:AccountsPayable", "Expenses:Printing")

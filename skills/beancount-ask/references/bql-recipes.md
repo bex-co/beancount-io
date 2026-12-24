@@ -195,11 +195,11 @@ Rules the prose must obey:
 
 ## 10. Profit by client or project
 
-When entries carry the suite's `client:` or `project:` metadata (the Business books convention), report by it with `any_meta`, which reads a posting's own key first and the transaction's otherwise, so a split expense counts each part once under its own value. Income accumulates negative, so a key's profit is the negated sum of its two rows. Swap `'client'` for `'project'` to report by project.
+When entries carry the suite's `client:` or `project:` metadata (the Business books convention), report by it with `any_meta`, which reads a posting's own key first and the transaction's otherwise, so a split expense counts each part once under its own value. Income accumulates negative, so a key's profit is the negated sum of its two rows. Swap `'client'` for `'project'` to report by project. Keep the `str()`: `project: 2026` on one entry and `project: "2026"` on another are a number and text, two rows without it.
 
 <!-- recipe: dimension-pnl -->
 ```sql
-SELECT any_meta('client') AS client, root(account, 1) AS side, sum(weight) AS total
+SELECT str(any_meta('client')) AS client, root(account, 1) AS side, sum(weight) AS total
 WHERE account ~ '^(Income|Expenses):' AND date >= 2026-06-01 AND date < 2026-07-01
 GROUP BY client, side ORDER BY client, side
 ```

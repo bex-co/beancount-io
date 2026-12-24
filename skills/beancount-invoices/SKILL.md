@@ -132,7 +132,7 @@ Add this transaction to ./ledger.beancount? (yes/no)
 
 ### 4. Write + Verify
 
-After the yes: approved opens first (the `open-with-role` recipe with `role` bound to `operating` for a receivable, payable or collected-tax account, the `open` recipe for any other), then the entry — the `transaction` recipe with `--meta 'invoice:<number>'` (plus `client:` and `due:` when issuing) and `--link`, or the `batch` recipe when receivable postings carry their own `meta` — then the root check:
+After the yes: approved opens first (the `open-with-role` recipe with `role` bound to `operating` for a receivable, payable or collected-tax account, the `open` recipe for any other), then the entry. An entry about one document is the `transaction` recipe with `--link` and `--meta 'invoice:"<number>"'` (a bill: `--meta 'bill:"<supplier>:<number>"'`), plus, when recording the document itself, `--meta 'client:"<client>"'` on an invoice and `--meta 'due:<date>'` when it states one. Keep the inner quotes: without them a number that is all digits is stored as a number, not text (beancount-init's `references/bea-cli.md`, One-off entries; its Statement text in commands covers a value that holds a quote or a backslash). When the receivable or payable postings carry their own `meta`, the entry goes through the `batch` recipe. Then the root check:
 
 ```sh
 bea --file "$ledger" --json --no-input check
@@ -146,14 +146,14 @@ A read-only answer; nothing is proposed or written. Bind `today` to today's date
 
 <!-- recipe: invoice-aging -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT any_meta('invoice') AS invoice, first(any_meta('client')) AS client, min(date) AS issued, first(any_meta('due')) AS due, $today - min(date) AS days_outstanding, $today - first(any_meta('due')) AS days_past_due, sum(number) AS open, currency WHERE account = '$receivable' GROUP BY invoice, currency HAVING sum(number) != 0 ORDER BY issued, invoice, currency"
+bea --file "$ledger" --json --no-input query "SELECT str(any_meta('invoice')) AS invoice, first(any_meta('client')) AS client, min(date) AS issued, first(any_meta('due')) AS due, $today - min(date) AS days_outstanding, $today - first(any_meta('due')) AS days_past_due, sum(number) AS open, currency WHERE account = '$receivable' GROUP BY invoice, currency HAVING sum(number) != 0 ORDER BY issued, invoice, currency"
 ```
 
 Bills read the same way:
 
 <!-- recipe: bill-aging -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT any_meta('bill') AS bill, min(date) AS received, first(any_meta('due')) AS due, $today - min(date) AS days_outstanding, $today - first(any_meta('due')) AS days_past_due, sum(number) AS open, currency WHERE account = '$payable' GROUP BY bill, currency HAVING sum(number) != 0 ORDER BY received, bill, currency"
+bea --file "$ledger" --json --no-input query "SELECT str(any_meta('bill')) AS bill, min(date) AS received, first(any_meta('due')) AS due, $today - min(date) AS days_outstanding, $today - first(any_meta('due')) AS days_past_due, sum(number) AS open, currency WHERE account = '$payable' GROUP BY bill, currency HAVING sum(number) != 0 ORDER BY received, bill, currency"
 ```
 
 Present each row, oldest first: document, client or supplier, issued, due, days past due (negative is not yet due), and open amount with its currency. A document with no due date shows its days outstanding only; never assume terms. A document with rows in two currencies, unless it was issued in both, is a mismatch to show the user with its postings, not two debts; the row a payment made alone has no client or due date. Then tie out within each currency, never across: the open amounts in a currency must sum to the account's balance in it from this read, quoted beside them; a difference is receivable or payable money no document explains, reported as such.

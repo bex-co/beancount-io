@@ -76,7 +76,7 @@ Ask for anything missing. Never guess an amount, an account, or the date of a pa
 
 <!-- recipe: dimension-prior -->
 ```sh
-bea --file "$ledger" --json --no-input query "SELECT any_meta('client') AS client, any_meta('project') AS project, count(id) AS postings WHERE coalesce(payee, narration) = \"$payee\" AND account ~ '^(Income|Expenses):' GROUP BY client, project ORDER BY postings DESC"
+bea --file "$ledger" --json --no-input query "SELECT str(any_meta('client')) AS client, str(any_meta('project')) AS project, count(id) AS postings WHERE coalesce(payee, narration) = \"$payee\" AND account ~ '^(Income|Expenses):' GROUP BY client, project ORDER BY postings DESC"
 ```
 
 **A request to change an existing entry is not part of this workflow, even in the same message.** This skill only adds entries, and every write waits for the confirmation in step 4. When a request also asks to edit, move, or delete an entry already in the ledger (a payee rename, a wrong amount, a duplicate), do not make that change before the yes, after it, or as part of the proposal. Find the entry, show its file and line, say that this workflow leaves existing entries to the user, and propose only the new entries.
@@ -131,7 +131,7 @@ Add this transaction to ./transactions/2026.beancount? (yes/no)
 After the yes, use the recipes in beancount-init's `references/bea-cli.md`, each with `--file "$ledger"` and `--into`:
 
 1. Approved opens with the `open` recipe (the staged two-step when the ledger refuses an unused account), or `open-with-role` for an account whose cash-flow class its root gets wrong: `operating` for the business accounts beancount-init's `references/business-books.md` lists, `cash` for a bank or wallet not named like one.
-2. One transaction with the `transaction` recipe, repeating `--posting` per leg and adding `--meta 'client:<value>'` or `--meta 'project:<value>'` for an approved key; several transactions, or a split whose postings carry different keys, with the `batch` recipe (a posting's `meta`).
+2. One transaction with the `transaction` recipe, repeating `--posting` per leg and adding `--meta 'client:"<value>"'` or `--meta 'project:"<value>"'` for an approved key (the inner quotes keep a value such as `2026` text); several transactions, or a split whose postings carry different keys, with the `batch` recipe (a posting's `meta`).
 3. A close, price, or note with its recipe.
 4. The root check:
 
