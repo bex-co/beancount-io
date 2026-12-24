@@ -187,13 +187,103 @@ export const page = {
   restart: (_downMs: number): void => undefined,
 };
 
+const { styleModule, scrollIntoView } = cmView.EditorView;
+const SCROLL_EFFECT = (scrollIntoView(0) as any).type;
+const PADDING = 4;
+
+/**
+ * The text as a phone lays it out: rows that wrap where the width ends, at the
+ * font size of the state's own theme, and an offset the browser keeps within
+ * the file.
+ */
+class PageLayout {
+  rowHeight: number;
+  /** Where each row starts in the text. */
+  rows: number[] = [];
+  private offset = 0;
+  constructor(state: cmState.EditorState) {
+    const css = state
+      .facet(styleModule)
+      .map((module) => module.getRules())
+      .join("\n");
+    const px = Number(/\.cm-content [^}]*font-size: (\d+)px/.exec(css)?.[1]);
+    this.rowHeight = px * 1.6;
+    const columns = Math.floor(340 / (px * 0.6));
+    for (let n = 1; n <= state.doc.lines; n++) {
+      const { from, length } = state.doc.line(n);
+      for (let at = 0; at === 0 || at < length; at += columns) {
+        this.rows.push(from + at);
+      }
+    }
+  }
+  get scrollTop() {
+    return this.offset;
+  }
+  set scrollTop(offset: number) {
+    const end = 2 * PADDING + this.rows.length * this.rowHeight - 600;
+    this.offset = Math.max(0, Math.min(offset, end));
+  }
+  /** The top of the row a position is in, on screen. */
+  topOf(pos: number) {
+    const row = this.rows.findLastIndex((from) => from <= pos);
+    return PADDING + row * this.rowHeight - this.offset;
+  }
+  /** The start of the row at a height on screen. */
+  rowAt(y: number) {
+    const row = Math.floor((y - PADDING + this.offset) / this.rowHeight);
+    return this.rows[Math.max(0, Math.min(row, this.rows.length - 1))];
+  }
+}
+
 /** `EditorView` without a page: the real state, dispatches and listeners. */
 class PageView {
   state: cmState.EditorState;
-  scrollDOM = { style: {}, scrollTop: 0, clientHeight: 600 };
+  layout: PageLayout;
+  scrollDOM: any;
+  contentDOM = { getBoundingClientRect: () => ({ left: 50 }) };
+  documentPadding = { top: PADDING, bottom: PADDING };
   constructor({ state }: { state: cmState.EditorState }) {
     this.state = state;
+    this.layout = new PageLayout(state);
+    const layout = () => this.layout;
+    this.scrollDOM = {
+      style: {},
+      clientHeight: 600,
+      getBoundingClientRect: () => ({ top: 0 }),
+      get scrollTop() {
+        return layout().scrollTop;
+      },
+      set scrollTop(offset: number) {
+        layout().scrollTop = offset;
+      },
+    };
     page.view = this;
+  }
+  get defaultLineHeight() {
+    return this.layout.rowHeight;
+  }
+  posAtCoords = ({ y }: { y: number }) => this.layout.rowAt(y);
+  coordsAtPos = (pos: number) => ({ top: this.layout.topOf(pos) });
+  /**
+   * Lays the new state out. CodeMirror 6.43 scrolls to what a transaction asks
+   * for. Without that it adds what the text above the first row grew or shrank
+   * by to the offset, which the browser has pulled back to the end by then.
+   */
+  private lay(transaction: cmState.Transaction) {
+    const before = this.layout;
+    this.layout = new PageLayout(this.state);
+    this.layout.scrollTop = before.scrollTop;
+    const target = transaction.effects.find((e) => e.is(SCROLL_EFFECT));
+    const { range, y, yMargin } = (target?.value ?? {}) as any;
+    if (y === "start") {
+      this.layout.scrollTop += this.layout.topOf(range.head) - yMargin;
+    } else if (!transaction.docChanged) {
+      const first = this.state.doc.lineAt(before.rowAt(PADDING)).from;
+      this.layout.scrollTop +=
+        this.layout.topOf(first) +
+        this.layout.scrollTop -
+        (before.topOf(first) + before.scrollTop);
+    }
   }
   // Bound: CodeMirror's commands take it off the view.
   dispatch = (spec: cmState.Transaction | cmState.TransactionSpec) => {
@@ -201,6 +291,7 @@ class PageView {
     const transaction =
       spec instanceof cmState.Transaction ? spec : startState.update(spec);
     this.state = transaction.state;
+    this.lay(transaction);
     const { docChanged, state } = transaction;
     const update: any = {
       view: this,
@@ -215,6 +306,7 @@ class PageView {
   };
   setState(state: cmState.EditorState) {
     this.state = state;
+    this.layout = new PageLayout(state);
   }
   scrollSnapshot = () => cmView.EditorView.scrollIntoView(0);
   requestMeasure() {}

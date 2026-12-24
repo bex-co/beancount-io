@@ -50,6 +50,7 @@ import { amountRuns, lineColumns } from "./amount-runs";
 import { EDITOR_LINE_SEPARATOR, editorText, pastedText } from "./editor-text";
 import { type InputChange, undoPeriodShortcut } from "./period-shortcut";
 import { editorHistory, isTextReplaced, replaceText } from "./replace-text";
+import { placeAtNewSize } from "./text-size-place";
 import {
   beancountIndent,
   copyBeancountState,
@@ -655,7 +656,8 @@ export default function CodeEditor({
     });
   }, [beancount]);
 
-  // Reconfigure only theme extensions, preserving document, selection, and undo.
+  // Reconfigure only theme extensions, preserving document, selection, undo, and
+  // the reader's place.
   // Compare by value: the DOM bridge re-serializes props on every native
   // render, so `editorTheme` is a new object each time even when nothing
   // changed, and reconfiguring on reference change alone would leak style
@@ -667,14 +669,18 @@ export default function CodeEditor({
     ) {
       return;
     }
+    const sizeRatio = fontSize / appliedFontSizeRef.current;
     appliedThemeRef.current = editorTheme;
     appliedFontSizeRef.current = fontSize;
     const view = viewRef.current;
     if (!view) return;
     view.dispatch({
-      effects: themeCompartmentRef.current.reconfigure(
-        buildThemeExtensions(editorTheme, fontSize),
-      ),
+      effects: [
+        themeCompartmentRef.current.reconfigure(
+          buildThemeExtensions(editorTheme, fontSize),
+        ),
+        placeAtNewSize(view, sizeRatio),
+      ],
     });
   }, [editorTheme, fontSize]);
 
