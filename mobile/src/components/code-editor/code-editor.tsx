@@ -1,6 +1,6 @@
 "use dom";
 
-import { type Ref, useEffect, useRef } from "react";
+import { type Ref, useCallback, useEffect, useRef } from "react";
 import {
   useDOMImperativeHandle,
   type DOMImperativeFactory,
@@ -76,6 +76,20 @@ export type EditorDocumentSpec = {
   savedValue?: string;
 };
 
+/**
+ * A text the screen saved outside the editor's own Save (Overwrite, Recreate):
+ * "unsaved" is measured against it from now on. The editor keeps its own text,
+ * which the screen's copy trails by whatever was typed since the last draft
+ * (w23-routine/489).
+ */
+export type SavedSpec = {
+  text: string;
+  /** The document it was saved for: a later one brings its own saved text. */
+  epoch: number;
+  /** Changes with every save, so the same text saved again counts again. */
+  seq: number;
+};
+
 /** Where the editor reports its text, debounced; set by the component. */
 type DraftSink = {
   send: ((text: string, epoch: number) => void) | undefined;
@@ -92,6 +106,7 @@ export type CodeEditorProps = {
   ref?: Ref<CodeEditorRef>;
   dom?: DOMProps;
   documentSpec: EditorDocumentSpec;
+  savedSpec?: SavedSpec | null;
   onEdit: (epoch: number, revision: number, isDirty: boolean) => Promise<void>;
   onSave: (value: string, epoch: number, revision: number) => Promise<boolean>;
   /**
@@ -401,6 +416,7 @@ function jumpToEditorLine(
 export default function CodeEditor({
   ref,
   documentSpec,
+  savedSpec,
   onEdit,
   onSave,
   onReady,
@@ -461,6 +477,18 @@ export default function CodeEditor({
       : undefined;
   }, [onDraft]);
 
+  // A save finished: edits made since it began are still unsaved.
+  const markSaved = useCallback((document: Text) => {
+    savedDocumentRef.current = document;
+    const view = viewRef.current;
+    if (!view) return;
+    void onEditRef.current(
+      documentEpochRef.current,
+      editRevisionRef.current,
+      !view.state.doc.eq(document),
+    );
+  }, []);
+
   requestSaveRef.current = () => {
     const view = viewRef.current;
     if (!view || appliedAccessRef.current) return;
@@ -475,15 +503,7 @@ export default function CodeEditor({
     void onSaveRef
       .current(content, epoch, revision)
       .then((saved) => {
-        if (!saved || epoch !== documentEpochRef.current) return;
-        savedDocumentRef.current = document;
-        const latestView = viewRef.current;
-        if (!latestView) return;
-        void onEditRef.current(
-          epoch,
-          editRevisionRef.current,
-          !latestView.state.doc.eq(savedDocumentRef.current),
-        );
+        if (saved && epoch === documentEpochRef.current) markSaved(document);
       })
       .catch(() => undefined);
   };
@@ -598,6 +618,14 @@ export default function CodeEditor({
     }
     return undefined;
   }, [documentSpec.epoch, documentSpec.value, documentSpec.savedValue]);
+
+  // Below the effect above, so the epoch is that of the document on screen. A
+  // text saved for an earlier one is skipped: the web view has restarted since,
+  // and the draft put back came with its own saved text.
+  useEffect(() => {
+    if (savedSpec?.epoch !== documentEpochRef.current) return;
+    markSaved(Text.of(editorText(savedSpec.text).split("\n")));
+  }, [markSaved, savedSpec?.epoch, savedSpec?.seq, savedSpec?.text]);
 
   useEffect(() => {
     appliedLanguageRef.current = beancount;

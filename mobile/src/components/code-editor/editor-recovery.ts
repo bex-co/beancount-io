@@ -20,13 +20,17 @@ export type EditorRecovery = {
   /**
    * The text as saved: the saved text only. The latest stays whatever the editor
    * has reported since the save began, so keystrokes typed during "Saving…" are
-   * not put back to the saved text by a later restart, Overwrite or Recreate
-   * (w21/689).
+   * not put back to the saved text by a later restart, or missing from Copy &
+   * Reload (w21/689).
    */
   saved(text: string): void;
   /** The latest text reported by the editor. */
   draft(text: string): void;
-  /** The latest text the editor reported, saved or not. */
+  /**
+   * The latest text the editor reported, saved or not. It trails the editor by
+   * what was typed since the last pause: never put it back into a page that is
+   * still up (w23-routine/489).
+   */
   latest(): string;
   /**
    * The page says it is ready. Null for the first time; afterwards the page is

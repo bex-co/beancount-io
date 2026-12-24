@@ -78,6 +78,7 @@ import CodeEditor, {
   type CodeEditorRef,
   type EditorDocumentSpec,
   type InsertSpec,
+  type SavedSpec,
 } from "@/components/code-editor/code-editor";
 import {
   applyEditorEdit,
@@ -881,14 +882,13 @@ function LedgerFileEditorSession({
   // A save that bypassed the editor's own (Overwrite, Recreate) leaves its
   // saved-text baseline at the text first loaded, so reverting the edit read
   // as no change: Save stayed grey and Back left without asking (w21/522). The
-  // editor is handed the text it had, against the text just saved.
-  const rebaseOnSaved = useCallback((latest: string, saved: string) => {
-    const epoch = documentEpochRef.current + 1;
-    documentEpochRef.current = epoch;
-    resetRevisionTracker(revisionTrackerRef.current);
-    setDocumentSpec({ value: latest, epoch, savedValue: saved });
-    setHasUnsavedChanges(latest !== saved);
-    setInsertSpec(null);
+  // editor is told the text just saved and reports whether its own differs. It
+  // is not handed a text to show: the draft here lacks what was typed in the
+  // last moments, and putting it back dropped those keys (w23-routine/489).
+  const [savedSpec, setSavedSpec] = useState<SavedSpec | null>(null);
+  const rebaseOnSaved = useCallback((text: string) => {
+    const epoch = documentEpochRef.current;
+    setSavedSpec((last) => ({ text, epoch, seq: (last?.seq ?? 0) + 1 }));
   }, []);
 
   // Take the sha of the version on the server, not its text, and save over it.
@@ -906,8 +906,7 @@ function LedgerFileEditorSession({
           return;
         }
         if (await handleSaveRef.current?.(content, epoch, revision, true)) {
-          // What is in the editor now, which includes anything typed while it saved.
-          rebaseOnSaved(recoveryRef.current.latest(), content);
+          rebaseOnSaved(content);
         }
       } finally {
         endRestore();
@@ -1000,8 +999,7 @@ function LedgerFileEditorSession({
         }
         haptics.success();
         savedThisSessionRef.current = true;
-        if (epoch === documentEpochRef.current)
-          rebaseOnSaved(recoveryRef.current.latest(), content);
+        rebaseOnSaved(content);
         void invalidateLedgerData(client, "file");
       } catch (err: unknown) {
         if (isAuthTeardownError(err)) return;
@@ -1457,6 +1455,7 @@ function LedgerFileEditorSession({
               ref={editorRef}
               readOnly={!canWrite}
               documentSpec={documentSpec}
+              savedSpec={savedSpec}
               onEdit={handleEdit}
               onSave={handleSave}
               onReady={handleEditorReady}

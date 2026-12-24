@@ -3,10 +3,12 @@ import path from "path";
 import { createEditorRecovery } from "../../../components/code-editor/editor-recovery";
 
 /**
- * w21/522: Overwrite and Recreate save outside the editor's own save, so its
- * saved-text baseline stayed at the text first loaded and a revert read as no
- * change. Source checks (the screen needs the native runtime), with the
- * recovery's `latest()` the screen reads to keep what was typed meanwhile.
+ * w21/707: Overwrite and Recreate retry a save that failed, and what was typed
+ * since it began is newer than the text they resend. Source checks (the screen
+ * needs the native runtime), with the recovery's `latest()`, which a restarted
+ * web view and Copy & Reload take. What the editor shows and counts as unsaved
+ * once they succeed (w21/522, w23-routine/489) is run in
+ * `typing-across-overwrite.test.ts`.
  */
 const screen = fs
   .readFileSync(path.join(__dirname, "..", "index.tsx"), "utf8")
@@ -14,43 +16,10 @@ const screen = fs
 const body = (from: string, to: string) =>
   screen.slice(screen.indexOf(from), screen.indexOf(to, screen.indexOf(from)));
 
-describe("after Overwrite or Recreate succeeds", () => {
-  it("hands the editor the text it had against the text just saved", () => {
-    const rebase = body("constrebaseOnSaved", "constoverwriteRemote");
-    expect(
-      rebase.includes("setDocumentSpec({value:latest,epoch,savedValue:saved})"),
-    ).toBe(true);
-    expect(
-      rebase.includes("resetRevisionTracker(revisionTrackerRef.current)"),
-    ).toBe(true);
-    expect(rebase.includes("setHasUnsavedChanges(latest!==saved)")).toBe(true);
-  });
-
-  // w21/689: the text is read after the save, so what was typed meanwhile stays.
-  it("is done by Overwrite once its save succeeds, on the editor's text then", () => {
-    const overwrite = body(
-      "constoverwriteRemote=",
-      "[rebaseOnSaved,refetch,t],",
-    );
-    const save = overwrite.indexOf(
-      "handleSaveRef.current?.(content,epoch,revision,true)",
-    );
-    const rebase = overwrite.indexOf(
-      "rebaseOnSaved(recoveryRef.current.latest(),content)",
-    );
-    expect(save > -1 && rebase > save).toBe(true);
-  });
-
-  it("is done by Recreate once the file is created, on the editor's text then", () => {
-    const recreate = body("constrecreateFile=", "consthandleSave=");
-    expect(
-      recreate.includes("rebaseOnSaved(recoveryRef.current.latest(),content)"),
-    ).toBe(true);
-  });
-
-  // w21/707: both retry a save that failed, with the text it sent. Marking that
-  // text the latest again put back what was typed while the first save ran.
-  it("does not mark the retried text the latest again", () => {
+describe("Overwrite and Recreate", () => {
+  // Marking the text they resend the latest again put back what was typed
+  // while the first save ran.
+  it("do not mark the retried text the latest again", () => {
     const recreate = body("constrecreateFile=", "consthandleSave=");
     expect(recreate.includes("recoveryRef.current.saving(")).toBe(false);
     const save = body("consthandleSave=", "returntrue;");
@@ -69,7 +38,7 @@ describe("the recovery's latest text", () => {
     recovery.loaded("L1\n");
     recovery.saving("L1\nAAA\n");
     recovery.draft("L1\nAAA\nBBB\n");
-    // The Overwrite's save of the same text, then the rebase reads latest().
+    // The Overwrite's save of the same text.
     recovery.saved("L1\nAAA\n");
     expect(recovery.latest()).toBe("L1\nAAA\nBBB\n");
   });
