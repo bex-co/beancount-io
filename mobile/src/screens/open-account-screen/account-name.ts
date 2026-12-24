@@ -53,11 +53,15 @@ export type AccountNameValidation =
       component: string;
     };
 
-/** Join a selected root to a user-entered sub-path. */
+/**
+ * Join a selected root to a user-entered sub-path. What Open Account previews,
+ * checks and writes all comes from here, so words the field still shows apart
+ * are one component in each of them.
+ */
 export function composeAccountName(rootName: string, subPath: string): string {
   // NFC, so a keyboard's decomposed "É" (E + U+0301) is written composed and
   // the already-open check compares like with like (w21/041).
-  const components = subPath
+  const components = joinTypedWords(subPath)
     .normalize("NFC")
     .split(":")
     .map((component) => withoutInvisibleMarks(component).trim())
@@ -123,20 +127,20 @@ export function rootButtonLabel(
 }
 
 /**
- * Words with a space between them join into one component as they are typed or
- * pasted, as they do after a root (w21/255): "Credit Card" and
- * "Assets:Credit Card" gave different results, the first refused (w21/628). A
- * trailing space, the one just typed after a word, is left alone so typing the
- * next word is not fought.
+ * Words with a space between them join into one component, as they do after a
+ * pasted root (w21/255): "Credit Card" and "Assets:Credit Card" gave different
+ * names, the first refused (w21/628). A single word keeps its case, with or
+ * without a space after it.
  *
- * The gaps the Pinyin keyboard shows between syllables are not such spaces, and
- * the text goes back exactly as it came while they are its only ones: any other
- * value ends the word being typed, so `kafei` became `KaFei` and 咖啡 was never
- * offered (w23-routine/501).
+ * Only the name is joined, never the text in the field: any value but the one
+ * the keyboard sent ends the word an input method is composing, so `Vis ` and
+ * then `xin` left `VisXin` and 信用卡 was never offered (w23-routine/505). The
+ * gaps the Pinyin keyboard shows between syllables are not typed spaces
+ * (w23-routine/501).
  */
 function joinTypedWords(typed: string): string {
   const words = withoutComposingGaps(typed);
-  return /\S\s+\S/.test(words) ? joinPrefillWords(words) : typed;
+  return /\S\s+\S/.test(words) ? joinPrefillWords(words) : words;
 }
 
 function splitPrefillRoot(
@@ -165,7 +169,8 @@ function splitPrefillRoot(
  * (w21/004). Only a root followed by `:` is peeled — a bare `Assets` may still
  * be the start of a component — and the rest stays verbatim, so validation
  * still refuses what the user actually typed. Text without a leading root is
- * returned unchanged under the current root.
+ * returned unchanged under the current root, spaces included:
+ * `composeAccountName` joins its words.
  */
 export function peelTypedRoot(
   typed: string,
@@ -178,7 +183,7 @@ export function peelTypedRoot(
   );
   return root
     ? splitPrefillAccountName(typed, root, roots)
-    : { rootPrefix: currentRoot, subPath: joinTypedWords(typed) };
+    : { rootPrefix: currentRoot, subPath: typed };
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   typedCurrencyCode,
   typedSubPathIssue,
   type AccountNameValidationReason,
+  type AccountRootPrefix,
   validateAccountName,
 } from "../screens/open-account-screen/account-name";
 import { buildOpenAccountEntry } from "../screens/open-account-screen/open-account-entry";
@@ -441,6 +442,12 @@ describe("openAccountSubmitState", () => {
   });
 });
 
+/** The name Open Account makes of a text typed or pasted into its field. */
+function typedName(typed: string, currentRoot: AccountRootPrefix): string {
+  const { rootPrefix, subPath } = peelTypedRoot(typed, currentRoot);
+  return composeAccountName(rootPrefix, subPath);
+}
+
 // A full name typed or pasted into the sub-path used to compose under the
 // selected root again: `Assets:Assets:Bank:Checking` (w21/004).
 describe("peelTypedRoot", () => {
@@ -784,20 +791,44 @@ describe("Open Account against decomposed Unicode", () => {
 });
 
 // w21/628: "Credit Card" was refused while "Assets:Credit Card" became CreditCard.
-describe("peelTypedRoot joins words with or without a root", () => {
-  it("gives the same name for the same words", () => {
-    const bare = peelTypedRoot("Credit Card", "Liabilities");
-    const rooted = peelTypedRoot("Liabilities:Credit Card", "Assets");
-    expect(bare).toEqual({ rootPrefix: "Liabilities", subPath: "CreditCard" });
-    expect(rooted).toEqual(bare);
-    expect(peelTypedRoot("Bank:credit card", "Assets").subPath).toBe(
-      "Bank:CreditCard",
+// The name is what is joined, not the field, whose text must go back as it came
+// for an input method to go on with its word (w23-routine/505).
+describe("words typed with or without a root", () => {
+  it("give the same name for the same words", () => {
+    expect(typedName("Credit Card", "Liabilities")).toBe(
+      "Liabilities:CreditCard",
     );
+    expect(typedName("Liabilities:Credit Card", "Assets")).toBe(
+      "Liabilities:CreditCard",
+    );
+    expect(typedName("Bank:credit card", "Assets")).toBe(
+      "Assets:Bank:CreditCard",
+    );
+    expect(typedName("Assets: bank", "Income")).toBe("Assets:Bank");
   });
 
-  it("leaves a single word, and a word with a trailing space, as typed", () => {
-    expect(peelTypedRoot("Credit", "Assets").subPath).toBe("Credit");
-    expect(peelTypedRoot("Credit ", "Assets").subPath).toBe("Credit ");
+  it("go back to the field as typed while no root is", () => {
+    for (const typed of ["Credit", "Credit ", "Credit C", "Bank:credit card"]) {
+      expect(peelTypedRoot(typed, "Assets")).toEqual({
+        rootPrefix: "Assets",
+        subPath: typed,
+      });
+    }
+  });
+
+  it("keep the case of a single word, with or without a space after it", () => {
+    for (const typed of ["credit", "credit ", " credit"]) {
+      expect(composeAccountName("Assets", typed)).toBe("Assets:credit");
+    }
+  });
+
+  it("never leave a space in the name", () => {
+    for (const space of [" ", "  ", "\u00a0", "\u2009", "\u202f", "\u3000"]) {
+      const words = `Vis${space}信用卡${space}:${space}my${space}card${space}`;
+      expect(composeAccountName("Assets", words)).toBe(
+        "Assets:Vis信用卡:MyCard",
+      );
+    }
   });
 });
 
@@ -826,12 +857,10 @@ describe("a Pinyin word still being typed", () => {
   });
 
   it("is one word among typed ones, which still join at their spaces", () => {
-    expect(peelTypedRoot("ka\u2006fei shop", "Assets").subPath).toBe(
-      "KafeiShop",
-    );
+    expect(typedName("ka\u2006fei shop", "Assets")).toBe("Assets:KafeiShop");
     for (const space of [" ", "  ", "\u00a0", "\u3000"]) {
-      expect(peelTypedRoot(`Credit${space}Card`, "Assets").subPath).toBe(
-        "CreditCard",
+      expect(typedName(`Credit${space}Card`, "Assets")).toBe(
+        "Assets:CreditCard",
       );
       expect(peelTypedRoot(`Assets:Credit${space}Card`, "Income")).toEqual({
         rootPrefix: "Assets",

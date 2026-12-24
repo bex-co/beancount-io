@@ -304,8 +304,16 @@ export function OpenAccountScreenComponent(): JSX.Element {
   // a discard. A typed name asks before Back drops it, as the other write forms
   // do (w21/631).
   const savedOutRef = useRef(false);
+  // The one name the preview, the checks, the draft and the request share. The
+  // field keeps the spaces it was typed with (w23-routine/505).
+  const account = composeAccountName(
+    ledgerRootName(rootPrefix, roots),
+    subPath,
+  );
   // What the form started with: the type, currency and date count as changes
-  // too (w21/810). The currency's start is the default it settles on below.
+  // too (w21/810). The currency's start is the default it settles on below. The
+  // type and the field are compared as the name they make, so a space that
+  // leaves the name as it was is not a change.
   const initialDate = useRef(getFormatDate(date));
   const defaultCurrency = useRef("");
   // Back waits while Done's write is on its way (w23-routine/401), and every
@@ -315,10 +323,12 @@ export function OpenAccountScreenComponent(): JSX.Element {
   useUnsavedChangesGuard(
     !saved &&
       isDraftDirty(
-        { rootPrefix, subPath, currency, date: getFormatDate(date) },
+        { account, currency, date: getFormatDate(date) },
         {
-          rootPrefix: seed.rootPrefix,
-          subPath: seed.subPath,
+          account: composeAccountName(
+            ledgerRootName(seed.rootPrefix, roots),
+            seed.subPath,
+          ),
           currency: defaultCurrency.current,
           date: initialDate.current,
         },
@@ -338,10 +348,6 @@ export function OpenAccountScreenComponent(): JSX.Element {
     }
   }, [currencies, currencyInitialized, metaLoaded]);
 
-  const account = composeAccountName(
-    ledgerRootName(rootPrefix, roots),
-    subPath,
-  );
   const validation = validateAccountName(
     account,
     ACCOUNT_ROOT_PREFIXES.map((root) => ledgerRootName(root, roots)),

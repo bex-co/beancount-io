@@ -1,0 +1,138 @@
+import { I18n } from "i18n-js";
+import type { AccountLine } from "../../../../common/account-util";
+import {
+  loadScreen,
+  type Node,
+} from "../../../../common/__tests__/fixtures/render-screen";
+import { en } from "../../../../translations/en";
+
+/**
+ * Runs the real Open Account screen on a prefilled name, in a ledger that has
+ * `accounts`. A save is recorded in `sent` and refused, so the form stays.
+ */
+export function openForm(prefill: string, accounts: readonly string[] = []) {
+  const i18n = new I18n({ en });
+  i18n.locale = "en";
+  const sent: { account: string }[] = [];
+  let asksBeforeBack = false;
+  const screen = loadScreen({
+    file: "screens/open-account-screen/open-account-screen.tsx",
+    component: "OpenAccountScreenComponent",
+    real: [
+      "./account-name",
+      "./open-date",
+      "@/common/account-util",
+      "@/common/bidi",
+      "@/common/draft-dirty",
+      "@/common/format-util",
+    ],
+    modules: {
+      "react-native": {
+        StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+        Pressable: "Pressable",
+        ScrollView: "ScrollView",
+        Text: "Text",
+        TextInput: "TextInput",
+        TouchableOpacity: "TouchableOpacity",
+        View: "View",
+        useWindowDimensions: () => ({ fontScale: 2.143 }),
+      },
+      "expo-router": {
+        Stack: { Screen: "Stack.Screen" },
+        useRouter: () => ({
+          back: () => undefined,
+          canGoBack: () => true,
+          replace: () => undefined,
+        }),
+      },
+      "@/common/hooks/use-single-entry-write": {
+        useSingleEntryWrite: () => ({
+          writeEntry: async (input: { account: string }) => {
+            sent.push(input);
+            return { ok: false, message: "Refused" };
+          },
+          loading: false,
+        }),
+      },
+      "@/common/hooks/use-unsaved-changes-guard": {
+        useUnsavedChangesGuard: (dirty: boolean) => {
+          asksBeforeBack = dirty;
+        },
+      },
+      "@/common/hooks/use-ledger-meta": {
+        useLedgerMeta: () => ({
+          data: { accounts, currencies: ["USD"] },
+          currencies: ["USD"],
+          error: undefined,
+        }),
+      },
+      "@/common/hooks/use-account-close-dates": {
+        useAccountCloseDates: () => ({ get: () => undefined }),
+      },
+      "@/common/hooks/use-ledger-root-names": {
+        useLedgerRootNames: () => ({}),
+      },
+      "@/common/hooks/use-route-params": {
+        useRouteParams: () => ({ prefill, prefillRoot: "Expenses" }),
+      },
+      "@/common/hooks/use-today": { useToday: () => "2026-12-13" },
+      "@/common/hooks/use-is-here": { useIsHere: () => () => true },
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({
+          t: (key: string, values?: Record<string, unknown>) =>
+            i18n.t(key, values),
+          locale: "en",
+        }),
+      },
+      "@/common/hooks/use-theme-style": { useThemeStyle: () => ({}) },
+      "@/components/inline-error": { InlineError: "InlineError" },
+      "@/common/rtl": {
+        LEADING_TEXT_ALIGN: "left",
+        directionalIcon: (name: string) => name,
+      },
+    },
+  });
+  screen.render();
+  const input = () =>
+    screen.find((el) => el.props.testID === "open-account-name-input");
+  const done = (): Node =>
+    screen.find((el) => el.type === "Stack.Screen").props.options.headerRight();
+  return {
+    sent,
+    input,
+    /** Whether Back asks before it drops the form. */
+    asksBeforeBack: () => asksBeforeBack,
+    /** The root the button beside the field shows, as in "Assets:". */
+    root: () =>
+      screen
+        .find((el) => String(el.props.key).startsWith("prefix-"))
+        .children.join(""),
+    typeName: (text: string) => {
+      input().props.onChangeText(text);
+      screen.render();
+    },
+    previewTexts: () =>
+      screen.findAll(
+        (el) =>
+          el.type === "Text" && String(el.props.key).startsWith("preview-"),
+      ),
+    preview: () =>
+      screen
+        .findAll(
+          (el) =>
+            el.type === "Text" && String(el.props.key).startsWith("preview-"),
+        )
+        .map((el) => el.children.join("")),
+    notices: () =>
+      screen
+        .findAll((el) => el.type === "InlineError")
+        .map((el) => (el.props.message as AccountLine).shown),
+    spokenNotices: () =>
+      screen
+        .findAll((el) => el.type === "InlineError")
+        .map((el) => (el.props.message as AccountLine).spoken),
+    tree: () => screen.render(),
+    canSubmit: () => !done().props.disabled,
+    pressDone: () => done().props.onPress() as Promise<void>,
+  };
+}
