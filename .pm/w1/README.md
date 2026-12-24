@@ -87,6 +87,7 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
+- [712](./712.md) — `bea add` crashes on `MISSING` when a buy-back at another cost has a stated and a blank posting in the same income or expense account (A1; found checking 711, 2026-12-23; regression from 704)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [632](./blocked/632.md) — Hosted capital gains (REST, GraphQL, MCP) have the same whole-number fallback from `4e6ae3c48`; mirror whatever 631 settles (A1; routine cli-qa, 2026-12-21; hosted half of 631, read from code) — **blocked:** fixed in `cbe2d51be`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [622](./blocked/622.md) — Hosted capital gains (REST, GraphQL, MCP) have the same `{{total}}` running split and compound-cost gap from `203daf0be`; mirror whatever 621 settles (A1; routine cli-qa, 2026-12-20; hosted half of 621, read from code) — **blocked:** fixed in `4e6ae3c48`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
