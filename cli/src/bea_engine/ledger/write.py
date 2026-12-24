@@ -8912,6 +8912,7 @@ def validate_candidate(
     from beancount.plugins.unique_prices import UniquePricesError
 
     from bea_engine import managed_load
+    from bea_engine.ledger import unheld_lots
     from bea_engine.ledger.text import (
         default_roots_cause,
         default_roots_hint,
@@ -9005,6 +9006,10 @@ def validate_candidate(
                     )
         return appended_transactions
 
+    def _typed_entry(entry: Any) -> Any | None:
+        # One of the write's own loaded transactions, as written.
+        return _as_written(str(entry.meta["filename"])).get(entry.meta["lineno"])
+
     # The moves the write adds that keep no lot, refused below with the
     # postings that do. One the load could not book is left out of the checks
     # that read its `{}` as a purchase's or a sale's (w1/696, w1/697).
@@ -9079,7 +9084,17 @@ def validate_candidate(
         for moved, error in zip(placed, errors, strict=True)
         if id(error) in returned_by
     }
-    errors = _in_line_order([*placed, *type_errors])
+    # What the write sells or moves from an account that holds none of it,
+    # which Beancount books as a new short and says nothing of (w1/735).
+    unheld: list[unheld_lots.UnheldLot] = []
+    stranded: list[unheld_lots.Found] = []
+    unbooked_entries = unheld_lots.unbooked_entries(placed)
+    if appended_costs:
+        given = unheld_lots.appended_unheld(entries, options, _own, _typed_entry, unbooked_entries)
+        stranded = given.stranded
+        unheld, answered_errors = unheld_lots.as_errors(given.refused, entries, placed, options, _typed_entry)
+        placed = [error for error in placed if id(error) not in answered_errors]
+    errors = _in_line_order([*placed, *type_errors, *unheld])
     original_line_counts = {path: len(lines) for path, lines in original_lines.items()}
     # The error set before the write, matched so the same failure after the
     # append reads as the same error. Appends land at end of file over
@@ -9739,7 +9754,7 @@ def validate_candidate(
             ):
                 return _or_corporate_action(entry, posting, advice)
         for posting in entry.postings:
-            if _empty_cost(posting) and (advice := _no_lot_sale(entry, posting)):
+            if _open_cost(posting) and (advice := _no_lot_sale(entry, posting)):
                 return advice
         return []
 
@@ -9749,10 +9764,14 @@ def validate_candidate(
         # short, whose cost and gains leg are both left to fill, and upstream
         # says only "Too many missing numbers" (w1/550). Names the accounts
         # that hold the commodity in a lot the sale's price could reduce, and
-        # both ways on: sell from one of them, or state the short's cost.
+        # both ways on: sell from one of them, or state the short's cost. A lot
+        # named by its date, label or currency alone comes first (w1/735).
         commodity = posting.units.currency
         if not _holding(entry, posting.account, commodity).is_empty():
             return []
+        if not _empty_cost(posting):
+            missing = _no_lot(entry, entry, unheld_lots.given_up(entry, posting))
+            return [f"{missing.lead}. {missing.advice}"]
         terms = _sale_terms(entry, posting)
         sold = -posting.units.number
         quoted = f"{format(posting.units.number, 'f')} {commodity} {{}}"
@@ -9777,21 +9796,63 @@ def validate_candidate(
                 hints.append("To sell from one of them, name that account in the leg.")
         else:
             hints.append(f"No account holds {commodity} {costed} on {entry.date}.")
-        # A short is opened at the price it sells for: its cost is that
-        # price, or the proceeds per unit, and it books no gain.
-        cost = f"COST {terms.costed_in or 'CURRENCY'}"
-        if terms.prices:
-            sign, number, currency = terms.prices[0].split()
-            cost = f"{{{number} {currency}}}" if sign == "@@" else f"{number} {currency}"
-        elif terms.costed_in:
-            stated = _sale_proceeds(entry, [posting], terms.income, terms.costed_in)[1]
-            per_unit = None if stated is None else _exact_quotient(stated, sold)
-            if per_unit is not None:
-                cost = f"{format(per_unit, 'f')} {terms.costed_in}"
-        leg = " ".join([posting.account, format(posting.units.number, "f"), commodity, f"{{{cost}}}", *terms.prices])
-        dropped = f" and leave out {terms.gains}, since opening a short books no gain" if terms.gains else ""
-        hints.append(f"To open a short in {posting.account} on purpose, state its cost{dropped}: {shlex.quote(leg)}.")
+        hints.append(_short_form(entry, [posting], terms.gains))
         return [" ".join(hints)]
+
+    def _short_form(entry: Any, sales: Sequence[Any], gains: str | None) -> str:
+        # How to open the short on purpose that sales from an account holding
+        # none of the commodity would be. A short is opened at the price it
+        # sells for: its cost is that price, or the proceeds per unit, and it
+        # books no gain.
+        legs = []
+        sold = -sum(posting.units.number for posting in sales)
+        priced = any(posting.price is not None for posting in sales)
+        for posting in sales:
+            terms = _sale_terms(entry, posting, gains)
+            cost = f"COST {terms.costed_in or 'CURRENCY'}"
+            if terms.prices:
+                sign, number, currency = terms.prices[0].split()
+                cost = f"{{{number} {currency}}}" if sign == "@@" else f"{number} {currency}"
+            elif terms.costed_in and not priced:
+                stated = _sale_proceeds(entry, sales, terms.income, terms.costed_in)[1]
+                per_unit = None if stated is None else _exact_quotient(stated, sold)
+                if per_unit is not None:
+                    cost = f"{format(per_unit, 'f')} {terms.costed_in}"
+            units = f"{format(posting.units.number, 'f')} {posting.units.currency}"
+            legs.append(shlex.quote(" ".join([posting.account, units, f"{{{cost}}}", *terms.prices])))
+        dropped = f" and leave out {gains}, since opening a short books no gain" if gains else ""
+        return f"To open a short in {sales[0].account} on purpose, state its cost{dropped}: {' and '.join(legs)}."
+
+    def _no_lot(entry: Any, typed: Any, legs: Sequence[Any]) -> unheld_lots.NoLot:
+        # What the postings `legs` are told, which give up units of a commodity
+        # their account holds none of (w1/735).
+        _held_at_cost(entry)  # builds lot_postings, bookings and listed_currencies
+
+        def unbooked(entry: Any, sale: Any) -> str:
+            nonlocal lifecycles
+            from beancount.core.data import Booking
+
+            if (bookings.get(sale.account) or options.get("booking_method")) is not Booking.AVERAGE:
+                return ""
+            if lifecycles is None:
+                lifecycles = _lifecycles(entries, original_lines)
+            alone = SimpleNamespace(entry=entry._replace(postings=[sale]))
+            return _average_booking_suffix(alone, options, lifecycles).removeprefix(". ")
+
+        books = unheld_lots.Books(
+            options=options,
+            holding=_holding,
+            lots=lot_postings,
+            settled=lambda entry: not _own(entry),
+            unbooked_entries=unbooked_entries,
+            booking=lambda account: bookings.get(account) or options.get("booking_method"),
+            allows=lambda account, currency: currency in (listed_currencies.get(account) or (currency,)),
+            price=_written_price,
+            sale_form=lambda entry, sale, gains: _sale_form(entry, sale, _sale_terms(entry, sale, gains)),
+            short_form=_short_form,
+            unbooked=unbooked,
+        )
+        return unheld_lots.NoLot(books, entry, typed, legs)
 
     # Each file's transactions as the write leaves it, by their first line,
     # parsed on first use.
@@ -9868,7 +9929,7 @@ def validate_candidate(
         if sale is None:
             return []
         for posting in sale.postings:
-            if not _empty_cost(posting):
+            if not _open_cost(posting):
                 continue
             account, commodity = posting.account, posting.units.currency
             if not _holding(sale, account, commodity).is_empty():
@@ -9903,13 +9964,8 @@ def validate_candidate(
             shown = "; ".join(
                 _described_change(entry, appended, filenames, _pads()) for entry, appended, _ in causes[:3]
             )
-            title = "".join(f' "{text}"' for text in (sale.payee, sale.narration) if text)
-            quoted = f"{format(posting.units.number, 'f')} {commodity} {{}}"
-            cause = (
-                f"This write takes the lot out from under the sale at {_location(sale, filenames)}{title} dated "
-                f'{sale.date}, which sells "{quoted}" from {account}: with {shown}, {account} holds no '
-                f"{commodity} on {sale.date}, so that sale has no lot to sell."
-            )
+            quoted = f"{format(posting.units.number, 'f')} {commodity} {unheld_lots.spec_text(posting.cost)}"
+            cause = unheld_lots.taken_text(sale, quoted, account, commodity, shown, _location(sale, filenames))
             if len(moved_to) == 1 and all(not appended and touches(replaced) for _, appended, replaced in causes):
                 remedy = (
                     f"Retarget that sale to {moved_to[0]} in the same bea update transactions batch, one row "
@@ -10237,6 +10293,8 @@ def validate_candidate(
             hints.extend(_ambiguous_sale(getattr(error, "entry", None), message))
         if "Too many missing numbers for currency group " in message:
             hints.extend(_unfilled_sale(metadata) if appended else _lost_lot(metadata))
+        if isinstance(error, unheld_lots.UnheldLot):
+            hints.append(_no_lot(error.filled, error.typed, error.legs).advice)
         if "inactive account '" in message:
             account = message.split("inactive account '", 1)[1].split("'", 1)[0]
             if lifecycles is None:
@@ -10648,7 +10706,10 @@ def validate_candidate(
         if trigger is not None and not (plugin and _names_plugin(plugin, [message, *hints])):
             # Last, for a hint above may name the plugin in its own advice.
             hints.append(trigger)
-        records.append(_ErrorRecord(getattr(error, "message", str(error)), message, lineno, hints, source, note))
+        kind = getattr(error, "message", str(error))
+        if isinstance(error, unheld_lots.UnheldLot):
+            kind = unheld_lots.NO_LOT_HELD
+        records.append(_ErrorRecord(kind, message, lineno, hints, source, note))
         locations.append((source, lineno if isinstance(lineno, int) else None))
     messages = _collapse_repeats(records)
 
@@ -10747,9 +10808,13 @@ def validate_candidate(
                     preexisting_only=True,
                 )
         rejected = partial(LotCurrencyRejected, lot_costs) if lot_costs else CandidateRejected
+        # Beancount calls that ledger valid, so the headline does not call it anything else (w1/735).
+        only_unheld = all(record.kind == unheld_lots.NO_LOT_HELD for record in (new_records or records))
         if not allow_errors:
             raise rejected(
-                "The change would leave the ledger invalid; nothing was written.",
+                unheld_lots.HEADLINE
+                if only_unheld
+                else "The change would leave the ledger invalid; nothing was written.",
                 details=messages,
                 locations=locations,
                 records=records,
@@ -10762,7 +10827,9 @@ def validate_candidate(
             for index, (error, is_new) in enumerate(zip(errors, introduced, strict=True))
             if is_new or is_syntax_error(error) or is_invalid_pad_account(error)
         ]
-        if new_records:
+        if new_records and only_unheld:
+            message = unheld_lots.HEADLINE
+        elif new_records:
             message = f"The change would introduce {len(new_records)} new ledger error(s); nothing was written."
         else:
             # Nothing the write adds is wrong: every blocking error is a syntax
@@ -10797,6 +10864,7 @@ def validate_candidate(
         *messages,
         *_average_inheritance_warnings(entries, options, filenames, original_lines),
         *_held_back_warnings(options, filenames, original_lines),
+        *unheld_lots.stranded_warnings(stranded, entries, options, _own, bea_command(ledger), filenames),
     ]
     if rounded is not None and appended_fills:
         from bea_engine.ledger.rounded_legs import rounded_leg_notes
@@ -11766,8 +11834,8 @@ def _bare_reductions(postings: Iterable[Any]) -> list[Any]:
     ]
 
 
-def _empty_cost(posting: Any) -> bool:
-    """Whether a posting as written gives units up at `{}`: its cost has no number, currency, date or label."""
+def _open_cost(posting: Any) -> bool:
+    """Whether a posting as written gives units up at a cost with no number: `{}`, or a date, label or currency."""
     from beancount.core.number import MISSING
     from beancount.core.position import CostSpec
 
@@ -11776,12 +11844,17 @@ def _empty_cost(posting: Any) -> bool:
         isinstance(cost, CostSpec)
         and getattr(cost, "number_per", None) is MISSING
         and getattr(cost, "number_total", None) in (None, MISSING)
-        and getattr(cost, "currency", None) is MISSING
-        and cost.date is None
-        and cost.label is None
         and isinstance(number := getattr(posting.units, "number", None), Decimal)
         and number < 0
     )
+
+
+def _empty_cost(posting: Any) -> bool:
+    """Whether a posting as written gives units up at `{}`: its cost has no number, currency, date or label."""
+    from beancount.core.number import MISSING
+
+    cost = posting.cost
+    return _open_cost(posting) and cost.currency is MISSING and cost.date is None and cost.label is None
 
 
 # The legs a sale takes from its lots, each the units it gives up and the

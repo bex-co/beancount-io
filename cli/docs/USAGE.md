@@ -2976,7 +2976,7 @@ Open `Assets:Brokerage` in AAPL and `Assets:Cash` in USD before applying this pu
 For a sale, use negative units with the existing cost and optionally
 `"price": {"number": "120", "currency": "USD"}` on that posting, plus the cash
 proceeds and realized gain postings. Use `"price_total"` instead of `"price"`
-for a total price; the two are mutually exclusive. Booking validates that the lot exists.
+for a total price; the two are mutually exclusive. The account must hold the lot named (below).
 Cost dates are optional; specify one to select a particular acquisition lot.
 Bulk `amount` shorthand accepts the same lot spelling: `"amount": "5 HOOL
 {10 USD}"`, with optional date, label, and `@`/`@@` price, and the partial
@@ -3035,11 +3035,12 @@ leg with no amount, leaves both the lot's cost and the gains to fill
 then the accounts that hold the commodity in a lot costed in the sale's
 currency, with their lots, and both ways on: the sale from that account, or
 the cost stated (`{130.00 USD}`) with no gains leg, to open a short on
-purpose. Bulk input says it under `Row N`. An `update transaction` that leaves an
-existing `{}` sale's account holding none of it, such as one retargeting the
-purchase the sale reduces, is refused at the sale's line as before, and the
-refusal names the sale's location, the account it sells from and the
-transaction the change rewrites, so the sale moves with it in one
+purpose. Bulk input says it under `Row N`. A lot named there by its date, label or
+currency alone (`{2026-01-10}`, `{"cold"}`, `{USD}`) is told the same. An
+`update transaction` that leaves an existing `{}` sale's account holding none of
+it, such as one retargeting the purchase the sale reduces, is refused at the
+sale's line as before, and the refusal names the sale's location, the account it
+sells from and the transaction the change rewrites, so the sale moves with it in one
 `bea update transactions` batch or the purchase stays. An added sale that
 takes the lot from a later one is told the same way. A price-only leg in a commodity the
 account holds no lots of (a currency exchange, an uncosted holding, a
@@ -3047,6 +3048,34 @@ deliberate short) and an account under `NONE` booking are written as before.
 In a ledger that already holds such a short, the next purchase at cost is
 refused for want of a position to match, and that refusal names the line of
 the sale that opened the short and the form to rewrite it in.
+
+A lot is named where it is held. Beancount reduces a lot only in an account that
+holds the commodity: in one that holds none,
+`Assets:Kraken -0.05 BTC {60000.00 USD, 2026-01-10} @ 80000.00 USD` opens a new
+short at that cost and books the gain, while the lot stays whole in the account
+that has it and `report capital-gains` lists no sale. A write that adds one is
+refused (exit **1**, nothing written, `--allow-errors` or not) with
+`Assets:Kraken holds no BTC on 2026-08-01, so "-0.05 BTC {60000.00 USD, 2026-01-10}" has no lot to sell`,
+then the accounts that hold the commodity, the lot named first, and the sale or
+the transfer to write from there. Where no account holds it, the advice is the
+entry that records how it came. It is refused where the cost is dated before the
+transaction; where the cost, `{}` included, comes to another price than the
+posting sells at and an income account takes the difference; and where a posting
+with no price only moves the units to another account at the same cost. An
+account holds what the booked ledger says it does at the end of that day, so
+rows of the same batch, entries of the same day in any order, included files,
+pads and plugins all count. These are written as before: a short opened on
+purpose, whose cost is the price it sells at, with no earlier date and no gains
+leg; more of a short, its cover, and a short moved to another account; units
+given up by a liability; an entry with an equity account, such as a position
+brought in from other books; and `NONE` booking. An update that leaves a sale or
+a transfer with no lot this way, by moving the purchase, the transfer that
+brought the lot in, or the sale itself, is refused like one that leaves a `{}`
+sale so; a `bea update transactions` batch that moves both is written. A new
+entry that takes the lot from a sale or transfer dated after it, such as a
+transfer recorded late, is written with a warning that names the later one. A
+ledger that already holds such a short loads, checks and takes other writes as
+before.
 
 A purchase of more of a holding kept at cost records its cost. A leg that adds
 units to an asset account already holding lots of them at cost, with a price

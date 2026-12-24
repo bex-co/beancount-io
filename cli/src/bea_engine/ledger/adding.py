@@ -48,7 +48,7 @@ from bea_engine.amounts import (
     written_example,
 )
 from bea_engine.include_glob import typed_backslash
-from bea_engine.ledger import write, writer
+from bea_engine.ledger import unheld_lots, write, writer
 from bea_engine.ledger.text import (
     checked_operating_currencies,
     folder_document_refusal,
@@ -4141,14 +4141,17 @@ def _order_judge(
 
 
 def _refused_in_any_order(directive: Any, kinds: list[str]) -> bool:
-    """Whether a row's errors hold wherever it books: a bad account, or amounts that do not balance by themselves.
+    """Whether a row's errors hold wherever it books.
+
+    A bad account, a lot its account does not hold on any reading of the day
+    (w1/735), or amounts that do not balance by themselves.
 
     A cost that leaves its number to the lot it selects weighs what that lot
     does, and a sale that finds no lot can fail to balance for that, so an
     imbalance counts only when it is the row's one kind of error and every
     cost is stated.
     """
-    if any(kind.startswith("Invalid reference to ") for kind in kinds):
+    if any(kind == unheld_lots.NO_LOT_HELD or kind.startswith("Invalid reference to ") for kind in kinds):
         return True
     return all(kind.startswith(("Transaction does not balance", "Invalid currency ")) for kind in kinds) and all(
         posting.cost is None

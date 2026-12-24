@@ -38,7 +38,7 @@ from typing import Any, NamedTuple
 from bea_engine import protocol
 from bea_engine.amounts import JsonFloat
 from bea_engine.include_glob import typed_backslash
-from bea_engine.ledger import reader
+from bea_engine.ledger import reader, unheld_lots
 from bea_engine.ledger import write as ledger_write
 from bea_engine.ledger.formatting import PostingColumns
 from bea_engine.ledger.text import (
@@ -1753,6 +1753,34 @@ def _accept_whole(
     return states
 
 
+def _account_moves(edited: Iterable[_Edited]) -> dict[tuple[Path, int], tuple[str, str]]:
+    """The account each retargeted posting line writes and the one it moves to, by real file and 1-based line.
+
+    A line a plugin reads as another account is left out: what it moves in the
+    books is the plugin's to say.
+    """
+    moves = {}
+    for target, entry, edits in edited:
+        for leg in entry.postings:
+            if not isinstance(leg, _WrittenLeg) or leg.read_as is not None:
+                continue
+            line = leg.meta["lineno"]
+            account = _line_account(edits.get(line - 1) or "")
+            if account is not None and account != leg.account:
+                moves[(target, line)] = (leg.account, account)
+    return moves
+
+
+def _refuse_stranding(edited: _Edited, entries: Sequence[Any], options: dict[str, Any]) -> None:
+    """Refuse a valid update that takes the lot out from under a sale or a transfer (w1/735).
+
+    Read from the ledger as loaded before the edit, so it costs no load; after
+    the validation, whose refusal of a `{}` sale stands (w1/550).
+    """
+    if stranded := unheld_lots.stranded_by(entries, options, _account_moves([edited])):
+        raise unheld_lots.StrandedLotRejected(stranded)
+
+
 def _validate_plans(
     plans: list[_RowPlan],
     file_lines: dict[Path, list[str]],
@@ -1765,6 +1793,46 @@ def _validate_plans(
     reread: _Reread,
 ) -> tuple[dict[Path, list[_RowPlan]], set[_State]]:
     """Each file's rows that write, giving every other row its reason in `reasons`.
+
+    Rows the ledger takes can still leave a sale or a transfer with no lot to
+    give up (w1/735). That is judged of the whole batch, so rows that move a
+    purchase and its sale write together, in one file or in two; each row that
+    does it is refused and the rest are judged again without it.
+    """
+    while True:
+        valid, accepted = _load_plans(
+            plans,
+            file_lines,
+            snapshot,
+            reasons,
+            loaded=loaded,
+            marks=marks,
+            allow_errors=allow_errors,
+            reread=reread,
+        )
+        kept = [plan for group in valid.values() for plan in group]
+        stranded = unheld_lots.stranded_by(loaded.entries, loaded.options, _account_moves(plan.edited for plan in kept))
+        if not stranded:
+            return valid, accepted
+        for plan in kept:
+            lines = {(plan.target, number + 1) for number in plan.edits}
+            if mine := [item for item in stranded if item.causes & lines]:
+                reasons[plan.index] = _ledger_rejection(plan.index, unheld_lots.StrandedLotRejected(mine))
+        plans = [plan for plan in plans if plan.index not in reasons]
+
+
+def _load_plans(
+    plans: list[_RowPlan],
+    file_lines: dict[Path, list[str]],
+    snapshot: ledger_write.LedgerSnapshot,
+    reasons: dict[int, _Rejection],
+    *,
+    loaded: _Loaded,
+    marks: Mapping[Path, bool],
+    allow_errors: bool,
+    reread: _Reread,
+) -> tuple[dict[Path, list[_RowPlan]], set[_State]]:
+    """Each file's rows the ledger takes, giving every other row its reason in `reasons`.
 
     Apply writes the files in path order, each once, and validates each beside
     the ledger the earlier ones left, so each file's rows are judged beside
@@ -2479,6 +2547,7 @@ def answer(
             warnings = _validate_text(
                 target, snapshot, new_text, allow_errors=allow_errors, inspect=reread.watch([(target, entry, edits)])
             )
+            _refuse_stranding((target, entry, edits), entries, options)
         except protocol.LedgerError as exc:
             if exc.result is None:
                 exc.result = _planned_answer(changes, target, entry, diff, written=0, warnings=[])
@@ -2531,6 +2600,7 @@ def answer(
                 inspect=reread.watch([(target, entry, edits)]),
             )
             snapshot.verify()
+            _refuse_stranding((target, entry, edits), entries, options)
             ledger_write.replace_checked(target, candidate, original, original_stat)
         warnings = [
             *warnings,
