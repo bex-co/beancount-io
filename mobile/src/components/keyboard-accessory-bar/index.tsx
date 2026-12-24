@@ -3,13 +3,18 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { ColorTheme } from "@/types/theme-props";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { fonts, useTheme } from "@/common/theme";
+import {
+  fonts,
+  headerActionMaxFontSizeMultiplier,
+  useTheme,
+} from "@/common/theme";
 import { getFormatDate } from "@/common/format-util";
 import { buildKeyboardShortcutButtons, buildPlainTextButtons } from "./utils";
 
@@ -88,6 +93,7 @@ export function KeyboardAccessoryBar({
   const styles = useThemeStyle(getStyles);
   const theme = useTheme().colorTheme;
   const { t } = useTranslations();
+  const { fontScale } = useWindowDimensions();
   const today = getFormatDate(new Date());
   // A plain-text file still gets ⇥, the one key a touch keyboard lacks.
   const buttons = shortcuts
@@ -116,7 +122,13 @@ export function KeyboardAccessoryBar({
                 : t("keyboardAccessoryInsert", { symbol: btn.label })
             }
           >
-            <Text style={btn.isDate ? styles.dateText : styles.btnText}>
+            {/* The bar's height is fixed: uncapped, "!" lost its dot at the
+                accessibility text sizes and read as "|". */}
+            <Text
+              key={`label-${fontScale}`}
+              style={btn.isDate ? styles.dateText : styles.btnText}
+              maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
+            >
               {btn.label}
             </Text>
           </TouchableOpacity>

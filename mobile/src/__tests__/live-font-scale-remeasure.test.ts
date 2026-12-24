@@ -3,10 +3,12 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 import * as dynamicType from "../common/theme/dynamic-type";
+import { headerActionMaxFontSizeMultiplier } from "../common/theme/typography";
 import { withAlpha } from "../common/theme/color-utils";
 import * as bidi from "../common/bidi";
 import * as numberLocale from "../common/number-locale";
 import * as wheelPosition from "../components/picker/wheel-position";
+import * as accessoryBarUtils from "../components/keyboard-accessory-bar/utils";
 import * as menuWidthModule from "../components/menu-button/menu-width";
 import * as pendingAction from "../components/menu-button/pending-action";
 import * as profileChangesModule from "../screens/profile/profile-changes";
@@ -1663,6 +1665,88 @@ describe("ValuationSheet live font-scale remeasurement", () => {
       (node) => node.type === "Text" && textOf(node) === "Not updated",
     )[0];
     expect(flat(staleText.props.style).flexShrink).toBe(1);
+  });
+});
+
+// The insert bar over the keyboard is as tall at every text size, because the
+// line being typed sits right above it. Its uncapped labels were cut at the
+// accessibility sizes: "!" lost its dot and read as "|" (w23-routine/497).
+describe("KeyboardAccessoryBar live font-scale remeasurement", () => {
+  const { KeyboardAccessoryBar } = load(
+    "components/keyboard-accessory-bar/index.tsx",
+    {
+      "react-native": reactNative,
+      "@expo/vector-icons": { Ionicons: "Ionicons" },
+      "@/common/hooks/use-theme-style": themeHooks,
+      "@/common/hooks/use-translations": {
+        useTranslations: () => ({ t: (key: string) => key }),
+      },
+      "@/common/theme": {
+        fonts: { mono: "mono" },
+        headerActionMaxFontSizeMultiplier,
+        useTheme: () => ({ colorTheme: {} }),
+      },
+      "@/common/format-util": { getFormatDate: () => "2026-12-24" },
+      "./utils": accessoryBarUtils,
+    },
+  );
+  const beancountKeys = '2026-12-24 * ! "" : USD A_Q ⇥ - # ^'.split(" ");
+  const bar = (scale: number, shortcuts = true): Node => {
+    fontScale = scale;
+    return render(KeyboardAccessoryBar, {
+      onInsert: () => {},
+      onDismiss: () => {},
+      operatingCurrencies: ["USD", "A_Q"],
+      shortcuts,
+    });
+  };
+  const labels = (tree: Node) => findAll(tree, ofType("Text"));
+  const keysOf = (tree: Node) => labels(tree).map((label) => label.props.key);
+
+  it("remounts every label, and nothing around it, when the size changes", () => {
+    for (const shortcuts of [true, false]) {
+      const before = bar(1, shortcuts);
+      const enlarged = bar(2.143, shortcuts);
+      expect(labels(enlarged).map(textOf)).toEqual(
+        shortcuts ? beancountKeys : ["⇥"],
+      );
+      keysOf(enlarged).forEach((key, i) =>
+        expect(key).not.toEqual(keysOf(before)[i]),
+      );
+      expect(keysOf(bar(1, shortcuts))).toEqual(keysOf(before));
+      // A remounted scroller would jump back to the date key.
+      const around = (tree: Node) =>
+        findAll(tree, (node) => node.type !== "Text").map(
+          (node) => node.props.key,
+        );
+      expect(around(enlarged)).toEqual(around(before));
+    }
+  });
+
+  // JetBrains Mono: the baseline is 1.02 em under the top of the line, and the
+  // lowest ink a label can hold (the tail of a commodity's "Q") 0.18 em lower.
+  const INK_DEPTH = 1.02 + 0.18;
+
+  it("shows every label whole in a bar that keeps its height", () => {
+    const height = bar(1).props.style.height;
+    expect(height).toBe(44);
+    for (const scale of [1, 1.353, 1.786, 2.143, 3.571]) {
+      const tree = bar(scale);
+      expect(tree.props.style.height).toBe(height);
+      for (const button of findAll(tree, ofType("TouchableOpacity"))) {
+        const [label] = labels(button);
+        if (!label) continue; // the chevron that hides the keyboard
+        const { style, maxFontSizeMultiplier: cap } = label.props;
+        const drawn = style.fontSize * Math.min(scale, cap) * INK_DEPTH;
+        const room = height - 2 * button.props.style.paddingVertical;
+        expect(drawn <= room).toBe(true);
+      }
+    }
+  });
+
+  it("lets the labels grow through every ordinary text size", () => {
+    for (const label of labels(bar(1.353)))
+      expect(label.props.maxFontSizeMultiplier >= 1.353).toBe(true);
   });
 });
 
