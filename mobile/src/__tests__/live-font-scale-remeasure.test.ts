@@ -7914,11 +7914,12 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{[styles.input, styles.readOnlyValue]}",
     ],
   ],
-  // The shared DatePickerModal: Cancel and Confirm action button labels
-  // (w23-routine/258).
+  // The shared DatePickerModal: the date above the wheel (w23-routine/493),
+  // Cancel and Confirm action button labels (w23-routine/258).
   [
     "components/date-picker-modal/date-picker-modal.tsx",
     [
+      "{[styles.pickedDate, { color: colorTheme.text01 }]}",
       "{[actionButtonStyles.label, { color: colorTheme.primary }]}",
       "{[actionButtonStyles.label, { color: colorTheme.primary }]}",
     ],
