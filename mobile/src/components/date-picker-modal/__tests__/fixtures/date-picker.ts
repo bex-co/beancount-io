@@ -166,7 +166,7 @@ const { DatePickerModal } = run(
   },
 ) as { DatePickerModal: (props: Record<string, unknown>) => Node };
 
-const flatten = (style: unknown): Record<string, any> =>
+export const flatten = (style: unknown): Record<string, any> =>
   Array.isArray(style)
     ? Object.assign({}, ...style.map(flatten))
     : ((style as Record<string, any>) ?? {});

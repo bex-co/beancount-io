@@ -40,6 +40,10 @@ const sheetAtRestIOS: Pick<
 };
 
 const styles = StyleSheet.create({
+  // The native wheel sets its own width (330 pt, in a 370 pt card on an iPhone
+  // 17e) and the library's container only stretches its children, so without
+  // this the wheel stands at the card's leading edge (w23-routine/498).
+  wheel: { alignSelf: "center" },
   pickedDate: {
     paddingTop: 16,
     paddingHorizontal: 10,
@@ -209,6 +213,7 @@ export const DatePickerModal: React.FC<ReactNativeModalDateTimePickerProps> = (
       customCancelButtonIOS={ThemedCancelButton}
       customConfirmButtonIOS={ThemedConfirmButton}
       customPickerIOS={gregorian ? undefined : WheelUnderLedgerDate}
+      pickerComponentStyleIOS={styles.wheel}
       {...(reduceMotion ? sheetAtRestIOS : {})}
       {...props}
     />

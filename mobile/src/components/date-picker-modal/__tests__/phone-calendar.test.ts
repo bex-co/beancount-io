@@ -1,5 +1,5 @@
 import { getFormatDate } from "../../../common/format-util";
-import { find, Node, openPicker, phone } from "./fixtures/date-picker";
+import { find, flatten, Node, openPicker, phone } from "./fixtures/date-picker";
 
 // w23-routine/493: UIDatePicker follows the phone's calendar, so in a Thai
 // region the wheel read 2569 under a field that said 2026-12-24, and nothing on
@@ -90,4 +90,20 @@ describe("DatePickerModal and the phone's calendar (w23-routine/493)", () => {
     const { tree } = await openPicker();
     expect(shown(tree).texts.length).toBe(0);
   });
+});
+
+// w23-routine/498: the native wheel is narrower than its card and sets its own
+// width, so it stood 20 pt towards the leading edge.
+describe("DatePickerModal's wheel in its card (w23-routine/498)", () => {
+  afterEach(() => {
+    phone.calendar = "gregory";
+  });
+
+  for (const calendar of ["gregory", "persian"]) {
+    it(`centres the wheel in the ${calendar} calendar`, async () => {
+      phone.calendar = calendar;
+      const { wheel } = shown((await openPicker()).tree);
+      expect(flatten(wheel.style).alignSelf).toBe("center");
+    });
+  }
 });
