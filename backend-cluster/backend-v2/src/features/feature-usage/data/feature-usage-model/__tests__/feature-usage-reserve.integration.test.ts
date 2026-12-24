@@ -22,6 +22,11 @@ beforeAll(async () => {
   container = await new PostgreSqlContainer("postgres:17-alpine").start();
   // Enough connections that the reservations below really run in parallel.
   pool = new Pool({ connectionString: container.getConnectionUri(), max: 20 });
+  // Idle clients outlive the reservations; when the container stops, Postgres
+  // terminates them (57P01) and the pool re-emits that as an `error` event.
+  // Without a listener Jest fails the suite with an unhandled error.
+  // Query failures still reject normally; only idle-client drops land here.
+  pool.on("error", () => {});
   db = drizzle(pool);
   await migrate(db, { migrationsFolder: MIGRATIONS });
 }, 120_000);
