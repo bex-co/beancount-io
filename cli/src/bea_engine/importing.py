@@ -60,6 +60,7 @@ from bea_engine.query import format_errors
 
 if TYPE_CHECKING:
     from bea_engine.csv_mapper import CsvImporter
+    from bea_engine.ledger.adding import MisstatedBalance
 
 #: The guide a refusal points to, by its public URL: an installed bea carries no `docs/` folder.
 _IMPORTING_GUIDE = "https://github.com/bex-co/beancount-io/blob/main/cli/docs/IMPORTING.md"
@@ -1199,7 +1200,7 @@ def answer(
     ]
     closes = [item for item in included if isinstance(item, Close)]
 
-    def inspect(candidate: list[Any], _staged: dict[Path, Path]) -> None:
+    def inspect(candidate: list[Any], _staged: dict[Path, Path], _options: dict[str, Any]) -> None:
         advisories.extend(unused_quote_advisories(candidate, existing, wanted))
         advisories.extend(_funded_close_advisories(candidate, existing))
 
@@ -3538,35 +3539,21 @@ def _misstated_balances(
 ) -> tuple[dict[int, str], dict[int, str]]:
     """Rows to refuse because a pad would hide a wrong sign (w1/720) or a wrong day (w1/725), and rows to warn of.
 
-    A statement prints what is owed as positive, and Beancount holds it
-    negative. It dates a closing balance on its last day, and Beancount checks
-    an assertion before that day's transactions. A balance row that gets either
-    wrong fails with advice, unless a pad makes it hold: one the importer
-    returns beside it, or one waiting in the ledger. Then 520.00 owed was
-    padded by 1,040.00 and counted toward net worth, or the closing day's own
-    transactions were counted twice, exit 0. These are the judgements
-    `add balance` makes (w1/713, w1/339). Any other figure that puts the
-    account in credit is written with a warning.
+    A balance row that gets either wrong fails with advice, unless a pad makes
+    it hold: one the importer returns beside it, or one waiting in the ledger.
+    Then 520.00 owed was padded by 1,040.00 and counted toward net worth, or
+    the closing day's own transactions were counted twice, exit 0. The rows are
+    judged as `add balance` judges its figure (`misstated_balances`).
 
-    The balance is read from the ledger as the import would leave it, without
-    what the pad inserts, so it counts every row dated before the assertion.
-    That load is made only for a row a pad may fill that is a positive figure
+    The balance is read from the ledger as the import would leave it. That
+    load is made only for a row a pad may fill that is a positive figure
     on a liability or income account, or whose account a transaction moves on
-    the assertion's own day. A refused row is judged as the assertion the books
-    meet from there on: it is what the importer returns next, and the pad is
-    spent on it. A pad row left with nothing to fill is refused with it.
+    the assertion's own day. A pad row left with nothing to fill is refused
+    with the balance it was for.
     """
-    from beancount.core.amount import Amount
-    from beancount.core.data import Balance, Pad, Posting, Transaction
+    from beancount.core.data import Balance, Pad, Transaction
 
-    from bea_engine.ledger.adding import (
-        _balance_tolerance,
-        _covering_pad,
-        _padded_sign_warning,
-        _reported_unused,
-        closing_figure,
-        unsigned_figure,
-    )
+    from bea_engine.ledger.adding import _covering_pad, _reported_unused, misstated_balances
 
     if not pads_fill_assertions(options):
         return {}, {}
@@ -3605,131 +3592,46 @@ def _misstated_balances(
     except (EngineError, InvalidOperation):
         # The validation loads the same text, and says why it cannot.
         return {}, {}
-    # Read once for each balance below, so only what touches their accounts is kept.
-    prefixes = tuple({f"{balance.account}:" for balance in judged.values()})
-    entries = [entry for entry in entries if any(f"{name}:".startswith(prefixes) for name, _ in _entry_accounts(entry))]
-
-    def inserted_by(pad: Any, entry: Any, currency: str | None = None) -> bool:
-        # Beancount's own padding transaction, at the pad's line: every one has flag "P".
-        return (
-            getattr(entry, "flag", None) == "P"
-            and _spot(entry) == _spot(pad)
-            and (currency is None or entry.postings[0].units.currency == currency)
-        )
-
-    refused: list[tuple[Any, Any, Any, Decimal]] = []
-    warned: dict[int, str] = {}
-    balances: list[Any] = [entry for entry in entries if isinstance(entry, Balance) and _import_row(entry) in judged]
-    for balance in balances:
-        account, currency = balance.account, balance.amount.currency
-        pad = _covering_pad(entries, account, balance.date, currency)
-        if pad is None:
-            continue
-        unpadded = [entry for entry in entries if not inserted_by(pad, entry, currency)]
-        held = ledger_write.book_units(unpadded, account, currency, balance.date)
-        gap = balance.amount.number - held
-        if abs(gap) <= _balance_tolerance(balance, options):
-            entries = unpadded
-            continue
-        figure = unsigned_figure(unpadded, balance, held, options) or closing_figure(unpadded, balance, held, options)
-        if figure is not None and not _ledger_needs_pad(entries, balance, pad, options):
-            refused.append((balance, figure, pad, held))
-            entries = [figure.balance if entry is balance else entry for entry in unpadded]
-            continue
-        if refused:
-            # The load padded to it with the refused rows' padding still in the books.
-            legs = [
-                Posting(name, Amount(units, currency), None, None, None, None)
-                for name, units in ((pad.account, gap), (pad.source_account, -gap))
-            ]
-            padding = Transaction(pad.meta, pad.date, "P", None, "", frozenset(), frozenset(), legs)
-            entries = [*unpadded, padding]
-        if (warning := _padded_sign_warning(balance, held, options, verb="is")) is not None:
-            warned[_import_row(balance)] = warning
-
-    reasons: dict[int, str] = {}
-    for balance, figure, pad, held in refused:
-        # Whether the pad has nothing else to fill: another currency's assertion can still use it.
-        unused = not any(inserted_by(pad, entry) for entry in entries)
-        staged = unused and _reported_unused(pad, errors)
-        reasons[_import_row(balance)] = _misstated_reason(balance, figure, pad, held, unused, staged, ledger=ledger)
-        if unused and (pad_row := _import_row(pad)) is not None:
-            reasons[pad_row] = (
-                f"This pad has nothing to fill without the balance in row {_import_row(balance)}, which is refused, "
-                "and Beancount reports an unused pad as an error."
-            )
-    return reasons, warned
-
-
-def _ledger_needs_pad(entries: list[Any], balance: Any, pad: Any, options: Any) -> bool:
-    """Whether the ledger's own next assertion holds only with what `pad` inserts for the imported `balance` (w1/725).
-
-    The gap is real then: dated on the following day, `balance` would leave
-    that assertion failing.
-    """
-    from beancount.core.data import Balance, Pad
-
-    from bea_engine.ledger.adding import _balance_tolerance, _covering_pad
-
-    account, currency = balance.account, balance.amount.currency
-    # Without this import's assertions, which the pad would otherwise be spent on.
-    marks = [
-        entry
-        for entry in entries
-        if isinstance(entry, Pad) or (isinstance(entry, Balance) and _import_row(entry) is None)
-    ]
-    later: Any = next(
-        (
-            entry
-            for entry in marks
-            if isinstance(entry, Balance)
-            and entry.date > balance.date
-            and (entry.account, entry.amount.currency) == (account, currency)
-        ),
-        None,
+    misstated, warned = misstated_balances(
+        entries, lambda entry: _import_row(entry) is not None, lambda entry: _import_row(entry) in judged, options
     )
-    if later is None or _covering_pad(marks, account, later.date, currency) is not pad:
-        return False
-    held = ledger_write.book_units(entries, account, currency, later.date)
-    return bool(abs(later.amount.number - held) <= _balance_tolerance(later, options))
+    reasons: dict[int, str] = {}
+    for item in misstated:
+        staged = item.unused and _reported_unused(item.pad, errors)
+        reasons[_import_row(item.balance)] = _misstated_reason(item, staged, ledger=ledger)
+        if item.unused and (pad_row := _import_row(item.pad)) is not None:
+            reasons[pad_row] = (
+                f"This pad has nothing to fill without the balance in row {_import_row(item.balance)}, which is "
+                "refused, and Beancount reports an unused pad as an error."
+            )
+    return reasons, {_import_row(balance): warning for balance, warning in warned}
 
 
-def _misstated_reason(
-    balance: Any, figure: Any, pad: Any, held: Decimal, unused: bool, staged: bool, *, ledger: Path
-) -> str:
+def _misstated_reason(item: MisstatedBalance, staged: bool, *, ledger: Path) -> str:
     """A refused row's reason: `add balance`'s explanation, then what an import can do about it (w1/720).
 
     The importer returns the figure and usually the pad, so both are fixed
     there; a `staged` pad is in the ledger and is deleted. An import has no
     `--force`: a figure that is right all the same goes through `add balance`.
     """
-    from bea_engine.ledger.adding import PAD_LEFT_UNUSED, _balance_amount, _plain
+    from bea_engine.ledger.adding import PAD_LEFT_UNUSED
 
-    number, currency = balance.amount.number, balance.amount.currency
-    asserted = _balance_amount(number, currency, balance.tolerance)
+    balance, figure, pad = item.balance, item.figure, item.pad
     pad_row = _import_row(pad)
     where = f"in row {pad_row}" if pad_row is not None else f"at {pad.meta.get('filename')}:{pad.meta.get('lineno')}"
-    pads = f"pad {where} ({pad.date} from {pad.source_account}) would insert {_plain(number - held)} {currency}"
-    if figure.amount == asserted:
-        # The figure is right and its day is wrong (w1/725).
-        why = f"{figure.why}, so the {pads} to reach {asserted} and count them twice."
-        holds = f"{asserted} at the start of {balance.date}"
-    else:
-        why = f"{figure.why} The {pads} to reach {asserted}."
-        holds = asserted
     remedy = f"Have the importer return {figure.amount}"
     if figure.date != balance.date:
         remedy += f" dated {figure.date} (the following day)"
-    forced = ["--date", balance.date.isoformat(), "--account", balance.account, "--amount", asserted]
+    forced = ["--date", balance.date.isoformat(), "--account", balance.account, "--amount", item.asserted]
     left_out = "this row"
-    if pad_row is not None and unused:
+    if pad_row is not None and item.unused:
         remedy += f" and leave out that pad: {PAD_LEFT_UNUSED}"
         forced += ["--pad-from", pad.source_account, "--pad-date", pad.date.isoformat()]
         left_out = "both rows"
     elif pad_row is None and staged:
         remedy += f", and delete that pad before importing: {PAD_LEFT_UNUSED}"
     return (
-        f"{why} {remedy}. If {balance.account} really holds {holds}, leave {left_out} out of the import and run "
+        f"{item.why(f'pad {where}')} {remedy}. If {item.claim}, leave {left_out} out of the import and run "
         f"{bea_command(ledger)} add balance {shlex.join(forced)} --force."
     )
 

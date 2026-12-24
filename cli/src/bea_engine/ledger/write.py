@@ -8788,6 +8788,11 @@ def respelled_account_notes(texts: Iterable[str], snapshot: LedgerSnapshot) -> l
     return notes
 
 
+#: What a validation shows its caller of the load it makes: the entries, the file each staged copy stands for, and
+#: the options.
+type Inspect = Callable[[list[Any], dict[Path, Path], dict[str, Any]], None]
+
+
 def validate_candidate(
     candidate: Path,
     file: Path,
@@ -8799,7 +8804,7 @@ def validate_candidate(
     pad_from: bool = False,
     pad_date_explicit: bool = False,
     operating_defaults: dict[int, list[str] | None] | None = None,
-    inspect: Callable[[list[Any], dict[Path, Path]], None] | None = None,
+    inspect: Inspect | None = None,
     also: Mapping[Path, Path] | None = None,
     appended_costs: bool = False,
     appended_prices: bool = False,
@@ -8851,7 +8856,8 @@ def validate_candidate(
     `inspect` is handed the candidate's loaded entries, in the order every
     read sees them, so a caller can judge the write against the ledger as it
     would stand (which price wins a day) without loading it a second time,
-    with each staged copy's path mapped to the file it stands for.
+    with each staged copy's path mapped to the file it stands for, and the
+    load's options.
 
     `rounded` collects, for an append that passes, the line of each of its
     transactions with a filled-in amount Beancount rounded too coarsely, and
@@ -8939,7 +8945,7 @@ def validate_candidate(
     except PluginExited as exc:
         raise _exit_refusal(exc, filenames) from None
     if inspect is not None:
-        inspect(entries, filenames)
+        inspect(entries, filenames, options)
     returned_by = managed_load.returning_plugins(errors, options)
     target = file.resolve()
     existing_lines = len(original_lines.get(target, []))
@@ -12683,7 +12689,7 @@ def validate_append(
     snapshot: LedgerSnapshot | None = None,
     one_entry_each: bool = True,
     stages_pad: bool = False,
-    inspect: Callable[[list[Any], dict[Path, Path]], None] | None = None,
+    inspect: Inspect | None = None,
     swapped: list[tuple[int, str]] | None = None,
 ) -> list[str]:
     """Validate the append without writing; returns the errors `allow_errors` tolerated.

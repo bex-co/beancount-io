@@ -15,8 +15,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from bea_engine import protocol
 from bea_engine.ledger import write as ledger_write
@@ -27,6 +28,9 @@ from bea_engine.ledger.text import (
     without_root_name_errors,
 )
 from bea_engine.query import format_error
+
+if TYPE_CHECKING:
+    from bea_engine.ledger.adding import MisstatedBalance
 
 
 def answer(
@@ -45,9 +49,16 @@ def answer(
     snapshot = _snapshot_for(file, token)
     _refuse_invisible_new_accounts(entries, file, snapshot)
     target = ledger_write.destination(file, into)
+    padded = _PaddedBalances(text, entries, snapshot, target, into)
     try:
         warnings = ledger_write.validate_append(
-            file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, one_entry_each=False
+            file,
+            [text],
+            allow_errors=allow_errors,
+            into=into,
+            snapshot=snapshot,
+            one_entry_each=False,
+            inspect=padded.inspect if padded.lines else None,
         )
     except ledger_write.SelfCostRejected as refused:
         # `{}` that booking costs in the units' own commodity, refused as a typed `{USD}` is above (w1/355).
@@ -73,6 +84,13 @@ def answer(
         # Lots selected at a cost with no currency, in an account whose lots are in more than one (w1/698).
         lot = refused.transactions[0][0]
         raise protocol.UsageError(f"Write rejected: posting {lot.number}, {lot.account}: {refused.advice}") from None
+    except ledger_write.CandidateRejected as refused:
+        if padded.explain(refused):
+            raise padded.refusal() from None
+        raise
+    if padded.misstated:
+        raise padded.refusal()
+    warnings = [*warnings, *padded.warnings]
     if dry_run:
         seed = ledger_write.new_include_seed(snapshot, target)
         seeded = seed + snapshot.require_target(target, into=into)
@@ -91,6 +109,137 @@ def answer(
         }
     ledger_write.append(file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, one_entry_each=False)
     return {"written": len(entries), "target": str(target), "warnings": warnings}
+
+
+class _PaddedBalances:
+    """The balances the text asserts that hold only through a pad, judged on the load that validates it (w1/724).
+
+    A pad makes an assertion pass whatever its figure, so the validation said
+    nothing of a card's 500.00 owed asserted as `500.00 USD`, nor of a closing
+    balance whose pad counts its own day twice, and both were offered to the
+    user with no word. `add balance` and `bea import` refuse them by the same
+    judgement (`adding.misstated_balances`).
+    """
+
+    def __init__(
+        self, text: str, entries: list[Any], snapshot: ledger_write.LedgerSnapshot, target: Path, into: Path | None
+    ) -> None:
+        from beancount.core.data import Balance
+
+        self.text, self.snapshot, self.target, self.into = text, snapshot, target, into
+        #: The lines of `text` that assert a balance: with none, there is nothing to judge.
+        self.lines = {entry.meta["lineno"] for entry in entries if isinstance(entry, Balance)}
+        self.misstated: list[MisstatedBalance] = []
+        self.warnings: list[str] = []
+        self._staged: dict[Path, Path] = {}
+        self._added_pads: set[int] = set()
+        #: Each assertion the load found failing, by its real file and line.
+        self._failing: dict[tuple[Path, Any], Any] = {}
+
+    def inspect(self, candidate: list[Any], staged: dict[Path, Path], options: dict[str, Any]) -> None:
+        """`validate_append`'s `inspect`: read the candidate it loaded."""
+        from beancount.core.data import Balance, Pad
+
+        from bea_engine.ledger.adding import misstated_balances
+
+        original = self.snapshot.require_target(self.target, into=self.into)
+        seeded = ledger_write.new_include_seed(self.snapshot, self.target) + original
+        [(first, _)] = ledger_write.appended_spans(seeded, [self.text])
+        destination = self.target.resolve()
+
+        @cache
+        def lands(name: str) -> bool:
+            return staged.get(Path(name), Path(name)).resolve() == destination
+
+        def added(entry: Any) -> bool:
+            line = entry.meta.get("lineno")
+            return isinstance(line, int) and line >= first and lands(str(entry.meta.get("filename")))
+
+        marks = [entry for entry in candidate if isinstance(entry, Balance | Pad)]
+        pads = {entry.account for entry in marks if isinstance(entry, Pad) and added(entry)}
+        recorded = {
+            (entry.date, entry.account, entry.amount.currency)
+            for entry in marks
+            if isinstance(entry, Balance) and not added(entry)
+        }
+
+        def judged(balance: Any) -> bool:
+            # One the ledger already asserts is padded, or not, whatever the text repeats.
+            return (
+                added(balance)
+                and balance.meta["lineno"] - first + 1 in self.lines
+                and (
+                    balance.account in pads or (balance.date, balance.account, balance.amount.currency) not in recorded
+                )
+            )
+
+        self._staged = staged
+        self.misstated, warned = misstated_balances(candidate, added, judged, options)
+        self.warnings = [warning for _, warning in warned]
+        self._added_pads = {id(item.pad) for item in self.misstated if added(item.pad)}
+        self._failing = {
+            self._place(entry): entry for entry in marks if isinstance(entry, Balance) and entry.diff_amount is not None
+        }
+
+    def _place(self, entry: Any) -> tuple[Path, Any]:
+        """An entry's file and line, naming the file its staged copy stands for."""
+        path = Path(str(entry.meta.get("filename")))
+        return self._staged.get(path, path), entry.meta.get("lineno")
+
+    def explain(self, rejected: ledger_write.CandidateRejected) -> bool:
+        """Whether every failure of the text is an assertion a misstated balance's padding moved.
+
+        A pad that hides the first figure's wrong sign makes the next, right
+        one fail, and the refusal advised the wrong sign for that one. A text
+        with any other fault keeps the refusal that names it.
+        """
+        if not self.misstated or rejected.preexisting_only:
+            return False
+
+        def moved(place: tuple[Path, Any], kind: str) -> bool:
+            failed = self._failing.get(place)
+            return (
+                failed is not None
+                and "Balance failed" in kind
+                and any(
+                    failed.date > item.pad.date
+                    and failed.amount.currency == item.balance.amount.currency
+                    and any(
+                        f"{name}:".startswith(f"{failed.account}:")
+                        for name in (item.pad.account, item.pad.source_account)
+                    )
+                    for item in self.misstated
+                )
+            )
+
+        places = rejected.locations
+        return bool(places) and all(map(moved, places, rejected.kinds_at(range(len(places)))))
+
+    def refusal(self) -> protocol.UsageError:
+        """`add balance`'s explanation, then the directive to propose instead: a model has none of its flags."""
+        reasons = dict.fromkeys(self._reason(item) for item in self.misstated)
+        return protocol.UsageError(f"Write rejected: {' '.join(reasons)}")
+
+    def _reason(self, item: MisstatedBalance) -> str:
+        from bea_engine.ledger.adding import PAD_LEFT_UNUSED
+
+        figure, own_pad = item.figure, id(item.pad) in self._added_pads
+        path, line = self._place(item.pad)
+        remedy = (
+            f"Propose the text again with `{figure.date} balance {figure.balance.account} {figure.amount}` "
+            "in place of that balance"
+        )
+        if item.unused and own_pad:
+            remedy += f" and without that pad: {PAD_LEFT_UNUSED}"
+        elif item.unused:
+            remedy += (
+                f", once the user has deleted that pad (or dated it {figure.date} or later, if a later assertion "
+                f"still needs it), which a proposal cannot do: {PAD_LEFT_UNUSED}"
+            )
+        return (
+            f"{item.why('proposed pad' if own_pad else f'pad at {path}:{line}')} {remedy}. If {item.claim}, ask the "
+            "user to record it with bea add balance."
+        )
 
 
 def _refuse_unattachable_documents(text: str, entries: list[Any], file: Path, into: Path | None) -> None:

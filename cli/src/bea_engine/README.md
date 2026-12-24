@@ -274,7 +274,9 @@ Raw Beancount directive text — what `bea ask` writes after the model proposes
 an entry. `--text` is the directive (or `-` for stdin). Configuration
 directives (`option`, `plugin`, `include`, push/pop tag/meta) are refused;
 everything else must parse as at least one dated entry and leave the whole
-ledger loadable, same atomic rule as `add`.
+ledger loadable, same atomic rule as `add`. A `balance` that only a `pad` makes
+hold is judged as `add` judges it: refused with the directive to propose
+instead, or written with a line in `warnings`.
 
 `--dry-run` validates without writing and answers
 `{"count": N, "target": "...", "warnings": [], "token": {path: digest, ...}, "text": "..."}`,

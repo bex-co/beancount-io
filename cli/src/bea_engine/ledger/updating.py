@@ -28,7 +28,7 @@ import re
 import shlex
 import signal
 import unicodedata
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
 from decimal import Decimal
@@ -1215,7 +1215,7 @@ class _Reread:
                     wanted[(target, number + 1 - removed)] = (number, account)
         return wanted
 
-    def watch(self, edited: Iterable[_Edited]) -> Callable[[list[Any], dict[Path, Path]], None] | None:
+    def watch(self, edited: Iterable[_Edited]) -> ledger_write.Inspect | None:
         """A validation `inspect` that records what the plugins read the retargeted lines of `edited` as."""
         if self.reads is None:
             return None
@@ -1224,7 +1224,7 @@ class _Reread:
             return None
         numbers = {line for _, line in wanted}
 
-        def inspect(entries: list[Any], filenames: dict[Path, Path]) -> None:
+        def inspect(entries: list[Any], filenames: dict[Path, Path], _options: dict[str, Any]) -> None:
             real: dict[str, Path] = {}
             for entry in entries:
                 for posting in getattr(entry, "postings", None) or ():
@@ -1589,7 +1589,7 @@ def _validate_text(
     *,
     allow_errors: bool,
     earlier: Mapping[Path, str] | None = None,
-    inspect: Callable[[list[Any], dict[Path, Path]], None] | None = None,
+    inspect: ledger_write.Inspect | None = None,
 ) -> list[str]:
     """The warnings for a candidate file content, raising what it would break.
 

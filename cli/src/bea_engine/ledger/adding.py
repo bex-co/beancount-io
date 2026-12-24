@@ -541,7 +541,7 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
         entry = writer.custom_entry(directive)
     unmatched: list[str] = []
 
-    def judge(candidate: list[Any], staged: dict[Path, Path]) -> None:
+    def judge(candidate: list[Any], staged: dict[Path, Path], _options: dict[str, Any]) -> None:
         opens = [entry for entry in candidate if isinstance(entry, Open)]
         closes = [entry for entry in candidate if isinstance(entry, Close)]
         # An account closed by the budget's date takes no posting it could match (w1/467).
@@ -1204,7 +1204,7 @@ def _close(
     # Forced or not, the close is written, and a budget it ends is named (w1/469).
     ended: list[str] = []
 
-    def inspect(candidate: list[Any], staged: dict[Path, Path]) -> None:
+    def inspect(candidate: list[Any], staged: dict[Path, Path], _options: dict[str, Any]) -> None:
         if not force and not declared:
             judge(candidate, staged)
         ended[:] = _ended_budgets(entries, candidate, staged)
@@ -1807,7 +1807,7 @@ def closing_figure(entries: list[Any], balance: Any, held: Decimal, options: dic
     the adjustment a pad is for. `why` leaves its sentence open, for the
     caller to say what the pad would insert.
 
-    `add balance` and `bea import` refuse by it (w1/725). `entries` and `held`
+    `add balance` and `misstated_balances` refuse by it (w1/725). `entries` and `held`
     leave out what the pad in question inserts.
     """
     account, date = balance.account, balance.date
@@ -1876,7 +1876,7 @@ def unsigned_figure(entries: list[Any], balance: Any, held: Decimal, options: di
     only the day's own postings reach was padded without a word: that one is
     given the following day's date as well, and names those postings.
 
-    `add balance` and `bea import` refuse by it (w1/720). `entries` and `held`
+    `add balance` and `misstated_balances` refuse by it (w1/720). `entries` and `held`
     leave out what the pad in question inserts.
     """
     account, date, tolerance = balance.account, balance.date, balance.tolerance
@@ -1975,6 +1975,151 @@ def _padded_sign_warning(
     counts = {liabilities: ", which counts toward net worth", income: ", which counts against net profit"}
     effect = counts.get(account.split(":", 1)[0], "")
     return f"{note}; {account} {verb} padded to +{_plain(number)} {currency} as asserted{effect}."
+
+
+@dataclass(frozen=True)
+class MisstatedBalance:
+    """An assertion that only `pad` makes hold, and the one the books meet without it (`misstated_balances`)."""
+
+    balance: Any
+    figure: MetAssertion
+    pad: Any
+    #: What the account holds without what the pad inserts.
+    held: Decimal
+    #: Whether the pad has nothing to fill once `figure` stands for `balance`: no other currency's assertion uses it.
+    unused: bool
+
+    @property
+    def asserted(self) -> str:
+        return _balance_amount(self.balance.amount.number, self.balance.amount.currency, self.balance.tolerance)
+
+    @property
+    def inserts(self) -> str:
+        return f"{_plain(self.balance.amount.number - self.held)} {self.balance.amount.currency}"
+
+    def why(self, pad: str) -> str:
+        """What is wrong with the figure, and what `pad`, as the caller names it, would insert to reach it."""
+        pads = f"{pad} ({self.pad.date} from {self.pad.source_account}) would insert {self.inserts}"
+        if self.figure.amount == self.asserted:
+            # The figure is right and its day is wrong (w1/725).
+            return f"{self.figure.why}, so the {pads} to reach {self.asserted} and count them twice."
+        return f"{self.figure.why} The {pads} to reach {self.asserted}."
+
+    @property
+    def claim(self) -> str:
+        """What is true if the figure is right all the same: `Assets:Bank really holds 480.00 USD …`."""
+        when = f" at the start of {self.balance.date}" if self.figure.amount == self.asserted else ""
+        return f"{self.balance.account} really holds {self.asserted}{when}"
+
+
+def misstated_balances(
+    entries: list[Any], added: Callable[[Any], bool], judged: Callable[[Any], bool], options: dict[str, Any]
+) -> tuple[list[MisstatedBalance], list[tuple[Any, str]]]:
+    """The `judged` assertions of a write that a pad would fill by hiding a wrong sign or a wrong day, and warnings.
+
+    A statement prints what is owed as positive, and Beancount holds it
+    negative (w1/713). It dates a closing balance on its last day, and
+    Beancount checks an assertion before that day's transactions (w1/339). An
+    assertion that gets either wrong fails with advice, unless a pad makes it
+    hold: one written beside it, or one waiting in the ledger. A warning goes
+    with any other that puts a liability or income account in credit.
+
+    `bea import` judges its rows by this (w1/720, w1/725), and `bea ask` its
+    text (w1/724). `entries` is the ledger loaded as the write would leave it,
+    and `added` says which of them the write adds. Each balance is read without
+    what the pad inserts, so it counts every entry dated before the assertion.
+    A misstated one is judged as the assertion the books meet from there on:
+    it is what the write holds next, and the pad is spent on it.
+    """
+    from beancount.core.amount import Amount
+    from beancount.core.data import Balance, Pad, Posting, Transaction
+    from beancount.core.getters import get_entry_accounts
+
+    from bea_engine.query import is_padding, padding_locations
+
+    balances: list[Any] = [entry for entry in entries if isinstance(entry, Balance) and judged(entry)]
+    if not balances or not pads_fill_assertions(options):
+        return [], []
+    # Read once for each balance below, so only what touches their accounts is kept.
+    prefixes = tuple({f"{balance.account}:" for balance in balances})
+    entries = [
+        entry
+        for entry in entries
+        if isinstance(entry, Balance | Pad | Transaction)
+        and any(f"{name}:".startswith(prefixes) for name in get_entry_accounts(entry))
+    ]
+
+    def without(pad: Any, currency: str | None = None) -> list[Any]:
+        # `entries` less what `pad` inserts, in `currency` alone when one is named.
+        at = padding_locations([pad])
+        return [
+            entry
+            for entry in entries
+            if not (is_padding(entry, at) and currency in (None, entry.postings[0].units.currency))
+        ]
+
+    refused: list[tuple[Any, MetAssertion, Any, Decimal]] = []
+    warned: list[tuple[Any, str]] = []
+    for balance in balances:
+        account, currency = balance.account, balance.amount.currency
+        pad = _covering_pad(entries, account, balance.date, currency)
+        if pad is None:
+            continue
+        unpadded = without(pad, currency)
+        held = write.book_units(unpadded, account, currency, balance.date)
+        gap = balance.amount.number - held
+        if abs(gap) <= _balance_tolerance(balance, options):
+            entries = unpadded
+            continue
+        figure = unsigned_figure(unpadded, balance, held, options) or closing_figure(unpadded, balance, held, options)
+        if figure is not None and not _ledger_needs_pad(entries, added, balance, pad, options):
+            refused.append((balance, figure, pad, held))
+            entries = [figure.balance if entry is balance else entry for entry in unpadded]
+            continue
+        if refused:
+            # The load padded to it with the misstated ones' padding still in the books.
+            legs = [
+                Posting(name, Amount(units, currency), None, None, None, None)
+                for name, units in ((pad.account, gap), (pad.source_account, -gap))
+            ]
+            padding = Transaction(pad.meta, pad.date, "P", None, "", frozenset(), frozenset(), legs)
+            entries = [*unpadded, padding]
+        if (warning := _padded_sign_warning(balance, held, options, verb="is")) is not None:
+            warned.append((balance, warning))
+    misstated = [
+        MisstatedBalance(balance, figure, pad, held, unused=len(without(pad)) == len(entries))
+        for balance, figure, pad, held in refused
+    ]
+    return misstated, warned
+
+
+def _ledger_needs_pad(
+    entries: list[Any], added: Callable[[Any], bool], balance: Any, pad: Any, options: dict[str, Any]
+) -> bool:
+    """Whether the ledger's own next assertion holds only with what `pad` inserts for the `balance` added (w1/725).
+
+    The gap is real then: dated on the following day, `balance` would leave
+    that assertion failing.
+    """
+    from beancount.core.data import Balance, Pad
+
+    account, currency = balance.account, balance.amount.currency
+    # Without the write's own assertions, which the pad would otherwise be spent on.
+    marks = [entry for entry in entries if isinstance(entry, Pad) or (isinstance(entry, Balance) and not added(entry))]
+    later: Any = next(
+        (
+            entry
+            for entry in marks
+            if isinstance(entry, Balance)
+            and entry.date > balance.date
+            and (entry.account, entry.amount.currency) == (account, currency)
+        ),
+        None,
+    )
+    if later is None or _covering_pad(marks, account, later.date, currency) is not pad:
+        return False
+    held = write.book_units(entries, account, currency, later.date)
+    return bool(abs(later.amount.number - held) <= _balance_tolerance(later, options))
 
 
 def _balance_match(
@@ -2613,7 +2758,7 @@ def _price(
         allow_errors=allow_errors,
         into=into,
         snapshot=snapshot,
-        inspect=lambda candidate, _staged: advisories.extend(
+        inspect=lambda candidate, _staged, _options: advisories.extend(
             unused_quote_advisories(candidate, entries, [(directive.date, currency, amount_currency, number)])
         ),
     )
@@ -4438,7 +4583,7 @@ def _misbooked_rows(
     booked: dict[int, Any] = {}
     late: list[write.LateLot] = []
 
-    def collect(entries: list[Any], staged: dict[Path, Path]) -> None:
+    def collect(entries: list[Any], staged: dict[Path, Path], _options: dict[str, Any]) -> None:
         # Read from the load itself, so a row the ledger refuses for another
         # reason first still has its lot date named (w1/549).
         if spans:

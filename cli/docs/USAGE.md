@@ -2329,7 +2329,8 @@ pad that makes the assertion hold, written by `--pad-from` or already in the
 ledger, is written with that same line as a warning, in `warnings` under
 `--json`: the balance it was padded to counts toward net worth (or, on an income
 account, against net profit). `bea import` judges the `balance` rows of a
-[Python importer](IMPORTING.md#a-python-importer---config) the same way. A
+[Python importer](IMPORTING.md#a-python-importer---config) the same way, and
+[`bea ask`](#ask-optional-extra) the ones an AI proposes. A
 generated opening adjustment for such an account with a positive amount also
 offers the negative one. A balance assertion runs at the start of its day, so a
 statement's closing balance is asserted on the following day. When the asserted
@@ -2339,8 +2340,8 @@ transactions twice: `--pad-from` refuses (exit **2**), names those postings and
 the `--date` to retry with, which needs no pad, unless you pass `--force`. A
 pad already in the ledger that would fill the assertion is refused the same way,
 naming that pad and, if only this assertion could use it, telling you to delete
-it first; `bea import` refuses a Python importer's `balance` row by the same
-rule. A liability's or income account's closing balance typed as a positive figure is
+it first; `bea import` refuses a Python importer's `balance` row, and `bea ask`
+an AI-proposed one, by the same rule. A liability's or income account's closing balance typed as a positive figure is
 refused the same way, with the negative `--amount` to retry with as well.
 Beancount cannot pad a commodity that the account, or an account under it,
 holds in lots at cost when the assertion runs, because the padded units would
@@ -4421,7 +4422,12 @@ sessions do not write ledger entries: a proposed write is skipped before it is
 validated, so the model is told the same thing whatever the text names and
 learns nothing about local files from it. In an interactive session an
 AI-proposed `document` must name a file inside the ledger's folder; one outside
-it is refused before anything checks whether it exists. The interactive session draws its prompt
+it is refused before anything checks whether it exists. A `balance` that holds
+only through a `pad`, proposed with it or already in the ledger, is judged as
+`add balance` judges it. A debt's balance with its sign dropped, or a closing
+balance dated on its own day, is refused before any panel, and the model is told
+the directive to propose instead. Any other amount that would put a liability or
+income account in credit is shown with a warning, for you to decide. The interactive session draws its prompt
 and approval panel on the terminal, so with stdout redirected it exits **2**
 instead; save one answer with `bea ask QUESTION --print > FILE` — the saved
 text keeps every character and the line breaks the model wrote, never wrapped,
