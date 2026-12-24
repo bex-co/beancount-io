@@ -80,6 +80,7 @@ async function openForm(focused: number | null) {
     form,
     field,
     phone,
+    props: () => props,
     /** The form is laid out again, at this text size. */
     async layOut(fontScale: number) {
       phone.fontScale = fontScale;
@@ -112,6 +113,12 @@ describe("the field being typed in, when the text size changes", () => {
     expect(place()[0] > HEADER).toBe(true);
     await layOut(1);
     expect(place()).toEqual([PAD - 15 - FIELD, PAD - 15]);
+  });
+
+  // w23-routine/503: iOS takes a tap on a header button for its scroll-to-top.
+  it("does not give the form up to a tap on the header", async () => {
+    const { props } = await openForm(3);
+    expect(props().scrollsToTop).toBe(false);
   });
 
   it("does not move a form whose field is still in sight", async () => {

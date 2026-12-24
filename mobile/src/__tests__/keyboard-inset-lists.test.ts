@@ -64,18 +64,22 @@ describe("lists searched with the keyboard up", () => {
   });
 
   // w23-routine/500: iOS does not follow the field when the text size changes.
+  // w23-routine/503: and it scrolls the form to its top for a tap on the header.
   for (const file of [
     "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
     "screens/create-ledger-screen/create-ledger-screen.tsx",
+    "screens/add-budget-screen/add-budget-screen.tsx",
+    "screens/open-account-screen/open-account-screen.tsx",
     "screens/profile/profile-screen.tsx",
     "screens/welcome/server-settings-screen.tsx",
   ]) {
-    it(`${file} keeps its focused field in view at a new text size`, () => {
+    it(`${file} keeps its focused field in view`, () => {
       const source = compact(file);
       expect(source.includes("constfieldInView=useFocusedFieldInView();")).toBe(
         true,
       );
       expect(source.includes("<ScrollView{...fieldInView}")).toBe(true);
+      expect(source.includes("scrollsToTop")).toBe(false);
     });
   }
 });

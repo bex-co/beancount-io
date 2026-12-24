@@ -85,6 +85,7 @@ import {
   directionalIcon,
   trailingInputTextAlign,
 } from "@/common/rtl";
+import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
 import { useIsHere } from "@/common/hooks/use-is-here";
 import { useRouteParams } from "@/common/hooks/use-route-params";
 
@@ -304,6 +305,7 @@ function AddBudgetScreenImpl(): JSX.Element {
   // Keys re-measure the Texts, the header's Done included, after a live
   // text-size change (w22/024).
   const { fontScale } = useWindowDimensions();
+  const fieldInView = useFocusedFieldInView();
   const router = useRouter();
   const theme = useTheme().colorTheme;
   const styles = useThemeStyle(getStyles);
@@ -609,6 +611,7 @@ function AddBudgetScreenImpl(): JSX.Element {
       />
 
       <ScrollView
+        {...fieldInView}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
       >

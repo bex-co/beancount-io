@@ -280,11 +280,21 @@ export function CreateLedgerScreen(): JSX.Element {
     trigger,
     watch,
     getFieldState,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, submitCount },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: DEFAULT_VALUES,
   });
+
+  // Once per refused Create, show what it refused: Name's and Description's
+  // errors are at the form's top, the others at its end. iOS's scroll-to-top
+  // used to answer the tap, whichever it was (w23-routine/503).
+  useEffect(() => {
+    const form = fieldInView.ref.current;
+    if (errors.name || errors.description) form?.scrollTo({ y: 0 });
+    else if (errors.currency || errors.root) form?.scrollToEnd();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitCount]);
 
   // What the form opened with, the seeded name and the prefilled currency
   // included: Back asks only about what the user changed (w23-routine/332).

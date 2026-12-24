@@ -49,5 +49,12 @@ export function useFocusedFieldInView() {
     );
   };
 
-  return { ref, onContentSizeChange };
+  return {
+    ref,
+    onContentSizeChange,
+    // iOS also takes a tap on a header button, or beside one, for its
+    // scroll-to-top: Done on an unfinished form left the field to fix under
+    // the keyboard (w23-routine/503). The status-bar tap goes with it.
+    scrollsToTop: false,
+  };
 }

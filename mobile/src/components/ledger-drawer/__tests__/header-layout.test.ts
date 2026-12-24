@@ -52,7 +52,7 @@ function loadComponent(file: string): any {
           Pressable: "Pressable",
           Modal: "Modal",
           ScrollView: "ScrollView",
-          StyleSheet: { create: (styles: unknown) => styles },
+          StyleSheet: { create: (styles: unknown) => styles, absoluteFill: {} },
           useWindowDimensions: () => ({ fontScale }),
           Platform: { OS: "ios" },
         };
@@ -89,6 +89,12 @@ function loadComponent(file: string): any {
         return loadComponent(
           path.join(__dirname, "../../menu-button/index.tsx"),
         );
+      if (id === "@/components/header-tap-area")
+        return loadComponent(
+          path.join(__dirname, "../../header-tap-area/index.tsx"),
+        );
+      if (id === "react-native-gesture-handler")
+        return { PureNativeButton: "UIControl" };
       if (id === "./pending-action")
         return { createPendingMenuAction: () => ({ flush() {} }) };
       if (id === "./menu-width") return menuWidth;
@@ -175,6 +181,26 @@ describe("tab header layout contract", () => {
       expect(buttons(trees[3])[2].props.disabled).toBe(true);
     });
   }
+
+  // w23-routine/503: iOS scrolls the page to its top for a tap in the top 64 pt,
+  // where these buttons start, unless a UIControl takes the touch.
+  it("covers every button, its hit slop included, with a UIControl", () => {
+    const action = { icon: "plus", accessibilityLabel: "Add" };
+    for (const props of [
+      { title: "Home", action: { ...action, items: [] } },
+      { title: "Transactions", action: { ...action, onPress() {} } },
+    ]) {
+      const controls = buttons(LedgerDrawerHeader(props));
+      expect(controls.length).toBe(3);
+      for (const button of controls) {
+        const cover = button.children.filter((el) => el.type === "UIControl");
+        expect(cover.length).toBe(1);
+        expect(flattenStyle(cover[0].props.style).margin).toBe(
+          -(button.props.hitSlop ?? 0),
+        );
+      }
+    }
+  });
 
   // w21/246: at AX2 the Transactions tab's header read "Transacti…", because the
   // title scales with Dynamic Type between two fixed action groups.

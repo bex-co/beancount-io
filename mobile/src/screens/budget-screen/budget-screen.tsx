@@ -28,6 +28,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { GetLedgerIntervalTotalsDocument } from "@/generated-graphql/graphql";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
+import { HeaderTapArea } from "@/components/header-tap-area";
 import {
   Button,
   DashboardCard,
@@ -61,6 +62,8 @@ import {
   budgetInEffectDate,
   type BudgetGroup,
 } from "@/screens/budget-screen/selectors/budget-selectors";
+
+const ADD_HIT_SLOP = 8;
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -283,7 +286,7 @@ function BudgetScreenImpl(): JSX.Element {
             canWrite ? (
               <TouchableOpacity
                 onPress={() => openAdd()}
-                hitSlop={8}
+                hitSlop={ADD_HIT_SLOP}
                 activeOpacity={0.7}
                 accessibilityRole="button"
                 accessibilityLabel={t("budgetAdd")}
@@ -295,6 +298,7 @@ function BudgetScreenImpl(): JSX.Element {
                   size={26}
                   color={theme.black}
                 />
+                <HeaderTapArea hitSlop={ADD_HIT_SLOP} />
               </TouchableOpacity>
             ) : null,
         }}

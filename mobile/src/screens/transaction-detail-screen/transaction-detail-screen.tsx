@@ -33,6 +33,7 @@ import { AmountText } from "@/components/amount-text";
 import { AccountTypeIcon } from "@/components/account-type-icon";
 import { entryRowTitle } from "@/screens/transactions-screen/entry-row/entry-row-secondary";
 import { LoadingTile } from "@/components/loading-tile";
+import { HeaderTapArea } from "@/components/header-tap-area";
 import { MenuButton, type MenuButtonItem } from "@/components/menu-button";
 import { useThemeStyle, useToast } from "@/common/hooks";
 import { useLedgerWrite } from "@/common/hooks/use-ledger-write";
@@ -990,6 +991,7 @@ const TransactionDetailImpl = ({
                           size={22}
                           color={theme.primary}
                         />
+                        <HeaderTapArea />
                       </Pressable>
                     ) : null}
                     {menuItems.length > 0 ? (
