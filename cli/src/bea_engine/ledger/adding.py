@@ -1400,10 +1400,12 @@ def _balance(
             and abs(number - held) > _balance_tolerance(asserted, before_options)
         ):
             # That pad makes the assertion hold whatever its sign, so the hint
-            # a failed one carries was never reached (w1/713).
+            # a failed one carries was never reached (w1/713), nor was the
+            # start-of-day hint (w1/725).
             if not request.get("force"):
                 _refuse_unless_refused(
-                    _unsigned_figure_refusal(before, asserted, held, before_options, cover=cover, staged=staged_pad),
+                    _unsigned_figure_refusal(before, asserted, held, before_options, cover=cover, staged=staged_pad)
+                    or _closing_day_refusal(before, asserted, held, before_options, cover=cover, staged=staged_pad),
                     asserted,
                 )
             flipped = _padded_sign_warning(asserted, held, before_options)
@@ -1445,7 +1447,7 @@ def _balance(
     ]
     unsigned: protocol.UsageError | None = None
     if not request.get("force"):
-        same_day = _same_day_pad_refusal(before, account, date, number, currency, tolerance, held, before_options)
+        same_day = _closing_day_refusal(before, entries[1], held, before_options)
         if same_day is not None:
             raise same_day
         unsigned = _unsigned_figure_refusal(before, entries[1], held, before_options)
@@ -1729,50 +1731,20 @@ def _reported_unused(pad: Any, errors: list[Any]) -> bool:
     )
 
 
-def _same_day_pad_refusal(
-    entries: list[Any],
-    account: str,
-    date: datetime.date,
-    number: Decimal,
-    currency: str,
-    tolerance: Decimal | None,
-    held: Decimal,
-    options: dict[str, Any],
-) -> protocol.UsageError | None:
-    """Why padding to a balance the assertion day's own postings reach must not go ahead unforced, or None.
+def _without_pads_of(entries: list[Any], account: str, date: datetime.date) -> list[Any]:
+    """`entries` without what the account's own pads dated `date` insert.
 
-    A statement's closing balance is the balance at the end of its last day,
-    and Beancount checks an assertion at the start of its day. Dated on that
-    day with --pad-from, the pad absorbed exactly the day's transactions and
-    counted them twice with exit 0, where the plain assertion fails with the
-    start-of-day hint (w1/339). Only the day's postings explaining the whole
-    gap refuses: a gap they leave open is still the adjustment --pad-from is for.
-    Where raw mode lets no pad fill it, nothing is said to be inserted (w1/643).
+    Such a pad fills the assertion after the one made on `date`, so what it
+    inserts follows from that one and is no posting that explains it (w1/725).
     """
-    from beancount.core.amount import Amount as BcAmount
-    from beancount.core.data import Balance
+    from beancount.core.data import Pad
 
-    if date == datetime.date.max:
-        return None
-    allowed = _balance_tolerance(Balance({}, date, account, BcAmount(number, currency), tolerance, None), options)
-    following = date + datetime.timedelta(days=1)
-    closing = write.book_units(entries, account, currency, following)
-    if abs(number - closing) > allowed or abs(number - held) <= allowed:
-        return None
-    asserted = _balance_amount(number, currency, tolerance)
-    counted, force = "", ""
-    if pads_fill_assertions(options):
-        counted = f", so padding to {asserted} would insert {_plain(number - held)} {currency} and count them twice"
-        force = " Pass --force to pad anyway."
-    elif not raw_checks_unpadded(options):
-        force = " Pass --force to assert it on this date anyway."
-    return protocol.UsageError(
-        f"{account} holds {_plain(held)} {currency} at the start of {date.isoformat()} and {_plain(closing)} "
-        f"{currency} at its end: that day's own postings reach {asserted}. Balance assertions run at the start "
-        f"of the day, before that day's transactions{counted}. For a statement's closing balance, use the "
-        f"following day's date: --date {following.isoformat()} needs no pad.{force} Nothing was written.",
-        details=_day_postings(entries, account, date, currency),
+    from bea_engine.query import is_padding, padding_locations
+
+    pads = padding_locations(
+        entry for entry in entries if isinstance(entry, Pad) and entry.date == date and entry.account == account
     )
+    return [entry for entry in entries if not is_padding(entry, pads)] if pads else entries
 
 
 def _day_postings(entries: list[Any], account: str, date: datetime.date, currency: str) -> list[str]:
@@ -1802,16 +1774,101 @@ PAD_LEFT_UNUSED = (
 
 
 @dataclass(frozen=True)
-class UnsignedFigure:
-    """An assertion that is a debt's balance with its sign dropped, and the one the books meet (w1/713)."""
+class MetAssertion:
+    """The assertion the books already meet, for a statement's figure that only a pad would make hold.
+
+    `why` says what is wrong with the figure as asserted: its sign (w1/713), or
+    its day (w1/339). `postings` are those of the assertion's day, when they
+    reach the figure.
+    """
 
     why: str
-    amount: str
-    date: datetime.date
+    balance: Any
     postings: list[str]
 
+    @property
+    def amount(self) -> str:
+        return _balance_amount(self.balance.amount.number, self.balance.amount.currency, self.balance.tolerance)
 
-def unsigned_figure(entries: list[Any], balance: Any, held: Decimal, options: dict[str, Any]) -> UnsignedFigure | None:
+    @property
+    def date(self) -> datetime.date:
+        return cast(datetime.date, self.balance.date)
+
+
+def closing_figure(entries: list[Any], balance: Any, held: Decimal, options: dict[str, Any]) -> MetAssertion | None:
+    """`balance` a day later, when its figure is what the account holds at the end of its day; or None (w1/339).
+
+    A statement's closing balance is the balance at the end of its last day,
+    and Beancount checks an assertion at the start of its day, where the
+    account holds `held`. Dated on that day with a pad, the pad absorbed
+    exactly the day's transactions and counted them twice with exit 0, where
+    the plain assertion fails with the start-of-day hint. Only the day's
+    postings explaining the whole gap counts: a gap they leave open is still
+    the adjustment a pad is for. `why` leaves its sentence open, for the
+    caller to say what the pad would insert.
+
+    `add balance` and `bea import` refuse by it (w1/725). `entries` and `held`
+    leave out what the pad in question inserts.
+    """
+    account, date = balance.account, balance.date
+    number, currency = balance.amount.number, balance.amount.currency
+    if date == datetime.date.max:
+        return None
+    allowed = _balance_tolerance(balance, options)
+    following = date + datetime.timedelta(days=1)
+    entries = _without_pads_of(entries, account, date)
+    closing = write.book_units(entries, account, currency, following)
+    if abs(number - closing) > allowed or abs(number - held) <= allowed:
+        return None
+    why = (
+        f"{account} holds {_plain(held)} {currency} at the start of {date.isoformat()} and {_plain(closing)} "
+        f"{currency} at its end: that day's own postings reach {_balance_amount(number, currency, balance.tolerance)}. "
+        "Balance assertions run at the start of the day, before that day's transactions"
+    )
+    return MetAssertion(why, balance._replace(date=following), _day_postings(entries, account, date, currency))
+
+
+def _closing_day_refusal(
+    entries: list[Any],
+    balance: Any,
+    held: Decimal,
+    options: dict[str, Any],
+    *,
+    cover: Any | None = None,
+    staged: bool = False,
+) -> protocol.UsageError | None:
+    """Why a pad must not fill, unforced, a balance the assertion day's own postings reach; or None (w1/339).
+
+    `cover` is a pad already in the books, which fills a plain assertion the
+    same way (w1/725). On the following day the balance leaves a `staged` one
+    nothing to fill, so that pad is deleted first. Where raw mode lets no pad
+    fill it, nothing is said to be inserted (w1/643).
+    """
+    figure = closing_figure(entries, balance, held, options)
+    if figure is None:
+        return None
+    twice = f"insert {_plain(balance.amount.number - held)} {balance.amount.currency} and count them twice"
+    following, details = figure.date.isoformat(), list(figure.postings)
+    counted, force = "", ""
+    if cover is not None:
+        pad_at = f"{cover.meta.get('filename')}:{cover.meta.get('lineno')}"
+        counted = f", so the pad at {pad_at} ({cover.date} from {cover.source_account}) would {twice}"
+        force = " Pass --force to assert it on this date anyway."
+        if staged:
+            details.append(f"Before asserting it on {following}, delete the pad at {pad_at}: {PAD_LEFT_UNUSED}.")
+    elif pads_fill_assertions(options):
+        counted = f", so padding to {figure.amount} would {twice}"
+        force = " Pass --force to pad anyway."
+    elif not raw_checks_unpadded(options):
+        force = " Pass --force to assert it on this date anyway."
+    return protocol.UsageError(
+        f"{figure.why}{counted}. For a statement's closing balance, use the following day's date: --date {following} "
+        f"needs no pad.{force} Nothing was written.",
+        details=details,
+    )
+
+
+def unsigned_figure(entries: list[Any], balance: Any, held: Decimal, options: dict[str, Any]) -> MetAssertion | None:
     """What `balance` should assert when its figure is a debt's balance with its sign dropped; or None (w1/713).
 
     `negated_credit_hint` reads the balance at the start of the day, which is
@@ -1829,13 +1886,14 @@ def unsigned_figure(entries: list[Any], balance: Any, held: Decimal, options: di
         return None
     if abs(number - held) <= _balance_tolerance(balance, options):
         return None
-    amount = _balance_amount(number.copy_negate(), currency, tolerance)
+    signed = balance._replace(amount=balance.amount._replace(number=number.copy_negate()))
     sign = write.negated_credit_hint(account, number, held, currency, options)
     if sign is not None:
-        return UnsignedFigure(sign, amount, date, [])
+        return MetAssertion(sign, signed, [])
     if date == datetime.date.max:
         return None
     following = date + datetime.timedelta(days=1)
+    entries = _without_pads_of(entries, account, date)
     closing = write.book_units(entries, account, currency, following)
     if number != closing.copy_negate():
         return None
@@ -1845,7 +1903,7 @@ def unsigned_figure(entries: list[Any], balance: Any, held: Decimal, options: di
         f"statement's {_plain(number)} {currency} is {_plain(closing)} {currency}, which that day's own postings "
         "reach. Balance assertions run at the start of the day, before that day's transactions."
     )
-    return UnsignedFigure(sign, amount, following, _day_postings(entries, account, date, currency))
+    return MetAssertion(sign, signed._replace(date=following), _day_postings(entries, account, date, currency))
 
 
 def _unsigned_figure_refusal(

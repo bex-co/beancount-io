@@ -2337,7 +2337,10 @@ amount is what the account holds at the end of
 `--date` but not at its start, the pad would only count that day's own
 transactions twice: `--pad-from` refuses (exit **2**), names those postings and
 the `--date` to retry with, which needs no pad, unless you pass `--force`. A
-liability's or income account's closing balance typed as a positive figure is
+pad already in the ledger that would fill the assertion is refused the same way,
+naming that pad and, if only this assertion could use it, telling you to delete
+it first; `bea import` refuses a Python importer's `balance` row by the same
+rule. A liability's or income account's closing balance typed as a positive figure is
 refused the same way, with the negative `--amount` to retry with as well.
 Beancount cannot pad a commodity that the account, or an account under it,
 holds in lots at cost when the assertion runs, because the padded units would

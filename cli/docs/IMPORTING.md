@@ -928,6 +928,14 @@ that holds a negative balance, or nothing, to any other positive figure, the
 row is written, because that may be a real credit. Its `reason` then says how an
 amount owed is asserted, and `validation_warnings` repeats it.
 
+Return a statement's closing balance dated the day after its last day, without a
+pad: Beancount checks a `balance` at the start of its day, before that day's
+transactions. When a pad would make up exactly what the account's transactions
+of the assertion's own day come to, from this import or the ledger, it would
+count them twice, so the row is `invalid` on any account. The reason names the
+pad, the amount it would insert and the following day's date to return. A pad
+that fills any other gap is written.
+
 A row that is not a transaction has no payee or source amount, so the preview
 table shows the directive itself: `balance Liabilities:Card 520.00 USD`.
 

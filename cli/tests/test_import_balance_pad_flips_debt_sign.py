@@ -281,7 +281,7 @@ def test_any_other_change_of_side_is_written_with_a_warning(
     [
         (CARD, GROCER + PAD + _balance("-540.00 USD"), "Liabilities:Card"),
         (CARD, GROCER + _balance("-520.00 USD"), "Liabilities:Card"),
-        (CARD, PAD + _balance("-520.00 USD") + SAME_DAY, "Liabilities:Card"),
+        (CARD, PAD + _balance("-530.00 USD") + SAME_DAY, "Liabilities:Card"),
         (CARD, GROCER + PAD + _balance("0.00 USD"), "Liabilities:Card"),
         (IN_CREDIT, GROCER + PAD + _balance("470.00 USD"), "Liabilities:Card"),
         (IN_CREDIT, PAD + _balance("-500.00 USD"), "Liabilities:Card"),

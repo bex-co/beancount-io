@@ -1145,6 +1145,18 @@ def answer(
                 row_dict["reason"] = still
         notes.extend(reviews)
 
+    shown = [row["entry"] for row in rows if row["include"] or row["status"] == "blocked"]
+    proposed = ledger_write.decoded_append(target, original, shown)
+    # A pad passes the validation below, so a debt a statement prints as a
+    # positive figure was padded into an asset with no word (w1/720), and a
+    # closing balance dated on its own day counted that day twice (w1/725).
+    misstated, flipped = _misstated_balances(
+        row_entries, existing, errors, options, snapshot=snapshot, target=target, original=original, ledger=file
+    )
+    for row in rows:
+        if row["row"] in misstated:
+            row.update(status="invalid", reason=misstated[row["row"]], include=False)
+
     # Written through the batch validation, which a pad passes: a wrong
     # statement amount in a currency an already used pad has not padded was
     # filled with a backdated adjustment, exit 0 (w5/871). Judged against the
@@ -1154,6 +1166,8 @@ def answer(
     # second look let in count too.
     included = [entry for row, entry in row_entries if row["include"]]
     for row_dict, balance in balance_rows:
+        if not row_dict["include"]:
+            continue
         padded = _padded_balance_reason(balance, existing, included, errors, options, ledger=file)
         if padded is None:
             continue
@@ -1166,18 +1180,6 @@ def answer(
             padded_rows += 1
 
     texts = [row["entry"] for row in rows if row["include"]]
-    shown = [row["entry"] for row in rows if row["include"] or row["status"] == "blocked"]
-    proposed = ledger_write.decoded_append(target, original, shown)
-    # A pad passes the validation below, so a debt a statement prints as a
-    # positive figure was padded into an asset with no word (w1/720).
-    unsigned, flipped = _padded_signs(
-        row_entries, existing, errors, options, snapshot=snapshot, target=target, original=original, ledger=file
-    )
-    for row in rows:
-        if row["row"] in unsigned:
-            row.update(status="invalid", reason=unsigned[row["row"]], include=False)
-    if unsigned:
-        texts = [row["entry"] for row in rows if row["include"]]
     refused_rows = [f"Row {row['row']}: {row['reason']}" for row in rows if row["status"] == "invalid"]
     validation_errors: list[str] = []
     validation_warnings: list[str] = []
@@ -3523,7 +3525,7 @@ def _padded_balance_reason(
     return reason, False
 
 
-def _padded_signs(
+def _misstated_balances(
     row_entries: list[tuple[dict[str, Any], Any]],
     existing: list[Any],
     errors: list[Any],
@@ -3534,31 +3536,35 @@ def _padded_signs(
     original: bytes,
     ledger: Path,
 ) -> tuple[dict[int, str], dict[int, str]]:
-    """Rows to refuse because a pad would hide a debt asserted as a positive figure, and rows to warn of (w1/720).
+    """Rows to refuse because a pad would hide a wrong sign (w1/720) or a wrong day (w1/725), and rows to warn of.
 
     A statement prints what is owed as positive, and Beancount holds it
-    negative. A balance row that gets the sign wrong fails with advice, unless
-    a pad makes it hold: one the importer returns beside it, or one waiting in
-    the ledger. Then 520.00 owed was padded by 1,040.00 and counted toward net
-    worth, exit 0. This is the judgement `add balance` makes (w1/713): the
-    account's own balance with its sign dropped is refused, and any other
-    figure that puts the account in credit is written with a warning.
+    negative. It dates a closing balance on its last day, and Beancount checks
+    an assertion before that day's transactions. A balance row that gets either
+    wrong fails with advice, unless a pad makes it hold: one the importer
+    returns beside it, or one waiting in the ledger. Then 520.00 owed was
+    padded by 1,040.00 and counted toward net worth, or the closing day's own
+    transactions were counted twice, exit 0. These are the judgements
+    `add balance` makes (w1/713, w1/339). Any other figure that puts the
+    account in credit is written with a warning.
 
     The balance is read from the ledger as the import would leave it, without
     what the pad inserts, so it counts every row dated before the assertion.
-    That load is made only for a positive figure on a liability or income
-    account that a pad may fill. A refused row is judged as if it had its
-    sign from there on: it is what the importer returns next, and the pad is
+    That load is made only for a row a pad may fill that is a positive figure
+    on a liability or income account, or whose account a transaction moves on
+    the assertion's own day. A refused row is judged as the assertion the books
+    meet from there on: it is what the importer returns next, and the pad is
     spent on it. A pad row left with nothing to fill is refused with it.
     """
     from beancount.core.amount import Amount
-    from beancount.core.data import Balance
+    from beancount.core.data import Balance, Pad, Posting, Transaction
 
     from bea_engine.ledger.adding import (
         _balance_tolerance,
         _covering_pad,
         _padded_sign_warning,
         _reported_unused,
+        closing_figure,
         unsigned_figure,
     )
 
@@ -3566,16 +3572,31 @@ def _padded_signs(
         return {}, {}
     kept = [(row, entry) for row, entry in row_entries if row["include"]]
     before = [*existing, *(entry for _, entry in kept)]
-    returned: list[tuple[int, Any]] = [(row["row"], entry) for row, entry in kept if isinstance(entry, Balance)]
-    judged = {
-        row
-        for row, entry in returned
-        if ledger_write.unsigned_credit_note(
-            entry.account, entry.amount.number, Decimal(0), entry.amount.currency, entry.tolerance, options
-        )
-        and _covering_pad(before, entry.account, entry.date, entry.amount.currency) is not None
+    marks = [entry for entry in before if isinstance(entry, Balance | Pad)]
+    judged: dict[int, Any] = {
+        row["row"]: entry
+        for row, entry in kept
+        if isinstance(entry, Balance)
+        and _covering_pad(marks, entry.account, entry.date, entry.amount.currency) is not None
     }
-    if not judged:
+    days = {balance.date for balance in judged.values()}
+    moves = [
+        (entry.date, f"{name}:", currency)
+        for entry in before
+        if isinstance(entry, Transaction) and entry.date in days
+        for name, currency in _entry_accounts(entry)
+    ]
+
+    def suspect(balance: Any) -> bool:
+        currency = balance.amount.currency
+        return ledger_write.unsigned_credit_note(
+            balance.account, balance.amount.number, Decimal(0), currency, balance.tolerance, options
+        ) is not None or any(
+            day == balance.date and name.startswith(f"{balance.account}:") and moved in (None, currency)
+            for day, name, moved in moves
+        )
+
+    if not any(map(suspect, judged.values())):
         return {}, {}
     try:
         entries = _entries_after(
@@ -3584,6 +3605,9 @@ def _padded_signs(
     except (EngineError, InvalidOperation):
         # The validation loads the same text, and says why it cannot.
         return {}, {}
+    # Read once for each balance below, so only what touches their accounts is kept.
+    prefixes = tuple({f"{balance.account}:" for balance in judged.values()})
+    entries = [entry for entry in entries if any(f"{name}:".startswith(prefixes) for name, _ in _entry_accounts(entry))]
 
     def inserted_by(pad: Any, entry: Any, currency: str | None = None) -> bool:
         # Beancount's own padding transaction, at the pad's line: every one has flag "P".
@@ -3597,20 +3621,30 @@ def _padded_signs(
     warned: dict[int, str] = {}
     balances: list[Any] = [entry for entry in entries if isinstance(entry, Balance) and _import_row(entry) in judged]
     for balance in balances:
-        number, currency = balance.amount.number, balance.amount.currency
-        pad = _covering_pad(entries, balance.account, balance.date, currency)
+        account, currency = balance.account, balance.amount.currency
+        pad = _covering_pad(entries, account, balance.date, currency)
         if pad is None:
             continue
         unpadded = [entry for entry in entries if not inserted_by(pad, entry, currency)]
-        held = ledger_write.book_units(unpadded, balance.account, currency, balance.date)
-        if abs(number - held) <= _balance_tolerance(balance, options):
+        held = ledger_write.book_units(unpadded, account, currency, balance.date)
+        gap = balance.amount.number - held
+        if abs(gap) <= _balance_tolerance(balance, options):
+            entries = unpadded
             continue
-        figure = unsigned_figure(unpadded, balance, held, options)
-        if figure is not None:
+        figure = unsigned_figure(unpadded, balance, held, options) or closing_figure(unpadded, balance, held, options)
+        if figure is not None and not _ledger_needs_pad(entries, balance, pad, options):
             refused.append((balance, figure, pad, held))
-            signed = balance._replace(date=figure.date, amount=Amount(number.copy_negate(), currency))
-            entries = [signed if entry is balance else entry for entry in unpadded]
-        elif (warning := _padded_sign_warning(balance, held, options, verb="is")) is not None:
+            entries = [figure.balance if entry is balance else entry for entry in unpadded]
+            continue
+        if refused:
+            # The load padded to it with the refused rows' padding still in the books.
+            legs = [
+                Posting(name, Amount(units, currency), None, None, None, None)
+                for name, units in ((pad.account, gap), (pad.source_account, -gap))
+            ]
+            padding = Transaction(pad.meta, pad.date, "P", None, "", frozenset(), frozenset(), legs)
+            entries = [*unpadded, padding]
+        if (warning := _padded_sign_warning(balance, held, options, verb="is")) is not None:
             warned[_import_row(balance)] = warning
 
     reasons: dict[int, str] = {}
@@ -3618,7 +3652,7 @@ def _padded_signs(
         # Whether the pad has nothing else to fill: another currency's assertion can still use it.
         unused = not any(inserted_by(pad, entry) for entry in entries)
         staged = unused and _reported_unused(pad, errors)
-        reasons[_import_row(balance)] = _unsigned_reason(balance, figure, pad, held, unused, staged, ledger=ledger)
+        reasons[_import_row(balance)] = _misstated_reason(balance, figure, pad, held, unused, staged, ledger=ledger)
         if unused and (pad_row := _import_row(pad)) is not None:
             reasons[pad_row] = (
                 f"This pad has nothing to fill without the balance in row {_import_row(balance)}, which is refused, "
@@ -3627,7 +3661,40 @@ def _padded_signs(
     return reasons, warned
 
 
-def _unsigned_reason(
+def _ledger_needs_pad(entries: list[Any], balance: Any, pad: Any, options: Any) -> bool:
+    """Whether the ledger's own next assertion holds only with what `pad` inserts for the imported `balance` (w1/725).
+
+    The gap is real then: dated on the following day, `balance` would leave
+    that assertion failing.
+    """
+    from beancount.core.data import Balance, Pad
+
+    from bea_engine.ledger.adding import _balance_tolerance, _covering_pad
+
+    account, currency = balance.account, balance.amount.currency
+    # Without this import's assertions, which the pad would otherwise be spent on.
+    marks = [
+        entry
+        for entry in entries
+        if isinstance(entry, Pad) or (isinstance(entry, Balance) and _import_row(entry) is None)
+    ]
+    later: Any = next(
+        (
+            entry
+            for entry in marks
+            if isinstance(entry, Balance)
+            and entry.date > balance.date
+            and (entry.account, entry.amount.currency) == (account, currency)
+        ),
+        None,
+    )
+    if later is None or _covering_pad(marks, account, later.date, currency) is not pad:
+        return False
+    held = ledger_write.book_units(entries, account, currency, later.date)
+    return bool(abs(later.amount.number - held) <= _balance_tolerance(later, options))
+
+
+def _misstated_reason(
     balance: Any, figure: Any, pad: Any, held: Decimal, unused: bool, staged: bool, *, ledger: Path
 ) -> str:
     """A refused row's reason: `add balance`'s explanation, then what an import can do about it (w1/720).
@@ -3642,6 +3709,14 @@ def _unsigned_reason(
     asserted = _balance_amount(number, currency, balance.tolerance)
     pad_row = _import_row(pad)
     where = f"in row {pad_row}" if pad_row is not None else f"at {pad.meta.get('filename')}:{pad.meta.get('lineno')}"
+    pads = f"pad {where} ({pad.date} from {pad.source_account}) would insert {_plain(number - held)} {currency}"
+    if figure.amount == asserted:
+        # The figure is right and its day is wrong (w1/725).
+        why = f"{figure.why}, so the {pads} to reach {asserted} and count them twice."
+        holds = f"{asserted} at the start of {balance.date}"
+    else:
+        why = f"{figure.why} The {pads} to reach {asserted}."
+        holds = asserted
     remedy = f"Have the importer return {figure.amount}"
     if figure.date != balance.date:
         remedy += f" dated {figure.date} (the following day)"
@@ -3654,9 +3729,8 @@ def _unsigned_reason(
     elif pad_row is None and staged:
         remedy += f", and delete that pad before importing: {PAD_LEFT_UNUSED}"
     return (
-        f"{figure.why} The pad {where} ({pad.date} from {pad.source_account}) would insert {_plain(number - held)} "
-        f"{currency} to reach {asserted}. {remedy}. If {balance.account} really holds {asserted}, leave {left_out} "
-        f"out of the import and run {bea_command(ledger)} add balance {shlex.join(forced)} --force."
+        f"{why} {remedy}. If {balance.account} really holds {holds}, leave {left_out} out of the import and run "
+        f"{bea_command(ledger)} add balance {shlex.join(forced)} --force."
     )
 
 
