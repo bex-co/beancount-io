@@ -216,13 +216,26 @@ is spelled like a column name (`DEPOSIT`, `Memo`), since a header row holds no
 date — is never listed as the file's columns:
 with no `--csv`, and with `--csv auto`, the refusal says the file looks like
 it has no header row and gives the `header=none` line with the positions it
-could read off that line. It and the lines after it decide which of its
-numbers is the amount: never a column holding the same value on every line (an account
-number, as ABN AMRO's tab download leads with), nor bare digits (a row or
-reference number) beside a column with a decimal part, and of several left,
-the one whose sign changes from line to line, as a balance's does not. When
-none stands out, the line says `amount=N` and names the columns that hold
-numbers. A `--csv` that names its columns by that line's
+could read off that line. It and the 50 lines after it decide which of the
+numbers are the money. A running balance settles it, wherever it stands and
+overdrawn or not: the amounts are what it moves by from line to line, whether
+the file runs oldest or newest first, so the balance itself is not named (a
+file of two lines may fit either way round, and the refusal then says so).
+Two columns never both filled on a line, or one beside an empty (or `0.00`)
+column, are money out and money in: `debit=` and `credit=`. For an `Assets:`
+account the balance's steps say which is which. Otherwise, with no balance or
+with a card's, which may be what is owed, the refusal says which column it
+took as money out, to swap if the preview shows the signs reversed. With no
+balance to go by, the amount is never a column holding the same value on
+every line (an account number, as ABN AMRO's tab download leads with), nor
+bare digits (a row or reference number) beside a column with a decimal part,
+and of several left it is the one whose sign changes from line to line. One
+amount column is named with a sentence to check when its signs run against the
+balance or the balance is a card's (`sign=ledger`), or when it has no signs
+and a column of words such as `D` and `C` may give them (`direction=`). When
+nothing stands out, the line says `amount=N`, names the columns that hold
+numbers, and gives the `debit=N,credit=N` form for separate columns.
+A `--csv` that names its columns by that line's
 cells (`date=01/15/2025,…`) is refused too, naming the line and the
 positional form, because read as the header that transaction would never be
 imported. The reverse is refused too, with or without `--date-format`: under

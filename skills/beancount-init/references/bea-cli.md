@@ -490,6 +490,10 @@ suite's minimum version no longer needs it.
   0.5.0 and earlier read only dates alone that way and refuse a timed column
   without the flag, so a time of day written differently across rows, or
   ending in a zone name, goes through the `batch` recipe there.
+- **CSV with no header row (after 0.5.0).** `bea import` names a headerless
+  file's columns by position (`--csv header=none,date=1,…`). 0.5.0 and
+  earlier read the first transaction as the header and never import it, so
+  such a file goes through the `batch` recipe there.
 - **Red-ledger reads (0.3.1).** An `--allow-errors` read answers without
   `ledger_valid` and `ledger_errors`; the `check` recipe reports the errors.
   Later releases include them in the answer.

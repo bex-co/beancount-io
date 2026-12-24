@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [719](./719.md) — For a bank CSV with no header row and separate debit and credit columns, `bea import` advises mapping the running balance or the debit column as the amount, and the pasted line books wrong amounts with exit 0 (A2; routine cli-qa, 2026-12-24; gap in w1/581)
 - [720](./720.md) — `bea import` writes a card statement's 520.00 owed as `balance … 520.00 USD` through a pad with no word about the sign, where `add balance` refuses it (A1; routine cli-qa, 2026-12-24; gap in w1/713)
 - [721](./721.md) — `bea list --on-disk` leaves out a transaction the file holds when a plugin edits it and adds a copy at the same line and date (A1; found by 714's worker, 2026-12-24)
 - [722](./722.md) — On an `auto_accounts` ledger, `bea import` blocks rows older than an account's first use and says to re-date an open no file holds; `bea add` writes the same entry (A1; found by 717's worker, 2026-12-24)

@@ -247,7 +247,7 @@ def _unread_header_hint(
         return f"{lead} Its columns are: {shown}. " + _name_them(
             found.cells, account, skip=found.skip, directions=directions
         )
-    transaction = first_transaction(source, delimiter=used, encoding=encoding, skip=skip)
+    transaction = first_transaction(source, delimiter=used, encoding=encoding, skip=skip, account=account)
     if transaction is not None:
         # Not "its columns": they are the first row's values, and naming them
         # read that row as the header and never imported it (w1/540).
@@ -298,6 +298,9 @@ def _no_header_advice(
     from cli.csv_mapper import shown_header
 
     shown = ", ".join(shown_header(cell) for cell in transaction.cells)
+    if keys and "debit=" in transaction.example:
+        # The two columns already say which way the money goes, and `sign=ledger` would turn it around.
+        keys = _strip_spec_keys(keys, {"sign"})
     advice = (
         f"{name} looks like it has no header row, since line {transaction.line} ({shown}) reads as a transaction, "
         "not as column names. Map its columns by position, counting from 1: "
@@ -315,8 +318,11 @@ def _no_header_advice(
             f" Replace {'amount=N' if narration_n else 'N'} with the position of the amount column, which bea does "
             f"not guess: numbers stand in {where}."
         )
+    advice += transaction.check
     if narration_n:
         advice += f" Replace {'narration=N' if amount_n else 'N'} with the position of the description column."
+    if amount_n and not transaction.check:
+        advice += " When money out and in are separate columns, map them with debit=N,credit=N in place of amount=N."
     return advice
 
 
@@ -653,13 +659,17 @@ def _inferred_mapping(
         find_header_record,
         first_transaction,
         infer_mapping,
+        parse_mapping,
         read_header,
         shown_header,
     )
 
+    ledger_sign = bool(keys) and parse_mapping(keys).sign == "ledger"
     if headerless:
         used = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding, skip=skip)
-        transaction = first_transaction(source, delimiter=used, encoding=encoding, skip=skip)
+        transaction = first_transaction(
+            source, delimiter=used, encoding=encoding, skip=skip, account=account, ledger_sign=ledger_sign
+        )
         shown = shlex.quote(account) if account else "ACCOUNT"
         raise UsageError(
             "--csv header=none names no columns, and bea does not guess their positions. "
@@ -723,7 +733,9 @@ def _inferred_mapping(
                 + _name_them(found.cells, account, keys=keys, skip=found.skip, directions=above),
                 details=notes,
             )
-        transaction = first_transaction(source, delimiter=used, encoding=encoding, skip=skip)
+        transaction = first_transaction(
+            source, delimiter=used, encoding=encoding, skip=skip, account=account, ledger_sign=ledger_sign
+        )
         if transaction is not None:
             raise UsageError(
                 f"Cannot read a column mapping from {source.name}: "

@@ -10,11 +10,14 @@ wrote every row but the first with exit 0. Nothing could map such a file.
 from __future__ import annotations
 
 import json
+import re
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
+from cli.commands.import_ import _no_header_advice
 from cli.csv_mapper import first_transaction, header_row, parse_mapping
 from cli.errors import UsageError
 from cli.main import app
@@ -529,3 +532,313 @@ def test_the_advice_names_the_candidate_positions_when_it_cannot_tell_the_amount
         "position of the amount column, which bea does not guess: numbers stand in columns 2 and 3. Replace "
         "narration=N with the position of the description column."
     ) in message
+
+
+# w1/719: with money out and in in separate columns, the line named the running
+# balance once an overdraft changed its sign, and the debit column alone while
+# the file held no deposit yet. Pasted, it wrote the balances, or purchases as
+# money in, with exit 0. The balance's own steps say which numbers are the money.
+SWAP = "if the preview shows the signs reversed, swap them."
+SIGNS = "if money out shows as positive, add sign=ledger to --csv."
+CHECKING, CARD = "Assets:Checking", "Liabilities:Card"
+OVERDRAWN = "01/02/2026,GROCER,20.00,,20.00\n01/13/2026,RENT,100.00,,-80.00\n01/14/2026,PAYROLL,,300.00,220.00\n"
+PURCHASES = "2026-01-02,GROCER,20.00,\n2026-01-14,CAFE,5.00,\n"
+#: Each file, its account, the mapping the line names, the sentence after it, and the account's change.
+SPLIT = {
+    "overdrawn": (OVERDRAWN, CHECKING, "date=1,debit=3,credit=4,narration=2", "", "180.00"),
+    "purchases-only": (PURCHASES, CHECKING, "date=1,debit=3,credit=4,narration=2", SWAP, "-25.00"),
+    "one-deposit": (
+        f"{PURCHASES}2026-01-15,PAYROLL,,300.00\n",
+        CHECKING,
+        "date=1,debit=3,credit=4,narration=2",
+        SWAP,
+        "275.00",
+    ),
+    "credit-first": (
+        "01/02/2026,GROCER,,20.00,980.00\n01/13/2026,RENT,,100.00,880.00\n01/14/2026,PAYROLL,300.00,,1180.00\n",
+        CHECKING,
+        "date=1,debit=4,credit=3,narration=2",
+        "",
+        "180.00",
+    ),
+    "card-number": (
+        "2026-01-02,GROCER,20.00,,4500123412341234\n2026-01-03,PAYMENT,,120.00,4500123412341234\n",
+        CARD,
+        "date=1,debit=3,credit=4,narration=2",
+        SWAP,
+        "100.00",
+    ),
+    # What a card owes rises with a purchase, so its steps have the other sign.
+    "card-owed": (
+        "01/02/2026,GROCER,20.00,,520.00\n01/13/2026,CAFE,5.00,,525.00\n01/14/2026,PAYMENT,,300.00,225.00\n",
+        CARD,
+        "date=1,debit=3,credit=4,narration=2",
+        SWAP,
+        "275.00",
+    ),
+    "european-newest-first": (
+        "14.01.2026;LOHN;;3.300,00;4.179,50\n13.01.2026;MIETE;1.100,50;;879,50\n02.01.2026;MARKT;20,00;;1.980,00\n",
+        CHECKING,
+        "date=1,debit=3,credit=4,narration=2",
+        "",
+        "2179.50",
+    ),
+}
+
+
+def _advised(message: str) -> tuple[str, str]:
+    """The `--csv` value a refusal prints to paste, and what it says after the line."""
+    found = re.search(r"counting from 1: --csv (\S+) --account \S+\.(.*)", message)
+    assert found is not None, message
+    return found[1], found[2].strip()
+
+
+@pytest.fixture
+def two_accounts(ledger: Path) -> Path:
+    ledger.write_text(LEDGER + "2025-01-01 open Liabilities:Card USD\n")
+    return ledger
+
+
+@pytest.mark.parametrize("name", list(SPLIT))
+def test_the_advice_maps_separate_debit_and_credit_columns_and_the_pasted_line_books_the_files_change(
+    two_accounts: Path, name: str
+) -> None:
+    content, account, mapping, said, change = SPLIT[name]
+    (two_accounts.parent / "bank.csv").write_text(content)
+
+    for csv in ((), ("--csv", "auto")):
+        code, _payload, message = _import(two_accounts, "bank.csv", "--account", account, *csv)
+
+        assert code == 2, message
+        spec, after = _advised(message)
+        assert spec == f"header=none,{mapping}"
+        assert after.endswith(said) and bool(after) == bool(said), after
+    code, payload, message = _import(two_accounts, "bank.csv", "--account", account, "--csv", spec)
+    assert code == 0, message
+    assert sum(Decimal(row["amount"].split()[0]) for row in payload["data"]["rows"]) == Decimal(change)
+
+
+def test_an_opening_line_with_only_a_balance_leaves_the_signed_column_the_amount(ledger: Path) -> None:
+    """The amount is blank on the first line, and the balance beside it is not taken for it."""
+    rows = "2026-01-02,GROCER,-20.00,20.00\n2026-01-03,PAYROLL,300.00,320.00\n"
+    (ledger.parent / "bank.csv").write_text(f"2026-01-01,Opening balance,,40.00\n{rows}")
+
+    _code, _payload, message = _import(ledger, "bank.csv", "--account", CHECKING)
+    spec, after = _advised(message)
+    assert (spec, after) == ("header=none,date=1,amount=3,narration=2", "")
+    # The import refuses that line, and reads the others once it is gone.
+    code, _payload, message = _import(ledger, "bank.csv", "--account", CHECKING, "--csv", spec)
+    assert code == 2
+    assert "column '3' is empty (2026-01-01 Opening balance)" in message
+    (ledger.parent / "bank.csv").write_text(rows)
+    code, payload, message = _import(ledger, "bank.csv", "--account", CHECKING, "--csv", spec)
+    assert code == 0, message
+    assert [row["amount"] for row in payload["data"]["rows"]] == ["-20.00 USD", "300.00 USD"]
+
+
+def _advice(tmp_path: Path, content: str, account: str | None = CHECKING, keys: str = "") -> tuple[str, str]:
+    source = tmp_path / "bank.csv"
+    source.write_text(content)
+    found = first_transaction(
+        source, delimiter=None, encoding="utf-8", account=account, ledger_sign="sign=ledger" in keys
+    )
+    assert found is not None
+    return _advised(_no_header_advice(found, account, name=source.name, keys=keys))
+
+
+@pytest.mark.parametrize(
+    ("content", "money"),
+    [
+        # A balance before the amounts, and one that is overdrawn.
+        ("01/02/2026,20.00,20.00,,A\n01/03/2026,-80.00,100.00,,B\n01/04/2026,220.00,,300.00,C\n", "debit=3,credit=4"),
+        # Several rows a day, whose dates cannot say which way the file runs.
+        (
+            "01/02/2026,20.00,,980.00,A\n01/02/2026,100.00,,880.00,B\n01/02/2026,,300.00,1180.00,PAYROLL\n",
+            "debit=2,credit=3",
+        ),
+        (
+            "01/02/2026,,300.00,1180.00,PAYROLL\n01/02/2026,100.00,,880.00,B\n01/02/2026,20.00,,980.00,A\n",
+            "debit=2,credit=3",
+        ),
+        # A balance printed once a day.
+        ("01/02/2026,20.00,,,A\n01/02/2026,30.00,,950.00,B\n01/03/2026,,300.00,1250.00,C\n", "debit=2,credit=3"),
+        # `0.00` in place of a blank, and a debit column that prints its minus.
+        ("01/02/2026,-20.00,0.00,980.00,A\n01/03/2026,0.00,300.00,1280.00,B\n", "debit=2,credit=3"),
+        # Grouped thousands.
+        ('01/02/2026,"1,200.00",,"8,800.00",A\n01/03/2026,,"3,300.00","12,100.00",B\n', "debit=2,credit=3"),
+        # Only purchases, both of one amount, and only deposits.
+        ("01/02/2026,20.00,,980.00,A\n01/03/2026,20.00,,960.00,B\n", "debit=2,credit=3"),
+        ("01/02/2026,,300.00,1300.00,A\n01/03/2026,,50.00,1350.00,B\n", "debit=2,credit=3"),
+        # A check number, on the purchases that have one, beside whole amounts.
+        ("01/02/2026,1042,20,,980,A\n01/03/2026,,100,,880,B\n01/04/2026,,,300,1180,C\n", "debit=3,credit=4"),
+        # One signed amount whose balance crosses zero with it.
+        ("01/02/2026,-5.00,3.00,A\n01/03/2026,-7.00,-4.00,B\n01/04/2026,9.00,5.00,C\n", "amount=2"),
+        # Signed purchases only, both of one amount.
+        ("01/02/2026,-5.00,995.00,A\n01/03/2026,-5.00,990.00,B\n01/04/2026,-5.00,985.00,C\n", "amount=2"),
+    ],
+)
+def test_the_balances_steps_settle_which_columns_are_the_money(tmp_path: Path, content: str, money: str) -> None:
+    spec, after = _advice(tmp_path, content)
+
+    assert re.fullmatch(rf"header=none,date=1,{money},narration=\d", spec), spec
+    assert after == ""
+
+
+@pytest.mark.parametrize(
+    ("content", "money"),
+    [
+        ("01/02/2026,A,20.00,\n", "debit=3,credit=4"),
+        ("01/02/2026,A,,20.00\n", "debit=3,credit=4"),
+        ("01/02/2026,A,20.00,0.00\n01/03/2026,B,5.00,0.00\n", "debit=3,credit=4"),
+        ("01/02/2026,A,-20.00,\n01/03/2026,B,,300.00\n", "debit=3,credit=4"),
+        # A check number is on no deposit either, but its bare digits are no amount.
+        ("01/02/2026,A,1042,20.00,\n01/03/2026,B,1043,5.00,\n01/04/2026,C,,,300.00\n", "debit=4,credit=5"),
+        # Two check numbers one apart are no balance moved by the 1.00 between them.
+        ("01/02/2026,A,1040,7.00,\n01/03/2026,B,1041,,1.00\n01/04/2026,C,,5.00,\n", "debit=4,credit=5"),
+        # Newest day first, and each day oldest first: the balance's steps do not all follow.
+        (
+            "01/03/2026,A,,300.00,1150.00\n01/03/2026,B,50.00,,1100.00\n"
+            "01/02/2026,C,100.00,,900.00\n01/02/2026,D,50.00,,850.00\n",
+            "debit=3,credit=4",
+        ),
+    ],
+)
+def test_a_pair_no_balance_settles_is_named_with_the_swap(tmp_path: Path, content: str, money: str) -> None:
+    spec, after = _advice(tmp_path, content)
+
+    assert spec == f"header=none,date=1,{money},narration=2"
+    out, into = re.findall(r"\d", money)
+    assert after == f"Column {out} was taken as money out and column {into} as money in: {SWAP}"
+
+
+@pytest.mark.parametrize(
+    ("content", "columns"),
+    [
+        # One line: the balance has made no step.
+        ("01/02/2026,A,20.00,,980.00\n", "columns 3 and 5"),
+        # Both numbers fit as the balance of the other.
+        ("01/02/2026,A,20.00,,20.00\n01/03/2026,B,100.00,,-80.00\n", "columns 3 and 5"),
+        # Purchases of one amount: what is left is the balance, or a reference number.
+        ("01/02/2026,A,-5.00,995.00\n01/03/2026,B,-5.00,990.00\n", "columns 3 and 4"),
+        ("01/02/2026,A,8,360604584\n01/03/2026,B,8,376727029\n", "columns 3 and 4"),
+        # An empty column on either side of the one filled.
+        ("01/02/2026,A,,20.00,\n01/03/2026,B,,5.00,\n", "column 4"),
+        # Whole amounts and check numbers are the same digits.
+        ("01/02/2026,A,1042,20,\n01/03/2026,B,1043,5,\n01/04/2026,C,,,300\n", "columns 3, 4 and 5"),
+        ("01/02/2026,A,1040,,1810\n01/03/2026,B,1041,1470,\n", "columns 3, 4 and 5"),
+        # Purchases only, and a balance printed for the day on each of its rows.
+        (
+            "01/02/2026,A,-2.00,5.00\n01/02/2026,B,-3.00,5.00\n01/03/2026,C,-1.00,-1.00\n01/03/2026,D,-5.00,-1.00\n",
+            "columns 3 and 4",
+        ),
+    ],
+)
+def test_what_nothing_settles_stays_n_and_mentions_the_pair(tmp_path: Path, content: str, columns: str) -> None:
+    spec, after = _advice(tmp_path, content)
+
+    assert spec == "header=none,date=1,amount=N,narration=2"
+    assert f"numbers stand in {columns}. When money out and in are separate columns, map them with " in after
+    assert after.endswith("debit=N,credit=N in place of amount=N.")
+
+
+@pytest.mark.parametrize(
+    ("content", "account", "keys", "money", "after"),
+    [
+        # The balance goes up by what the column shows as negative.
+        (
+            "01/02/2026,A,5.00,995.00\n01/03/2026,B,7.00,988.00\n01/04/2026,C,-9.00,997.00\n",
+            CHECKING,
+            "",
+            "amount=3",
+            SIGNS,
+        ),
+        (
+            "01/02/2026,A,5.00,995.00\n01/03/2026,B,7.00,988.00\n01/04/2026,C,-9.00,997.00\n",
+            CHECKING,
+            "sign=ledger",
+            "amount=3,sign=ledger",
+            "",
+        ),
+        (
+            "01/02/2026,A,-5.00,995.00\n01/03/2026,B,-7.00,988.00\n01/04/2026,C,9.00,997.00\n",
+            CHECKING,
+            "sign=ledger",
+            "amount=3,sign=ledger",
+            "if money out shows as positive, leave sign=ledger out of --csv.",
+        ),
+        # A card's balance may be what is owed, so it does not say which sign a purchase has.
+        (
+            "01/02/2026,A,20.00,520.00\n01/03/2026,B,5.00,525.00\n01/04/2026,C,-300.00,225.00\n",
+            CARD,
+            "",
+            "amount=3",
+            SIGNS,
+        ),
+        # Two lines that fit with either column as the balance of the other.
+        (
+            "01/02/2026,A,-20.00,20.00\n01/03/2026,B,300.00,320.00\n",
+            CHECKING,
+            "",
+            "amount=3",
+            "Column 4 fits as the amount too, with column 3 as its balance: check that the preview shows the amounts.",
+        ),
+        # No account typed: a bank account's balance, with the swap for a card.
+        (OVERDRAWN, None, "", "debit=3,credit=4", SWAP),
+        # The pair says which way the money goes, and a typed sign=ledger would turn it around.
+        (OVERDRAWN, CHECKING, "sign=ledger", "debit=3,credit=4", ""),
+        # The amounts have no sign, and an overdrawn balance is not taken for them.
+        (
+            "01/02/2026,A,5.00,D,3.00\n01/03/2026,B,7.00,D,-4.00\n01/04/2026,C,9.00,C,5.00\n",
+            CHECKING,
+            "",
+            "amount=3",
+            "(D, C): if they say which way each amount went, add direction=4 to --csv.",
+        ),
+        (
+            "01/02/2026,A,5.00,3.00\n01/03/2026,B,7.00,-4.00\n01/04/2026,C,9.00,5.00\n",
+            CHECKING,
+            "",
+            "amount=N",
+            "so amount=3 would book money out as money in: write the minus signs into the file first.",
+        ),
+    ],
+    ids=[
+        "reversed",
+        "reversed-ledger",
+        "bank-ledger",
+        "card",
+        "either-way",
+        "no-account",
+        "pair-ledger",
+        "direction",
+        "no-direction",
+    ],
+)
+def test_the_line_says_what_to_check_when_the_sign_is_open(
+    tmp_path: Path, content: str, account: str | None, keys: str, money: str, after: str
+) -> None:
+    spec, said = _advice(tmp_path, content, account, keys)
+
+    mapped, _, key = money.partition(",sign=")
+    assert spec == f"header=none,date=1,{mapped},narration=2" + (f",sign={key}" if key else "")
+    assert said.endswith(after) and bool(said) == bool(after), said
+
+
+def test_a_direction_letter_column_the_line_points_at_books_each_row_its_way(ledger: Path) -> None:
+    """The import takes one-letter words for a direction only where a mapping says so."""
+    (ledger.parent / "bank.csv").write_text("01/02/2026,A,5.00,D\n01/03/2026,B,7.00,C\n")
+
+    _code, _payload, message = _import(ledger, "bank.csv", "--account", CHECKING)
+    spec, after = _advised(message)
+    assert "add direction=4 to --csv." in after
+    code, payload, message = _import(ledger, "bank.csv", "--account", CHECKING, "--csv", f"{spec},direction=4")
+    assert code == 0, message
+    assert [row["amount"] for row in payload["data"]["rows"]] == ["-5.00 USD", "7.00 USD"]
+
+
+def test_a_deposit_past_the_lines_read_still_has_its_column(tmp_path: Path) -> None:
+    rows = "".join(f"2026-0{1 + day // 28}-{1 + day % 28:02d},CAFE,{day + 1}.25,\n" for day in range(60))
+
+    spec, _after = _advice(tmp_path, f"{rows}2026-04-01,PAYROLL,,5000.00\n")
+
+    assert spec == "header=none,date=1,debit=3,credit=4,narration=2"

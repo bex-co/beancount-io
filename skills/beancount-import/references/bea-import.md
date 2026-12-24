@@ -36,6 +36,19 @@ A rule may also set `client` and `project`, which every row it matches
 carries as metadata (`bea` 0.3.1 differs:
 beancount-init's `references/bea-cli.md`, Version notes).
 
+## A file with no header row
+
+`bea import` refuses a file that starts with its first transaction and prints
+a line that maps it by position, such as
+`header=none,date=1,debit=3,credit=4,narration=2`. Take the line as a
+proposal. Replace each `N` in it by looking at the rows, and settle what the
+sentence after it leaves open: which of two columns is money out (swap
+`debit=` and `credit=` when the preview shows the signs reversed), whether the
+amounts need `sign=ledger`, or whether a column of words needs `direction=`.
+Then check the preview against a known purchase and, when the file has a
+running balance, against how far that balance moves. `bea` 0.5.0 and earlier
+read no such file (beancount-init's `references/bea-cli.md`, Version notes).
+
 ## The date format
 
 Set `date_format` to the confirmed `strptime` format of the date cells.
