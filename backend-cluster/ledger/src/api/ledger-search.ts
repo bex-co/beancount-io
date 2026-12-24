@@ -70,8 +70,25 @@ export function repoMatchesTerm(
   ).includes(wanted);
 }
 
-/** A literal match must contain this fragment without Gitea's query syntax. */
-export function literalSearchFragment(term: string): string | undefined {
+/**
+ * The two sides of a word that can be part of an `owner/name`, the title every
+ * surface gives a ledger. Either side may be empty while it is being typed.
+ */
+export function ledgerPath(
+  term: string,
+): { owner: string; name: string } | undefined {
+  const match = /^([\w.-]*)\/([\w.-]*)$/.exec(term);
+  return match ? { owner: match[1], name: match[2] } : undefined;
+}
+
+/**
+ * What to ask Gitea about a word that is matched literally here: its answer
+ * must include every literal match. Gitea reads one `/` as `owner/name`, and
+ * there a `_` (any one character) only widens the answer. Any other word is
+ * cut to its longest fragment without Gitea's query syntax.
+ */
+export function literalSearchKeyword(term: string): string | undefined {
+  if (ledgerPath(term)) return term;
   const longest = term.split(/[%_,\\/]/u).reduce((best, part) => {
     return part.length > best.length ? part : best;
   }, "");

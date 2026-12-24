@@ -17,7 +17,8 @@ import {
   usernamePathParam,
 } from "./query-params";
 import {
-  literalSearchFragment,
+  ledgerPath,
+  literalSearchKeyword,
   mightBeOwnerName,
   readMatches,
   repoMatchesTerm,
@@ -270,12 +271,17 @@ export function setLedgersHandler(router: Router): void {
     const owners = new Map<string, number>();
     if (terms.length > 0 && filters.uid === undefined) {
       await Promise.all(
-        [...new Set(terms.filter(mightBeOwnerName))]
+        [...new Set(terms)]
+          .map((term) => ({ term, owner: ledgerPath(term)?.owner ?? term }))
+          .filter(({ owner }) => mightBeOwnerName(owner))
           .slice(0, 5)
-          .map(async (term) => {
+          .map(async ({ term, owner }) => {
             try {
-              const res = await client.users.userGet(term);
-              const id = (res.data as { id?: number }).id;
+              const res = await client.users.userGet(owner);
+              const { id, login } = res.data as { id?: number; login?: string };
+              // Gitea finds `owner/name` itself unless the owner has capitals:
+              // it lower-cases the typed owner but not the stored one.
+              if (owner !== term && login === login?.toLowerCase()) return;
               if (typeof id === "number") owners.set(term, id);
             } catch {
               // Not an owner: an ordinary word.
@@ -307,17 +313,26 @@ export function setLedgersHandler(router: Router): void {
 
     // Gitea reads candidates for the longest word and, when it names an
     // owner, that owner's ledgers. Filter those candidates before paging.
-    // A literal word keeps its punctuation and uses a safe fragment upstream.
+    // A literal word keeps its punctuation and uses a safe keyword upstream.
     const primary = terms.reduce((best, term) =>
       term.length > best.length ? term : best,
     );
     const ownerId = owners.get(primary);
     const keyword = needsLiteralMatch(primary)
-      ? literalSearchFragment(primary)
+      ? literalSearchKeyword(primary)
       : primary;
+    const path = ledgerPath(primary);
     const searches = [
       { ...filters, q: keyword },
-      ...(ownerId === undefined ? [] : [{ ...filters, uid: ownerId }]),
+      ...(ownerId === undefined
+        ? []
+        : [
+            {
+              ...filters,
+              uid: ownerId,
+              ...(path && { q: path.name || undefined, includeDesc: false }),
+            },
+          ]),
     ];
     const size = window.limit;
     const start = (window.page - 1) * size;
@@ -342,7 +357,11 @@ export function setLedgersHandler(router: Router): void {
             return (
               (owners.has(term) &&
                 repo.full_name?.toLowerCase().startsWith(`${literal}/`)) ||
-              repo.name?.toLowerCase().includes(literal) ||
+              // Without a `/` the owner is not searched: `_` would match
+              // every ledger of an owner with an underscore.
+              (literal.includes("/") ? repo.full_name : repo.name)
+                ?.toLowerCase()
+                .includes(literal) ||
               (filters.includeDesc &&
                 repo.description?.toLowerCase().includes(literal))
             );

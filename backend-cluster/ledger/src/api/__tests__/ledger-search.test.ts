@@ -43,13 +43,15 @@ const repo = (
 
 // Gitea checks a substring of the name and optionally the description, with
 // SQL LIKE wildcards and comma-separated alternatives. `uid` limits the owner.
+// A query with one `/` is also tried as `owner/name`, lower-cased against the
+// owner as stored (checked against Gitea 1.24.7 on PostgreSQL).
 const REPOS = [
   repo(1, "open_ledger", 7, "crypto-example", "Crypto sample"),
   repo(2, "open_ledger", 7, "kroger", "Groceries"),
   repo(3, "open_ledger", 7, "stocks-example", "Stocks sample"),
   repo(4, "alice", 1, "my-book", "Household budget"),
   repo(5, "bob", 2, "example-ledger", "Work"),
-  repo(6, "elsewhere", 9, "demo", "A demo of open_ledger"),
+  repo(6, "elsewhere", 9, "demo", "A demo of open_ledger/kroger"),
   // An owner with more ledgers than one upstream page holds.
   ...Array.from({ length: 130 }, (_, i) =>
     repo(100 + i, "gallery", 11, `book-${String(i + 1).padStart(3, "0")}`),
@@ -58,12 +60,17 @@ const REPOS = [
   repo(301, "literal", 12, "file-notes", "Household archive"),
   repo(302, "literal", 12, "percent", "Save 5%"),
   repo(303, "literal", 12, "comma", "A note: A,B"),
+  repo(304, "Pascal", 13, "2024", "Capitalized owner"),
+  repo(305, "Pascal", 13, "budget", "Capitalized owner"),
+  repo(306, "Pascal_Co", 14, "books", "Capitalized owner"),
 ];
 const OWNERS: Record<string, number> = {
   open_ledger: 7,
   alice: 1,
   bob: 2,
   gallery: 11,
+  Pascal: 13,
+  Pascal_Co: 14,
 };
 
 function wire(r: Repo): Record<string, unknown> {
@@ -107,10 +114,13 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
       };
       const user = /^\/api\/v1\/users\/([^/]+)$/.exec(url.pathname);
       if (user) {
-        const id = OWNERS[decodeURIComponent(user[1])];
-        return id === undefined
+        const typed = decodeURIComponent(user[1]).toLowerCase();
+        const login = Object.keys(OWNERS).find(
+          (name) => name.toLowerCase() === typed,
+        );
+        return login === undefined
           ? send(404, { message: "user does not exist" })
-          : send(200, { id, login: user[1] });
+          : send(200, { id: OWNERS[login], login });
       }
       if (url.pathname === "/api/v1/repos/search") {
         inFlight += 1;
@@ -129,14 +139,17 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
       url: URL,
       send: (status: number, data: unknown) => void,
     ) => {
-      const keywords = url.searchParams.get("q")?.toLowerCase().split(",");
-      const patterns = keywords?.map((keyword) => {
-        const pattern = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        return new RegExp(
-          pattern.replaceAll("%", ".*").replaceAll("_", "."),
+      const q = url.searchParams.get("q")?.toLowerCase();
+      const like = (text: string, keyword: string) =>
+        new RegExp(
+          keyword
+            .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+            .replaceAll("%", ".*")
+            .replaceAll("_", "."),
           "su",
-        );
-      });
+        ).test(text);
+      const keywords = q?.split(",");
+      const path = q?.split("/");
       const uid = url.searchParams.get("uid");
       const desc = url.searchParams.get("includeDesc") === "true";
       const page = Number(url.searchParams.get("page") ?? "1");
@@ -144,12 +157,15 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
       const found = REPOS.filter(
         (r) =>
           (uid === null || r.owner === Number(uid)) &&
-          (!patterns ||
-            patterns.some(
-              (pattern) =>
-                pattern.test(r.name.toLowerCase()) ||
-                (desc && pattern.test(r.description.toLowerCase())),
-            )),
+          (!keywords ||
+            keywords.some(
+              (keyword) =>
+                like(r.name.toLowerCase(), keyword) ||
+                (desc && like(r.description.toLowerCase(), keyword)),
+            ) ||
+            (path?.length === 2 &&
+              like(r.full_name.split("/")[0], path[0]) &&
+              like(r.name.toLowerCase(), path[1]))),
       );
       send(200, {
         ok: true,
@@ -242,6 +258,47 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
     expect(await search("q=_&include_desc=false")).toEqual([
       "literal/file_notes",
     ]);
+  });
+
+  // Every surface titles a ledger `owner/name` (w23-routine/487). `kroger` and
+  // its description hold no part of `open_ledger`.
+  it.each([
+    ["open_ledger/kroger", ["open_ledger/kroger", "elsewhere/demo"]],
+    ["OPEN_LEDGER/KROGER", ["open_ledger/kroger", "elsewhere/demo"]],
+    ["open_ledger/kr", ["open_ledger/kroger", "elsewhere/demo"]],
+    ["open_ledger/crypto", ["open_ledger/crypto-example"]],
+    ["groceries open_ledger/", ["open_ledger/kroger"]],
+    ["literal/file_notes", ["literal/file_notes"]],
+    ["literal/file-notes", ["literal/file-notes"]],
+    ["Pascal/2024", ["Pascal/2024"]],
+    ["pascal/bud", ["Pascal/budget"]],
+    ["Pascal/", ["Pascal/2024", "Pascal/budget"]],
+    ["pascal_co/books", ["Pascal_Co/books"]],
+    ["nobody_here/kroger", []],
+    ["open_ledger/%", []],
+  ])("finds a ledger typed as its title: %s", async (query, expected) => {
+    const params = new URLSearchParams({ q: query, include_desc: "true" });
+    expect(await search(params.toString())).toEqual(expected);
+  });
+
+  it("finds a title without searching descriptions", async () => {
+    expect(await search("q=open_ledger/kroger")).toEqual([
+      "open_ledger/kroger",
+    ]);
+  });
+
+  it("lists and pages an owner typed with its slash", async () => {
+    const page = (n: number) =>
+      search(`q=open_ledger/&include_desc=true&limit=2&page=${n}`);
+    expect(await page(1)).toEqual([
+      "open_ledger/crypto-example",
+      "open_ledger/kroger",
+    ]);
+    expect(await page(2)).toEqual([
+      "open_ledger/stocks-example",
+      "elsewhere/demo",
+    ]);
+    expect(await page(3)).toEqual([]);
   });
 
   it("lists an owner's ledgers, then ledgers that merely mention it", async () => {
@@ -350,6 +407,18 @@ describe("GET /ledgers/search reads the query as words (w21/245)", () => {
     const first = await search("q=gallery&limit=50&page=1");
     expect(first).toEqual(Array.from({ length: 50 }, (_, i) => book(i + 1)));
     expect(searchesRead()).toEqual(["q=gallery page=1", "uid=11 page=1"]);
+  });
+
+  it("asks Gitea for a title itself, not for the owner's every ledger", async () => {
+    await search("q=open_ledger/kroger");
+    expect(searchesRead()).toEqual(["q=open_ledger/kroger page=1"]);
+  });
+
+  it("leaves a title without punctuation to Gitea's own paging", async () => {
+    expect(await search("q=gallery/&limit=50&page=3")).toEqual(
+      Array.from({ length: 30 }, (_, i) => book(101 + i)),
+    );
+    expect(searchesRead()).toEqual(["q=gallery/ page=3"]);
   });
 
   it("requests the pages a later page needs together, not in turn (w2/135)", async () => {
