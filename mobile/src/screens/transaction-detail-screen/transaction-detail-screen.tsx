@@ -620,7 +620,10 @@ const TransactionDetailImpl = ({
   const [deleting, setDeleting] = useState(false);
   const deleteFlight = useRef(createSingleFlight(setDeleting)).current;
 
-  const sha256sum = shownSha ?? readSha;
+  // None while the first read is on its way, so Edit and Delete wait for it: a
+  // cached copy's checksum can belong to other text than the row's copy on
+  // screen (w23-routine/494).
+  const sha256sum = shownSha;
 
   // `kind` is a source's (a pad's), which the editor is titled after.
   const handleEdit = useCallback(
@@ -690,16 +693,18 @@ const TransactionDetailImpl = ({
     deleteFlight,
   ]);
 
+  // The row's copy paints at once, but only until there is a checksum. The list
+  // can be older than the read, so from then on the text shown is the text that
+  // checksum is of: Delete would remove metadata never shown (w23-routine/494).
   const entry: JournalTransaction | null = useMemo(() => {
-    if (ownEntry) {
-      return ownEntry;
-    }
     const contextEntry = data?.getLedgerEntryContext?.entry as unknown as
       JournalDirectiveType | undefined;
-    return contextEntry && isJournalTransaction(contextEntry)
-      ? contextEntry
-      : null;
-  }, [ownEntry, data]);
+    const readEntry =
+      contextEntry && isJournalTransaction(contextEntry) ? contextEntry : null;
+    return shownSha === undefined
+      ? (ownEntry ?? readEntry)
+      : (readEntry ?? ownEntry);
+  }, [ownEntry, data, shownSha]);
 
   const sourceSlice = selectSourceSlice(
     data?.getLedgerEntryContext,
@@ -847,7 +852,7 @@ const TransactionDetailImpl = ({
             headerRight: () => null,
           }}
         />
-        {sourceSlice && !loading && !error ? (
+        {sourceSlice && !error ? (
           // The plugin's source has no parsed entry, only its written text
           // (w21/660): show that, and let a writer edit it. It can be taller
           // than the screen, so it scrolls (w23-routine/468).
@@ -1257,7 +1262,7 @@ const TransactionDetailImpl = ({
           <View>
             <EntryContext
               contextData={data?.getLedgerEntryContext}
-              contextLoading={loading}
+              contextLoading={loading && !data}
               contextError={error}
               onRetryContext={retryContext}
             />

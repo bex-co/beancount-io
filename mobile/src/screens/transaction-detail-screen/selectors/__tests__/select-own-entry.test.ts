@@ -56,7 +56,9 @@ describe("the detail screen", () => {
         "const{isGenerated,gone:entryGone}=selectEntrySource({entry,sourced,notFound:isEntryGone(error),});",
       ),
     ).toBe(true);
-    expect(source.includes("if(ownEntry){returnownEntry;}")).toBe(true);
+    expect(
+      source.includes("returnshownSha===undefined?(ownEntry??readEntry)"),
+    ).toBe(true);
   });
 });
 

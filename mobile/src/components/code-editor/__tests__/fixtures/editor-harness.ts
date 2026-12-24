@@ -89,7 +89,9 @@ export const react = {
   useRef: (current: unknown) => (root.slots[root.cursor++] ??= { current }),
   useState: (initial: unknown) => {
     const owner = root;
-    const slot = (owner.slots[owner.cursor++] ??= { value: initial });
+    const slot = (owner.slots[owner.cursor++] ??= {
+      value: typeof initial === "function" ? initial() : initial,
+    });
     slot.set ??= (next: unknown) => {
       const value =
         typeof next === "function" ? (next as any)(slot.value) : next;
