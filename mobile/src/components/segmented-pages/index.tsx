@@ -18,10 +18,16 @@ import { iconActionSize } from "@/common/theme/spacing";
 import {
   STRIP_FADE_WIDTH,
   STRIP_INSET,
+  STRIP_INSET_BESIDE_TRAILING,
+  TAB_GAP,
+  TAB_PADDING_H,
   effectiveStripOffset,
   restingTabRoom,
+  tabPaddingWithCue,
+  tabRevealGutter,
   tabRevealScrollX,
   tabStripHasMoreAfter,
+  tabStripWidth,
   trailingNeedsOwnRow,
 } from "./tab-strip-overflow";
 import { ColorTheme } from "@/types/theme-props";
@@ -47,8 +53,6 @@ const TAB_HEIGHT = 6 * 2 + 19;
  */
 const TAB_SLOP_V = Math.ceil((iconActionSize - TAB_HEIGHT) / 2);
 const TAB_HIT_SLOP = { top: TAB_SLOP_V, bottom: TAB_SLOP_V };
-/** The end inset beside a trailing action, which brings its own. */
-const STRIP_INSET_BESIDE_TRAILING = 8;
 const SELECTED_LABEL_WEIGHT = fontWeights.medium;
 
 interface PageSelectedEvent {
@@ -121,12 +125,11 @@ const getStyles = (theme: ColorTheme) =>
     // Every tab carries the border, transparent until selected, so selecting
     // one moves nothing; the padding gives back its width.
     tab: {
-      paddingHorizontal: 12 - TAB_BORDER,
       paddingVertical: 6 - TAB_BORDER,
       borderRadius: 16,
       borderWidth: TAB_BORDER,
       borderColor: "transparent",
-      marginEnd: 4,
+      marginEnd: TAB_GAP,
     },
     // Marked as a selected drawer row is: a `black20` fill sat at 1.08:1 on the
     // card's `controlFill` in light and 2.07:1 in dark, so the selected tab was
@@ -243,17 +246,24 @@ export function SegmentedPages({
   tabsListRef.current = tabs;
   const [rowWidth, setRowWidth] = useState(0);
   const [trailingWidth, setTrailingWidth] = useState(0);
-  const [tabWidths, setTabWidths] = useState<Record<number, number>>({});
+  // Measured on the labels, which the padding does not change, so neither the
+  // padding nor the action's row can chase its own answer.
+  const [labelWidths, setLabelWidths] = useState<Record<number, number>>({});
   // Where each tab sits in the strip, to bring a tapped or resized one into view.
   const tabLayoutsRef = useRef<Record<number, TabLayout>>({});
   const tabsRef = useRef<ScrollView>(null);
+  const labels = tabs
+    .map((_, index) => labelWidths[index])
+    .filter((width) => width !== undefined);
+  const labelsMeasured = labels.length === tabs.length;
   const stacked =
     trailing != null &&
+    labelsMeasured &&
     trailingNeedsOwnRow({
       rowWidth,
       trailingWidth,
-      tabsContentWidth: strip.contentWidth,
-      widestTabWidth: Math.max(0, ...Object.values(tabWidths)),
+      tabsContentWidth: tabStripWidth(labels, STRIP_INSET_BESIDE_TRAILING),
+      widestTabWidth: Math.max(...labels) + 2 * TAB_PADDING_H,
     });
   const besideTrailing = trailing != null && !stacked;
   const besideTrailingRef = useRef(besideTrailing);
@@ -261,6 +271,19 @@ export function SegmentedPages({
   // The strip's padding on each physical side, for a reveal of the first or
   // last tab to go on to the end. The leading inset is on the right in RTL.
   const endInset = besideTrailing ? STRIP_INSET_BESIDE_TRAILING : STRIP_INSET;
+  // From the row and the action rather than the strip's own viewport, which is
+  // still the narrow one while the action moves to its own row.
+  const padding =
+    labelsMeasured && rowWidth > 0 && (trailing == null || trailingWidth > 0)
+      ? tabPaddingWithCue({
+          labels,
+          viewportWidth: besideTrailing ? rowWidth - trailingWidth : rowWidth,
+          endInset,
+          fontSize: fontSizes.lg * fontScale,
+        })
+      : TAB_PADDING_H;
+  const paddingRef = useRef(padding);
+  paddingRef.current = padding;
   const stripInsetsRef = useRef({ left: 0, right: 0 });
   stripInsetsRef.current = I18nManager.isRTL
     ? { left: endInset, right: STRIP_INSET }
@@ -320,12 +343,15 @@ export function SegmentedPages({
       // measured. A tab short of room there is about to get the full row, and
       // the strip's layout reveals it then: scrolling for the narrow viewport
       // first would only jolt the strip there and back (w23-routine/465).
+      const usualWidth =
+        layout.width + 2 * (TAB_PADDING_H - paddingRef.current);
       if (
         besideTrailingRef.current &&
-        viewportWidth < restingTabRoom(layout.width)
+        viewportWidth < restingTabRoom(usualWidth)
       ) {
         return;
       }
+      const gutter = tabRevealGutter(paddingRef.current);
       const x = tabRevealScrollX({
         tabX: layout.x,
         tabWidth: layout.width,
@@ -338,8 +364,12 @@ export function SegmentedPages({
           rtl: I18nManager.isRTL,
         }),
         contentWidth: contentWidth > 0 ? contentWidth : undefined,
+        gutter,
         insetLeft: stripInsetsRef.current.left,
         insetRight: stripInsetsRef.current.right,
+        // The next tab is on the left in RTL.
+        clearLeft: I18nManager.isRTL ? gutter : 0,
+        clearRight: I18nManager.isRTL ? 0 : gutter,
       });
       if (x !== null) {
         scrollToOffset(x, animated);
@@ -502,7 +532,11 @@ export function SegmentedPages({
                 return (
                   <TouchableOpacity
                     key={tab}
-                    style={[styles.tab, active && styles.tabActive]}
+                    style={[
+                      styles.tab,
+                      { paddingHorizontal: padding - TAB_BORDER },
+                      active && styles.tabActive,
+                    ]}
                     hitSlop={TAB_HIT_SLOP}
                     onPress={() => handleTabPress(index)}
                     onLayout={(event) => {
@@ -520,11 +554,6 @@ export function SegmentedPages({
                         fontScale,
                         label: tab,
                       };
-                      setTabWidths((previous) =>
-                        previous[index] === width
-                          ? previous
-                          : { ...previous, [index]: width },
-                      );
                       if (changed && index === activeIndexRef.current) {
                         revealTab(index, false);
                       }
@@ -535,6 +564,14 @@ export function SegmentedPages({
                     <View>
                       <Text
                         key={`sizer-${fontScale}`}
+                        onLayout={(event) => {
+                          const { width } = event.nativeEvent.layout;
+                          setLabelWidths((previous) =>
+                            previous[index] === width
+                              ? previous
+                              : { ...previous, [index]: width },
+                          );
+                        }}
                         style={[styles.label, styles.labelSizer]}
                         numberOfLines={1}
                         accessibilityElementsHidden

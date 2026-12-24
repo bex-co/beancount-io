@@ -57,9 +57,7 @@ describe("small controls take taps in a 44 pt box", () => {
     expect(hitSlop.bottom).toBe(slop);
     expect(height + slop * 2 >= 44).toBe(true);
     expect(
-      source.includes(
-        "style={[styles.tab,active&&styles.tabActive]}hitSlop={TAB_HIT_SLOP}",
-      ),
+      source.includes("active&&styles.tabActive,]}hitSlop={TAB_HIT_SLOP}"),
     ).toBe(true);
     // A ScrollView takes no touch outside its bounds, so the strip itself
     // spans the slop, and its negative margin keeps the row's layout.

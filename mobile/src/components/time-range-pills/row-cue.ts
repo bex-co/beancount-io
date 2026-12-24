@@ -1,3 +1,9 @@
+import {
+  PADDING_STEPS,
+  endsBetweenLabels,
+  paddingWithCue,
+} from "../segmented-pages/tab-strip-overflow";
+
 /** Half the gap between neighbouring pills; each carries it on both sides. */
 export const PILL_MARGIN = 3;
 /** Room beside a pill's label, unless {@link pillPaddingWithCue} moves it. */
@@ -8,61 +14,52 @@ const LABEL_PEEK = 0.5;
 /** How much of a label must be hidden for it to look cut, likewise. */
 const LABEL_CUT = 0.125;
 
-/** Search for a padding in half points, this far from the usual one. */
-const PADDING_STEP = 0.5;
-const PADDING_REACH = 6;
+/** Nearest to the usual one first. */
+const PILL_PADDINGS = [
+  PILL_PADDING_H,
+  ...PADDING_STEPS.flatMap((by) => [PILL_PADDING_H - by, PILL_PADDING_H + by]),
+];
 
 type PillRow = {
   /** Label widths from the row's start: from the right in RTL. */
   labels: number[];
-  /** Padding on both sides of each label. */
-  padding: number;
   viewport: number;
   /** The row's own padding before its first pill, and after its last. */
   inset: number;
   fontSize: number;
 };
 
+const labelRow = ({ labels, viewport, inset, fontSize }: PillRow) => ({
+  labels,
+  viewport,
+  before: inset + PILL_MARGIN,
+  gap: 2 * PILL_MARGIN,
+  after: inset + PILL_MARGIN,
+  peek: LABEL_PEEK * fontSize,
+  cut: LABEL_CUT * fontSize,
+});
+
 /**
- * Whether a row at its start looks complete while a pill is out of view. The
- * row hides its scroll indicator, so a label cut by the edge is the only sign
- * of more. English at AX2 on Home had its edge in the gap after "1Y", and
- * nothing showed that "ALL" exists (w23-routine/470).
+ * Whether a row at its start looks complete while a pill is out of view.
+ * English at AX2 on Home had its edge in the gap after "1Y", and nothing showed
+ * that "ALL" exists (w23-routine/470).
  */
 export function rowEndsBetweenLabels({
-  labels,
   padding,
-  viewport,
-  inset,
-  fontSize,
-}: PillRow): boolean {
-  const gap = 2 * (padding + PILL_MARGIN);
-  const content =
-    2 * inset + labels.reduce((sum, width) => sum + width + gap, 0);
-  if (content <= viewport) return false;
-  let end = inset - gap / 2;
-  return labels.some((width, index) => {
-    const start = end + gap;
-    const between =
-      index > 0 &&
-      viewport > end - LABEL_CUT * fontSize &&
-      viewport < start + LABEL_PEEK * fontSize;
-    end = start + width;
-    return between;
-  });
+  ...row
+}: PillRow & {
+  /** Padding on both sides of each label. */
+  padding: number;
+}): boolean {
+  return endsBetweenLabels(labelRow(row), padding);
 }
 
 /**
  * The padding nearest the usual one that lets the row show it goes on. A row
  * that fits, or whose edge already cuts a label, keeps the usual padding.
  */
-export function pillPaddingWithCue(row: Omit<PillRow, "padding">): number {
-  for (let by = 0; by <= PADDING_REACH; by += PADDING_STEP) {
-    for (const padding of [PILL_PADDING_H - by, PILL_PADDING_H + by]) {
-      if (!rowEndsBetweenLabels({ ...row, padding })) return padding;
-    }
-  }
-  return PILL_PADDING_H;
+export function pillPaddingWithCue(row: PillRow): number {
+  return paddingWithCue(labelRow(row), PILL_PADDINGS);
 }
 
 /**
