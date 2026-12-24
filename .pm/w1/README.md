@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [706](./706.md) — A purchase or swap quoted in the coin received (`0.1 BTC` beside `-6000.00 USD @@ 0.1 BTC`) adds coin with no cost beside the account's lot, so selling the whole balance is refused later (A1; found checking 703, 2026-12-23; limit of 703, gap in 440 and 457)
 - [707](./707.md) — A sale with `{}` priced in another currency than its lot is told "No position matches", beside the lot that matches, with no advice; without the `{}` it is told to price it in the lot's currency (A1; found checking 703, 2026-12-23; gap in 437 and 441)
 - [708](./708.md) — A ticker change, a merger or a spun-off company's shares written with no lot date take the entry's own day without a warning, so a long-term sale reports as "30 days (short)" (A1; found checking 705, 2026-12-23; rest of 704 and 705)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy

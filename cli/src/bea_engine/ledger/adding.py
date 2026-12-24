@@ -23,7 +23,7 @@ import os
 import re
 import shlex
 import unicodedata
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Container, Iterable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -2731,7 +2731,8 @@ def _transaction(
         try:
             write.validate_append(file, [rendered], allow_errors=allow_errors, into=into, snapshot=snapshot)
         except write.UncostedLegRejected as refused:
-            raise _uncosted_refusal(refused) from None
+            if any(_outranks_zero_net(leg) for leg in refused.legs):
+                raise _uncosted_refusal(refused) from None
         except protocol.LedgerError:
             pass
         raise protocol.UsageError(f"{_ZERO_NET_INFERRED} Nothing was written.")
@@ -2817,6 +2818,15 @@ def _pays_in_kind(postings: Iterable[Any]) -> bool:
         and units.currency in quoted
         for units, rates in legs
     )
+
+
+def _outranks_zero_net(leg: write.UncostedLeg) -> bool:
+    """Whether a zero-net entry is told of `leg` instead: a lot given up, whose gain it lacks, or a price alone.
+
+    A purchase quoted in the units received has no gain to balance, so it
+    keeps the zero-net refusal, as one priced the usual way does (w1/706).
+    """
+    return leg.sale or leg.priced
 
 
 def _uncosted_refusal(refused: write.UncostedLegRejected) -> protocol.UsageError:
@@ -3386,7 +3396,7 @@ def _transactions(
         else:
             kept.append((index, directive))
     valid = kept
-    misbooked = _misbooked_rows(file, valid, allow_errors=allow_errors, into=into)
+    misbooked = _misbooked_rows(file, valid, zero_net, allow_errors=allow_errors, into=into)
     for index in sorted(zero_net - set(misbooked)):
         misbooked[index] = [f"Row {index + 1}: {_ZERO_NET_INFERRED}"]
     if misbooked:
@@ -4110,7 +4120,7 @@ def _appended_spans(content: str, texts: list[str]) -> list[tuple[int, int]]:
 
 
 def _misbooked_rows(
-    file: Path, rows: list[tuple[int, Any]], *, allow_errors: bool, into: Path | None
+    file: Path, rows: list[tuple[int, Any]], zero_net: set[int], *, allow_errors: bool, into: Path | None
 ) -> dict[int, list[str]]:
     """Rows that book other than they read, with their details.
 
@@ -4124,8 +4134,9 @@ def _misbooked_rows(
     (w1/437); one bought that way books with no cost basis beside them and
     is told the purchase form (w1/440). Units that pay for others quoted in
     them, beside a leg left to take a gain that never comes, are told the sale
-    form too (w1/703). A purchase whose lot is dated after
-    the row is named at its `cost.date` (w1/549), and a move that adds its
+    form too (w1/703), and units received for others quoted in them the
+    purchase form, except in a `zero_net` row, which has its own refusal
+    (w1/706). A purchase whose lot is dated after the row is named at its `cost.date` (w1/549), and a move that adds its
     lots back with no date at that posting's `cost` (w1/555), as is a
     purchase at a cost whose currency booking finds nowhere (w1/637). The batch is
     loaded once, as it would stand, and only when a row has one of those shapes; each marked
@@ -4205,7 +4216,7 @@ def _misbooked_rows(
         uncosted = refused.legs
     except protocol.LedgerError:
         pass  # Judged again, and reported, by the batch validation.
-    problems = _placed_uncosted(rows, spans, uncosted)
+    problems = _placed_uncosted(rows, spans, uncosted, zero_net)
     for item in self_costs:
         placed = next((p for p, (first, last) in enumerate(spans) if first <= item.lineno <= last), None)
         if placed is not None:
@@ -4247,14 +4258,22 @@ def _misbooked_rows(
 
 
 def _placed_uncosted(
-    rows: list[tuple[int, Any]], spans: list[tuple[int, int]], legs: list[write.UncostedLeg]
+    rows: list[tuple[int, Any]],
+    spans: list[tuple[int, int]],
+    legs: list[write.UncostedLeg],
+    zero_net: Container[int] = (),
 ) -> dict[int, list[str]]:
-    """Each row's legs with no cost its account holds lots against, named by posting (w1/437, w1/440, w1/457)."""
+    """Each row's legs with no cost its account holds lots against, named by posting (w1/437, w1/440, w1/457).
+
+    A `zero_net` row keeps only those that outrank that refusal (w1/706).
+    """
     problems: dict[int, list[str]] = {}
     for leg in legs:
         placed = next((p for p, (first, last) in enumerate(spans) if first <= leg.lineno <= last), None)
         if placed is not None:
             index = rows[placed][0]
+            if index in zero_net and not _outranks_zero_net(leg):
+                continue
             problems.setdefault(index, []).append(
                 f"Row {index + 1}, postings.{leg.number - 1}: {shlex.quote(leg.leg)} {leg.tail} {leg.hint}"
             )

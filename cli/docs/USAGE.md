@@ -2990,6 +2990,22 @@ with them, and a posting given no amount counts as what Beancount fills in. Bulk
 a commodity the account holds no lots of, a deliberate short and its cover, and
 accounts under `NONE` or `AVERAGE` booking are written as before.
 
+The side that receives records its cost. `0.1 BTC` beside `-6000.00 USD @@ 0.1
+BTC`, or beside `-2 ETH @ 0.05 BTC`, balances, but Beancount books the BTC with
+no cost basis beside the lots the account holds, as a price alone would. That is
+refused (exit **2**, nothing written) with the purchase form in the lots' own
+currency: `'Assets:Exchange 0.1 BTC {60000.00 USD}'` and `'Assets:Cash -6000.00
+USD'`. What was paid in that currency gives the cost, per unit when it divides
+exactly and as a `{{1000.00 USD}}` total otherwise. For the ETH, the form has
+`{COST USD}` and `'Assets:Wallet -2 ETH @ PRICE USD'`, and 0.1 times `COST` is 2
+times `PRICE`. A posting given no amount counts as what Beancount fills in, and
+bulk input, `bea import` and `bea ask` text are refused the same way. Units
+received by an account that holds no lots of them, that cover a short, or that
+only pass through are written as before, and so are `NONE` booking, the sale of a
+lot costed in the units received, and an entry where another posting in those
+units is to an income or expense account (a reward, a fee) or gives some up from
+another account.
+
 A transfer names its lot in both postings. `Assets:OldBroker -4 VTI` beside
 `Assets:NewBroker 4 VTI` balances, but Beancount reduces no lot for it: the old
 account keeps its whole lot beside `-4 VTI`, and the new one gets shares with no
