@@ -287,6 +287,12 @@ function buildThemeExtensions(c: EditorTheme, fontSize: number): Extension[] {
   return [editorThemeExt, syntaxHighlighting(highlightStyle)];
 }
 
+/**
+ * Room kept between the cursor and the edge of the visible text: more than the
+ * line's own spacing at the largest text size, so the whole line shows.
+ */
+const CURSOR_MARGIN_PX = 8;
+
 type EditorAccess = { readOnly: boolean; locked: boolean };
 
 function accessExtensions({ readOnly, locked }: EditorAccess): Extension {
@@ -316,8 +322,14 @@ function buildExtensions(
   languageCompartment: Compartment,
   fontSize: number,
   draftSink: DraftSink,
+  keyboardInsetRef: { current: number },
 ): Extension[] {
   return [
+    // The editor runs on under the keyboard and the insert bar, so without this
+    // CodeMirror took a line behind them for a visible one, and typing, Return
+    // and the bar's keys left the cursor there (w23-routine/495).
+    EditorView.scrollMargins.of(() => ({ bottom: keyboardInsetRef.current })),
+    EditorView.cursorScrollMargin.of(CURSOR_MARGIN_PX),
     // A lone carriage return is a character, as Beancount reads it (w21/815).
     EditorState.lineSeparator.of(EDITOR_LINE_SEPARATOR),
     EditorView.clipboardInputFilter.of((text) => pastedText(text)),
@@ -416,8 +428,7 @@ function jumpToEditorLine(
     });
   };
 
-  // At once (the first centring ignored the keyboard), then again as the
-  // layout settles.
+  // At once, then again as the layout settles.
   doMeasuredScroll();
   const timers = [100, 500, 1000].map((delay) =>
     setTimeout(doMeasuredScroll, delay),
@@ -550,6 +561,14 @@ export default function CodeEditor({
     document.body.style.height = "100%";
     document.body.style.overflow = "hidden";
     document.body.style.margin = "0";
+    // iOS scrolls it all the same, to bring a field out from under the keyboard.
+    // The editor makes that room itself (`keyboardInset`), so a line tapped low
+    // on the screen went up twice, to the top of what the keyboard leaves.
+    const undoPageScroll = () => {
+      if (window.scrollY !== 0) window.scrollTo(0, 0);
+    };
+    window.addEventListener("scroll", undoPageScroll);
+    return () => window.removeEventListener("scroll", undoPageScroll);
   }, []);
 
   // Mount editor once
@@ -572,6 +591,7 @@ export default function CodeEditor({
         languageCompartmentRef.current,
         appliedFontSizeRef.current,
         draftSinkRef.current,
+        keyboardInsetRef,
       ),
     });
 
@@ -620,6 +640,7 @@ export default function CodeEditor({
             languageCompartmentRef.current,
             appliedFontSizeRef.current,
             draftSinkRef.current,
+            keyboardInsetRef,
           ),
         }),
       );
@@ -760,17 +781,18 @@ export default function CodeEditor({
     return jumpToEditorLine(view, jumpToLine, () => keyboardInsetRef.current);
   }, [jumpToLine, jumpSeq]);
 
-  // Keep the cursor above the native keyboard accessory and keyboard.
+  // Room to scroll the last line above the insert bar and the keyboard, and the
+  // cursor brought there as they rise. Hiding them uncovers text, so the page
+  // stays where the reader has it.
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     view.scrollDOM.style.paddingBottom =
       keyboardInset > 0 ? `${keyboardInset}px` : "";
-    const head = view.state.selection.main.head;
+    if (keyboardInset <= 0) return;
     view.dispatch({
-      effects: EditorView.scrollIntoView(head, {
-        y: "nearest",
-        yMargin: keyboardInset > 0 ? keyboardInset + 8 : 0,
+      effects: EditorView.scrollIntoView(view.state.selection.main.head, {
+        yMargin: CURSOR_MARGIN_PX,
       }),
     });
   }, [keyboardInset]);

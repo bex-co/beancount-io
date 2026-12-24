@@ -795,7 +795,13 @@ const EditTransactionBody = ({
               jumpToLine={null}
               // WKWebView adds its own form-navigation bar (∧ ∨ ✓) under the
               // app's insert bar; this editor is a single field, so it is noise.
-              dom={{ style: { flex: 1 }, hideKeyboardAccessoryView: true }}
+              // The editor scrolls its own text: with the page around it free to
+              // move, a drag past the last line shook it (w23-routine/495).
+              dom={{
+                style: { flex: 1 },
+                hideKeyboardAccessoryView: true,
+                scrollEnabled: false,
+              }}
             />
           </FadeInView>
         ) : null}

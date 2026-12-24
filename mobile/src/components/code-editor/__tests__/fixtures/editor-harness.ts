@@ -50,6 +50,8 @@ export function reset() {
   now = 0;
   timers = [];
   page.view = null;
+  page.window.scrollY = 0;
+  page.window.listeners.clear();
   (globalThis as any).document ??= {
     documentElement: { style: {} },
     body: { style: {} },
@@ -150,6 +152,27 @@ export const stub: any = new Proxy(function () {}, {
   apply: () => stub,
 });
 
+/** The editor's page, as the test sees it. */
+export const page = {
+  view: null as any,
+  /** iOS ends the page's process; it starts again after `downMs`. */
+  restart: (_downMs: number): void => undefined,
+  window: {
+    scrollY: 0,
+    listeners: new Set<() => void>(),
+    addEventListener: (type: string, run: () => void) =>
+      type === "scroll" && page.window.listeners.add(run),
+    removeEventListener: (_type: string, run: () => void) =>
+      page.window.listeners.delete(run),
+    /** The page itself scrolls, by the editor's doing or by iOS's. */
+    scrollTo(_x: number, y: number) {
+      if (page.window.scrollY === y) return;
+      page.window.scrollY = y;
+      page.window.listeners.forEach((run) => run());
+    },
+  },
+};
+
 /** Runs a module from its source, on this React and this clock. */
 export function load(
   file: string,
@@ -171,6 +194,7 @@ export function load(
     "React",
     "setTimeout",
     "clearTimeout",
+    "window",
     outputText,
   )(
     loaded,
@@ -178,20 +202,17 @@ export function load(
     react,
     setTimer,
     clearTimer,
+    page.window,
   );
   return loaded;
 }
 
-/** The editor's page, as the test sees it. */
-export const page = {
-  view: null as any,
-  /** iOS ends the page's process; it starts again after `downMs`. */
-  restart: (_downMs: number): void => undefined,
-};
-
-const { styleModule, scrollIntoView } = cmView.EditorView;
+const { cursorScrollMargin, scrollIntoView, scrollMargins, styleModule } =
+  cmView.EditorView;
 const SCROLL_EFFECT = (scrollIntoView(0) as any).type;
 const PADDING = 4;
+/** The editor's full height, which runs on under the keyboard. */
+export const EDITOR_HEIGHT = 600;
 
 /**
  * The text as a phone lays it out: rows that wrap where the width ends, at the
@@ -203,7 +224,10 @@ class PageLayout {
   /** Where each row starts in the text. */
   rows: number[] = [];
   private offset = 0;
-  constructor(state: cmState.EditorState) {
+  constructor(
+    state: cmState.EditorState,
+    private style: { paddingBottom?: string },
+  ) {
     const css = state
       .facet(styleModule)
       .map((module) => module.getRules())
@@ -218,21 +242,25 @@ class PageLayout {
       }
     }
   }
+  private get end() {
+    const text = 2 * PADDING + this.rows.length * this.rowHeight;
+    const room = parseFloat(this.style.paddingBottom || "0");
+    return Math.max(0, text + room - EDITOR_HEIGHT);
+  }
   get scrollTop() {
-    return this.offset;
+    return Math.min(this.offset, this.end);
   }
   set scrollTop(offset: number) {
-    const end = 2 * PADDING + this.rows.length * this.rowHeight - 600;
-    this.offset = Math.max(0, Math.min(offset, end));
+    this.offset = Math.max(0, Math.min(offset, this.end));
   }
   /** The top of the row a position is in, on screen. */
   topOf(pos: number) {
     const row = this.rows.findLastIndex((from) => from <= pos);
-    return PADDING + row * this.rowHeight - this.offset;
+    return PADDING + row * this.rowHeight - this.scrollTop;
   }
   /** The start of the row at a height on screen. */
   rowAt(y: number) {
-    const row = Math.floor((y - PADDING + this.offset) / this.rowHeight);
+    const row = Math.floor((y - PADDING + this.scrollTop) / this.rowHeight);
     return this.rows[Math.max(0, Math.min(row, this.rows.length - 1))];
   }
 }
@@ -246,11 +274,10 @@ class PageView {
   documentPadding = { top: PADDING, bottom: PADDING };
   constructor({ state }: { state: cmState.EditorState }) {
     this.state = state;
-    this.layout = new PageLayout(state);
     const layout = () => this.layout;
     this.scrollDOM = {
       style: {},
-      clientHeight: 600,
+      clientHeight: EDITOR_HEIGHT,
       getBoundingClientRect: () => ({ top: 0 }),
       get scrollTop() {
         return layout().scrollTop;
@@ -259,13 +286,28 @@ class PageView {
         layout().scrollTop = offset;
       },
     };
+    this.layout = new PageLayout(state, this.scrollDOM.style);
     page.view = this;
   }
   get defaultLineHeight() {
     return this.layout.rowHeight;
   }
+  /** The page draws no gutter, which would cover the left edge. */
+  plugin = () => null;
   posAtCoords = ({ y }: { y: number }) => this.layout.rowAt(y);
   coordsAtPos = (pos: number) => ({ top: this.layout.topOf(pos) });
+  /** The top and bottom of the cursor's row, on screen. */
+  cursorRow() {
+    const top = this.layout.topOf(this.state.selection.main.head);
+    return { top, bottom: top + this.layout.rowHeight };
+  }
+  /** What a transaction asks to scroll to: a place of its own, or the cursor. */
+  private scrollTarget({ effects, scrollIntoView }: cmState.Transaction): any {
+    const effect = effects.find((e) => e.is(SCROLL_EFFECT));
+    if (effect || !scrollIntoView) return effect?.value ?? {};
+    const yMargin = this.state.facet(cursorScrollMargin).y;
+    return { range: this.state.selection.main, y: "nearest", yMargin };
+  }
   /**
    * Lays the new state out. CodeMirror 6.43 scrolls to what a transaction asks
    * for. Without that it adds what the text above the first row grew or shrank
@@ -273,12 +315,24 @@ class PageView {
    */
   private lay(transaction: cmState.Transaction) {
     const before = this.layout;
-    this.layout = new PageLayout(this.state);
+    this.layout = new PageLayout(this.state, this.scrollDOM.style);
     this.layout.scrollTop = before.scrollTop;
-    const target = transaction.effects.find((e) => e.is(SCROLL_EFFECT));
-    const { range, y, yMargin } = (target?.value ?? {}) as any;
+    const { range, y, yMargin } = this.scrollTarget(transaction);
     if (y === "start") {
       this.layout.scrollTop += this.layout.topOf(range.head) - yMargin;
+    } else if (y === "nearest") {
+      // CodeMirror's rule: `yMargin` holds at both edges, while a scroll margin
+      // is a part of the editor that something covers.
+      const covered = this.state
+        .facet(scrollMargins)
+        .map((source) => source(this as any)?.bottom ?? 0);
+      const top = this.layout.topOf(range.head) - yMargin;
+      const bottom =
+        top + this.layout.rowHeight + 2 * yMargin + Math.max(0, ...covered);
+      if (top < 0) this.layout.scrollTop += top;
+      else if (bottom > EDITOR_HEIGHT) {
+        this.layout.scrollTop += bottom - EDITOR_HEIGHT;
+      }
     } else if (!transaction.docChanged) {
       const first = this.state.doc.lineAt(before.rowAt(PADDING)).from;
       this.layout.scrollTop +=
@@ -308,7 +362,7 @@ class PageView {
   };
   setState(state: cmState.EditorState) {
     this.state = state;
-    this.layout = new PageLayout(state);
+    this.layout = new PageLayout(state, this.scrollDOM.style);
   }
   scrollSnapshot = () => cmView.EditorView.scrollIntoView(0);
   requestMeasure() {}
@@ -416,6 +470,7 @@ export function type(keys: string) {
     if (page.view.state.readOnly) return;
     page.view.dispatch({
       ...page.view.state.replaceSelection(key),
+      scrollIntoView: true,
       userEvent: "input.type",
     });
   }

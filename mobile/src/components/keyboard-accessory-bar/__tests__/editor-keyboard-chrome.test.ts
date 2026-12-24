@@ -25,6 +25,19 @@ describe("code editor keyboard chrome", () => {
     });
   }
 
+  // w23-routine/495: with the keyboard up, a drag past the last line moved the
+  // whole page under the finger, and the editor kept putting it back.
+  for (const screen of [
+    "screens/ledger-file-editor-screen/index.tsx",
+    "screens/edit-transaction-screen/edit-transaction-screen.tsx",
+  ]) {
+    it(`${screen} leaves scrolling to the editor inside the page`, () => {
+      expect(
+        /dom=\{\{[^}]*\}[^}]*scrollEnabled:false/u.test(compactSource(screen)),
+      ).toBe(true);
+    });
+  }
+
   it("dismisses by blurring the editor from the bar's own button", () => {
     expect(
       compactSource("components/code-editor/code-editor.tsx").includes(
