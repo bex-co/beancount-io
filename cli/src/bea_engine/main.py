@@ -57,6 +57,8 @@ def check(
     `{"valid": false, "errors": [...], "plugin_failures": [...]}` for one, as
     it does with `booking_failures` for a transaction bean-check raises on and
     `valueless_customs` for a `custom` with no values, which fails its pad plugin.
+    `unprintable` lists the forms, `text` and `json`, in which bean-check
+    cannot print an error a plugin returned.
     `clean` says whether bean-check itself would find nothing: no loader
     error and none from the validations it adds.
     """
@@ -919,7 +921,10 @@ def scoped_command(
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
 )
 def bean_check_command(ctx: typer.Context) -> None:
-    """Run upstream's `bean-check` on an encrypted root, naming that file in its errors (w1/693).
+    """Run upstream's `bean-check` over bea's load, for a ledger its own executable reports wrongly.
+
+    That is an encrypted root, which it names in no error (w1/693), and a
+    plugin's error it cannot print (w1/715).
 
     Like `scoped`, this streams upstream's own output and answers with its exit
     status rather than an envelope.
@@ -1133,6 +1138,7 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
         is_booking_failure,
         is_encrypted_url_include,
         is_valueless_custom,
+        unprinted_by_bean_check,
     )
     from bea_engine.query import (
         backslash_document,
@@ -1164,8 +1170,8 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
     # bean-check's own validations count here too: a plugin's malformed
     # entries failed text `check` and passed `--json check`, the verdict
     # scripts gate on (w5/493). `--documents-only` leaves them to bean-check.
-    if (errors or validation_errors) and not documents_only:
-        found = [*errors, *validation_errors]
+    found = [*errors, *validation_errors]
+    if found and not documents_only:
         raise protocol.LedgerError(
             f"{file}: {len(found)} error(s).",
             details=[*format_errors(found, file), *([hint] if hint else [])],
@@ -1203,6 +1209,11 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
     # An included file that refuses a root the root file renames: bean-check
     # never says that Beancount applies `option "name_*"` per file (w1/600).
     renamed = default_root_errors(errors, file)
+    # An error a plugin returned without the fields Beancount asks for:
+    # bean-check stops at it with a traceback, before the errors after it (w1/715).
+    unprintable = sorted(
+        {form for error in found for form in unprinted_by_bean_check(error)} if options.get("plugin") else ()
+    )
     if (
         failed
         or unbookable
@@ -1214,12 +1225,14 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
         or divisors
         or backslashed
         or renamed
+        or unprintable
     ):
         # bean-check prints these as a traceback at `<load>:0`, raises on the
         # transaction booking cannot do the arithmetic for (w5/538), or accepts
         # metadata that overwrites an entry's location (w5/630); the caller,
         # which knows the options bean-check was given, picks the lines to show (w5/256).
-        worded = format_errors(errors, file)
+        # A list that stands in for bean-check's own holds what its validations find, too.
+        worded = format_errors(found if unprintable else errors, file)
         return {
             "valid": False,
             "errors": worded,
@@ -1233,6 +1246,7 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
             "zero_divisors": divisors,
             "backslash_documents": backslashed,
             "renamed_roots": [worded[index] for index in renamed],
+            "unprintable": unprintable,
             "root_hint": hint,
             "clean": False,
         }

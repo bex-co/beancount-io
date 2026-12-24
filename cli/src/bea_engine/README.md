@@ -86,7 +86,7 @@ doing money arithmetic, and a float would silently round.
 | command                             | answers                                                    |
 | ----------------------------------- | ---------------------------------------------------------- |
 | `describe --file PATH... [--withhold-encrypted]` | `{"root", "root_encrypted", "files", "encrypted_files", "operating_currencies", "open_accounts", "unlisted", "plugins", "errors", "beancount_version", "included_by"}` for `bea init --existing`; `encrypted_files` are the encrypted ones of `files`; with `--withhold-encrypted`, `unlisted` counts the `files`, `operating_currencies`, `open_accounts` and `plugins` only an encrypted file declares, and nothing else in the answer, a refusal or a plugin's output quotes one; `included_by` names the roots that include the file and define what it reads, encrypted ones in its folder and above included (empty for a root); several `--file` are a folder's candidates, and the answer describes the one none of the others includes, or is `{"roots", "included_by"}` when several are left; exit 2 when gpg cannot decrypt a file that may include the ledger; each plugin has its `file`/`line`, whether it `loaded`, and its `source` (`beancount`, `beside-ledger`, `package`); each error is `{file, line, message, option}`; never fails for ledger errors |
-| `check --file PATH`                 | `{"valid": true, "errors": []}`; with `--documents-only`, a failed plugin, a `custom` with no values, an include that matches no file, one that loads a file twice, a `pushtag`/`pushmeta` never closed, a missing `option "documents"` folder or misdated file in one, or a failed `check_closing` assertion answers `{"valid": false, "errors": [...], "plugin_failures": [...], "valueless_customs": [...], "include_errors": [...], "unclosed_pushes": [...], "line_zero_errors": [...]}` |
+| `check --file PATH`                 | `{"valid": true, "errors": []}`; with `--documents-only`, a failed plugin, a `custom` with no values, an include that matches no file, one that loads a file twice, a `pushtag`/`pushmeta` never closed, a missing `option "documents"` folder or misdated file in one, a failed `check_closing` assertion, or an error `bean-check` cannot print answers `{"valid": false, "errors": [...], "plugin_failures": [...], "valueless_customs": [...], "include_errors": [...], "unclosed_pushes": [...], "line_zero_errors": [...], "unprintable": []}` |
 | `query --file PATH --query BQL`     | the query's columns and rows, numbers exact; `--display-digits` gives each number the digits the text table prints (`bea ask`) |
 | `list --file PATH --type TYPE`      | `{"items": [...], "truncated": false, "errors": []}`       |
 | `add --file PATH --type TYPE --request JSON` | `{"written": 1, "directive": {...}, "warnings": [], "target": "..."}` |
@@ -363,3 +363,12 @@ amortized first month, a categorized leg, a linked document), as booking handed
 it to the plugins, whether the plugin returned an edited copy or changed the
 directive it was given. `list --on-disk` answers those rows and
 filters them in that form.
+
+Beancount asks a plugin for errors with `source`, `message` and `entry`, and
+checks none of them. Every load completes an error that lacks one, as it leaves
+Beancount's loader (`managed_load._complete_errors`), so no reader has to ask
+whether a field is there. One with no line of its own, nor of an entry it
+names, is put at the `plugin` line that returned it and names the plugin.
+`check --documents-only` lists in `unprintable` the forms, `text` and `json`, in
+which stock `bean-check` would end in a traceback on such an error. `bea check` then lists the errors
+itself or, given bean-check's own options, runs the engine's `bean-check`.

@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [715](./715.md) — A plugin error with no `entry` or `source` makes `bea check` print a traceback, and with no `entry` every write fails with `AttributeError` (A1; routine cli-qa, 2026-12-24)
 - [716](./716.md) — Under `noduplicates`, importing two identical charges is refused with a line that is not in the file, and most plugins are not named when they refuse a new entry (A1; routine cli-qa, 2026-12-24; gap in w5/666)
 - [717](./717.md) — With `auto_accounts`, the first `bea add balance` for an account says to move an open that no file holds, or to use a later date, which fails the same way (A1; routine cli-qa, 2026-12-24)
 - [718](./718.md) — `PRINT FROM OPEN ON 2026-01-01 -o 2026.bean` exits 0 and writes a new-year file `bea check` rejects, because the opening entries' equity accounts are never opened (A1; routine cli-qa, 2026-12-24)

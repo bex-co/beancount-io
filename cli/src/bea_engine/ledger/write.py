@@ -12017,7 +12017,7 @@ def _preexisting_errors(
     def anchor(error: Any, key: tuple[str, int | None, str]) -> tuple[str, int, str] | None:
         name, lineno = key[0], key[1]
         lines = original_lines.get(Path(name), [])
-        if not isinstance(lineno, int) or not 1 <= lineno <= len(lines):
+        if _unanchored(error) or not isinstance(lineno, int) or lineno > len(lines):
             return None
         # Upstream reports some failures at a posting and others at the
         # transaction, so anchor both to the directive's first line.
@@ -12102,17 +12102,34 @@ def _error_kind(error: Any) -> str:
     reduction error ("Not enough lots").
     """
     kind = type(error)
+    name = _type_name(error)
     # A plugin may fix an old tags violation but introduce a links violation
     # on that same entry. Sharing ValidationError and a line is not enough
     # to tolerate a different data-type failure (w5/661).
     message = str(getattr(error, "message", ""))
     if message.startswith("Invalid data types:"):
-        return f"{kind.__name__}: {message}"
-    return "booking" if kind.__module__.startswith("beancount.parser.booking") else kind.__name__
+        return f"{name}: {message}"
+    return "booking" if kind.__module__.startswith("beancount.parser.booking") else name
+
+
+def _type_name(error: Any) -> str:
+    """The name of the class an error came as, before the load completed its fields (w1/715)."""
+    from bea_engine.managed_load import completion
+
+    noted = completion(error)
+    return type(error).__name__ if noted is None else str(noted["type"])
 
 
 def _unanchored(error: Any) -> bool:
-    """Whether a plugin reported this error against no ledger line at all (`<check_commodity>:0`)."""
+    """Whether a plugin reported this error against no ledger line at all (`<check_commodity>:0`).
+
+    One the load could only place at the `plugin` line is about no line either.
+    """
+    from bea_engine.managed_load import completion
+
+    noted = completion(error)
+    if noted is not None and not noted["located"]:
+        return True
     lineno = (error.source or {}).get("lineno")
     return not isinstance(lineno, int) or lineno <= 0
 
@@ -12129,16 +12146,19 @@ def _moved_error_key(error: Any) -> tuple[str, str]:
     the same even when the account changes. The before-count still caps how
     many such errors a write may leave.
     """
-    kind = type(error).__name__
+    from bea_engine.managed_load import completion
+
+    kind = _type_name(error)
     if str(getattr(error, "message", "")).startswith("Invalid data types:"):
         kind = _error_kind(error)
     if _unanchored(error):
         source = str((error.source or {}).get("filename", ""))
         if missing := _MISSING_COMMODITY.search(str(getattr(error, "message", ""))):
             return (kind, f"{source}: {missing.group(1)}")
-        if not source:
+        if not source or completion(error) is not None:
             # With no source at all, the message is the only distinction
-            # between this old failure and an unrelated new one (w5/667).
+            # between this old failure and an unrelated new one (w5/667),
+            # wherever the load put it (w1/715).
             return (kind, str(getattr(error, "message", error)))
         return (kind, source)
     return (kind, " ".join(sorted(re.split(r"[\s,]+", getattr(error, "message", str(error))))))

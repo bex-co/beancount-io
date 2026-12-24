@@ -932,6 +932,13 @@ string) — the lines `--json check` and every other read give — instead of
 bean-check's traceback at `<load>:0`, and exits **1**. With no bean-check options the
 ledger's other load errors are listed beside it; with options such as `-v` or
 `--auto`, which can change those, only the plugin failures are.
+Beancount asks a plugin for errors with a `source` (a file and a line), a
+`message` and the `entry` they are about. bean-check ends in a traceback on an
+error without one of them, such as a plain string, and prints none of the
+errors after it. bea reports such an error like any other, with the ledger's
+other errors, and `--allow-errors` applies to it: at its line, or that of the
+entry it names; and when it has neither, as `FILE:LINE: Plugin "NAME" reports:
+MESSAGE` at the `plugin` line that returned it.
 A plugin that calls `sys.exit()` also fails with exit **1**, including exits
 0 and 7 or an argument parser rejecting its configuration. The failure names
 the plugin, its `SystemExit` value, and what it printed. This stops the load

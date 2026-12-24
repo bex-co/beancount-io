@@ -132,6 +132,7 @@ def check(ctx: typer.Context) -> None:
     # its own finding still waits for bean-check to accept the ledger.
     portable: BeaError | None = None
     added: list[str] = []
+    unprintable = False
     root_hint: str | None = None
     if not _INFORMATIONAL & set(args):
         try:
@@ -198,6 +199,11 @@ def check(ctx: typer.Context) -> None:
             # An include that refuses a root the root file renames: bean-check
             # never says that `option "name_*"` applies per file (w1/600).
             renamed = [] if args else [str(line) for line in loaded.get("renamed_roots") or []]
+            # An error a plugin returned without the fields Beancount asks for:
+            # bean-check stops at it with a traceback, in its text or its JSON
+            # (w1/715). Under its own options, `--debug` included, it runs over
+            # bea's load below, which fills them in, so those options still count.
+            unprintable = ("json" if as_json else "text") in (loaded.get("unprintable") or [])
             if (
                 failed
                 or unbookable
@@ -209,6 +215,7 @@ def check(ctx: typer.Context) -> None:
                 or divisors
                 or backslashed
                 or renamed
+                or (unprintable and not args and not current.debug)
             ):
                 # bean-check reports a plugin that cannot load as a traceback at
                 # `<load>:0`, and a transaction booking cannot do the arithmetic
@@ -234,9 +241,9 @@ def check(ctx: typer.Context) -> None:
     native = [*isolate, str(file), *args]
     # Upstream loads an encrypted root's plaintext as a string, so bean-check
     # named every error in it `<string>:9:`. For such a root its own command
-    # line runs in the helper, over bea's load (w1/693); `--` hands it every
-    # argument as typed.
-    helped = ["bean-check", "--", *native] if output.is_encrypted(file) else None
+    # line runs in the helper, over bea's load (w1/693), and so it does for an
+    # error its printer fails on; `--` hands it every argument as typed.
+    helped = ["bean-check", "--", *native] if unprintable or output.is_encrypted(file) else None
     if helped:
         # The helper's parser reports a reserved metadata key itself.
         added = []

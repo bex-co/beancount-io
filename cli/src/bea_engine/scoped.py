@@ -28,13 +28,17 @@ if TYPE_CHECKING:
 
 def run(op: str, argv: list[str]) -> int:
     """Run `bean-doctor <op>` in this process, formatting balances in scope."""
+    from beancount import loader
     from beancount.scripts import doctor
 
     from bea_engine.ledger.write import keep_load_cache_private
-    from bea_engine.managed_load import _load_encrypted_root_by_name
+    from bea_engine.managed_load import _complete_errors, _load_encrypted_root_by_name
 
     keep_load_cache_private()
     _load_encrypted_root_by_name()
+    # `roundtrip` prints the load's errors, and ended in a traceback on one a
+    # plugin returned without the fields Beancount asks for (w1/715).
+    _complete_errors(loader)
     upstream: Any = doctor
     plain_loader = upstream.loader
     upstream.loader = _ManagedLoader(plain_loader, argv)
@@ -60,19 +64,22 @@ def run(op: str, argv: list[str]) -> int:
 
 
 def check(argv: list[str]) -> int:
-    """Run upstream's `bean-check` in this process, over bea's load of an encrypted root (w1/693).
+    """Run upstream's `bean-check` in this process, over bea's load (w1/693).
 
-    Its own executable loads such a root's plaintext as a string, so each error
-    in the root was reported at `<string>:9:`. The checks, the wording, the
-    options and the exit status are upstream's; only the loader's name for the
-    root is bea's.
+    Its own executable loads an encrypted root's plaintext as a string, so each
+    error in the root was reported at `<string>:9:`, and it ends in a traceback
+    on an error a plugin returned without the fields Beancount asks for
+    (w1/715). The checks, the wording, the options and the exit status are
+    upstream's; the loader's name for the root and those fields are bea's.
     """
+    from beancount import loader
     from beancount.scripts import check as upstream
 
     from bea_engine import stopping
-    from bea_engine.managed_load import _load_encrypted_root_by_name
+    from bea_engine.managed_load import _complete_errors, _load_encrypted_root_by_name
 
     _load_encrypted_root_by_name()
+    _complete_errors(loader)
     try:
         # Its usage errors name the command the user typed (w5/846). It does
         # nothing but load, and answers a Ctrl-C with `Aborted!`, so a stop

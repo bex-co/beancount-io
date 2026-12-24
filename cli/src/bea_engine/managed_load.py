@@ -43,7 +43,7 @@ import threading
 import time
 import traceback
 import unicodedata
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -645,8 +645,9 @@ def _load_with_sources(
 #: cache answers: one recorded no files its plugins read (w1/497), one no day
 #: (w1/498), one no plugin code outside the ledger's folder and no Python file a
 #: plugin read by path (w1/499, w1/500), one no written form of the directives
-#: its plugins replaced (w1/509), one none of those they edited in place (w1/714).
-_MANAGED_CACHE_FORMAT = 10
+#: its plugins replaced (w1/509), one none of those they edited in place
+#: (w1/714), one a plugin's error without the fields it lacked (w1/715).
+_MANAGED_CACHE_FORMAT = 11
 
 
 def _managed_cache_file(entry: Path) -> Path | None:
@@ -863,6 +864,7 @@ def _record_plugin_configs(loader: Any) -> None:
     """
     if getattr(loader.run_transformations, "_bea_records_plugin_config", False):
         return
+    _complete_errors(loader)
     base = loader.LoadError
     original = loader.run_transformations
 
@@ -932,6 +934,210 @@ def _record_plugin_configs(loader: Any) -> None:
 
     run_transformations._bea_records_plugin_config = True  # type: ignore[attr-defined]
     loader.run_transformations = run_transformations
+
+
+#: Source-meta key of an error `_completed` gave the fields it lacked. It holds
+#: the `type` name the error had, the forms stock `bean-check` could not have
+#: printed it in (`unprinted`), and whether it or its entry was `located` at a line.
+COMPLETED_KEY = "__bea_completed__"
+
+
+def _complete_errors(loader: Any) -> None:
+    """Have every load return errors that hold a `source`, a `message` and an `entry` (w1/715).
+
+    Beancount asks a plugin for errors with those three fields and checks
+    none of them, so a short plugin of one's own leaves one out, passes None
+    for a problem that belongs to no line, or returns plain strings. Stock
+    `bean-check` ends in a traceback on such an error, which hid the message
+    and every error after it, and each write failed with an `AttributeError`.
+    `loader._load` is what every load runs behind its cache, so completed
+    here an error is whole for every reader, a cached load's included. One
+    with its three fields is returned as it is.
+
+    Whose an error is comes from the loader's log of each plugin's time, the
+    one call it makes between plugins: how many errors there were by then.
+    """
+    if getattr(loader._load, "_bea_completes_errors", False):
+        return
+    original = loader._load
+    transforming = loader.run_transformations.__code__
+
+    def _load(sources: Any, log_timings: Any = None, *args: Any, **kwargs: Any) -> Any:
+        passthrough = getattr(log_timings, "write", log_timings)
+        reported: list[tuple[str, Any, int]] = []
+
+        def counting(message: str) -> None:
+            frame: FrameType | None = sys._getframe(1)
+            # Not past this load: a plugin can load a ledger of its own.
+            while frame is not None and frame.f_code not in (transforming, original.__code__):
+                frame = frame.f_back
+            names = frame.f_locals if frame is not None and frame.f_code is transforming else {}
+            if "plugin_name" in names and isinstance(names.get("errors"), list):
+                reported.append((str(names["plugin_name"]), names.get("plugin_config"), len(names["errors"])))
+            if callable(passthrough):
+                passthrough(message)
+
+        entries, errors, options = original(sources, counting, *args, **kwargs)
+        # An entry whose own fields a plugin broke stops Beancount's printer too.
+        returned = reported[-1][2] if reported and options.get("plugin") else 0
+        lacking = [
+            index
+            for index, error in enumerate(errors)
+            if not _has_three_fields(error) or (index < returned and not _prints(error))
+        ]
+        if lacking:
+            from bea_engine.query import plugin_directive
+
+            directive = functools.cache(functools.partial(plugin_directive, options.get("filename")))
+            for index in lacking:
+                run = next(((name, config) for name, config, end in reported if index < end), None)
+                errors[index] = _completed(errors[index], run, directive)
+        return entries, errors, options
+
+    _load._bea_completes_errors = True  # type: ignore[attr-defined]
+    loader._load = _load
+
+
+def _has_three_fields(error: Any) -> bool:
+    """Whether an error is what Beancount asks a plugin for: a source with a file and a line, a text, an entry."""
+    try:
+        source = error.source
+        return (
+            isinstance(source, dict)
+            and isinstance(source.get("filename"), str)
+            and isinstance(source.get("lineno"), int)
+            and isinstance(error.message, str)
+            and _is_entry(error.entry)
+        )
+    except Exception:  # noqa: BLE001 - a plugin can return anything
+        return False
+
+
+def _is_entry(value: Any) -> bool:
+    """Whether a value is what an error's `entry` holds: None, a directive or a list of them."""
+    from beancount.core.data import ALL_DIRECTIVES
+
+    return value is None or all(
+        isinstance(entry, ALL_DIRECTIVES) for entry in (value if isinstance(value, list) else [value])
+    )
+
+
+def _completed(error: Any, run: tuple[str, Any] | None, directive: Callable[..., tuple[str, int] | None]) -> Any:
+    """The error with the fields it lacks filled in from what it does hold, as the loader's own `LoadError`.
+
+    Its line is its source's, or that of the entry it names. An error with
+    neither names the plugin that returned it, when the load knows it (`run`,
+    its name and config), at the plugin's own `directive`.
+    """
+    from beancount.loader import LoadError
+
+    given = LoadError(*error) if type(error) is tuple and len(error) in (2, 3) else error
+    source, message, entry = (_field(given, name) for name in ("source", "message", "entry"))
+    if entry is None and _is_entry(given):
+        entry = given
+    if type(entry) is tuple:
+        entry = list(entry)
+    first = entry[0] if isinstance(entry, list) and entry else entry
+    filename, lineno = _location(source, _field(source, "meta"), _field(first, "meta"))
+    located = bool(filename) and lineno > 0
+    text = _error_text(given, message)
+    if not located and run is not None:
+        text = f'Plugin "{run[0]}" reports: {text}'
+        if not filename and not lineno:
+            filename, lineno = directive(*run) or ("", 0)
+    unprinted = [form for form, prints in (("text", _prints), ("json", _dumps)) if not prints(error)]
+    noted = {"type": type(error).__name__, "unprinted": unprinted, "located": located}
+    completed = {"filename": filename or "<ledger>", "lineno": lineno, COMPLETED_KEY: noted}
+    whole = LoadError(completed, text, entry if _is_entry(entry) else None)
+    return whole if _prints(whole) else whole._replace(entry=None)
+
+
+def _field(holder: Any, name: str) -> Any:
+    """A field of whatever a plugin returned, by attribute or by key; None when it has none."""
+    try:
+        return holder.get(name) if isinstance(holder, Mapping) else getattr(holder, name, None)
+    except Exception:  # noqa: BLE001 - a plugin can return anything
+        return None
+
+
+def _location(*places: Any) -> tuple[str, int]:
+    """The first file and line one of `places` gives, else the file or the line alone, else neither."""
+    found = [(_field(place, "filename"), _field(place, "lineno")) for place in places if isinstance(place, Mapping)]
+    known = [
+        (filename if isinstance(filename, str) else "", lineno if isinstance(lineno, int) else 0)
+        for filename, lineno in found
+    ]
+    whole = (place for place in known if place[0] and place[1] > 0)
+    return next(whole, next((place for place in known if any(place)), ("", 0)))
+
+
+def _error_text(error: Any, message: Any) -> str:
+    """What an error says, or what it is when it says nothing."""
+    if message is None and isinstance(error, (str, BaseException)):
+        message = error
+    text = "" if message is None else _rendered(str, message)
+    if text.strip():
+        return text
+    return f"an error with no message: {_rendered(_shown, error) or type(error).__name__}"
+
+
+def _shown(error: Any) -> str:
+    """An object as Python shows it, without the entry it is or names, whose line the error states."""
+    names = getattr(error, "_fields", None)
+    if names is None:
+        return repr(error)
+    if _is_entry(error):
+        return type(error).__name__
+    said = [f"{name}={getattr(error, name)!r}" for name in names if name not in ("source", "entry", "meta")]
+    return f"{type(error).__name__}({', '.join(said)})"
+
+
+def _rendered(render: Callable[[Any], str], value: Any) -> str:
+    """`render(value)`, empty when it raises, without the memory address a default `repr` states.
+
+    The address differs between two loads, so an error the ledger already had
+    would read as one the write adds.
+    """
+    try:
+        text = str(render(value))
+    except Exception:  # noqa: BLE001 - a plugin can return anything
+        return ""
+    return text if isinstance(value, str) else re.sub(r" at 0x[0-9A-Fa-f]+", "", text)
+
+
+def _dumps(error: Any) -> bool:
+    """Whether `bean-check --json`, which reads an error's source and message, gets through this one."""
+    try:
+        source = error.source or {}
+        json.dumps([error.message, source.get("filename"), source.get("lineno")])
+    except Exception:  # noqa: BLE001 - whatever it raises, bean-check raises too
+        return False
+    return True
+
+
+def _prints(error: Any) -> bool:
+    """Whether Beancount's own printer, which `bean-check` hands every error, gets through this one."""
+    from beancount.parser import printer
+
+    try:
+        printer.format_error(error)  # type: ignore[no-untyped-call]
+    except Exception:  # noqa: BLE001 - whatever it raises, bean-check raises too
+        return False
+    return True
+
+
+def completion(error: Any) -> dict[str, Any] | None:
+    """What `_completed` noted about an error it completed; None for an error as the load returned it."""
+    source = getattr(error, "source", None)
+    return source.get(COMPLETED_KEY) if isinstance(source, dict) else None
+
+
+def unprinted_by_bean_check(error: Any) -> list[str]:
+    """The forms, `text` and `json`, in which stock `bean-check` ends in a traceback on a load's error."""
+    noted = completion(error)
+    if noted is None:
+        return [] if _prints(error) else ["text"]
+    return list(noted["unprinted"])
 
 
 #: Options key listing the written directives a load's plugins left out, each
@@ -1840,8 +2046,9 @@ def _changed_since(snapshot: LedgerSnapshot) -> bool:
 #: plugins dropped (w1/479), one no record of the files its plugins read (w1/497),
 #: one no plugin code outside the ledger's folder and no Python file a plugin
 #: read by path (w1/499, w1/500), one no written form of the directives its
-#: plugins replaced (w1/509), one none of those they edited in place (w1/714).
-_ENGINE_CACHE_MARK = b"\nbea-engine-load 8\n"
+#: plugins replaced (w1/509), one none of those they edited in place (w1/714),
+#: one a plugin's error without the fields it lacked (w1/715).
+_ENGINE_CACHE_MARK = b"\nbea-engine-load 9\n"
 
 
 def _engine_wrote(cache: Path) -> bool:
@@ -2484,7 +2691,12 @@ def _remap_error(error: Any, back: dict[str, str]) -> Any:
             return error._replace(source=replaced, message=message, entry=remapped_entries)
         return error._replace(source=replaced, message=message)
     except (AttributeError, TypeError, ValueError):
-        return error
+        # A plugin's own class with the three fields: left as it is, it would
+        # name the staged copy.
+        from beancount.loader import LoadError
+
+        rebuilt: Any = LoadError
+        return rebuilt(replaced, message, remapped_entries if entries_changed else attached)
 
 
 def source_json(source: ManagedSource) -> dict[str, Any]:
@@ -2533,7 +2745,9 @@ def data_type_errors(entries: list[Any], options: Mapping[str, Any]) -> list[Any
     """The extra checks bean-check applies to plugin-produced directive values."""
     from beancount.ops.validation import HARDCORE_VALIDATIONS
 
-    return [error for validate in HARDCORE_VALIDATIONS for error in validate(entries, options)]  # type: ignore[no-untyped-call]
+    found = [error for validate in HARDCORE_VALIDATIONS for error in validate(entries, options)]  # type: ignore[no-untyped-call]
+    # A directive a plugin made without a file or a line is one such error's source.
+    return [error if _has_three_fields(error) else _completed(error, None, lambda: None) for error in found]
 
 
 def load_file(
