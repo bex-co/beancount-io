@@ -82,6 +82,13 @@ def rewritten(options: Mapping[str, Any] | None) -> dict[Any, Any]:
     return {key: entry for entry in (options or {}).get(REWRITTEN_KEY) or () if (key := written_at(entry)) is not None}
 
 
+def written_forms(options: Mapping[str, Any] | None) -> dict[Any, Any]:
+    """The written form of each directive the load's plugins edited or left out, keyed as `rewritten` is (w1/726)."""
+    from bea_engine.managed_load import written_at
+
+    return rewritten(options) | {written_at(entry): entry for _plugin, entry in held_back(options)}
+
+
 def held_back_reason(plugin: str, entry: Any) -> str:
     """Why no read shows a written directive, as a clause: the plugin, and a date after today when it has one."""
     when = getattr(entry, "date", None)

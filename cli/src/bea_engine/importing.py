@@ -235,7 +235,13 @@ def answer(
         parse_encoding,
         parse_mapping,
     )
-    from bea_engine.ledger.reader import declared_entry, entry_generated, forget_source_lines, shared_locations
+    from bea_engine.ledger.reader import (
+        declared_entry,
+        entry_generated,
+        forget_source_lines,
+        shared_locations,
+        written_forms,
+    )
     from bea_engine.ofx_importer import OfxImporter
 
     if duplicates not in {"review", "skip", "include"}:
@@ -519,8 +525,10 @@ def answer(
     # whatever a plugin did to its header: requiring the plugin-free payee and
     # narration for the ID index too made a payee normalizer hide every
     # written row, and the same export imported twice (w5/866). Content
-    # matches — twins, transfer counterparts — still need the declaration, or
-    # a forecast's rewritten same-date copy reads as a real payment (w5/662).
+    # matches — twins, transfer counterparts — need the declaration, or a
+    # forecast's rewritten same-date copy reads as a real payment (w5/662); a
+    # transaction a plugin edited or dropped takes part as its lines write it,
+    # or the row that repeats it was booked again with no word (w1/726).
     on_disk = [entry for entry in existing if not entry_generated(entry, type(entry).__name__.lower(), shared)]
     declared = {
         id(entry)
@@ -530,6 +538,9 @@ def answer(
     }
     written = [entry for entry in on_disk if id(entry) in declared]
     opening_balances = _opening_balances(written, account, roots[2])
+    changed = {key: entry for key, entry in written_forms(options).items() if isinstance(entry, Transaction)}
+    if changed:
+        written = _written_once(existing, declared, changed, account)
     # Bank ids another account issued, reached here only through a transfer's
     # counter leg: never an exact match for this account's rows (w5/598).
     transfer_ids: dict[tuple[str, str, str], list[Any]] = {}
@@ -539,12 +550,11 @@ def answer(
     # Transfers another account's import wrote, by the amounts they post here:
     # each bank words its side differently, so only date and amount pair them (w5/600).
     counterparts: dict[tuple[str, ...], list[Any]] = {}
+    normalized: dict[int, Any] = {}
     for loaded in on_disk:
-        entry = normalize_entry_strings(loaded)
+        entry = normalized[id(loaded)] = normalize_entry_strings(loaded)
         if isinstance(entry, Transaction) and _source_legs(entry, account):
             elsewhere = _issued_elsewhere(entry, account, roots[:2])
-            if elsewhere and id(loaded) in declared:
-                counterparts.setdefault(_blind_key(_fingerprint(entry, account)[3]), []).append(entry)
             # A transfer's `import-id-2` is its second balance-sheet leg's own
             # id, so importing that account matches it exactly; scoped to the
             # first leg's account, a migrated transfer's savings row was held
@@ -556,10 +566,14 @@ def answer(
                 else:
                     identities[identity] = entry
                     dated.setdefault(identity, []).append(entry)
-            if id(loaded) in declared:
-                _index_twin(fingerprints, entry, account, ledger=True)
-                if (purchased := _purchase_day(entry)) is not None:
-                    _index_twin(purchases, entry, account, ledger=True, day=purchased)
+    for stated in written:
+        entry = normalized.get(id(stated)) or normalize_entry_strings(stated)
+        if isinstance(entry, Transaction) and _source_legs(entry, account):
+            if _issued_elsewhere(entry, account, roots[:2]):
+                counterparts.setdefault(_blind_key(_fingerprint(entry, account)[3]), []).append(entry)
+            _index_twin(fingerprints, entry, account, ledger=True)
+            if (purchased := _purchase_day(entry)) is not None:
+                _index_twin(purchases, entry, account, ledger=True, day=purchased)
     if source.read_bytes() != source_bytes:
         raise ConflictError("The export changed during extraction; nothing was written. Retry.")
     source_hash = hashlib.sha256(source_bytes).hexdigest()
@@ -622,7 +636,7 @@ def answer(
     # Each transfer another account's import wrote has one other side here, and
     # each row is the other side of at most one transfer (w5/821, w5/882).
     def paired(found: Any) -> int | None:
-        return pairs.get(id(found))
+        return pairs.get(_spot(found))
 
     def reserved_for(row: int) -> Callable[[Any], bool]:
         return lambda found: paired(found) == row
@@ -680,7 +694,7 @@ def answer(
             is not None
             # A stored narration-only id belongs to the row that claimed its
             # entry, whichever other row's own id happens to spell it.
-            and not (id_source == "hash" and _is_generated_identity(key) and owners.get(id(found), index) != index)
+            and not (id_source == "hash" and _is_generated_identity(key) and owners.get(_spot(found), index) != index)
             and (
                 (same := _same_row(key, found, account, claim_print, lookup_only=key in lookup_only))
                 or key not in lookup_only
@@ -709,7 +723,7 @@ def answer(
         statement_reuses = any((name, value) in reused_spellings for (name, _, value), _, _ in hits)
         return found, days, days >= _REUSED_REFERENCE_DAYS or (days > 0 and statement_reuses)
 
-    def pair_transfers() -> dict[int, int]:
+    def pair_transfers() -> dict[_Spot, int]:
         """Each transfer's row, among the transfers and rows the ledger does not already settle.
 
         Read before the preview accepts any row, so every id found here is the
@@ -720,7 +734,7 @@ def answer(
         """
         if not counterparts and not transfer_ids:
             return {}
-        settled: set[tuple[Any, Any]] = set()
+        settled: set[_Spot] = set()
         open_rows: dict[int, tuple[Any, tuple[Any, ...], list[tuple[str, str, str]], list[Any]]] = {}
         for index, raw in enumerate(entries):
             entry = normalize_entry_strings(raw)
@@ -807,6 +821,11 @@ def answer(
         if twin is not None:
             return twin, _twin_reason(entry, twin, None, purchase_day="entry", keys=keys)
         return None
+
+    def as_written(found: Any) -> Any:
+        """A matched entry as its lines write it, though its ID may have found the one a plugin edited."""
+        stated = changed.get(managed_load.written_at(found)) if changed else None
+        return found if stated is None else normalize_entry_strings(stated)
 
     stage_opens = reports_unused_accounts(options)
     # Blocked rows with what they were before the block, for the second look below.
@@ -1054,7 +1073,7 @@ def answer(
                 "filename": match.meta.get("filename"),
                 "lineno": match.meta.get("lineno"),
                 "row": batch_rows.get(id(match)),
-                "entry": format_entry(match),
+                "entry": format_entry(as_written(match)),
             }
             if match
             else None,
@@ -2602,7 +2621,7 @@ def _timed_duplicate(
     dated: dict[tuple[str, str, str], list[Any]],
     account: str,
     row: _HashedRow | None,
-    owners: dict[int, int],
+    owners: dict[_Spot, int],
     index: int,
 ) -> tuple[Any, str, bool]:
     """The entry a timed row repeats under a generated id, its stored id, and whether it is that row (w1/416).
@@ -2622,7 +2641,7 @@ def _timed_duplicate(
     digests = {own}
     under_id = [*dated.get(key, []), *dated.get((account, "digest", own), [])]
     # The hit itself already passed the caller's ownership check.
-    mine = {id(match): match} | {id(found): found for found in under_id if owners.get(id(found), index) == index}
+    mine = {id(match): match} | {id(found): found for found in under_id if owners.get(_spot(found), index) == index}
     others: list[Any] = []
     # Occurrences are numbered without gaps within a file, so the first one
     # nothing holds ends the search.
@@ -2633,7 +2652,7 @@ def _timed_duplicate(
         if not found_here:
             break
         digests.add(digest)
-        others.extend(found for found in found_here if owners.get(id(found), index) == index)
+        others.extend(found for found in found_here if owners.get(_spot(found), index) == index)
         occurrence += 1
 
     def stored(found: Any) -> str:
@@ -2738,8 +2757,16 @@ def _issued_elsewhere(entry: Any, account: str, balance_roots: tuple[str, ...]) 
     return first.account.split(":", 1)[0] in balance_roots
 
 
-def _spot(entry: Any) -> tuple[Any, Any]:
-    """Where the ledger writes an entry: one transaction, however it was read."""
+#: The file and line of an entry.
+type _Spot = tuple[Any, Any]
+
+
+def _spot(entry: Any) -> _Spot:
+    """Where the ledger writes an entry: one transaction, however it was read.
+
+    Its ID may find it as a plugin left it and its content as its lines write
+    it (w1/726), so claims on an entry are kept by this, never by object.
+    """
     meta = entry.meta or {}
     return meta.get("filename"), meta.get("lineno")
 
@@ -2764,7 +2791,7 @@ class _OpenRow:
     entry: Any
     fingerprint: tuple[Any, ...]
     ids: list[tuple[str, str, str]]
-    resembles: frozenset[tuple[Any, Any]]
+    resembles: frozenset[_Spot]
 
 
 def _transfer_side(
@@ -2875,9 +2902,9 @@ def _assign_counterparts(
     transfer_ids: dict[tuple[str, str, str], list[Any]],
     rows: dict[int, _OpenRow],
     account: str,
-    settled: Collection[tuple[Any, Any]],
-) -> dict[int, int]:
-    """Which row of this import is each transfer's other side, one to one: `id(transfer)` to row index.
+    settled: Collection[_Spot],
+) -> dict[_Spot, int]:
+    """Which row of this import is each transfer's other side, one to one: the transfer's `_spot` to row index.
 
     Only `rows` no ledger entry settles take part, and no transfer written at
     a `settled` place: a row's own id already found it (w1/654).
@@ -2907,7 +2934,7 @@ def _assign_counterparts(
     }
     transfer_spots = {_spot(found) for found in transfers.values()}
 
-    accounted: dict[tuple[Any, Any], int] = {}
+    accounted: dict[_Spot, int] = {}
     for index, row in rows.items():
         other = next((spot for spot in sorted(row.resembles - transfer_spots, key=str) if spot not in accounted), None)
         if other is not None:
@@ -2924,7 +2951,7 @@ def _assign_counterparts(
         source = found.postings[0].account
         return all(posting.account != source for posting in row.entry.postings)
 
-    assigned: dict[int, int] = {}
+    assigned: dict[_Spot, int] = {}
     taken: set[int] = set()
     # Rows sharing a transfer's reference compete for it: the row that posts
     # to the transfer's own source account is its other side, then the nearer
@@ -2943,12 +2970,12 @@ def _assign_counterparts(
                 ):
                     shared.append((posts_elsewhere(row, found), rank(index, found), days, index, found))
     for _elsewhere, _rank, _days, index, found in sorted(shared, key=lambda item: item[:4]):
-        if index not in taken and id(found) not in assigned:
-            assigned[id(found)] = index
+        if index not in taken and _spot(found) not in assigned:
+            assigned[_spot(found)] = index
             taken.add(index)
     candidates: list[tuple[int, bool, int, int, int, Any]] = []
     for order, found in enumerate(transfers.values()):
-        if id(found) in assigned:
+        if _spot(found) in assigned:
             continue
         legs = _fingerprint(found, account)
         for index, row in rows.items():
@@ -2958,8 +2985,8 @@ def _assign_counterparts(
             if _transfer_legs_agree(row.fingerprint[3], legs[3]):
                 candidates.append((rank(index, found), posts_elsewhere(row, found), days, index, order, found))
     for _rank, _elsewhere, _days, index, _order, found in sorted(candidates, key=lambda item: item[:5]):
-        if index not in taken and id(found) not in assigned:
-            assigned[id(found)] = index
+        if index not in taken and _spot(found) not in assigned:
+            assigned[_spot(found)] = index
             taken.add(index)
     return assigned
 
@@ -3827,6 +3854,85 @@ def _invalid_name(entry: Any) -> str | None:
     return None
 
 
+#: The recurrence marker a forecast template's narration ends in, as in `Rent [MONTHLY UNTIL 2026-12-31]`.
+_RECURRENCE = re.compile(r"\[(?:DAILY|WEEKLY|MONTHLY|YEARLY)\b[^\]]*\]")
+
+
+def _written_once(
+    existing: Sequence[Any], declared: Collection[int], changed: dict[Any, Any], account: str
+) -> list[Any]:
+    """The ledger's transactions to compare rows with by content, in order: each written one once (w1/726).
+
+    The loaded entry serves while it reads as its line does (`declared`, by
+    `id`) and no plugin edited it. One a plugin edited or dropped serves as its
+    lines write it (`changed`, by `written_at`), and never beside its loaded
+    form, or one payment would answer for two. Compared as loaded, an entry
+    whose payee a plugin tidied met no row, and the export that held it was
+    booked again with no word. A schedule (`_is_schedule`) answers for none.
+
+    A plugin may also rename the source account, and the import names it as
+    loaded: the entry then keeps its own text and takes the loaded postings.
+    """
+    from beancount.core.data import Transaction, entry_sortkey
+
+    from bea_engine.managed_load import written_at
+
+    transactions = [(entry, written_at(entry)) for entry in existing if isinstance(entry, Transaction)]
+    lines = {key[:2] for key in changed}
+    left: dict[Any, list[Any]] = {}
+    for entry, key in transactions:
+        if key is not None and key[:2] in lines:
+            left.setdefault(key[:2], []).append(entry)
+
+    def as_stated(key: Any) -> list[Any]:
+        stated, there = changed[key], left.get(key[:2], [])
+        same_day = [entry for entry in there if entry.date == stated.date]
+        if not _source_legs(stated, account) and len(same_day or there) == 1:
+            stated = stated._replace(postings=(same_day or there)[0].postings)
+        read_as_written = any(id(entry) in declared for entry in same_day)
+        return [stated] if read_as_written or not _is_schedule(stated, there, account) else []
+
+    found: list[Any] = []
+    met: set[Any] = set()
+    for entry, key in transactions:
+        if key not in changed:
+            if id(entry) in declared:
+                found.append(entry)
+        elif key not in met:
+            met.add(key)
+            found += as_stated(key)
+    dropped = [stated for key in changed if key not in met for stated in as_stated(key)]
+    return sorted([*found, *dropped], key=entry_sortkey) if dropped else found
+
+
+def _is_schedule(stated: Any, left: Sequence[Any], account: str) -> bool:
+    """Whether the ledger's plugins read a written transaction as payments to come, not as one that was made.
+
+    `left` is what they left at its line. A forecast's template is a plan, so
+    the real payment on its own date is new (w5/662), whatever its flag: a
+    plugin took the recurrence marker off its narration, dropped it flagged
+    `#`, or posts its whole amount on two dates or more. An amortized purchase
+    is no plan, as its copies share the amount out, nor is a payment a plugin
+    only dated anew.
+    """
+    if _RECURRENCE.search(stated.narration or "") and not any(
+        _RECURRENCE.search(str(entry.narration or "")) for entry in left
+    ):
+        return True
+    if stated.flag == "#" and not left:
+        return True
+    whole = _posted(stated, account)
+    return len({entry.date for entry in left if _posted(entry, account) == whole}) > 1
+
+
+def _posted(entry: Any, account: str) -> dict[str, Decimal]:
+    """What a transaction posts to the source account, by currency."""
+    totals: dict[str, Decimal] = {}
+    for leg in _source_legs(entry, account):
+        totals[leg.units.currency] = totals.get(leg.units.currency, Decimal(0)) + leg.units.number
+    return totals
+
+
 def _opening_balances(entries: list[Any], source: str, equity_root: str) -> dict[tuple[str, Any], list[Any]]:
     """Index init's written opening transactions once, for each source account and date.
 
@@ -4120,7 +4226,7 @@ def _hash_rows(
 
 def _claim_payeeless_ids(
     hashed: dict[int, _HashedRow], identities: dict[tuple[str, str, str], Any], account: str
-) -> tuple[dict[int, list[str]], dict[int, int]]:
+) -> tuple[dict[int, list[str]], dict[_Spot, int]]:
     """Give each stored narration-only id to the row it was written for.
 
     Ids written before payees were hashed number identical narrations in
@@ -4137,14 +4243,14 @@ def _claim_payeeless_ids(
     at all.
 
     Returns each row's claimed older ids, and the claiming row of every stored
-    entry by `id()`: no other row of the batch may match that entry through a
+    entry by its `_spot`: no other row of the batch may match that entry through a
     generated id.
     """
     groups: dict[str, list[int]] = {}
     for index, row in hashed.items():
         groups.setdefault(row.group, []).append(index)
     claimed: dict[int, list[str]] = {}
-    owners: dict[int, int] = {}
+    owners: dict[_Spot, int] = {}
     for indices in groups.values():
         stored: list[tuple[Any, str, int]] = []
         # A row's own id reaches first, so an older spelling — numbered
@@ -4173,7 +4279,7 @@ def _claim_payeeless_ids(
                     continue
                 owner = reached_by if reached_by in candidates else candidates[0]
                 unclaimed.remove(owner)
-                owners[id(found)] = owner
+                owners[_spot(found)] = owner
                 if value != hashed[owner].canonical:
                     claimed[owner] = [value]
     return claimed, owners
@@ -4184,7 +4290,7 @@ def _claim_payee_column_ids(
     identities: dict[tuple[str, str, str], Any],
     account: str,
     claimed: dict[int, list[str]],
-    owners: dict[int, int],
+    owners: dict[_Spot, int],
 ) -> set[int]:
     """Give a row `--csv payer=` named the payee of the entry it was imported as under its `payee=` cell.
 
@@ -4208,11 +4314,11 @@ def _claim_payee_column_ids(
             continue
         for value in row.payee_column:
             found = _stored(identities, account, value)
-            if found is None or id(found) in named or id(found) in owners or not _completed(found, account):
+            if found is None or id(found) in named or _spot(found) in owners or not _completed(found, account):
                 continue
             found_print = _fingerprint(found, account)
             if found_print[0] == row.date and _legs_agree(row.legs, found_print[3]):
-                owners[id(found)] = index
+                owners[_spot(found)] = index
                 claimed[index] = [value]
                 claims.add(index)
                 break
@@ -4614,7 +4720,7 @@ def _twins(
     entry: Any,
     account: str,
     fingerprint: tuple[Any, ...],
-    owners: dict[int, int],
+    owners: dict[_Spot, int],
     index: int,
 ) -> list[Any]:
     """The entries sharing the row's candidate key whose lots agree with it, the latest first.
@@ -4630,10 +4736,10 @@ def _twins(
     by_narration = [
         found
         for found in fingerprints.get(_narration_key(entry, account), [])
-        if owners.get(id(found), index) == index and (not fingerprint[1] or not _match_text(found.payee))
+        if owners.get(_spot(found), index) == index and (not fingerprint[1] or not _match_text(found.payee))
     ]
     blank = [
-        found for found in fingerprints.get(_blank_key(entry, account), []) if owners.get(id(found), index) == index
+        found for found in fingerprints.get(_blank_key(entry, account), []) if owners.get(_spot(found), index) == index
     ]
     candidates = [
         *reversed(fingerprints.get(_candidate_key(entry, account), [])),
@@ -4648,7 +4754,7 @@ def _possible_twin(
     entry: Any,
     account: str,
     fingerprint: tuple[Any, ...],
-    owners: dict[int, int],
+    owners: dict[_Spot, int],
     index: int,
     *,
     skip: Collection[int] = (),

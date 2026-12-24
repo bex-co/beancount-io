@@ -1181,15 +1181,24 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   ledger edits.
 
 Both existing entries and accepted rows in the same batch participate in
-matching. Existing entries are the ones written in the ledger's files: a
-transaction a plugin generates — a `fava.plugins.forecast` projection, an
-amortization copy — is neither a duplicate nor a possible duplicate, so a real
-payment it predicted imports as new. This includes the projection on the
-template's own date and generated fees sharing a written transaction's line:
-content matching requires the transaction's payee and narration to be declared
-at that source location. A stable ID does not: a written transaction whose
-payee or narration a plugin rewrites — a header normalizer — keeps its
-`import-id` and bank ID, so the same export imported again is still skipped.
+matching. Existing entries are the ones written in the ledger's files, compared
+as their lines write them. A purchase you typed is still a possible duplicate
+when a plugin renames its payee, changes its amount or date, copies it or drops
+it, and `Existing entry at` shows it as you typed it. What only a plugin tells of
+is neither a duplicate nor a possible duplicate: a `fava.plugins.forecast`
+projection, an amortization copy, a renamed payee, a generated fee on a written
+transaction's line.
+
+A forecast's template is a plan, not a payment, so a real payment it predicted
+imports as new, on the template's own date too. With a forecast plugin of your
+own, an entry is a plan when the plugin takes a marker such as `[MONTHLY]` off
+its narration, drops it and it is flagged `#`, or posts its whole amount on two
+or more dates from its file and line. It is a payment if the entry on its own
+date keeps the payee and narration you typed.
+
+A stable ID counts whatever a plugin does to the payee or narration: the entry
+keeps its `import-id` and bank ID, so the same export imported again is still
+skipped.
 `bea add transactions --from FILE.json` remains a plain validated
 append operation and intentionally does not deduplicate.
 

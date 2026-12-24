@@ -366,8 +366,11 @@ an edited entry and its copy, is recorded too, even when one of them is
 unedited. `list --on-disk` answers those rows and filters them in that form,
 one row for each directive. Plain `list` uses the record to choose which loaded
 entry stands for the line, and marks the others `generated`
-(`ledger.reader.told_apart`). `update --id` and `import` still count only the
-entries at a shared line that the line itself spells.
+(`ledger.reader.told_apart`). `update --id` still counts only the entries at a
+shared line that the line itself spells, and so does `import` when it looks up a
+stable ID. By content, `import` compares a row with the written form of each
+transaction in either record (`ledger.reader.written_forms`), once for each line,
+except a forecast's template (`importing._is_schedule`).
 
 Beancount asks a plugin for errors with `source`, `message` and `entry`, and
 checks none of them. Every load completes an error that lacks one, as it leaves

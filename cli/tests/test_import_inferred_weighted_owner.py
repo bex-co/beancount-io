@@ -52,7 +52,7 @@ def _books(tmp_path: Path, kind: str, view: str = FILTER) -> Path:
     return ledger
 
 
-def _import(tmp_path: Path, amount: str, reference: str) -> object:
+def _import(tmp_path: Path, amount: str, reference: str, *flags: str) -> object:
     row = f"2024-02-01,Source row,{amount},{reference}"
     (tmp_path / "bank.csv").write_text(f"Date,Description,Amount,Reference\n{row}\n")
     return _bea(
@@ -66,6 +66,7 @@ def _import(tmp_path: Path, amount: str, reference: str) -> object:
         "--default-account",
         "Expenses:Fees",
         "--apply",
+        *flags,
     )
 
 
@@ -88,10 +89,27 @@ def test_a_new_reference_is_still_written(tmp_path: Path) -> None:
     ledger = _books(tmp_path, "cost")
     before = ledger.read_bytes()
 
-    new = _import(tmp_path, "-200.00", "B2")
+    new = _import(tmp_path, "-210.00", "B2")
 
     assert json.loads(new.stdout)["data"]["written"] == 1  # type: ignore[attr-defined]
     assert ledger.read_bytes() != before
+
+
+@pytest.mark.parametrize("plugin", [True, False])
+def test_a_new_reference_on_an_equal_row_is_asked_about_and_written_when_included(tmp_path: Path, plugin: bool) -> None:
+    """It has the date, text and amount of the trade the file holds, whether or not a plugin filters it (w1/726)."""
+    ledger = _books(tmp_path, "cost")
+    if not plugin:
+        ledger.write_text(ledger.read_text().replace('plugin "qa_view"', '; plugin "qa_view"'))
+    before = ledger.read_bytes()
+
+    asked = _import(tmp_path, "-200.00", "B2")
+    assert asked.returncode == 4, asked.stdout  # type: ignore[attr-defined]
+    assert "their bank IDs differ" in asked.stdout + asked.stderr  # type: ignore[attr-defined]
+    assert ledger.read_bytes() == before
+
+    new = _import(tmp_path, "-200.00", "B2", "--duplicates", "include")
+    assert json.loads(new.stdout)["data"]["written"] == 1  # type: ignore[attr-defined]
 
 
 @pytest.mark.parametrize("kind", ["cost", "price"])

@@ -65,6 +65,12 @@ def _written(result: subprocess.CompletedProcess[str]) -> int:
     return int(json.loads(result.stdout)["data"]["written"])
 
 
+def _found_by_id(result: subprocess.CompletedProcess[str]) -> int:
+    """The rows skipped as exact duplicates; `--duplicates skip` writes no look-alike either (w1/726)."""
+    assert _written(result) == 0
+    return int(json.loads(result.stdout)["data"]["duplicates"])
+
+
 def _csv(tmp_path: Path, amount: str, reference: str = "BANK-123") -> list[str]:
     (tmp_path / "bank.csv").write_text(f"Date,Description,Amount,Reference\n2024-02-01,Coffee,{amount},{reference}\n")
     mapping = "date=Date,narration=Description,amount=Amount,decimal=point"
@@ -75,10 +81,11 @@ def test_a_plugin_filtered_transaction_is_not_written_twice(tmp_path: Path) -> N
     (tmp_path / "cleared_only.py").write_text(FILTER_PLUGIN)
     (tmp_path / "main.bean").write_text(HEADER + 'option "insert_pythonpath" "TRUE"\nplugin "cleared_only"\n' + OPENS)
 
-    for reference in ("BANK-123", ""):
-        args = _csv(tmp_path, "-10.00", reference)
+    # Two purchases: a second row equal to the first would be a possible duplicate of it (w1/726).
+    for amount, reference in (("-10.00", "BANK-123"), ("-11.00", "")):
+        args = _csv(tmp_path, amount, reference)
         assert _written(_bea(tmp_path, *args)) == 1
-        assert _written(_bea(tmp_path, *args)) == 0
+        assert _found_by_id(_bea(tmp_path, *args)) == 1
 
     (tmp_path / "unfiltered.bean").write_text((tmp_path / "main.bean").read_text().replace('plugin "cleared_only"', ""))
     total = _bea(
@@ -87,7 +94,7 @@ def test_a_plugin_filtered_transaction_is_not_written_twice(tmp_path: Path) -> N
         "SELECT count(*), sum(number) WHERE account = 'Assets:Checking'",
         ledger="unfiltered.bean",
     )
-    assert json.loads(total.stdout)["data"]["rows"] == [[2, "-20.00"]]
+    assert json.loads(total.stdout)["data"]["rows"] == [[2, "-21.00"]]
 
 
 def test_a_wide_negative_amount_reimports_as_a_duplicate_and_a_change_conflicts(tmp_path: Path) -> None:
@@ -136,7 +143,7 @@ def test_a_native_id_survives_a_plugin_that_strips_the_price(tmp_path: Path) -> 
     (tmp_path / "bank.txt").write_text("1.20\n")
 
     assert _written(_bea(tmp_path, *run)) == 1
-    assert _written(_bea(tmp_path, *run)) == 0
+    assert _found_by_id(_bea(tmp_path, *run)) == 1
 
     (tmp_path / "bank.txt").write_text("1.30\n")
     assert _bea(tmp_path, *run).returncode == 4
@@ -182,7 +189,7 @@ def test_a_native_id_template_reimports_beside_its_allocations(tmp_path: Path) -
     schedule.write_text(template.format(total="1200.00"))
 
     assert _written(_bea(tmp_path, *run)) == 1
-    assert _written(_bea(tmp_path, *run)) == 0
+    assert _found_by_id(_bea(tmp_path, *run)) == 1
 
     schedule.write_text(template.format(total="600.00"))
     assert _bea(tmp_path, *run).returncode == 4
