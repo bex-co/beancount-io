@@ -81,6 +81,17 @@ describe("createdAccountName", () => {
     );
   });
 
+  // w23-routine/501: the search still holds the keyboard's U+2006 when Create is
+  // tapped before a Pinyin word is chosen.
+  it("reads a Pinyin word still being typed as one word", () => {
+    expect(createdAccountName("ka\u2006fei", "Expenses")).toBe(
+      "Expenses:Kafei",
+    );
+    expect(createdAccountName("food:dian\u2006nao", "Expenses")).toBe(
+      "Expenses:Food:Diannao",
+    );
+  });
+
   it("follows a ledger's renamed roots", () => {
     expect(createdAccountName("gym", "Expenses", { expenses: "Gastos" })).toBe(
       "Gastos:Gym",

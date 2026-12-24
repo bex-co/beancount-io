@@ -801,6 +801,56 @@ describe("peelTypedRoot joins words with or without a root", () => {
   });
 });
 
+// w23-routine/501: iOS puts U+2006 between the syllables of a Pinyin word being
+// typed. Joined as two words, `kafei` became `KaFei` and 咖啡 was never offered.
+describe("a Pinyin word still being typed", () => {
+  const keys = ["k", "ka", "ka\u2006f", "ka\u2006fe", "ka\u2006fei", "咖啡"];
+
+  it("goes back to the field exactly as the keyboard sent it", () => {
+    for (const before of ["", "Food:", "Food:食物"]) {
+      for (const key of keys) {
+        const typed = `${before}${key}`;
+        expect(peelTypedRoot(typed, "Expenses")).toEqual({
+          rootPrefix: "Expenses",
+          subPath: typed,
+        });
+      }
+    }
+  });
+
+  it("is one word after a root, as it is without one", () => {
+    expect(peelTypedRoot("Expenses:Food:ka\u2006fei", "Assets")).toEqual({
+      rootPrefix: "Expenses",
+      subPath: "Food:kafei",
+    });
+  });
+
+  it("is one word among typed ones, which still join at their spaces", () => {
+    expect(peelTypedRoot("ka\u2006fei shop", "Assets").subPath).toBe(
+      "KafeiShop",
+    );
+    for (const space of [" ", "  ", "\u00a0", "\u3000"]) {
+      expect(peelTypedRoot(`Credit${space}Card`, "Assets").subPath).toBe(
+        "CreditCard",
+      );
+      expect(peelTypedRoot(`Assets:Credit${space}Card`, "Income")).toEqual({
+        rootPrefix: "Assets",
+        subPath: "CreditCard",
+      });
+    }
+  });
+
+  it("leaves no gap in the name when Done comes before a word is chosen", () => {
+    const { rootPrefix, subPath } = peelTypedRoot(
+      "Food:咖啡dian\u2006nao",
+      "Expenses",
+    );
+    const account = composeAccountName(rootPrefix, subPath);
+    expect(account).toBe("Expenses:Food:咖啡diannao");
+    expect(validateAccountName(account)).toEqual({ ok: true });
+  });
+});
+
 // w21/629: VoiceOver read the canonical root beside a visible renamed one.
 describe("rootButtonLabel", () => {
   it("reads the ledger's name for the root", () => {

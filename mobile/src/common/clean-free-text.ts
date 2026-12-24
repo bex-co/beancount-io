@@ -17,6 +17,19 @@ export function withoutInvisibleMarks(text: string): string {
 }
 
 /**
+ * What iOS puts between the syllables of a Pinyin word that is still being
+ * typed: `ka` U+2006 `fei`, on the way to 咖啡. It is the keyboard's own layout,
+ * not a space the user typed: Return takes it out, and choosing a word replaces
+ * it. Text read before either still holds it (w23-routine/501).
+ */
+const COMPOSING_GAPS = /\u2006/gu;
+
+/** Text without the gaps the Pinyin keyboard shows between syllables. */
+export function withoutComposingGaps(text: string): string {
+  return text.replace(COMPOSING_GAPS, "");
+}
+
+/**
  * Marks dropped from text that is saved: the ones that carry nothing a reader
  * sees. The left- and right-to-left marks, the Arabic letter mark and the soft
  * hyphen stay: a user may have typed an RLM so that trailing punctuation sits

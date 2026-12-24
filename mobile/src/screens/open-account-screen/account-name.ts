@@ -1,5 +1,8 @@
 import type { AccountRoot, RootNames } from "../../common/account-root";
-import { withoutInvisibleMarks } from "../../common/clean-free-text";
+import {
+  withoutComposingGaps,
+  withoutInvisibleMarks,
+} from "../../common/clean-free-text";
 
 /** The five canonical Beancount account roots, in conventional display order. */
 export const ACCOUNT_ROOT_PREFIXES = [
@@ -57,7 +60,9 @@ export function composeAccountName(rootName: string, subPath: string): string {
   const components = subPath
     .normalize("NFC")
     .split(":")
-    .map((component) => withoutInvisibleMarks(component).trim())
+    .map((component) =>
+      withoutInvisibleMarks(withoutComposingGaps(component)).trim(),
+    )
     .filter(Boolean);
 
   return [rootName, ...components].join(":");
@@ -70,7 +75,8 @@ export function composeAccountName(rootName: string, subPath: string): string {
  * right prefix; everything after it stays verbatim, letting the screen's normal
  * validation speak instead of silently rewriting what the user typed, except
  * that words separated by spaces become one component (`credit card` seeds
- * `CreditCard`), since a space is never valid in a name. A string
+ * `CreditCard`), since a space is never valid in a name. A search handed over
+ * before its Pinyin word was chosen is one word, not one per syllable. A string
  * with no recognizable root becomes the sub-path under `fallbackRoot`.
  */
 export function splitPrefillAccountName(
@@ -78,7 +84,11 @@ export function splitPrefillAccountName(
   fallbackRoot: AccountRootPrefix = "Assets",
   roots: RootNames = {},
 ): { rootPrefix: AccountRootPrefix; subPath: string } {
-  const split = splitPrefillRoot(input, fallbackRoot, roots);
+  const split = splitPrefillRoot(
+    withoutComposingGaps(input),
+    fallbackRoot,
+    roots,
+  );
   return { ...split, subPath: joinPrefillWords(split.subPath) };
 }
 
@@ -120,9 +130,15 @@ export function rootButtonLabel(
  * "Assets:Credit Card" gave different results, the first refused (w21/628). A
  * trailing space, the one just typed after a word, is left alone so typing the
  * next word is not fought.
+ *
+ * The gaps the Pinyin keyboard shows between syllables are not such spaces, and
+ * the text goes back exactly as it came while they are its only ones: any other
+ * value ends the word being typed, so `kafei` became `KaFei` and 咖啡 was never
+ * offered (w23-routine/501).
  */
 function joinTypedWords(typed: string): string {
-  return /\S\s+\S/.test(typed) ? joinPrefillWords(typed) : typed;
+  const words = withoutComposingGaps(typed);
+  return /\S\s+\S/.test(words) ? joinPrefillWords(words) : typed;
 }
 
 function splitPrefillRoot(
