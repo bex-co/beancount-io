@@ -67,6 +67,7 @@ Invoke `/pm` to put the approved and non-significant fixes on the specified work
 
 - **Keep the layout the board already has.** A board with `.state.json` was made by a `/pm` that ships `scripts/pm.py`; use that script with `--root .internal/.pm`. Otherwise follow [`../pm/SKILL.md`](../pm/SKILL.md). Never convert or mix the two.
 - If the worker does not exist yet, create it through `/pm` and say so. Leave existing tasks as they are; extend an open task that already covers a finding instead of duplicating it.
+- Before filing each fix, run `python3 scripts/loopx-guard.py find-private <term>...` with its distinctive terms (file paths, function names, nouns), and for each hit in another private workstream either cite it and file only what it lacks, or file nothing and record the finding as `duplicate` of it in `triage.md`.
 - Order by triaged severity, then dependencies. One task per root cause, small enough for one agent to finish and test.
 - Each task carries: finding numbers and triaged severity, a link to its evidence, files, steps, a done-when check that fails without the fix, and an **Impact** section with UX and DX lines, marked **SIGNIFICANT** with the user's decision where it applies.
 - Work only a person can do (credentials, store consoles, a device check) is its own task owned by the user.

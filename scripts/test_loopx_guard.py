@@ -1872,8 +1872,8 @@ class PrivateBoardTest(RemoteFixture):
         self.private("005.md", "note\n")
         self.private("blocked/007.md", "blocked: needs the owner\n")
 
-    def private(self, rel: str, text: str) -> pathlib.Path:
-        path = self.repo / PRIVATE / rel
+    def private(self, rel: str, text: str, workstream: str = PRIVATE) -> pathlib.Path:
+        path = self.repo / workstream / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
         return path
@@ -2046,6 +2046,39 @@ class PrivateBoardTest(RemoteFixture):
         verified = self.json_of("outcome", PRIVATE, "005", fix, session=A)
         self.assertEqual((verified["ok"], verified["where"], verified["settled"]), (True, "done", True))
         self.assertEqual(verified["tidied"]["moved"], ["005.md -> done/005.md"])
+
+    def test_find_private_lists_open_and_blocked_items_of_every_private_workstream(self) -> None:
+        older = f"{pathlib.PurePosixPath(PRIVATE).parent}/w2"
+        self.private("README.md", "# private w2\n", older)
+        self.private("003.md", "Throttle logins in `auth/session.py`\n", older)
+        self.private("blocked/m2/README.md", "# w2 · m2 — Harden sessions\n\nSee AUTH/SESSION.PY\n", older)
+        self.private("blocked/m2/t001.md", task_text("w2/m2/t001.md") + "rotate_signing_key\n", older)
+        self.private("report.md", "the source report on auth/session.py\n", older)  # reference, not an item
+        self.private("done/004.md", "Expire sessions in auth/session.py\n\n**Resolved 2026-12-01** — fixed\n", older)
+        self.private("done/m1/README.md", "# w2 · m1 — expire_session_token\n", older)
+        self.private("m5/README.md", "# w2 · m5 — Audit\n", older)
+        self.private("m5/done/t001.md", task_text("w2/m5/t001.md", status="done") + "expire_session_token\n", older)
+        self.private("005.md", "Log failed logins\n")
+
+        found = self.run_guard("find-private", "auth/session.py", "rotate_signing_key", "failed logins")
+        self.assertEqual((found.returncode, found.stderr), (0, ""))
+        self.assertEqual(
+            found.stdout.splitlines(),
+            [
+                f"{PRIVATE}/005: Log failed logins [failed logins]",
+                f"{older}/003: Throttle logins in `auth/session.py` [auth/session.py]",
+                f"{older}/m2 (blocked): w2 · m2 — Harden sessions [auth/session.py]",
+                f"{older}/m2/t001 (blocked): a task [rotate_signing_key]",
+            ],
+        )
+        only_done = self.run_guard("find-private", "expire_session_token")
+        self.assertEqual((only_done.returncode, only_done.stdout), (0, ""))
+        self.assertEqual(self.run_guard("find-private", " ").returncode, 2)
+
+    def test_find_private_without_a_private_board_prints_nothing(self) -> None:
+        shutil.rmtree((self.repo / PRIVATE).parents[1])
+        found = self.run_guard("find-private", "auth/session.py")
+        self.assertEqual((found.returncode, found.stdout, found.stderr), (0, "", ""))
 
     def test_a_private_routine_list_is_read_from_the_working_tree(self) -> None:
         shutil.rmtree(self.repo / PRIVATE / "m3")

@@ -95,6 +95,9 @@ every push in a session that loops on a private board. `outcome` reports
 `leaks` too, once they are already public. Its moves are never staged, so no
 index check catches one `/pm` left half-made: `board`, `outcome` and `tidy`
 first move its finished tasks, milestones and notes into their `done/` folders.
+No public check sees one private workstream's work from another, so
+`find-private` lists every private workstream's open and blocked items that
+mention given terms, and `/pm` runs it before filing there.
 
 Modes:
 
@@ -135,6 +138,13 @@ Modes:
                                 move the private board's finished work into
                                 its done/ folders (JSON: moved, skipped);
                                 `board` and `outcome` do it first by themselves
+    loopx-guard.py find-private <term>...
+                                before filing on the private board: the open
+                                and blocked notes, milestones and tasks of
+                                every private workstream whose text holds any
+                                term (case ignored), one line each,
+                                `<workstream>/<id>: <title> [terms]`; done/ is
+                                skipped, and no private board prints nothing
     loopx-guard.py settle       clear the in-flight mark by hand
     loopx-guard.py env <wN> [set <key> [--user] [--check <cmd>] <text...> | drop <key>]
                                 list, record, or drop facts about the host
@@ -702,6 +712,55 @@ def tidied(workstream: str) -> dict:
     except (OSError, UnicodeError) as error:
         report = {"moved": [], "skipped": [f"tidy stopped: {error}"]}
     return {"tidied": report} if report["moved"] or report["skipped"] else {}
+
+
+def title_line(text: str) -> str:
+    """An item's title: a task's `title:`, else its first line of text without the heading `#`s."""
+    title = frontmatter(text).get("title", "").strip("\"' ")
+    first = next((line.strip().lstrip("#").strip() for line in text.splitlines() if line.strip()), "")
+    return (title or first)[:160]
+
+
+def find_private(terms: list[str]) -> list[str]:
+    """Every private workstream's open and blocked items whose text holds any of TERMS, case ignored.
+
+    Whoever files on one private workstream sees only that one, and public
+    checks read origin/main, which never has the private board: a new
+    workstream once got four items an older one already held, decisions and
+    all. So list each note (`<workstream>/NNN`), milestone README
+    (`<workstream>/mN`) and task (`<workstream>/mN/tNNN`) that holds a term,
+    marked `(blocked)` when parked, with its title and the terms it holds.
+    Work under `done/` is history and reference files are not items: neither
+    is listed. No private board lists nothing.
+    """
+    tree = Tree(None, PRIVATE_BOARD)
+
+    def kids(directory: str) -> list[tuple[str, bool]]:
+        return sorted(tree.children(directory), key=lambda kid: natural(kid[0]))
+
+    items: list[tuple[str, str]] = []  # (label, path)
+    for queue, is_dir in kids(PRIVATE_BOARD):
+        if not is_dir or not re.fullmatch(WS, queue):
+            continue
+        label = f"{PRIVATE_BOARD}/{queue}"
+        for place, mark in ((label, ""), (f"{label}/blocked", " (blocked)")):
+            for name, nested in kids(place):
+                if not nested and NOTE_FILE.fullmatch(name):
+                    items.append((f"{label}/{name.removesuffix('.md')}{mark}", f"{place}/{name}"))
+                elif nested and name.startswith("m"):
+                    for task, deeper in kids(f"{place}/{name}"):
+                        if not deeper and (task == "README.md" or TASK_FILE.fullmatch(task)):
+                            item = name if task == "README.md" else f"{name}/{task.removesuffix('.md')}"
+                            items.append((f"{label}/{item}{mark}", f"{place}/{name}/{task}"))
+    texts = tree.read_many([path for _, path in items])
+    found: list[str] = []
+    for label, path in items:
+        text = texts.get(path, "")
+        folded = text.casefold()
+        held = [term for term in terms if term.casefold() in folded]
+        if held:
+            found.append(f"{label}: {title_line(text)} [{', '.join(held)}]")
+    return found
 
 
 def pid_alive(pid: object) -> bool:
@@ -2020,6 +2079,15 @@ def cmd_tidy(workstream: str) -> None:
     print(json.dumps(tidied(workstream).get("tidied", {"moved": [], "skipped": []})))
 
 
+def cmd_find_private(terms: list[str]) -> None:
+    """Read-only: print `find_private`'s lines, nothing when no item (or no private board) matches."""
+    terms = [term for term in terms if term.strip()]
+    if not terms:
+        usage()
+    for line in find_private(terms):
+        print(line)
+
+
 def cmd_hook() -> None:
     path = mark_path(read_payload().get("session_id"))
     if path is None or not path.is_file():
@@ -2204,6 +2272,8 @@ def main() -> None:
         cmd_board(args[1])
     elif args[0] == "tidy" and len(args) == 2:
         cmd_tidy(args[1])
+    elif args[0] == "find-private" and len(args) >= 2:
+        cmd_find_private(args[1:])
     elif args[0] == "leaks" and len(args) <= 3:
         cmd_leaks(args[1:])
     elif args[0] == "dispatch" and len(args) == 2:
