@@ -1,3 +1,4 @@
+import type { Socket } from "node:net";
 import { Server, utils } from "ssh2";
 import type { Connection, ServerChannel, AuthContext } from "ssh2";
 import { logger } from "@/shared/logger";
@@ -79,6 +80,19 @@ const MAX_SESSIONS_PER_ACCOUNT = 10;
  * a burst of a few kilobytes, so this only ends one a client stopped sending.
  */
 const REQUEST_TIMEOUT_MS = TTL.MIN_1;
+
+/**
+ * How often a signed-in connection that has sent nothing is asked whether its
+ * client is still there, and how many of those asks may go unanswered. Any
+ * packet from the client counts as an answer, so a live transfer is never at
+ * risk. A client that vanished without closing (a laptop asleep mid-fetch, a
+ * dropped link, a NAT that forgot the flow) holds its sessions against its
+ * account until it is noticed. ssh2 hangs up one interval after the last
+ * unanswered ask, so such a client is dropped 45 seconds after it last sent
+ * anything.
+ */
+const KEEPALIVE_INTERVAL_MS = 15_000;
+const KEEPALIVE_COUNT_MAX = 2;
 
 /**
  * Refused attempts one connection may make before the server hangs up. This is
@@ -236,7 +250,11 @@ export class SshProxyServer {
 
   async listen(): Promise<void> {
     const server = new Server(
-      { hostKeys: this.options.hostKeys },
+      {
+        hostKeys: this.options.hostKeys,
+        keepaliveInterval: KEEPALIVE_INTERVAL_MS,
+        keepaliveCountMax: KEEPALIVE_COUNT_MAX,
+      },
       (client, info) => this.onClient(client, info.ip),
     );
     this.server = server;
@@ -382,7 +400,18 @@ export class SshProxyServer {
       });
     });
 
-    client.on("error", (err) => {
+    client.on("error", (err: Error & { level?: string }) => {
+      if (err.level === "client-timeout") {
+        // ssh2's keepalive gave up. It only half-closes the socket and waits
+        // for the client to close its side, which a vanished client never
+        // does, so `close` would not fire and the sessions would stay held.
+        log.info("dropped an ssh client that stopped answering", {
+          remote,
+          userId: attempts.authenticated?.userId,
+        });
+        destroySocket(client);
+        return;
+      }
       // A client hanging up mid-transfer is ordinary, not an incident.
       log.debug("client connection error", { err: err.message });
     });
@@ -937,4 +966,13 @@ function addressBucket(remote: string | undefined): string {
 /** The rate-limit key for keys from one source never signed with. */
 function unsignedProbeBucket(remote: string | undefined): string {
   return `ssh-unsigned:${rateLimitAddress(remote ?? UNKNOWN_CLIENT_ADDRESS)}`;
+}
+
+/**
+ * Closes a connection at once, without waiting for the client. ssh2 keeps its
+ * socket private and offers only `end()`, which waits for the client to close
+ * too; the keepalive tests prove this still reaches the socket.
+ */
+function destroySocket(client: Connection): void {
+  (client as unknown as { _sock?: Socket })._sock?.destroy();
 }

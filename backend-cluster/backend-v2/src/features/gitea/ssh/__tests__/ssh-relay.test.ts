@@ -5,6 +5,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { randomBytes } from "node:crypto";
+import type { Socket } from "node:net";
 import { Client } from "ssh2";
 import type { ClientChannel, Connection } from "ssh2";
 import { TTL } from "@/shared/cache";
@@ -198,6 +199,13 @@ async function finish(channel: ClientChannel): Promise<number | null> {
   return (await done).code;
 }
 
+/** Finishes every channel, expecting each to succeed. */
+async function finishAll(channels: ClientChannel[]): Promise<void> {
+  expect(await Promise.all(channels.map(finish))).toEqual(
+    channels.map(() => 0),
+  );
+}
+
 /** One turn of the event loop, which fake timers leave alone. */
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -236,7 +244,7 @@ function serverCloses(harness: Harness): Promise<void>[] {
   return closes;
 }
 
-/** Fakes only the timers the proxy's request deadline uses. */
+/** Fakes only the timers the request deadline and ssh2's keepalive use. */
 function fakeDeadlineTimers(): void {
   jest.useFakeTimers({
     doNotFake: [
@@ -602,12 +610,6 @@ describe("SSH to HTTP bridge", () => {
     // account from holding unbounded channels in the process that also serves
     // GraphQL, REST and MCP.
 
-    /** Finishes every channel, expecting each to succeed. */
-    const finishAll = async (channels: ClientChannel[]) =>
-      expect(await Promise.all(channels.map(finish))).toEqual(
-        channels.map(() => 0),
-      );
-
     it("refuses a fifth session on one connection while the four open ones still complete", async () => {
       const client = await connectClient(proxy);
       const open = () => Promise.all([0, 1, 2, 3].map(() => openExec(client)));
@@ -740,6 +742,102 @@ describe("SSH to HTTP bridge", () => {
       expect(gitea.posts.map((p) => p.toString())).toEqual([
         commands + "PACKDATA",
       ]);
+      client.end();
+    });
+  });
+
+  describe("a client that stops answering", () => {
+    // The proxy asks a quiet signed-in connection every 15 seconds whether its
+    // client is still there. A session waiting for a request is never timed
+    // (only a request in progress is), so this is all that frees the slots of
+    // a client that went away between requests.
+    const INTERVAL = 15_000;
+
+    /** The TCP socket under an ssh2 client or server connection. */
+    const socketOf = (conn: Client | Connection) =>
+      (conn as unknown as { _sock: Socket })._sock;
+
+    /**
+     * Clients told to stop reading. Their own `destroy()` does nothing once
+     * ssh2 thinks the socket unwritable, so the socket is closed directly.
+     */
+    let silenced: Client[] = [];
+
+    afterEach(() => {
+      jest.useRealTimers();
+      jest.restoreAllMocks();
+      for (const client of silenced) socketOf(client).destroy();
+      silenced = [];
+    });
+
+    it("is dropped on the third silent interval, freeing every slot it held", async () => {
+      let closed = 0;
+      proxy.ssh.on("connection", (conn: Connection) =>
+        conn.once("close", () => (closed += 1)),
+      );
+      // Before signing in, so the keepalive ssh2 arms at sign-in is fake too.
+      fakeDeadlineTimers();
+      const first = await fillAccount(proxy);
+      // Reading nothing, it answers nothing and never sees the server hang
+      // up: a laptop asleep, as the server sees one.
+      silenced = first.clients;
+      for (const client of silenced) socketOf(client).pause();
+
+      for (let i = 0; i < 2; i++) jest.advanceTimersByTime(INTERVAL);
+      for (let i = 0; i < 20; i++) await tick();
+      expect(closed).toBe(0);
+      jest.advanceTimersByTime(INTERVAL);
+      await until(() => closed === first.clients.length);
+
+      jest.useRealTimers();
+      const second = await fillAccount(proxy);
+      expect(await refused(second.clients[2])).toBe(true);
+      await finishAll(second.held.flat());
+      for (const client of second.clients) client.end();
+    });
+
+    it("keeps one that answers, so a slow clone outlasts several intervals and a stalled request still meets its deadline", async () => {
+      let reply: ServerResponse | null = null;
+      gitea.onPost = (req, res) => {
+        req.resume();
+        res.writeHead(200);
+        res.write("first,");
+        reply = res;
+      };
+      let server: Socket | undefined;
+      let closed = false;
+      proxy.ssh.on("connection", (conn: Connection) => {
+        server = socketOf(conn);
+        conn.once("close", () => (closed = true));
+      });
+      fakeDeadlineTimers();
+      const client = await connectClient(proxy);
+      const clone = await openExec(client);
+      const cloning = outcome(clone);
+      clone.end(pkt("want cafe\n") + "0000" + pkt("done\n"));
+      await until(() => cloning.live().endsWith("first,"));
+
+      const pushed = jest.spyOn(RequestSplitter.prototype, "push");
+      const stalled = await openExec(client);
+      const stalling = outcome(stalled).done;
+      // The start of a pkt-line, and then nothing.
+      stalled.write("0032want ");
+      await until(() => pushed.mock.calls.length > 0);
+
+      // Twice what a silent client is given, each ask answered before the next.
+      for (let i = 0; i < 6; i++) {
+        const before = server!.bytesRead;
+        jest.advanceTimersByTime(INTERVAL);
+        await until(() => server!.bytesRead > before);
+      }
+
+      // Answering keeps the connection, not a request that stopped coming.
+      expect((await stalling).code).toBe(1);
+      reply!.end("last");
+      const { code, stdout } = await cloning.done;
+      expect(code).toBe(0);
+      expect(stdout.toString()).toMatch(/first,last$/);
+      expect(closed).toBe(false);
       client.end();
     });
   });
