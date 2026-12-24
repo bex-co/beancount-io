@@ -55,16 +55,20 @@ async function open(value: string, keyboardInset: number, fontScale = 1) {
   let seq = 0;
   return {
     keyboard: (inset: number) => send({ keyboardInset: inset }),
+    textSize: (fontScale: number) => send({ fontScale }),
+    jump: (line: number) => send({ jumpToLine: line, jumpSeq: 1 }),
     insertBar: (text: string) => send({ insertSpec: { text, seq: ++seq } }),
   };
 }
 const scrollTop = () => page.view.scrollDOM.scrollTop;
 /** Puts the cursor where a tap at a height on screen does, without scrolling. */
-const tap = (y: number) =>
+const tap = (y: number) => {
+  page.touch();
   page.view.dispatch({
     selection: { anchor: page.view.posAtCoords({ y }) },
     userEvent: "select.pointer",
   });
+};
 const pressReturn = () => insertNewlineAndIndent(page.view);
 /** How far the cursor's row is above the bar, or a reason it is not seen. */
 function roomBelow(inset: number) {
@@ -175,5 +179,101 @@ describe("typing in the code editor with the keyboard up", () => {
     await open(FILE, 0);
     page.window.scrollTo(0, KEYBOARD);
     expect(page.window.scrollY).toBe(0);
+  });
+});
+
+/**
+ * w23-routine/504: iOS hides the keyboard for an alert, Notification Center or
+ * another app, and shows it again afterwards. The editor took that for a tap,
+ * and went back to the cursor from wherever the reader was.
+ */
+describe("the keyboard hiding and coming back by itself", () => {
+  const EMOJI_KEYBOARD = KEYBOARD_AND_BAR + 87;
+  /** The keyboard up for a line in view at 4000 px. */
+  const editing = async (fontScale = 1) => {
+    const editor = await open(FILE, 0, fontScale);
+    page.view.scrollDOM.scrollTop = 4000;
+    tap(150);
+    await editor.keyboard(KEYBOARD_AND_BAR);
+    expect(scrollTop()).toBe(4000);
+    return editor;
+  };
+
+  it("leaves the lines being read where they are", async () => {
+    for (const size of SIZES) {
+      // Far below and above the cursor, with it behind the keyboard or half
+      // behind it, and at the end of the file, which comes down as that goes.
+      for (const away of [9000, 4300, 2000, 3750, "half", 1e9] as const) {
+        const editor = await editing(size);
+        const { top, bottom } = page.view.cursorRow();
+        page.view.scrollDOM.scrollTop =
+          away === "half"
+            ? 4000 + (top + bottom) / 2 - (EDITOR_HEIGHT - KEYBOARD_AND_BAR)
+            : away;
+        const place = scrollTop();
+        for (let i = 0; i < 3; i++) {
+          await editor.keyboard(0);
+          expect(scrollTop()).toBe(
+            away === 1e9 ? place - KEYBOARD_AND_BAR : place,
+          );
+          await editor.keyboard(KEYBOARD_AND_BAR);
+          expect([size, away, scrollTop()]).toEqual([size, away, place]);
+        }
+        type("a");
+        expect(typeof roomBelow(KEYBOARD_AND_BAR)).toBe("number");
+      }
+    }
+  });
+
+  it("brings up the line the cursor is on when that is tapped", async () => {
+    for (const size of SIZES) {
+      const editor = await editing(size);
+      page.view.scrollDOM.scrollTop = 3750;
+      await editor.keyboard(0);
+      page.touch();
+      await editor.keyboard(KEYBOARD_AND_BAR);
+      expect([size, justAbove(roomBelow(KEYBOARD_AND_BAR))]).toEqual([
+        size,
+        "just above",
+      ]);
+    }
+  });
+
+  it("follows a cursor in view to a taller keyboard, and no other", async () => {
+    for (const size of SIZES) {
+      const editor = await editing(size);
+      tap(EDITOR_HEIGHT - KEYBOARD_AND_BAR - 30);
+      await editor.keyboard(EMOJI_KEYBOARD);
+      expect([size, justAbove(roomBelow(EMOJI_KEYBOARD))]).toEqual([
+        size,
+        "just above",
+      ]);
+      page.view.scrollDOM.scrollTop = 6000;
+      for (const inset of [KEYBOARD_AND_BAR, EMOJI_KEYBOARD]) {
+        await editor.keyboard(inset);
+        expect([size, scrollTop()]).toEqual([size, 6000]);
+      }
+    }
+  });
+
+  it("keeps a cursor in view when the text grew meanwhile", async () => {
+    const editor = await editing();
+    tap(EDITOR_HEIGHT - KEYBOARD_AND_BAR - 30);
+    await editor.keyboard(0);
+    await editor.textSize(2.143);
+    await editor.keyboard(KEYBOARD_AND_BAR);
+    expect(justAbove(roomBelow(KEYBOARD_AND_BAR))).toBe("just above");
+  });
+
+  it("shows the line jumped to meanwhile", async () => {
+    const editor = await editing();
+    page.view.scrollDOM.scrollTop = 1e9;
+    await editor.keyboard(0);
+    await editor.jump(400);
+    // The stand-in does not centre the line, so it is put low on the screen.
+    const { top } = page.view.cursorRow();
+    page.view.scrollDOM.scrollTop += top - (EDITOR_HEIGHT - 40);
+    await editor.keyboard(KEYBOARD_AND_BAR);
+    expect(justAbove(roomBelow(KEYBOARD_AND_BAR))).toBe("just above");
   });
 });

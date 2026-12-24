@@ -155,6 +155,8 @@ export const stub: any = new Proxy(function () {}, {
 /** The editor's page, as the test sees it. */
 export const page = {
   view: null as any,
+  /** A finger comes down on the text. A tap where the cursor is does no more. */
+  touch: (): void => undefined,
   /** iOS ends the page's process; it starts again after `downMs`. */
   restart: (_downMs: number): void => undefined,
   window: {
@@ -211,6 +213,8 @@ const { cursorScrollMargin, scrollIntoView, scrollMargins, styleModule } =
   cmView.EditorView;
 const SCROLL_EFFECT = (scrollIntoView(0) as any).type;
 const PADDING = 4;
+/** How far above and below the screen CodeMirror draws lines. */
+const DRAWN = 1000;
 /** The editor's full height, which runs on under the keyboard. */
 export const EDITOR_HEIGHT = 600;
 
@@ -247,8 +251,9 @@ class PageLayout {
     const room = parseFloat(this.style.paddingBottom || "0");
     return Math.max(0, text + room - EDITOR_HEIGHT);
   }
+  /** Pulled back to a new end for good, as a browser does. */
   get scrollTop() {
-    return Math.min(this.offset, this.end);
+    return (this.offset = Math.min(this.offset, this.end));
   }
   set scrollTop(offset: number) {
     this.offset = Math.max(0, Math.min(offset, this.end));
@@ -278,7 +283,7 @@ class PageView {
     this.scrollDOM = {
       style: {},
       clientHeight: EDITOR_HEIGHT,
-      getBoundingClientRect: () => ({ top: 0 }),
+      getBoundingClientRect: () => ({ top: 0, bottom: EDITOR_HEIGHT }),
       get scrollTop() {
         return layout().scrollTop;
       },
@@ -295,7 +300,12 @@ class PageView {
   /** The page draws no gutter, which would cover the left edge. */
   plugin = () => null;
   posAtCoords = ({ y }: { y: number }) => this.layout.rowAt(y);
-  coordsAtPos = (pos: number) => ({ top: this.layout.topOf(pos) });
+  /** Null for a line too far off screen to be drawn. */
+  coordsAtPos = (pos: number) => {
+    const top = this.layout.topOf(pos);
+    if (top < -DRAWN || top > EDITOR_HEIGHT + DRAWN) return null;
+    return { top, bottom: top + this.layout.rowHeight };
+  };
   /** The top and bottom of the cursor's row, on screen. */
   cursorRow() {
     const top = this.layout.topOf(this.state.selection.main.head);
@@ -432,8 +442,10 @@ export function bridge(first: any, latest: () => any) {
     handle = { current: null };
     let props = onPage(first, id, handle);
     const pageRoot = mount(() => {
+      const container = CodeEditor(props).props;
       // Its container element, which the effects look for.
-      CodeEditor(props).props.ref.current = {};
+      container.ref.current = {};
+      page.touch = () => container.onPointerDown?.();
     });
     receive = (next) => {
       if (id !== alive) return;

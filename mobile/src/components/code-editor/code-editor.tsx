@@ -392,6 +392,17 @@ function buildExtensions(
   ];
 }
 
+/** The part of the cursor, 0 to 1, that shows above what covers the editor. */
+function shownPartOfCursor(view: EditorView, covered: number): number {
+  const cursor = view.coordsAtPos(view.state.selection.main.head);
+  // Too far away for its line to be drawn.
+  if (!cursor) return 0;
+  const { top, bottom } = view.scrollDOM.getBoundingClientRect();
+  const shown =
+    Math.min(cursor.bottom, bottom - covered) - Math.max(cursor.top, top);
+  return Math.max(0, shown / (cursor.bottom - cursor.top));
+}
+
 function jumpToEditorLine(
   view: EditorView,
   target: number,
@@ -462,6 +473,13 @@ export default function CodeEditor({
   // Read when a jump scrolls, not when it starts: the keyboard may rise after.
   const keyboardInsetRef = useRef(keyboardInset);
   keyboardInsetRef.current = keyboardInset;
+  // How the keyboard left the page when it hid, until the next touch or jump:
+  // the part of the cursor that showed, and how far the end of the file came
+  // down.
+  const pageAtHideRef = useRef<{
+    cursorPart: number;
+    pulledBack: number;
+  } | null>(null);
   const onEditRef = useRef(onEdit);
   const onSaveRef = useRef(onSave);
   const onReadyRef = useRef(onReady);
@@ -778,28 +796,55 @@ export default function CodeEditor({
     pendingJumpRef.current = jumpToLine;
     const view = viewRef.current;
     if (!view || !jumpToLine || view.state.doc.lines <= 1) return;
+    pageAtHideRef.current = null;
     return jumpToEditorLine(view, jumpToLine, () => keyboardInsetRef.current);
   }, [jumpToLine, jumpSeq]);
 
   // Room to scroll the last line above the insert bar and the keyboard, and the
   // cursor brought there as they rise. Hiding them uncovers text, so the page
   // stays where the reader has it.
+  // iOS also hides the keyboard for an alert, Notification Center or another
+  // app, and shows it again afterwards. The page then goes back to where it was,
+  // and to the cursor only if less of it shows than before (w23-routine/504).
   useEffect(() => {
     const view = viewRef.current;
-    if (!view) return;
-    view.scrollDOM.style.paddingBottom =
-      keyboardInset > 0 ? `${keyboardInset}px` : "";
-    if (keyboardInset <= 0) return;
-    view.dispatch({
-      effects: EditorView.scrollIntoView(view.state.selection.main.head, {
-        yMargin: CURSOR_MARGIN_PX,
-      }),
-    });
+    if (!view || keyboardInset <= 0) return;
+    const { scrollDOM } = view;
+    const pageAtHide = pageAtHideRef.current;
+    scrollDOM.style.paddingBottom = `${keyboardInset}px`;
+    if (pageAtHide) scrollDOM.scrollTop += pageAtHide.pulledBack;
+    if (
+      !pageAtHide ||
+      // More than the browser's rounding of the scroll offset.
+      pageAtHide.cursorPart - shownPartOfCursor(view, keyboardInset) > 0.1
+    ) {
+      view.dispatch({
+        effects: EditorView.scrollIntoView(view.state.selection.main.head, {
+          yMargin: CURSOR_MARGIN_PX,
+        }),
+      });
+    }
+    // Before the keyboard hides, or another height takes this one's place.
+    return () => {
+      if (viewRef.current !== view) return;
+      const cursorPart = shownPartOfCursor(view, keyboardInset);
+      const { scrollTop } = scrollDOM;
+      scrollDOM.style.paddingBottom = "";
+      pageAtHideRef.current = {
+        cursorPart,
+        pulledBack: scrollTop - scrollDOM.scrollTop,
+      };
+    };
   }, [keyboardInset]);
 
   return (
     <div
       ref={containerRef}
+      // A tap on the text brings the keyboard up for the line that was tapped,
+      // which may be the one the cursor was on already.
+      onPointerDown={() => {
+        pageAtHideRef.current = null;
+      }}
       style={{
         position: "fixed",
         inset: 0,
