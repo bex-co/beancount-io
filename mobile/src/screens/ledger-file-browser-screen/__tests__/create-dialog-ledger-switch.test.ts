@@ -117,7 +117,6 @@ const modules: Record<string, Record<string, unknown>> = {
       { loading: false },
     ],
     useDeleteLedgerFileMutation: () => [],
-    useUpdateLedgerFileMutation: () => [],
   },
   "./utils": utils,
 };

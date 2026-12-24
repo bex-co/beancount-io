@@ -44,12 +44,10 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useToast } from "@/common/hooks/use-toast";
 import {
   GetLedgerDirContentDocument,
-  GetLedgerFileDocument,
   type GetLedgerDirContentQuery,
   useCreateLedgerFileMutation,
   useDeleteLedgerFileMutation,
   useGetLedgerDirContentQuery,
-  useUpdateLedgerFileMutation,
 } from "@/generated-graphql/graphql";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
@@ -61,16 +59,8 @@ import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
 import { haptics } from "@/common/haptics";
 import { settleWithin } from "@/common/settle-within";
 import { CONNECTION_TIMEOUT_MS } from "@/common/oauth/discovery";
-import {
-  decodeLedgerFileContent,
-  encodeLedgerFileContent,
-  isLosslessLedgerFileContent,
-} from "@/common/ledger-file-content";
-import {
-  canIncludeNewFile,
-  ENTRY_POINT,
-  withIncludeLine,
-} from "./include-new-file";
+import { encodeLedgerFileContent } from "@/common/ledger-file-content";
+import { canIncludeNewFile, includeInEntryPoint } from "./include-new-file";
 import { isOpenableTextEntry } from "@/common/ledger-file-types";
 import {
   buildLedgerFilePath,
@@ -562,7 +552,6 @@ export function LedgerFileBrowserScreen(): JSX.Element {
   const [createLedgerFile, { loading: creating }] =
     useCreateLedgerFileMutation();
   const [deleteLedgerFile] = useDeleteLedgerFileMutation();
-  const [updateLedgerFile] = useUpdateLedgerFileMutation();
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -628,44 +617,6 @@ export function LedgerFileBrowserScreen(): JSX.Element {
       }
     },
     [nameCheckLists, t],
-  );
-
-  // Adds `include "<path>"` to the entry point. True once it is there (also
-  // when it already was), false when it could not be written; never throws.
-  const includeInEntryPoint = useCallback(
-    async (path: string): Promise<boolean> => {
-      try {
-        const read = await client.query({
-          query: GetLedgerFileDocument,
-          variables: { ledgerId, path: ENTRY_POINT },
-          fetchPolicy: "network-only",
-        });
-        const file = read.data?.getLedgerFile;
-        if (!file) return false;
-        const raw = file.content ?? "";
-        // A file that is not valid UTF-8 would be rewritten with replacement
-        // characters (w21/042): leave it alone.
-        if (!isLosslessLedgerFileContent(raw, file.encoding)) return false;
-        const next = withIncludeLine(
-          decodeLedgerFileContent(raw, file.encoding),
-          path,
-        );
-        if (next === null) return true;
-        await updateLedgerFile({
-          variables: {
-            ledgerId,
-            path: ENTRY_POINT,
-            content: encodeLedgerFileContent(next),
-            sha: file.sha,
-            message: `include ${path}`,
-          },
-        });
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    [client, ledgerId, updateLedgerFile],
   );
 
   const handleCreate = useCallback(
@@ -784,7 +735,7 @@ export function LedgerFileBrowserScreen(): JSX.Element {
         // leaves a created file, and says so.
         const wantsInclude = includeNew && canIncludeNewFile(createdPath);
         const included = wantsInclude
-          ? await includeInEntryPoint(createdPath)
+          ? await includeInEntryPoint(client, ledgerId, createdPath)
           : null;
         haptics.success();
         // The editor opens the *selected* ledger's file. Switched, or left,
@@ -863,7 +814,6 @@ export function LedgerFileBrowserScreen(): JSX.Element {
       canWrite,
       createLedgerFile,
       includeNew,
-      includeInEntryPoint,
       currentPath,
       entries,
       nameCheckLists,

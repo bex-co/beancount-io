@@ -6638,7 +6638,6 @@ describe("LedgerFileBrowserScreen live font-scale remeasurement", () => {
           { loading: false },
         ],
         useDeleteLedgerFileMutation: () => [async () => undefined],
-        useUpdateLedgerFileMutation: () => [async () => undefined],
       }),
       "@/components/loading-tile": { LoadingTile: "LoadingTile" },
       "@/components/crossfade": { FadeInView: "FadeInView" },
