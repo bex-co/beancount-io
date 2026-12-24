@@ -838,15 +838,144 @@ describe("composeHoldings", () => {
       });
     });
 
-    it("converts a priced lot through the quoted leg", () => {
-      const result = compose(
-        { conversionTarget: "EUR" },
-        [fixture[3]!],
-        [...quotes, ["2024-03-01", "USD", map("EUR", "0.5")]],
+    // w1/731: AAPL quoted in USD and USD in EUR read 255 EUR here and
+    // `3 AAPL` on the balance sheet, `bea query` and stock beanquery. The step
+    // through USD belongs to a lot costed in USD.
+    describe("a quote in a second currency", () => {
+      const usdEur: Cell[] = ["2024-03-01", "USD", map("EUR", "0.5"), "EUR"];
+      const hint =
+        "(AAPL is priced in USD only; add a direct AAPL price in EUR)";
+
+      it("leaves units held without a cost in units", () => {
+        const result = compose(
+          { conversionTarget: "EUR" },
+          [fixture[3]!],
+          [...quotes, usdEur],
+        );
+        expect(result.groups[0]).toMatchObject({
+          units: { number: "3", currency: "AAPL" },
+          market_value: { number: "3", currency: "AAPL" },
+          price: null,
+        });
+        expect(result.valuation).toBe("partial");
+        expect(result.missing_prices).toEqual([{ from: "AAPL", to: "EUR" }]);
+        expect(result.missing_price_summary).toEqual([
+          `AAPL has no EUR quote at 2026-10-25; shown in units ${hint}`,
+        ]);
+      });
+
+      // 5 AAPL {150 USD} step through USD; the 2 and 3 AAPL without a lot do
+      // not, in the lot's own account or another, so the grouping and the
+      // layout leave the totals alone.
+      it.each(["account", "commodity"] as const)(
+        "values only the costed lot through it, by %s",
+        (groupBy) => {
+          const result = compose(
+            { conversionTarget: "EUR", groupBy },
+            fixture.slice(1, 4),
+            [...quotes, usdEur],
+          );
+          expect(result.totals).toEqual({
+            cost_basis: { EUR: "375" },
+            market_value: { AAPL: "5", EUR: "425" },
+          });
+          expect(result.missing_prices).toEqual([{ from: "AAPL", to: "EUR" }]);
+        },
       );
-      expect(result.groups[0]).toMatchObject({
-        market_value: { number: "255", currency: "EUR" },
-        price: { number: "85", currency: "EUR" },
+
+      it("values both at a direct quote", () => {
+        const result = compose(
+          { conversionTarget: "EUR" },
+          fixture.slice(1, 4),
+          [...quotes, usdEur, ["2024-03-01", "AAPL", map("EUR", "80"), "EUR"]],
+        );
+        expect(result.totals.market_value).toEqual({ EUR: "800" });
+        expect(result.valuation).toBe("complete");
+      });
+
+      it("still values into a quote currency without a conversion", () => {
+        const result = compose(
+          { operatingCurrencies: ["EUR"] },
+          [fixture[3]!],
+          [...quotes, usdEur],
+        );
+        expect(result.groups[0]!.market_value).toEqual({
+          number: "510",
+          currency: "USD",
+        });
+      });
+    });
+
+    // w1/731: the line says which currencies do price the commodity, and only
+    // what the directives say. `bea` prints the same words.
+    describe("the currencies a missing leg names", () => {
+      const kes = [
+        ["Assets:Deposit", "KES", null, map("KES", "100"), map("KES", "100")],
+      ];
+      const price = (base: string, number: string, quote: string): Cell[] => [
+        "2026-01-01",
+        base,
+        number === "0" ? {} : map(quote, number),
+        quote,
+      ];
+      const line = (
+        prices: Cell[][],
+        overrides: Partial<Parameters<typeof composeHoldings>[0]> = {},
+      ) => {
+        const [summary] = compose(
+          { conversionTarget: "USD", ...overrides },
+          kes,
+          prices,
+        ).missing_price_summary;
+        return summary!.replace(
+          "KES has no USD quote at 2026-10-25; shown in units",
+          "",
+        );
+      };
+
+      it.each([
+        ["nothing prices it", [price("EUR", "1.10", "USD")], ""],
+        [
+          "one currency",
+          [price("KES", "0.007", "EUR")],
+          " (KES is priced in EUR only; add a direct KES price in USD)",
+        ],
+        [
+          "several",
+          [
+            price("KES", "0.007", "EUR"),
+            price("KES", "0.006", "GBP"),
+            price("KES", "0.006", "CHF"),
+          ],
+          " (KES is priced in CHF, EUR and GBP only; add a direct KES price in USD)",
+        ],
+        // A share priced in KES does not price KES, but `-x HOOL` would
+        // convert it, so "only" would not be true either.
+        ["a share priced in it", [price("HOOL", "9000", "KES")], ""],
+        [
+          "one currency and a share priced in it",
+          [price("KES", "0.007", "EUR"), price("HOOL", "9000", "KES")],
+          " (KES is priced in EUR; add a direct KES price in USD)",
+        ],
+        ["a zero quote the other way round", [price("GBP", "0", "KES")], ""],
+        [
+          "a USD quote after the as-of date",
+          [
+            price("KES", "0.007", "EUR"),
+            ["2026-11-01", "KES", map("USD", "0.0077"), "USD"],
+          ],
+          "",
+        ],
+      ] as [string, Cell[][], string][])("%s", (_, prices, expected) => {
+        expect(line(prices)).toBe(expected);
+      });
+
+      it("reads a price back from an operating currency", () => {
+        expect(
+          line([price("EUR", "142", "KES")], {
+            operatingCurrencies: ["USD", "EUR"],
+          }),
+        ).toBe(" (KES is priced in EUR only; add a direct KES price in USD)");
       });
     });
 
@@ -1947,9 +2076,10 @@ describe("composeHoldings", () => {
         map(commodity, units),
       ];
 
-      it("shares the row of the costed group it could not join", () => {
+      it("keeps its own row when only a second currency quotes it", () => {
         // 7 QSTB {10 USD} with no USD quote, and 1 QSTB bought `@ 1.27 GBP`,
-        // quoted 1.27 GBP, with GBP at 1.27 USD.
+        // quoted 1.27 GBP, with GBP at 1.27 USD: not a step the 1 QSTB takes
+        // (w1/731).
         const rows = [
           uncosted("Assets:Broker", "QSTB", "1"),
           lot("Assets:Broker", "QSTB", "USD", "10", "2026-02-01", "7", "70"),
@@ -1963,11 +2093,20 @@ describe("composeHoldings", () => {
           {
             account: "Assets:Broker",
             commodity: "QSTB",
-            units: { number: "8", currency: "QSTB" },
+            units: { number: "1", currency: "QSTB" },
             average_cost: null,
             cost_basis: null,
-            market_value: { number: "71.6129", currency: "USD" },
-            price: { number: "1.6129", currency: "USD" },
+            market_value: { number: "1", currency: "QSTB" },
+            price: null,
+          },
+          {
+            account: "Assets:Broker",
+            commodity: "QSTB",
+            units: { number: "7", currency: "QSTB" },
+            average_cost: { number: "10", currency: "USD" },
+            cost_basis: { number: "70", currency: "USD" },
+            market_value: { number: "70", currency: "USD" },
+            price: null,
           },
         ]);
         expect(result.missing_prices).toEqual([{ from: "QSTB", to: "USD" }]);

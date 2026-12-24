@@ -27,7 +27,9 @@ MIXED = (
     '2024-01-03 * "EUR-cost lot"\n  Assets:Hold 10 HOOL {90 EUR}\n  Assets:Cash -900 EUR\n' + PRICES
 )
 DATED = "HOOL → EUR has no price before 2024-03-10; earlier rows shown in HOOL"
-UNDATED = "HOOL has no EUR price at any date; shown in units"
+UNDATED = (
+    "HOOL has no EUR price at any date; shown in units (HOOL is priced in USD only; add a direct HOOL price in EUR)"
+)
 
 
 def _summary(tmp_path: Path, ledger: str, *args: str) -> list[str]:

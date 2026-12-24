@@ -997,7 +997,9 @@ def _holdings(
     is a holding with an unknown basis: it joins the costed group of the
     same commodity when there is exactly one and a period-end quote values
     it, else forms its own (w1/314), and its group reports `cost_basis` and
-    `average_cost` as null. Only a balance
+    `average_cost` as null. Under a currency conversion only the commodity's
+    own quote in that currency values it, as on the statements: the step
+    through a second currency belongs to a lot costed in it (w1/731). Only a balance
     sheet position counts: an uncosted balance under Income, Expenses or
     Equity (`Expenses:Travel 100 EUR @ 1.1 USD`) is a flow, not a holding
     (w1/256).
@@ -1052,15 +1054,12 @@ def _holdings(
     for prefix, (number, names) in uncosted.items():
         costed = [key for key in lots if key[:-1] == prefix]
         # Uncosted units join the one costed group of their commodity only
-        # when a period-end quote, in its cost currency or the requested one,
-        # values them. An unquoted group is valued at its basis, which these
-        # units do not have, so they keep their own row in units, as they do
-        # in another account (w1/314).
-        if len(costed) == 1 and any(
-            prices.get_price((prefix[-1], currency), end) is not None
-            for currency in (costed[0][-1], target)
-            if currency
-        ):
+        # when a period-end quote values them: one in the requested currency,
+        # or in the group's cost currency when none is requested. A group
+        # without it is valued at its basis or through its cost currency,
+        # which these units do not have, so they keep their own row in units,
+        # as they do in another account (w1/314, w1/731).
+        if len(costed) == 1 and prices.get_price((prefix[-1], target or costed[0][-1]), end) is not None:
             found = lots[costed[0]]
             found[0] += number
             found[2] |= names
@@ -1083,14 +1082,16 @@ def _holdings(
     for key, (units, basis, accounts, basis_known, digits) in sorted(lots.items()):
         commodity, held = key[-2], key[-1]
         if not held:
-            # No cost currency to value into: the first operating currency
-            # (or other currency the commodity is quoted in) with a quote,
-            # as Fava's `at_value` values cost-less positions. A position in
-            # the requested currency is already in it, at the price map's 1:
-            # 50 GBP under `-x GBP` searched only USD and refused the report
-            # for a GBP→USD quote it never needed (w31-routine/141).
-            candidates = [target] if target is not None else []
-            candidates += [*operating, *sorted(_quote_currencies(prices, commodity))]
+            # No cost currency to value into. Under a currency conversion the
+            # requested currency is the only one, as the statements and
+            # beanquery convert units held without a cost: KES quoted in EUR,
+            # and EUR in USD, read 770.00 USD here and `Unavailable` on the
+            # balance sheet (w1/731). A position in the requested currency is
+            # already in it, at the price map's 1 (w31-routine/141). Without
+            # one it is the first operating currency (or other currency the
+            # commodity is quoted in) with a quote, as Fava's `at_value`
+            # values cost-less positions.
+            candidates = [target] if target is not None else [*operating, *sorted(_quote_currencies(prices, commodity))]
             candidates = [c for c in dict.fromkeys(candidates) if c != commodity or c == target]
             held = next((c for c in candidates if prices.get_price((commodity, c), end) is not None), "")
             if not held:
@@ -1258,6 +1259,41 @@ def _quote_currencies(prices: Any, commodity: str) -> set[str]:
     }
 
 
+def _other_quotes_hint(ledger: Any, commodity: str, quote: str, costs: Collection[str | None] = ()) -> str:
+    """What prices `commodity` when nothing ever quotes it in `quote`: " (KES is priced in EUR only; …)", or "".
+
+    "KES has no USD price at any date" is true of a ledger that prices KES in
+    EUR and EUR in USD, and hides that one direct price settles it (w1/731).
+    The currencies named are those `price` directives give the commodity's
+    price in, at any date as the line says, and the operating currencies its
+    price can be read back from (`price USD 129 KES`). Any other pair written
+    the other way round goes unnamed, and "only" with it: `price AAPL 220 USD`
+    does not price USD in AAPL. `costs` are the currencies the commodity's
+    postings are costed in (None: at no cost). When every one is a currency
+    named here, the gap is that currency's own rate, which values all of them
+    at once, so the line stays as it is.
+    """
+    from beancount.core.data import Price
+
+    given: set[str] = set()
+    inverted: set[str] = set()
+    for entry in ledger.all_entries:
+        if not isinstance(entry, Price):
+            continue
+        if entry.currency == commodity:
+            given.add(entry.amount.currency)
+        elif entry.amount.currency == commodity:
+            inverted.add(entry.currency)
+    # A quote of zero has no inverse, so the price map decides what is a price.
+    quoted = {c for c in given | inverted if c != commodity and ledger.prices.get_all_prices((commodity, c))}
+    named = sorted(quoted & (given | set(ledger.prices.operating_currencies)))
+    if not named or (costs and all(cost in named for cost in costs)):
+        return ""
+    listed = named[0] if len(named) == 1 else f"{', '.join(named[:-1])} and {named[-1]}"
+    only = " only" if len(named) == len(quoted) else ""
+    return f" ({commodity} is priced in {listed}{only}; add a direct {commodity} price in {quote})"
+
+
 def _uncosted_unvalued(
     key: tuple[str, ...], group_by: str, accounts: set[str], commodity: str, units: Decimal
 ) -> dict[str, Any]:
@@ -1342,7 +1378,8 @@ def _holdings_valuation(
             shown = "costed lots valued at cost, the rest shown in units"
         all_prices = ledger.prices.get_all_prices(leg)
         if not all_prices:
-            summary.append(f"{base} has no {quote} price at any date; {shown}")
+            hint = _other_quotes_hint(ledger, base, quote)
+            summary.append(f"{base} has no {quote} price at any date; {shown}{hint}")
             continue
         earliest = min(point[0] for point in all_prices)
         summary.append(f"{base} → {quote} has no price before {earliest}; earlier holdings {shown}")
@@ -3041,6 +3078,25 @@ def _held_lots(
     return {key: net for key, net in nets.items() if net != 0}
 
 
+def _posted_costs(ledger: Any, currency: str, accounts: Collection[str] | None) -> set[str | None]:
+    """The currencies the `currency` postings of the given accounts are costed in; None is one at no cost.
+
+    Not netted as `_held_lots` nets them: an opening balance of `5 KES` in
+    Assets against `-5 KES` in Equity is still units held at no cost.
+    """
+    from beancount.core.data import Transaction
+
+    return {
+        getattr(posting.cost, "currency", None)
+        for entry in ledger.all_entries
+        if isinstance(entry, Transaction)
+        for posting in entry.postings
+        if posting.units is not None
+        and posting.units.currency == currency
+        and (accounts is None or posting.account in accounts)
+    }
+
+
 def _price_summary_lines(
     missing: list[str],
     dated: list[dict[str, Any]],
@@ -3069,7 +3125,8 @@ def _price_summary_lines(
                 # quote the route has (w5/905).
                 leftover = routed is not None and any(key not in routed[1] for found in lots for key in found)
             if earliest is None:
-                lines.append(f"{currency} has no {conversion} price at any date; shown in units")
+                hint = _other_quotes_hint(ledger, currency, conversion, _posted_costs(ledger, currency, accounts))
+                lines.append(f"{currency} has no {conversion} price at any date; shown in units{hint}")
                 continue
             line = f"{currency} → {conversion} has no price before {earliest}; earlier rows shown in {currency}"
             if leftover and routed is not None:

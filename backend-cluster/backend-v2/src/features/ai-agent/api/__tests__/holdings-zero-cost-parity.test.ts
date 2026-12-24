@@ -81,7 +81,7 @@ const PRICES = [["2026-08-31", "QAUNI", { USD: "7.50" }, "USD"]];
 let resolver: LedgerFinanceQueryResolver;
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
 
-async function fixture(detail: unknown[][]) {
+async function fixture(detail: unknown[][], prices: unknown[][] = PRICES) {
   const table = (columns: string[], rows: unknown[][]) => ({
     types: columns.map((name) => ({ name, dtype: "str" })),
     rows,
@@ -90,7 +90,7 @@ async function fixture(detail: unknown[][]) {
     async (_o: string, _n: string, { query }: { query: string }) =>
       envelope({
         result: query.includes("FROM prices")
-          ? table(["date", "currency", "amount", "quote"], PRICES)
+          ? table(["date", "currency", "amount", "quote"], prices)
           : query.includes("currency(price)")
             ? table(["price_currency"], [[null]])
             : table(DETAIL_COLUMNS, detail),
@@ -148,11 +148,17 @@ async function fixture(detail: unknown[][]) {
     market: Money;
     price: Money;
   };
-  type Read = { groups: Group[]; totals: unknown; valuation: unknown };
+  type Read = {
+    groups: Group[];
+    totals: unknown;
+    valuation: unknown;
+    summary: string[];
+  };
   const fromSnake = (body: {
     groups: Record<string, Money & string & string[]>[];
     totals: unknown;
     valuation: unknown;
+    missing_price_summary: string[];
   }): Read => ({
     groups: body.groups.map((group) => ({
       account: group.account ?? null,
@@ -166,6 +172,7 @@ async function fixture(detail: unknown[][]) {
     })),
     totals: body.totals,
     valuation: body.valuation,
+    summary: body.missing_price_summary,
   });
 
   /** One holdings read on each surface, in one shape. */
@@ -186,7 +193,7 @@ async function fixture(detail: unknown[][]) {
     const money = "{ number currency }";
     const gql = await graphql({
       schema,
-      source: `query($a: String, $g: String) { getLedgerHoldings(ledgerId: "alice/main", account: $a, groupBy: $g) { groups { account accounts commodity units ${money} averageCost ${money} costBasis ${money} marketValue ${money} price ${money} } totals valuation } }`,
+      source: `query($a: String, $g: String) { getLedgerHoldings(ledgerId: "alice/main", account: $a, groupBy: $g) { groups { account accounts commodity units ${money} averageCost ${money} costBasis ${money} marketValue ${money} price ${money} } totals valuation missingPriceSummary } }`,
       variableValues: { a: "Assets:Qa20261205r1", g: groupBy },
       contextValue: { identity: pinnedReadToken },
     });
@@ -201,6 +208,7 @@ async function fixture(detail: unknown[][]) {
           })[];
           totals: unknown;
           valuation: unknown;
+          missingPriceSummary: string[];
         };
       }
     ).getLedgerHoldings;
@@ -220,6 +228,7 @@ async function fixture(detail: unknown[][]) {
         })),
         totals: data.totals,
         valuation: data.valuation,
+        summary: data.missingPriceSummary,
       },
     };
   };
@@ -282,8 +291,60 @@ describe.each([
           ],
           totals: { cost_basis: { USD: basis }, market_value: { USD: market } },
           valuation: "complete",
+          summary: [],
         }),
       );
     },
   );
+});
+
+/**
+ * w1/731. KES held without a cost, quoted in EUR, with EUR quoted in USD, was
+ * 770 USD in holdings and unvalued in the balance sheet of the same ledger, in
+ * `bea` and hosted alike. Holdings now leave it in units, and the line says
+ * which price would value it.
+ */
+describe("holdings of units a second currency quotes", () => {
+  const DEPOSIT = "Assets:Qa20261205r1:Deposit";
+  let f: Awaited<ReturnType<typeof fixture>>;
+  beforeAll(async () => {
+    const kes = { KES: "100000" };
+    f = await fixture(
+      [CASH, [DEPOSIT, "KES", null, null, null, "", kes, kes]],
+      [
+        ["2026-01-01", "EUR", { USD: "1.10" }, "USD"],
+        ["2026-01-01", "KES", { EUR: "0.0070" }, "EUR"],
+      ],
+    );
+  });
+  afterAll(async () => {
+    await f.close();
+  });
+
+  it("stay in units on REST, MCP and GraphQL, as in bea and on the balance sheet", async () => {
+    const units = { number: "100000", currency: "KES" };
+    expect(await f.holdings("account")).toEqual(
+      alike({
+        groups: [
+          {
+            account: DEPOSIT,
+            accounts: null,
+            commodity: "KES",
+            units,
+            average: null,
+            basis: null,
+            market: units,
+            price: null,
+          },
+        ],
+        totals: { cost_basis: {}, market_value: { KES: "100000" } },
+        valuation: "partial",
+        summary: [
+          expect.stringMatching(
+            /^KES has no USD quote at \d{4}-\d\d-\d\d; shown in units \(KES is priced in EUR only; add a direct KES price in USD\)$/,
+          ),
+        ],
+      }),
+    );
+  });
 });

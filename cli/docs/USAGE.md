@@ -3592,12 +3592,16 @@ balance under Income, Expenses or Equity (`Expenses:Travel 100 EUR @ 1.1 USD`)
 is a flow and never a holding. Every other
 uncosted position — shares bought as `3 AAPL @ 200 USD` — is a holding with an
 unknown basis: it joins the costed group of the same commodity when there is
-exactly one and a period-end quote (in that group's cost currency or the
-requested one) values it, and its group's average cost and cost basis are
+exactly one and a period-end quote (in the requested currency, or in that
+group's cost currency under `units`, `at_cost` and `at_value`) values it, and
+its group's average cost and cost basis are
 `null` (text `—`). With no such quote it keeps its own row in its units, as it
 would in another account, beside the costed lots valued at cost (`2 HOOL` and
 `90.00 USD`; "costed lots valued at cost, the rest shown in units"), so the
-grouping never changes the totals. The cost-basis total then leaves those
+grouping never changes the totals. As on the balance sheet, only a lot steps
+through a second currency, the one it was costed in: with `price KES 0.0070
+EUR` and `price EUR 1.10 USD`, an uncosted `100,000 KES` has no USD value until
+the ledger holds a `price KES … USD`. The cost-basis total then leaves those
 groups out, and `cost_basis_complete` is `false` (text: "excludes positions
 without a cost basis").
 `register` takes the account as a positional argument instead of `--account`
@@ -4103,6 +4107,11 @@ EUR`. A holding valued through its cost currency (a USD-cost stock in a EUR
 ledger) gets the dated wording from the first date both legs are quoted.
 A cost currency routes only rows holding a lot at that cost: one sold
 before the row, or bought after it, leaves the undated wording.
+When other currencies do price the commodity, the undated line names them and
+the price that would value it: `KES has no USD price at any date; shown in
+units (KES is priced in EUR only; add a direct KES price in USD)`. Lots that
+wait only for their cost currency's rate get no such advice, since that one
+rate values them all.
 Under `--json`, with piped stdout, under `CI`, or with `--strict`, a
 missing price exits **1** unless `--allow-errors` is passed; the error's
 `details` carry the same per-commodity summary, and `error.result` keeps the

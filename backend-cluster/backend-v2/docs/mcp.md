@@ -1902,14 +1902,19 @@ earlier spending (w1/m49, w31-routine/479). A holding with no
 directive is valued at cost, and holdings answers `valuation: "partial"` naming
 the missing leg. A position with no cost basis has no cost to fall back on: it
 stays in its own units, and its `missing_price_summary` line says `shown in
-units` instead of `valued at cost` (w1/266). Under a currency conversion a
+units` instead of `valued at cost` (w1/266). When other currencies do price the
+commodity, the line names them and the price that would value it: `(KES is
+priced in EUR only; add a direct KES price in USD)`. Under a currency conversion a
 holding is valued at its commodity's own quote in that currency when the
 ledger has one, as `bea report holdings` and stock beancount convert it, and
 only otherwise through the currency it was costed in: 10 VT bought at 90 EUR
 in a USD ledger that quotes VT at 110 USD is worth 1,100 USD, with no VT
 quote in EUR needed. Its cost basis still converts through that cost
 currency, and stays in it, with that leg named missing, when the cost
-currency has no quote in the conversion currency (w1/290).
+currency has no quote in the conversion currency (w1/290). A position with no
+cost basis has no such second step: 100,000 KES in a ledger that quotes KES in
+EUR and EUR in USD stays 100,000 KES under `conversion=USD`, as on the balance
+sheet, until the ledger quotes KES in USD (w1/731).
 
 Holdings agree with `bea report holdings` on three more rules (w1/292). A
 `price` directive of zero is a quote: a delisted share quoted at `0 USD` is

@@ -203,13 +203,14 @@ def test_a_posting_price_currency_is_still_a_holding(tmp_path: Path) -> None:
         "2024-03-01 price BTC",
         '2024-02-15 * "swap"\n  Assets:Crypto 2 ETH @ 0.05 BTC\n  Assets:Crypto -0.1 BTC\n2024-03-01 price BTC',
     )
-    data = _data(tmp_path, text)
+    data = _data(tmp_path, text, "--allow-errors")
 
+    # ETH is quoted in BTC alone, so it stays in units as on the balance sheet (w1/731).
     assert _positions(data) == [
         ("BTC", "0.9", {"number": "45000.0", "currency": "USD"}),
-        ("ETH", "2", {"number": "5000.00", "currency": "USD"}),
+        ("ETH", "2", {"number": "2", "currency": "ETH"}),
     ]
-    assert data["totals"] == {"cost_basis": {}, "market_value": {"USD": "50000.00"}}
+    assert data["totals"] == {"cost_basis": {}, "market_value": {"USD": "45000.0", "ETH": "2"}}
 
 
 def test_a_cost_currency_stays_cash_beside_a_quoted_holding(tmp_path: Path) -> None:
