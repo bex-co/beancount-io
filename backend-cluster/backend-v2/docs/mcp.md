@@ -2970,7 +2970,9 @@ request's own `id` with `BAD_USER_INPUT` (`-32602`) naming the field, such as
 `params._meta.progressToken`; the rest of a batch still runs. A notification
 has no `id` to answer, so a body holding one with a malformed `_meta` gets
 HTTP `400` with the same error and `id: null`, the field led by the
-notification's batch index (`[1].params._meta`) (w31-routine/474).
+notification's batch index (`[1].params._meta`) (w31-routine/474). A `params`
+that is not an object (a by-position array, `null`, a string, a number or a
+boolean) is answered the same way, naming `params` (w31-routine/664).
 
 A refusal quotes at most 120 characters of any value it echoes: a longer
 value, words and all, ends in `…` (w31-routine/284), and so does one that holds the

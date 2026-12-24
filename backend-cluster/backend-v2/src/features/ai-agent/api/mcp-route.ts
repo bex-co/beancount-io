@@ -56,32 +56,47 @@ const BATCH_TOO_LARGE: JsonRpcError = {
 const META_HINT =
   "`params._meta` must be a JSON object, and a `progressToken` in it a string or an integer. Omit `_meta`, or the key, when there is nothing to send.";
 
+/** What to do about a `params` that is not an object (w31-routine/664). */
+const PARAMS_HINT =
+  "MCP takes `params` as a JSON object of named fields, not a by-position array. Omit `params` when there is nothing to send.";
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
- * A message whose one fault is its `params._meta` (w31-routine/474).
+ * A message whose one fault is its `params` (w31-routine/664) or its
+ * `params._meta` (w31-routine/474).
  *
  * `JSONRPCMessageSchema` checks more than the JSON-RPC envelope: it also types
+ * `params` (an object, though JSON-RPC allows a by-position array) and
  * `params._meta` (an object, its `progressToken` a string or an integer). So a
- * well-formed request whose `_meta` had another shape was refused as a body
- * that is not JSON-RPC at all, `-32600` with `id: null`, although its id is
- * readable and the spec says an error answers it. The message without `_meta`
- * decides: when that is a valid request or notification, `_meta` is the only
- * fault. `stripped` is then what the transport accepts, and `refusal` is the
- * `-32602` `BAD_USER_INPUT` answer naming the field. A notification's refusal
- * answers its whole body, so in a batch its field leads with its index there.
+ * well-formed request with either of another shape was refused as a body that
+ * is not JSON-RPC at all, `-32600` with `id: null`, although its id is
+ * readable and the spec says an error answers it. The message without the
+ * field decides: when that is a valid request or notification, the field is
+ * the only fault. `stripped` is then what the transport accepts, and `refusal`
+ * is the `-32602` `BAD_USER_INPUT` answer naming the field. A notification's
+ * refusal answers its whole body, so in a batch its field leads with its index
+ * there.
  */
-function metaFault(
+function paramsFault(
   message: unknown,
   batchIndex: number | undefined,
 ):
   | { stripped: object; id: RequestId | undefined; refusal: JsonRpcError }
   | undefined {
-  if (!isObject(message) || !isObject(message.params)) return undefined;
-  if (!("_meta" in message.params)) return undefined;
-  const { _meta: _, ...params } = message.params;
-  const stripped = { ...message, params };
+  if (!isObject(message) || !("params" in message)) return undefined;
+  let stripped: Record<string, unknown>;
+  let hint: string;
+  if (!isObject(message.params)) {
+    const { params: _, ...rest } = message;
+    stripped = rest;
+    hint = PARAMS_HINT;
+  } else if ("_meta" in message.params) {
+    const { _meta: _, ...params } = message.params;
+    stripped = { ...message, params };
+    hint = META_HINT;
+  } else return undefined;
   const request = JSONRPCRequestSchema.safeParse(stripped);
   if (
     !request.success &&
@@ -101,7 +116,7 @@ function metaFault(
         issues.map((issue) => ({ ...issue, path: [...member, ...issue.path] })),
       ),
     ),
-    hint: META_HINT,
+    hint,
   });
   return {
     stripped,
@@ -121,10 +136,11 @@ function metaFault(
  * `-32700`, the code for text that is not JSON, so the route answers it here.
  * A body that is not JSON-RPC messages gets `-32600` with `id: null` (w6/002),
  * and so does a batch over the transport's cap, before any member is read
- * (w31-routine/477). A request whose only fault is its `params._meta` is passed on without it,
- * with its `-32602` refusal in `refusals` for `answerMetaFaults` to send on its
- * own id. A notification with one has no id to answer, so its body is refused
- * here with that `-32602` and `id: null` (w31-routine/474).
+ * (w31-routine/477). A request whose only fault is its `params` or its
+ * `params._meta` is passed on without it, with its `-32602` refusal in
+ * `refusals` for `answerParamsFaults` to send on its own id. A notification
+ * with one has no id to answer, so its body is refused here with that `-32602`
+ * and `id: null` (w31-routine/474, w31-routine/664).
  */
 function checkBody(
   body: unknown,
@@ -145,7 +161,7 @@ function checkBody(
   let unanswerable: JsonRpcError | undefined;
   const accepted = members.map((message, index) => {
     if (JSONRPCMessageSchema.safeParse(message).success) return message;
-    const fault = metaFault(message, batch ? index : undefined);
+    const fault = paramsFault(message, batch ? index : undefined);
     if (!fault) return undefined;
     if (fault.id === undefined) unanswerable ??= fault.refusal;
     else refusals.set(fault.id, fault.refusal);
@@ -157,12 +173,13 @@ function checkBody(
 }
 
 /**
- * Answer each request `checkBody` refused for its `_meta` on its own id,
- * instead of dispatching it. The transport has already accepted the body,
- * checked the protocol version and opened the request's stream, so the answer
- * leaves the way every other error does, and the rest of a batch still runs.
+ * Answer each request `checkBody` refused for its `params` or `_meta` on its
+ * own id, instead of dispatching it. The transport has already accepted the
+ * body, checked the protocol version and opened the request's stream, so the
+ * answer leaves the way every other error does, and the rest of a batch still
+ * runs.
  */
-function answerMetaFaults(
+function answerParamsFaults(
   transport: StreamableHTTPServerTransport,
   refusals: Map<RequestId, JsonRpcError>,
 ): void {
@@ -175,7 +192,7 @@ function answerMetaFaults(
         transport
           .send({ jsonrpc: "2.0", id: message.id, error: refusal })
           .catch((err: unknown) =>
-            mcpLogger.error("MCP _meta refusal was not sent", {
+            mcpLogger.error("MCP params refusal was not sent", {
               error: err instanceof Error ? err.message : String(err),
             }),
           );
@@ -310,7 +327,7 @@ async function handleMcpRequest(
       index % 2 === 0 && header.toLowerCase() === "content-type",
   ).length;
   let body: unknown = ctx.request.body;
-  let metaRefusals = new Map<RequestId, JsonRpcError>();
+  let paramsRefusals = new Map<RequestId, JsonRpcError>();
   if (
     ctx.request.rawBody?.length > 0 &&
     contentTypeCount === 1 &&
@@ -324,7 +341,7 @@ async function handleMcpRequest(
       ctx.body = { jsonrpc: "2.0", error: checked.refuse, id: null };
       return;
     }
-    ({ body, refusals: metaRefusals } = checked);
+    ({ body, refusals: paramsRefusals } = checked);
   }
 
   const toolCtx: McpRequestContext = {
@@ -376,10 +393,10 @@ async function handleMcpRequest(
 
   try {
     await server.connect(transport);
-    answerMetaFaults(transport, metaRefusals);
+    answerParamsFaults(transport, paramsRefusals);
     ctx.respond = false;
     // ctx.request.body requires koa-bodyparser (or equivalent) middleware
-    // upstream; `body` is it, less any `_meta` `checkBody` refused.
+    // upstream; `body` is it, less any `params` or `_meta` `checkBody` refused.
     await transport.handleRequest(ctx.req, ctx.res as ServerResponse, body);
   } catch (err) {
     mcpLogger.error("MCP request failed", {
