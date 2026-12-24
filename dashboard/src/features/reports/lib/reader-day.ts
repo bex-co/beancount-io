@@ -28,7 +28,9 @@ export function serverDay(): string {
 /** The last day this browser's reader was on while the server was on another. */
 let lastApart = "";
 
-const NAMES_LAST_DAY = /\d{4}-\d{2}-\d{2}\s*$/;
+// One to three digits a field, as Fava's NUMBER refinement reads them, so a
+// last day spelled `2026-12-5` names its day here too.
+const NAMES_LAST_DAY = /\d{4}-\d{1,3}-\d{1,3}\s*$/;
 
 /**
  * `today`, when the reader's charts need the balance of that day read for

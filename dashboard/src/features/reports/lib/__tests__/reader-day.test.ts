@@ -64,6 +64,13 @@ describe("dayApart", () => {
     at("2026-12-24T04:44:00Z");
     expect(day("2026-12-23", time)).toBe(expected);
   });
+
+  it("reads a one-digit last day through that day, not the reader's", () => {
+    at("2026-12-24T04:44:00Z");
+    // `2026-12-5` names Dec 5 as its last day, as Fava reads it; the reader
+    // is on Dec 5 while the server is on Dec 24, so no extra read is due.
+    expect(day("2026-12-05", "2026-12-5")).toBeUndefined();
+  });
 });
 
 describe("endSeriesOnDay", () => {

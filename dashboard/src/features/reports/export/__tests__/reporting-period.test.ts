@@ -19,6 +19,36 @@ describe("statement reporting period", () => {
     });
   });
 
+  it("resolves the one-digit month and day forms Fava reads", () => {
+    // Fava's grammar refines a year by a NUMBER of one to three digits, so
+    // `2026-3`, `2010-3-15` and `2026-012` are periods the server reads; the
+    // export must date them instead of leaving the period unknown.
+    expect(parseConcreteTimeFilter("2026-3")).toEqual({
+      startDate: "2026-03-01",
+      endDate: "2026-03-31",
+    });
+    expect(parseConcreteTimeFilter("2010-3-15")).toEqual({
+      startDate: "2010-03-15",
+      endDate: "2010-03-15",
+    });
+    expect(parseConcreteTimeFilter("2026-03-5")).toEqual({
+      startDate: "2026-03-05",
+      endDate: "2026-03-05",
+    });
+    expect(parseConcreteTimeFilter("2026-012")).toEqual({
+      startDate: "2026-12-01",
+      endDate: "2026-12-31",
+    });
+    expect(parseConcreteTimeFilter("2026-3 - 2026-4")).toEqual({
+      startDate: "2026-03-01",
+      endDate: "2026-04-30",
+    });
+    // What Fava refuses stays refused at the wider digit widths.
+    expect(parseConcreteTimeFilter("2026-13")).toBeNull();
+    expect(parseConcreteTimeFilter("2026-0")).toBeNull();
+    expect(parseConcreteTimeFilter("2026-3-32")).toBeNull();
+  });
+
   it("rejects selections no engine date can cover", () => {
     // Fava raises on year 0 and the backend refuses it, so the export must
     // not label an explicit year-0 period the numbers cannot cover.
