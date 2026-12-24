@@ -22,6 +22,10 @@ describe("parseTypedAmount", () => {
     // types it (U+2019), as `bea` and Smart Import read the same spelling.
     ["1'250.00", false, "1250.00"],
     ["1’250,50", true, "1250.50"],
+    // The modifier-letter apostrophe (U+02BC) groups as mobile reads it.
+    ["1ʼ250.00", false, "1250.00"],
+    // Space grouping in threes, more than one group.
+    ["1 234 567,89", true, "1234567.89"],
     // Repeated separators group thousands.
     ["1.234.567", false, "1234567"],
     ["1,234,567", true, "1234567"],
@@ -77,6 +81,16 @@ describe("parseTypedAmount", () => {
 
   it.each(["abc", "12,34,567", "1.2.3,4,5", "--5", "4,5,6.7"])(
     "refuses %j",
+    (text) => {
+      expect(parseTypedAmount(text, false)).toEqual({ kind: "invalid" });
+    },
+  );
+
+  // A grouping mark that does not group three digits is refused, not
+  // stripped and guessed: `bea` and mobile refuse misgrouped separators
+  // (`1'23.45` booked 123.45 here).
+  it.each(["1'23.45", "12 34", "1 2345", "1٬23", "1 234 56"])(
+    "refuses misgrouped %j",
     (text) => {
       expect(parseTypedAmount(text, false)).toEqual({ kind: "invalid" });
     },
