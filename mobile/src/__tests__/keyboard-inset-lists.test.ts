@@ -62,4 +62,20 @@ describe("lists searched with the keyboard up", () => {
     ).toBe(true);
     expect(source.includes('keyboardDismissMode="interactive"')).toBe(true);
   });
+
+  // w23-routine/500: iOS does not follow the field when the text size changes.
+  for (const file of [
+    "screens/multi-postings-transaction/multi-postings-transaction-screen.tsx",
+    "screens/create-ledger-screen/create-ledger-screen.tsx",
+    "screens/profile/profile-screen.tsx",
+    "screens/welcome/server-settings-screen.tsx",
+  ]) {
+    it(`${file} keeps its focused field in view at a new text size`, () => {
+      const source = compact(file);
+      expect(source.includes("constfieldInView=useFocusedFieldInView();")).toBe(
+        true,
+      );
+      expect(source.includes("<ScrollView{...fieldInView}")).toBe(true);
+    });
+  }
 });

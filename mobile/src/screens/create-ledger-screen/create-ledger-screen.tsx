@@ -29,6 +29,7 @@ import {
 } from "@/generated-graphql/graphql";
 import { useSavedDefaultCurrency } from "@/common/hooks/use-current-user";
 import { isUnsupportedDocumentError } from "@/common/graphql-unsupported";
+import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
@@ -207,6 +208,7 @@ export function CreateLedgerScreen(): JSX.Element {
   // Keys re-measure the Texts, the header's Create included, after a live
   // text-size change (w23-routine/256).
   const { fontScale } = useWindowDimensions();
+  const fieldInView = useFocusedFieldInView();
   const theme = useTheme().colorTheme;
   const styles = useThemeStyle(getStyles);
   const { ledgers, loading: directoryLoading, refresh } = useLedgerDirectory();
@@ -452,6 +454,7 @@ export function CreateLedgerScreen(): JSX.Element {
         }}
       />
       <ScrollView
+        {...fieldInView}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}

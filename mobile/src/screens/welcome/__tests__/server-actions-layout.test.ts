@@ -103,6 +103,8 @@ function loadServerSettings(): any {
         return { PressableScale: "PressableScale" };
       if (id === "./connection-test-gate") return { createConnectionTestGate };
       if (id === "./connection-tone") return connectionTone;
+      if (id === "@/common/hooks/use-focused-field-in-view")
+        return { useFocusedFieldInView: () => ({}) };
       if (id === "@/common/hooks/use-stack-keyboard-offset")
         return { useStackKeyboardOffset: () => 0 };
       if (id === "@/components/inline-error")

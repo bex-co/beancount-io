@@ -28,6 +28,7 @@ import { useCurrentUser } from "@/common/hooks/use-current-user";
 import { useLedgerDirectory } from "@/common/ledger-directory/ledger-directory-provider";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useToast } from "@/common/hooks";
+import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
 import { useStackKeyboardOffset } from "@/common/hooks/use-stack-keyboard-offset";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
@@ -215,6 +216,7 @@ export function ProfileScreen(): JSX.Element {
   const { t } = useTranslations();
   // Keys re-measure the Texts after a live text-size change (w23-routine/257).
   const { fontScale } = useWindowDimensions();
+  const fieldInView = useFocusedFieldInView();
   const theme = useTheme().colorTheme;
   const styles = useThemeStyle(getStyles);
   const toast = useToast();
@@ -387,6 +389,7 @@ export function ProfileScreen(): JSX.Element {
   if (user) {
     body = (
       <ScrollView
+        {...fieldInView}
         style={styles.flex}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"

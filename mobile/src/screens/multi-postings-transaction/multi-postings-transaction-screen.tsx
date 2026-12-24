@@ -51,6 +51,7 @@ import { iconActionSize } from "@/common/theme/spacing";
 import { contentColumn } from "@/common/content-column";
 import { AmountText } from "@/components/amount-text";
 import { useThemeStyle, useToast } from "@/common/hooks";
+import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { getFormatDate, parseFormatDate } from "@/common/format-util";
@@ -645,6 +646,7 @@ const MultiPostingsTransactionScreenComponent = () => {
   // Keys re-measure the Texts, the header's Done included, after a live
   // text-size change (w22/024).
   const { fontScale } = useWindowDimensions();
+  const fieldInView = useFocusedFieldInView();
   const router = useRouter();
   const toast = useToast();
   const isHere = useIsHere();
@@ -1004,6 +1006,7 @@ const MultiPostingsTransactionScreenComponent = () => {
         }}
       />
       <ScrollView
+        {...fieldInView}
         keyboardShouldPersistTaps="handled"
         // With four or more postings the number pad covered Add posting, the
         // Remainder line and the save errors, and the form was too short to

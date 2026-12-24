@@ -32,6 +32,7 @@ import { Button } from "@/components/button";
 import { PressableScale } from "@/components/pressable-scale";
 import { createConnectionTestGate } from "./connection-test-gate";
 import { connectionTone } from "./connection-tone";
+import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
 import { useStackKeyboardOffset } from "@/common/hooks/use-stack-keyboard-offset";
 import { InlineError } from "@/components/inline-error";
 
@@ -202,6 +203,7 @@ export function ServerSettingsScreen(): JSX.Element {
   // Text's measurement, so after a live change they clipped at the right edge
   // (a rise to AX2) or left tall gaps (a drop to large) (w23-routine/424).
   const { fontScale } = useWindowDimensions();
+  const fieldInView = useFocusedFieldInView();
   const stacked = prefersStackedLayout(fontScale);
   // Stacked buttons stretch to the column width; `flex: 1` would instead
   // divide the column's height between them.
@@ -307,6 +309,7 @@ export function ServerSettingsScreen(): JSX.Element {
         keyboardVerticalOffset={keyboardVerticalOffset}
       >
         <ScrollView
+          {...fieldInView}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >

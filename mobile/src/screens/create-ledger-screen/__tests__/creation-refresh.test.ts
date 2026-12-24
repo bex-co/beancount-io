@@ -224,6 +224,8 @@ function screen(
         if (id === "@/common/content-column") return { contentColumn: {} };
         if (id === "@/components/inline-error")
           return { InlineError: () => null };
+        if (id === "@/common/hooks/use-focused-field-in-view")
+          return { useFocusedFieldInView: () => ({}) };
         if (id === "@/common/hooks/use-theme-style")
           return { useThemeStyle: () => ({}) };
         if (id === "@/common/hooks/use-translations")
