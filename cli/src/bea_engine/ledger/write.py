@@ -5440,10 +5440,11 @@ _UNCOSTED_RECEIPT = (
     "those units and no gain is booked on them."
 )
 # A leg quoted in units another leg takes in at a cost in the leg's own
-# currency, balanced by one written without an amount (w1/710).
-_TWICE_PURCHASED = (
-    "is quoted in {currency} that {account} already takes in at a cost in {cost}. That states the purchase twice, and "
-    "Beancount balanced it by filling {filled}, which was given no amount, with both: {units}."
+# currency, or gives up at one (w1/711), balanced by one written without an
+# amount (w1/710).
+_STATED_TWICE = (
+    "is quoted in {currency} that {account} already {moves} at a cost in {cost}. That states the {deal} twice, and "
+    "Beancount {did}."
 )
 # A `{}` sale under NONE booking whose cost the other legs filled, which
 # booking dates the sale's day and books beside the lots (w1/473).
@@ -5462,8 +5463,8 @@ _UNMATCHED_EMPTY_COST = re.compile(r"No position matches (?P<number>-[\d.,]+) (?
 class UncostedLeg:
     """A new leg with no cost in an account holding its commodity at cost (w1/437, w1/440, w1/457, w1/696, w1/703).
 
-    Or one that takes units in beside a leg quoted in them (w1/706), a leg quoted in units another takes in at a cost
-    (w1/710), or a new `{}` sale under NONE booking that the other legs filled the cost of (w1/473).
+    Or one that takes units in beside a leg quoted in them (w1/706), a leg quoted in units another takes in or gives up
+    at a cost (w1/710, w1/711), or a new `{}` sale under NONE booking that the other legs filled the cost of (w1/473).
     """
 
     leg: str  # as written, `Assets:Broker -5 HOOL @ 120 USD`
@@ -5501,6 +5502,7 @@ class UncostedLegRejected(CandidateRejected):
     quoted in them are told the purchase form (w1/706). Units bought at a
     cost with cash quoted in them are bought twice, and a leg written without
     an amount takes both halves: that one is told to drop the price (w1/710).
+    So is one that sells them at a cost for cash quoted in them (w1/711).
     """
 
     def __init__(self, legs: list[UncostedLeg]) -> None:
@@ -5667,7 +5669,7 @@ class _UncostedMove:
 
     Or one that pays with them for units quoted in them (w1/703), or takes
     more of them in for units quoted in them (w1/706), at a cost as well
-    (w1/710).
+    (w1/710), as one that sells them may (w1/711).
     """
 
     entry: Any  # as loaded; as written, when the load found no lot for it
@@ -5680,6 +5682,7 @@ class _UncostedMove:
     bought: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     # What is quoted in the units it takes in, for a purchase (w1/706), which may have a move beside it (w1/709).
     given: tuple[str, ...] = ()
+    sale: bool = False  # what is stated twice gives the units up (w1/711)
 
 
 # Where units go to no asset account: a donation, a fee, a purchase paid in kind (w1/696).
@@ -5713,6 +5716,91 @@ def _cost_not_income(account: str, expenses: str) -> str:
         f"A purchase books no gain, and what {account} takes here is a cost: for a fee, name an expense account such "
         f"as '{expenses}:Fees' instead."
     )
+
+
+def _sold_and_moved(lot: Sequence[Any], sent: Decimal) -> tuple[list[tuple[Any, MovedLot]], list[MovedLot], list[Any]]:
+    """What postings at a cost sell, each with the units it sells, and what they move to other accounts (w1/711).
+
+    `lot` are an entry's booked postings in one commodity. A posting with no
+    price moves the units another one takes in at the same cost; what is left
+    of it, where that is not all of it, comes back as a posting of its own.
+    The last `sent` units of the others move as well, and come back as lots.
+    """
+    arriving: dict[Any, Decimal] = {}
+    for leg in lot:
+        if leg.units.number > 0:
+            arriving[leg.cost] = arriving.get(leg.cost, Decimal(0)) + leg.units.number
+    whole: set[int] = set()  # the postings that move all they give up
+    for leg in lot:
+        if leg.price is None and arriving.get(leg.cost) == -leg.units.number:
+            whole.add(id(leg))
+            del arriving[leg.cost]
+    legs: list[tuple[Any, MovedLot]] = []
+    apart: list[Any] = []
+    for leg in lot:
+        out = -leg.units.number
+        if out <= 0 or id(leg) in whole:
+            continue
+        moved = min(out, arriving.get(leg.cost, Decimal(0))) if leg.price is None else Decimal(0)
+        if moved:
+            arriving[leg.cost] -= moved
+        if moved < out:
+            legs.append((leg, MovedLot(leg.account, out - moved, leg.units.currency, leg.cost)))
+            if moved:
+                apart.append(leg._replace(units=leg.units._replace(number=-moved)))
+    left = sum((part.units for _, part in legs), Decimal(0)) - sent
+    _, away = _cut_lots([part for _, part in legs], left)
+    sold = []
+    for leg, part in legs:
+        count = min(part.units, left)
+        left -= count
+        if count:
+            sold.append((leg, replace(part, units=count)))
+    return sold, away, apart
+
+
+def _unmatched(plain: Sequence[Any], quoted: Sequence[Any]) -> tuple[list[Any], list[Any]]:
+    """Both lists without the pairs that balance by themselves (w1/711).
+
+    `plain` are postings in a commodity with no cost or price, and `quoted`
+    postings quoted in it: one of the first and one more of either, which
+    give up and take in the same units.
+    """
+    from beancount.core.convert import get_weight
+
+    left, paying = list(plain), list(quoted)
+    for leg in plain:
+        beside = (*paying, *left) if any(leg is one for one in left) else ()
+        other = next((one for one in beside if round(get_weight(one).number + leg.units.number, 12) == 0), None)  # type: ignore[no-untyped-call]
+        if other is not None:
+            left = [one for one in left if one is not leg and one is not other]
+            paying = [one for one in paying if one is not other]
+    return left, paying
+
+
+def _sale_prices(units: Sequence[Decimal], total: Decimal, currency: str) -> list[str]:
+    """The price of each of a sale's postings, which fetched `total` in all for the `units` they give up (w1/711).
+
+    One price per unit where it divides exactly, to the cents of the total at
+    least. Else each posting has a `@@` total in cents, the last with what
+    rounding leaves, so that they add up to what was paid.
+    """
+    count = sum(units, Decimal(0))
+    each = _exact_quotient(total, count)
+    if each is not None:
+        each = each.quantize(Decimal(1).scaleb(min(_exponent(each), _exponent(total))))
+        return [f"@ {format(each, 'f')} {currency}"] * len(units)
+    shares = [(total * number / count).quantize(total) for number in units[:-1]]
+    shares.append(total - sum(shares, Decimal(0)))
+    return [f"@@ {format(share, 'f')} {currency}" for share in shares]
+
+
+def _loaded_price(leg: Any) -> str:
+    """The price of a loaded posting as written, a `@@` total where it was divided from one."""
+    number, currency = leg.price.number, leg.price.currency
+    if _exponent(number) < -12:
+        return f"@@ {format(_trimmed(abs(leg.units.number) * number), 'f')} {currency}"
+    return f"@ {format(number, 'f')} {currency}"
 
 
 def _requoted_leg(leg: Any, currency: str, *, priced: bool, day: datetime.date, count: str | None = None) -> str:
@@ -5958,6 +6046,32 @@ def _written_splits(entry: Any) -> list[tuple[list[Any], list[Any]]]:
                 for account in accounts
             ]
     return splits
+
+
+def _written_sale(entry: Any) -> tuple[list[Any], list[str]] | None:
+    """What `entry`, as written, sells at `{}` with no price for proceeds quoted in it, and the proceeds' currencies.
+
+    Beancount reads the `{}` of `-0.1 BTC {}` beside `7000.00 USD @@ 0.1 BTC`
+    as a cost in BTC, and finds no such lot (w1/711). None for any other
+    entry, and for one that gives every posting an amount.
+    """
+    from beancount.core.number import MISSING
+
+    stated = [leg for leg in entry.postings if leg.units is not MISSING]
+    if len(stated) != len(entry.postings) - 1 or not all(isinstance(leg.units.number, Decimal) for leg in stated):
+        return None
+    sales = [
+        leg
+        for leg in stated
+        if leg.units.number < 0 and leg.cost is not None and leg.price is None and _names_no_lot(leg.cost)
+    ]
+    sold = {leg.units.currency for leg in sales}
+    paid_in = [
+        leg.units.currency
+        for leg in stated
+        if leg.units.number > 0 and leg.cost is None and leg.price is not None and leg.price.currency in sold
+    ]
+    return (sales, list(dict.fromkeys(paid_in))) if len(sold) == 1 and paid_in else None
 
 
 def _left_over(postings: list[Any]) -> dict[str, Decimal] | None:
@@ -6739,7 +6853,12 @@ def _uncosted_moves(
     sides twice, and a leg given no amount takes them: `0.1 BTC {60000.00
     USD}` beside `-6000.00 USD @@ 0.1 BTC` leaves it 0.1 BTC and -6000.00 USD.
     That is refused whatever the account holds, and told to drop the price
-    (w1/710).
+    (w1/710). So is a sale: `-0.1 BTC {} @ 70000.00 USD` beside `7000.00 USD
+    @@ 0.1 BTC` leaves the gains leg 3000.00 USD and -0.1 BTC. Where it has no
+    price it is told one as well, what the cash says the units fetched, or
+    the one a gain stated in money makes; at `{}` the load then finds no lot,
+    and it is judged as if it had. Units moved, or bought and sold with no
+    cost for cash of their own, are left out of that sale (w1/711).
 
     A transaction after a refused one is judged as if that one were written
     with its lots, so a batch's next move out of the account is given the
@@ -6812,17 +6931,29 @@ def _uncosted_moves(
         for entry in entries
         if isinstance(entry, Transaction) and own(entry) and _meta_location(entry) not in failed
     }
-    watched = {
-        (leg.account, leg.units.currency)
-        for moved, *trades in moves.values()
-        for group in (*moved.values(), *(side for trade in trades for sides in trade.values() for side in sides))
-        for leg in group
-    }
+    watched = (
+        {
+            (leg.account, leg.units.currency)
+            for moved, *trades in moves.values()
+            for group in (*moved.values(), *(side for trade in trades for sides in trade.values() for side in sides))
+            for leg in group
+        }
+        | {  # The lots sold beside something quoted in their units (w1/711).
+            (leg.account, leg.units.currency)
+            for entry in entries
+            if id(entry) in moves
+            for leg in entry.postings
+            if leg.cost is not None and any(leg.units.currency in trades for trades in moves[id(entry)][1:])
+        }
+    )
     asked: dict[tuple[Any, Any], Any] = {}
     for place, entry in written.items():
         for sides in [*_written_moves(entry, expenses)[0].values(), *_written_splits(entry), *_written_exchange(entry)]:
             asked[place] = entry
             watched |= {(leg.account, leg.units.currency) for side in sides for leg in side}
+        if place in failed and (unlisted := _written_sale(entry)) is not None:
+            asked[place] = entry
+            watched |= {(leg.account, leg.units.currency) for leg in unlisted[0]}
     if not watched:
         return []
     opened: dict[str, Any] = {}
@@ -6926,6 +7057,11 @@ def _uncosted_moves(
             net[leg.account] = net.get(leg.account, Decimal(0)) + leg.units.number
         return net
 
+    def trade(entry: Any, currency: str) -> tuple[list[Any], list[Any]]:
+        # The legs that take in or give up a commodity something is quoted in, and the legs quoted in it.
+        _, paid, received = moves[id(entry)]
+        return paid[currency] if currency in paid else received[currency]
+
     def pays(entry: Any, currency: str, notes: list[str]) -> list[Any]:
         # The postings that give up the lots a payment has to reduce, with the
         # form for them in `notes`; empty when it is written as before.
@@ -6969,17 +7105,18 @@ def _uncosted_moves(
         *,
         moved: Container[str] = (),
         what: str = "a purchase",
+        quoted: Sequence[Any] | None = None,
     ) -> tuple[str, list[Any]]:
         # `_receipt_form` for `legs`, each account's units that have no lot. Income, expenses and the account that
         # was given no amount get money, that one unless it takes the commodity: with no amount still, where it
-        # was left some of `cost_in` as well.
-        group, quoted = moves[id(entry)][2][currency]
+        # was left some of `cost_in` as well. `quoted` are the legs to write in it, where not all quoted in the units.
+        group, every = trade(entry, currency)
         fill = next((leg.account for leg in group if leg.meta.get("__automatic__")), "")
         blank = None if known(fill, currency) else fill
         into = [leg for leg in legs if leg.units.number > 0 and root(leg.account) == assets]
         return _receipt_form(
             [(leg, plain(leg) and leg.account not in moved) for leg in into],
-            [(leg, leg.cost is None and money(leg)) for leg in quoted],
+            [(leg, leg.cost is None and money(leg)) for leg in quoted or every],
             cost_in,
             total,
             day=entry.date,
@@ -6994,7 +7131,7 @@ def _uncosted_moves(
 
     def beside(entry: Any, currency: str) -> list[Any]:
         # The entry's postings that the form for a purchase keeps as they are.
-        traded = {id(leg) for leg in moves[id(entry)][2][currency][1]}
+        traded = {id(leg) for leg in trade(entry, currency)[1]}
         return [
             leg
             for leg in entry.postings
@@ -7002,75 +7139,289 @@ def _uncosted_moves(
             and (leg.cost is not None or leg.price is not None or getattr(leg.units, "currency", None) != currency)
         ]
 
-    def bought_twice(entry: Any, currency: str) -> _UncostedMove | None:
-        # The refusal of a purchase stated by its cost and again by what its
-        # cash is quoted in, where the leg given no amount took both. It has
-        # to take most of each: another posting may pay for the lot, or take
-        # the units the cash bought, and leave it only a difference. An asset
-        # account may pay for the lot and take units of its own, bought apart:
-        # it did where it took a tenth more than the lot, or, holding such
-        # units already, a tenth fewer.
-        group, quoted = moves[id(entry)][2][currency]
+    def held_in(account: str, currency: str, cost_in: str) -> list[Any]:
+        # The lots of a commodity an account holds at a cost in one currency, oldest first.
+        return [lot for lot in _positive_lots(lots.get((account, currency), ())) if lot.cost.currency == cost_in]
+
+    def books_gain(leg: Any, currency: str) -> bool:
+        # Whether a leg is income stated in a currency, as a gains leg with its amount is.
+        plainly = leg.cost is None and leg.price is None and not (leg.meta or {}).get("__automatic__")
+        return plainly and root(leg.account) == income and leg.units.currency == currency
+
+    def sells(leg: Any) -> bool:
+        # Whether a booked leg gives up units of a lot its account holds; else it opens a short.
+        held = held_in(leg.account, leg.units.currency, leg.cost.currency)
+        return leg.units.number < 0 and any(lot.cost == leg.cost for lot in held)
+
+    def as_loaded(entry: Any) -> Any | None:
+        # `entry`, a sale at `{}` with no price that the load found no lot for
+        # (`_written_sale`), as it would book with a lot costed in what it was
+        # paid in: the one its form names. None where no such lots cover it.
+        sales, paid_in = _written_sale(entry) or ([], [])
+        if not all(matches(leg.account) for leg in sales):
+            return None
+        for cost_in in paid_in:
+            legs: list[Any] = []
+            blank = None
+            for leg in entry.postings:
+                if not isinstance(getattr(leg.units, "number", None), Decimal):
+                    blank = leg
+                elif not any(leg is sale for sale in sales):
+                    legs.append(leg)
+                else:
+                    held, out = held_in(leg.account, leg.units.currency, cost_in), -leg.units.number
+                    named = {_lot_spec(lot.cost): lot.cost for lot in held}
+                    parts = [
+                        MovedLot(leg.account, count, leg.units.currency, named[spec])
+                        for count, spec in _lots_to_sell(held, out, booking(leg.account))[0]
+                        if spec in named
+                    ] or _lots_taken(leg.account, held, out, booking(leg.account))
+                    if sum((lot.units for lot in parts), Decimal(0)) < out:
+                        break
+                    legs += [leg._replace(units=Amount(-lot.units, lot.currency), cost=lot.cost) for lot in parts]
+            else:
+                left = _left_over(legs)
+                if blank is None or left is None:
+                    return None
+                meta = {**blank.meta, "__automatic__": True}
+                legs += [
+                    blank._replace(units=Amount(-number, currency), cost=None, price=None, meta=meta)
+                    for currency, number in left.items()
+                ]
+                return entry._replace(postings=legs)
+        return None
+
+    def left_for(account: str, left: Decimal, currency: str, others: Sequence[Any]) -> str:
+        # What a posting given no amount takes once the entry is written as told, `others` being left over besides.
+        held = [f"{format(left, 'f')} {currency}"] if left else []
+        held += [f"the {leg.units.currency} left over" for leg in others]
+        if held:
+            return f" {account}, with no amount, then takes {' and '.join(held)}."
+        return f" Nothing is then left for {account}: leave it out."
+
+    def resold(
+        entry: Any,
+        lot: Sequence[Any],
+        into: Sequence[tuple[str, Decimal]],
+        fill: Any,
+        cash: tuple[Decimal, Decimal, Sequence[Any]],
+        spent: tuple[Decimal, Decimal | None],
+        plain: Decimal,
+        gains: Sequence[Any],
+        others: Sequence[Any],
+    ) -> str:
+        # What the refusal of a sale stated twice says once its cash is in
+        # money: the sale at a price, where it has none, and what the gains
+        # leg takes. `lot` are the postings at a cost and `into` what goes to
+        # other accounts with its lot; `cash` is what was received, the units
+        # that is quoted at, and all the legs quoted in them; `spent` other
+        # units and their worth, `plain` what the postings in money take, and
+        # `gains` the income legs with an amount; `others` is what `fill`, the
+        # leg given no amount, was left in other currencies. Where none of the
+        # `gains` books the gain and that leg is a fee or the cash, it is told
+        # its amounts, and the gain gets a posting.
+        currency, cost_in = lot[0].units.currency, lot[0].cost.currency
+        money, coin, quoted = cash
+        rest, worth = spent
+        cents = Decimal(1).scaleb(min(_exponent(money), -2))
+        each = money / coin
+        due = sum((get_weight(leg).number for leg in quoted), Decimal(0))  # type: ignore[no-untyped-call]
+        sold, away, apart = _sold_and_moved(lot, sum((number for _, number in into), Decimal(0)))
+        # What the entry says it brought in, beside units sold that no posting
+        # takes. Those are worth what the cash paid for each, unless `plain` is
+        # for them; a price rounded to six digits leaves some by itself.
+        seen = money + plain + each * (due - coin) + (each * rest if worth is None else worth)
+        out = sum((part.units for _, part in sold), Decimal(0))
+        gap = out - due - rest
+        gap = each * gap if abs(gap) * 10**6 > out else Decimal(0)
+        own = root(fill.account) == income
+        fetched = priced = sum((part.units * leg.price.number for leg, part in sold if leg.price), Decimal(0))
+        if unpriced := any(leg.price is None for leg, _ in sold):
+            beyond = max(plain, Decimal(0))
+            if gap > (2 * beyond if own else beyond):
+                beyond = gap
+            elif gap < 0 and (gains or not own):
+                beyond += gap  # The leg given no amount gave those up, and was not the gains leg.
+            fetched = seen - plain + beyond
+        fetched = fetched.quantize(cents)
+        short = (fetched - seen).quantize(cents)
+        short = short if abs(short) * 10**6 > fetched else Decimal(0)
+        cost = sum((part.units * part.cost.number for _, part in sold), Decimal(0))
+        gain = fetched - cost
+        booked = sum((leg.units.number for leg in gains), Decimal(0))
+        main = max(gains, key=lambda leg: abs(leg.units.number)).account if gains else None
+        if all(2 * abs(booked + made) > abs(made) for made in (gain, each * out - cost)):
+            main = None  # The gain is not among them: a rebate, say.
+        rebates = sum((leg.units.number for leg in gains if leg.account != main), Decimal(0))
+        if main and unpriced:
+            # The gain is stated in money and gives the price, unless that
+            # leaves the leg with no amount a cost below zero, or such income.
+            left = cost - booked - seen
+            fits = (left < 0) is own or root(fill.account) not in (income, expenses)
+            if not left or (fits and abs(left) * 10**6 > fetched):
+                gain, short, rebates = rebates - booked, left, Decimal(0)
+                fetched = cost + gain
+        said = ""
+        if unpriced or not (own or main or not gain):
+            legs: dict[Any, list[Any]] = {}  # each posting that sells: its account, units, lot and price
+            typed = {leg.meta["lineno"]: leg for leg in getattr(written.get(_meta_location(entry)), "postings", ())}
+            for leg, part in sold:
+                line, key, spec = leg.meta["lineno"], len(legs), _lot_spec(part.cost)
+                if line in typed and typed[line].cost and _names_no_lot(typed[line].cost) and not (into or apart):
+                    held, number, method = (
+                        held_in(part.account, currency, cost_in),
+                        -typed[line].units.number,
+                        booking(part.account),
+                    )
+                    if _lots_to_sell(held, number, method)[0] == [(number, "{}")]:
+                        key, spec = -line, "{}"
+                    else:
+                        said = (
+                            f" {method.name} booking matches {{}} only to {_empty_cost_matches(method)}, and "
+                            f"{part.account} holds {len(held)} {currency} lots."
+                        )
+                price = _loaded_price(leg) if leg.price else ""
+                legs.setdefault(key, [part.account, Decimal(0), spec, price])[1] += part.units
+            open_units = [units for _, units, _, price in legs.values() if not price]
+            total = max((fetched - priced).quantize(cents), cents)
+            prices = iter(_sale_prices(open_units, total, cost_in) if open_units else ())
+            sales = [leg_of(entry, currency, account, -units) for account, units, _, _ in legs.values()]
+            specs = {id(sale): spec for sale, (_, _, spec, _) in zip(sales, legs.values(), strict=True)}
+            beside = [_leg_at_cost(leg) for leg in (*apart, *_move_legs(away, into))]
+            if main or not own:
+                amounts = [(short, cost_in)] if short else []
+                amounts += [(leg.units.number, leg.units.currency) for leg in others]
+                beside += [f"{fill.account} {format(_to_cents(number), 'f')} {name}" for number, name in amounts]
+            said += " " + _sale_hint(
+                entry,
+                sales,
+                lambda sale, _: ([(-sale.units.number, specs[id(sale)])], [], False),
+                income=income,
+                gains=main or (fill.account if own else None),
+                prices=[price or next(prices) for _, _, _, price in legs.values()],
+                beside=beside,
+            )
+            if main or not own:
+                if not amounts:
+                    said += f" Nothing is then left for {fill.account}: leave it out."
+                return said + left_for("The gains leg", _to_cents((-gain - rebates).quantize(cents)), cost_in, [])
+        said += left_for(fill.account, _to_cents((short - gain - booked).quantize(cents)), cost_in, others)
+        if own and not main and short * 10**4 > fetched:
+            fee = shlex.quote(f"{expenses}:Fees {format(short, 'f')} {cost_in}")
+            said += (
+                f" That is {format(short, 'f')} {cost_in} less than the gain at the sale's price: for a fee, add {fee}."
+            )
+        return said
+
+    def stated_twice(entry: Any, currency: str, *, unfound: bool = False) -> _UncostedMove | None:
+        # The refusal of a purchase or sale stated by its cost and again by
+        # what its cash is quoted in, where the leg given no amount took both.
+        # It has to take most of each: another posting may pay for the lot, or
+        # take the units the cash bought, and leave it only a difference. An
+        # asset account may pay for the lot and take units of its own, bought
+        # apart: it did where it took a tenth more than the lot, or, holding
+        # such units already, a tenth fewer. What a sale leaves is judged by
+        # its price, not by its cost, and without the gain (w1/711). `unfound`
+        # says the load found no lot for it (`as_loaded`).
+        group, quoted = trade(entry, currency)
         fill = next((leg for leg in group if leg.meta.get("__automatic__")), None)
         if fill is None:
             return None
         fills = [leg for leg in _fills(entry) if leg.meta["lineno"] == fill.meta["lineno"]]
-        for owed in fills:
-            cost_in = owed.units.currency
-            both = (currency, cost_in)
-            lot = [
-                leg
-                for leg in entry.postings
-                if isinstance(leg.cost, Cost) and (leg.units.currency, leg.cost.currency) == both
-            ]
-            cash = [leg for leg in quoted if leg.cost is None and leg.units.currency == cost_in]
-            count = sum((leg.units.number for leg in lot), Decimal(0))
-            cost = sum((get_weight(leg).number for leg in lot), Decimal(0))  # type: ignore[no-untyped-call]
-            paid = -sum((leg.units.number for leg in cash), Decimal(0))
-            coin = -sum((get_weight(leg).number for leg in cash), Decimal(0))  # type: ignore[no-untyped-call]
-            if (
-                min(count, cost, paid, coin) <= 0
-                or -2 * owed.units.number <= min(cost, paid)
-                or 2 * fill.units.number <= min(count, coin)
-            ):
-                continue
-            more = fill.units.number - count
-            if root(fill.account) == assets and 10 * (abs(more) if known(fill.account, currency) else more) > count:
-                continue
+        costed = [leg for leg in entry.postings if isinstance(leg.cost, Cost) and leg.units.currency == currency]
+        for cost_in, way in itertools.product(dict.fromkeys(leg.cost.currency for leg in costed), (1, -1)):
+            lot = [leg for leg in costed if leg.cost.currency == cost_in]
+            paying, parts = list(quoted), [(leg, leg.units.number, leg.cost.number) for leg in lot]
             net = nets([leg for leg in group if leg is not fill])
             spare = [leg_of(entry, currency, account, number) for account, number in net.items() if number]
+            if way < 0:
+                # A sale leaves out units the entry moves at a cost, and those
+                # with none that one other posting balances: a deal of its own.
+                parts = [(leg, -part.units, leg.cost.number) for leg, part in _sold_and_moved(lot, Decimal(0))[0]]
+                spare, paying = _unmatched(spare, quoted)
+                if any(get_weight(leg).number < 0 for leg in paying):  # type: ignore[no-untyped-call]
+                    continue  # Units it buys as well, not told apart.
+            cash = [leg for leg in paying if leg.cost is None and leg.units.currency == cost_in]
+            owed = sum((leg.units.number for leg in fills if leg.units.currency == cost_in), Decimal(0))
+            count = sum((number for _, number, _ in parts), Decimal(0))
+            cost = sum((number * each for _, number, each in parts), Decimal(0))
+            paid = -sum((leg.units.number for leg in cash), Decimal(0))
+            coin = -sum((get_weight(leg).number for leg in cash), Decimal(0))  # type: ignore[no-untyped-call]
+            if min(way * count, way * paid, way * coin) <= 0:
+                continue
+            value, gains = cost, []
+            if sale := way < 0 and any(sells(leg) for leg, _, _ in parts):
+                value = sum((n * (leg.price.number if leg.price else paid / coin) for leg, n, _ in parts), Decimal(0))
+                gains = [leg for leg in entry.postings if books_gain(leg, cost_in)]
+            booked = sum((leg.units.number for leg in gains), Decimal(0))
+            plain = -(cost + owed + booked)  # What the other postings take in that currency.
+            if (
+                way * value <= 0
+                or 2 * way * (value + plain) <= min(way * value, way * paid)
+                or 2 * way * fill.units.number <= min(way * count, way * coin)
+            ):
+                continue
+            more, most = way * (fill.units.number - count), way * count
+            if root(fill.account) == assets and 10 * (abs(more) if known(fill.account, currency) else more) > most:
+                continue
+            into: list[tuple[str, Decimal]] = []
+            others = [leg for leg in fills if leg.units.currency not in (currency, cost_in)]
+            if way < 0:
+                arrived = [leg for leg in spare if leg.units.number > 0 and root(leg.account) == assets]
+                over = sum((leg.units.number for leg in spare), Decimal(0))
+                last = next((leg for leg in spare if round(leg.units.number - over - count + coin, 12) == 0), None)
+                last = last if last in arrived or known(fill.account, currency) else None
+                if not over:
+                    spare = []  # They balance without the sale.
+                elif last and root(fill.account) not in (income, expenses):
+                    # The others balance: its units came from, or went to, the account given no amount.
+                    others = [*others, leg_of(entry, currency, fill.account, -last.units.number)]
+                    spare = [leg for leg in spare if leg is not last]
+                elif sale and any(leg.price is None for leg, _, _ in parts):
+                    # Units that arrive in another asset account take their lot along, as in a payment (w1/703).
+                    into = [(leg.account, leg.units.number) for leg in arrived]
+                    spare = [leg for leg in spare if leg not in arrived]
+            rest = sum((leg.units.number for leg in spare), Decimal(0))
             worth: Decimal | None = Decimal(0)
             received: list[Any] = []
-            if not spare and len(cash) == len(quoted):
+            if not spare and len(cash) == len(paying):
                 form = _drop_price([_leg_at_cost(leg) for leg in cash], currency, cost_in)
                 form = f"{form[0].upper()}{form[1:]}."
             else:
                 # Units with neither a cost nor a price beside the lot are worth what the cash paid for each.
-                worth = paid * sum(net.values(), Decimal(0)) / coin if len(cash) == len(quoted) else Decimal(0)
+                worth = paid * rest / coin if len(cash) == len(paying) else Decimal(0)
                 worth = _to_cents(worth.quantize(Decimal(1).scaleb(min(_exponent(paid), -2)))) or None
-                form, received = costs(entry, currency, spare, cost_in, worth)
-            if worth is None:
+                form, received = costs(entry, currency, spare, cost_in, worth, quoted=paying)
+            if sale:
+                form += resold(entry, lot, into, fill, (-paid, -coin, paying), (rest, worth), plain, gains, others)
+            elif worth is None:
                 form += f" {_keep_others(fill.account)} Leave {fill.account} out if nothing is left for it."
             else:
-                left = _to_cents(owed.units.number + paid - worth)
-                held = [f"{format(left, 'f')} {cost_in}"] if left else []
-                held += [f"the {name} left over" for name in (leg.units.currency for leg in fills) if name not in both]
-                if held:
-                    form += f" {fill.account}, with no amount, then takes {' and '.join(held)}."
-                else:
-                    form += f" Nothing is then left for {fill.account}: leave it out."
-                if left > 0 and root(fill.account) == income:
+                left = _to_cents(owed + paid - worth)
+                form += left_for(fill.account, left, cost_in, others)
+                if left > 0 and way > 0 and root(fill.account) == income:
                     form += f" {_cost_not_income(fill.account, expenses)}"
-            why = _TWICE_PURCHASED.format(
+            took = [f"{format(fill.units.number, 'f')} {currency}"]
+            took += [f"{format(_to_cents(owed), 'f')} {cost_in}"] if owed else []
+            did = (
+                f"balanced it by filling {fill.account}, which was given no amount, with "
+                f"{'both: ' if owed else ''}{' and '.join(took)}"
+            )
+            if unfound:
+                did = f"reads the {{}} of a sale with no price as a cost in {currency}, which no lot has"
+            why = _STATED_TWICE.format(
                 currency=currency,
-                account=" and ".join(dict.fromkeys(leg.account for leg in lot)),
+                account=" and ".join(dict.fromkeys(leg.account for leg in lot if way > 0 or leg.units.number < 0)),
+                moves="takes in" if way > 0 else "gives up",
                 cost=cost_in,
-                filled=fill.account,
-                units=f"{format(fill.units.number, 'f')} {currency} and {_to_cents(owed.units.number):f} {cost_in}",
+                deal="purchase" if way > 0 else "sale",
+                did=did,
             )
             kept = [leg for leg in quoted if leg.cost is None]
-            postings = (*received, *kept, *beside(entry, currency))
-            return _UncostedMove(entry, cash[0], (), postings, form, why, given=(cost_in,))
+            carried = _move_legs(_sold_and_moved(lot, sum((n for _, n in into), Decimal(0)))[1], into) if into else []
+            taken = [leg for leg in carried if leg.units.number > 0]
+            postings = (*received, *taken, *kept, *beside(entry, currency))
+            return _UncostedMove(entry, cash[0], (), postings, form, why, given=(cost_in,), sale=way < 0)
         return None
 
     def receives(entry: Any, currency: str) -> _UncostedMove | None:
@@ -7196,7 +7547,10 @@ def _uncosted_moves(
         if not reduced:
             if _meta_location(entry) in refused:
                 return None
-            found = (bought_twice(entry, currency) or receives(entry, currency) for currency in receipts)
+            found = (
+                stated_twice(entry, currency) or (receives(entry, currency) if currency in receipts else None)
+                for currency in (*receipts, *payments)
+            )
             return next((move for move in found if move is not None), None)
         kept = [
             leg
@@ -7236,6 +7590,7 @@ def _uncosted_moves(
     loaded = {_meta_location(entry) for entry in entries if isinstance(entry, Transaction)} if asked else set()
     missing = sorted((entry for place, entry in asked.items() if place not in loaded), key=entry_sortkey)
     found: list[_UncostedMove] = []
+    refilled: list[Any] = []
     for entry in heapq.merge(entries, missing, key=entry_sortkey) if missing else entries:
         if isinstance(entry, Open):
             opened[entry.account] = entry
@@ -7261,6 +7616,11 @@ def _uncosted_moves(
                     *written_as, income=income, expenses=expenses, operating=None if place in failed else operating
                 )
             move = move or _unfound_exchange(*written_as, income=income, expenses=expenses)
+            if move is None and place in failed and (sale := as_loaded(asked[place])) is not None:
+                moves[id(sale)] = moving(sale)
+                refilled.append(sale)  # Kept, so that no later entry gets its id.
+                quoted_in = itertools.chain(*moves[id(sale)][1:])
+                move = next((twice for name in quoted_in if (twice := stated_twice(sale, name, unfound=True))), None)
             if move is None and asked[place] is entry:
                 continue
         if move is None and any(moves.get(id(entry), ())):
@@ -8380,11 +8740,11 @@ def validate_candidate(
     lot across (w1/696), one that pays with them for units quoted in them,
     with the sale form (w1/703), and one that takes more of them in for units
     quoted in them, with the purchase form (w1/706), also where a leg given
-    no amount took some of them (w1/710). One that has such units at a cost as
-    well is told to drop the price that states them twice. A return of capital,
-    ticker change or merger that names no lot, bare or as `{}`, is refused
-    with the lot, or told it after the sale form where it may be a sale
-    (w1/705).
+    no amount took some of them (w1/710). One that buys or sells such units at
+    a cost as well is told to drop the price that states them twice, and what
+    a sale fetched (w1/711). A return of capital, ticker change or merger that
+    names no lot, bare or as `{}`, is refused with the lot, or told it after
+    the sale form where it may be a sale (w1/705).
 
     `inspect` is handed the candidate's loaded entries, in the order every
     read sees them, so a caller can judge the write against the ledger as it
@@ -8953,7 +9313,7 @@ def validate_candidate(
             # Booking may regroup the postings by currency; their lines keep the order they were written in.
             order = sorted({at for other in entry.postings if isinstance(at := (other.meta or {}).get("lineno"), int)})
             # A lot moved beside a purchase books no gain that a leg given no amount could take (w1/709).
-            sale = posting.units.number < 0 and not (move is not None and move.given)
+            sale = move.sale if move is not None and move.given else posting.units.number < 0
             if move is not None:
                 leg, tail, hint = _moved_leg(move)
             elif priced:

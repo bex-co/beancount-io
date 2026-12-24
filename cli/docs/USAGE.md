@@ -3038,6 +3038,21 @@ as before, and so is a purchase with every amount stated. Two deals in the same
 coin and currency settled through one blank posting can read the same as one
 stated twice; give that posting its amounts.
 
+A sale is stated once too. The lot has its cost, so `7000.00 USD @@ 0.1 BTC`
+beside `-0.1 BTC {} @ 70000.00 USD` gives up the coin a second time, and a blank
+`Income:Gains` would take the lot's 3000.00 USD and -0.1 BTC, a loss where `report
+capital-gains` has a gain. That is refused the same way: drop the BTC price from
+`'Assets:Cash 7000.00 USD'`, and `Income:Gains` takes -4000.00 USD, as in the
+report. A sale with no price is given one, what the cash says each unit fetched
+(`'Assets:Exchange -0.1 BTC {30000.00 USD, 2025-01-10} @ 70000.00 USD'`), or an
+`@@` total for each lot where that does not divide exactly. A fee in the coin is
+given its value, and a gain already stated in money sets the price. Proceeds in
+another currency, a swap written in the lot's own currency, a sale with every
+amount stated, and a short or its cover stated once are written as before. So are
+proceeds in a second coin (`2 ETH @ 0.05 BTC`) beside a lot sold at a cost in
+dollars, which leave the same two halves in a blank posting: write those in
+dollars.
+
 A transfer names its lot in both postings. `Assets:OldBroker -4 VTI` beside
 `Assets:NewBroker 4 VTI` balances, but Beancount reduces no lot for it: the old
 account keeps its whole lot beside `-4 VTI`, and the new one gets shares with no
