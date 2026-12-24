@@ -361,8 +361,13 @@ loaded entry holds instead of losing it. The same load records, under `bea_rewri
 written form of each directive a plugin edited at its own location and date (an
 amortized first month, a categorized leg, a linked document), as booking handed
 it to the plugins, whether the plugin returned an edited copy or changed the
-directive it was given. `list --on-disk` answers those rows and
-filters them in that form.
+directive it was given. A directive that several loaded entries claim, such as
+an edited entry and its copy, is recorded too, even when one of them is
+unedited. `list --on-disk` answers those rows and filters them in that form,
+one row for each directive. Plain `list` uses the record to choose which loaded
+entry stands for the line, and marks the others `generated`
+(`ledger.reader.told_apart`). `update --id` and `import` still count only the
+entries at a shared line that the line itself spells.
 
 Beancount asks a plugin for errors with `source`, `message` and `entry`, and
 checks none of them. Every load completes an error that lacks one, as it leaves

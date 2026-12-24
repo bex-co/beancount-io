@@ -647,8 +647,9 @@ def _load_with_sources(
 #: plugin read by path (w1/499, w1/500), one no written form of the directives
 #: its plugins replaced (w1/509), one none of those they edited in place
 #: (w1/714), one a plugin's error without the fields it lacked (w1/715), one no
-#: word of which plugin returned each error (w1/716).
-_MANAGED_CACHE_FORMAT = 12
+#: word of which plugin returned each error (w1/716), one no written form of a
+#: directive a plugin left several entries for (w1/721).
+_MANAGED_CACHE_FORMAT = 13
 
 
 def _managed_cache_file(entry: Path) -> Path | None:
@@ -1184,7 +1185,9 @@ HELD_BACK_KEY = "bea_held_back"
 #: Options key listing the written directives a load's plugins edited at their
 #: own location and date, each as booking handed it to the plugins: whether the
 #: plugin returned an edited copy (w1/509) or changed the directive it was
-#: given (w1/714), the loaded one is not what the line writes.
+#: given (w1/714), the loaded one is not what the line writes. A directive that
+#: several loaded entries claim is here too, even when one of them is unedited:
+#: only this record says which one (w1/721).
 REWRITTEN_KEY = "bea_rewritten"
 
 
@@ -1374,20 +1377,30 @@ class _HeldBack:
         return found
 
     def finish(self, entries: list[Any]) -> None:
-        written = {key: entry for entry in self.inputs if (key := written_at(entry)) is not None}
+        # As each was handed over, its location included: a plugin that gives an
+        # entry another line in place has dropped the one its own line writes.
+        edited = self.edited()
+        written: dict[Any, Any] = {}
+        moved: set[Any] = set()
+        for entry in self.inputs:
+            as_handed = edited.get(id(entry), entry)
+            if (key := written_at(as_handed)) is None:
+                continue
+            written[key] = as_handed
+            if as_handed is not entry and written_at(entry) != key:
+                moved.add(key)
         kept: dict[Any, list[Any]] = {}
         for entry in entries:
             kept.setdefault(written_at(entry), []).append(entry)
         # A written directive a plugin edited at its own location and date:
         # the amortized first month, a categorized leg, a linked document.
         # Reads show the edit; `list --on-disk` answers with what the line
-        # writes (w1/509), also for one edited and then dropped (w1/714).
-        edited = self.edited()
+        # writes (w1/509), and once when several loaded entries claim the line
+        # (w1/721).
         rewritten = [
             as_handed
-            for key, entry in written.items()
-            for as_handed in (edited.get(id(entry), entry),)
-            if not any(_unchanged(copy, as_handed) for copy in kept.get(key, (entry,)))
+            for key, as_handed in written.items()
+            if (copies := kept.get(key)) and (len(copies) > 1 or not _unchanged(copies[0], as_handed))
         ]
         if rewritten:
             self.options[REWRITTEN_KEY] = rewritten
@@ -1401,7 +1414,8 @@ class _HeldBack:
         held: list[tuple[str, Any]] = []
         for key in dropped:
             culprit, present = None, True
-            for name, keys in stages:
+            # The stages show a moved entry only where it ended, not who moved it.
+            for name, keys in () if key in moved else stages:
                 if key in keys:
                     present = True
                 elif present:
@@ -2084,8 +2098,9 @@ def _changed_since(snapshot: LedgerSnapshot) -> bool:
 #: read by path (w1/499, w1/500), one no written form of the directives its
 #: plugins replaced (w1/509), one none of those they edited in place (w1/714),
 #: one a plugin's error without the fields it lacked (w1/715), one no word of
-#: which plugin returned each error (w1/716).
-_ENGINE_CACHE_MARK = b"\nbea-engine-load 10\n"
+#: which plugin returned each error (w1/716), one no written form of a directive
+#: a plugin left several entries for (w1/721).
+_ENGINE_CACHE_MARK = b"\nbea-engine-load 11\n"
 
 
 def _engine_wrote(cache: Path) -> bool:

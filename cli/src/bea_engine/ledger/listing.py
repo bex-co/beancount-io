@@ -155,10 +155,8 @@ def answer(
     from bea_engine import managed_load
 
     loaded, load_errors, options = managed_load.load_file(file)
-    entries, errors = list(loaded), list(load_errors)
-    shared = reader.shared_locations(entries)
-    if shared:
-        filters["shared"] = shared
+    errors = list(load_errors)
+    entries, copies = reader.told_apart(loaded, options)
     if directive_type == "transaction":
         # Booking order, whatever the walk below keeps: whether a posting
         # reduces a lot depends on what the ledger held before it (w1/406).
@@ -174,26 +172,16 @@ def answer(
     if on_disk_only:
         # Before the limit: truncation must count answerable rows, not rows
         # the filter is about to drop.
-        entries = [entry for entry in entries if not reader.entry_generated(entry, directive_type, shared)]
-        # A written row a plugin replaced in place (an amortized first month,
-        # a categorized leg, a linked document) reads as its lines write it,
-        # filters included, as grep finds it (w1/509). It takes the loaded
-        # row's place in the booking-order walk too, which dates lots (w1/406).
-        rewritten = reader.rewritten(options)
-        if rewritten:
-            as_written = {
-                id(entry): written
-                for entry in entries
-                if (written := rewritten.get(managed_load.written_at(entry))) is not None
-            }
-            entries = [as_written.get(id(entry), entry) for entry in entries]
-            if "ledger" in filters:
-                filters["ledger"] = [as_written.get(id(entry), entry) for entry in filters["ledger"]]
+        entries = [entry for entry in entries if not reader.entry_generated(entry, directive_type, copies=copies)]
+        # A written row a plugin edited in place (an amortized first month, a
+        # categorized leg, a linked document) reads as its lines write it,
+        # filters included, as grep finds it (w1/509), once however many
+        # entries a plugin left at its line (w1/721).
+        if rewritten := reader.rewritten(options):
+            entries = [rewritten.get(managed_load.written_at(entry), entry) for entry in entries]
         # A written line a plugin consumed is on disk too, though no loaded
-        # entry holds it: grep finds it, so this answer lists it (w1/479), as
-        # written if a plugin edited the entry before dropping it (w1/714).
+        # entry holds it: grep finds it, so this answer lists it (w1/479).
         for plugin, entry in reader.held_back(options):
-            entry = rewritten.get(managed_load.written_at(entry), entry)
             if not reader.entry_generated(entry, directive_type):
                 held[id(entry)] = plugin
                 entries.append(entry)
@@ -201,6 +189,13 @@ def answer(
             from beancount.core.data import entry_sortkey
 
             entries.sort(key=entry_sortkey)
+        if "ledger" in filters:
+            # What booking walked: every written transaction, before any plugin.
+            # A copy's lots, or a held-back purchase left out, would date a lot
+            # by what a plugin made of the ledger (w1/406).
+            filters["ledger"] = entries
+    elif copies:
+        filters["copies"] = copies
     if newest:
         # Every lister walks in order and stops at the limit, so the walk
         # itself is what decides which end of the ledger a cut listing keeps.

@@ -1,4 +1,4 @@
-"""`list --on-disk` answers each row as its lines write it, whatever a plugin made of it (w1/509, w1/714).
+"""`list --on-disk` answers each row as its lines write it, whatever a plugin made of it (w1/509, w1/714, w1/721).
 
 `--on-disk` picked the written rows but answered each with the loaded entry,
 after every plugin had run. A row the plugins dropped (w1/479) was answered as
@@ -7,8 +7,11 @@ ways, and the filters matched names no file line holds: a categorizer's
 account, a payee rewrite, an `open` rename, a `link_documents` link. Each
 written row a plugin replaced in place now reads as booking handed it to the
 plugins. A plugin that edited the entry it was handed, instead of returning a
-new one, still had its edits listed (w1/714): both now list alike. The repro
-tests drive the real `bea` command; the load record is checked in-process.
+new one, still had its edits listed (w1/714): both now list alike. An entry a
+plugin edited and also copied to the same line and date was in neither listing
+as the file's own (w1/721): one row now stands for each line, whatever a plugin
+left there. The repro tests drive the real `bea` command; the load record is
+checked in-process.
 """
 
 from __future__ import annotations
@@ -20,6 +23,8 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from bea_engine import managed_load
 from tests.report_helpers import bea
@@ -582,6 +587,202 @@ def test_every_edit_a_plugin_makes_lists_like_the_ledger_without_the_plugin(tmp_
         assert edited == rows, how
         assert edited_details.replace(" (held back by editor)", "") == details, how
         assert (edited_opens, edited_customs) == (opens, customs), how
+
+
+#: Does to the `Cafe` entry, and to each `note`, what its config names.
+SHARER = """\
+from beancount.core.data import Note, Transaction
+
+__plugins__ = ["share"]
+
+
+def food(entry):
+    return [p._replace(account=p.account.replace("Uncategorized", "Food")) for p in entry.postings]
+
+
+def share(entries, options_map, how):
+    out = []
+    for e in entries:
+        if isinstance(e, Note):
+            out += [e, e]
+        elif not isinstance(e, Transaction) or e.payee != "Cafe":
+            out.append(e)
+        elif how == "replaced":
+            out += [e._replace(postings=food(e)), e._replace(postings=food(e), narration="copy")]
+        elif how == "in place":
+            e.postings[:] = food(e)
+            out += [e, e._replace(narration="copy")]
+        elif how == "copied":
+            out += [e, e._replace(narration="copy")]
+        elif how == "copied first":
+            out += [e._replace(postings=food(e), narration="copy"), e]
+        elif how == "stamped first":
+            out += [e._replace(meta={**e.meta, "stamped": True}), e]
+        elif how == "twice":
+            out += [e, e]
+    return out, []
+"""
+#: The forecast copies its template to other dates, and `Expenses:Rent` is opened by `auto_accounts`.
+SHARED = """\
+option "insert_pythonpath" "TRUE"
+plugin "sharer" "HOW"
+plugin "fava.plugins.forecast"
+plugin "beancount.plugins.auto_accounts"
+2026-01-01 open Assets:Bank
+2026-01-01 open Expenses:Food USD
+2026-01-01 open Expenses:Uncategorized USD
+2026-01-05 * "Cafe" "coffee"
+  Expenses:Uncategorized  5.00 USD
+  Assets:Bank            -5.00 USD
+2026-01-06 # "Landlord" "Rent [MONTHLY REPEAT 2 TIMES]"
+  Expenses:Rent  10.00 USD
+  Assets:Bank
+2026-01-07 note Assets:Bank "called"
+"""
+
+
+@pytest.mark.parametrize(
+    ("how", "loaded"),
+    [
+        # Which loaded rows stand at line 8: narration, first account, whether a plugin made it.
+        ("replaced", [("coffee", "Expenses:Food", False), ("copy", "Expenses:Food", True)]),
+        ("in place", [("coffee", "Expenses:Food", False), ("copy", "Expenses:Food", True)]),
+        ("copied", [("coffee", "Expenses:Uncategorized", False), ("copy", "Expenses:Uncategorized", True)]),
+        ("copied first", [("copy", "Expenses:Food", True), ("coffee", "Expenses:Uncategorized", False)]),
+        ("stamped first", [("coffee", "Expenses:Uncategorized", True), ("coffee", "Expenses:Uncategorized", False)]),
+        ("twice", [("coffee", "Expenses:Uncategorized", False), ("coffee", "Expenses:Uncategorized", True)]),
+    ],
+)
+def test_an_entry_a_plugin_copies_at_its_own_line_is_on_disk_once(
+    tmp_path: Path, how: str, loaded: list[tuple[str, str, bool]]
+) -> None:
+    file = _ledger(tmp_path, SHARED.replace("HOW", how), sharer=SHARER)
+    coffee = '2026-01-05 * "Cafe" "coffee"\n  Expenses:Uncategorized   5.00 USD\n  Assets:Bank             -5.00 USD\n'
+
+    rows = _bea(tmp_path, "list", "transaction", "--on-disk", "--sort", "oldest")
+    assert [(row["narration"], _legs(row)[0], row["meta"], row["source"]["lineno"]) for row in rows] == [
+        ("coffee", ("Expenses:Uncategorized", "5.00"), {}, 8),
+        ("Rent [MONTHLY REPEAT 2 TIMES]", ("Expenses:Rent", "10.00"), {}, 11),
+    ]
+    assert not any("generated" in row or "held_back_by" in row for row in rows)
+    details = _bea(tmp_path, "list", "transaction", "--on-disk", "--details", as_json=False)
+    assert details.count('"Cafe"') == 1 and f"; {file.resolve()}:8\n{coffee}" in details
+
+    rows = _bea(tmp_path, "list", "transaction", "--sort", "oldest")
+    here = [row for row in rows if row["payee"] == "Cafe"]
+    assert [(row["narration"], _legs(row)[0][0], row.get("generated", False)) for row in here] == loaded
+    # A copy on another date is told by its date, as before.
+    assert [(row["date"], "generated" in row) for row in rows if row["payee"] == "Landlord"] == [
+        ("2026-01-06", False),
+        ("2026-02-06", True),
+    ]
+    table = _bea(tmp_path, "list", "transaction", "--account", "Bank", "--search", "cafe", as_json=False)
+    assert table.count("generated") == 1
+
+
+def test_a_directive_of_another_kind_that_a_plugin_returns_twice_is_on_disk_once(tmp_path: Path) -> None:
+    _ledger(tmp_path, SHARED.replace("HOW", "copied"), sharer=SHARER)
+
+    assert len(_bea(tmp_path, "list", "note", "--on-disk")) == 1
+    assert [row.get("generated", False) for row in _bea(tmp_path, "list", "note")] == [False, True]
+
+
+def test_an_update_acts_on_no_entry_a_plugin_edited_and_copied(tmp_path: Path) -> None:
+    file = _ledger(tmp_path, SHARED.replace("HOW", "replaced"), sharer=SHARER)
+    before = file.read_text()
+
+    for named in ("main.bean:8", "main.bean:9"):
+        update = ["update", "transaction", "--id", named, "--narration", "x", "--apply"]
+        done = bea(["--offline", "--file", "main.bean", *update], tmp_path)
+        assert done.returncode == 2 and "Nothing was written." in done.stderr, done.stderr
+    assert file.read_text() == before
+
+
+def test_an_edited_entry_two_implied_prices_share_a_line_with_is_the_files_own(tmp_path: Path) -> None:
+    # `implicit_prices` stamps both prices with the transaction's line; neither claims to be the transaction.
+    _ledger(
+        tmp_path,
+        'option "insert_pythonpath" "TRUE"\nplugin "cat_rules"\nplugin "beancount.plugins.implicit_prices"\n'
+        "2026-01-01 open Assets:Bank\n2026-01-01 open Expenses:Food\n2026-01-01 open Expenses:Uncategorized\n"
+        '2026-01-05 * "Cafe" "two currencies"\n'
+        "  Expenses:Uncategorized  5.00 EUR @ 1.10 USD\n  Expenses:Uncategorized  5.00 GBP @ 1.20 USD\n"
+        "  Assets:Bank            -11.50 USD\n",
+        cat_rules=CATEGORIZER,
+    )
+
+    [row] = _bea(tmp_path, "list", "transaction", "--on-disk")
+    assert [account for account, _ in _legs(row)] == ["Expenses:Uncategorized", "Expenses:Uncategorized", "Assets:Bank"]
+    [row] = _bea(tmp_path, "list", "transaction")
+    assert _legs(row)[0][0] == "Expenses:Food" and "generated" not in row
+    assert [row["generated"] for row in _bea(tmp_path, "list", "price")] == [True, True]
+
+
+#: Moves the `Away` entry to a line the file does not have, inside the entry it was handed.
+MOVER = """\
+from beancount.core.data import Transaction
+
+__plugins__ = ["move"]
+
+
+def move(entries, options_map):
+    for entry in entries:
+        if isinstance(entry, Transaction) and entry.payee == "Away":
+            entry.meta["lineno"] = 900
+    return entries, []
+"""
+
+
+def test_an_entry_a_plugin_moves_to_another_line_is_held_back(tmp_path: Path) -> None:
+    text = SHARED.replace("sharer", "mover").replace(' "HOW"', "").replace("Cafe", "Away")
+    file = _ledger(tmp_path, text, mover=MOVER)
+
+    [row] = _bea(tmp_path, "list", "transaction", "--on-disk", "--search", "away")
+    assert row["source"] == {"filename": str(file.resolve()), "lineno": 8}
+    # The load cannot say which plugin moved it, so the row names all three.
+    assert row["held_back_by"] == "mover or fava.plugins.forecast or beancount.plugins.auto_accounts"
+    done = bea(["--file", "main.bean", "update", "transaction", "--id", "main.bean:8", "--flag", "!"], tmp_path)
+    assert done.returncode == 2 and "is held back" in done.stderr, done.stderr
+
+
+#: Books each purchase back at its own line, before it, and drops the `Later` ones.
+REVERSER = """\
+from beancount.core.data import Transaction
+
+__plugins__ = ["back"]
+
+
+def back(entries, options_map):
+    out = []
+    for e in entries:
+        if isinstance(e, Transaction):
+            if e.payee == "Later":
+                continue
+            legs = [p._replace(units=p.units._replace(number=-p.units.number)) for p in e.postings]
+            out.append(e._replace(postings=legs, narration="back"))
+        out.append(e)
+    return out, []
+"""
+
+
+def test_a_lot_date_no_line_writes_stays_open_beside_a_plugins_copy(tmp_path: Path) -> None:
+    # The reversal in front of it made the purchase look like the sale of a
+    # lot, whose date a line does write (w1/406); a held-back one was not looked up.
+    lots = "  Assets:Broker  2 HOOL {10.00 USD}\n  Assets:Cash\n"
+    _ledger(
+        tmp_path,
+        'option "insert_pythonpath" "TRUE"\nplugin "back"\n'
+        "2026-01-01 open Assets:Broker\n2026-01-01 open Assets:Cash USD\n"
+        f'2026-01-05 * "Now" "buy"\n{lots}2026-01-06 * "Later" "buy"\n{lots}',
+        back=REVERSER,
+    )
+
+    rows = _bea(tmp_path, "list", "transaction", "--on-disk", "--sort", "oldest")
+
+    assert [(row["payee"], row["postings"][0]["units"]["number"], row.get("held_back_by")) for row in rows] == [
+        ("Now", "2", None),
+        ("Later", "2", "back"),
+    ]
+    assert [row["postings"][0]["cost"]["date"] for row in rows] == [None, None]
 
 
 #: Loads one ledger twice with every load cached, the second from the cache, and

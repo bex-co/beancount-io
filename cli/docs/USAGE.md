@@ -1823,6 +1823,14 @@ text dated after today, and `--on-disk --account Expenses:Uncategorized` finds
 the leg a categorizer reads as another account, the name `bea update`
 retargets.
 
+A plugin can also leave several entries at one line on one date, such as a
+transaction it edited and a copy, or its two halves. `--on-disk` lists the
+directive once, as its lines write it. Plain `list` shows every loaded entry
+and marks all but one of them `generated`: the one left unmarked is the entry
+that reads as the line writes it, or the first when none does. `bea update`
+changes a directive there only when exactly one loaded entry reads as the line
+writes it, and otherwise refuses; edit the entry in the file instead.
+
 The transaction table shows signed amounts by account and currency, with the
 cost basis and price that tell one lot from another — `5 HOOL {50.00 USD,
 2024-02-01}`, `1 HOOL @ 60.00 USD` — spelled the way `--details` and the ledger

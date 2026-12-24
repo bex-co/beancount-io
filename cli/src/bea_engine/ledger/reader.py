@@ -294,7 +294,7 @@ def forget_source_lines() -> None:
 
 
 def shared_locations(entries: Sequence[Any]) -> frozenset[tuple[str, int]]:
-    """The locations two or more directives of one type claim on one date.
+    """The locations two or more directives of one type claim on one date (`_sharing`).
 
     A plugin may stamp a new entry with its source's `filename` and `lineno`
     on the source's own date; that entry passed every on-disk test, so
@@ -303,9 +303,14 @@ def shared_locations(entries: Sequence[Any]) -> frozenset[tuple[str, int]]:
     such a plugin keeps may carry a rewritten narration, so only a same-date
     claim is settled by the line's text.
     """
-    seen: set[tuple[str, int, Any, str]] = set()
-    shared: set[tuple[str, int]] = set()
-    for entry in entries:
+    return frozenset(key[:2] for key in _sharing(entries))
+
+
+def _sharing(entries: Sequence[Any]) -> dict[Any, list[int]]:
+    """The positions of the entries that claim one file, line, date and kind together, by those four."""
+    first: dict[Any, int] = {}
+    sharing: dict[Any, list[int]] = {}
+    for index, entry in enumerate(entries):
         meta = entry.meta or {}
         lineno = meta.get("lineno")
         if not isinstance(lineno, int):
@@ -313,10 +318,39 @@ def shared_locations(entries: Sequence[Any]) -> frozenset[tuple[str, int]]:
         # Every directive type: a plugin's inverse `price` stamped with the
         # price line's location passed as on disk too (w5/507).
         key = (str(meta.get("filename")), lineno, entry.date, type(entry).__name__)
-        if key in seen:
-            shared.add(key[:2])
-        seen.add(key)
-    return frozenset(shared)
+        if (before := first.setdefault(key, index)) != index:
+            sharing.setdefault(key, [before]).append(index)
+    return sharing
+
+
+def told_apart(entries: Sequence[Any], options: Mapping[str, Any] | None) -> tuple[list[Any], frozenset[int]]:
+    """The loaded entries, and the `id` of each that only shares its line with the one standing for it (w1/721).
+
+    A plugin may leave several entries at one directive's line and date: the
+    entry it edited and a copy, its two halves, the entry twice. A listing
+    counts one of them as the file's own: the one holding what the line writes,
+    as the load recorded it (`rewritten`), else the first whose text the line
+    spells, else the first. An entry a plugin returned twice is answered as two
+    objects, so that the second can be told from the first.
+    """
+    from bea_engine.managed_load import _unchanged
+
+    found = list(entries)
+    written = rewritten(options)
+    copies: set[int] = set()
+    for key, positions in _sharing(found).items():
+        stated = written.get(key)
+        if stated is None and entry_generated(found[positions[0]], key[3].lower()):
+            continue  # Two implied prices at a transaction's line: neither is the line's.
+        if len({id(found[at]) for at in positions}) < len(positions):
+            for at in positions[1:]:
+                found[at] = found[at]._replace()
+        sharing = [found[at] for at in positions]
+        own = next((entry for entry in sharing if stated is not None and _unchanged(entry, stated)), None)
+        if own is None:
+            own = next((entry for entry in sharing if _declares(entry, strict=True) is not False), sharing[0])
+        copies.update(id(entry) for entry in sharing if entry is not own)
+    return found, frozenset(copies)
 
 
 @cache
@@ -668,6 +702,7 @@ def entry_generated(
     directive_type: str,
     shared: frozenset[tuple[str, int]] = frozenset(),
     *,
+    copies: frozenset[int] = frozenset(),
     require_declaration: bool = False,
 ) -> bool:
     """Whether a plugin synthesized this entry rather than the ledger declaring it.
@@ -687,7 +722,14 @@ def entry_generated(
     Import requires the transaction's declaration even at a unique location:
     a forecast may replace its template with a same-date, rewritten copy.
     Listings retain their date/location policy unless a location is shared.
+
+    Of the entries at a `shared` location, only those the line spells count as
+    written, so a write finds neither the edited entry nor its copy. A listing
+    passes `copies` instead (`told_apart`), which leaves one entry standing for
+    each line whatever the plugins made of it (w1/721).
     """
+    if id(entry) in copies:
+        return True
     meta = getattr(entry, "meta", None) or {}
     filename = meta.get("filename")
     lineno = meta.get("lineno")
@@ -908,7 +950,7 @@ def metadata_to_json(meta: dict[str, Any] | None) -> dict[str, Any]:
 
 def _to_transaction(
     entry: Any,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
     open_dates: Sequence[bool] = (),
     reported: Callable[[], Mapping[str, int]] | None = None,
     options: Mapping[str, Any] | None = None,
@@ -974,7 +1016,7 @@ def _to_transaction(
         links=sorted(entry.links),
         meta=metadata_to_json(entry.meta),
         source=_source_of(entry),
-        generated=entry_generated(entry, "transaction", shared),
+        generated=entry_generated(entry, "transaction", copies=copies),
     )
 
 
@@ -999,7 +1041,7 @@ def list_transactions(
     search: list[str] | None = None,
     tags: list[str] | None = None,
     links: list[str] | None = None,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
     ledger: Sequence[Any] | None = None,
     reported: Callable[[], Mapping[str, int]] | None = None,
     options: Mapping[str, Any] | None = None,
@@ -1040,7 +1082,7 @@ def list_transactions(
             break
     open_dates = _lot_dates_left_open(entries if ledger is None else ledger, results)
     pads = padding_locations(entries if ledger is None else ledger)
-    return [_to_transaction(entry, shared, open_dates.get(id(entry), ()), reported, options, pads) for entry in results]
+    return [_to_transaction(entry, copies, open_dates.get(id(entry), ()), reported, options, pads) for entry in results]
 
 
 def _search_key(text: str) -> str:
@@ -1065,7 +1107,7 @@ def list_notes(
     to_date: datetime.date | None = None,
     account: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[NoteDirective]:
     results = []
     for entry in entries:
@@ -1083,7 +1125,7 @@ def list_notes(
                 tags=sorted(entry.tags) if entry.tags else [],
                 links=sorted(entry.links) if entry.links else [],
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "note", shared),
+                generated=entry_generated(entry, "note", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1097,7 +1139,7 @@ def list_prices(
     to_date: datetime.date | None = None,
     currency: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[PriceDirective]:
     results = []
     for entry in entries:
@@ -1113,7 +1155,7 @@ def list_prices(
                 currency=entry.currency,
                 amount=_to_amount(entry.amount),
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "price", shared),
+                generated=entry_generated(entry, "price", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1127,7 +1169,7 @@ def list_balances(
     to_date: datetime.date | None = None,
     account: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[BalanceDirective]:
     results = []
     for entry in entries:
@@ -1144,7 +1186,7 @@ def list_balances(
                 amount=_to_amount(entry.amount),
                 tolerance=entry.tolerance,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "balance", shared),
+                generated=entry_generated(entry, "balance", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1158,7 +1200,7 @@ def list_opens(
     to_date: datetime.date | None = None,
     account: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[OpenDirective]:
     results = []
     for entry in entries:
@@ -1177,7 +1219,7 @@ def list_opens(
                 currencies=currencies,
                 booking=booking,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "open", shared),
+                generated=entry_generated(entry, "open", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1191,7 +1233,7 @@ def list_closes(
     to_date: datetime.date | None = None,
     account: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[CloseDirective]:
     results = []
     for entry in entries:
@@ -1206,7 +1248,7 @@ def list_closes(
                 date=entry.date,
                 account=entry.account,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "close", shared),
+                generated=entry_generated(entry, "close", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1220,7 +1262,7 @@ def list_commodities(
     to_date: datetime.date | None = None,
     currency: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[CommodityDirective]:
     results = []
     for entry in entries:
@@ -1235,7 +1277,7 @@ def list_commodities(
                 date=entry.date,
                 currency=entry.currency,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "commodity", shared),
+                generated=entry_generated(entry, "commodity", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1249,7 +1291,7 @@ def list_events(
     to_date: datetime.date | None = None,
     type_filter: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[EventDirective]:
     # Folded as `--search` and `--account` fold, Turkish İ/ı included (w5/533).
     wanted = fold_account(type_filter or "")
@@ -1267,7 +1309,7 @@ def list_events(
                 type=entry.type,
                 description=entry.description,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "event", shared),
+                generated=entry_generated(entry, "event", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1282,7 +1324,7 @@ def list_documents(
     account: str | None = None,
     limit: int = 50,
     root: Path | None = None,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[DocumentDirective]:
     results = []
     for entry in entries:
@@ -1305,7 +1347,7 @@ def list_documents(
                 # Two includes' `receipt.pdf` listed alike, the path being
                 # relative to a file the row never named (w5/833).
                 source=_source_of(entry),
-                generated=entry_generated(entry, "document", shared),
+                generated=entry_generated(entry, "document", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1362,7 +1404,7 @@ def list_customs(
     to_date: datetime.date | None = None,
     type_filter: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[CustomDirective]:
     from beancount.core.amount import Amount as BcAmount
 
@@ -1402,7 +1444,7 @@ def list_customs(
                 type=entry.type,
                 values=values,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "custom", shared),
+                generated=entry_generated(entry, "custom", copies=copies),
             )
         )
         if len(results) >= limit:
@@ -1416,7 +1458,7 @@ def list_pads(
     to_date: datetime.date | None = None,
     account: str | None = None,
     limit: int = 50,
-    shared: frozenset[tuple[str, int]] = frozenset(),
+    copies: frozenset[int] = frozenset(),
 ) -> list[PadDirective]:
     results = []
     for entry in entries:
@@ -1434,7 +1476,7 @@ def list_pads(
                 account=entry.account,
                 source_account=entry.source_account,
                 meta=metadata_to_json(entry.meta),
-                generated=entry_generated(entry, "pad", shared),
+                generated=entry_generated(entry, "pad", copies=copies),
             )
         )
         if len(results) >= limit:

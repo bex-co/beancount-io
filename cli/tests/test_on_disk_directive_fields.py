@@ -5,6 +5,9 @@ the comparison skipped the booking method, the tolerance and all metadata,
 and took allowed currencies as an ordered list. A rewritten FIFO opening read
 LIFO yet passed as written, an R2 copy of an R1 note passed beside it, and a
 genuine opening whose currencies came back reordered was dropped.
+
+The rewritten opening used to leave `--on-disk` altogether. The file holds it,
+so it lists there once with the fields its line states (w1/721).
 """
 
 from __future__ import annotations
@@ -29,12 +32,13 @@ def derive(entries, options, mode):
             if mode == 'changed': e = e._replace(currencies=['GBP'])
         if isinstance(e, Balance) and mode == 'tolerance':
             e = e._replace(tolerance=D('0.02'))
-        out.append(e)
+        # The copy comes first, so only a line that states what `e` holds makes `e` the file's own.
         if isinstance(e, Open) and e.account == 'Assets:Stock':
             out.append(e._replace(meta=e.meta.copy(), account='Assets:GeneratedMarker'))
         if isinstance(e, Balance):
             equity = e.amount._replace(number=D('-100'))
             out.append(e._replace(meta=e.meta.copy(), account='Equity:Opening', amount=equity))
+        out.append(e)
     return out, []
 """
 
@@ -56,43 +60,55 @@ def _rows(tmp_path: Path, kind: str, account: str, *flags: str) -> list[dict]:
 
 
 @pytest.mark.parametrize(
-    ("mode", "kind", "account", "tolerance"),
+    ("mode", "kind", "account", "field", "stated", "changed"),
     [
-        ("booking", "open", "Assets:Stock", " ~ 0.01"),
-        ("tolerance", "balance", "Assets:Cash", " ~ 0.01"),
-        ("tolerance", "balance", "Assets:Cash", " ~ 0"),
+        ("booking", "open", "Assets:Stock", "booking", "FIFO", "LIFO"),
+        ("tolerance", "balance", "Assets:Cash", "tolerance", "0.01", "0.02"),
+        ("tolerance", "balance", "Assets:Cash", "tolerance", "0", "0.02"),
     ],
     ids=["fifo-read-lifo", "tolerance-changed", "zero-tolerance-changed"],
 )
-def test_a_changed_stated_field_is_not_on_disk(
-    tmp_path: Path, mode: str, kind: str, account: str, tolerance: str
+def test_a_changed_stated_field_is_on_disk_only_as_stated(
+    tmp_path: Path, mode: str, kind: str, account: str, field: str, stated: str, changed: str
 ) -> None:
-    _books(tmp_path, mode, tolerance=tolerance)
+    _books(tmp_path, mode, tolerance=f" ~ {stated}" if field == "tolerance" else " ~ 0.01")
 
-    assert len(_rows(tmp_path, kind, account)) == 1
-    assert _rows(tmp_path, kind, account, "--on-disk") == []
+    (loaded,) = _rows(tmp_path, kind, account)
+    assert (loaded[field], loaded.get("generated")) == (changed, True)
+    (written,) = _rows(tmp_path, kind, account, "--on-disk")
+    assert (written[field], "generated" in written) == (stated, False)
+    # The copy at the same line is on no line of the file.
+    copied = {"open": "Assets:GeneratedMarker", "balance": "Equity:Opening"}[kind]
+    assert len(_rows(tmp_path, kind, copied)) == 1
+    assert _rows(tmp_path, kind, copied, "--on-disk") == []
 
 
 @pytest.mark.parametrize("mode", ["booking", "tolerance"])
 def test_an_omitted_field_agrees_with_whatever_the_view_holds(tmp_path: Path, mode: str) -> None:
     _books(tmp_path, mode, stock="HOOL", tolerance="")
 
-    assert len(_rows(tmp_path, "open", "Assets:Stock", "--on-disk")) == 1
-    assert len(_rows(tmp_path, "balance", "Assets:Cash", "--on-disk")) == 1
+    for kind, account in (("open", "Assets:Stock"), ("balance", "Assets:Cash")):
+        assert ["generated" in row for row in _rows(tmp_path, kind, account)] == [False]
+        assert len(_rows(tmp_path, kind, account, "--on-disk")) == 1
 
 
 @pytest.mark.parametrize(
-    ("mode", "stock", "kept"),
+    ("mode", "stock", "stated", "declared"),
     [
-        ("reordered", 'HOOL, GLD "FIFO"', 1),
-        ("empty", '"FIFO"', 1),
-        ("changed", 'HOOL "FIFO"', 0),
+        ("reordered", 'HOOL, GLD "FIFO"', ["HOOL", "GLD"], True),
+        ("empty", '"FIFO"', [], True),
+        ("changed", 'HOOL "FIFO"', ["HOOL"], False),
     ],
 )
-def test_allowed_currencies_compare_as_a_set(tmp_path: Path, mode: str, stock: str, kept: int) -> None:
+def test_allowed_currencies_compare_as_a_set(
+    tmp_path: Path, mode: str, stock: str, stated: list[str], declared: bool
+) -> None:
     _books(tmp_path, mode, stock=stock)
 
-    assert len(_rows(tmp_path, "open", "Assets:Stock", "--on-disk")) == kept
+    (loaded,) = _rows(tmp_path, "open", "Assets:Stock")
+    assert ("generated" not in loaded) == declared
+    (written,) = _rows(tmp_path, "open", "Assets:Stock", "--on-disk")
+    assert written["currencies"] == stated
 
 
 METADATA = """from beancount.core.data import Note
