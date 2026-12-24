@@ -72,6 +72,8 @@ def answer(
         # A move whose lot names no date is dated the move's day by booking (w1/555).
         raise protocol.UsageError(f"Write rejected: {refused.moves[0].account} {refused.advice}") from None
     except ledger_write.UncostedLegRejected as refused:
+        if padded.explain(refused):
+            raise padded.refusal() from None
         # A sale priced without its lot books a new short beside the lot (w1/437),
         # and a purchase priced without its cost units with no cost basis (w1/440).
         leg = refused.legs[0]
@@ -187,16 +189,21 @@ class _PaddedBalances:
         return self._staged.get(path, path), entry.meta.get("lineno")
 
     def explain(self, rejected: ledger_write.CandidateRejected) -> bool:
-        """Whether every failure of the text is an assertion a misstated balance's padding moved.
+        """Whether every failure of the text is a misstated balance's: one its padding moved, or its pad.
 
         A pad that hides the first figure's wrong sign makes the next, right
-        one fail, and the refusal advised the wrong sign for that one. A text
-        with any other fault keeps the refusal that names it.
+        one fail, and the refusal advised the wrong sign for that one. Beside
+        lots at cost the pad itself fails on the balance's line, with no word
+        of the day, or is refused as a transfer to record (w1/728). A text with
+        any other fault keeps the refusal that names it.
         """
         if not self.misstated or rejected.preexisting_only:
             return False
+        beside_lots = {self._place(item.balance) for item in self.misstated if item.at_cost}
 
         def moved(place: tuple[Path, Any], kind: str) -> bool:
+            if "Attempt to pad an entry with cost" in kind or kind == "uncosted move":
+                return place in beside_lots
             failed = self._failing.get(place)
             return (
                 failed is not None
@@ -236,9 +243,10 @@ class _PaddedBalances:
                 f", once the user has deleted that pad (or dated it {figure.date} or later, if a later assertion "
                 f"still needs it), which a proposal cannot do: {PAD_LEFT_UNUSED}"
             )
+        right = item.recorded() if item.at_cost else "record it with bea add balance"
         return (
             f"{item.why('proposed pad' if own_pad else f'pad at {path}:{line}')} {remedy}. If {item.claim}, ask the "
-            "user to record it with bea add balance."
+            f"user to {right}."
         )
 
 

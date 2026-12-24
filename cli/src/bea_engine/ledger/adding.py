@@ -1372,28 +1372,25 @@ def _balance(
         # meets the refusal --pad-from does, and no flag gets past it (w1/590).
         cover = _covering_pad(before, account, date, currency)
         flipped: str | None = None
+        asserted = Balance({}, date, account, BcAmount(number, currency), tolerance, None)
         if cover is not None:
             held = write.book_units(before, account, currency, date)
             staged_pad = _reported_unused(cover, errors)
-            at_cost = _pad_at_cost_advice(
+            at_cost = _pad_at_cost_refusal(
                 before,
-                account,
-                date,
-                number,
-                currency,
-                tolerance,
+                asserted,
                 held,
                 cover.source_account,
                 cover.date,
                 before_options,
-                existing=cover,
+                cover=cover,
                 staged=staged_pad,
+                force=bool(request.get("force")),
             )
             if at_cost is not None:
-                raise protocol.LedgerError(f"{at_cost[0]} Nothing was written.", details=at_cost[1:])
+                raise at_cost
         if not request.get("force"):
             _refuse_used_pad_fill(before, date, account, number, currency, tolerance, before_options, cover)
-        asserted = Balance({}, date, account, BcAmount(number, currency), tolerance, None)
         if (
             cover is not None
             and pads_fill_assertions(before_options)
@@ -1424,12 +1421,17 @@ def _balance(
     # Read first, as the plain path does: the answer names what the pad
     # inserts, and a sign a statement prints is caught before it is padded (w5/611).
     held = write.book_units(before, account, currency, date)
+    source_account = parse_account(str(pad_from))
+    entries = [
+        Pad({}, padded, account, source_account),
+        Balance({}, date, account, BcAmount(number, currency), tolerance, None),
+    ]
     # Before the refusals --force passes: no flag makes Beancount pad beside a lot (w1/557).
-    at_cost = _pad_at_cost_advice(
-        before, account, date, number, currency, tolerance, held, parse_account(str(pad_from)), padded, before_options
+    at_cost = _pad_at_cost_refusal(
+        before, entries[1], held, source_account, padded, before_options, force=bool(request.get("force"))
     )
     if at_cost is not None:
-        raise protocol.LedgerError(f"{at_cost[0]} Nothing was written.", details=at_cost[1:])
+        raise at_cost
     sign = write.negated_credit_hint(account, number, held, currency, before_options)
     if sign is not None and not request.get("force"):
         amount = _balance_amount(number, currency, tolerance)
@@ -1441,10 +1443,6 @@ def _balance(
         elif not raw_checks_unpadded(before_options):
             sign += f" Pass --force to assert {amount} anyway."
         raise protocol.UsageError(f"{sign} Nothing was written.")
-    entries = [
-        Pad({}, padded, account, parse_account(str(pad_from))),
-        Balance({}, date, account, BcAmount(number, currency), tolerance, None),
-    ]
     unsigned: protocol.UsageError | None = None
     if not request.get("force"):
         same_day = _closing_day_refusal(before, entries[1], held, before_options)
@@ -1489,7 +1487,6 @@ def _balance(
         # already in the books, never an unused pad this write would add.
         if not _unused_pad_only(exc):
             raise
-        source_account = parse_account(str(pad_from))
         staged = [
             f"{format_error(error, ledger_file=file)} "
             f"({error.entry.date} pad {error.entry.account} {error.entry.source_account})"
@@ -1563,7 +1560,7 @@ def _balance(
     # this answer was a raw-namedtuple `directives` array carrying Beancount's
     # internal `diff_amount`, so `data.directive` vanished exactly when the
     # pad was written (w5/323).
-    pad = PadDirective(date=padded, account=account, source_account=parse_account(str(pad_from)))
+    pad = PadDirective(date=padded, account=account, source_account=source_account)
     # What the pad inserts was never said: a sign error padded twice the
     # balance with exit 0, found only by listing the padding entry (w5/611).
     inserted: dict[str, str] | None = {
@@ -1594,13 +1591,66 @@ def _balance(
     }
 
 
+def _pad_at_cost_refusal(
+    entries: list[Any],
+    balance: Any,
+    held: Decimal,
+    source: str,
+    padded: datetime.date,
+    options: dict[str, Any],
+    *,
+    cover: Any | None = None,
+    staged: bool = False,
+    force: bool,
+) -> protocol.EngineError | None:
+    """Why no pad can fill `balance` beside lots held at cost, whatever the flags; or None (w1/557).
+
+    Units the assertion day's own postings bring are not missing from the
+    books: told to record them, a statement's closing 15 ACME became 20 with
+    every check green. That balance is refused for its day, as one in cash is
+    (w1/728). It is a wrong `--date`, so it exits 2 like that one, where a gap
+    in the books exits 1. `--force` holds the day right and gets the advice
+    for a gap. `cover` is the pad already in the books that would fill it.
+    """
+    advice = _pad_at_cost_advice(entries, balance, held, source, padded, options, existing=cover, staged=staged)
+    if advice is None:
+        return None
+    if not force:
+        same_day = _closing_day_refusal(entries, balance, held, options, cover=cover, staged=staged, at_cost=True)
+        if same_day is not None:
+            return same_day
+    return protocol.LedgerError(f"{advice[0]} Nothing was written.", details=advice[1:])
+
+
+def _lots_at_cost(entries: list[Any], account: str, date: datetime.date, currency: str) -> dict[str, list[Any]]:
+    """The `currency` lots at cost that `account` and its subaccounts hold when `date` starts, by their account."""
+    from beancount.core.data import Transaction
+    from beancount.core.inventory import Inventory
+    from beancount.core.position import Cost
+
+    prefix = f"{account}:"
+    holdings: dict[str, Inventory] = {}
+    for entry in entries:
+        if not isinstance(entry, Transaction) or entry.date >= date:
+            continue
+        for posting in entry.postings:
+            if (
+                (posting.account == account or posting.account.startswith(prefix))
+                and posting.units is not None
+                and posting.units.currency == currency
+            ):
+                cost = posting.cost if isinstance(posting.cost, Cost) else None
+                holdings.setdefault(posting.account, Inventory()).add_amount(posting.units, cost)
+    return {
+        holder: costed_lots
+        for holder, holding in sorted(holdings.items())
+        if (costed_lots := [lot for lot in holding if lot.cost is not None])
+    }
+
+
 def _pad_at_cost_advice(
     entries: list[Any],
-    account: str,
-    date: datetime.date,
-    number: Decimal,
-    currency: str,
-    tolerance: Decimal | None,
+    balance: Any,
     held: Decimal,
     source: str,
     padded: datetime.date,
@@ -1629,36 +1679,13 @@ def _pad_at_cost_advice(
     `bea import` blocks a statement's balance row with the same lines, its
     commands led by `bea`, the `--file` that reaches the ledger (w1/592).
     """
-    from beancount.core.amount import Amount as BcAmount
-    from beancount.core.data import Balance, Transaction
-    from beancount.core.inventory import Inventory
-    from beancount.core.position import Cost
-
     from bea_engine.scoped import _at_ledger_precision, _is_division_artifact
 
-    if raw_skips(options, "beancount.ops.pad"):
+    account, date = balance.account, balance.date
+    number, currency = balance.amount.number, balance.amount.currency
+    if raw_skips(options, "beancount.ops.pad") or abs(number - held) <= _balance_tolerance(balance, options):
         return None
-    allowed = _balance_tolerance(Balance({}, date, account, BcAmount(number, currency), tolerance, None), options)
-    if abs(number - held) <= allowed:
-        return None
-    prefix = f"{account}:"
-    holdings: dict[str, Inventory] = {}
-    for entry in entries:
-        if not isinstance(entry, Transaction) or entry.date >= date:
-            continue
-        for posting in entry.postings:
-            if (
-                (posting.account == account or posting.account.startswith(prefix))
-                and posting.units is not None
-                and posting.units.currency == currency
-            ):
-                cost = posting.cost if isinstance(posting.cost, Cost) else None
-                holdings.setdefault(posting.account, Inventory()).add_amount(posting.units, cost)
-    lots = {
-        holder: costed_lots
-        for holder, holding in sorted(holdings.items())
-        if (costed_lots := [lot for lot in holding if lot.cost is not None])
-    }
+    lots = _lots_at_cost(entries, account, date, currency)
     if not lots:
         return None
 
@@ -1692,7 +1719,7 @@ def _pad_at_cost_advice(
         leg = f"{target} {_plain(gap)} {currency} {{}}"
         title = f"{currency} missing from the statement"
     record = ["add", "transaction", "--date", padded.isoformat(), title, "-p", leg, "-p", source]
-    amount = _balance_amount(number, currency, tolerance)
+    amount = _balance_amount(number, currency, balance.tolerance)
     assertion = ["add", "balance", "--date", date.isoformat(), "-a", account, "--amount", amount]
     if existing is None:
         pad = "A pad"
@@ -1716,6 +1743,12 @@ def _pad_at_cost_advice(
         f"{what}: {bea} {shlex.join(record)}",
         then,
     ]
+
+
+def _recorded_beside_lots(gap: Decimal, currency: str, date: datetime.date, bea: str = "bea") -> str:
+    """What a figure that is right all the same takes beside lots at cost, where no `--force` can pad (w1/728)."""
+    units = f"{_plain(abs(gap))} {currency} {'missing' if gap > 0 else 'that left'}"
+    return f"record the {units} before {date} with {bea} add transaction: Beancount refuses a pad beside lots at cost"
 
 
 def _reported_unused(pad: Any, errors: list[Any]) -> bool:
@@ -1836,34 +1869,42 @@ def _closing_day_refusal(
     *,
     cover: Any | None = None,
     staged: bool = False,
+    at_cost: bool = False,
 ) -> protocol.UsageError | None:
     """Why a pad must not fill, unforced, a balance the assertion day's own postings reach; or None (w1/339).
 
     `cover` is a pad already in the books, which fills a plain assertion the
     same way (w1/725). On the following day the balance leaves a `staged` one
     nothing to fill, so that pad is deleted first. Where raw mode lets no pad
-    fill it, nothing is said to be inserted (w1/643).
+    fill it, nothing is said to be inserted (w1/643). `at_cost` is a gap beside
+    lots at cost, which no `--force` pads (w1/728).
     """
     figure = closing_figure(entries, balance, held, options)
     if figure is None:
         return None
-    twice = f"insert {_plain(balance.amount.number - held)} {balance.amount.currency} and count them twice"
+    gap, currency = balance.amount.number - held, balance.amount.currency
+    twice = f"insert {_plain(gap)} {currency} and count them twice"
     following, details = figure.date.isoformat(), list(figure.postings)
-    counted, force = "", ""
+    counted, otherwise = "", ""
     if cover is not None:
         pad_at = f"{cover.meta.get('filename')}:{cover.meta.get('lineno')}"
         counted = f", so the pad at {pad_at} ({cover.date} from {cover.source_account}) would {twice}"
-        force = " Pass --force to assert it on this date anyway."
+        otherwise = " Pass --force to assert it on this date anyway."
         if staged:
             details.append(f"Before asserting it on {following}, delete the pad at {pad_at}: {PAD_LEFT_UNUSED}.")
     elif pads_fill_assertions(options):
         counted = f", so padding to {figure.amount} would {twice}"
-        force = " Pass --force to pad anyway."
+        otherwise = " Pass --force to pad anyway."
     elif not raw_checks_unpadded(options):
-        force = " Pass --force to assert it on this date anyway."
+        otherwise = " Pass --force to assert it on this date anyway."
+    if at_cost:
+        otherwise = (
+            f" If {balance.account} really holds {figure.amount} at the start of {balance.date}, "
+            f"{_recorded_beside_lots(gap, currency, balance.date)}."
+        )
     return protocol.UsageError(
         f"{figure.why}{counted}. For a statement's closing balance, use the following day's date: --date {following} "
-        f"needs no pad.{force} Nothing was written.",
+        f"needs no pad.{otherwise} Nothing was written.",
         details=details,
     )
 
@@ -1986,6 +2027,8 @@ class MisstatedBalance:
     pad: Any
     #: What the account holds without what the pad inserts.
     held: Decimal
+    #: Whether the account holds lots at cost there, which no pad can fill beside, forced or not (w1/728).
+    at_cost: bool
     #: Whether the pad has nothing to fill once `figure` stands for `balance`: no other currency's assertion uses it.
     unused: bool
 
@@ -2010,6 +2053,11 @@ class MisstatedBalance:
         """What is true if the figure is right all the same: `Assets:Bank really holds 480.00 USD …`."""
         when = f" at the start of {self.balance.date}" if self.figure.amount == self.asserted else ""
         return f"{self.balance.account} really holds {self.asserted}{when}"
+
+    def recorded(self, bea: str = "bea") -> str:
+        """What to do about a `claim` that holds `at_cost`."""
+        gap = self.balance.amount.number - self.held
+        return _recorded_beside_lots(gap, self.balance.amount.currency, self.balance.date, bea)
 
 
 def misstated_balances(
@@ -2058,7 +2106,7 @@ def misstated_balances(
             if not (is_padding(entry, at) and currency in (None, entry.postings[0].units.currency))
         ]
 
-    refused: list[tuple[Any, MetAssertion, Any, Decimal]] = []
+    refused: list[tuple[Any, MetAssertion, Any, Decimal, bool]] = []
     warned: list[tuple[Any, str]] = []
     for balance in balances:
         account, currency = balance.account, balance.amount.currency
@@ -2073,7 +2121,7 @@ def misstated_balances(
             continue
         figure = unsigned_figure(unpadded, balance, held, options) or closing_figure(unpadded, balance, held, options)
         if figure is not None and not _ledger_needs_pad(entries, added, balance, pad, options):
-            refused.append((balance, figure, pad, held))
+            refused.append((balance, figure, pad, held, bool(_lots_at_cost(unpadded, account, balance.date, currency))))
             entries = [figure.balance if entry is balance else entry for entry in unpadded]
             continue
         if refused:
@@ -2087,8 +2135,8 @@ def misstated_balances(
         if (warning := _padded_sign_warning(balance, held, options, verb="is")) is not None:
             warned.append((balance, warning))
     misstated = [
-        MisstatedBalance(balance, figure, pad, held, unused=len(without(pad)) == len(entries))
-        for balance, figure, pad, held in refused
+        MisstatedBalance(balance, figure, pad, held, at_cost, unused=len(without(pad)) == len(entries))
+        for balance, figure, pad, held, at_cost in refused
     ]
     return misstated, warned
 

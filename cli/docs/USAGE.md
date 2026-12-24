@@ -2353,8 +2353,11 @@ without `--pad-from`. A plain `add balance` that a pad already in the ledger
 would fill (one staged with `add pad`, or one an earlier assertion used for
 another currency) is refused the same way, naming that pad's line. When the pad
 is staged for this assertion alone, it also says to delete that pad first, since
-once the units are recorded it has nothing left to fill. A currency held without
-cost, such as cash in a brokerage account, pads as usual.
+once the units are recorded it has nothing left to fill. Units that the
+assertion day's own postings bring are not missing: a closing balance beside
+lots is refused for its date (exit **2**), as one in cash is, and `--force` then
+gives the `add transaction` for units the account did hold before that day. A
+currency held without cost, such as cash in a brokerage account, pads as usual.
 Under `--json` every `add balance` answer has one layout: `directive` is the
 assertion and `pad` the inserted pad (or `null` when none was written), each in
 the shape `list balance` and `list pad` return, beside `written`, `duplicate`

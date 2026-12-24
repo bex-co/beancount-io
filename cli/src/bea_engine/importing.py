@@ -3515,11 +3515,7 @@ def _padded_balance_reason(
     )
     at_cost = _pad_at_cost_advice(
         entries,
-        account,
-        date,
-        number,
-        currency,
-        balance.tolerance,
+        balance,
         held,
         cover.source_account,
         cover.date,
@@ -3632,7 +3628,9 @@ def _misstated_reason(item: MisstatedBalance, staged: bool, *, ledger: Path) -> 
 
     The importer returns the figure and usually the pad, so both are fixed
     there; a `staged` pad is in the ledger and is deleted. An import has no
-    `--force`: a figure that is right all the same goes through `add balance`.
+    `--force`: a figure that is right all the same goes through `add balance`,
+    or beside lots at cost, where that pads nothing either, through `add
+    transaction` (w1/728).
     """
     from bea_engine.ledger.adding import PAD_LEFT_UNUSED
 
@@ -3650,10 +3648,9 @@ def _misstated_reason(item: MisstatedBalance, staged: bool, *, ledger: Path) -> 
         left_out = "both rows"
     elif pad_row is None and staged:
         remedy += f", and delete that pad before importing: {PAD_LEFT_UNUSED}"
-    return (
-        f"{item.why(f'pad {where}')} {remedy}. If {item.claim}, leave {left_out} out of the import and run "
-        f"{bea_command(ledger)} add balance {shlex.join(forced)} --force."
-    )
+    bea = bea_command(ledger)
+    right = item.recorded(bea) if item.at_cost else f"run {bea} add balance {shlex.join(forced)} --force"
+    return f"{item.why(f'pad {where}')} {remedy}. If {item.claim}, leave {left_out} out of the import and {right}."
 
 
 def _import_row(entry: Any) -> Any:
