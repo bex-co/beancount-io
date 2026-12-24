@@ -152,9 +152,9 @@ describe("a ledger link reaching a running app over unsaved edits", () => {
         "utf8",
       )
       .replace(/\s+/g, "");
-    expect(
-      intent.includes("returnrewriteSystemPath(path,serverUrl,initial);"),
-    ).toBe(true);
+    expect(intent.includes("rewriteSystemPath(path,serverUrl,initial);")).toBe(
+      true,
+    );
   });
 });
 

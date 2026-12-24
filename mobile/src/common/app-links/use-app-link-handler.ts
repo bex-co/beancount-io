@@ -31,6 +31,7 @@ import {
   routeIncomingAppLink,
   takePendingAppLink,
 } from "./pending-app-link";
+import { setLinkNavigation } from "./modal-routes";
 import type { AppLinkTarget } from "./resolve-app-link";
 import { withAppMarker } from "@/common/site-url";
 import { resolveServerLink } from "./server-link";
@@ -151,6 +152,7 @@ export function useAppLinkHandler(): void {
   };
 
   useEffect(() => {
+    setLinkNavigation(navigation);
     let cancelled = false;
 
     /**

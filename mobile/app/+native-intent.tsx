@@ -4,6 +4,7 @@ import {
   rewriteSystemPath,
 } from "@/common/app-links/rewrite-system-path";
 import { HOSTED_APP_ORIGIN } from "@/common/app-links/resolve-app-link";
+import { closeModalRoutes } from "@/common/app-links/modal-routes";
 import { withAppMarker } from "@/common/site-url";
 
 /**
@@ -22,7 +23,7 @@ export function redirectSystemPath({
 }: {
   path: string;
   initial: boolean;
-}): string | null {
+}): string | null | Promise<string> {
   try {
     // A ledger link with no screen here goes to the browser, and the app stays
     // where it is (a null path is ignored; a cold start shows the default
@@ -43,7 +44,10 @@ export function redirectSystemPath({
         serverUrl = HOSTED_APP_ORIGIN;
       }
     }
-    return rewriteSystemPath(path, serverUrl, initial);
+    const target = rewriteSystemPath(path, serverUrl, initial);
+    // Null keeps the app where it is, so a sheet that is up stays too.
+    if (initial || target === null) return target;
+    return closeModalRoutes(target).then(() => target);
   } catch {
     return "/";
   }

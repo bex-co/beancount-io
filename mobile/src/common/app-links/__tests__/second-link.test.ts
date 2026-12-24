@@ -57,6 +57,7 @@ function mount() {
       openingLedgerVar: (id: string | null) => (opening = id),
     },
     "@/common/vars/server-url": { getServerUrl: () => "https://books.example" },
+    "./modal-routes": { setLinkNavigation: () => undefined },
     "./open-app-link": {
       isOAuthCallbackUrl: () => false,
       afterNavigatorReady: async () => undefined,

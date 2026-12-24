@@ -5,6 +5,7 @@ import ts from "typescript";
 import type { Href } from "expo-router";
 import * as guard from "../../unsaved-edits-guard";
 import * as routeLedger from "../../route-ledger";
+import * as modalRoutes from "../modal-routes";
 import { resolveAppLink } from "../resolve-app-link";
 import * as rewrite from "../rewrite-system-path";
 
@@ -38,6 +39,11 @@ let initialUrl: string | null;
 let render: () => void;
 let overlayUp: boolean;
 let emit: (url: string) => void;
+/** Waiting for the navigator to render a change dispatched to it. */
+let rendered: (() => void)[];
+let changing: boolean;
+/** The app's own screens, or `examples` for a guest. */
+let group: string;
 
 const show = (next: Screen[]) => {
   stack = next;
@@ -287,9 +293,45 @@ function mount() {
       useNavigationContainerRef: () => ({
         current: {
           getRootState: () => ({
-            routes: [{ key: "(app)", state: { routes: stack } }],
+            routes: [
+              {
+                key: group,
+                name: group,
+                state: {
+                  key: "stack",
+                  routes: stack.map((screen) => ({
+                    ...screen,
+                    name: screen.pathname.slice(1) || "(tabs)",
+                  })),
+                },
+              },
+            ],
           }),
           getCurrentRoute: () => stack[stack.length - 1],
+          addListener: (_: "state", listener: () => void) => {
+            rendered.push(listener);
+            return () => {
+              rendered = rendered.filter((other) => other !== listener);
+            };
+          },
+          // Rendered later, as React does; until then a link's page is lost
+          // (`openInRouter`).
+          dispatch: (action: {
+            target: string;
+            payload: { routes: Screen[]; index: number };
+          }) => {
+            const { routes, index } = action.payload;
+            expect([action.target, index]).toEqual([
+              "stack",
+              routes.length - 1,
+            ]);
+            changing = true;
+            show(stack.filter(({ key }) => routes.some((r) => r.key === key)));
+            setTimeout(() => {
+              changing = false;
+              for (const listener of rendered) listener();
+            }, 0);
+          },
         },
       }),
       usePathname: () => shown.pathname,
@@ -320,6 +362,7 @@ function mount() {
       takePendingAppLink: () => null,
     },
     "./rewrite-system-path": rewrite,
+    "./modal-routes": modalRoutes,
     "./server-link": {
       resolveServerLink: (url: string) => {
         const target = resolveAppLink(url);
@@ -343,6 +386,24 @@ const receive = (url: string) => {
   if (held) return;
   const target = resolveAppLink(url);
   go(target ? target.href : (rewrite.screenLinkPath(url) as Href));
+};
+/**
+ * The same through the real `+native-intent`, which Expo Router waits for. A
+ * page that reaches the navigator while its screens are changing is lost.
+ */
+const { redirectSystemPath } = load("../../../app/+native-intent.tsx", {
+  "react-native": { Linking: { openURL: async () => undefined } },
+  "@/common/app-links/rewrite-system-path": rewrite,
+  "@/common/app-links/resolve-app-link": { HOSTED_APP_ORIGIN: ORIGIN },
+  "@/common/app-links/modal-routes": modalRoutes,
+  "@/common/site-url": { withAppMarker: (url: string) => url },
+});
+const openInRouter = async (url: string) => {
+  emit(url);
+  const target = await redirectSystemPath({ path: url, initial: false });
+  if (target === null || changing) return;
+  const screen = rewrite.screenLinkPath(url)?.split("?")[0];
+  go(resolveAppLink(url)?.href ?? (screen as Href));
 };
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
 const finishCheck = async (readable = true) => {
@@ -370,6 +431,9 @@ beforeEach(() => {
   filtered = [];
   replaced = [];
   overlayUp = false;
+  rendered = [];
+  changing = false;
+  group = "(app)";
   checks = [];
   initialUrl = null;
   session = { userId: "u1", serverUrl: ORIGIN };
@@ -715,6 +779,74 @@ describe("an overlay opened while a ledger link is still opening", () => {
     await finishCheck();
     expect(ledger).toBe("bob/taxes");
     expect(overlayUp).toBe(false);
+  });
+});
+
+// w23-routine/475: Filters and the receipt camera are routes in the stack, and
+// iOS draws every page above one as a second sheet.
+describe("a sheet that is a route in the stack when a link arrives", () => {
+  const pages = () => stack.map((screen) => screen.pathname);
+
+  it("is gone from under the link's page, with the picker opened from it", async () => {
+    for (const sheet of [
+      ["/transaction-filters"],
+      ["/transaction-filters", "/account-picker"],
+      ["/receipt-capture"],
+    ]) {
+      for (const [url, page] of [
+        [`${BOOKS}/account/Assets:Cash`, "/account-detail"],
+        [`${ORIGIN}/ledger/bob/taxes/budget`, "/budget"],
+        [`${BOOKS}/journal?action=new-entry`, "/add-transaction"],
+      ]) {
+        ledger = "alice/books";
+        show(stack.slice(0, 1));
+        sheet.forEach(go);
+        slides = [];
+        await openInRouter(url);
+        await finishCheck();
+        expect([sheet, pages()]).toEqual([sheet, ["/", page]]);
+        expect(slides).toEqual([page]);
+      }
+      show(stack.slice(0, 1));
+      sheet.forEach(go);
+      await openInRouter("beancount:///settings");
+      expect([sheet, pages()]).toEqual([sheet, ["/", "/settings"]]);
+    }
+  });
+
+  it("stays, with what was set in it, for a link to itself", async () => {
+    go("/transaction-filters");
+    const { key } = shown as Screen;
+    await openInRouter("beancount:///transaction-filters?from=mail");
+    expect(pages()).toEqual(["/", "/transaction-filters"]);
+    expect((shown as Screen).key).toBe(key);
+  });
+
+  it("does not hold up the first page of a cold start", () => {
+    const link = { path: `${BOOKS}/budget`, initial: true };
+    expect(redirectSystemPath(link)).toBe("/budget");
+  });
+
+  it("is left to the link handler in a guest's example", async () => {
+    group = "examples";
+    go("/transaction-filters");
+    await redirectSystemPath({ path: `${BOOKS}/budget`, initial: false });
+    expect(pages()).toEqual(["/", "/transaction-filters"]);
+  });
+
+  it("stays for a link that only opens the browser", async () => {
+    go("/transaction-filters");
+    await openInRouter("beancount:///ledger/alice");
+    expect(pages()).toEqual(["/", "/transaction-filters"]);
+  });
+
+  it("stays when the user keeps their unsaved edits", async () => {
+    go("/transaction-filters");
+    edit();
+    await openInRouter(`${BOOKS}/budget`);
+    await finishCheck();
+    expect(asked).toBe(1);
+    expect(pages()).toEqual(["/", "/transaction-filters"]);
   });
 });
 
