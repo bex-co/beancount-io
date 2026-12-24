@@ -1401,6 +1401,18 @@ rests on, wherever the ledger changes them from Beancount's defaults: renamed
 roots (`name_assets` …), `account_rounding`, `booking_method`,
 `tolerance_multiplier`, `infer_tolerance_from_cost`, `use_precise_interpolation` and each
 `inferred_tolerance_default`. Other options and `plugin` lines are not carried.
+An export holding entries Beancount makes for `OPEN ON`, `CLOSE` or `CLEAR`
+opens the accounts they post to, which Beancount names and does not open:
+`Equity:Opening-Balances`, `Equity:Earnings:Previous` or `:Current` and
+`Equity:Conversions:Previous` or `:Current`, or the names the ledger's
+`account_previous_*` and `account_current_*` options give. Each `open` has no
+currency list, is dated the day of the first of those entries and stands before
+that day's entries. Where the ledger opens such an account itself, its own
+`open` is printed once, moved back to that day if it is later and with the
+entries' currencies added to its list if it has one. A `close` dated before the
+last of those entries moves to that entry's day: an income account closed in
+March is cleared in December. An account the ledger opens and such an export
+uses gets its own `open` back when the window or its filter leaves it out.
 When included directives use default root names, the export switches `name_*`
 options around those directives without changing their result order, then
 restores the root ledger's names at the end. A directive needing both the
@@ -1680,6 +1692,27 @@ errors, the `missing` includes, the `skipped` encrypted files with their
 in-place results also include `skipped` (empty when none were skipped), as do
 reported in-place failure results. `scanned` counts the plaintext files and
 does not include the encrypted files in `skipped`.
+
+### Start a new year in its own file
+
+```bash
+# Everything before 2027 becomes one opening entry per account; 2027's entries follow
+bea query "PRINT FROM OPEN ON 2027-01-01" -o 2027.bean
+bea --file 2027.bean check
+bea --file 2027.bean balance
+```
+
+`2027.bean` is a ledger of its own, so add the new year's entries to it and do
+not `include` it from the old ledger, which would count every balance twice.
+Each lot keeps its cost, date and label. Income and expense accounts start the
+year at zero, with their earlier total in `Equity:Earnings:Previous`. Copy by
+hand what the file does not carry: `operating_currency`, `title` and any other
+option, `plugin` lines, and the `commodity` directives and stored queries dated
+before the new year.
+
+`bea query "PRINT FROM CLOSE ON 2027-01-01 CLEAR" -o closed.bean` writes the
+other half: every entry before 2027, then one entry for each income and expense
+account that moves its balance to `Equity:Earnings:Current`.
 
 ### GitHub Actions and pre-commit for a ledger repository
 

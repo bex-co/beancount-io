@@ -94,14 +94,16 @@ PLANS = {
         mode="isolated",
         setup=USAGE_SETUP,
         setup_skip=frozenset({3, 4}),
-        fence_setup={31: QUICK_START},
+        fence_setup={32: QUICK_START},
         expect={
             # `init --existing` on the seeded ledger (w1/m42).
             5: (0, ["AGENTS.md already exists; left unchanged"]),
             6: (2, ["A query is required"]),
-            17: (0, ["Preview only.", "Updated 1 of 1 transactions"]),
+            # The new year's file opens with last year's balances (w1/718).
+            7: (0, ["Opening-Balances", "1,000 USD"]),
+            18: (0, ["Preview only.", "Updated 1 of 1 transactions"]),
             # The JSON automation transcript: the values agents copy (w1/127).
-            31: (
+            32: (
                 0,
                 [
                     '"valid": true',

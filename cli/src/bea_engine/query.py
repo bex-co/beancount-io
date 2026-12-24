@@ -2161,6 +2161,7 @@ def build_shell(
                     return _render_csv(description, rows, out, spreadsheet_safe=self.spreadsheet_safe)
                 if self.settings.format == "beancount":
                     table = self.context.tables["entries"]
+                    rows = _with_summary_accounts(rows, table)
                     return _render_beancount(
                         rows, out, file, table.options, self._written_precision, padding_locations(table.entries)
                     )
@@ -2417,6 +2418,83 @@ def _export_root_changes(rows: Any, options: Mapping[str, Any]) -> tuple[list[st
         switches.append(changed(current, needed))
         current = needed
     return switches, changed(current, original)
+
+
+# Where Beancount's `ops.summarize` says the entries of an OPEN, CLOSE or CLEAR come from.
+_SUMMARY_SOURCES = frozenset({"<summarize>", "<transfer_balances>", "<conversions>"})
+
+
+def _with_summary_accounts(rows: Any, ledger: Any) -> Any:
+    """The rows, with the accounts they use open once they hold a summarizing entry (w1/718).
+
+    `PRINT FROM OPEN ON 2026-01-01` replaces the years before with opening
+    entries against `Equity:Opening-Balances` and `Equity:Earnings:Previous`,
+    accounts Beancount names and never opens, so the new year's file failed
+    `check`. Each gets an `open` with no currency list, dated the first of the
+    summarizing entries that post to it. An account the ledger opens gets that
+    `open` back where the window or its filter dropped it: one closed before
+    the date with a balance left, or named by a later document.
+
+    No account is opened or closed twice. The ledger's own `open` of an account
+    Beancount names moves back to the first of those entries and lists their
+    currencies too, and its `close` of any account waits for the last of them:
+    an income account closed in March is cleared in December.
+
+    Each stands where Beancount sorts it, so a second export leaves it there.
+    `ledger` is the whole ledger's entries table. An account that ledger uses
+    and never opens stays an error.
+    """
+    from beancount.core.data import SORT_ORDER, Close, Open, Transaction, new_metadata
+    from beancount.core.getters import get_account_open_close, get_entry_accounts
+    from beancount.parser.options import get_current_accounts, get_previous_accounts
+
+    summary: list[Any] = [
+        entry for (entry,) in rows if isinstance(entry, Transaction) and _source_location(entry)[0] in _SUMMARY_SOURCES
+    ]
+    if not summary:
+        return rows
+    dates: dict[str, list[Any]] = {}
+    currencies: dict[str, set[str]] = {}
+    for entry in summary:
+        for posting in entry.postings:
+            dates.setdefault(posting.account, []).append(entry.date)
+            currencies.setdefault(posting.account, set()).add(posting.units.currency)
+    # Previous earnings, balances and conversions, then current earnings and conversions.
+    named = {
+        *get_previous_accounts(ledger.options),  # type: ignore[no-untyped-call]
+        *get_current_accounts(ledger.options),  # type: ignore[no-untyped-call]
+    }.intersection(dates)
+
+    def fitted(entry: Any) -> Any:
+        if isinstance(entry, Close) and entry.account in dates:
+            return entry._replace(date=max(entry.date, *dates[entry.account]))
+        if isinstance(entry, Open) and entry.account in named:
+            listed = entry.currencies and [*entry.currencies, *sorted(currencies[entry.account] - {*entry.currencies})]
+            return entry._replace(date=min(entry.date, *dates[entry.account]), currencies=listed)
+        return entry
+
+    def order(entry: Any) -> tuple[Any, int]:
+        return entry.date, SORT_ORDER.get(type(entry), 0)
+
+    lives = get_account_open_close(ledger.entries)  # type: ignore[no-untyped-call]
+    opened = {entry.account for (entry,) in rows if isinstance(entry, Open)}
+    placed = []
+    for account in sorted({account for (entry,) in rows for account in get_entry_accounts(entry)} - opened):
+        if account in lives and lives[account][0] is not None:
+            placed.append(fitted(lives[account][0]))
+        elif account in named:
+            placed.append(Open(new_metadata("<summarize>", 0), min(dates[account]), account, [], None))
+    kept = []
+    for (entry,) in rows:
+        entry_fitted = fitted(entry)
+        if entry_fitted.date == entry.date:
+            kept.append((entry_fitted,))
+        else:
+            placed.append(entry_fitted)
+    for entry in placed:
+        later = (index for index, (row,) in enumerate(kept) if order(row) > order(entry))
+        kept.insert(next(later, len(kept)), (entry,))
+    return kept
 
 
 def _render_beancount(
