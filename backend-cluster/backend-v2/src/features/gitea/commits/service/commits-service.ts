@@ -7,10 +7,6 @@ import type { Api as GiteaApi } from "@/features/gitea/client/gitea-api";
 import { assertHostPage, HOST_PAGE_MAX } from "@/shared/host-page";
 import { assertCommitRef } from "@/shared/commit-ref";
 import { parseLedgerId } from "@/shared/str";
-import type {
-  CommitListItem,
-  CommitDetails,
-} from "../api/commits-resolver.types";
 import { logger } from "@/shared/logger";
 import type { Identity } from "@/server/api/identity";
 import {
@@ -307,6 +303,46 @@ function giteaFileStatus(status: string | undefined): CommitFileStatus {
     default:
       return "modified";
   }
+}
+
+/** A commit's author or committer, as the service reads it from Gitea. */
+interface CommitAuthor {
+  name: string;
+  email: string;
+  date: string;
+}
+
+interface CommitFileChange {
+  filename: string;
+  additions: number;
+  deletions: number;
+  status: string;
+  previousFilename: string | null;
+}
+
+interface CommitStats {
+  additions: number;
+  deletions: number;
+  total: number;
+}
+
+export interface CommitListItem {
+  sha: string;
+  message: string;
+  author: CommitAuthor;
+  committer?: CommitAuthor;
+  shortSha?: string;
+}
+
+export interface CommitDetails {
+  sha: string;
+  message: string;
+  author: CommitAuthor;
+  committer?: CommitAuthor;
+  files: CommitFileChange[];
+  stats: CommitStats;
+  diff?: string;
+  parents?: string[];
 }
 
 export interface ListCommitsInput {

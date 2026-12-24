@@ -8,7 +8,7 @@ import {
 } from "@/foundation/fava";
 import { generateGiteaUrl } from "@/shared/gitea-utils";
 import type { OperationClass } from "@/server/api/identity";
-import { Ledger } from "@/features/ledger/api/resolvers/ledger-resolver.types";
+import type { LedgerData } from "@/features/ledger/workflow/ledger-workflow.types";
 import { AppConfig } from "@/config/config";
 import type { IModels } from "@/foundation/models";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
@@ -72,7 +72,7 @@ export async function createLedger({
   userId,
   platform = "web",
   capabilities,
-}: CreateLedgerParams): Promise<Ledger> {
+}: CreateLedgerParams): Promise<LedgerData> {
   const user = await models.user.getById(postgresDb, userId);
   if (!user) {
     throw new NotFoundError("User", userId, CALLER_ACCOUNT_NOT_FOUND_HINT);

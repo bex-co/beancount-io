@@ -9,7 +9,7 @@ import {
 import type {
   BillingInterval,
   SubscriptionTier,
-} from "@/features/stripe/service/stripe";
+} from "@/features/stripe/subscription-tier";
 import type {
   StoreEnvironment,
   StoreProvider,

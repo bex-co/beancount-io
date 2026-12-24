@@ -7,7 +7,7 @@ import type {
   CreatePlaidWebhookEventInput,
   PlaidWebhookEvent,
 } from "../data/plaid-webhook-event-model";
-import type { PlaidWebhookRequest } from "../api/rest/plaid-webhook-schemas";
+import type { PlaidWebhookRequest } from "../utils/plaid-webhook-schemas";
 import type { IPlaidSyncService } from "./plaid-sync-service";
 import {
   AUTHORIZATION_ACTIONS,
