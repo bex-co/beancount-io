@@ -1,8 +1,13 @@
 import { useParams } from "@tanstack/react-router";
 import { RecordedPlacesProvider } from "@/features/reports/components/recorded-places";
 import { useQuery } from "@apollo/client/react";
-import { GetLedgerBalanceSheetDocument } from "@/graphql/definitions";
-import { useState } from "react";
+import {
+  GetLedgerBalanceSheetDocument,
+  GetLedgerBalanceSheetOnDayDocument,
+} from "@/graphql/definitions";
+import { useMemo, useState } from "react";
+import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
+import { useHydrated } from "@/common/hooks/use-hydrated";
 import { useLedgerSearchParams } from "@/common/providers/ledger-search-params-provider";
 import { useLedger } from "@/common/providers/ledger-provider";
 import { createLedgerId } from "@/common/lib/utils/encode";
@@ -29,6 +34,7 @@ import {
   isPendingReportRead,
   selectSettledReportData,
 } from "@/features/reports/lib/select-settled-report-data";
+import { dayApart, endSeriesOnDay } from "@/features/reports/lib/reader-day";
 import {
   PeriodDataDisclosures,
   usePeriodDataDisclosures,
@@ -44,7 +50,12 @@ import { BALANCE_SHEET_VIEWS, DEFAULT_VIEW } from "./search";
  * Fetches balance sheet data and renders BalanceSheetContent, which shows the
  * loading/error/empty state in place of the figures.
  */
-export default function LedgerBalanceSheetPage() {
+export default function LedgerBalanceSheetPage({
+  loadedToday,
+}: {
+  /** The reader's day the route loaded with, which hydration renders too. */
+  loadedToday?: string;
+}) {
   const { t } = useTranslations();
   const { ledgerOwner, ledgerName } = useParams({
     from: "/ledger/$ledgerOwner/$ledgerName/balance-sheet",
@@ -95,17 +106,67 @@ export default function LedgerBalanceSheetPage() {
     fetchPolicy: "cache-first",
   });
   const { data, error, refetch } = report;
+  const fiscalYearEnd = ledgerData.favaOptions.fiscalYearEnd;
+  const hydrated = useHydrated();
+  const day = dayApart({
+    today: !hydrated && loadedToday ? loadedToday : todayIsoDate(),
+    time: ledgerFilters.searchParams.time,
+    interval: timeInterval,
+    fiscalYearEnd,
+  });
+  const { data: dayData, refetch: refetchDay } = useQuery(
+    GetLedgerBalanceSheetOnDayDocument,
+    {
+      variables: {
+        ledgerId,
+        conversion,
+        account: ledgerFilters.searchParams.account,
+        filter: ledgerFilters.searchParams.filter,
+        day: day ?? "",
+      },
+      skip: !day,
+      fetchPolicy: "cache-first",
+    },
+  );
   const accounts = useStatementAccounts(ledgerId);
   const { failure, retrying, retry } = useQueryRetry(
     accounts.error ?? error,
-    accounts.error ? accounts.refetch : refetch,
+    accounts.error
+      ? accounts.refetch
+      : () => {
+          if (day) void refetchDay().catch(() => undefined);
+          return refetch();
+        },
   );
 
+  // Until the day's own read lands, or if it fails, the charts keep the
+  // points the server sent.
+  const sheet = useMemo(() => {
+    const read = data?.getLedgerBalanceSheet;
+    const onDay = dayData?.getLedgerBalanceSheet;
+    if (!read || !onDay || !day) return read;
+    const endOnDay = (
+      name: "netWorthData" | "assetsData" | "liabilitiesData" | "equityData",
+    ) =>
+      endSeriesOnDay(
+        read[name],
+        onDay[name].at(-1)?.balance,
+        day,
+        timeInterval,
+        fiscalYearEnd,
+      );
+    return {
+      ...read,
+      netWorthData: endOnDay("netWorthData"),
+      assetsData: endOnDay("assetsData"),
+      liabilitiesData: endOnDay("liabilitiesData"),
+      equityData: endOnDay("equityData"),
+    };
+  }, [data, dayData, day, timeInterval, fiscalYearEnd]);
   const settled = selectSettledReportData(
     isPendingReportRead(report) || accounts.pending,
-    data?.getLedgerBalanceSheet,
+    sheet,
   );
-  const fiscalYearEnd = ledgerData.favaOptions.fiscalYearEnd;
   const periodEnd = statementPeriodEnd(
     ledgerFilters.searchParams.time,
     fiscalYearEnd,

@@ -36,7 +36,8 @@ function validReportDates(reportDates: readonly string[]): string[] {
   ].sort();
 }
 
-function intervalStart(
+/** The first day of the interval that holds `reportDate`. */
+export function intervalStart(
   reportDate: string,
   interval: ChartInterval | undefined,
   fiscalYearEnd: FiscalYearEnd,

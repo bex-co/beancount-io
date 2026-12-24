@@ -1,0 +1,45 @@
+# Net worth on one day at market value, at cost and in units, for a reader
+# whose date is not the server's (see lib/reader-day.ts).
+query GetLedgerNetWorthOnDay(
+  $ledgerId: String!
+  $account: String
+  $filter: String
+  $day: String!
+) {
+  market: getLedgerBalanceSheet(
+    ledgerId: $ledgerId
+    conversion: "at_value"
+    account: $account
+    filter: $filter
+    time: $day
+  ) {
+    netWorthData {
+      date
+      balance
+    }
+  }
+  cost: getLedgerBalanceSheet(
+    ledgerId: $ledgerId
+    conversion: "at_cost"
+    account: $account
+    filter: $filter
+    time: $day
+  ) {
+    netWorthData {
+      date
+      balance
+    }
+  }
+  held: getLedgerBalanceSheet(
+    ledgerId: $ledgerId
+    conversion: "units_by_cost"
+    account: $account
+    filter: $filter
+    time: $day
+  ) {
+    netWorthData {
+      date
+      balance
+    }
+  }
+}

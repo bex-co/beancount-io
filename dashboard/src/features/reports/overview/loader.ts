@@ -10,6 +10,7 @@ import {
   GetLedgerDocument,
   GetLedgerFileDocument,
   GetLedgerJournalDocument,
+  GetLedgerNetWorthOnDayDocument,
   GetLedgerOverviewDocument,
   GetLedgerOverviewValuationDocument,
 } from "@/graphql/definitions";
@@ -27,6 +28,7 @@ import {
   assertStillOnPage,
   whileOnPage,
 } from "@/features/reports/lib/loader-abort";
+import { dayApart } from "../lib/reader-day";
 
 export const overviewLoader: RouteLoader<
   "/ledger/$ledgerOwner/$ledgerName/",
@@ -97,6 +99,20 @@ export const overviewLoader: RouteLoader<
       },
     })
     .catch(() => undefined);
+  // The reader's own day, on the hours it is not the server's.
+  const day = dayApart({
+    today,
+    time,
+    interval: overviewQueryDefaults.interval,
+  });
+  const netWorthOnDay =
+    day &&
+    context.client
+      .query({
+        query: GetLedgerNetWorthOnDayDocument,
+        variables: { ledgerId, account, filter, day },
+      })
+      .catch(() => undefined);
   const journal = context.client
     .query({
       query: GetLedgerJournalDocument,
@@ -191,7 +207,14 @@ export const overviewLoader: RouteLoader<
     },
   );
   await whileOnPage(signal, () =>
-    Promise.all([overview, market, journal, ledgerJournal, monthBalances]),
+    Promise.all([
+      overview,
+      market,
+      netWorthOnDay,
+      journal,
+      ledgerJournal,
+      monthBalances,
+    ]),
   );
   return { readme: await readme, today };
 };

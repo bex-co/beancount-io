@@ -14,6 +14,7 @@ import { formatLedgerDate } from "@/common/lib/format/ledger-date";
 import { useQuery } from "@apollo/client/react";
 import { isPendingReportRead } from "../lib/select-settled-report-data";
 import {
+  GetLedgerNetWorthOnDayDocument,
   GetLedgerOverviewDocument,
   GetLedgerOverviewValuationDocument,
 } from "@/graphql/definitions";
@@ -68,6 +69,8 @@ import { MonthSummary } from "./components/month-summary";
 import { MonthCashFlow } from "./components/month-cash-flow";
 import { useDataThrough, useOverviewMonth } from "./hooks/use-overview-month";
 import { financialPositionPeriod } from "./lib/overview-month";
+import { netWorthThrough, valuationThrough } from "./lib/net-worth-on-day";
+import { dayApart } from "../lib/reader-day";
 
 function PublicLedgerIntroduction({
   content,
@@ -193,6 +196,32 @@ export default function LedgerOverviewPage() {
     fetchPolicy: "cache-first",
   });
   const { data, error, refetch: refetchOverview } = overviewQuery;
+  // Hydrate with the day the loader used, then read the browser's current
+  // day. If the server had no saved timezone, its reads stand in until the
+  // browser-day reads arrive (w5/1217).
+  const hydrated = useHydrated();
+  const loadedToday = loaderData?.today;
+  const today =
+    !hydrated && loadedToday ? loadedToday : toLocalISODate(new Date());
+  const fiscalYearEnd = ledgerData.favaOptions?.fiscalYearEnd;
+  const day = dayApart({
+    today,
+    time,
+    interval: overviewQueryDefaults.interval,
+    fiscalYearEnd,
+  });
+  const { data: dayRead, refetch: refetchDay } = useQuery(
+    GetLedgerNetWorthOnDayDocument,
+    {
+      variables: { ledgerId, account, filter, day: day ?? "" },
+      skip: !day,
+      fetchPolicy: "cache-first",
+    },
+  );
+  const netWorthOnDay = useMemo(
+    () => ({ day, read: dayRead, fiscalYearEnd }),
+    [day, dayRead, fiscalYearEnd],
+  );
   // Balances (net worth, account balances, distribution) at market value.
   const valuationQuery = useQuery(GetLedgerOverviewValuationDocument, {
     variables: {
@@ -204,15 +233,16 @@ export default function LedgerOverviewPage() {
     },
     fetchPolicy: "cache-first",
   });
-  const {
-    data: valuationData,
-    error: valuationError,
-    refetch: refetchValuation,
-  } = valuationQuery;
+  const { error: valuationError, refetch: refetchValuation } = valuationQuery;
+  const valuationData = useMemo(
+    () => valuationThrough(valuationQuery.data, netWorthOnDay),
+    [valuationQuery.data, netWorthOnDay],
+  );
   const overviewScope = JSON.stringify([ledgerId, account, filter, time]);
   const { failure, retrying, retry } = useQueryRetry(
     error,
     async () => {
+      if (day) void refetchDay().catch(() => undefined);
       // Keep the retry busy until both primary reads settle, even if one
       // fails while the other is still pending.
       const results = await Promise.allSettled([
@@ -232,18 +262,10 @@ export default function LedgerOverviewPage() {
 
   const { accountMeta, pending: accountMetaPending } = useAccountMeta(ledgerId);
 
-  // Hydrate with the day the loader used, then read the browser's current
-  // day. If the server had no saved timezone, its reads stand in until the
-  // browser-day reads arrive (w5/1217).
-  const hydrated = useHydrated();
-  const loadedToday = loaderData?.today;
-  const today =
-    !hydrated && loadedToday ? loadedToday : toLocalISODate(new Date());
   // The ledger's own last day with data, whatever the filters: dormancy, the
   // month the page opens on, which months are incomplete and the day
   // Financial position names all read it (w5/1149, w5/1255).
   const dataThrough = useDataThrough({ ledgerId, today, loadedToday });
-  const fiscalYearEnd = ledgerData.favaOptions?.fiscalYearEnd;
   // One month for the whole page: the summary, the money cards, their
   // history and the cash-flow diagram all answer for it.
   const month = useOverviewMonth({
@@ -285,9 +307,13 @@ export default function LedgerOverviewPage() {
     JSON.stringify([ledgerId, account, filter, positionPeriod?.time]),
   );
   const market = valuationData?.market;
-  const positionData = isPendingReportRead(positionValuation)
+  const positionRead = isPendingReportRead(positionValuation)
     ? undefined
     : positionValuation.data;
+  const positionData = useMemo(
+    () => valuationThrough(positionRead, netWorthOnDay),
+    [positionRead, netWorthOnDay],
+  );
   const positionMarket = positionPeriod ? positionData?.market : market;
   // Valuation details describe the figure they sit under: the scoped read's,
   // when Financial position has one, priced as of its own day (w4/1120).
@@ -297,14 +323,14 @@ export default function LedgerOverviewPage() {
     () =>
       describeLatestNetWorth({
         market: noteValuationData?.market?.netWorthData ?? [],
-        cost: costNetWorth ?? [],
+        cost: netWorthThrough(costNetWorth ?? [], "cost", netWorthOnDay),
         units: noteValuationData?.held?.netWorthData ?? [],
         currency: primaryCurrency,
         today,
         pricePairs: noteValuationData?.getLedgerCommodities ?? [],
         managedSources: noteValuationData?.getLedgerManagedPrices ?? [],
       }),
-    [costNetWorth, noteValuationData, primaryCurrency, today],
+    [costNetWorth, netWorthOnDay, noteValuationData, primaryCurrency, today],
   );
 
   // Do not keep a prior period's overview cards while a replacement read is in
