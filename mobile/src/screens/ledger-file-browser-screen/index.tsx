@@ -42,6 +42,7 @@ import { contentColumn } from "@/common/content-column";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useToast } from "@/common/hooks/use-toast";
+import { MAX_LOADING_TOAST_DURATION } from "@/common/providers/toast-provider/toast-queue";
 import {
   GetLedgerDirContentDocument,
   type GetLedgerDirContentQuery,
@@ -503,6 +504,10 @@ export function LedgerFileBrowserScreen(): JSX.Element {
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
   const isHere = useIsHere();
   const createInFlightRef = useRef(false);
+  // From the dialog closing until the editor opens or a toast says what failed.
+  // The create mutation's own `loading` ends before main.bean is written, which
+  // turned "+" back on while a second create was still ignored (w23-routine/485).
+  const [creating, setCreating] = useState(false);
   // Which Create attempt is current. Cancel moves it on, so an attempt still
   // waiting on the folder lookup finds itself void and writes nothing (w21/376).
   const createAttemptRef = useRef(0);
@@ -549,8 +554,7 @@ export function LedgerFileBrowserScreen(): JSX.Element {
 
   const isFirstLoad = loading && !data;
 
-  const [createLedgerFile, { loading: creating }] =
-    useCreateLedgerFileMutation();
+  const [createLedgerFile] = useCreateLedgerFileMutation();
   const [deleteLedgerFile] = useDeleteLedgerFileMutation();
 
   const onRefresh = useCallback(async () => {
@@ -720,6 +724,13 @@ export function LedgerFileBrowserScreen(): JSX.Element {
         if (createAttemptRef.current !== attempt) return;
         setLookingUp(false);
       }
+      const dismissSaving = toast.showToast({
+        message: t("saving"),
+        type: "loading",
+        // The usual cap is for one request; this can wait on four in a row.
+        duration: 4 * MAX_LOADING_TOAST_DURATION,
+      });
+      setCreating(true);
       setCreateLedger(null);
       try {
         const result = await createLedgerFile({
@@ -804,7 +815,9 @@ export function LedgerFileBrowserScreen(): JSX.Element {
           t("ledgerCreateFileFailed");
         toast.showToast({ message, type: "error" });
       } finally {
+        dismissSaving();
         createInFlightRef.current = false;
+        setCreating(false);
       }
     },
     [
@@ -1070,7 +1083,10 @@ export function LedgerFileBrowserScreen(): JSX.Element {
                 </Text>
                 {!error && canWrite && (
                   <TouchableOpacity
-                    style={styles.emptyAction}
+                    style={[
+                      styles.emptyAction,
+                      creating && styles.rowActionDisabled,
+                    ]}
                     activeOpacity={0.7}
                     disabled={creating}
                     onPress={openCreateDialog}

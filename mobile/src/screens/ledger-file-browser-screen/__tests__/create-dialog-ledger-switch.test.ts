@@ -14,6 +14,10 @@ type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 let ledgerId: string;
 let created: { ledgerId: string; path: string }[];
 let listings: ((entries: unknown[]) => void)[];
+let create: () => Promise<void>;
+let include: () => Promise<boolean>;
+let toasts: { message: string; type: string }[];
+let opened: string[];
 let slots: unknown[];
 let cursor: number;
 let effects: (() => void)[];
@@ -61,10 +65,15 @@ const inert = (given: Record<string, unknown> = {}) =>
 const modules: Record<string, Record<string, unknown>> = {
   react,
   "react-native": {
+    FlatList: "FlatList",
     StyleSheet: { create: (styles: unknown) => styles },
+    TouchableOpacity: "TouchableOpacity",
     useWindowDimensions: () => ({ fontScale: 1 }),
   },
-  "expo-router": { useNavigation: () => ({ addListener: () => undefined }) },
+  "expo-router": {
+    router: { push: (to: any) => opened.push(to.params.path) },
+    useNavigation: () => ({ addListener: () => undefined }),
+  },
   "@apollo/client": {
     useApolloClient: () => ({
       query: () =>
@@ -84,12 +93,19 @@ const modules: Record<string, Record<string, unknown>> = {
     useTranslations: () => ({ t: (key: string) => key }),
   },
   "@/common/hooks/use-toast": {
-    useToast: () => ({ showToast: () => undefined }),
+    useToast: () => ({
+      showToast: (toast: (typeof toasts)[number]) => {
+        toasts.push(toast);
+        return () => (toasts = toasts.filter((shown) => shown !== toast));
+      },
+    }),
   },
   "@/common/hooks/use-ledger-access": {
     useLedgerAccess: () => ({ canWrite: true }),
   },
-  "@/common/hooks/use-is-here": { useIsHere: () => () => false },
+  "@/common/hooks/use-is-here": { useIsHere: () => () => true },
+  "@/common/vars": { ledgerVar: () => ledgerId },
+  "@/common/route-text": { routeText: (text: string) => text },
   "@/common/haptics": { haptics: inert() },
   "@/common/settle-within": {
     settleWithin: async (promise: Promise<unknown>) => ({
@@ -112,11 +128,16 @@ const modules: Record<string, Record<string, unknown>> = {
     useCreateLedgerFileMutation: () => [
       async ({ variables }: { variables: (typeof created)[number] }) => {
         created.push({ ledgerId: variables.ledgerId, path: variables.path });
+        await create();
         return { data: { createLedgerFile: { path: variables.path } } };
       },
       { loading: false },
     ],
     useDeleteLedgerFileMutation: () => [],
+  },
+  "./include-new-file": {
+    canIncludeNewFile: () => true,
+    includeInEntryPoint: () => include(),
   },
   "./utils": utils,
 };
@@ -163,6 +184,10 @@ beforeEach(() => {
   ledgerId = "alice/books";
   created = [];
   listings = [];
+  create = async () => undefined;
+  include = async () => true;
+  toasts = [];
+  opened = [];
   slots = [];
 });
 
@@ -194,4 +219,70 @@ describe("New Ledger File when the ledger changes under it", () => {
     expect(created).toEqual([]);
     expect(render().dialog.busy).toBe(false);
   });
+});
+
+/**
+ * w23-routine/485: Files showed nothing while a new file was created, and "+"
+ * came back before main.bean was written, when a second Create still did
+ * nothing.
+ */
+describe("Files while a new file is being created", () => {
+  const messages = () => toasts.map((toast) => toast.message);
+  /** Whether "+" and the empty folder's button are off. */
+  const buttonsOff = () => {
+    const { tree } = render();
+    const empty = find(tree, "FlatList")!.props.ListEmptyComponent as Node;
+    return [
+      find(tree, "LedgerDrawerHeader")!.props.action.disabled,
+      find(empty, "TouchableOpacity")!.props.disabled,
+    ];
+  };
+
+  it("says so, with both buttons off, until main.bean is written", async () => {
+    let written!: (included: boolean) => void;
+    include = () => new Promise((resolve) => (written = resolve));
+    openDialog().onConfirm("notes.bean");
+    expect(messages()).toEqual(["saving"]);
+    await settle();
+    expect(render().dialog.visible).toBe(false);
+    expect(messages()).toEqual(["saving"]);
+    expect(buttonsOff()).toEqual([true, true]);
+    expect(opened).toEqual([]);
+
+    written(true);
+    await settle();
+    expect(messages()).toEqual(["ledgerCreateFileSuccess"]);
+    expect(buttonsOff()).toEqual([false, false]);
+    expect(opened).toEqual(["notes.bean"]);
+  });
+
+  const failures: [string, () => void, string][] = [
+    [
+      "create",
+      () => (create = () => Promise.reject(new Error("offline"))),
+      "ledgerCreateFileFailed",
+    ],
+    [
+      "include",
+      () => (include = async () => false),
+      "ledgerCreateFileIncludeFailed",
+    ],
+  ];
+  for (const [step, fail, message] of failures) {
+    it(`takes another file after a failed ${step}`, async () => {
+      fail();
+      openDialog().onConfirm("notes.bean");
+      expect(buttonsOff()).toEqual([true, true]);
+      await settle();
+      expect(messages()).toEqual([message]);
+      expect(buttonsOff()).toEqual([false, false]);
+
+      openDialog().onConfirm("more.bean");
+      await settle();
+      expect(created.map((file) => file.path)).toEqual([
+        "notes.bean",
+        "more.bean",
+      ]);
+    });
+  }
 });
