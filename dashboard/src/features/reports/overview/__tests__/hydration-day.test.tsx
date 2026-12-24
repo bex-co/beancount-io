@@ -33,7 +33,19 @@ vi.mock("@/common/hooks/use-cookie-storage-state/cookie", async (original) => ({
 }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  // Each link shows the Time filter its search would carry.
+  Link: ({
+    children,
+    to,
+    search,
+  }: {
+    children: React.ReactNode;
+    to: string;
+    search?: unknown;
+  }) => {
+    const { time } = typeof search === "function" ? search({}) : {};
+    return <a href={time ? `${to}?time=${time}` : to}>{children}</a>;
+  },
   useSearch: () => ({}),
   useNavigate: () => async () => {},
   useParams: () => ({ ledgerOwner: "alice", ledgerName: "books" }),
@@ -215,6 +227,12 @@ const shownMonth = (container: HTMLElement) =>
   container.querySelector('[role="group"][aria-label="Month shown"]')
     ?.textContent;
 
+/** The days Money movement's links open: both View all, and each category. */
+const movementTimes = (container: HTMLElement) =>
+  [
+    ...container.querySelectorAll("#overview-widget-money-movement a[href]"),
+  ].map((link) => link.getAttribute("href")?.split("?time=")[1]);
+
 async function serveThenHydrate(
   serverDay: string,
   browserDay: string,
@@ -232,6 +250,7 @@ async function serveThenHydrate(
   document.body.appendChild(container);
   container.innerHTML = renderToString(<LedgerOverviewPage />);
   const served = container.textContent;
+  const servedTimes = movementTimes(container);
   const dateline = container.querySelector('[role="group"]');
 
   vi.setSystemTime(atNoon(browserDay));
@@ -240,13 +259,21 @@ async function serveThenHydrate(
     onRecoverableError,
   });
   await act(async () => {});
-  return { container, served, dateline, onRecoverableError, root };
+  return {
+    container,
+    served,
+    servedTimes,
+    dateline,
+    onRecoverableError,
+    root,
+  };
 }
 
 afterEach(() => {
   route.timeZone = undefined;
   vi.unstubAllEnvs();
   vi.useRealTimers();
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
 });
 
@@ -341,4 +368,48 @@ describe("Overview hydrated on another day than the server's", () => {
       await act(async () => root.unmount());
     }
   });
+});
+
+/*
+ * w23-routine/484: the links took their last day from the clock while the page
+ * rendered. The server wrote its own day, and React reports a differing `href`
+ * but keeps the server's, so a reader in Los Angeles opened a period holding
+ * tomorrow's entries, and one in Shanghai a period without today's.
+ */
+describe("Money movement's links on another day than the server's", () => {
+  // October is the current month here, and the ledger's last.
+  const through = (day: string) => `2026-10-01 - ${day}`;
+
+  it.each([
+    ["west", "saved", "2026-10-03", "2026-10-02"],
+    ["west", "unknown", "2026-10-03", "2026-10-02"],
+    ["east", "saved", "2026-10-02", "2026-10-03"],
+    ["east", "unknown", "2026-10-02", "2026-10-03"],
+  ])(
+    "end on the day of a reader %s of it, with the time zone %s",
+    async (_, timeZone, serverDay, readerDay) => {
+      const consoleError = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      const loadedDay = timeZone === "saved" ? readerDay : serverDay;
+      const { container, servedTimes, onRecoverableError, root } =
+        await serveThenHydrate(serverDay, readerDay, () => loadedDay);
+      try {
+        expect(servedTimes.length).toBeGreaterThan(1);
+        expect(new Set(servedTimes)).toEqual(new Set([through(loadedDay)]));
+        expect(new Set(movementTimes(container))).toEqual(
+          new Set([through(readerDay)]),
+        );
+        expect(onRecoverableError).not.toHaveBeenCalled();
+        expect(consoleError).not.toHaveBeenCalled();
+        // The cash-flow diagram beside them reads the same days.
+        expect(apollo.times).toContain(through(readerDay));
+        if (timeZone === "saved") {
+          expect(apollo.times).not.toContain(through(serverDay));
+        }
+      } finally {
+        await act(async () => root.unmount());
+      }
+    },
+  );
 });

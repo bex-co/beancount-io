@@ -110,6 +110,7 @@ export function useOverviewMonth({
         selectedDate,
         searchParams.time || undefined,
         fiscalYearEnd,
+        today,
       )
     : "";
 
