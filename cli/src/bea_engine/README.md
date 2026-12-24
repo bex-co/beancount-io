@@ -372,3 +372,8 @@ names, is put at the `plugin` line that returned it and names the plugin.
 `check --documents-only` lists in `unprintable` the forms, `text` and `json`, in
 which stock `bean-check` would end in a traceback on such an error. `bea check` then lists the errors
 itself or, given bean-check's own options, runs the engine's `bean-check`.
+
+The internal `bea_returned_errors` option records which plugin returned which
+of a load's errors. A refused write reads it (`managed_load.returning_plugins`)
+to name the plugin that refuses the new entry; Beancount's own validation and
+booking, and the `beancount.ops` passes it runs as plugins, are never named.

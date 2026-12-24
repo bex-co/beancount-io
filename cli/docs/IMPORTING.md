@@ -1103,6 +1103,11 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   `--duplicates skip` or `--duplicates include`; choose include to preserve
   legitimate repeated purchases. Review the rows before choosing;
   the choice applies to all possible matches in that invocation.
+  A ledger that loads `beancount.plugins.noduplicates` refuses a second
+  identical transaction whatever you choose here. The refusal names the row or
+  the ledger line it repeats; to keep both purchases, give one row another
+  description in the export, or skip it and add it yourself with
+  `bea add transaction` and another narration.
 - The other side of a transfer is a possible duplicate too, whatever each bank
   calls it. A transfer written by importing another balance-sheet account (its
   first posting) that posts this row's amount to `--account` within three days

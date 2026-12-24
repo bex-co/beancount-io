@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ast
+import bisect
 import datetime
 import difflib
 import errno
@@ -67,6 +69,8 @@ from bea_engine.protocol import (
     notice,
 )
 from bea_engine.query import (
+    DUPLICATE_ENTRY,
+    duplicate_message,
     format_error,
     is_padding,
     is_unlocated_include,
@@ -2620,6 +2624,29 @@ class CandidateRejected(LedgerError):
     def kinds_at(self, positions: Iterable[int]) -> list[str]:
         """What the loader itself says at these positions, without a location or advice."""
         return [self._records[position].kind for position in positions]
+
+
+class RowText(str):
+    """The text of one directive a batch or an import adds, with what its user calls the row (w1/716).
+
+    Two rows can hold the same text, so only this tells a refusal which row
+    another one repeats. `row` reads "row 3 of this import", and `field` names
+    what the user would change to tell two such rows apart.
+    """
+
+    row: str
+    field: str
+
+    def __new__(cls, text: str, row: str, field: str) -> RowText:
+        made = super().__new__(cls, text)
+        made.row, made.field = row, field
+        return made
+
+
+def _row_finder(original: bytes, texts: list[str]) -> Callable[[int], str]:
+    """Which of `texts`, appended to `original`, holds a line of the result; the spans are read on first use."""
+    firsts = cache(lambda: [first for first, _ in appended_spans(original, texts)])
+    return lambda line: texts[max(bisect.bisect_right(firsts(), line) - 1, 0)]
 
 
 def _exit_refusal(exc: PluginExited, filenames: Mapping[Path, Path]) -> CandidateRejected:
@@ -7805,7 +7832,11 @@ def _collapse_repeats(records: list[_ErrorRecord]) -> list[str]:
 
 def _unlocated(record: _ErrorRecord) -> str:
     """The record's text after the location it starts with: what it says, wherever it is."""
-    for prefix in (f"{record.source}:{record.lineno}: ", "Proposed append (not written): "):
+    for prefix in (
+        f"{record.source}:{record.lineno}: ",
+        "Proposed append (not written): ",
+        "Proposed change (not written): ",
+    ):
         if record.message.startswith(prefix):
             return record.message[len(prefix) :]
     return record.message
@@ -8758,6 +8789,7 @@ def validate_candidate(
     appended_moves: bool = False,
     rounded: list[tuple[int, str]] | None = None,
     swapped: list[tuple[int, str]] | None = None,
+    row_at: Callable[[int], str] | None = None,
 ) -> list[str]:
     """Refuse a candidate that fails validation, naming what it would break.
 
@@ -8808,6 +8840,8 @@ def validate_candidate(
     what to say about it (w1/657). `swapped` does the same for those that
     `appended_costs` finds giving lots up for units of another commodity with
     no date (`UndatedSwap`, w1/708); without it, that is in the answer.
+    `row_at` gives the appended text that holds a line of the candidate, whose
+    row (`RowText`) a duplicate of it is told (w1/716).
 
     `--allow-errors` tolerates errors the ledger already had — a failing
     balance assertion stays failing — but nothing the write itself introduces:
@@ -8888,6 +8922,7 @@ def validate_candidate(
         raise _exit_refusal(exc, filenames) from None
     if inspect is not None:
         inspect(entries, filenames)
+    returned_by = managed_load.returning_plugins(errors, options)
     target = file.resolve()
     existing_lines = len(original_lines.get(target, []))
 
@@ -8998,7 +9033,15 @@ def validate_candidate(
             raise CurrencyLessCostRejected(bare)
     lot_costs_at = {item.lineno: item for items in lot_costs for item in items}
     type_errors = managed_load.data_type_errors(entries, options)
-    errors = _in_line_order([*errors, *type_errors])
+    # A repeated entry is reported on the write's own copy, never at a line
+    # only the staged file has (w1/716).
+    placed, first_copies = _on_the_writes_copy(errors, _appended)
+    returned_by |= {
+        id(moved): returned_by[id(error)]
+        for moved, error in zip(placed, errors, strict=True)
+        if id(error) in returned_by
+    }
+    errors = _in_line_order([*placed, *type_errors])
     original_line_counts = {path: len(lines) for path, lines in original_lines.items()}
     # The error set before the write, matched so the same failure after the
     # append reads as the same error. Appends land at end of file over
@@ -9040,6 +9083,37 @@ def validate_candidate(
                 **{path: written[path] for path in _rewritten_in_place(original_lines, written)},
             }
         return located_lines
+
+    def _proposed() -> str:
+        # What the user calls this write: an update appends nothing (w1/716).
+        return "change" if _rewritten_in_place(original_lines, _written_lines()) else "append"
+
+    def _first_copy(error: Any) -> tuple[str, bool] | None:
+        # Where the first copy of the entry this write repeats is, and whether
+        # that copy is the write's own too (w1/716).
+        first = first_copies.get(id(error))
+        if first is None:
+            return None
+        filename, line = first
+        if not _appended({"filename": filename, "lineno": line}):
+            return f"first entered at {filename}:{line}", False
+        row = row_at(line) if row_at is not None else None
+        if isinstance(row, RowText) and line != error.source["lineno"]:
+            return f"the same as {row.row}", True
+        return f"the same as another {type(error.entry).__name__.lower()} in this write", True
+
+    def _duplicate_advice(plugin: str, error: Any, own: bool) -> str:
+        # Two equal charges on one day are ordinary, and valid until a ledger
+        # loads this plugin, so it is named, with the way to keep both (w1/716).
+        # Nobody needs a second equal balance or note.
+        kind = type(error.entry).__name__.lower()
+        refuses = f"The ledger's plugin {plugin} refuses a second identical {kind}"
+        if not isinstance(error.entry, Transaction):
+            return f"{refuses}."
+        row = row_at(error.source["lineno"]) if row_at is not None else None
+        text = row.field if isinstance(row, RowText) else "narration"
+        which = "one of them" if own else "the new one"
+        return f"{refuses}; to keep both, give {which} another {text}."
 
     def _own_lifecycle_accounts() -> set[str]:
         # Accounts this write itself opens or closes, walked only when an
@@ -9930,7 +10004,10 @@ def validate_candidate(
     for index, error in enumerate(shown):
         hints = []
         note: str | None = None
-        message = format_error(error, ledger_file=ledger, occurrence=occurrences[index])
+        first_copy = _first_copy(errors[index])
+        message = duplicate_message(error, error.message, first_copy[0]) if first_copy is not None else None
+        if message is None:
+            message = format_error(error, ledger_file=ledger, occurrence=occurrences[index])
         for staged, original in filenames.items():
             message = message.replace(str(staged), str(original))
         worded.append(message)
@@ -9951,8 +10028,14 @@ def validate_candidate(
                 message = "Proposed append (not written): " + message[len(prefix) :]
             else:
                 message = f"Proposed append (not written): {message}"
-        plugin = type(error).__module__
-        if plugin.startswith("beancount.plugins.") and not appended and not _unanchored(error):
+        plugin = _plugin_behind(error, returned_by.get(id(errors[index])))
+        trigger: str | None = None
+        if plugin is not None and appended:
+            if first_copy is not None and (not allow_errors or is_new):
+                message += f" {_duplicate_advice(plugin, error, first_copy[1])}"
+            elif not allow_errors or is_new:
+                trigger = f"The ledger's plugin {plugin} reports this error."
+        elif plugin is not None:
             # A backdated entry can make a plugin fail at an existing line.
             # Keep that real location, but identify this write as the trigger
             # only when the error was absent before it (w5/666).
@@ -9961,7 +10044,10 @@ def validate_candidate(
                     errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
                 )
             if index not in existing_plugin_errors:
-                hints.append(f"The proposed append (not written) triggers this error from plugin {plugin}.")
+                trigger = f"The proposed {_proposed()} (not written) triggers this error from plugin {plugin}."
+                if not _unanchored(error):
+                    hints.append(trigger)
+                    trigger = None
         if _unanchored(error) and (missing := _MISSING_COMMODITY.search(message)):
             # check_commodity reports against no line, so the location test
             # above cannot tell the write's own currency from one the books
@@ -9974,7 +10060,7 @@ def validate_candidate(
                     if _unanchored(before) and (found := _MISSING_COMMODITY.search(getattr(before, "message", "")))
                 }
             if missing.group(1) not in missing_before:
-                message = f"Proposed append (not written): {message}"
+                message = f"Proposed {_proposed()} (not written): {message}"
             hints.append(
                 "Plugin check_commodity requires a commodity directive for every currency the ledger uses. "
                 f"Declare it first: {bea_command(snapshot.root if snapshot else file)} add commodity "
@@ -10449,6 +10535,9 @@ def validate_candidate(
                     )
                 )
                 recovery_spans[index] = (start, len(hints))
+        if trigger is not None and not (plugin and _names_plugin(plugin, [message, *hints])):
+            # Last, for a hint above may name the plugin in its own advice.
+            hints.append(trigger)
         records.append(_ErrorRecord(getattr(error, "message", str(error)), message, lineno, hints, source, note))
         locations.append((source, lineno if isinstance(lineno, int) else None))
     messages = _collapse_repeats(records)
@@ -11094,6 +11183,104 @@ def _discovered_document(entry: Any) -> str | None:
         return None
     found = getattr(entry, "filename", None)
     return str(found) if found else None
+
+
+def _plugin_behind(error: Any, returned_by: str | None) -> str | None:
+    """The plugin to name for an error, given the one the load says returned it; None for Beancount's own (w1/716).
+
+    One of Beancount's plugins can run several others (`pedantic`), and the
+    error's class then says which it is. `noduplicates` has no class of its
+    own: it answers `beancount.core.compare`'s. A plugin of the user's own can
+    call one of these, but the ledger loads only that plugin.
+    """
+    if returned_by is not None and not returned_by.startswith("beancount.plugins."):
+        return returned_by
+    defined = type(error).__module__
+    if defined.startswith("beancount.plugins."):
+        return defined
+    if returned_by is not None and defined == "beancount.core.compare":
+        return "beancount.plugins.noduplicates"
+    return returned_by
+
+
+def _names_plugin(plugin: str, lines: list[str]) -> bool:
+    """Whether an error's own lines already say which plugin it comes from."""
+    name = re.escape(plugin.rpartition(".")[2])
+    said = re.compile(rf'<(?:[\w.]+\.)?{name}>|\b{name} plugin\b|\bplugin "?(?:[\w.]+\.)?{name}\b', re.IGNORECASE)
+    return any(said.search(line) for line in lines)
+
+
+#: The second entry of the loader's `Duplicate entry: {entry} == {entry}`, and where it is.
+_FIRST_COPY = re.compile(
+    r""" == (?P<entry>[A-Z]\w*\(meta=\{'filename': (?P<filename>'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"), """
+    r"""'lineno': (?P<lineno>\d+))"""
+)
+
+
+def _on_the_writes_copy(
+    errors: list[Any], appended: Callable[[Mapping[str, Any]], bool]
+) -> tuple[list[Any], dict[int, tuple[str, int]]]:
+    """The errors, each entry the write repeats reported on the write's copy, and where the first copy is (w1/716).
+
+    Beancount reports a repeated entry on the copy it loads last, and loads
+    one day's entries by line number whichever file holds them. So a row that
+    repeated an entry far down an included file was called the first copy, at
+    a line only the staged file has, and the error sat on the entry already
+    there, where no row is named for it. Copies in the ledger are read as the
+    first ones here, then the write's in the order they are appended.
+    The locations are by the `id` of each error on a copy of the write's.
+    """
+    from beancount.core.compare import CompareError
+    from beancount.core.data import ALL_DIRECTIVES
+
+    found: dict[int, tuple[tuple[str, int], tuple[str, int]]] = {}
+    shown: dict[tuple[str, int], str] = {}
+    for index, error in enumerate(errors):
+        message, source = getattr(error, "message", None), getattr(error, "source", None) or {}
+        if not isinstance(message, str) or not message.startswith(DUPLICATE_ENTRY):
+            continue
+        if not isinstance(error.entry, ALL_DIRECTIVES):
+            continue
+        entries = list(_FIRST_COPY.finditer(message))
+        if not entries:
+            continue
+        first = entries[-1]
+        here = (str(source.get("filename")), source.get("lineno", 0))
+        there = (ast.literal_eval(first["filename"]), int(first["lineno"]))
+        found[index] = here, there
+        shown[here] = message[len(DUPLICATE_ENTRY) : first.start()]
+        shown[there] = message[first.start("entry") :]
+    if not found:
+        return errors, {}
+
+    def own(place: tuple[str, int]) -> bool:
+        return appended({"filename": place[0], "lineno": place[1]})
+
+    # Each run of equal entries, from the copy no error is on to the last.
+    after = {there: here for here, there in found.values() if here != there}
+    settled = {}
+    for start in after.keys() - set(after.values()):
+        copies, met = [start], {start}
+        while (following := after.get(copies[-1])) is not None and following not in met:
+            # A plugin can leave several entries at one line, and lead back to it.
+            copies.append(following)
+            met.add(following)
+        kept = sorted(copies, key=own)
+        for number in range(1, len(copies)):
+            earlier = kept[0] if own(kept[number]) else kept[number - 1]
+            settled[copies[number], copies[number - 1]] = kept[number], earlier
+    answered = list(errors)
+    first_copies: dict[int, tuple[str, int]] = {}
+    for index, places in found.items():
+        here, there = settled.get(places, places)
+        error = errors[index]
+        if here != places[0]:
+            meta = {"filename": here[0], "lineno": here[1]}
+            repeated = f"{DUPLICATE_ENTRY}{shown[here]} == {shown[there]}"
+            answered[index] = error = CompareError(meta, repeated, error.entry._replace(meta=meta))
+        if own(here):
+            first_copies[id(error)] = there
+    return answered, first_copies
 
 
 def _plugin_origin(
@@ -12505,6 +12692,7 @@ def validate_append(
             appended_fills=_leaves_amount(texts),
             appended_moves=_moves_units(texts),
             swapped=swapped,
+            row_at=_row_finder(seeded, texts),
         )
     snapshot.verify()
     return warnings + _unread_open_notes(texts, snapshot) + respelled_account_notes(texts, snapshot)

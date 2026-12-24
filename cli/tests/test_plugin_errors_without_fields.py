@@ -333,9 +333,18 @@ def test_asks_raw_text_write_treats_it_the_same(tmp_path: Path) -> None:
 @pytest.mark.parametrize("allowed", [[], ["--allow-errors"]], ids=["strict", "allowed"])
 @pytest.mark.parametrize(
     ("shape", "said"),
-    [("no entry", "Proposed append (not written): needs a receipt"), ("a string", AT_PLUGIN)],
+    [
+        # The first names no plugin itself, so a line after it does (w1/716).
+        (
+            "no entry",
+            ["Proposed append (not written): needs a receipt", "The ledger's plugin rules reports this error."],
+        ),
+        ("a string", [AT_PLUGIN]),
+    ],
 )
-def test_one_the_write_adds_is_refused_either_way(tmp_path: Path, shape: str, said: str, allowed: list[str]) -> None:
+def test_one_the_write_adds_is_refused_either_way(
+    tmp_path: Path, shape: str, said: list[str], allowed: list[str]
+) -> None:
     ledger = _books(tmp_path, shape)
     ledger.write_text(ledger.read_text().replace('"Cafe"', '"Bistro"'))
     before = ledger.read_text()
@@ -346,8 +355,8 @@ def test_one_the_write_adds_is_refused_either_way(tmp_path: Path, shape: str, sa
         *("--date", "2026-01-09", *legs, *allowed),
     )
 
-    assert code == 1 and "nothing was written" in text, text
-    assert text.splitlines()[-1] == f"  {said}"
+    assert code == 1 and "nothing was written" in text.splitlines()[-len(said) - 1], text
+    assert text.splitlines()[-len(said) :] == [f"  {line}" for line in said]
     assert ledger.read_text() == before
 
 

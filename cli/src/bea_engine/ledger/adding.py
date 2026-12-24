@@ -3567,7 +3567,7 @@ def _transactions(
     # Rows that book in input order keep it; only a sale with no position to
     # book against moves after its same-day purchase (w5/730).
     valid = _booking_order(valid, file=file, allow_errors=allow_errors, into=into)
-    batch_texts = [writer.format_transaction(d) for _, d in valid]
+    batch_texts = _row_texts(valid)
     batch_error = _batch_refusal(file, batch_texts, allow_errors=allow_errors, into=into)
     if isinstance(batch_error, write.UncostedLegRejected):
         # A leg with neither a cost nor a price that a leg left without an
@@ -3582,7 +3582,7 @@ def _transactions(
             valid = [(index, directive) for index, directive in valid if index not in uncosted]
             if not partial:
                 _refuse_rows(rejected, rejected_rows, len(rows), len(valid))
-            batch_texts = [writer.format_transaction(d) for _, d in valid]
+            batch_texts = _row_texts(valid)
             batch_error = _batch_refusal(file, batch_texts, allow_errors=allow_errors, into=into)
     if batch_error is not None:
         unpriced = _lot_currency_rows(file, valid, batch_error, into=into)
@@ -3692,6 +3692,14 @@ def _refuse_rows(rejected: list[str], rejected_rows: list[int], total: int, vali
         details=rejected,
         result={"written": 0, "written_rows": [], "rejected_rows": rejected_rows},
     )
+
+
+def _row_texts(rows: list[tuple[int, Any]]) -> list[str]:
+    """Each row's text to append, which a row repeating it is told by its number (w1/716)."""
+    return [
+        write.RowText(writer.format_transaction(directive), f"row {index + 1} of this batch", "narration")
+        for index, directive in rows
+    ]
 
 
 def _batch_refusal(

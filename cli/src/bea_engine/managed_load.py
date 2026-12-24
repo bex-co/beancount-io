@@ -646,8 +646,9 @@ def _load_with_sources(
 #: (w1/498), one no plugin code outside the ledger's folder and no Python file a
 #: plugin read by path (w1/499, w1/500), one no written form of the directives
 #: its plugins replaced (w1/509), one none of those they edited in place
-#: (w1/714), one a plugin's error without the fields it lacked (w1/715).
-_MANAGED_CACHE_FORMAT = 11
+#: (w1/714), one a plugin's error without the fields it lacked (w1/715), one no
+#: word of which plugin returned each error (w1/716).
+_MANAGED_CACHE_FORMAT = 12
 
 
 def _managed_cache_file(entry: Path) -> Path | None:
@@ -955,7 +956,9 @@ def _complete_errors(loader: Any) -> None:
     with its three fields is returned as it is.
 
     Whose an error is comes from the loader's log of each plugin's time, the
-    one call it makes between plugins: how many errors there were by then.
+    one call it makes between plugins: how many errors there were by then. The
+    options of a load that keeps a record of its plugins say it for every
+    error (`RETURNED_KEY`, w1/716).
     """
     if getattr(loader._load, "_bea_completes_errors", False):
         return
@@ -964,7 +967,7 @@ def _complete_errors(loader: Any) -> None:
 
     def _load(sources: Any, log_timings: Any = None, *args: Any, **kwargs: Any) -> Any:
         passthrough = getattr(log_timings, "write", log_timings)
-        reported: list[tuple[str, Any, int]] = []
+        reported: list[tuple[str, Any, int, int]] = []
 
         def counting(message: str) -> None:
             frame: FrameType | None = sys._getframe(1)
@@ -973,13 +976,16 @@ def _complete_errors(loader: Any) -> None:
                 frame = frame.f_back
             names = frame.f_locals if frame is not None and frame.f_code is transforming else {}
             if "plugin_name" in names and isinstance(names.get("errors"), list):
-                reported.append((str(names["plugin_name"]), names.get("plugin_config"), len(names["errors"])))
+                # The first run starts after what parsing and booking reported, which is no plugin's.
+                first = reported[-1][3] if reported else len(names.get("parse_errors") or ())
+                name, config = str(names["plugin_name"]), names.get("plugin_config")
+                reported.append((name, config, first, len(names["errors"])))
             if callable(passthrough):
                 passthrough(message)
 
         entries, errors, options = original(sources, counting, *args, **kwargs)
         # An entry whose own fields a plugin broke stops Beancount's printer too.
-        returned = reported[-1][2] if reported and options.get("plugin") else 0
+        returned = reported[-1][3] if reported and options.get("plugin") else 0
         lacking = [
             index
             for index, error in enumerate(errors)
@@ -990,12 +996,42 @@ def _complete_errors(loader: Any) -> None:
 
             directive = functools.cache(functools.partial(plugin_directive, options.get("filename")))
             for index in lacking:
-                run = next(((name, config) for name, config, end in reported if index < end), None)
+                run = next(((name, config) for name, config, _, end in reported if index < end), None)
                 errors[index] = _completed(errors[index], run, directive)
+        if getattr(loader.run_transformations, "_bea_records_plugin_config", False):
+            # Beancount's own pads, documents and balances run as plugins too.
+            runs = [
+                (name, first, end)
+                for name, _, first, end in reported
+                if first < end and not name.startswith("beancount.ops.")
+            ]
+            if runs:
+                options[RETURNED_KEY] = runs
         return entries, errors, options
 
     _load._bea_completes_errors = True  # type: ignore[attr-defined]
     loader._load = _load
+
+
+#: Options key saying which of the ledger's plugins returned which of a load's errors, each run as
+#: `(plugin, first, end)`: positions in the error list the loader answers (w1/716).
+RETURNED_KEY = "bea_returned_errors"
+
+
+def returning_plugins(errors: list[Any], options: Mapping[str, Any]) -> dict[int, str]:
+    """The plugin of the ledger that returned each error, by the error's `id`; `errors` is in the load's order.
+
+    An error of the parser, of booking or of Beancount's own checks has none,
+    nor has the loader's report of a plugin that failed, which names it.
+    """
+    from bea_engine.query import is_plugin_failure
+
+    return {
+        id(error): name
+        for name, first, end in options.get(RETURNED_KEY) or ()
+        for error in errors[first:end]
+        if not is_plugin_failure(error)
+    }
 
 
 def _has_three_fields(error: Any) -> bool:
@@ -2047,8 +2083,9 @@ def _changed_since(snapshot: LedgerSnapshot) -> bool:
 #: one no plugin code outside the ledger's folder and no Python file a plugin
 #: read by path (w1/499, w1/500), one no written form of the directives its
 #: plugins replaced (w1/509), one none of those they edited in place (w1/714),
-#: one a plugin's error without the fields it lacked (w1/715).
-_ENGINE_CACHE_MARK = b"\nbea-engine-load 9\n"
+#: one a plugin's error without the fields it lacked (w1/715), one no word of
+#: which plugin returned each error (w1/716).
+_ENGINE_CACHE_MARK = b"\nbea-engine-load 10\n"
 
 
 def _engine_wrote(cache: Path) -> bool:

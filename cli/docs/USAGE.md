@@ -939,6 +939,18 @@ errors after it. bea reports such an error like any other, with the ledger's
 other errors, and `--allow-errors` applies to it: at its line, or that of the
 entry it names; and when it has neither, as `FILE:LINE: Plugin "NAME" reports:
 MESSAGE` at the `plugin` line that returned it.
+When a plugin refuses what a write adds or edits, the refusal names it, one of
+your own beside the ledger included: `The ledger's plugin
+beancount.plugins.onecommodity reports this error.` under an error in the new
+entry, and `The proposed append (not written) triggers this error from plugin
+NAME.` (`change` for an update) under one at a line already in the ledger.
+An error Beancount reports itself, such as a transaction that does not balance,
+names no plugin.
+Under `beancount.plugins.noduplicates`, alone or through `pedantic`, a second
+identical transaction is refused with where the first one is: `first entered at
+FILE:LINE` for one in the ledger, `the same as row 1 of this import` (`of this
+batch` for `add transactions`) for another row. That plugin does not compare
+metadata, so to keep both, give one of them another description.
 A plugin that calls `sys.exit()` also fails with exit **1**, including exits
 0 and 7 or an argument parser rejecting its configuration. The failure names
 the plugin, its `SystemExit` value, and what it printed. This stops the load

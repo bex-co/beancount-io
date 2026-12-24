@@ -4884,7 +4884,7 @@ def format_error(error: Any, ledger_file: Path | str | None = None, occurrence: 
         plugin = _plugin_message(message, ledger_file, source)
         if plugin is not None:
             return plugin
-        duplicate = _duplicate_message(error, message)
+        duplicate = duplicate_message(error, message)
         if duplicate is not None:
             return duplicate
         divisor = dropped_zero_divisor(error)
@@ -6058,30 +6058,32 @@ def _unescape(text: str) -> str:
     return re.sub(r"\\(.)", lambda match: _STRING_CONTROLS.get(match[1], match[1]), text, flags=re.DOTALL)
 
 
-def _duplicate_message(error: Any, message: str) -> str | None:
+#: How the loader's report of two equal directives starts: `Duplicate entry: {entry} == {entry}`.
+DUPLICATE_ENTRY = "Duplicate entry: "
+
+
+def duplicate_message(error: Any, message: str, first: str | None = None) -> str | None:
     """A duplicate report as one line: what repeats, and both locations.
 
     The loader message is `Duplicate entry: {txn} == {txn}` with two full
     reprs; the repeated transaction comes from the error's own entry and the
     original's location from the second repr, so no repr is ever displayed.
+    `first` says where the first copy is in place of that location, for a
+    write whose new lines no file holds (w1/716).
     """
-    if not message.startswith("Duplicate entry: "):
+    if not message.startswith(DUPLICATE_ENTRY):
         return None
     entry = getattr(error, "entry", None)
     if entry is None:
         return None
-    locations = _TXN_LOCATION.findall(message)
-    original = locations[-1] if len(locations) >= 2 else None
+    if first is None:
+        locations = _TXN_LOCATION.findall(message)
+        first = "first entered at {}:{}".format(*locations[-1]) if len(locations) >= 2 else None
     source = getattr(error, "source", None) or {}
     filename = source.get("filename", "<ledger>")
     lineno = source.get("lineno", 0)
-    summary = _entry_summary(entry)
-    if original is None:
-        return f"{filename}:{lineno}: Duplicate {summary}. Delete or change one of them."
-    return (
-        f"{filename}:{lineno}: Duplicate {summary}; "
-        f"first entered at {original[0]}:{original[1]}. Delete or change one of them."
-    )
+    also = "" if first is None else f"; {first}"
+    return f"{filename}:{lineno}: Duplicate {_entry_summary(entry)}{also}. Delete or change one of them."
 
 
 def _entry_summary(entry: Any) -> str:

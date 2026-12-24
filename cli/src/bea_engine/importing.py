@@ -1143,7 +1143,11 @@ def answer(
     try:
         validation_warnings = ledger_write.validate_append(
             file,
-            texts,
+            [
+                ledger_write.RowText(row["entry"], f"row {row['row']} of this import", "description")
+                for row in rows
+                if row["include"]
+            ],
             allow_errors=allow_errors,
             into=into,
             snapshot=snapshot,
