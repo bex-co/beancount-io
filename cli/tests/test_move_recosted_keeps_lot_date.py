@@ -438,6 +438,57 @@ def test_sales_and_purchases_still_write(tmp_path: Path, name: str) -> None:
     assert _held(ledger) == lots
 
 
+# One account given part of the difference and the rest of it with no amount: the postings, and what it takes in all.
+IN_TWO_PARTS = {
+    "gain": ([OUT_JAN, UP, "Income:Gains -190.00 USD", "Income:Gains"], "-200.00"),
+    "loss": ([OUT_JAN, DOWN, "Expenses:Losses 150.00 USD", "Expenses:Losses"], "200.00"),
+    "gain-beside-a-fee": ([OUT_JAN, UP, "Expenses:Fees 1.00 USD", "Expenses:Fees"], "-200.00"),
+}
+
+
+@pytest.mark.parametrize("how", ["text", "json", "bulk"])
+@pytest.mark.parametrize("booking", ["", "NONE"], ids=["strict", "none"])
+@pytest.mark.parametrize("name", IN_TWO_PARTS)
+def test_a_difference_booked_in_two_parts_writes(tmp_path: Path, name: str, booking: str, how: str) -> None:
+    """Beancount cannot compare a posting with no amount with another of its account: these crashed (w1/712)."""
+    typed, total = IN_TWO_PARTS[name]
+    text = _ledger(("10", "100.00", JAN), booking=booking)
+    left = [("10", "100.00", JAN), ("-10", "100.00", DAY)] if booking == "NONE" else []
+    for number, postings in enumerate([typed, [*typed[:2], typed[3], typed[2]]]):
+        folder = tmp_path / str(number)
+        folder.mkdir()
+        ledger = write_ledger(folder, text)
+        if how == "bulk":
+            result = _bulk(folder, ledger, postings)
+        else:
+            result = _add(ledger, postings, *(["--json"] if how == "json" else []))
+        assert result.returncode == 0, result.stderr
+
+        added = [" ".join(line.split()) for line in ledger.read_text()[len(text) :].strip().splitlines()]
+        assert added[: len(postings) + 1] == [f'{DAY} * "Entry"', *postings]
+        assert sorted(_held(ledger)) == sorted([*left, ("10", typed[1].split("{")[1].split()[0], DAY)])
+        account = typed[3]
+        booked = [
+            posting.units
+            for entry in managed_load.load_file(ledger)[0]
+            for posting in getattr(entry, "postings", ())
+            if posting.account == account
+        ]
+        assert {units.currency for units in booked} == {"USD"}
+        assert sum(units.number for units in booked) == Decimal(total)
+
+
+@pytest.mark.parametrize("booking", ["", "NONE"], ids=["strict", "none"])
+def test_a_fee_in_two_parts_beside_a_return_of_capital_is_no_gain(tmp_path: Path, booking: str) -> None:
+    ledger = write_ledger(tmp_path, _ledger(("10", "100.00", JAN), booking=booking))
+    postings = [OUT_JAN, CUT_JAN, "Assets:Cash 50.00 USD"]
+    alone = _refusal(ledger, postings)
+    assert alone is not None
+    assert _advised(alone) == {2: [_dated(CUT_JAN)]}
+    for fee in (["Expenses:Fees 1.00 USD", "Expenses:Fees"], ["Expenses:Fees", "Expenses:Fees 1.00 USD"]):
+        assert _refusal(ledger, [*postings, *fee]) == alone
+
+
 def test_ask_text_is_refused_too(tmp_path: Path) -> None:
     ledger = write_ledger(tmp_path, ONE)
     text = f'{DAY} * "Return of capital"\n  {OUT}\n  {CUT_JAN}\n  Assets:Cash 50.00 USD\n'

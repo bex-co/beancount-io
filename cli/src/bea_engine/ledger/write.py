@@ -4034,8 +4034,14 @@ def _books_difference(
 
     `booked` is the entry's postings at cost, its reductions with their lots'.
     """
+
+    def states(leg: Any) -> bool:
+        # Asked of the leg, not by looking it up in a list: Beancount cannot
+        # compare one given no amount with another of its account (w1/712).
+        return isinstance(getattr(leg.units, "number", None), Decimal)
+
     legs = [*booked, *(leg for leg in entry.postings if leg.cost is None)]
-    numbered = [leg for leg in legs if isinstance(getattr(leg.units, "number", None), Decimal)]
+    numbered = [leg for leg in legs if states(leg)]
     default = lots[0].cost.currency
     currencies = {lot.cost.currency for lot in lots} | {_cost_currency(posting) or default for posting in added}
     out, back = sum(lot.units for lot in lots), sum(posting.units.number for posting in added)
@@ -4051,11 +4057,11 @@ def _books_difference(
             if leg.account.split(":", 1)[0] not in roots:
                 continue
             # A leg given no amount takes what the others leave.
-            taken = _left_over([leg]) if leg in numbered else _left_over(numbered)
+            taken = _left_over([leg] if states(leg) else numbered)
             if taken is None:
                 return True  # A cost or price left for booking to work out: no telling what the leg takes.
             for currency, number in taken.items():
-                gain = -number if leg in numbered else number
+                gain = -number if states(leg) else number
                 digit = Decimal(1).scaleb(_exponent(number))
                 if not any(abs(gain - price) <= slack + digit for price, slack in paid):
                     gains[currency] = gains.get(currency, Decimal(0)) + gain
