@@ -713,7 +713,7 @@ export const fa: Translations = {
   ledgerCreateFile: "ساخت فایل",
   ledgerCreateFileTitle: "فایل جدید دفتر کل",
   ledgerCreateFileMessage:
-    "یک نام یکتا برای فایل .bean یا .beancount وارد کنید. اگر پسوند را ننویسید، .bean افزوده می‌شود.",
+    "یک نام یکتا برای فایل \u200E.bean یا \u200E.beancount وارد کنید. اگر پسوند را ننویسید، \u200E.bean افزوده می‌شود.",
   ledgerCreateFilePlaceholder: "investments.bean",
   ledgerCreateFileSuccess: "\u200F{{name}} ساخته شد",
   ledgerCreateFileSuccessIn: "\u200F{{name}} در {{ledger}} ایجاد شد",
@@ -725,9 +725,9 @@ export const fa: Translations = {
   ledgerFileNameExists: "فایلی با نام {{name}} از قبل وجود دارد",
   ledgerFolderNameExists: "پوشه‌ای با نام {{name}} از قبل وجود دارد",
   ledgerFileNameExtension:
-    "از نامی با پسوند ‎.bean یا ‎.beancount استفاده کنید",
+    "از نامی با پسوند \u200E.bean یا \u200E.beancount استفاده کنید",
   ledgerFileNamePath: "از نامی بدون \\، .. یا نام پوشهٔ خالی استفاده کنید",
-  ledgerFileNameGit: "ساخت فایل در .git ممکن نیست",
+  ledgerFileNameGit: "ساخت فایل در \u200E.git ممکن نیست",
   ledgerFileNamePortable:
     'از < > : " | ? *، بخش‌هایی که به نقطه یا فاصله ختم می‌شوند و نام‌هایی مانند con یا nul خودداری کنید',
   ledgerDeleteFile: "حذف {{name}}",
