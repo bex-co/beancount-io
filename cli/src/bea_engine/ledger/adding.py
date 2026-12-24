@@ -23,7 +23,7 @@ import os
 import re
 import shlex
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -2699,9 +2699,10 @@ def _transaction(
         raise protocol.UsageError(_ONE_ELIDED)
     # A sale typed with its price but not its lot nets to zero beside an
     # amount-less gains leg. Whether it sells a lot is the ledger's to say, so
-    # with such a leg that refusal waits for the rendered text (w1/437).
+    # with such a leg that refusal waits for the rendered text (w1/437), and
+    # so does one typed beside units that pay for others quoted in them (w1/703).
     zero_net = elided == 1 and _inferred_leg_is_zero(normalized)
-    if zero_net and not any(_sells_for_price(posting) for posting in normalized):
+    if zero_net and not (any(_sells_for_price(posting) for posting in normalized) or _pays_in_kind(normalized)):
         raise protocol.UsageError(f"{_ZERO_NET_INFERRED} Nothing was written.")
     entry = entry._replace(postings=normalized, meta=write.metadata_for_write(entry.meta))
     # The answer below is built from this entry, so it is normalized first:
@@ -2797,6 +2798,25 @@ def _sells_for_price(posting: Any) -> bool:
     """Whether a parsed leg takes units away at a price with no cost: a sale, if its account holds lots (w1/437)."""
     number = getattr(posting.units, "number", None)
     return posting.cost is None and posting.price is not None and isinstance(number, Decimal) and number < 0
+
+
+def _pays_in_kind(postings: Iterable[Any]) -> bool:
+    """Whether a leg gives up units, with no cost or price, that another leg is priced or costed in (w1/703).
+
+    `-0.1 BTC` beside `2 ETH @ 0.05 BTC` gives up a lot when its account holds
+    BTC at cost. `postings` are parsed legs, or a bulk row's.
+    """
+    legs = [
+        (posting.units, [posting.cost, posting.price, getattr(posting, "price_total", None)]) for posting in postings
+    ]
+    quoted = {getattr(rate, "currency", None) for _, rates in legs for rate in rates}
+    return any(
+        not any(rates)
+        and isinstance(number := getattr(units, "number", None), Decimal)
+        and number < 0
+        and units.currency in quoted
+        for units, rates in legs
+    )
 
 
 def _uncosted_refusal(refused: write.UncostedLegRejected) -> protocol.UsageError:
@@ -3348,15 +3368,16 @@ def _transactions(
     # its one-elided-posting rule: two number-less legs each infer zero, a
     # ghost transaction the checks pass (w5/801).
     kept: list[tuple[int, Any]] = []
-    # A zero-net row with a leg sold for a price alone waits for the ledger,
-    # which says whether that leg sells a lot, as the single add does (w1/437).
+    # A zero-net row with a leg sold for a price alone, or with units that pay
+    # for others quoted in them, waits for the ledger, which says whether that
+    # leg gives up a lot, as the single add does (w1/437, w1/703).
     zero_net: set[int] = set()
     for index, directive in valid:
         if _amountless_postings(directive) > 1:
             rejected.append(f"Row {index + 1}: {_ONE_ELIDED}")
             rejected_rows.append(index)
         elif _directive_infers_zero(directive):
-            if not _row_sells_for_price(directive):
+            if not (_row_sells_for_price(directive) or _pays_in_kind(directive.postings)):
                 rejected.append(f"Row {index + 1}: {_ZERO_NET_INFERRED}")
                 rejected_rows.append(index)
                 continue
@@ -4101,7 +4122,9 @@ def _misbooked_rows(
     A leg sold for a price alone, where its account holds lots of its
     commodity, books as a new short beside them and is told the sale form
     (w1/437); one bought that way books with no cost basis beside them and
-    is told the purchase form (w1/440). A purchase whose lot is dated after
+    is told the purchase form (w1/440). Units that pay for others quoted in
+    them, beside a leg left to take a gain that never comes, are told the sale
+    form too (w1/703). A purchase whose lot is dated after
     the row is named at its `cost.date` (w1/549), and a move that adds its
     lots back with no date at that posting's `cost` (w1/555), as is a
     purchase at a cost whose currency booking finds nowhere (w1/637). The batch is
@@ -4134,6 +4157,7 @@ def _misbooked_rows(
     if not marked and not any(
         _may_cost_in_itself(d)
         or _priced_without_cost(d)
+        or (_amountless_postings(d) and _pays_in_kind(d.postings))
         or _lot_after_row(d)
         or _may_move_undated(d)
         or _may_leave_cost_currency(d)

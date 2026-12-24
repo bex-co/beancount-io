@@ -2963,6 +2963,24 @@ the refusal gives the transfer form below as well. Bulk input, `bea import` and
 and `NONE` booking are written as before; an open that lists only other
 currencies refuses the fill with its own message, as before.
 
+Units held at cost that pay for something else name their lot too. An exchange
+quotes a swap in the coin paid (`2 ETH @ 0.05 BTC`, or `{0.05 BTC}`, beside
+`-0.1 BTC`), and a stock can be bought in euros held at a cost in dollars
+(`10 SAP {100.00 EUR}` beside `-1000.00 EUR`). Beancount reduces no lot for the
+posting that pays, so the lot stays whole beside a short and no gain is booked.
+Where the account gives up more units than it holds with no cost, and holds lots
+of them at cost, that is refused (exit **2**, nothing written) with the sale form
+in the lot's own currency: `'Assets:Exchange -0.1 BTC {30000.00 USD, 2025-01-10} @
+PRICE USD'`, `'Assets:Exchange 2 ETH {COST USD}'` and an income account with no
+amount. Both sides are worth the same, so 0.1 times `PRICE` is 2 times `COST`.
+Where the entry says what the units fetched in that currency (`1100.00 USD @@
+1000.00 EUR`), the price is worked out. A fee in the coin paid becomes an expense
+at its value, units sent to another account in the same transaction take their lot
+with them, and a posting given no amount counts as what Beancount fills in. Bulk input,
+`bea import` and `bea ask` text are refused the same way. Units held with no cost,
+a commodity the account holds no lots of, a deliberate short and its cover, and
+accounts under `NONE` or `AVERAGE` booking are written as before.
+
 A transfer names its lot in both postings. `Assets:OldBroker -4 VTI` beside
 `Assets:NewBroker 4 VTI` balances, but Beancount reduces no lot for it: the old
 account keeps its whole lot beside `-4 VTI`, and the new one gets shares with no

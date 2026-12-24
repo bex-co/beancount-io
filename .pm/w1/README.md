@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [703](./703.md) — A swap or purchase quoted in the coin paid (`2 ETH @ 0.05 BTC` with `-0.1 BTC`, or a stock costed in euros held at cost) writes with exit 0, leaves the lot whole beside a short and books no gain (A1; routine cli-qa, 2026-12-23; gap in 437 and 696)
 - [704](./704.md) — A return of capital or spin-off with an undated new lot is written and re-dates the shares to the entry's day, so a long-term sale reports as "30 days (short)" (A1; routine cli-qa, 2026-12-23; gap in 555)
 - [705](./705.md) — A return of capital on one of two lots, or a ticker change, is answered with advice for a sale; followed, it writes a gain or loss that never happened (A1; routine cli-qa, 2026-12-23; rest of 697 and 699)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
