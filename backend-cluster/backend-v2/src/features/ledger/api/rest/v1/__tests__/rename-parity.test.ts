@@ -3082,6 +3082,125 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
+// w23-routine/483: an include of a file named `a[1].bean` has to escape the `[`,
+// as `a[[]1].bean`. That names one file, so delete and rename treat it as a
+// plain include; a real pattern is still never counted or rewritten.
+describe.each(["rest", "mcp", "gql"])(
+  "an include of an escaped file name via %s (w23-routine/483)",
+  (surface) => {
+    const OPEN = "2026-01-01 open Assets:Bank:Checking USD\n";
+    const tree = {
+      "main.bean":
+        '; main\ninclude "a[[]1].bean"\ninclude "[ab].bean"\ninclude "keep.bean"\n',
+      "a[1].bean": OPEN,
+      "a.bean": "; matched by the class\n",
+      "keep.bean": "; keep\n",
+    };
+
+    it("loads the bracketed file, so the fixture is the case reported", async () => {
+      const f = await fixture(identity, tree);
+      try {
+        expect(f.sourceFiles()).toEqual([
+          "a.bean",
+          "a[1].bean",
+          "keep.bean",
+          "main.bean",
+        ]);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("refuses the delete, then drops only that line with removeIncludes", async () => {
+      const flag = surface === "mcp" ? "remove_includes" : "removeIncludes";
+      const f = await fixture(identity, tree);
+      try {
+        const refused = await f.deleteFile(surface, "a[1].bean");
+        expect(refused).toMatchObject({
+          success: false,
+          code: "BAD_USER_INPUT",
+          message: expect.stringContaining(
+            `a[1].bean is still included by main.bean; pass ${flag}: true`,
+          ),
+        });
+        expect(f.files.has("a[1].bean")).toBe(true);
+        expect(f.change).not.toHaveBeenCalled();
+
+        const done = await f.deleteFile(surface, "a[1].bean", true);
+        expect(done.success).toBe(true);
+        expect(f.files.has("a[1].bean")).toBe(false);
+        expect(f.files.get("main.bean")?.content).toBe(
+          '; main\ninclude "[ab].bean"\ninclude "keep.bean"\n',
+        );
+        expect(f.change).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("still skips a real pattern that matches the deleted file", async () => {
+      const f = await fixture(identity, tree);
+      try {
+        const done = await f.deleteFile(surface, "a.bean");
+        expect(done.success).toBe(true);
+        expect(f.files.has("a.bean")).toBe(false);
+        expect(f.files.get("main.bean")?.content).toBe(tree["main.bean"]);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("refuses the rename without updateIncludes, then rewrites the line with it", async () => {
+      const f = await fixture(identity, tree);
+      try {
+        const refused = await f.call(surface, "a[1].bean", "a-1.bean");
+        expect(refused).toMatchObject({
+          success: false,
+          code: "BAD_USER_INPUT",
+          message: expect.stringContaining(
+            "a[1].bean is still included by main.bean; pass updateIncludes: true",
+          ),
+        });
+        expect(f.change).not.toHaveBeenCalled();
+
+        const renamed = await f.call(surface, "a[1].bean", "a-1.bean", {
+          updateIncludes: true,
+        });
+        expect(renamed.success).toBe(true);
+        expect(renamed.result).toMatchObject({
+          updatedIncludes: ["main.bean"],
+        });
+        expect(f.files.get("main.bean")?.content).toBe(
+          tree["main.bean"].replace("a[[]1].bean", "a-1.bean"),
+        );
+        expect(f.sourceFiles()).toContain("a-1.bean");
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("keeps the escape when the file that declares the include moves", async () => {
+      const f = await fixture(identity, {
+        "main.bean": 'include "d/inc.bean"\n',
+        "d/inc.bean": 'include "x[[]1].bean"\n',
+        "d/x[1].bean": OPEN,
+      });
+      try {
+        const moved = await f.call(surface, "d/inc.bean", "e/inc.bean", {
+          updateIncludes: true,
+        });
+        expect(moved.success).toBe(true);
+        expect(f.files.get("e/inc.bean")?.content).toBe(
+          'include "../d/x[[]1].bean"\n',
+        );
+        expect(f.sourceFiles()).toContain("d/x[1].bean");
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
 // w31-routine/604: standalone indented includes with trailing non-comment text
 // (`  include "qa-sub.bean" extra`) are refused by stock Beancount 3.2.3 and
 // `ledger`, so `deleteLedgerFiles` and `renameLedgerFile` treat them as not

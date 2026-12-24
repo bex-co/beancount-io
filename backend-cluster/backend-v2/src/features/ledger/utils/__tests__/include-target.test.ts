@@ -5,6 +5,7 @@ import {
   formatIncludeLine,
   formatOptionLine,
   globMatches,
+  includedPath,
   includeTargetFor,
   movedDocumentTarget,
   parseIncludeLine,
@@ -557,6 +558,36 @@ describe("include globs", () => {
     ["d/[📒.bean", "d/[📒.bean", true],
   ])("%p matching %p is %p", (pattern, path, matches) => {
     expect(globMatches(pattern, path)).toBe(matches);
+  });
+
+  // w23-routine/483: an escaped name is one file; anything else with a glob
+  // character left in it is a pattern.
+  it.each([
+    ["main.bean", "a.bean", "a.bean"],
+    ["main.bean", "a[[]1].bean", "a[1].bean"],
+    ["d/inc.bean", "../e[[]1]/a[[]b].bean", "e[1]/a[b].bean"],
+    ["main.bean", "[*][?][[].bean", "*?[.bean"],
+  ])("%p's %p names the one file %p", (including, target, path) => {
+    expect(includedPath(including, target)).toBe(path);
+    expect(globMatches(resolveIncludeTarget(including, target), path)).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ["main.bean", "*.bean"],
+    ["main.bean", "**/*.bean"],
+    ["main.bean", "[ab].bean"],
+    ["main.bean", "a[1].bean"],
+    ["main.bean", "a[[1].bean"],
+    ["main.bean", "a[![].bean"],
+    ["main.bean", "a[][*].bean"],
+    ["main.bean", "a[[]1]*.bean"],
+    // The declaring folder is part of the pattern Beancount expands.
+    ["d[1]/inc.bean", "a[[]1].bean"],
+    ["main.bean", "https://example.com/a.bean"],
+  ])("%p's %p names no single file", (including, target) => {
+    expect(includedPath(including, target)).toBeNull();
   });
 
   it("matches a long name against many stars without backtracking", () => {

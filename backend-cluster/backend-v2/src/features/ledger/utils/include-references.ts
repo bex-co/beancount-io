@@ -19,9 +19,7 @@ import { operationNotAllowedFromCause } from "./operation-not-allowed-from-cause
 import { splitByteOrderMark } from "./byte-order-mark";
 import type { REMOVE_INCLUDES_NAMES } from "./flag-alias";
 import {
-  isGlobPattern,
-  isUrlTarget,
-  resolveIncludeTarget,
+  includedPath,
   scanIncludeLines,
   stripIncludeFromLine,
 } from "./include-target";
@@ -227,14 +225,11 @@ export async function findDanglingDeleteIncluders(opts: {
   const dangling = new Map<string, string[]>();
   for (const [path, content] of contents) {
     for (const { include } of scanIncludeLines(content)) {
-      if (!include || isUrlTarget(include.target)) continue;
-      const resolved = resolveIncludeTarget(path, include.target);
-      if (isGlobPattern(resolved)) continue;
-      if (deleted.has(resolved)) {
-        const includers = dangling.get(resolved) ?? [];
-        if (!includers.includes(path)) includers.push(path);
-        dangling.set(resolved, includers);
-      }
+      const target = include && includedPath(path, include.target);
+      if (target === null || !deleted.has(target)) continue;
+      const includers = dangling.get(target) ?? [];
+      if (!includers.includes(path)) includers.push(path);
+      dangling.set(target, includers);
     }
   }
   return dangling;
@@ -257,9 +252,8 @@ function stripIncludeLines(
   const { bom, text } = splitByteOrderMark(content);
   const droppedLines: number[] = [];
   const targetsDeleted = (target: string): boolean => {
-    if (isUrlTarget(target)) return false;
-    const resolved = resolveIncludeTarget(includerPath, target);
-    return !isGlobPattern(resolved) && deleted.has(resolved);
+    const path = includedPath(includerPath, target);
+    return path !== null && deleted.has(path);
   };
   let current = text
     .split("\n")

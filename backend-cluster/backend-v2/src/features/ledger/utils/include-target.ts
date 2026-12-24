@@ -578,6 +578,35 @@ export function isGlobPattern(target: string): boolean {
   return /[*?[]/.test(target);
 }
 
+/** A glob character in a class of its own, as Python's `glob.escape` writes it. */
+const ESCAPED_GLOB_CHAR_RE = /\[([*?[])\]/g;
+
+/**
+ * The one repo path a resolved include target names, or null for a pattern.
+ * An include has to write a file named `a[1].bean` as `a[[]1].bean`, so a
+ * target whose every glob character is escaped names one file, like a plain
+ * one (w23-routine/483).
+ */
+export function literalIncludePath(resolved: string): string | null {
+  return isGlobPattern(resolved.replace(ESCAPED_GLOB_CHAR_RE, ""))
+    ? null
+    : resolved.replace(ESCAPED_GLOB_CHAR_RE, "$1");
+}
+
+/**
+ * The one repo path an `include` of `target` in `includingPath` names, or null
+ * for a URL or a pattern: what the delete guard, `removeIncludes` and rename
+ * all match a file against, so they cannot disagree.
+ */
+export function includedPath(
+  includingPath: string,
+  target: string,
+): string | null {
+  return isUrlTarget(target)
+    ? null
+    : literalIncludePath(resolveIncludeTarget(includingPath, target));
+}
+
 /**
  * Refuse a file path containing a Beancount `include` glob metacharacter
  * (`*`, `?`, or `[`) when writing a literal `include` line for it (w31-routine/093).

@@ -162,9 +162,11 @@ import {
   formatDocumentLine,
   formatIncludeLine,
   globMatches,
+  includedPath,
   includeTargetFor,
   isGlobPattern,
   isUrlTarget,
+  literalIncludePath,
   movedDocumentTarget,
   resolveIncludeTarget,
   scanIncludeLines,
@@ -1724,12 +1726,10 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     const namesOldPath = (
       includingPath: string,
       include: IncludeLine | null,
-    ) => {
-      if (!include || isUrlTarget(include.target)) return null;
-      const resolved = resolveIncludeTarget(includingPath, include.target);
-      if (isGlobPattern(resolved)) return null;
-      return resolved === input.oldPath ? include : null;
-    };
+    ) =>
+      include && includedPath(includingPath, include.target) === input.oldPath
+        ? include
+        : null;
     let includingFiles: {
       path: string;
       content: string;
@@ -1761,6 +1761,10 @@ export class LedgerWorkflow implements ILedgerWorkflow {
           let referencesOldPath = false;
           for (const { include } of scanIncludeLines(content)) {
             if (!include || isUrlTarget(include.target)) continue;
+            if (namesOldPath(path, include)) {
+              referencesOldPath = true;
+              continue;
+            }
             const pattern = resolveIncludeTarget(path, include.target);
             if (
               isGlobPattern(pattern) &&
@@ -1768,7 +1772,6 @@ export class LedgerWorkflow implements ILedgerWorkflow {
               !globMatches(pattern, input.newPath)
             )
               lostGlobs.push(`${path} (include "${include.target}")`);
-            if (namesOldPath(path, include)) referencesOldPath = true;
           }
           return referencesOldPath;
         });
@@ -2258,7 +2261,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         const before = resolveIncludeTarget(oldPath, include.target);
         if (before === resolveIncludeTarget(newPath, include.target))
           return line;
-        if (isGlobPattern(before)) {
+        if (literalIncludePath(before) === null) {
           globs.push(include.target);
           return line;
         }

@@ -1189,7 +1189,9 @@ Deleting any other file still `include`d by another ledger file is refused
 the same way on all three delete spellings, naming the includers. An include counts the
 way the ledger loads it — its target resolves to the deleted path relative
 to the directory of the file that declares it — and glob includes never
-count. The files whose includes count are every `.bean`/`.beancount` file,
+count. A name whose glob characters are escaped is one file and not a glob:
+`a[[]1].bean` names `a[1].bean`, for delete and rename alike (w23-routine/483).
+The files whose includes count are every `.bean`/`.beancount` file,
 loaded or not, and every other file the ledger loads, such as a `.txt` that
 `main.bean` includes; a file the ledger never loads, such as a README that
 quotes an include line, never counts (w31-routine/023). `remove_includes: true`
