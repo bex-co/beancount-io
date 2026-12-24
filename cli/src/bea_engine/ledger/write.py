@@ -73,6 +73,7 @@ from bea_engine.query import (
     padding_locations,
     same_file,
     unlocated_occurrences,
+    unmatched_posting,
 )
 
 if TYPE_CHECKING:
@@ -5094,8 +5095,11 @@ def _early_sales(
 
 # A position no lot matches, as `query._booking_message` words it, with the inventory held.
 _NO_POSITION = re.compile(
-    r"No position matches \S+ (?P<currency>\S+)(?: \{.*?\})? in (?P<account>[^\s;]+); it holds \((?P<held>[^)]*)\)"
+    r"No position matches (?P<requested>\S+ (?P<currency>\S+)(?: \{.*?\})?) in (?P<account>[^\s;]+); "
+    r"it holds \((?P<held>[^)]*)\)"
 )
+# A cost and a price in different currencies, as Beancount's grammar words it.
+COST_AND_PRICE_CURRENCIES = "Cost and price currencies must match: "
 # Why a priced leg with no cost is refused where its account holds lots:
 # a sale that names no lot (w1/437), a purchase that names no cost (w1/440).
 _UNCOSTED_SALE = (
@@ -8231,94 +8235,19 @@ def validate_candidate(
         # transaction as written, which stands where its booked copy loaded.
         inventory = _holding(entry, posting.account, posting.units.currency)
         booking = bookings.get(posting.account) or options.get("booking_method")
-        lots = [lot for lot in inventory if lot.cost is not None and lot.units.number > 0]
+        lots = _positive_lots(inventory)
         others = sorted({lot.cost.currency for lot in lots if currency and lot.cost.currency != currency})
-        lots = [lot for lot in lots if lot.cost.currency not in others]
-        return booking, sorted(lots, key=lambda lot: lot.cost.date or datetime.date.min), others
+        return booking, [lot for lot in lots if lot.cost.currency not in others], others
 
     def _sale_lots(entry: Any, posting: Any, currency: str | None) -> SaleLots:
-        # The lots a sale example reduces, each with the units it gives up.
-        # `{}` books against the only lot, the whole holding, or the lot
-        # FIFO-like booking picks. STRICT booking finds it ambiguous among
-        # several lots and NONE never accepts it, so those name a held lot, the
-        # oldest that covers the sale (w1/398). Where none covers it, STRICT
-        # refuses one lot asked for more than it holds ("Not enough lots"), so
-        # the sale takes one leg per lot, oldest first, until it is covered
-        # (w1/441). NONE accepts that one lot and opens a short at its cost and
-        # date for the excess, so it takes the same legs (w1/472). A sale
-        # larger than the holding keeps the oldest lot one leg can name: no
-        # split can cover it. Only lots costed in the sale's `currency` count;
+        # The lots a sale example reduces, each with the units it gives up
+        # (`_lots_to_sell`). Only lots costed in the sale's `currency` count;
         # where the account holds none, no lot is named, only the currencies
-        # its lots are costed in (w1/458). A spec with no label matches every
-        # lot at its cost and date, labeled or not, so under STRICT an
-        # unlabeled lot that shares them with a labeled lot is named only with
-        # that group, whole, or after its labeled lots are sold (w1/463). NONE
-        # matches nothing by spec: a leg's cost, date and label reduce the one
-        # lot they key, so every lot is named alone.
-        from beancount.core.data import Booking
-        from beancount.utils.misc_utils import escape_string
-
-        def spec(lot: Any) -> str:
-            details = [f"{format(lot.cost.number, 'f')} {lot.cost.currency}"]
-            if lot.cost.date:
-                details.append(lot.cost.date.isoformat())
-            if lot.cost.label:
-                details.append(f'"{escape_string(lot.cost.label)}"')  # type: ignore[no-untyped-call]
-            return "{" + ", ".join(details) + "}"
-
-        sold = -posting.units.number
+        # its lots are costed in (w1/458).
         booking, lots, others = _held_lots(entry, posting, currency)
         if not lots and others:
             return [], others, False
-        if booking not in (Booking.STRICT, Booking.STRICT_WITH_SIZE, Booking.NONE):
-            return [(sold, "{}")], [], False
-        held = sum(lot.units.number for lot in lots)
-        if not lots or ((len(lots) == 1 or held == sold) and booking is not Booking.NONE):
-            return [(sold, "{}")], [], False
-        # The lots at each cost and date, oldest first, and the unlabeled one
-        # among them when they are several: under STRICT its spec matches them
-        # all. Inventory merges unlabeled lots of one cost, so there is at most one.
-        groups: dict[Any, list[Any]] = {}
-        for lot in lots:
-            groups.setdefault(lot.cost._replace(label=None), []).append(lot)
-        parts = [
-            (
-                group,
-                next((lot for lot in group if not lot.cost.label), None)
-                if len(group) > 1 and booking is not Booking.NONE
-                else None,
-            )
-            for group in groups.values()
-        ]
-        # What one leg can name, and whether it covers the sale: a lot its spec
-        # matches alone, or a group whole, which STRICT reduces only entirely.
-        named = []
-        for group, bare in parts:
-            named += [(lot.units.number >= sold, spec(lot)) for lot in group if lot is not bare]
-            if bare is not None:
-                named.append((sum(lot.units.number for lot in group) == sold, spec(bare)))
-        covering = next((name for covers, name in named if covers), None)
-        if covering is not None or held < sold:
-            return [(sold, covering or named[0][1])], [], False
-        # Whether one lot holds the sale, unlabeled beside a labeled lot.
-        hidden = any(lot.units.number >= sold for lot in lots)
-        legs = []
-        for group, bare in parts:
-            total = sum(lot.units.number for lot in group)
-            if bare is not None and sold >= total:
-                legs.append((total, spec(bare)))
-                sold -= total
-            else:
-                # Labeled lots first: sold whole, they leave the unlabeled lot
-                # the only one its spec matches.
-                for lot in sorted(group, key=lambda lot: lot is bare):
-                    taken = min(lot.units.number, sold)
-                    legs.append((taken, spec(lot)))
-                    sold -= taken
-                    if not sold:
-                        break
-            if not sold:
-                break
+        legs, hidden = _lots_to_sell(lots, -posting.units.number, booking)
         return legs, [], hidden
 
     candidate_lines: list[bytes] | None = None
@@ -8764,6 +8693,37 @@ def validate_candidate(
             return None
         return written[start]
 
+    def _repriced(entry: Any, posting: Any) -> str | None:
+        # What a sale only its price's currency keeps from its lot is told (w1/707).
+        booking, lots, _ = _held_lots(entry, posting, None)
+        return _foreign_price_advice(posting, lots, booking)
+
+    def _priced_in_another_currency(error: Any, message: str) -> tuple[str, str] | None:
+        # A posting no lot matches only for its price's currency, worded so
+        # with the lots held, and its advice: upstream says no position
+        # matches and lists the lot that does (w1/707).
+        entry, posting = getattr(error, "entry", None), unmatched_posting(error)
+        found = _NO_POSITION.search(message)
+        if found is None or posting is None or posting.price is None or (advice := _repriced(entry, posting)) is None:
+            return None
+        sign, number, currency = _written_price(posting)
+        leg = f"{posting.account} {found['requested']} {sign} {format(number, 'f')} {currency}"
+        said = f"{shlex.quote(leg)} is not priced in the currency of the lot it sells; "
+        said += f"{posting.account} holds ({found['held']})"
+        return message[: found.start()] + said + message[found.end() :], advice
+
+    def _cost_in_another_currency(metadata: Mapping[str, Any]) -> list[str]:
+        # The same advice for a sale whose cost is typed in its lot's currency
+        # beside a price in another, which the grammar refuses by its line (w1/707).
+        if not _appended(metadata):
+            return []
+        line = metadata["lineno"]
+        for entry in _as_written(str(metadata["filename"])).values():
+            for posting in entry.postings:
+                if posting.meta["lineno"] == line and (advice := _repriced(entry, posting)) is not None:
+                    return [advice]
+        return []
+
     def _lost_lot(metadata: Mapping[str, Any]) -> list[str]:
         # A `{}` sale already in the ledger whose account this write leaves
         # holding none of its commodity: an update that retargets the
@@ -9120,7 +9080,13 @@ def validate_candidate(
                 lifecycles = _lifecycles(entries, original_lines)
             message += _average_booking_suffix(error, options, lifecycles)
         if "No position matches " in message:
-            hints.extend(_short_origins(getattr(error, "entry", None), message))
+            origins = _short_origins(getattr(error, "entry", None), message)
+            if appended and (repriced := _priced_in_another_currency(error, message)) is not None:
+                message, form = repriced
+                hints.append(form)
+            hints.extend(origins)
+        if appended and COST_AND_PRICE_CURRENCIES in message:
+            hints.extend(_cost_in_another_currency(metadata))
         if "Not enough lots to reduce " in message:
             hints.extend(_uncosted_origins(getattr(error, "entry", None), message))
         if appended and ("Ambiguous matches for " in message or "No position matches " in message):
@@ -10599,6 +10565,192 @@ def _sale_proceeds(
     return currency, None
 
 
+def _by_lot(hidden: bool) -> str:
+    """How a sale no one leg can take from its lots is written, and why (w1/441, w1/463)."""
+    why = "no single lot holds the units sold"
+    if hidden:
+        why = (
+            "the lot that holds the units sold has no label and shares its cost and date with a labeled lot, so a leg "
+            "naming it alone is ambiguous"
+        )
+    return f"the lots oldest first, one priced leg each, since {why}"
+
+
+def _only_costed_in(sale: Any, currencies: Iterable[str]) -> str:
+    """That a sale's account holds its commodity at cost in no currency but `currencies` (w1/458)."""
+    return f"{sale.account} holds {sale.units.currency} only at a cost in {' or '.join(currencies)}"
+
+
+def _priced_elsewhere(costed: str, priced_in: str | None, currencies: Iterable[str]) -> str:
+    """The advice for a sale priced in `priced_in` whose lots, as `costed` says, are costed in `currencies` (w1/458)."""
+    held = " or ".join(currencies)
+    return (
+        f"For a sale of shares held at cost, price it in its lot's currency: {costed}, and Beancount reduces a lot "
+        f"only at a price in its cost currency, not at one in {priced_in}. Price the sale in {held}, and the "
+        f"{priced_in} proceeds at their {held} rate, with a gains leg to balance."
+    )
+
+
+def _lots_to_sell(lots: Sequence[Any], sold: Decimal, booking: Any) -> tuple[list[tuple[Decimal, str]], bool]:
+    """The legs that sell `sold` units from `lots`, oldest first: the units each takes and its lot's cost spec.
+
+    `{}` books against the only lot, the whole holding, or the lot
+    FIFO-like booking picks. STRICT booking finds it ambiguous among
+    several lots and NONE never accepts it, so those name a held lot, the
+    oldest that covers the sale (w1/398). Where none covers it, STRICT
+    refuses one lot asked for more than it holds ("Not enough lots"), so
+    the sale takes one leg per lot, oldest first, until it is covered
+    (w1/441). NONE accepts that one lot and opens a short at its cost and
+    date for the excess, so it takes the same legs (w1/472). A sale
+    larger than the holding keeps the oldest lot one leg can name: no
+    split can cover it. A spec with no label matches every lot at its cost
+    and date, labeled or not, so under STRICT an unlabeled lot that shares
+    them with a labeled lot is named only with that group, whole, or after
+    its labeled lots are sold (w1/463); the flag says one such lot holds the
+    whole sale. NONE matches nothing by spec: a leg's cost, date and label
+    reduce the one lot they key, so every lot is named alone.
+    """
+    from beancount.core.data import Booking
+
+    if booking not in (Booking.STRICT, Booking.STRICT_WITH_SIZE, Booking.NONE):
+        return [(sold, "{}")], False
+    held = sum(lot.units.number for lot in lots)
+    if not lots or ((len(lots) == 1 or held == sold) and booking is not Booking.NONE):
+        return [(sold, "{}")], False
+    # The lots at each cost and date, oldest first, and the unlabeled one
+    # among them when they are several: under STRICT its spec matches them
+    # all. Inventory merges unlabeled lots of one cost, so there is at most one.
+    groups: dict[Any, list[Any]] = {}
+    for lot in lots:
+        groups.setdefault(lot.cost._replace(label=None), []).append(lot)
+    parts = [
+        (
+            group,
+            next((lot for lot in group if not lot.cost.label), None)
+            if len(group) > 1 and booking is not Booking.NONE
+            else None,
+        )
+        for group in groups.values()
+    ]
+    # What one leg can name, and whether it covers the sale: a lot its spec
+    # matches alone, or a group whole, which STRICT reduces only entirely.
+    named = []
+    for group, bare in parts:
+        named += [(lot.units.number >= sold, _lot_spec(lot.cost)) for lot in group if lot is not bare]
+        if bare is not None:
+            named.append((sum(lot.units.number for lot in group) == sold, _lot_spec(bare.cost)))
+    covering = next((name for covers, name in named if covers), None)
+    if covering is not None or held < sold:
+        return [(sold, covering or named[0][1])], False
+    # Whether one lot holds the sale, unlabeled beside a labeled lot.
+    hidden = any(lot.units.number >= sold for lot in lots)
+    legs = []
+    for group, bare in parts:
+        total = sum(lot.units.number for lot in group)
+        if bare is not None and sold >= total:
+            legs.append((total, _lot_spec(bare.cost)))
+            sold -= total
+        else:
+            # Labeled lots first: sold whole, they leave the unlabeled lot
+            # the only one its spec matches.
+            for lot in sorted(group, key=lambda lot: lot is bare):
+                taken = min(lot.units.number, sold)
+                legs.append((taken, _lot_spec(lot.cost)))
+                sold -= taken
+                if not sold:
+                    break
+        if not sold:
+            break
+    return legs, hidden
+
+
+def _foreign_price_advice(sale: Any, lots: Sequence[Any], booking: Any) -> str | None:
+    """The advice for a posting as written that only its price's currency keeps from selling its lot (w1/707).
+
+    `-0.1 BTC {} @ 50000.00 EUR` beside `0.5 BTC {30000.00 USD}`: Beancount
+    reads the `{}` as a cost in the price's currency, and refuses a cost
+    typed in another. `lots` are the positive lots of its commodity the
+    account holds, oldest first. None where a price in no other currency
+    would sell them: a posting that takes units in, a cost, date or label no
+    lot has, or lots that match but hold less than it sells. None too where
+    the account holds a lot in the price's currency, which is then the one
+    meant, unless the cost typed names another. Where the cost typed, priced
+    so, still leaves several lots to pick from, the lot is named, or a
+    posting for each.
+    """
+    from beancount.core.data import Booking
+
+    number, commodity = getattr(sale.units, "number", None), getattr(sale.units, "currency", None)
+    priced_in = getattr(sale.price, "currency", None)
+    if sale.cost is None or not isinstance(number, Decimal) or number >= 0 or not isinstance(priced_in, str):
+        return None
+    wanted = _cost_terms(sale.cost, sale.units)
+    costed_in = wanted[1]
+    held = sorted({lot.cost.currency for lot in lots})
+    if priced_in == costed_in or (costed_in is None and priced_in in held):
+        return None
+    matched: dict[str, list[Any]] = {}
+    for lot in lots:
+        terms = _cost_terms(lot.cost, lot.units)
+        if all(part is None or part == own for part, own in zip(wanted, terms, strict=True)):
+            matched.setdefault(lot.cost.currency, []).append(lot)
+    covering = {name: own for name, own in sorted(matched.items()) if sum(lot.units.number for lot in own) >= -number}
+    if not covering:
+        return None
+    costed = _only_costed_in(sale, held)
+    if priced_in in held:
+        costed = f"the {commodity} lot named is at a cost in {' or '.join(covering)}"
+    advice = [_priced_elsewhere(costed, priced_in, covering)]
+    for name, own in covering.items():
+        legs, hidden = _lots_to_sell(own, -number, booking)
+        # Under NONE, a cost typed in full already names its lot.
+        named = booking is Booking.NONE and any(
+            _cost_terms(lot.cost, lot.units) == wanted and lot.units.number >= -number for lot in own
+        )
+        if named or legs == [(-number, "{}")]:
+            continue
+        forms = [
+            shlex.quote(f"{sale.account} {format(-taken, 'f')} {commodity} {spec} @ PRICE {name}")
+            for taken, spec in legs
+        ]
+        if len(forms) > 1:
+            advice.append(f"Reduce {_by_lot(hidden)}: {', '.join(forms[:-1])} and {forms[-1]}.")
+        elif booking is Booking.NONE:
+            advice.append(f"NONE booking reduces a lot only by its cost, date and any label in full: {forms[0]}.")
+        else:
+            advice.append(f"{len(own)} lots match, so name the one sold: {forms[0]}.")
+    return " ".join(advice)
+
+
+def foreign_price_advice(
+    entries: Iterable[Any], options: Mapping[str, Any], sale: Any, date: datetime.date
+) -> str | None:
+    """`_foreign_price_advice` for a posting not yet written, dated `date` on the loaded ledger `entries` (w1/707)."""
+    from beancount.core.data import Open, Transaction
+    from beancount.core.inventory import Inventory
+    from beancount.core.position import Cost
+
+    account = unicodedata.normalize("NFC", sale.account)
+    commodity = getattr(sale.units, "currency", None)
+    booking = options.get("booking_method")
+    inventory = Inventory()
+    for entry in entries:
+        if isinstance(entry, Open) and entry.account == account:
+            booking = entry.booking or booking
+        elif isinstance(entry, Transaction) and entry.date <= date:
+            postings: list[Any] = entry.postings
+            for held in postings:
+                if held.account == account and isinstance(held.cost, Cost) and held.units.currency == commodity:
+                    inventory.add_amount(held.units, held.cost)
+    return _foreign_price_advice(sale._replace(account=account), _positive_lots(inventory), booking)
+
+
+def _positive_lots(inventory: Iterable[Any]) -> list[Any]:
+    """The lots at cost an inventory holds more than none of, oldest first."""
+    lots = [lot for lot in inventory if lot.cost is not None and lot.units.number > 0]
+    return sorted(lots, key=lambda lot: lot.cost.date or datetime.date.min)
+
+
 def _sale_hint(
     entry: Any,
     sales: Sequence[Any],
@@ -10647,13 +10799,7 @@ def _sale_hint(
         costed_in = price.split()[-1] if prices else paid_in
         sale_lots, others, shared = lots(sale, costed_in)
         if others:
-            held = " or ".join(others)
-            elsewhere.append(
-                f"For a sale of shares held at cost, price it in its lot's currency: {sale.account} holds "
-                f"{sale.units.currency} only at a cost in {held}, and Beancount reduces a lot only at a price in its "
-                f"cost currency, not at one in {costed_in}. Price the sale in {held}, and the {costed_in} proceeds at "
-                f"their {held} rate, with a gains leg to balance."
-            )
+            elsewhere.append(_priced_elsewhere(_only_costed_in(sale, others), costed_in, others))
             continue
         split |= len(sale_lots) > 1
         hidden |= shared
@@ -10672,13 +10818,8 @@ def _sale_hint(
         legs.append(shlex.quote(f"{cash} PROCEEDS {proceeds}"))
     legs.append(f"'{gains}' with no amount" if gains else f"an income account such as '{income}:Gains' with no amount")
     remedy = "reduce each lot and price it" if beside and len(sales) > 1 else "reduce the lot and price it"
-    if split:
-        remedy = "reduce the lots oldest first, one priced leg each, since no single lot holds the units sold"
-    if hidden:
-        remedy = (
-            "reduce the lots oldest first, one priced leg each, since the lot that holds the units sold has no "
-            "label and shares its cost and date with a labeled lot, so a leg naming it alone is ambiguous"
-        )
+    if split or hidden:
+        remedy = f"reduce {_by_lot(hidden)}"
     return (
         f"For a sale of shares held at cost, {remedy}, with a gains leg to balance: "
         f"{', '.join(legs[:-1])} and {legs[-1]}."

@@ -23,7 +23,7 @@ import os
 import re
 import shlex
 import unicodedata
-from collections.abc import Callable, Container, Iterable
+from collections.abc import Callable, Container, Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -2423,16 +2423,19 @@ def _price(
 
 
 class _LedgerCurrencies:
-    """The ledger's operating currencies and each account's open currencies, read once when first asked.
+    """The ledger's operating currencies, each account's open currencies and its lots, read once when first asked.
 
     Only a refusal that suggests a commodity for a currency sign asks
-    (w1/602), so a write that parses never pays for the read. A ledger that
+    (w1/602), or one of a sale priced in another currency than its cost
+    (w1/707), so a write that parses never pays for the read. A ledger that
     cannot be read suggests none, and its own error stays the next command's.
     """
 
     def __init__(self, file: Path) -> None:
         self._file = file
         self._read: tuple[list[str], dict[str, list[str]]] | None = None
+        self._entries: list[Any] = []
+        self._options: dict[str, Any] = {}
 
     def _load(self) -> tuple[list[str], dict[str, list[str]]]:
         if self._read is None:
@@ -2447,6 +2450,7 @@ class _LedgerCurrencies:
             operating = [str(value) for value in options.get("operating_currency") or ()]
             allowed = {entry.account: list(entry.currencies or []) for entry in entries if isinstance(entry, Open)}
             self._read = ([value for value in operating if is_commodity(value)], allowed)
+            self._entries, self._options = entries, options
         return self._read
 
     def operating(self) -> list[str]:
@@ -2464,6 +2468,25 @@ class _LedgerCurrencies:
             parts = parts[1:]
         choices = allowed.get(_nfc(parts[0]) if parts else "") or []
         return operating[0] if len(operating) == 1 and (not choices or operating[0] in choices) else None
+
+    def foreign_price(self, sale: Any, date: datetime.date) -> str | None:
+        """What a sale dated `date`, its cost in one currency and its price in another, is told of its lot (w1/707)."""
+        self._load()
+        return write.foreign_price_advice(self._entries, self._options, sale, date)
+
+    def row_foreign_price(self, row: Any, location: Sequence[Any]) -> str | None:
+        """The same for a bulk row whose `amount` at `location` the grammar refused for that (w1/707)."""
+        from beancount.core.data import Transaction
+
+        try:
+            posting = row["postings"][location[1]]
+            typed = f"{posting['account']} {grammar_spelling(posting['amount'])}"
+            entries, _, _ = parse_exact(f"{datetime.date.fromisoformat(row['date'])} *\n  {typed}\n")
+        except (LookupError, TypeError, ValueError):
+            return None  # The row is refused for its date or account too.
+        if len(entries) != 1 or not isinstance(entries[0], Transaction) or len(entries[0].postings) != 1:
+            return None
+        return self.foreign_price(entries[0].postings[0], entries[0].date)
 
 
 def _refuse_misread_separator(number: int, posting_text: str) -> None:
@@ -2584,6 +2607,11 @@ def _transaction(
             if readable.startswith(STRAY_COMMA):
                 # `-p 'Expenses:Food 10 USD, Assets:Checking'` is two postings in one flag (w1/370).
                 readable += " Give each posting its own --posting."
+            if readable.startswith(write.COST_AND_PRICE_CURRENCIES) and blamed and len(entries) == 1:
+                # A sale's cost is its lot's, so the price is the one to change (w1/707).
+                sold = next((leg for leg in entries[0].postings if (leg.meta or {}).get("lineno") == line), None)
+                if sold is not None and (advice := ledger.foreign_price(sold, entries[0].date)) is not None:
+                    readable += f". {advice}"
             detail = f"{location}: {readable}"
             # `12,50 €` is refused for its comma and its sign, both answered by one advice (w1/603).
             if detail not in details:
@@ -3309,7 +3337,8 @@ def _transactions(
     partial = bool(request.get("partial"))
     # A currency sign in an `amount` is named with the ledger's operating
     # currency when it may stand for it (w1/602); read only if one is.
-    context = {**WRITE_INPUT, "operating": _LedgerCurrencies(file).operating}
+    ledger = _LedgerCurrencies(file)
+    context = {**WRITE_INPUT, "operating": ledger.operating}
 
     valid: list[tuple[int, Any]] = []
     rejected: list[str] = []
@@ -3330,7 +3359,12 @@ def _transactions(
         except ValidationError as exc:
             for error in exc.errors(include_url=False, include_input=False):
                 location = ".".join(str(part) for part in error["loc"]) or "transaction"
-                rejected.append(f"Row {index + 1}, {location}: {error['msg']}")
+                message = error["msg"]
+                if write.COST_AND_PRICE_CURRENCIES in message and (
+                    advice := ledger.row_foreign_price(item, error["loc"])
+                ):
+                    message += f" {advice}"
+                rejected.append(f"Row {index + 1}, {location}: {message}")
             rejected_rows.append(index)
             continue
         # Typed metadata is only converted when rendered; check it here so a

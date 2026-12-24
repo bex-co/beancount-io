@@ -5424,6 +5424,24 @@ def _repr_set(text: str) -> list[str]:
     return [] if text.strip() == "set()" else sorted(ast.literal_eval(text))
 
 
+def unmatched_posting(error: Any) -> Any:
+    """The posting a `No position matches` error names, as written, or None."""
+    message = getattr(error, "message", "")
+    no_lot = _NO_LOT.match(message)
+    if no_lot is None:
+        return None
+    account, units = no_lot["account"], no_lot["units"].strip()
+    postings = getattr(getattr(error, "entry", None), "postings", None) or []
+    candidates = [p for p in postings if p.account == account and str(p.units) == units]
+    # Two lots of one size sold together share account and units; upstream's
+    # posting carries its own line, which names the one it rejected (w5/510).
+    line = _POSTING_LINE.search(message)
+    return next(
+        (p for p in candidates if line is not None and (p.meta or {}).get("lineno") == int(line["lineno"])),
+        candidates[0] if candidates else None,
+    )
+
+
 def _booking_message(error: Any, message: str) -> str:
     """Two lot-booking messages without the namedtuple reprs upstream formats them with.
 
@@ -5452,16 +5470,7 @@ def _booking_message(error: Any, message: str) -> str:
     from bea_engine.ledger.writer import _cost_spec_text
 
     account, units = no_lot["account"], no_lot["units"].strip()
-    postings = getattr(getattr(error, "entry", None), "postings", None) or []
-    candidates = [p for p in postings if p.account == account and str(p.units) == units]
-    # Two lots of one size sold together share account and units; upstream's
-    # posting carries its own line, which names the one it rejected (w5/510).
-    line = _POSTING_LINE.search(message)
-    posting = next(
-        (p for p in candidates if line is not None and (p.meta or {}).get("lineno") == int(line["lineno"])),
-        candidates[0] if candidates else None,
-    )
-    cost = getattr(posting, "cost", None)
+    cost = getattr(unmatched_posting(error), "cost", None)
     requested = f"{units} {{{_cost_spec_text(cost, DisplayContext().build())}}}" if cost is not None else units
     message = f"No position matches {requested} in {account}; it holds {no_lot['held'].strip()}"
     label = getattr(cost, "label", None)

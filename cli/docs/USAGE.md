@@ -2906,7 +2906,16 @@ all, or the unlabeled lot only in a split after the labeled lots before it. Only
 reduces a lot only at a price in its cost currency: where the account holds
 the commodity only at a cost in another currency, the refusal says so and
 names no lot, and the sale is priced in that currency with the proceeds at
-their rate in it. Bulk input rejects the row as `Row N, postings.<i>`, `bea import`
+their rate in it. A sale whose cost, date or label does pick its lot, `{}`
+included, is told the same when only its price is in another currency
+(`-0.1 BTC {} @ 50000.00 EUR` beside a lot costed in USD): the refusal (exit
+**1**) says so instead of `No position matches`, and with the lot's cost typed
+(`{30000.00 USD} @ 50000.00 EUR`) the advice follows `Cost and price currencies
+must match` (exit **2** from `--posting`). Where several lots would still
+match, it names the one to sell, or gives one leg per lot. A sale no lot
+matches, or one larger than the lots it matches, is refused as before, and so
+is a `{}` sale from an account that also holds a lot in the price's currency.
+Bulk input rejects the row as `Row N, postings.<i>`, `bea import`
 marks it `invalid`, and `bea ask` text is refused the same way. A `{}` sale
 the write adds that `STRICT` booking finds ambiguous among several lots
 (`Ambiguous matches`) is refused with the same lots named (a transfer, a split

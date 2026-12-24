@@ -39,7 +39,7 @@ def answer(
     token: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Validate (and optionally append) raw directive text against a ledger."""
-    entries = _parse_directives(text)
+    entries = _parse_directives(text, file)
     _refuse_self_rates(entries)
     _refuse_unattachable_documents(text, entries, file, into)
     snapshot = _snapshot_for(file, token)
@@ -138,7 +138,7 @@ def _refuse_self_rates(entries: list[Any]) -> None:
                 raise protocol.UsageError(f"Write rejected: {posting.account} {tail}")
 
 
-def _parse_directives(text: str) -> list[Any]:
+def _parse_directives(text: str, file: Path) -> list[Any]:
     """Dated ledger entries only — options, plugins and includes are refused here."""
     from beancount.parser import lexer, parser
 
@@ -151,9 +151,29 @@ def _parse_directives(text: str) -> list[Any]:
     # Root names are ledger options; the validated append that follows checks them.
     errors = without_root_name_errors(errors)
     if errors or not entries:
-        detail = "; ".join(format_error(error) for error in errors) or "No dated directives were supplied."
+        detail = "; ".join(_explained(error, entries, file) for error in errors) or "No dated directives were supplied."
         raise protocol.LedgerError(f"Write rejected: {detail}")
     return list(entries)
+
+
+def _explained(error: Any, entries: list[Any], file: Path) -> str:
+    """A parser error, and for a sale priced in another currency than its cost, what `add` says of its lot (w1/707)."""
+    from bea_engine import managed_load
+
+    message = format_error(error)
+    if ledger_write.COST_AND_PRICE_CURRENCIES not in message:
+        return message
+    line = (error.source or {}).get("lineno")
+    for entry in entries:
+        for posting in getattr(entry, "postings", None) or []:
+            if (posting.meta or {}).get("lineno") == line:
+                try:
+                    existing, _, options = managed_load.load_file(file)
+                except (OSError, protocol.EngineError):
+                    return message
+                advice = ledger_write.foreign_price_advice(existing, options, posting, entry.date)
+                return f"{message}. {advice}" if advice is not None else message
+    return message
 
 
 def _refuse_invisible_new_accounts(entries: list[Any], file: Path, snapshot: ledger_write.LedgerSnapshot) -> None:
