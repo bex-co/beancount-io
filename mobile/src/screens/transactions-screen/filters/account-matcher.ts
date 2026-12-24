@@ -24,6 +24,16 @@ function foldSharpS(text: string): string {
 }
 
 /**
+ * ẞ as ß, for a pattern value only: Python `re` (and the ledger's `iu`
+ * flags) fold the pair to one letter, so a pattern naming one spelling
+ * selects the other, but never "ss" as a plain name does. JavaScript's `i`
+ * flag folds neither spelling to the other, so both sides fold ẞ to ß.
+ */
+function foldCapitalSharpS(text: string): string {
+  return text.replace(/ẞ/gu, "ß");
+}
+
+/**
  * Search-equivalent folding that preserves ASCII case (and therefore regex
  * escapes like `\A`, `\Z`, `(?P<name>…)`). Case-insensitivity is handled by
  * the regex `i` flag, keeping parity with the ledger's `directive-filter.ts`
@@ -162,7 +172,9 @@ function compilePattern(pattern: string): RegExp {
  */
 function runnablePattern(filter: string): RegExp | null {
   try {
-    const pattern = compilePattern(foldForAccountMatch(filter));
+    const pattern = compilePattern(
+      foldCapitalSharpS(foldForAccountMatch(filter)),
+    );
     const refusal = patternRefusal(pattern.source, pattern.flags, filter);
     return refusal === undefined ? pattern : null;
   } catch {
@@ -201,7 +213,7 @@ export function makeAccountMatcher(
     const pattern = patternFor(filter);
     return (account: string): boolean =>
       pattern
-        ? pattern.test(foldForAccountMatch(account))
+        ? pattern.test(foldCapitalSharpS(foldForAccountMatch(account)))
         : foldForAccountMatch(account) === search;
   }
   // A colon at either end is the component boundary on that side, as the

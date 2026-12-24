@@ -45,6 +45,16 @@ function foldSharpS(text: string): string {
   return text.replace(/[ßẞ]/gu, "ss");
 }
 
+/**
+ * ẞ as ß, for a pattern value only: Python `re` (and the ledger's `iu`
+ * flags) fold the pair to one letter, so a pattern naming one spelling
+ * selects the other, but never "ss" as a plain name does. JavaScript's `i`
+ * flag folds neither spelling to the other, so both sides fold ẞ to ß.
+ */
+function foldCapitalSharpS(text: string): string {
+  return text.replace(/ẞ/gu, "ß");
+}
+
 /** Characters that make a filter value a pattern rather than an account name. */
 const REGEX_SYNTAX = /[.*+?^${}()|[\]\\]/;
 
@@ -184,7 +194,9 @@ function compilePattern(pattern: string): RegExp {
  */
 function runnablePattern(filter: string): RegExp | null {
   try {
-    const pattern = compilePattern(foldLedgerAccountFilter(filter));
+    const pattern = compilePattern(
+      foldCapitalSharpS(foldLedgerAccountFilter(filter)),
+    );
     const refusal = patternRefusal(pattern.source, pattern.flags, filter);
     return refusal === undefined ? pattern : null;
   } catch {
@@ -236,7 +248,7 @@ export function makeAccountMatcher(
     const pattern = patternFor(filter);
     return (account: string): boolean =>
       pattern
-        ? pattern.test(foldLedgerAccountFilter(account))
+        ? pattern.test(foldCapitalSharpS(foldLedgerAccountFilter(account)))
         : foldLedgerAccountFilter(account) === search;
   }
   // Compared as a search is, so "Akaryakit" selects `Expenses:Akaryakıt`.
