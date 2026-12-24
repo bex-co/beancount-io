@@ -567,6 +567,7 @@ const PostingRow = ({
               onChangeText={handleAbsValueChange}
               editable={!locked}
               keyboardType="decimal-pad"
+              autoCorrect={false}
               placeholder="0.00"
               placeholderTextColor={theme.controlPlaceholder}
               selectTextOnFocus

@@ -662,6 +662,7 @@ function AddBudgetScreenImpl(): JSX.Element {
               keyboardType={
                 Platform.OS === "ios" ? "numbers-and-punctuation" : "numeric"
               }
+              autoCorrect={false}
               returnKeyType="done"
               accessibilityHint={
                 amountInvalid ? t("budgetAmountInvalid") : undefined
