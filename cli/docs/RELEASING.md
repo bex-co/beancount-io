@@ -42,6 +42,11 @@ The local Homebrew test uses a uniquely named formula with the same install
 and test methods, so an existing `bea` can remain installed. It installs an
 unlinked keg and cleans up that keg and its temporary tap on exit. Python and uv prerequisites installed by Homebrew may remain.
 
+The workflow first requires the hosted API (the `BEA_RELEASE_API_URL`
+repository variable, else bea's default) to serve every route this bea calls,
+so deploy backend-v2 before tagging a bea that needs a new route;
+`python3 scripts/check_served_routes.py` runs the same check from `cli/`.
+
 Commit the version change and land it on `main` before tagging that commit:
 
 ```bash norun

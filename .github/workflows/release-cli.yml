@@ -13,6 +13,9 @@ name: Release (cli)
 #   deleting a tag.
 # - workflow_dispatch is the rehearsal: with `test` set it runs every check and
 #   uploads to TestPyPI, and it never creates a release or touches the tap.
+# - Before anything is built, the hosted API must already serve every route
+#   this bea calls: a release ahead of its backend-v2 deploy would ship a CLI
+#   (a `bea cloud login`, say) that fails for everyone who upgrades.
 
 on:
   push:
@@ -23,6 +26,10 @@ on:
         description: "Rehearsal: run every check and upload to TestPyPI"
         type: boolean
         default: true
+      api_url:
+        description: "API that must serve every route bea calls (default: the BEA_RELEASE_API_URL repository variable, else the API bea defaults to)"
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -74,6 +81,13 @@ jobs:
             echo "::error::the release tag does not point at a commit on main"
             exit 1
           }
+
+      - name: Require the hosted API to serve every route this bea calls
+        # Stdlib only, so it fails before anything is installed or built. A
+        # self-hosted fork names its own API in BEA_RELEASE_API_URL (or api_url).
+        env:
+          API_URL: ${{ inputs.api_url || vars.BEA_RELEASE_API_URL }}
+        run: python3 scripts/check_served_routes.py ${API_URL:+--api-url "$API_URL"}
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
