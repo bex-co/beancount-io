@@ -26,10 +26,16 @@ export function errorCopyText(error: LedgerError): string {
   return error.filename ? `${text}\n${formatErrorLocation(error)}` : text;
 }
 
-/** What a screen reader says for an error row: message, hint, then place. */
+/**
+ * What a screen reader says for an error row: message, hint, then place. Most
+ * hints and a few messages end in their own stop, so the place adds one only
+ * after text without: it read "…sum to zero.. main.bean:103" (w23-routine/473).
+ */
 export function errorSpokenText(error: LedgerError): string {
   const head = errorMessageWithHint(error);
-  return error.filename ? `${head}. ${formatErrorLocation(error)}` : head;
+  if (!error.filename) return head;
+  const stop = /[.?!]$/.test(head) ? "" : ".";
+  return `${head}${stop} ${formatErrorLocation(error)}`;
 }
 
 export function formatShortSha(sha: string, shortSha?: string | null): string {

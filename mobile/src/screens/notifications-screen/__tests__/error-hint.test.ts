@@ -31,10 +31,51 @@ describe("an error's fix hint", () => {
       'Unknown plugin "fava.plugin.x". Did you mean "fava.plugins.x"?',
     );
     expect(errorSpokenText(error)).toBe(
-      'Unknown plugin "fava.plugin.x". Did you mean "fava.plugins.x"?. main.bean:4',
+      'Unknown plugin "fava.plugin.x". Did you mean "fava.plugins.x"? main.bean:4',
     );
     expect(errorCopyText(error)).toBe(
       'Unknown plugin "fava.plugin.x"\nDid you mean "fava.plugins.x"?\nmain.bean:4',
+    );
+  });
+
+  // w23-routine/473: a hint that is a whole sentence was given a second stop,
+  // "…sum to zero.. main.bean:103", which a braille display shows.
+  for (const { spoken, ...text } of [
+    {
+      message: "Transaction does not balance: residual 1.00 USD",
+      hint: "Add a posting of -1.00 USD, or correct an amount so the postings sum to zero.",
+      spoken:
+        "Transaction does not balance: residual 1.00 USD. Add a posting of -1.00 USD, or correct an amount so the postings sum to zero. main.bean:103",
+    },
+    {
+      message: "Balance failed for Assets:Cash",
+      hint: "For a statement closing balance, use the day after the statement ends.",
+      spoken:
+        "Balance failed for Assets:Cash. For a statement closing balance, use the day after the statement ends. main.bean:103",
+    },
+    {
+      message: "Duplicate date: '2026-01-02'.",
+      hint: null,
+      spoken: "Duplicate date: '2026-01-02'. main.bean:103",
+    },
+  ]) {
+    it(`reads one stop before the place: ${text.message}`, () => {
+      expect(
+        errorSpokenText({ ...text, filename: "main.bean", lineno: 103 }),
+      ).toBe(spoken);
+    });
+  }
+
+  it("adds the stop when the hint has none of its own", () => {
+    expect(
+      errorSpokenText({
+        message: "syntax error, unexpected EOL",
+        hint: "a pushtag names one tag (pushtag #trip), so nothing is pushed",
+        filename: "main.bean",
+        lineno: 5,
+      }),
+    ).toBe(
+      "syntax error, unexpected EOL. a pushtag names one tag (pushtag #trip), so nothing is pushed. main.bean:5",
     );
   });
 
