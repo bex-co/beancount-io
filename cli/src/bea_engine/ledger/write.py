@@ -27,6 +27,7 @@ from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_DOWN, Decimal, Inexact, InvalidOperation, localcontext
+from fractions import Fraction
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -3395,8 +3396,9 @@ class UndatedMove:
     legs: tuple[str, ...]  # the postings that keep the moved lots' dates
     source: Path
     lineno: int
+    entry: int  # its transaction's line, which the entry's other such postings share
     uneven: tuple[str, ...] = ()  # totals the legs split in two, as `1000.00 USD over 30 VTI` (w1/556)
-    restated: tuple[str, ...] = ()  # stated costs per unit the legs replace, and what they missed by (w1/558)
+    restated: tuple[str, ...] = ()  # stated costs the legs replace, and what they missed by (w1/558)
     # Under NONE booking, the moving postings to write with their lot's date too,
     # or the lots none of them names alone, each a sentence (w1/565).
     sources: tuple[str, ...] = ()
@@ -3420,25 +3422,37 @@ class UndatedMove:
     @property
     def hint(self) -> str:
         """The postings that keep the lots' dates, and how to start a new holding period on purpose."""
-        again = f"To date the lot {self.date} on purpose, write that date in its cost."
-        if self.unmatched:
-            return " ".join([*self.unmatched, again])
-        legs = ", ".join(shlex.quote(leg) for leg in self.legs)
-        if self.uneven:
-            whose = "the lot's date" if len(self.lots) == 1 else "the lots' dates"
-            keep = f"Write it as {len(self.legs)} postings to keep {whose}: {legs}."
-        elif len(self.legs) == 1:
-            keep = f"Write the posting with the lot's date to keep it: {legs}."
-        else:
-            keep = f"Write it as {len(self.legs)} postings, one per lot, to keep their dates: {legs}."
-        return " ".join([keep, *_rewritten_costs(self.uneven, self.restated), *self.sources, again])
+        return self.advice()
+
+    def advice(self, others: Sequence[UndatedMove] = ()) -> str:
+        """`hint`, with what to write for the `others` its transaction holds, so none is left half advised (w1/701)."""
+        moves = [self, *others]
+        said = list(dict.fromkeys(line for move in moves for line in move.unmatched))
+        for move in moves:
+            legs = ", ".join(shlex.quote(leg) for leg in move.legs)
+            if move is not self:
+                too = f"Posting {move.number} leaves its lot's date out too"
+                said.append(f"{too}: write {legs}." if legs else f"{too}.")
+            elif self.uneven:
+                whose = "the lot's date" if len(self.lots) == 1 else "the lots' dates"
+                said.append(f"Write it as {len(self.legs)} postings to keep {whose}: {legs}.")
+            elif len(self.legs) == 1:
+                said.append(f"Write the posting with the lot's date to keep it: {legs}.")
+            elif legs:
+                said.append(f"Write it as {len(self.legs)} postings, one per lot, to keep their dates: {legs}.")
+        said += _rewritten_costs(
+            [total for move in moves for total in move.uneven], [cost for move in moves for cost in move.restated]
+        )
+        said += dict.fromkeys(line for move in moves if not move.unmatched for line in move.sources)
+        return " ".join([*said, f"To date the lot {self.date} on purpose, write that date in its cost."])
 
 
 def _rewritten_costs(uneven: Sequence[str], restated: Sequence[str]) -> list[str]:
     """Why `_dated_legs` wrote other costs than the ones stated: its totals and what the stated ones missed by."""
     why = []
     if restated:
-        why.append(f"{' and '.join(restated)}, so the cost per unit as stated would leave the transaction unbalanced.")
+        cost = "cost per unit" if all(" at " in missed for missed in restated) else "cost"
+        why.append(f"{' and '.join(restated)}, so the {cost} as stated would leave the transaction unbalanced.")
     if uneven:
         why.append(
             f"{' and '.join(uneven)} does not divide evenly, so those are lots whose costs sum to the "
@@ -3493,6 +3507,12 @@ class UndatedMoveRejected(CandidateRejected):
             records=records,
         )
         self.moves = moves
+
+    @property
+    def advice(self) -> str:
+        """What the first posting does wrong, and the postings to write for all its transaction's (w1/701)."""
+        first, *rest = self.moves
+        return f"{first.tail} {first.advice([move for move in rest if move.entry == first.entry])}"
 
 
 def undated_moves(
@@ -3594,6 +3614,13 @@ def undated_moves(
         # than the holding still opens a short, and is written as before.
         found: dict[str, _NoneMove] = {}
         held: dict[str, Any] = {}
+        # Booking fills one missing number from the other legs, so a date alone names the lot once (w1/701).
+        blank = [
+            posting
+            for posting in entry.postings
+            if not isinstance(getattr(posting.units, "number", None), Decimal)
+            or (posting.cost is not None and posting.cost.date and _stated_cost(posting) is None)
+        ]
         for posting in group:
             if posting.price is not None or methods.get(posting.account, default) is not Booking.NONE:
                 continue
@@ -3643,8 +3670,8 @@ def undated_moves(
             if len(matches) == 1 and abs(matches[0].units.number) >= abs(units.number):
                 lot = matches[0].cost
                 inventory.add_amount(units, lot)
-                move.lots.append(MovedLot(account, abs(units.number), commodity, lot))
-                if not spec.date:
+                move.lots[line] = MovedLot(account, abs(units.number), commodity, lot)
+                if not spec.date or (number is None and len(blank) > 1):
                     dated = shlex.quote(f"{account} {format(units.number, 'f')} {commodity} {_lot_spec(lot)}")
                     if empty:
                         move.sources.append(f"{lead}: {dated}.")
@@ -3704,9 +3731,7 @@ def undated_moves(
         for currency in dict.fromkeys([*reduced, *unbooked]):
             reductions = reduced.get(currency, [])
             none = unbooked.get(currency, _NoneMove(False))
-            lots = [*(_merged_lots(reductions) if reductions else []), *none.lots]
-            if not none.unmatched and all(lot.cost.date == entry.date for lot in lots):
-                continue  # The units were acquired that day, the date booking gives the new lot.
+            lots = [*(_merged_lots(reductions) if reductions else []), *none.lots.values()]
             out = reductions[0].units.number > 0 if reductions else none.out
             moving = reducing | none.lines
             # What the move adds back: the other postings of the commodity, the other way.
@@ -3717,7 +3742,24 @@ def undated_moves(
                 and posting.meta["lineno"] not in moving
                 and (posting.units.number > 0) != out
             ]
-            costed = [*lots, *none.costs]
+            # With a lot no posting names alone, the refusal lists the lots held instead of legs.
+            moved: list[MovedLot] = []
+            if not none.unmatched:
+                # In the order they leave, as the postings are written; one posting's lots oldest first.
+                leaving = [
+                    *(
+                        (leg.meta["lineno"], MovedLot(leg.account, abs(leg.units.number), currency, leg.cost))
+                        for leg in reductions
+                    ),
+                    *none.lots.items(),
+                ]
+                leaving.sort(key=lambda item: (item[0], item[1].cost.date or datetime.date.min))
+                added, moved = _without_trades(entry, _whole_lots(added), [lot for _, lot in leaving])
+                places = {(lot.account, lot.cost) for lot in moved}
+                lots = [lot for lot in lots if (lot.account, lot.cost) in places]
+                if all(lot.cost.date == entry.date for lot in moved):
+                    continue  # The units were acquired that day, the date booking gives the new lot.
+            costed = [*(moved or lots), *none.costs]
             if none.unknown and any(
                 booking_full.compute_cost_number(posting.cost, posting.units) is not None  # type: ignore[no-untyped-call]
                 for posting in added
@@ -3725,8 +3767,7 @@ def undated_moves(
                 continue  # A `{}` that names no lot alone, beside a stated cost: no telling what it moved.
             if costed and _recosted(added, costed):
                 continue  # Bought back at another cost: a gain realized, as a sale with a price would.
-            # With a lot no posting names alone, the refusal lists the lots held instead of legs.
-            dated = [([], [], [])] * len(added) if none.unmatched else _dated_legs(added, lots)
+            dated = [([], [], [])] * len(added) if none.unmatched else _dated_legs(added, moved)
             for posting, (keeping, uneven, restated) in zip(added, dated, strict=True):
                 if posting.cost.date is None:
                     moves.append(
@@ -3739,6 +3780,7 @@ def undated_moves(
                             tuple(keeping),
                             source,
                             lines + int(posting.meta["lineno"]),
+                            entry.meta["lineno"],
                             tuple(uneven),
                             tuple(restated),
                             tuple(none.sources),
@@ -3769,7 +3811,7 @@ class _NoneMove:
 
     out: bool  # the postings add units, reducing a short
     lines: set[int] = field(default_factory=set)  # each one's line, in the transaction as written
-    lots: list[MovedLot] = field(default_factory=list)  # the one held lot each names
+    lots: dict[int, MovedLot] = field(default_factory=dict)  # the one held lot each names, by line
     sources: list[str] = field(default_factory=list)  # each written with no date: the posting with the lot's
     unmatched: list[str] = field(default_factory=list)  # each naming no one lot that holds its units: the lots held
     costs: list[MovedLot] = field(default_factory=list)  # those, at their own cost number, for `_recosted`
@@ -3786,6 +3828,28 @@ def _merged_lots(reductions: list[Any]) -> list[MovedLot]:
     return [MovedLot(account, units, currency, cost) for (account, cost), units in merged.items()]
 
 
+def _cost_currency(posting: Any) -> str | None:
+    """The currency a posting's cost names, if it names one."""
+    currency = posting.cost.currency
+    return currency if isinstance(currency, str) and currency else None
+
+
+def _stated_cost(posting: Any) -> tuple[Decimal, Decimal] | None:
+    """What a posting's units cost as its cost states it, and half that number's last digit; None for no number."""
+    spec, units = posting.cost, abs(posting.units.number)
+    per = spec.number_per if isinstance(spec.number_per, Decimal) else None
+    total = spec.number_total if isinstance(spec.number_total, Decimal) else None
+    if per is None and total is None:
+        return None
+    # `{{1000.00 USD}}` parses with a per-unit 0 beside its total.
+    numbers = [(per, units)] if per is not None and (per or total is None) else []
+    numbers += [(total, Decimal(1))] if total is not None else []
+    return (
+        sum((number * count for number, count in numbers), Decimal(0)),
+        sum((count * Decimal(1).scaleb(_exponent(number)) / 2 for number, count in numbers), Decimal(0)),
+    )
+
+
 def _recosted(added: list[Any], lots: list[MovedLot]) -> bool:
     """Whether the postings adding the moved commodity back state another total cost than the lots carried.
 
@@ -3800,17 +3864,11 @@ def _recosted(added: list[Any], lots: list[MovedLot]) -> bool:
     stated: dict[str, Decimal] = {}
     slack: dict[str, Decimal] = {}
     for posting in added:
-        spec, units = posting.cost, abs(posting.units.number)
-        per = spec.number_per if isinstance(spec.number_per, Decimal) else None
-        total = spec.number_total if isinstance(spec.number_total, Decimal) else None
-        currency = spec.currency if isinstance(spec.currency, str) and spec.currency else next(iter(moved))
-        if per is None and total is None:
+        currency = _cost_currency(posting) or next(iter(moved))
+        if (cost := _stated_cost(posting)) is None:
             return False
-        # `{{1000.00 USD}}` parses with a per-unit 0 beside its total.
-        for number, count in ((per if per or total is None else None, units), (total, Decimal(1))):
-            if number is not None:
-                stated[currency] = stated.get(currency, Decimal(0)) + number * count
-                slack[currency] = slack.get(currency, Decimal(0)) + count * Decimal(1).scaleb(_exponent(number)) / 2
+        stated[currency] = stated.get(currency, Decimal(0)) + cost[0]
+        slack[currency] = slack.get(currency, Decimal(0)) + cost[1]
     return any(
         abs(stated.get(currency, Decimal(0)) - moved.get(currency, Decimal(0))) > slack.get(currency, Decimal(0))
         for currency in {*moved, *stated}
@@ -3831,60 +3889,346 @@ def _exponent(number: Decimal) -> int:
     return exponent if isinstance(exponent, int) else 0
 
 
+def _whole_lots(added: list[Any]) -> list[Any]:
+    """`added` with the two postings `_total_cost_legs` writes for a lot read as that lot (w1/701).
+
+    The costs of `29 VTI {33.33 USD, 2025-01-10}` and `1 VTI {33.43 USD,
+    2025-01-10}` are no lot's; the 1000.00 USD they come to is.
+    """
+    from beancount.core.amount import Amount
+    from beancount.core.position import Cost, CostSpec
+
+    whole: list[Any] = []
+    for posting in added:
+        pair, spec = [*whole[-1:], posting], posting.cost
+        costs = [cost[0] for leg in pair if (cost := _stated_cost(leg)) is not None]
+        if len(costs) == 2 and spec.date and _cost_currency(posting):
+            units, total = sum((leg.units.number for leg in pair), Decimal(0)), sum(costs, Decimal(0))
+            # The cost per unit is rounded to the total's last digit, so it says how the total was written.
+            with suppress(InvalidOperation, TypeError):
+                total = total.quantize(pair[0].cost.number_per) if total else total
+            lot = Cost(Decimal(0), spec.currency, spec.date, spec.label)
+            legs = _total_cost_legs(posting.account, units, posting.units.currency, lot, total) if units else []
+            if [(leg.account, leg.units, leg.cost) for leg in _booked_legs(legs)] == [
+                (leg.account, leg.units, Cost(leg.cost.number_per, leg.cost.currency, leg.cost.date, leg.cost.label))
+                for leg in pair
+            ]:
+                spec = CostSpec(None, total, spec.currency, spec.date, spec.label, False)
+                whole[-1] = posting._replace(units=Amount(units, posting.units.currency), cost=spec)
+                continue
+        whole.append(posting)
+    return whole
+
+
+#: How many mixes of lots are tried for the one a posting's cost averages.
+_LOT_MIXES = 1000
+
+
+@dataclass
+class _LotShares:
+    """The moved lots as they are handed out to the postings that add the commodity back (w1/701)."""
+
+    added: list[Any]
+    lots: list[MovedLot]  # in the order they leave
+    left: list[Fraction]  # the units of each not handed out yet
+    parts: list[dict[int, Fraction]]  # the units each posting takes, by lot
+    transfer: bool  # each unit that arrives is one that left, as in a split it is not
+    stated: list[tuple[Decimal, Decimal] | None]  # each posting's `_stated_cost`
+
+    @classmethod
+    def of(cls, added: list[Any], lots: list[MovedLot], transfer: bool | None = None) -> _LotShares:
+        """None handed out yet, in a transfer when as many units arrive as leave or `transfer` says so."""
+        if transfer is None:
+            transfer = sum(lot.units for lot in lots) == sum(abs(posting.units.number) for posting in added)
+        left = [Fraction(lot.units) for lot in lots]
+        return cls(added, lots, left, [{} for _ in added], transfer, [_stated_cost(posting) for posting in added])
+
+    def needs(self) -> dict[int, Fraction]:
+        """The old units each posting with no lot yet stands for: its own units, or in a split its share of the rest."""
+        asked = {at: Fraction(abs(self.added[at].units.number)) for at, taken in enumerate(self.parts) if not taken}
+        if self.transfer:
+            return asked
+        ratio = sum(self.left) / (sum(asked.values()) or Fraction(1))
+        return {at: units * ratio for at, units in asked.items()}
+
+    def taken(self, part: Mapping[int, Fraction]) -> list[MovedLot]:
+        """The lots in `part`, each of the size it takes."""
+        sizes = {
+            lot: self.lots[lot].units if units == self.lots[lot].units else Decimal(units.numerator) / units.denominator
+            for lot, units in part.items()
+        }
+        return [replace(self.lots[lot], units=units) for lot, units in sizes.items()]
+
+    def missed(self, at: int, part: Mapping[int, Fraction]) -> Fraction:
+        """By how much a posting's stated cost, if it states one, misses what those units cost."""
+        owed = sum((units * Fraction(self.lots[lot].cost.number) for lot, units in part.items()), Fraction(0))
+        cost = self.stated[at]
+        return Fraction(0) if cost is None else abs(Fraction(cost[0]) - owed)
+
+    def costs(self, at: int, part: Mapping[int, Fraction]) -> bool:
+        """Whether a posting's stated cost is what those units cost, within its last digit."""
+        cost, currency = self.stated[at], _cost_currency(self.added[at])
+        return (
+            cost is not None
+            and self.missed(at, part) <= cost[1]
+            and all(currency in (None, self.lots[lot].cost.currency) for lot in part)
+        )
+
+    def named(self, at: int, lot: int) -> bool:
+        """Whether a lot has the date and label a posting names, if it names any."""
+        spec, held = self.added[at].cost, self.lots[lot].cost
+        return (not spec.date or spec.date == held.date) and (not spec.label or spec.label == held.label)
+
+    def draw(self, need: Fraction, order: Iterable[int]) -> dict[int, Fraction]:
+        """`need` units from the lots in `order`, by lot; none when they hold too few."""
+        # A split's new units are rounded where a share of them does not end, so a lot all but used up is.
+        close = 0 if self.transfer else need / 100_000
+        part: dict[int, Fraction] = {}
+        for lot in order:
+            if units := self.left[lot]:
+                part[lot] = units if abs(units - need) <= close else min(need, units)
+                need -= part[lot]
+            if need <= close:
+                break
+        return {} if need > close else part
+
+    def give(self, at: int, part: dict[int, Fraction]) -> None:
+        """Hand a posting those units, if any."""
+        self.parts[at] = part
+        for lot, units in part.items():
+            self.left[lot] -= units
+
+    def give_named(self) -> None:
+        """Hand out the lots that postings name by cost, date or label, and those a cost averages."""
+        every = range(len(self.lots))
+        dated = {at for at, posting in enumerate(self.added) if posting.cost.date or posting.cost.label}
+        for by_cost, by_date in ((True, True), (True, False), (False, True)):
+            needs = self.needs()
+            found = {
+                at: [
+                    lot
+                    for lot in every
+                    if (self.costs(at, {lot: need}) if by_cost else at in dated)
+                    and (self.named(at, lot) or not by_date)
+                ]
+                for at, need in needs.items()
+            }
+            # A date tells more than a cost, and the posting with the fewest lots to choose from goes first.
+            for at in sorted(found, key=lambda at: (at not in dated, len(found[at]), at)):
+                # Lots the cost cannot tell apart within its last digit stay in order, but for one it is exactly.
+                missed = {lot: self.missed(at, {lot: needs[at]}) for lot in found[at]}
+                nearest = sorted(missed, key=lambda lot: bool(missed[lot]) if by_cost else missed[lot])
+                self.give(at, self.draw(needs[at], nearest))
+        # A broker rounds a split's new units, so a total may be a whole lot's where the units are not its share.
+        for at in self.needs():
+            whole = [lot for lot in every if self.left[lot] == self.lots[lot].units]
+            paid = [lot for lot in whole if self.costs(at, {lot: self.left[lot]})]
+            if paid and not self.transfer:
+                lot = min(paid, key=lambda lot: not self.named(at, lot))
+                self.give(at, {lot: self.left[lot]})
+        for at, need in self.needs().items():
+            if self.stated[at] is None:
+                continue
+            mixes = itertools.chain.from_iterable(itertools.combinations(every, size) for size in every[2:])
+            orders = itertools.chain((every[start:] for start in every), itertools.islice(mixes, _LOT_MIXES))
+            parts = (self.draw(need, order) for order in orders)
+            self.give(at, next((part for part in parts if part and self.costs(at, part)), {}))
+
+    def give_rest(self) -> None:
+        """Hand out what is left in the order it leaves."""
+        for at, need in self.needs().items():
+            self.give(at, self.draw(need, range(len(self.lots))))
+
+    @property
+    def pieces(self) -> list[list[MovedLot]]:
+        """The old units behind each posting, as the lots they come out of, oldest first."""
+        pieces: list[list[MovedLot]] = []
+        for part in self.parts:
+            merged: dict[tuple[str, Any], MovedLot] = {}
+            for lot in self.taken(part):
+                place = (lot.account, lot.cost)
+                merged[place] = replace(lot, units=merged[place].units + lot.units) if place in merged else lot
+            pieces.append(sorted(merged.values(), key=lambda lot: lot.cost.date or datetime.date.min))
+        return pieces
+
+    @property
+    def agreement(self) -> tuple[bool, int, int, int]:
+        """How well the shares fit what the postings state: each takes a lot, at its cost, of its date, to the digit."""
+        places = list(enumerate(self.parts))
+        return (
+            all(self.parts),
+            sum(self.stated[at] is None or self.costs(at, part) for at, part in places),
+            sum(all(self.named(at, lot) for lot in part) for at, part in places),
+            sum(not self.missed(at, part) for at, part in places),
+        )
+
+
+def _best_shares(added: list[Any], lots: list[MovedLot], transfer: bool | None = None) -> _LotShares:
+    """The moved `lots`, which come in the order they leave, handed out to the postings that add the commodity (w1/701).
+
+    They go out in that order unless another way agrees better with the
+    costs, dates and labels the postings state. That way, a posting takes the
+    lot it names, or those its cost averages, and the ones that name none
+    share the rest in order.
+    """
+    in_order, by_name = _LotShares.of(added, lots, transfer), _LotShares.of(added, lots, transfer)
+    in_order.give_rest()
+    by_name.give_named()
+    by_name.give_rest()
+    return max(in_order, by_name, key=lambda shares: shares.agreement)
+
+
+def _without_trades(entry: Any, added: list[Any], lots: list[MovedLot]) -> tuple[list[Any], list[MovedLot]]:
+    """`added` and `lots` less the units a transaction buys, or gives up for good, beside its move (w1/701).
+
+    Counted in, they made the move a split: `10 VTI {}` beside `5 VTI {200.00
+    USD}` bought for cash was told to carry two thirds of its lot's cost. A
+    posting is a purchase when its cost is no moved lot's and either its date
+    is none's too or the units arrive in full without it. Where fewer units
+    arrive in other accounts than left, at costs that do not make up for it,
+    and the legs without a cost take the difference, the rest is given up.
+    """
+    adding = sum((abs(posting.units.number) for posting in added), Decimal(0))
+    over = sum((lot.units for lot in lots), Decimal(0)) - adding
+    if not over:
+        return added, lots
+    shares = _best_shares(added, lots)
+    strange = [
+        posting
+        for at, posting in enumerate(added)
+        if shares.stated[at] is not None
+        and not shares.costs(at, shares.parts[at])
+        and posting.cost.date not in {lot.cost.date for lot in lots}
+        and not any(shares.costs(at, {lot: Fraction(abs(posting.units.number))}) for lot in range(len(lots)))
+    ]
+    undated = [posting for posting in strange if not posting.cost.date]
+    for bought in ([posting for posting in strange if posting.cost.date], undated):
+        rest = [posting for posting in added if not any(posting is other for other in bought)]
+        whole = over + sum(abs(posting.units.number) for posting in bought) == 0
+        if bought and rest and (whole or bought is not undated):
+            return _without_trades(entry, rest, lots)
+    if over < 0 or not _pays_out(entry) or {leg.account for leg in added} & {lot.account for lot in lots}:
+        return added, lots
+    kept = _best_shares(added, lots, transfer=True)
+    if kept.agreement < shares.agreement:
+        return added, lots  # The costs stated are a split's.
+    moved = [
+        replace(lot, units=lot.units - Decimal(left.numerator) / left.denominator)
+        for lot, left in zip(lots, kept.left, strict=True)
+        if left != lot.units
+    ]
+    if all(not left or left == lot.units for lot, left in zip(lots, kept.left, strict=True)):
+        return added, moved
+    # What no posting takes is part of a lot, though whole lots may come to the difference: those are given up.
+    every = range(len(lots))
+    spent = itertools.chain.from_iterable(itertools.combinations(every, size) for size in every[1:])
+    moves = [
+        [lot for at, lot in enumerate(lots) if at not in gone]
+        for gone in itertools.islice(spent, _LOT_MIXES)
+        if sum(lots[at].units for at in gone) == over
+    ]
+    tried = moves[: _LOT_MIXES // len(lots)]
+    return added, max(tried, key=lambda whole: _best_shares(added, whole).agreement, default=moved)
+
+
+def _pays_out(entry: Any) -> bool:
+    """Whether a transaction's legs with no cost take in or give out anything on their own."""
+    totals: dict[str, Decimal] = {}
+    for posting in entry.postings:
+        if posting.cost is None:
+            number = getattr(posting.units, "number", None)
+            if posting.price is not None or not isinstance(number, Decimal):
+                return True
+            totals[posting.units.currency] = totals.get(posting.units.currency, Decimal(0)) + number
+    return any(totals.values())
+
+
+def _shared_costs(added: list[Any], lots: list[MovedLot], pieces: list[list[MovedLot]]) -> list[list[Decimal]]:
+    """What each of the `pieces` cost, so that those of one lot sum to what it cost.
+
+    A posting's share of a lot need not end: 20 of the 30 new units of a
+    3-for-1 split stand for 6.67 of 10 old ones. Such a cost is rounded to
+    the lot's last digit, or kept as the posting states it when that is as
+    near, and the last posting with none takes the rest (w1/701).
+    """
+    costs = [[lot.units * lot.cost.number for lot in taken] for taken in pieces]
+    places: dict[tuple[str, Any], list[tuple[int, int]]] = {}
+    for at, taken in enumerate(pieces):
+        for part, lot in enumerate(taken):
+            places.setdefault((lot.account, lot.cost), []).append((at, part))
+    for (account, cost), shares in places.items():
+        if all(_exponent(pieces[at][part].units) > -20 for at, part in shares):
+            continue
+        owed = _trimmed(sum(lot.units for lot in lots if (lot.account, lot.cost) == (account, cost)) * cost.number)
+        digit = Decimal(1).scaleb(max(_exponent(owed), -10))
+        kept = {
+            (at, part): cost_stated[0]
+            for at, part in shares
+            if len(pieces[at]) == 1
+            and (cost_stated := _stated_cost(added[at])) is not None
+            and abs(cost_stated[0] - costs[at][part]) < digit * len(shares)
+        }
+        if len(kept) == len(shares) and sum(kept.values()) != owed:
+            kept = {place: stated for place, stated in kept.items() if added[place[0]].cost.date}
+        *rounded, last = [place for place in shares if place not in kept] or [shares[-1]]
+        kept |= {(at, part): costs[at][part].quantize(digit) for at, part in rounded}
+        kept.setdefault(last, owed - sum(kept.values()))
+        for (at, part), number in kept.items():
+            costs[at][part] = number
+    return costs
+
+
 def _dated_legs(added: list[Any], lots: list[MovedLot]) -> list[tuple[list[str], list[str], list[str]]]:
     """For each posting that adds the moved commodity, the postings that keep the moved lots' costs and dates.
 
-    The lots are shared out oldest-first in proportion to what each posting
-    adds. A transfer adds what it moved, so each leg names its lot's cost
-    per unit; a split adds another number of units for the same total, so
-    each leg names that total in the total-cost form, or two lots whose
-    costs sum to it where it does not divide evenly into the units (w1/556);
-    those totals come back beside the legs. A posting that takes one lot and
-    states its own cost keeps that cost, with the lot's date, unless it is a
-    cost per unit that misses what the moved units cost, as `30 VTI {33.3333
-    USD}` misses 1000.00 USD by 0.0010: then the legs carry the lot's own
-    cost, and what the stated one came to comes back beside them (w1/558).
+    `_best_shares` says which of the `lots`, given in the order they leave,
+    are behind each posting. A transfer adds what it moved, so each leg names
+    its lot's cost per unit; a split adds another number of units for the
+    same total, so each leg names that total in the total-cost form, or two
+    lots whose costs sum to it where it does not divide evenly into the units
+    (w1/556); those totals come back beside the legs. A posting that takes
+    one lot and states its own cost keeps that cost, with the lot's date,
+    unless it misses what the moved units cost, as `30 VTI {33.3333 USD}`
+    misses 1000.00 USD by 0.0010: then the legs carry the lot's own cost, and
+    what the stated one came to comes back beside them (w1/558).
     """
-    moved = sum((lot.units for lot in lots), Decimal(0))
-    adding = sum((abs(posting.units.number) for posting in added), Decimal(0))
-    if not moved or not adding:
-        return [([], [], []) for _ in added]
-    ordered = sorted(lots, key=lambda lot: lot.cost.date or datetime.date.min)
-    left = [lot.units for lot in ordered]
-    first = 0  # the oldest lot with units left to share out
+    shares = _best_shares(added, lots)
+    transfer, pieces = shares.transfer, shares.pieces
     legs: list[tuple[list[str], list[str], list[str]]] = []
-    for posting in added:
-        units = abs(posting.units.number)
-        commodity = posting.units.currency
-        need = units if moved == adding else units * moved / adding
-        pieces: list[tuple[Decimal, MovedLot]] = []
-        while need > 0 and first < len(ordered):
-            taken = min(left[first], need)
-            pieces.append((taken, ordered[first]))
-            need -= taken
-            left[first] -= taken
-            if not left[first]:
-                first += 1
+    for posting, taken, costs in zip(added, pieces, _shared_costs(added, lots, pieces), strict=True):
+        units, commodity = abs(posting.units.number), posting.units.currency
+        old, given = sum((lot.units for lot in taken), Decimal(0)), Decimal(0)
         written: list[str] = []
         uneven: list[str] = []
         restated: list[str] = []
-        given = Decimal(0)
-        for at, (taken, lot) in enumerate(pieces):
-            share = units - given if at == len(pieces) - 1 else taken * adding / moved
+        for lot, owed in zip(taken, costs, strict=True):
+            share = units - given
+            if lot is not taken[-1]:
+                short = Decimal(1).scaleb(min(_exponent(units), 0) - 6)
+                share = _exact_quotient(units * lot.units, old) or (units * lot.units / old).quantize(short)
             given += share
-            typed = _typed_cost(posting.cost, lot.cost) if len(pieces) == 1 else None
-            own = lot.cost
-            if typed is not None and typed[1] is None and typed[0].currency == lot.cost.currency:
-                stated, owed = typed[0].number * share, taken * lot.cost.number
-                if stated != owed:
-                    currency = lot.cost.currency
-                    restated.append(
-                        f"{format(share, 'f')} {commodity} at {format(typed[0].number, 'f')} {currency} come to "
-                        f"{format(stated, 'f')} {currency}, not the {format(owed, 'f')} {currency} the moved units cost"
-                    )
-                    own, typed = typed[0]._replace(number=lot.cost.number), None
-            cost, total = typed or (own, None if moved == adding else taken * lot.cost.number)
             signed = -share if posting.units.number < 0 else share
+            cost, total = lot.cost, None if transfer else owed
+            typed = _typed_cost(posting.cost, lot.cost) if len(taken) == 1 else None
+            if typed is not None:
+                spec, whole = typed
+                stated = spec.number * share if whole is None else whole
+                # Booking spreads a total over the units, and that is the cost a lot bought for a total has.
+                spread = whole is not None and whole / share * share == owed
+                if spec.currency == lot.cost.currency and (stated == owed or (transfer and spread)):
+                    cost, total = typed
+                    if transfer and total is not None:
+                        written.append(f"{posting.account} {format(signed, 'f')} {commodity} {_lot_spec(cost, total)}")
+                        continue
+                else:
+                    cost = spec._replace(number=lot.cost.number, currency=lot.cost.currency)
+                    how = f"at {format(spec.number, 'f')} {spec.currency} come to" if whole is None else "come to"
+                    if spec.currency != lot.cost.currency or not spread:
+                        restated.append(
+                            f"{format(share, 'f')} {commodity} {how} {format(stated, 'f')} {spec.currency}"
+                            f"{'' if whole is None else ' in all'}, not the {format(owed, 'f')} {lot.cost.currency} "
+                            "the moved units cost"
+                        )
             if total is None:
                 written.append(f"{posting.account} {format(signed, 'f')} {commodity} {_lot_spec(cost)}")
                 continue

@@ -2404,9 +2404,15 @@ sum to the total where it does not divide evenly into the new units (see
 below). A cost per unit the posting states is kept, with the date, when the
 units at that cost come to what the moved units cost; one that misses it, as
 `30 VTI {33.3333 USD}` misses 1000.00 USD by 0.0010, is replaced by the lot's
-own cost in those forms, and the refusal says by how much it missed. Into an account holding
-none of the commodity yet, the same move gets this refusal rather than
-Beancount's `Failed to categorize posting 2`. Out of an account booked `"NONE"`
+own cost in those forms, as is a total that misses it, and the refusal says by
+how much it missed. When several lots move in one transaction, each new posting
+gets the lot its cost names, per unit or in total, whichever line the lot
+stands on; postings whose costs do not tell the lots apart (`{}`, or two lots
+at one cost) take them in the order the lots leave the transaction. One refusal
+names every posting to rewrite. Units bought in the same transaction, or given
+up as a fee, are no part of the move. Into an account holding none of the
+commodity yet, the same move gets this refusal rather than Beancount's
+`Failed to categorize posting 2`. Out of an account booked `"NONE"`
 (or under `option "booking_method" "NONE"`), which matches no lot, a posting
 with no price that reduces the account's net holding moves the one held lot at
 its cost number (and label or date, when it names one), the lot

@@ -2756,9 +2756,7 @@ def _transaction(
         # transfer's day, and a later sale's holding period with it (w1/555).
         move = refused.moves[0]
         typed = postings[move.number - 1] if move.number <= len(postings) else move.account
-        raise protocol.UsageError(
-            f"--posting {move.number} {typed!r} {move.tail} {move.hint} Nothing was written."
-        ) from None
+        raise protocol.UsageError(f"--posting {move.number} {typed!r} {refused.advice} Nothing was written.") from None
     except write.UncostedLegRejected as refused:
         raise _uncosted_refusal(refused) from None
     except write.CurrencyLessCostRejected as refused:
