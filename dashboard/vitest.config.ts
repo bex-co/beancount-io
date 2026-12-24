@@ -23,6 +23,13 @@ export default defineConfig({
     // tests (analytics is disabled when VITE_GA_MEASUREMENT_ID is unset).
     env: {
       VITE_GA_MEASUREMENT_ID: "G-Y0WGKFHE3E",
+      // CI runner's language and zone, whatever the host's. Tests see Intl's
+      // default locale (detectLanguage() is a no-op stub outside the Start
+      // build; the calendar's data-day uses it) and the local zone. Each
+      // forked worker starts with these, before ICU reads them.
+      LANG: "en_US.UTF-8",
+      LC_ALL: "en_US.UTF-8",
+      TZ: "UTC",
     },
     coverage: {
       provider: "v8",
