@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [717](./717.md) — With `auto_accounts`, the first `bea add balance` for an account says to move an open that no file holds, or to use a later date, which fails the same way (A1; routine cli-qa, 2026-12-24)
 - [718](./718.md) — `PRINT FROM OPEN ON 2026-01-01 -o 2026.bean` exits 0 and writes a new-year file `bea check` rejects, because the opening entries' equity accounts are never opened (A1; routine cli-qa, 2026-12-24)
 - [719](./719.md) — For a bank CSV with no header row and separate debit and credit columns, `bea import` advises mapping the running balance or the debit column as the amount, and the pasted line books wrong amounts with exit 0 (A2; routine cli-qa, 2026-12-24; gap in w1/581)
 - [720](./720.md) — `bea import` writes a card statement's 520.00 owed as `balance … 520.00 USD` through a pad with no word about the sign, where `add balance` refuses it (A1; routine cli-qa, 2026-12-24; gap in w1/713)

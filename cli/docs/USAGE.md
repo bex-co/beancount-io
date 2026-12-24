@@ -2248,7 +2248,8 @@ bea add balance --date 2026-01-02 --account Assets:Checking \
 ```
 
 The pad defaults to the preceding day; `--pad-date` can select another date
-before the assertion. Both accounts must be open by the pad date. If an
+before the assertion. Both accounts must be open by the pad date; a plugin that
+opens accounts on first use, such as `auto_accounts`, opens them for the pad. If an
 explicit pad date is before the account opens, move `--pad-date` to the open
 date or later and keep the balance `--date` later than that pad date; moving
 only the balance leaves an explicit pad date unchanged. When the

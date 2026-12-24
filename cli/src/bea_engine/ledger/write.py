@@ -2223,11 +2223,12 @@ def _balance_recovery_hints(
     line_counts: dict[Path, int],
     filenames: dict[Path, Path] | None = None,
     unread_hint: Callable[[], str | None] = lambda: None,
+    opened_by: Callable[[Any], str | None] = lambda opened: None,
 ) -> list[str]:
     held = book_units(entries, balance.account, balance.amount.currency, balance.date)
     sign = negated_credit_hint(balance.account, balance.amount.number, held, balance.amount.currency, options)
     steps = _balance_recovery_steps(
-        balance, held, source, root, entries, options, snapshot, line_counts, filenames, unread_hint
+        balance, held, source, root, entries, options, snapshot, line_counts, filenames, unread_hint, opened_by
     )
     return [sign, *steps] if sign else steps
 
@@ -2453,6 +2454,7 @@ def _balance_recovery_steps(
     line_counts: dict[Path, int],
     filenames: dict[Path, Path] | None = None,
     unread_hint: Callable[[], str | None] = lambda: None,
+    opened_by: Callable[[Any], str | None] = lambda opened: None,
 ) -> list[str]:
     import datetime
 
@@ -2510,19 +2512,35 @@ def _balance_recovery_steps(
         # as a duplicate, so name the open to move instead (w5/345).
         opened = next((e for e in entries if isinstance(e, Open) and e.account == balance.account), None)
         if opened is not None and opened.date > pad_date:
-            return [
-                f"Review the assertion date: {balance.account} opens {opened.date} at "
-                f"{_location(opened, filenames or {})}, not before this {balance.date} assertion. "
-                "Move that open earlier, or use a later --date. Balance assertions run at the start of the day."
-            ]
-        if unread_hint():
+            plugin = opened_by(opened)
+            if plugin is None and _meta_location(opened) == _meta_location(balance):
+                # A plugin can give its open the line of the entry it opens the account for.
+                plugin = "a plugin"
+            if plugin is None:
+                return [
+                    f"Review the assertion date: {balance.account} opens {opened.date} at "
+                    f"{_location(opened, filenames or {})}, not before this {balance.date} assertion. "
+                    "Move that open earlier, or use a later --date. Balance assertions run at the start of the day."
+                ]
+            if opened.date > balance.date:
+                return [
+                    f"Review the assertion date: {balance.account} opens {opened.date} by {plugin}, not by a line in "
+                    f"the ledger, and not before this {balance.date} assertion. Change the ledger lines that plugin "
+                    "reads, or use a later --date. Balance assertions run at the start of the day."
+                ]
+            # `auto_accounts` opens an account on the day of its first entry,
+            # here this assertion's own. No line holds that open, and a later
+            # --date takes it along; the pad the command below writes the day
+            # before opens the account that day (w1/717).
+        elif unread_hint():
             # Its unknown-account error names the ledger that may open it (w1/702).
             return []
-        return [
-            f"Review the assertion date: {balance.account} must be open on an earlier day "
-            "before this balance assertion (bea add open, or a later --date). "
-            "Balance assertions run at the start of the day."
-        ]
+        else:
+            return [
+                f"Review the assertion date: {balance.account} must be open on an earlier day "
+                "before this balance assertion (bea add open, or a later --date). "
+                "Balance assertions run at the start of the day."
+            ]
     tolerance = f" ~ {balance.tolerance:f}" if balance.tolerance is not None else ""
     amount = f"{balance.amount.number:f}{tolerance} {balance.amount.currency}"
     owed = credit_root(balance.account, options)
@@ -9185,6 +9203,9 @@ def validate_candidate(
             )
         return _broken_assertion_hint(balance, location, changed_transactions, filenames, _pads())
 
+    def _opened_by(opened: Any) -> str | None:
+        return _plugin_origin(opened, "open", filenames, _located_lines())
+
     # What the per-error hints below look up, each built on first use and then
     # shared (w5/124). One mis-dated `open` makes thousands of errors, and a
     # pass over the whole ledger for each took a refusal from seconds to
@@ -10532,6 +10553,7 @@ def validate_candidate(
                         source_line_counts,
                         filenames,
                         unread_hint,
+                        _opened_by,
                     )
                 )
                 recovery_spans[index] = (start, len(hints))
@@ -10577,6 +10599,7 @@ def validate_candidate(
                         source_line_counts,
                         filenames,
                         unread_hint,
+                        _opened_by,
                     )
                 hints = [*hints[:start], *recovery, *hints[end:]]
             if failing and "Balance failed" in record.kind:
