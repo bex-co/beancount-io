@@ -6,6 +6,10 @@ import {
 } from "@/features/ai-agent/api/mcp-route";
 import { isV1Path, writeV1Error } from "@/server/rest/v1-envelope";
 import { ErrorCategory } from "@/shared/errors";
+import {
+  holdsPrototypeKey,
+  PROTOTYPE_KEY_REFUSAL,
+} from "@/shared/prototype-key";
 
 /** The JSON body cap, and how an over-cap MCP refusal names it. */
 const JSON_LIMIT = { bytes: "2mb", label: "2 MiB" } as const;
@@ -32,12 +36,28 @@ const BROTLI_ENCODING = /(^|,)\s*br\s*(,|$)/i;
 /** GraphQL's one endpoint, where Apollo answers its own refusals in JSON. */
 const GRAPHQL_ENDPOINT_PATH = "/api-gateway";
 
+/** Whether a refused body is JSON the parser turned away for a `__proto__` key. */
+function refusedForPrototypeKey(cause: { body?: unknown }): boolean {
+  if (typeof cause.body !== "string") return false;
+  try {
+    return holdsPrototypeKey(JSON.parse(cause.body));
+  } catch {
+    return false;
+  }
+}
+
 /** What a refused body was, in words a caller can act on. */
-function describeBodyFailure(status: number, cause: Error): string {
+function describeBodyFailure(
+  status: number,
+  cause: Error & { body?: unknown },
+): string {
   if (status === 413) {
     return `The request body exceeds the ${JSON_LIMIT.label} limit`;
   }
   if (status === 415) return cause.message;
+  if (refusedForPrototypeKey(cause)) {
+    return `The request body ${PROTOTYPE_KEY_REFUSAL}`;
+  }
   return `The request body is not a JSON object: ${cause.message}`;
 }
 

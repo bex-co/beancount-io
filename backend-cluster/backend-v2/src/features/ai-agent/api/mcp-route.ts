@@ -16,6 +16,10 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { ZodError } from "zod";
 import { logger } from "@/shared/logger";
+import {
+  holdsPrototypeKey,
+  PROTOTYPE_KEY_REFUSAL,
+} from "@/shared/prototype-key";
 import { type AppLayers } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
 import { OAUTH_CONFIG } from "@/features/oauth/data/config";
@@ -402,7 +406,9 @@ export const MCP_ENDPOINT_PATH = "/api-gateway/mcp";
  * a request — a bare scalar, or a body past the size limit. `id` is null
  * because no request was read to take one from. A body refused for its size
  * says so, with `sizeLimit`: "could not be read" read like a bug in the
- * client, not a cap to split a batch under (w23-routine/073).
+ * client, not a cap to split a batch under (w23-routine/073). A request
+ * refused for a `__proto__` key is still a request: it is told about the key
+ * and answered on its own id (w31-routine/663).
  */
 export function mcpBodyParseFailure(
   rawBody: unknown,
@@ -410,43 +416,40 @@ export function mcpBodyParseFailure(
 ): {
   jsonrpc: "2.0";
   error: { code: number; message: string };
-  id: null;
+  id: RequestId | null;
 } {
-  let isJson = false;
-  if (typeof rawBody === "string") {
-    try {
-      JSON.parse(rawBody);
-      isJson = true;
-    } catch {
-      isJson = false;
-    }
+  const answer = (code: number, message: string, id: RequestId | null = null) =>
+    ({ jsonrpc: "2.0", error: { code, message }, id }) as const;
+  if (sizeLimit !== undefined) {
+    return answer(
+      -32600,
+      `Invalid Request: the body exceeds the ${sizeLimit} limit (including JSON escaping and the envelope); split large batches into separate requests`,
+    );
   }
-  return {
-    jsonrpc: "2.0",
-    error:
-      sizeLimit !== undefined
-        ? {
-            code: -32600,
-            message: `Invalid Request: the body exceeds the ${sizeLimit} limit (including JSON escaping and the envelope); split large batches into separate requests`,
-          }
-        : typeof rawBody !== "string"
-          ? {
-              code: -32600,
-              message:
-                "Invalid Request: the body could not be read as a JSON-RPC request",
-            }
-          : isJson
-            ? {
-                code: -32600,
-                message:
-                  "Invalid Request: the body must be a JSON-RPC request object",
-              }
-            : {
-                code: -32700,
-                message: "Parse error: the body is not valid JSON",
-              },
-    id: null,
-  };
+  if (typeof rawBody !== "string") {
+    return answer(
+      -32600,
+      "Invalid Request: the body could not be read as a JSON-RPC request",
+    );
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return answer(-32700, "Parse error: the body is not valid JSON");
+  }
+  if (holdsPrototypeKey(parsed)) {
+    const id = isObject(parsed) ? parsed.id : undefined;
+    return answer(
+      -32600,
+      `Invalid Request: the body ${PROTOTYPE_KEY_REFUSAL}`,
+      typeof id === "string" || typeof id === "number" ? id : null,
+    );
+  }
+  return answer(
+    -32600,
+    "Invalid Request: the body must be a JSON-RPC request object",
+  );
 }
 
 export function setMcpRoute(
