@@ -684,6 +684,7 @@ export const zh: Translations = {
   // ledger file editor
   ledgerEditorSave: "保存",
   ledgerEditorSaving: "正在保存…",
+  ledgerEditorLoading: "正在加载…",
   ledgerEditorSaveSuccess: "文件已保存",
   ledgerEditorSaveFailed: "保存失败",
   ledgerEditorSaveLeftErrorsTitle: "已保存，但账本出现新错误",

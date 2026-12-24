@@ -756,6 +756,7 @@ export const bg: Translations = {
   // ledger file editor
   ledgerEditorSave: "Запази",
   ledgerEditorSaving: "Запазва се…",
+  ledgerEditorLoading: "Зарежда се…",
   ledgerEditorSaveSuccess: "Файлът е запазен",
   ledgerEditorSaveFailed: "Запазването е неуспешно",
   ledgerEditorSaveLeftErrorsTitle: "Запазено, с нова грешка в книгата",

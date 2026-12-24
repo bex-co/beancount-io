@@ -775,6 +775,7 @@ export const ca: Translations = {
   // ledger file editor
   ledgerEditorSave: "Desa",
   ledgerEditorSaving: "S'està desant…",
+  ledgerEditorLoading: "S'està carregant…",
   ledgerEditorSaveSuccess: "Fitxer desat",
   ledgerEditorSaveFailed: "No s'ha pogut desar",
   ledgerEditorSaveLeftErrorsTitle: "Desat, amb un error nou al llibre",

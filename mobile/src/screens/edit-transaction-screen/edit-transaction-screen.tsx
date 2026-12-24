@@ -59,6 +59,11 @@ import {
   markRevisionsSaved,
   resetRevisionTracker,
 } from "@/components/code-editor/revision-tracker";
+import {
+  RELOAD_TIMEOUT_MS,
+  useEditorLock,
+} from "@/components/code-editor/use-editor-lock";
+import { settleWithin } from "@/common/settle-within";
 import { applySavedIdentity, resolveSaveExit } from "./save-exit";
 import { reloadOutcome } from "./reload-outcome";
 import { saveToastMessage, selectOutcomeFailure } from "./save-failure";
@@ -280,34 +285,44 @@ const EditTransactionBody = ({
   // hash no longer resolves. Say so instead of leaving a draft that fails on
   // every save, and refresh the lists behind (w21/028, as w21/013).
   const [entryGone, setEntryGone] = useState(false);
-  const handleReload = useCallback(async () => {
-    let context;
+  const readCurrentEntry = useCallback(async () => {
+    const id = entryHashRef.current;
     try {
       const result = await refetchContext({
-        entryHash: entryHashRef.current,
+        entryHash: id,
         ledgerId: ledgerId ?? "",
       });
-      context = result.data?.getLedgerEntryContext;
+      const context = result.data?.getLedgerEntryContext;
+      if (context) return { entryHash: id, context };
     } catch (error: unknown) {
-      if (!isEntryGone(error)) return;
+      if (!isEntryGone(error)) throw error;
     }
-    if (!context) {
-      // Changed elsewhere: its ID is gone, but it may still be where it was.
-      const moved = await relocateEntry();
-      if (moved) {
-        entryHashRef.current = moved.entryHash;
-        context = moved.context;
-      }
+    // Changed elsewhere: its ID is gone, but it may still be where it was.
+    return relocateEntry();
+  }, [ledgerId, refetchContext, relocateEntry]);
+  const handleReload = useCallback(async () => {
+    const read = await settleWithin(
+      readCurrentEntry(),
+      RELOAD_TIMEOUT_MS,
+    ).catch(() => null);
+    if (read?.status !== "done") {
+      // It says so and changes nothing, as the file editor's (w21/446).
+      if (isHere()) Alert.alert(t(wording.loadFailed));
+      return;
     }
+    const current = read.value;
     if (
-      !context ||
-      reloadOutcome(shaRef.current, context.sha256sum) === "changed-or-removed"
+      !current ||
+      reloadOutcome(shaRef.current, current.context.sha256sum) ===
+        "changed-or-removed"
     ) {
       setHasUnsavedChanges(false);
       setEntryGone(true);
       void invalidateLedgerData(client, "entries");
       return;
     }
+    const { context } = current;
+    entryHashRef.current = current.entryHash;
     const epoch = documentEpochRef.current + 1;
     documentEpochRef.current = epoch;
     resetRevisionTracker(revisionTrackerRef.current);
@@ -318,25 +333,31 @@ const EditTransactionBody = ({
     setHasUnsavedChanges(false);
     setSaveError(null);
     setInsertSpec(null);
-  }, [ledgerId, refetchContext, client, relocateEntry]);
+  }, [client, isHere, readCurrentEntry, t, wording]);
 
   // The conflict alert's way to keep the user's text (w21/817), as the Files
   // editor's (w21/273): copy it, then load the current version to paste it
   // into and save. "Keep Editing" alone can never save, and "Reload" drops it.
+  // No edits are taken meanwhile, as there (w23-routine/490).
+  const { locked, onLocked, whileLocked } = useEditorLock(
+    recoveryRef,
+    documentEpochRef,
+  );
   const copyThenReload = useCallback(
-    async (content: string) => {
-      // The text now in the editor, which may be newer than the save's.
-      const current = recoveryRef.current.latest() || content;
-      try {
-        await Clipboard.setStringAsync(current);
-      } catch {
-        // Reloading now would drop text that was not kept.
-        Alert.alert(t("ledgerEditorCopyFailed"));
-        return;
-      }
-      await handleReload();
-    },
-    [handleReload, t],
+    (content: string) =>
+      whileLocked(async () => {
+        // The text now in the editor, which may be newer than the save's.
+        const current = recoveryRef.current.latest() || content;
+        try {
+          await Clipboard.setStringAsync(current);
+        } catch {
+          // Reloading now would drop text that was not kept.
+          Alert.alert(t("ledgerEditorCopyFailed"));
+          return;
+        }
+        await handleReload();
+      }),
+    [handleReload, t, whileLocked],
   );
 
   // ── Save ────────────────────────────────────────────────────────────────────
@@ -619,6 +640,7 @@ const EditTransactionBody = ({
   const editorRef = useRef<CodeEditorRef>(null);
 
   const handleInsert = (text: string, cursorOffset?: number) => {
+    if (locked) return;
     setInsertSpec({ text, cursorOffset, seq: ++insertSeq.current });
   };
 
@@ -628,7 +650,8 @@ const EditTransactionBody = ({
     router.back();
   }, [router]);
 
-  const saveDisabled = !hasUnsavedChanges;
+  const saveDisabled = !hasUnsavedChanges || locked;
+  const saveLabel = t(locked ? "ledgerEditorLoading" : "save");
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
@@ -704,7 +727,7 @@ const EditTransactionBody = ({
                   style={{ paddingHorizontal: 4 }}
                   disabled={saveDisabled}
                   accessibilityRole="button"
-                  accessibilityLabel={t("save")}
+                  accessibilityLabel={saveLabel}
                   accessibilityState={{ disabled: saveDisabled }}
                 >
                   <Text
@@ -716,7 +739,7 @@ const EditTransactionBody = ({
                     }
                     maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
                   >
-                    {t("save")}
+                    {saveLabel}
                   </Text>
                 </Pressable>
               )
@@ -749,6 +772,8 @@ const EditTransactionBody = ({
             <CodeEditor
               ref={editorRef}
               readOnly={!canWrite}
+              locked={locked}
+              onLocked={onLocked}
               documentSpec={documentSpec}
               onEdit={handleEdit}
               onSave={handleSave}

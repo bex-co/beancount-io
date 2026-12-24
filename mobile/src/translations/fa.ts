@@ -748,6 +748,7 @@ export const fa: Translations = {
   // ledger file editor
   ledgerEditorSave: "ذخیره",
   ledgerEditorSaving: "در حال ذخیره…",
+  ledgerEditorLoading: "در حال بارگذاری…",
   ledgerEditorSaveSuccess: "فایل ذخیره شد",
   ledgerEditorSaveFailed: "ذخیره ناموفق بود",
   ledgerEditorSaveLeftErrorsTitle: "ذخیره شد، با یک خطای تازه در دفتر",

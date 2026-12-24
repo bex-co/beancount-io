@@ -120,6 +120,13 @@ export type CodeEditorProps = {
   editorTheme: EditorTheme;
   beancount: boolean;
   readOnly?: boolean;
+  /**
+   * Takes no edits for a moment, while the screen reads a text to replace this
+   * one (`useEditorLock`). The cursor and the keyboard stay, unlike `readOnly`.
+   */
+  locked?: boolean;
+  /** The text the editor was locked with. */
+  onLocked?: (text: string, epoch: number) => Promise<void>;
   /** Bottom inset (px) so CM6 scrolls above the keyboard accessory and keyboard */
   keyboardInset: number;
   /** The platform's text scale (`useWindowDimensions().fontScale`). */
@@ -279,6 +286,15 @@ function buildThemeExtensions(c: EditorTheme, fontSize: number): Extension[] {
   return [editorThemeExt, syntaxHighlighting(highlightStyle)];
 }
 
+type EditorAccess = { readOnly: boolean; locked: boolean };
+
+function accessExtensions({ readOnly, locked }: EditorAccess): Extension {
+  return [
+    EditorState.readOnly.of(readOnly || locked),
+    EditorView.editable.of(!readOnly),
+  ];
+}
+
 function buildExtensions(
   editorTheme: EditorTheme,
   onEditRef: {
@@ -293,7 +309,7 @@ function buildExtensions(
   savedDocumentRef: { current: Text },
   requestSaveRef: { current: () => void },
   themeCompartment: Compartment,
-  readOnly: boolean,
+  access: EditorAccess,
   accessCompartment: Compartment,
   beancount: boolean,
   languageCompartment: Compartment,
@@ -304,10 +320,7 @@ function buildExtensions(
     // A lone carriage return is a character, as Beancount reads it (w21/815).
     EditorState.lineSeparator.of(EDITOR_LINE_SEPARATOR),
     EditorView.clipboardInputFilter.of((text) => pastedText(text)),
-    accessCompartment.of([
-      EditorState.readOnly.of(readOnly),
-      EditorView.editable.of(!readOnly),
-    ]),
+    accessCompartment.of(accessExtensions(access)),
     editorHistory,
     lineNumbers(),
     highlightActiveLine(),
@@ -421,9 +434,11 @@ export default function CodeEditor({
   onSave,
   onReady,
   onDraft,
+  onLocked,
   editorTheme,
   beancount,
   readOnly = false,
+  locked = false,
   keyboardInset,
   fontScale,
   insertSpec,
@@ -438,6 +453,7 @@ export default function CodeEditor({
   const onEditRef = useRef(onEdit);
   const onSaveRef = useRef(onSave);
   const onReadyRef = useRef(onReady);
+  const onLockedRef = useRef(onLocked);
   const draftSinkRef = useRef<DraftSink>({ send: undefined, timer: null });
   const documentEpochRef = useRef(documentSpec.epoch);
   const editRevisionRef = useRef(0);
@@ -448,7 +464,7 @@ export default function CodeEditor({
   const themeCompartmentRef = useRef(new Compartment());
   const accessCompartmentRef = useRef(new Compartment());
   const languageCompartmentRef = useRef(new Compartment());
-  const appliedAccessRef = useRef(readOnly);
+  const appliedAccessRef = useRef<EditorAccess>({ readOnly, locked });
   const appliedThemeRef = useRef(editorTheme);
   const fontSize = editorFontSize(fontScale);
   const appliedFontSizeRef = useRef(fontSize);
@@ -469,6 +485,9 @@ export default function CodeEditor({
   useEffect(() => {
     onReadyRef.current = onReady;
   }, [onReady]);
+  useEffect(() => {
+    onLockedRef.current = onLocked;
+  }, [onLocked]);
   useEffect(() => {
     // Without a screen listening there is nothing to report, and no timer to
     // keep (w21/342).
@@ -491,7 +510,7 @@ export default function CodeEditor({
 
   requestSaveRef.current = () => {
     const view = viewRef.current;
-    if (!view || appliedAccessRef.current) return;
+    if (!view || view.state.readOnly) return;
     const document = view.state.doc;
     // A clean buffer has nothing to save: the Save button is disabled for it,
     // and a hardware keyboard's Cmd-S sent the same text back as a write
@@ -659,20 +678,29 @@ export default function CodeEditor({
     });
   }, [editorTheme, fontSize]);
 
+  // Below the document's effect, so a text that comes in with the unlock is in
+  // place before the next key.
   useEffect(() => {
-    appliedAccessRef.current = readOnly;
-    viewRef.current?.dispatch({
-      effects: accessCompartmentRef.current.reconfigure([
-        EditorState.readOnly.of(readOnly),
-        EditorView.editable.of(!readOnly),
-      ]),
+    const access = { readOnly, locked };
+    appliedAccessRef.current = access;
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: accessCompartmentRef.current.reconfigure(
+        accessExtensions(access),
+      ),
     });
-  }, [readOnly]);
+    if (!locked) return;
+    // Nothing is typed from here on, so this is the text the screen can copy.
+    void onLockedRef
+      .current?.(view.state.doc.toString(), documentEpochRef.current)
+      ?.catch(() => undefined);
+  }, [readOnly, locked]);
 
   // Insert text at cursor (from accessory bar)
   useEffect(() => {
     const view = viewRef.current;
-    if (!view || !insertSpec || readOnly) return;
+    if (!view || !insertSpec || readOnly || locked) return;
     if (insertSpec.seq === prevInsertSeq.current) return;
     prevInsertSeq.current = insertSpec.seq;
     const { from, to } = view.state.selection.main;
@@ -715,7 +743,7 @@ export default function CodeEditor({
       }),
     );
     view.focus();
-  }, [insertSpec, readOnly]);
+  }, [insertSpec, readOnly, locked]);
 
   // Jump to a specific line.  Guards against a 1-line doc (content not yet
   // loaded via the Expo bridge) — in that case the value effect will retry.

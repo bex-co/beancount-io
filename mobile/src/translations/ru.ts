@@ -766,6 +766,7 @@ export const ru: Translations = {
   // ledger file editor
   ledgerEditorSave: "Сохранить",
   ledgerEditorSaving: "Сохраняем…",
+  ledgerEditorLoading: "Загружаем…",
   ledgerEditorSaveSuccess: "Файл сохранён",
   ledgerEditorSaveFailed: "Не удалось сохранить",
   ledgerEditorSaveLeftErrorsTitle: "Сохранено, но в книге новая ошибка",

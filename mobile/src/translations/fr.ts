@@ -772,6 +772,7 @@ export const fr: Translations = {
   // ledger file editor
   ledgerEditorSave: "Enregistrer",
   ledgerEditorSaving: "Enregistrement…",
+  ledgerEditorLoading: "Chargement…",
   ledgerEditorSaveSuccess: "Fichier enregistré",
   ledgerEditorSaveFailed: "Échec de l'enregistrement",
   ledgerEditorSaveLeftErrorsTitle:

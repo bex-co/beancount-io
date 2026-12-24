@@ -773,6 +773,7 @@ export const sk: Translations = {
   // ledger file editor
   ledgerEditorSave: "Uložiť",
   ledgerEditorSaving: "Ukladá sa…",
+  ledgerEditorLoading: "Načítava sa…",
   ledgerEditorSaveSuccess: "Súbor uložený",
   ledgerEditorSaveFailed: "Uloženie zlyhalo",
   ledgerEditorSaveLeftErrorsTitle: "Uložené, s novou chybou v knihe",

@@ -779,6 +779,7 @@ export const de: Translations = {
   // ledger file editor
   ledgerEditorSave: "Speichern",
   ledgerEditorSaving: "Speichern…",
+  ledgerEditorLoading: "Laden…",
   ledgerEditorSaveSuccess: "Datei gespeichert",
   ledgerEditorSaveFailed: "Speichern fehlgeschlagen",
   ledgerEditorSaveLeftErrorsTitle: "Gespeichert, mit neuem Fehler im Hauptbuch",

@@ -83,9 +83,7 @@ describe("returning to an editor whose file changed elsewhere", () => {
   });
 
   it("shares the swap with Reload, so both refresh the same state", () => {
-    expect(screen.includes("applyRemoteFile(result.data.getLedgerFile)")).toBe(
-      true,
-    );
+    expect(screen.includes("applyRemoteFile(file);returntrue;")).toBe(true);
   });
 
   it("returns to an existing Notifications instead of stacking another (w21/954)", () => {

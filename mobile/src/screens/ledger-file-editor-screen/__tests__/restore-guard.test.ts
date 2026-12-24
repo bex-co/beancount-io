@@ -49,6 +49,8 @@ describe("Overwrite and Recreate while they run", () => {
   });
 
   it("show Saving… for them in the header", () => {
-    expect(screen.includes("constheaderRight=saving||restoring?")).toBe(true);
+    expect(screen.includes("constheaderRight=saving||restoring||locked?")).toBe(
+      true,
+    );
   });
 });

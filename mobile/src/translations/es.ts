@@ -771,6 +771,7 @@ export const es: Translations = {
   // ledger file editor
   ledgerEditorSave: "Guardar",
   ledgerEditorSaving: "Guardando…",
+  ledgerEditorLoading: "Cargando…",
   ledgerEditorSaveSuccess: "Archivo guardado",
   ledgerEditorSaveFailed: "Error al guardar",
   ledgerEditorSaveLeftErrorsTitle: "Guardado, con un error nuevo en el libro",

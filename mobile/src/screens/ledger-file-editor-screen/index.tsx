@@ -86,8 +86,13 @@ import {
   markRevisionsSaved,
   resetRevisionTracker,
 } from "@/components/code-editor/revision-tracker";
+import {
+  RELOAD_TIMEOUT_MS,
+  useEditorLock,
+} from "@/components/code-editor/use-editor-lock";
 import { isConflictFailure } from "@/common/ledger-conflict";
 import { queryLedgerErrors } from "@/common/ledger-errors-read";
+import { settleWithin } from "@/common/settle-within";
 import {
   errorHint,
   errorMessageWithHint,
@@ -729,12 +734,17 @@ function LedgerFileEditorSession({
     try {
       // A reload that fails (a flaky network) says so and changes nothing: the
       // buffer and the sha stay, and the text is not lost (w21/446).
-      const result = await refetch().catch(() => null);
-      if (!result?.data?.getLedgerFile) {
+      const read = await settleWithin(refetch(), RELOAD_TIMEOUT_MS).catch(
+        () => null,
+      );
+      // Left while it was read: no alert over another screen.
+      if (unmountedRef.current) return false;
+      const file = read?.status === "done" && read.value.data?.getLedgerFile;
+      if (!file) {
         Alert.alert(t("ledgerEditorLoadFailed"));
         return false;
       }
-      applyRemoteFile(result.data.getLedgerFile);
+      applyRemoteFile(file);
       return true;
     } finally {
       reloadingRef.current = false;
@@ -784,23 +794,30 @@ function LedgerFileEditorSession({
   }, []);
 
   // The conflict alert's way out for the user's text (w21/273): copy it and
-  // load the remote version, or save it over that version.
+  // load the remote version, or save it over that version. The editor takes no
+  // edits from the copy until the reload ends: the new version would replace
+  // them, and they are not in the copy (w23-routine/490).
+  const { locked, onLocked, whileLocked } = useEditorLock(
+    recoveryRef,
+    documentEpochRef,
+  );
   const copyThenReload = useCallback(
-    async (content: string) => {
-      // The text now in the editor, which may be newer than the save's (w21/689).
-      const current = recoveryRef.current.latest() || content;
-      try {
-        await Clipboard.setStringAsync(
-          withLineEnding(current, lineEndingRef.current),
-        );
-      } catch {
-        // Reloading now would drop text that was not kept.
-        Alert.alert(t("ledgerEditorCopyFailed"));
-        return;
-      }
-      if (await handleReload()) haptics.success();
-    },
-    [handleReload, t],
+    (content: string) =>
+      whileLocked(async () => {
+        // The text now in the editor, which may be newer than the save's (w21/689).
+        const current = recoveryRef.current.latest() || content;
+        try {
+          await Clipboard.setStringAsync(
+            withLineEnding(current, lineEndingRef.current),
+          );
+        } catch {
+          // Reloading now would drop text that was not kept.
+          Alert.alert(t("ledgerEditorCopyFailed"));
+          return;
+        }
+        if (await handleReload()) haptics.success();
+      }),
+    [handleReload, t, whileLocked],
   );
 
   const handleSaveRef = useRef<
@@ -1204,6 +1221,7 @@ function LedgerFileEditorSession({
   const editorRef = useRef<CodeEditorRef>(null);
 
   const handleInsert = (text: string, cursorOffset?: number) => {
+    if (locked) return;
     setInsertSpec({ text, cursorOffset, seq: ++insertSeq.current });
   };
 
@@ -1251,14 +1269,14 @@ function LedgerFileEditorSession({
   // ── Header right ────────────────────────────────────────────────────────
 
   const headerRight =
-    saving || restoring
+    saving || restoring || locked
       ? () => (
           <Text
             key={`saving-${fontScale}`}
             style={styles.savingText}
             maxFontSizeMultiplier={headerActionMaxFontSizeMultiplier}
           >
-            {t("ledgerEditorSaving")}
+            {t(locked ? "ledgerEditorLoading" : "ledgerEditorSaving")}
           </Text>
         )
       : () => (
@@ -1454,6 +1472,8 @@ function LedgerFileEditorSession({
             <CodeEditor
               ref={editorRef}
               readOnly={!canWrite}
+              locked={locked}
+              onLocked={onLocked}
               documentSpec={documentSpec}
               savedSpec={savedSpec}
               onEdit={handleEdit}

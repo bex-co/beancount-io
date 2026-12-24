@@ -234,7 +234,7 @@ describe("Edit Transaction reload of an entry that is gone", () => {
   );
 
   it("shows the changed-or-removed state and refreshes the lists", () => {
-    expect(source.includes("if (!isEntryGone(error)) return;")).toBe(true);
+    expect(source.includes("if (!isEntryGone(error)) throw error;")).toBe(true);
     expect(source.includes("setEntryGone(true);")).toBe(true);
     expect(source.includes("message={t(wording.removed)}")).toBe(true);
     expect(

@@ -761,6 +761,7 @@ export const nl: Translations = {
   // ledger file editor
   ledgerEditorSave: "Opslaan",
   ledgerEditorSaving: "Opslaan…",
+  ledgerEditorLoading: "Laden…",
   ledgerEditorSaveSuccess: "Bestand opgeslagen",
   ledgerEditorSaveFailed: "Opslaan mislukt",
   ledgerEditorSaveLeftErrorsTitle:

@@ -780,6 +780,7 @@ export const en = {
   // ledger file editor
   ledgerEditorSave: "Save",
   ledgerEditorSaving: "Saving…",
+  ledgerEditorLoading: "Loading…",
   ledgerEditorSaveSuccess: "File saved",
   ledgerEditorSaveFailed: "Failed to save",
   ledgerEditorSaveLeftErrorsTitle: "Saved, with a new ledger error",

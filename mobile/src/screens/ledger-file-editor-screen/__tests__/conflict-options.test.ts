@@ -17,7 +17,10 @@ describe("the file editor's conflict alert", () => {
   };
 
   it("offers to keep a copy before reloading", () => {
-    const copy = body("constcopyThenReload=useCallback(", "[handleReload,t],");
+    const copy = body(
+      "constcopyThenReload=useCallback(",
+      "[handleReload,t,whileLocked],",
+    );
     const setClip = copy.indexOf("Clipboard.setStringAsync(");
     const reload = copy.indexOf("awaithandleReload()");
     expect(setClip === -1).toBe(false);
