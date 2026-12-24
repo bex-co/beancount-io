@@ -3078,6 +3078,26 @@ the refusal gives the transfer form below as well. Bulk input, `bea import` and
 and `NONE` booking are written as before; an open that lists only other
 currencies refuses the fill with its own message, as before.
 
+Units held at cost that an expense takes are either goods used up or a payment in
+kind, and a refusal gives a form for each. `Assets:Inventory -20 MUG` beside
+`Expenses:COGS`, blank or with an amount, writes nothing (exit **2** for a blank
+expense whose open lists no currency, else **1**). Goods sold, written off or
+given away are an expense at what they cost, so the first form names the lot with
+no price, `'Assets:Inventory -20 MUG {}'` and `'Expenses:COGS'` with no amount:
+Beancount fills in the cost, 70.00 GBP for 20 mugs bought at 3.50, and no gain is
+booked. The money the goods fetched goes in the same transaction, as
+`Assets:Bank 200.00 GBP` and `Income:Sales -200.00 GBP`. A fee or a purchase paid
+in tokens or shares is an expense at their value, so the second is the sale form,
+with that value as the expense. An amount that is what the units cost
+(`Expenses:COGS 70.00 GBP`), of the lots the booking takes or of one other lot,
+gets a single form: the same entry with the lot named. Where Beancount would not
+find the lots from `{}`, the form names them, one posting for each when it takes
+several, oldest first, and under `AVERAGE` booking, which reduces nothing, it
+comes after the open directive to edit. Units the account's lots do not cover get
+no form, only what the account holds on that date, and units held with no cost
+are given up at a price alone. Bulk input, `bea import` and `bea ask` text say the
+same.
+
 Units held at cost that pay for something else name their lot too. An exchange
 quotes a swap in the coin paid (`2 ETH @ 0.05 BTC`, or `{0.05 BTC}`, beside
 `-0.1 BTC`), and a stock can be bought in euros held at a cost in dollars

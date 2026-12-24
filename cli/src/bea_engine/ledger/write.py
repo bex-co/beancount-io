@@ -32,6 +32,7 @@ from decimal import ROUND_DOWN, Decimal, Inexact, InvalidOperation, localcontext
 from fractions import Fraction
 from functools import cache, partial
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from bea_engine import stopping
@@ -5510,6 +5511,12 @@ _FILLED_SALE = (
     "sells {currency} that {account} holds at cost with neither a lot nor a price, and Beancount balanced it by "
     "filling {filled}, which was given no amount, with {units}: the lot stays whole and no gain is booked."
 )
+# The same, filled into an expense: what was used up, or spent as a fee (w1/732).
+_FILLED_EXPENSE = (
+    "gives up {currency} that {account} holds at cost with neither a lot nor a price, and Beancount balanced it by "
+    "filling {filled}, which was given no amount, with {units}: the lot stays whole and the expense has no value in "
+    "money."
+)
 _FILLED_PURCHASE = (
     "buys {currency} that {account} holds at cost with neither a cost nor a price, and Beancount balanced it by "
     "filling {filled}, which was given no amount, with {units}: the units have no cost basis beside the lot and "
@@ -6082,7 +6089,8 @@ def _written_moves(entry: Any, expenses: str) -> tuple[dict[str, tuple[list[Any]
     Each comes with the postings that give it up and those that take it in,
     none with a price. The leg given no amount takes the units the others
     leave when it is an expense account and nothing else is in the entry: the
-    transfer's fee. It is None then, and where there is none.
+    transfer's fee. It is None then, and where there is none. An expense that
+    takes them all is no transfer, but goods or a payment (w1/732).
     """
     from beancount.core.amount import Amount
     from beancount.core.number import MISSING
@@ -6101,7 +6109,13 @@ def _written_moves(entry: Any, expenses: str) -> tuple[dict[str, tuple[list[Any]
         gives = [leg for leg in group if leg.units.number < 0]
         takes = [leg for leg in group if leg.units.number > 0]
         rest = -sum((leg.units.number for leg in group), Decimal(0))
-        if rest > 0 and unstated is not None and group == stated and unstated.account.split(":", 1)[0] == expenses:
+        if (
+            rest > 0
+            and takes
+            and unstated is not None
+            and group == stated
+            and unstated.account.split(":", 1)[0] == expenses
+        ):
             takes.append(unstated._replace(units=Amount(rest, currency)))
             unstated, rest = None, Decimal(0)
         if rest or not gives or all(leg.cost is None for leg in group):
@@ -9237,6 +9251,7 @@ def validate_candidate(
     # method: what a sale hint needs to name a lot `{}` cannot (w1/398).
     lot_postings: dict[tuple[str, str], list[tuple[Any, Any]]] = {}
     bookings: dict[str, Any] = {}
+    listed_currencies: dict[str, Sequence[str]] = {}
 
     def _held_at_cost(entry: Any) -> set[str]:
         # Commodities an entry other than `entry` holds at cost, so "held
@@ -9247,6 +9262,7 @@ def validate_candidate(
             for prior in entries:
                 if isinstance(prior, Open):
                     bookings[prior.account] = prior.booking
+                    listed_currencies[prior.account] = prior.currencies or ()
                 for posting in getattr(prior, "postings", []) or []:
                     if posting.cost is not None and posting.units is not None:
                         cost_holders.setdefault(posting.units.currency, set()).add(id(prior))
@@ -9298,6 +9314,84 @@ def validate_candidate(
             return [], others, False
         legs, hidden = _lots_to_sell(lots, -posting.units.number, booking)
         return legs, [], hidden
+
+    # Each account's units with no cost, by commodity, in load order.
+    loose_units: dict[tuple[str, str], list[tuple[Any, Decimal]]] | None = None
+
+    def _all_held(entry: Any, posting: Any) -> _Holding:
+        # What a posting's account holds of its commodity before `entry`, at cost or else with none (w1/732).
+        nonlocal loose_units
+        booking, lots, _ = _held_lots(entry, posting, None)
+        currencies = {lot.cost.currency for lot in lots}
+        for account, commodity in lot_postings:
+            if account == posting.account and commodity != posting.units.currency:
+                currencies |= {lot.cost.currency for lot in _holding(entry, account, commodity)}
+        if lots:
+            return _Holding(booking, lots, Decimal(0), currencies)
+        if loose_units is None:
+            loose_units = {}
+            for prior in entries:
+                legs: list[Any] = prior.postings if isinstance(prior, Transaction) else []
+                for leg in legs:
+                    if leg.cost is None and isinstance(getattr(leg.units, "number", None), Decimal):
+                        loose_units.setdefault((leg.account, leg.units.currency), []).append((prior, leg.units.number))
+        place = _meta_location(entry)
+        loose = [
+            number
+            for prior, number in loose_units.get((posting.account, posting.units.currency), ())
+            if prior.date <= entry.date and _meta_location(prior) != place
+        ]
+        return _Holding(booking, lots, sum(loose, Decimal(0)), currencies)
+
+    def _expensed(entry: Any, sales: Sequence[Any]) -> str | None:
+        # What units held at cost that an expense takes are told, or None (w1/732).
+        # `sales` go with the entry's other postings that give up units held at cost with no lot named.
+        from beancount.core.data import Booking
+
+        nonlocal lifecycles
+        root = options.get("name_expenses", "Expenses")
+        if all(leg.account.split(":", 1)[0] != root for leg in entry.postings):
+            return None
+        _held_at_cost(entry)  # builds lot_postings
+        given: list[Any] = []
+        holdings: list[_Holding] = []
+        for leg in entry.postings:
+            sold = any(leg is sale for sale in sales)
+            if sold or (
+                isinstance(number := getattr(leg.units, "number", None), Decimal)
+                and number < 0
+                and leg.price is None
+                and (_empty_cost(leg) if leg.cost else not (leg.meta or {}).get("__automatic__"))
+            ):
+                held = _all_held(entry, leg)
+                if sold or held.lots:
+                    given.append(leg)
+                    holdings.append(held)
+        hint = _expense_hint(
+            entry,
+            given,
+            holdings,
+            listed=lambda account: listed_currencies.get(account, ()),
+            options=options,
+        )
+        if hint and any(held.lots and held.booking is Booking.AVERAGE for held in holdings):
+            if lifecycles is None:
+                lifecycles = _lifecycles(entries, original_lines)
+            unbooked = _average_booking_suffix(SimpleNamespace(entry=entry), options, lifecycles)
+            hint = f"{unbooked.removeprefix('. ')} {hint}"
+        return hint
+
+    # Each entry told what its expense takes, by place: a leg filled in two commodities is an error for each.
+    told: set[tuple[Any, str]] = set()
+
+    def _expensed_once(entry: Any, sales: Sequence[Any]) -> str | None:
+        hint = _expensed(entry, sales)
+        if hint is None:
+            return None
+        if (_meta_location(entry), hint) in told:
+            return "The advice above covers them too."
+        told.add((_meta_location(entry), hint))
+        return hint
 
     candidate_lines: list[bytes] | None = None
 
@@ -9389,7 +9483,8 @@ def validate_candidate(
         leg = f"{posting.account} {format(units.number, 'f')} {units.currency}"
         # Booking quantizes what it fills (`3.000 VTI`); the leg's own number says it as written.
         took = -units.number if filled.units.number == -units.number else filled.units.number
-        tail = (_FILLED_SALE if units.number < 0 else _FILLED_PURCHASE).format(
+        expense = None if units.number > 0 else _expensed(entry, [posting])
+        tail = (_FILLED_EXPENSE if expense else _FILLED_SALE if units.number < 0 else _FILLED_PURCHASE).format(
             currency=units.currency,
             account=posting.account,
             filled=filled.account,
@@ -9403,7 +9498,7 @@ def validate_candidate(
         # The leg Beancount filled is the gains leg when it is income, and
         # otherwise the cash, which needs the proceeds written.
         gains = filled.account.split(":", 1)[0] == income
-        hint = _sale_hint(
+        hint = expense or _sale_hint(
             entry,
             [posting],
             partial(_sale_lots, entry),
@@ -9521,24 +9616,6 @@ def validate_candidate(
                 )
         return hints
 
-    def _empty_cost(posting: Any) -> bool:
-        # Whether a posting as written sells at `{}`: typed Decimal and str,
-        # that spec's number and currency are MISSING.
-        from beancount.core.number import MISSING
-        from beancount.core.position import CostSpec
-
-        cost = posting.cost
-        return (
-            isinstance(cost, CostSpec)
-            and getattr(cost, "number_per", None) is MISSING
-            and getattr(cost, "number_total", None) in (None, MISSING)
-            and getattr(cost, "currency", None) is MISSING
-            and cost.date is None
-            and cost.label is None
-            and isinstance(number := getattr(posting.units, "number", None), Decimal)
-            and number < 0
-        )
-
     def _sale_terms(entry: Any, posting: Any, gains: str | None = None) -> _SaleTerms:
         # A `{}` sale's price as written, the currency its proceeds are told
         # in, the one its lot must be costed in, and the legs it leaves
@@ -9568,6 +9645,8 @@ def validate_candidate(
 
     def _sale_form(entry: Any, posting: Any, terms: _SaleTerms) -> str:
         # The sale form that reduces what `posting`'s account holds (w1/398).
+        if not terms.prices and (expense := _expensed(entry, [posting])) is not None:
+            return expense
         return _sale_hint(
             entry,
             [posting],
@@ -9692,7 +9771,8 @@ def validate_candidate(
             holder, lots = next(iter(holders.items()))
             if len(holders) == 1 and sum(lot.units.number for lot in lots) >= sold:
                 moved = posting._replace(account=holder)
-                hints.append(f"To sell from {holder}, name it in the leg. {_sale_form(entry, moved, terms)}")
+                retyped = entry._replace(postings=[moved if leg is posting else leg for leg in entry.postings])
+                hints.append(f"To sell from {holder}, name it in the leg. {_sale_form(retyped, moved, terms)}")
             else:
                 hints.append("To sell from one of them, name that account in the leg.")
         else:
@@ -10316,6 +10396,7 @@ def validate_candidate(
                         purchases=purchases,
                         held_at_cost=_held_at_cost(error.entry),
                         sale_lots=_sale_lots,
+                        expensed=_expensed_once,
                         income=options.get("name_income", "Income"),
                     )
                     hints.append(
@@ -10448,7 +10529,8 @@ def validate_candidate(
                     )
                     if sales:
                         hints.append(
-                            _sale_hint(
+                            _expensed(error.entry, sales)
+                            or _sale_hint(
                                 error.entry,
                                 sales,
                                 partial(_sale_lots, error.entry),
@@ -11684,6 +11766,24 @@ def _bare_reductions(postings: Iterable[Any]) -> list[Any]:
     ]
 
 
+def _empty_cost(posting: Any) -> bool:
+    """Whether a posting as written gives units up at `{}`: its cost has no number, currency, date or label."""
+    from beancount.core.number import MISSING
+    from beancount.core.position import CostSpec
+
+    cost = posting.cost
+    return (
+        isinstance(cost, CostSpec)
+        and getattr(cost, "number_per", None) is MISSING
+        and getattr(cost, "number_total", None) in (None, MISSING)
+        and getattr(cost, "currency", None) is MISSING
+        and cost.date is None
+        and cost.label is None
+        and isinstance(number := getattr(posting.units, "number", None), Decimal)
+        and number < 0
+    )
+
+
 # The legs a sale takes from its lots, each the units it gives up and the
 # lot's cost spec; where the account holds no lot costed in the sale's
 # currency, the currencies its lots are costed in instead (w1/458); and
@@ -11751,11 +11851,13 @@ def _only_costed_in(sale: Any, currencies: Iterable[str]) -> str:
     return f"{sale.account} holds {sale.units.currency} only at a cost in {' or '.join(currencies)}"
 
 
-def _priced_elsewhere(costed: str, priced_in: str | None, currencies: Iterable[str]) -> str:
+def _priced_elsewhere(
+    costed: str, priced_in: str | None, currencies: Iterable[str], what: str = "a sale of shares held at cost"
+) -> str:
     """The advice for a sale priced in `priced_in` whose lots, as `costed` says, are costed in `currencies` (w1/458)."""
     held = " or ".join(currencies)
     return (
-        f"For a sale of shares held at cost, price it in its lot's currency: {costed}, and Beancount reduces a lot "
+        f"For {what}, price it in its lot's currency: {costed}, and Beancount reduces a lot "
         f"only at a price in its cost currency, not at one in {priced_in}. Price the sale in {held}, and the "
         f"{priced_in} proceeds at their {held} rate, with a gains leg to balance."
     )
@@ -11932,6 +12034,7 @@ def _sale_hint(
     cash: str | None = None,
     prices: Sequence[str] = (),
     beside: Sequence[str] = (),
+    what: str = "a sale of shares held at cost",
 ) -> str:
     """Name the sale form the guides use: the lot, the sale price, and a gains leg with no amount (w1/398).
 
@@ -11952,7 +12055,7 @@ def _sale_hint(
     any worked out (w1/437). A total cannot be split across legs, so a sale
     split across lots takes it as a unit price when it divides exactly and a
     placeholder otherwise. `beside` are other legs the form writes with the
-    sales, as a swap's (w1/703).
+    sales, as a swap's (w1/703). `what` is what the form is for.
     """
     paid_in, stated = _sale_proceeds(entry, sales, income, currency)
     proceeds = paid_in or "CURRENCY"
@@ -11969,7 +12072,7 @@ def _sale_hint(
         costed_in = price.split()[-1] if prices else paid_in
         sale_lots, others, shared = lots(sale, costed_in)
         if others:
-            elsewhere.append(_priced_elsewhere(_only_costed_in(sale, others), costed_in, others))
+            elsewhere.append(_priced_elsewhere(_only_costed_in(sale, others), costed_in, others, what))
             continue
         split |= len(sale_lots) > 1
         hidden |= shared
@@ -11990,10 +12093,253 @@ def _sale_hint(
     remedy = "reduce each lot and price it" if beside and len(sales) > 1 else "reduce the lot and price it"
     if split or hidden:
         remedy = f"reduce {_by_lot(hidden)}"
-    return (
-        f"For a sale of shares held at cost, {remedy}, with a gains leg to balance: "
-        f"{', '.join(legs[:-1])} and {legs[-1]}."
+    return f"For {what}, {remedy}, with a gains leg to balance: {', '.join(legs[:-1])} and {legs[-1]}."
+
+
+@dataclass(frozen=True)
+class _Holding:
+    """What an account holds of a commodity when an entry gives some of it up (w1/732)."""
+
+    booking: Any
+    lots: list[Any]  # at cost, oldest first
+    loose: Decimal  # with no cost, counted only where there are no lots
+    currencies: set[str]  # what all the account's lots are costed in, whatever their commodity
+
+
+@dataclass(frozen=True)
+class _SpentLots:
+    """The lots that units an expense takes leave, and what those units cost (w1/732)."""
+
+    legs: dict[int, list[tuple[Decimal, str]]]  # by each sale's id, the units it takes from each lot and its cost spec
+    cost: Decimal
+    currency: str
+    costed: list[str]  # every currency the lots are costed in
+    hidden: bool  # as `_lots_to_sell` says
+
+
+def _spent_lots(
+    day: datetime.date,
+    sales: Sequence[Any],
+    holdings: Sequence[_Holding],
+    wanted: Iterable[str],
+    beside: Collection[str],
+    is_cost: Callable[[str, Decimal], bool],
+) -> _SpentLots | str | None:
+    """The lots `sales` take at their cost, or why their accounts, which hold `holdings` on `day`, cannot give them.
+
+    The lots are costed in the first currency of `wanted` that every account
+    has some in, and it is None where they have none in common. They are the
+    ones the account's booking takes, or for one sale another lot whose units
+    cost what the entry says, as `is_cost` judges. Beancount gives `{}` with
+    no price the currency of the entry's other postings, `beside`, or that of
+    the account's lots. Unless both are the one wanted, the lots are named in
+    full, as they are under AVERAGE booking, which reduces nothing until the
+    account's open names another method.
+    """
+    from beancount.core.data import Booking
+
+    costed = list(dict.fromkeys(lot.cost.currency for holding in holdings for lot in holding.lots))
+    shared = [
+        name
+        for name in costed
+        if all(any(lot.cost.currency == name for lot in own.lots) for own in holdings if own.lots)
+    ]
+    if costed and not shared:
+        return None
+    currency = next((name for name in (*wanted, *shared) if name in shared), "")
+    legs: dict[int, list[tuple[Decimal, str]]] = {}
+    cost, hidden = Decimal(0), False
+    gone: dict[tuple[str, Any], Decimal] = {}  # what the sales before one take from each lot
+    for sale, holding in zip(sales, holdings, strict=True):
+        units = -sale.units.number
+        lots = [
+            lot._replace(units=lot.units._replace(number=left))
+            for lot in holding.lots
+            if lot.cost.currency == currency
+            and (left := lot.units.number - gone.get((sale.account, lot.cost), Decimal(0))) > 0
+        ]
+        holds = sum((lot.units.number for lot in lots), Decimal(0))
+        if holds < units:
+            where = f"a cost in {currency}" if len(costed) > 1 else "cost"
+            has, fix = (format(holds, "f"), "correct the units") if holds else ("no", "name the account that has them")
+            return (
+                f"{sale.account} holds {has} {sale.units.currency} at {where} on {day}, not the "
+                f"{format(units, 'f')} given up: {fix}, or record the purchase that is missing first."
+            )
+        named = holding.booking is Booking.AVERAGE or {*beside, *holding.currencies} != {currency}
+        booking = Booking.STRICT if named and holding.booking is not Booking.NONE else holding.booking
+        found, alone = _lots_to_sell(lots, units, booking)
+        if named and found[0][1] == "{}":
+            found = [(lot.units, _lot_spec(lot.cost)) for lot in _lots_taken(sale.account, lots, units, booking)]
+        costs = {_lot_spec(lot.cost): lot.cost for lot in lots}
+        taken = [(number, costs[spec]) for number, spec in found if spec != "{}"]
+        if not taken:
+            # `{}` takes them as Beancount sorts them, lots of one day in the order they came in.
+            picked = sorted(
+                lots,
+                key=lambda lot: lot.cost.number if booking is Booking.HIFO else lot.cost.date,
+                reverse=booking in (Booking.LIFO, Booking.HIFO),
+            )
+            left = units
+            for lot in picked:
+                taken.append((min(lot.units.number, left), lot.cost))
+                left -= taken[-1][0]
+        if len(sales) == 1 and not is_cost(currency, sum(number * lot.number for number, lot in taken)):
+            for lot in (lot for lot in lots if lot.units.number >= units):
+                if is_cost(currency, units * lot.cost.number):
+                    if sum(other.cost._replace(label=lot.cost.label) == lot.cost for other in lots) == 1:
+                        found, taken = [(units, _lot_spec(lot.cost))], [(units, lot.cost)]
+                        break
+        legs[id(sale)] = found
+        hidden |= alone
+        for number, lot_cost in taken:
+            cost += number * lot_cost.number
+            gone[sale.account, lot_cost] = gone.get((sale.account, lot_cost), Decimal(0)) + number
+    return _SpentLots(legs, cost, currency, costed, hidden)
+
+
+def _expense_hint(
+    entry: Any,
+    sales: Sequence[Any],
+    holdings: Sequence[_Holding],
+    *,
+    listed: Callable[[str], Sequence[str]],
+    options: Mapping[str, Any],
+) -> str | None:
+    """The advice for units held at cost that an expense takes, `-20 MUG` beside `Expenses:COGS`, else None (w1/732).
+
+    Goods sold, written off or given away are an expense at what they cost:
+    the lot with no price, and the expense with no amount. The sale form made
+    the expense what they sold for, and a capital gain of the rest. A fee or a
+    purchase paid in tokens or shares is worth their value and does need that
+    form, so it comes second. An expense that already states what the units
+    cost keeps its amount, and is told the lot alone.
+
+    An expense takes the units when its amount is their cost, when it is the
+    posting given no amount, or when the other postings bring in no money
+    that no income explains: `475 USD` beside `Expenses:Fees 5 USD` is a sale.
+    `sales` are all the postings that give up units at a cost they do not say,
+    and `holdings` what each one's account holds.
+    `listed(account)` gives the currencies an account's open lists. Units the
+    lots do not cover get no form, since Beancount would refuse it.
+    """
+    from beancount.core.convert import get_weight
+    from beancount.core.interpolate import infer_tolerances
+
+    assets, income, expenses = (options.get(f"name_{root.lower()}", root) for root in ("Assets", "Income", "Expenses"))
+    blanks: set[str] = set()
+    money: dict[str, list[tuple[str, Decimal]]] = {}
+    for posting in entry.postings:
+        if any(posting is sale for sale in sales):
+            continue
+        if (posting.meta or {}).get("__automatic__") or not isinstance(getattr(posting.units, "number", None), Decimal):
+            blanks.add(posting.account)
+            continue
+        weight = get_weight(posting)  # type: ignore[no-untyped-call]
+        money.setdefault(weight.currency, []).append((posting.account, weight.number))
+    unsettled = [name for name, legs in money.items() if sum(number for _, number in legs)]
+    if len(unsettled) > 1 or any(sale.units.currency in money for sale in sales):
+        return None
+    paid_in = unsettled[0] if unsettled else ""
+    legs = money.get(paid_in, [])
+    spent = [(account, number) for account, number in legs if number > 0 and account.split(":", 1)[0] == expenses]
+    blank = next(iter(blanks)) if len(blanks) == 1 else ""
+    blank = blank if blank.split(":", 1)[0] == expenses else ""
+    if not (blank or spent):
+        return None
+    left = sum((number for _, number in legs), Decimal(0))
+    stated = sum((number for _, number in spent), Decimal(0))
+    earned = -sum((number for account, number in legs if account.split(":", 1)[0] == income), Decimal(0))
+    unexplained = left - stated  # the money brought in, less the income stated
+    unpaid = earned > 0 and unexplained + earned <= 0  # income stated, and no money brought in for it
+    takes = bool(blank) or (not blanks and unexplained <= 0 < left and not unpaid)
+    tolerance = infer_tolerances(entry.postings, options).get(paid_in, Decimal(0))  # type: ignore[no-untyped-call]
+    amounts = [number for _, number in spent]
+    if spent and (not earned or unexplained + earned == 0):
+        amounts.append(stated)  # Several expenses share the cost; beside both sides of a sale, only `left` is it.
+    if spent and takes:
+        amounts.append(left)
+
+    def is_cost(currency: str, cost: Decimal) -> bool:
+        return currency == paid_in and any(abs(number - cost) <= tolerance for number in amounts)
+
+    def written(forms: Sequence[str]) -> str:
+        return f"{', '.join(forms[:-1])} and {forms[-1]}" if len(forms) > 1 else forms[0]
+
+    def other_side(number: Decimal) -> list[str]:
+        # The posting the entry leaves out: what the goods sold for, as income or as the money received.
+        account, kind = (f"{income}:Sales", "an income") if number < 0 else (f"{assets}:Bank", "an asset")
+        return [f"{kind} account such as {shlex.quote(f'{account} {format(number, "f")} {paid_in}')}"] if number else []
+
+    listing = listed(blank or spent[0][0])
+    operating = options.get("operating_currency") or ()
+    loose = [
+        not holding.lots and holding.loose >= -sale.units.number for sale, holding in zip(sales, holdings, strict=True)
+    ]
+    each = _exact_quotient(left, -sales[0].units.number) if len(sales) == 1 and not blank else None
+    price = "PRICE" if each is None else format(each, "f")
+    if any(loose):
+        if not (takes and all(loose)):
+            return None
+        price += f" {paid_in or next(iter((*listing, *operating)), 'CURRENCY')}"
+        priced = [f"{sale.account} {format(sale.units.number, 'f')} {sale.units.currency} @ {price}" for sale in sales]
+        return f"Units held with no cost are given up at a price alone: {written([*map(shlex.quote, priced)])}."
+    lots = _spent_lots(entry.date, sales, holdings, [paid_in, *listing, *operating], money, is_cost)
+    if lots is None or isinstance(lots, str):
+        return lots if takes else None
+
+    at_cost = [
+        shlex.quote(f"{sale.account} {format(-units, 'f')} {sale.units.currency} {spec}")
+        for sale in sales
+        for units, spec in lots.legs[id(sale)]
+    ]
+    several = any(len(found) > 1 for found in lots.legs.values())
+    if is_cost(lots.currency, lots.cost):
+        amount = next(number for number in amounts if abs(number - lots.cost) <= tolerance)
+        missing = Decimal(0) if blanks or abs(left - lots.cost) <= tolerance else _to_cents(lots.cost - left)
+        what = f"{format(-sales[0].units.number, 'f')} {sales[0].units.currency}" if len(sales) == 1 else "those units"
+        name = "name each lot, oldest first," if several else "name the lot"
+        return (
+            f"{format(amount, 'f')} {paid_in} is what {what} cost, so {name} and leave the rest as it is: "
+            f"{written([*at_cost, *other_side(missing)])}."
+        )
+    if not takes:
+        return None
+
+    # At what they cost: the expense that takes them is left for Beancount to fill, beside what the entry leaves out.
+    account, number = (blank, Decimal(0)) if blank else max(spent, key=lambda leg: (leg[1] == left, leg[1]))
+    missing = -unexplained if blank and (unexplained > 0 or unpaid) else Decimal(0)
+    beside = left - number + missing
+    takes_lots = not listing or lots.currency in listing
+    if beside > (lots.cost if paid_in == lots.currency else 0) or (beside and not takes_lots):
+        return None
+    expense = f"'{account}' with no amount"
+    if not takes_lots:
+        expense = f"an expense account that takes {lots.currency} in place of '{account}', with no amount"
+    cost = "" if blank else f", {format(_to_cents(lots.cost), 'f')} {lots.currency}"
+    order = ", one posting for each lot, oldest first" if several else ""
+    goods = (
+        f"For goods sold, written off or given away, the expense is what they cost{cost}{order}: "
+        f"{written([*at_cost, *other_side(missing), expense])}."
     )
+    # At their value: the sale form, with what the expense states as what the units fetched.
+    priced_in = paid_in if number else lots.currency if takes_lots else listing[0]
+    commodities = " and ".join(dict.fromkeys(sale.units.currency for sale in sales))
+    what, worth = f"a fee or a purchase paid in {commodities}, at its value", "PROCEEDS"
+    if missing < 0:
+        what, worth = "a sale of shares held at cost", "FEE"  # Money came in, so the expense is what the sale cost.
+    value = _sale_hint(
+        entry,
+        sales,
+        lambda sale, currency: (
+            (lots.legs[id(sale)], [], lots.hidden) if currency == lots.currency else ([], sorted(lots.costed), False)
+        ),
+        income=income,
+        prices=[f"@ {price} {priced_in}"] * len(sales),
+        beside=[] if number else [f"{account} {worth} {priced_in}"],
+        what=what,
+    )
+    return f"{goods} {value}"
 
 
 def _interpolated_leg_hint(
@@ -12006,6 +12352,7 @@ def _interpolated_leg_hint(
     purchases: Sequence[Any] = (),
     held_at_cost: set[str] | frozenset[str] = frozenset(),
     sale_lots: Callable[[Any, Any, str | None], SaleLots] | None = None,
+    expensed: Callable[[Any, Sequence[Any]], str | None] | None = None,
     income: str = "Income",
 ) -> str | None:
     """Advice for a leg Beancount filled in, in a currency its account does not take.
@@ -12020,7 +12367,8 @@ def _interpolated_leg_hint(
     `held_at_cost` (w1/396). A bare leg taking away units of a commodity in
     `held_at_cost` is a sale, told to reduce the lots `sale_lots(entry, leg,
     currency)` names, priced, with a gains leg under `income`; a price alone
-    would leave the lot whole (w1/398).
+    would leave the lot whole (w1/398). Where an expense takes those units,
+    `expensed(entry, legs)` words them at their cost first (w1/732).
     """
     from beancount.core.convert import get_weight
     from beancount.utils.misc_utils import escape_string
@@ -12110,7 +12458,7 @@ def _interpolated_leg_hint(
         # The leg Beancount filled is the gains leg when it is income, and
         # otherwise the cash, which needs the proceeds written.
         own_income = account.split(":", 1)[0] == income
-        sale = _sale_hint(
+        sale = (expensed and expensed(entry, sales)) or _sale_hint(
             entry,
             sales,
             partial(sale_lots, entry) if sale_lots else lambda sale, _: ([(-sale.units.number, "{}")], [], False),

@@ -242,7 +242,8 @@ def add_transaction(
     cost ({120 USD}) and a sale names its lot ({} or its cost); a price alone,
     or neither a cost nor a price, is refused for either, since Beancount books
     it as a position with no cost beside the lot. A transfer names the lot's
-    cost and date in both postings. Quote each posting. Examples:
+    cost and date in both postings. Goods sold or used up name their lot with
+    no price, and their expense has no amount. Quote each posting. Examples:
 
       "Groceries" -p 'Expenses:Groceries 30' -p 'Assets:Checking'
 
@@ -251,6 +252,8 @@ def add_transaction(
     \b
       -p 'Assets:Stock -2 AAPL {} @ 120 USD' -p 'Assets:Checking 240 USD' \\
         -p 'Income:Gains'
+
+      -p 'Assets:Inventory -20 MUG {}' -p 'Expenses:COGS'
     """
     if narration_arg is not None and narration is not None and narration_arg != narration:
         raise UsageError(
