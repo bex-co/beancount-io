@@ -4,7 +4,8 @@
 BTC with no cost basis beside `0.5 BTC {30000.00 USD}`. It was written with exit
 0 and no warning, and a `{}` sale of all 0.6 BTC was refused "Not enough lots".
 Priced the usual way (`0.1 BTC @ 60000.00 USD`) it was refused already (w1/440).
-The side that pays is w1/703 (`test_uncosted_payment_refused.py`).
+The side that pays is w1/703 (`test_uncosted_payment_refused.py`), and a fee or
+a move in the coin beside the purchase w1/709 (`test_uncosted_fee_in_coin_refused.py`).
 """
 
 from __future__ import annotations
@@ -377,14 +378,9 @@ EURO_PURCHASE = ["Assets:Euros 1000.00 EUR", "Assets:Cash -1100.00 USD @@ 1000.0
         (_books(COINS, COVERED), [GOT, CASH]),
         (_books(COINS, COVERED), SWAP),
         (_books(SHORT), [GOT, CASH]),
-        # Coins that only pass through, or that also move between accounts.
+        # Coins that only pass through, or a reward in the coin itself.
         (_books(COINS), [GOT, "Assets:Exchange -0.1 BTC", "Assets:Other 0.1 BTC", CASH]),
-        (_books(COINS, OTHER_PLAIN), ["Assets:Exchange 0.2 BTC", "Assets:Other -0.1 BTC", CASH]),
-        # A reward, a rebate or a fee in the coin itself.
         (_books(COINS), ["Assets:Exchange 0.01 BTC", "Income:Staking -0.01 BTC"]),
-        (_books(COINS), ["Assets:Exchange 0.101 BTC", "Income:Staking -0.001 BTC", CASH]),
-        (_books(COINS), ["Assets:Exchange 0.099 BTC", "Expenses:Fees 0.001 BTC", CASH]),
-        (_books(COINS), [GOT, "Assets:Exchange -0.001 BTC", "Expenses:Fees 0.001 BTC", CASH]),
         # The cost is given already.
         (_books(COINS), [COSTED, PAID]),
         (_books(COINS), ["Assets:Exchange 0.03 BTC {{1000.00 USD}}", "Assets:Cash -1000.00 USD"]),
@@ -415,11 +411,7 @@ EURO_PURCHASE = ["Assets:Euros 1000.00 EUR", "Assets:Cash -1100.00 USD @@ 1000.0
         "undoing-a-swap",
         "covering-a-short-at-cost",
         "passing-through",
-        "beside-a-move",
         "reward",
-        "rebate",
-        "fee-taken-out",
-        "fee-in-its-own-leg",
         "cost-given",
         "total-cost-given",
         "swap-with-the-cost-given",

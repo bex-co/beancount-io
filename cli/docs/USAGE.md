@@ -3009,12 +3009,20 @@ USD'`. What was paid in that currency gives the cost, per unit when it divides
 exactly and as a `{{1000.00 USD}}` total otherwise. For the ETH, the form has
 `{COST USD}` and `'Assets:Wallet -2 ETH @ PRICE USD'`, and 0.1 times `COST` is 2
 times `PRICE`. A posting given no amount counts as what Beancount fills in, and
-bulk input, `bea import` and `bea ask` text are refused the same way. Units
+bulk input, `bea import` and `bea ask` text are refused the same way.
+
+A fee taken out of the coin bought is given its value. `0.099 BTC` and
+`Expenses:Fees 0.001 BTC` beside `-6000.00 USD @@ 0.1 BTC` is told
+`'Assets:Exchange 0.099 BTC {60000.00 USD}'`, `'Expenses:Fees 60.00 USD'` and
+`'Assets:Cash -6000.00 USD'`. Where that does not come out in cents, the parts
+are totals that add up to what was paid. A rebate in the coin gets its value too
+(`Income:Rebates -30.00 USD`), and so does coin with no cost that another account
+gives up beside the purchase (`Assets:Wallet -0.1 BTC @ 60000.00 USD`); coin that
+account holds at cost moves with its lot, as a transfer below does. Units
 received by an account that holds no lots of them, that cover a short, or that
 only pass through are written as before, and so are `NONE` booking, the sale of a
-lot costed in the units received, and an entry where another posting in those
-units is to an income or expense account (a reward, a fee) or gives some up from
-another account.
+lot costed in the units received, and coin that comes in with no purchase beside
+it: a reward, a refund, a transfer.
 
 A transfer names its lot in both postings. `Assets:OldBroker -4 VTI` beside
 `Assets:NewBroker 4 VTI` balances, but Beancount reduces no lot for it: the old

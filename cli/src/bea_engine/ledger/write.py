@@ -5669,7 +5669,8 @@ class _UncostedMove:
     why: str = ""  # what kept the load from finding the lot, after the leg's name (w1/697)
     # Each commodity it pays with, and the commodities bought that are priced or costed in it (w1/703).
     bought: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
-    given: tuple[str, ...] = ()  # what is quoted in the units it takes in, for a purchase (w1/706)
+    # What is quoted in the units it takes in, for a purchase (w1/706), which may have a move beside it (w1/709).
+    given: tuple[str, ...] = ()
 
 
 # Where units go to no asset account: a donation, a fee, a purchase paid in kind (w1/696).
@@ -5779,55 +5780,76 @@ def _receipt_form(
     total: Decimal | None,
     *,
     day: datetime.date,
+    shared: Sequence[tuple[Any, bool]] = (),
+    what: str = "a purchase",
 ) -> tuple[str, list[Any]]:
-    """The purchase form for units received for others quoted in them, and its postings that take them in (w1/706).
+    """The purchase form for units received for others quoted in them, and its postings in those units (w1/706).
 
     `0.1 BTC` beside `-6000.00 USD @@ 0.1 BTC`: `into` are the postings that
     take the units in, one for each account, and `quoted` the legs quoted in
-    them, each with whether it is priced and not costed. All are written in
-    `currency`, which the lots held are costed in. `total` is what was paid in
-    it: the cost per unit where it divides exactly, and otherwise a total for
-    each posting, the last with what rounding leaves, and all in cents, since
-    whole dollars have no tolerance to cover the unit cost's 28th digit. Where
-    the entry does not say, it is None: the form has placeholders, and the
-    postings to cost are left out of those returned.
+    them, each with whether it is priced and not costed. `shared` are the
+    entry's other postings in those units, each with whether it keeps them at
+    a price or is written as money, as a fee taken out of the coin bought is
+    (w1/709). All are written in `currency`, which the lots held are costed
+    in. `total` is what was paid in it: the cost per unit where it divides
+    exactly and puts the fee in cents, and otherwise a total for each posting,
+    the last with what rounding leaves, and all in cents, since whole dollars
+    have no tolerance to cover the unit cost's 28th digit. A fee worth less
+    than a cent keeps two digits. Where the entry does not say what was paid,
+    `total` is None: the form has placeholders, and the postings to cost are
+    left out of those returned. `what` is what the cost is recorded for.
     """
     from beancount.core.position import Cost
 
-    units = sum((leg.units.number for leg, _ in into), Decimal(0))
-    costs: list[Decimal | None] = [None] * len(into)
+    legs = [*shared, *into]
+    units = sum((leg.units.number for leg, _ in legs), Decimal(0))
+    worths: list[Decimal | None] = [None] * len(legs)
     whole = False
     if total is not None:
+        cents = Decimal(1).scaleb(min(_exponent(total), -2))
+        values = [total * leg.units.number / units for leg, _ in legs]
+        shares = [
+            _to_cents(value.quantize(cents if abs(value) >= cents else Decimal(1).scaleb(value.adjusted() - 1)))
+            for value in values[: len(shared)]
+        ]
         each = _exact_quotient(total, units)
-        whole = each is None
-        if each is not None:  # To the cents paid, at least: `60000.00`, not `60000.0`.
-            costs = [each.quantize(Decimal(1).scaleb(min(_exponent(each), _exponent(total))))] * len(into)
-        else:
-            cents = Decimal(1).scaleb(min(_exponent(total), -2))
-            shares = [(total * leg.units.number / units).quantize(cents) for leg, _ in into[:-1]]
-            costs = [*shares, total.quantize(cents) - sum(shares, Decimal(0))]
+        if each is None or any(
+            share != value for share, value, (_, priced) in zip(shares, values, shared, strict=False) if not priced
+        ):
+            whole = True
+            shares = [*shares, *(value.quantize(cents) for value in values[len(shared) :])][:-1]
+            worths = [*shares, total.quantize(cents) - sum(shares, Decimal(0))]
             quoted = [
                 (leg._replace(units=leg.units._replace(number=leg.units.number.quantize(cents))), priced)
                 for leg, priced in quoted
             ]
+        else:  # To the cents paid, at least: `60000.00`, not `60000.0`.
+            each = each.quantize(Decimal(1).scaleb(min(_exponent(each), _exponent(total))))
+            worths = [each if priced else share for share, (_, priced) in zip(shares, shared, strict=True)]
+            worths += [each] * len(into)
     written: list[str] = []
     received: list[Any] = []
-    for (leg, priced), number in zip(into, costs, strict=True):
-        worth = f"{('PRICE' if priced else 'COST') if number is None else format(number, 'f')} {currency}"
+    for at, ((leg, priced), number) in enumerate(zip(legs, worths, strict=True)):
+        name = "PRICE" if priced else "VALUE" if at < len(shared) else "COST"
+        worth = f"{name if number is None else format(abs(number), 'f')} {currency}"
         if priced:
-            worth = f"@@ {worth}" if whole else f"@ {worth}"
+            written.append(f"{_leg_at_cost(leg)} {'@@' if whole else '@'} {worth}")
             received.append(leg)
+        elif at < len(shared):
+            written.append(f"{leg.account} {'-' if leg.units.number < 0 else ''}{worth}")
         else:
-            worth = f"{{{{{worth}}}}}" if whole else f"{{{worth}}}"
+            written.append(f"{_leg_at_cost(leg)} {f'{{{{{worth}}}}}' if whole else f'{{{worth}}}'}")
             if number is not None:
                 cost = Cost(number / leg.units.number if whole else number, currency, day, None)
                 received.append(leg._replace(cost=cost))
-        written.append(f"{_leg_at_cost(leg)} {worth}")
-    legs = [shlex.quote(_requoted_leg(leg, currency, priced=priced, day=day)) for leg, priced in quoted]
-    form = (
-        f"{_purchase_form(written, total=whole)} Write what is quoted in {into[0][0].units.currency} in {currency} "
-        f"instead: {' and '.join(legs)}."
-    )
+    coin = legs[0][0].units.currency
+    others = f"the other postings in {coin}, and what is quoted in it," if shared else f"what is quoted in {coin}"
+    beside = [
+        *written[: len(shared)],
+        *(_requoted_leg(leg, currency, priced=priced, day=day) for leg, priced in quoted),
+    ]
+    form = f"{_purchase_form(written[len(shared) :], total=whole, what=what)} " if into else ""
+    form += f"Write {others} in {currency} instead: {' and '.join(map(shlex.quote, beside))}."
     if total is None:
         form += (
             f" Give what is paid and what it buys the same total value in {currency}, which the lots held are "
@@ -6675,11 +6697,13 @@ def _uncosted_moves(
     bought: `0.1 BTC` beside `-6000.00 USD @@ 0.1 BTC` books BTC with no cost
     beside the lot, as a purchase at a price alone does (`_uncosted_legs`),
     and is refused with the purchase form (w1/706). It is judged by what each
-    account takes in all, and only where asset accounts alone hold it in the
-    entry and none gives any up: coins that pass through, that also move
-    between accounts, or that an income or expense leg shares are written as
-    before. One of the entries `refused` for a leg of its own, by location, is
-    judged so once that leg is rewritten.
+    account takes in all, beyond what an income leg in it or an account that
+    holds it with no cost gives up, which may arrive with none: coins that
+    pass through are written as before. The form has those at what the
+    purchase cost, and a fee taken out of the coin as money (w1/709). Lots
+    another account gives up beside the purchase are moved with their cost.
+    One of the entries `refused` for a leg of its own, by location, is judged
+    so once that leg is rewritten.
 
     A transaction after a refused one is judged as if that one were written
     with its lots, so a batch's next move out of the account is given the
@@ -6896,17 +6920,27 @@ def _uncosted_moves(
         # their account's lots; None when it is written as before.
         group, quoted = moves[id(entry)][2][currency]
         net = {account: number for account, number in nets(group).items() if number}
-        if any(root(account) != assets or number < 0 or short(account, currency) for account, number in net.items()):
+        units = sum(net.values(), Decimal(0))
+        into = [(account, number) for account, number in net.items() if number > 0 and root(account) == assets]
+        if units <= 0 or any(short(account, currency) for account, _ in into):
             return None
         held = {
             account: [lot.cost.currency for lot in lots.get((account, currency), ()) if lot.units.number > 0]
-            for account in net
+            for account, _ in into
             if booking(account) is not Booking.NONE
         }
-        posting = next((leg for leg in group if leg.units.number > 0 and held.get(leg.account)), None)
-        if posting is None:
+        # Lots another account gives up keep their cost, as in a move
+        # (w1/696). Units it holds with none, and income in the coin, may
+        # arrive with none too: only those beyond them were bought (w1/709).
+        notes: list[str] = []
+        given_up = gives(entry, currency, [leg for leg in group if root(leg.account) == assets], notes, "go")
+        sent = [lot for lot in given_up if lot.cost is not None]
+        if not sent and sum(number for account, number in net.items() if number < 0 or held.get(account)) <= 0:
             return None
-        costed_in = [name for names in held.values() for name in names]
+        spent = [(account, number) for account, number in net.items() if number > 0 and root(account) != assets]
+        moved = _move_legs(sent, [*into, *spent])
+        carried = nets(moved)
+        costed_in = [*(name for names in held.values() for name in names), *(lot.cost.currency for lot in sent)]
         given = tuple(dict.fromkeys(leg.units.currency for leg in quoted))
         total = None
         if len(given) == 1 and given[0] in costed_in:
@@ -6914,14 +6948,62 @@ def _uncosted_moves(
             if total <= 0:
                 return None  # Nothing paid in all: no cost could balance it.
         cost_in = given[0] if total else next((name for name in costed_in if name == operating), costed_in[0])
-        into = [posting._replace(account=account, units=Amount(number, currency)) for account, number in net.items()]
+
+        def leg_of(account: str, number: Decimal) -> Any:
+            return group[0]._replace(account=account, units=Amount(number, currency), cost=None)
+
+        free = [leg_of(lot.account, -lot.units) for lot in given_up if lot.cost is None]
+        free += [
+            leg_of(account, number)
+            for account, number in net.items()
+            if number < 0 and (root(account) != assets or not given_up)
+        ]
+        if any(short(account, currency) for account, number in carried.items() if number > 0) or any(
+            booking(leg.account) is Booking.AVERAGE and any(lots.get((leg.account, currency), ())) for leg in free
+        ):
+            return None  # No lot a posting could take, or match.
+        # Each account's units with no lot, at what the purchase cost. An
+        # account gives up no more than it holds, so no more than that arrives.
+        left = units - sum((leg.units.number for leg in free), Decimal(0))
+        bought: list[Any] = []
+        for account, number in [*into, *spent]:
+            count = min(number - carried.get(account, Decimal(0)), left)
+            left -= count
+            if count:
+                bought.append(leg_of(account, count))
         form, received = _receipt_form(
-            [(leg, plain(leg)) for leg in into],
+            [(leg, plain(leg) and leg.account not in carried) for leg in bought if root(leg.account) == assets],
             [(leg, leg.cost is None and money(leg)) for leg in quoted],
             cost_in,
             total,
             day=entry.date,
+            shared=[
+                (leg, root(leg.account) not in (income, expenses))
+                for leg in [*(leg for leg in bought if root(leg.account) != assets), *free]
+            ],
+            what="the units bought beside it" if sent else "a purchase",
         )
+        if sent:
+            if not any(number > 0 and root(account) == assets for account, number in carried.items()):
+                notes.append(_GIVEN_AT_COST)
+            form = " ".join([_transfer_form(moved), *notes, form])
+        # Past what a unit price rounds to: a fee typed beside the units it was taken out of.
+        off = abs(round(units + sum(get_weight(leg).number for leg in quoted), 12))  # type: ignore[no-untyped-call]
+        if len(net) > len(into) and 2 * off >= Decimal(1).scaleb(min(_exponent(leg.units.number) for leg in group)):
+            form += (
+                f" The {currency} that arrives and the {currency} paid for differ by {format(off.normalize(), 'f')}, "
+                "which Beancount's tolerance hides: a fee taken out of what was bought leaves fewer units to receive."
+            )
+        posting = next(
+            leg
+            for leg in group
+            if (
+                leg.account in carried and leg.units.number < 0
+                if sent
+                else held.get(leg.account) and leg.units.number > 0
+            )
+        )
+        taking = tuple(account for account, number in carried.items() if number > 0)
         traded = {id(leg) for leg in quoted}
         others = [
             leg
@@ -6933,7 +7015,8 @@ def _uncosted_moves(
             filled = next((leg.account for leg in others if (leg.meta or {}).get("__automatic__")), None)
             form += f" {_keep_others(filled)}"
         kept = [leg for leg in quoted if leg.cost is None]
-        return _UncostedMove(entry, posting, (), (*received, *kept, *others), form, given=given)
+        postings = (*moved, *received, *kept, *others)
+        return _UncostedMove(entry, posting, taking, postings, form, given=given)
 
     def judge(entry: Any) -> _UncostedMove | None:
         # The entry's refusal, for every commodity it moves so; None when it is written as before.
@@ -7066,10 +7149,10 @@ def _exact_quotient(dividend: Decimal, divisor: Decimal) -> Decimal | None:
         return None if context.flags[Inexact] else quotient
 
 
-def _purchase_form(legs: Iterable[str], *, total: bool = False) -> str:
+def _purchase_form(legs: Iterable[str], *, total: bool = False, what: str = "a purchase") -> str:
     """The advice to write a purchase as `legs`, each with its cost, or with `total` its total cost."""
     how = "total cost" if total else "cost per unit"
-    return f"For a purchase, record the {how}: {' and '.join(shlex.quote(leg) for leg in legs)}."
+    return f"For {what}, record the {how}: {' and '.join(shlex.quote(leg) for leg in legs)}."
 
 
 def _priced_purchase_hint(bought: str, units: Decimal, total: bool, number: Decimal, currency: str) -> str:
@@ -8687,7 +8770,7 @@ def validate_candidate(
         tail = _UNCOSTED_MOVE.format(currency=units.currency, account=account, into=" and ".join(move.into))
         if bought := move.bought.get(units.currency):
             tail = _UNCOSTED_PAYMENT.format(currency=units.currency, account=account, bought=" and ".join(bought))
-        if move.given:
+        elif move.given and not move.into:
             tail = _UNCOSTED_RECEIPT.format(currency=units.currency, account=account, given=" and ".join(move.given))
         if (move.posting.meta or {}).get("__automatic__"):
             tail = (
@@ -8717,7 +8800,8 @@ def validate_candidate(
         ]:
             # Booking may regroup the postings by currency; their lines keep the order they were written in.
             order = sorted({at for other in entry.postings if isinstance(at := (other.meta or {}).get("lineno"), int)})
-            sale = posting.units.number < 0
+            # A lot moved beside a purchase books no gain that a leg given no amount could take (w1/709).
+            sale = posting.units.number < 0 and not (move is not None and move.given)
             if move is not None:
                 leg, tail, hint = _moved_leg(move)
             elif priced:
@@ -8731,7 +8815,9 @@ def validate_candidate(
             source = filenames.get(path, path)
             written = posting.meta["lineno"]
             by_price = priced and move is None
-            moves_on = move is not None and posting.units.currency not in move.bought and not move.given
+            moves_on = (
+                move is not None and posting.units.currency not in move.bought and bool(move.into or not move.given)
+            )
             uncosted.append(
                 UncostedLeg(leg, tail, hint, order.index(written) + 1, source, written, sale, by_price, moves_on)
             )
