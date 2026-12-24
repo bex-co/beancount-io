@@ -3014,8 +3014,9 @@ bulk input, `bea import` and `bea ask` text are refused the same way.
 A fee taken out of the coin bought is given its value. `0.099 BTC` and
 `Expenses:Fees 0.001 BTC` beside `-6000.00 USD @@ 0.1 BTC` is told
 `'Assets:Exchange 0.099 BTC {60000.00 USD}'`, `'Expenses:Fees 60.00 USD'` and
-`'Assets:Cash -6000.00 USD'`. Where that does not come out in cents, the parts
-are totals that add up to what was paid. A rebate in the coin gets its value too
+`'Assets:Cash -6000.00 USD'`, and so is the entry with no amount on
+`Expenses:Fees`. Where that does not come out in cents, the parts are totals that
+add up to what was paid. A rebate in the coin gets its value too
 (`Income:Rebates -30.00 USD`), and so does coin with no cost that another account
 gives up beside the purchase (`Assets:Wallet -0.1 BTC @ 60000.00 USD`); coin that
 account holds at cost moves with its lot, as a transfer below does. Units
@@ -3023,6 +3024,19 @@ received by an account that holds no lots of them, that cover a short, or that
 only pass through are written as before, and so are `NONE` booking, the sale of a
 lot costed in the units received, and coin that comes in with no purchase beside
 it: a reward, a refund, a transfer.
+
+A purchase is stated once. With the cost on the coin, `-6000.00 USD @@ 0.1 BTC`
+says it a second time, and Beancount fills a posting given no amount with both
+halves: beside `0.099 BTC {60000.00 USD}`, a blank `Expenses:Fees` would take 0.1
+BTC and -5940.00 USD. That is refused (exit **2**, nothing written), whatever the
+account holds and under any booking, and the refusal says to drop the BTC price
+from `'Assets:Cash -6000.00 USD'` and what the blank posting takes then, 60.00 USD.
+Where nothing is left for it, it says to leave the posting out. A posting given no
+amount that takes several currencies with nothing stated twice (an opening
+balance, a trip paid in two currencies, an exchange's trading account) is written
+as before, and so is a purchase with every amount stated. Two deals in the same
+coin and currency settled through one blank posting can read the same as one
+stated twice; give that posting its amounts.
 
 A transfer names its lot in both postings. `Assets:OldBroker -4 VTI` beside
 `Assets:NewBroker 4 VTI` balances, but Beancount reduces no lot for it: the old

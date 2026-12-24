@@ -448,16 +448,8 @@ SELLS = (
             "those units and no gain is booked on them. For a purchase, record the cost per unit: "
             "'Assets:Exchange 0.1 BTC {60000.00 USD}'.",
         ),
-        (
-            _books(COINS),
-            ["Assets:Exchange 0.2 BTC", CASH, "Income:Gains"],
-            "Write rejected: Assets:Exchange 0.2 BTC buys BTC that Assets:Exchange holds at cost with neither a cost "
-            "nor a price, and Beancount balanced it by filling Income:Gains, which was given no amount, with -0.1 BTC: "
-            "the units have no cost basis beside the lot and a sale at cost cannot reduce them. For a purchase, record "
-            "the cost per unit: 'Assets:Exchange 0.2 BTC {COST USD}'.",
-        ),
     ],
-    ids=["paid-with-a-lot", "priced", "filled"],
+    ids=["paid-with-a-lot", "priced"],
 )
 def test_other_refusals_keep_their_words(tmp_path: Path, content: str, postings: list[str], says: str) -> None:
     assert _refusal(_ledger(tmp_path, content), *postings) == says

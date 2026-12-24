@@ -164,7 +164,18 @@ def test_a_fee_taken_out_of_the_coin_bought_is_refused_with_its_value(
             "0.599 BTC",
             "20990",
         ),
-        # A fee left with no amount, where its account takes the coin.
+        # A fee left with no amount, in an account new to the coin (w1/710) or one that takes it.
+        (
+            _books(COINS),
+            [NET, "Expenses:Fees", CASH],
+            [],
+            [COSTED, FEE_PAID, PAID],
+            f"{NET} {COIN_TAIL} {HINT}",
+            [],
+            {"Expenses:Fees": "60.00 USD", "Assets:Cash": "-6000.00 USD"},
+            "0.599 BTC",
+            "20990",
+        ),
         (
             _books(COINS).replace("open Expenses:Fees", "open Expenses:Fees USD, BTC"),
             [NET, "Expenses:Fees", CASH],
@@ -391,6 +402,7 @@ def test_a_fee_taken_out_of_the_coin_bought_is_refused_with_its_value(
         "fee-in-its-own-leg",
         "no-amount",
         "fee-with-no-amount",
+        "fee-with-no-amount-in-an-account-that-takes-the-coin",
         "rebate",
         "fee-and-rebate",
         "repeating",
@@ -670,16 +682,8 @@ def test_an_entry_that_needs_no_cost_is_still_written(tmp_path: Path, content: s
             "which Beancount books as BTC with no cost basis beside the lot: a sale at cost cannot reduce those units "
             f"and no gain is booked on them. For a purchase, record the cost per unit: '{COSTED}'.",
         ),
-        (
-            _books(COINS),
-            [NET, "Expenses:Fees", CASH],
-            f"Write rejected: {NET} buys BTC that Assets:Exchange holds at cost with neither a cost nor a price, and "
-            "Beancount balanced it by filling Expenses:Fees, which was given no amount, with 0.001 BTC: the units have "
-            "no cost basis beside the lot and a sale at cost cannot reduce them. For a purchase, record the cost per "
-            "unit: 'Assets:Exchange 0.099 BTC {COST USD}'.",
-        ),
     ],
-    ids=["paid-with-a-lot", "priced", "fee-with-no-amount-in-an-account-new-to-the-coin"],
+    ids=["paid-with-a-lot", "priced"],
 )
 def test_other_refusals_keep_their_words(tmp_path: Path, content: str, postings: list[str], says: str) -> None:
     assert _refusal(_ledger(tmp_path, content), *postings) == says
