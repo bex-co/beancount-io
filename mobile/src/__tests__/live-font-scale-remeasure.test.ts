@@ -8049,19 +8049,16 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.emptyMessage}",
     ],
   ],
-  // MerchantRow: stacked/row name, recurring badge, subtitle, recurring
-  // amount/meta, and last date (w23-routine/268).
+  // MerchantRow: name, recurring badge, recurring amount, date, and subtitle
+  // (w23-routine/268).
   [
     "screens/merchants-screen/merchant-row.tsx",
     [
-      "{styles.name}",
+      "{[styles.name, inRecurringSection && !stacked && styles.nameBesideAmount]}",
       "{styles.badgeText}",
-      "{styles.name}",
-      "{styles.badgeText}",
+      "{styles.amount}",
+      "{[styles.date, trailingOverdue && styles.overdue, dateBesideName && styles.dateBesideName]}",
       "{styles.subtitle}",
-      "{[styles.amount, stacked && styles.amountStacked]}",
-      "{[styles.meta, trailingOverdue && styles.overdueMeta, stacked && styles.metaStacked]}",
-      "{[styles.date, stacked && styles.dateStacked]}",
     ],
   ],
   // LedgerDrawer, DrawerIdentityRow, and DrawerMenuRow (w23-routine/269).

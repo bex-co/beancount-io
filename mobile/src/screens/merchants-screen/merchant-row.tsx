@@ -1,5 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
+  LayoutChangeEvent,
   StyleSheet,
   Text,
   View,
@@ -25,6 +26,13 @@ import { ColorTheme } from "@/types/theme-props";
 import { type MerchantListItem } from "./selectors/merchant-sections";
 import { merchantRowText } from "./merchant-row-text";
 
+/**
+ * The least of its name a row keeps beside the date, at the default text size:
+ * about nine characters. A plain date beside a badge leaves more in every
+ * language on a 390 pt screen: 76 pt for "28 de mar. de 2026", the widest.
+ */
+const MIN_NAME_WIDTH = 72;
+
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
     row: {
@@ -38,7 +46,22 @@ const getStyles = (theme: ColorTheme) =>
     },
     middle: {
       flex: 1,
-      marginEnd: space.sm,
+    },
+    // Two texts at the ends of one line while both fit whole; the second moves
+    // to a line of its own, under the first, when they do not
+    // (w23-routine/476).
+    line: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      justifyContent: "space-between",
+      columnGap: space.sm,
+    },
+    // The name's share beside the amount. With the icon it is half of the row,
+    // as on Transactions (`ROW_AMOUNT_SHARE`).
+    nameBesideAmount: {
+      flexGrow: 1,
+      flexBasis: "42%",
     },
     // Accessibility-text-size variant: the trailing date/amount block moves
     // under the icon+name column instead of competing with it for width. The
@@ -54,18 +77,7 @@ const getStyles = (theme: ColorTheme) =>
     },
     trailingStacked: {
       alignItems: "flex-start",
-      maxWidth: "100%",
       marginTop: 2,
-    },
-    dateStacked: {
-      marginTop: 2,
-      textAlign: LEADING_TEXT_ALIGN,
-    },
-    amountStacked: {
-      textAlign: LEADING_TEXT_ALIGN,
-    },
-    metaStacked: {
-      textAlign: LEADING_TEXT_ALIGN,
     },
     nameRow: {
       flexDirection: "row",
@@ -111,37 +123,31 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black80,
       textAlign: LEADING_TEXT_ALIGN,
     },
-    trailing: {
-      alignItems: "flex-end",
-      flexShrink: 0,
-      maxWidth: "42%",
-    },
     amount: {
       fontSize: fontSizes.sm,
       lineHeight: 18,
       fontWeight: fontWeights.medium,
       color: theme.black90,
       fontVariant: ["tabular-nums"],
-      textAlign: "right",
+      textAlign: LEADING_TEXT_ALIGN,
     },
-    meta: {
+    date: {
       marginTop: 2,
       fontSize: fontSizes.sm,
       lineHeight: 18,
       color: theme.black80,
       fontVariant: ["tabular-nums"],
-      textAlign: "right",
+      textAlign: LEADING_TEXT_ALIGN,
     },
-    overdueMeta: {
+    overdue: {
       color: theme.error,
       fontWeight: fontWeights.medium,
     },
-    date: {
-      fontSize: fontSizes.sm,
-      lineHeight: 18,
-      color: theme.black80,
-      fontVariant: ["tabular-nums"],
+    // Centered on both lines of the row, not under one of them.
+    dateBesideName: {
       flexShrink: 0,
+      marginTop: 0,
+      marginStart: space.sm,
     },
   });
 
@@ -155,6 +161,7 @@ interface MerchantRowProps {
 /**
  * Directory row: brand logo, payee, count (or recurring cadence/amount/next),
  * optional RECURRING badge on general-list rows, overdue tint on the next date.
+ * No date is ever cut: what does not fit beside another text goes under it.
  */
 export function MerchantRow({
   item,
@@ -164,7 +171,7 @@ export function MerchantRow({
   const baseStyles = useThemeStyle(getStyles);
   const { t, locale } = useTranslations();
   const today = useToday();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width: windowWidth } = useWindowDimensions();
   const styles = useMemo(
     () => relaxLineHeights(baseStyles, fontScale),
     [baseStyles, fontScale],
@@ -181,89 +188,103 @@ export function MerchantRow({
     accessibilityLabel,
   } = merchantRowText(item, t, locale, today, primaryCurrency);
 
-  const leading = (
-    <>
-      <AccountTypeIcon postings={[]} payee={merchant.payee} />
-      <View style={styles.middle}>
-        {showBadge && stacked ? (
-          <View style={styles.nameColumn}>
-            <Text key={`name-stacked-${fontScale}`} style={styles.name}>
-              {merchant.payee}
-            </Text>
-            <View
-              style={[styles.badge, styles.badgeStacked]}
-              testID="merchant-recurring-badge"
-            >
-              <Text key={`badge-stacked-${fontScale}`} style={styles.badgeText}>
-                {t("merchantsRecurringBadge")}
-              </Text>
-            </View>
-          </View>
-        ) : (
-          <View style={styles.nameRow}>
-            <Text
-              key={`name-${fontScale}`}
-              style={styles.name}
-              numberOfLines={stacked ? undefined : 1}
-            >
-              {merchant.payee}
-            </Text>
-            {showBadge ? (
-              <View style={styles.badge} testID="merchant-recurring-badge">
-                <Text key={`badge-${fontScale}`} style={styles.badgeText}>
-                  {t("merchantsRecurringBadge")}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        )}
-        <Text
-          key={`subtitle-${fontScale}`}
-          style={styles.subtitle}
-          numberOfLines={1}
-        >
-          {subtitle}
-        </Text>
-      </View>
-    </>
-  );
+  const dateText = inRecurringSection ? trailingMeta : lastDate;
 
-  const trailing = inRecurringSection ? (
-    <View style={[styles.trailing, stacked && styles.trailingStacked]}>
-      {trailingAmount ? (
-        <Text
-          key={`amount-${fontScale}`}
-          style={[styles.amount, stacked && styles.amountStacked]}
-          numberOfLines={stacked ? undefined : 1}
-        >
-          {trailingAmount}
-        </Text>
-      ) : null}
-      {trailingMeta ? (
-        <Text
-          key={`meta-${fontScale}`}
-          style={[
-            styles.meta,
-            trailingOverdue && styles.overdueMeta,
-            stacked && styles.metaStacked,
-          ]}
-          // Stacked, the line has the row's full width but must still reflow:
-          // "Next Aug 31, 2027" otherwise loses its year at the largest sizes.
-          numberOfLines={stacked ? undefined : 1}
-        >
-          {trailingMeta}
-        </Text>
-      ) : null}
+  // An All merchants date stands beside the name and badge, unless that cuts
+  // the name to less than its least share: Russian "Запланировано на 1 янв.
+  // 2027 г." left no name at all. It then goes beside the count. The journal
+  // rows count the characters of their mono amounts to decide this; the system
+  // face has no fixed advance, so the row looks at how wide its name came out
+  // and remembers the contents that crowded it (w23-routine/476).
+  const contents = [
+    windowWidth,
+    fontScale,
+    locale,
+    merchant.payee,
+    showBadge,
+    dateText,
+  ].join("|");
+  const [crowdedBy, setCrowdedBy] = useState("");
+  const dateBesideName =
+    !inRecurringSection && !stacked && crowdedBy !== contents;
+  const widths = useRef<Partial<Record<"line" | "name" | "badge", number>>>({});
+  const measure = (box: "line" | "name" | "badge") =>
+    inRecurringSection || stacked
+      ? undefined
+      : (event: LayoutChangeEvent) => {
+          widths.current[box] = event.nativeEvent.layout.width;
+          const { line, name } = widths.current;
+          const badge = showBadge ? widths.current.badge : 0;
+          if (line === undefined || name === undefined || badge === undefined) {
+            return;
+          }
+          // A cut name leaves nothing of its line, give or take a point for
+          // frames rounded to whole pixels.
+          const gap = showBadge ? space.xs : 0;
+          const cut = name + gap + badge > line - 1;
+          if (dateBesideName && cut && name < MIN_NAME_WIDTH * fontScale) {
+            setCrowdedBy(contents);
+          }
+        };
+
+  const name = (
+    <Text
+      key={`name-${fontScale}`}
+      style={[
+        styles.name,
+        inRecurringSection && !stacked && styles.nameBesideAmount,
+      ]}
+      onLayout={measure("name")}
+      numberOfLines={stacked ? undefined : 1}
+    >
+      {merchant.payee}
+    </Text>
+  );
+  const badge = showBadge ? (
+    <View
+      style={[styles.badge, stacked && styles.badgeStacked]}
+      onLayout={measure("badge")}
+      testID="merchant-recurring-badge"
+    >
+      <Text
+        key={`badge-${fontScale}`}
+        style={styles.badgeText}
+        numberOfLines={stacked ? undefined : 1}
+      >
+        {t("merchantsRecurringBadge")}
+      </Text>
     </View>
-  ) : lastDate ? (
+  ) : null;
+  // Neither is ever cut: one wider than a whole line wraps.
+  const amount =
+    inRecurringSection && trailingAmount ? (
+      <Text key={`amount-${fontScale}`} style={styles.amount}>
+        {trailingAmount}
+      </Text>
+    ) : null;
+  const date = dateText ? (
     <Text
       key={`date-${fontScale}`}
-      style={[styles.date, stacked && styles.dateStacked]}
-      numberOfLines={1}
+      style={[
+        styles.date,
+        trailingOverdue && styles.overdue,
+        dateBesideName && styles.dateBesideName,
+      ]}
     >
-      {lastDate}
+      {dateText}
     </Text>
   ) : null;
+
+  const icon = <AccountTypeIcon postings={[]} payee={merchant.payee} />;
+  const count = (
+    <Text
+      key={`subtitle-${fontScale}`}
+      style={styles.subtitle}
+      numberOfLines={1}
+    >
+      {subtitle}
+    </Text>
+  );
 
   return (
     <TouchableOpacity
@@ -273,8 +294,46 @@ export function MerchantRow({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
     >
-      {stacked ? <View style={styles.stackedMain}>{leading}</View> : leading}
-      {trailing}
+      {stacked ? (
+        <>
+          <View style={styles.stackedMain}>
+            {icon}
+            <View style={styles.middle}>
+              <View style={styles.nameColumn}>
+                {name}
+                {badge}
+              </View>
+              {count}
+            </View>
+          </View>
+          <View style={styles.trailingStacked}>
+            {amount}
+            {date}
+          </View>
+        </>
+      ) : (
+        <>
+          {icon}
+          <View style={styles.middle}>
+            {inRecurringSection ? (
+              <View style={styles.line}>
+                {name}
+                {amount}
+              </View>
+            ) : (
+              <View style={styles.nameRow} onLayout={measure("line")}>
+                {name}
+                {badge}
+              </View>
+            )}
+            <View style={styles.line}>
+              {count}
+              {dateBesideName ? null : date}
+            </View>
+          </View>
+          {dateBesideName ? date : null}
+        </>
+      )}
     </TouchableOpacity>
   );
 }

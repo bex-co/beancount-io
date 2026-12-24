@@ -105,12 +105,6 @@ const CASES: Case[] = [
     surface: { theme: "white" },
   },
   {
-    name: "merchant row metadata",
-    file: "screens/merchants-screen/merchant-row.tsx",
-    text: "meta",
-    surface: { theme: "white" },
-  },
-  {
     name: "merchant row date",
     file: "screens/merchants-screen/merchant-row.tsx",
     text: "date",
