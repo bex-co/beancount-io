@@ -1,5 +1,6 @@
 import { cleanFreeText } from "@/common/clean-free-text";
 import { isDraftDirty } from "@/common/draft-dirty";
+import { useTopOnNewSearch } from "@/common/hooks/use-top-on-new-search";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { matchSuggestions } from "./match-suggestions";
 import React, { useMemo, useRef, useState } from "react";
@@ -170,6 +171,11 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
 
   const showSkeleton = !!suggestionsLoading && matches.length === 0;
 
+  const suggestionsRef = useRef<ScrollView>(null);
+  useTopOnNewSearch(value, showSkeleton ? null : matches, () =>
+    suggestionsRef.current?.scrollTo({ y: 0, animated: false }),
+  );
+
   // Back and swipe-back ask before they drop typed text, as on every other
   // edit screen: only Save or a suggestion hands it to the form
   // (w23-routine/369). Compared as it would be saved, so text typed back to
@@ -197,6 +203,7 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
   const suggestionsList =
     matches.length > 0 || showSkeleton ? (
       <ScrollView
+        ref={suggestionsRef}
         style={styles.suggestionsScroll}
         contentContainerStyle={styles.suggestionsContent}
         keyboardShouldPersistTaps="handled"

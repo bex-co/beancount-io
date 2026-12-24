@@ -226,6 +226,8 @@ function load(relative: string): any {
           useDebouncedValue: (value: any) => value,
         };
       if (id.endsWith("/use-theme-style")) return { useThemeStyle };
+      if (id.endsWith("/use-top-on-new-search"))
+        return { useTopOnNewSearch: () => undefined };
       if (id.endsWith("/use-translations"))
         return {
           useTranslations: () => ({ t: (key: string) => key, locale: "en" }),

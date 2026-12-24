@@ -96,6 +96,9 @@ function openScreen(multiline: boolean, initialValue?: string) {
     "@/common/hooks/use-stack-keyboard-offset": {
       useStackKeyboardOffset: () => 0,
     },
+    "@/common/hooks/use-top-on-new-search": {
+      useTopOnNewSearch: () => undefined,
+    },
     "@/common/hooks/use-unsaved-changes-guard": {
       useUnsavedChangesGuard: (
         dirty: boolean,

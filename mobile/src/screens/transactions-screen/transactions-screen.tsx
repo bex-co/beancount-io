@@ -9,6 +9,7 @@ import { parseFormatDate } from "@/common/format-util";
 import { useToday } from "@/common/hooks/use-today";
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
 import { useLedgerRootNames } from "@/common/hooks/use-ledger-root-names";
+import { useTopOnNewSearch } from "@/common/hooks/use-top-on-new-search";
 import { useMemo, useCallback, useRef, useState } from "react";
 import { CardLoadFailure } from "@/components/card-load-failure";
 import { LoadMoreFailed } from "@/components/load-more-failed";
@@ -187,6 +188,21 @@ const TransactionList = () => {
   const filterQuery = useMemo(
     () => toFilterQuery(filters, parseFormatDate(today), roots),
     [filters, today, roots],
+  );
+
+  // A link, a tag chip or Filters narrows the list from outside it, wherever it
+  // was scrolled to. By what is asked for, not `filterQuery`, which also moves
+  // at midnight, and not the settled search, which follows the reader's scroll.
+  useTopOnNewSearch(
+    JSON.stringify([
+      searchFilterForLedger(scopedSearch, ledgerId, searchReset, openedSearch),
+      filters,
+    ]),
+    null,
+    () =>
+      listRef.current
+        ?.getScrollResponder()
+        ?.scrollTo({ y: 0, animated: false }),
   );
 
   const { data, loading, error, refetch, fetchMore, networkStatus } =

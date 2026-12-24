@@ -25,6 +25,7 @@ import {
 } from "@/common/theme";
 import { contentColumn } from "@/common/content-column";
 import { useThemeStyle } from "@/common/hooks";
+import { useTopOnNewSearch } from "@/common/hooks/use-top-on-new-search";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useToast } from "@/common/hooks/use-toast";
 import { ColorTheme } from "@/types/theme-props";
@@ -33,7 +34,11 @@ import { LEADING_TEXT_ALIGN, leadingInputTextAlign } from "@/common/rtl";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { LoadingTile } from "@/components/loading-tile";
 import { useDiscovery } from "./use-discovery";
-import { filterLedgers, type DiscoveryTab } from "./discovery-store";
+import {
+  filterLedgers,
+  type DiscoveryItem,
+  type DiscoveryTab,
+} from "./discovery-store";
 import { DiscoveryTabs } from "./discovery-tabs";
 import { ledgerRowDescription } from "./ledger-row-description";
 import { ledgerRowAccessibilityLabel } from "./ledger-row-label";
@@ -172,6 +177,13 @@ export function LedgerSelectionScreen() {
       : tab === "explore"
         ? state.items
         : filterLedgers(state.items, query);
+  const listRef = useRef<FlatList<DiscoveryItem>>(null);
+  const answered = !tabStale && !waitingForSearch && !state.loading;
+  useTopOnNewSearch(
+    JSON.stringify([tab, query.trim()]),
+    answered ? items.map(({ id }) => id) : null,
+    () => listRef.current?.scrollToOffset({ offset: 0, animated: false }),
+  );
   // A star that fails after the user left (a slow connection, then Back) must
   // not toast over whatever screen is showing now (w21/300).
   const showError = () => {
@@ -280,6 +292,7 @@ export function LedgerSelectionScreen() {
         ) : null}
       </View>
       <FlatList
+        ref={listRef}
         data={items}
         keyExtractor={(item) => item.id}
         // Capped centered column on iPad; a no-op on phones (w21/m2).

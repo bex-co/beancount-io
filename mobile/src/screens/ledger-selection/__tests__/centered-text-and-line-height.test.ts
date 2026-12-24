@@ -110,6 +110,9 @@ function load(file: string): Record<string, any> {
       useThemeStyle: (fn: (t: typeof theme) => unknown) => fn(theme),
     },
     "@/common/hooks/use-reduce-motion": { useReduceMotion: () => false },
+    "@/common/hooks/use-top-on-new-search": {
+      useTopOnNewSearch: () => undefined,
+    },
     "@/common/hooks/use-translations": {
       useTranslations: () => ({ t: (key: string) => key }),
     },

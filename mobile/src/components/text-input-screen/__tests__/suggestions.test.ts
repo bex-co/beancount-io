@@ -77,6 +77,9 @@ function load() {
     "./match-suggestions": require("../match-suggestions"),
     "@/common/clean-free-text": require("../../../common/clean-free-text"),
     "@/common/draft-dirty": require("../../../common/draft-dirty"),
+    "@/common/hooks/use-top-on-new-search": {
+      useTopOnNewSearch: () => undefined,
+    },
     "@/common/hooks/use-unsaved-changes-guard": {
       useUnsavedChangesGuard: () => {},
     },

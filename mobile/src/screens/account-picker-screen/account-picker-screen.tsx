@@ -81,6 +81,7 @@ import {
   createdAccountName,
 } from "./create-account-prefill";
 import { useLedgerRootNames } from "@/common/hooks/use-ledger-root-names";
+import { useTopOnNewSearch } from "@/common/hooks/use-top-on-new-search";
 import { useRouteParams } from "@/common/hooks/use-route-params";
 
 const SKELETON_ROW_WIDTHS = [200, 160, 220, 140, 180, 210, 150, 190];
@@ -480,12 +481,16 @@ function AccountPickerScreenComponent(): JSX.Element {
 
   scrollToSelectedRef.current = scrollToSelected;
 
-  // A new query or chip re-lays the list out, so a retry aimed at the old
-  // layout must not fire into the new one. Declared before the effect that
-  // starts the scroll, so mounting cancels nothing it just scheduled.
-  useEffect(() => {
-    stopScrollingToSelected(false);
-  }, [query, activeRoot, stopScrollingToSelected]);
+  const shownRows = useMemo(
+    () => visibleSections.flatMap(({ title, data }) => [title, ...data]),
+    [visibleSections],
+  );
+  // The user taking over, as in `onScrollBeginDrag`: a scroll still on its way to
+  // the current account must not fire into the new rows, or once they are gone.
+  useTopOnNewSearch(JSON.stringify([activeRoot, query]), shownRows, () => {
+    stopScrollingToSelected(true);
+    listRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: false });
+  });
 
   // Bring the caller's current account into view once, on the browse list.
   useEffect(() => {

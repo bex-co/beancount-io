@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BackHandler,
   Image,
@@ -39,6 +39,7 @@ import {
   useTheme,
 } from "@/common/theme";
 import { useThemeStyle, useToast } from "@/common/hooks";
+import { useTopOnNewSearch } from "@/common/hooks/use-top-on-new-search";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { getServerUrl } from "@/common/vars/server-url";
 import { buildLedgerUrl } from "@/common/app-links/build-ledger-url";
@@ -62,6 +63,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { useCurrentUser } from "@/common/hooks/use-current-user";
 import {
   type DrawerLedger,
+  type LedgerOwnerSection,
   drawerListFooter,
   getDrawerSections,
 } from "./drawer-ledgers";
@@ -540,6 +542,19 @@ export function LedgerDrawer({
       getDrawerSections(drawerLedgers, currentLedger, showFilter ? query : ""),
     [drawerLedgers, currentLedger, showFilter, query],
   );
+  const listRef =
+    useRef<SectionList<DrawerLedger, LedgerOwnerSection<DrawerLedger>>>(null);
+  useTopOnNewSearch(
+    query,
+    drawerSections.flatMap(({ owner, data: rows }) => [
+      owner,
+      ...rows.map(({ fullName }) => fullName),
+    ]),
+    () =>
+      listRef.current
+        ?.getScrollResponder()
+        ?.scrollTo({ y: 0, animated: false }),
+  );
   const filteredEmpty = drawerSections.length === 0 && query.trim() !== "";
   const listFooter = drawerListFooter({
     error,
@@ -902,6 +917,7 @@ export function LedgerDrawer({
           ) : null}
 
           <SectionList
+            ref={listRef}
             style={styles.ledgerList}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
