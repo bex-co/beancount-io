@@ -87,6 +87,10 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
+- [729](./729.md) — Burn and runway are absurd on books kept with the skill suite's own receivable and payable accounts (794 months where the cash lasts 4): `bea report cash-flow` puts customer receipts under investing and supplier payments under financing, and neither the skill nor the report's text says so (A1; routine cli-qa, 2026-12-24; major)
+- [730](./730.md) — A paid invoice is listed as still owed when its number is all digits: the invoices skill's `--meta 'invoice:1042'` writes a number, its batch writes text, and the open-invoice and aging reads split them (A1; routine cli-qa, 2026-12-24; major)
+- [731](./731.md) — `bea report holdings` values a balance through a second currency that the balance sheet, `balance` and `overview` refuse, so one deposit is 770.00 USD and "no USD price at any date" (A1; routine cli-qa, 2026-12-24; minor)
+- [732](./732.md) — `bea add transaction` answers a cost of goods sold typed without `{}` with the form for selling shares; followed, COGS is the sale price and the margin becomes a capital gain (A1; routine cli-qa, 2026-12-24; minor)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [632](./blocked/632.md) — Hosted capital gains (REST, GraphQL, MCP) have the same whole-number fallback from `4e6ae3c48`; mirror whatever 631 settles (A1; routine cli-qa, 2026-12-21; hosted half of 631, read from code) — **blocked:** fixed in `cbe2d51be`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [622](./blocked/622.md) — Hosted capital gains (REST, GraphQL, MCP) have the same `{{total}}` running split and compound-cost gap from `203daf0be`; mirror whatever 621 settles (A1; routine cli-qa, 2026-12-20; hosted half of 621, read from code) — **blocked:** fixed in `4e6ae3c48`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
