@@ -38,7 +38,10 @@ import {
   useGetLedgerEntryContextQuery,
   useUpdateLedgerEntrySourceSliceMutation,
 } from "@/generated-graphql/graphql";
-import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
+import {
+  invalidateLedgerData,
+  ledgerRevisionVar,
+} from "@/common/apollo/invalidate-ledger";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
 import {
@@ -510,6 +513,11 @@ const EditTransactionBody = ({
                 : undefined,
           });
           if (failure.kind === "conflict") {
+            // The detail screen behind follows the revision: it reads its entry
+            // again now, while still covered, and shows it as changed or
+            // removed instead of as it was (w23-routine/492). It then refreshes
+            // the lists itself, so doing that here too would read them twice.
+            ledgerRevisionVar(ledgerRevisionVar() + 1);
             // A draft is never discarded without asking: reload is a choice.
             setSaveError(t(wording.conflict));
             Alert.alert("", t(wording.conflict), [

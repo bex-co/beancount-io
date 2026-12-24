@@ -3,22 +3,17 @@
  * lost what was typed until the entry was read again in the same way. Runs the
  * real screen and the real editor; see `editor-harness.ts`.
  */
-import path from "path";
 import {
-  SRC,
   bridge,
-  editorLockModules,
-  load,
   mount,
   nodes,
   page,
   pass,
-  react,
   reset,
   stub,
   type,
 } from "../../../components/code-editor/__tests__/fixtures/editor-harness";
-import * as errorCodes from "../../../common/graphql-error-codes";
+import { loadScreen, type RaisedAlert } from "./fixtures/edit-transaction";
 
 const SLICE = `2026-08-20 * "Whole Foods"
   Assets:Cash  -62.10 USD
@@ -39,7 +34,7 @@ const gone = Object.assign(new Error("NOT_FOUND"), {
 });
 
 let answer: (outcome: typeof opened | Error) => void;
-let alerts: { title: string; buttons: any[] }[];
+let alerts: RaisedAlert[];
 let copies: string[];
 let label: string;
 let save: () => void;
@@ -48,10 +43,6 @@ let dirty: boolean;
 let removed: boolean;
 let screen: ReturnType<typeof mount>;
 
-const same = { t: (key: string) => key };
-const router = {};
-const navigation = {};
-const isHere = () => true;
 const client = { query: async () => ({ data: {} }) };
 const confirmWrite = async () => ({ ok: false });
 const refetch = async () => {
@@ -62,63 +53,24 @@ const refetch = async () => {
   return { data: outcome };
 };
 
-const { EditTransactionScreen } = load(
-  path.join(__dirname, "..", "edit-transaction-screen.tsx"),
+const { EditTransactionScreen } = loadScreen(
+  "edit-transaction-screen",
+  (alert) => alerts.push(alert),
   {
-    react,
-    "react-native": {
-      Alert: {
-        alert: (title: string, _message?: string, buttons: any[] = []) =>
-          alerts.push({ title, buttons }),
-      },
-      Platform: { OS: "ios" },
-      StyleSheet: { create: (styles: unknown) => styles },
-      Pressable: "Pressable",
-      Text: "Text",
-      View: "View",
-      useWindowDimensions: () => ({ fontScale: 1 }),
-    },
     "expo-clipboard": {
       setStringAsync: async (copy: string) => copies.push(copy),
-    },
-    "expo-router": {
-      Stack: { Screen: "Stack.Screen" },
-      useRouter: () => router,
-      useNavigation: () => navigation,
     },
     "@apollo/client": {
       useApolloClient: () => client,
       useReactiveVar: () => "alice/books",
     },
-    "@/common/graphql-error-codes": errorCodes,
-    "@/common/hooks/use-is-here": { useIsHere: () => isHere },
-    "@/common/hooks/use-translations": { useTranslations: () => same },
-    "@/common/hooks/use-route-params": {
-      useRouteParams: () => ({ entryHash: "e1", ledgerId: "alice/books" }),
-    },
-    "@/common/route-ledger": { bindRouteLedger: () => ({ status: "bound" }) },
-    "@/common/hooks/use-ledger-access": {
-      useLedgerAccess: () => ({ canWrite: true }),
+    "@/common/apollo/invalidate-ledger": {
+      invalidateLedgerData: stub,
+      ledgerRevisionVar: () => 0,
     },
     "@/common/hooks/use-ledger-write": { useLedgerWrite: () => confirmWrite },
     "@/common/hooks/use-unsaved-changes-guard": {
       useUnsavedChangesGuard: (unsaved: boolean) => (dirty = unsaved),
-    },
-    "@/common/theme": {
-      fontSizes: {},
-      headerActionStyle: () => ({}),
-      useTheme: () => ({ colorTheme: { editor: { dark: false } } }),
-    },
-    "@/components/keyboard-accessory-bar/use-keyboard-height": {
-      useKeyboardHeight: () => 0,
-    },
-    "@/components/code-editor/code-editor": {
-      __esModule: true,
-      default: "CodeEditor",
-    },
-    ...editorLockModules,
-    "@/components/route-ledger-unavailable": {
-      RouteLedgerUnavailable: "RouteLedgerUnavailable",
     },
     "@/generated-graphql/graphql": {
       useGetLedgerEntryContextQuery: () => ({
@@ -129,16 +81,7 @@ const { EditTransactionScreen } = load(
       useUpdateLedgerEntrySourceSliceMutation: () => [stub],
     },
     "./save-failure": { selectOutcomeFailure: () => ({ kind: "conflict" }) },
-    "./editor-wording": require("../editor-wording"),
-    "./relocate-entry": require("../relocate-entry"),
-    "./reload-outcome": require("../reload-outcome"),
   },
-  (id) =>
-    /^@\/(components\/code-editor|screens\/transaction-detail-screen\/selectors)\//.test(
-      id,
-    )
-      ? require(path.join(SRC, id.slice(2)))
-      : stub,
 );
 
 const text = (): string => page.view.state.doc.toString();
