@@ -2448,7 +2448,16 @@ gets the lot its cost names, per unit or in total, whichever line the lot
 stands on; postings whose costs do not tell the lots apart (`{}`, or two lots
 at one cost) take them in the order the lots leave the transaction. One refusal
 names every posting to rewrite. Units bought in the same transaction, or given
-up as a fee, are no part of the move. Into an account holding none of the
+up as a fee, are no part of the move: a purchase keeps the transaction's own day
+and is not named. A return of capital and a spin-off put the lot back at another
+cost and keep its date too, so with the date left out they are refused the same
+way, and the posting to write has the cost typed and the lot's date
+(`Assets:Broker 10 VTI {95.00 USD, 2023-01-10}` beside `Assets:Cash 50.00 USD`).
+Units back at another cost are a sale and a repurchase, which writes, only when
+the transaction books the difference: an account under the ledger's income root
+(`name_income`) takes at least half of it, or an expense account does for a
+loss. Cash, another lot, an equity account or a dividend beside the move
+realizes nothing. Into an account holding none of the
 commodity yet, the same move gets this refusal rather than Beancount's
 `Failed to categorize posting 2`. Out of an account booked `"NONE"`
 (or under `option "booking_method" "NONE"`), which matches no lot, a posting
@@ -2464,8 +2473,8 @@ match, the refusal lists the account's lots and asks for the cost and date of
 the one moved. A reduction larger than the holding is written as before.
 `add transactions` names such a row at `postings.<i>.cost`. A move that writes
 a date, even the transaction's own, still writes, as do a sale with a price that
-buys the commodity back, a buy-back at another cost whose difference goes to a
-gains leg, a purchase, and a swap into another commodity. Other
+buys the commodity back, a buy-back at another cost whose difference is booked
+as income, a purchase, and a swap into another commodity. Other
 directive types keep their explicit dates. Only `add transaction`
 defaults the date to today; the other types require it. The transaction flag
 defaults to `*`; `!` marks an entry for review.

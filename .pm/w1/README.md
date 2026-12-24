@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [704](./704.md) — A return of capital or spin-off with an undated new lot is written and re-dates the shares to the entry's day, so a long-term sale reports as "30 days (short)" (A1; routine cli-qa, 2026-12-23; gap in 555)
 - [705](./705.md) — A return of capital on one of two lots, or a ticker change, is answered with advice for a sale; followed, it writes a gain or loss that never happened (A1; routine cli-qa, 2026-12-23; rest of 697 and 699)
 - [706](./706.md) — A purchase or swap quoted in the coin received (`0.1 BTC` beside `-6000.00 USD @@ 0.1 BTC`) adds coin with no cost beside the account's lot, so selling the whole balance is refused later (A1; found checking 703, 2026-12-23; limit of 703, gap in 440 and 457)
 - [707](./707.md) — A sale with `{}` priced in another currency than its lot is told "No position matches", beside the lot that matches, with no advice; without the `{}` it is told to price it in the lot's currency (A1; found checking 703, 2026-12-23; gap in 437 and 441)
