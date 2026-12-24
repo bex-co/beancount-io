@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [722](./722.md) — On an `auto_accounts` ledger, `bea import` blocks rows older than an account's first use and says to re-date an open no file holds; `bea add` writes the same entry (A1; found by 717's worker, 2026-12-24)
 - [723](./723.md) — `PRINT FROM OPEN ON` after an exchange with a blank leg writes a 28-digit opening balance, so every report of the new year's file prints 26 decimals (A1; found by 718's worker, 2026-12-24)
 - [724](./724.md) — `bea ask` writes a pad that hides a debt's dropped sign or counts the closing day twice, with no warning in the confirmation; `bea add balance` refuses both (A1; found by 720's worker, 2026-12-24)
 - [725](./725.md) — `bea import` writes a Python importer's pad that counts the closing day's own transactions twice; `bea add balance` refuses the same date (A1; found by 720's worker, 2026-12-24)

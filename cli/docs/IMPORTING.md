@@ -311,7 +311,8 @@ line), and one dated before the account's opening is refused as `invalid`, namin
 the opening date and its location, with `--apply` exiting **1**. An
 inactive account's row names the `close` or `open` and its line, and says to
 re-date it or to point the rule, category or `--default-account` at an open
-account. Each row names all its missing and inactive accounts together, so
+account. An `open` that a plugin made is on no line, so the row names the plugin
+instead. Each row names all its missing and inactive accounts together, so
 fixing one does not reveal another on the next preview. When the source account opens
 after the row and carries init's `Opening balances` transaction on that open
 date, the reason also names that transaction and its location: review and move
@@ -328,7 +329,11 @@ open …`) unless the working directory's own `main.bean` is that ledger, so it
 acts on the right books wherever it is pasted. "Opened"
 is read from the ledger as the import would leave it: an account a plugin such
 as `auto_accounts` opens on first use, or one whose `open` the importer returns
-in the same batch, does not block its rows. On a ledger that loads
+in the same batch, does not block its rows. Nor does a row older than that first
+use, last year's export for example: it moves the plugin's `open` back. If the
+account has an `Opening balances` transaction on the day the plugin opened it, a
+note asks you to review that transaction as above. A plugin that opens the
+account on a later day all the same still blocks the row. On a ledger that loads
 `beancount.plugins.nounused` (or `pedantic`) the printed line ends in
 `--allow-errors`, because that plugin reports an account until something uses
 it; the account staged that way does not block the import that first posts to

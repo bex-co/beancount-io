@@ -235,7 +235,7 @@ def answer(
         parse_encoding,
         parse_mapping,
     )
-    from bea_engine.ledger.reader import entry_generated, forget_source_lines, shared_locations
+    from bea_engine.ledger.reader import declared_entry, entry_generated, forget_source_lines, shared_locations
     from bea_engine.ofx_importer import OfxImporter
 
     if duplicates not in {"review", "skip", "include"}:
@@ -573,7 +573,6 @@ def answer(
     padded_rows = 0
     # Balance rows no pad can fill, beside lots at cost (w1/592).
     costed_rows = 0
-    texts: list[str] = []
     conflicts = False
     # Which side a conflicting id came from: the ledger, or an earlier row of
     # this same export (banks do reuse ids within one file).
@@ -602,6 +601,23 @@ def answer(
     # shut for CSV/OFX references against hand-written ledger entries.
     reused_spellings = {(name, value) for name, _, value in reused_here}
     first_uses = _first_uses(entries, Transaction)
+
+    def opened_by(opened: Any) -> str | None:
+        """The plugin that dated this `open`, or None for one a ledger file or a row of this import holds.
+
+        Its line has to open that account on that day: a plugin can point its
+        open at a line it read, such as an entry's or the parent account's open.
+        """
+        row = _import_row(opened)
+        stated = declared_entry(opened) if row is None else entries[row - 1]
+        if isinstance(stated, Open) and stated.date == opened.date:
+            if normalize_entry_strings(stated).account == normalize_entry_strings(opened).account:
+                return None
+        if row is not None:
+            return f"a plugin reading row {row} of this import"
+        if stated is not None:
+            return f"a plugin reading the {type(stated).__name__.lower()} {_where(opened)}"
+        return ledger_write._plugin_origin(opened, "open", {}, {}) or "a plugin"
 
     # Each transfer another account's import wrote has one other side here, and
     # each row is the other side of at most one transfer (w5/821, w5/882).
@@ -795,8 +811,6 @@ def answer(
     stage_opens = reports_unused_accounts(options)
     # Blocked rows with what they were before the block, for the second look below.
     held: list[tuple[dict[str, Any], Any, str, str | None, str | None]] = []
-    # The rows this import writes so far, which an assertion after them counts.
-    included: list[Any] = []
     balance_rows: list[tuple[dict[str, Any], Any]] = []
     # Every row with the entry it proposes, for what raw mode leaves undone.
     row_entries: list[tuple[dict[str, Any], Any]] = []
@@ -1020,12 +1034,10 @@ def answer(
                 windows=windows,
                 lifecycles=lifecycles,
                 opening_balances=opening_balances,
+                opened_by=opened_by,
             )
             if blocked_reason is not None:
                 status, reason, include = "blocked", blocked_reason, False
-        if include:
-            texts.append(text)
-            included.append(entry)
         row_dict: dict[str, Any] = {
             "row": index + 1,
             "status": status,
@@ -1056,25 +1068,6 @@ def answer(
         if status == "blocked":
             held.append((row_dict, entry, *unblocked, currency_column))
 
-    # Written through the batch validation, which a pad passes: a wrong
-    # statement amount in a currency an already used pad has not padded was
-    # filled with a backdated adjustment, exit 0 (w5/871). Judged against the
-    # whole batch, not the rows visited before it: a newest-first export lists
-    # the assertion before the receipts it follows, and booked a stale 200 EUR
-    # as true while blocking the correct 250 EUR (w5/951).
-    for row_dict, balance in balance_rows:
-        padded = _padded_balance_reason(balance, existing, included, errors, options, ledger=file)
-        if padded is None:
-            continue
-        reason, at_cost = padded
-        position = next(i for i, kept in enumerate(included) if kept is balance)
-        del included[position], texts[position]
-        row_dict.update(status="blocked", reason=reason, include=False)
-        if at_cost:
-            costed_rows += 1
-        else:
-            padded_rows += 1
-
     # The ledger before the import is not the whole answer to "is this account
     # open": `auto_accounts` opens whatever a transaction posts to, and an
     # importer may return the `open` beside its first transaction. Blocking on
@@ -1082,17 +1075,33 @@ def answer(
     # ledger, with an `add open` remedy its convention never writes, while
     # `bea add transaction` to the same account succeeded (w5/134). So the
     # accounts are read again from the ledger as the import would leave it.
+    # So is the day a plugin opened one: `auto_accounts` dates it by the first
+    # entry there is, which an older row moves back. Last year's export was
+    # refused with "re-date that open", at a line in no file (w1/722).
     opened_after = open_currencies
-    if any(name not in open_currencies for _, entry, *_ in held for name, _ in _entry_accounts(entry)):
-        proposed_rows = [row for row in rows if row["include"] or row["status"] == "blocked"]
+
+    def before_plugins_open(entry: Any) -> bool:
+        return any(opened_by(opened) is not None for _, opened in _late_opens(entry, windows))
+
+    # A close would move that open back too, but the ledger uses the account
+    # after it: the row stays blocked, and closes nothing for the others.
+    unsettled = [row for row in held if not (isinstance(row[1], Close) and before_plugins_open(row[1]))]
+    if any(
+        before_plugins_open(entry) or any(name not in open_currencies for name, _ in _entry_accounts(entry))
+        for _, entry, *_ in unsettled
+    ):
+        reviewed = {row["row"] for row, *_ in unsettled}
+        proposed_rows = [row for row in rows if row["include"] or row["row"] in reviewed]
         entries_after = _entries_after(
             snapshot, target, original, [row["entry"] for row in proposed_rows], [row["row"] for row in proposed_rows]
         )
-        after = _open_currencies(entries_after, Open)
-        windows_after = _active_windows(entries_after)
+        # A plugin that fails on these rows opens nothing: its accounts are read as they stand.
+        after = {**open_currencies, **_open_currencies(entries_after, Open)}
+        windows_after = {**windows, **_active_windows(entries_after)}
         lifecycles_after = ledger_write._lifecycles(entries_after, snapshot.contents)
         opened_after = after
-        for row_dict, entry, was, why, currency_column in held:
+        reviews: dict[str, None] = {}
+        for row_dict, entry, was, why, currency_column in unsettled:
             still = _blocked_reason(
                 entry,
                 after,
@@ -1107,13 +1116,37 @@ def answer(
                 windows=windows_after,
                 lifecycles=lifecycles_after,
                 opening_balances=opening_balances,
+                opened_by=opened_by,
             )
             if still is None:
                 row_dict.update(status=was, reason=why, include=True)
+                for name, opened in _late_opens(entry, windows):
+                    reviews.update(dict.fromkeys(_opening_reviews(name, opened, opening_balances)))
             else:
                 row_dict["reason"] = still
-        texts = [row["entry"] for row in rows if row["include"]]
+        notes.extend(reviews)
 
+    # Written through the batch validation, which a pad passes: a wrong
+    # statement amount in a currency an already used pad has not padded was
+    # filled with a backdated adjustment, exit 0 (w5/871). Judged against the
+    # whole batch, not the rows visited before it: a newest-first export lists
+    # the assertion before the receipts it follows, and booked a stale 200 EUR
+    # as true while blocking the correct 250 EUR (w5/951). So the rows the
+    # second look let in count too.
+    included = [entry for row, entry in row_entries if row["include"]]
+    for row_dict, balance in balance_rows:
+        padded = _padded_balance_reason(balance, existing, included, errors, options, ledger=file)
+        if padded is None:
+            continue
+        reason, at_cost = padded
+        included = [entry for entry in included if entry is not balance]
+        row_dict.update(status="blocked", reason=reason, include=False)
+        if at_cost:
+            costed_rows += 1
+        else:
+            padded_rows += 1
+
+    texts = [row["entry"] for row in rows if row["include"]]
     shown = [row["entry"] for row in rows if row["include"] or row["status"] == "blocked"]
     proposed = ledger_write.decoded_append(target, original, shown)
     # A pad passes the validation below, so a debt a statement prints as a
@@ -3667,6 +3700,7 @@ def _blocked_reason(
     windows: dict[str, tuple[Any, Any]] | None = None,
     lifecycles: dict[str, list[Any]] | None = None,
     opening_balances: dict[tuple[str, Any], list[Any]] | None = None,
+    opened_by: Callable[[Any], str | None] = lambda opened: None,
 ) -> str | None:
     """Why a transaction cannot be written, or None when its accounts allow it.
 
@@ -3717,7 +3751,7 @@ def _blocked_reason(
         verb = "is" if len(missing) == 1 else "are"
         remedy = unread_root() or f"Run: {'; '.join(remedies)}."
         reasons.append(f"{noun} {quoted} {verb} not open. {remedy}")
-    inactive = _inactive_reason(entry, windows or {}, first_uses, source, lifecycles, opening_balances)
+    inactive = _inactive_reason(entry, windows or {}, first_uses, source, lifecycles, opening_balances or {}, opened_by)
     if inactive is not None:
         reasons.append(inactive)
     if reasons:
@@ -3813,19 +3847,39 @@ def _opening_balances(entries: list[Any], source: str, equity_root: str) -> dict
     return balances
 
 
+def _late_opens(entry: Any, windows: dict[str, tuple[Any, Any]]) -> list[tuple[str, Any]]:
+    """Each account of the row that must be active on its date and opens after it, with that open."""
+    names = dict.fromkeys(name for name, _ in _entry_accounts(entry, active_only=True))
+    return [(name, windows[name][0]) for name in names if name in windows and entry.date < windows[name][0].date]
+
+
+def _opening_reviews(name: str, opened: Any, opening_balances: dict[tuple[str, Any], list[Any]]) -> list[str]:
+    """The opening transactions on the day `name` opens, which may count an older row's amount already (w5/692)."""
+    return [
+        f"Review the 'Opening balances' transaction dated {balance.date} ({_where(balance)}): "
+        "move or restate it to describe the balance before the imported history and avoid "
+        "counting that history twice."
+        for balance in opening_balances.get((name, opened.date), [])
+    ]
+
+
 def _inactive_reason(
     entry: Any,
     windows: dict[str, tuple[Any, Any]],
     first_uses: dict[str, tuple[Any, list[str] | None]],
     source: str | None,
-    lifecycles: dict[str, list[Any]] | None = None,
-    opening_balances: dict[tuple[str, Any], list[Any]] | None = None,
+    lifecycles: dict[str, list[Any]] | None,
+    opening_balances: dict[tuple[str, Any], list[Any]],
+    opened_by: Callable[[Any], str | None],
 ) -> str | None:
     """Why a posting's account cannot take this row's date, though it is opened.
 
     Only "is there an `open`" was asked, so a rule account closed before the
     row, or opened after it, previewed the row as ready and then failed the
     whole `--apply` with exit 1, valid rows and all (w5/339).
+
+    An open that `opened_by` says a plugin dated is on no line to re-date, so
+    the reason names the plugin, as `add` does (w1/722).
     """
     reasons = []
     for name in dict.fromkeys(name for name, _ in _entry_accounts(entry, active_only=True)):
@@ -3834,17 +3888,19 @@ def _inactive_reason(
             continue
         opened, closed = window
         if entry.date < opened.date:
-            earliest = first_uses.get(name, (entry.date, None))[0]
-            reasons.append(
-                f"Account '{name}' opens {opened.date} ({_where(opened)}), after this row's "
-                f"{entry.date}. Re-date that open to {min(earliest, entry.date)} or earlier."
-            )
-            for balance in (opening_balances or {}).get((name, opened.date), []):
+            if plugin := opened_by(opened):
                 reasons.append(
-                    f"Review the 'Opening balances' transaction dated {balance.date} ({_where(balance)}): "
-                    "move or restate it to describe the balance before the imported history and avoid "
-                    "counting that history twice."
+                    f"Account '{name}' opens {opened.date} by {plugin}, not by a line in the ledger, after this "
+                    f"row's {entry.date}. Correct the row date, change the ledger lines that plugin reads, or "
+                    "import into an account that is open by then."
                 )
+            else:
+                earliest = first_uses.get(name, (entry.date, None))[0]
+                reasons.append(
+                    f"Account '{name}' opens {opened.date} ({_where(opened)}), after this row's "
+                    f"{entry.date}. Re-date that open to {min(earliest, entry.date)} or earlier."
+                )
+            reasons += _opening_reviews(name, opened, opening_balances)
         if closed is not None and entry.date > closed.date:
             # close_tree's child close has no editable ledger line. Share
             # add's attribution and point to the written parent's close.
