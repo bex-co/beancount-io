@@ -6,8 +6,9 @@ one ledger file nothing else includes", and `init --existing .` wrote an
 `AGENTS.md` describing that include as the whole ledger. A hint names the
 encrypted file and never runs gpg, which can open a passphrase prompt;
 `init --existing` decrypts it to describe it, so it reads which files it
-includes. A fake `gpg` on PATH stands in for the real decryption and records
-each call, as in the tests beside this one.
+includes. A write through such an include says the same instead of advising to
+open the root's accounts a second time (w1/702). A fake `gpg` on PATH stands in
+for the real decryption and records each call, as in the tests beside this one.
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ from pathlib import Path
 
 import pytest
 
+from bea_engine.ledger import appending
+from bea_engine.protocol import LedgerError
 from cli import context, output
 from cli.commands.init import _refuse_shadowed_root
 from cli.errors import ConflictError
@@ -338,3 +341,211 @@ def test_guards_and_writes_do_not_decrypt_or_stop_at_an_encrypted_ledger(tmp_pat
     added = _bea(tmp_path, books / "vault", "--file", "own.bean", *note)
     assert added.returncode == 0, added.stderr
     assert _decrypted(tmp_path) == set()
+
+
+TEA = ("add", "transaction", "Tea", "--date", "2025-03-01", "-p", "Expenses:Food 3 USD", "-p", "Assets:Bank")
+
+
+def _open(account: str) -> tuple[str, ...]:
+    return ("add", "open", "--account", account, "--date", "2025-01-01")
+
+
+def _unread(books: Path, name: str, root: str = "main.bean.gpg") -> str:
+    """What a write on `name` that needs an account from the unread `root` is told."""
+    holds = "is encrypted" if root.endswith(".gpg") else "includes an encrypted file"
+    return (
+        f"{root} beside {name} {holds}, and bea has not looked inside; if it includes {name}, run against that root: "
+        f"bea --file {books / root} <command> --into {name}. Otherwise {name} must open the accounts it uses."
+    )
+
+
+def _may_open(books: Path, name: str, account: str) -> str:
+    return (
+        f"main.bean.gpg beside {name} is encrypted, and bea has not looked inside; if it includes {name}, it may "
+        f"already open {account}, and a second open of an account is an error. To check, run bea --file "
+        f"{books / 'main.bean.gpg'} check."
+    )
+
+
+def test_a_write_on_an_include_names_its_encrypted_root_instead_of_opening_the_accounts_again(tmp_path: Path) -> None:
+    books = _books(tmp_path, ENCRYPTED_ROOT, gpg=FAILS)
+
+    refused = _bea(tmp_path, books, "--file", "2025.bean", *TEA)
+    as_json = _bea(tmp_path, books, "--json", "--file", "2025.bean", *TEA)
+    opening = _bea(tmp_path, books, "--file", "2025.bean", *_open("Assets:Bank"))
+    updating = _bea(
+        tmp_path, books, "--file", "2025.bean", "update", "transaction", "--id", "2025.bean:1", "--flag", "!"
+    )
+
+    details = json.loads(as_json.stdout or as_json.stderr)["error"]["details"]
+    assert [line.rpartition("unknown account ")[2] for line in details[:-1]] == [
+        "'Assets:Bank' Same problem on 1 more line: 5.",
+        "'Expenses:Food' Same problem on 1 more line: 5.",
+    ]
+    assert details[-1] == _unread(books, "2025.bean")
+    for result in (refused, opening, updating):
+        assert result.returncode == 1, result.stdout
+        assert result.stderr.count("main.bean.gpg beside") == 1
+        assert result.stderr.strip().endswith(_unread(books, "2025.bean"))
+        assert "add open" not in result.stderr
+    assert (books / "2025.bean").read_text() == LUNCH
+    assert _decrypted(tmp_path) == set()
+
+    # The command it names writes, and the whole ledger still passes.
+    _use_gpg(tmp_path, DECRYPTS)
+    followed = _bea(tmp_path, books, "--file", str(books / "main.bean.gpg"), *TEA, "--into", "2025.bean")
+    assert followed.returncode == 0, followed.stderr
+    assert '"Tea"' in (books / "2025.bean").read_text()
+    checked = _bea(tmp_path, books, "--file", "main.bean.gpg", "check")
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+def test_add_open_beside_an_encrypted_root_writes_and_says_how_to_check(tmp_path: Path) -> None:
+    books = _books(tmp_path, ENCRYPTED_ROOT, gpg=FAILS)
+
+    first = _bea(tmp_path, books, "--json", "--file", "2025.bean", *_open("Assets:Bank"), "--allow-errors")
+    # The file opens every account it uses once this one is written.
+    last = _bea(tmp_path, books, "--file", "2025.bean", *_open("Expenses:Food"))
+
+    assert first.returncode == last.returncode == 0, first.stderr + last.stderr
+    assert json.loads(first.stdout)["data"]["warnings"][1:] == [
+        _unread(books, "2025.bean"),
+        _may_open(books, "2025.bean", "Assets:Bank"),
+    ]
+    assert last.stderr.strip() == _may_open(books, "2025.bean", "Expenses:Food")
+    assert _decrypted(tmp_path) == set()
+
+    _use_gpg(tmp_path, DECRYPTS)
+    checked = _bea(tmp_path, books, "--file", str(books / "main.bean.gpg"), "check")
+    assert checked.returncode == 1 and "Duplicate open directive for Assets:Bank" in checked.stderr
+
+
+@pytest.mark.parametrize(
+    ("status", "args"),
+    [
+        (1, ("add", "balance", "-a", "Assets:Bank", "--amount", "8 USD", "--date", "2026-02-01")),
+        (1, ("add", "close", "-a", "Assets:Bank", "--date", "2026-02-01")),
+        (2, ("add", "custom", "-t", "budget", *("-v", "account:Expenses:Food"), *("-v", "text:monthly"))),
+        (1, ("add", "transactions", "--from", "rows.json")),
+        (2, ("import", "bank.csv", "--csv", "auto", "--account", "Assets:Bank")),
+        (0, ("import", "euro.csv", "--csv", "auto", "--account", "Assets:Bank")),
+    ],
+    ids=["balance", "close", "budget", "bulk", "import-no-currency", "import-blocked"],
+)
+@pytest.mark.parametrize("as_json", [False, True], ids=["text", "json"])
+def test_every_write_on_a_new_include_names_the_encrypted_root(
+    tmp_path: Path, status: int, args: tuple[str, ...], as_json: bool
+) -> None:
+    # A new year's file, which opens nothing and posts nothing yet.
+    books = _books(tmp_path, {"main.bean.gpg": 'include "20*.bean"\n' + OPENS, "2026.bean": ""}, gpg=FAILS)
+    postings = [
+        {"account": "Expenses:Food", "units": {"number": "3", "currency": "USD"}},
+        {"account": "Assets:Bank", "units": {"number": "-3", "currency": "USD"}},
+    ]
+    (books / "rows.json").write_text(json.dumps([{"date": "2026-02-01", "narration": "Tea", "postings": postings}]))
+    (books / "bank.csv").write_text("Date,Description,Amount\n2026-02-01,Tea,-3.00\n")
+    (books / "euro.csv").write_text("Date,Description,Amount,Currency\n2026-02-01,Tea,-3.00,EUR\n")
+    if "budget" in args:
+        args = (*args, "-v", "amount:300 USD", "--date", "2026-02-01")
+
+    result = _bea(tmp_path, books, *(["--json"] if as_json else []), "--file", "2026.bean", *args)
+
+    answer = result.stdout + result.stderr
+    assert result.returncode == status, answer
+    assert _unread(books, "2026.bean") in answer
+    assert "add open" not in answer
+    assert (books / "2026.bean").read_text() == ""
+    assert _decrypted(tmp_path) == set()
+
+
+def test_text_ask_proposes_gets_the_same_notes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    books = _books(tmp_path, {**ENCRYPTED_ROOT, "2026.bean": ""}, gpg=FAILS)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
+
+    with pytest.raises(LedgerError) as refused:
+        appending.answer(books / "2025.bean", LUNCH, dry_run=True)
+    proposed = appending.answer(books / "2026.bean", OPENS.partition("option")[0] + LUNCH, dry_run=True)
+
+    assert refused.value.details[-1] == _unread(books, "2025.bean")
+    assert not any("add open" in line for line in refused.value.details)
+    assert proposed["warnings"] == [_may_open(books, "2026.bean", "Assets:Bank, Expenses:Food")]
+    assert _decrypted(tmp_path) == set()
+
+
+def test_an_unrelated_encrypted_ledger_changes_no_write_on_a_complete_one(tmp_path: Path) -> None:
+    complete = OPENS + LUNCH
+    books = _books(tmp_path, {"other.bean.gpg": OPENS, "home.bean": complete, "main.bean": ""}, gpg=FAILS)
+
+    written = _bea(tmp_path, books, "--file", "home.bean", *TEA)
+    opened = _bea(tmp_path, books, "--file", "home.bean", *_open("Assets:Cash"))
+    typo = ("add", "note", "-a", "Assets:Wallet", "-m", "x", "--date", "2025-07-01")
+    unknown = _bea(tmp_path, books, "--file", "home.bean", *typo)
+    # A `main.bean` is a root by its name, and the encrypted file no more than its neighbor.
+    default = _bea(tmp_path, books, *typo)
+
+    assert (written.returncode, written.stderr) == (opened.returncode, opened.stderr) == (0, "")
+    for result, bea in ((unknown, "bea --file home.bean"), (default, "bea")):
+        assert result.returncode == 1
+        assert result.stderr.strip().endswith(
+            f"To create it, use {bea} add open --account Assets:Wallet --date YYYY-MM-DD."
+        )
+        assert "encrypted" not in result.stderr
+    assert _decrypted(tmp_path) == set()
+
+
+def test_an_encrypted_root_is_named_from_a_year_folder_below_it(tmp_path: Path) -> None:
+    books = _books(tmp_path, {"main.bean.gpg": 'include "2025/*.bean"\n' + OPENS, "2025/01.bean": LUNCH}, gpg=FAILS)
+    clause = "../main.bean.gpg is encrypted, and bea has not looked inside; if it includes 01.bean, run "
+    root = books / "main.bean.gpg"
+
+    read = _bea(tmp_path, books / "2025", "--file", "01.bean", "check")
+    write = _bea(tmp_path, books / "2025", "--file", "01.bean", *TEA)
+
+    assert read.stderr.strip().endswith(f"{clause}with --file {root} to read the whole ledger.")
+    assert write.stderr.strip().endswith(
+        f"{clause}against that root: bea --file {root} <command> --into 2025/01.bean. Otherwise 01.bean must open the "
+        "accounts it uses."
+    )
+    assert _decrypted(tmp_path) == set()
+
+
+def test_a_write_is_checked_against_a_plaintext_root_whose_accounts_are_encrypted(tmp_path: Path) -> None:
+    root = 'include "accounts.bean.gpg"\ninclude "2025.bean"\n'
+    books = _books(tmp_path, {"home.bean": root, "accounts.bean.gpg": OPENS, "2025.bean": LUNCH}, gpg=FAILS)
+
+    unreadable = _bea(tmp_path, books, "--file", "2025.bean", *TEA)
+    _use_gpg(tmp_path, DECRYPTS)
+    written = _bea(tmp_path, books, "--file", "2025.bean", *TEA)
+    opened = _bea(tmp_path, books, "--file", "2025.bean", *_open("Assets:Bank"))
+
+    # The file to run with is the root, not the encrypted one it includes.
+    assert unreadable.returncode == 1
+    assert unreadable.stderr.strip().endswith(_unread(books, "2025.bean", "home.bean"))
+    assert written.returncode == 0, written.stderr
+    assert "is checked against that whole ledger" in written.stderr
+    assert opened.returncode == 1 and "Duplicate open directive for Assets:Bank" in opened.stderr
+
+
+def test_wording_a_message_never_runs_gpg_on_a_file_a_ledger_nearby_includes(tmp_path: Path) -> None:
+    hidden = {"home.bean": 'include "private.bean.gpg"\n' + OPENS, "private.bean.gpg": 'include "2025.bean"\n'}
+    books = _books(tmp_path, {**hidden, "2025.bean": LUNCH, "whole.bean": OPENS})
+
+    checked = _bea(tmp_path, books, "--file", "2025.bean", "check")
+    listed = _bea(tmp_path, books, "--file", "2025.bean", "list", "transaction")
+    into = _bea(tmp_path, books, "--file", "2025.bean", *TEA, "--into", "2025.bean")
+    typo = _bea(tmp_path, books, "--file", "whole.bean", *TEA[:-1], "Assets:Bnk", "--into", "whole.bean")
+
+    read = (
+        "home.bean beside 2025.bean includes an encrypted file, and bea has not looked inside; if it includes "
+        f"2025.bean, run with --file {books / 'home.bean'} to read the whole ledger."
+    )
+    assert checked.stderr.strip().endswith(read)
+    assert read in listed.stderr
+    assert into.stderr.strip().endswith(_unread(books, "2025.bean", "home.bean"))
+    assert typo.returncode == 1 and "Did you mean Assets:Bank? To create it, use " in typo.stderr
+    assert _decrypted(tmp_path) == set()
+
+    # Which ledger a write is checked against still depends on what gpg shows.
+    written = _bea(tmp_path, books, "--file", "2025.bean", *TEA)
+    assert written.returncode == 0, written.stderr
+    assert f"2025.bean is included by {books / 'home.bean'}; " in written.stderr

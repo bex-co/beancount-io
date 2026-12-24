@@ -18,7 +18,7 @@ import shlex
 import time as host_time
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta, timezone
@@ -1733,6 +1733,7 @@ class CsvImporter:
         skip: int = 0,
         delimiter_source: str = "--delimiter",
         ledger: Path | None = None,
+        unread_root: Callable[[], str | None] = lambda: None,
         time_per_row: bool = False,
         headerless: bool = False,
         recalled_settings: str | None = None,
@@ -1742,6 +1743,8 @@ class CsvImporter:
         self._headerless = headerless
         # A remedy to paste names the ledger it is about (w5/838, as w5/619).
         self._bea = bea_command(ledger) if ledger is not None else "bea"
+        # What to run instead of an `add open` when an encrypted ledger nearby may open the account (w1/702).
+        self._unread_root = unread_root
         if not _has_year_directive(date_format):
             shorthand = _locale_shorthand(date_format)
             if shorthand is not None:
@@ -2431,7 +2434,8 @@ class CsvImporter:
                         f"Declare one with {self._bea} add commodity --date YYYY-MM-DD --currency CODE, then "
                         f"{self.naming(None)}."
                         if self._source_open
-                        else f"Open {self._account} for one currency first: {self._bea} add open "
+                        else self._unread_root()
+                        or f"Open {self._account} for one currency first: {self._bea} add open "
                         f"--account {self._account} --currency CODE --date YYYY-MM-DD."
                     )
                     raise UsageError(f"{where}: no currency column, and the ledger knows no commodity yet. {remedy}")

@@ -546,20 +546,27 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
         closes = [entry for entry in candidate if isinstance(entry, Close)]
         # An account closed by the budget's date takes no posting it could match (w1/467).
         live = budget_live_opens(opens, closes, budget.date_start)
+        unread: list[str] = []
         reason = _unopened_budget_account(account, [entry.account for entry in live])
         if reason is not None and budget_subtree(account, opens):
             reason, remedy = _closed_budget_account(account, budget.date_start, closes, live, staged)
         elif reason is not None:
-            remedy = "Budget an account the ledger opens, or a parent of one; open the account first (bea add open)"
+            remedy = "Budget an account the ledger opens, or a parent of one"
+            # An encrypted root may open it already, so opening it here is no advice to give (w1/702).
+            if hint := write.unread_root_hint(snapshot, write.destination(file, into)):
+                unread = [hint]
+            else:
+                remedy += "; open the account first (bea add open)"
         elif (refused := _unmatched_budget_currency(account, budget.currency, live, staged)) is not None:
             reason, remedy = refused
         else:
             return
         if not allow_errors:
             raise protocol.UsageError(
-                f"{reason} {remedy}; or pass --allow-errors to record the budget anyway. Nothing was written."
+                f"{reason} {remedy}; or pass --allow-errors to record the budget anyway. Nothing was written.",
+                details=unread,
             )
-        unmatched.append(f"{reason} {remedy}.")
+        unmatched.extend([f"{reason} {remedy}.", *unread])
 
     text = writer.custom_text(entry)
     with write.locked_graph(file, write.destination(file, into), deciding=True):
@@ -575,7 +582,7 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
         answered = _appended(
             file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot, validated=validated
         )
-    answered["warnings"] = [*resigned, *answered["warnings"], *unmatched]
+    answered["warnings"] = list(dict.fromkeys([*resigned, *answered["warnings"], *unmatched]))
     return answered | _FRESH
 
 
@@ -1328,7 +1335,7 @@ def _balance(
         # The balance can complete a staged pad or be this account's first
         # use under nounused. Other errors still gate strict callers; final
         # validation must clear the transient error (w5/664).
-        raise write.preexisting_refusal(errors, ledger_errors)
+        raise write.preexisting_refusal(errors, ledger_errors, ledger=snapshot, target=target)
     # A pad can make validation succeed even when the assertion is a
     # duplicate or conflicts. Decide before either write path (w5/659).
     # Judged by what the files declare, not the plugin's view of them (w5/993).
@@ -2304,7 +2311,7 @@ def _price(
     entries, errors, options = managed_load.load_file(file, snapshot=snapshot, check_types=True)
     ledger_errors = format_errors(errors, file)
     if ledger_errors and strict_read:
-        raise write.preexisting_refusal(errors, ledger_errors)
+        raise write.preexisting_refusal(errors, ledger_errors, ledger=snapshot, target=target)
     local_prices: list[Price] = []
     reciprocal_prices: list[Price] = []
     managed_sources: set[str] = set()

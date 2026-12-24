@@ -273,11 +273,13 @@ def answer(
     if any(ledger_write.is_syntax_error(error) for error in errors) or (
         not allow_errors and not all(ledger_write.is_unused_open(error) for error in errors)
     ):
-        raise ledger_write.preexisting_refusal(errors, format_errors(errors, file))
+        raise ledger_write.preexisting_refusal(errors, format_errors(errors, file), ledger=snapshot, target=target)
 
     logs = io.StringIO()
     notes: list[str] = []
     roots = ledger_roots(options)
+    # Asked for only by a row or setting that needs an account the ledger does not open.
+    unread_root = functools.cache(lambda: ledger_write.unread_root_hint(snapshot, target))
     csv_mode = csv_mapping is not None
     ofx_mode = ofx
     nocode_mode = csv_mode or ofx_mode
@@ -319,6 +321,7 @@ def answer(
             skip=skip,
             delimiter_source=delimiter_source,
             ledger=file,
+            unread_root=unread_root,
             time_per_row=time_per_row,
             headerless=headerless,
             recalled_settings=recalled_settings,
@@ -1010,6 +1013,7 @@ def answer(
                 first_uses,
                 stage_opens,
                 ledger=file,
+                unread_root=unread_root,
                 source=account if nocode_mode else None,
                 currency_column=currency_column,
                 csv_importer=csv_importer,
@@ -1096,6 +1100,7 @@ def answer(
                 first_uses,
                 stage_opens,
                 ledger=file,
+                unread_root=unread_root,
                 source=account if nocode_mode else None,
                 currency_column=currency_column,
                 csv_importer=csv_importer,
@@ -3486,6 +3491,7 @@ def _blocked_reason(
     stage_opens: bool = False,
     *,
     ledger: Path,
+    unread_root: Callable[[], str | None],
     source: str | None = None,
     currency_column: str | None = None,
     csv_importer: CsvImporter | None = None,
@@ -3501,7 +3507,8 @@ def _blocked_reason(
     that posts there. `stage_opens` is a ledger loading `nounused`, where the
     open is refused until used unless staged with `--allow-errors`. An account
     under a root the ledger does not use (from a Python importer) gets no
-    `add open` remedy: that command would refuse it too. `currency_column`
+    `add open` remedy: that command would refuse it too. Nor does one that
+    `unread_root`, an encrypted ledger nearby, may open (w1/702). `currency_column`
     is the CSV column that named this row's commodity, if one did, and
     `csv_importer` the CSV run's importer, which writes the options to paste.
     """
@@ -3539,7 +3546,8 @@ def _blocked_reason(
         quoted = ", ".join(f"'{name}'" for name in missing)
         noun = "Account" if len(missing) == 1 else "Accounts"
         verb = "is" if len(missing) == 1 else "are"
-        reasons.append(f"{noun} {quoted} {verb} not open. Run: {'; '.join(remedies)}.")
+        remedy = unread_root() or f"Run: {'; '.join(remedies)}."
+        reasons.append(f"{noun} {quoted} {verb} not open. {remedy}")
     inactive = _inactive_reason(entry, windows or {}, first_uses, source, lifecycles, opening_balances)
     if inactive is not None:
         reasons.append(inactive)

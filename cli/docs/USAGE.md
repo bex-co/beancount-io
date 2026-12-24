@@ -157,9 +157,12 @@ gives the same hint. An encrypted ledger file there (`main.bean.gpg`,
 one, so when other ledger files sit beside it, the hint names them all, says
 that an encrypted one may include the others, and asks for the root. A read
 that fails on a file without opens for the accounts it uses, other than
-`main.bean` or `main.beancount`, names the encrypted ledger files beside it
-for the same reason. Running with no ledger in the working directory suggests
-`bea init books` only when the folder holds no ledger file at all, no
+`main.bean` or `main.beancount`, names the encrypted ledger files in its folder
+and the three above it for the same reason, and a plaintext ledger there that
+includes an encrypted file. A refused write on such a file does too (see
+[Adding directives](#adding-directives)). Running with no ledger in the
+working directory suggests `bea init books` only when the folder holds no
+ledger file at all, no
 `main.bean` one directory down, and no ledger in the three folders above it
 (stopping at `.git`). From an empty folder inside existing books, such as
 their `documents` folder, the hint names those books' root instead, since new
@@ -2049,6 +2052,21 @@ through the root above it. When two roots define what the file reads, whether
 they include it directly or through a shared intermediate such as one year
 index, the write exits **2** listing both, whatever the files are named; pick
 one with `--file` and `--into`.
+
+An encrypted root (`main.bean.gpg`) is not looked for this way, since only gpg
+could tell what it includes. A write on `2025.bean` beside it is checked against
+`2025.bean` alone, so an account the root opens is unknown there. When the file
+lacks opens for accounts it uses, or opens none yet, the refusal does not advise
+`bea add open`, which would open the account a second time. It names the
+encrypted file, says that bea has not looked inside, and gives the command that
+works if that file includes this one:
+`bea --file main.bean.gpg <command> --into 2025.bean`. `bea add open` on such a
+file still writes, since the two may be unrelated, and warns that the encrypted
+one may open the account already: `bea --file main.bean.gpg check` tells. All
+writes agree, `import` and `ask` included, and none runs gpg to say this. A
+plaintext ledger nearby that includes an encrypted file is different: which
+ledger the write is checked against can depend on what that file includes and
+opens, so a write with no `--into` decrypts it in memory.
 
 `update` uses the same governing-root discovery, then locates entries across
 that whole ledger and edits each in its existing file. It does not infer an

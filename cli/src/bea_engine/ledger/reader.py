@@ -170,6 +170,15 @@ def decryption_failure(filename: str) -> str | None:
     return _decrypted(filename)[1]
 
 
+#: The files gpg has decrypted in this process, whose text needs no second run.
+_OPENED: set[str] = set()
+
+
+def is_decrypted(filename: str) -> bool:
+    """Whether this process already holds the file's plaintext, so that reading it starts no gpg (w1/702)."""
+    return filename in _OPENED
+
+
 @cache
 def _decrypted(filename: str) -> tuple[str | None, str | None]:
     """`(plaintext, None)`, or `(None, why gpg failed)`; `(None, None)` for plaintext that is not UTF-8.
@@ -184,7 +193,9 @@ def _decrypted(filename: str) -> tuple[str | None, str | None]:
     # Upstream's own decryption, never a staged load's stand-in (`staged_plaintext`).
     read_encrypted_file = getattr(encryption.read_encrypted_file, "__wrapped__", encryption.read_encrypted_file)
     try:
-        return read_encrypted_file(filename).removeprefix("\ufeff"), None
+        text = read_encrypted_file(filename).removeprefix("\ufeff")
+        _OPENED.add(filename)
+        return text, None
     except OSError as exc:
         if exc.filename == "gpg":  # `Popen` could not start the program itself
             if isinstance(exc, FileNotFoundError):

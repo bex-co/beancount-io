@@ -597,7 +597,8 @@ def _gate_load_errors(errors: list[Any], file: Path, *, allow_errors: bool) -> N
     neither that nothing was written nor the remedy (w1/378).
     """
     if errors and not allow_errors:
-        raise ledger_write.preexisting_refusal(errors, format_errors(errors, file))
+        ledger = ledger_write.LedgerSnapshot.capture(file)
+        raise ledger_write.preexisting_refusal(errors, format_errors(errors, file), ledger=ledger)
 
 
 def _generated(entry: Any, shared: frozenset[tuple[str, int]]) -> bool:

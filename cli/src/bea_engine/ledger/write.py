@@ -28,7 +28,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_DOWN, Decimal, Inexact, InvalidOperation, localcontext
 from fractions import Fraction
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -282,7 +282,8 @@ class LedgerSnapshot:
             # An encrypted member keeps its ciphertext for conflict checks and
             # staged loads, and is never read as source text (w5/671); its
             # includes are read from its plaintext, held in memory (w1/512).
-            for _, _, name in _includes(snapshot.source(path)):
+            source = discovery.source(snapshot, path) if discovery else snapshot.source(path)
+            for _, _, name in _includes(source):
                 if is_url_include_target(name):
                     # A URL is a managed price request or a refusal the load
                     # reports, never a local file glob: `https://example.com/x`
@@ -2174,10 +2175,13 @@ def _balance_recovery_hints(
     snapshot: LedgerSnapshot | None,
     line_counts: dict[Path, int],
     filenames: dict[Path, Path] | None = None,
+    unread_hint: Callable[[], str | None] = lambda: None,
 ) -> list[str]:
     held = book_units(entries, balance.account, balance.amount.currency, balance.date)
     sign = negated_credit_hint(balance.account, balance.amount.number, held, balance.amount.currency, options)
-    steps = _balance_recovery_steps(balance, source, root, entries, options, snapshot, line_counts, filenames)
+    steps = _balance_recovery_steps(
+        balance, source, root, entries, options, snapshot, line_counts, filenames, unread_hint
+    )
     return [sign, *steps] if sign else steps
 
 
@@ -2400,6 +2404,7 @@ def _balance_recovery_steps(
     snapshot: LedgerSnapshot | None,
     line_counts: dict[Path, int],
     filenames: dict[Path, Path] | None = None,
+    unread_hint: Callable[[], str | None] = lambda: None,
 ) -> list[str]:
     import datetime
 
@@ -2459,6 +2464,9 @@ def _balance_recovery_steps(
                 f"{_location(opened, filenames or {})}, not before this {balance.date} assertion. "
                 "Move that open earlier, or use a later --date. Balance assertions run at the start of the day."
             ]
+        if unread_hint():
+            # Its unknown-account error names the ledger that may open it (w1/702).
+            return []
         return [
             f"Review the assertion date: {balance.account} must be open on an earlier day "
             "before this balance assertion (bea add open, or a later --date). "
@@ -2608,6 +2616,8 @@ class _ErrorRecord:
     lineno: int | None
     hints: list[str]
     source: Path
+    #: Said once after all the errors, where the same one explains several of them (w1/702).
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -5763,6 +5773,7 @@ def _collapse_repeats(records: list[_ErrorRecord]) -> list[str]:
             message += f" Same problem on {len(others)} more line{plural}: {', '.join(others)}."
         messages.append(message)
         messages.extend(occurrences[0].hints)
+    messages.extend(dict.fromkeys(record.note for record in records if record.note))
     return [escape_format_characters(message) for message in messages]
 
 
@@ -5825,6 +5836,13 @@ class _IncluderBudget:
     decrypts: bool = False
     #: The ledgers such a search could not see all of, and why.
     unread: dict[Path, str] = field(default_factory=dict)
+    #: A search that only words a message never starts gpg, which can ask for a passphrase (w1/702).
+    sealed: bool = False
+    #: The encrypted files a sealed search met and left closed, and the ledgers near the target that include one.
+    unopened: set[Path] = field(default_factory=set)
+    holders: dict[Path, None] = field(default_factory=dict)
+    #: What `defining_roots` found: the hint that names a root and the one for no root climb once.
+    roots: dict[Path, list[Path]] = field(default_factory=dict)
 
     def incomplete(self, reason: str) -> IncompleteRootSearch:
         return IncompleteRootSearch(
@@ -5924,12 +5942,34 @@ class _IncluderBudget:
                 self.contents.setdefault(path, content)
         return self.own
 
+    def source(self, snapshot: LedgerSnapshot, path: Path) -> bytes:
+        """A closure file as the loader reads it; empty for an encrypted one a sealed search would need gpg for."""
+        from bea_engine.ledger.reader import is_decrypted
+
+        if self.sealed and is_encrypted_member(path) and not is_decrypted(str(path)):
+            self.unopened.add(path)
+            return b""
+        return snapshot.source(path)
+
     def texts(self, path: Path) -> dict[Path, bytes]:
-        """The files of `path`'s closure; an encrypted one as the loader reads it when this search decrypts."""
+        """The files of `path`'s closure as the loader reads them.
+
+        `capture` decrypted an encrypted one for its includes. Judged by its
+        ciphertext, a root whose accounts are opened there defined nothing, so
+        a write on a file it includes was checked against that file alone (w1/702).
+        """
         snapshot = self.capture(path)
-        if not self.decrypts:
-            return snapshot.contents
-        return {member: snapshot.source(member) for member in snapshot.contents}
+        return {member: self.source(snapshot, member) for member in snapshot.contents}
+
+    def folders(self, folder: Path) -> list[Path]:
+        """The folder and the ones above it a root is looked for in, stopping at one that holds `.git`."""
+        found: list[Path] = []
+        for directory in [folder, *folder.parents][:_INCLUDER_LEVELS]:
+            found.append(directory)
+            self.spend()
+            if (directory / ".git").exists():
+                break
+        return found
 
     def encrypted_ledgers(self, directory: Path) -> list[Path]:
         """The encrypted ledger files in a directory, one named `main` first; none is decrypted here."""
@@ -5981,12 +6021,13 @@ _INCLUDER_SEARCH: ContextVar[_IncluderBudget | None] = ContextVar("includer_sear
 
 
 @contextmanager
-def _includer_search(file: Path) -> Iterator[_IncluderBudget]:
+def _includer_search(file: Path, *, sealed: bool = False) -> Iterator[_IncluderBudget]:
+    """The search under way, or a new one; `sealed` for one that only words a message."""
     current = _INCLUDER_SEARCH.get()
     if current is not None:
         yield current
         return
-    budget = _IncluderBudget(file.resolve())
+    budget = _IncluderBudget(file.resolve(), sealed=sealed)
     token = _INCLUDER_SEARCH.set(budget)
     try:
         yield budget
@@ -6009,14 +6050,7 @@ def _scan_includers(file: Path) -> Iterator[Path]:
     """Yield each nearby includer, refusing when the search is incomplete."""
     with _includer_search(file) as budget:
         target = file.resolve()
-        directories: list[Path] = []
-        for level, directory in enumerate([target.parent, *target.parent.parents]):
-            if level >= _INCLUDER_LEVELS:
-                break
-            directories.append(directory)
-            budget.spend()
-            if (directory / ".git").exists():
-                break
+        directories = budget.folders(target.parent)
         near: list[Path] = []
         for directory in directories:
             near.append(directory)
@@ -6074,6 +6108,8 @@ def _scan_includers(file: Path) -> Iterator[Path]:
                     continue
                 if decrypts:
                     budget.note_unread_members(candidate, included)
+                if directory in directories and not budget.unopened.isdisjoint(included):
+                    budget.holders[resolved] = None
                 if any(budget.same_file(path, target) for path in included if not budget.same_file(path, candidate)):
                     yield resolved
 
@@ -6170,7 +6206,10 @@ def defining_roots(file: Path) -> list[Path]:
                         tops.append(top)
             return tops
 
-        return above(file, frozenset({file.resolve()}))
+        target = file.resolve()
+        if target not in budget.roots:
+            budget.roots[target] = above(file, frozenset({target}))
+        return list(budget.roots[target])
 
 
 def roots_to_describe(snapshot: LedgerSnapshot) -> list[Path]:
@@ -6254,6 +6293,11 @@ def _lacks_opens(own: dict[Path, bytes]) -> bool:
     return _posts_unopened(own) and not any(_PLUGIN_NAME.search(content) for content in own.values())
 
 
+def _opens_nothing(own: dict[Path, bytes]) -> bool:
+    """Whether the closure opens no account, with no plugin that could: a new year's file, before its first entry."""
+    return not _opened_accounts(own) and not any(_PLUGIN_NAME.search(content) for content in own.values())
+
+
 def _defines_in(around: dict[Path, bytes], own: dict[Path, bytes]) -> bool:
     """Whether the files around a closure define what it reads, which makes the closure their leaf.
 
@@ -6323,23 +6367,20 @@ def root_read_hint(file: Path) -> str | None:
     all, never one picked by file-name order (w1/384). A search that cannot
     finish only says so: raised, its refusal replaced the read's own errors
     and exit code, and told a read that nothing was written (w1/424). An
-    encrypted ledger beside the file is named, never decrypted (w1/700).
+    encrypted ledger near the file is named, never decrypted (w1/700).
     """
-    with _includer_search(file) as budget:
+    with _includer_search(file, sealed=True):
         try:
             roots = defining_roots(file)
-            encrypted = [] if roots else _encrypted_beside(file, budget)
+            unread = [] if roots else _unread_roots(LedgerSnapshot.capture(file))
         except IncompleteRootSearch:
             return (
                 f"The search for a root ledger that includes {file.name} did not finish; if one does, run with "
                 "--file and that root to read the whole ledger."
             )
-    if encrypted:
-        one = len(encrypted) == 1
+    if unread:
         return (
-            f"{', '.join(path.name for path in encrypted)} beside {file.name} {'is' if one else 'are'} encrypted, and "
-            f"bea has not looked inside; if {'it' if one else 'one of them'} includes {file.name}, run with "
-            f"--file {shlex.quote(str(encrypted[0]))} to read the whole ledger."
+            f"{_unread_clause(file, unread)}, run with --file {shlex.quote(str(unread[0]))} to read the whole ledger."
         )
     if not roots:
         return None
@@ -6356,20 +6397,108 @@ def root_read_hint(file: Path) -> str | None:
     )
 
 
-def _encrypted_beside(file: Path, budget: _IncluderBudget) -> list[Path]:
-    """The encrypted ledger files in the folder of a file that lacks opens, which one of them may hold.
+def _unread_roots(own: LedgerSnapshot, *, writing: bool = False) -> list[Path]:
+    """The ledgers near one that lacks opens that may be its root, for all bea knows without running gpg.
 
-    None for a `main.bean`, which is a root by its name: the encrypted file is more likely its backup.
+    The encrypted ones in its folder and the ones above it, and a plaintext one
+    there that includes an encrypted file; one that another includes is not
+    listed. A write counts one that opens nothing yet too, such as a new
+    year's. None when a root is known, and none for a `main.bean`, which is a
+    root by its name: the encrypted file is more likely its backup.
     """
-    if file.name in _DEFAULT_ROOTS:
+    from bea_engine.ledger.reader import is_decrypted
+
+    if own.root.name in _DEFAULT_ROOTS:
         return []
-    snapshot = budget.capture(file)
-    if not _lacks_opens({path: snapshot.source(path) for path in snapshot.contents}):
+    texts = {path: own.source(path) for path in own.contents}
+    if not _lacks_opens(texts) and not (writing and _opens_nothing(texts)):
+        return []
+    with _includer_search(own.root, sealed=True) as budget:
+        if defining_roots(own.root):
+            return []
+        found: list[Path] = []
+        for folder in budget.folders(own.root.parent):
+            with suppress(OSError):
+                found.extend(
+                    path
+                    for path in budget.encrypted_ledgers(folder)
+                    if path not in own.contents and not is_decrypted(str(path))
+                )
+        included = {
+            member.resolve()
+            for path in budget.holders
+            for member in budget.capture(path).contents
+            if not budget.same_file(member, path)
+        }
+        return [path for path in [*found, *budget.holders] if path.resolve() not in included]
+
+
+def _unread_clause(file: Path, unread: Sequence[Path]) -> str:
+    """What is known of the ledgers that may include `file`, up to what to do if one does."""
+    beside = all(_same_file(path.parent, file.parent) for path in unread)
+    here = file.parent.resolve()
+    names = [path.name if beside else os.path.relpath(path.parent.resolve() / path.name, here) for path in unread]
+    one = len(unread) == 1
+    encrypted = [is_encrypted_member(path) for path in unread]
+    states = []
+    if any(encrypted):
+        states.append("is encrypted" if one else "are encrypted")
+    if not all(encrypted):
+        states.append("includes an encrypted file" if one else "include an encrypted file")
+    return (
+        f"{', '.join(names)}{f' beside {file.name}' if beside else ''} {' or '.join(states)}, and bea has not looked "
+        f"inside; if {'it' if one else 'one of them'} includes {file.name}"
+    )
+
+
+def unread_root_hint(ledger: LedgerSnapshot, target: Path) -> str | None:
+    """For a write into `target` that needs an account `ledger` does not open: the root that may open it, or None.
+
+    A write on a plaintext include of `main.bean.gpg` is checked against that
+    include alone. Its unknown-account advice was an `add open`, which opened
+    the account a second time and left the root failing `check` (w1/702).
+    """
+    try:
+        unread = _unread_roots(ledger, writing=True)
+    except IncompleteRootSearch:
+        return None
+    if not unread:
+        return None
+    file, root = ledger.root, unread[0]
+    into = os.path.relpath(target.resolve(), root.parent.resolve())
+    return (
+        f"{_unread_clause(file, unread)}, run against that root{', for example' if unread[1:] else ''}: bea --file "
+        f"{shlex.quote(str(root))} <command> --into {shlex.quote(into)}. Otherwise {file.name} must open the accounts "
+        "it uses."
+    )
+
+
+def _root_advice(ledger: Path, snapshot: LedgerSnapshot | None, target: Path) -> tuple[list[str], str | None]:
+    """For a write that needs an account `ledger` does not open: `root_ledger_hints`, or else `unread_root_hint`."""
+    with _includer_search(ledger, sealed=True):
+        known = root_ledger_hints(ledger)
+        return known, None if known or snapshot is None else unread_root_hint(snapshot, target)
+
+
+def _unread_open_notes(texts: Iterable[str], ledger: LedgerSnapshot) -> list[str]:
+    """Say when a root bea cannot read may already open an account that new text opens (w1/702).
+
+    `ledger` is the one before the write, which may leave it lacking no open.
+    """
+    opened = list(dict.fromkeys(name.decode() for text in texts for name in _OPEN_ACCOUNT.findall(text.encode())))
+    if not opened:
         return []
     try:
-        return [path for path in budget.encrypted_ledgers(snapshot.root.parent) if path not in snapshot.contents]
-    except OSError:
+        unread = _unread_roots(ledger, writing=True)
+    except IncompleteRootSearch:
         return []
+    if not unread:
+        return []
+    more = f" and {len(opened) - 3} more" if len(opened) > 3 else ""
+    return [
+        f"{_unread_clause(ledger.root, unread)}, it may already open {', '.join(opened[:3])}{more}, and a second open "
+        f"of an account is an error. To check, run bea --file {shlex.quote(str(unread[0]))} check."
+    ]
 
 
 def _nearest_includers(file: Path) -> list[Path]:
@@ -6475,9 +6604,9 @@ def root_ledger_hints(file: Path) -> list[str]:
     at all (w1/375). Under more than one root it gives the recipe for each,
     never one root picked by file-name order (w1/384). They annotate a write
     already refused, so a search that cannot finish adds none instead of
-    replacing that refusal (w1/424).
+    replacing that refusal (w1/424), and none runs gpg (w1/702).
     """
-    with _includer_search(file):
+    with _includer_search(file, sealed=True):
         try:
             roots = defining_roots(file)
         except IncompleteRootSearch:
@@ -7666,7 +7795,12 @@ def validate_candidate(
     missing_before: set[str] | None = None
     # Finding an including root lexes every sibling ledger's include closure,
     # so it is looked up once, on the first unknown account, not per error.
-    root_hints: list[str] | None = None
+    root_advice = cache(lambda: _root_advice(ledger, snapshot, file))
+
+    def unread_hint() -> str | None:
+        """The ledger bea cannot read that may open the account, named instead of advising `add open` (w1/702)."""
+        return root_advice()[1]
+
     per_file_hinted: set[Path] = set()
     pad_invalid = any(is_invalid_pad_account(error) for error in errors)
     syntax_errors = [error for error in errors if is_syntax_error(error)]
@@ -7721,6 +7855,7 @@ def validate_candidate(
     occurrences = unlocated_occurrences(shown)
     for index, error in enumerate(shown):
         hints = []
+        note: str | None = None
         message = format_error(error, ledger_file=ledger, occurrence=occurrences[index])
         for staged, original in filenames.items():
             message = message.replace(str(staged), str(original))
@@ -7784,7 +7919,7 @@ def validate_candidate(
                     # load, so the remedy is the root, not the directive (w5/154).
                     if (problem := new_account_format_problem(account)) is not None:
                         suggestion += f" {problem}"
-                    elif account.split(":", 1)[0] in roots:
+                    elif account.split(":", 1)[0] in roots and unread_hint() is None:
                         # Pasted, a bare `bea add open` opened the account in
                         # whatever ledger cwd discovery found (w5/619).
                         suggestion += (
@@ -7799,13 +7934,12 @@ def validate_candidate(
                                 " until the account is used"
                             )
                         suggestion += "."
-                    else:
+                    elif account.split(":", 1)[0] not in roots:
                         suggestion += f" {unknown_root_message(account, roots)}"
                 account_suggestions[f"{appended}:{account}"] = suggestion
             message += suggestion
-            if root_hints is None:
-                root_hints = root_ledger_hints(snapshot.root if snapshot else file)
-            hints.extend(root_hints)
+            known, note = root_advice()
+            hints.extend(known)
         if (
             "Invalid account name: " in message
             and source != (snapshot.root if snapshot else file)
@@ -7950,12 +8084,13 @@ def validate_candidate(
                     f". Account opened {opened.date} at {_location(opened, filenames)}; "
                     f"date the close on or after {opened.date}."
                 )
-            elif matches := difflib.get_close_matches(
-                error.entry.account, _accounts_for(not appended), n=3, cutoff=0.6
-            ):
-                message += f". Did you mean {', '.join(matches)}?"
             else:
-                message += f". The ledger never opens {error.entry.account}; check the account name."
+                matches = difflib.get_close_matches(error.entry.account, _accounts_for(not appended), n=3, cutoff=0.6)
+                if matches:
+                    message += f". Did you mean {', '.join(matches)}?"
+                note = unread_hint()
+                if not (matches or note):
+                    message += f". The ledger never opens {error.entry.account}; check the account name."
         if isinstance(error.entry, Transaction) and (invalid := _POSTING_CURRENCY.fullmatch(error.message)):
             if lifecycles is None:
                 lifecycles = _lifecycles(entries, original_lines)
@@ -8228,10 +8363,11 @@ def validate_candidate(
                         snapshot,
                         source_line_counts,
                         filenames,
+                        unread_hint,
                     )
                 )
                 recovery_spans[index] = (start, len(hints))
-        records.append(_ErrorRecord(getattr(error, "message", str(error)), message, lineno, hints, source))
+        records.append(_ErrorRecord(getattr(error, "message", str(error)), message, lineno, hints, source, note))
         locations.append((source, lineno if isinstance(lineno, int) else None))
     messages = _collapse_repeats(records)
 
@@ -8269,6 +8405,7 @@ def validate_candidate(
                         snapshot,
                         source_line_counts,
                         filenames,
+                        unread_hint,
                     )
                 hints = [*hints[:start], *recovery, *hints[end:]]
             if failing and "Balance failed" in record.kind:
@@ -8417,8 +8554,14 @@ def _preexisting_headline(errors: list[Any], count: int) -> str:
     return f"The ledger already has {count} error(s); nothing was written. Pass --allow-errors to write anyway."
 
 
-def preexisting_refusal(errors: list[Any], ledger_errors: list[str]) -> LedgerError:
-    """The strict pre-check's refusal of a ledger that already has errors."""
+def preexisting_refusal(
+    errors: list[Any], ledger_errors: list[str], *, ledger: LedgerSnapshot | None = None, target: Path | None = None
+) -> LedgerError:
+    """The strict pre-check's refusal of a ledger that already has errors.
+
+    With the `ledger` and the write's `target`, its root by default, accounts it
+    does not open name the unread root that may open them (w1/702).
+    """
     details = ledger_errors
     if not any(is_syntax_error(error) for error in errors):
         pads = sorted(
@@ -8435,6 +8578,9 @@ def preexisting_refusal(errors: list[Any], ledger_errors: list[str]) -> LedgerEr
                 for date, account, source in pads
             ),
         ]
+    if ledger is not None and any("unknown account '" in str(getattr(error, "message", "")) for error in errors):
+        unread = unread_root_hint(ledger, target or ledger.root)
+        details = [*details, *([unread] if unread else [])]
     return LedgerError(_preexisting_headline(errors, len(ledger_errors)), details=details)
 
 
@@ -10077,7 +10223,7 @@ def validate_append(
             appended_moves=_moves_units(texts),
         )
     snapshot.verify()
-    return warnings + respelled_account_notes(texts, snapshot)
+    return warnings + _unread_open_notes(texts, snapshot) + respelled_account_notes(texts, snapshot)
 
 
 _OPEN_TEXT = re.compile(r"\s*\d{4}[-/]\d+[-/]\d+\s*open\b")
@@ -10373,7 +10519,7 @@ def append(
             _COMMITS[0] += 1
     if validated is not None:
         return validated
-    return warnings + respelled_account_notes(texts, snapshot)
+    return warnings + _unread_open_notes(texts, snapshot) + respelled_account_notes(texts, snapshot)
 
 
 def _is_marked_float(value: Any) -> bool:
