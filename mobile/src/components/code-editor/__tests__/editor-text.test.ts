@@ -28,15 +28,14 @@ describe("the editor's text", () => {
     expect(
       source.includes("EditorState.lineSeparator.of(EDITOR_LINE_SEPARATOR),"),
     ).toBe(true);
-    expect(source.split("doc:editorText(documentSpec.value),").length - 1).toBe(
-      2,
+    // The first text, and one that comes later: loaded or compared.
+    expect(source.includes("doc:editorText(documentSpec.value),")).toBe(true);
+    expect(source.includes("consttext=editorText(documentSpec.value);")).toBe(
+      true,
     );
+    expect(source.split("doc:text,").length - 1).toBe(1);
+    expect(source.includes("if(text!==view.state.doc.toString())")).toBe(true);
     expect(source.includes("doc:documentSpec.value")).toBe(false);
-    expect(
-      source.includes(
-        "if(editorText(documentSpec.value)!==view.state.doc.toString()){",
-      ),
-    ).toBe(true);
     expect(
       source.includes(
         'Text.of(editorText(documentSpec.savedValue).split("\\n"))',

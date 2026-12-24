@@ -28,7 +28,6 @@ import {
 } from "@codemirror/state";
 import {
   defaultKeymap,
-  history,
   historyKeymap,
   indentWithTab,
 } from "@codemirror/commands";
@@ -50,6 +49,7 @@ import { DRAFT_DEBOUNCE_MS } from "./editor-recovery";
 import { amountRuns, lineColumns } from "./amount-runs";
 import { EDITOR_LINE_SEPARATOR, editorText, pastedText } from "./editor-text";
 import { type InputChange, undoPeriodShortcut } from "./period-shortcut";
+import { editorHistory, isTextReplaced, replaceText } from "./replace-text";
 import {
   beancountIndent,
   copyBeancountState,
@@ -293,7 +293,7 @@ function buildExtensions(
       EditorState.readOnly.of(readOnly),
       EditorView.editable.of(!readOnly),
     ]),
-    history(),
+    editorHistory,
     lineNumbers(),
     highlightActiveLine(),
     highlightActiveLineGutter(),
@@ -315,7 +315,8 @@ function buildExtensions(
       "data-gramm": "false",
     }),
     EditorView.updateListener.of((update) => {
-      if (update.docChanged) {
+      // The screen knows a text it sent itself: only edits are reported.
+      if (update.docChanged && !update.transactions.some(isTextReplaced)) {
         editRevisionRef.current += 1;
         void onEditRef.current(
           documentEpochRef.current,
@@ -557,10 +558,14 @@ export default function CodeEditor({
     documentEpochRef.current = documentSpec.epoch;
     editRevisionRef.current = 0;
 
-    if (editorText(documentSpec.value) !== view.state.doc.toString()) {
+    const text = editorText(documentSpec.value);
+    if (view.state.doc.length > 0) {
+      if (text !== view.state.doc.toString()) replaceText(view, text);
+    } else if (text !== "") {
+      // The first load, or a file that was empty: no place to keep.
       view.setState(
         EditorState.create({
-          doc: editorText(documentSpec.value),
+          doc: text,
           extensions: buildExtensions(
             appliedThemeRef.current,
             onEditRef,
