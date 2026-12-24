@@ -49,7 +49,7 @@ Write every approved directive through `bea add` (recipes in Write + Verify). Th
 
 Read beancount-init's `references/business-books.md` (`../beancount-init/references/business-books.md` from this folder, or `references/business-books.md` in a standalone install) for the shared account names, document identities, client/project keys and payment matching. An invoice or bill records what is owed; its payment reduces that open amount rather than recording the income or expense again. Collected tax remains a liability until remitted.
 
-Use the ledger's own accounts first. When it has no receivable or payable account, propose `open Assets:AccountsReceivable` or `open Liabilities:AccountsPayable` in the same proposal; when a fee needs an account, use the ledger's fees account, else propose `Expenses:Fees`. Never invent any other account.
+Use the ledger's own accounts first. When it has no receivable or payable account, propose `open Assets:AccountsReceivable` or `open Liabilities:AccountsPayable` in the same proposal, with the cash-flow role `operating` that reference gives them; when a fee needs an account, use the ledger's fees account, else propose `Expenses:Fees`. Never invent any other account.
 
 ## Scope
 
@@ -108,7 +108,7 @@ Both are negative while owed, with one row per currency; no row means nothing wa
 Show, then ask. **Never write before an explicit yes.** The user's original request is not that yes.
 
 1. **Target file** — one explicit path.
-2. **New `open` directives** — only those the user approves in this proposal.
+2. **New `open` directives** — only those the user approves in this proposal, a receivable, payable or collected-tax account with `cash-flow-role: "operating"` under it. For one already open without that role, the line for the user to add (`business-books.md` in beancount-init, Accounts).
 3. **The entries** — formatted exactly as they will appear, with their `invoice:`, `client:`, `due:` metadata and links.
 4. **Open balances** — each affected invoice or bill before and after this entry, from `invoice-postings` or `bill-open`.
 5. A clear **yes/no**. On a partial correction, revise and show the whole proposal again.
@@ -132,7 +132,7 @@ Add this transaction to ./ledger.beancount? (yes/no)
 
 ### 4. Write + Verify
 
-After the yes: approved opens first (the `open` recipe), then the entry — the `transaction` recipe with `--meta 'invoice:<number>'` (plus `client:` and `due:` when issuing) and `--link`, or the `batch` recipe when receivable postings carry their own `meta` — then the root check:
+After the yes: approved opens first (the `open-with-role` recipe with `role` bound to `operating` for a receivable, payable or collected-tax account, the `open` recipe for any other), then the entry — the `transaction` recipe with `--meta 'invoice:<number>'` (plus `client:` and `due:` when issuing) and `--link`, or the `batch` recipe when receivable postings carry their own `meta` — then the root check:
 
 ```sh
 bea --file "$ledger" --json --no-input check

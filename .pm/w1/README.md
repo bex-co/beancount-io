@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [729](./729.md) — Burn and runway are absurd on books kept with the skill suite's own receivable and payable accounts (794 months where the cash lasts 4): `bea report cash-flow` puts customer receipts under investing and supplier payments under financing, and neither the skill nor the report's text says so (A1; routine cli-qa, 2026-12-24; major)
 - [730](./730.md) — A paid invoice is listed as still owed when its number is all digits: the invoices skill's `--meta 'invoice:1042'` writes a number, its batch writes text, and the open-invoice and aging reads split them (A1; routine cli-qa, 2026-12-24; major)
 - [731](./731.md) — `bea report holdings` values a balance through a second currency that the balance sheet, `balance` and `overview` refuse, so one deposit is 770.00 USD and "no USD price at any date" (A1; routine cli-qa, 2026-12-24; minor)
 - [732](./732.md) — `bea add transaction` answers a cost of goods sold typed without `{}` with the form for selling shares; followed, COGS is the sale price and the margin becomes a capital gain (A1; routine cli-qa, 2026-12-24; minor)

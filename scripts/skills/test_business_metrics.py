@@ -2,8 +2,8 @@
 """Tests for beancount-business-metrics' script (w21/m10).
 
 Runs `skills/beancount-business-metrics/scripts/business_metrics.py` against
-the checkout's `bea` on the eval fixture. Expected figures are computed by
-hand from the fixture's postings (see evals/evals.json notes).
+the checkout's `bea` on the eval fixtures. Expected figures are computed by
+hand from the fixtures' postings (see evals/evals.json notes).
 """
 
 from __future__ import annotations
@@ -23,6 +23,9 @@ REPO = Path(__file__).resolve().parents[2]
 SKILL = REPO / "skills" / "beancount-business-metrics"
 SCRIPT = SKILL / "scripts" / "business_metrics.py"
 FIXTURE = SKILL / "evals" / "files" / "eval1_ledger.beancount"
+# Books that pass invoices and bills through a receivable and a payable, beside
+# a press and a loan. Each month: 1000.00 collected, 3000.00 paid, 10.00 fee.
+TRADE = SKILL / "evals" / "files" / "eval2_ledger.beancount"
 CLI = REPO / "cli"
 
 
@@ -101,6 +104,88 @@ class BusinessMetrics(unittest.TestCase):
         self.assertIn("Assets:Bank:Checking (heuristic)", text)
         self.assertIn("Assets:Bank:Savings (heuristic)", text)
 
+    def declared(self, ledger: Path, roles: dict[str, str]) -> Path:
+        """The same books with a `cash-flow-role` under these accounts' opens."""
+        lines = []
+        for line in ledger.read_text(encoding="utf-8").splitlines():
+            lines.append(line)
+            words = line.split()
+            if words[1:2] == ["open"] and words[2] in roles:
+                lines.append(f'  cash-flow-role: "{roles.pop(words[2])}"')
+        self.assertEqual(roles, {}, "an account to declare is not opened")
+        copy = self.root / "declared.beancount"
+        copy.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return copy
+
+    def test_trade_classed_by_root_is_named_beside_the_figures_it_is_missing_from(self) -> None:
+        data = self.figures("--through", "2026-06", ledger=TRADE)
+        # Only the bank fee is operating, so the runway is absurd ...
+        usd = data["runway"]["currencies"]["USD"]
+        self.assertEqual((usd["average_net_burn"], usd["months"]), ("10.00", "994.0"))
+        # ... and the accounts the trade went through are named, with what they moved.
+        classed = data["classed_by_root"]
+        self.assertEqual(
+            {(row["account"], row["section"], row["amounts"]["USD"]) for row in classed["accounts"]},
+            {("Assets:AccountsReceivable", "investing", "6000.00"), ("Assets:Equipment", "investing", "-2000.00"),
+             ("Equity:OwnerContributions", "financing", "20000.00"),
+             ("Liabilities:AccountsPayable", "financing", "-18000.00"), ("Liabilities:Loan", "financing", "4000.00")})
+        # Owner funding is not a question; the assets and liabilities are.
+        self.assertEqual(classed["confirm"], ["Assets:AccountsReceivable", "Assets:Equipment",
+                                              "Liabilities:AccountsPayable", "Liabilities:Loan"])
+        text = self.run_script("--through", "2026-06", ledger=TRADE).stdout
+        self.assertIn("Assets:AccountsReceivable 6,000.00 USD (investing)", text)
+        self.assertIn("Liabilities:AccountsPayable -18,000.00 USD (financing)", text)
+        self.assertIn(f"- {classed['reason']}\n", text)
+        # The remedy is for trade; an investment or a loan stays where it is.
+        self.assertIn('belong in burn, which takes `cash-flow-role: "operating"`', classed["reason"])
+        self.assertIn("An investment, equipment or a loan belongs outside burn: leave it there", classed["reason"])
+
+    def test_declared_trade_accounts_give_the_real_runway_and_leave_the_loan_outside_burn(self) -> None:
+        books = self.declared(TRADE, {"Assets:AccountsReceivable": "operating", "Liabilities:AccountsPayable": "operating"})
+        data = self.figures("--through", "2026-06", ledger=books)
+        usd = data["runway"]["currencies"]["USD"]
+        # 3000.00 + 10.00 - 1000.00 = 2010.00 a month; 9940.00 / 2010.00 = 4.945 -> 4.9.
+        self.assertEqual((usd["average_net_burn"], usd["closing_cash"], usd["months"]), ("2010.00", "9940.00", "4.9"))
+        # The press and the loan principal are still outside burn, and named as such.
+        self.assertEqual(data["classed_by_root"]["confirm"], ["Assets:Equipment", "Liabilities:Loan"])
+        self.assertNotIn("Receivable", data["classed_by_root"]["reason"])
+
+    def test_nothing_to_confirm_prints_no_question(self) -> None:
+        # Every asset and liability declared: owner funding is listed, nothing is asked.
+        books = self.declared(TRADE, {
+            "Assets:AccountsReceivable": "operating", "Liabilities:AccountsPayable": "operating",
+            "Assets:Equipment": "investing", "Liabilities:Loan": "financing"})
+        classed = self.figures("--through", "2026-06", ledger=books)["classed_by_root"]
+        self.assertEqual([row["account"] for row in classed["accounts"]], ["Equity:OwnerContributions"])
+        self.assertEqual((classed["confirm"], classed["reason"]), ([], None))
+        text = self.run_script("--through", "2026-06", ledger=books).stdout
+        self.assertIn("Equity:OwnerContributions 20,000.00 USD (financing)", text)
+        self.assertNotIn("Before relying on burn or runway", text)
+        # A month after the funding, with no other account by its root, says nothing at all.
+        later = self.run_script("--through", "2026-03", "--months", "1", "--runway-months", "1", ledger=books).stdout
+        self.assertIn("Runway", later)
+        self.assertNotIn("by their root", later)
+
+    def test_renamed_roots_and_an_unknown_role_are_read_by_type(self) -> None:
+        books = self.root / "renamed.beancount"
+        books.write_text(
+            'option "operating_currency" "EUR"\n'
+            'option "name_assets" "Activos"\noption "name_liabilities" "Pasivos"\n'
+            'option "name_equity" "Patrimonio"\noption "name_income" "Ingresos"\n'
+            "2026-01-01 open Activos:Bank EUR\n"
+            '2026-01-01 open Activos:Clientes EUR\n  cash-flow-role: "Operating"\n'
+            "2026-01-01 open Pasivos:Proveedores EUR\n"
+            "2026-01-01 open Patrimonio:Capital EUR\n"
+            '2026-01-02 * "Capital"\n  Activos:Bank 1000.00 EUR\n  Patrimonio:Capital\n'
+            '2026-01-05 * "Cobro"\n  Activos:Bank 100.00 EUR\n  Activos:Clientes\n'
+            '2026-01-07 * "Pago"\n  Pasivos:Proveedores 50.00 EUR\n  Activos:Bank\n', encoding="utf-8")
+        month = ("--through", "2026-01", "--months", "1", "--runway-months", "1")
+        classed = self.figures(*month, ledger=books)["classed_by_root"]
+        self.assertEqual(classed["confirm"], ["Activos:Clientes", "Pasivos:Proveedores"])
+        # A role in the wrong case is not read, so the line to fix is the one there.
+        self.assertIn("Activos:Clientes 100.00 EUR (investing; its `cash-flow-role` 'Operating' is not one `bea` reads)",
+                      self.run_script(*month, ledger=books).stdout)
+
     def test_a_period_before_the_ledger_starts_is_refused(self) -> None:
         done = self.run_script("--through", "2025-06", "--months", "3")
         self.assertEqual(done.returncode, 2)
@@ -167,6 +252,8 @@ class FakeBea:
                 "investing": {},
                 "financing": {},
             },
+            "sections": {"operating": [], "investing": [], "financing": []},
+            "invalid_role_values": [],
             "net_change": {},
             "closing": {"USD": self.CLOSING},
             "rounding_residual": False,

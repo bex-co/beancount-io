@@ -130,7 +130,7 @@ Add this transaction to ./transactions/2026.beancount? (yes/no)
 
 After the yes, use the recipes in beancount-init's `references/bea-cli.md`, each with `--file "$ledger"` and `--into`:
 
-1. Approved opens with the `open` recipe (the staged two-step when the ledger refuses an unused account).
+1. Approved opens with the `open` recipe (the staged two-step when the ledger refuses an unused account), or `open-with-role` for an account whose cash-flow class its root gets wrong: `operating` for the business accounts beancount-init's `references/business-books.md` lists, `cash` for a bank or wallet not named like one.
 2. One transaction with the `transaction` recipe, repeating `--posting` per leg and adding `--meta 'client:<value>'` or `--meta 'project:<value>'` for an approved key; several transactions, or a split whose postings carry different keys, with the `batch` recipe (a posting's `meta`).
 3. A close, price, or note with its recipe.
 4. The root check:

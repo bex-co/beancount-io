@@ -1197,6 +1197,16 @@ def cash_flow(
     cash_accounts = [entry["account"] for entry in data["cash_accounts"]]
     if cash_accounts:
         typer.echo(f"\nCash accounts: {', '.join(cash_accounts)}")
+    by_root = [
+        row["account"]
+        for activity in ("investing", "financing")
+        for row in sections[activity]
+        if row["role_source"] == "heuristic"
+    ]
+    if by_root:
+        # Money clients owe reads as investing by its root, so the statement says
+        # which rows no declaration put there, as the dashboard's does (w1/729).
+        typer.echo(f"Non-operating rows placed by account root, not a declared cash-flow-role: {', '.join(by_root)}")
     for invalid in data["invalid_role_values"]:
         output.note(f"{invalid['account']}: unknown cash-flow-role value {invalid['value']!r}; using the default.")
 

@@ -3753,6 +3753,13 @@ Cash accounts are the Assets accounts named like cash (`Cash`, `Checking`,
 `cash-flow-role: "cash"` — under any root, so an overdraft declared cash counts
 its negative balance in opening and closing cash. A declared operating,
 investing or financing role takes an account out of cash and into that section.
+Every other account goes by its root: income and expenses are operating, assets
+investing, liabilities and equity financing. So an invoice collected through
+`Assets:AccountsReceivable` reads as investing and a bill paid through
+`Liabilities:AccountsPayable` as financing, until their `open` declares
+`cash-flow-role: "operating"`. The text report names the investing and
+financing rows placed by their root below `Cash accounts`; in JSON each row's
+`role_source` is `declared` or `heuristic`.
 A bank named after its institution (`Assets:Revolut`, `Assets:Wise`) is not
 cash until its `open` declares the role. When no account counts as cash, no
 transaction is cash activity: the text and CSV reports say so on stderr, with

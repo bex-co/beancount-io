@@ -210,6 +210,67 @@ def test_cash_flow_declared_role_makes_named_bank_cash(tmp_path: Path) -> None:
     assert "Cash accounts: Assets:Revolut" in proc.stdout
 
 
+# A receivable and a payable with no declared role, beside owner funding.
+TRADE = """\
+option "operating_currency" "USD"
+2026-01-01 open Assets:Bank USD
+2026-01-01 open Assets:AccountsReceivable USD
+2026-01-01 open Liabilities:AccountsPayable USD
+2026-01-01 open Equity:Opening USD
+2026-01-01 open Income:Consulting USD
+2026-01-01 open Expenses:Fees USD
+2026-01-02 * "Funding"
+  Assets:Bank  500.00 USD
+  Equity:Opening
+2026-02-05 * "Invoice paid"
+  Assets:Bank  1000.00 USD
+  Assets:AccountsReceivable
+2026-02-06 * "Bill paid"
+  Liabilities:AccountsPayable  300.00 USD
+  Assets:Bank
+2026-02-07 * "Fee"
+  Expenses:Fees  10.00 USD
+  Assets:Bank
+"""
+BY_ROOT = "Non-operating rows placed by account root, not a declared cash-flow-role: "
+
+
+def test_cash_flow_names_the_rows_placed_by_their_root(tmp_path: Path) -> None:
+    # Collected invoices read as investing and paid bills as financing, and the
+    # text did not say that no declaration put them there (w1/729).
+    ledger = write_ledger(tmp_path, TRADE)
+    proc = _bea(tmp_path, "--file", str(ledger), "report", "cash-flow", "--time", "2026-02")
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.endswith(
+        f"\nCash accounts: Assets:Bank\n{BY_ROOT}Assets:AccountsReceivable, Liabilities:AccountsPayable\n"
+    )
+    assert "Total operating:     -10.00 USD" in proc.stdout
+
+
+def test_cash_flow_declared_rows_are_not_named_as_placed_by_their_root(tmp_path: Path) -> None:
+    role = '  cash-flow-role: "operating"\n'
+    declared = TRADE
+    for account in ("Assets:AccountsReceivable", "Liabilities:AccountsPayable"):
+        opened = f"2026-01-01 open {account} USD\n"
+        declared = declared.replace(opened, opened + role)
+    ledger = write_ledger(tmp_path, declared)
+    proc = _bea(tmp_path, "--file", str(ledger), "report", "cash-flow", "--time", "2026-02")
+    assert proc.returncode == 0, proc.stderr
+    assert "Total operating:     690.00 USD" in proc.stdout
+    assert "placed by account root" not in proc.stdout + proc.stderr
+
+
+def test_cash_flow_csv_and_json_do_not_carry_the_by_root_line(tmp_path: Path) -> None:
+    ledger = write_ledger(tmp_path, TRADE)
+    csv = _bea(tmp_path, "--file", str(ledger), "report", "cash-flow", "--format", "csv")
+    machine = _bea(tmp_path, "--json", "--file", str(ledger), "report", "cash-flow")
+    for proc in (csv, machine):
+        assert proc.returncode == 0, proc.stderr
+        assert "placed by account root" not in proc.stdout + proc.stderr
+    sections = json.loads(machine.stdout)["data"]["sections"]
+    assert [row["role_source"] for row in sections["investing"] + sections["financing"]] == ["heuristic"] * 3
+
+
 def test_cash_flow_filter_without_cash_account_names_the_filter(tmp_path: Path) -> None:
     # The ledger has a cash account; the filter leaves it out. The note must
     # not claim the ledger has none.

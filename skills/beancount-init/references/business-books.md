@@ -22,6 +22,27 @@ Keep existing account names; never rename them to fit this table.
 | Processor or bank fees | `Expenses:Fees` |
 | Owner funding and withdrawals | The ledger's equity accounts, such as `Equity:OwnerContributions` / `Equity:OwnerDrawings` or `Equity:Capital`; confirm a missing role with the user |
 
+Open receivables, payables, collected tax, payroll liabilities and processor
+clearing with the cash-flow role `operating`, through the `open-with-role`
+recipe in beancount-init's `references/bea-cli.md` (`role` bound to
+`operating`). The proposal shows the role under the `open`:
+
+```beancount
+2026-01-01 open Assets:AccountsReceivable
+  cash-flow-role: "operating"
+```
+
+Without it `bea report cash-flow` classes the account by its root: an invoice
+collected reads as investing and a bill, tax or payroll deposit paid as
+financing, so both drop out of operating cash flow and out of
+beancount-business-metrics' burn and runway. The other accounts in the table
+need no role, and neither does a loan or an investment.
+
+An account of these five roles that is already open, whatever its name, needs
+the same line. Read `open-role` (same file) for it. When it declares no role,
+show the user once, beside the proposal, the line to add and the file and line
+number to add it under. The entry does not wait for that edit.
+
 ## Documents and payments
 
 - An invoice's identity is `invoice: "<number as printed>"`; a supplier bill's

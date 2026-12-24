@@ -35,6 +35,13 @@ UNSUPPORTED_REASON = (
     "subscriptions, acquisition spend by channel). A ledger's income accounts do not identify them, so none is "
     "computed or estimated here."
 )
+CLASSED_REASON = (
+    "Before relying on burn or runway, confirm what {accounts} {verb} for. An investment, equipment or a loan belongs "
+    'outside burn: leave it there (`cash-flow-role: "investing"` or `"financing"` on its `open` records that). '
+    "Customer invoices, supplier bills, collected tax, payroll withholdings, prepaid expenses, a payment processor's "
+    'balance or a card for ordinary expenses belong in burn, which takes `cash-flow-role: "operating"`. '
+    'A bank or wallet takes `cash-flow-role: "cash"`.'
+)
 
 
 class MetricsError(Exception):
@@ -83,6 +90,39 @@ def money(value: Decimal) -> str:
     return f"{value.quantize(CENT, rounding=ROUND_HALF_UP):,.2f}"
 
 
+def add_by_root(classed: dict[str, dict[str, Any]], report: dict[str, Any]) -> None:
+    """Add one month's investing and financing rows that no declared role put there."""
+    unknown = {entry["account"]: entry["value"] for entry in report["invalid_role_values"]}
+    for section in ("investing", "financing"):
+        for row in report["sections"][section]:
+            if row["role_source"] != "heuristic":
+                continue
+            account = row["account"]
+            entry = classed.setdefault(account, {"account": account, "section": section, "amounts": {}})
+            for currency, value in amounts(row["amounts"]).items():
+                entry["amounts"][currency] = entry["amounts"].get(currency, Decimal(0)) + value
+            if account in unknown:
+                entry["unknown_role"] = unknown[account]
+
+
+def classed_by_root(bea: Bea, classed: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """The accounts `bea` put outside burn by their root alone, and which of them the user has to confirm.
+
+    Equity there is owner funding. An asset or a liability may be a real investment or loan, or it may carry the
+    receivables and payables of ordinary trade; the ledger does not say which, so the script asks.
+    """
+    accounts = [classed[account] for account in sorted(classed)]
+    equity: set[str] = set()
+    if any(entry["section"] == "financing" for entry in accounts):
+        # The sort key leads with the account's type, whatever the ledger names its roots: 2 is equity.
+        rows = bea.data("query", "--", "SELECT account, account_sortkey(account) AS key FROM #accounts")["rows"]
+        equity = {account for account, key in rows if key.startswith("2-")}
+    confirm = [entry["account"] for entry in accounts if entry["account"] not in equity]
+    names = " and ".join(filter(None, [", ".join(confirm[:-1]), *confirm[-1:]]))
+    reason = CLASSED_REASON.format(accounts=names, verb="is" if len(confirm) == 1 else "are") if confirm else None
+    return {"accounts": accounts, "confirm": confirm, "reason": reason}
+
+
 def collect(bea: Bea, through: str, months: int) -> dict[str, Any]:
     bea.data("check")
     bounds = bea.data("query", "--", "SELECT min(date) AS first, max(date) AS last")["rows"]
@@ -95,6 +135,7 @@ def collect(bea: Bea, through: str, months: int) -> dict[str, Any]:
     window = months_back(through, months)
     rows: list[dict[str, Any]] = []
     cash_accounts: list[dict[str, Any]] = []
+    classed: dict[str, dict[str, Any]] = {}
     residual = False
     for month in window:
         if month < first_month or month > last_month:
@@ -112,13 +153,20 @@ def collect(bea: Bea, through: str, months: int) -> dict[str, Any]:
                 "net_burn": {currency: -value for currency, value in operating.items()},
             }
         )
+        add_by_root(classed, report)
         residual = residual or bool(report["rounding_residual"])
         cash_accounts = report["cash_accounts"]
     if not rows:
         if through > last_month:
             raise MetricsError(f"The ledger ends in {last_month}, before {through}; there is nothing to measure.", 2)
         raise MetricsError(f"The ledger starts in {first_month}, after {through}; there is nothing to measure.", 2)
-    return {"rows": rows, "first_month": first_month, "cash_accounts": cash_accounts, "rounding_residual": residual}
+    return {
+        "rows": rows,
+        "first_month": first_month,
+        "cash_accounts": cash_accounts,
+        "classed_by_root": classed_by_root(bea, classed),
+        "rounding_residual": residual,
+    }
 
 
 def runway(rows: list[dict[str, Any]], through: str, basis_months: int) -> dict[str, Any]:
@@ -150,6 +198,23 @@ def runway(rows: list[dict[str, Any]], through: str, basis_months: int) -> dict[
             entry["months"] = (cash / average).quantize(TENTH, rounding=ROUND_HALF_UP)
         currencies[currency] = entry
     return {"basis_months": basis_months, "available_months": len(basis), "status": "computed", "currencies": currencies}
+
+
+def by_root_lines(classed: dict[str, Any]) -> list[str]:
+    if not classed["accounts"]:
+        return []
+    shown = []
+    for entry in classed["accounts"]:
+        net = ", ".join(f"{money(value)} {currency}" for currency, value in sorted(entry["amounts"].items()))
+        unknown = f"; its `cash-flow-role` {entry['unknown_role']!r} is not one `bea` reads" if "unknown_role" in entry else ""
+        shown.append(f"{entry['account']} {net} ({entry['section']}{unknown})")
+    lines = [
+        "- Outside burn by their root, net over the months shown: "
+        + "; ".join(shown)
+        + ". No declared `cash-flow-role` places them, so an asset counts as investing and a liability or equity "
+        "account as financing."
+    ]
+    return lines + ([f"- {classed['reason']}"] if classed["reason"] else [])
 
 
 def render(through: str, data: dict[str, Any], plan: dict[str, Any]) -> str:
@@ -184,6 +249,7 @@ def render(through: str, data: dict[str, Any], plan: dict[str, Any]) -> str:
         "- Cash accounts: "
         + (", ".join(f"{a['account']} ({a['role_source']})" for a in data["cash_accounts"]) or "none")
         + ". `heuristic` means the class came from the account's name, not a declared `cash-flow-role`.",
+        *by_root_lines(data["classed_by_root"]),
         f"- Months before the ledger starts ({data['first_month']}) are not counted.",
         *(
             ["- A month's cash-flow report disclosed a rounding residual; see `bea report cash-flow` for that month."]
@@ -210,6 +276,7 @@ def to_json(through: str, data: dict[str, Any], plan: dict[str, Any]) -> dict[st
         return value
 
     return plain({"through": through, "months": data["rows"], "runway": plan, "cash_accounts": data["cash_accounts"],
+                  "classed_by_root": data["classed_by_root"],
                   "not_computed": {"metrics": list(UNSUPPORTED), "reason": UNSUPPORTED_REASON}})
 
 

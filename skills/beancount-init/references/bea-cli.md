@@ -225,15 +225,50 @@ Only restrict currencies when that matches the account's intended holdings.
 bea --file "$ledger" --json --no-input add open --date "$open_date" --account "$account" --into "$open_target"
 ```
 
+`bea report cash-flow` classes an account that is not cash by its root: assets
+are investing, liabilities and equity financing. Where that is wrong, the
+`open` declares the class: set `role` to `operating`, `investing`, `financing`
+or `cash` (a bank or wallet whose name does not say so) and use this recipe
+instead. beancount-init's `references/business-books.md` lists the business
+accounts that are opened as `operating`. Show the role in the proposal, as the
+line `cash-flow-role: "operating"` under the `open`.
+
+<!-- recipe: open-with-role -->
+```sh
+bea --file "$ledger" --json --no-input add open --date "$open_date" --account "$account" --into "$open_target" --meta "cash-flow-role:$role"
+```
+
+An account opens once, and no `bea` command changes an existing `open`. For an
+account already open, read the role it declares and where its `open` is:
+
+<!-- recipe: open-role -->
+```sh
+bea --file "$ledger" --json --no-input query "SELECT account, open_meta(account, 'cash-flow-role') AS role, open_meta(account, 'filename') AS file, open_meta(account, 'lineno') AS line FROM #accounts WHERE account = '$account'"
+```
+
+With no `role`, give the user the line to add directly under line `line` of
+`file`, indented as here:
+
+```beancount
+  cash-flow-role: "operating"
+```
+
+A `role` other than the four is one the report ignores: the user corrects that
+line instead of adding a second. After the edit, run `check` and `open-role`
+again; `role` then reads the new value. A `file` of `<auto_accounts>` means a
+plugin opened the account and no file does: propose the `open-with-role`
+recipe instead, dated on or before the account's first posting.
+
 A ledger that loads `beancount.plugins.nounused` (or `pedantic`, which runs it)
 refuses a new open until something posts to the account: `Unused account
 '…'`. That nounused refusal has this documented two-step:
 
 1. When the strict refusal names only the unused account being opened, try
-   the `open-staged` recipe below once. Any other error means fix the proposal,
-   not stage it. Inspect the actual result: if staging is also refused, report
-   that this installation cannot add the account under `nounused` and stop
-   without a manual write (Version notes).
+   the `open-staged` recipe below once, with the same `--meta` when the open
+   declares a role. Any other error means fix the proposal, not stage it.
+   Inspect the actual result: if staging is also refused, report that this
+   installation cannot add the account under `nounused` and stop without a
+   manual write (Version notes).
 2. In the same workflow, write the confirmed batch that first posts to the
    account (the `batch` recipe, without `--allow-errors`), then run `check`.
 
@@ -533,8 +568,8 @@ suite's minimum version no longer needs it.
 - **`add open --meta` (after 0.4.1).** `bea add open --meta 'key:value'`
   writes metadata such as `cash-flow-role: "cash"` under the new `open`.
   0.4.1 and earlier refuse `--meta` as an unknown option (exit 2, nothing
-  written): open the account without it and have the user add the line
-  under that `open`.
+  written): open the account with the `open` recipe and have the user add the
+  line under that `open` (`open-role` names the file and line).
 - **Covered rows in `report budget` (after 0.4.1).** An account whose
   budget sits on an ancestor the `--account` filter leaves out is listed
   with status `covered` and that ancestor in `covered_by`. 0.4.1 and earlier

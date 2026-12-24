@@ -2056,6 +2056,17 @@ class TestBeaRecipes(unittest.TestCase):
         self.values.update(account="Expenses:Uncategorized", open_date="2026-01-01")
         before = self.ledger.read_bytes()
 
+        # The same refusal and staging, for an open that declares its role.
+        role = {"account": "Assets:AccountsReceivable", "role": "operating"}
+        if not self.published:
+            refused = self.recipe("open-with-role", succeeds=False, **role)
+            self.assertIn("Unused account 'Assets:AccountsReceivable'", refused.stdout + refused.stderr)
+            self.assertEqual(self.ledger.read_bytes(), before)
+            self.recipe("open-staged", extra=("--meta", "cash-flow-role:operating"))
+            self.assertIn('open Assets:AccountsReceivable\n  cash-flow-role: "operating"\n', self.ledger.read_text())
+            self.ledger.write_bytes(before)
+        self.values["account"] = "Expenses:Uncategorized"
+
         # The plain open is refused only as unused; the documented two-step
         # stages it, and the batch that posts to it clears the check (w5/553).
         refused = self.recipe("open", succeeds=False)
@@ -2078,6 +2089,116 @@ class TestBeaRecipes(unittest.TestCase):
         }])
         self.recipe("batch")
         self.recipe("check")
+
+    def add_printed_role_line(self, account: str) -> None:
+        """What the user does with an open that declares no role: add the line the
+        reference prints under the line `open-role` names (bea-cli.md)."""
+        ((_, role, file, line),) = self.recipe("open-role", account=account)["rows"]
+        self.assertIsNone(role)
+        text = Path(file).read_text(encoding="utf-8").splitlines(keepends=True)
+        self.assertIn(f" open {account}", text[line - 1])
+        printed = re.search(
+            r"directly under line `line` of\n`file`, indented as here:\n\n```beancount\n(.*?\n)```", self.documents, re.DOTALL)
+        self.assertIsNotNone(printed, "bea-cli.md must print the line to add")
+        text.insert(line, printed.group(1))
+        Path(file).write_text("".join(text), encoding="utf-8")
+        self.recipe("check")
+
+    def test_business_accounts_open_as_operating_and_their_cash_stays_in_operating(self):
+        # The accounts business-books.md says to open with the role, by the names its table proposes.
+        table = (SUITE / "beancount-init/references/business-books.md").read_text(encoding="utf-8")
+        accounts = {
+            "Assets:AccountsReceivable": "`Assets:AccountsReceivable`",
+            "Liabilities:AccountsPayable": "`Liabilities:AccountsPayable`",
+            "Liabilities:SalesTax": "`Liabilities:SalesTax`",
+            "Liabilities:Payroll:IncomeTax": "`Liabilities:Payroll:<Item>`",
+            "Assets:Clearing:Stripe": "`Assets:Clearing:<Processor>`",
+        }
+        for proposed in accounts.values():
+            self.assertIn(proposed, table)
+        self.open_ledger("Assets:Bank", "Income:Sales", "Expenses:Contractors", "Expenses:Payroll:Wages")
+        for account in accounts:
+            if self.published:
+                # 0.4.1 and earlier have no `--meta`: the plain open, then the user's line (Version notes).
+                refused = self.recipe("open-with-role", succeeds=False, account=account, role="operating")
+                self.assertIn("--meta", refused.stdout + refused.stderr)
+                self.recipe("open", open_date="2026-01-01")
+                self.add_printed_role_line(account)
+            else:
+                self.recipe("open-with-role", account=account, role="operating", open_date="2026-01-01")
+            ((name, role, file, line),) = self.recipe("open-role")["rows"]
+            self.assertEqual((name, role), (account, "operating"))
+            self.assertIn(f"open {account}", Path(file).read_text(encoding="utf-8").splitlines()[line - 1])
+
+        def moved(day: str, narration: str, *postings: dict) -> dict:
+            return {"date": f"2026-02-{day}", "flag": "*", "narration": narration, "postings": list(postings)}
+
+        self.batch([
+            moved("01", "Invoice with tax", leg("Assets:AccountsReceivable", "1080.00"),
+                  leg("Income:Sales", "-1000.00"), leg("Liabilities:SalesTax", "-80.00")),
+            moved("05", "Invoice paid", leg("Assets:Bank", "1080.00"), leg("Assets:AccountsReceivable", "-1080.00")),
+            moved("06", "Bill", leg("Expenses:Contractors", "300.00"), leg("Liabilities:AccountsPayable", "-300.00")),
+            moved("07", "Bill paid", leg("Liabilities:AccountsPayable", "300.00"), leg("Assets:Bank", "-300.00")),
+            moved("08", "Card sale", leg("Assets:Clearing:Stripe", "50.00"), leg("Income:Sales", "-50.00")),
+            moved("09", "Payout", leg("Assets:Bank", "50.00"), leg("Assets:Clearing:Stripe", "-50.00")),
+            moved("15", "Payroll", leg("Expenses:Payroll:Wages", "200.00"),
+                  leg("Liabilities:Payroll:IncomeTax", "-40.00"), leg("Assets:Bank", "-160.00")),
+            moved("20", "Payroll deposit", leg("Liabilities:Payroll:IncomeTax", "40.00"), leg("Assets:Bank", "-40.00")),
+            moved("25", "Tax return", leg("Liabilities:SalesTax", "80.00"), leg("Assets:Bank", "-80.00")),
+        ])
+        self.recipe("batch")
+        if self.published:
+            return  # The published minimum bea has no `report cash-flow`.
+        flow = self.cash_flow("2026-02")
+        # Every one of these moved the bank balance through ordinary trade:
+        # 1080 - 300 + 50 - 160 - 40 - 80 = 550.
+        self.assertEqual(flow["totals"], {"operating": {"USD": "550.00"}, "investing": {}, "financing": {}})
+        sources = {row["account"]: row["role_source"] for row in flow["sections"]["operating"]}
+        # Withheld and deposited in one month, the payroll liability nets to no row.
+        self.assertEqual(sources, {
+            "Assets:AccountsReceivable": "declared", "Assets:Clearing:Stripe": "declared",
+            "Expenses:Payroll:Wages": "heuristic", "Liabilities:AccountsPayable": "declared",
+            "Liabilities:SalesTax": "declared"})
+
+    def test_an_account_already_open_takes_the_printed_role_line_where_open_role_points(self):
+        # The books keep their own name for the receivable, opened in an included file.
+        self.open_ledger("Assets:Bank", "Income:Sales", body=(
+            '2026-02-01 * "Invoice"\n  Assets:Debtors  100.00 USD\n  Income:Sales\n'
+            '2026-02-09 * "Paid"\n  Assets:Bank  100.00 USD\n  Assets:Debtors\n'))
+        self.target.write_text('; accounts\n2026-01-01 open Assets:Debtors USD\n  note: "clients"\n', encoding="utf-8")
+        if not self.published:  # The published minimum bea has no `report cash-flow`.
+            self.assertEqual(self.cash_flow("2026-02")["totals"]["investing"], {"USD": "100.00"})
+        before = self.ledger.read_bytes()
+        self.add_printed_role_line("Assets:Debtors")
+        self.assertEqual(self.ledger.read_bytes(), before)
+        self.assertEqual(
+            self.target.read_text(encoding="utf-8"),
+            '; accounts\n2026-01-01 open Assets:Debtors USD\n  cash-flow-role: "operating"\n  note: "clients"\n')
+        self.assertEqual(self.recipe("open-role", account="Assets:Debtors")["rows"][0][1], "operating")
+        if not self.published:
+            totals = self.cash_flow("2026-02")["totals"]
+            self.assertEqual((totals["operating"], totals["investing"]), ({"USD": "100.00"}, {}))
+
+    def test_an_account_a_plugin_opened_takes_its_role_from_a_written_open(self):
+        if self.published:
+            self.skipTest("0.4.1 and earlier have no `add open --meta` (bea-cli.md, Version notes)")
+        self.ledger.write_text(
+            'option "operating_currency" "USD"\nplugin "beancount.plugins.auto_accounts"\n'
+            '2026-02-09 * "Paid"\n  Assets:Bank  100.00 USD\n  Assets:AccountsReceivable\n', encoding="utf-8")
+        row = self.recipe("open-role", account="Assets:AccountsReceivable")["rows"][0]
+        self.assertEqual(row[1:3], [None, "<auto_accounts>"])
+        self.recipe("open-with-role", role="operating", open_date="2026-02-09")
+        row = self.recipe("open-role")["rows"][0]
+        self.assertEqual((row[1], Path(row[2]).name), ("operating", self.ledger.name))
+        self.assertEqual(self.cash_flow("2026-02")["totals"]["operating"], {"USD": "100.00"})
+
+    def cash_flow(self, month: str) -> dict:
+        result = subprocess.run(
+            [*self.bea, "--file", self.values["ledger"], "--json", "--no-input", "report", "cash-flow", "--time", month],
+            cwd=self.root, env=self.env, capture_output=True, text=True, timeout=90,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)["data"]
 
     def test_option_batch_and_native_expiry_preserve_lot_booking_and_links(self):
         before = self.target.read_bytes()

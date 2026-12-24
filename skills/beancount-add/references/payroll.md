@@ -19,7 +19,7 @@ A nonzero `gap` stops the proposal: show the printed figures and the gap, and as
 - One `Liabilities:Payroll:<Item>` posting per withholding and employer-tax line, named as the summary prints it — negative, owed until remitted. Withholding and the matching employer line for the same tax (social security, medicare) may share one liability when the provider remits them together; say which.
 - The paying account at the net pay.
 
-Missing payroll accounts are proposed as `open`s in the same proposal. Check for the run already being recorded: an entry with the same `payroll:` date, or the same net on the paying account within ±3 days (the `already-recorded` recipe). Write it with the `batch` recipe (its `meta` carries `payroll:`), then the root check.
+Missing payroll accounts are proposed as `open`s in the same proposal, each `Liabilities:Payroll:<Item>` with the cash-flow role `operating` (the `open-with-role` recipe in beancount-init's `references/bea-cli.md`): without it the tax deposits read as financing and drop out of operating cash flow. Check for the run already being recorded: an entry with the same `payroll:` date, or the same net on the paying account within ±3 days (the `already-recorded` recipe). Write it with the `batch` recipe (its `meta` carries `payroll:`), then the root check.
 
 **Remittance:** a payment to the tax authority clears the liabilities it covers, each at the amount the deposit confirmation or return states, against the paying account. Read each liability's balance first; a remittance larger than a liability's balance, or one that leaves a balance the user did not expect, is shown and asked about — never spread across liabilities by guess.
 

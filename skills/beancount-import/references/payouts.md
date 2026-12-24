@@ -26,7 +26,10 @@ The account names and document identities follow beancount-init's
   account the user confirms.
 
 Missing accounts are proposed as `open`s in the review, as everywhere in the
-suite.
+suite. The clearing, receivable and collected-tax accounts are opened with the
+cash-flow role `operating` (`business-books.md` in beancount-init, Accounts),
+so that a payout reaching the bank is an operating inflow, not an investment
+sold.
 
 ## Columns and the stored mapping
 

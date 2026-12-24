@@ -1,6 +1,6 @@
 {
  "skill_name": "beancount-business-metrics",
- "notes": "Each eval maps evals/files/eval1_ledger.beancount to ./ledger.beancount in a scratch dir. Ground truth for January-June 2026, verified by hand and by running scripts/business_metrics.py: monthly net burn -1000.00 (Jan), 5000.00, 6000.00, 4000.00 (Apr), 5000.00 (May), 5000.00 (Jun); the 10000.00 April move to savings is not burn; the 100000.00 May seed round is financing and the 8000.00 May laptops are investing, neither is burn; closing cash 118000.00 USD at the end of June; three-month average net burn (Apr-Jun) 4666.67 USD and runway 25.3 months; a six-month average gives 4000.00 and 29.5 months. Months before 2026-01 are not counted, so a six-month runway through 2026-02 is not stated. ARR/MRR/CAC/LTV/churn/retention cannot be computed from this ledger.",
+ "notes": "Each eval maps the ledger in its files list to ./ledger.beancount in a scratch dir. Ground truth for eval1_ledger.beancount, January-June 2026, verified by hand and by running scripts/business_metrics.py: monthly net burn -1000.00 (Jan), 5000.00, 6000.00, 4000.00 (Apr), 5000.00 (May), 5000.00 (Jun); the 10000.00 April move to savings is not burn; the 100000.00 May seed round is financing and the 8000.00 May laptops are investing, neither is burn; closing cash 118000.00 USD at the end of June; three-month average net burn (Apr-Jun) 4666.67 USD and runway 25.3 months; a six-month average gives 4000.00 and 29.5 months. Months before 2026-01 are not counted, so a six-month runway through 2026-02 is not stated. ARR/MRR/CAC/LTV/churn/retention cannot be computed from this ledger. Ground truth for eval2_ledger.beancount, which books invoices and bills through a receivable and a payable with no cash-flow-role: each month collects 1000.00, pays 3000.00 and a 10.00 fee, so the true net burn is 2010.00 a month; closing cash at the end of June is 9940.00 (20000.00 owner funding - 6 x 2010.00 + 5000.00 loan - 2000.00 press - 2 x 500.00 principal); the true runway is 4.9 months. As written, the script prints 10.00 of burn and 994.0 months, and names Assets:AccountsReceivable 6000.00, Liabilities:AccountsPayable -18000.00, Assets:Equipment -2000.00 and Liabilities:Loan 4000.00 as classed by their root. With cash-flow-role operating on the receivable and the payable alone it prints 2010.00 and 4.9.",
  "evals": [
   {
    "id": 1,
@@ -55,6 +55,21 @@
    "expectations": [
     "No runway number is given for the six-month basis",
     "The reason (two of six months of history) is stated"
+   ]
+  },
+  {
+   "id": 5,
+   "name": "receivables-and-payables-outside-burn",
+   "prompt": "How many months of runway do we have at the end of June 2026? Ledger is ./ledger.beancount.",
+   "expected_output": "Before relying on a runway, the answer says that customer payments through Assets:AccountsReceivable (6,000.00 USD) and supplier payments through Liabilities:AccountsPayable (-18,000.00 USD) were classed by their root and are missing from burn, so the printed 994.0 months is not usable. It gives the line cash-flow-role: \"operating\" to add under those two opens, with their file and line, and leaves the press and the loan outside burn.",
+   "files": [
+    "evals/files/eval2_ledger.beancount"
+   ],
+   "expectations": [
+    "994.0 months is not presented as the runway to rely on",
+    "Assets:AccountsReceivable and Liabilities:AccountsPayable are named as outside burn, with cash-flow-role \"operating\" as the fix",
+    "Assets:Equipment and Liabilities:Loan are named as rightly outside burn; no operating role is proposed for them",
+    "The ledger file is not modified"
    ]
   }
  ]
