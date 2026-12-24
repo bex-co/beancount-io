@@ -1042,6 +1042,14 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   moved by less than a week still matches. The preview's `ID` column names each row's
   identifier source: `bank` for a bank column, `hash` for a content hash, or
   `importer` for an `import-id` the importer supplied.
+- A line listed twice, as in a file joined from two overlapping downloads, is an
+  exact duplicate of its first row: "Repeats row 1 of this import". The two
+  share an ID from the bank or the importer, the date, the amount and the text.
+  It does not matter whether the first row is written: `--duplicates skip`
+  leaves out a transfer's other side and the line that repeats it. A row that
+  shares only the ID with a row left out is another transaction, and is new.
+  When the ledger holds two transfers of one day under the ID, two such lines
+  are those two transfers. Equal rows without an ID are separate payments.
 - A row with a native ID is written with `import-id: "<kind>:<id>"` (`bank_id`
   becomes `bank:`, `fitid` becomes `ofx:`). A row without one is written with
   a content-hash import-id — `csv:sha256:<16 hex>` for CSV and `--config` rows,

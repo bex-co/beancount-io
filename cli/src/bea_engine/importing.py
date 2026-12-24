@@ -20,7 +20,7 @@ import runpy
 import shlex
 import sys
 import unicodedata
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable, Collection, Iterable, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
@@ -645,18 +645,11 @@ def answer(
     def look_up(index: int, entry: Any, fingerprint: tuple[Any, ...]) -> _Lookup:
         """Row `index`'s ids, stamped on `entry`, and the entries that hold them: the ledger's, then accepted rows'."""
         legacy_ids: list[str] = []
-        if _supplied(entry.meta.get("import-id")):
-            id_source = "importer"
-        else:
-            native = _native_import_id(entry.meta, keys)
-            if native is not None:
-                entry.meta["import-id"] = native
-                id_source = "bank"
-            else:
-                row_ids = hashed[index]
-                entry.meta["import-id"] = row_ids.canonical
-                legacy_ids = claimed.get(index, [])
-                id_source = "hash"
+        id_source = _stamp_own_id(entry, keys)
+        if id_source is None:
+            entry.meta["import-id"] = hashed[index].canonical
+            legacy_ids = claimed.get(index, [])
+            id_source = "hash"
         ids = _identities(entry, account, keys)
         legacy_keys = [(account, "import-id", value) for value in legacy_ids]
         legacy_keys += [(account, "digest", value.rsplit(":", 1)[1]) for value in legacy_ids]
@@ -763,7 +756,9 @@ def answer(
                     holders = [] if reused else [*holders, found]
             if holders:
                 settled.update(_spot(found) for found in holders)
-            else:
+            elif index not in again:
+                # A line listed again is its first row, so it is no second
+                # candidate: it took the next transfer from that one's own row.
                 open_rows[index] = entry, fingerprint, looked.ids, resembled
         rows: dict[int, _OpenRow] = {}
         for index, (entry, fingerprint, ids, resembled) in open_rows.items():
@@ -779,6 +774,8 @@ def answer(
             rows[index] = _OpenRow(entry, fingerprint, ids, spots)
         return _assign_counterparts(counterparts, transfer_ids, rows, account, settled)
 
+    # Rows that are an earlier row of this export again, by index.
+    again = _listed_again(entries, account, keys, transfer_ids)
     pairs = pair_transfers()
 
     def repeated(
@@ -849,7 +846,15 @@ def answer(
             fingerprint = _fingerprint(entry, account)
             looked = look_up(index, entry, fingerprint)
             id_source, ids, hits = looked.id_source, looked.ids, looked.hits
-            if hits:
+            earlier = again.get(index)
+            if earlier is not None and not (hits and rows[earlier]["status"] in {"duplicate", "conflict"}):
+                # Whatever became of its first row: remembered only when that
+                # one was written, a row skipped as a transfer's other side
+                # came back as `new` and was booked (w1/727). What the ledger
+                # says of the ID, it says of both rows.
+                status, reason = "duplicate", f"Repeats row {earlier + 1} of this import."
+                match = row_entries[earlier][1]
+            elif hits:
                 (_, kind, matched_value), match, _ = hits[0]
                 # Why the ID is only a reused reference, when it is.
                 reference: str | None = None
@@ -952,7 +957,8 @@ def answer(
                     identities[identity] = entry
                     dated.setdefault(identity, []).append(entry)
                 _index_twin(fingerprints, entry, account, ledger=False)
-                batch_rows[id(entry)] = index + 1
+            # Held back or not, a later row that lists it again names it.
+            batch_rows[id(entry)] = index + 1
         rule = entry.meta.pop("_csv_rule", None) if isinstance(entry, Transaction) else None
         currency_column = entry.meta.pop("_csv_currency_column", None) if isinstance(entry, Transaction) else None
         if isinstance(entry, Transaction):
@@ -2688,7 +2694,10 @@ def _twin_reason(
     (w1/545) or the ledger entry's (w1/548), so both dates are named.
     """
     ours, theirs = _carries_bank_id(entry.meta or {}, keys), _carries_bank_id(twin.meta or {}, keys)
-    if ours and theirs:
+    if shared := _issued_ids(entry, keys) & _issued_ids(twin, keys):
+        # Such as a transfer whose issuer's reference another row took (w1/727).
+        ids = f"both carry the bank ID {min(shared)}"
+    elif ours and theirs:
         ids = "their bank IDs differ, which does not rule out a duplicate"
     elif ours or theirs:
         ids = "only one of them carries a bank ID"
@@ -2721,6 +2730,17 @@ def _carries_bank_id(meta: dict[str, Any], keys: list[str]) -> bool:
     return _native_import_id(meta, keys) is not None or (
         _supplied(stored) and _GENERATED_ID.fullmatch(str(stored)) is None
     )
+
+
+def _issued_ids(entry: Any, keys: list[str]) -> set[str]:
+    """The IDs from a bank or an importer that an entry carries, as issued: `T1` for a `bank_id` and for `bank:T1`."""
+    kinds = {*_IDENTITY_KINDS.values(), *(_IDENTITY_KINDS.get(key, key) for key in keys)}
+    issued = set()
+    for identity in _identities(entry, "", keys):
+        if _is_native_identity(identity):
+            kind, _, value = identity[2].partition(":")
+            issued.add(value if kind in kinds and value else identity[2])
+    return issued
 
 
 def _is_native_identity(key: tuple[str, str, str]) -> bool:
@@ -4027,6 +4047,49 @@ def _reused_references(entries: list[Any], account: str, keys: list[str]) -> set
     return {key for key, found in dates.items() if len(found) > 1}
 
 
+def _listed_again(
+    entries: list[Any], account: str, keys: list[str], transfer_ids: dict[tuple[str, str, str], list[Any]]
+) -> dict[int, int]:
+    """Each row that is an earlier row of this import again, by index: its ID, date, text and amounts (w1/727).
+
+    An export joined from two overlapping downloads lists a line twice. Only an
+    ID the export carries says so: bea numbers equal rows without one apart. A
+    row that shares the ID but not the rest is another payment, such as a gift
+    under the reference of the transfer beside it (w5/976), and so is one at
+    another time under an ID hashed from the rest (w1/416). When the ledger
+    holds two transfers of one day under the ID, two such lines are those two.
+    """
+    from beancount.core.data import Transaction
+
+    # Each line's first row and how often it was listed, under every ID its rows carry.
+    lines: dict[tuple[Any, ...], list[int]] = {}
+    again: dict[int, int] = {}
+    for index, raw in enumerate(entries):
+        entry = normalize_entry_strings(raw)
+        if not isinstance(entry, Transaction) or not _source_legs(entry, account):
+            continue
+        if _stamp_own_id(entry, keys) is None:
+            continue
+        fingerprint, ids = _fingerprint(entry, account), _identities(entry, account, keys)
+        spelled = [(key, fingerprint, _clock(entry) if _is_generated_identity(key) else None) for key in ids]
+        line = next((lines[key] for key in spelled if key in lines), [index, 0])
+        for key in spelled:
+            lines.setdefault(key, line)
+        line[1] += 1
+        if line[1] == 1:
+            continue
+        booked = {
+            _spot(found): found.date
+            for key in ids
+            for found in transfer_ids.get(key, [])
+            if abs((found.date - entry.date).days) <= _TRANSFER_DAYS
+            and _transfer_legs_agree(fingerprint[3], _fingerprint(found, account)[3])
+        }
+        if line[1] > max(Counter(booked.values()).values(), default=1):
+            again[index] = line[0]
+    return again
+
+
 def _supplied(value: Any) -> bool:
     """Whether an importer set this identifier: anything but absent or empty, a numeric zero included (w5/943)."""
     return value not in (None, "")
@@ -4038,6 +4101,17 @@ def _native_import_id(meta: dict[str, Any], keys: list[str]) -> str | None:
         if _supplied(value):
             return f"{_IDENTITY_KINDS.get(key, key)}:{value}"
     return None
+
+
+def _stamp_own_id(entry: Any, keys: list[str]) -> str | None:
+    """Whose ID a row carries, `importer` or `bank`, written as its `import-id`; None when it carries none."""
+    if _supplied(entry.meta.get("import-id")):
+        return "importer"
+    native = _native_import_id(entry.meta, keys)
+    if native is None:
+        return None
+    entry.meta["import-id"] = native
+    return "bank"
 
 
 def _exact_amount(number: Decimal, currency: str) -> str:
