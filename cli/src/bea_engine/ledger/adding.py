@@ -1322,6 +1322,18 @@ def _balance(
         result["warnings"] = alone_warnings
         return result
 
+    def _refuse_unless_refused(refusal: protocol.UsageError | None, *entries: Any) -> None:
+        # A write some other fault refuses keeps that refusal, so the --force
+        # this one offers always writes (w1/713).
+        if refusal is None:
+            return
+        texts = [writer.format_entry(entry) for entry in entries]
+        try:
+            write.validate_append(file, texts, allow_errors=allow_errors, into=into, snapshot=snapshot)
+        except protocol.EngineError:
+            return
+        raise refusal
+
     if (
         pad_from is None
         and ledger_errors
@@ -1359,8 +1371,10 @@ def _balance(
         # staged, or one an earlier assertion used. Beside lots at cost it
         # meets the refusal --pad-from does, and no flag gets past it (w1/590).
         cover = _covering_pad(before, account, date, currency)
+        flipped: str | None = None
         if cover is not None:
             held = write.book_units(before, account, currency, date)
+            staged_pad = _reported_unused(cover, errors)
             at_cost = _pad_at_cost_advice(
                 before,
                 account,
@@ -1373,19 +1387,33 @@ def _balance(
                 cover.date,
                 before_options,
                 existing=cover,
-                staged=_reported_unused(cover, errors),
+                staged=staged_pad,
             )
             if at_cost is not None:
                 raise protocol.LedgerError(f"{at_cost[0]} Nothing was written.", details=at_cost[1:])
         if not request.get("force"):
             _refuse_used_pad_fill(before, date, account, number, currency, tolerance, before_options, cover)
         asserted = Balance({}, date, account, BcAmount(number, currency), tolerance, None)
+        if (
+            cover is not None
+            and pads_fill_assertions(before_options)
+            and abs(number - held) > _balance_tolerance(asserted, before_options)
+        ):
+            # That pad makes the assertion hold whatever its sign, so the hint
+            # a failed one carries was never reached (w1/713).
+            if not request.get("force"):
+                _refuse_unless_refused(
+                    _unsigned_figure_refusal(before, asserted, held, before_options, cover=cover, staged=staged_pad),
+                    asserted,
+                )
+            flipped = _padded_sign_warning(asserted, held, before_options)
         unchecked = _unchecked_assertion_warning(before, before_options, asserted, cover)
         # The snapshot the checks above read: a writer that landed since then
         # is a conflict, not a second assertion appended beside it (w5/115).
         result = _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | {"pad": None}
-        if unchecked is not None:
-            result["warnings"] = [*(result.get("warnings") or []), unchecked]
+        for warning in (unchecked, flipped):
+            if warning is not None:
+                result["warnings"] = [*(result.get("warnings") or []), warning]
         return result
 
     from beancount.core.data import Pad
@@ -1411,20 +1439,22 @@ def _balance(
         elif not raw_checks_unpadded(before_options):
             sign += f" Pass --force to assert {amount} anyway."
         raise protocol.UsageError(f"{sign} Nothing was written.")
-    if not request.get("force"):
-        same_day = _same_day_pad_refusal(before, account, date, number, currency, tolerance, held, before_options)
-        if same_day is not None:
-            raise same_day
     entries = [
         Pad({}, padded, account, parse_account(str(pad_from))),
         Balance({}, date, account, BcAmount(number, currency), tolerance, None),
     ]
+    unsigned: protocol.UsageError | None = None
+    if not request.get("force"):
+        same_day = _same_day_pad_refusal(before, account, date, number, currency, tolerance, held, before_options)
+        if same_day is not None:
+            raise same_day
+        unsigned = _unsigned_figure_refusal(before, entries[1], held, before_options)
     _refuse_unpadded_check(entries[1], held, before_options)
     unpadded = raw_skips(before_options, "beancount.ops.pad")
-    if unpadded:
-        alone = _raw_pad_unneeded(before, before_options, entries[0], entries[1], held)
-        if alone is not None:
-            return _wrote_assertion_alone(*alone)
+    alone = _raw_pad_unneeded(before, before_options, entries[0], entries[1], held) if unpadded else None
+    _refuse_unless_refused(unsigned, *(entries if alone is None else entries[1:]))
+    if alone is not None:
+        return _wrote_assertion_alone(*alone)
     try:
         warnings = write.append(
             file,
@@ -1518,10 +1548,14 @@ def _balance(
                 f"assertion, so a pad from {source_account} would go unused; nothing was written.",
                 details=[advice],
             ) from exc
+        if unsigned is not None:
+            raise unsigned from None
         inserting = _padding(difference, currency, [*loaded, entries[1]], options)
+        flipped = _padded_sign_warning(entries[1], book, options)
         return _wrote_assertion_alone(
             f"The existing pad at {pad_at} ({cover.date} from {cover.source_account}) fills this assertion, "
-            f"inserting {inserting} {currency}; omitted the pad from --pad-from and wrote the assertion alone."
+            f"inserting {inserting} {currency}; omitted the pad from --pad-from and wrote the assertion alone.",
+            *([flipped] if flipped else []),
         )
     # The model shape every other branch and `list pad`/`list balance` use:
     # this answer was a raw-namedtuple `directives` array carrying Beancount's
@@ -1540,19 +1574,13 @@ def _balance(
         # No amount is reported beside that warning (w1/636).
         inserted = None
         warnings = [*warnings, _raw_pad_warning("the pad is recorded but", entries[1], held)]
-    owed = write.credit_root(account, before_options)
-    if owed is not None and held == 0 and number > 0:
-        # No balance to compare with, so the negated-balance refusal cannot
-        # fire, and a loan padded to +5000 added to net worth in silence,
-        # where the same assertion without --pad-from flags the sign (w5/827).
-        # A pad that inserts nothing padded nothing: only the sign is said (w1/638).
-        sign = (
-            f"{owed} balances are negative in Beancount, so an amount owed of {_plain(number)} {currency} is "
-            f"asserted as -{_plain(number)} {currency}"
-        )
-        if not unpadded:
-            sign += f"; {account} was padded to +{_plain(number)} {currency} as asserted, which counts toward net worth"
-        warnings = [*warnings, f"{sign}."]
+    # Only an exact negation is refused, and a loan padded to +5000 added to net
+    # worth in silence, where the same assertion without --pad-from flags the
+    # sign (w5/827). So did a debt whose statement differs from the books (w1/713).
+    # A pad that inserts nothing padded nothing: only the sign is said (w1/638).
+    flipped = _padded_sign_warning(entries[1], held, before_options, padded=not unpadded, empty_equity=True)
+    if flipped is not None:
+        warnings = [*warnings, flipped]
     return {
         "written": 2,
         "directive": directive.model_dump(mode="json"),
@@ -1722,7 +1750,7 @@ def _same_day_pad_refusal(
     Where raw mode lets no pad fill it, nothing is said to be inserted (w1/643).
     """
     from beancount.core.amount import Amount as BcAmount
-    from beancount.core.data import Balance, Transaction
+    from beancount.core.data import Balance
 
     if date == datetime.date.max:
         return None
@@ -1731,19 +1759,6 @@ def _same_day_pad_refusal(
     closing = write.book_units(entries, account, currency, following)
     if abs(number - closing) > allowed or abs(number - held) <= allowed:
         return None
-    prefix = f"{account}:"
-    moves = [
-        f"{entry.meta.get('filename')}:{entry.meta.get('lineno')} "
-        f"{entry.payee or entry.narration or 'transaction'}: {_plain(posting.units.number)} {currency}"
-        + ("" if posting.account == account else f" in {posting.account}")
-        for entry in entries
-        if isinstance(entry, Transaction) and entry.date == date
-        for posting in entry.postings
-        if (posting.account == account or posting.account.startswith(prefix))
-        and posting.units is not None
-        and posting.units.currency == currency
-        and posting.units.number
-    ]
     asserted = _balance_amount(number, currency, tolerance)
     counted, force = "", ""
     if pads_fill_assertions(options):
@@ -1756,8 +1771,115 @@ def _same_day_pad_refusal(
         f"{currency} at its end: that day's own postings reach {asserted}. Balance assertions run at the start "
         f"of the day, before that day's transactions{counted}. For a statement's closing balance, use the "
         f"following day's date: --date {following.isoformat()} needs no pad.{force} Nothing was written.",
-        details=moves,
+        details=_day_postings(entries, account, date, currency),
     )
+
+
+def _day_postings(entries: list[Any], account: str, date: datetime.date, currency: str) -> list[str]:
+    """Each `currency` posting `date` puts on `account` or a subaccount: `main.bean:8 Landlord: -1200.00 USD`."""
+    from beancount.core.data import Transaction
+
+    prefix = f"{account}:"
+    return [
+        f"{entry.meta.get('filename')}:{entry.meta.get('lineno')} "
+        f"{entry.payee or entry.narration or 'transaction'}: {_plain(posting.units.number)} {currency}"
+        + ("" if posting.account == account else f" in {posting.account}")
+        for entry in entries
+        if isinstance(entry, Transaction) and entry.date == date
+        for posting in entry.postings
+        if (posting.account == account or posting.account.startswith(prefix))
+        and posting.units is not None
+        and posting.units.currency == currency
+        and posting.units.number
+    ]
+
+
+def _unsigned_figure_refusal(
+    entries: list[Any],
+    balance: Any,
+    held: Decimal,
+    options: dict[str, Any],
+    *,
+    cover: Any | None = None,
+    staged: bool = False,
+) -> protocol.UsageError | None:
+    """Why a pad must not fill, unforced, an assertion that is a debt's balance with its sign dropped; or None (w1/713).
+
+    `negated_credit_hint` reads the balance at the start of the day. A
+    statement's closing figure is the balance at its end, so one that only the
+    day's own postings reach was padded without a word: here it is told the
+    sign and the following day's date, the assertion that needs no pad.
+
+    `cover` is a pad already in the books, which fills a plain assertion the
+    same way, so there the start of the day is judged too. Asserted with its
+    sign, the balance leaves a `staged` one nothing to fill, which Beancount
+    reports as an error: that pad is deleted first.
+    """
+    account, date, tolerance = balance.account, balance.date, balance.tolerance
+    number, currency = balance.amount.number, balance.amount.currency
+    # Judged as if nothing were held: a card in credit when the day starts can owe the figure when it ends.
+    if write.unsigned_credit_note(account, number, Decimal(0), currency, tolerance, options) is None:
+        return None
+    if abs(number - held) <= _balance_tolerance(balance, options):
+        return None
+    asserted = _balance_amount(number, currency, tolerance)
+    owed = _balance_amount(number.copy_negate(), currency, tolerance)
+    sign = write.negated_credit_hint(account, number, held, currency, options)
+    details: list[str] = []
+    if sign is None:
+        if date == datetime.date.max:
+            return None
+        following = date + datetime.timedelta(days=1)
+        closing = write.book_units(entries, account, currency, following)
+        if number != closing.copy_negate():
+            return None
+        sign = (
+            f"{account} holds {_plain(held)} {currency} at the start of {date.isoformat()} and {_plain(closing)} "
+            f"{currency} at its end: {write.credit_root(account, options)} balances are negative in Beancount, so a "
+            f"statement's {_plain(number)} {currency} is {_plain(closing)} {currency}, which that day's own postings "
+            "reach. Balance assertions run at the start of the day, before that day's transactions. For a "
+            "statement's closing balance, use the following day's date and the negative amount: "
+            f"--date {following.isoformat()} --amount {shlex.quote(owed)} needs no pad."
+        )
+        details = _day_postings(entries, account, date, currency)
+    if cover is not None:
+        pad_at = f"{cover.meta.get('filename')}:{cover.meta.get('lineno')}"
+        sign += (
+            f" The pad at {pad_at} ({cover.date} from {cover.source_account}) would insert {_plain(number - held)} "
+            f"{currency} to reach {asserted}. Pass --force to assert it anyway."
+        )
+        if staged:
+            details.append(
+                f"Before asserting {owed}, delete the pad at {pad_at}: the books already hold that balance, so the "
+                "pad has nothing left to fill, and Beancount reports an unused pad as an error."
+            )
+    elif pads_fill_assertions(options):
+        sign += f" Padding to {asserted} would insert {_plain(number - held)} {currency}. Pass --force to pad anyway."
+    elif not raw_checks_unpadded(options):
+        sign += f" Pass --force to assert {asserted} on this date anyway."
+    return protocol.UsageError(f"{sign} Nothing was written.", details=details)
+
+
+def _padded_sign_warning(
+    balance: Any, held: Decimal, options: dict[str, Any], *, padded: bool = True, empty_equity: bool = False
+) -> str | None:
+    """What a pad did that took a liability or income account from `held` to a positive balance, or None (w1/713).
+
+    A warning, not a refusal: a payment the books miss can really put a card
+    in credit. A pad that inserts nothing (`padded` off) is told only the sign.
+    """
+    from bea_engine.ledger.text import ledger_roots
+
+    account, number, currency = balance.account, balance.amount.number, balance.amount.currency
+    note = write.unsigned_credit_note(
+        account, number, held, currency, balance.tolerance, options, empty_equity=empty_equity
+    )
+    if note is None or not padded:
+        return note and f"{note}."
+    _, liabilities, _, income, _ = ledger_roots(options)
+    counts = {liabilities: ", which counts toward net worth", income: ", which counts against net profit"}
+    effect = counts.get(account.split(":", 1)[0], "")
+    return f"{note}; {account} was padded to +{_plain(number)} {currency} as asserted{effect}."
 
 
 def _balance_match(
@@ -2062,12 +2184,9 @@ def _refuse_unpadded_check(balance: Any, held: Decimal, options: dict[str, Any])
         'List plugin "beancount.ops.pad" before plugin "beancount.ops.balance", or drop the raw mode, to pad '
         "balances; or record the missing transactions."
     ]
-    owed = write.credit_root(balance.account, options)
-    if owed is not None and held == 0 and number > 0:
-        details.append(
-            f"{owed} balances are negative in Beancount, so an amount owed of {_plain(number)} {currency} is "
-            f"asserted as -{_plain(number)} {currency}."
-        )
+    owed = write.unsigned_credit_note(balance.account, number, held, currency, None, options, empty_equity=True)
+    if owed is not None:
+        details.append(f"{owed}.")
     if raw_skips(options, "beancount.ops.pad"):
         why = f'but not "beancount.ops.pad", so the pad inserts nothing and {balance.account} stays at'
     else:

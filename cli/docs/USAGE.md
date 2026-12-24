@@ -2242,14 +2242,26 @@ different source refuses. A written pad says what it inserts (`the pad inserts
 154.08 USD into …`), at the decimal places the reports print that currency in. Liabilities, equity and income balances are negative in
 Beancount, so an assertion that is exactly such an account's balance negated is
 almost always a statement's positive figure. `add balance` names the sign in
-that case. With `--pad-from`, it refuses (exit **2**) and says what the pad would
-insert, unless you pass `--force`. A generated opening adjustment for such an
+that case (an account that is already in credit is told that instead). With
+`--pad-from`, it refuses (exit **2**) and says what the pad would insert, unless
+you pass `--force`. On a liability or income account it refuses the same way when
+a pad already in the ledger would fill the assertion, naming the pad to delete
+first if only this assertion could use it. Any other positive amount on a
+liability or income account that holds a negative balance or none may be a real
+credit, so it is not refused for its sign. A failed assertion's advice then says
+how an amount owed is asserted (`-520.00 USD` for a statement's `520.00 USD`). A
+pad that makes the assertion hold, written by `--pad-from` or already in the
+ledger, is written with that same line as a warning, in `warnings` under
+`--json`: the balance it was padded to counts toward net worth (or, on an income
+account, against net profit). A generated opening adjustment for such an
 account with a positive amount also offers the negative one. A balance assertion
 runs at the start of its day, so a statement's closing balance is asserted on the
 following day. When the asserted amount is what the account holds at the end of
 `--date` but not at its start, the pad would only count that day's own
 transactions twice: `--pad-from` refuses (exit **2**), names those postings and
-the `--date` to retry with, which needs no pad, unless you pass `--force`.
+the `--date` to retry with, which needs no pad, unless you pass `--force`. A
+liability's or income account's closing balance typed as a positive figure is
+refused the same way, with the negative `--amount` to retry with as well.
 Beancount cannot pad a commodity that the account, or an account under it,
 holds in lots at cost when the assertion runs, because the padded units would
 have no cost. `--pad-from` refuses that case before writing (exit **1**, with or

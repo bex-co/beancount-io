@@ -2156,14 +2156,56 @@ def negated_credit_hint(
     A card statement prints the balance owed as positive, and Beancount holds
     it negative: `77.04 USD` against a book of `-77.04 USD` failed with advice
     about missing transactions, and with `--pad-from` was padded by 154.08 USD
-    with exit 0 (w5/611).
+    with exit 0 (w5/611). A positive balance is no debt: an overpaid card's
+    site prints its 500.00 of credit as -500.00 (w1/713).
     """
     root = credit_root(account, options)
     if root is None or held == 0 or number != -held:
         return None
+    if held > 0:
+        from bea_engine.ledger.text import ledger_roots
+
+        if root == ledger_roots(options)[1]:
+            why = "it is in credit, and a credit balance is positive in Beancount"
+        else:
+            why = f"{root} balances are normally negative in Beancount, and this one is positive"
+        return f"{account} holds {held:f} {currency}: {why}. Did you mean {held:f} {currency}?"
     return (
         f"{account} holds {held:f} {currency}: {root} balances are negative in Beancount, so a statement's "
         f"{abs(held):f} owed is {held:f} {currency}. Did you mean {held:f} {currency}?"
+    )
+
+
+def unsigned_credit_note(
+    account: str,
+    number: Decimal,
+    held: Decimal,
+    currency: str,
+    tolerance: Decimal | None,
+    options: dict[str, Any],
+    *,
+    empty_equity: bool = False,
+) -> str | None:
+    """How an amount owed is asserted, for a positive figure on an account that holds no credit; or None.
+
+    A statement of `520.00 USD` on a card the books hold at -500.00 is not the
+    balance negated, so `negated_credit_hint` stays silent, and the pad that
+    made up the difference counted the debt toward net worth with no word
+    (w1/713). A liability or income account in credit already can stay there,
+    and equity swings either way: `empty_equity` notes only equity that holds
+    nothing, as a written pad always has (w5/827).
+    """
+    from bea_engine.ledger.text import ledger_roots
+
+    root = credit_root(account, options)
+    if root is None or number <= 0 or held > 0:
+        return None
+    if root == ledger_roots(options)[2] and not (empty_equity and held == 0):
+        return None
+    within = f" ~ {tolerance:f}" if tolerance is not None else ""
+    return (
+        f"{root} balances are negative in Beancount, so an amount owed of {number:f}{within} {currency} is asserted "
+        f"as {number.copy_negate():f}{within} {currency}"
     )
 
 
@@ -2181,7 +2223,7 @@ def _balance_recovery_hints(
     held = book_units(entries, balance.account, balance.amount.currency, balance.date)
     sign = negated_credit_hint(balance.account, balance.amount.number, held, balance.amount.currency, options)
     steps = _balance_recovery_steps(
-        balance, source, root, entries, options, snapshot, line_counts, filenames, unread_hint
+        balance, held, source, root, entries, options, snapshot, line_counts, filenames, unread_hint
     )
     return [sign, *steps] if sign else steps
 
@@ -2398,6 +2440,7 @@ def _broken_assertion_hint(
 
 def _balance_recovery_steps(
     balance: Any,
+    held: Decimal,
     source: Path,
     root: Path,
     entries: list[Any],
@@ -2443,7 +2486,10 @@ def _balance_recovery_steps(
         )
         for entry in entries
     ):
-        return [date_hint]
+        number, currency = balance.amount.number, balance.amount.currency
+        note = unsigned_credit_note(balance.account, number, held, currency, balance.tolerance, options)
+        # The exact negation already has its own hint, which names the figure to assert.
+        return [f"{note}.", date_hint] if note and number != -held else [date_hint]
     if balance.date == datetime.date.min:
         return ["Review the assertion date: an opening adjustment needs an earlier pad date."]
     pad_date = balance.date - datetime.timedelta(days=1)
