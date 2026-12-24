@@ -27,6 +27,7 @@ import {
   useTheme,
   withAlpha,
 } from "@/common/theme";
+import { iconActionSize } from "@/common/theme/spacing";
 import { contentColumn } from "@/common/content-column";
 import { AmountText } from "@/components/amount-text";
 import { AccountTypeIcon } from "@/components/account-type-icon";
@@ -113,6 +114,19 @@ import { createSingleFlight } from "@/common/single-flight";
 import { useRouteParams } from "@/common/hooks/use-route-params";
 import { setTransactionSearchForLedger } from "@/screens/transactions-screen/filters/var";
 import { exampleRoutes } from "@/screens/examples/example-routes";
+
+/** A notice's link is drawn 16 pt tall at the default text size: its 13 pt label. */
+const NOTICE_LINK_HEIGHT = 16;
+/**
+ * A 44 pt target without moving the notice: a tap a little above or below the
+ * link missed it (w23-routine/472). Above, the slop stops at the gap to the
+ * message, whose text can be selected; the rest goes below, over the notice's
+ * padding, and ends inside its bottom margin.
+ */
+const NOTICE_LINK_HIT_SLOP = {
+  top: space.sm,
+  bottom: iconActionSize - NOTICE_LINK_HEIGHT - space.sm,
+};
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -483,14 +497,15 @@ const EntryErrorsBanner = ({
           </Text>
         </View>
       ))}
-      <Text
-        key={`error-action-${fontScale}`}
-        style={styles.errorAction}
+      <Pressable
         accessibilityRole="button"
         onPress={() => onOpen(errors[0]!)}
+        hitSlop={NOTICE_LINK_HIT_SLOP}
       >
-        {t("transactionErrorOpenFile")}
-      </Text>
+        <Text key={`error-action-${fontScale}`} style={styles.errorAction}>
+          {t("transactionErrorOpenFile")}
+        </Text>
+      </Pressable>
     </View>
   );
 };
@@ -1074,9 +1089,7 @@ const TransactionDetailImpl = ({
               {entry.flag === "P" ? t("paddingNotice") : t("pluginCopyNotice")}
             </Text>
             {generatedFrom ? (
-              <Text
-                key={`copy-source-${fontScale}`}
-                style={styles.errorAction}
+              <Pressable
                 accessibilityRole="button"
                 onPress={() =>
                   router.push({
@@ -1086,9 +1099,15 @@ const TransactionDetailImpl = ({
                     params: { entry_hash: generatedFrom, ledger: ledgerId },
                   })
                 }
+                hitSlop={NOTICE_LINK_HIT_SLOP}
               >
-                {t("pluginCopyOpenSource")}
-              </Text>
+                <Text
+                  key={`copy-source-${fontScale}`}
+                  style={styles.errorAction}
+                >
+                  {t("pluginCopyOpenSource")}
+                </Text>
+              </Pressable>
             ) : null}
           </View>
         ) : null}

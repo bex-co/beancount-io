@@ -134,6 +134,7 @@ function loadScreen(): () => any {
           headerActionMaxFontSizeMultiplier: 1,
           useTheme: () => ({ colorTheme: anything }),
         };
+      if (id === "@/common/theme/spacing") return { iconActionSize: 44 };
       if (id === "@/common/content-column") return { contentColumn: {} };
       if (id === "@/components")
         return { Button: "Button", DatePickerModal: "DatePickerModal" };

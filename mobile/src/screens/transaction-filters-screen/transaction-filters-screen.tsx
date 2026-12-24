@@ -23,6 +23,7 @@ import {
   headerActionMaxFontSizeMultiplier,
   useTheme,
 } from "@/common/theme";
+import { iconActionSize } from "@/common/theme/spacing";
 import { contentColumn } from "@/common/content-column";
 import { Button, DatePickerModal } from "@/components";
 import { ListItem } from "@/screens/multi-postings-transaction/list-item";
@@ -50,6 +51,18 @@ type PickerTarget = "start" | "end";
 /** The latest day the server can query past (w21/307). */
 const MAX_FILTER_DATE = parseFormatDate(MAX_FILTER_DAY);
 
+/**
+ * A chip is drawn 30 pt tall at the default text size: its 13 pt label's 16 pt
+ * line, 6 pt of padding and a 1 pt edge above and below.
+ */
+const CHIP_HEIGHT = 16 + (6 + 1) * 2;
+/**
+ * Makes a chip a 44 pt target without moving it (w23-routine/472). Nothing at
+ * the sides: neighbouring chips are 8 pt apart.
+ */
+const CHIP_SLOP_V = (iconActionSize - CHIP_HEIGHT) / 2;
+const CHIP_HIT_SLOP = { top: CHIP_SLOP_V, bottom: CHIP_SLOP_V };
+
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
     container: {
@@ -76,7 +89,9 @@ const getStyles = (theme: ColorTheme) =>
     chipRow: {
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: 8,
+      columnGap: 8,
+      // Chips on a second line keep clear of the first line's slop.
+      rowGap: CHIP_SLOP_V * 2,
       paddingHorizontal: 16,
     },
     // Pill metrics shared by the status and date rows, so the two read as one
@@ -170,6 +185,7 @@ const FilterChip = ({
         pressed && styles.chipPressed,
       ]}
       onPress={onPress}
+      hitSlop={CHIP_HIT_SLOP}
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
     >

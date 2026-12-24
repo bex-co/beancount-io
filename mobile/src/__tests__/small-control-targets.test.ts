@@ -7,7 +7,7 @@ import { iconActionSize, rowMinHeight, space } from "../common/theme/spacing";
 // in a box 21 to 34 pt tall, and a tap a little above or below one did
 // nothing. Their styles read tokens getStyles cannot evaluate outside the app,
 // so each box is computed from its source, as the range pills' is (w21/998,
-// w23-routine/418).
+// w23-routine/418). w23-routine/472 added the three that 417 did not measure.
 const read = (file: string) =>
   fs.readFileSync(path.join(__dirname, "..", file), "utf8").replace(/\s+/g, "");
 
@@ -164,6 +164,58 @@ describe("small controls take taps in a 44 pt box", () => {
         "style={styles.toggle}onPress={()=>setExpanded((value)=>!value)}",
       ),
     ).toBe(true);
+  });
+
+  it("the Home budget card's one row when no budget is set", () => {
+    const source = read("screens/home-screen/components/budget-card.tsx");
+    expect(style(source, "emptyRow").includes("minHeight:rowMinHeight")).toBe(
+      true,
+    );
+    expect(
+      source.includes("style={styles.emptyRow}onPress={openAllBudgets}"),
+    ).toBe(true);
+  });
+
+  it("the Filters chips, clear of the next line's", () => {
+    const source = read(
+      "screens/transaction-filters-screen/transaction-filters-screen.tsx",
+    );
+    // The drawing the height models: a 13 pt label's 16 pt line, 6 pt of
+    // padding and a 1 pt edge above and below.
+    const chip = style(source, "chip");
+    expect(chip.includes("paddingVertical:6")).toBe(true);
+    expect(chip.includes("borderWidth:1")).toBe(true);
+    expect(style(source, "chipText").includes("fontSize:fontSizes.sm")).toBe(
+      true,
+    );
+    const height = constant(source, "CHIP_HEIGHT");
+    const slop = constant(source, "CHIP_SLOP_V", { CHIP_HEIGHT: height });
+    const hitSlop = constant(source, "CHIP_HIT_SLOP", { CHIP_SLOP_V: slop });
+    expect(height).toBe(30);
+    expect(Object.keys(hitSlop).join()).toBe("top,bottom");
+    expect(height + hitSlop.top + hitSlop.bottom >= 44).toBe(true);
+    // Chips wrap, and a slop past half the gap would take the next line's taps.
+    expect(style(source, "chipRow").includes("rowGap:CHIP_SLOP_V*2")).toBe(
+      true,
+    );
+    expect(source.includes("onPress={onPress}hitSlop={CHIP_HIT_SLOP}")).toBe(
+      true,
+    );
+  });
+
+  it("the plan sheet's Terms and Privacy, short of the button under them", () => {
+    const source = read("screens/plan-screen/plan-sheet/plan-sheet.tsx");
+    const link = style(source, "link");
+    expect(link.includes("lineHeight:20")).toBe(true);
+    expect(link.includes("paddingVertical:space.md")).toBe(true);
+    expect(20 + space.md * 2 >= 44).toBe(true);
+    // The row reaches over the sheet's gaps, never past them.
+    expect(style(source, "links").includes("marginVertical:-space.sm")).toBe(
+      true,
+    );
+    expect(source.includes("body:{gap:space.md}")).toBe(true);
+    expect(space.sm <= space.md).toBe(true);
+    expect(source.split("style={styles.link}").length - 1).toBe(2);
   });
 
   describe("the range pills", () => {

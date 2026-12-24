@@ -116,7 +116,9 @@ let drawing: Screen;
  */
 function loadPages(): (screen?: Screen) => string {
   const stub: any = new Proxy(function () {}, {
-    get: (_target, key) => (key === "__esModule" ? true : stub),
+    // A stub counts as a number, for the sizes a screen computes as it loads.
+    get: (_target, key) =>
+      key === "__esModule" ? true : key === Symbol.toPrimitive ? () => 0 : stub,
     apply: () => stub,
   });
   // Each screen keeps the refs of its guard, as React does while it is open.

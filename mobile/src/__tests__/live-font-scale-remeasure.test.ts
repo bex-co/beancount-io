@@ -8102,6 +8102,12 @@ const KEYED_TEXTS: [string, string[]][] = [
   // Shared StaleDataBanner notice text across all nine screens
   // (w23-routine/304).
   ["components/stale-data-banner/index.tsx", ["{styles.text}"]],
+  // The sentence of a detail page with nothing to show, or of the account it
+  // names (`AccountText`), and its Back (w23-routine/472).
+  [
+    "components/route-ledger-unavailable.tsx",
+    ["{styles.stateText}", "{styles.stateText}", "{styles.backLinkText}"],
+  ],
 ];
 for (const [file, styles] of KEYED_TEXTS)
   describe(`${file} live font-scale remeasurement`, () => {

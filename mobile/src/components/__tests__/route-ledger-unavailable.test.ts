@@ -7,6 +7,8 @@ import {
   drawnText,
   loadAccountText,
 } from "../../common/__tests__/fixtures/account-text";
+import * as spacing from "../../common/theme/spacing";
+import * as typography from "../../common/theme/typography";
 
 // Screen options are shallow-merged per route, so the unavailable state
 // replacing a detail body inherits whatever header actions that body set.
@@ -28,6 +30,8 @@ const react = {
       : element(type, props, ...children),
 };
 
+let wentBack = 0;
+
 function loadComponent(): (props: {
   title: string;
   message: string | { account: string; format: (path: string) => string };
@@ -48,19 +52,25 @@ function loadComponent(): (props: {
   const modules: Record<string, unknown> = {
     "react-native": {
       StyleSheet: { create: (styles: unknown) => styles },
+      Pressable: "Pressable",
       Text: "Text",
+      useWindowDimensions: () => ({ fontScale: 1 }),
       View: "View",
     },
     "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
     "expo-router": {
       Stack: { Screen: "Stack.Screen" },
-      useRouter: () => ({ back() {} }),
+      useRouter: () => ({
+        back: () => {
+          wentBack += 1;
+        },
+      }),
     },
     "@/common/hooks": { useThemeStyle: (fn: any) => fn({}) },
     "@/common/hooks/use-translations": {
       useTranslations: () => ({ t: (key: string) => key }),
     },
-    "@/common/theme": { fontSizes: {}, fontWeights: {} },
+    "@/common/theme": { ...spacing, ...typography },
     "@/components/account-text": accountText,
   };
   vm.runInNewContext(source, {
@@ -139,5 +149,29 @@ describe("RouteLedgerUnavailable's message", () => {
       "No account named Assets:Bank:Nope in this ledger.",
     );
     expect(brokenLabels(tree)).toEqual([]);
+  });
+});
+
+// w23-routine/472: Back was a bare Text, so it took taps on the word alone.
+describe("RouteLedgerUnavailable's Back", () => {
+  const RouteLedgerUnavailable = loadComponent();
+  const link = find(
+    RouteLedgerUnavailable({ title: "Transaction", message: "Unavailable" }),
+    "Pressable",
+  )!;
+
+  it("takes taps in a box of at least 44 by 44 pt, however short the word", () => {
+    const { paddingVertical, paddingHorizontal } = link.props.style;
+    // A line of text is at least as tall as its type.
+    const line = find(link, "Text")!.props.style.fontSize;
+    expect(line + paddingVertical * 2 >= spacing.iconActionSize).toBe(true);
+    expect(paddingHorizontal * 2 >= spacing.iconActionSize).toBe(true);
+  });
+
+  it("is a button named by its word, and goes back", () => {
+    expect(link.props.accessibilityRole).toBe("button");
+    expect(drawnText(find(link, "Text")!)).toBe("back");
+    link.props.onPress();
+    expect(wentBack).toBe(1);
   });
 });

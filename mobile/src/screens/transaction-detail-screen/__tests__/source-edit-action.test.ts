@@ -29,12 +29,13 @@ const modules: Record<string, unknown> = {
     ...typography,
     fonts: {},
   },
+  "@/common/theme/spacing": spacing,
 };
-const sandbox: Record<string, any> = {
+const sandbox: Record<string, any> = vm.createContext({
   exports: {},
   require: (id: string) => modules[id] ?? stub,
-};
-vm.runInNewContext(
+});
+vm.runInContext(
   `${
     ts.transpileModule(text, {
       compilerOptions: {
@@ -65,16 +66,17 @@ function element(root: ts.Node, tag: string, needle: string): ts.JsxElement {
   return found[0];
 }
 
-/** The key in `style={styles.<key>}`, or "" for an element with no style. */
-function styleKey(node: ts.JsxElement, name = "style"): string {
-  const attribute = node.openingElement.attributes.properties
+/** The source of an element's `{…}` attribute, or "" for one it does not set. */
+function attribute(node: ts.JsxElement, name: string): string {
+  const found = node.openingElement.attributes.properties
     .filter(ts.isJsxAttribute)
     .find((attr) => attr.name.getText() === name);
-  return (
-    /^\{styles\.(\w+)\}$/.exec(attribute?.initializer?.getText() ?? "")?.[1] ??
-    ""
-  );
+  return /^\{([^]+)\}$/.exec(found?.initializer?.getText() ?? "")?.[1] ?? "";
 }
+
+/** The key in `style={styles.<key>}`, or "" for an element with no style. */
+const styleKey = (node: ts.JsxElement, name = "style"): string =>
+  /^styles\.(\w+)$/.exec(attribute(node, name))?.[1] ?? "";
 
 const screen = ts.createSourceFile(
   file,
@@ -143,4 +145,32 @@ describe("an entry's source that is taller than the screen", () => {
     expect(content.paddingTop).toBe(state.paddingTop);
     expect(content.paddingHorizontal).toBe(state.paddingHorizontal);
   });
+});
+
+// w23-routine/472: the two notices' links were bare Texts, so each took taps on
+// its 16 pt line alone.
+describe("a notice's link", () => {
+  for (const [label, notice] of [
+    ["transactionErrorOpenFile", "errorBanner"],
+    ["pluginCopyOpenSource", "copyNotice"],
+  ]) {
+    it(`takes taps in a box of at least 44 pt around ${label}`, () => {
+      const needle = `{t("${label}")}`;
+      const button = element(screen, "Pressable", needle);
+      const slop = vm.runInContext(
+        `(${attribute(button, "hitSlop")})`,
+        sandbox,
+      );
+      const styles = stylesIn("light");
+      const drawn = styles[styleKey(element(button, "Text", needle))];
+      // The drawing the slop is measured from: one 16 pt line of 13 pt type.
+      expect(drawn.fontSize).toBe(13);
+      expect(16 + slop.top + slop.bottom >= spacing.iconActionSize).toBe(true);
+      // It stops short of the message above, whose text can be selected, and of
+      // whatever follows the notice.
+      const { gap, padding, borderWidth, marginBottom } = styles[notice];
+      expect(slop.top <= gap).toBe(true);
+      expect(slop.bottom <= padding + borderWidth + marginBottom).toBe(true);
+    });
+  }
 });
