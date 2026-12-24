@@ -577,6 +577,35 @@ describe("Translation Files Validation", () => {
     });
   });
 
+  // w23-routine/478: a dot has no direction of its own, so in right-to-left
+  // text the refusal of a file inside ".git" was drawn "git.". A left-to-right
+  // mark (\u200E) before the dot, or an isolate around the name, holds it.
+  describe("Persian file names", () => {
+    it("keeps a leading dot on the left of the Latin name it starts", async () => {
+      const bareLeadingDot =
+        /(?<![A-Za-z0-9}/\u200e\u2066\u2068])\.(?=[A-Za-z])/;
+      for (const bare of [".git", "داخل .git", "داخل «.git»", "داخل،.git"]) {
+        expect(bareLeadingDot.test(bare), bare).toBe(true);
+      }
+      for (const held of [
+        "داخل \u200e.git",
+        "داخل \u2066.git\u2069",
+        "فایل main.bean",
+        "خروجی cat ~/.ssh/id_ed25519.pub",
+      ]) {
+        expect(bareLeadingDot.test(held), held).toBe(false);
+      }
+
+      const fa = (await loadAllLocales()).get("fa")!;
+      expect(Object.keys(fa).length).toBeGreaterThan(1000);
+      expect(
+        Object.entries(fa)
+          .filter(([, entry]) => bareLeadingDot.test(entry.message))
+          .map(([key, entry]) => `${key}: ${JSON.stringify(entry.message)}`),
+      ).toEqual([]);
+    });
+  });
+
   describe("Namespace Validation", () => {
     it("should have properly prefixed namespace for feature locales", async () => {
       const locales = await loadAllLocales();
