@@ -475,6 +475,9 @@ export function NewFileRow({
           <input
             ref={inputRef}
             data-new-file-name=""
+            // A path reads left to right on any page; the placeholder is a
+            // sentence and keeps the page's direction.
+            dir={newFile.name ? "ltr" : undefined}
             // Server-rendered with the page, so typing starts here once it
             // is ready (w4/1100); read-only until then.
             autoFocus
@@ -497,7 +500,7 @@ export function NewFileRow({
             aria-describedby={newFile.message ? messageId : undefined}
             autoComplete="off"
             spellCheck={false}
-            className="h-6 min-w-0 flex-1 rounded-sm border border-ring bg-background px-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/40 pointer-coarse:h-9 pointer-coarse:text-base aria-busy:cursor-wait aria-busy:opacity-50 aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive/30"
+            className="h-6 min-w-0 flex-1 rounded-sm border border-ring bg-background px-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/40 rtl:text-right pointer-coarse:h-9 pointer-coarse:text-base aria-busy:cursor-wait aria-busy:opacity-50 aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive/30"
           />
           {/* Enter's visible twin. Touch has it in words under the field,
               which keeps the row's width for the name. */}

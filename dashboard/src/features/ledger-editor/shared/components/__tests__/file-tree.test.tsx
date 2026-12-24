@@ -267,6 +267,24 @@ describe("FileTree", () => {
       expect(newFile.onCancel).toHaveBeenCalledTimes(1);
     });
 
+    // In Persian a typed ".git/x.bean" was drawn "git/x.bean.". The empty
+    // field's placeholder is a sentence, so it keeps the page's direction: a
+    // left-to-right field would draw a Persian one's "..." at its start.
+    it("reads a typed path left to right, and its placeholder as the page does", async () => {
+      const field = async (name: string) => {
+        const { tree } = await setup("2026", "dir", naming("2026", { name }));
+        return within(tree).findByPlaceholderText("Name your file...");
+      };
+      const typed = await field(".git/x.bean");
+      expect(typed).toHaveValue(".git/x.bean");
+      expect(typed).toHaveAttribute("dir", "ltr");
+      // On a right-to-left page it still starts beside its icon.
+      expect(typed).toHaveClass("rtl:text-right");
+      cleanup();
+
+      expect(await field("")).not.toHaveAttribute("dir");
+    });
+
     it("goes on from its visible buttons too, once the name can be used", async () => {
       const user = userEvent.setup();
       const newFile = naming("2026", { name: "amex.bean", canConfirm: true });
