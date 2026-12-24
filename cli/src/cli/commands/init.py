@@ -495,7 +495,8 @@ def _refuse_shadowed_root(file: Path) -> None:
     `household.beancount` left every bare command in that folder reading the
     new empty ledger. The folder's roots are those `output.folder_roots`
     names: its ledger files that no other includes, or the ledger nearby that
-    includes them. A folder that holds no ledger file is not refused.
+    includes them. A folder that holds no ledger file is not refused; one that
+    holds only an encrypted ledger is (w1/700).
     """
     found = output.folder_roots(file.parent)
     if found is None:
@@ -504,7 +505,8 @@ def _refuse_shadowed_root(file: Path) -> None:
     if found.where == "including":
         holds = f"The ledger files in {file.parent} are part of the ledger whose root is {root}"
     elif found.roots[1:]:
-        holds = f"Already exists: {output.listed_roots(found.roots, whole=True)}, the root ledgers in {file.parent}"
+        what = "ledger files" if found.unread else "root ledgers"
+        holds = f"Already exists: {output.listed_roots(found.roots, whole=True)}, the {what} in {file.parent}"
     else:
         holds = f"Already exists: {root}, the root ledger in {file.parent}"
     raise ConflictError(
@@ -531,12 +533,13 @@ def _folds_case(directory: Path) -> bool:
     return False
 
 
-def _existing_root(directory: Path) -> Path:
+def _existing_roots(directory: Path) -> list[Path]:
     """The root ledger `--existing` describes: named outright, or the one a directory holds.
 
     `--file` or a file argument names it; a directory goes through
-    `_root_in_directory`. Never guessed (w1/m42/t001). Refused as every other
-    command refuses it, before the engine reads it (w1/528).
+    `_roots_in_directory`, whose several candidates the engine tells apart.
+    Never guessed (w1/m42/t001). Refused as every other command refuses it,
+    before the engine reads it (w1/528).
     """
     ctx = context.current()
     if ctx.file is not None:
@@ -552,7 +555,18 @@ def _existing_root(directory: Path) -> Path:
         except PermissionError:
             # Under a folder without search permission: refused below.
             folder = False
-        candidate = _root_in_directory(target) if folder else target
+        if folder:
+            candidates = _roots_in_directory(target)
+            for candidate in candidates:
+                _refuse_unloadable(candidate, source)
+            return candidates
+        candidate = target
+    _refuse_unloadable(candidate, source)
+    return [candidate]
+
+
+def _refuse_unloadable(candidate: Path, source: str) -> None:
+    """Refuse a root the engine could not load, or would load as another file."""
     try:
         present, regular = candidate.exists(), candidate.is_file()
     except PermissionError:
@@ -567,16 +581,19 @@ def _existing_root(directory: Path) -> Path:
     # As plain `init` does: the loader expands `$VAR` in a root path, so it
     # would describe another ledger than the one the agent files sit beside.
     context.refuse_expanding_ledger_path(str(candidate))
-    return candidate
 
 
-def _root_in_directory(target: Path) -> Path:
-    """bea's own default names, else the one ledger file there that no other file includes."""
+def _roots_in_directory(target: Path) -> list[Path]:
+    """bea's own default names, else the one ledger file there that no other file includes.
+
+    Several when an encrypted ledger there or above may include them: only the
+    engine, which decrypts what it describes, can say which is the root (w1/700).
+    """
     from cli.config import default_entry
 
     default = default_entry(target)
     if default is not None:
-        return default
+        return [default]
     # Suffixes in any case (w5/865), read from the include lines; the other
     # commands' directory hints name the same root (w1/361).
     roots = output.ledger_roots(target)
@@ -588,12 +605,18 @@ def _root_in_directory(target: Path) -> Path:
         above = output.including_ledgers(roots)
         if above:
             _refuse_included(f"The ledger files in {target} are", [str(path) for path in above])
-        raise UsageError(
-            f"{target} holds several ledger files that no other file includes ({output.listed_roots(roots)}) "
-            f"and no main.bean. "
-            f"Name the root: bea init --existing {shell_path(str(target))}/{shell_path(roots[0].name)}"
-        )
-    return roots[0]
+        if not output.encrypted_ledger_around(target):
+            _refuse_several(target, roots)
+    return roots
+
+
+def _refuse_several(target: Path, roots: list[Path]) -> NoReturn:
+    """Ask which of a folder's ledger files is the root when no include line says so."""
+    raise UsageError(
+        f"{target} holds several ledger files that no other file includes ({output.listed_roots(roots)}) "
+        f"and no main.bean. "
+        f"Name the root: bea init --existing {shell_path(str(target))}/{shell_path(roots[0].name)}"
+    )
 
 
 def _refuse_included(subject: str, roots: list[str]) -> NoReturn:
@@ -619,10 +642,20 @@ def _init_existing(directory: Path) -> None:
     from cli.engine import launch
 
     ctx = context.current()
-    root = _existing_root(directory)
+    candidates = _existing_roots(directory)
     # AGENTS.md and this output are plain text that can be kept and shared (w1/695).
-    description = launch.helper_json(["describe", "--file", str(root), "--withhold-encrypted"])
+    asked = ["describe", "--withhold-encrypted"]
+    for candidate in candidates:
+        asked += ["--file", str(candidate)]
+    description = launch.helper_json(asked)
     included_by = description.pop("included_by", None)
+    if "roots" in description:
+        # Several are left once every include line is read.
+        target = candidates[0].parent
+        if included_by:
+            _refuse_included(f"The ledger files in {target} are", included_by)
+        _refuse_several(target, [Path(path) for path in description["roots"]])
+    root = Path(description["root"]) if candidates[1:] else candidates[0]
     if included_by:
         _refuse_included(f"{root.name} is", included_by)
     # A plugin beside the ledger loads only from its folder.

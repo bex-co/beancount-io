@@ -31,7 +31,7 @@ import io
 import os
 import re
 import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -45,6 +45,50 @@ _UNKNOWN_OPTION = re.compile(r"^Invalid option: '([^']*)'$")
 WITHHELD_ERROR = "error not shown here, because it can quote an encrypted file of this ledger"
 
 
+def describe_one_of(files: Sequence[Path], *, withhold_encrypted: bool = False) -> dict[str, Any]:
+    """`describe` for the one of a folder's ledger files that none of the others includes (w1/700).
+
+    The frontend decrypts nothing, so beside an encrypted root it offers the
+    root's plaintext includes too. When several are left with every include
+    line read, the answer is those `roots` alone, with the ledgers around the
+    folder that include one of them in `included_by`.
+    """
+    if len(files) == 1:
+        return describe(files[0], withhold_encrypted=withhold_encrypted)
+    snapshots = [_capture(file, withhold_encrypted) for file in files]
+    identities = [
+        {(status.st_dev, status.st_ino) for path, status in snapshot.stats.items() if status and path != snapshot.root}
+        for snapshot in snapshots
+    ]
+    left = []
+    for snapshot in snapshots:
+        status = snapshot.stats[snapshot.root]
+        if status is None or not any((status.st_dev, status.st_ino) in others for others in identities):
+            left.append(snapshot)
+    # Every one of an include cycle is included.
+    left = left or snapshots
+    if len(left) == 1:
+        return describe(left[0].root, withhold_encrypted=withhold_encrypted)
+    return {
+        "roots": [str(snapshot.root) for snapshot in left],
+        "included_by": list(dict.fromkeys(root for snapshot in left for root in _included_by(snapshot))),
+    }
+
+
+def _capture(file: Path, withhold_encrypted: bool) -> LedgerSnapshot:
+    """The ledger's files, refused when gpg cannot decrypt one: in gpg's own words, which quote no file."""
+    from bea_engine.ledger.write import LedgerSnapshot
+    from bea_engine.protocol import UsageError
+
+    with _reason_withheld(file) if withhold_encrypted else nullcontext():
+        snapshot = LedgerSnapshot.capture(file)
+    try:
+        snapshot.refuse_undecryptable(_named_only_encrypted(snapshot, file.parent) if withhold_encrypted else ())
+    except UsageError as refused:
+        raise UsageError(f"{refused} Nothing was written.") from None
+    return snapshot
+
+
 def describe(file: Path, *, withhold_encrypted: bool = False) -> dict[str, Any]:
     """Describe the ledger rooted at `file`; never raises for ledger errors.
 
@@ -54,7 +98,6 @@ def describe(file: Path, *, withhold_encrypted: bool = False) -> dict[str, Any]:
     from beancount.core.data import Close, Open
 
     from bea_engine.ledger.text import is_encrypted_member
-    from bea_engine.ledger.write import LedgerSnapshot
     from bea_engine.managed_load import _duplicate_members, data_type_errors
     from bea_engine.protocol import capturing
     from bea_engine.query import (
@@ -66,10 +109,7 @@ def describe(file: Path, *, withhold_encrypted: bool = False) -> dict[str, Any]:
     )
     from fava.core.loader import load_file
 
-    with _reason_withheld(file) if withhold_encrypted else nullcontext():
-        snapshot = LedgerSnapshot.capture(file)
-    # Said with gpg's own reason, which quotes no file.
-    snapshot.refuse_undecryptable()
+    snapshot = _capture(file, withhold_encrypted)
     encrypted = {path for path in snapshot.contents if is_encrypted_member(path)}
     withheld = withhold_encrypted and bool(encrypted)
     # A plugin may print the entries it reads.
@@ -152,7 +192,7 @@ def describe(file: Path, *, withhold_encrypted: bool = False) -> dict[str, Any]:
         "plugins": plugins,
         "errors": described,
         "beancount_version": beancount_version,
-        "included_by": _included_by(file),
+        "included_by": _included_by(snapshot),
     }
 
 
@@ -231,20 +271,16 @@ def _reason_withheld(file: Path) -> Iterator[None]:
         raise refusal from None
 
 
-def _included_by(file: Path) -> list[str]:
-    """The root ledgers that include `file` and define what it reads; empty for a root (w1/486).
+def _included_by(snapshot: LedgerSnapshot) -> list[str]:
+    """The root ledgers that include this one and define what it reads; empty for a root (w1/486).
 
     `init --existing` on a per-year file wrote agent files saying the ledger
     was that one file with no accounts. The same climb names the root for a
-    read on that file (`root_read_hint`). A search that cannot finish proves
-    nothing, so the file is described as given, as before.
+    read on that file (`root_read_hint`).
     """
-    from bea_engine.ledger.write import IncompleteRootSearch, defining_roots
+    from bea_engine.ledger.write import roots_to_describe
 
-    try:
-        return [str(root) for root in defining_roots(file)]
-    except IncompleteRootSearch:
-        return []
+    return [str(root) for root in roots_to_describe(snapshot)]
 
 
 def _error(

@@ -468,6 +468,11 @@ def is_encrypted_member(filename: str | os.PathLike[str]) -> bool:
         return False
 
 
+def is_encrypted_ledger(path: Path) -> bool:
+    """Whether the loader decrypts this file and its name says it is a ledger: `main.bean.gpg`, not `notes.gpg`."""
+    return Path(path.stem).suffix.lower() in {".bean", ".beancount"} and is_encrypted_member(path)
+
+
 def syntax_errors(path: Path) -> list[str]:
     """Syntax errors in one file, without following includes or validating semantics.
 

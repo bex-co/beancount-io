@@ -22,7 +22,7 @@ import sys
 import time
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -43,6 +43,7 @@ from bea_engine.include_glob import (
 from bea_engine.ledger.text import (
     bea_command,
     escape_format_characters,
+    is_encrypted_ledger,
     is_encrypted_member,
     lexer_lines,
     new_account_format_problem,
@@ -204,6 +205,13 @@ def _not_a_regular_file(path: Path, status: os.stat_result) -> str | None:
     return "it is not a regular file"
 
 
+#: What a refusal over an encrypted file asks for.
+_KEY_ADVICE = (
+    "Make gpg and the key that encrypted it available "
+    "(gpg on PATH, the key in gpg-agent or in the keyring GNUPGHOME names)"
+)
+
+
 @dataclass
 class LedgerSnapshot:
     """Freeze the root and its include graph for validation and conflict checks.
@@ -317,7 +325,7 @@ class LedgerSnapshot:
         text = loaded_text(path)
         return b"" if text is None else text.encode("utf-8")
 
-    def refuse_undecryptable(self) -> None:
+    def refuse_undecryptable(self, unnamed: Container[Path] = ()) -> None:
         """Refuse a load gpg cannot finish, naming the encrypted member and its includer (w1/504).
 
         Beancount raises `Could not decrypt file (2): <gpg's stderr>`, naming
@@ -325,6 +333,7 @@ class LedgerSnapshot:
         every read and write failed with a Python class name and a `--debug`
         hint, and native `check` printed a traceback. Called once a load has
         raised, so a ledger the load cache answers still loads without the key.
+        A member of `unnamed` is refused without its path (w1/695).
         """
         from bea_engine.ledger.reader import decryption_failure
 
@@ -332,12 +341,14 @@ class LedgerSnapshot:
             reason = decryption_failure(str(path)) if is_encrypted_member(path) else None
             if reason is None:
                 continue
-            advice = (
-                "Make gpg and the key that encrypted it available "
-                "(gpg on PATH, the key in gpg-agent or in the keyring GNUPGHOME names)"
-            )
+            advice = _KEY_ADVICE
             if path not in self.includers:
                 raise UsageError(f"Ledger file '{path}' cannot be decrypted: {reason}. {advice}.")
+            if path in unnamed:
+                raise UsageError(
+                    f"A file that only an encrypted file of {self.root} names cannot be decrypted: {reason}. {advice}, "
+                    "or remove the include."
+                )
             raise UsageError(
                 f"Included file '{path}' (included from '{self.includers[path]}') cannot be decrypted: {reason}. "
                 f"{advice}, or remove the include."
@@ -5782,6 +5793,8 @@ def _in_line_order(errors: list[Any]) -> list[Any]:
     return ordered
 
 
+#: The root every command reads by itself in the working directory.
+_DEFAULT_ROOTS = ("main.bean", "main.beancount")
 #: How far `including_roots` looks: the leaf's directory and this many above it.
 _INCLUDER_LEVELS = 4
 #: Distinct qualifying closures inspected during one root-resolution request.
@@ -5808,6 +5821,10 @@ class _IncluderBudget:
     candidates: set[Path] = field(default_factory=set)
     probes: set[Path] = field(default_factory=set)
     own: set[tuple[int, int]] | None = None
+    #: `init --existing` alone looks inside encrypted ledger files too (`roots_to_describe`).
+    decrypts: bool = False
+    #: The ledgers such a search could not see all of, and why.
+    unread: dict[Path, str] = field(default_factory=dict)
 
     def incomplete(self, reason: str) -> IncompleteRootSearch:
         return IncompleteRootSearch(
@@ -5907,6 +5924,45 @@ class _IncluderBudget:
                 self.contents.setdefault(path, content)
         return self.own
 
+    def texts(self, path: Path) -> dict[Path, bytes]:
+        """The files of `path`'s closure; an encrypted one as the loader reads it when this search decrypts."""
+        snapshot = self.capture(path)
+        if not self.decrypts:
+            return snapshot.contents
+        return {member: snapshot.source(member) for member in snapshot.contents}
+
+    def encrypted_ledgers(self, directory: Path) -> list[Path]:
+        """The encrypted ledger files in a directory, one named `main` first; none is decrypted here."""
+        found = []
+        for path in self.entries(directory):
+            if path.name.startswith("."):
+                continue
+            try:
+                # A FIFO is never opened, not even for an armored head.
+                if stat.S_ISREG(self.stat(path).st_mode) and is_encrypted_ledger(path):
+                    found.append(path)
+            except OSError:
+                continue
+        return sorted(found, key=lambda path: Path(path.stem).stem.lower() != "main")
+
+    def decrypted(self, path: Path) -> bytes:
+        """An encrypted ledger's text, held in memory; empty, and noted in `unread`, when gpg cannot decrypt it."""
+        from bea_engine.ledger.reader import decrypted_text, decryption_failure
+
+        reason = decryption_failure(str(path))
+        if reason is not None:
+            self.unread[path] = f"cannot be decrypted: {reason}"
+        return (decrypted_text(str(path)) or "").encode()
+
+    def note_unread_members(self, path: Path, members: Iterable[Path]) -> None:
+        """Note in `unread` a ledger that includes a file gpg cannot decrypt, without naming that file (w1/695)."""
+        from bea_engine.ledger.reader import decryption_failure
+
+        for member in members:
+            reason = decryption_failure(str(member)) if is_encrypted_member(member) else None
+            if reason is not None:
+                self.unread.setdefault(path, f"includes a file that cannot be decrypted: {reason}")
+
     def candidate(self, path: Path) -> None:
         if path not in self.candidates:
             if len(self.candidates) >= _INCLUDER_CANDIDATES:
@@ -5981,7 +6037,10 @@ def _scan_includers(file: Path) -> Iterator[Path]:
                 continue
             # Retain native suffix ordering and case-insensitive recognition.
             files = [path for suffix in (".bean", ".beancount") for path in entries if path.suffix.lower() == suffix]
-            for candidate in files:
+            # Never one in a folder beside: it may be someone else's ledger.
+            decrypts = budget.decrypts and directory in directories
+            encrypted = budget.encrypted_ledgers(directory) if decrypts else []
+            for candidate in [*encrypted, *files]:
                 try:
                     info = budget.stat(candidate)
                     # Never open a FIFO or device during discovery.
@@ -5994,6 +6053,8 @@ def _scan_includers(file: Path) -> Iterator[Path]:
                     text = budget.read(candidate, probe=True)
                 except OSError:
                     continue
+                if candidate in encrypted:
+                    text = budget.decrypted(candidate)
                 # A glob, or an encrypted member whose own includes only its
                 # plaintext names (w1/512), may reach the file under no name.
                 if b"include" not in text or (
@@ -6002,7 +6063,8 @@ def _scan_includers(file: Path) -> Iterator[Path]:
                     and not any(suffix in text.lower() for suffix in (b".gpg", b".asc"))
                 ):
                     continue
-                resolved = candidate.resolve()
+                # A link's own name says that its target is decrypted.
+                resolved = candidate if candidate in encrypted else candidate.resolve()
                 budget.candidate(resolved)
                 try:
                     included = budget.capture(resolved).contents
@@ -6010,6 +6072,8 @@ def _scan_includers(file: Path) -> Iterator[Path]:
                     raise
                 except (OSError, UsageError, ValueError):
                     continue
+                if decrypts:
+                    budget.note_unread_members(candidate, included)
                 if any(budget.same_file(path, target) for path in included if not budget.same_file(path, candidate)):
                     yield resolved
 
@@ -6089,8 +6153,8 @@ def defining_roots(file: Path) -> list[Path]:
                 if step in seen:
                     continue
                 try:
-                    around = budget.capture(includer).contents
-                    own = budget.capture(current).contents
+                    around = budget.texts(includer)
+                    own = budget.texts(current)
                 except IncompleteRootSearch:
                     raise
                 except Exception:  # noqa: BLE001 - unreadable here is reported by the load itself
@@ -6107,6 +6171,36 @@ def defining_roots(file: Path) -> list[Path]:
             return tops
 
         return above(file, frozenset({file.resolve()}))
+
+
+def roots_to_describe(snapshot: LedgerSnapshot) -> list[Path]:
+    """The roots `init --existing` names instead of a file one of them includes: `defining_roots`, encrypted ones too.
+
+    A plaintext include of `main.bean.gpg` was described as the whole ledger
+    (w1/700). The encrypted ledger files in the file's folder and the ones
+    above it are decrypted in memory. When gpg cannot decrypt one and no other
+    root includes the file, nothing says it is a root, so it is refused. A
+    `main.bean` that opens every account it uses is taken as the root every
+    command reads it as, with no encrypted file opened: a `main.bean.gpg`
+    beside it may be a backup under a key kept elsewhere. A search that cannot
+    finish proves nothing.
+    """
+    file = snapshot.root
+    name = file.stem if is_encrypted_member(file) else file.name
+    texts = {path: snapshot.source(path) for path in snapshot.contents}
+    with _includer_search(file) as budget:
+        budget.decrypts = name not in _DEFAULT_ROOTS or _lacks_opens(texts)
+        try:
+            roots = defining_roots(file)
+        except IncompleteRootSearch:
+            roots = []
+        if budget.unread and not roots:
+            path, problem = next(iter(budget.unread.items()))
+            raise UsageError(
+                f"Ledger file '{path}' {problem}, so bea cannot tell whether it includes {file.name}. {_KEY_ADVICE}, "
+                f"or move it out of {path.parent} if it is not part of this ledger. Nothing was written."
+            )
+        return roots
 
 
 #: What the loader reads at the start of a line: a file's UTF-8 BOM, and a date
@@ -6155,6 +6249,11 @@ def _posts_unopened(own: dict[Path, bytes]) -> bool:
     return any(account not in opened for content in own.values() for account in _named_accounts(content))
 
 
+def _lacks_opens(own: dict[Path, bytes]) -> bool:
+    """Whether the closure posts to an account it never opens, with no plugin that could open it."""
+    return _posts_unopened(own) and not any(_PLUGIN_NAME.search(content) for content in own.values())
+
+
 def _defines_in(around: dict[Path, bytes], own: dict[Path, bytes]) -> bool:
     """Whether the files around a closure define what it reads, which makes the closure their leaf.
 
@@ -6199,7 +6298,7 @@ def _overlays(around: dict[Path, bytes], own: dict[Path, bytes]) -> bool:
     took its index for an overlay: a conflicting price landed, and the
     unknown-account remedy wrote a duplicate open (w1/377).
     """
-    if _posts_unopened(around) and not any(_PLUGIN_NAME.search(content) for content in around.values()):
+    if _lacks_opens(around):
         return False
     opened = _opened_accounts(own)
     any_account = any(_PLUGIN_NAME.search(content) for content in own.values())
@@ -6223,14 +6322,24 @@ def root_read_hint(file: Path) -> str | None:
     includer is no leaf (w5/578). Under more than one root it names them
     all, never one picked by file-name order (w1/384). A search that cannot
     finish only says so: raised, its refusal replaced the read's own errors
-    and exit code, and told a read that nothing was written (w1/424).
+    and exit code, and told a read that nothing was written (w1/424). An
+    encrypted ledger beside the file is named, never decrypted (w1/700).
     """
-    try:
-        roots = defining_roots(file)
-    except IncompleteRootSearch:
+    with _includer_search(file) as budget:
+        try:
+            roots = defining_roots(file)
+            encrypted = [] if roots else _encrypted_beside(file, budget)
+        except IncompleteRootSearch:
+            return (
+                f"The search for a root ledger that includes {file.name} did not finish; if one does, run with "
+                "--file and that root to read the whole ledger."
+            )
+    if encrypted:
+        one = len(encrypted) == 1
         return (
-            f"The search for a root ledger that includes {file.name} did not finish; if one does, run with "
-            "--file and that root to read the whole ledger."
+            f"{', '.join(path.name for path in encrypted)} beside {file.name} {'is' if one else 'are'} encrypted, and "
+            f"bea has not looked inside; if {'it' if one else 'one of them'} includes {file.name}, run with "
+            f"--file {shlex.quote(str(encrypted[0]))} to read the whole ledger."
         )
     if not roots:
         return None
@@ -6245,6 +6354,22 @@ def root_read_hint(file: Path) -> str | None:
         f"{file.name} is included by {roots[0]}; on its own it lacks the accounts and options that root provides. "
         f"Run with --file {shlex.quote(str(roots[0]))} to read the whole ledger."
     )
+
+
+def _encrypted_beside(file: Path, budget: _IncluderBudget) -> list[Path]:
+    """The encrypted ledger files in the folder of a file that lacks opens, which one of them may hold.
+
+    None for a `main.bean`, which is a root by its name: the encrypted file is more likely its backup.
+    """
+    if file.name in _DEFAULT_ROOTS:
+        return []
+    snapshot = budget.capture(file)
+    if not _lacks_opens({path: snapshot.source(path) for path in snapshot.contents}):
+        return []
+    try:
+        return [path for path in budget.encrypted_ledgers(snapshot.root.parent) if path not in snapshot.contents]
+    except OSError:
+        return []
 
 
 def _nearest_includers(file: Path) -> list[Path]:

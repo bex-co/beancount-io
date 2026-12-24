@@ -152,7 +152,13 @@ the hint names the including root (`--file ../household.beancount`), never a
 month file, and names every root when several include it. The search is the
 bounded one writes use: the folder, the three above it and their immediate
 subfolders, stopping at a folder that holds `.git`. `bea doctor <op> DIRECTORY`
-gives the same hint. Running with no ledger in the working directory suggests
+gives the same hint. An encrypted ledger file there (`main.bean.gpg`,
+`2025.beancount.asc`) counts too, and is named first. A hint never decrypts
+one, so when other ledger files sit beside it, the hint names them all, says
+that an encrypted one may include the others, and asks for the root. A read
+that fails on a file without opens for the accounts it uses, other than
+`main.bean` or `main.beancount`, names the encrypted ledger files beside it
+for the same reason. Running with no ledger in the working directory suggests
 `bea init books` only when the folder holds no ledger file at all, no
 `main.bean` one directory down, and no ledger in the three folders above it
 (stopping at `.git`). From an empty folder inside existing books, such as
@@ -255,8 +261,9 @@ around the destination, found as the hints find them: the destination
 folder's root (its `main.bean`, its ledger files no other file there
 includes, or the ledger nearby that includes them) and the root of the
 nearest folder above that holds a ledger, searching three folders up and
-stopping at one that holds `.git`. So the include guard holds when no ledger
-is selected: from a year folder (`2026/`) or beside a root with its own name
+stopping at one that holds `.git`. An encrypted root is not among them, since
+its include patterns are not decrypted for a guard. So the include guard holds
+when no ledger is selected: from a year folder (`2026/`) or beside a root with its own name
 (`household.beancount` with `include "2026/*.bean"`), `example -o
 2026/sample.bean` is refused like the same command with `--file`.
 
@@ -663,9 +670,9 @@ their `include` patterns would load exits **4** (see [Output
 destinations](#output-destinations)), and so does a `main.bean` or
 `main.beancount` that cwd discovery would read in place of a root already in
 that folder (`main.beancount`, a root with its own name such as
-`household.beancount`, or the ledger nearby that includes the folder's
-files). Both refusals name the root and `bea init --existing ROOT`. A folder
-that holds no ledger file, such as the books' `documents/`, is not refused.
+`household.beancount`, an encrypted one such as `main.bean.gpg`, or the ledger
+nearby that includes the folder's files). Both refusals name the root and
+`bea init --existing ROOT`. A folder that holds no ledger file, such as the books' `documents/`, is not refused.
 Pass a directory (creates `main.bean`) or a `.bean`/`.beancount`
 path. An existing directory is a directory target even when its name ends in
 `.bean` or `.beancount`. The global `--file` can also name the new file, but use
@@ -776,9 +783,22 @@ the command that describes the whole ledger:
 `01.beancount is included by …/household.beancount, the root of the ledger.`
 `Run bea init --existing …/household.beancount to describe the whole ledger.`
 With several such roots it names them all. A working ledger that a forecast
-or Fava overlay includes is still a root of its own. Options that only shape a new
-ledger (`--currency`, `--date`, `--opening-balance`, `--preset`, `--title`,
-`--module`, `--property-name`) exit **2** with `--existing`.
+or Fava overlay includes is still a root of its own.
+
+An encrypted ledger file (`main.bean.gpg`, or an armored `main.bean.asc`) can
+be that root. `init --existing` decrypts it in memory to describe the ledger,
+so it also reads which files it includes: in a folder that holds
+`main.bean.gpg` and the `2025.bean` it includes, `.` describes `main.bean.gpg`,
+and naming `2025.bean` is refused with the root's name. It looks at the
+encrypted ledger files in the folder and in the three above it, stopping at
+one that holds `.git`. When gpg cannot decrypt one of them and no other root
+includes the file, it says so with gpg's reason, exits **2** and writes
+nothing. A `main.bean` or `main.beancount` that opens every account it uses is
+described without opening an encrypted file beside it, such as its own backup.
+
+Options that only shape a new ledger (`--currency`, `--date`,
+`--opening-balance`, `--preset`, `--title`, `--module`, `--property-name`) exit
+**2** with `--existing`.
 
 The `AGENTS.md` it writes describes that ledger: its root and included files,
 that new entries go into the root unless a write names an included file with

@@ -66,7 +66,10 @@ def check(
 
 @app.command()
 def describe(
-    file: Annotated[Path, typer.Option("--file", "-f", help="Root ledger file to describe.")],
+    file: Annotated[
+        list[Path],
+        typer.Option("--file", "-f", help="Root ledger file to describe; repeat for each a folder's root may be."),
+    ],
     withhold_encrypted: Annotated[
         bool, typer.Option("--withhold-encrypted", help="Count what only an encrypted file declares; never quote it.")
     ] = False,
@@ -77,9 +80,9 @@ def describe(
     package's README. A ledger with load errors still answers. Reads only.
     """
     with protocol.answering("describe") as answer:
-        from bea_engine.describing import describe as describe_ledger
+        from bea_engine.describing import describe_one_of
 
-        answer.data = describe_ledger(_ledger(file), withhold_encrypted=withhold_encrypted)
+        answer.data = describe_one_of([_ledger(path) for path in file], withhold_encrypted=withhold_encrypted)
 
 
 @app.command()
