@@ -1794,6 +1794,60 @@ def _day_postings(entries: list[Any], account: str, date: datetime.date, currenc
     ]
 
 
+#: Why a pad goes once the balance it filled is asserted with its sign.
+PAD_LEFT_UNUSED = (
+    "the books already hold that balance, so the pad has nothing left to fill, and Beancount reports an unused pad "
+    "as an error"
+)
+
+
+@dataclass(frozen=True)
+class UnsignedFigure:
+    """An assertion that is a debt's balance with its sign dropped, and the one the books meet (w1/713)."""
+
+    why: str
+    amount: str
+    date: datetime.date
+    postings: list[str]
+
+
+def unsigned_figure(entries: list[Any], balance: Any, held: Decimal, options: dict[str, Any]) -> UnsignedFigure | None:
+    """What `balance` should assert when its figure is a debt's balance with its sign dropped; or None (w1/713).
+
+    `negated_credit_hint` reads the balance at the start of the day, which is
+    `held`. A statement's closing figure is the balance at its end, so one that
+    only the day's own postings reach was padded without a word: that one is
+    given the following day's date as well, and names those postings.
+
+    `add balance` and `bea import` refuse by it (w1/720). `entries` and `held`
+    leave out what the pad in question inserts.
+    """
+    account, date, tolerance = balance.account, balance.date, balance.tolerance
+    number, currency = balance.amount.number, balance.amount.currency
+    # Judged as if nothing were held: a card in credit when the day starts can owe the figure when it ends.
+    if write.unsigned_credit_note(account, number, Decimal(0), currency, tolerance, options) is None:
+        return None
+    if abs(number - held) <= _balance_tolerance(balance, options):
+        return None
+    amount = _balance_amount(number.copy_negate(), currency, tolerance)
+    sign = write.negated_credit_hint(account, number, held, currency, options)
+    if sign is not None:
+        return UnsignedFigure(sign, amount, date, [])
+    if date == datetime.date.max:
+        return None
+    following = date + datetime.timedelta(days=1)
+    closing = write.book_units(entries, account, currency, following)
+    if number != closing.copy_negate():
+        return None
+    sign = (
+        f"{account} holds {_plain(held)} {currency} at the start of {date.isoformat()} and {_plain(closing)} "
+        f"{currency} at its end: {write.credit_root(account, options)} balances are negative in Beancount, so a "
+        f"statement's {_plain(number)} {currency} is {_plain(closing)} {currency}, which that day's own postings "
+        "reach. Balance assertions run at the start of the day, before that day's transactions."
+    )
+    return UnsignedFigure(sign, amount, following, _day_postings(entries, account, date, currency))
+
+
 def _unsigned_figure_refusal(
     entries: list[Any],
     balance: Any,
@@ -1805,43 +1859,22 @@ def _unsigned_figure_refusal(
 ) -> protocol.UsageError | None:
     """Why a pad must not fill, unforced, an assertion that is a debt's balance with its sign dropped; or None (w1/713).
 
-    `negated_credit_hint` reads the balance at the start of the day. A
-    statement's closing figure is the balance at its end, so one that only the
-    day's own postings reach was padded without a word: here it is told the
-    sign and the following day's date, the assertion that needs no pad.
-
     `cover` is a pad already in the books, which fills a plain assertion the
     same way, so there the start of the day is judged too. Asserted with its
     sign, the balance leaves a `staged` one nothing to fill, which Beancount
     reports as an error: that pad is deleted first.
     """
-    account, date, tolerance = balance.account, balance.date, balance.tolerance
+    figure = unsigned_figure(entries, balance, held, options)
+    if figure is None:
+        return None
     number, currency = balance.amount.number, balance.amount.currency
-    # Judged as if nothing were held: a card in credit when the day starts can owe the figure when it ends.
-    if write.unsigned_credit_note(account, number, Decimal(0), currency, tolerance, options) is None:
-        return None
-    if abs(number - held) <= _balance_tolerance(balance, options):
-        return None
-    asserted = _balance_amount(number, currency, tolerance)
-    owed = _balance_amount(number.copy_negate(), currency, tolerance)
-    sign = write.negated_credit_hint(account, number, held, currency, options)
-    details: list[str] = []
-    if sign is None:
-        if date == datetime.date.max:
-            return None
-        following = date + datetime.timedelta(days=1)
-        closing = write.book_units(entries, account, currency, following)
-        if number != closing.copy_negate():
-            return None
-        sign = (
-            f"{account} holds {_plain(held)} {currency} at the start of {date.isoformat()} and {_plain(closing)} "
-            f"{currency} at its end: {write.credit_root(account, options)} balances are negative in Beancount, so a "
-            f"statement's {_plain(number)} {currency} is {_plain(closing)} {currency}, which that day's own postings "
-            "reach. Balance assertions run at the start of the day, before that day's transactions. For a "
-            "statement's closing balance, use the following day's date and the negative amount: "
-            f"--date {following.isoformat()} --amount {shlex.quote(owed)} needs no pad."
+    asserted = _balance_amount(number, currency, balance.tolerance)
+    sign, details = figure.why, list(figure.postings)
+    if figure.date != balance.date:
+        sign += (
+            " For a statement's closing balance, use the following day's date and the negative amount: "
+            f"--date {figure.date.isoformat()} --amount {shlex.quote(figure.amount)} needs no pad."
         )
-        details = _day_postings(entries, account, date, currency)
     if cover is not None:
         pad_at = f"{cover.meta.get('filename')}:{cover.meta.get('lineno')}"
         sign += (
@@ -1849,10 +1882,7 @@ def _unsigned_figure_refusal(
             f"{currency} to reach {asserted}. Pass --force to assert it anyway."
         )
         if staged:
-            details.append(
-                f"Before asserting {owed}, delete the pad at {pad_at}: the books already hold that balance, so the "
-                "pad has nothing left to fill, and Beancount reports an unused pad as an error."
-            )
+            details.append(f"Before asserting {figure.amount}, delete the pad at {pad_at}: {PAD_LEFT_UNUSED}.")
     elif pads_fill_assertions(options):
         sign += f" Padding to {asserted} would insert {_plain(number - held)} {currency}. Pass --force to pad anyway."
     elif not raw_checks_unpadded(options):
@@ -1861,12 +1891,19 @@ def _unsigned_figure_refusal(
 
 
 def _padded_sign_warning(
-    balance: Any, held: Decimal, options: dict[str, Any], *, padded: bool = True, empty_equity: bool = False
+    balance: Any,
+    held: Decimal,
+    options: dict[str, Any],
+    *,
+    padded: bool = True,
+    empty_equity: bool = False,
+    verb: str = "was",
 ) -> str | None:
     """What a pad did that took a liability or income account from `held` to a positive balance, or None (w1/713).
 
     A warning, not a refusal: a payment the books miss can really put a card
     in credit. A pad that inserts nothing (`padded` off) is told only the sign.
+    An import's preview has written nothing yet: there the account `is` padded.
     """
     from bea_engine.ledger.text import ledger_roots
 
@@ -1879,7 +1916,7 @@ def _padded_sign_warning(
     _, liabilities, _, income, _ = ledger_roots(options)
     counts = {liabilities: ", which counts toward net worth", income: ", which counts against net profit"}
     effect = counts.get(account.split(":", 1)[0], "")
-    return f"{note}; {account} was padded to +{_plain(number)} {currency} as asserted{effect}."
+    return f"{note}; {account} {verb} padded to +{_plain(number)} {currency} as asserted{effect}."
 
 
 def _balance_match(

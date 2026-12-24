@@ -905,6 +905,27 @@ both hooks alone, Beangulp's default comparator is not run: it pairs
 different payees with the same amount within two days, which bea's own
 matching rules out. A `deduplicate()` that raises or exits stops the import
 (exit 1, nothing written), naming that method.
+
+An importer may return `balance` and `pad` entries beside its transactions. A
+statement prints what a card or loan owes as a positive number, and Beancount
+holds liability and income balances negative, so return `-520.00 USD` for
+520.00 owed. A pad makes the wrong sign pass Beancount's check. When an
+importer returns `balance Liabilities:Card 520.00 USD` for a card that holds
+-520.00 USD, and a pad it returns too, or one already waiting in the ledger,
+would make up the difference, the row is `invalid`, as `bea add balance`
+refuses it. The reason names the pad, the 1040.00 USD it would insert, and the
+figure to return instead. `--apply` exits **1** and writes nothing. What the
+card holds counts the ledger and every row of this import dated before the
+assertion. When only the assertion day's own rows reach the figure, as for a
+closing balance, the reason gives the following day's date as well. A `pad` row
+left with nothing else to fill is `invalid` with it. When a pad takes an account
+that holds a negative balance, or nothing, to any other positive figure, the
+row is written, because that may be a real credit. Its `reason` then says how an
+amount owed is asserted, and `validation_warnings` repeats it.
+
+A row that is not a transaction has no payee or source amount, so the preview
+table shows the directive itself: `balance Liabilities:Card 520.00 USD`.
+
 For importer exceptions, put `--debug` before the command to see the traceback:
 
 ```bash norun

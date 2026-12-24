@@ -1387,6 +1387,15 @@ def _remember_ofx(file: Path, spec: dict[str, Any], notes: list[str]) -> bool:
         return False
 
 
+def _row_text(row: dict[str, Any]) -> str:
+    """What the preview table calls a row: its payee and narration, or the directive an importer returned.
+
+    A `balance` or `pad` row was blank but for its date, and the amount asserted stood only in the diff (w1/720).
+    """
+    directive = re.match(r"\S+ +(?!txn\b)([a-z]{2,} .*)", row["entry"])
+    return directive[1] if directive else " / ".join(v for v in (row["payee"], row["narration"]) if v)
+
+
 def import_entries(
     source: Annotated[
         Path,
@@ -2683,7 +2692,7 @@ def import_entries(
                     str(row["row"]),
                     row["status"],
                     row["date"],
-                    " / ".join(v for v in (row["payee"], row["narration"]) if v),
+                    _row_text(row),
                     row["amount"],
                     row.get("id_source") or "",
                     *([row.get("rule") or ""] if csv_mode or ofx_mode else []),

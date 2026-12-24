@@ -2306,10 +2306,12 @@ how an amount owed is asserted (`-520.00 USD` for a statement's `520.00 USD`). A
 pad that makes the assertion hold, written by `--pad-from` or already in the
 ledger, is written with that same line as a warning, in `warnings` under
 `--json`: the balance it was padded to counts toward net worth (or, on an income
-account, against net profit). A generated opening adjustment for such an
-account with a positive amount also offers the negative one. A balance assertion
-runs at the start of its day, so a statement's closing balance is asserted on the
-following day. When the asserted amount is what the account holds at the end of
+account, against net profit). `bea import` judges the `balance` rows of a
+[Python importer](IMPORTING.md#a-python-importer---config) the same way. A
+generated opening adjustment for such an account with a positive amount also
+offers the negative one. A balance assertion runs at the start of its day, so a
+statement's closing balance is asserted on the following day. When the asserted
+amount is what the account holds at the end of
 `--date` but not at its start, the pad would only count that day's own
 transactions twice: `--pad-from` refuses (exit **2**), names those postings and
 the `--date` to retry with, which needs no pad, unless you pass `--force`. A
