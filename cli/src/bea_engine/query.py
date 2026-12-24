@@ -40,7 +40,10 @@ below need Beancount objects, which is why they live here and not in `bea`:
   and `0 BTC` (w1/385). `-m` cells in CSV and JSON stay lossless.
 - **Directive exports.** The shared writer printer preserves negative custom
   values, small decimal metadata, string escapes and whole cost specifications
-  so reloading an export does not silently change those values.
+  so reloading an export does not silently change those values. The entries
+  Beancount sums up for an OPEN, CLOSE or CLEAR open the accounts they use
+  (w1/718), which `check` asks for, and state no quotient's residue, which
+  every report of the new file would print (w1/723).
 """
 
 from __future__ import annotations
@@ -2161,10 +2164,11 @@ def build_shell(
                     return _render_csv(description, rows, out, spreadsheet_safe=self.spreadsheet_safe)
                 if self.settings.format == "beancount":
                     table = self.context.tables["entries"]
-                    rows = _with_summary_accounts(rows, table)
-                    return _render_beancount(
-                        rows, out, file, table.options, self._written_precision, padding_locations(table.entries)
+                    pads = padding_locations(table.entries)
+                    rows = _with_summary_accounts(
+                        _with_settled_summary(rows, table, self._written_precision, pads), table
                     )
+                    return _render_beancount(rows, out, file, table.options, self._written_precision, pads)
                 if self.settings.format == "text":
                     rows = [tuple(_inert_cell(_text_cell(value)) for value in row) for row in rows]
                     # Upstream renders `set` sorted and separated but has no
@@ -2424,6 +2428,262 @@ def _export_root_changes(rows: Any, options: Mapping[str, Any]) -> tuple[list[st
 _SUMMARY_SOURCES = frozenset({"<summarize>", "<transfer_balances>", "<conversions>"})
 
 
+def _is_summary(entry: Any) -> bool:
+    """Whether Beancount made this entry to answer an OPEN, CLOSE or CLEAR."""
+    from beancount.core.data import Transaction
+
+    return isinstance(entry, Transaction) and _source_location(entry)[0] in _SUMMARY_SOURCES
+
+
+def _summary_accounts(options: Any) -> set[str]:
+    """Previous earnings, balances and conversions, then current earnings and conversions."""
+    from beancount.parser.options import get_current_accounts, get_previous_accounts
+
+    return {*get_previous_accounts(options), *get_current_accounts(options)}  # type: ignore[no-untyped-call]
+
+
+def _with_settled_summary(
+    rows: Any, ledger: Any, reported: Callable[[], Mapping[str, int]], pads: frozenset[tuple[Any, Any]]
+) -> Any:
+    """The rows, with no quotient's residue in the amounts of a summarizing entry (w1/723).
+
+    `90.00 EUR @@ 100.00 USD` books the leg left blank beside it at
+    `-99.99999999999999999999999999 USD`, and the opening entry of a new year's
+    file summed it into `2900.000000000000000000000000 USD`: an amount that
+    file states, so every report of it printed USD to 24 decimals. Such a sum
+    prints at the digits before the residue, and at least at those the reports
+    print the currency at, `reported`: `2900.00 USD`. A balance that is all
+    residue is none, and gets no entry, as Beancount makes none for zero.
+
+    The residue is what lies past the digits of every amount summed
+    (`_stated_places`). A sum with no digits past them prints as Beancount
+    has it, `2900.1000` and a coin's eighteen decimals included, and so does
+    one whose quotients do not come out even, `66.66666666666666666666666666`.
+
+    An amount and the leg that balances it settle alike. A lot keeps its cost
+    to the digit, so the leg beside `3 HOOL {33.33333333333333333333333333
+    USD}` is `-100.00 USD`, within the entry's tolerance (`_with_balance_left_open`).
+
+    An assertion in whole units has no tolerance, and a later quotient can
+    make up for the residue of an opening balance to the digit. That balance
+    keeps it.
+    """
+    from beancount.core.amount import Amount
+    from beancount.core.data import Balance, Transaction
+    from beancount.core.number import MISSING
+    from beancount.ops.balance import check, get_balance_tolerance
+
+    from bea_engine.report import reported_number
+
+    entries = [entry for (entry,) in rows]
+    summary = [entry for entry in entries if _is_summary(entry)]
+    if all(-leg.units.number.as_tuple().exponent <= _RESIDUE_RUN for entry in summary for leg in entry.postings):
+        return rows
+    # First: after a reload it drops the source lines read for the load before.
+    shown = reported()
+    stated = _stated_places(ledger.entries, max(entry.date for entry in summary), pads)
+    # They sum other accounts' amounts, so any amount of the ledger may be in theirs.
+    named = _summary_accounts(ledger.options)
+
+    def settled(units: Any, account: str | None) -> Any:
+        significant, finest = stated.get((None if account in named else account, units.currency), (0, 0))
+        places = -units.number.as_tuple().exponent
+        before = places if places <= finest else _before_residue(units.number, places, significant)
+        # Rounding leaves its last few digits past such a run. More of them are a tiny quotient's own.
+        past = (units.number - _quantized(units.number, before)).normalize()
+        if before == places or len(past.as_tuple().digits) > _RESIDUE_DIGITS:
+            return units
+        # The reports of whole amounts may print a quotient's digits, which no amount states.
+        finest = stated.get((None, units.currency), (0, 0))[1]
+        digits = min(shown.get(units.currency, finest), finest)
+        return Amount(reported_number(_quantized(units.number, max(before, digits)), digits), units.currency)
+
+    def settle(entries: Iterable[Any], exact: Collection[tuple[str, str]]) -> list[Any]:
+        kept = []
+        for entry in entries:
+            if not _is_summary(entry):
+                kept.append(entry)
+                continue
+            postings: list[Any] = []
+            # A conversion stands alone, at a zero price; any other amount is followed by the leg that balances it.
+            alone = _source_location(entry)[0] == "<conversions>"
+            for held, other in zip(
+                entry.postings if alone else entry.postings[::2],
+                itertools.repeat(None) if alone else entry.postings[1::2],
+                strict=False,
+            ):
+                if held.cost is not None:
+                    postings += [held, other._replace(units=settled(other.units, None))]
+                    continue
+                units = held.units
+                if not any(_under(held.account, account) and units.currency == currency for account, currency in exact):
+                    units = settled(units, held.account)
+                if units.number:
+                    postings.append(held._replace(units=units))
+                    if other is not None:
+                        postings.append(other._replace(units=-units))
+            if postings:
+                kept.append(entry._replace(postings=postings))
+        return kept
+
+    def unmet(entries: list[Any]) -> set[tuple[Any, str, str]]:
+        checked, _ = check(entries, ledger.options)  # type: ignore[no-untyped-call]
+        return {
+            (entry.date, entry.account, entry.amount.currency)
+            for entry in checked
+            if isinstance(entry, Balance) and entry.diff_amount
+        }
+
+    sources: dict[str, tuple[tuple[str, ...], list[int]]] = {}
+
+    def as_reloaded(entry: Any) -> Any:
+        """The transaction as its printed text books: a leg printed open, at what booking infers again."""
+        if not isinstance(entry, Transaction):
+            return entry
+        printed = _with_settled_units(entry, sources, reported, ledger.options, pads)
+        return entry._replace(
+            postings=[
+                booked if leg.units.number is MISSING else leg
+                for booked, leg in zip(entry.postings, printed.postings, strict=True)
+            ]
+        )
+
+    exact: set[tuple[str, str]] = set()
+    if any(isinstance(entry, Balance) and not get_balance_tolerance(entry, ledger.options) for entry in entries):  # type: ignore[no-untyped-call]
+        reloaded = [as_reloaded(entry) for entry in entries]
+        exact = {(account, currency) for _, account, currency in unmet(settle(reloaded, ())) - unmet(reloaded)}
+    return [
+        (_with_balance_left_open(entry, ledger.options) if _is_summary(entry) else entry,)
+        for entry in settle(entries, exact)
+    ]
+
+
+def _under(account: str, parent: str) -> bool:
+    return account == parent or account.startswith(parent + ":")
+
+
+def _with_balance_left_open(entry: Any, options: Mapping[str, Any]) -> Any:
+    """The summarizing entry, one leg printed open for booking to infer where its rounded legs do not balance.
+
+    `-10000 JPY` beside `3 FUND {3333.333333333333333333333333 JPY}` leaves
+    `1E-24 JPY`, for which whole yen have no tolerance (`settled_unbalances`).
+    The open leg comes last, so that the sum it is inferred from is the one
+    `check` makes: sums round to 28 digits, in the order of the legs.
+
+    Beside a quotient that does not come out even, a lot sold in part, the
+    entry has the tolerance of that number's last digit. Beancount rounds an
+    open leg to it and fails when that takes more than 28 digits, so there the
+    rounded legs go back to the digits they had.
+    """
+    from beancount.core.amount import Amount
+    from beancount.core.convert import get_cost
+    from beancount.core.interpolate import compute_residual, infer_tolerances
+    from beancount.core.number import MISSING
+
+    pairs: list[tuple[Any, Any]] = list(zip(entry.postings[::2], entry.postings[1::2], strict=False))
+    rounded: dict[str, list[int]] = {}
+    for index, (held, other) in enumerate(pairs):
+        if held.cost is not None and other.units != -get_cost(held):  # type: ignore[no-untyped-call]
+            rounded.setdefault(other.units.currency, []).append(index)
+    if not rounded:
+        return entry
+    residual = compute_residual(entry.postings)  # type: ignore[no-untyped-call]
+    tolerances = infer_tolerances(entry.postings, options)  # type: ignore[no-untyped-call]
+    for currency, indexes in rounded.items():
+        tolerance = tolerances.get(currency)
+        if abs(residual.get_currency_units(currency).number) <= (tolerance or 0):
+            continue
+        for index in indexes if tolerance else indexes[-1:]:
+            held, other = pairs[index]
+            units = -get_cost(held) if tolerance else Amount(MISSING, currency)  # type: ignore[arg-type, no-untyped-call]
+            pairs[index] = held, other._replace(units=units)
+    pairs.sort(key=lambda pair: pair[1].units.number is MISSING)
+    return entry._replace(postings=list(itertools.chain.from_iterable(pairs)))
+
+
+def _stated_places(
+    ledger_entries: Iterable[Any], last: Any, pads: frozenset[tuple[Any, Any]]
+) -> dict[tuple[str | None, str], tuple[int, int]]:
+    """The most fractional digits the ledger states, up to the date `last`, per account and currency.
+
+    Without trailing zeros, and with them. Under the account None, those of the
+    whole ledger: its assertions, and its lots at their cost, included.
+
+    A leg that booking left a quotient counts as `PRINT` writes it
+    (`settled_number`), `-99.99999999999999999999999999 USD` as `-100.00 USD`.
+    One that does not come out even counts for nothing, so that what such legs
+    add up to can be told: `6.666…` and `13.333…` make
+    `20.00000000000000000000000001`.
+    """
+    from beancount.core.convert import get_cost, get_weight
+    from beancount.core.data import Balance, Transaction
+
+    from bea_engine.report import _computed_units, _cost_digits, _without_trailing_zeros, settled_number
+
+    stated: dict[tuple[str | None, str], tuple[int, int]] = {}
+
+    def state(number: Decimal, currency: str, *accounts: str | None) -> None:
+        for account in accounts:
+            significant, finest = stated.get((account, currency), (0, 0))
+            stated[account, currency] = (
+                max(significant, -int(_without_trailing_zeros(number).as_tuple().exponent)),
+                max(finest, -int(number.as_tuple().exponent)),
+            )
+
+    def divided(entry: Any, posting: Any) -> bool:
+        """Whether a quotient's digits can be in the leg, rather than those a ledger line writes."""
+        if posting.cost is None:
+            return _computed_units(entry, posting, pads)
+        return bool(_cost_digits(posting.cost.number) < -posting.cost.number.as_tuple().exponent)
+
+    quotients: list[tuple[Any, Any, Any]] = []
+    for entry in ledger_entries:
+        if isinstance(entry, Balance):
+            state(*entry.amount, None)  # type: ignore[arg-type]
+        elif isinstance(entry, Transaction) and entry.date <= last:
+            for posting in entry.postings:
+                cost: Any = get_cost(posting)  # type: ignore[no-untyped-call]
+                if -cost.number.as_tuple().exponent > _RESIDUE_RUN and divided(entry, posting):
+                    quotients.append((entry, posting, cost))
+                else:
+                    state(*cost, None, *([posting.account] if posting.cost is None else []))
+
+    sources: dict[str, tuple[tuple[str, ...], list[int]]] = {}
+
+    def without_residue(entry: Any, posting: Any, number: Decimal, significant: int) -> Decimal | None:
+        """The number as the ledger states it; None for a quotient that does not come out even."""
+        places = -int(number.as_tuple().exponent)
+        if posting.cost is None and not is_padding(entry, pads):
+            # What one quotient leaves of another can be shorter than either (w1/630).
+            weights = [get_weight(leg) for leg in entry.postings]  # type: ignore[no-untyped-call]
+            largest = [weight.number.adjusted() for weight in weights if weight.currency == posting.units.currency]
+            if _cost_digits(number, max(largest, default=None)):
+                return number
+            printed = settled_number(entry, posting, pads, sources)
+            if printed is not None:
+                return printed
+            if not _cost_digits(number) and _before_residue(number, places) < places:
+                # Its transaction states the digits past that run, as `@@ 1000000000.000000000000000001` does.
+                return number
+        before = _before_residue(number, places, significant)
+        return None if before == places else _quantized(number, before)
+
+    # Padding last: it makes up for a balance, whose digits the other legs state.
+    for padded in (False, True):
+        whole = {currency: digits for (account, currency), digits in stated.items() if account is None}
+        for entry, posting, cost in quotients:
+            if is_padding(entry, pads) is not padded:
+                continue
+            number, currency = cost
+            significant, finest = whole.get(currency, (0, 0))
+            # No deeper than amounts the ledger writes, its digits may be real: a coin's last decimal, moved.
+            if -number.as_tuple().exponent > finest:
+                number = without_residue(entry, posting, number, significant)
+            if number is not None:
+                state(number, currency, None, *([posting.account] if posting.cost is None else []))
+    return stated
+
+
 def _with_summary_accounts(rows: Any, ledger: Any) -> Any:
     """The rows, with the accounts they use open once they hold a summarizing entry (w1/718).
 
@@ -2444,13 +2704,10 @@ def _with_summary_accounts(rows: Any, ledger: Any) -> Any:
     `ledger` is the whole ledger's entries table. An account that ledger uses
     and never opens stays an error.
     """
-    from beancount.core.data import SORT_ORDER, Close, Open, Transaction, new_metadata
+    from beancount.core.data import SORT_ORDER, Close, Open, new_metadata
     from beancount.core.getters import get_account_open_close, get_entry_accounts
-    from beancount.parser.options import get_current_accounts, get_previous_accounts
 
-    summary: list[Any] = [
-        entry for (entry,) in rows if isinstance(entry, Transaction) and _source_location(entry)[0] in _SUMMARY_SOURCES
-    ]
+    summary = [entry for (entry,) in rows if _is_summary(entry)]
     if not summary:
         return rows
     dates: dict[str, list[Any]] = {}
@@ -2459,11 +2716,7 @@ def _with_summary_accounts(rows: Any, ledger: Any) -> Any:
         for posting in entry.postings:
             dates.setdefault(posting.account, []).append(entry.date)
             currencies.setdefault(posting.account, set()).add(posting.units.currency)
-    # Previous earnings, balances and conversions, then current earnings and conversions.
-    named = {
-        *get_previous_accounts(ledger.options),  # type: ignore[no-untyped-call]
-        *get_current_accounts(ledger.options),  # type: ignore[no-untyped-call]
-    }.intersection(dates)
+    named = _summary_accounts(ledger.options).intersection(dates)
 
     def fitted(entry: Any) -> Any:
         if isinstance(entry, Close) and entry.account in dates:
@@ -6191,6 +6444,9 @@ def _entry_summary(entry: Any) -> str:
 #: A run this long of zeros or nines ends a sum's meaningful digits (w1/326).
 _RESIDUE_RUN = 10
 
+#: The most digits that the rounding of quotients of different sizes leaves in a sum (w1/723).
+_RESIDUE_DIGITS = 12
+
 #: The fractional digits of a currency the ledger never writes, as the reports print it (w1/385).
 _UNWRITTEN_DIGITS = 2
 
@@ -6198,7 +6454,7 @@ _UNWRITTEN_DIGITS = 2
 _SIGNIFICANT_DIGITS = 2
 
 
-def _before_residue(number: Decimal, digits: int) -> int:
+def _before_residue(number: Decimal, digits: int, stated: int = 0) -> int:
     """The fractional digits of a sum before a quotient's rounding residue (w1/326).
 
     `3 HOOL {{100 USD}}` weighs 99.99999999999999999999999999 USD, so the
@@ -6208,11 +6464,19 @@ def _before_residue(number: Decimal, digits: int) -> int:
     a trillion ends at least fourteen places past the cent, so ten zeros or
     nines in a row mark where the meaningful digits end: 0 and 1 places for
     those two. `digits` is the number's fractional digit count.
+
+    `stated` is the most fractional digits the amounts summed have, where the
+    caller knows them: no residue starts before them. After eighteen decimals
+    a quotient leaves no room for such a run, so there zeros or nines up to
+    its last two digits do: `1.523456789012345678000000001`.
     """
     fraction = "".join(map(str, number.as_tuple().digits)).rjust(digits, "0")[-digits:]
-    for start in range(digits - _RESIDUE_RUN + 1):
+    for start in range(stated, digits - _RESIDUE_RUN + 1):
         if fraction[start : start + _RESIDUE_RUN] in ("0" * _RESIDUE_RUN, "9" * _RESIDUE_RUN):
             return start
+    past = fraction[stated:]
+    if stated and (not past.strip("0") or (len(past) > 5 and set(past[:-2]) in ({"0"}, {"9"}))):
+        return stated
     return digits
 
 

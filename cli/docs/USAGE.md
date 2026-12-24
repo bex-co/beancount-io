@@ -1413,6 +1413,20 @@ entries' currencies added to its list if it has one. A `close` dated before the
 last of those entries moves to that entry's day: an income account closed in
 March is cleared in December. An account the ledger opens and such an export
 uses gets its own `open` back when the window or its filter leaves it out.
+Those entries hold sums, and a quotient booked before the date leaves its
+rounding in them: after that euro exchange the bank opens at
+`2900.000000000000000000000000 USD`. Such a sum prints at the digits before the
+residue, with at least the decimals the ledger's reports print that currency
+with, `2900.00 USD`, and so does the leg that balances it. A balance that is
+nothing but residue gets no entry. A sum without residue keeps every digit it
+has, `2900.1000 USD` or a coin's eighteen decimals, and a lot keeps its cost:
+beside `3 HOOL {33.33333333333333333333333333 USD}` the opening leg prints
+`-100.00 USD`. In a currency written only in whole numbers, which Beancount
+balances to the last digit, that leg prints open. Two kinds of amount keep a
+quotient's digits: one that does not come out even, such as what is left of a
+`{{100.00 USD}}` lot of 3 after one is sold, and an opening balance that a
+later whole-number `balance` needs to the digit. `SELECT` tables, `--format csv`
+and `--json` give these sums as before.
 When included directives use default root names, the export switches `name_*`
 options around those directives without changing their result order, then
 restores the root ledger's names at the end. A directive needing both the
