@@ -146,7 +146,7 @@ minor unit) imports as decimals with a note naming both readings; pass
 `decimal=comma` (or `decimal=point`) inside `--csv` to force one. `NaN` and
 `Infinity` are blocked at preview time with the row named, so `--apply` can
 never write them. A failed parse names the cell, the row, and the accepted
-spellings.
+spellings, or the other `decimal=` when only the one in force rules the cell out.
 Amounts default to bank sign (outflows negative); add `sign=ledger`
 when the export uses the opposite convention. A row's commodity is resolved in
 this order: the `currency=` column, then the source account's own currency when
@@ -645,9 +645,9 @@ its number of columns, so next month's export, whose first transaction
 differs, still matches), along with the `--rules` path, `--default-account`, an explicit
 `--date-format`, a delimiter you passed (`--delimiter` or `delimiter=`; a
 detected one is re-detected for each file, and a remembered one that no longer
-reads the header gives way to detection with a note), a `decimal=` you
-passed, and a `skip=` you passed — but never `sign=`, which a different file
-always needs passed explicitly. The one exception keeps a preview honest: after
+reads the header gives way to detection with a note), and the `encoding=`,
+`decimal=`, `skip=` and `header=none` you passed — but never `sign=`, which a
+different file always needs passed explicitly. The one exception keeps a preview honest: after
 `sign=ledger`, a flag-free `--apply` of the byte-identical file re-applies it
 and says so; another file sharing the header is read bank-signed, with a note
 naming the file that used `sign=ledger`. Each file keeps its own sign, so
@@ -661,11 +661,18 @@ read the file bank-signed. A `--csv` that carries only keys —
 `--csv decimal=comma`, `--csv skip=3` — applies them
 on top of the mapping remembered for that header and account, keeping its
 columns, rules, default account and date format; it infers from the header only
-when nothing is remembered. When only one account uses those headers, the next import needs
-no flags. If checking and savings exports share headers, their mappings are
+when nothing is remembered. Once the run succeeds, those keys are remembered as
+in a whole mapping, `sign=` for its file only: the next month's export is read
+with them too, until you type the other value (`decimal=point`, `skip=0`).
+A `skip=` typed later does not lose the exports without those lines: a file the
+remembered `skip=` does not fit is read with one that read this header row
+before, with a note. With `header=none` there is no header row to find, so a
+note says when the skip leaves out a line that reads as a transaction. When
+only one account uses those headers, the next import needs no flags. If checking and savings exports share headers, their mappings are
 kept separately and subsequent previews and applies require
-`--account ACCOUNT`; bea refuses to choose between them. An account whose
-exports a [Python importer](#a-python-importer---config) reads counts as well.
+`--account ACCOUNT`; bea refuses to choose between them. Lines above the
+header row tell two accounts apart only when no `skip=` has read both. An
+account whose exports a [Python importer](#a-python-importer---config) reads counts as well.
 Always specify
 `--account` when importing from a new account, since headers alone cannot
 identify a bank account. A run whose `--account` or `--default-account` the
@@ -691,10 +698,11 @@ preview or apply replaces the remembered settings; settings it drops are named,
 never silently discarded. A remembered `--date-format` the refresh does not
 repeat is kept when the new file's dates read the same way, and named as
 discarded otherwise. An option typed on a run that used the remembered
-mapping — `--date-format`, `--rules`, `--default-account`, `--delimiter` — is
-saved with it once that run succeeds, and the run says so
-(`Updated remembered settings for <file>`), so a flag-free `--apply` writes the
-rows the last preview showed. Failed runs leave the saved settings unchanged,
+mapping — `--date-format`, `--rules`, `--default-account`, `--delimiter`, or
+`--csv` keys alone — is saved with it once that run succeeds. The run says so,
+with the value it replaced
+(`Updated remembered settings for <file>: --csv decimal=comma (was decimal=point)`),
+so a flag-free `--apply` writes the rows the last preview showed. Failed runs leave the saved settings unchanged,
 including an apply rejected for review with exit 4. A successful preview can
 remember its mapping even when some rows need review. Only a `--date-format`
 you passed is remembered as a setting, and even that is re-validated per file:

@@ -585,6 +585,48 @@ def _strip_spec_keys(spec: str, keys: set[str]) -> str:
     return ",".join(part for part in split_spec(spec) if part.partition("=")[0].strip() not in keys)
 
 
+def _spec_with(spec: str, keys: dict[str, str]) -> str:
+    """A `--csv` spec with `keys` in place of any it has."""
+    return ",".join([_strip_spec_keys(spec, set(keys)), *(f"{key}={value}" for key, value in keys.items())])
+
+
+def _mapping_keys(spec: CsvMapping) -> dict[str, str]:
+    """The keys of a `--csv` spec that belong in a remembered mapping, spelled one way.
+
+    `sign=` belongs to one file, and `delimiter=` has a field of its own.
+    """
+    keys = {
+        "encoding": spec.encoding,
+        "decimal": spec.decimal,
+        "skip": spec.skip,
+        "header": "none" if spec.headerless else None,
+    }
+    return {key: str(value) for key, value in keys.items() if value is not None}
+
+
+def _with_typed_keys(mapping: str, typed: CsvMapping | None) -> tuple[str, str | None]:
+    """The remembered mapping as `--csv` keys typed alone leave it, and the change as its note names it.
+
+    They are kept as a whole mapping keeps them. Applied to the run and lost,
+    `decimal=comma` previewed -1234 EUR and the flag-free `--apply` that
+    followed wrote -1.234 EUR (w1/746).
+    """
+    from cli.csv_mapper import parse_mapping
+
+    if typed is None:
+        return mapping, None
+    try:
+        held = _mapping_keys(parse_mapping(mapping))
+    except UsageError:
+        return mapping, None  # The import refuses a mapping it cannot read.
+    changed = {key: value for key, value in _mapping_keys(typed).items() if held.get(key) != value}
+    if not changed:
+        return mapping, None
+    now = ",".join(f"{key}={value}" for key, value in changed.items())
+    was = ",".join(f"{key}={held[key]}" for key in changed if key in held)
+    return _spec_with(mapping, changed), f"--csv {now}{f' (was {was})' if was else ''}"
+
+
 def _shell_spec(spec: str) -> str:
     """A `--csv` spec as it is typed in a shell, so the echoed line pastes back.
 
@@ -1049,23 +1091,25 @@ class _Reading(NamedTuple):
     importer: Path | None
     #: Chosen, but no longer there to read it.
     missing: Path | None
+    #: The `skip=` the entry's column mapping reads this file with, or None when it cannot.
+    skip: int | None
 
 
-def _reading(entry: dict[str, Any], digest: str | None, *, mapped: bool, forgotten: bool) -> _Reading:
+def _reading(entry: dict[str, Any], digest: str | None, *, skip: int | None, forgotten: bool) -> _Reading:
     """What last read this very file, or else what was last chosen for its header row.
 
-    `mapped` says the entry's column mapping can read the file. With the
-    ledger's importer record deleted (`forgotten`), as bea advises to forget an
-    importer, none is run again.
+    `skip` is the one the entry's column mapping reads the file with, if it can.
+    With the ledger's importer record deleted (`forgotten`), as bea advises to
+    forget an importer, none is run again.
     """
     files, missing = _file_readers(entry), None
     for reader in (*([files[digest]] if digest in files else []), entry.get("importer")):
         if not isinstance(reader, str):
             break
         if os.path.isfile(reader) and not forgotten:
-            return _Reading(entry, Path(reader), missing)
+            return _Reading(entry, Path(reader), missing, skip)
         missing = missing or Path(reader)
-    return _Reading(entry, None if mapped else missing, missing)
+    return _Reading(entry, missing if skip is None else None, missing, skip)
 
 
 def _same_account(stored: Any, account: str) -> bool:
@@ -1145,6 +1189,19 @@ def _entry_skip(entry: dict[str, Any]) -> int | None:
         return None
 
 
+def _entry_skips(entry: dict[str, Any]) -> list[int]:
+    """The `skip=` values an entry's header row was read with, its mapping's own first.
+
+    A bank adds lines above the header row or drops them again, and one
+    `skip=` alone lost the files read before it was typed (w1/746).
+    """
+    if not isinstance(entry.get("mapping"), str):
+        return []
+    stored = entry.get("skips")
+    others = [skip for skip in stored if type(skip) is int and skip >= 0] if isinstance(stored, list) else []
+    return list(dict.fromkeys([_entry_skip(entry) or 0, *others]))
+
+
 def _header_at(source: Path, skip: int, headerless: bool) -> list[str] | None:
     """The header row bea reads after `skip` records, or the positions of a file that has none (w1/540)."""
     from cli.csv_mapper import first_transaction, probe_decoding, read_header
@@ -1190,29 +1247,27 @@ def _found_header(source: Path) -> list[str] | None:
 
 def _matching_entries(
     file: Path, source: Path, digest: str | None, *, skip: int | None = None, headerless: bool | None = None
-) -> list[tuple[dict[str, Any], bool]]:
-    """The remembered entries for this file's header row, each with whether its column mapping reads the file.
+) -> list[tuple[dict[str, Any], int | None]]:
+    """The remembered entries for this file's header row, each with the skip its column mapping reads the file with.
 
-    A mapping is matched against the file read with its own skip: a plain read
-    would match a skip=N entry against a file whose headers sit at line 1, then
-    replay a skip that misreads it (w5/758). A typed skip declares this file's
-    header line, so it matches every entry, and a typed header=none that the
-    file has none. An entry an importer read knows no skip: it matches the
-    header row found in the file, or the one a mapping beside it reads. A file
-    read before matches the entry that read it.
+    That is None when the mapping cannot read it. A mapping is matched against
+    the file read with its own skip, or with another its header row was read
+    with: a plain read would match a skip=N entry against a file whose headers
+    sit at line 1, then replay a skip that misreads it (w5/758). A typed skip
+    declares this file's header line, so it matches every entry, and a typed
+    header=none that the file has none. An entry an importer read knows no
+    skip: it matches the header row found in the file, or the one a mapping
+    beside it reads. A file read before matches the entry that read it.
     """
     from cli.csv_mapper import header_signature
 
     signatures: dict[tuple[int, bool], str | None] = {}
 
-    def signature_at(entry: dict[str, Any]) -> str | None:
-        shape = (
-            skip if skip is not None else (_entry_skip(entry) or 0),
-            headerless if headerless is not None else _entry_headerless(entry),
-        )
+    def reads(entry: dict[str, Any], count: int) -> bool:
+        shape = (count, headerless if headerless is not None else _entry_headerless(entry))
         if shape not in signatures:
             signatures[shape] = header_signature(_header_at(source, *shape))
-        return signatures[shape]
+        return signatures[shape] == header_signature(entry["headers"])
 
     entries = [
         entry
@@ -1223,21 +1278,65 @@ def _matching_entries(
     matched = []
     for entry in entries:
         files = {} if typed else _file_readers(entry)
-        mapped = isinstance(entry.get("mapping"), str) and (
-            signature_at(entry) == header_signature(entry["headers"]) or files.get(digest or "", "") is None
-        )
-        matched.append((entry, mapped, mapped or digest in files))
+        # None without a mapping, which reads nothing.
+        skips = _entry_skips(entry)
+        tried = [skip] if skips and skip is not None else skips
+        fits = next((count for count in tried if reads(entry, count)), None)
+        if fits is None and skips and files.get(digest or "", "") is None:
+            fits = skips[0]
+        matched.append((entry, fits, fits is not None or digest in files))
     if any(isinstance(entry.get("importer"), str) and not known for entry, _, known in matched):
         seen = {*signatures.values(), None if typed else header_signature(_found_header(source))} - {None}
         matched = [
             (
                 entry,
-                mapped,
+                fits,
                 known or (isinstance(entry.get("importer"), str) and header_signature(entry["headers"]) in seen),
             )
-            for entry, mapped, known in matched
+            for entry, fits, known in matched
         ]
-    return [(entry, mapped) for entry, mapped, known in matched if known]
+    return [(entry, fits) for entry, fits, known in matched if known]
+
+
+def _sharing_entries(file: Path, entries: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The mappings of other accounts that the lines above the header row do not tell apart from `entries`.
+
+    Exports of two accounts with one header row differ by them only while no
+    `skip=` has read both. Once one has, a `skip=` typed for the first account
+    would claim the next export of the second for it (w1/746).
+    """
+    from cli.csv_mapper import header_signature
+
+    return [
+        other
+        for other in _stored_sources(_csv_record(file, reading=True))
+        if isinstance(other.get("account"), str)
+        and any(
+            not _same_account(other["account"], entry["account"])
+            and header_signature(other["headers"]) == header_signature(entry["headers"])
+            and not set(_entry_skips(other)).isdisjoint(_entry_skips(entry))
+            for entry in entries
+        )
+    ]
+
+
+def _one_per_account(
+    matches: Sequence[tuple[dict[str, Any], int | None]], digest: str | None, *, mapping_only: bool
+) -> list[tuple[dict[str, Any], int | None]]:
+    """One entry for each account: the one that read this very file, or else the one chosen last.
+
+    One account can hold two that read a file, by its header's names and by
+    position past it (`header=none,skip=1`). Refused as several accounts, no
+    `--account` got past them (w1/746). A record lists the last choice last.
+    """
+    held: dict[str, list[tuple[dict[str, Any], int | None]]] = {}
+    for match in matches:
+        held.setdefault(unicodedata.normalize("NFC", match[0]["account"]), []).append(match)
+
+    def rank(match: tuple[dict[str, Any], int | None]) -> tuple[bool, bool]:
+        return mapping_only and match[1] is not None, digest in _file_readers(match[0])
+
+    return [max(reversed(ways), key=rank) for ways in held.values()]
 
 
 def _statement_header(file: Path, source: Path) -> list[str] | None:
@@ -1442,15 +1541,18 @@ def _recall_csv(
     digest = _source_sha256(source)
     forgotten = not _is_record(_config_record(file, reading=True))
     matches = [
-        (entry, mapped)
-        for entry, mapped in _matching_entries(file, source, digest, skip=skip, headerless=headerless)
+        (entry, fits)
+        for entry, fits in _matching_entries(file, source, digest, skip=skip, headerless=headerless)
         if account is None or _same_account(entry["account"], account)
     ]
-    if keys_typed and not any(mapped for _, mapped in matches):
+    if keys_typed and all(fits is None for _, fits in matches):
         return None
+    if account is None:
+        sharing = _sharing_entries(file, [entry for entry, fits in matches if fits is not None])
+        matches += [(other, None) for other in sharing if all(other != entry for entry, _ in matches)]
     readings = [
-        _Reading(entry, None, None) if keys_typed else _reading(entry, digest, mapped=mapped, forgotten=forgotten)
-        for entry, mapped in matches
+        _Reading(entry, None, None, fits) if keys_typed else _reading(entry, digest, skip=fits, forgotten=forgotten)
+        for entry, fits in _one_per_account(matches, digest, mapping_only=keys_typed)
     ]
     if not readings:
         return None
@@ -1518,6 +1620,31 @@ def _recall_ofx(file: Path, source: Path, account: str | None = None, *, notes: 
         return None
     _usable_rules(entry, notes)
     return entry
+
+
+def _left_out_transaction(source: Path, entry: dict[str, Any], skip: int) -> str | None:
+    """What a run says when a remembered `header=none,skip=N` passes a row that an earlier skip would have read.
+
+    With no header row to reach, a skip typed for one file fits any other, and
+    the first transactions of the next export went missing unsaid (w1/746).
+    """
+    from cli.csv_mapper import first_transaction, probe_decoding, shown_header
+
+    less = min(_entry_skips(entry), default=skip)
+    if less >= skip or not _entry_headerless(entry):
+        return None
+    try:
+        encoding = probe_decoding(source)
+    except OSError:
+        return None
+    left, start = (first_transaction(source, delimiter=None, encoding=encoding, skip=n) for n in (less, skip))
+    if left is None or start is None or left.line == start.line or len(left.cells) != len(entry["headers"]):
+        return None
+    return (
+        f"The remembered --csv skip={skip} leaves out line {left.line} of {source.name} "
+        f"({', '.join(shown_header(cell) for cell in left.cells)}), which reads as a transaction. "
+        f"Pass --csv skip={less} to import it."
+    )
 
 
 def _reads_header(source: Path, delimiter: str, headers: Any, skip: int = 0, headerless: bool = False) -> bool:
@@ -1624,9 +1751,15 @@ def _remember_csv(
                 files.pop(digest, None)
                 files[digest] = reader
             entry = {**entry, "importer": now, "files": dict(list(files.items())[-_REMEMBERED_FILES:])}
+            skips = sorted({*_entry_skips(latest or {}), *_entry_skips(entry)})
+            if len(skips) > 1:
+                entry["skips"] = skips
             sources = []
             for other in stored:
                 if same_entry(other):
+                    # Moved to the end only by a choice, so the last one is the last choice (`_one_per_account`).
+                    if not chosen and entry not in sources:
+                        sources.append(entry)
                     continue
                 readers = _file_readers(other)
                 if digest in readers:
@@ -1638,7 +1771,9 @@ def _remember_csv(
                         continue
                     other = {**other, "files": readers}
                 sources.append(other)
-            if (sources := [*sources, entry]) != stored or not quiet:
+            if entry not in sources:
+                sources.append(entry)
+            if sources != stored or not quiet:
                 atomic_write(record, json.dumps({"sources": sources}))
     except OSError as exc:
         unsaved = (
@@ -1651,7 +1786,7 @@ def _remember_csv(
             output.note(unsaved)
         return False
     # Shared by another account, the header row is refused without flags whatever was chosen.
-    shared = any(header_signature(other["headers"]) == wanted for other in sources[:-1])
+    shared = any(header_signature(other["headers"]) == wanted for other in sources if other is not entry)
     if chosen and latest is not None and mapped and (was is None) != (now is None) and not shared:
         account = spec["account"]
         taken = (
@@ -1959,7 +2094,7 @@ def import_entries(
             chosen_delimiter = None
     carried_delimiter = chosen_delimiter
     typed_keys: Any = None
-    typed_key_names: set[str] = set()
+    sign_typed = False
 
     def beside_typed(part: str) -> str:
         """The `--csv` value a refusal or note prints to add `part`: what was typed, with `part` in place of its key.
@@ -2138,7 +2273,7 @@ def import_entries(
                 is not None
             ):
                 typed_keys = peek
-                typed_key_names = {part.partition("=")[0].strip() for part in split_spec(csv_request)}
+                sign_typed = any(part.partition("=")[0].strip() == "sign" for part in split_spec(csv_request))
                 csv_request = None
             else:
                 with preserve_settings_notes(failed_inference=True):
@@ -2226,12 +2361,14 @@ def import_entries(
         remembered = recalled.entry if recalled is not None and recalled.importer is None else None
         if recalled is not None and recalled.importer is not None:
             recalled_importer = recalled
-        elif remembered is not None:
+        elif recalled is not None and remembered is not None:
             if typed_keys is None and (undecided := _undecided_note(file, remembered)) is not None:
                 inferred_notes.append(undecided)
             if recall_notes:
                 csv_to_remember = remembered
-            csv_request = remembered["mapping"]
+            # Keys typed alone are read, and remembered, as part of the mapping.
+            csv_request, keys_change = _with_typed_keys(remembered["mapping"], typed_keys)
+            kept_mapping = csv_request
             csv_run_account = csv_account or remembered["account"]
             remembered_run = True
             csv_origin = "remembered --csv"
@@ -2254,10 +2391,8 @@ def import_entries(
                 recalled_spec = None
             if recalled_spec is not None:
                 stored_delimiter = stored_delimiter or recalled_spec.delimiter
-                if "encoding" in typed_key_names:
-                    # A typed decoding wins over the remembered one, for this
-                    # run and — saved below — for the next flag-free one.
-                    csv_request = f"{_strip_spec_keys(csv_request, {'encoding'})},encoding={csv_encoding}"
+                if typed_keys is not None and typed_keys.encoding is not None:
+                    pass  # A typed decoding needs no second look: `csv_encoding` holds it.
                 elif recalled_spec.encoding not in (None, "utf-8") and _is_multibyte_utf8(source):
                     # Re-validated per file, like the date format: two exports
                     # can share a header row without sharing an encoding, and
@@ -2277,18 +2412,21 @@ def import_entries(
                         notice := _legacy_encoding_notice(source, csv_encoding, beside_typed)
                     ):
                         recall_notes.append(notice)
-                if "decimal" in typed_key_names:
-                    # A typed convention wins over the remembered one, for
-                    # this run and — saved below — for the next flag-free one.
-                    csv_decimal = typed_keys.decimal
-                    csv_request = f"{_strip_spec_keys(csv_request, {'decimal'})},decimal={csv_decimal}"
-                elif recalled_spec.decimal is not None:
-                    csv_decimal = recalled_spec.decimal
-                if "skip" in typed_key_names:
-                    csv_skip = typed_keys.skip
-                    csv_request = f"{_strip_spec_keys(csv_request, {'skip'})},skip={csv_skip}"
-                elif recalled_spec.skip is not None:
-                    csv_skip = recalled_spec.skip
+                csv_decimal = recalled_spec.decimal
+                own_skip, csv_skip = recalled_spec.skip or 0, recalled_spec.skip
+                if recalled.skip is not None and recalled.skip != own_skip:
+                    # Fitted per file, like the delimiter below: only this run
+                    # changes, and the saved mapping keeps its own.
+                    csv_skip = recalled.skip
+                    csv_request = _spec_with(csv_request, {"skip": str(csv_skip)})
+                    recall_notes.append(
+                        f"The remembered --csv skip={own_skip} does not fit {source.name}; read it with "
+                        f"skip={csv_skip}, as an earlier export was."
+                    )
+                elif (typed_keys is None or typed_keys.skip is None) and (
+                    left_out := _left_out_transaction(source, remembered, own_skip)
+                ):
+                    recall_notes.append(left_out)
             csv_request = _strip_spec_keys(csv_request, {"delimiter"})
             if csv_delimiter is None and isinstance(stored_delimiter, str):
                 # Re-validated per file: the header matched under detection, so
@@ -2325,8 +2463,8 @@ def import_entries(
                 for key, (flag, value) in typed.items()
                 if value is not None and remembered.get(key) != value
             }
-            if updates:
-                changes = []
+            if updates or keys_change is not None:
+                changes = [] if keys_change is None else [keys_change]
                 for key, (flag, value) in updates.items():
                     show = _display_delimiter if key == "delimiter" else shlex.quote
                     change = f"{flag} {show(value)}"
@@ -2334,31 +2472,29 @@ def import_entries(
                     if isinstance(prior_value, str):
                         change += f" (was {show(prior_value)})"
                     changes.append(change)
-                csv_to_remember = {**remembered, **{key: value for key, (_, value) in updates.items()}}
+                csv_to_remember = {
+                    **remembered,
+                    "mapping": kept_mapping,
+                    **{key: value for key, (_, value) in updates.items()},
+                }
                 discarded_note = (
                     f"Updated remembered settings for {source.name}: {', '.join(changes)}. "
                     "A flag-free run of this header now uses them."
                 )
             sign_files = _sign_ledger_files(remembered)
-            if typed_keys is not None:
-                # The keys typed on this run are part of what the next
-                # flag-free run of this file must replay. Sign stays out of
-                # the mapping; only the files it was chosen for are recorded.
-                if "sign" in typed_key_names:
-                    csv_request = _strip_spec_keys(csv_request, {"sign"})
-                    recalled_sign_ledger = typed_keys.sign == "ledger"
-                    if recalled_sign_ledger:
-                        csv_request = f"{csv_request},sign=ledger"
-                    signed = _signed(sign_files, source, ledger=recalled_sign_ledger)
-                    sign_files = signed["sign_ledger_files"]
-                    sign_change = (source, recalled_sign_ledger)
-                    csv_to_remember = {**(csv_to_remember or remembered), "source": source.name, **signed}
-                if "encoding" in typed_key_names:
-                    csv_to_remember = {
-                        **(csv_to_remember or remembered),
-                        "mapping": _strip_spec_keys(csv_request, {"sign", "delimiter"}),
-                    }
-            if sign_files and "sign" not in typed_key_names:
+            if sign_typed:
+                # What the next flag-free run of this file must replay as
+                # well. Sign stays out of the mapping; only the files it was
+                # chosen for are recorded.
+                csv_request = _strip_spec_keys(csv_request, {"sign"})
+                recalled_sign_ledger = typed_keys.sign == "ledger"
+                if recalled_sign_ledger:
+                    csv_request = f"{csv_request},sign=ledger"
+                signed = _signed(sign_files, source, ledger=recalled_sign_ledger)
+                sign_files = signed["sign_ledger_files"]
+                sign_change = (source, recalled_sign_ledger)
+                csv_to_remember = {**(csv_to_remember or remembered), "source": source.name, **signed}
+            elif sign_files:
                 # `sign=ledger` belongs to the files it was chosen for. Replaying
                 # one of them keeps it, so `--apply` writes what the preview
                 # showed; any other file sharing the header must say its sign.

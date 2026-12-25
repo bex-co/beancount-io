@@ -1959,7 +1959,42 @@ class CsvImporter:
         return self._decimal_by_column.get(column, self._decimal_comma)
 
     def _parse_decimal(self, where: str, column: str, value: str) -> Decimal:
-        return _parse_amount_cell(where, column, value, decimal_comma=self._comma_for(column))
+        comma = self._comma_for(column)
+        try:
+            return _parse_amount_cell(where, column, value, decimal_comma=comma)
+        except UsageError:
+            if self._forced_decimal_comma is None:
+                raise
+            try:
+                _parse_amount_cell(where, column, value, decimal_comma=not comma)
+            except UsageError:
+                pass
+            else:
+                raise self._other_convention(where, column, value) from None
+            raise
+
+    def _other_convention(self, where: str, column: str, value: str) -> UsageError:
+        """The refusal of a cell only the convention `decimal=` rules out can read.
+
+        "Accepted: plain decimals (1000.50)" was the answer to `-40.10` when a
+        remembered `decimal=comma` was what refused it (w1/746).
+        """
+        says, other = ("comma", "point") if self._forced_decimal_comma else ("point", "comma")
+        change = f"Write decimal={other} in its place, or leave it out so bea reads the column."
+        if self._recalled_settings is not None:
+            # Keys alone go on top of the remembered mapping; the others in force stay beside it.
+            keys = [f"decimal={other}"]
+            if self._mapping.sign != "bank":
+                keys.append(f"sign={self._mapping.sign}")
+            if self._encoding != "utf-8":
+                keys.append(f"encoding={self._encoding}")
+            if self._skip:
+                keys.append(f"skip={self._skip}")
+            change = f"Pass --csv {','.join(keys)} if this file writes a decimal {other}."
+        return UsageError(
+            f"{where}: cannot parse amount {value!r} in column {column!r} with a decimal {says}, as "
+            f"--csv decimal={says} says to. {change}"
+        )
 
     def _names_account(self, category: str) -> bool:
         """Whether a category cell names an account the way the loader reads one, under the ledger's roots.
