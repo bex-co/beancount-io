@@ -707,7 +707,10 @@ such as `ledger.beancount`; a directory's `main.bean` uses the printed `cd`
 before the plain `bea` commands.
 Without a terminal, `--currency` is required and the date defaults to
 today. Interactively, choose the earliest date you intend to record. Use
-`--date` when importing older history; opening balances must be as of that date.
+`--date` when importing older history; opening balances must be as of the start of that
+date. `bea import` takes that day's rows as new, and holds back older ones the
+opening balance already counts
+([below](#start-a-new-year-in-its-own-file)).
 An inactive-account error shows the account's opening/closing date and file
 location so you can correct the date without creating another open directive.
 Invalid answers re-prompt the current question while keeping earlier answers.
@@ -1723,6 +1726,29 @@ year at zero, with their earlier total in `Equity:Earnings:Previous`. Copy by
 hand what the file does not carry: `operating_currency`, `title` and any other
 option, `plugin` lines, and the `commodity` directives and stored queries dated
 before the new year.
+
+The first download of the year usually reaches back into the old one. Those
+rows are in the opening balance already, so `bea import` holds each back as a
+[possible duplicate](IMPORTING.md#duplicate-decisions) that names the opening
+entry, and `--apply` exits **4** until you choose: `--duplicates skip` writes the
+new year's rows only, and `include` also writes a row the old file missed. An
+account that stood at zero has no opening entry, so its older rows are new:
+take them out of the download first. Which rows an opening balance counts
+depends on how it was made:
+
+| Opening balance of the imported account | Rows it counts |
+|---|---|
+| The `S` entry of `OPEN ON` | Its own day and earlier, in any currency: it sums up the whole day before the new year |
+| From `bea init --opening-balance`, or typed by hand | Before its day, in a currency it states. A row of its own day is new, since the balance may be from the start of that day |
+| Either of those with a `balance` of the same amount on the next day, as `bea init --preset` writes | Its own day and earlier, in that currency |
+
+An opening typed by hand is known by its accounts, not its words: the account's
+first entry, between balance-sheet accounts and `Equity:Opening-Balances` (or
+the name the ledger's `account_previous_balances` gives) or init's
+`Equity:OpeningBalances`. One against another equity account holds no row back.
+Neither does a `pad`, which adjusts itself to the older rows, nor an entry that
+corrects an account with older entries of its own. An `S` entry still counts
+beside a missed row you wrote later, but not beside the old year's own entries.
 
 `bea query "PRINT FROM CLOSE ON 2027-01-01 CLEAR" -o closed.bean` writes the
 other half: every entry before 2027, then one entry for each income and expense

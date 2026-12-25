@@ -314,8 +314,8 @@ re-date it or to point the rule, category or `--default-account` at an open
 account. An `open` that a plugin made is on no line, so the row names the plugin
 instead. Each row names all its missing and inactive accounts together, so
 fixing one does not reveal another on the next preview. When the source account opens
-after the row and carries init's `Opening balances` transaction on that open
-date, the reason also names that transaction and its location: review and move
+after the row and has an [opening balance](#duplicate-decisions), the reason
+also names that transaction and its location: review and move
 or restate it to describe the balance before the imported history, so that
 history is not counted twice. Import does not edit existing opens or opening
 balances. A never-opened account's row names the missing account and the
@@ -330,9 +330,9 @@ acts on the right books wherever it is pasted. "Opened"
 is read from the ledger as the import would leave it: an account a plugin such
 as `auto_accounts` opens on first use, or one whose `open` the importer returns
 in the same batch, does not block its rows. Nor does a row older than that first
-use, last year's export for example: it moves the plugin's `open` back. If the
-account has an `Opening balances` transaction on the day the plugin opened it, a
-note asks you to review that transaction as above. A plugin that opens the
+use, last year's export for example: it moves the plugin's `open` back, though an
+opening balance of the account holds the row back
+([below](#duplicate-decisions)). A plugin that opens the
 account on a later day all the same still blocks the row. On a ledger that loads
 `beancount.plugins.nounused` (or `pedantic`) the printed line ends in
 `--allow-errors`, because that plugin reports an account until something uses
@@ -1180,6 +1180,21 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   the transfer to the row that may be it. A row that may be another ledger
   entry, such as a deposit entered by hand, is offered the transfer only when
   no other row fits.
+- A row that an opening balance of the source account already counts is a
+  possible duplicate too, and the reason names the opening entry with its file
+  and line. A ledger made with `PRINT FROM OPEN ON 2027-01-01` holds 2026 as one
+  sum for each account, without the IDs of the entries in it, so nothing else
+  says that a January download's last December rows are booked. The
+  [new-year recipe](USAGE.md#start-a-new-year-in-its-own-file) says which rows
+  each kind of opening counts. `--duplicates skip` leaves them out, and
+  `include` adds them to that balance, which is right for a row it missed. The
+  choice covers every possible duplicate of the run: to write one of several,
+  skip them all and record it with `bea add transaction`. An opening you typed
+  stops counting once the account has an older entry. So for a row it missed, or
+  to import the history before it, move that opening to before the rows instead,
+  with the balance the account had then. Only the source account's opening
+  counts. A transfer dated before the opening balance of the account it goes to
+  is new, and changes that account's balance.
 - Identical nontransaction directives are skipped. They are compared, and
   written, as the ledger reads them back: text in Unicode NFC, and a balance
   assertion without the difference a failing one reports. A `price` directive

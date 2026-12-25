@@ -318,18 +318,18 @@ def test_an_importers_close_before_the_ledgers_first_use_stays_blocked(tmp_path:
     assert rows == [("blocked", reason), *BOTH_NEW]
 
 
-def test_an_opening_balance_the_older_rows_may_repeat_is_named(tmp_path: Path) -> None:
-    """The block said to review it. The rows are written now, so a note says it."""
+def test_an_older_row_an_opening_balance_counts_is_held_back(tmp_path: Path) -> None:
+    """The plugin's open moves back for it, but the opening holds its amount. A note said so, and it was written."""
     ledger = AUTO + BODY.replace('"Opening"', '"Opening balances"').replace("Equity:Opening", "Equity:OpeningBalances")
-    command = _csv(tmp_path, ledger)
-    result = runner.invoke(app, ["--json", "--no-input", "--file", str(tmp_path / "main.bean"), *command])
+    held = (
+        "possible_duplicate",
+        "The opening balance of Assets:Bank dated 2026-01-02 (at main.bean:3) already counts this row. Leave the row "
+        "out, or move that transaction to the row's date or earlier, with the balance the account had then.",
+    )
 
-    review = [note for note in json.loads(result.stdout)["data"]["notes"] if "Opening balances" in note]
-    assert review == [
-        f"Review the 'Opening balances' transaction dated 2026-01-02 (at {tmp_path / 'main.bean'}:3): move or restate "
-        "it to describe the balance before the imported history and avoid counting that history twice."
-    ]
-    assert _import(tmp_path, command, 0) == BOTH_NEW
+    assert _import(tmp_path, _csv(tmp_path, ledger), 4) == [held, ("new", None)]
+    written = _import(tmp_path, [*_csv(tmp_path, ledger), "--duplicates", "include"], 0)
+    assert written == [held, ("new", None)]
 
 
 @pytest.mark.parametrize(

@@ -538,10 +538,10 @@ def answer(
         or not entry_generated(entry, "transaction", shared, require_declaration=True)
     }
     written = [entry for entry in on_disk if id(entry) in declared]
-    opening_balances = _opening_balances(written, account, roots[2])
     changed = {key: entry for key, entry in written_forms(options).items() if isinstance(entry, Transaction)}
     if changed:
         written = _written_once(existing, declared, changed, account)
+    opening_balances = _opening_balances(existing, written, account, options)
     # Bank ids another account issued, reached here only through a transfer's
     # counter leg: never an exact match for this account's rows (w5/598).
     transfer_ids: dict[tuple[str, str, str], list[Any]] = {}
@@ -825,6 +825,27 @@ def answer(
         stated = changed.get(managed_load.written_at(found)) if changed else None
         return found if stated is None else normalize_entry_strings(stated)
 
+    def counted(entry: Any) -> _Opening | None:
+        """The opening balance that already counts a row, or None (w1/738).
+
+        None too for a row older than the `open` a ledger line gives that
+        account: it is blocked, and the reason names the opening beside it.
+        """
+        found = next(
+            (
+                opening
+                for leg in _source_legs(entry, account)
+                for opening in opening_balances.get(leg.account, [])
+                if opening.counts(leg.units.currency, entry.date)
+            ),
+            None,
+        )
+        if found is not None and any(
+            name in opening_balances and opened_by(opened) is None for name, opened in _late_opens(entry, windows)
+        ):
+            return None
+        return found
+
     stage_opens = reports_unused_accounts(options)
     # Blocked rows with what they were before the block, for the second look below.
     held: list[tuple[dict[str, Any], Any, str, str | None, str | None]] = []
@@ -952,6 +973,11 @@ def answer(
                 # The posting `add transaction` refuses: it balances by weight,
                 # and the books stop summing to zero (w1/278).
                 status, reason, match = "invalid", self_rate, None
+            if status == "new" and (opening := counted(entry)) is not None:
+                # Its ID and text meet nothing: the entries they were on are
+                # summed up in the opening, which `PRINT FROM OPEN ON` makes.
+                # January's download booked December's last rows again (w1/738).
+                status, reason, match = "possible_duplicate", opening.reason(), opening.entry
             if status == "new" or (status == "possible_duplicate" and duplicates == "include"):
                 for identity in ids:
                     identities[identity] = entry
@@ -1126,7 +1152,6 @@ def answer(
         windows_after = {**windows, **_active_windows(entries_after)}
         lifecycles_after = ledger_write._lifecycles(entries_after, snapshot.contents)
         opened_after = after
-        reviews: dict[str, None] = {}
         for row_dict, entry, was, why, currency_column in unsettled:
             still = _blocked_reason(
                 entry,
@@ -1146,11 +1171,8 @@ def answer(
             )
             if still is None:
                 row_dict.update(status=was, reason=why, include=True)
-                for name, opened in _late_opens(entry, windows):
-                    reviews.update(dict.fromkeys(_opening_reviews(name, opened, opening_balances)))
             else:
                 row_dict["reason"] = still
-        notes.extend(reviews)
 
     shown = [row["entry"] for row in rows if row["include"] or row["status"] == "blocked"]
     proposed = ledger_write.decoded_append(target, original, shown)
@@ -3719,7 +3741,7 @@ def _blocked_reason(
     csv_importer: CsvImporter | None = None,
     windows: dict[str, tuple[Any, Any]] | None = None,
     lifecycles: dict[str, list[Any]] | None = None,
-    opening_balances: dict[tuple[str, Any], list[Any]] | None = None,
+    opening_balances: dict[str, list[_Opening]] | None = None,
     opened_by: Callable[[Any], str | None] = lambda opened: None,
 ) -> str | None:
     """Why a transaction cannot be written, or None when its accounts allow it.
@@ -3926,24 +3948,134 @@ def _posted(entry: Any, account: str) -> dict[str, Decimal]:
     return totals
 
 
-def _opening_balances(entries: list[Any], source: str, equity_root: str) -> dict[tuple[str, Any], list[Any]]:
-    """Index init's written opening transactions once, for each source account and date.
+@dataclass(frozen=True)
+class _Opening:
+    """An opening balance of one account, which counts what happened there before it (w1/738)."""
 
-    A later balance can double-count imported history. Only the template's
-    narration and equity counter-account identify that transaction; a generic
-    transaction on the open date is not an opening-balance remedy (w5/692).
+    account: str
+    entry: Any
+    #: The currencies it states; None for a summarizing entry, which counts whatever the account held.
+    currencies: frozenset[str] | None
+    #: Of those, the ones a `balance` on the next day repeats, so its own day is counted too.
+    closing: frozenset[str] = frozenset()
+    #: The first `balance` that holds this entry to its amount.
+    check: Any = None
+
+    def counts(self, currency: str, date: datetime.date) -> bool:
+        """Whether a row of that day, posting that currency to the account, is in this balance already."""
+        day: datetime.date = self.entry.date
+        if self.currencies is None:
+            return date <= day
+        return currency in (self.closing if date == day else self.currencies) and date <= day
+
+    def reason(self) -> str:
+        """Why a row this balance counts is held back, and when to write it after all."""
+        said = f"The opening balance of {self.account} dated {self.entry.date} ({_where(self.entry)})"
+        if self.currencies is None:
+            return (
+                f"{said} sums the account through that day, so it already counts this row. "
+                "Write the row only if that balance misses it."
+            )
+        return (
+            f"{said} already counts this row. Leave the row out, or move that transaction to the row's date or "
+            f"earlier, with the balance the account had then.{self._unchecked()}"
+        )
+
+    def review(self) -> str:
+        """What to do about this balance before older rows are written beside it (w5/692)."""
+        named = repr(self.entry.narration) if self.entry.narration else "opening"
+        return (
+            f"Review the {named} transaction dated {self.entry.date} ({_where(self.entry)}): "
+            "move or restate it to describe the balance before the imported history and avoid "
+            f"counting that history twice.{self._unchecked()}"
+        )
+
+    def _unchecked(self) -> str:
+        """What an import needs once this balance is moved: it refuses a ledger with an error, such as this check's."""
+        if self.check is None:
+            return ""
+        return f" The balance check {_where(self.check)} then fails until the rows are in, so pass --allow-errors."
+
+
+def _opening_balances(existing: list[Any], written: list[Any], source: str, options: Any) -> dict[str, list[_Opening]]:
+    """The opening balances of the source account and those under it, by account.
+
+    Told by its accounts, never by its words, which are in the user's language:
+    it posts balance-sheet accounts against the equity account the ledger keeps
+    openings in (`account_previous_balances`, or the one `bea init` opens), and
+    is the account's first entry. After an older one it is a correction. A `pad`
+    is no opening: it adjusts itself to an older row.
+
+    Beancount flags `S` what it sums up for `OPEN ON`, whatever equity account
+    the old ledger named. That entry counts its own day too, and still counts
+    beside an older entry, such as a row it missed and the user wrote after a
+    review. It does not beside the old year's own entries, which bring the
+    account to that balance, or to zero with a closing entry.
     """
-    from beancount.core.data import Transaction
+    from beancount.core.data import Balance, Transaction
+    from beancount.core.flags import FLAG_PADDING, FLAG_SUMMARIZE
+    from beancount.parser.options import get_previous_accounts
 
-    balances: dict[tuple[str, Any], list[Any]] = {}
-    for entry in entries:
-        if not isinstance(entry, Transaction) or entry.narration != "Opening balances":
-            continue
-        entry = normalize_entry_strings(entry)
-        if any(post.account == f"{equity_root}:OpeningBalances" for post in entry.postings):
-            for name in dict.fromkeys(post.account for post in _source_legs(entry, source)):
-                balances.setdefault((name, entry.date), []).append(entry)
-    return balances
+    roots = ledger_roots(options)
+    held_in = (get_previous_accounts(options)[1], f"{roots[2]}:OpeningBalances")  # type: ignore[no-untyped-call]
+
+    def opens(entry: Any) -> bool:
+        others = [
+            posting.account
+            for posting in entry.postings
+            if posting.account.split(":", 1)[0] not in roots[:2] and not f"{posting.account}:".startswith(f"{source}:")
+        ]
+        if any(name.split(":", 1)[0] != roots[2] for name in others):
+            return False
+        if entry.flag == FLAG_SUMMARIZE:
+            return bool(others)
+        return any(f"{name}:".startswith(f"{equity}:") for name in others for equity in held_in)
+
+    transactions = [entry for entry in written if isinstance(entry, Transaction)]
+    found: dict[str, list[Any]] = {}
+    for entry in transactions:
+        if (legs := _source_legs(entry, source)) and opens(entry):
+            for name in dict.fromkeys(leg.account for leg in legs):
+                found.setdefault(name, []).append(entry)
+    if not found:
+        return {}
+
+    def posted(name: str, entries: list[Any]) -> dict[str, Decimal]:
+        totals: dict[str, Decimal] = {}
+        for entry in entries:
+            for leg in entry.postings:
+                if leg.account == name and _has_explicit_units(leg):
+                    totals[leg.units.currency] = totals.get(leg.units.currency, Decimal(0)) + leg.units.number
+        return {currency: number for currency, number in totals.items() if number}
+
+    # A plugin that drops an opening leaves nothing to count a row twice in.
+    loaded = {_spot(entry) for entry in existing if isinstance(entry, Transaction)}
+    padding = [entry for entry in existing if isinstance(entry, Transaction) and entry.flag == FLAG_PADDING]
+    history = list({id(entry): entry for entry in (*transactions, *padding)}.values())
+    openings: dict[str, list[_Opening]] = {}
+    for name, entries in found.items():
+        uses = [entry for entry in history if any(posting.account == name for posting in entry.postings)]
+        first = min(entry.date for entry in uses)
+        checks = [entry for entry in existing if isinstance(entry, Balance) and entry.account == name]
+        for entry in entries:
+            if _spot(entry) not in loaded:
+                continue
+            amounts, shown = posted(name, [entry]), normalize_entry_strings(entry)
+            if entry.flag == FLAG_SUMMARIZE:
+                others = [other for other in uses if other is not entry and other.date <= entry.date]
+                if not others or posted(name, others) not in ({}, amounts):
+                    openings.setdefault(name, []).append(_Opening(name, shown, None))
+            elif entry.date == first:
+                stated = frozenset(leg.units.currency for leg in entry.postings if leg.account == name)
+                later = [check for check in checks if check.date > first and check.amount.currency in stated]
+                closing = frozenset(
+                    check.amount.currency
+                    for check in later
+                    if (check.date - first).days == 1 and check.amount.number == amounts.get(check.amount.currency, 0)
+                )
+                opening = _Opening(name, shown, stated, closing, later[0] if later else None)
+                openings.setdefault(name, []).append(opening)
+    return openings
 
 
 def _late_opens(entry: Any, windows: dict[str, tuple[Any, Any]]) -> list[tuple[str, Any]]:
@@ -3968,7 +4100,7 @@ def _inactive_reason(
     first_uses: dict[str, tuple[Any, list[str] | None]],
     source: str | None,
     lifecycles: dict[str, list[Any]] | None,
-    opening_balances: dict[tuple[str, Any], list[Any]],
+    opening_balances: dict[str, list[_Opening]],
     opened_by: Callable[[Any], str | None],
 ) -> str | None:
     """Why a posting's account cannot take this row's date, though it is opened.
@@ -3999,7 +4131,7 @@ def _inactive_reason(
                     f"Account '{name}' opens {opened.date} ({_where(opened)}), after this row's "
                     f"{entry.date}. Re-date that open to {min(earliest, entry.date)} or earlier."
                 )
-            reasons += _opening_reviews(name, opened, opening_balances)
+            reasons += [opening.review() for opening in opening_balances.get(name, [])]
         if closed is not None and entry.date > closed.date:
             # close_tree's child close has no editable ledger line. Share
             # add's attribution and point to the written parent's close.
