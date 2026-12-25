@@ -84,6 +84,8 @@ function openHome() {
     pushed: [] as string[],
     browsed: [] as string[],
     toasts: [] as string[],
+    /** What the browser does with a link handed to it. */
+    browser: () => undefined as void,
     /** Times "Discard your changes?" was asked. */
     asked: 0,
   };
@@ -183,7 +185,10 @@ function openHome() {
       useWindowDimensions: () => ({ fontScale: 1 }),
       InteractionManager: { runAfterInteractions: (fn: () => void) => fn() },
       Linking: {
-        openURL: async (url: string) => void state.browsed.push(url),
+        openURL: async (url: string) => {
+          state.browsed.push(url);
+          state.browser();
+        },
       },
       AppState: {
         addEventListener: (_: "change", listener: (s: string) => void) => {
@@ -259,6 +264,10 @@ function openHome() {
   );
   const opener = load("common/app-links/open-app-link.ts", modules);
   modules["@/common/app-links/open-app-link"] = opener;
+  modules["@/common/hooks/use-pending-tap"] = load(
+    "common/hooks/use-pending-tap.ts",
+    modules,
+  );
   modules["../hooks/use-open-feed-row"] = load(
     "screens/home-screen/hooks/use-open-feed-row.ts",
     modules,
@@ -395,7 +404,9 @@ describe("tapping a ledger row", () => {
     it(`gives way to another row tapped during its check (${how})`, async () => {
       const home = openHome();
       await home.tap("bob");
+      const watching = home.listening();
       await home.tap("carol");
+      expect(home.listening()).toBe(watching);
       expect(home.busy()).toEqual(["carol"]);
       await home.checks[0].answer(how);
       expect(outcome(home)).toEqual(nothing);
@@ -427,6 +438,22 @@ describe("tapping a ledger row", () => {
     });
     expect(home.ledger()).toBe("alice/books");
     expect(home.busy()).toEqual([]);
+  });
+
+  it("says so when the browser does not open, unless the user has left", async () => {
+    for (const [leaves, toasts] of [
+      [false, ["discoveryActionError"]],
+      [true, []],
+    ] as const) {
+      const home = openHome();
+      home.state.browser = () => {
+        if (leaves) home.leaveHome();
+        throw new Error("no browser");
+      };
+      await home.tap("bob");
+      await home.checks[0].answer("refused");
+      expect(home.state.toasts).toEqual([...toasts]);
+    }
   });
 
   it("says so when the check gets no answer, and opens at the next tap", async () => {

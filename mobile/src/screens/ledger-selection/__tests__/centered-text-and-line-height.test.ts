@@ -110,6 +110,10 @@ function load(file: string): Record<string, any> {
       useThemeStyle: (fn: (t: typeof theme) => unknown) => fn(theme),
     },
     "@/common/hooks/use-reduce-motion": { useReduceMotion: () => false },
+    "@/common/hooks/use-is-here": { useIsHere: () => () => true },
+    "@/common/hooks/use-pending-tap": {
+      usePendingTap: () => ({ pendingKey: null }),
+    },
     "@/common/hooks/use-top-on-new-search": {
       useTopOnNewSearch: () => undefined,
     },
@@ -119,10 +123,7 @@ function load(file: string): Record<string, any> {
     "@/common/hooks/use-toast": {
       useToast: () => ({ showToast: () => undefined }),
     },
-    "@/common/vars": {
-      ledgerVar: () => "ledger-1",
-      sessionVar: () => null,
-    },
+    "@/common/vars": { ledgerVar: () => "ledger-1" },
     "@/common/rtl": {
       LEADING_TEXT_ALIGN: "leading-sentinel",
       leadingInputTextAlign: () => "leading-input-sentinel",

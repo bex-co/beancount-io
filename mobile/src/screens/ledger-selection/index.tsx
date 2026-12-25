@@ -25,11 +25,13 @@ import {
 } from "@/common/theme";
 import { contentColumn } from "@/common/content-column";
 import { useThemeStyle } from "@/common/hooks";
+import { useIsHere } from "@/common/hooks/use-is-here";
+import { usePendingTap } from "@/common/hooks/use-pending-tap";
 import { useTopOnNewSearch } from "@/common/hooks/use-top-on-new-search";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useToast } from "@/common/hooks/use-toast";
 import { ColorTheme } from "@/types/theme-props";
-import { ledgerVar, sessionVar } from "@/common/vars";
+import { ledgerVar } from "@/common/vars";
 import { LEADING_TEXT_ALIGN, leadingInputTextAlign } from "@/common/rtl";
 import { ThemedRefreshControl } from "@/components/dashboard-scroll-view";
 import { LoadingTile } from "@/components/loading-tile";
@@ -149,15 +151,8 @@ export function LedgerSelectionScreen() {
   const [tab, setTab] = useState<DiscoveryTab>("yours");
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
-  const mounted = useRef(true);
-  const openingRef = useRef(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  const [opening, setOpening] = useState<string | null>(null);
+  const isHere = useIsHere();
+  const { pendingKey: opening, getPendingKey, begin } = usePendingTap();
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim()), 300);
     return () => clearTimeout(timer);
@@ -184,17 +179,18 @@ export function LedgerSelectionScreen() {
     answered ? items.map(({ id }) => id) : null,
     () => listRef.current?.scrollToOffset({ offset: 0, animated: false }),
   );
-  // A star that fails after the user left (a slow connection, then Back) must
-  // not toast over whatever screen is showing now (w21/300).
+  // A star that fails after the user left (a slow connection, then Back or a
+  // link) must not toast over whatever screen is showing now (w21/300).
   const showError = () => {
-    if (!mounted.current) return;
+    if (!isHere()) return;
     toast.showToast({ message: t("discoveryActionError"), type: "error" });
   };
+  // A user who only waits is taken to the ledger, also from the background:
+  // picking one is all this page is for, and nothing here would say that the
+  // pick was dropped.
   const open = async (id: string) => {
-    if (openingRef.current) return;
-    openingRef.current = true;
-    const account = sessionVar();
-    setOpening(id);
+    if (getPendingKey()) return;
+    const tap = begin(id);
     try {
       // Confirm readability before changing the current workspace. A revoked
       // result leaves the current ledger selected and the picker usable.
@@ -203,25 +199,16 @@ export function LedgerSelectionScreen() {
         variables: { ledgerId: id },
         fetchPolicy: "network-only",
       });
-      const current = sessionVar();
-      if (
-        !mounted.current ||
-        !account ||
-        current?.userId !== account.userId ||
-        current.serverUrl !== account.serverUrl
-      )
-        return;
-      ledgerVar(id);
-      // Back to the tab bar that is already mounted below this screen; a
-      // replace made a second copy of the whole tab bar on every switch
-      // (w21/242).
-      router.dismissTo("/(app)/(tabs)");
     } catch {
-      if (mounted.current) showError();
-    } finally {
-      openingRef.current = false;
-      if (mounted.current) setOpening(null);
+      if (tap.finish()) showError();
+      return;
     }
+    if (!tap.finish()) return;
+    ledgerVar(id);
+    // Back to the tab bar that is already mounted below this screen; a
+    // replace made a second copy of the whole tab bar on every switch
+    // (w21/242).
+    router.dismissTo("/(app)/(tabs)");
   };
   const skeleton = (
     <View accessible accessibilityLabel={t("discoveryLoading")}>
