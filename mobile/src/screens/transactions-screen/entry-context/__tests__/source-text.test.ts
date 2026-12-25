@@ -36,6 +36,16 @@ describe("entrySourceText", () => {
   it("drops the carriage return of a CRLF file's line breaks", () => {
     expect(entrySourceText("a\r\nb")).toBe("a\nb");
   });
+
+  // w23-routine/512: the server cuts the file at `\n`, so the last line of a
+  // CRLF entry comes with its `\r`, which was drawn as a ␍ after it.
+  it("ends a CRLF entry's last line like the others", () => {
+    expect(entrySourceText('* "Order 12\r34"\r\n  A  1 USD\r')).toBe(
+      '* "Order 12␍34"\n  A  1 USD',
+    );
+    // A line that ends in `\r\r\n` has one of its own.
+    expect(entrySourceText("a\r\r\nb\r\r")).toBe("a␍\nb␍");
+  });
 });
 
 describe("the Entry Context screen", () => {
