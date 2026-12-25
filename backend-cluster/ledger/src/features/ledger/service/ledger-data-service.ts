@@ -792,27 +792,27 @@ export class LedgerDataService {
     return toPostingsPerAccountPublic(accountEntryCounts(directives));
   }
 
-  async getAccountReport(
-    params: BaseParams & AccountReportParams,
-  ): Promise<AccountReportPublic> {
-    const {
-      ledgerId,
-      userId,
-      accountName,
-      account,
-      filter,
-      time,
-      conversion,
-      interval,
-    } = params;
-
+  /**
+   * The shared prologue of `getAccountReport` and `getIntervalTotals`: the
+   * filtered/clamped stream for one account, valued against the FULL
+   * ledger's price map (see finance service — a `time` filter truncating
+   * future `Price` directives must not lose them), with the conversion
+   * target resolved as Fava resolves it: the ledger's OPERATING currency,
+   * not hardcoded USD, and the dashboard's "" ("no conversion" sentinel)
+   * the same way — parity with LedgerFinanceService, so the account page
+   * agrees with the overview/income-statement/balance-sheet reports.
+   */
+  private async loadAccountReportContext(
+    params: BaseParams & ConversionParams,
+  ) {
+    const { ledgerId, userId, account, filter, time, conversion, interval } =
+      params;
     const {
       directives: fullDirectives,
       options,
       reportAccounts,
       fiscalYearEnd,
     } = await this.loadSnapshot(ledgerId, userId, filter);
-    // Fava values against the FULL ledger's price map (see finance service).
     const priceMap = buildPriceMap(fullDirectives);
     const { directives, window } = await this.clampReportDirectives(
       fullDirectives,
@@ -824,10 +824,6 @@ export class LedgerDataService {
         clamp: reportAccounts.clamp,
       },
     );
-    // Fava's default report conversion is the ledger's OPERATING currency, not
-    // hardcoded USD, and the dashboard's "" ("no conversion" sentinel) must
-    // resolve the same way — parity with LedgerFinanceService, so the account
-    // page agrees with the overview/income-statement/balance-sheet reports.
     const { target } = resolveConversion(
       conversion,
       directives,
@@ -835,6 +831,30 @@ export class LedgerDataService {
       collectLedgerCommodities(fullDirectives),
     );
     const key = (interval ?? "month") as IntervalKey;
+    return {
+      directives,
+      window,
+      target,
+      priceMap,
+      reportAccounts,
+      fiscalYearEnd,
+      key,
+    };
+  }
+
+  async getAccountReport(
+    params: BaseParams & AccountReportParams,
+  ): Promise<AccountReportPublic> {
+    const { accountName } = params;
+    const {
+      directives,
+      window,
+      target,
+      priceMap,
+      reportAccounts,
+      fiscalYearEnd,
+      key,
+    } = await this.loadAccountReportContext(params);
     const strip = (rows: { date: string; balance: Record<string, string> }[]) =>
       rows.map((row) => ({ date: row.date, balance: row.balance }));
     return {
@@ -878,42 +898,16 @@ export class LedgerDataService {
   async getIntervalTotals(
     params: BaseParams & AccountReportParams,
   ): Promise<DateAndBalanceWithAccountBalancePublic[]> {
+    const { accountName } = params;
     const {
-      ledgerId,
-      userId,
-      accountName,
-      account,
-      filter,
-      time,
-      conversion,
-      interval,
-    } = params;
-
-    const {
-      directives: fullDirectives,
-      options,
+      directives,
+      window,
+      target,
+      priceMap,
       reportAccounts,
       fiscalYearEnd,
-    } = await this.loadSnapshot(ledgerId, userId, filter);
-    const priceMap = buildPriceMap(fullDirectives);
-    const { directives, window } = await this.clampReportDirectives(
-      fullDirectives,
-      {
-        account,
-        filter,
-        time,
-        fiscalYearEnd,
-        clamp: reportAccounts.clamp,
-      },
-    );
-    // Same operating-currency default as getAccountReport (see above).
-    const { target } = resolveConversion(
-      conversion,
-      directives,
-      options.operating_currencies ?? [],
-      collectLedgerCommodities(fullDirectives),
-    );
-    const key = (interval ?? "month") as IntervalKey;
+      key,
+    } = await this.loadAccountReportContext(params);
     // Income and expenses value each posting on its own date (w1/m49).
     return intervalTotals(
       directives,
