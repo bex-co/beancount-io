@@ -17,21 +17,28 @@ export function canIncludeNewFile(path: string): boolean {
   return /\.(bean|beancount)$/.test(path) && path !== ENTRY_POINT;
 }
 
-const INCLUDE_LINE =
-  /^[ \t]*include[ \t]+"([^"\r\n]*)"[^\r\n]*(\r\n|\n|\r|$)/gm;
+const INCLUDE = /^[ \t]*include[ \t]+"([^"]*)"/;
 
+/**
+ * The entry point with an include for `path` below its last one, or null when
+ * it has that include. Beancount ends a line at `\n` only: a lone `\r` is text
+ * inside a line, as an import can leave in a narration (w23-routine/516).
+ */
 function withIncludeLine(content: string, path: string): string | null {
   // A bracket in a portable file name can start an include glob. Use a
   // character class containing only a literal opening bracket.
   const target = path.replaceAll("[", "[[]");
-  const eol = content.match(/\r\n|\n|\r/)?.[0] ?? "\n";
+  const eol = content.match(/\r?\n/)?.[0] ?? "\n";
   let at = content.length;
-  for (const match of content.matchAll(INCLUDE_LINE)) {
-    if (match[1] === target) return null;
-    at = match.index + match[0].length;
+  let nextLine = 0;
+  for (const line of content.split("\n")) {
+    nextLine += line.length + 1;
+    const included = INCLUDE.exec(line)?.[1];
+    if (included === target) return null;
+    if (included !== undefined) at = nextLine;
   }
   const before = content.slice(0, at);
-  const separator = before && !/[\r\n]$/.test(before) ? eol : "";
+  const separator = before && !before.endsWith("\n") ? eol : "";
   return `${before}${separator}include "${target}"${eol}${content.slice(at)}`;
 }
 
