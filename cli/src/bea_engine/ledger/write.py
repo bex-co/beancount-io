@@ -84,6 +84,8 @@ from bea_engine.query import (
 if TYPE_CHECKING:
     from beancount.parser.lexer import LexBuilder
 
+    from bea_engine.ledger.rewrites import Before, Change
+
 
 def cache_dir() -> Path:
     """Where the write locks live — the same directory `cli.config.cache_dir` names.
@@ -1247,7 +1249,7 @@ def refuse_cache_over_ledger(loaded: Path, members: Iterable[Path], patterns: It
         )
 
 
-def _member_lines(path: Path, content: bytes) -> list[bytes]:
+def member_lines(path: Path, content: bytes) -> list[bytes]:
     """A member's lines as its entries number them: an encrypted member's decrypted lines (w1/503).
 
     The loader numbers an encrypted member's entries by its decrypted text,
@@ -2249,80 +2251,19 @@ def _rewritten_in_place(original_lines: dict[Path, list[bytes]], written: dict[P
     return rewritten
 
 
-def _write_transactions(
-    entries: list[Any],
-    before_entries: list[Any],
-    filenames: dict[Path, Path],
-    original_lines: dict[Path, list[bytes]],
-    written: dict[Path, list[bytes]],
-) -> list[tuple[Any, bool, Any]]:
-    """The transactions a write adds or rewrites, each with whether it is appended and what it replaces.
-
-    In a file the write only appends to, a transaction past the original lines
-    is the write's own, a pad's padding included: it carries the pad's line.
-    A file whose original lines do not stand unchanged at its start was
-    rewritten in place (an update), which can move the lines after the edit,
-    so there a transaction is the write's when no transaction the file held
-    before reads the same. An update edits entries in place and never adds,
-    drops or reorders one, so in line order each rewritten transaction
-    replaces the next one of its file that no longer reads the same: what a
-    hint subtracts to report the change rather than the whole entry (w1/464).
-    Appended transactions, and any file where the two counts differ, replace
-    nothing (None).
-    """
+def _appended_transactions(
+    entries: Iterable[Any], filenames: dict[Path, Path], original_lines: dict[Path, list[bytes]]
+) -> list[Change]:
+    """The transactions a write that only appends adds, a pad's padding included: it carries the pad's line."""
     from beancount.core.data import Transaction
 
-    def content(entry: Any) -> tuple[Any, ...]:
-        legs = sorted((posting.account, str(posting.units)) for posting in entry.postings)
-        return (entry.date, entry.flag, entry.payee, entry.narration, tuple(legs))
+    from bea_engine.ledger.rewrites import Change
 
-    def original(entry: Any) -> Path:
-        path = Path(entry.meta.get("filename", ""))
-        return filenames.get(path, path).resolve()
-
-    rewritten = _rewritten_in_place(original_lines, written)
-
-    def in_place(load: list[Any]) -> list[Any]:
-        # A transaction a ledger line flags `P` is rewritten in place like any other (w1/618).
-        pads = padding_locations(load)
-        return [
-            entry
-            for entry in load
-            if isinstance(entry, Transaction) and not is_padding(entry, pads) and original(entry) in rewritten
-        ]
-
-    def unmatched(load: list[Any], other: list[Any]) -> list[Any]:
-        # The transactions of `load` no transaction of `other` reads the same as, in load order.
-        left = Counter(content(entry) for entry in other)
-        missing = []
-        for entry in load:
-            if left[key := content(entry)]:
-                left[key] -= 1
-            else:
-                missing.append(entry)
-        return missing
-
-    after, before = in_place(entries), in_place(before_entries)
-    news, olds = unmatched(after, before), unmatched(before, after)
-    replaced: dict[int, Any] = {}
-    for path in rewritten:
-        new, old = (
-            sorted((entry for entry in load if original(entry) == path), key=lambda entry: entry.meta.get("lineno", 0))
-            for load in (news, olds)
-        )
-        if len(new) == len(old):
-            replaced.update(zip(map(id, new), old, strict=True))
-    changed = {id(entry) for entry in news}
-    found: list[tuple[Any, bool, Any]] = []
-    for entry in entries:
-        if not isinstance(entry, Transaction):
-            continue
-        if original(entry) not in rewritten:
-            if _proposed_entry(entry, filenames, original_lines):
-                found.append((entry, True, None))
-        elif id(entry) in changed:
-            found.append((entry, False, replaced.get(id(entry))))
-    return found
+    return [
+        Change(entry, True)
+        for entry in entries
+        if isinstance(entry, Transaction) and _proposed_entry(entry, filenames, original_lines)
+    ]
 
 
 def _posts_to(entry: Any | None, *, account: str, commodity: str) -> bool:
@@ -2349,9 +2290,10 @@ def _described_change(entry: Any, appended: bool, filenames: dict[Path, Path], p
 def _broken_assertion_hint(
     balance: Any,
     location: str,
-    changes: list[tuple[Any, bool, Any]],
+    changes: Iterable[Change],
     filenames: dict[Path, Path],
     pads: frozenset[tuple[Any, Any]],
+    again: str | None = None,
 ) -> str | None:
     """What moves an assertion that held before the write, from the write's own `changes`, or None.
 
@@ -2367,6 +2309,12 @@ def _broken_assertion_hint(
     posting read "+3000.00 USD" under a "500.00 too much" error, and its
     remedy said to re-date an entry `bea update` cannot re-date, which would
     have moved those counted legs too (w1/464).
+
+    An entry the write leaves as it is can move the account too, and is never
+    called rewritten: one that booking gives up on because the write took its
+    lot, or one that books another lot now. An assertion that fails only for
+    the first kind says no more than that (w1/736). `again` is what the write
+    was told to do for the lots it takes, which makes the assertion hold too.
 
     `pads` are the load's `padding_locations`: a transaction a ledger line
     flags `P` is no pad, and read as one it was answered by that advice (w1/618).
@@ -2394,21 +2342,22 @@ def _broken_assertion_hint(
             net = number if net is None else net + number
         return net
 
-    moves: list[tuple[Any, bool, Decimal]] = []
+    moves: list[tuple[Change, Decimal]] = []
     # Whether a rewrite brings a leg into the subtree, which it can then retarget elsewhere.
     onto = False
-    for entry, appended, replaced in changes:
+    for change in changes:
+        entry = change.entry
         posted = legs(entry)
         net = total(posted)
-        counted = legs(replaced) if replaced is not None else []
+        counted = legs(change.replaced) if change.replaced is not None else []
         if (was := total(counted)) is not None:
             net = was.copy_negate() if net is None else net - was
         if not net:
             continue
         if is_padding(entry, pads) and entry.postings[0].account == balance.account:
             return None
-        onto = onto or (not appended and len(posted) > len(counted))
-        moves.append((entry, appended, net))
+        onto = onto or (change.rewritten and len(posted) > len(counted))
+        moves.append((change, net))
     held = f"The existing assertion at {location} held at {balance.amount.number:f} {currency} before this write"
     if not moves:
         return (
@@ -2416,22 +2365,45 @@ def _broken_assertion_hint(
             "Review what it changes there rather than editing that assertion."
         )
 
-    def described(entry: Any, appended: bool) -> str:
-        return _described_change(entry, appended, filenames, pads)
+    def described(change: Change) -> str:
+        if change.appended or change.rewritten:
+            return _described_change(change.entry, change.appended, filenames, pads)
+        title = "".join(f' "{text}"' for text in (change.entry.payee, change.entry.narration) if text)
+        return f"the transaction at {_location(change.entry, filenames)}{title} dated {change.entry.date}"
+
+    def lost(change: Change) -> bool:
+        # Whether the entry moves the account only by not booking; a rewrite can also take its leg off it.
+        named = any(account == balance.account or account.startswith(subaccount) for account in change.named)
+        return change.unbooked and not legs(change.entry) and (named or not change.rewritten)
 
     many = len(moves) > 1
-    if not many:
-        entry, appended, net = moves[0]
-        cause = f"{described(entry, appended)} moves {balance.account} by {net:+f} {currency} before it"
-    else:
-        shown = "; ".join(f"{described(entry, appended)} ({net:+f} {currency})" for entry, appended, net in moves[:5])
+    if all(lost(change) for change, _ in moves):
+        shown = "; ".join(described(change) for change, _ in moves[:5])
         more = f"; and {len(moves) - 5} more" if len(moves) > 5 else ""
-        moved = sum((net for _, _, net in moves), Decimal(0))
-        cause = (
-            f"{len(moves)} entries this write adds or changes move {balance.account} by {moved:+f} {currency} "
-            f"before it: {shown}{more}"
-        )
-    if not all(appended for _, appended, _ in moves):
+        if many:
+            return f"{held}; it fails because {len(moves)} transactions no longer book: {shown}{more}."
+        return f"{held}; it fails because {shown} no longer books."
+
+    def noted(change: Change) -> str:
+        # What an entry the write leaves as it is does differently.
+        if change.appended or change.rewritten:
+            return described(change)
+        return f"{described(change)}, which {'no longer books' if change.unbooked else 'now books differently'}"
+
+    if not many:
+        change, net = moves[0]
+        comma = "" if change.appended or change.rewritten else ","
+        cause = f"{noted(change)}{comma} moves {balance.account} by {net:+f} {currency} before it"
+    else:
+        shown = "; ".join(f"{noted(change)} ({net:+f} {currency})" for change, net in moves[:5])
+        more = f"; and {len(moves) - 5} more" if len(moves) > 5 else ""
+        moved = sum((net for _, net in moves), Decimal(0))
+        own = " this write adds or changes" if all(change.appended or change.rewritten for change, _ in moves) else ""
+        cause = f"{len(moves)} entries{own} move {balance.account} by {moved:+f} {currency} before it: {shown}{more}"
+    if again is not None:
+        return f"{held}; {cause}. It holds again with {again}."
+    if not all(change.appended for change, _ in moves):
+        many = sum(change.rewritten for change, _ in moves) > 1
         remedy = "Leave the changes out" if many else "Leave the change out"
         if onto:
             legs_to = "the legs to accounts" if many else "the leg to an account"
@@ -2474,7 +2446,7 @@ def _balance_recovery_steps(
     # Counted once per file (w5/124): a ledger failing thousands of existing
     # assertions otherwise re-splits the whole source for each of them.
     if source not in line_counts:
-        line_counts[source] = len(_member_lines(source, snapshot.contents.get(source, b""))) if snapshot else 0
+        line_counts[source] = len(member_lines(source, snapshot.contents.get(source, b""))) if snapshot else 0
     if balance.meta.get("lineno", 0) <= line_counts[source]:
         return [
             date_hint,
@@ -7893,6 +7865,12 @@ def _in_line_order(errors: list[Any]) -> list[Any]:
     return ordered
 
 
+#: What Beancount says of a transaction that finds no lot, too few units, several lots or another one.
+_UNBOOKED = re.compile(
+    r"No position matches |Not enough lots to reduce |Ambiguous matches for |Transaction does not balance"
+    r"|Too many missing numbers for currency group |Failed to categorize posting "
+)
+
 #: The root every command reads by itself in the working directory.
 _DEFAULT_ROOTS = ("main.bean", "main.beancount")
 #: How far `including_roots` looks: the leaf's directory and this many above it.
@@ -8827,6 +8805,7 @@ def validate_candidate(
     rounded: list[tuple[int, str]] | None = None,
     swapped: list[tuple[int, str]] | None = None,
     row_at: Callable[[int], str] | None = None,
+    before: Before | None = None,
 ) -> list[str]:
     """Refuse a candidate that fails validation, naming what it would break.
 
@@ -8879,7 +8858,8 @@ def validate_candidate(
     `appended_costs` finds giving lots up for units of another commodity with
     no date (`UndatedSwap`, w1/708); without it, that is in the answer.
     `row_at` gives the appended text that holds a line of the candidate, whose
-    row (`RowText`) a duplicate of it is told (w1/716).
+    row (`RowText`) a duplicate of it is told (w1/716). `before` is the ledger
+    as the caller loaded it, so that a refusal does not load it again (w1/736).
 
     `--allow-errors` tolerates errors the ledger already had — a failing
     balance assertion stays failing — but nothing the write itself introduces:
@@ -8912,7 +8892,7 @@ def validate_candidate(
     from beancount.plugins.unique_prices import UniquePricesError
 
     from bea_engine import managed_load
-    from bea_engine.ledger import unheld_lots
+    from bea_engine.ledger import rewrites, unheld_lots
     from bea_engine.ledger.text import (
         default_roots_cause,
         default_roots_hint,
@@ -8946,7 +8926,7 @@ def validate_candidate(
                     raise
             errors = [*errors, *snapshot.staged_include_errors(file)]
             original_lines = {
-                path.resolve(): _member_lines(path, content) for path, content in snapshot.contents.items()
+                path.resolve(): member_lines(path, content) for path, content in snapshot.contents.items()
             }
     except InvalidOperation as exc:
         # Booking quantizes an interpolated amount under the 28-digit decimal
@@ -9105,6 +9085,9 @@ def validate_candidate(
     tolerated: dict[int, int] = {}
     before_entries: list[Any] = []
     before_errors: list[Any] | None = None
+    if before is not None:
+        before_entries = before.entries
+        before_errors = [*before.errors, *managed_load.data_type_errors(before.entries, before.options)]
     existing_plugin_errors: dict[int, int] | None = None
     written_lines: dict[Path, list[bytes]] | None = None
 
@@ -9179,7 +9162,8 @@ def validate_candidate(
         }
 
     if allow_errors:
-        before_entries, before_errors, _ = managed_load.load_file(ledger, snapshot=snapshot, check_types=True)
+        if before_errors is None:
+            before_entries, before_errors, _ = managed_load.load_file(ledger, snapshot=snapshot, check_types=True)
         tolerated = _preexisting_errors(
             errors, before_errors, filenames, original_lines, _own_lifecycle_accounts, _written_lines
         )
@@ -9218,10 +9202,37 @@ def validate_candidate(
     # write adds or rewrites: what an assertion the write itself breaks is
     # told instead of advice for writing a new one (w1/456).
     held_assertions: set[tuple[Any, ...]] | None = None
-    changed_transactions: list[tuple[Any, bool, Any]] | None = None
+    changed_transactions: list[Change] | None = None
+    rewriting: rewrites.Update | None = None
+
+    def _rewrites() -> rewrites.Update | None:
+        # What a write that rewrites a file in place does to the entries it leaves alone; None for an append (w1/736).
+        nonlocal rewriting
+        if rewriting is None and _rewritten_in_place(original_lines, _written_lines()):
+            stood = _before_errors()  # loads before_entries
+            rewriting = rewrites.Update(
+                rewrites.Load(
+                    entries=entries,
+                    errors=errors,
+                    before=before or rewrites.Before(before_entries, stood, options),
+                    filenames=filenames,
+                    original_lines=original_lines,
+                    written=_written_lines(),
+                )
+            )
+        return rewriting
+
+    def _changed_transactions() -> list[Change]:
+        nonlocal changed_transactions
+        if changed_transactions is None:
+            update = _rewrites()
+            changed_transactions = (
+                _appended_transactions(entries, filenames, original_lines) if update is None else update.changes
+            )
+        return changed_transactions
 
     def _breaks_held(balance: Any, location: str) -> str | None:
-        nonlocal held_assertions, changed_transactions
+        nonlocal held_assertions
         if held_assertions is None:
             failing = {
                 _assertion_key(error.entry)
@@ -9232,11 +9243,8 @@ def validate_candidate(
             held_assertions -= failing
         if _assertion_key(balance) not in held_assertions:
             return None
-        if changed_transactions is None:
-            changed_transactions = _write_transactions(
-                entries, before_entries, filenames, original_lines, _written_lines()
-            )
-        return _broken_assertion_hint(balance, location, changed_transactions, filenames, _pads())
+        again = update.again if (update := _rewrites()) is not None else None
+        return _broken_assertion_hint(balance, location, _changed_transactions(), filenames, _pads(), again)
 
     def _opened_by(opened: Any) -> str | None:
         return _plugin_origin(opened, "open", filenames, _located_lines())
@@ -9918,13 +9926,11 @@ def validate_candidate(
         return []
 
     def _lost_lot(metadata: Mapping[str, Any]) -> list[str]:
-        # A `{}` sale already in the ledger whose account this write leaves
-        # holding none of its commodity: an update that retargets the
-        # purchase, or a sale added ahead of it, takes its lot. Upstream
-        # blames the sale's line, which the write never touched, so the hint
-        # names the change that did it (w1/550). A sale that held nothing
-        # before the write keeps upstream's words.
-        nonlocal changed_transactions
+        # A `{}` sale already in the ledger whose account a sale added ahead of
+        # it leaves holding none of its commodity. Upstream blames the sale's
+        # line, which the write never touched, so the hint names the change
+        # that did it (w1/550). A sale that held nothing before the write
+        # keeps upstream's words.
         sale = _written_at(metadata)
         if sale is None:
             return []
@@ -9934,46 +9940,17 @@ def validate_candidate(
             account, commodity = posting.account, posting.units.currency
             if not _holding(sale, account, commodity).is_empty():
                 continue
-            if changed_transactions is None:
-                _before_errors()  # loads before_entries
-                changed_transactions = _write_transactions(
-                    entries, before_entries, filenames, original_lines, _written_lines()
-                )
-            place = (sale.meta.get("filename"), sale.meta.get("lineno"))
-            touches = partial(_posts_to, account=account, commodity=commodity)
             causes = [
-                (entry, appended, replaced)
-                for entry, appended, replaced in changed_transactions
-                if (entry.meta.get("filename"), entry.meta.get("lineno")) != place
-                and entry.date <= sale.date
-                and (touches(entry) or touches(replaced))
+                change
+                for change in _changed_transactions()
+                if change.entry.date <= sale.date and _posts_to(change.entry, account=account, commodity=commodity)
             ]
             if not causes:
                 continue
-            # Where a rewrite took the lot: the accounts its new legs hold the commodity at cost in.
-            moved_to = sorted(
-                {
-                    leg.account
-                    for entry, appended, replaced in causes
-                    if not appended and touches(replaced)
-                    for leg in entry.postings
-                    if leg.cost is not None and leg.units.currency == commodity and leg.account != account
-                }
-            )
-
-            shown = "; ".join(
-                _described_change(entry, appended, filenames, _pads()) for entry, appended, _ in causes[:3]
-            )
+            shown = "; ".join(_described_change(change.entry, True, filenames, _pads()) for change in causes[:3])
             quoted = f"{format(posting.units.number, 'f')} {commodity} {unheld_lots.spec_text(posting.cost)}"
             cause = unheld_lots.taken_text(sale, quoted, account, commodity, shown, _location(sale, filenames))
-            if len(moved_to) == 1 and all(not appended and touches(replaced) for _, appended, replaced in causes):
-                remedy = (
-                    f"Retarget that sale to {moved_to[0]} in the same bea update transactions batch, one row "
-                    f"each, or leave the rewritten transaction's leg in {account}."
-                )
-            else:
-                remedy = "Leave this change out, or change that sale to match."
-            return [f"{cause} {remedy}"]
+            return [f"{cause} Leave this change out, or change that sale to match."]
         return []
 
     if appended_costs:
@@ -10104,6 +10081,8 @@ def validate_candidate(
     pad_hints: set[str] = set()
     # Currencies check_commodity reported before the write (w5/398).
     missing_before: set[str] | None = None
+    # The last error told what the rewritten transactions do to it (w1/736).
+    judged: int | None = None
     # Finding an including root lexes every sibling ledger's include closure,
     # so it is looked up once, on the first unknown account, not per error.
     root_advice = cache(lambda: _root_advice(ledger, snapshot, file))
@@ -10291,8 +10270,12 @@ def validate_candidate(
             hints.extend(_uncosted_origins(getattr(error, "entry", None), message))
         if appended and ("Ambiguous matches for " in message or "No position matches " in message):
             hints.extend(_ambiguous_sale(getattr(error, "entry", None), message))
-        if "Too many missing numbers for currency group " in message:
+        if "Too many missing numbers for currency group " in message and (appended or _rewrites() is None):
             hints.extend(_unfilled_sale(metadata) if appended else _lost_lot(metadata))
+        if not appended and _UNBOOKED.search(message) and (update := _rewrites()) is not None:
+            if (lot_advice := update.advice(metadata)) is not None:
+                hints.extend(lot_advice)
+                judged = index
         if isinstance(error, unheld_lots.UnheldLot):
             hints.append(_no_lot(error.filled, error.typed, error.legs).advice)
         if "inactive account '" in message:
@@ -10685,6 +10668,9 @@ def validate_candidate(
                     "an opening adjustment cannot resolve conflicting same-day assertions."
                 )
             elif broken := _breaks_held(error.entry, f"{source}:{error.entry.meta.get('lineno')}"):
+                if (update := _rewrites()) is not None:
+                    hints.extend(update.moving(error.entry))
+                    judged = index
                 hints.append(broken)
             else:
                 start = len(hints)
@@ -10711,6 +10697,9 @@ def validate_candidate(
             kind = unheld_lots.NO_LOT_HELD
         records.append(_ErrorRecord(kind, message, lineno, hints, source, note))
         locations.append((source, lineno if isinstance(lineno, int) else None))
+    # A transaction the write leaves without its lot that Beancount takes, and that explains no error, is said last.
+    if judged is not None and (update := _rewrites()) is not None and (rest := update.unsaid()):
+        records[judged] = replace(records[judged], note=rest[0])
     messages = _collapse_repeats(records)
 
     def _on_disk(pairs: dict[int, int]) -> list[_ErrorRecord]:

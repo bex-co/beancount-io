@@ -2293,9 +2293,12 @@ retargeting a payroll's 500.00 leg onto a checking account it already paid
 is not named. Its remedy is to leave the change out or, when the edit brings a
 leg onto the account, to retarget that leg to an account outside it; never to
 re-date the entry, which `bea update` cannot do and which would move the legs
-the assertion counted too. A pad of the asserted account itself keeps the
-advice to review or edit that assertion. For an opening adjustment, prefer an
-explicit atomic pad and balance:
+the assertion counted too. When what breaks it is an entry the update leaves as
+it is but takes the lot from (a transfer that no longer books), that entry is
+named with the way to follow its lot, and the hint says the assertion fails
+because that entry no longer books, or holds again once it follows. A pad of the
+asserted account itself keeps the advice to review or edit that assertion. For
+an opening adjustment, prefer an explicit atomic pad and balance:
 
 ```bash
 bea add balance --date 2026-01-02 --account Assets:Checking \
@@ -3041,8 +3044,16 @@ currency alone (`{2026-01-10}`, `{"cold"}`, `{USD}`) is told the same. An
 it, such as one retargeting the purchase the sale reduces, is refused at the
 sale's line as before, and the refusal names the sale's location, the account it
 sells from and the transaction the change rewrites, so the sale moves with it in one
-`bea update transactions` batch or the purchase stays. An added sale that
-takes the lot from a later one is told the same way. A price-only leg in a commodity the
+`bea update transactions` batch or the purchase stays. A transaction counts as
+rewritten only when the update changes its own lines. One the lot went on
+through, such as a transfer to a second wallet, is told the same way, with the
+`OLD=NEW` that moves its leg and a row for each other one that has to follow. A
+sale after it that fails only because that transfer no longer books says no more
+than that. The refusal asks for a batch only when the ledger loads with it.
+Where only every file changed at once would load, as a batch writes one file at
+a time, it gives the edit to make by hand; where no way is known to load, it
+says to leave the change out. An added sale that takes the lot from a
+later one is told the same way. A price-only leg in a commodity the
 account holds no lots of (a currency exchange, an uncosted holding, a
 deliberate short) and an account under `NONE` booking are written as before.
 In a ledger that already holds such a short, the next purchase at cost is

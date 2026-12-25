@@ -20,10 +20,13 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from bea_engine.ledger import write
 from bea_engine.query import padding_locations
+
+if TYPE_CHECKING:
+    from bea_engine.ledger.rewrites import Update
 
 #: What a refused posting is recorded as, for a batch: no order of its rows can mend it, since a day counts as a whole.
 NO_LOT_HELD = "no lot held"
@@ -866,17 +869,19 @@ def taken_text(
     shown: str,
     where: str,
     deed: tuple[str, str, str] = _SALE,
+    lacks: str | None = None,
 ) -> str:
     """That a write takes the lot out from under `entry` at `where`, a sale it leaves as it is (w1/550).
 
-    `shown` is what the write adds or changes to do it.
+    `shown` is what the write adds or changes to do it, and `lacks` what the
+    account lacks then, where it still holds other lots of the commodity.
     """
     noun, does, do = deed
     title = "".join(f' "{text}"' for text in (entry.payee, entry.narration) if text)
     return (
         f"This write takes the lot out from under the {noun} at {where}{title} dated {entry.date}, which {does} "
-        f'"{quoted}" from {account}: with {shown}, {account} holds no {commodity} on {entry.date}, so that {noun} '
-        f"has no lot to {do}."
+        f'"{quoted}" from {account}: with {shown}, {account} '
+        f"{lacks or f'holds no {commodity} on {entry.date}, so that {noun} has no lot'} to {do}."
     )
 
 
@@ -968,12 +973,16 @@ class StrandedLotRejected(write.CandidateRejected):
 
 
 def stranded_by(
-    entries: Sequence[Any], options: Mapping[str, Any], moves: Mapping[_Place, tuple[str, str]]
+    entries: Sequence[Any],
+    options: Mapping[str, Any],
+    moves: Mapping[_Place, tuple[str, str]],
+    update: Callable[[], Update],
 ) -> list[Stranded]:
     """What retargeting the posting lines `moves` leaves without a lot, on the ledger as it stands.
 
     `moves` gives each line's account and the one it moves to. An entry that
-    gave up units its account did not hold before the update is not blamed on it.
+    gave up units its account did not hold before the update is not blamed on
+    it. `update` tells how one can follow its lot, and is asked only then.
     """
     from beancount.core.data import Transaction
 
@@ -1017,7 +1026,8 @@ def stranded_by(
         moved,
     )
     pads = padding_locations(list(entries))
-    stranded = []
+    stranded: list[Stranded] = []
+    following: Update | None = None
     for entry, legs, account, commodity in _grouped((item for item in found if item.judged), moved):
         own = [(posting, at) for posting in legs if moved(posting) != posting.account and (at := place(posting))]
         causes = [
@@ -1032,7 +1042,8 @@ def stranded_by(
             text = _moved_off(entry, legs, own[0][0].account, account, commodity, options)
             lines = {at for _, at in own}
         else:
-            text = _left_behind(entry, legs, account, commodity, causes, options, pads)
+            following = following or update()
+            text = _left_behind(entry, legs, account, commodity, causes, options, pads, following)
             # The very lot, where it is known: another lot moved beside it may be free to go.
             lots = {posting.cost for posting in legs}
             took = [posting for _, posting, _ in causes if posting.cost in lots and posting.units.number > 0]
@@ -1062,6 +1073,7 @@ def _left_behind(
     causes: Sequence[tuple[Any, Any, str]],
     options: Mapping[str, Any],
     pads: frozenset[tuple[Any, Any]],
+    update: Update,
 ) -> str:
     """What is said where the update moves the lot and leaves the sale, as for a `{}` sale (w1/550)."""
     deed = _deed(entry, legs, options)
@@ -1069,17 +1081,7 @@ def _left_behind(
     rewritten = list({id(cause): cause for cause, _, _ in causes}.values())
     shown = "; ".join(write._described_change(cause, False, {}, pads) for cause in rewritten[:3])
     text = taken_text(entry, _lots_given(legs), account, commodity, shown, write._location(entry, {}), deed)
-    moved_to = sorted({new for _, posting, new in causes if posting.account == account and posting.units.number > 0})
-    transaction = "transaction's leg" if len(rewritten) == 1 else "transactions' legs"
-    leave = f"leave the rewritten {transaction} in {account}"
-    if len(moved_to) != 1 or any(posting.account != account for _, posting, _ in causes):
-        return f"{text} Leave this change out, or change that {noun} to match."
-    if any(posting.account == moved_to[0] for posting in entry.postings):
-        return f"{text} The lot would be in {moved_to[0]} already, so take that {noun} out first, or {leave}."
-    return (
-        f"{text} Retarget that {noun} to {moved_to[0]} in the same bea update transactions batch, one row each, or "
-        f"{leave}."
-        if noun != "transfer"
-        else f"{text} Retarget that transfer's leg with '{account}={moved_to[0]}' in the same bea update transactions "
-        f"batch, one row each, or {leave}."
-    )
+    meta = legs[0].meta or {}
+    at = Path(str(meta.get("filename"))).resolve(), meta.get("lineno", 0)
+    remedy = update.remedy(at, noun, account, len(rewritten))
+    return f"{text} {remedy or f'Leave this change out, or change that {noun} to match.'}"

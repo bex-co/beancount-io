@@ -1,0 +1,1060 @@
+"""What an update that rewrites some transactions does to those it leaves as they are (w1/736).
+
+A purchase retargeted to another wallet takes its lot from the transfer out of
+the old one. Beancount then books none of that transfer, so it loads
+differently from before: it was called "the transaction rewritten", and the
+sale and the assertion after it were blamed on it. What an update rewrites is
+read from the lines it changes, never from how an entry books.
+
+The transactions left without their lot are found by following each moved lot
+through the ledger as it stood, booked by Beancount's own matching. The same
+walk tells whether a batch can move them too, so that the batch a refusal asks
+for is one that loads.
+"""
+
+from __future__ import annotations
+
+import bisect
+import datetime
+import unicodedata
+from collections import defaultdict
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field
+from decimal import Decimal
+from functools import cached_property
+from itertools import groupby, zip_longest
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from bea_engine.ledger import unheld_lots, write
+from bea_engine.query import is_padding, padding_locations
+
+#: A line of a file as it stands before the write.
+_Place = tuple[Path, int]
+
+#: The account a posting line names and the one it is retargeted to.
+_Move = tuple[str, str]
+
+#: A commodity and the cost of one lot of it.
+_Lot = tuple[str, Any]
+
+#: How many transactions a hint describes, and how many more it lists by their place.
+_DESCRIBED, _LISTED = 3, 20
+
+
+class Change(NamedTuple):
+    """A transaction a write adds or rewrites, or leaves as it is but makes load differently."""
+
+    #: As it loads with the write; without postings where it no longer loads.
+    entry: Any
+    appended: bool
+    #: The transaction it was before the write.
+    replaced: Any | None = None
+    #: Whether the write changes its lines.
+    rewritten: bool = False
+    #: Whether booking gives up on it with the write, which drops postings of it.
+    unbooked: bool = False
+    #: The accounts its lines name with the write, where it is unbooked.
+    named: frozenset[str] = frozenset()
+
+
+class Before(NamedTuple):
+    """The ledger an update is planned against, as loaded."""
+
+    entries: list[Any]
+    errors: list[Any]
+    options: dict[str, Any]
+    #: What each row of a batch retargets, by the line its transaction starts at.
+    rows: Mapping[_Place, Mapping[_Place, _Move]] = {}
+
+
+@dataclass(frozen=True)
+class Load:
+    """The ledger with an update and before it, as a refusal reads them."""
+
+    entries: Sequence[Any]
+    errors: Sequence[Any]
+    before: Before
+    #: The file each staged copy stands for.
+    filenames: dict[Path, Path]
+    #: Every file's lines before the write, and after it those of the files it changes.
+    original_lines: Mapping[Path, list[bytes]]
+    written: Mapping[Path, list[bytes]]
+
+
+class _Block(NamedTuple):
+    """A transaction in a file the write changes: where it started, whether its lines change, and it as typed."""
+
+    was: int
+    changed: bool
+    before: Any
+    after: Any
+
+
+@dataclass(frozen=True)
+class _Leg:
+    """A posting line in a commodity the write moves: as typed, where that is known, and as booked before the write."""
+
+    at: _Place
+    typed: Any | None
+    booked: list[Any]
+
+    @property
+    def account(self) -> str:
+        return str(self.booked[0].account)
+
+    @property
+    def gives(self) -> bool:
+        return bool(self.booked[0].units.number < 0)
+
+
+@dataclass(frozen=True)
+class _Step:
+    """The legs of one transaction in one commodity, on the accounts the write moves it between."""
+
+    entry: Any
+    key: _Place
+    typed: Any | None
+    legs: list[_Leg]
+
+
+class _Lack(NamedTuple):
+    """What an account does not hold with the write of the lots a transaction gives up."""
+
+    lots: dict[Any, Decimal]
+    #: Whether it holds nothing of that commodity at cost.
+    empty: bool
+    #: Whether it holds some of those lots.
+    part: bool
+
+
+class _Booking(NamedTuple):
+    """How Beancount books a step with some posting lines retargeted."""
+
+    #: The postings it adds, or None where it refuses the transaction.
+    added: list[Any] | None
+    #: Whether every line takes the lots it took before, or none where it took none then either.
+    same: bool = False
+    #: The shorts it opens, each with its line.
+    shorts: Sequence[tuple[_Leg, Any]] = ()
+
+
+class _Row(NamedTuple):
+    """The batch row that lets a transaction follow its lot: its header line for the id, or one posting line."""
+
+    at: _Place
+    move: _Move
+    whole: bool
+
+
+@dataclass
+class _Way:
+    """What the write leaves giving up a lot its account no longer holds, and how that can follow the lot."""
+
+    #: The posting lines left without their lot, by transaction.
+    left: dict[_Place, list[_Leg]] = field(default_factory=dict)
+    #: Where the write moves the lots of each of those lines.
+    gone_to: dict[_Place, set[str]] = field(default_factory=dict)
+    #: The rows that let each follow, for those where that is known to give a ledger that loads.
+    rows: dict[_Place, list[_Row]] = field(default_factory=dict)
+    #: Every posting line that changes then, the write's own included.
+    lines: dict[_Place, _Move] = field(default_factory=dict)
+    #: Whether those rows leave nothing that fails because of the write.
+    whole: bool = False
+    #: Whether one batch writes it all: it writes one file at a time, and the ledger has to load after each.
+    batch: bool = False
+
+
+def _transactions(lines: Sequence[bytes]) -> list[tuple[Any, list[bytes]]]:
+    """The transactions a file's text writes, in line order, each with its lines up to the next directive."""
+    from beancount.core.data import Transaction
+    from beancount.parser import parser
+
+    text = unicodedata.normalize("NFC", b"\n".join(lines).decode("utf-8-sig", errors="replace"))
+    parsed = sorted(parser.parse_string(text)[0], key=lambda entry: entry.meta["lineno"])
+    starts = [entry.meta["lineno"] for entry in parsed]
+    ends = [*(start - 1 for start in starts[1:]), len(lines)]
+    return [
+        (entry, list(lines[start - 1 : end]))
+        for entry, start, end in zip(parsed, starts, ends, strict=False)
+        if isinstance(entry, Transaction)
+    ]
+
+
+def _line(leg: Any) -> Any:
+    return (leg.meta or {}).get("lineno")
+
+
+def _order(entry: Any) -> tuple[datetime.date, int]:
+    """Where a transaction loads among the others."""
+    return entry.date, _line(entry) or 0
+
+
+def _is_open(leg: Any) -> bool:
+    """Whether a posting as typed leaves its amount, or the number of its cost, for Beancount to fill."""
+    if not isinstance(getattr(leg.units, "number", None), Decimal):
+        return True
+    return leg.cost is not None and not any(
+        isinstance(number, Decimal) for number in (leg.cost.number_per, leg.cost.number_total)
+    )
+
+
+def _lots(entry: Any | None, account: str, commodity: str) -> dict[Any, Decimal]:
+    """The units of each lot of a commodity that an entry adds to an account, or takes from it."""
+    lots: dict[Any, Decimal] = defaultdict(Decimal)
+    for leg in entry.postings if entry is not None else ():
+        if leg.account == account and leg.units.currency == commodity:
+            lots[leg.cost] += leg.units.number
+    return {cost: units for cost, units in lots.items() if units}
+
+
+def _units(inventory: Any, commodity: str, cost: Any) -> Decimal:
+    """How many units of a lot an inventory holds."""
+    position = inventory.get((commodity, cost))
+    return Decimal(0) if position is None else position.units.number
+
+
+def _worth(postings: Sequence[Any]) -> dict[tuple[Any, Any], Decimal]:
+    """The units booked postings hold at each cost."""
+    units: dict[tuple[Any, Any], Decimal] = defaultdict(Decimal)
+    for posting in postings:
+        units[posting.cost.number, posting.cost.currency] += posting.units.number
+    return units
+
+
+def _held(inventory: Any, leg: Any) -> Decimal:
+    """The same for a booked posting's lot."""
+    return _units(inventory, leg.units.currency, leg.cost)
+
+
+def _title(entry: Any) -> str:
+    return "".join(f' "{text}"' for text in (entry.payee, entry.narration) if text)
+
+
+def _within(account: str, parent: str) -> bool:
+    return account == parent or account.startswith(f"{parent}:")
+
+
+class Update:
+    """An update in place, judged by the lines it changes."""
+
+    def __init__(self, load: Load) -> None:
+        self._load = load
+        self._real: dict[str, Path] = {}
+        self._parsed: dict[Path, dict[int, Any]] = {}
+        self._told: set[_Place] = set()  # the transactions a hint has named as left without a lot
+        self._said = False  # whether a hint has named those with no error of their own
+        self._by_hand = False  # whether a hint has said what to change by hand
+
+    # Where things are.
+
+    def _path(self, name: Any) -> Path:
+        name = str(name)
+        if name not in self._real:
+            path = Path(name)
+            self._real[name] = self._load.filenames.get(path, path).resolve()
+        return self._real[name]
+
+    @cached_property
+    def _blocks(self) -> dict[Path, dict[int, _Block]]:
+        """The transactions of each file the write changes, by the line they start at with it.
+
+        An update edits entries in place and never adds, drops or reorders one,
+        so in line order each is the one it was. Where the counts differ,
+        nothing is known to be rewritten.
+        """
+        blocks: dict[Path, dict[int, _Block]] = {}
+        for path, lines in self._load.written.items():
+            before, after = (_transactions(text) for text in (self._load.original_lines.get(path, []), lines))
+            blocks[path] = {}
+            if len(before) == len(after):
+                for (old, old_lines), (new, new_lines) in zip(before, after, strict=True):
+                    blocks[path][_line(new)] = _Block(_line(old), old_lines != new_lines, old, new)
+        return blocks
+
+    @cached_property
+    def _now(self) -> dict[_Place, tuple[int, _Block]]:
+        """The same by the place each started at before the write, with the line it starts at with it."""
+        return {
+            (path, block.was): (line, block) for path, blocks in self._blocks.items() for line, block in blocks.items()
+        }
+
+    def _key(self, entry: Any) -> _Place:
+        """Where a transaction of the load with the write started before it."""
+        path, line = self._path(entry.meta.get("filename", "")), entry.meta.get("lineno", 0)
+        block = self._blocks.get(path, {}).get(line)
+        return path, (line if block is None else block.was)
+
+    def _line_now(self, key: _Place, line: int) -> int:
+        """The line that a line of the transaction starting at `key` has with the write."""
+        now = self._now.get(key)
+        return line if now is None else line + now[0] - key[1]
+
+    def _as_typed(self, key: _Place) -> Any | None:
+        """The transaction starting at `key`, as its lines read before the write."""
+        path, line = key
+        if (now := self._now.get(key)) is not None:
+            return now[1].before
+        if path not in self._parsed:
+            typed = _transactions(self._load.original_lines.get(path, []))
+            self._parsed[path] = {_line(entry): entry for entry, _ in typed}
+        return self._parsed[path].get(line)
+
+    @staticmethod
+    def _placed(entries: Sequence[Any], key: Callable[[Any], _Place]) -> dict[_Place, list[Any]]:
+        from beancount.core.data import Transaction
+
+        # A transaction a ledger line flags `P` is one like any other (w1/618).
+        pads = padding_locations(list(entries))
+        placed: dict[_Place, list[Any]] = {}
+        for entry in entries:
+            if isinstance(entry, Transaction) and not is_padding(entry, pads):
+                placed.setdefault(key(entry), []).append(entry)
+        return placed
+
+    @cached_property
+    def _was(self) -> dict[_Place, list[Any]]:
+        """The transactions before the write, by where they start: one that a plugin copied has several there."""
+        return self._placed(
+            self._load.before.entries,
+            lambda entry: (self._path(entry.meta.get("filename", "")), entry.meta.get("lineno", 0)),
+        )
+
+    @cached_property
+    def _is(self) -> dict[_Place, list[Any]]:
+        """The transactions with the write, still by where they started before it."""
+        return self._placed(self._load.entries, self._key)
+
+    # What loads differently.
+
+    @cached_property
+    def _failing(self) -> dict[Path, set[int]]:
+        """The lines the load's errors are at, by file."""
+        lines: dict[Path, set[int]] = defaultdict(set)
+        for error in self._load.errors:
+            source = getattr(error, "source", None) or {}
+            if isinstance(source.get("lineno"), int):
+                lines[self._path(source.get("filename", ""))].add(source["lineno"])
+        return lines
+
+    def _fails(self, key: _Place, entry: Any) -> bool:
+        """Whether an error of the load is at a line of the transaction starting at `key`."""
+        failing = self._failing.get(key[0], set())
+        lines = [key[1], *(line for leg in entry.postings if isinstance(line := _line(leg), int))]
+        return any(self._line_now(key, line) in failing for line in lines)
+
+    @cached_property
+    def changes(self) -> list[Change]:
+        """The transactions the write rewrites, and those it makes load differently, in load order."""
+        found = []
+        for key in dict.fromkeys([*self._is, *self._was]):
+            line, block = self._now.get(key, (key[1], None))
+            rewritten = block is not None and block.changed
+            for new, old in zip_longest(self._is.get(key, ()), self._was.get(key, ())):
+                if not rewritten and new is not None and old is not None:
+                    read = ([(leg.account, leg.units, leg.cost) for leg in entry.postings] for entry in (new, old))
+                    if new.date == old.date and next(read) == next(read):
+                        continue
+                unbooked, named = False, frozenset[str]()
+                if old is not None and self._fails(key, old):
+                    legs = old.postings if block is None else block.after.postings
+                    kept = {_line(leg) for leg in new.postings} if new is not None else set()
+                    unbooked = any(_line(leg) not in kept for leg in legs)
+                    named = frozenset(leg.account for leg in legs)
+                if new is None:
+                    new = old._replace(postings=[], meta={**old.meta, "lineno": line})
+                found.append(Change(new, False, old, rewritten, unbooked, named))
+        return sorted(found, key=lambda change: _order(change.entry))
+
+    @cached_property
+    def _rewriting(self) -> dict[tuple[str, str], list[Change]]:
+        """The rewritten transactions that change the lots of an account, by account and commodity."""
+        found: dict[tuple[str, str], list[Change]] = defaultdict(list)
+        for change in self.changes:
+            if not change.rewritten:
+                continue
+            legs = [*change.entry.postings, *(change.replaced.postings if change.replaced is not None else ())]
+            for account, commodity in dict.fromkeys((leg.account, leg.units.currency) for leg in legs):
+                if _lots(change.entry, account, commodity) != _lots(change.replaced, account, commodity):
+                    found[account, commodity].append(change)
+        return found
+
+    @cached_property
+    def _missing(self) -> dict[tuple[str, Any], list[Change]]:
+        """The transactions the load gave up on that brought a lot into an account, by account and lot."""
+        found: dict[tuple[str, Any], list[Change]] = defaultdict(list)
+        for change in self.changes:
+            for leg in change.replaced.postings if change.unbooked and change.replaced is not None else ():
+                if leg.cost is not None and leg.units.number > 0:
+                    if leg.cost not in _lots(change.entry, leg.account, leg.units.currency):
+                        found[leg.account, (leg.units.currency, leg.cost)].append(change)
+        return found
+
+    @cached_property
+    def _pads(self) -> frozenset[tuple[Any, Any]]:
+        return padding_locations(list(self._load.entries))
+
+    @cached_property
+    def _starts(self) -> dict[Path, list[tuple[int, int]]]:
+        """The lines each file's transactions start at with the write, each with the one before it."""
+        starts: dict[Path, list[tuple[int, int]]] = defaultdict(list)
+        for path, line in self._was:
+            starts[path].append((self._line_now((path, line), line), line))
+        return {path: sorted(lines) for path, lines in starts.items()}
+
+    def _loaded(self, key: _Place) -> Any:
+        """A transaction as the load with the write has it, or as it was where that dropped it."""
+        return next(iter(self._is.get(key, ())), self._was[key][0])
+
+    def _took(self, account: str, commodity: str, entry: Any) -> list[Change]:
+        """The rewritten transactions that change those lots ahead of another one."""
+        changes = self._rewriting.get((account, commodity), [])
+        return changes[: bisect.bisect_left(changes, _order(entry), key=lambda change: _order(change.entry))]
+
+    # How the transactions left without their lot can follow it.
+
+    @cached_property
+    def _booked(self) -> dict[_Place, list[tuple[Any, Any]]]:
+        """The booked postings of each posting line before the write, with their transaction."""
+        booked: dict[_Place, list[tuple[Any, Any]]] = defaultdict(list)
+        for (path, _), entries in self._was.items():
+            for leg in entries[0].postings:
+                booked[path, _line(leg)].append((entries[0], leg))
+        return booked
+
+    @cached_property
+    def _methods(self) -> Mapping[str, Any]:
+        """Each account's booking method."""
+        from beancount.core.data import Open
+
+        methods: dict[str, Any] = defaultdict(lambda: self._load.before.options.get("booking_method"))
+        methods.update(
+            {
+                entry.account: entry.booking
+                for entry in self._load.before.entries
+                if isinstance(entry, Open) and entry.booking
+            }
+        )
+        return methods
+
+    def _steps(self, commodity: str, accounts: Collection[str]) -> list[_Step]:
+        """The transactions with `commodity` on `accounts` before the write, in load order."""
+        steps = []
+        for key, entries in self._was.items():
+            typed = None
+            legs: dict[int, _Leg] = {}
+            for leg in entries[0].postings:
+                if leg.account not in accounts or leg.units.currency != commodity or leg.cost is None:
+                    continue  # units without a cost take no lot and bring none in
+                typed = typed or self._as_typed(key)
+                own = next((other for other in typed.postings if _line(other) == _line(leg)), None) if typed else None
+                # Not known to book the same elsewhere: a leg a plugin wrote or renamed, or gave its cost.
+                if own is not None and (own.account != leg.account or own.cost is None or len(entries) > 1):
+                    own = None
+                legs.setdefault(_line(leg), _Leg((key[0], _line(leg)), own, [])).booked.append(leg)
+            if legs:
+                steps.append(_Step(entries[0], key, typed, list(legs.values())))
+        return steps
+
+    def _books(self, step: _Step, lines: Mapping[_Place, _Move], balances: Mapping[str, Any]) -> _Booking:
+        """How a transaction books with `lines` retargeted, on what the accounts hold."""
+        from beancount.core.amount import Amount
+        from beancount.core.data import Booking
+        from beancount.core.position import Cost
+        from beancount.parser.booking_full import book_reductions
+
+        postings, added = [], {}
+        for leg in step.legs:
+            if leg.typed is None:
+                return _Booking(None)
+            account = lines[leg.at][1] if leg.at in lines else leg.account
+            cost = leg.typed.cost
+            if not isinstance(cost.currency, str):  # booking reads the one of the posting's group
+                cost = cost._replace(currency=leg.booked[0].cost.currency)
+            postings.append(leg.typed._replace(account=account, cost=cost))
+            added[leg.at] = [own._replace(account=account) for own in leg.booked]
+        found, errors = book_reductions(step.entry, postings, balances, self._methods)  # type: ignore[no-untyped-call]
+        if errors:
+            return _Booking(None)
+        same, opens, shorts = True, False, []
+        for leg in step.legs:
+            taken = [posting for posting in found if _line(posting) == leg.at[1]]
+            if all(isinstance(posting.cost, Cost) for posting in taken):
+                if {own.cost: own.units for own in taken} != {own.cost: own.units for own in leg.booked}:
+                    if _worth(taken) != _worth(leg.booked):
+                        return _Booking(None)  # what balanced it no longer does
+                    same, added[leg.at] = False, taken
+            elif leg.gives:
+                [new], own = taken, added[leg.at][0]
+                # Beancount dates what no lot matches like a purchase, by its transaction, and its cost balances that.
+                units = sum((lot.units.number for lot in leg.booked), Decimal(0))
+                worth = sum((lot.units.number * lot.cost.number for lot in leg.booked), Decimal(0))
+                cost = Cost(worth / units, own.cost.currency, new.cost.date or step.entry.date, new.cost.label)
+                short = own._replace(units=Amount(units, own.units.currency), cost=cost)
+                opens, added[leg.at] = True, [short]
+                if self._methods[new.account] is not Booking.NONE:
+                    shorts.append((leg, short))
+                    same = same and {lot.cost for lot in leg.booked} == {cost}
+        # Beancount fills one open number of a transaction, not such a cost beside a gain.
+        if opens and sum(map(_is_open, step.typed.postings if step.typed else ())) > 1:
+            return _Booking(None)
+        return _Booking([posting for own in added.values() for posting in own], same, shorts)
+
+    @cached_property
+    def _way(self) -> _Way:
+        """Each lot the write moves, followed through the ledger as it stood.
+
+        A transaction keeps its account where that still holds its lots, and
+        follows them where it does not, so every one books as it did before.
+        """
+        from beancount.core.inventory import Inventory
+
+        way = _Way()
+        moves: dict[_Place, dict[_Place, _Move]] = {}
+        for (path, was), (_, block) in self._now.items():
+            for old, new in zip(block.before.postings, block.after.postings, strict=False) if block.changed else ():
+                if old.account != new.account:
+                    moves.setdefault((path, was), {})[path, _line(old)] = (old.account, new.account)
+                    way.lines[path, _line(old)] = (old.account, new.account)
+        gone: dict[tuple[str, str, Any], set[str]] = defaultdict(set)
+        between: dict[str, set[str]] = defaultdict(set)
+        stuck: set[_Lot] = set()  # the lots not known to be followed
+        for at, (account, new) in way.lines.items():
+            for _, leg in self._booked.get(at, ()):
+                if leg.cost is not None:
+                    between[leg.units.currency] |= {leg.account, new}
+                    if leg.units.number > 0:
+                        gone[leg.units.currency, leg.account, leg.cost].add(new)
+                    if leg.account != account:
+                        stuck.add((leg.units.currency, leg.cost))
+        beside = {
+            at: move for lines in self._load.before.rows.values() for at, move in lines.items() if at not in way.lines
+        }
+        for at, (_, new) in beside.items():
+            for _, leg in self._booked.get(at, ()):
+                if leg.cost is not None and leg.units.currency in between:
+                    between[leg.units.currency] |= {leg.account, new}
+        steps = {commodity: self._steps(commodity, accounts) for commodity, accounts in between.items()} if gone else {}
+        for walked in steps.values():
+            balances: dict[str, Any] = defaultdict(Inventory)
+            for _, day in groupby(walked, key=lambda step: step.entry.date):
+                stuck |= self._follow(list(day), balances, way, gone)
+        if way.left:
+            self._settle(way, moves, beside, steps, stuck)
+        return way
+
+    def _follow(
+        self,
+        day: Sequence[_Step],
+        balances: Mapping[str, Any],
+        way: _Way,
+        gone: Mapping[tuple[str, str, Any], set[str]],
+    ) -> set[_Lot]:
+        """Book a day's transactions into `balances`, noting in `way` those left without a lot of `gone`.
+
+        Answers the lots of those not known to book. A transaction can give a lot up
+        ahead of the line that brings it in on the same day: Beancount opens a
+        short, which that line covers. Where the write moves what covered it,
+        the day is booked again with that transaction following its lot.
+        """
+        late: set[_Place] = set()
+        while True:
+            stuck: set[_Lot] = set()
+            done, shorts = [], []
+            for step in day:
+                booking = self._books(step, way.lines, balances)
+                if not booking.same:
+                    for leg in step.legs:
+                        held = balances[leg.account]
+                        if leg.at not in way.lines and any(_held(held, own) < -own.units.number for own in leg.booked):
+                            self._leave(step, leg, balances, way, gone)
+                    booking = self._books(step, way.lines, balances)
+                added = booking.added or []
+                if booking.same:
+                    shorts += [(step, leg, short) for leg, short in booking.shorts]
+                else:
+                    # Not followed further; the rest of the walk still tells which transactions lose a lot.
+                    added = []
+                    for leg in step.legs:
+                        # With every lot it could be, as one moved beside its own can be what stands in its way.
+                        stuck |= {(own.units.currency, own.cost) for own in leg.booked}
+                        for account in {leg.account, way.lines.get(leg.at, ("", leg.account))[1]}:
+                            stuck |= {
+                                (lot.units.currency, lot.cost)
+                                for lot in balances[account]
+                                if leg.typed is None
+                                or write._lot_matches(
+                                    write._cost_terms(leg.typed.cost, leg.typed.units),
+                                    write._cost_terms(lot.cost, lot.units),
+                                )
+                            }
+                        if leg.at in way.gone_to:
+                            way.lines.pop(leg.at, None)
+                        account = way.lines[leg.at][1] if leg.at in way.lines else leg.account
+                        added += [
+                            own._replace(account=account)
+                            for own in leg.booked
+                            if _held(balances[account], own) >= -own.units.number
+                        ]
+                for posting in added:
+                    balances[posting.account].add_position(posting)
+                done += added
+            open_ = [
+                (step, leg)
+                for step, leg, short in shorts
+                if _held(balances[short.account], short) < 0
+                and (leg.at in way.lines or (short.units.currency, leg.account, short.cost) in gone)
+            ]
+            again = [(step, leg) for step, leg in open_ if leg.at not in way.lines and leg.at not in late]
+            if not again:
+                return stuck | {(own.units.currency, own.cost) for _, leg in open_ for own in leg.booked}
+            for posting in done:
+                balances[posting.account].add_amount(-posting.units, posting.cost)
+            for step, leg in again:
+                late.add(leg.at)
+                self._leave(step, leg, balances, way, gone)
+
+    def _leave(
+        self,
+        step: _Step,
+        leg: _Leg,
+        balances: Mapping[str, Any],
+        way: _Way,
+        gone: Mapping[tuple[str, str, Any], set[str]],
+    ) -> None:
+        """Note a posting line as left without its lot, where the write moves that, and the account it follows it to."""
+        places = [gone.get((own.units.currency, leg.account, own.cost), set()) for own in leg.booked]
+        if not leg.gives or not any(places):
+            return
+        if leg not in (left := way.left.setdefault(step.key, [])):
+            left.append(leg)
+        to = way.gone_to[leg.at] = set.intersection(*places)
+        if len(to) > 1:
+            to = {
+                account
+                for account in to
+                if all(_held(balances[account], own) >= -own.units.number for own in leg.booked)
+            }
+        if len(to) == 1:
+            way.lines[leg.at] = (leg.account, min(to))
+
+    def _settle(
+        self,
+        way: _Way,
+        moves: Mapping[_Place, dict[_Place, _Move]],
+        beside: Mapping[_Place, _Move],
+        steps: Mapping[str, list[_Step]],
+        stuck: set[_Lot],
+    ) -> None:
+        """Set the rows that let the transactions left without their lot follow it, where the ledger loads with them.
+
+        One that shares a lot with what is not known to load is left out, with
+        the write's own that move it. The other rows of the batch, which
+        retarget `beside`, are judged with the rest where those load by
+        themselves.
+        """
+        planned = {key: self._row(key, way, moves) for key in way.left}
+        lines = {**moves, **{key: plan[1] for key, plan in planned.items() if plan is not None}}
+        lots = {
+            key: {(leg.units.currency, leg.cost) for leg in self._was[key][0].postings if leg.cost is not None}
+            for key in (*moves, *way.left)
+        }
+        stuck = stuck.union(*(lots[key] for key, plan in planned.items() if plan is None))
+        while True:
+            tied = [key for key in lines if lots[key] & stuck]
+            if not tied:
+                broken = self._broken({at: move for own in lines.values() for at, move in own.items()})
+                tied = [key for key, own in lines.items() if broken & own.keys()]
+            if not tied:
+                break
+            for key in tied:
+                stuck |= lots[key]
+                del lines[key]
+        rows = {key: plan[0] for key, plan in planned.items() if plan is not None and key in lines}
+        way.lines = {at: move for own in lines.values() for at, move in own.items()}
+        way.whole = len(lines) == len(moves) + len(way.left)
+        whole = way.lines
+        # Nothing tied can still leave one that fails: a lot moved in beside a short booked in an empty account.
+        if not rows or ((stuck or not way.whole) and not self._loads(whole, steps)):
+            return
+        if beside and self._loads({**whole, **beside}, steps):
+            whole = {**whole, **beside}
+        elif beside and self._loads(beside, steps):
+            return
+        way.rows = rows
+        files = sorted({path for path, _ in whole})
+        way.batch = all(self._loads(whole, steps, files[:count]) for count in range(1, len(files)))
+
+    def _row(
+        self, key: _Place, way: _Way, moves: Mapping[_Place, Mapping[_Place, _Move]]
+    ) -> tuple[list[_Row], dict[_Place, _Move]] | None:
+        """The batch rows that let a transaction left without its lot follow it, and the posting lines they change."""
+        typed = self._as_typed(key)
+        own = {leg.at: way.lines[leg.at] for leg in way.left[key] if leg.at in way.lines}
+        if key in moves or key in self._load.before.rows:
+            return None  # a row of the write names this one already
+        if typed is None or len(own) != len(way.left[key]) or len(set(own.values())) != 1:
+            return None
+        [(old, new)] = set(own.values())
+        if {leg.account for leg in typed.postings} == {old, new}:
+            return None  # refused: every posting would be on one account
+        # The rest of what it posts to that account, which its header line retargets too.
+        others = [leg for leg in typed.postings if leg.account == old and (key[0], _line(leg)) not in own]
+        if any(leg.cost is not None for leg in others):
+            return [_Row(at, (old, new), False) for at in own], own
+        return [_Row(key, (old, new), True)], {**own, **{(key[0], _line(leg)): (old, new) for leg in others}}
+
+    def _broken(self, lines: Mapping[_Place, _Move]) -> set[_Place]:
+        """Those of `lines` that, retargeted, break an assertion or post where the account cannot take it."""
+        from beancount.core.data import Balance, Close, Open
+
+        shifts = [
+            (at, entry.date, old, new, leg.units)
+            for at, (old, new) in lines.items()
+            for entry, leg in self._booked.get(at, ())
+        ]
+        broken: set[_Place] = set()
+        for entry in self._load.before.entries:
+            if isinstance(entry, Balance) and entry.diff_amount is None:
+                moved: dict[_Place, Decimal] = defaultdict(Decimal)
+                for at, date, old, new, units in shifts:
+                    if date < entry.date and units.currency == entry.amount.currency:
+                        moved[at] += units.number * (_within(new, entry.account) - _within(old, entry.account))
+                if sum(moved.values(), Decimal(0)):
+                    broken |= {at for at, number in moved.items() if number}
+            elif isinstance(entry, Close):
+                broken |= {at for at, date, _, new, _ in shifts if new == entry.account and date >= entry.date}
+            elif isinstance(entry, Open) and entry.currencies:
+                broken |= {
+                    at
+                    for at, _, _, new, units in shifts
+                    if new == entry.account and units.currency not in entry.currencies
+                }
+        return broken
+
+    def _loads(
+        self,
+        lines: Mapping[_Place, _Move],
+        steps: Mapping[str, list[_Step]],
+        files: Collection[Path] | None = None,
+    ) -> bool:
+        """Whether the ledger loads with `lines` retargeted, every posting with a lot to give up.
+
+        With `files`, whether it loads with those of them, as a batch leaves it on its way.
+        """
+        from beancount.core.inventory import Inventory
+
+        written = {at: move for at, move in lines.items() if files is None or at[0] in files}
+        if self._broken(written):
+            return False
+        for walked in steps.values():
+            balances: dict[str, Any] = defaultdict(Inventory)
+            for _, day in groupby(walked, key=lambda step: step.entry.date):
+                shorts = []
+                for step in day:
+                    booking = self._books(step, written, balances)
+                    if booking.added is None:
+                        return False
+                    for posting in booking.added:
+                        balances[posting.account].add_position(posting)
+                    shorts += [short for _, short in booking.shorts]
+                if files is None and any(_held(balances[short.account], short) < 0 for short in shorts):
+                    return False
+        return True
+
+    # What a refusal says.
+
+    def _where(self, key: _Place, line: int | None = None) -> str:
+        """The place of a transaction in the file as it stands, or of one of its lines."""
+        entry = self._was[key][0]
+        return write._location(entry._replace(meta={**entry.meta, "lineno": line or key[1]}), self._load.filenames)
+
+    def _named(self, change: Change) -> str:
+        """`the transfer at <place> "<title>" dated <date>`, for a transaction the write does not book."""
+        noun = self._deed(change.replaced)[0] + (" rewritten" if change.rewritten else "")
+        where = write._location(change.entry, self._load.filenames)
+        return f"the {noun} at {where}{_title(change.entry)} dated {change.entry.date}"
+
+    def _deed(self, entry: Any) -> tuple[str, str, str]:
+        given = [leg for leg in entry.postings if leg.cost is not None and leg.units.number < 0]
+        if not given:
+            return ("transaction", "posts", "post")
+        first = given[0].account, given[0].units.currency
+        legs = [leg for leg in given if (leg.account, leg.units.currency) == first]
+        return unheld_lots._deed(entry, legs, self._load.before.options)
+
+    def advice(self, source: Mapping[str, Any]) -> list[str] | None:
+        """What a transaction the load could not book is told, by the place of its error; None if it failed before.
+
+        One that gives up a lot the write moves is told so, with the way to
+        follow it. One that fails only because another no longer books says no
+        more than that. A transaction left without its lot that Beancount takes,
+        as a new short or from another lot, has no error of its own, so the
+        error of one it stands in the way of says it.
+        """
+        path, line = self._path(source.get("filename", "")), source.get("lineno")
+        starts = self._starts.get(path, [])
+        index = bisect.bisect_right(starts, line, key=lambda start: start[0]) - 1 if isinstance(line, int) else -1
+        if index < 0 or (starts[index][1] in self._failed.get(path, ())):
+            return None
+        key = (path, starts[index][1])
+        if key in self._lost:
+            return [] if key in self._told else [self._left_text(key, self._silent())]
+        now = self._now.get(key)
+        changed = now is not None and now[1].changed
+        legs = now[1].after.postings if now is not None and changed else self._was[key][0].postings
+        given = {(leg.account, getattr(leg.units, "currency", None)) for leg in legs if leg.cost is not None}
+        hints = self.unsaid(
+            lambda left: any((leg.account, leg.booked[0].units.currency) in given for leg in self._way.left[left])
+        )
+        return hints if changed else hints + self._reason(key)
+
+    @cached_property
+    def _failed(self) -> dict[Path, set[int]]:
+        """Where the transactions start that had an error before the write, by file."""
+        lines: dict[Path, set[int]] = defaultdict(set)
+        starts = {path: sorted(was for _, was in own) for path, own in self._starts.items()}
+        for error in self._load.before.errors:
+            source = getattr(error, "source", None) or {}
+            path, line = self._path(source.get("filename", "")), source.get("lineno")
+            if isinstance(line, int) and (index := bisect.bisect_right(starts.get(path, []), line)):
+                lines[path].add(starts[path][index - 1])
+        return lines
+
+    def moving(self, balance: Any) -> list[str]:
+        """What the write leaves without its lot, unsaid so far, that posts ahead of a failing assertion it reads."""
+        return self.unsaid(
+            lambda left: any(
+                entry.date < balance.date
+                and _within(leg.account, balance.account)
+                and leg.units.currency == balance.amount.currency
+                for entry in (self._was[left][0], self._loaded(left))
+                for leg in entry.postings
+            )
+        )
+
+    def unsaid(self, concerns: Callable[[_Place], bool] = lambda left: True) -> list[str]:
+        """What the write leaves without its lot with no error at it, where one `concerns` and no hint has said it."""
+        first = next((key for key in self._quiet if key in self._lost and concerns(key)), None)
+        if self._said or first is None:
+            return []
+        return [self._left_text(first, [key for key in self._silent() if key != first])]
+
+    @cached_property
+    def _quiet(self) -> list[_Place]:
+        """The transactions left without their lot that have no error of their own.
+
+        One the way on moves although this load leaves it its lot is among them.
+        """
+        return [
+            key
+            for key in self._way.left
+            if (not self._fails(key, self._was[key][0]) if key in self._lost else key in self._way.rows)
+        ]
+
+    def _silent(self) -> list[_Place]:
+        """Those transactions, once: a hint that reads them says them."""
+        if self._said:
+            return []
+        self._said = True
+        return self._quiet
+
+    @cached_property
+    def _lost(self) -> dict[_Place, dict[tuple[str, str], _Lack]]:
+        """What each transaction left without its lot lacks with the write, by account and commodity."""
+        from beancount.core.inventory import Inventory
+
+        asked: dict[tuple[str, str], list[tuple[_Place, dict[Any, Decimal]]]] = defaultdict(list)
+        for key, legs in self._way.left.items():
+            given: dict[tuple[str, str], dict[Any, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+            for leg in legs:
+                for own in leg.booked:
+                    given[leg.account, own.units.currency][own.cost] -= own.units.number
+            for account, lots in given.items():
+                asked[account].append((key, lots))
+        added: dict[tuple[str, str], list[tuple[Any, Any]]] = defaultdict(list)
+        for entry in (entry for entries in self._is.values() for entry in entries) if asked else ():
+            for leg in entry.postings:
+                if leg.cost is not None and (leg.account, leg.units.currency) in asked:
+                    added[leg.account, leg.units.currency].append((_order(entry), leg))
+        lost: dict[_Place, dict[tuple[str, str], _Lack]] = defaultdict(dict)
+        for account, wanted in asked.items():
+            held: Any = Inventory()
+            coming = sorted(added[account], key=lambda item: item[0], reverse=True)
+            for key, lots in sorted(wanted, key=lambda item: _order(self._loaded(item[0]))):
+                while coming and coming[-1][0] < _order(self._loaded(key)):
+                    leg = coming.pop()[1]
+                    held.add_amount(leg.units, leg.cost)
+                has = {cost: _units(held, account[1], cost) for cost in lots}
+                lacks = {cost: units for cost, units in lots.items() if has[cost] < units}
+                if lacks:
+                    lost[key][account] = _Lack(lacks, held.is_empty(), any(has.values()))
+        return lost
+
+    @property
+    def again(self) -> str | None:
+        """What makes the rest load as it did: "that batch", "that edit", or None if nothing is known to."""
+        if not self._way.whole or not self._way.rows:
+            return None
+        return "that batch" if self._way.batch else "that edit"
+
+    def _reason(self, key: _Place) -> list[str]:
+        """Why a transaction the write leaves as it is, and that keeps its lots, fails.
+
+        For the ones that no longer bring its lots in, or for a lot that only
+        the way on takes out of its account again.
+        """
+        entry = self._was[key][0]
+        causes: dict[int, Change] = {}
+        for leg in entry.postings:
+            if leg.cost is None or leg.units.number > 0:
+                continue
+            if self.again is None and self._took(leg.account, leg.units.currency, self._loaded(key)):
+                return []
+            for change in self._missing.get((leg.account, (leg.units.currency, leg.cost)), ()):
+                if change.entry.date <= entry.date:
+                    causes[id(change)] = change
+        noun = self._deed(entry)[0]
+        if not causes:
+            return [f"This {noun} books again with {self.again}."] if self.again is not None else []
+        named = [self._named(change) for change in causes.values()]
+        more = [f"{len(named) - _DESCRIBED} more"] if len(named) > _DESCRIBED else []
+        books = "no longer books" if len(named) == 1 else "no longer book"
+        return [f"This {noun} fails only because {unheld_lots._and([*named[:_DESCRIBED], *more])} {books}."]
+
+    def _left_text(self, key: _Place, silent: Sequence[_Place]) -> str:
+        """That the write takes the lot out from under a transaction, and what to do, for `silent` ones as well."""
+        self._told.add(key)
+        entry, load = self._was[key][0], self._load
+        now = self._loaded(key)
+        said, causes = [], {}
+        for (account, commodity), lack in self._lost[key].items():
+            legs = [
+                leg
+                for leg in self._way.left[key]
+                if (leg.account, leg.booked[0].units.currency) == (account, commodity)
+            ]
+            booked = [own for leg in legs for own in leg.booked]
+            deed = unheld_lots._deed(entry, booked, load.before.options)
+            took = self._took(account, commodity, now)
+            causes.update({id(change): change for change in took})
+            shown = "; ".join(
+                write._described_change(change.entry, False, load.filenames, self._pads) for change in took[:_DESCRIBED]
+            )
+            quoted = " and ".join(
+                f'"{format(leg.typed.units.number, "f")} {commodity} {unheld_lots.spec_text(leg.typed.cost)}"'
+                if leg.typed is not None and not _is_open(leg.typed._replace(cost=None))
+                else f'"{unheld_lots._lots_given(leg.booked)}"'
+                for leg in legs
+            ).strip('"')
+            lacks = None
+            if not lack.empty:
+                lost = "that lot" if len(lack.lots) == 1 else "those lots"
+                if lack.part or any(leg.typed is None or write._empty_cost(leg.typed) for leg in legs):
+                    lost = unheld_lots._and(
+                        [
+                            f"{format(units, 'f')} {commodity} {write._lot_spec(cost)}"
+                            for cost, units in lack.lots.items()
+                        ]
+                    )
+                lacks = f"no longer holds {lost} on {entry.date}, so that {deed[0]} has no such lot"
+            said.append(
+                unheld_lots.taken_text(
+                    now, quoted, account, commodity, shown, write._location(now, load.filenames), deed, lacks=lacks
+                )
+            )
+        return " ".join(
+            [*said, self._remedy(key, deed[0], account, len(causes)), *self._too(silent, key in self._way.rows)]
+        )
+
+    def remedy(self, at: _Place, noun: str, account: str, causes: int) -> str | None:
+        """What to do about a transaction with a posting line at `at` that gives up a lot the write moves.
+
+        None where the walk does not find it left without one.
+        """
+        self._by_hand = False
+        for key, legs in self._way.left.items():
+            if at in {leg.at for leg in legs}:
+                return self._remedy(key, noun, account, causes)
+        return None
+
+    def _remedy(self, key: _Place, noun: str, account: str, causes: int) -> str:
+        """What to do about one transaction left without its lot."""
+        way = self._way
+        leave = f"leave the rewritten transaction's leg in {account}"
+        if causes > 1:
+            leave = f"leave the rewritten transactions' legs in {account}"
+        if key not in way.rows:
+            taker = {own for leg in way.left[key] for own in way.gone_to[leg.at]}
+            commodity = way.left[key][0].booked[0].units.currency
+            if len(taker) == 1 and any(
+                leg.account in taker and leg.units.currency == commodity for leg in self._was[key][0].postings
+            ):
+                return f"The lot would be in {min(taker)} already, so take that {noun} out first, or {leave}."
+            return f"Leave this change out, or change that {noun} to match."
+        if not way.batch:
+            return self._hand_edit(leave)
+        rows = way.rows[key]
+        old, new = rows[0].move
+        that = f"that {noun}"
+        if self._line_now(key, key[1]) != key[1]:
+            that += f" ({self._where(key)} as the file stands)"
+        batch = "in the same bea update transactions batch, one row each"
+        if not rows[0].whole:
+            places = unheld_lots._and([self._where(key, row.at[1]) for row in rows])
+            legs = "leg" if len(rows) == 1 else "legs"
+            return f"Retarget its {legs} at {places} with '{old}={new}' {batch}, or {leave}."
+        if noun == "transfer":
+            legs = "leg" if len(way.left[key]) == 1 else "legs"
+            return f"Retarget {that}'s {legs} with '{old}={new}' {batch}, or {leave}."
+        return f"Retarget {that} to {new} {batch}, or {leave}."
+
+    def _hand_edit(self, leave: str) -> str:
+        """The edit that no batch can write, as this ledger loads only with every file of it changed."""
+        if self._by_hand:
+            return "The edit by hand above covers it."
+        self._by_hand = True
+        places: dict[_Move, list[_Place]] = defaultdict(list)
+        for at, move in sorted(self._way.lines.items()):
+            places[move].append(at)
+        edits = [
+            f"write {new} for {old} at {unheld_lots._and([self._where(self._holder(at), at[1]) for at in where])}"
+            for (old, new), where in places.items()
+        ]
+        return (
+            "A batch writes one file at a time, and this ledger loads only with every file changed, so edit them by "
+            f"hand: {unheld_lots._and(edits)}, then run bea check. Or {leave}."
+        )
+
+    def _holder(self, at: _Place) -> _Place:
+        """Where the transaction of a posting line starts."""
+        entry = self._booked[at][0][0]
+        return at[0], entry.meta["lineno"]
+
+    def _too(self, silent: Sequence[_Place], settled: bool) -> list[str]:
+        """What is said of `silent` transactions left without their lot, beside one that is `settled` by its rows."""
+        way, said = self._way, []
+        named = {
+            key: f"{self._deed(entry)[0]} at {self._where(key)}{_title(entry)} dated {entry.date}"
+            for key in silent
+            for entry in self._was[key][:1]
+        }
+        if stay := [f"the {name}" for key, name in named.items() if not (settled and key in way.rows)]:
+            more = [f"{len(stay) - _DESCRIBED} more"] if len(stay) > _DESCRIBED else []
+            gives = "gives up a lot this write moves" if len(stay) == 1 else "give up lots this write moves"
+            text = f"{unheld_lots._and([*stay[:_DESCRIBED], *more])} also {gives}."
+            said.append(text[0].upper() + text[1:])
+        silent = [key for key in silent if key in way.rows] if settled and way.batch else []
+        places: dict[_Move, list[str]] = defaultdict(list)
+        for key in silent:
+            for row in way.rows[key]:
+                places[row.move].append(self._where(key, row.at[1]))
+        for (old, new), where in places.items():
+            if len(silent) == 1 and len(where) == 1:
+                one = "it" if way.rows[silent[0]][0].whole else where[0]
+                lead = f"The {named[silent[0]]} also gives up a lot this write moves: add a row for {one}"
+            else:
+                shown = where[:_LISTED] + ([f"{len(where) - _LISTED} more"] if len(where) > _LISTED else [])
+                lead = f"Others give up a lot this write moves: add a row each for {unheld_lots._and(shown)}"
+            said.append(f"{lead} with '{old}={new}'.")
+        return said
