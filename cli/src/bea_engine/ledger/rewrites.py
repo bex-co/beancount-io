@@ -9,7 +9,9 @@ read from the lines it changes, never from how an entry books.
 The transactions left without their lot are found by following each moved lot
 through the ledger as it stood, booked by Beancount's own matching. The same
 walk tells whether a batch can move them too, so that the batch a refusal asks
-for is one that loads.
+for is one that loads. What such a transaction adds in place of the lot, as a
+split does, moves with it, and so do the transactions that give that up later
+(w1/737).
 """
 
 from __future__ import annotations
@@ -163,6 +165,27 @@ class _Way:
     whole: bool = False
     #: Whether one batch writes it all: it writes one file at a time, and the ledger has to load after each.
     batch: bool = False
+    #: The posting lines, by transaction, that add units in place of a lot it follows, and move with it.
+    along: dict[_Place, dict[_Place, _Move]] = field(default_factory=dict)
+    #: The transaction that adds each such lot, by commodity, account and cost, and those left without one, by it.
+    source: dict[tuple[str, str, Any], _Place] = field(default_factory=dict)
+    after: dict[_Place, list[_Place]] = field(default_factory=lambda: defaultdict(list))
+
+    def take(
+        self, key: _Place, at: _Place, legs: Sequence[Any], move: _Move, gone: dict[tuple[str, str, Any], set[str]]
+    ) -> None:
+        """Move the posting line at `at` of the transaction at `key`, whose `legs` add lots, `along` with it."""
+        self.lines[at] = self.along.setdefault(key, {})[at] = move
+        for leg in legs:
+            lot = leg.units.currency, leg.account, leg.cost
+            gone.setdefault(lot, set()).add(move[1])
+            self.source[lot] = key
+
+
+def _handed_over(legs: Sequence[Any], entry: Any) -> bool:
+    """Whether another posting of `entry` gives up the very lots `legs` add, as a transfer in does."""
+    given = {(leg.units.currency, leg.cost) for leg in entry.postings if leg.cost is not None and leg.units.number < 0}
+    return any((leg.units.currency, leg.cost) in given for leg in legs)
 
 
 def _transactions(lines: Sequence[bytes]) -> list[tuple[Any, list[bytes]]]:
@@ -504,6 +527,19 @@ class Update:
     def _way(self) -> _Way:
         """Each lot the write moves, followed through the ledger as it stood.
 
+        What a split adds is moved with the lot it splits, unless the ledger
+        loads only with that left where it is, as beside an assertion.
+        """
+        way = self._followed(along=True)
+        if way.along and not (way.whole and way.rows):
+            without = self._followed(along=False)
+            if without.rows and (without.whole or not way.rows):
+                return without
+        return way
+
+    def _followed(self, *, along: bool) -> _Way:
+        """`_way`, with what a transaction adds in place of its lot moved `along` or not.
+
         A transaction keeps its account where that still holds its lots, and
         follows them where it does not, so every one books as it did before.
         """
@@ -534,11 +570,14 @@ class Update:
             for _, leg in self._booked.get(at, ()):
                 if leg.cost is not None and leg.units.currency in between:
                     between[leg.units.currency] |= {leg.account, new}
-        steps = {commodity: self._steps(commodity, accounts) for commodity, accounts in between.items()} if gone else {}
-        for walked in steps.values():
+        steps: dict[str, list[_Step]] = {}
+        while gone and (waiting := [commodity for commodity in between if commodity not in steps]):
+            walked = steps[waiting[0]] = self._steps(waiting[0], between[waiting[0]])
             balances: dict[str, Any] = defaultdict(Inventory)
             for _, day in groupby(walked, key=lambda step: step.entry.date):
-                stuck |= self._follow(list(day), balances, way, gone)
+                stuck |= self._follow(list(day), balances, way, gone, along=along)
+            if along:
+                self._take_others_along(way, gone, between, steps)
         if way.left:
             self._settle(way, moves, beside, steps, stuck)
         return way
@@ -548,7 +587,9 @@ class Update:
         day: Sequence[_Step],
         balances: Mapping[str, Any],
         way: _Way,
-        gone: Mapping[tuple[str, str, Any], set[str]],
+        gone: dict[tuple[str, str, Any], set[str]],
+        *,
+        along: bool,
     ) -> set[_Lot]:
         """Book a day's transactions into `balances`, noting in `way` those left without a lot of `gone`.
 
@@ -568,6 +609,8 @@ class Update:
                         held = balances[leg.account]
                         if leg.at not in way.lines and any(_held(held, own) < -own.units.number for own in leg.booked):
                             self._leave(step, leg, balances, way, gone)
+                    if along:
+                        self._take_along(step, way, gone)
                     booking = self._books(step, way.lines, balances)
                 added = booking.added or []
                 if booking.same:
@@ -588,7 +631,7 @@ class Update:
                                     write._cost_terms(lot.cost, lot.units),
                                 )
                             }
-                        if leg.at in way.gone_to:
+                        if leg.at in way.gone_to or leg.at in way.along.get(step.key, ()):
                             way.lines.pop(leg.at, None)
                         account = way.lines[leg.at][1] if leg.at in way.lines else leg.account
                         added += [
@@ -613,6 +656,8 @@ class Update:
             for step, leg in again:
                 late.add(leg.at)
                 self._leave(step, leg, balances, way, gone)
+                if along:
+                    self._take_along(step, way, gone)
 
     def _leave(
         self,
@@ -628,6 +673,10 @@ class Update:
             return
         if leg not in (left := way.left.setdefault(step.key, [])):
             left.append(leg)
+        for own in leg.booked:
+            source = way.source.get((own.units.currency, leg.account, own.cost), step.key)
+            if source != step.key and step.key not in way.after[source]:
+                way.after[source].append(step.key)
         to = way.gone_to[leg.at] = set.intersection(*places)
         if len(to) > 1:
             to = {
@@ -637,6 +686,52 @@ class Update:
             }
         if len(to) == 1:
             way.lines[leg.at] = (leg.account, min(to))
+
+    @staticmethod
+    def _take_along(step: _Step, way: _Way, gone: dict[tuple[str, str, Any], set[str]]) -> None:
+        """Move what a transaction adds in place of the lots it is left without to the account it follows them to.
+
+        That is all it adds to an account whose units it all gives up there,
+        and of the rest what is dated as only those lots are: a split of two
+        lots, one of them moved.
+        """
+        for account in dict.fromkeys(leg.account for leg in step.legs if leg.at in way.gone_to):
+            gives = [leg for leg in step.legs if leg.account == account and leg.gives]
+            follow = [leg for leg in gives if leg.at in way.lines]
+            targets = {way.lines[leg.at][1] for leg in follow}
+            if len(targets) != 1:
+                continue
+            move = (account, min(targets))
+            days = {own.cost.date for leg in follow for own in leg.booked}
+            days -= {own.cost.date for leg in gives if leg not in follow for own in leg.booked}
+            for leg in step.legs:
+                if leg.account != account or leg.gives or leg.at in way.lines or _handed_over(leg.booked, step.entry):
+                    continue
+                if len(follow) == len(gives) or {own.cost.date for own in leg.booked} <= days:
+                    way.take(step.key, leg.at, leg.booked, move, gone)
+
+    def _take_others_along(
+        self,
+        way: _Way,
+        gone: dict[tuple[str, str, Any], set[str]],
+        between: dict[str, set[str]],
+        walked: Collection[str],
+    ) -> None:
+        """Move what a transaction adds in other commodities too, as a ticker change, where it gives up nothing else."""
+        for key, left in way.left.items():
+            entry = self._was[key][0]
+            costed: dict[_Place, list[Any]] = defaultdict(list)
+            for leg in entry.postings:
+                if leg.cost is not None and leg.account == left[0].account:
+                    costed[key[0], _line(leg)].append(leg)
+            moves = {way.lines.get(at) for at, legs in costed.items() if legs[0].units.number < 0}
+            if len(moves) != 1 or (move := moves.pop()) is None:
+                continue
+            for at, legs in costed.items():
+                commodity = legs[0].units.currency
+                if at not in way.lines and commodity not in walked and not _handed_over(legs, entry):
+                    way.take(key, at, legs, move, gone)
+                    between[commodity] |= {*move}
 
     def _settle(
         self,
@@ -670,9 +765,11 @@ class Update:
             for key in tied:
                 stuck |= lots[key]
                 del lines[key]
-        rows = {key: plan[0] for key, plan in planned.items() if plan is not None and key in lines}
+        rows = {key: plan[0] for key, plan in planned.items() if plan is not None and plan[0] and key in lines}
         way.lines = {at: move for own in lines.values() for at, move in own.items()}
         way.whole = len(lines) == len(moves) + len(way.left)
+        for key in [key for key, plan in planned.items() if plan is not None and not plan[0]]:
+            del way.left[key]  # its own row says it all
         whole = way.lines
         # Nothing tied can still leave one that fails: a lot moved in beside a short booked in an empty account.
         if not rows or ((stuck or not way.whole) and not self._loads(whole, steps)):
@@ -688,12 +785,20 @@ class Update:
     def _row(
         self, key: _Place, way: _Way, moves: Mapping[_Place, Mapping[_Place, _Move]]
     ) -> tuple[list[_Row], dict[_Place, _Move]] | None:
-        """The batch rows that let a transaction left without its lot follow it, and the posting lines they change."""
+        """The batch rows that let a transaction left without its lot follow it, and the posting lines they change.
+
+        No rows where the batch has the one it needs, as a sale moved with its
+        purchase and not with the split between them.
+        """
         typed = self._as_typed(key)
         own = {leg.at: way.lines[leg.at] for leg in way.left[key] if leg.at in way.lines}
-        if key in moves or key in self._load.before.rows:
-            return None  # a row of the write names this one already
-        if typed is None or len(own) != len(way.left[key]) or len(set(own.values())) != 1:
+        if key in moves or len(own) != len(way.left[key]):
+            return None
+        own |= way.along.get(key, {})
+        if (named := self._load.before.rows.get(key)) is not None:  # two rows cannot name one transaction
+            costed = {at for at in named if any(leg.cost is not None for _, leg in self._booked.get(at, ()))}
+            return ([], {**named}) if own == {at: named[at] for at in costed} else None
+        if typed is None or len(set(own.values())) != 1:
             return None
         [(old, new)] = set(own.values())
         if {leg.account for leg in typed.postings} == {old, new}:
@@ -970,13 +1075,21 @@ class Update:
     def remedy(self, at: _Place, noun: str, account: str, causes: int) -> str | None:
         """What to do about a transaction with a posting line at `at` that gives up a lot the write moves.
 
+        With it go those that give up later what it adds in place of the lot.
         None where the walk does not find it left without one.
         """
         self._by_hand = False
         for key, legs in self._way.left.items():
             if at in {leg.at for leg in legs}:
-                return self._remedy(key, noun, account, causes)
+                after = [key]
+                for source in after:
+                    after += [later for later in self._way.after.get(source, ()) if later not in after]
+                more = sorted((later for later in after[1:] if later in self._way.left), key=self._when)
+                return " ".join([self._remedy(key, noun, account, causes), *self._too(more, key in self._way.rows)])
         return None
+
+    def _when(self, key: _Place) -> tuple[datetime.date, int]:
+        return _order(self._was[key][0])
 
     def _remedy(self, key: _Place, noun: str, account: str, causes: int) -> str:
         """What to do about one transaction left without its lot."""
@@ -986,9 +1099,10 @@ class Update:
             leave = f"leave the rewritten transactions' legs in {account}"
         if key not in way.rows:
             taker = {own for leg in way.left[key] for own in way.gone_to[leg.at]}
-            commodity = way.left[key][0].booked[0].units.currency
-            if len(taker) == 1 and any(
-                leg.account in taker and leg.units.currency == commodity for leg in self._was[key][0].postings
+            entry, given = self._was[key][0], way.left[key][0].booked[0]
+            transfer = not unheld_lots.brings_back(entry, given)
+            if (len(taker) == 1 and transfer) and any(
+                leg.account in taker and leg.units.currency == given.units.currency for leg in entry.postings
             ):
                 return f"The lot would be in {min(taker)} already, so take that {noun} out first, or {leave}."
             return f"Leave this change out, or change that {noun} to match."

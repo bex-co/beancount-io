@@ -3114,6 +3114,28 @@ transfer recorded late, is written with a warning that names the later one. A
 ledger that already holds such a short loads, checks and takes other writes as
 before.
 
+The same holds for a transaction that puts units of the commodity back into the
+account: a stock split, a return of capital, an improvement added to a
+property's cost, or shares sold and bought back. Beancount matches a posting
+only against what the account held before its transaction, never against what the
+transaction adds, so in an account that holds none the old units open a short
+beside the new ones. It is refused with
+`Assets:Vanguard holds no HOOL on 2025-08-01, so "-10 HOOL {100.00 USD, 2025-02-10}" has no lot to split`,
+then the accounts that hold the lot and the same transaction written there, each
+posting on this account with its own: a split, a return of capital, a ticker
+change or a merger with no price and no income account, a sale with its price as
+typed. Old units with no date, or a `{}` Beancount fills from the other
+postings, are dated the transaction's own day, as a short is, so they are
+refused only where something says they were bought before: the new units carry an
+earlier date; units change hands at one total cost with no money or price
+beside them; or another account holds the lot at that very cost. Units that come
+in and go out again in one transaction as the same lot (cost, date and label) are
+written, and so is a day trade, a short sold and covered in one transaction, and
+a short's own split. An update that moves the purchase and leaves the split
+behind is refused at the split's line, with the `bea update transactions` batch
+that moves both. What the split made moves along, so a sale or a transfer of the
+new units is given a row of that batch as well.
+
 A purchase of more of a holding kept at cost records its cost. A leg that adds
 units to an asset account already holding lots of them at cost, with a price
 but no cost (`5 HOOL @ 120 USD`), is what Beancount books as units with no

@@ -9,6 +9,10 @@ the lot out from under one the ledger has.
 
 An account counts as holding what the loaded ledger says it holds at the end of
 the day: a plugin's units, a pad's, and those that arrive later the same day.
+What an entry adds itself is no lot it can give up, except that very lot:
+Beancount matches a posting only against what the account held before its
+entry. So a split, a return of capital, or shares sold and bought back in one
+entry need the old lot as a sale does (w1/737).
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -79,23 +84,30 @@ def _without_lots(
 
     held: dict[_Key, Any] = defaultdict(Inventory)
     covered: dict[_Key, set[Any]] = defaultdict(set)  # the short lots each account covered
-    waiting: list[tuple[Any, Any, _Key, bool]] = []
+    waiting: list[tuple[Any, Any, _Key, bool, dict[Any, Decimal]]] = []  # each with the lots its entry adds there
     found: list[Found] = []
     day: datetime.date | None = None
 
     def any_lot(key: _Key, *, long: bool) -> bool:
         return any((lot.units.number > 0) == long for lot in held[key])
 
+    def held_besides(key: _Key, added: Mapping[Any, Decimal]) -> bool:
+        # Whether the account holds units that the entry in hand did not bring itself.
+        return any(lot.units.number > max(added.get(_lot(lot), 0), 0) for lot in held[key])
+
+    def gives(posting: Any) -> bool:
+        return isinstance(posting.cost, Cost) and posting.units.number < 0
+
     def settle() -> None:
         # Whether each account was short before the entry in hand: its own earlier postings are no short to add to.
         short: dict[_Key, bool] = {}
         previous = None
-        for entry, posting, key, covers in waiting:
+        for entry, posting, key, covers, added in waiting:
             if entry is not previous:
                 previous = entry
                 short = {}
             short.setdefault(key, any_lot(key, long=False))
-            if not any_lot(key, long=True):
+            if not held_besides(key, added):
                 judged = judge(entry, posting, short[key], covers or posting.cost in covered[key])
                 found.append(Found(entry, posting, judged))
                 if judged:
@@ -116,7 +128,7 @@ def _without_lots(
             if (key := (account(posting), getattr(posting.units, "currency", ""))) in keys
             and isinstance(posting.units.number, Decimal)
         ]
-        opening = {key for _, _, key, _ in waiting}
+        opening = {item[2] for item in waiting}
         covering = [
             (posting, key)
             for posting, key in legs
@@ -127,13 +139,44 @@ def _without_lots(
         covers = bool(covering)
         for posting, key in covering:
             covered[key].add(posting.cost)
+        # What the entry gives up is looked for before what it adds is there, in whichever order it writes them.
+        rest = [(posting, key) for posting, key in legs if not gives(posting) and isinstance(posting.cost, Cost | None)]
+        added: dict[_Key, dict[Any, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+        for posting, key in rest:
+            added[key][_lot(posting)] += posting.units.number
         for posting, key in legs:
-            if isinstance(posting.cost, Cost) and posting.units.number < 0 and not any_lot(key, long=True):
-                waiting.append((entry, posting, key, covers))
-            elif posting.cost is None or isinstance(posting.cost, Cost):
+            if not gives(posting):
+                continue
+            if any_lot(key, long=True) or _passes_through(posting, added[key]):
                 held[key].add_position(posting)
+            else:
+                waiting.append((entry, posting, key, covers, added[key]))
+        for posting, key in rest:
+            held[key].add_position(posting)
     settle()
     return found
+
+
+def _lot(leg: Any) -> tuple[Any, ...]:
+    """The lot a posting names or adds: its cost's number, currency, date and label."""
+    return () if leg.cost is None else (leg.cost.number, leg.cost.currency, leg.cost.date, leg.cost.label)
+
+
+def _passes_through(posting: Any, added: dict[Any, Decimal]) -> bool:
+    """Whether an entry gives up the very lot it adds, which its account did not have to hold before.
+
+    `added` has the units the entry adds of each lot, and loses what `posting`
+    gives up. One that names no label gives up units under any.
+    """
+    lot, left = _lot(posting), -posting.units.number
+    own = [key for key in added if key == lot or (lot[3] is None and key[:3] == lot[:3])]
+    if sum(added[key] for key in own) < left:
+        return False
+    for key in own:
+        taken = min(added[key], left)
+        added[key] -= taken
+        left -= taken
+    return True
 
 
 def _root(account: str) -> str:
@@ -144,6 +187,15 @@ def _units(leg: Any) -> Decimal:
     """How many units a posting gives or takes, none when it states no number."""
     number = getattr(leg.units, "number", None)
     return number if isinstance(number, Decimal) else Decimal(0)
+
+
+def _states_units(leg: Any) -> bool:
+    return isinstance(getattr(leg.units, "number", None), Decimal)
+
+
+def _states_cost(leg: Any) -> bool:
+    """Whether a posting's cost has a number, which Beancount works out otherwise."""
+    return isinstance(write._cost_terms(leg.cost, leg.units)[0], Decimal)
 
 
 def _line(leg: Any) -> Any:
@@ -182,13 +234,17 @@ def _books_a_gain(written: Any, posting: Any, options: Mapping[str, Any]) -> boo
     return any(_root(leg.account) == options.get("name_income", "Income") for leg in written.postings)
 
 
-def _names_a_lot(entry: Any, written: Any, posting: Any, options: Mapping[str, Any]) -> bool:
+def _names_a_lot(
+    entry: Any, written: Any, posting: Any, options: Mapping[str, Any], elsewhere: Callable[[Any, Any], bool]
+) -> bool:
     """Whether a posting that opened a short was meant to give up a lot bought before; `written` is the entry as typed.
 
     A short opens on its own day, at the price it sells for, and books no gain.
     So this one names a lot when its lot is dated earlier, or when it only moves
-    units at one cost to another asset account, with no money coming in; what
-    `_books_a_gain` tells is the rest.
+    units at one cost to another asset account, with no money coming in. So it
+    does where it gives them up, as a ticker change, for units that keep an
+    earlier date, or for units alone while another account holds the lot at the
+    very cost (`elsewhere`). What `_books_a_gain` tells is the rest.
     """
     if posting.cost.date is not None and posting.cost.date < entry.date:
         return True
@@ -196,6 +252,10 @@ def _names_a_lot(entry: Any, written: Any, posting: Any, options: Mapping[str, A
         return False
     income, assets = options.get("name_income", "Income"), options.get("name_assets", "Assets")
     gains = any(_root(leg.account) == income for leg in written.postings)
+    if not gains and all(leg.price is None for leg in entry.postings):
+        units_alone = all(leg.cost is not None and _root(leg.account) == assets for leg in entry.postings)
+        if _keeps_a_date(entry) or (units_alone and elsewhere(entry, posting)):
+            return True
     commodity = posting.units.currency
     owed = options.get("name_liabilities", "Liabilities")
     received = [leg for leg in entry.postings if _units(leg) > 0 and _root(leg.account) in (assets, owed)]
@@ -209,6 +269,64 @@ def _names_a_lot(entry: Any, written: Any, posting: Any, options: Mapping[str, A
             for leg in received
         )
     )
+
+
+def _added(entry: Any, posting: Any) -> list[Any]:
+    """The postings of an entry that add units at cost of the commodity `posting` gives up, to the same account."""
+    return [
+        leg
+        for leg in entry.postings
+        if leg.account == posting.account
+        and leg.cost is not None
+        and getattr(leg.units, "currency", None) == posting.units.currency
+        and _units(leg) > 0
+    ]
+
+
+def brings_back(entry: Any, posting: Any) -> bool:
+    """Whether an entry adds units of what `posting` gives up to the same account, as a split does."""
+    return bool(_added(entry, posting))
+
+
+def _keeps_a_date(entry: Any, commodity: str | None = None) -> bool:
+    """Whether a booked entry adds units at a cost dated before it, with none given up that were bought on that day.
+
+    Such units were acquired as others that they stand for now: the new units
+    of a split or a return of capital. `commodity` limits them to one.
+    """
+    legs = [leg for leg in entry.postings if leg.cost is not None and commodity in (None, leg.units.currency)]
+    given = {leg.cost.date for leg in legs if _units(leg) < 0}
+    return any(_units(leg) > 0 and leg.cost.date < entry.date and leg.cost.date not in given for leg in legs)
+
+
+def _replaces_units(
+    entry: Any, written: Any, posting: Any, options: Mapping[str, Any], elsewhere: Callable[[Any, Any], bool]
+) -> bool:
+    """Whether a posting dated its entry's own day gives up a lot bought before, beside units the entry adds there.
+
+    The account may as well buy and sell within the entry, or sell short and
+    buy back. So something has to say that the units were held: the new ones
+    carry an earlier date; units alone change hands, at one cost in all, as in
+    a split; or another account holds the lot at the very cost (`elsewhere`),
+    which nothing the entry adds has.
+    """
+    if posting.price is not None and _same_rate(posting.cost.number, posting.price.number):
+        return False  # a short, by its cost
+    if _keeps_a_date(entry, posting.units.currency):
+        return True
+    priced = posting.price is not None
+    others = [leg for leg in entry.postings if leg.units.currency != posting.units.currency]
+    if (
+        not priced
+        and not write._left_over(others)
+        and all(leg.price is None and leg.cost is not None for leg in entry.postings if leg not in others)
+    ):
+        return True
+    if priced and not _books_a_gain(written, posting, options):
+        return False
+    if not all(map(_states_cost, _added(written, posting))):
+        return False  # a purchase whose cost Beancount works out
+    return all(leg.cost.number != posting.cost.number for leg in _added(entry, posting)) and elsewhere(entry, posting)
 
 
 def _same_rate(cost: Decimal, price: Decimal) -> bool:
@@ -242,6 +360,7 @@ def appended_unheld(
     units one of them names are not judged from its day on.
     """
     from beancount.core.data import Transaction
+    from beancount.core.inventory import Inventory
     from beancount.core.position import Cost
 
     keys: set[_Key] = set()
@@ -267,6 +386,39 @@ def appended_unheld(
             key = (leg.account, commodity if isinstance(commodity, str) else None)
             lost[key] = min(lost.get(key, purchase.date), purchase.date)
 
+    # The lots of every account up to the day in hand, by commodity: entries are judged in date order.
+    lots: dict[str, dict[str, Any]] = defaultdict(lambda: defaultdict(Inventory))
+    ahead = iter(entries)
+    following: list[Any] = []
+
+    def others_hold(entry: Any, posting: Any, wanted: Callable[[Any, Decimal], bool]) -> bool:
+        # Whether another account has a lot `wanted`, of what it has in all of the commodity, on the day of `entry`,
+        # that entry left out.
+        while (prior := following.pop() if following else next(ahead, None)) is not None:
+            if prior.date > entry.date:
+                following.append(prior)
+                break
+            for leg in prior.postings if isinstance(prior, Transaction) else ():
+                if leg.units is not None and leg.cost is not None:
+                    lots[leg.units.currency][leg.account].add_position(leg)
+        for account, held in lots[posting.units.currency].items():
+            if account == posting.account or _root(account) != options.get("name_assets", "Assets"):
+                continue
+            besides = Inventory(held)
+            for leg in entry.postings:
+                if leg.account == account and leg.units.currency == posting.units.currency and leg.cost is not None:
+                    besides.add_amount(-leg.units, leg.cost)
+            total = sum(map(_units, besides), Decimal(0))
+            if any(wanted(lot, total) for lot in besides):
+                return True
+        return False
+
+    def elsewhere(entry: Any, posting: Any) -> bool:
+        def same(lot: Any, total: Decimal) -> bool:
+            return _lot(lot)[:2] == _lot(posting)[:2] and min(_units(lot), total) >= -_units(posting)
+
+        return others_hold(entry, posting, same)
+
     def judge(entry: Any, posting: Any, short: bool, covers: bool) -> bool:
         copied = loaded.get(write._meta_location(entry), entry) is not entry
         if covers or copied:
@@ -281,8 +433,15 @@ def appended_unheld(
         typed = written(entry) or entry
         if _through_equity(typed, options):
             return False
+        if added := {_lot(leg)[:3] for leg in _added(entry, posting)}:
+            if others_hold(entry, posting, lambda lot, _: _units(lot) < 0 and _lot(lot)[:3] in added):
+                return False  # a short's split, or its cover, on another account than the short's
+            if posting.cost.date == entry.date:
+                return not short and _replaces_units(entry, typed, posting, options, elsewhere)
         # More sold short is one lot more, at any date or cost, but books no gain.
-        return _books_a_gain(typed, posting, options) or (not short and _names_a_lot(entry, typed, posting, options))
+        if _books_a_gain(typed, posting, options):
+            return True
+        return not short and _names_a_lot(entry, typed, posting, options, elsewhere)
 
     found = _without_lots(entries, keys, judge)
     judged = {id(item.posting) for item in found if item.judged}
@@ -430,7 +589,9 @@ def given_up(entry: Any, posting: Any) -> list[Any]:
 
 
 # What a posting that gives up units does with them: the noun, "which sells", and "to sell".
-_SALE, _MOVE, _GIFT = ("sale", "sells", "sell"), ("transfer", "moves", "move"), ("transaction", "gives up", "give up")
+_SALE, _MOVE, _SPLIT = ("sale", "sells", "sell"), ("transfer", "moves", "move"), ("split", "splits", "split")
+# A gift, and what carries the cost over to other units: a return of capital, a ticker change, a merger.
+_GIFT = ("transaction", "gives up", "give up")
 
 
 def _received(entry: Any, commodity: str, giver: str) -> list[tuple[str, Decimal]]:
@@ -446,20 +607,29 @@ def _received(entry: Any, commodity: str, giver: str) -> list[tuple[str, Decimal
 
 
 def _deed(entry: Any, legs: Sequence[Any], options: Mapping[str, Any]) -> tuple[str, str, str]:
-    """Whether an entry sells the units `legs` give up, moves them to another account, or gives them away."""
+    """What an entry does with the units `legs` give up: sells, moves or splits them, or gives them up for others."""
     giver, commodity = legs[0].account, legs[0].units.currency
     if any(leg.price is not None for leg in legs):
         return _SALE
-    if _received(entry, commodity, giver):
-        return _MOVE
-    held = (options.get("name_assets", "Assets"), options.get("name_liabilities", "Liabilities"))
-    paid = any(
-        _root(leg.account) in held
-        and getattr(leg.units, "currency", None) != commodity
-        and (not isinstance(number := getattr(leg.units, "number", None), Decimal) or number > 0)
-        for leg in entry.postings
+    others = [leg for leg in entry.postings if getattr(leg.units, "currency", None) != commodity]
+    takers = [leg for leg in entry.postings if leg.account != giver and _units(leg) > 0 and leg not in others]
+    given, taken = (
+        {write._cost_terms(leg.cost, leg.units)[0] for leg in own if leg.cost is not None} for own in (legs, takers)
     )
-    return _SALE if paid else _GIFT
+    if _added(entry, legs[0]) and not given & taken - {None}:
+        return _SPLIT if all(map(_states_units, others)) and write._left_over(others) == {} else _GIFT
+    if _received(entry, commodity, giver):
+        # At another cost than the lot's it is split or restated on its way.
+        return _MOVE if not taken or None in given | taken or given & taken else _GIFT
+    held = (options.get("name_assets", "Assets"), options.get("name_liabilities", "Liabilities"))
+    into = [leg for leg in others if _root(leg.account) in held and (_units(leg) > 0 or not _states_units(leg))]
+    carried = any(leg.cost is not None for leg in into) and (
+        all(leg.cost is not None for leg in into)
+        or any(leg.cost is not None and leg.cost.date and leg.cost.date < entry.date for leg in into)
+    )
+    if carried and all(_root(leg.account) != options.get("name_income", "Income") for leg in entry.postings):
+        return _GIFT
+    return _SALE if into else _GIFT
 
 
 def spec_text(spec: Any) -> str:
@@ -531,14 +701,15 @@ class _Cover:
 class NoLot:
     """The postings `legs` of one entry that give up a commodity their account holds none of.
 
-    `typed` is the entry as typed, and `entry` the same with what Beancount
-    filled in, where it did.
+    `typed` is the entry as typed, `entry` the same with what Beancount
+    filled in, where it did, and `booked` as it loaded, where it did.
     """
 
     books: Books
     entry: Any
     typed: Any
     legs: Sequence[Any]
+    booked: Any = None
     deed: tuple[str, str, str] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -560,7 +731,7 @@ class NoLot:
     @property
     def costed_in(self) -> str | None:
         """The currency the lots must be costed in: the one the cost or the price names."""
-        for leg in self.legs:
+        for leg in self._asked:
             if isinstance(leg.cost.currency, str):
                 return str(leg.cost.currency)
             if leg.price is not None:
@@ -588,8 +759,9 @@ class NoLot:
         lots = write._positive_lots(self.books.holding(self.entry, account, self.commodity))
         return [lot for lot in lots if self.costed_in in (None, lot.cost.currency)]
 
-    def _later(self, account: str) -> Iterable[tuple[datetime.date, Any]]:
-        # The postings of the commodity to `account` dated after the entry, those booking gave up on included.
+    def _later(self, account: str) -> Iterable[tuple[Any, Any]]:
+        # The postings of the commodity to `account` dated after the entry, those booking gave up on included, each with
+        # its transaction.
         unbooked = ((entry, leg) for entry in self.books.unbooked_entries for leg in entry.postings)
         for entry, leg in [*self.books.lots.get((account, self.commodity), ()), *unbooked]:
             if (
@@ -598,20 +770,154 @@ class NoLot:
                 and getattr(leg.units, "currency", None) == self.commodity
                 and isinstance(leg.units.number, Decimal)
             ):
-                yield entry.date, leg
+                yield entry, leg
+
+    def _beside(self, account: str) -> list[Any]:
+        # What the entry itself gives up in `account`, one that holds the commodity.
+        return [leg for leg in given_up(self.entry, self.legs[0]._replace(account=account)) if leg.cost is not None]
 
     def _free(self, account: str) -> list[Any]:
-        # What of those lots the account's later transactions never give up, which this one can take without leaving
-        # them short.
+        # What of those lots neither the entry nor the account's later transactions give up, which this one can take
+        # without leaving them short.
         lots = self._lots(account)
         held = {lot.cost: lot.units.number for lot in lots}
         least = dict(held)
-        for _, leg in sorted(self._later(account), key=lambda item: item[0]):
+        later = [leg for _, leg in sorted(self._later(account), key=lambda item: item[0].date)]
+        for leg in [*self._beside(account), *later]:
             taken = next((cost for cost in held if leg.cost is not None and write._spec_matches(leg, cost)), None)
             if taken is not None:
                 held[taken] += leg.units.number
                 least[taken] = min(least[taken], held[taken])
         return [lot._replace(units=lot.units._replace(number=least[lot.cost])) for lot in lots if least[lot.cost] > 0]
+
+    @cached_property
+    def _whole(self) -> bool:
+        # Whether the entry goes to the account that holds the lot with every posting on this one: what it adds here
+        # stands for the units given up, as in a split, or was bought back for them.
+        if _added(self.entry, self.legs[0]):
+            return True
+        held = (
+            self.books.options.get("name_assets", "Assets"),
+            self.books.options.get("name_liabilities", "Liabilities"),
+        )
+        return self.deed is _GIFT and any(
+            leg.cost is not None and _units(leg) > 0 and _root(leg.account) in held for leg in self.entry.postings
+        )
+
+    @cached_property
+    def _asked(self) -> Sequence[Any]:
+        # The postings that give the units up, a cost left open taking the number booking gave it from the others.
+        if not self._whole or self.booked is None:
+            return self.legs
+        costs = {_line(leg): leg.cost for leg in self.booked.postings if leg.cost is not None}
+        return [
+            leg._replace(cost=leg.cost._replace(number_per=cost.number, currency=cost.currency))
+            if write._open_cost(leg) and (cost := costs.get(_line(leg))) is not None
+            else leg
+            for leg in self.legs
+        ]
+
+    @cached_property
+    def _dated_alike(self) -> Sequence[Any]:
+        # The same, those still open naming the one date that the units added back carry, which is their lot's.
+        days = {leg.cost.date for leg in _added(self.entry, self.legs[0]) if leg.cost.date}
+        if self.deed is _SALE or len(days) != 1 or not any(map(write._empty_cost, self._asked)):
+            return []
+        return [
+            leg._replace(cost=leg.cost._replace(date=min(days))) if write._empty_cost(leg) else leg
+            for leg in self._asked
+        ]
+
+    def _there(self, account: str, cover: _Cover) -> str | None:
+        # The same transaction in `account`, which gives up the lots of `cover`: each posting of this account's written
+        # with that one, new units with no date given their lot's, on a third account too. None where it does not
+        # balance with those lots.
+        given = {_line(leg) for leg in self.legs}
+        # What either account gives up besides in the same entry keeps its own new units, told by their date.
+        days = {None, *(lot.cost.date for lot in cover.lots)}
+        stays = {leg.cost.date for leg in given_up(self.entry, self.legs[0]) if _line(leg) not in given} - days
+        apart = {leg.cost.date for leg in self._beside(account)} - days
+        moved: list[Any] = []
+        kept: list[Any] = []
+        for leg in self.typed.postings:
+            if _line(leg) not in given:
+                other = leg.cost is not None and (_units(leg) < 0 or leg.cost.date in stays)
+                here = leg.account == self.account and not other
+                here = here and self.books.allows(account, getattr(leg.units, "currency", None) or self.commodity)
+                (moved if here else kept).append(leg)
+        blank = [leg for leg in (*moved, *kept) if not _states_units(leg)]
+        added = [leg._replace(account=account) for leg in moved]
+        back = [leg for leg in (*added, *kept) if leg.cost is not None and leg.units.currency == self.commodity]
+        back = [leg for leg in back if leg.cost.date not in stays | apart]
+        dated, notes = self._dated(back, cover.lots)
+        if dated is None:
+            return None
+        written = [*cover.legs]
+        for leg in added:
+            if (own := dated.get(_line(leg))) is not None:
+                written += [shlex.quote(text) for text in own]
+            elif leg in blank:
+                written.append(f"{shlex.quote(account)} with no amount")
+            else:
+                cost = "" if leg.cost is None else f" {spec_text(leg.cost)}"
+                price = "" if leg.price is None else " {} {} {}".format(*self._price_text(leg))
+                units = f"{format(leg.units.number, 'f')} {leg.units.currency}"
+                written.append(shlex.quote(f"{account} {units}{cost}{price}"))
+        if not blank and all(map(_states_cost, back)) and self._off(cover.lots, dated):
+            return None
+        each = "in the posting" if len(written) == 1 else "in each posting"
+        notes = [f"To record it in {account}, name that account {each}: {_and(written)}.", *notes]
+        if beside := [shlex.quote(text) for leg in kept for text in dated.get(_line(leg), ())]:
+            notes.insert(1, f"Name that lot's date in the other new units as well: {_and(beside)}.")
+            kept = [leg for leg in kept if _line(leg) not in dated]
+        if kept:
+            notes.append(write._keep_others(next((leg.account for leg in kept if leg in blank), None)))
+        return " ".join(notes) + self._unbooked(account)
+
+    def _price_text(self, leg: Any) -> tuple[str, str, str]:
+        sign, number, currency = self.books.price(leg)
+        return sign, format(number, "f"), currency
+
+    def _off(self, lots: Sequence[write.MovedLot], dated: Mapping[Any, list[str]]) -> bool:
+        # Whether the entry, which balanced as it loaded, no longer does with these lots and new units.
+        given = {_line(leg) for leg in self.legs}
+        was = write._left_over(
+            [leg for leg in (self.booked or self.entry).postings if _line(leg) in given | dated.keys()]
+        )
+        now = write._left_over(
+            [*write._reductions(lots), *write._booked_legs([text for own in dated.values() for text in own])]
+            if dated
+            else write._reductions(lots)
+        )
+        return was != now
+
+    def _dated(self, back: list[Any], lots: Sequence[write.MovedLot]) -> tuple[dict[Any, list[str]] | None, list[str]]:
+        # The units added back, by line, that take the date of the `lots` given up: those written with none, where the
+        # units given up were not sold (w1/555).
+        options = self.books.options
+        income, expenses = options.get("name_income", "Income"), options.get("name_expenses", "Expenses")
+        if self.deed is _SALE or not back or any(leg.cost.date for leg in back):
+            return {}, []
+        if not all(map(_states_cost, back)):
+            days = {lot.cost.date for lot in lots}
+            if len(days) > 1 or len(back) > 1:
+                return None, []
+            units = f"{format(back[0].units.number, 'f')} {self.commodity}"
+            cost = spec_text(back[0].cost._replace(date=min(days)))
+            return {_line(back[0]): [f"{back[0].account} {units} {cost}"]}, []
+        bought = write._bought_beside(back, list(lots))
+        moved = [leg for leg in back if not any(leg is other for other in bought)]
+        recosted = write._recosted(moved, list(lots))
+        given = {_line(leg) for leg in self.legs}
+        others = self.entry._replace(postings=[leg for leg in self.entry.postings if _line(leg) not in given])
+        booked = [*write._reductions(lots), *(leg for leg in others.postings if leg.cost is not None)]
+        if recosted and write._books_difference(others, booked, moved, list(lots), bought, income, expenses):
+            return {}, []
+        written = write._dated_legs(moved, list(lots), recosted=recosted)
+        notes = write._rewritten_costs(
+            [text for _, uneven, _ in written for text in uneven], [text for _, _, missed in written for text in missed]
+        )
+        return {_line(leg): legs for leg, (legs, _, _) in zip(moved, written, strict=True)}, notes
 
     def _priced(self, leg: Any, count: int) -> str:
         # The price a posting is written with, one of `count` for this leg: as typed, else what the sale fetched.
@@ -652,7 +958,7 @@ class NoLot:
                 every = [lot for lot in self._lots(account) if write._spec_matches(leg, lot.cost)]
                 if spec != "{}":
                     costs = [(units, spec)]
-                elif len(every) == len(named):
+                elif len(every) == len(named) and any(leg is own for own in self.legs):
                     costs = [(units, spec_text(leg.cost))]
                 else:
                     costs = [(lot.units, lot.spec) for lot in drawn]
@@ -728,7 +1034,7 @@ class NoLot:
         }
         costed = f"at a cost in {self.costed_in}" if self.costed_in else "at cost"
         hints = []
-        arrives = min((day for day, leg in self._later(self.account) if leg.units.number > 0), default=None)
+        arrives = min((entry.date for entry, leg in self._later(self.account) if leg.units.number > 0), default=None)
         if arrives is not None:
             hints.append(f"{self.account} takes {commodity} in only on {arrives}.")
         if not holders:
@@ -742,9 +1048,12 @@ class NoLot:
             leg.cost is not None and _units(leg) > 0 for leg in self.entry.postings if leg not in self.legs
         )
         # What the account buys later would not be booked beside one either.
-        if (
+        if bought := self._bought_in:
+            hints.append(bought)
+        elif (
             self.deed is _SALE
             and not swapped
+            and not self._whole
             and arrives is None
             and self._alone
             and self.books.allows(self.account, commodity)
@@ -753,12 +1062,32 @@ class NoLot:
             hints.append(self.books.short_form(self.entry, self.legs, gains.account if gains is not None else None))
         return " ".join(filter(None, hints))
 
+    @property
+    def _bought_in(self) -> str:
+        # How to sell what the entry buys itself, where nothing says that the units sold were bought before.
+        if self.deed is not _SALE or not self._whole or len(self.legs) > 1 or self.legs[0].cost.date is not None:
+            return ""
+        [leg], added = self.legs, _added(self.typed, self.legs[0])
+        if len(added) != 1 or _units(added[0]) < -_units(leg) or added[0].cost.date is not None:
+            return ""
+        if not self.books.allows(self.account, self.commodity):
+            return ""
+        if not _states_cost(added[0]) or added[0].cost.number_per == self.books.price(leg)[1]:
+            return ""  # sold for what they cost, they leave nothing to post
+        cost, price = spec_text(added[0].cost), " {} {} {}".format(*self._price_text(leg))
+        if added[0].cost.number_total and _units(added[0]) != -_units(leg):
+            return ""
+        sold = f"{format(leg.units.number, 'f')} {self.commodity}"
+        return (
+            f"To sell units this transaction buys in {self.account}, name their cost in the leg: "
+            f"{shlex.quote(f'{self.account} {sold} {cost}{price}')}."
+        )
+
     def _brought_in(self) -> str:
         # What brings into the account a lot the ledger never recorded.
         # A lot does not book into an account that is short of the commodity, nor would a later short beside it.
         shorted = any(
-            leg.units.number < 0 and entry.date > self.entry.date and self.books.settled(entry)
-            for entry, leg in self.books.lots.get((self.account, self.commodity), ())
+            leg.units.number < 0 and self.books.settled(entry) for entry, leg in self._later(self.account)
         ) or any(lot.units.number < 0 for lot in self.books.holding(self.entry, self.account, self.commodity))
         if not self._alone or shorted or any(not isinstance(leg.cost.number_per, Decimal) for leg in self.legs):
             return f"Record what brought it into {self.account} first."
@@ -784,8 +1113,17 @@ class NoLot:
         covers = {
             account: cover
             for account, lots in free.items()
-            if (cover := self._covered_by(account, self.legs, lots)) is not None
+            if (
+                cover := (self._dated_alike and self._covered_by(account, self._dated_alike, lots))
+                or self._covered_by(account, self._asked, lots)
+            )
         }
+        if self._whole:
+            forms = [form for account, cover in covers.items() if (form := self._there(account, cover)) is not None]
+            if forms:
+                return " ".join([*forms[:_FORMS], f"If {self.account} had it by then, record first how it got there."])
+            if covers:
+                return self._any_lot(next(iter(covers)), into)
         givers = [account for account in covers if account not in arrivals]
         if givers:
             forms = [self._form(account, covers[account]) for account in givers[:_FORMS]]
@@ -801,7 +1139,7 @@ class NoLot:
             if account not in arrivals and sum(lot.units.number for lot in lots) >= need
         ]
         for account in holders:
-            if (cover := self._covered_by(account, self.legs, self._lots(account))) and account not in covers:
+            if (cover := self._covered_by(account, self._asked, self._lots(account))) and account not in covers:
                 return self._given_later(account, cover)
         if len(self.legs) > 1:
             left = dict(free)
@@ -830,10 +1168,12 @@ class NoLot:
         # The lot is in `account` on the day, but a later transaction takes it.
         costs = [lot.cost for lot in cover.lots]
         days = [
-            day
-            for day, leg in self._later(account)
+            entry.date
+            for entry, leg in self._later(account)
             if leg.units.number < 0 and leg.cost is not None and any(write._spec_matches(leg, cost) for cost in costs)
         ]
+        if not days and self._beside(account):
+            return f"{account} gives it up in this transaction already: correct the units."
         when = f"on {min(days)}" if days else "later"
         return f"{account} gives it up {when}: correct this date, or take it from there and change that transaction."
 
@@ -842,6 +1182,14 @@ class NoLot:
         leg = self.legs[0]._replace(account=account)
         need = -leg.units.number
         unbooked = self._unbooked(account)
+        if self._whole:
+            each = "the posting that gives it up" if len(self.legs) == 1 else "each posting that gives it up"
+            worth = write._left_over([leg for leg in self._asked]) or {}
+            total = "".join(f", which put it at {format(-cost, 'f')} {currency}" for currency, cost in worth.items())
+            return (
+                f"To record it in {account}, name that account and a lot it holds in {each}, and correct the other "
+                f"postings{total}, to what that lot cost.{unbooked}"
+            )
         if self.deed is _MOVE:
             lots = write._lots_taken(account, self._free(account), need, self.books.booking(account))
             if sum(units for _, units in into) != need:
@@ -878,9 +1226,10 @@ def taken_text(
     """
     noun, does, do = deed
     title = "".join(f' "{text}"' for text in (entry.payee, entry.narration) if text)
+    out_of = "in" if deed is _SPLIT else "from"
     return (
         f"This write takes the lot out from under the {noun} at {where}{title} dated {entry.date}, which {does} "
-        f'"{quoted}" from {account}: with {shown}, {account} '
+        f'"{quoted}" {out_of} {account}: with {shown}, {account} '
         f"{lacks or f'holds no {commodity} on {entry.date}, so that {noun} has no lot'} to {do}."
     )
 

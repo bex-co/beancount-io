@@ -9773,11 +9773,12 @@ def validate_candidate(
         # says only "Too many missing numbers" (w1/550). Names the accounts
         # that hold the commodity in a lot the sale's price could reduce, and
         # both ways on: sell from one of them, or state the short's cost. A lot
-        # named by its date, label or currency alone comes first (w1/735).
+        # named by its date, label or currency alone comes first (w1/735), and
+        # one beside units that come back to the account (w1/737).
         commodity = posting.units.currency
         if not _holding(entry, posting.account, commodity).is_empty():
             return []
-        if not _empty_cost(posting):
+        if not _empty_cost(posting) or unheld_lots.brings_back(entry, posting):
             missing = _no_lot(entry, entry, unheld_lots.given_up(entry, posting))
             return [f"{missing.lead}. {missing.advice}"]
         terms = _sale_terms(entry, posting)
@@ -9831,7 +9832,7 @@ def validate_candidate(
         dropped = f" and leave out {gains}, since opening a short books no gain" if gains else ""
         return f"To open a short in {sales[0].account} on purpose, state its cost{dropped}: {' and '.join(legs)}."
 
-    def _no_lot(entry: Any, typed: Any, legs: Sequence[Any]) -> unheld_lots.NoLot:
+    def _no_lot(entry: Any, typed: Any, legs: Sequence[Any], booked: Any = None) -> unheld_lots.NoLot:
         # What the postings `legs` are told, which give up units of a commodity
         # their account holds none of (w1/735).
         _held_at_cost(entry)  # builds lot_postings, bookings and listed_currencies
@@ -9860,7 +9861,7 @@ def validate_candidate(
             short_form=_short_form,
             unbooked=unbooked,
         )
-        return unheld_lots.NoLot(books, entry, typed, legs)
+        return unheld_lots.NoLot(books, entry, typed, legs, booked)
 
     # Each file's transactions as the write leaves it, by their first line,
     # parsed on first use.
@@ -10277,7 +10278,7 @@ def validate_candidate(
                 hints.extend(lot_advice)
                 judged = index
         if isinstance(error, unheld_lots.UnheldLot):
-            hints.append(_no_lot(error.filled, error.typed, error.legs).advice)
+            hints.append(_no_lot(error.filled, error.typed, error.legs, error.entry).advice)
         if "inactive account '" in message:
             account = message.split("inactive account '", 1)[1].split("'", 1)[0]
             if lifecycles is None:
