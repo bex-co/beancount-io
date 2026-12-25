@@ -202,11 +202,17 @@ describe("buildLedgerUrl round trip", () => {
         return;
       }
       if (input.kind === "open-account") {
-        expect(resolved!.href).toBe("/open-account");
+        expect(resolved!.href).toEqual({
+          pathname: "/open-account",
+          params: { ledger: LEDGER },
+        });
         return;
       }
       if (input.kind === "new-entry") {
-        expect(resolved!.href).toBe("/add-transaction");
+        expect(resolved!.href).toEqual({
+          pathname: "/add-transaction",
+          params: { ledger: LEDGER },
+        });
         return;
       }
       if (input.kind === "files") {

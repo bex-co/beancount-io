@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
+import * as routeLedger from "../../common/route-ledger";
 
 // w23-routine/393: the selected ledger deleted elsewhere while New or Edit
 // Transaction was open. The write guard said "Couldn't load ledgers" with a
@@ -51,6 +52,8 @@ const reactNative = {
   View: "View",
 };
 
+/** The route's params: a link's form names its ledger. */
+let params: { ledger?: string } = {};
 let access: { canWrite: boolean; loading: boolean; error?: unknown } = {
   canWrite: false,
   loading: false,
@@ -64,6 +67,11 @@ const guard = load(path.join(__dirname, "..", "ledger-write-guard.tsx"), {
     useRouter: () => ({ canGoBack: () => true }),
   },
   "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
+  "@apollo/client": { useReactiveVar: (read: () => unknown) => read() },
+  "@/common/hooks/use-route-params": { useRouteParams: () => params },
+  "@/common/opening-ledger": { useAwaitsLedger: () => false },
+  "@/common/route-ledger": routeLedger,
+  "@/common/vars": { ledgerVar: () => "alice/books" },
   "@/common/graphql-error-codes": load(
     path.join(__dirname, "../../common/graphql-error-codes.ts"),
     {},
@@ -172,5 +180,36 @@ describe("LedgerWriteGuard's header while it blocks", () => {
   it("lets a writer straight through, leaving the form's header alone", () => {
     access = { canWrite: true, loading: false };
     expect(render() as unknown).toBe("screen");
+  });
+});
+
+// w23-routine/524: the form a link opens for a ledger that is not selected.
+describe("LedgerWriteGuard on a form for another ledger", () => {
+  for (const [state, value] of [
+    ["writable", { canWrite: true, loading: false }],
+    ["read-only", { canWrite: false, loading: false }],
+    ["gone", { canWrite: false, loading: false, error: gone }],
+    ["not read", { canWrite: false, loading: false, error: offline }],
+    ["still being read", { canWrite: false, loading: true }],
+  ] as const) {
+    it(`says so, and nothing about the selected ledger (${state})`, () => {
+      access = value;
+      params = { ledger: "bob/taxes" };
+      const tree = render();
+      params = {};
+      expect(texts(tree)).toEqual([
+        "formLedgerNotSelected",
+        "discoveryTitle",
+        "back",
+      ]);
+      expect(headerOf(tree).headerRight()).toBe(null);
+    });
+  }
+
+  it("lets the form through on the ledger it names", () => {
+    access = { canWrite: true, loading: false };
+    params = { ledger: "Alice/books" };
+    expect(render() as unknown).toBe("screen");
+    params = {};
   });
 });

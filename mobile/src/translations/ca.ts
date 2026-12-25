@@ -52,6 +52,8 @@ export const ca: Translations = {
     "No s’ha pogut completar l’acció. Comproveu la connexió i l’accés al llibre i torneu-ho a provar.",
   ledgerReadOnly:
     "Aquest llibre és de només lectura. Trieu un llibre que pugueu editar per fer-hi canvis.",
+  formLedgerNotSelected:
+    "Aquest formulari és per a un llibre que no està seleccionat.",
   ledgerGoneTitle: "Aquest llibre ja no està disponible",
   ledgerGoneMessage:
     "S’ha eliminat, reanomenat o deixat de compartir. Trieu un altre llibre per continuar.",

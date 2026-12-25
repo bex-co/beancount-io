@@ -45,6 +45,7 @@ export const en = {
     "Couldn’t complete that action. Check your connection and ledger access, then try again.",
   ledgerReadOnly:
     "This ledger is read-only. Choose a ledger you can edit to make changes.",
+  formLedgerNotSelected: "This form is for a ledger that isn't selected.",
   ledgerGoneTitle: "This ledger is no longer available",
   ledgerGoneMessage:
     "It was deleted, renamed or unshared. Choose another ledger to continue.",

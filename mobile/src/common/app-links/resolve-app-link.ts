@@ -55,6 +55,17 @@ function allowedHosts(options: ResolveAppLinkOptions): Set<string> {
 }
 
 /**
+ * A form that adds to the link's ledger. `ledger` binds it (`LedgerWriteGuard`):
+ * the form opens before that ledger is selected, and for one the app cannot
+ * open it stayed on the ledger selected before, where Done then wrote
+ * (w23-routine/524).
+ */
+const formHref = (
+  pathname: "/add-transaction" | "/open-account",
+  ledger: string,
+): Href => ({ pathname, params: { ledger } });
+
+/**
  * Map a dashboard ledger URL to an Expo Router href + ledger identity.
  * Returns null for foreign hosts and non-ledger paths (gallery, settings, auth).
  */
@@ -133,7 +144,7 @@ export function resolveAppLink(
         ledgerFullName,
         href:
           parsed.searchParams.get("action") === "open-account"
-            ? "/open-account"
+            ? formHref("/open-account", ledgerFullName)
             : "/accounts",
       };
     case "journal": {
@@ -141,10 +152,16 @@ export function resolveAppLink(
       if (parsed.searchParams.get("action") === "new-entry") {
         const directive = parsed.searchParams.get("directive");
         if (directive === null || directive === "transaction") {
-          return { ledgerFullName, href: "/add-transaction" };
+          return {
+            ledgerFullName,
+            href: formHref("/add-transaction", ledgerFullName),
+          };
         }
         if (directive === "account") {
-          return { ledgerFullName, href: "/open-account" };
+          return {
+            ledgerFullName,
+            href: formHref("/open-account", ledgerFullName),
+          };
         }
       }
       return {

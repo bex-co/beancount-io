@@ -51,6 +51,8 @@ export const pt: Translations = {
     "Não foi possível concluir a ação. Verifique sua conexão e o acesso ao livro e tente novamente.",
   ledgerReadOnly:
     "Este livro é somente leitura. Escolha um livro que você possa editar para fazer alterações.",
+  formLedgerNotSelected:
+    "Este formulário é para um livro que não está selecionado.",
   ledgerGoneTitle: "Este livro não está mais disponível",
   ledgerGoneMessage:
     "Ele foi excluído, renomeado ou deixou de ser compartilhado. Escolha outro livro para continuar.",

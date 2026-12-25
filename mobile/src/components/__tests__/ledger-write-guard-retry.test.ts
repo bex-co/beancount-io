@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import vm from "vm";
 import ts from "typescript";
+import * as routeLedger from "../../common/route-ledger";
 
 // w23-routine/366: the write guard's Try again re-read the permissions with
 // no sign the tap was taken, and a read that failed again the same way
@@ -101,6 +102,11 @@ vm.runInNewContext(
           useRouter: () => ({ canGoBack: () => false }),
         },
         "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
+        "@apollo/client": { useReactiveVar: (read: () => unknown) => read() },
+        "@/common/hooks/use-route-params": { useRouteParams: () => ({}) },
+        "@/common/opening-ledger": { useAwaitsLedger: () => false },
+        "@/common/route-ledger": routeLedger,
+        "@/common/vars": { ledgerVar: () => "alice/books" },
         "@/common/graphql-error-codes": { isLedgerGone: () => false },
         "@/common/hooks/use-ledger-access": {
           useLedgerAccess: () => ({

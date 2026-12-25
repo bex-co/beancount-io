@@ -4,6 +4,7 @@ import vm from "vm";
 import ts from "typescript";
 import type { Href } from "expo-router";
 import * as guard from "../../unsaved-edits-guard";
+import * as ledgerAccess from "../../ledger-access";
 import * as routeLedger from "../../route-ledger";
 import * as modalRoutes from "../modal-routes";
 import { resolveAppLink } from "../resolve-app-link";
@@ -15,8 +16,10 @@ import * as rewrite from "../rewrite-system-path";
  * swapped for the link's page. w23-routine/463: with nothing opened meanwhile,
  * that second navigation slid the link's page in twice. w23-routine/464: until
  * the check had finished, the page said its account wasn't available, or showed
- * the previous ledger. Runs the real `useAppLinkHandler` and
- * `openAppLinkTarget` over a small stack router, and the real pages' guards.
+ * the previous ledger. w23-routine/524: a form's link to a ledger that could not
+ * be opened left the form open on the previous one. Runs the real
+ * `useAppLinkHandler` and `openAppLinkTarget` over a small stack router, and the
+ * real pages' guards.
  */
 const ORIGIN = "https://beancount.io";
 const BOOKS = `${ORIGIN}/ledger/alice/books`;
@@ -28,6 +31,8 @@ let slides: string[];
 /** The ledger id the server answers with, when it is not the link's. */
 let serverId: string | undefined;
 let ledger: string;
+/** The ledgers the user can read and not write. */
+let readOnly: string[];
 let filtered: string[];
 let replaced: rewrite.ShownRoute[];
 let checks: ((readable?: boolean) => void)[];
@@ -118,7 +123,8 @@ let drawing: Screen;
  * The real pages a link opens, each in the real `LedgerGuard`, with their
  * bodies and the server stubbed. The function returned says what a screen's
  * page shows: "loading", "unavailable", the ledger it reads, or that ledger
- * "(covered)".
+ * "(covered)". A form is "form on" the ledger Done writes to, or the sentence
+ * shown in its place.
  */
 function loadPages(): (screen?: Screen) => string {
   const stub: any = new Proxy(function () {}, {
@@ -161,7 +167,17 @@ function loadPages(): (screen?: Screen) => string {
     "@/generated-graphql/graphql": {
       useListLedgersQuery: () => ({}),
       useLedgerReadContextQuery: () => ({}),
+      useGetLedgerQuery: (query: {
+        variables: { ledgerId: string };
+        skip: boolean;
+      }) => {
+        const id = query.variables.ledgerId;
+        const permissions = { push: !readOnly.includes(id), admin: false };
+        return query.skip ? {} : { data: { getLedger: { id, permissions } } };
+      },
     },
+    "@/common/ledger-access": ledgerAccess,
+    "@/components/loading-tile": { LoadingTile: "LoadingTile" },
     "@/components/route-ledger-unavailable": {
       RouteLedgerUnavailable: "RouteLedgerUnavailable",
     },
@@ -178,6 +194,18 @@ function loadPages(): (screen?: Screen) => string {
     useLedgerGuard: () => ledger,
   };
   const at = (file: string) => load(`../../screens/${file}`, modules, stub);
+  modules["@/common/hooks/use-ledger-access"] = load(
+    "../hooks/use-ledger-access.ts",
+    modules,
+    stub,
+  );
+  modules["@/components/ledger-write-guard"] = load(
+    "../../components/ledger-write-guard.tsx",
+    modules,
+    stub,
+  );
+  const route = (file: string) =>
+    load(`../../../app/(app)/${file}`, modules, stub).default;
   modules["@/screens/account-detail-screen/select-account-detail-target"] = at(
     "account-detail-screen/select-account-detail-target.ts",
   );
@@ -192,16 +220,29 @@ function loadPages(): (screen?: Screen) => string {
     ).TransactionDetailScreen,
     "/commit-detail": at("commit-detail-screen/commit-detail-screen.tsx")
       .CommitDetailScreen,
-    "/ledger-file-editor": load(
-      "../../../app/(app)/ledger-file-editor.tsx",
-      modules,
-      stub,
-    ).default,
+    "/ledger-file-editor": route("ledger-file-editor.tsx"),
     "/budget": at("budget-screen/budget-screen.tsx").BudgetScreen,
     "/reports": at("reports-screen/reports-screen.tsx").ReportsScreen,
   };
+  const forms: Record<string, () => Element> = {
+    "/add-transaction": route("add-transaction.tsx"),
+    "/open-account": route("open-account.tsx"),
+  };
+  const has = (node: any, what: string): boolean =>
+    node === what ||
+    (Array.isArray(node) && node.some((child) => has(child, what))) ||
+    (!!node?.children && (node.type === what || has(node.children, what)));
   return (screen = stack[stack.length - 1]) => {
     drawing = screen;
+    if (screen.pathname in forms) {
+      const page = forms[screen.pathname]();
+      const drawn = page.type(page.props);
+      if (drawn === page.props.children) return `form on ${ledger}`;
+      if (has(drawn, "LoadingTile")) return "loading";
+      return ["formLedgerNotSelected", "ledgerReadOnly"].filter((sentence) =>
+        has(drawn, sentence),
+      )[0];
+    }
     const page = pages[screen.pathname]();
     // `LedgerGuard`, then the component it renders for a signed-in user.
     const guard = page.type(page.props);
@@ -428,6 +469,7 @@ beforeEach(() => {
   slides = [];
   serverId = undefined;
   ledger = "alice/books";
+  readOnly = [];
   filtered = [];
   replaced = [];
   overlayUp = false;
@@ -646,6 +688,161 @@ describe("a page while the ledger its link names is being checked", () => {
     session = null;
     render();
     expect(view()).toBe("alice/books");
+  });
+});
+
+// w23-routine/524: Done wrote to the ledger selected before the link.
+describe("a link to a form of a ledger", () => {
+  const BOB = `${ORIGIN}/ledger/bob/taxes`;
+  const FORMS = [
+    ["journal?action=new-entry", "/add-transaction"],
+    ["accounts?action=open-account", "/open-account"],
+  ] as const;
+  let view: (screen?: Screen) => string;
+  beforeEach(() => {
+    view = loadPages();
+  });
+
+  it("offers no form for the selected ledger when the link's cannot be opened", async () => {
+    for (const [page, pathname] of FORMS) {
+      for (const read of [[], ["alice/books"]]) {
+        readOnly = read;
+        show(stack.slice(0, 1));
+        const url = `${BOB}/${page}&for=${read.length}`;
+        receive(url);
+        expect([page, view()]).toEqual([page, "loading"]);
+        await finishCheck(false);
+        expect(browsed.pop()).toBe(url);
+        expect([page, view()]).toEqual([page, "formLedgerNotSelected"]);
+        expect(ledger).toBe("alice/books");
+        // Back leads to where the user was.
+        expect(stack.map((s) => s.pathname)).toEqual(["/", pathname]);
+        // The same link at once again: handed to the browser, not checked.
+        receive(url);
+        await settle();
+        expect(checks.length).toBe(0);
+        expect([page, view()]).toEqual([page, "formLedgerNotSelected"]);
+      }
+    }
+  });
+
+  it("offers none either over a form that was open and untouched", async () => {
+    for (const [page, pathname] of FORMS) {
+      go(pathname);
+      expect(view()).toBe("form on alice/books");
+      receive(`${BOB}/${page}`);
+      expect(view()).toBe("loading");
+      await finishCheck(false);
+      expect(view()).toBe("formLedgerNotSelected");
+      show(stack.slice(0, 1));
+    }
+  });
+
+  it("opens the form on the link's ledger, once, and loads until then", async () => {
+    for (const [page, pathname] of FORMS) {
+      ledger = "alice/books";
+      show(stack.slice(0, 1));
+      slides = [];
+      receive(`${BOB}/${page}`);
+      expect([page, view()]).toEqual([page, "loading"]);
+      await finishCheck();
+      expect([page, view()]).toEqual([page, "form on bob/taxes"]);
+      expect(slides).toEqual([pathname]);
+    }
+  });
+
+  it("opens the form on the selected ledger at once, however its owner is spelled", async () => {
+    for (const [page] of FORMS) {
+      receive(`${ORIGIN}/ledger/Alice/books/${page}`);
+      expect([page, view()]).toEqual([page, "form on alice/books"]);
+      // A check that fails says nothing about the ledger already selected.
+      await finishCheck(false);
+      expect([page, view()]).toEqual([page, "form on alice/books"]);
+    }
+  });
+
+  it("opens the form on the new name of a ledger that was renamed", async () => {
+    for (const [page] of FORMS) {
+      ledger = "alice/books";
+      serverId = "bob/taxes-2025";
+      show(stack.slice(0, 1));
+      receive(`${BOB}/${page}`);
+      await finishCheck();
+      expect([page, view()]).toEqual([page, "form on bob/taxes-2025"]);
+      expect(shown.params.ledger).toBe("bob/taxes-2025");
+    }
+  });
+
+  it("says the link's ledger is read-only when it can only be read", async () => {
+    readOnly = ["bob/taxes"];
+    for (const [page] of FORMS) {
+      ledger = "alice/books";
+      receive(`${BOB}/${page}`);
+      await finishCheck();
+      expect([page, ledger, view()]).toEqual([
+        page,
+        "bob/taxes",
+        "ledgerReadOnly",
+      ]);
+    }
+  });
+
+  it("does not move the form to a ledger selected after it", async () => {
+    for (const [page] of FORMS) {
+      ledger = "alice/books";
+      show(stack.slice(0, 1));
+      receive(`${BOB}/${page}`);
+      await finishCheck();
+      const form = stack[1];
+      receive(`${BOOKS}/budget`);
+      await finishCheck();
+      expect(ledger).toBe("alice/books");
+      expect([page, view(form)]).toEqual([page, "formLedgerNotSelected"]);
+    }
+  });
+
+  it("leaves the forms opened inside the app, which name no ledger, as they are", async () => {
+    for (const [page, pathname] of FORMS) {
+      ledger = "alice/books";
+      show(stack.slice(0, 1));
+      receive(`${BOB}/${page}`);
+      await finishCheck(false);
+      show(stack.slice(0, 1));
+      go({ pathname, params: { prefill: "Assets:Bank" } } as Href);
+      expect([page, view()]).toEqual([page, "form on alice/books"]);
+      ledger = "bob/taxes";
+      expect([page, view()]).toEqual([page, "form on bob/taxes"]);
+    }
+  });
+
+  it("keeps a form with unsaved edits on its own ledger when the link is refused", async () => {
+    for (const [page, pathname] of FORMS) {
+      show(stack.slice(0, 1));
+      go(pathname);
+      const before = stack;
+      edit();
+      receive(`${BOB}/${page}`);
+      expect([page, view()]).toEqual([page, "form on alice/books"]);
+      await finishCheck(false);
+      expect([page, view()]).toEqual([page, "form on alice/books"]);
+      expect(stack).toBe(before);
+      expect(asked).toBe(0);
+      unregister();
+    }
+  });
+
+  it("offers no form once the user has signed out during the check", async () => {
+    for (const [page] of FORMS) {
+      session = { userId: "u1", serverUrl: ORIGIN };
+      show(stack.slice(0, 1));
+      receive(`${BOB}/${page}`);
+      session = null;
+      render();
+      expect([page, view()]).toEqual([page, "formLedgerNotSelected"]);
+      await finishCheck();
+      expect(ledger).toBe("alice/books");
+      expect([page, view()]).toEqual([page, "formLedgerNotSelected"]);
+    }
   });
 });
 

@@ -51,6 +51,7 @@ export const sk: Translations = {
     "Akciu sa nepodarilo dokončiť. Skontrolujte pripojenie a prístup ku knihe a skúste to znova.",
   ledgerReadOnly:
     "Táto kniha je iba na čítanie. Na vykonanie zmien vyberte knihu, ktorú môžete upravovať.",
+  formLedgerNotSelected: "Tento formulár je pre knihu, ktorá nie je vybratá.",
   ledgerGoneTitle: "Táto kniha už nie je dostupná",
   ledgerGoneMessage:
     "Bola odstránená, premenovaná alebo už nie je zdieľaná. Pokračujte výberom inej knihy.",

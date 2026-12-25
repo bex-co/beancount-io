@@ -29,6 +29,16 @@ describe("rewriteSystemPath", () => {
     clearPendingAppLink();
   });
 
+  it("opens a link's form with the ledger it adds to (w23-routine/524)", () => {
+    const base = "/ledger/alice/books";
+    expect(rewriteSystemPath(`${base}/journal?action=new-entry`)).toBe(
+      "/add-transaction?ledger=alice%2Fbooks",
+    );
+    expect(rewriteSystemPath(`${base}/accounts?action=open-account`)).toBe(
+      "/open-account?ledger=alice%2Fbooks",
+    );
+  });
+
   it("rewrites a ledger balance-sheet path to reports and stashes the target", () => {
     const path = "/ledger/open_ledger/example/balance-sheet";
     const rewritten = rewriteSystemPath(path);
@@ -337,11 +347,18 @@ describe("a file link on a branch other than main", () => {
 describe("dashboard links with a native counterpart", () => {
   const base = "https://beancount.io/ledger/alice/books";
   const href = (suffix: string) => resolveAppLink(`${base}${suffix}`)?.href;
+  // The forms name the ledger they add to (w23-routine/524).
+  const form = (pathname: string) => ({
+    pathname,
+    params: { ledger: "alice/books" },
+  });
 
   it("opens Accounts, and the open-account form for its action", () => {
     expect(href("/accounts")).toBe("/accounts");
     expect(href("/accounts?search=cash&type=Assets")).toBe("/accounts");
-    expect(href("/accounts?action=open-account")).toBe("/open-account");
+    expect(href("/accounts?action=open-account")).toEqual(
+      form("/open-account"),
+    );
   });
 
   it("opens the Files tab for the tree on main, and no app link for another branch", () => {
@@ -351,12 +368,12 @@ describe("dashboard links with a native counterpart", () => {
   });
 
   it("opens the add-transaction form for the new-entry action", () => {
-    expect(href("/journal?action=new-entry&directive=transaction")).toBe(
-      "/add-transaction",
+    expect(href("/journal?action=new-entry&directive=transaction")).toEqual(
+      form("/add-transaction"),
     );
-    expect(href("/journal?action=new-entry")).toBe("/add-transaction");
-    expect(href("/journal?action=new-entry&directive=account")).toBe(
-      "/open-account",
+    expect(href("/journal?action=new-entry")).toEqual(form("/add-transaction"));
+    expect(href("/journal?action=new-entry&directive=account")).toEqual(
+      form("/open-account"),
     );
   });
 

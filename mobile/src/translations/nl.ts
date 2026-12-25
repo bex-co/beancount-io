@@ -51,6 +51,8 @@ export const nl: Translations = {
     "De actie kon niet worden voltooid. Controleer je verbinding en toegang tot het boek en probeer het opnieuw.",
   ledgerReadOnly:
     "Dit boek is alleen-lezen. Kies een boek dat je kunt bewerken om wijzigingen aan te brengen.",
+  formLedgerNotSelected:
+    "Dit formulier is voor een boek dat niet is geselecteerd.",
   ledgerGoneTitle: "Dit boek is niet meer beschikbaar",
   ledgerGoneMessage:
     "Het is verwijderd, hernoemd of niet meer gedeeld. Kies een ander boek om verder te gaan.",

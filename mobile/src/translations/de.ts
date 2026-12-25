@@ -52,6 +52,8 @@ export const de: Translations = {
     "Die Aktion konnte nicht abgeschlossen werden. Prüfen Sie die Verbindung und den Zugriff auf das Buch und versuchen Sie es erneut.",
   ledgerReadOnly:
     "Dieses Buch ist schreibgeschützt. Wählen Sie ein Buch, das Sie bearbeiten können.",
+  formLedgerNotSelected:
+    "Dieses Formular gehört zu einem Buch, das nicht ausgewählt ist.",
   ledgerGoneTitle: "Dieses Buch ist nicht mehr verfügbar",
   ledgerGoneMessage:
     "Es wurde gelöscht, umbenannt oder nicht mehr freigegeben. Wählen Sie ein anderes Buch, um fortzufahren.",
