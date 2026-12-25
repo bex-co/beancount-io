@@ -525,7 +525,8 @@ preview that writes nothing. An option you type always wins over one bea read or
 
 An `id` column becomes `bank_id` metadata, so stable bank IDs deduplicate like
 a Python importer's. Rows without one get the same `csv:sha256:` content hash
-described under [Duplicate decisions](#duplicate-decisions).
+described under [Duplicate decisions](#duplicate-decisions), which also says what
+happens to rows you imported before the bank added the column.
 
 ### Categorization rules (`--rules`)
 
@@ -1224,6 +1225,29 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   another transaction. If such an entry has savings' own id and lists savings
   first, the row is a possible duplicate: either you corrected its sign, or the
   entry was first imported to savings by mistake.
+- A bank can start to give its rows IDs: it adds an ID column to its CSV, or you
+  change to its QFX. The next export then repeats rows of the last one with IDs
+  the ledger has never seen. bea looks such a row up by its content hash too,
+  under `--account` and the accounts named above. If an entry holds that hash,
+  the row is a possible duplicate, however you reworded or re-dated the entry,
+  and the reason names its file and line. The row is still written under its bank
+  ID, never under the hash. It is not skipped without asking: when the export
+  lists only one of two equal purchases of a day, nothing says which one it is.
+  An entry that has an ID from this bank is another transaction, and one entry
+  answers for one row. So a second row with the same date, text and amount and
+  another ID is new.
+- `--duplicates skip` leaves that row out and changes nothing on the old entry.
+  The question comes back with each export that still reaches back to it. To
+  settle it, add the row's ID below the entry's `import-id` in an editor
+  (`bank_id: "T3"` for a CSV column, `fitid: "T3"` for a QFX). The row is then an
+  exact duplicate.
+- The hash finds a row only if the new export gives it the same date, amount and
+  text as the old one did. A QFX often does not: bea joins its name, memo and
+  type into one text. Such a row is compared with the entry as it stands, like
+  any other row (see below), and is new when the texts differ, even if you never
+  edited the entry. The same goes for a bank that drops its ID column, because
+  the ledger has no hash of the rows imported with an ID. So compare the first
+  import after such a change with the ledger before you apply it.
 - Ids written before the amount was exact (it was rounded to two decimals with
   no commodity, or later to 28 significant digits), before the description
   was NFC-normalized, or since 0.3.1 with the description hashed after

@@ -677,17 +677,6 @@ def answer(
     hashed = _hash_rows(entries, account, keys, Transaction, prefix="ofx" if ofx_mode else "csv")
     claimed, owners = _claim_payeeless_ids(hashed, identities, account)
     column_claims = _claim_payee_column_ids(hashed, identities, account, claimed, owners)
-    balance_sheet = [name for name in open_currencies if name.split(":", 1)[0] in roots[:2]]
-    moved = _claim_moved_entries(
-        entries,
-        {**hashed, **_hash_rows(entries, account, keys, Transaction, supplied=True)},
-        dated,
-        account,
-        [*balance_sheet, *memory.former],
-        claimed,
-        owners,
-        roots[:2],
-    )
     batch_rows: dict[int, int] = {}
     # What earlier rows of this export met, by `id()`: of two equal entries,
     # two rows are each shown one (w1/741).
@@ -803,6 +792,38 @@ def answer(
         statement_reuses = any((name, value) in reused_spellings for (name, _, value), _, _ in hits)
         return found, days, days >= _REUSED_REFERENCE_DAYS or (days > 0 and statement_reuses)
 
+    def under_own_id(index: int) -> bool:
+        """Whether the ledger holds row `index` under the ID its bank gave it, rather than a reused reference."""
+        entry = normalize_entry_strings(entries[index])
+        fingerprint = _fingerprint(entry, account)
+        hits = look_up(index, entry, fingerprint).hits
+        settles = any(not same or not _is_native_identity(key) for key, _, same in hits)
+        return settles or (bool(hits) and not under_reference(entry, fingerprint, hits)[2])
+
+    # Rows that are an earlier row of this export again, by index.
+    again = _listed_again(entries, account, keys, transfer_ids)
+
+    def hashed_with(ids: Literal["generated", "bank"]) -> dict[int, _HashedRow]:
+        rows = _hash_rows(entries, account, keys, Transaction, ids=ids)
+        return {index: row for index, row in rows.items() if index not in again}
+
+    banked: dict[int, _HashedRow] = {}
+    if any(kind == "digest" for _, kind, _ in dated):
+        banked = {index: row for index, row in hashed_with("bank").items() if not under_own_id(index)}
+    balance_sheet = [name for name in open_currencies if name.split(":", 1)[0] in roots[:2]]
+    by_hash = _claim_by_hash(
+        entries,
+        {**hashed, **hashed_with("generated")},
+        banked,
+        dated,
+        account,
+        [*balance_sheet, *memory.former],
+        claimed,
+        owners,
+        keys,
+        roots[:2],
+    )
+
     def pair_transfers() -> dict[_Spot, int]:
         """Each transfer's row, among the transfers and rows the ledger does not already settle.
 
@@ -840,8 +861,8 @@ def answer(
                     found, _, reused = under_reference(entry, fingerprint, hits)
                     # A reused reference says nothing of which entry this row is.
                     holders = [] if reused else [*holders, found]
-            if index in moved:
-                holders = [moved[index].entry]
+            if index in by_hash:
+                holders = [by_hash[index].entry]
             if holders:
                 settled.update(_spot(found) for found in holders)
             elif index not in again:
@@ -862,8 +883,6 @@ def answer(
             rows[index] = _OpenRow(entry, fingerprint, ids, spots)
         return _assign_counterparts(counterparts, transfer_ids, rows, account, settled)
 
-    # Rows that are an earlier row of this export again, by index.
-    again = _listed_again(entries, account, keys, transfer_ids)
     pairs = pair_transfers()
 
     def repeated(
@@ -873,8 +892,19 @@ def answer(
 
         For a row whose ID nothing holds, and for one whose ID is only a reused reference.
         """
-        if index in moved:
-            return moved[index].entry, moved[index].reason(entry, account)
+        if index in by_hash:
+            held = by_hash[index]
+            twins = _twins(fingerprints, entry, account, fingerprint, owners, index) if held.first == account else []
+            # With the bank's date and text still on it, the entry gets the answer any such entry gets.
+            twin = next((found for found in twins if _spot(found) == _spot(held.entry)), None)
+            if twin is not None:
+                return twin, _twin_reason(entry, twin, None, keys=keys)
+            return held.entry, held.reason(entry, account)
+
+        def taken(found: Any) -> bool:
+            # One entry was one row, so it is not a second one that has an ID of its own.
+            return index in banked and owners.get(_spot(found), index) != index
+
         other_side = _transfer_side(ids, transfer_ids, entry, account, fingerprint, owns=reserved_for(index))
         if other_side is not None:
             (_, _, shared_id), transfer = other_side
@@ -883,7 +913,7 @@ def answer(
                 f"dated {_relative_days(transfer.date, entry.date)}, for the same amount; a bank that shares one "
                 "reference across both legs makes this that transfer."
             )
-        twin = _possible_twin(fingerprints, entry, account, fingerprint, owners, index, met)
+        twin = _possible_twin(fingerprints, entry, account, fingerprint, owners, index, met, skip=taken)
         if twin is not None:
             return twin, _twin_reason(entry, twin, batch_rows.get(id(twin)), keys=keys)
         counterpart = _transfer_counterpart(counterparts, entry, account, fingerprint, paired, index)
@@ -899,13 +929,22 @@ def answer(
             # ledger's entries count: another row of the statement is
             # another transaction the bank listed.
             bought = entry._replace(date=purchased)
-            twin = _possible_twin(fingerprints, bought, account, fingerprint, owners, index, met, skip=batch_rows)
+            twin = _possible_twin(
+                fingerprints,
+                bought,
+                account,
+                fingerprint,
+                owners,
+                index,
+                met,
+                skip=lambda found: id(found) in batch_rows or taken(found),
+            )
             if twin is not None:
                 return twin, _twin_reason(entry, twin, None, purchase_day="row", keys=keys)
         # The other order: the card's QFX entry is already in the ledger on its
         # DTPOSTED day with the DTUSER day noted, and the card's CSV dates this
         # purchase by that day (w1/548).
-        twin = _possible_twin(purchases, entry, account, fingerprint, owners, index, met)
+        twin = _possible_twin(purchases, entry, account, fingerprint, owners, index, met, skip=taken)
         if twin is not None:
             return twin, _twin_reason(entry, twin, None, purchase_day="entry", keys=keys)
         return None
@@ -1016,8 +1055,8 @@ def answer(
                             f"{str(entry.meta['time']).strip()}: the same date, description and amount at another "
                             "time of day may be a separate transaction."
                         )
-                        if index in moved:
-                            match, reason = moved[index].entry, moved[index].reason(entry, account)
+                        if index in by_hash:
+                            match, reason = by_hash[index].entry, by_hash[index].reason(entry, account)
                     elif id(match) not in batch_rows:
                         reason = f"import-id {stored_id} is already in the ledger."
                 if (
@@ -4725,7 +4764,7 @@ def _hash_rows(
     transaction: type[Any],
     *,
     prefix: str = "csv",
-    supplied: bool = False,
+    ids: Literal["none", "generated", "bank"] = "none",
 ) -> dict[int, _HashedRow]:
     """Generated ids for every row that gets one, numbered in export order.
 
@@ -4733,8 +4772,9 @@ def _hash_rows(
     account with neither an importer-supplied `import-id` nor a native bank id.
     Hashing ahead of the loop lets a group of rows claim stored ids together.
 
-    With `supplied`, the rows whose importer wrote a generated id itself, as
-    the ones bea would give them: only to be looked up under other accounts.
+    `ids` asks for the rows that came with an id instead, hashed as bea would
+    without it: `generated`, those whose importer wrote a generated one, and
+    `bank`, those with a bank's. Both only to be looked up, never written.
     """
     # Rows with a `|` or `\\` in a payee or narration number their ids twice: with
     # the fields framed (the canonical id) and as older releases wrote them,
@@ -4766,10 +4806,8 @@ def _hash_rows(
         entry = normalize_entry_strings(raw)
         if not isinstance(entry, transaction) or not _source_legs(entry, account):
             continue
-        given = entry.meta.get("import-id")
-        if _supplied(given) is not supplied or _native_import_id(entry.meta, keys) is not None:
-            continue
-        if supplied and _GENERATED_ID.fullmatch(str(given)) is None:
+        given = "generated" if _supplied(entry.meta.get("import-id")) else "none"
+        if ids != ("bank" if _carries_bank_id(entry.meta, keys) else given):
             continue
         row = hashed_row(raw, seen)
         if (cell := (raw.meta or {}).get("_csv_payee_column")) is not None:
@@ -4888,8 +4926,8 @@ def _claim_payee_column_ids(
 
 
 @dataclass(frozen=True)
-class _Moved:
-    """An entry now on the source account that was first imported to `first`, from a row equal to one of this file."""
+class _HeldByHash:
+    """An entry on the source account that was first imported to `first`, from a row equal to one of this file."""
 
     entry: Any
     first: str
@@ -4897,7 +4935,10 @@ class _Moved:
     def reason(self, row: Any, account: str) -> str:
         """Why `row` may be this entry, for a person to decide."""
         said = (
-            f"The entry {_where(self.entry)} was first imported to {self.first}, from a row with this date, "
+            f"The entry {_where(self.entry)} was first imported from a row with this date, description and amount "
+            "but no bank ID, so it may be this row."
+            if self.first == account
+            else f"The entry {_where(self.entry)} was first imported to {self.first}, from a row with this date, "
             f"description and amount, and is on {account} now, so it may be this row."
         )
         ours, theirs = _clock(row), _clock(self.entry)
@@ -4909,17 +4950,19 @@ class _Moved:
         )
 
 
-def _claim_moved_entries(
+def _claim_by_hash(
     entries: Sequence[Any],
     rows: dict[int, _HashedRow],
+    banked: dict[int, _HashedRow],
     dated: dict[tuple[str, str, str], list[Any]],
     account: str,
     names: Collection[str],
     claimed: Collection[int],
     owners: dict[_Spot, int],
+    keys: list[str],
     balance_roots: tuple[str, ...],
-) -> dict[int, _Moved]:
-    """Give a row whose own id finds nothing the entry an equal row became when it was imported to another account.
+) -> dict[int, _HeldByHash]:
+    """Give a row whose own id finds nothing the entry an equal row became, on another account or without a bank ID.
 
     A generated id is a digest that ends in the account of its import. An entry
     put on the right account since, by `bea update` or by a rename in an
@@ -4928,18 +4971,28 @@ def _claim_moved_entries(
     again under each of `names`, the accounts it can have been imported to, and
     looked for among the entries that post to `account` now.
 
+    `banked` are the rows with a bank's ID that no entry is held under. Once a
+    bank adds an ID column, or its CSV gives way to its QFX, the ledger holds
+    the rows of the overlap under their hashes alone, and booked a tidied one
+    again (w1/750). So these are looked for under `account` too, among the
+    entries that have no bank ID: one with another ID is another transaction.
+
     Such an entry was made from a row of the same date, text and amount, which
     can still be another account's: two accounts of a bank charge one fee on
-    one day. So the row is only a possible duplicate. An entry is given to one
-    row, and none that a row's own id already names. Equal rows are numbered
+    one day. Or it is another of the day's equal rows, when the file lists only
+    some of them. So the row is only a possible duplicate. An entry is given to
+    one row, and none that a row's own id already names. Equal rows are numbered
     as `_hash_rows` numbers them, and a row takes the entry of its own number
     first, then one that no other row takes.
 
-    Adds each claim to `owners`.
+    Adds each claim to `owners`. An entry that the id of another row names, which
+    is `passed` over for the time it states, stays that row's there.
     """
     held = {value: found for (_, kind, value), found in dated.items() if kind == "digest"}
     settled = set(claimed)
-    named = set(owners)
+    reached: set[_Spot] = set()
+    # The entries a row's own id names, when the row is another one instead, at the row's time.
+    passed: dict[_Spot, int] = {}
     for index, row in rows.items() if held else ():
         own = str(entries[index].meta.get("import-id") or row.canonical).rsplit(":", 1)[1]
         mine = [
@@ -4951,15 +5004,19 @@ def _claim_moved_entries(
         if mine and _clock(entries[index]) is not None:
             key = (account, "digest", own)
             found, _, same = _timed_duplicate(entries[index], mine[0], key, dated, account, row, owners, index)
+            if same:
+                passed |= {_spot(other): index for other in mine if other is not found}
             mine = [found] if same else []
         if mine:
             settled.add(index)
-            named.update(_spot(found) for found in mine)
+            reached.update(_spot(found) for found in mine)
+    named = {*owners.keys() - passed.keys(), *reached}
     waiting = {
         value: unnamed for value, found in held.items() if (unnamed := [e for e in found if _spot(e) not in named])
     }
-    if not waiting or len(settled) == len(rows):
+    if not waiting or (len(settled) == len(rows) and not banked):
         return {}
+    rows = {**rows, **banked}
     accounts = dict.fromkeys(unicodedata.normalize("NFC", name) for name in names)
     if any(leg.account != account for index in rows for leg in _source_legs(entries[index], account)):
         # An importer that files under a parent hashes the parent's name, which the ledger need not open.
@@ -4970,6 +5027,14 @@ def _claim_moved_entries(
     for index, row in rows.items():
         for position, (stem, number) in enumerate(row.stems):
             lines.setdefault(stem, []).append((index, number, position > 0))
+
+    def may_be(index: int, found: Any, digest: str, name: str) -> bool:
+        if index in settled or (index in banked and _has_bank_id(found, digest, account, keys, balance_roots)):
+            return False
+        if name == account:
+            return index in banked and not _moved_away(entries[index], found, account, balance_roots)
+        return _moved_here(entries[index], found, account, name)
+
     offers: list[tuple[tuple[bool, int, bool, bool, int, int], Any, str]] = []
     for stem, places in lines.items():
         if all(index in settled for index, _, _ in places):
@@ -4977,14 +5042,15 @@ def _claim_moved_entries(
         equal = max(number for _, number, _ in places)
         # The child account a row was filed under is part of the amount, under the parent's name.
         child = f" [{account}:" in stem
-        for name in accounts:
+        own_account = [account] if any(index in banked for index, _, _ in places) else []
+        for name in [*own_account, *accounts]:
             base = (stem.replace(f" [{account}:", f" [{name}:") if child else stem) + name
             occurrence = 1
-            while (found_here := waiting.get(_digest(base, occurrence), ())) or occurrence <= equal:
-                for found in found_here:
+            while (digest := _digest(base, occurrence)) in held or occurrence <= equal:
+                for found in waiting.get(digest, ()):
                     for index, number, older in places:
                         row = rows[index]
-                        if index in settled or not _moved_here(entries[index], found, account, name):
+                        if not may_be(index, found, digest, name):
                             continue
                         if older and not _legs_agree(row.legs, _legs(found, account), booked=True):
                             continue
@@ -4994,14 +5060,24 @@ def _claim_moved_entries(
                         rank = (older, times, other_payee, occurrence != number, index, occurrence)
                         offers.append((rank, found, name))
                 occurrence += 1
-    moved: dict[int, _Moved] = {}
+    given: dict[int, _HeldByHash] = {}
     for rank, found, name in sorted(offers, key=lambda offer: offer[0]):
         index = rank[4]
-        if index not in moved and _spot(found) not in named:
-            moved[index] = _Moved(found, name)
+        if index not in given and _spot(found) not in named:
+            given[index] = _HeldByHash(found, name)
             named.add(_spot(found))
-            owners[_spot(found)] = index
-    return moved
+            owners.setdefault(_spot(found), passed.get(_spot(found), index))
+    return given
+
+
+def _has_bank_id(found: Any, digest: str, account: str, keys: list[str], balance_roots: tuple[str, ...]) -> bool:
+    """Whether an entry that holds `digest` also has an ID from the bank of `account`, so no row with another ID is it.
+
+    A merged transfer has two ids. When its hash is in `import-id-2`, the other
+    ones, in `import-id` and its key, are from the bank of its first account.
+    """
+    second = not str(found.meta.get("import-id") or "").endswith(f":sha256:{digest}")
+    return _carries_bank_id(found.meta, keys) and not (second and _issued_elsewhere(found, account, balance_roots))
 
 
 def _moved_here(row: Any, found: Any, account: str, name: str) -> bool:
@@ -5520,12 +5596,10 @@ def _possible_twin(
     index: int,
     met: Collection[int],
     *,
-    skip: Collection[int] = (),
+    skip: Callable[[Any], bool],
 ) -> Any:
-    """The latest of the row's `_twins` whose `id()` is not in `skip`, if any, and one no earlier row `met` first."""
-    twins = [
-        found for found in _twins(fingerprints, entry, account, fingerprint, owners, index) if id(found) not in skip
-    ]
+    """The latest of the row's `_twins` that `skip` lets stand, if any, and one no earlier row `met` first."""
+    twins = [found for found in _twins(fingerprints, entry, account, fingerprint, owners, index) if not skip(found)]
     return next((found for found in twins if id(found) not in met), twins[0] if twins else None)
 
 
