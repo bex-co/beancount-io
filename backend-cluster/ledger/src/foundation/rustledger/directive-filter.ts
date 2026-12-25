@@ -1416,7 +1416,11 @@ function daysInMonth(year: number, month: number): number {
   return 31;
 }
 
-function isCalendarDate(year: number, month: number, day: number): boolean {
+export function isCalendarDate(
+  year: number,
+  month: number,
+  day: number,
+): boolean {
   return (
     year >= 1 &&
     year <= 9999 &&
