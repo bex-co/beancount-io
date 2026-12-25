@@ -390,7 +390,7 @@ def test_a_lot_an_included_file_a_pad_or_a_plugin_brings_in_is_split(tmp_path: P
     assert _add(_ledger(tmp_path, 'include "moves.bean"\n' + BOOKS), *SPLIT, date=DAY) == ""
     pad = f"2025-03-01 pad {VANGUARD} Equity:Opening\n2025-03-02 balance {VANGUARD} 10 HOOL\n"
     assert _add(_ledger(tmp_path, BOOKS + pad), *SPLIT, date=DAY) == ""
-    (tmp_path / "giver.py").write_text(
+    (tmp_path / "split_giver.py").write_text(
         "from beancount.core import data\n"
         "__plugins__ = ['give']\n"
         "def give(entries, options):\n"
@@ -399,7 +399,7 @@ def test_a_lot_an_included_file_a_pad_or_a_plugin_brings_in_is_split(tmp_path: P
         f"    legs = [bought._replace(units=-bought.units), bought._replace(account={VANGUARD!r})]\n"
         "    return data.sorted([*entries, buy._replace(postings=legs)]), []\n"
     )
-    plugged = 'option "insert_pythonpath" "TRUE"\nplugin "giver"\n' + BOOKS
+    plugged = 'option "insert_pythonpath" "TRUE"\nplugin "split_giver"\n' + BOOKS
     assert _add(_ledger(tmp_path, plugged), *SPLIT, date=DAY) == ""
 
 
