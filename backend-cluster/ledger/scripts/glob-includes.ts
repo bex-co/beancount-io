@@ -14,6 +14,7 @@
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
 import { deepStrictEqual } from "node:assert";
+import { posix } from "node:path";
 import type { FileMap } from "@rustledger/wasm";
 import {
   parseLedgerFiles,
@@ -83,6 +84,118 @@ const unmatched = (pattern: string): Read =>
     [],
     [`main.bean:3 include pattern "${pattern}" does not match any files`],
   );
+
+/**
+ * A glob that closes an include cycle, in the main file, in a file of a folder
+ * or back to a file above it, with the include its error is on, the files it is
+ * for, and the files it repeats if not just its own. `after` is a transaction
+ * with a syntax error, beside which the engine listed the cycle twice.
+ */
+const CYCLES: ReadonlyArray<{
+  target: string;
+  place: string;
+  paths: string[];
+  repeated?: string[];
+  after?: string;
+}> = [
+  { target: "*.bean", place: "main.bean:3", paths: ["a.bean"] },
+  { target: "*.bean", place: "main.bean:3", paths: ["a.bean", "b.bean"] },
+  { target: "*.bean", place: "main.bean:3", paths: [] },
+  { target: "**/*.bean", place: "main.bean:3", paths: ["txns/a.bean", "txns/2026/b.bean"] },
+  { target: "**/*.bean", place: "main.bean:3", paths: ["a.bean", "b.bean", "txns/c.bean"] },
+  { target: "*.bean", place: "qa/i.bean:2", paths: ["qa/a.bean"] },
+  { target: "*.bean", place: "qa/i.bean:2", paths: ["qa/a.bean", "qa/b.bean"] },
+  { target: "**/*.bean", place: "qa/i.bean:2", paths: ["qa/a.bean", "qa/2026/b.bean"] },
+  { target: "../*.bean", place: "qa/i.bean:2", paths: ["a.bean", "b.bean"], repeated: ["main.bean"] },
+  {
+    target: "../**/*.bean",
+    place: "qa/i.bean:2",
+    paths: ["a.bean", "qa/b.bean"],
+    repeated: ["main.bean", "qa/i.bean"],
+  },
+  {
+    target: "*.bean",
+    place: "main.bean:3",
+    paths: ["a.bean"],
+    after: '2026-01-06 * "refused"\n  Expenses:Food  1.00 USD USD\n  Assets:Cash\n',
+  },
+];
+
+/** `files` with `lines` in place of the include at `place`. */
+function withLines(files: FileMap, place: string, lines: string[]): FileMap {
+  const [file, line] = place.split(":") as [string, string];
+  const text = files[file]!.split("\n");
+  text.splice(Number(line) - 1, 1, ...lines);
+  return { ...files, [file]: text.join("\n") };
+}
+
+/** Each way `hint` gives to load `paths` in place of the glob at `place`. */
+function followed(
+  files: FileMap,
+  place: string,
+  paths: string[],
+  hint: string,
+): FileMap[] {
+  const home = posix.dirname(place.split(":")[0]!);
+  const named = (path: string) => `include "${posix.relative(home, path)}"`;
+  if (hint.endsWith(" Remove the include line.")) {
+    return [withLines(files, place, [])];
+  }
+  const line = /rite (include "[^"]+") in its place/u.exec(hint)?.[1];
+  if (line) return [withLines(files, place, [line])];
+  const below = /write (include "[^"]+") and an include for each/u.exec(hint);
+  if (below) {
+    const beside = paths.filter((path) => posix.dirname(path) === home);
+    return [withLines(files, place, [below[1]!, ...beside.map(named)])];
+  }
+  const ways = [withLines(files, place, paths.map(named))];
+  const move = /move them to "([^"]+)" and write (include "[^"]+")/u.exec(hint);
+  if (move) {
+    const moved = Object.entries(withLines(files, place, [move[2]!])).map(
+      ([path, text]) => [
+        paths.includes(path) ? `${move[1]}/${posix.basename(path)}` : path,
+        text,
+      ],
+    );
+    ways.push(Object.fromEntries(moved) as FileMap);
+  }
+  return ways;
+}
+
+/** w23-routine/534: the errors were in `\0include-glob-0`, the list file. */
+async function verifyGlobCycles(): Promise<void> {
+  for (const { target, place, paths, repeated, after } of CYCLES) {
+    const [file] = place.split(":") as [string];
+    const files = tree([file === "main.bean" ? target : file], paths);
+    if (file !== "main.bean") files[file] = `\ninclude "${target}"\n`;
+    if (after) files[file] += after;
+    const parsed = (of: FileMap) =>
+      parseLedgerFiles(of, "main.bean", { today: "2099-01-01" });
+    const { errors } = await parsed(files);
+    const { loaded } = await read(files);
+    const cycles = errors.filter((e) => e.message.includes("(include cycle: "));
+    deepStrictEqual(
+      cycles.map((e) => `${e.file}:${e.line} ${/"(.*?)"/u.exec(e.message)![1]}`),
+      (repeated ?? [file]).map((path) => `${place} ${path}`),
+      `the cycles of include "${target}" are on its line (got ${JSON.stringify(errors)})`,
+    );
+    deepStrictEqual(
+      [loaded, JSON.stringify(errors).includes("\\u0000")],
+      [[...paths].sort(), false],
+      `include "${target}" loads each file once, and no error names a list file`,
+    );
+    for (const { hint } of cycles) {
+      for (const mended of followed(files, place, paths, hint ?? "")) {
+        const now = await read(mended);
+        deepStrictEqual(
+          [now.errors.length, now.loaded],
+          [after ? 1 : 0, loaded],
+          `the hint of include "${target}" clears its error and loads the same files (got ${JSON.stringify([hint, now])})`,
+        );
+      }
+    }
+  }
+}
 
 export async function verifyGlobIncludes(): Promise<void> {
   // The raw engine's `*` matches `/`. Once it matches within one path part
@@ -154,7 +267,7 @@ export async function verifyGlobIncludes(): Promise<void> {
     [
       "a file a glob reads again (control)",
       tree(["txns/a.bean", "txns/*.bean"], ["txns/a.bean"]),
-      loads(["txns/a.bean"], ['null:null Duplicate filename parsed: "txns/a.bean"']),
+      loads(["txns/a.bean"], ['main.bean:4 Duplicate filename parsed: "txns/a.bean"']),
     ],
   ];
   for (const [label, files, stock] of expected) {
@@ -268,7 +381,9 @@ export async function verifyGlobIncludes(): Promise<void> {
     "recovered `#review include \"txns/*.bean\"` must not load nested or hidden files",
   );
 
+  await verifyGlobCycles();
+
   console.log(
-    "✓ a glob include loads the files Beancount's glob gives it, and no other (w31-routine/247, w31-routine/560)",
+    "✓ a glob include loads the files Beancount's glob gives it, and no other (w31-routine/247, w31-routine/560); one that closes a cycle has its error on its line, and each hint clears it (w23-routine/534)",
   );
 }

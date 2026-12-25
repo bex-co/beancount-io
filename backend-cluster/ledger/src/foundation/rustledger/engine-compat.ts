@@ -39,7 +39,8 @@ import { SOURCE_DATE } from "./source-date";
  *   where `auto-postings.ts` finds the transaction by it.
  * - `parseMultiFile`: 0.25 lists every bad token on a line, where stock's parser
  *   stops at the line's first; 0.24 listed that one. It also lists an include
- *   it cannot read among the parse errors, unlocated in 0.24.
+ *   it cannot read among the parse errors, and one that closes a cycle,
+ *   unlocated in 0.24. The load reports both itself (w23-routine/534).
  * - An error on a directive a plugin made: 0.25 names the plugin as its file
  *   (`<check_closing>`) on line 0, and check_drained's balance the close's
  *   line; 0.24 left it unlocated, with a note the served message keeps.
@@ -271,19 +272,22 @@ function isLocatedParseError(error: BeancountError): boolean {
   );
 }
 
-/**
- * `parseMultiFile`'s errors as 0.24 listed them: the first syntax error of
- * each line, and an include it cannot read unlocated.
- */
 /** A glob include that matches no file, which 0.25 places on its line. */
 const UNMATCHED_GLOB = /^include pattern ".*" does not match any files$/su;
+/** An include of a file loaded already, which 0.25 places where it closes a cycle. */
+const LOADED_AGAIN = "Duplicate filename parsed: ";
 
+/**
+ * `parseMultiFile`'s errors as 0.24 listed them: the first syntax error of
+ * each line, and an include it cannot read, or that repeats a file, unlocated.
+ */
 export function asParseErrors(errors: BeancountError[]): BeancountError[] {
   const lines = new Set<string>();
   const out: BeancountError[] = [];
   for (const error of errors) {
     if (
       error.message.startsWith(READ_FAILURE) ||
+      error.message.startsWith(LOADED_AGAIN) ||
       UNMATCHED_GLOB.test(error.message)
     ) {
       out.push({ ...error, ...unlocated, code: null, phase: null });

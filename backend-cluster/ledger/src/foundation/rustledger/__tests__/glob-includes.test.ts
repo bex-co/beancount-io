@@ -447,6 +447,32 @@ describe("withGlobIncludesRead", () => {
     ).toEqual(['include pattern "y/x.bean" does not match any files']);
   });
 
+  // w23-routine/534: `file` was `\0include-glob-0`, at a line of that file.
+  it("leaves no error in a list file", () => {
+    const inList = {
+      ...error(
+        'Duplicate filename parsed: "main.bean" (include cycle: main.bean -> \0include-glob-0 -> main.bean)',
+      ),
+      file: "\0include-glob-0",
+      line: 2,
+      column: 1,
+      end_line: 3,
+      end_column: 1,
+    };
+    expect(withGlobIncludesRead([inList])).toEqual([
+      {
+        ...inList,
+        message:
+          'Duplicate filename parsed: "main.bean" (include cycle: main.bean -> main.bean)',
+        file: null,
+        line: null,
+        column: null,
+        end_line: null,
+        end_column: null,
+      },
+    ]);
+  });
+
   it("returns errors that name no list file as they are", () => {
     const errors = [error('Duplicate filename parsed: "txns/a.bean"')];
     expect(withGlobIncludesRead(errors)).toBe(errors);

@@ -1,8 +1,27 @@
 import type { BeancountError } from "@rustledger/wasm";
-import {
-  locateIncludeAndPluginErrors,
-  reportUrlIncludes,
-} from "../url-include-errors";
+import { withGlobIncludesRead } from "../glob-includes";
+import * as includeErrors from "../url-include-errors";
+
+/** `locate`, whose errors must each be in a file of the ledger, or in none. */
+const inTheLedger =
+  <Rest extends unknown[]>(
+    locate: (
+      errors: BeancountError[],
+      files: Readonly<Record<string, string>>,
+      ...rest: Rest
+    ) => BeancountError[],
+  ): typeof locate =>
+  (errors, files, ...rest) => {
+    const located = locate(errors, files, ...rest);
+    for (const { file } of located) {
+      if (file !== null) expect(Object.keys(files)).toContain(file);
+    }
+    return located;
+  };
+const reportUrlIncludes = inTheLedger(includeErrors.reportUrlIncludes);
+const locateIncludeAndPluginErrors = inTheLedger(
+  includeErrors.locateIncludeAndPluginErrors,
+);
 
 /**
  * Engine-shaped errors, captured live from `@rustledger/wasm` 0.21.0: a URL
@@ -814,6 +833,319 @@ describe("locateIncludeAndPluginErrors", () => {
     });
   });
 
+  // w23-routine/534: the engine placed a cycle that a glob closes in the list
+  // file the service hands it for the glob. Errors as the live engine gives them.
+  describe("a file that a glob loads again", () => {
+    /** A cycle's error, placed in list file `list`, or at `file` and `line`. */
+    const cycle = (
+      chain: string,
+      [file, line]: readonly [string, number] = ["\0include-glob-0", 2],
+    ): BeancountError => ({
+      ...engine(
+        `Duplicate filename parsed: "${chain.split(" -> ").at(-1)!}" (include cycle: ${chain})`,
+        "E0002",
+      ),
+      hint: "break the cycle by removing one of the includes",
+      file,
+      line,
+      column: 1,
+      end_line: line + 1,
+      end_column: 1,
+    });
+    const own = "main.bean -> \0include-glob-0 -> main.bean";
+    const located = (
+      errors: BeancountError[],
+      files: Record<string, string>,
+      repoPaths?: string[],
+    ) =>
+      locateIncludeAndPluginErrors(
+        withGlobIncludesRead(errors),
+        files,
+        "main.bean",
+        repoPaths,
+      );
+
+    it("is on the glob's include, with a line that loads the rest", () => {
+      expect(
+        located([cycle(own)], {
+          "main.bean": '\n\n\ninclude "*.bean"\n',
+          "a.bean": "",
+        }),
+      ).toEqual([
+        {
+          ...engine(
+            'Duplicate filename parsed: "main.bean" (include cycle: main.bean -> main.bean)',
+            "E0002",
+          ),
+          hint: '"*.bean" includes this file itself. Write include "a.bean" in its place.',
+          file: "main.bean",
+          line: 4,
+          column: 1,
+        },
+      ]);
+    });
+
+    const LINE = "In its place, write";
+    it.each<[string, string, string[], string]>([
+      [
+        "folders below",
+        "**/*.bean",
+        ["books/a.bean", "books/2026/b.bean"],
+        'Write include "*/**/*.bean" in its place.',
+      ],
+      [
+        "folders below and files beside it",
+        "**/*.bean",
+        ["a.bean", "books/b.bean"],
+        `${LINE} include "*/**/*.bean" and an include for each of the other files in this folder.`,
+      ],
+      [
+        "files beside it",
+        "*.bean",
+        ["a.bean", "b.bean"],
+        `${LINE} an include for each of the other files, or move them to "books" and write include "books/*.bean".`,
+      ],
+      [
+        "files beside it, in a ledger that has the folder",
+        "./*.bean",
+        ["a.bean", "b.bean", "books/2025.bean"],
+        `${LINE} an include for each of the other files, or move them to "entries" and write include "./entries/*.bean".`,
+      ],
+      [
+        "a file with a glob's name",
+        "*.bean",
+        ["x[1].bean"],
+        'Write include "x[[]1].bean" in its place.',
+      ],
+      ["nothing else", "*.bean", [], "Remove the include line."],
+    ])("whose hint fits %s", (_, target, others, wayOut) => {
+      const files = {
+        "main.bean": `include "${target}"\n`,
+        ...Object.fromEntries(others.map((path) => [path, ""])),
+      };
+      const [error] = located([cycle(own)], files);
+      expect([...place(error!), error!.hint]).toEqual([
+        "main.bean",
+        1,
+        `"${target}" includes this file itself. ${wayOut}`,
+      ]);
+    });
+
+    it("whose hint moves no file that names others from its folder", () => {
+      const [error] = located([cycle(own)], {
+        "main.bean": 'include "*.bean"\n',
+        "a.bean": 'include "2026/a.bean"\n',
+        "b.bean": "",
+      });
+      expect(error!.hint).toBe(
+        `"*.bean" includes this file itself. ${LINE} an include for each of the other files.`,
+      );
+    });
+
+    it("is in a file of a folder, named from the ledger's root", () => {
+      const [error] = located(
+        [
+          cycle(
+            "main.bean -> books/i.bean -> \0include-glob-0 -> books/i.bean",
+          ),
+        ],
+        {
+          "main.bean": 'include "books/i.bean"\n',
+          "books/i.bean": '\ninclude "*.bean"\n',
+          "books/a.bean": "",
+          "books/b.bean": "",
+        },
+      );
+      expect([...place(error!), error!.hint]).toEqual([
+        "books/i.bean",
+        2,
+        `"*.bean" includes this file itself. ${LINE} an include for each of the other files, or move them to "books/entries" and write include "entries/*.bean".`,
+      ]);
+    });
+
+    it("closes a longer cycle, with an error for each file it leads back to", () => {
+      const out = located(
+        [
+          cycle(
+            "main.bean -> books/i.bean -> \0include-glob-0 -> books/i.bean",
+          ),
+          cycle("main.bean -> books/i.bean -> \0include-glob-0 -> main.bean"),
+        ],
+        {
+          "main.bean": 'include "books/i.bean"\n',
+          "books/i.bean": '\ninclude "../**/*.bean"\n',
+          "a.bean": "",
+        },
+      );
+      expect(out.map((error) => [...place(error), error.hint])).toEqual([
+        [
+          "books/i.bean",
+          2,
+          '"../**/*.bean" includes this file itself. Write include "../a.bean" in its place.',
+        ],
+        [
+          "books/i.bean",
+          2,
+          '"../**/*.bean" leads back to "main.bean", which includes this file. Write include "../a.bean" in its place.',
+        ],
+      ]);
+    });
+
+    // w31-routine/460 gives the k-th error of a chain to its k-th include.
+    it("keeps its place among the cycles the engine placed, in either order", () => {
+      const plain = "main.bean -> main.bean";
+      const files = (lines: string) => ({ "main.bean": lines });
+      expect(
+        located(
+          [cycle(plain, ["main.bean", 1]), cycle(own)],
+          files('include "main.bean"\ninclude "*.bean"\n'),
+        ).map(place),
+      ).toEqual([
+        ["main.bean", 1],
+        ["main.bean", 2],
+      ]);
+      expect(
+        located(
+          [cycle(own), cycle(plain, ["main.bean", 2])],
+          files('include "*.bean"\ninclude "main.bean"\n'),
+        ).map(place),
+      ).toEqual([
+        ["main.bean", 1],
+        ["main.bean", 2],
+      ]);
+    });
+
+    it("has an error for each of two globs in one file", () => {
+      const out = located(
+        [cycle(own), cycle(own.replace("glob-0", "glob-1"))],
+        {
+          "main.bean": 'include "m*.bean"\ninclude "*.bean"\n',
+          "a.bean": "",
+        },
+      );
+      expect(out.map((error) => [...place(error), error.hint])).toEqual([
+        [
+          "main.bean",
+          1,
+          '"m*.bean" includes this file itself. Remove the include line.',
+        ],
+        [
+          "main.bean",
+          2,
+          '"*.bean" includes this file itself. Write include "a.bean" in its place.',
+        ],
+      ]);
+    });
+
+    it.each<[string, string[], string[], number[]]>([
+      ["a file, then a glob", ["a.bean", "*.bean"], ["a.bean"], [2]],
+      ["a glob, then a file", ["*.bean", "a.bean"], ["a.bean"], [2]],
+      [
+        "a file and two globs",
+        ["a.bean", "a*.bean", "*.bean"],
+        ["a.bean", "a.bean"],
+        [2, 3],
+      ],
+      [
+        "a file three times",
+        ["a.bean", "a.bean", "a.bean"],
+        ["a.bean", "a.bean"],
+        [2, 3],
+      ],
+      [
+        "two files, then a glob",
+        ["a.bean", "b.bean", "*.bean"],
+        ["a.bean", "b.bean"],
+        [3, 3],
+      ],
+    ])("counts each include: %s", (_, targets, repeated, lines) => {
+      const out = located(
+        repeated.map((path) =>
+          engine(`Duplicate filename parsed: "books/${path}"`),
+        ),
+        {
+          "main.bean": targets
+            .map((target) => `include "books/${target}"\n`)
+            .join(""),
+          "books/a.bean": "",
+          "books/b.bean": "",
+        },
+      );
+      expect(out.map(place)).toEqual(lines.map((line) => ["main.bean", line]));
+    });
+
+    it("gives no second error to an include that closes a cycle on the file", () => {
+      const chain = "main.bean -> b.bean -> a.bean";
+      const out = located(
+        [
+          cycle(`${chain} -> \0include-glob-0 -> a.bean`),
+          engine('Duplicate filename parsed: "a.bean"'),
+        ],
+        {
+          "main.bean": 'include "b.bean"\ninclude "z.bean"\n',
+          "b.bean": 'include "a.bean"\n',
+          "a.bean": '\ninclude "a*.bean"\n',
+          "z.bean": '\n\ninclude "a.bean"\n',
+        },
+      );
+      expect(out.map(place)).toEqual([
+        ["a.bean", 2],
+        ["z.bean", 3],
+      ]);
+    });
+
+    it("whose hint leaves out the files that an include before it loads", () => {
+      const out = located(
+        [engine('Duplicate filename parsed: "a.bean"'), cycle(own)],
+        {
+          "main.bean": 'include "a.bean"\ninclude "*.bean"\n',
+          "a.bean": "",
+          "b.bean": "",
+          "c.bean": "",
+        },
+      );
+      expect(out.map((error) => [...place(error), error.hint])).toEqual([
+        ["main.bean", 2, null],
+        [
+          "main.bean",
+          2,
+          `"*.bean" includes this file itself. ${LINE} an include for each file it matches that no error on this line names.`,
+        ],
+      ]);
+    });
+
+    // "Remove the include line." on both would take books/a.bean out.
+    it("whose hints can all be followed at once", () => {
+      const out = located(
+        [
+          engine('Duplicate filename parsed: "books/a.bean"'),
+          cycle(
+            "main.bean -> \0include-glob-1 -> books/i.bean -> \0include-glob-0 -> books/i.bean",
+          ),
+          cycle(own.replace("glob-0", "glob-1")),
+        ],
+        {
+          "main.bean": 'include "**/*.bean"\n',
+          "books/i.bean": '\ninclude "*.bean"\n',
+          "books/a.bean": "",
+        },
+      );
+      expect(out.map((error) => [...place(error), error.hint])).toEqual([
+        ["books/i.bean", 2, null],
+        [
+          "books/i.bean",
+          2,
+          '"*.bean" includes this file itself. Remove the include line.',
+        ],
+        [
+          "main.bean",
+          1,
+          '"**/*.bean" includes this file itself. Write include "*/**/*.bean" in its place.',
+        ],
+      ]);
+    });
+  });
+
   it("puts a Python plugin on its plugin line in the entry point", () => {
     const [error] = locateIncludeAndPluginErrors(
       [
@@ -879,7 +1211,7 @@ describe("locateIncludeAndPluginErrors", () => {
     );
     const out = locateIncludeAndPluginErrors(
       [located, unplaced],
-      { "main.bean": "" },
+      { "main.bean": "", "x.bean": "" },
       "main.bean",
     );
     expect(out).toEqual([located, unplaced]);

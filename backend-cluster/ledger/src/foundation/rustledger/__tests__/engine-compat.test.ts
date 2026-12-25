@@ -275,6 +275,16 @@ describe("asParseErrors", () => {
       ["P0012", "main.bean", 4, "third"],
     ]);
   });
+
+  // w23-routine/534: beside a syntax error the cycle was listed twice, once
+  // with the file the service made for a glob in its message.
+  it("places no include cycle, which the load reports itself", () => {
+    const message =
+      'Duplicate filename parsed: "main.bean" (include cycle: main.bean -> \0include-glob-0 -> main.bean)';
+    expect(
+      shape(asParseErrors([error({ file: "\0include-glob-0", message })])),
+    ).toEqual([[null, null, null, message]]);
+  });
 });
 
 describe("asQueryResult", () => {

@@ -26,7 +26,7 @@ function escapeGlob(text: string): string {
  * `path` as an include target the engine reads as that one file: literal,
  * then escaped as a Beancount string.
  */
-function literalTarget(path: string): string {
+export function literalTarget(path: string): string {
   return escapeGlob(path).replace(/[\\"]/gu, "\\$&");
 }
 
@@ -121,19 +121,34 @@ const UNREAD_RE =
   /^failed to read file [^\0]*\0(.*): file not found in virtual filesystem: [^\0]*\0\1$/su;
 const LIST_HOP_RE = / -> \0include-glob-\d+/gu;
 
+/** The place of an error in a list file, which is no file of the ledger. */
+const NOWHERE = {
+  file: null,
+  line: null,
+  column: null,
+  end_line: null,
+  end_column: null,
+} as const;
+
 /**
  * The engine's `errors` for {@link withGlobIncludesListed}'s files as it
  * reports the files written: a glob that reaches nothing names its pattern as
- * written, and an include cycle leaves out the list files it went through.
+ * written, and an include cycle leaves out the list files it went through. One
+ * the engine places in a list file, where a glob closes the cycle, comes back
+ * with no place; `locateIncludeAndPluginErrors` puts it on the glob's include
+ * (w23-routine/534).
  */
 export function withGlobIncludesRead(
   errors: BeancountError[],
 ): BeancountError[] {
-  if (!errors.some((error) => error.message.includes("\0"))) return errors;
+  const namesList = ({ file, message }: BeancountError) =>
+    message.includes("\0") || file?.startsWith(GLOB_LIST_KEY) === true;
+  if (!errors.some(namesList)) return errors;
   return errors.map((error) =>
-    error.message.includes("\0")
+    namesList(error)
       ? {
           ...error,
+          ...(error.file?.startsWith(GLOB_LIST_KEY) && NOWHERE),
           message: error.message
             .replace(
               UNMATCHED_RE,
