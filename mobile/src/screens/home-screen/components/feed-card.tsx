@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import {
-  Linking,
+  ActivityIndicator,
   Pressable,
   StyleSheet,
   Text,
@@ -8,9 +8,9 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { ColorTheme } from "@/types/theme-props";
-import { withAppMarker } from "@/common/site-url";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
-import { fontSizes, fontWeights } from "@/common/theme";
+import { fontSizes, fontWeights, useTheme } from "@/common/theme";
+import { useDebouncedValue } from "@/common/hooks/use-debounced-value";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { partSeparator } from "@/common/number-locale";
@@ -29,16 +29,21 @@ import {
   feedCardIsEmpty,
   feedRowDetail,
   sortFeedItems,
+  type FeedRowAction,
 } from "./feed-logic";
-import { useApolloClient } from "@apollo/client";
+import { useOpenFeedRow } from "../hooks/use-open-feed-row";
 import { useCurrentUser } from "@/common/hooks/use-current-user";
-import { sessionVar } from "@/common/vars";
 import { getServerUrl } from "@/common/vars/server-url";
-import { openAppLinkTarget } from "@/common/app-links/open-app-link";
 import { CardLoadFailure } from "@/components/card-load-failure";
 import { selectCardLoadState } from "@/common/apollo/card-load-state";
 
 const FEED_LIMIT = 5;
+
+/**
+ * How long a row's ledger is checked before the row shows a spinner. Checks
+ * take 0.2 to 0.7 s, and a spinner for those would only flash.
+ */
+const SPINNER_AFTER_MS = 1000;
 
 const getStyles = (theme: ColorTheme) =>
   StyleSheet.create({
@@ -65,6 +70,17 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black80,
       textAlign: LEADING_TEXT_ALIGN,
     },
+    hidden: {
+      opacity: 0,
+    },
+    // The 20 pt spinner at the 15 pt height of the line it stands in for.
+    spinner: {
+      position: "absolute",
+      top: 0,
+      bottom: 0,
+      start: -2.5,
+      transform: [{ scale: 0.75 }],
+    },
   });
 
 type FeedRowProps = {
@@ -75,6 +91,9 @@ type FeedRowProps = {
   subtitle: string | null;
   byline: string | null;
   isFirst: boolean;
+  /** Its ledger is being checked. */
+  opening: boolean;
+  onOpen: (action: FeedRowAction) => void;
 };
 
 function FeedRow({
@@ -85,38 +104,17 @@ function FeedRow({
   subtitle,
   byline,
   isFirst,
+  opening,
+  onOpen,
 }: FeedRowProps) {
   // Keyed on the text size: iOS keeps a Text's old measurement when it
   // changes with the app open (mobile/AGENTS.md; w21/015).
   const { fontScale } = useWindowDimensions();
   const styles = useThemeStyle(getStyles);
+  const theme = useTheme().colorTheme;
   const { t, locale } = useTranslations();
-  const client = useApolloClient();
+  const showsSpinner = useDebouncedValue(opening, SPINNER_AFTER_MS) && opening;
   const action = feedRowAction(link, getServerUrl());
-
-  const handlePress = () => {
-    if (action?.kind === "external") {
-      void Linking.openURL(withAppMarker(action.url));
-    } else if (action?.kind === "ledger") {
-      const account = sessionVar();
-      if (!account) return;
-      void openAppLinkTarget({
-        client,
-        target: action.target,
-        sourceUrl: action.sourceUrl,
-        // By user and server: a token refresh replaces the session object.
-        isCurrentSession: () => {
-          const latest = sessionVar();
-          return (
-            !!latest &&
-            latest.userId === account.userId &&
-            latest.serverUrl === account.serverUrl
-          );
-        },
-        navigation: "push",
-      });
-    }
-  };
 
   // The count first, in the app's language: it was the cut-off last line
   // (w21/716).
@@ -136,8 +134,9 @@ function FeedRow({
     <Pressable
       // No `disabled`: it adds the not-enabled trait, so a row with nothing to
       // open read "dimmed" (w21/851); no handler is enough.
-      onPress={action ? handlePress : undefined}
+      onPress={action ? () => onOpen(action) : undefined}
       accessibilityRole={action ? "button" : undefined}
+      accessibilityState={{ busy: opening }}
       style={[styles.row, isFirst && styles.firstRow]}
     >
       <Text key={`title-${fontScale}`} style={styles.title} numberOfLines={2}>
@@ -153,9 +152,23 @@ function FeedRow({
         </Text>
       ) : null}
       <View style={styles.meta}>
-        <Text key={`meta-${fontScale}`} style={styles.metaText}>
+        {/* The spinner takes this line's place and keeps its room. */}
+        <Text
+          key={`meta-${fontScale}`}
+          style={[styles.metaText, showsSpinner && styles.hidden]}
+        >
           {metaText}
         </Text>
+        {showsSpinner ? (
+          <ActivityIndicator
+            // `busy` above says it, not in the device's language.
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            size="small"
+            color={theme.primary}
+            style={styles.spinner}
+          />
+        ) : null}
       </View>
     </Pressable>
   );
@@ -181,6 +194,7 @@ export function FeedCard({
     }
   }, [refreshSignal, refetch]);
 
+  const { openingRow, openRow } = useOpenFeedRow();
   const { user, displayName } = useCurrentUser();
   const items = sortFeedItems(data?.getFeed?.items ?? []);
   const loadState = selectCardLoadState({
@@ -218,6 +232,8 @@ export function FeedCard({
                 names: [displayName, user?.email?.split("@")[0]],
               })}
               isFirst={index === 0}
+              opening={openingRow === item.id}
+              onOpen={(action) => void openRow(item.id, action)}
             />
           ))}
         </FadeInView>

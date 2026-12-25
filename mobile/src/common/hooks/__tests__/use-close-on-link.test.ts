@@ -46,7 +46,11 @@ function load() {
       own = [ref, deps, cleanup];
     };
   };
-  return { mount, close: exports.closeOpenOverlays as () => Promise<void> };
+  return {
+    mount,
+    close: exports.closeOpenOverlays as () => Promise<void>,
+    listen: exports.onOverlayOrLink as (listener: () => void) => () => void,
+  };
 }
 const says = (name: string) => () => void log.push(name);
 
@@ -98,5 +102,24 @@ describe("following a link", () => {
     mount()(true, says("sheet"));
     await close();
     expect(log).toEqual(["sheet"]);
+  });
+});
+
+describe("a screen waiting for something of its own", () => {
+  it("hears of every overlay that opens and link that is followed, until it stops", async () => {
+    const { mount, close, listen } = load();
+    const drawer = mount();
+    drawer(false, says("drawer"));
+    const stop = listen(says("heard"));
+    expect(log).toEqual([]);
+    drawer(true, says("drawer"));
+    expect(log).toEqual(["heard"]);
+    drawer(false, says("drawer"));
+    expect(log).toEqual(["heard"]);
+    await close();
+    expect(log).toEqual(["heard", "heard"]);
+    stop();
+    drawer(true, says("drawer"));
+    expect(log).toEqual(["heard", "heard"]);
   });
 });

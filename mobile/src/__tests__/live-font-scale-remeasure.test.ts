@@ -7578,7 +7578,12 @@ const KEYED_TEXTS: [string, string[]][] = [
   [
     "screens/home-screen/components/feed-card.tsx",
     // The commit message under a ledger row is a second metaText (w21/599).
-    ["{styles.title}", "{styles.metaText}", "{styles.metaText}"],
+    // Its last line is hidden under a spinner while the row opens.
+    [
+      "{styles.title}",
+      "{styles.metaText}",
+      "{[styles.metaText, showsSpinner && styles.hidden]}",
+    ],
   ],
   [
     // A file row's name and dimmed note (w22/008), plus the subfolder

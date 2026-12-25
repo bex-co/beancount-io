@@ -1,4 +1,4 @@
-import { ApolloClient } from "@apollo/client";
+import type { ApolloClient, ApolloError } from "@apollo/client";
 import { router, type Href } from "expo-router";
 import { InteractionManager, Linking } from "react-native";
 import {
@@ -18,7 +18,8 @@ import type { AppLinkTarget } from "./resolve-app-link";
 export { isOAuthCallbackUrl } from "./oauth-callback-url";
 
 export type OpenAppLinkResult =
-  { ok: true } | { ok: false; reason: "unreadable" | "aborted" };
+  | { ok: true }
+  | { ok: false; reason: "unreadable" | "unreachable" | "aborted" };
 
 /**
  * Wait until the root navigators (esp. iOS NativeTabs) have finished their
@@ -125,12 +126,19 @@ export async function openScreenLink(
 /**
  * Select the target ledger via the same readability probe as ledger discovery,
  * then navigate. On failure leave the current selection intact and open the
- * original URL in the browser.
+ * original URL in the browser. A `push` whose check got no answer stays put
+ * instead, for its caller to say so: that says nothing about the ledger, and
+ * the browser would be as offline.
  */
 export async function openAppLinkTarget(args: {
   client: ApolloClient<object>;
   target: AppLinkTarget;
   sourceUrl: string;
+  /**
+   * Whether to go on, asked after every wait. False once the session or the
+   * link is no longer the current one, or, for a link tapped inside the app,
+   * once the user has moved on. Nothing opens and no ledger is selected then.
+   */
   isCurrentSession: () => boolean;
   /**
    * `push` for a link tapped inside the app, so Back returns to where it was;
@@ -170,15 +178,17 @@ export async function openAppLinkTarget(args: {
       fetchPolicy: "network-only",
     });
     target = canonicalAppLinkTarget(target, data?.getLedger?.id);
-  } catch {
-    if (isCurrentSession()) {
-      if (handedToBrowser.size > 50) handedToBrowser.clear();
-      // The marked URL is the one Android hands back, so both are remembered.
-      const browserUrl = withAppMarker(sourceUrl);
-      handedToBrowser.set(sourceUrl, Date.now());
-      handedToBrowser.set(browserUrl, Date.now());
-      await Linking.openURL(browserUrl);
+  } catch (error) {
+    if (!isCurrentSession()) return { ok: false, reason: "aborted" };
+    if (!incoming && (error as ApolloError).networkError) {
+      return { ok: false, reason: "unreachable" };
     }
+    if (handedToBrowser.size > 50) handedToBrowser.clear();
+    // The marked URL is the one Android hands back, so both are remembered.
+    const browserUrl = withAppMarker(sourceUrl);
+    handedToBrowser.set(sourceUrl, Date.now());
+    handedToBrowser.set(browserUrl, Date.now());
+    await Linking.openURL(browserUrl);
     return { ok: false, reason: "unreadable" };
   }
 
