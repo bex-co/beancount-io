@@ -30,7 +30,10 @@ export function normalizeListSearchText(
         ? String(value)
         : undefined;
   if (text === undefined) return undefined;
-  const bounded = text.slice(0, maxLength);
+  // The bound is in characters (code points): a UTF-16 cut could halve an
+  // astral character the reader just typed.
+  const bounded =
+    text.length <= maxLength ? text : [...text].slice(0, maxLength).join("");
   return bounded.length > 0 ? bounded : undefined;
 }
 

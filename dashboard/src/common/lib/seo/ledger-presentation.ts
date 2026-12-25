@@ -46,8 +46,14 @@ function readmeIntroduction(markdown?: string | null): string {
       .replace(/[`*_~]/g, "")
       .replace(/\s+/g, " ")
       .trim();
-    if (text)
-      return text.length > 240 ? `${text.slice(0, 237).trimEnd()}…` : text;
+    if (text) {
+      // The 240 bound is in characters (code points): a UTF-16 cut could
+      // halve an astral character at the boundary.
+      const chars = [...text];
+      return chars.length > 240
+        ? `${chars.slice(0, 237).join("").trimEnd()}…`
+        : text;
+    }
   }
   return "";
 }
