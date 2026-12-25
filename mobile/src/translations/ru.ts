@@ -844,9 +844,9 @@ export const ru: Translations = {
   },
   budgetNoBudgetsFound: "Бюджеты не найдены",
   budgetNoBudgetsFoundDescription:
-    "Задайте цель для любого счёта, чтобы начать отслеживание.",
+    "Задайте цель для счёта доходов или расходов, чтобы начать отслеживание.",
   budgetEmptyStateCta: "Добавить первый бюджет",
-  budgetPanelEmpty: "Задайте цель для счёта",
+  budgetPanelEmpty: "Задайте цель по доходам или расходам",
   budgetPanelEmptyGuest: "Войдите, чтобы задать цели расходов",
   budgetPanelEmptyReader: "В этой книге нет бюджетов",
   budgetNoBudgetsFoundReader: "В этой книге не заданы цели по расходам.",

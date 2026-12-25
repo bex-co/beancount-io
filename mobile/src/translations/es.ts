@@ -847,9 +847,9 @@ export const es: Translations = {
   },
   budgetNoBudgetsFound: "No se encontraron presupuestos",
   budgetNoBudgetsFoundDescription:
-    "Define un objetivo para cualquier cuenta y empieza a hacer seguimiento.",
+    "Define un objetivo para una cuenta de ingresos o de gastos y empieza a hacer seguimiento.",
   budgetEmptyStateCta: "Añadir tu primer presupuesto",
-  budgetPanelEmpty: "Define un objetivo para una cuenta",
+  budgetPanelEmpty: "Define un objetivo de ingresos o de gastos",
   budgetPanelEmptyGuest: "Inicia sesión para fijar objetivos de gasto",
   budgetPanelEmptyReader: "Este libro no tiene presupuestos",
   budgetNoBudgetsFoundReader:

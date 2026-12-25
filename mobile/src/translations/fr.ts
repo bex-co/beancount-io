@@ -850,9 +850,9 @@ export const fr: Translations = {
   },
   budgetNoBudgetsFound: "Aucun budget trouvé",
   budgetNoBudgetsFoundDescription:
-    "Définissez un objectif pour n’importe quel compte pour commencer le suivi.",
+    "Définissez un objectif pour un compte de revenus ou de dépenses afin de commencer le suivi.",
   budgetEmptyStateCta: "Ajouter votre premier budget",
-  budgetPanelEmpty: "Définir un objectif pour un compte",
+  budgetPanelEmpty: "Définir un objectif de revenus ou de dépenses",
   budgetPanelEmptyGuest: "Connectez-vous pour fixer des objectifs de dépenses",
   budgetPanelEmptyReader: "Ce registre n'a pas de budgets",
   budgetNoBudgetsFoundReader:

@@ -850,9 +850,9 @@ export const sk: Translations = {
   },
   budgetNoBudgetsFound: "Žiadne rozpočty nenájdené",
   budgetNoBudgetsFoundDescription:
-    "Nastavte cieľ pre ľubovoľný účet a začnite sledovať.",
+    "Nastavte cieľ pre účet príjmov alebo výdavkov a začnite sledovať.",
   budgetEmptyStateCta: "Pridať prvý rozpočet",
-  budgetPanelEmpty: "Nastavte cieľ pre účet",
+  budgetPanelEmpty: "Nastavte cieľ pre príjmy alebo výdavky",
   budgetPanelEmptyGuest: "Prihláste sa a nastavte ciele výdavkov",
   budgetPanelEmptyReader: "Táto kniha nemá žiadne rozpočty",
   budgetNoBudgetsFoundReader:

@@ -852,9 +852,9 @@ export const en = {
   },
   budgetNoBudgetsFound: "No budgets found",
   budgetNoBudgetsFoundDescription:
-    "Set a spending target for any account to start tracking against it.",
+    "Set a target for an income or expense account to start tracking against it.",
   budgetEmptyStateCta: "Add your first budget",
-  budgetPanelEmpty: "Set a spending target for any account",
+  budgetPanelEmpty: "Set a target for income or expenses",
   budgetPanelEmptyGuest: "Sign in to set spending targets",
   budgetPanelEmptyReader: "This ledger has no budgets",
   budgetNoBudgetsFoundReader:

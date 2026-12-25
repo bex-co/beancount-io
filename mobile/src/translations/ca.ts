@@ -852,9 +852,9 @@ export const ca: Translations = {
   },
   budgetNoBudgetsFound: "No s'ha trobat cap pressupost",
   budgetNoBudgetsFoundDescription:
-    "Definiu un objectiu per a qualsevol compte per començar-ne el seguiment.",
+    "Definiu un objectiu per a un compte d'ingressos o de despeses per començar-ne el seguiment.",
   budgetEmptyStateCta: "Afegeix el vostre primer pressupost",
-  budgetPanelEmpty: "Defineix un objectiu per a un compte",
+  budgetPanelEmpty: "Defineix un objectiu d'ingressos o de despeses",
   budgetPanelEmptyGuest: "Inicieu la sessió per fixar objectius de despesa",
   budgetPanelEmptyReader: "Aquest llibre no té pressupostos",
   budgetNoBudgetsFoundReader:

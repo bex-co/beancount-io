@@ -830,9 +830,9 @@ export const bg: Translations = {
   },
   budgetNoBudgetsFound: "Не са намерени бюджети",
   budgetNoBudgetsFoundDescription:
-    "Задайте цел за която и да е сметка, за да започнете проследяване.",
+    "Задайте цел за сметка за приходи или разходи, за да започнете проследяване.",
   budgetEmptyStateCta: "Добавете първия си бюджет",
-  budgetPanelEmpty: "Задайте цел за сметка",
+  budgetPanelEmpty: "Задайте цел за приходи или разходи",
   budgetPanelEmptyGuest: "Влезте, за да зададете цели за разходите",
   budgetPanelEmptyReader: "Този регистър няма бюджети",
   budgetNoBudgetsFoundReader: "В този регистър не са зададени цели за разходи.",

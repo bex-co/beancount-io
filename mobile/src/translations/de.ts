@@ -854,9 +854,9 @@ export const de: Translations = {
   },
   budgetNoBudgetsFound: "Keine Budgets gefunden",
   budgetNoBudgetsFoundDescription:
-    "Legen Sie für ein beliebiges Konto ein Ziel fest, um es zu verfolgen.",
+    "Legen Sie für ein Einnahmen- oder Ausgabenkonto ein Ziel fest, um es zu verfolgen.",
   budgetEmptyStateCta: "Erstes Budget hinzufügen",
-  budgetPanelEmpty: "Für ein Konto ein Ziel festlegen",
+  budgetPanelEmpty: "Ziel für Einnahmen oder Ausgaben festlegen",
   budgetPanelEmptyGuest: "Melden Sie sich an, um Ausgabenziele festzulegen",
   budgetPanelEmptyReader: "Dieses Hauptbuch hat keine Budgets",
   budgetNoBudgetsFoundReader:

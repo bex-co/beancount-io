@@ -95,3 +95,48 @@ describe("reportsThroughLatestMonth", () => {
     }
   });
 });
+
+// w23-routine/526: Home and Budget invited "a spending target for any account",
+// and Add Budget takes only income and expense accounts (w23-routine/521).
+describe("the invitations to a first budget", () => {
+  const INCOME_AND_EXPENSES: Record<string, [RegExp, RegExp]> = {
+    en: [/income/, /expense/],
+    bg: [/приходи/, /разходи/],
+    ca: [/ingressos/, /despeses/],
+    de: [/Einnahmen/, /Ausgaben/],
+    es: [/ingresos/, /gastos/],
+    fa: [/درآمد/, /هزینه/],
+    fr: [/revenus/, /dépenses/],
+    nl: [/inkomsten/, /uitgaven/],
+    pt: [/receitas/, /despesas/],
+    ru: [/доход/, /расход/],
+    sk: [/príjm/, /výdavk/],
+    uk: [/доход/, /витрат/],
+    zh: [/收入/, /支出/],
+  };
+
+  it("name income and expenses in the words of Add Budget's own sentence, in every language", () => {
+    const missing: string[] = [];
+    for (const locale of translationLocales()) {
+      for (const key of [
+        "budgetAccountsOnly",
+        "budgetNoBudgetsFoundDescription",
+        "budgetPanelEmpty",
+      ]) {
+        const text: string = catalogOf(locale)[key];
+        if (!INCOME_AND_EXPENSES[locale]?.every((noun) => noun.test(text))) {
+          missing.push(`${locale}.${key}: ${text}`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("do not call the target one for spending, which an income account's is not", () => {
+    const en = catalogOf("en");
+    expect(en.budgetPanelEmpty).toBe("Set a target for income or expenses");
+    expect(en.budgetNoBudgetsFoundDescription).toBe(
+      "Set a target for an income or expense account to start tracking against it.",
+    );
+  });
+});

@@ -842,9 +842,9 @@ export const uk: Translations = {
   },
   budgetNoBudgetsFound: "Бюджети не знайдено",
   budgetNoBudgetsFoundDescription:
-    "Задайте ціль для будь-якого рахунку, щоб почати відстеження.",
+    "Задайте ціль для рахунку доходів чи витрат, щоб почати відстеження.",
   budgetEmptyStateCta: "Додати перший бюджет",
-  budgetPanelEmpty: "Задайте ціль для рахунку",
+  budgetPanelEmpty: "Задайте ціль щодо доходів чи витрат",
   budgetPanelEmptyGuest: "Увійдіть, щоб встановити цілі витрат",
   budgetPanelEmptyReader: "У цій книзі немає бюджетів",
   budgetNoBudgetsFoundReader: "У цій книзі не задано цілей щодо витрат.",

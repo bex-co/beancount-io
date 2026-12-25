@@ -820,9 +820,9 @@ export const fa: Translations = {
   },
   budgetNoBudgetsFound: "هیچ بودجه‌ای یافت نشد",
   budgetNoBudgetsFoundDescription:
-    "برای هر حسابی یک هدف تعیین کنید تا پیگیری آغاز شود.",
+    "برای یک حساب درآمد یا هزینه هدفی تعیین کنید تا پیگیری آغاز شود.",
   budgetEmptyStateCta: "افزودن اولین بودجه",
-  budgetPanelEmpty: "برای یک حساب هدف تعیین کنید",
+  budgetPanelEmpty: "برای درآمد یا هزینه هدف تعیین کنید",
   budgetPanelEmptyGuest: "برای تعیین هدف هزینه وارد شوید",
   budgetPanelEmptyReader: "این دفتر بودجه‌ای ندارد",
   budgetNoBudgetsFoundReader: "در این دفتر هدف هزینه‌ای تعیین نشده است.",

@@ -2898,7 +2898,7 @@ describe("BudgetScreen live font-scale remeasurement", () => {
     budgetLoadFailed: "Couldn't load budgets.",
     budgetNoBudgetsFound: "No budgets found",
     budgetNoBudgetsFoundDescription:
-      "Set a spending target for any account to start tracking against it.",
+      "Set a target for an income or expense account to start tracking against it.",
     budgetNoBudgetsFoundReader: "This ledger has no budgets yet.",
     budgetEmptyStateCta: "Add your first budget",
   };
@@ -3008,7 +3008,7 @@ describe("BudgetScreen live font-scale remeasurement", () => {
 
     expect(textsBefore.map(textOf)).toEqual([
       "No budgets found",
-      "Set a spending target for any account to start tracking against it.",
+      "Set a target for an income or expense account to start tracking against it.",
     ]);
     expect(textsEnlarged.map(textOf)).toEqual(textsBefore.map(textOf));
     expect(textsRestored.map(textOf)).toEqual(textsBefore.map(textOf));

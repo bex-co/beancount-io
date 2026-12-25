@@ -837,9 +837,9 @@ export const nl: Translations = {
   },
   budgetNoBudgetsFound: "Geen budgetten gevonden",
   budgetNoBudgetsFoundDescription:
-    "Stel voor een willekeurige rekening een doel in om te gaan volgen.",
+    "Stel voor een inkomsten- of uitgavenrekening een doel in om te gaan volgen.",
   budgetEmptyStateCta: "Je eerste budget toevoegen",
-  budgetPanelEmpty: "Stel een doel in voor een rekening",
+  budgetPanelEmpty: "Stel een doel in voor inkomsten of uitgaven",
   budgetPanelEmptyGuest: "Meld je aan om uitgavendoelen in te stellen",
   budgetPanelEmptyReader: "Dit grootboek heeft geen budgetten",
   budgetNoBudgetsFoundReader:
