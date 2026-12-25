@@ -3,6 +3,7 @@ import path from "path";
 import vm from "vm";
 import ts from "typescript";
 import * as dynamicType from "../../../../common/theme/dynamic-type";
+import * as spacing from "../../../../common/theme/spacing";
 
 // Executes the real account-journal empty state. The first load used to be a
 // bare centered spinner under "Transactions" (w21/005); it is now skeleton
@@ -45,7 +46,7 @@ function load(): Record<string, (props: Record<string, unknown>) => Node> {
     "@/common/theme": {
       fontSizes: {},
       gutter: 16,
-      sectionHeaderPaddingVertical: 6,
+      sectionHeaderPaddingVertical: spacing.sectionHeaderPaddingVertical,
       prefersStackedLayout: dynamicType.prefersStackedLayout,
     },
     "@/common/hooks/use-theme-style": { useThemeStyle: (fn: any) => fn({}) },
@@ -136,18 +137,103 @@ describe("AccountJournalListEmpty", () => {
     );
   });
 
-  it("restacks its rows at accessibility text sizes like AccountEntryRow", () => {
+  const at = (scale: number): Node => {
+    fontScale = scale;
+    const skeleton = AccountJournalSkeleton({});
     fontScale = 1;
-    const rowAt = () =>
-      findAll(
-        AccountJournalSkeleton({}),
-        (node) =>
-          node.type === "View" && flat(node.props.style).paddingVertical === 12,
-      )[0];
-    expect(flat(rowAt().props.style).flexDirection).toBe("row");
-    fontScale = 2;
-    expect(flat(rowAt().props.style).flexDirection).toBe("column");
-    fontScale = 1;
+    return skeleton;
+  };
+  const views = (tree: Node, match: (style: Record<string, any>) => boolean) =>
+    findAll(
+      tree,
+      (node) => node.type === "View" && match(flat(node.props.style)),
+    );
+  const rowsAt = (scale: number) =>
+    views(at(scale), (style) => style.paddingVertical === 12);
+  const headersAt = (scale: number) =>
+    views(at(scale), (style) => style.justifyContent === "space-between");
+  // iOS: default, xxxLarge, then AX1 and AX2 (`dynamic-type.ts`).
+  const ORDINARY = [1, 1.353];
+  const ACCESSIBILITY = [1.786, 2.143];
+
+  it("restacks rows and date headers at accessibility text sizes, as the loaded list does", () => {
+    for (const [scales, direction] of [
+      [ORDINARY, "row"],
+      [ACCESSIBILITY, "column"],
+    ] as const) {
+      for (const scale of scales) {
+        const blocks = [...rowsAt(scale), ...headersAt(scale)];
+        expect(blocks.length).toBe(6 + 2);
+        for (const block of blocks) {
+          expect(flat(block.props.style).flexDirection).toBe(direction);
+        }
+      }
+    }
+  });
+
+  // w23-routine/530: the icon and title kept the row's `flex: 1` in the column.
+  // On a page of fixed height (`LedgerOpening`) that is a height of 0, and the
+  // icon lay over the bars for the change and the balance.
+  it("gives no block of a stacked column a flex height", () => {
+    for (const scale of ACCESSIBILITY) {
+      const columns = views(at(scale), (s) => s.flexDirection === "column");
+      expect(columns.length >= 6).toBe(true);
+      for (const block of columns.flatMap((column) => column.children)) {
+        const { flex, flexGrow, flexBasis } = flat((block as Node).props.style);
+        expect([flex, flexGrow, flexBasis]).toEqual([
+          undefined,
+          undefined,
+          undefined,
+        ]);
+      }
+    }
+    // Beside the figures it still takes the room they leave, and every tile
+    // keeps its size.
+    for (const scale of ORDINARY) {
+      for (const row of rowsAt(scale)) {
+        expect(flat((row.children[0] as Node).props.style).flex).toBe(1);
+        expect(
+          findAll(row, (node) => node.type === "LoadingTile").map(
+            ({ props }) => props.height ?? flat(props.style).height,
+          ),
+        ).toEqual([40, 16, 15, 11]);
+      }
+    }
+  });
+
+  // The list must not jump when the rows arrive: heights in points measured on
+  // the iPhone 17e for a one-line name.
+  it("is about as tall as the rows and date headers that replace it", () => {
+    const height = (node: Node): number => {
+      const style = flat(node.props.style) as Record<string, number>;
+      const inner = (node.children as Node[]).map(height);
+      const content =
+        (node.props.height as number | undefined) ??
+        style.height ??
+        (flat(node.props.style).flexDirection === "row"
+          ? Math.max(...inner)
+          : inner.reduce((sum, each) => sum + each, 0));
+      return (
+        content +
+        2 * (style.paddingVertical ?? 0) +
+        2 * (style.marginVertical ?? 0) +
+        (style.marginTop ?? 0) +
+        (style.marginBottom ?? 0)
+      );
+    };
+    // [text size, a row, a date header] of the loaded list.
+    for (const [scale, row, header] of [
+      [1, 64, 32],
+      [1.786, 116, 66],
+      [2.143, 117, 71],
+    ]) {
+      for (const each of rowsAt(scale)) {
+        expect(Math.abs(height(each) - row) <= 4).toBe(true);
+      }
+      for (const each of headersAt(scale)) {
+        expect(Math.abs(height(each) - header) <= 4).toBe(true);
+      }
+    }
   });
 });
 
