@@ -193,6 +193,13 @@ def _states_units(leg: Any) -> bool:
     return isinstance(getattr(leg.units, "number", None), Decimal)
 
 
+def _units_text(leg: Any) -> str:
+    """A posting's units as typed: `5.00 USD`, `USD` with the number left open, or nothing with no amount."""
+    number = format(leg.units.number, "f") if _states_units(leg) else ""
+    currency = getattr(leg.units, "currency", None)
+    return f"{number} {currency}".strip() if isinstance(currency, str) else number
+
+
 def _states_cost(leg: Any) -> bool:
     """Whether a posting's cost has a number, which Beancount works out otherwise."""
     return isinstance(write._cost_terms(leg.cost, leg.units)[0], Decimal)
@@ -319,7 +326,11 @@ def _replaces_units(
     if (
         not priced
         and not write._left_over(others)
-        and all(leg.price is None and leg.cost is not None for leg in entry.postings if leg not in others)
+        and all(
+            leg.price is None and leg.cost is not None
+            for leg in entry.postings
+            if leg.units.currency == posting.units.currency
+        )
     ):
         return True
     if priced and not _books_a_gain(written, posting, options):
@@ -542,7 +553,11 @@ def as_errors(
         if not legs:
             # A plugin renamed the account, so the entry is told of as it loaded.
             typed = filled = entry._replace(postings=[_as_typed(leg) for leg in entry.postings])
-            legs = [as_typed for leg, as_typed in zip(entry.postings, filled.postings, strict=True) if leg in unheld]
+            legs = [
+                as_typed
+                for leg, as_typed in zip(entry.postings, filled.postings, strict=True)
+                if any(leg is own for own in unheld)
+            ]
         source = entry.meta if _line(legs[0]) is None else legs[0].meta
         found.append(UnheldLot(source, lead_text(filled, legs, options), entry, typed, filled, legs))
     return found, answered
@@ -612,7 +627,9 @@ def _deed(entry: Any, legs: Sequence[Any], options: Mapping[str, Any]) -> tuple[
     if any(leg.price is not None for leg in legs):
         return _SALE
     others = [leg for leg in entry.postings if getattr(leg.units, "currency", None) != commodity]
-    takers = [leg for leg in entry.postings if leg.account != giver and _units(leg) > 0 and leg not in others]
+    takers = [
+        leg for leg in entry.postings if leg.account != giver and _units(leg) > 0 and leg.units.currency == commodity
+    ]
     given, taken = (
         {write._cost_terms(leg.cost, leg.units)[0] for leg in own if leg.cost is not None} for own in (legs, takers)
     )
@@ -856,13 +873,12 @@ class NoLot:
         for leg in added:
             if (own := dated.get(_line(leg))) is not None:
                 written += [shlex.quote(text) for text in own]
-            elif leg in blank:
-                written.append(f"{shlex.quote(account)} with no amount")
-            else:
+            elif units := _units_text(leg):
                 cost = "" if leg.cost is None else f" {spec_text(leg.cost)}"
                 price = "" if leg.price is None else " {} {} {}".format(*self._price_text(leg))
-                units = f"{format(leg.units.number, 'f')} {leg.units.currency}"
                 written.append(shlex.quote(f"{account} {units}{cost}{price}"))
+            else:
+                written.append(f"{shlex.quote(account)} with no amount")
         if not blank and all(map(_states_cost, back)) and self._off(cover.lots, dated):
             return None
         each = "in the posting" if len(written) == 1 else "in each posting"
@@ -871,7 +887,7 @@ class NoLot:
             notes.insert(1, f"Name that lot's date in the other new units as well: {_and(beside)}.")
             kept = [leg for leg in kept if _line(leg) not in dated]
         if kept:
-            notes.append(write._keep_others(next((leg.account for leg in kept if leg in blank), None)))
+            notes.append(write._keep_others(next((leg.account for leg in kept if not _states_units(leg)), None)))
         return " ".join(notes) + self._unbooked(account)
 
     def _price_text(self, leg: Any) -> tuple[str, str, str]:
@@ -993,11 +1009,18 @@ class NoLot:
         # amount, or where these cost what was typed.
         given = {_line(leg) for leg in self.legs}
         others = [leg for leg in self.typed.postings if _line(leg) not in given]
-        blank = [leg for leg in others if not isinstance(getattr(leg.units, "number", None), Decimal)]
-        gains = self._income
-        if blank and blank != [gains]:
-            return ""
+        blank = [leg for leg in others if not _states_units(leg)]
         root = self.books.options.get("name_income", "Income")
+        gains = self._income
+        income = [leg for leg in others if _root(leg.account) == root]
+        if blank and (len(blank) > 1 or not any(leg is blank[0] for leg in income)):
+            return ""
+        if blank and len(income) > 1:
+            # It takes what the gain stated beside it leaves, which may be nothing (w1/743).
+            stated = [leg for leg in others if leg is not blank[0]]
+            if write._left_over([*write._reductions(lots), *stated]) != {}:
+                return ""
+            return f", and leave out the {blank[0].account} with no amount, since nothing is left for it"
         cost = sum((lot.units * lot.cost.number for lot in lots), Decimal(0))
         fetched = write._sale_proceeds(self.entry, self.legs, root, None)[1]
         if gains is None:
@@ -1045,7 +1068,7 @@ class NoLot:
             hints.append(self._from_holders(holders))
         # A short is sold for money: units swapped for others at a cost are a renamed coin or a merger.
         swapped = any(leg.price is None for leg in self.legs) and any(
-            leg.cost is not None and _units(leg) > 0 for leg in self.entry.postings if leg not in self.legs
+            leg.cost is not None and _units(leg) > 0 for leg in self.entry.postings
         )
         # What the account buys later would not be booked beside one either.
         if bought := self._bought_in:
