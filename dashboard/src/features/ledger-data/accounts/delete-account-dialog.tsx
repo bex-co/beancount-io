@@ -24,6 +24,7 @@ import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { servedEntryText } from "@/common/lib/beancount/served-entry-text";
 import type { AccountDirective } from "./types";
 
 const PREVIEW_LINE_HEIGHT = 20;
@@ -278,7 +279,7 @@ export function DeleteAccountDialog({
               )}
               <DirectivePreview
                 ariaLabel={t("page.accounts.openDirectiveSource")}
-                source={openCtx.slice ?? ""}
+                source={servedEntryText(openCtx.slice ?? "")}
                 theme={editorTheme}
               />
             </>
@@ -298,7 +299,7 @@ export function DeleteAccountDialog({
               )}
               <DirectivePreview
                 ariaLabel={t("page.accounts.closeDirectiveSource")}
-                source={closeCtx.slice ?? ""}
+                source={servedEntryText(closeCtx.slice ?? "")}
                 theme={editorTheme}
               />
             </>

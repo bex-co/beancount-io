@@ -537,6 +537,12 @@ const zhJournal: Record<string, TranslationEntry> = {
     message: "源已被修改",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "此条目的某一行中含有回车符。编辑器将其显示为换行，保存后会以换行符取代。",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "条目保存成功",
     description: "Toast shown after saving an entry",

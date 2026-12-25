@@ -538,6 +538,12 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "소스가 수정되었습니다",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "이 항목에는 줄 중간에 캐리지 리턴 문자가 있습니다. 편집기에서는 줄바꿈으로 표시되며, 저장하면 줄바꿈으로 바뀝니다.",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "항목이 성공적으로 저장되었습니다.",
     description: "Toast shown after saving an entry",

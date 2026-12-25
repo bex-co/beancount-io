@@ -583,6 +583,12 @@ const esJournal: Record<string, TranslationEntry> = {
     message: "La fuente ha sido modificada.",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "Este asiento tiene un retorno de carro dentro de una línea. El editor lo muestra como un salto de línea y, al guardar, lo sustituye por un salto de línea.",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "Entrada guardada exitosamente",
     description: "Toast shown after saving an entry",

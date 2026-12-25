@@ -31,7 +31,8 @@ vi.mock("@/common/providers/theme-provider", () => ({
 }));
 vi.mock("@/common/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 // Monaco cannot run in jsdom; a textarea honours the same value, change and
-// readOnly contract the panel gives the editor.
+// readOnly contract the panel gives the editor. Like Monaco it shows every
+// `\r` as a line break, and gives a CRLF text back with CRLF throughout.
 vi.mock("@/common/components/monaco-editor", () => ({
   MonacoEditor: ({
     value,
@@ -46,7 +47,13 @@ vi.mock("@/common/components/monaco-editor", () => ({
       aria-label="Entry source"
       value={value}
       readOnly={options?.readOnly}
-      onChange={(event) => onChange?.(event.target.value)}
+      onChange={({ target }) =>
+        onChange?.(
+          value.includes("\r\n")
+            ? target.value.replaceAll("\n", "\r\n")
+            : target.value,
+        )
+      }
     />
   ),
 }));
@@ -116,7 +123,7 @@ function entryClient() {
   return { client, reads, saves };
 }
 
-async function openEntry() {
+async function openEntry(source = SOURCE) {
   const api = entryClient();
   render(
     <ApolloProvider client={api.client}>
@@ -124,9 +131,9 @@ async function openEntry() {
     </ApolloProvider>,
   );
   await waitFor(() => expect(api.reads).toHaveLength(1));
-  act(() => api.reads[0]!.answer(SOURCE, "sha-1"));
+  act(() => api.reads[0]!.answer(source, "sha-1"));
   const editor = await screen.findByLabelText("Entry source");
-  expect(editor).toHaveValue(SOURCE);
+  if (source === SOURCE) expect(editor).toHaveValue(SOURCE);
   // What every write's cache clear does: read the open entry again.
   const refresh = () => {
     void api.client.refetchQueries({ include: "active" }).catch(() => {});
@@ -197,5 +204,93 @@ describe("Entry Context through a cache refresh", () => {
     await waitFor(() => expect(reads).toHaveLength(3));
     act(() => reads[2]!.answer(SOURCE, "sha-1"));
     await waitFor(() => expect(editor).toHaveValue(DRAFT));
+  });
+});
+
+/**
+ * The server cuts a file at `\n`, so an entry of a CRLF file comes with its last
+ * line's `\r`, and the editor showed that as one more, empty line (w23-routine/513).
+ */
+describe("Entry Context in a file with Windows line endings", () => {
+  const LINES = ['2024-01-01 * "Cafe" "Coffee"', "  Assets:Cash  -4 USD"];
+  const SHOWN = LINES.join("\n");
+  const SERVED = `${LINES.join("\r\n")}\r`;
+  const save = () => screen.getByRole("button", { name: /save/i });
+  const type = (editor: HTMLElement, value: string) =>
+    fireEvent.change(editor, { target: { value } });
+
+  it("shows the entry's own lines, and an edit undone by hand turns Save off", async () => {
+    const { editor } = await openEntry(SERVED);
+    expect(editor).toHaveValue(SHOWN);
+    expect(save()).toBeDisabled();
+    type(editor, `${SHOWN}s`);
+    expect(save()).toBeEnabled();
+    type(editor, SHOWN);
+    expect(save()).toBeDisabled();
+  });
+
+  it("turns Save off for an undone edit where the line endings are mixed", async () => {
+    const { editor } = await openEntry(
+      `${LINES[0]}\r\n${LINES[1]}\n  Expenses:Food\r`,
+    );
+    type(editor, `${SHOWN}\n  Expenses:Foods`);
+    expect(save()).toBeEnabled();
+    type(editor, `${SHOWN}\n  Expenses:Food`);
+    expect(save()).toBeDisabled();
+  });
+
+  it("sends an edit of the last line without a stray line break, twice in a row", async () => {
+    const user = userEvent.setup();
+    const { editor, reads, refresh, saves } = await openEntry(SERVED);
+    type(editor, `${SHOWN} ; lunch`);
+    await user.click(save());
+    await waitFor(() => expect(saves).toHaveLength(1));
+    const saved = `${LINES.join("\r\n")} ; lunch`;
+    expect(saves[0]).toEqual({ newContent: saved, sha256sum: "sha-1" });
+
+    refresh();
+    await waitFor(() => expect(reads).toHaveLength(2));
+    act(() => reads[1]!.answer(`${saved}\r`, "sha-2"));
+    await waitFor(() => expect(editor).toHaveValue(`${SHOWN} ; lunch`));
+    expect(save()).toBeDisabled();
+    type(editor, `${SHOWN} ; lunch!`);
+    await user.click(save());
+    await waitFor(() => expect(saves).toHaveLength(2));
+    expect(saves[1]).toEqual({ newContent: `${saved}!`, sha256sum: "sha-2" });
+  });
+
+  it("keeps a draft through a refresh", async () => {
+    const { editor, reads, refresh } = await openEntry(SERVED);
+    type(editor, `${SHOWN} ; draft`);
+    refresh();
+    await waitFor(() => expect(reads).toHaveLength(2));
+    act(() => reads[1]!.answer(`${SERVED.slice(0, -1)} ; newer\r`, "sha-2"));
+    await waitFor(() => expect(save()).toBeEnabled());
+    expect(editor).toHaveValue(`${SHOWN} ; draft`);
+  });
+
+  it("says before a save that a carriage return inside a line becomes a line break", async () => {
+    const warning = /carriage return inside a line/;
+    const user = userEvent.setup();
+    const { editor, saves } = await openEntry(
+      '2024-01-01 * "Cafe" "Order 12\r34"\n  Assets:Cash  -4 USD',
+    );
+    expect(screen.getByText(warning)).toBeVisible();
+    const shown = '2024-01-01 * "Cafe" "Order 12\n34"\n  Assets:Cash  -4 USD';
+    type(editor, `${shown}!`);
+    type(editor, shown);
+    expect(save()).toBeDisabled();
+    type(editor, `${shown} ; ok`);
+    await user.click(save());
+    await waitFor(() => expect(saves).toHaveLength(1));
+    // Saved as the reader was told: nothing is left to warn about.
+    await waitFor(() =>
+      expect(screen.queryByText(warning)).not.toBeInTheDocument(),
+    );
+  });
+
+  it("does not warn about the file's own line endings", async () => {
+    await openEntry(SERVED);
+    expect(screen.queryByText(/carriage return/)).not.toBeInTheDocument();
   });
 });

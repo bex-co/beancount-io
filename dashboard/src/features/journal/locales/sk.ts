@@ -603,6 +603,12 @@ const skJournal: Record<string, TranslationEntry> = {
     message: "Zdroj bol upravený",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "Tento záznam obsahuje vnútri riadka znak návratu vozíka. Editor ho zobrazuje ako zalomenie riadka a pri uložení ho ním nahradí.",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "Záznam bol úspešne uložený",
     description: "Toast shown after saving an entry",

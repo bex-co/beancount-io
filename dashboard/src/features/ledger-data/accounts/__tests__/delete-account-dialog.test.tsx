@@ -226,6 +226,23 @@ describe("DeleteAccountDialog", () => {
     expect(close).toHaveAttribute("data-height", "240");
   });
 
+  it("shows a directive of a CRLF file without an empty last line (w23-routine/513)", () => {
+    mockUseQuery.mockReturnValue({
+      data: {
+        getLedgerEntryContext: {
+          sha256sum: "sum",
+          slice: '2023-01-01 open Assets:Checking USD\r\n  bank: "x"\r',
+          entry: { meta: { filename: "main.bean", lineno: 1 } },
+        },
+      },
+      loading: false,
+    } as ReturnType<typeof useQuery>);
+    render(<DeleteAccountDialog {...defaultProps} />);
+    expect(
+      screen.getByRole("textbox", { name: "Source of the open directive" }),
+    ).toHaveValue('2023-01-01 open Assets:Checking USD\n  bank: "x"');
+  });
+
   it("Delete button is disabled when context is still loading", () => {
     mockUseQuery.mockReturnValue({
       data: undefined,

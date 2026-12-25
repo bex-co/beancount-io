@@ -17,6 +17,11 @@ import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { Amount } from "@/common/components/amount";
 import { AccountPath } from "@/common/components/account-name";
 import { LedgerAmount } from "@/common/components/ledger-amount";
+import {
+  hasLoneCarriageReturn,
+  isSameEntryText,
+  servedEntryText,
+} from "@/common/lib/beancount/served-entry-text";
 import { formatDerivedIsoDecimal } from "@/common/lib/format/format-derived-decimal";
 import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
 import {
@@ -377,11 +382,12 @@ function EntryContextMain({
   // The version a draft was written against: a refresh does not move it, so
   // a save still refuses if the entry changed meanwhile (w4/979).
   const [baseSha, setBaseSha] = useState<string | null>(null);
+  const edited = !isSameEntryText(sourceText, originalSource);
   const dirty = useRef(false);
   // Before the source effect below, so it reads this commit's state.
   useEffect(() => {
-    dirty.current = sourceText !== originalSource;
-  }, [sourceText, originalSource]);
+    dirty.current = edited;
+  }, [edited]);
   const [isContextOpen, setIsContextOpen] = useState(false);
   // One save at a time. While it is in flight the source is read-only: the
   // request already holds its text, and an edit made now would be marked
@@ -416,15 +422,16 @@ function EntryContextMain({
   // while it is open. A clean editor takes it; an edited draft is kept.
   useEffect(() => {
     if (!data?.slice || dirty.current) return;
-    setSourceText(data.slice);
-    setOriginalSource(data.slice);
+    const source = servedEntryText(data.slice);
+    setSourceText(source);
+    setOriginalSource(source);
     setBaseSha(data.sha256sum ?? null);
     setHasChanges(false);
   }, [data?.slice, data?.sha256sum]);
 
   useEffect(() => {
-    setHasChanges(sourceText !== originalSource);
-  }, [sourceText, originalSource]);
+    setHasChanges(edited);
+  }, [edited]);
 
   useEffect(() => {
     onDirtyChange?.(editable && hasChanges);
@@ -660,6 +667,11 @@ function EntryContextMain({
                 }}
               />
             </div>
+            {editable && hasLoneCarriageReturn(originalSource) && (
+              <div className="p-2 text-sm text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20">
+                {t("journal.sourceCarriageReturn")}
+              </div>
+            )}
             {editable && hasChanges && (
               <div className="p-2 text-sm text-amber-600 bg-amber-50 dark:bg-amber-900/20">
                 {t("journal.sourceModified")}

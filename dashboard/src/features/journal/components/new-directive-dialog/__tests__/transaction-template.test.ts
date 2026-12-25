@@ -15,6 +15,47 @@ const posting = (
 const anyAccount = () => true;
 
 describe("postingsFromTemplate (w5/1270)", () => {
+  it.each([
+    [
+      "LF",
+      '2026-04-04 * "Purchase"\n  Assets:Cash\n  Assets:Broker  10 VTI {{1800.00 EUR}}',
+    ],
+    // The last line comes with the \r of its line break (w23-routine/513).
+    [
+      "CRLF",
+      '2026-04-04 * "Purchase"\r\n  Assets:Cash\r\n  Assets:Broker  10 VTI {{1800.00 EUR}}\r',
+    ],
+  ])(
+    "reads the last posting's total cost in a file with %s line endings",
+    (_, text) => {
+      const draft = postingsFromJournalTemplate(
+        {
+          entry_hash: "fixture-purchase",
+          directive_type: DirectiveType.TRANSACTION,
+          date: "2026-04-04",
+          flag: "*",
+          tags: [],
+          links: [],
+          source: { text },
+          postings: [
+            {
+              account: "Assets:Cash",
+              units: { number: "-1800.00", currency: "EUR" },
+            },
+            {
+              account: "Assets:Broker",
+              units: { number: "10", currency: "VTI" },
+              cost: { number: "180.00", currency: "EUR", date: "2026-04-04" },
+            },
+          ],
+        },
+        "USD",
+        () => true,
+      );
+      expect(draft[1]?.amount).toBe("10 VTI {{1800.00 EUR}}");
+    },
+  );
+
   it("keeps a source purchase's total cost without reusing its booked lot date", () => {
     const draft = postingsFromJournalTemplate(
       {

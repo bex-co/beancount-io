@@ -583,6 +583,12 @@ const caJournal: Record<string, TranslationEntry> = {
     message: "La font s'ha modificat",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "Aquest assentament té un retorn de carro dins d'una línia. L'editor el mostra com un salt de línia i, en desar, el substitueix per un salt de línia.",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "L'entrada s'ha desat correctament",
     description: "Toast shown after saving an entry",

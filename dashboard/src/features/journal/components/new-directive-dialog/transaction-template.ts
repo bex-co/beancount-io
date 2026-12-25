@@ -5,6 +5,7 @@ import {
   parseDecimalNumber,
   sumDecimalNumbers,
 } from "@/common/lib/beancount/decimal-number";
+import { servedEntryText } from "@/common/lib/beancount/served-entry-text";
 import {
   isZeroDecimal,
   type TransactionPostingDraft,
@@ -122,7 +123,8 @@ export type JournalTemplate = JournalTransaction & {
 };
 
 function sourcePostings(source: string | undefined) {
-  return (source ?? "").split(/\r?\n/).flatMap((line) => {
+  const lines = servedEntryText(source ?? "").split(/\r?\n/);
+  return lines.flatMap((line) => {
     const match = /^\s+(?:[*!]\s+)?(\S+)(?:\s+(.*))?$/.exec(line);
     if (!match || !isCompleteAccountToken(match[1])) return [];
     const literal =

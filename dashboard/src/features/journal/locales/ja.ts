@@ -541,6 +541,12 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "ソースが変更されました",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "このエントリには、行の途中に復帰文字（キャリッジリターン）が含まれています。エディターでは改行として表示され、保存すると改行に置き換わります。",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "エントリは正常に保存されました",
     description: "Toast shown after saving an entry",

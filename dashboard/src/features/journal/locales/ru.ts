@@ -602,6 +602,12 @@ const ruJournal: Record<string, TranslationEntry> = {
     message: "Источник изменен.",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "В этой записи внутри строки есть символ возврата каретки. Редактор показывает его как перенос строки, и при сохранении на его месте останется перенос строки.",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "Запись успешно сохранена",
     description: "Toast shown after saving an entry",

@@ -564,6 +564,12 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Bron is aangepast",
     description: "Notice that entry source has unsaved changes",
   },
+  "journal.sourceCarriageReturn": {
+    message:
+      "Deze boeking heeft binnen een regel een carriage return. De editor toont die als regeleinde en bij het opslaan komt er een regeleinde voor in de plaats.",
+    description:
+      "Warning under the entry source editor when a line of the entry holds a lone carriage return character, for example in an imported narration",
+  },
   "journal.entrySavedSuccess": {
     message: "Invoer succesvol opgeslagen",
     description: "Toast shown after saving an entry",
