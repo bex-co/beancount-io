@@ -6,6 +6,7 @@ import {
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
+import { closePool } from "@/drizzle/__tests__/close-pool";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import { FeatureUsagePostgresModel } from "../postgres-impl";
 
@@ -27,7 +28,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await pool?.end();
+  await closePool(pool);
   await container?.stop();
 });
 

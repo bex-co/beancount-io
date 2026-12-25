@@ -13,6 +13,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import Koa from "koa";
 import bodyParser from "koa-bodyparser";
 import { Pool } from "pg";
+import { closePool } from "@/drizzle/__tests__/close-pool";
 import type { AppConfig } from "@/config/config";
 import { getJwks } from "@/config/jwks";
 import {
@@ -180,7 +181,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await new Promise<void>((resolve) => server?.close(() => resolve()));
-  await pool?.end();
+  await closePool(pool);
   await container?.stop();
 }, 60_000);
 

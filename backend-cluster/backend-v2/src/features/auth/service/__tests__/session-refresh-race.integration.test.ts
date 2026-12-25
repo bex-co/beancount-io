@@ -8,6 +8,7 @@ import { createCache } from "cache-manager";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
+import { closePool } from "@/drizzle/__tests__/close-pool";
 import {
   fakeRedisAdmission as mockFakeRedisAdmission,
   fakeRedisCounter as mockFakeRedisCounter,
@@ -42,7 +43,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await Promise.all(pools.map((pool) => pool.end()));
+  await Promise.all(pools.map(closePool));
   await container?.stop();
 }, 60_000);
 
