@@ -71,6 +71,7 @@ const guard = load(path.join(__dirname, "..", "ledger-write-guard.tsx"), {
   "@/common/hooks/use-route-params": { useRouteParams: () => params },
   "@/common/opening-ledger": { useAwaitsLedger: () => false },
   "@/common/route-ledger": routeLedger,
+  "@/common/rtl": { LEADING_TEXT_ALIGN: "leading-sentinel" },
   "@/common/vars": { ledgerVar: () => "alice/books" },
   "@/common/graphql-error-codes": load(
     path.join(__dirname, "../../common/graphql-error-codes.ts"),
@@ -212,4 +213,31 @@ describe("LedgerWriteGuard on a form for another ledger", () => {
     expect(render() as unknown).toBe("screen");
     params = {};
   });
+});
+
+// w23-routine/527: in Persian each of these lines started at the left edge.
+describe("LedgerWriteGuard's lines", () => {
+  for (const [state, value, ledger] of [
+    ["another ledger", { canWrite: true, loading: false }, "bob/taxes"],
+    ["gone", { canWrite: false, loading: false, error: gone }, undefined],
+    ["failed", { canWrite: false, loading: false, error: offline }, undefined],
+    ["read-only", { canWrite: false, loading: false }, undefined],
+  ] as const) {
+    it(`start at the layout's leading edge (${state})`, () => {
+      access = value;
+      params = { ledger };
+      const tree = render();
+      params = {};
+      const lines = findAll(
+        tree,
+        (node) =>
+          // Try again is as wide as its words, in a row that starts there.
+          node.type === "Text" && node.children[0] !== "discoveryRetry",
+      );
+      expect(lines.length).toBe(state === "gone" ? 4 : 3);
+      for (const line of lines) {
+        expect(line.props.style.textAlign).toBe("leading-sentinel");
+      }
+    });
+  }
 });

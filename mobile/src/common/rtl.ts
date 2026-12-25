@@ -162,8 +162,9 @@ export function letterSpacing(spacing: number): number {
  *
  * So: any `Text` wider than its content — a full-width title, subtitle, help
  * line or row label, ledger data or UI copy — needs this, unless it is meant
- * to centre or trail. A short `Text` sized to its content needs nothing. A `TextInput` needs `leadingInputTextAlign()`
- * instead — see there.
+ * to centre or trail; `src/__tests__/stretched-text-align.test.ts` lists the
+ * ones that say nothing. A short `Text` sized to its content needs nothing. A
+ * `TextInput` needs `leadingInputTextAlign()` instead — see there.
  */
 export const LEADING_TEXT_ALIGN = "left" as const;
 

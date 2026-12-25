@@ -7747,7 +7747,7 @@ const KEYED_TEXTS: [string, string[]][] = [
   [
     "screens/transactions-screen/entry-context/index.tsx",
     [
-      "{styles.contextLocation}",
+      "{[styles.contextLocation,styles.staleNote]}",
       "{styles.contextLocation}",
       "{styles.emptyStateText}",
       "{styles.contextHeaderText}",

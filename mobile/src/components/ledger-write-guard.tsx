@@ -16,6 +16,7 @@ import { useRouteParams } from "@/common/hooks/use-route-params";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useAwaitsLedger } from "@/common/opening-ledger";
 import { bindRouteLedger } from "@/common/route-ledger";
+import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import { useTheme } from "@/common/theme";
 import { ledgerVar } from "@/common/vars";
 import { LoadingTile } from "@/components/loading-tile";
@@ -72,7 +73,7 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
         }}
       />
       {elsewhere ? (
-        <Text style={{ color: theme.text01 }}>
+        <Text style={{ color: theme.text01, textAlign: LEADING_TEXT_ALIGN }}>
           {t("formLedgerNotSelected")}
         </Text>
       ) : loading ? (
@@ -89,15 +90,18 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
               fontSize: 20,
               fontWeight: "600",
               marginBottom: 8,
+              textAlign: LEADING_TEXT_ALIGN,
             }}
           >
             {t("ledgerGoneTitle")}
           </Text>
-          <Text style={{ color: theme.text01 }}>{t("ledgerGoneMessage")}</Text>
+          <Text style={{ color: theme.text01, textAlign: LEADING_TEXT_ALIGN }}>
+            {t("ledgerGoneMessage")}
+          </Text>
         </>
       ) : (
         <>
-          <Text style={{ color: theme.text01 }}>
+          <Text style={{ color: theme.text01, textAlign: LEADING_TEXT_ALIGN }}>
             {t(error ? "discoveryLoadError" : "ledgerReadOnly")}
           </Text>
           {error ? (
@@ -128,7 +132,9 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
         accessibilityRole="button"
         onPress={() => router.replace("/(app)/ledger-selection")}
       >
-        <Text style={{ color: theme.primary }}>{t("discoveryTitle")}</Text>
+        <Text style={{ color: theme.primary, textAlign: LEADING_TEXT_ALIGN }}>
+          {t("discoveryTitle")}
+        </Text>
       </Pressable>
       {/* A full-screen modal such as Scan Receipt has no header, Cancel or swipe
           of its own, so a blocked one needs a way back (w21/872). */}
@@ -139,7 +145,9 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
           accessibilityRole="button"
           onPress={() => router.back()}
         >
-          <Text style={{ color: theme.primary }}>{t("back")}</Text>
+          <Text style={{ color: theme.primary, textAlign: LEADING_TEXT_ALIGN }}>
+            {t("back")}
+          </Text>
         </Pressable>
       ) : null}
     </SafeAreaView>

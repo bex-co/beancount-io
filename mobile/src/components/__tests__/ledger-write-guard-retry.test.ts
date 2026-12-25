@@ -106,6 +106,7 @@ vm.runInNewContext(
         "@/common/hooks/use-route-params": { useRouteParams: () => ({}) },
         "@/common/opening-ledger": { useAwaitsLedger: () => false },
         "@/common/route-ledger": routeLedger,
+        "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
         "@/common/vars": { ledgerVar: () => "alice/books" },
         "@/common/graphql-error-codes": { isLedgerGone: () => false },
         "@/common/hooks/use-ledger-access": {

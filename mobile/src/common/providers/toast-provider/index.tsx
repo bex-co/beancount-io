@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
+import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 
 let messageId = 0;
 const getMessageId = () => {
@@ -155,7 +156,13 @@ const styles = StyleSheet.create({
     elevation: 4,
     opacity: 0.9,
   },
-  messageText: { color: "#fff", fontSize: 16, fontWeight: "400" },
+  messageText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "400",
+    // A message that wraps fills the toast.
+    textAlign: LEADING_TEXT_ALIGN,
+  },
   space: {
     height: 4,
   },

@@ -14,6 +14,7 @@ import { prefersStackedLayout, useTheme } from "@/common/theme";
 import { contentColumn } from "@/common/content-column";
 import { ColorTheme } from "@/types/theme-props";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import {
   type ServerConnectionResult,
   type ServerUrlErrorCode,
@@ -54,17 +55,20 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.text01,
       fontSize: 24,
       fontWeight: "700",
+      textAlign: LEADING_TEXT_ALIGN,
     },
     copy: {
       color: theme.black80,
       fontSize: 16,
       lineHeight: 23,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     label: {
       color: theme.text01,
       fontSize: 14,
       fontWeight: "600",
       marginBottom: 8,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     input: {
       borderColor: theme.controlBorder,
@@ -83,21 +87,25 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black80,
       fontSize: 13,
       lineHeight: 19,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     error: {
       color: theme.error,
       fontSize: 13,
       lineHeight: 19,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     success: {
       color: theme.success,
       fontSize: 13,
       lineHeight: 19,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     warning: {
       color: theme.warningText,
       fontSize: 13,
       lineHeight: 19,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     actionRow: {
       flexDirection: "row",

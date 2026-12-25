@@ -75,6 +75,7 @@ function loadServerSettings(): any {
         return { SafeAreaView: "SafeAreaView" };
       if (id === "@apollo/client")
         return { useReactiveVar: (read: () => unknown) => read() };
+      if (id === "@/common/rtl") return { LEADING_TEXT_ALIGN: "left" };
       if (id === "@/common/theme")
         return {
           prefersStackedLayout: dynamicType.prefersStackedLayout,

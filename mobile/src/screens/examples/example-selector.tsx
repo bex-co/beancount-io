@@ -3,6 +3,7 @@ import { EXAMPLE_TITLE_KEYS } from "./example-titles";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { EXAMPLE_IDS, type ExampleId } from "@/common/guest/guest-state";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { LEADING_TEXT_ALIGN } from "@/common/rtl";
 import { useTheme } from "@/common/theme";
 import { Button } from "@/components/button";
 import { LoadingTile } from "@/components/loading-tile";
@@ -18,7 +19,7 @@ const descriptions = [
 
 const styles = StyleSheet.create({
   content: { padding: 20, gap: 16, flexGrow: 1 },
-  description: { fontSize: 16, lineHeight: 24 },
+  description: { fontSize: 16, lineHeight: 24, textAlign: LEADING_TEXT_ALIGN },
   card: {
     padding: 16,
     gap: 8,
@@ -26,8 +27,13 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     minHeight: 102,
   },
-  name: { fontSize: 18, fontWeight: "600", lineHeight: 26 },
-  caption: { fontSize: 14, lineHeight: 20 },
+  name: {
+    fontSize: 18,
+    fontWeight: "600",
+    lineHeight: 26,
+    textAlign: LEADING_TEXT_ALIGN,
+  },
+  caption: { fontSize: 14, lineHeight: 20, textAlign: LEADING_TEXT_ALIGN },
 });
 
 export function ExampleSelector({

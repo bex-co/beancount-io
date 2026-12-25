@@ -201,6 +201,7 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.black80,
       paddingHorizontal: 16,
       paddingVertical: 12,
+      textAlign: LEADING_TEXT_ALIGN,
     },
     skeletonRow: {
       paddingHorizontal: 16,

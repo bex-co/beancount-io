@@ -220,6 +220,7 @@ const getStyles = (theme: ColorTheme) =>
       paddingHorizontal: gutter,
       fontSize: fontSizes.md,
       color: theme.errorText,
+      textAlign: LEADING_TEXT_ALIGN,
     },
   });
 
