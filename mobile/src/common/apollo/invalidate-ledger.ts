@@ -68,7 +68,8 @@ const ENTRIES_FIELDS = [
   "ledgerMeta",
   // The account list (`attributes.accounts`) and close dates: opening or
   // closing an account changes them, and a new account has no posting for any
-  // other read to carry — Accounts kept the pre-write tree (w21/056).
+  // other read to carry — Accounts kept the pre-write tree (w21/056). The
+  // first is read back without being dropped (`KEPT_FIELD`).
   "getLedger",
   "getLedgerAccountDirectives",
   // Every write is a git commit, so the notifications history moves too.
@@ -116,6 +117,17 @@ export const LEDGER_SCOPE_FIELDS: Record<
   entries: ENTRIES_FIELDS,
   file: FILE_FIELDS,
 };
+
+/**
+ * Read back like the rest, but not dropped first: this field also says whether
+ * the user may write, and what the ledger calls its roots and its currency. A
+ * form opened while a save was still being read back found none of it, so +
+ * right after a save opened a page titled "Ledger" (w23-routine/532). A screen
+ * opened then now shows what the ones already open show, the last answer, until
+ * the new one lands. Each reads the field again as it mounts, so an old answer
+ * never stays, and a refusal takes the permissions away (`refused-access.ts`).
+ */
+const KEPT_FIELD = "getLedger";
 
 /**
  * Bumped on every invalidation. Watched-query consumers need nothing from this
@@ -260,7 +272,14 @@ export async function invalidateLedgerData(
     await client.refetchQueries({
       updateCache(cache) {
         for (const fieldName of fields) {
-          cache.evict({ id: "ROOT_QUERY", fieldName });
+          if (fieldName === KEPT_FIELD) {
+            // Marks its watchers for the read-back below, as an eviction does.
+            cache.modify({
+              fields: { [fieldName]: (_kept, { INVALIDATE }) => INVALIDATE },
+            });
+          } else {
+            cache.evict({ id: "ROOT_QUERY", fieldName });
+          }
         }
         cache.gc();
       },

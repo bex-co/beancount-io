@@ -9,7 +9,7 @@ export function canWriteLedger(
 /** The answers that mean the caller has lost the ledger, not the network. */
 const ACCESS_LOST = new Set(["FORBIDDEN", "NOT_FOUND", "UNAUTHENTICATED"]);
 
-const isAccessLost = (error: unknown): boolean =>
+export const isAccessLost = (error: unknown): boolean =>
   graphQLErrorCodes(error).some((code) => ACCESS_LOST.has(code));
 
 /** The selected ledger's permission read, as `useLedgerAccess` holds it. */

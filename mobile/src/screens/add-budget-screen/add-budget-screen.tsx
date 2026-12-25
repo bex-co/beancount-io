@@ -60,6 +60,7 @@ import { useBudgetGroups } from "@/screens/budget-screen/hooks/use-budget-groups
 import { budgetInEffectDate } from "@/screens/budget-screen/selectors/budget-selectors";
 import { DatePickerModal } from "@/components/date-picker-modal";
 import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import { LoadingTile } from "@/components/loading-tile";
 import { Picker } from "@/components/picker";
 import type { ColorTheme } from "@/types/theme-props";
 import { useSingleEntryWrite } from "@/common/hooks/use-single-entry-write";
@@ -211,6 +212,11 @@ type FormRowProps = {
   /** Held still while Done's write is on its way (w23-routine/402). */
   locked: boolean;
   /**
+   * What the row chooses from is still being read: its picker offered a euro
+   * ledger "USD" until then (w23-routine/532).
+   */
+  pending?: boolean;
+  /**
    * Set on the account row: the chosen account, or "" before one is chosen.
    * It is drawn through `AccountText`: it wraps at its colons onto up to three
    * lines and, out of room, loses its head, never its leaf, as on New
@@ -231,6 +237,7 @@ function FormRow({
   first,
   spokenValue,
   locked,
+  pending = false,
   account,
 }: FormRowProps): JSX.Element {
   const styles = useThemeStyle(getStyles);
@@ -260,6 +267,8 @@ function FormRow({
       account={account}
       format={isolateAccountPath}
     />
+  ) : pending && !value ? (
+    <LoadingTile width={44} height={16} />
   ) : (
     <Text
       key={`value-${fontScale}`}
@@ -274,9 +283,10 @@ function FormRow({
     <TouchableOpacity
       style={[styles.row, !first && styles.rowDivider]}
       onPress={onPress}
-      disabled={!onPress || locked}
+      disabled={!onPress || locked || pending}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ busy: pending }}
       accessibilityValue={{ text: spokenValue ?? value }}
     >
       {wraps && prefersStackedLayout(fontScale) ? (
@@ -686,11 +696,13 @@ function AddBudgetScreenImpl(): JSX.Element {
           <FormRow
             label={t("currency")}
             value={currency}
+            spokenValue={metaSettled || currency ? undefined : t("loading")}
             // Locked with the account: the currency is the other half of the
             // budget's identity, so changing it started a second budget and
             // left this one as it was (w21/121).
             onPress={isUpdate ? undefined : () => setPicker("currency")}
             locked={loading}
+            pending={!metaSettled}
           />
         </View>
 

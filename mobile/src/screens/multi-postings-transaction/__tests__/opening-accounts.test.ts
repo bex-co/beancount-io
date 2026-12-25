@@ -61,10 +61,12 @@ async function openForm(
     params = {},
     roots = ENGLISH,
     currencies = "read" as "read" | "waiting" | "failed",
+    /** The reads a save dropped, still on their way back. */
+    waiting = [] as ("accounts" | "closeDates")[],
   } = {},
 ) {
   reset();
-  const world = { focused: true, currencies, loading: false };
+  const world = { focused: true, currencies, waiting };
   let asked: (string | undefined)[] = [];
   const read = (accounts: Account[]) => ({
     meta: {
@@ -136,24 +138,32 @@ async function openForm(
       "@/common/theme/spacing": require("../../../common/theme/spacing"),
       "@/common/format-util": require("../../../common/format-util"),
       "@/common/account-close-dates": require("../../../common/account-close-dates"),
-      "@/common/number-utils": { formatMoneyWithCurrency: String },
-      "@/common/number-locale": { writesDecimalComma: () => false },
-      "@/common/currency-util": {
-        currencyMinorUnits: () => 2,
-        ledgerPrimaryCurrency: () => "USD",
+      "@/common/number-utils": {
+        formatMoneyWithCurrency: (amount: number, currency: string) =>
+          `${amount} ${currency}`,
       },
+      "@/common/number-locale": { writesDecimalComma: () => false },
+      "@/common/currency-util": require("../../../common/currency-util"),
       "@/components/ledger-guard": {
         LedgerGuard: "LedgerGuard",
         useLedgerGuard: () => "qa/ledger",
       },
       "@/common/hooks/use-ledger-meta": {
-        useLedgerMeta: () => ({ ...reads.meta, loading: world.loading }),
+        useLedgerMeta: () =>
+          world.waiting.includes("accounts")
+            ? { accounts: [], currencies: [], loading: true }
+            : { ...reads.meta, loading: false },
       },
+      // The ledger's own read, which a save keeps.
+      "@/common/hooks/use-operating-currency": {
+        useOperatingCurrency: () => "EUR",
+      },
+      "@/components/loading-tile": { LoadingTile: "LoadingTile" },
       "@/common/hooks/use-account-close-dates": {
-        useAccountCloseDatesState: () => ({
-          closeDates: reads.closeDates,
-          settled: true,
-        }),
+        useAccountCloseDatesState: () =>
+          world.waiting.includes("closeDates")
+            ? { closeDates: closeDatesOf([]), settled: false }
+            : { closeDates: reads.closeDates, settled: true },
       },
       "@/common/hooks/use-ledger-write": {
         useLedgerWrite:
@@ -182,10 +192,10 @@ async function openForm(
         },
       },
       "@/screens/receipt-capture-screen/receipt-utils": {
-        prefilledCurrency: ({ currency }: { currency?: string }) => ({
-          currency: currency ?? "USD",
-          unread: false,
-        }),
+        prefilledCurrency: (
+          { currency }: { currency?: string },
+          ledgerCurrency: string,
+        ) => ({ currency: currency ?? ledgerCurrency, unread: false }),
       },
       "@/screens/add-transaction-screen/hooks/use-two-posting-suggestions": {
         useTwoPostingSuggestions: () => ({ loading: false }),
@@ -222,6 +232,13 @@ async function openForm(
             withProp(prop, child),
           ),
         ];
+  const count = (type: string, node: any = tree): number =>
+    !node || typeof node !== "object"
+      ? 0
+      : (node.children ?? []).reduce(
+          (sum: number, child: any) => sum + count(type, child),
+          node.type === type ? 1 : 0,
+        );
   const rerender = async () => {
     root.render();
     await pass(0);
@@ -264,6 +281,14 @@ async function openForm(
     /** The ledger's reads after a write, on whatever page is shown. */
     ledgerIs: async (accounts: Account[]) => {
       reads = read(accounts);
+      await rerender();
+    },
+    /** Placeholders where the rows will be. */
+    tiles: () => count("LoadingTile"),
+    /** What the balanced remainder reads. */
+    remainder: () => /✓\s+([^"]*)"/.exec(JSON.stringify(tree))?.[1],
+    arrives: async (read: "accounts" | "closeDates") => {
+      world.waiting = world.waiting.filter((other) => other !== read);
       await rerender();
     },
     currenciesArrive: async () => {
@@ -347,6 +372,50 @@ describe("New Transaction in a ledger with no open expense account", () => {
     const spends = await openForm([...ledger, on("Gastos:Comida")], { roots });
     expect(spends.rows()).toEqual(["Activos:Banco", "Gastos:Comida"]);
     expect(spends.asked).toEqual([]);
+  });
+});
+
+// w23-routine/532: the form opens while a save is still being read back.
+describe("New Transaction opened right after a save", () => {
+  for (const [first, last] of [
+    ["accounts", "closeDates"],
+    ["closeDates", "accounts"],
+  ] as const) {
+    it(`shows placeholders, not empty rows, until both reads land (${first} first)`, async () => {
+      const form = await openForm([CHECKING, FOOD], {
+        waiting: ["accounts", "closeDates"],
+      });
+      expect(form.rows()).toEqual([]);
+      expect(form.tiles() > 0).toBe(true);
+      await form.arrives(first);
+      expect(form.rows()).toEqual([]);
+      expect(form.tiles() > 0).toBe(true);
+      await form.arrives(last);
+      expect(form.rows()).toEqual(["Assets:Checking", "Expenses:Food"]);
+      expect(form.tiles()).toBe(0);
+    });
+  }
+
+  it("refuses a quick Done, then saves what was typed after", async () => {
+    const form = await openForm([CHECKING, FOOD], {
+      waiting: ["accounts", "closeDates"],
+    });
+    await form.pressDone();
+    expect(form.toasts).toEqual(["multiPostingsMissingAccount"]);
+    expect(form.sent).toEqual([]);
+    await form.arrives("accounts");
+    await form.arrives("closeDates");
+    await form.type(0, "-25");
+    await form.pressDone();
+    expect(form.sent.map(({ postings }) => postings.length)).toEqual([2]);
+  });
+
+  it("reads its remainder in the ledger's currency from the start", async () => {
+    const form = await openForm([CHECKING, FOOD], { waiting: ["accounts"] });
+    expect(form.remainder()).toBe("0 EUR");
+    // The accounts' own read then decides, as it did before.
+    await form.arrives("accounts");
+    expect(form.remainder()).toBe("0 USD");
   });
 });
 

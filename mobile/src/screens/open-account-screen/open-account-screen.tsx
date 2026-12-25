@@ -43,6 +43,7 @@ import {
 import { contentColumn } from "@/common/content-column";
 import { DatePickerModal } from "@/components/date-picker-modal";
 import { useLedgerGuard } from "@/components/ledger-guard";
+import { LoadingTile } from "@/components/loading-tile";
 import { Picker } from "@/components/picker";
 import { TextInputModal } from "@/components/text-input-modal";
 import { getRootIcon } from "@/components/account-type-icon/root-icon";
@@ -350,6 +351,9 @@ export function OpenAccountScreenComponent(): JSX.Element {
   // Defaults once the meta has actually arrived: a failed first read used to
   // settle it on "No currency" for good (w21/085).
   const metaLoaded = meta !== undefined;
+  // Not read yet is not "No currency", which the row said right after a save,
+  // while the ledger's currencies were being read back (w23-routine/532).
+  const currencyPending = !metaLoaded && !metaError && !currencyInitialized;
   useEffect(() => {
     if (!currencyInitialized && metaLoaded) {
       defaultCurrency.current = currencies[0] ?? "";
@@ -616,21 +620,28 @@ export function OpenAccountScreenComponent(): JSX.Element {
           <TouchableOpacity
             style={[styles.row, styles.rowDivider]}
             activeOpacity={0.7}
-            disabled={loading}
+            disabled={loading || currencyPending}
             onPress={() => setPicker("currency")}
             accessibilityRole="button"
             // The chevron glyph read as "U+F…" in the name (w21/141).
             accessibilityLabel={t("currency")}
+            accessibilityState={{ busy: currencyPending }}
             accessibilityValue={{
-              text: currency || t("openAccountNoCurrency"),
+              text: currencyPending
+                ? t("loading")
+                : currency || t("openAccountNoCurrency"),
             }}
           >
             <Text key={`currency-label-${fontScale}`} style={styles.label}>
               {t("currency")}
             </Text>
-            <Text key={`currency-value-${fontScale}`} style={styles.value}>
-              {currency || t("openAccountNoCurrency")}
-            </Text>
+            {currencyPending ? (
+              <LoadingTile width={44} height={16} />
+            ) : (
+              <Text key={`currency-value-${fontScale}`} style={styles.value}>
+                {currency || t("openAccountNoCurrency")}
+              </Text>
+            )}
             <Ionicons
               style={styles.chevron}
               name={directionalIcon("chevron-forward")}

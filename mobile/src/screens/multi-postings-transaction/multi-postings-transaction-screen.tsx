@@ -66,6 +66,7 @@ import { pushAccountPicker } from "@/screens/account-picker-screen/push-account-
 import { useLedgerWrite } from "@/common/hooks/use-ledger-write";
 import { useSession } from "@/common/hooks/use-session";
 import { useLedgerMeta } from "@/common/hooks/use-ledger-meta";
+import { useOperatingCurrency } from "@/common/hooks/use-operating-currency";
 import { useAddEntriesToRemote } from "@/screens/multi-postings-transaction/hooks/use-add-entries-to-remote";
 import { useOpeningAccounts } from "@/screens/multi-postings-transaction/hooks/use-opening-accounts";
 import { ListItem } from "@/screens/multi-postings-transaction/list-item";
@@ -657,7 +658,7 @@ const MultiPostingsTransactionScreenComponent = () => {
   const {
     data: ledgerMeta,
     assets,
-    currencies,
+    currencies: operating,
     loading: metaLoading,
     error: metaError,
     refetch: metaRefetch,
@@ -687,6 +688,11 @@ const MultiPostingsTransactionScreenComponent = () => {
     prefillCurrency?: string;
   }>();
 
+  // Right after a save the accounts are still being read back, and until they
+  // landed a euro ledger's remainder read "$0.00": the ledger's own read, which
+  // a save keeps, says it meanwhile (w23-routine/532).
+  const keptCurrency = useOperatingCurrency();
+  const currencies = !ledgerMeta && keptCurrency ? [keptCurrency] : operating;
   // A ledger without an operating currency is in the currency it holds, not
   // in USD (w21/415, w21/520).
   const ledgerCurrency = ledgerPrimaryCurrency(
@@ -1082,7 +1088,7 @@ const MultiPostingsTransactionScreenComponent = () => {
             <CardLoadFailure
               onRetry={() => void metaRefetch().catch(() => undefined)}
             />
-          ) : metaLoading && !seeded ? (
+          ) : (metaLoading || !closeDatesSettled) && !seeded ? (
             <>
               {[160, 120].map((w, i) => (
                 <View

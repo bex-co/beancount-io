@@ -17,6 +17,8 @@ export function openForm(
   accounts: readonly string[] = [],
   params: Record<string, string> = {},
   roots: RootNames = {},
+  /** What the ledger's metadata read says, `accounts` when it has landed. */
+  meta: "read" | "waiting" | "failed" = "read",
 ) {
   const i18n = new I18n({ en });
   i18n.locale = "en";
@@ -68,11 +70,18 @@ export function openForm(
         },
       },
       "@/common/hooks/use-ledger-meta": {
-        useLedgerMeta: () => ({
-          data: { accounts, currencies: ["USD"] },
-          currencies: ["USD"],
-          error: undefined,
-        }),
+        useLedgerMeta: () =>
+          meta === "read"
+            ? {
+                data: { accounts, currencies: ["USD"] },
+                currencies: ["USD"],
+                error: undefined,
+              }
+            : {
+                data: undefined,
+                currencies: [],
+                error: meta === "failed" ? new Error("offline") : undefined,
+              },
       },
       "@/common/hooks/use-account-close-dates": {
         useAccountCloseDates: () => ({ get: () => undefined }),
@@ -98,6 +107,7 @@ export function openForm(
       },
       "@/common/hooks/use-theme-style": { useThemeStyle: () => ({}) },
       "@/components/inline-error": { InlineError: "InlineError" },
+      "@/components/loading-tile": { LoadingTile: "LoadingTile" },
       "@/common/rtl": {
         LEADING_TEXT_ALIGN: "left",
         directionalIcon: (name: string) => name,
@@ -163,6 +173,17 @@ export function openForm(
       screen
         .findAll((el) => el.type === "InlineError")
         .map((el) => (el.props.message as AccountLine).spoken),
+    /** The Currency row: what it speaks, whether it takes a tap, its tiles. */
+    currency: () => {
+      const row = screen.find(
+        (el) => el.props.accessibilityLabel === en.currency,
+      );
+      return {
+        spoken: row.props.accessibilityValue.text as string,
+        held: Boolean(row.props.disabled),
+        tiles: screen.findAll((el) => el.type === "LoadingTile", row).length,
+      };
+    },
     tree: () => screen.render(),
     canSubmit: () => !done().props.disabled,
     pressDone: () => done().props.onPress() as Promise<void>,

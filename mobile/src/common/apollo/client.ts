@@ -3,6 +3,7 @@ import { setContext } from "@apollo/client/link/context";
 
 import { getEndpoint } from "@/common/request";
 import { onErrorLink } from "@/common/apollo/error-handling";
+import { refusedAccessLink } from "@/common/apollo/refused-access";
 import { serverAnswerLink } from "@/common/apollo/server-answers";
 import { cache } from "@/common/apollo/cache";
 import { APOLLO_DEFAULT_OPTIONS } from "@/common/apollo/default-options";
@@ -26,6 +27,7 @@ const middlewareLink = setContext(async (_operation, { headers = {} }) => {
 const link = middlewareLink.concat(
   ApolloLink.from([
     serverAnswerLink,
+    refusedAccessLink(cache),
     onErrorLink,
     new HttpLink({
       // HttpLink accepts a URI resolver. Reading it per operation makes a

@@ -55,6 +55,8 @@ const reactNative = {
 
 /** The route's params: a link's form names its ledger. */
 let params: { ledger?: string } = {};
+let canGoBack = true;
+let went: string[] = [];
 let access: { canWrite: boolean; loading: boolean; error?: unknown } = {
   canWrite: false,
   loading: false,
@@ -65,7 +67,11 @@ const guard = load(path.join(__dirname, "..", "ledger-write-guard.tsx"), {
   "react-native": reactNative,
   "expo-router": {
     Stack: { Screen: "Stack.Screen" },
-    useRouter: () => ({ canGoBack: () => true }),
+    useRouter: () => ({
+      canGoBack: () => canGoBack,
+      back: () => went.push("back"),
+      replace: (href: string) => went.push(href),
+    }),
   },
   "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
   "@apollo/client": { useReactiveVar: (read: () => unknown) => read() },
@@ -182,6 +188,42 @@ describe("LedgerWriteGuard's header while it blocks", () => {
   it("lets a writer straight through, leaving the form's header alone", () => {
     access = { canWrite: true, loading: false };
     expect(render() as unknown).toBe("screen");
+  });
+});
+
+// w21/872: Scan Receipt is a full-screen modal with no header, Cancel or swipe.
+// Opened by a link it cannot go back yet as the guard first renders, and no
+// later render followed until the ledger was read (w23-routine/532).
+describe("LedgerWriteGuard's ways out", () => {
+  const press = (tree: Node, id: string) =>
+    findAll(tree, (node) => node.props.testID === id)[0].props.onPress();
+
+  for (const [state, value, browse] of [
+    ["gone", { canWrite: false, loading: false, error: gone }, true],
+    ["failed", { canWrite: false, loading: false, error: offline }, true],
+    ["read-only", { canWrite: false, loading: false }, true],
+    ["loading", { canWrite: false, loading: true }, false],
+  ] as const) {
+    it(`always has Back, and Browse ledgers once there is a refusal (${state})`, () => {
+      access = value;
+      canGoBack = false;
+      const tree = render();
+      expect(texts(tree).includes("back")).toBe(true);
+      expect(texts(tree).includes("discoveryTitle")).toBe(browse);
+      canGoBack = true;
+      went = [];
+      press(tree, "ledger-write-guard-back");
+      expect(went).toEqual(["back"]);
+    });
+  }
+
+  it("goes to the tabs when there is nothing behind it", () => {
+    access = { canWrite: false, loading: false };
+    canGoBack = false;
+    went = [];
+    press(render(), "ledger-write-guard-back");
+    canGoBack = true;
+    expect(went).toEqual(["/(app)/(tabs)"]);
   });
 });
 

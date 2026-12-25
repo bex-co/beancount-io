@@ -6,7 +6,14 @@ import {
 import type { RootNames } from "../../../../common/account-root";
 
 /** The Add Budget form's own screen, its account picked through the picker. */
-export function openForm({ roots = {} }: { roots?: RootNames } = {}) {
+export function openForm({
+  roots = {},
+  metaWaiting = false,
+}: {
+  roots?: RootNames;
+  /** Whether the ledger's currencies are still being read. */
+  metaWaiting?: boolean;
+} = {}) {
   const write = heldWrite<{ ok: boolean; message?: string }>();
   const guard: { writing?: boolean } = {};
   let pick: ((account: string) => void) | undefined;
@@ -62,15 +69,18 @@ export function openForm({ roots = {} }: { roots?: RootNames } = {}) {
         }),
       },
       "@/common/hooks/use-ledger-meta": {
-        useLedgerMeta: () => ({
-          data: {
-            currencies: ["USD"],
-            options: { name_income: "Income" },
-          },
-          currencies: ["USD"],
-          loading: false,
-          error: undefined,
-        }),
+        useLedgerMeta: () =>
+          metaWaiting
+            ? { data: undefined, currencies: [], loading: true }
+            : {
+                data: {
+                  currencies: ["USD"],
+                  options: { name_income: "Income" },
+                },
+                currencies: ["USD"],
+                loading: false,
+                error: undefined,
+              },
       },
       "@/common/hooks/use-ledger-root-names": {
         useLedgerRootNames: () => roots,
@@ -92,6 +102,7 @@ export function openForm({ roots = {} }: { roots?: RootNames } = {}) {
       },
       "@/common/bidi": { isolateAccountPath: (name: string) => name },
       "@/components/inline-error": { InlineError: "InlineError" },
+      "@/components/loading-tile": { LoadingTile: "LoadingTile" },
       "@/screens/account-picker-screen/push-account-picker": {
         pushAccountPicker: (
           _router: unknown,
@@ -141,6 +152,13 @@ export function openForm({ roots = {} }: { roots?: RootNames } = {}) {
     render: screen.render,
     /** The account the form shows, or its prompt. */
     account: () => row("account").props.accessibilityValue.text as string,
+    /** The Currency row: what it speaks, whether it takes a tap, its tiles. */
+    currency: () => ({
+      spoken: row("currency").props.accessibilityValue.text as string,
+      held: Boolean(row("currency").props.disabled),
+      tiles: screen.findAll((el) => el.type === "LoadingTile", row("currency"))
+        .length,
+    }),
     /** What the form says is wrong. */
     errors: () =>
       screen

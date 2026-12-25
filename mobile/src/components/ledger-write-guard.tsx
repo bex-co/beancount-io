@@ -145,35 +145,42 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
           ) : null}
         </>
       )}
-      <Pressable
-        style={{ paddingVertical: 16 }}
-        accessibilityRole="button"
-        onPress={() => router.replace("/(app)/ledger-selection")}
-      >
-        <Text
-          key={`browse-${fontScale}`}
-          style={{ color: theme.primary, textAlign: LEADING_TEXT_ALIGN }}
-        >
-          {t("discoveryTitle")}
-        </Text>
-      </Pressable>
-      {/* A full-screen modal such as Scan Receipt has no header, Cancel or swipe
-          of its own, so a blocked one needs a way back (w21/872). */}
-      {router.canGoBack() ? (
+      {/* The way out of a refusal. While the ledger is only being read, or a
+          link's is being checked, there is nothing to leave it for: Back is
+          enough, as on the other pages a link opens (w23-routine/532). */}
+      {loading && !elsewhere ? null : (
         <Pressable
-          testID="ledger-write-guard-back"
           style={{ paddingVertical: 16 }}
           accessibilityRole="button"
-          onPress={() => router.back()}
+          onPress={() => router.replace("/(app)/ledger-selection")}
         >
           <Text
-            key={`back-${fontScale}`}
+            key={`browse-${fontScale}`}
             style={{ color: theme.primary, textAlign: LEADING_TEXT_ALIGN }}
           >
-            {t("back")}
+            {t("discoveryTitle")}
           </Text>
         </Pressable>
-      ) : null}
+      )}
+      {/* A full-screen modal such as Scan Receipt has no header, Cancel or swipe
+          of its own, so a blocked one needs a way back (w21/872). Always drawn:
+          a page a link opens cannot go back yet as it first renders, and while
+          its ledger was read it had no way out (w23-routine/532). */}
+      <Pressable
+        testID="ledger-write-guard-back"
+        style={{ paddingVertical: 16 }}
+        accessibilityRole="button"
+        onPress={() =>
+          router.canGoBack() ? router.back() : router.replace("/(app)/(tabs)")
+        }
+      >
+        <Text
+          key={`back-${fontScale}`}
+          style={{ color: theme.primary, textAlign: LEADING_TEXT_ALIGN }}
+        >
+          {t("back")}
+        </Text>
+      </Pressable>
     </SafeAreaView>
   );
 }

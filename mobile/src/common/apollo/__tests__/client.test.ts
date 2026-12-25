@@ -6,6 +6,7 @@ import * as apollo from "@apollo/client";
 import * as apolloContext from "@apollo/client/link/context";
 import { buildAuthHeaders } from "../auth-headers";
 import * as authErrorLink from "../auth-error-link";
+import * as refusedAccess from "../refused-access";
 import type { Session } from "../../oauth/session-record";
 
 describe("Apollo authorization headers", () => {
@@ -52,6 +53,7 @@ describe("Apollo requests", () => {
       },
       "@/common/apollo/auth-error-link": authErrorLink,
       "@/common/vars/session": { sessionVar: getSession },
+      "@/common/apollo/refused-access": refusedAccess,
       "@/common/apollo/server-answers": { serverAnswerLink: passThrough },
       "@/common/apollo/cache": { cache: new apollo.InMemoryCache() },
       "@/common/apollo/default-options": { APOLLO_DEFAULT_OPTIONS: {} },
@@ -109,6 +111,51 @@ describe("Apollo requests", () => {
     );
     expect(options?.credentials).toBe("omit");
     expect(options?.redirect).toBe("error");
+  });
+
+  // w23-routine/532: the next form would open on "can write" from before.
+  it("forget a ledger's permissions once its read is refused", async () => {
+    const read = {
+      query: apollo.gql`
+        query GetLedger($ledgerId: String!) {
+          getLedger(ledgerId: $ledgerId) {
+            id
+            permissions {
+              push
+            }
+          }
+        }
+      `,
+      variables: { ledgerId: "alice/books" },
+      fetchPolicy: "network-only" as const,
+    };
+    const getLedger = {
+      __typename: "Ledger",
+      id: "alice/books",
+      permissions: { __typename: "Permission", push: true },
+    };
+    const answers: object[] = [
+      { data: { getLedger } },
+      {
+        data: null,
+        errors: [{ message: "No", extensions: { code: "FORBIDDEN" } }],
+      },
+    ];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify(answers.shift()), {
+        headers: { "content-type": "application/json" },
+      })) as unknown as typeof fetch;
+    const client = loadClient();
+    try {
+      await client.query(read);
+      expect(client.readQuery(read)).toEqual({ getLedger });
+      await client.query(read).catch(() => undefined);
+      expect(client.readQuery(read)).toBe(null);
+    } finally {
+      client.stop();
+      globalThis.fetch = originalFetch;
+    }
   });
 
   const oauthSession = (userId: string): Session => ({
