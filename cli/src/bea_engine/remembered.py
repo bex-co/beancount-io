@@ -51,6 +51,8 @@ class Remembered:
     unseen: frozenset[str] = frozenset()
     #: Whether the run chose among those accounts itself, and so must refuse when another could take the file.
     chose: bool = False
+    #: Every other account memory holds for this ledger, renamed or not: an entry's `import-id` may be made for one.
+    former: tuple[str, ...] = ()
 
     @classmethod
     def parse(cls, text: str | None) -> Remembered:
@@ -62,6 +64,7 @@ class Remembered:
             others=tuple(dict.fromkeys(_nfc(name) for name in given.get("others") or ())),
             unseen=frozenset(_nfc(name) for name in given.get("unseen") or ()),
             chose=bool(given.get("chose")),
+            former=tuple(dict.fromkeys(_nfc(name) for name in given.get("former") or ())),
         )
 
     @property
@@ -98,7 +101,7 @@ def holders(entries: Iterable[Any], names: Collection[str]) -> dict[str, list[st
     """
     from beancount.core.data import Transaction
 
-    from bea_engine.importing import _digest_import_id, _exact_amount, _frame, _has_explicit_units, _hash_base
+    from bea_engine.importing import _digest, _exact_amount, _frame, _has_explicit_units, _hash_base
     from bea_engine.importing import _needs_framing as needs_framing
 
     found: dict[str, set[str]] = {_nfc(name): set() for name in names}
@@ -127,7 +130,7 @@ def holders(entries: Iterable[Any], names: Collection[str]) -> dict[str, list[st
                 if account == name or account in held:
                     continue
                 bases = (_hash_base(entry.date.isoformat(), amount, given, name) for given in descriptions)
-                if any(_digest_import_id(base, 1).rsplit(":", 1)[1] in digests for base in bases):
+                if any(_digest(base) in digests for base in bases):
                     held.add(account)
     return {name: sorted(held) for name, held in found.items()}
 

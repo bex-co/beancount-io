@@ -776,6 +776,10 @@ Nothing is taken over from an account whose imported entries are on a third
 one, nor when several accounts are gone and nothing tells which of them this
 one was. A note then names their rules files.
 
+Rows of that export that were imported under the old name already are possible
+duplicates. The reason names their entries, and `--duplicates skip` leaves them
+out ([Duplicate decisions](#duplicate-decisions)).
+
 Later imports need no flags. An account that is not open in the ledger, or was
 closed before the file's first row, does not count among those that share a
 header row. The exception is a missing account that nothing ties to the one
@@ -1200,6 +1204,26 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   either export then skips every row. Rows without a time match exactly as
   before, and keep their ids. Keep the `time` metadata when editing entries:
   `bea update transaction` and `bea update transactions` leave it in place.
+- The account in the digest is the one the row was first imported to. An entry
+  that is on `--account` only since then, moved there with
+  `bea update transaction --account OLD=NEW` or renamed with its account, still
+  finds its row, however you reworded or re-dated it. That row is a possible
+  duplicate, and the reason names the entry's file and line and the account it
+  was first imported to. `--duplicates skip` leaves it out. It is not skipped
+  without asking, because another account can have had an equal row, such as one
+  fee charged to two accounts on one day. bea looks under each asset and
+  liability account the ledger opens, closed ones included, and each account it
+  remembers from this ledger's imports. The old name of a renamed account is only
+  among the remembered ones. So on another machine, or after you delete that
+  record, such a row is found only while its entry has the bank's date, amount
+  and text.
+- An entry answers only for the account it was moved to. A row of the account it
+  left is new there, equal or not. So is a row equal to a transfer from another
+  account when it moves money the other way: the entry of checking's `-300.00 USD`
+  puts 300.00 USD on savings, and savings' own `-300.00 USD` of that day is
+  another transaction. If such an entry has savings' own id and lists savings
+  first, the row is a possible duplicate: either you corrected its sign, or the
+  entry was first imported to savings by mistake.
 - Ids written before the amount was exact (it was rounded to two decimals with
   no commodity, or later to 28 significant digits), before the description
   was NFC-normalized, or since 0.3.1 with the description hashed after

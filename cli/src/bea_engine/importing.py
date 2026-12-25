@@ -677,6 +677,17 @@ def answer(
     hashed = _hash_rows(entries, account, keys, Transaction, prefix="ofx" if ofx_mode else "csv")
     claimed, owners = _claim_payeeless_ids(hashed, identities, account)
     column_claims = _claim_payee_column_ids(hashed, identities, account, claimed, owners)
+    balance_sheet = [name for name in open_currencies if name.split(":", 1)[0] in roots[:2]]
+    moved = _claim_moved_entries(
+        entries,
+        {**hashed, **_hash_rows(entries, account, keys, Transaction, supplied=True)},
+        dated,
+        account,
+        [*balance_sheet, *memory.former],
+        claimed,
+        owners,
+        roots[:2],
+    )
     batch_rows: dict[int, int] = {}
     # What earlier rows of this export met, by `id()`: of two equal entries,
     # two rows are each shown one (w1/741).
@@ -756,6 +767,7 @@ def answer(
                     entry,
                     account,
                     functools.partial(same_row, key),
+                    away=lambda found: _moved_away(entry, found, account, roots[:2]),
                     # The view proves a key only as far as plugins and the
                     # loader left it alone; without either, a new key is new.
                     source=written_source if key in identities or plugins_ran else None,
@@ -828,6 +840,8 @@ def answer(
                     found, _, reused = under_reference(entry, fingerprint, hits)
                     # A reused reference says nothing of which entry this row is.
                     holders = [] if reused else [*holders, found]
+            if index in moved:
+                holders = [moved[index].entry]
             if holders:
                 settled.update(_spot(found) for found in holders)
             elif index not in again:
@@ -859,6 +873,8 @@ def answer(
 
         For a row whose ID nothing holds, and for one whose ID is only a reused reference.
         """
+        if index in moved:
+            return moved[index].entry, moved[index].reason(entry, account)
         other_side = _transfer_side(ids, transfer_ids, entry, account, fingerprint, owns=reserved_for(index))
         if other_side is not None:
             (_, _, shared_id), transfer = other_side
@@ -1000,8 +1016,21 @@ def answer(
                             f"{str(entry.meta['time']).strip()}: the same date, description and amount at another "
                             "time of day may be a separate transaction."
                         )
+                        if index in moved:
+                            match, reason = moved[index].entry, moved[index].reason(entry, account)
                     elif id(match) not in batch_rows:
                         reason = f"import-id {stored_id} is already in the ledger."
+                if (
+                    status == "duplicate"
+                    and _is_generated_identity(hits[0][0])
+                    and _paid_in(entry, match, account, roots[:2])
+                ):
+                    status = "possible_duplicate"
+                    reason = (
+                        f"import-id {spelled} is already on the entry {_where(match)}, but that entry moves the "
+                        f"money the other way on {account}. It may be this row with its sign corrected, or a "
+                        "transfer first imported to the wrong account; this row is then a separate transaction."
+                    )
                 if status == "duplicate" and id(match) in batch_rows:
                     # The match is an earlier row of this export, so nothing is
                     # "already in the ledger". Two bank lines sharing a native
@@ -2918,7 +2947,7 @@ def _timed_duplicate(
     # nothing holds ends the search.
     occurrence = 1
     while row is not None:
-        digest = _digest_import_id(row.base, occurrence).rsplit(":", 1)[-1]
+        digest = _digest(row.base, occurrence)
         found_here = dated.get((account, "digest", digest), [])
         if not found_here:
             break
@@ -3285,6 +3314,8 @@ def _under_id(
     entry: Any,
     account: str,
     same: Callable[[Any], bool],
+    *,
+    away: Callable[[Any], bool],
     source: Callable[..., list[Any]] | None = None,
     open_lots: bool = False,
 ) -> Any:
@@ -3299,10 +3330,15 @@ def _under_id(
     allocated template differs, a wide negative amount is rounded. When none
     of them agrees, the transactions the files spell decide (w5/881), so a
     row already written is a duplicate, and a real change still conflicts.
+
+    A generated ID names one entry, but not one put on another account since
+    (`away`): that is no longer a row of this one.
     """
     found = identities.get(key)
     if found is not None and not _is_native_identity(key):
-        return found
+        if not away(found):
+            return found
+        return next((other for other in reversed(dated.get(key, [])) if not away(other)), None)
 
     def spelled(identity: tuple[str, str, str], **kwargs: bool) -> list[Any]:
         assert source is not None
@@ -4191,8 +4227,13 @@ def _is_schedule(stated: Any, left: Sequence[Any], account: str) -> bool:
 
 def _posted(entry: Any, account: str) -> dict[str, Decimal]:
     """What a transaction posts to the source account, by currency."""
+    return _leg_totals(_source_legs(entry, account))
+
+
+def _leg_totals(legs: Iterable[Any]) -> dict[str, Decimal]:
+    """What some postings of a transaction add up to, by currency."""
     totals: dict[str, Decimal] = {}
-    for leg in _source_legs(entry, account):
+    for leg in legs:
         totals[leg.units.currency] = totals.get(leg.units.currency, Decimal(0)) + leg.units.number
     return totals
 
@@ -4636,9 +4677,14 @@ def _hash_base(date: str, amount: str, description: str, account: str) -> str:
     return f"{date}|{amount}|{description}|{account}"
 
 
-def _digest_import_id(base: str, occurrence: int, *, prefix: str = "csv") -> str:
+def _digest(base: str, occurrence: int = 1) -> str:
+    """The 16 hex digits of a generated import id, under whatever source prefix it is stored."""
     digest_input = base if occurrence == 1 else f"{base}|{occurrence}"
-    return f"{prefix}:sha256:" + hashlib.sha256(digest_input.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(digest_input.encode("utf-8")).hexdigest()[:16]
+
+
+def _digest_import_id(base: str, occurrence: int, *, prefix: str = "csv") -> str:
+    return f"{prefix}:sha256:{_digest(base, occurrence)}"
 
 
 @dataclass(frozen=True)
@@ -4666,16 +4712,29 @@ class _HashedRow:
     # read from its `payee=` cell instead, and that payee (w1/571).
     payee_column: tuple[str, ...] = ()
     column_payee: str = ""
+    # Each spelling's digest input up to the account it ends in, and its
+    # occurrence, the written one first: with another account's name after it,
+    # the id the row had if it was first imported to that one (w1/749).
+    stems: tuple[tuple[str, int], ...] = ()
 
 
 def _hash_rows(
-    entries: list[Any], account: str, keys: list[str], transaction: type[Any], *, prefix: str = "csv"
+    entries: list[Any],
+    account: str,
+    keys: list[str],
+    transaction: type[Any],
+    *,
+    prefix: str = "csv",
+    supplied: bool = False,
 ) -> dict[int, _HashedRow]:
     """Generated ids for every row that gets one, numbered in export order.
 
     The decision mirrors the preview loop: a transaction posting to the source
     account with neither an importer-supplied `import-id` nor a native bank id.
     Hashing ahead of the loop lets a group of rows claim stored ids together.
+
+    With `supplied`, the rows whose importer wrote a generated id itself, as
+    the ones bea would give them: only to be looked up under other accounts.
     """
     # Rows with a `|` or `\\` in a payee or narration number their ids twice: with
     # the fields framed (the canonical id) and as older releases wrote them,
@@ -4697,7 +4756,9 @@ def _hash_rows(
             entry, account, counts[1], raw_narration=raw.narration, raw_payee=raw.payee, prefix=prefix
         )
         return replace(
-            row, narration_only=tuple(dict.fromkeys([*row.narration_only, older.canonical, *older.narration_only]))
+            row,
+            narration_only=tuple(dict.fromkeys([*row.narration_only, older.canonical, *older.narration_only])),
+            stems=tuple(dict.fromkeys([*row.stems, *older.stems])),
         )
 
     hashed: dict[int, _HashedRow] = {}
@@ -4705,7 +4766,10 @@ def _hash_rows(
         entry = normalize_entry_strings(raw)
         if not isinstance(entry, transaction) or not _source_legs(entry, account):
             continue
-        if _supplied(entry.meta.get("import-id")) or _native_import_id(entry.meta, keys) is not None:
+        given = entry.meta.get("import-id")
+        if _supplied(given) is not supplied or _native_import_id(entry.meta, keys) is not None:
+            continue
+        if supplied and _GENERATED_ID.fullmatch(str(given)) is None:
             continue
         row = hashed_row(raw, seen)
         if (cell := (raw.meta or {}).get("_csv_payee_column")) is not None:
@@ -4821,6 +4885,181 @@ def _claim_payee_column_ids(
                 claims.add(index)
                 break
     return claims
+
+
+@dataclass(frozen=True)
+class _Moved:
+    """An entry now on the source account that was first imported to `first`, from a row equal to one of this file."""
+
+    entry: Any
+    first: str
+
+    def reason(self, row: Any, account: str) -> str:
+        """Why `row` may be this entry, for a person to decide."""
+        said = (
+            f"The entry {_where(self.entry)} was first imported to {self.first}, from a row with this date, "
+            f"description and amount, and is on {account} now, so it may be this row."
+        )
+        ours, theirs = _clock(row), _clock(self.entry)
+        if ours is None or theirs is None or _same_clock(ours, theirs):
+            return said
+        return (
+            f"{said} It is timed {str(self.entry.meta['time']).strip()} and this row "
+            f"{str(row.meta['time']).strip()}, so this row may also be a separate transaction."
+        )
+
+
+def _claim_moved_entries(
+    entries: Sequence[Any],
+    rows: dict[int, _HashedRow],
+    dated: dict[tuple[str, str, str], list[Any]],
+    account: str,
+    names: Collection[str],
+    claimed: Collection[int],
+    owners: dict[_Spot, int],
+    balance_roots: tuple[str, ...],
+) -> dict[int, _Moved]:
+    """Give a row whose own id finds nothing the entry an equal row became when it was imported to another account.
+
+    A generated id is a digest that ends in the account of its import. An entry
+    put on the right account since, by `bea update` or by a rename in an
+    editor, keeps it, so the row was found by its text alone and booked again
+    once a payee or a date was tidied (w1/749). Here its id is worked out
+    again under each of `names`, the accounts it can have been imported to, and
+    looked for among the entries that post to `account` now.
+
+    Such an entry was made from a row of the same date, text and amount, which
+    can still be another account's: two accounts of a bank charge one fee on
+    one day. So the row is only a possible duplicate. An entry is given to one
+    row, and none that a row's own id already names. Equal rows are numbered
+    as `_hash_rows` numbers them, and a row takes the entry of its own number
+    first, then one that no other row takes.
+
+    Adds each claim to `owners`.
+    """
+    held = {value: found for (_, kind, value), found in dated.items() if kind == "digest"}
+    settled = set(claimed)
+    named = set(owners)
+    for index, row in rows.items() if held else ():
+        own = str(entries[index].meta.get("import-id") or row.canonical).rsplit(":", 1)[1]
+        mine = [
+            found
+            for found in held.get(own, [])
+            if owners.get(_spot(found), index) == index
+            and not _moved_away(entries[index], found, account, balance_roots)
+        ]
+        if mine and _clock(entries[index]) is not None:
+            key = (account, "digest", own)
+            found, _, same = _timed_duplicate(entries[index], mine[0], key, dated, account, row, owners, index)
+            mine = [found] if same else []
+        if mine:
+            settled.add(index)
+            named.update(_spot(found) for found in mine)
+    waiting = {
+        value: unnamed for value, found in held.items() if (unnamed := [e for e in found if _spot(e) not in named])
+    }
+    if not waiting or len(settled) == len(rows):
+        return {}
+    accounts = dict.fromkeys(unicodedata.normalize("NFC", name) for name in names)
+    if any(leg.account != account for index in rows for leg in _source_legs(entries[index], account)):
+        # An importer that files under a parent hashes the parent's name, which the ledger need not open.
+        accounts |= dict.fromkeys(name.rsplit(":", 1)[0] for name in [*accounts] if name.count(":") > 1)
+    accounts.pop(account, None)
+    # The rows of each digest input: which row, its number among the equal ones, and whether an older release wrote it.
+    lines: dict[str, list[tuple[int, int, bool]]] = {}
+    for index, row in rows.items():
+        for position, (stem, number) in enumerate(row.stems):
+            lines.setdefault(stem, []).append((index, number, position > 0))
+    offers: list[tuple[tuple[bool, int, bool, bool, int, int], Any, str]] = []
+    for stem, places in lines.items():
+        if all(index in settled for index, _, _ in places):
+            continue
+        equal = max(number for _, number, _ in places)
+        # The child account a row was filed under is part of the amount, under the parent's name.
+        child = f" [{account}:" in stem
+        for name in accounts:
+            base = (stem.replace(f" [{account}:", f" [{name}:") if child else stem) + name
+            occurrence = 1
+            while (found_here := waiting.get(_digest(base, occurrence), ())) or occurrence <= equal:
+                for found in found_here:
+                    for index, number, older in places:
+                        row = rows[index]
+                        if index in settled or not _moved_here(entries[index], found, account, name):
+                            continue
+                        if older and not _legs_agree(row.legs, _legs(found, account), booked=True):
+                            continue
+                        clocks = _clock(entries[index]), _clock(found)
+                        times = 0 if clocks[0] == clocks[1] or _same_clock(*clocks) else 1 if None in clocks else 2
+                        other_payee = older and _match_text(found.payee) != row.payee
+                        rank = (older, times, other_payee, occurrence != number, index, occurrence)
+                        offers.append((rank, found, name))
+                occurrence += 1
+    moved: dict[int, _Moved] = {}
+    for rank, found, name in sorted(offers, key=lambda offer: offer[0]):
+        index = rank[4]
+        if index not in moved and _spot(found) not in named:
+            moved[index] = _Moved(found, name)
+            named.add(_spot(found))
+            owners[_spot(found)] = index
+    return moved
+
+
+def _moved_here(row: Any, found: Any, account: str, name: str) -> bool:
+    """Whether an entry first imported to `name`, from a row equal to `row`, is on `account` in its place now.
+
+    A transfer posts to both accounts, and its amounts say whose row it is: it
+    moves money on that account the way the row does, and on the other one the
+    opposite way. The entry of checking's `TRANSFER -300.00` puts 300.00 on
+    savings, so an equal row of savings, another 300.00 that left, is new.
+    """
+    ours = {leg.account for leg in _source_legs(row, account)}
+    there = [
+        leg
+        for leg in found.postings
+        if leg.account not in ours and (leg.account == name or leg.account.startswith(f"{name}:"))
+    ]
+    here = _ways(row, account, [leg for leg in found.postings if leg.account in ours])
+    return here is not None and here != {False} and (not there or _ways(row, account, there) == {False})
+
+
+def _moved_away(row: Any, found: Any, account: str, balance_roots: tuple[str, ...]) -> bool:
+    """Whether an entry holding the id of `account`'s row `row` was put on another account, and only pays into this one.
+
+    January's checking rows, imported to savings and moved, include transfers
+    to savings. They keep the ids of savings' rows and still post to it, so a
+    row of savings with the same date, text and amount was skipped as one of
+    them, exit 0 (w1/749). The first posting says whose import an entry is, as
+    for every transfer (`_issued_elsewhere`).
+    """
+    return _issued_elsewhere(found, account, balance_roots) and _paid_in(row, found, account, balance_roots)
+
+
+def _paid_in(row: Any, found: Any, account: str, balance_roots: tuple[str, ...]) -> bool:
+    """Whether an entry moves money the way of `account`'s row `row` on another balance-sheet account, not on this one.
+
+    With `account` first, the entry is that account's own import with its sign
+    corrected by hand, or one `_moved_away` with its postings in another
+    order. Nothing tells the two apart, so the row is only a possible duplicate.
+    """
+    names = {leg.account for leg in _source_legs(found, account)}
+    legs = [leg for leg in found.postings if _has_explicit_units(leg)]
+    ours = [leg for leg in legs if leg.account in names]
+    others = [leg for leg in legs if leg.account not in names and leg.account.split(":", 1)[0] in balance_roots]
+    return _ways(row, account, ours) == {False} and _ways(row, account, others) == {True}
+
+
+def _ways(row: Any, account: str, legs: list[Any]) -> set[bool] | None:
+    """For each currency of a row, whether these postings move money the way it does; None without postings."""
+    totals = _leg_totals(legs)
+    return (
+        {
+            (number > 0) == (totals[currency] > 0)
+            for currency, number in _posted(row, account).items()
+            if number and totals.get(currency)
+        }
+        if legs
+        else None
+    )
 
 
 def _stored(identities: dict[tuple[str, str, str], Any], account: str, value: str) -> Any:
@@ -4960,7 +5199,7 @@ def _hash_import_ids(
 
     two_decimal = _amounts_two_decimal(amounts)
     known = {single_base}
-    older: list[str] = []
+    older: list[tuple[str, int]] = []
     escaped_base = _hash_base(date, exact, escaped, nfc_account)
     if escaped_base != single_base:
         # Numbered over the escaped base as the releases that wrote it
@@ -4968,7 +5207,7 @@ def _hash_import_ids(
         counter = f"escaped\\0{escaped_base}"
         seen[counter] = seen.get(counter, 0) + 1
         known.add(escaped_base)
-        older.append(_digest_import_id(escaped_base, seen[counter]))
+        older.append((escaped_base, seen[counter]))
     rounded_base = _hash_base(date, _amounts_rounded(amounts), description, nfc_account)
     if rounded_base != single_base:
         # Amounts past 28 significant digits were hashed rounded, and those
@@ -4976,7 +5215,7 @@ def _hash_import_ids(
         counter = f"rounded\0{rounded_base}"
         seen[counter] = seen.get(counter, 0) + 1
         known.add(rounded_base)
-        older.append(_digest_import_id(rounded_base, seen[counter]))
+        older.append((rounded_base, seen[counter]))
     for base in (
         _hash_base(date, two_decimal, description, nfc_account),  # before exact amounts
         _hash_base(date, two_decimal, raw_description, account),  # and before NFC
@@ -4984,7 +5223,7 @@ def _hash_import_ids(
         if base in known:
             continue
         known.add(base)
-        older.append(_digest_import_id(base, occurrence))
+        older.append((base, occurrence))
     if exact != units_only:
         # Written before a lot or price was part of the id: lookup-only, and
         # content-checked like every older spelling, so it matches the same
@@ -4992,22 +5231,22 @@ def _hash_import_ids(
         units_base = _hash_base(date, units_only, description, nfc_account)
         counter = f"units\0{units_base}"
         seen[counter] = seen.get(counter, 0) + 1
-        older.append(_digest_import_id(units_base, seen[counter]))
+        older.append((units_base, seen[counter]))
     if negative_zero != exact:
         negative_base = _hash_base(date, negative_zero, description, nfc_account)
         negative_counter = f"negzero\0{negative_base}"
         seen[negative_counter] = seen.get(negative_counter, 0) + 1
-        older.append(_digest_import_id(negative_base, seen[negative_counter]))
+        older.append((negative_base, seen[negative_counter]))
     if both_older not in (exact, former_compound, raw_labelled):
         both_base = _hash_base(date, both_older, description, nfc_account)
         both_counter = f"rawlabel-formercompound\0{both_base}"
         seen[both_counter] = seen.get(both_counter, 0) + 1
-        older.append(_digest_import_id(both_base, seen[both_counter]))
+        older.append((both_base, seen[both_counter]))
     if unlabelled_compound not in (exact, former_compound, unlabelled):
         empty_compound_base = _hash_base(date, unlabelled_compound, description, nfc_account)
         empty_compound_counter = f"unlabelled-formercompound\0{empty_compound_base}"
         seen[empty_compound_counter] = seen.get(empty_compound_counter, 0) + 1
-        older.append(_digest_import_id(empty_compound_base, seen[empty_compound_counter]))
+        older.append((empty_compound_base, seen[empty_compound_counter]))
     if open_costs != exact:
         # Written before a `{USD}`, `{10}`, open compound part or `@ USD` price
         # was completed as booking completes it: lookup-only and lot-gated like
@@ -5016,22 +5255,22 @@ def _hash_import_ids(
         open_base = _hash_base(date, open_costs, description, nfc_account)
         open_counter = f"opencosts\0{open_base}"
         seen[open_counter] = seen.get(open_counter, 0) + 1
-        older.append(_digest_import_id(open_base, seen[open_counter]))
+        older.append((open_base, seen[open_counter]))
     if former_compound != exact:
         compound_base = _hash_base(date, former_compound, description, nfc_account)
         compound_counter = f"formercompound\0{compound_base}"
         seen[compound_counter] = seen.get(compound_counter, 0) + 1
-        older.append(_digest_import_id(compound_base, seen[compound_counter]))
+        older.append((compound_base, seen[compound_counter]))
     if raw_labelled != exact:
         raw_base = _hash_base(date, raw_labelled, description, nfc_account)
         raw_counter = f"rawlabel\0{raw_base}"
         seen[raw_counter] = seen.get(raw_counter, 0) + 1
-        older.append(_digest_import_id(raw_base, seen[raw_counter]))
+        older.append((raw_base, seen[raw_counter]))
     if unlabelled != exact:
         unlabelled_base = _hash_base(date, unlabelled, description, nfc_account)
         unlabelled_counter = f"unlabelled\0{unlabelled_base}"
         seen[unlabelled_counter] = seen.get(unlabelled_counter, 0) + 1
-        older.append(_digest_import_id(unlabelled_base, seen[unlabelled_counter]))
+        older.append((unlabelled_base, seen[unlabelled_counter]))
     if blind != exact:
         # Written before the child account a parent-filed row posts to was part
         # of the id: lookup-only and content-checked like every older spelling,
@@ -5039,7 +5278,7 @@ def _hash_import_ids(
         blind_base = _hash_base(date, blind, description, nfc_account)
         blind_counter = f"blind\0{blind_base}"
         seen[blind_counter] = seen.get(blind_counter, 0) + 1
-        older.append(_digest_import_id(blind_base, seen[blind_counter]))
+        older.append((blind_base, seen[blind_counter]))
     if undated != exact:
         # Written before the acquisition date an importer states was part of
         # the id: lookup-only and lot-gated like every older spelling, so it
@@ -5047,7 +5286,7 @@ def _hash_import_ids(
         undated_base = _hash_base(date, undated, description, nfc_account)
         undated_counter = f"undated\0{undated_base}"
         seen[undated_counter] = seen.get(undated_counter, 0) + 1
-        older.append(_digest_import_id(undated_base, seen[undated_counter]))
+        older.append((undated_base, seen[undated_counter]))
     per_base = _hash_base(date, per_only, description, nfc_account)
     # Numbered over every row sharing the per-only base, as the releases that
     # wrote it numbered it — including rows whose spelling did not change — so
@@ -5058,7 +5297,7 @@ def _hash_import_ids(
         # Written before a compound cost counted its total: lookup-only, and
         # lot-gated like every older spelling, so it matches the same lot
         # and never a different one (w5/742).
-        older.append(_digest_import_id(per_base, seen[per_counter]))
+        older.append((per_base, seen[per_counter]))
     single = _digest_import_id(single_base, occurrence)
 
     payee = _frame(unicodedata.normalize("NFC", " ".join(str(raw_payee or "").upper().split())), framed)
@@ -5068,7 +5307,7 @@ def _hash_import_ids(
         if paired_escaped != base:
             paired_counter = f"escaped-paired\\0{paired_escaped}"
             seen[paired_counter] = seen.get(paired_counter, 0) + 1
-            older.append(_digest_import_id(paired_escaped, seen[paired_counter]))
+            older.append((paired_escaped, seen[paired_counter]))
         # Keyed apart from the narration-only counter, so a paired base can never
         # share an occurrence count with a narration that happens to contain `|`.
         counter = f"paired\0{base}"
@@ -5076,57 +5315,57 @@ def _hash_import_ids(
             units_paired = _hash_base(date, units_only, f"{payee}|{description}", nfc_account)
             units_counter = f"paired-units\0{units_paired}"
             seen[units_counter] = seen.get(units_counter, 0) + 1
-            older.append(_digest_import_id(units_paired, seen[units_counter]))
+            older.append((units_paired, seen[units_counter]))
         if negative_zero != exact:
             negative_paired = _hash_base(date, negative_zero, f"{payee}|{description}", nfc_account)
             negative_paired_counter = f"paired-negzero\0{negative_paired}"
             seen[negative_paired_counter] = seen.get(negative_paired_counter, 0) + 1
-            older.append(_digest_import_id(negative_paired, seen[negative_paired_counter]))
+            older.append((negative_paired, seen[negative_paired_counter]))
         if both_older not in (exact, former_compound, raw_labelled):
             both_paired = _hash_base(date, both_older, f"{payee}|{description}", nfc_account)
             both_paired_counter = f"paired-rawlabel-formercompound\0{both_paired}"
             seen[both_paired_counter] = seen.get(both_paired_counter, 0) + 1
-            older.append(_digest_import_id(both_paired, seen[both_paired_counter]))
+            older.append((both_paired, seen[both_paired_counter]))
         if unlabelled_compound not in (exact, former_compound, unlabelled):
             empty_compound_paired = _hash_base(date, unlabelled_compound, f"{payee}|{description}", nfc_account)
             empty_compound_paired_counter = f"paired-unlabelled-formercompound\0{empty_compound_paired}"
             seen[empty_compound_paired_counter] = seen.get(empty_compound_paired_counter, 0) + 1
-            older.append(_digest_import_id(empty_compound_paired, seen[empty_compound_paired_counter]))
+            older.append((empty_compound_paired, seen[empty_compound_paired_counter]))
         if open_costs != exact:
             open_paired = _hash_base(date, open_costs, f"{payee}|{description}", nfc_account)
             open_paired_counter = f"paired-opencosts\0{open_paired}"
             seen[open_paired_counter] = seen.get(open_paired_counter, 0) + 1
-            older.append(_digest_import_id(open_paired, seen[open_paired_counter]))
+            older.append((open_paired, seen[open_paired_counter]))
         if former_compound != exact:
             compound_paired = _hash_base(date, former_compound, f"{payee}|{description}", nfc_account)
             compound_paired_counter = f"paired-formercompound\0{compound_paired}"
             seen[compound_paired_counter] = seen.get(compound_paired_counter, 0) + 1
-            older.append(_digest_import_id(compound_paired, seen[compound_paired_counter]))
+            older.append((compound_paired, seen[compound_paired_counter]))
         if raw_labelled != exact:
             raw_paired = _hash_base(date, raw_labelled, f"{payee}|{description}", nfc_account)
             raw_paired_counter = f"paired-rawlabel\0{raw_paired}"
             seen[raw_paired_counter] = seen.get(raw_paired_counter, 0) + 1
-            older.append(_digest_import_id(raw_paired, seen[raw_paired_counter]))
+            older.append((raw_paired, seen[raw_paired_counter]))
         if unlabelled != exact:
             unlabelled_paired = _hash_base(date, unlabelled, f"{payee}|{description}", nfc_account)
             unlabelled_paired_counter = f"paired-unlabelled\0{unlabelled_paired}"
             seen[unlabelled_paired_counter] = seen.get(unlabelled_paired_counter, 0) + 1
-            older.append(_digest_import_id(unlabelled_paired, seen[unlabelled_paired_counter]))
+            older.append((unlabelled_paired, seen[unlabelled_paired_counter]))
         if blind != exact:
             blind_paired = _hash_base(date, blind, f"{payee}|{description}", nfc_account)
             blind_paired_counter = f"paired-blind\0{blind_paired}"
             seen[blind_paired_counter] = seen.get(blind_paired_counter, 0) + 1
-            older.append(_digest_import_id(blind_paired, seen[blind_paired_counter]))
+            older.append((blind_paired, seen[blind_paired_counter]))
         if undated != exact:
             undated_paired = _hash_base(date, undated, f"{payee}|{description}", nfc_account)
             undated_paired_counter = f"paired-undated\0{undated_paired}"
             seen[undated_paired_counter] = seen.get(undated_paired_counter, 0) + 1
-            older.append(_digest_import_id(undated_paired, seen[undated_paired_counter]))
+            older.append((undated_paired, seen[undated_paired_counter]))
         per_paired = _hash_base(date, per_only, f"{payee}|{description}", nfc_account)
         per_paired_counter = f"paired-per\0{per_paired}"
         seen[per_paired_counter] = seen.get(per_paired_counter, 0) + 1
         if per_only != exact:
-            older.append(_digest_import_id(per_paired, seen[per_paired_counter]))
+            older.append((per_paired, seen[per_paired_counter]))
     else:
         # Numbered apart from payee-bearing rows. Releases that counted those
         # too wrote `single`, which stays one of the spellings to look for.
@@ -5136,16 +5375,30 @@ def _hash_import_ids(
     # stays `csv:`, the only content-hash prefix a released bea ever wrote,
     # so a row imported before keeps matching under its stored id.
     canonical = _digest_import_id(base, seen[counter], prefix=prefix)
+    inputs = dict.fromkeys([(base, seen[counter]), (single_base, occurrence), *older])
     return _HashedRow(
         canonical=canonical,
         base=base,
         group=single_base,
-        narration_only=tuple(dict.fromkeys([*([canonical] if base == single_base else []), single, *older])),
+        narration_only=tuple(
+            dict.fromkeys(
+                [
+                    *([canonical] if base == single_base else []),
+                    single,
+                    *(_digest_import_id(*spelled) for spelled in older),
+                ]
+            )
+        ),
         payee=_match_text(entry.payee),
         date=entry.date,
         # The fingerprint's legs, lot included, so a claim's content check
         # compares like with like (w5/349).
         legs=_legs(entry, account),
+        stems=tuple(
+            (spelled.removesuffix(nfc_account), number)
+            for spelled, number in inputs
+            if spelled.endswith(f"|{nfc_account}")
+        ),
     )
 
 

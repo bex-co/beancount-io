@@ -1171,6 +1171,24 @@ def _names(entry: dict[str, Any], key: str) -> list[str]:
     return [_nfc(name) for name in stored if isinstance(name, str)] if isinstance(stored, list) else []
 
 
+def _accounts_held(file: Path) -> list[str]:
+    """Every account import memory names for this ledger, whatever the bank or header row, in NFC.
+
+    An entry's `import-id` is made for the account it was imported to, so one
+    renamed since is found only by the name kept here (w1/749).
+    """
+    stored = [
+        *_stored_sources(_csv_record(file, reading=True)),
+        *_stored_ofx_accounts(_ofx_record(file, reading=True)),
+    ]
+    names = [
+        name
+        for entry in stored
+        for name in (entry.get("account"), *_names(entry, "replaces"), *_names(entry, "passed_over"))
+    ]
+    return list(dict.fromkeys(_nfc(name) for name in names if isinstance(name, str)))
+
+
 def _dropped(entry: dict[str, Any], known: dict[str, _State]) -> bool:
     """Whether the ledger no longer opens an account it did open; one only previewed may still be opened."""
     account = _nfc(entry["account"])
@@ -3488,7 +3506,9 @@ def import_entries(
         for entry in same_header:
             if entry.get("importer") == str(config_path) and _nfc(entry["account"]) not in _names(entry, "unopened"):
                 supplied[entry["account"]] = str(config_path)
-    if supplied or rivals:
+    imported_to = "" if csv_run_account is None else _nfc(csv_run_account)
+    former = [name for name in _accounts_held(file) if name != imported_to]
+    if supplied or rivals or former:
         given = {
             "source": recalled_source,
             "accounts": supplied,
@@ -3496,6 +3516,7 @@ def import_entries(
             "others": [entry["account"] for entry in rivals],
             "unseen": [*unseen, *(name for entry in rivals for name in _names(entry, "unopened"))],
             "chose": bool(chosen_over),
+            "former": former,
         }
         argv += ["--remembered", json.dumps(given)]
     try:
