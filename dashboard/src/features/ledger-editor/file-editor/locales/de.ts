@@ -190,6 +190,12 @@ const deFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
   },
+  "ledgerEditor.fileCarriageReturn": {
+    message:
+      "Diese Datei enthält innerhalb einer Zeile einen Wagenrücklauf. Der Editor zeigt ihn als Zeilenumbruch an, und beim Speichern tritt ein Zeilenumbruch an seine Stelle.",
+    description:
+      "Warning above the file editor when a line of the file holds a lone carriage return character, for example in an imported narration. The entry editor says the same of an entry.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "{filename} wurde möglicherweise nicht gespeichert. Prüfen Sie die Datei, bevor Sie sie erneut speichern.",

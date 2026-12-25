@@ -187,6 +187,12 @@ const enFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
   },
+  "ledgerEditor.fileCarriageReturn": {
+    message:
+      "This file has a carriage return inside a line. The editor shows it as a line break, and saving stores a line break in its place.",
+    description:
+      "Warning above the file editor when a line of the file holds a lone carriage return character, for example in an imported narration. The entry editor says the same of an entry.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "{filename} may not have been saved. Check the file before saving again.",

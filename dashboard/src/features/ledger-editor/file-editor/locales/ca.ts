@@ -189,6 +189,12 @@ const caFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
   },
+  "ledgerEditor.fileCarriageReturn": {
+    message:
+      "Aquest fitxer té un retorn de carro dins d'una línia. L'editor el mostra com un salt de línia i, en desar, el substitueix per un salt de línia.",
+    description:
+      "Warning above the file editor when a line of the file holds a lone carriage return character, for example in an imported narration. The entry editor says the same of an entry.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "Pot ser que no s’hagi desat {filename}. Comproveu el fitxer abans de tornar-lo a desar.",

@@ -1,9 +1,10 @@
-import type { FileError } from "./text-editor-utils";
+import { editorText, type FileError } from "./text-editor-utils";
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import type * as monaco from "monaco-editor";
 import { toast } from "sonner";
 import type { GetLedgerFileQuery } from "@/graphql/definitions";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
+import { hasLoneCarriageReturn } from "@/common/lib/beancount/served-entry-text";
 import { base64Decode } from "@/common/lib/utils/encode";
 import { cn } from "@/common/lib/utils/utils";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -155,7 +156,8 @@ export const TextFileView = ({
 
   // Decode base64 content once per revision, not on every keystroke.
   const plainContent = useMemo(
-    () => (fileContent.content ? base64Decode(fileContent.content) : ""),
+    () =>
+      fileContent.content ? editorText(base64Decode(fileContent.content)) : "",
     [fileContent.content],
   );
 
@@ -169,10 +171,10 @@ export const TextFileView = ({
   // overwriting the newer file (w4/m46). The draft also survives write
   // access being lost mid-edit.
   const base = draft?.base ?? fileContent;
-  const basePlain = useMemo(
-    () => (base.content ? base64Decode(base.content) : ""),
-    [base.content],
-  );
+  const [basePlain, losesCarriageReturn] = useMemo(() => {
+    const text = base.content ? base64Decode(base.content) : "";
+    return [editorText(text), hasLoneCarriageReturn(text)] as const;
+  }, [base.content]);
   const editedContent = draft?.content ?? plainContent;
   const hasUnsavedChanges = draft?.dirty === true;
   const savePending = draft?.saving === true;
@@ -403,7 +405,7 @@ export const TextFileView = ({
       // Shown from the answer itself: the file's own read may still return
       // an older revision for a moment.
       setDraft({
-        content: latest.content ? base64Decode(latest.content) : "",
+        content: latest.content ? editorText(base64Decode(latest.content)) : "",
         base: latest,
         dirty: false,
         superseded: [base.sha, fileContent.sha].filter(
@@ -564,6 +566,14 @@ export const TextFileView = ({
           className="shrink-0 border-b bg-muted/40 px-3 py-2 text-base md:text-sm"
         >
           {t("ledgerEditor.fileOverEditLimit")}
+        </p>
+      )}
+      {canEdit && losesCarriageReturn && (
+        <p
+          role="status"
+          className="shrink-0 border-b bg-amber-50 px-3 py-2 text-base text-amber-700 md:text-sm dark:bg-amber-900/20 dark:text-amber-400"
+        >
+          {t("ledgerEditor.fileCarriageReturn")}
         </p>
       )}
       {!actionBar && saveFailure}

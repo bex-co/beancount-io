@@ -190,6 +190,12 @@ const frFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
   },
+  "ledgerEditor.fileCarriageReturn": {
+    message:
+      "Ce fichier contient un retour chariot à l'intérieur d'une ligne. L'éditeur l'affiche comme un saut de ligne et l'enregistrement le remplace par un saut de ligne.",
+    description:
+      "Warning above the file editor when a line of the file holds a lone carriage return character, for example in an imported narration. The entry editor says the same of an entry.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "Le fichier {filename} n’a peut-être pas été enregistré. Vérifiez-le avant de l’enregistrer de nouveau.",

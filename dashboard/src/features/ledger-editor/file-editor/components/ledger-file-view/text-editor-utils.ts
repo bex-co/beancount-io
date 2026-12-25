@@ -17,6 +17,20 @@ export {
 } from "@/common/lib/editor/monaco-beancount-actions";
 
 /**
+ * A file's text the way the editor gives it back. Monaco keeps one kind of
+ * line break per text and turns every other one, a lone carriage return
+ * included, into it. Opened as it was, a file with several kinds never equalled
+ * its own text again: an edit undone by hand left Save on, and ⌘S rewrote a
+ * file nobody had changed (w23-routine/515).
+ */
+export function editorText(text: string): string {
+  if (!text.includes("\r")) return text;
+  const crlf = text.split("\r\n").length - 1;
+  const lf = text.split("\n").length - 1 - crlf;
+  return text.replace(/\r\n?|\n/g, crlf > lf ? "\r\n" : "\n");
+}
+
+/**
  * Transform Beancount errors to Monaco editor markers
  */
 export const beancountErrorsToMarkers = (

@@ -182,6 +182,12 @@ const zhFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
   },
+  "ledgerEditor.fileCarriageReturn": {
+    message:
+      "这个文件的某一行中含有回车符。编辑器将其显示为换行，保存后会以换行符取代。",
+    description:
+      "Warning above the file editor when a line of the file holds a lone carriage return character, for example in an imported narration. The entry editor says the same of an entry.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message: "文件 {filename} 可能未保存。请先检查文件，再重新保存。",
     description:

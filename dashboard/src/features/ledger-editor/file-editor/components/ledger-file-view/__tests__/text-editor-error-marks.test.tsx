@@ -43,6 +43,7 @@ vi.mock("@/common/components/monaco-editor", async () => {
         const model = {
           getLineCount: () => lines.current,
           getLineMaxColumn: () => 1,
+          setEOL: () => {},
         };
         const noop = () => ({ dispose: () => {} });
         onMount(
@@ -68,6 +69,7 @@ vi.mock("@/common/components/monaco-editor", async () => {
               constructor(public startLineNumber: number) {}
             },
             editor: {
+              EndOfLineSequence: { LF: 0, CRLF: 1 },
               setModelLanguage: () => {},
               setModelMarkers: (
                 _model: unknown,

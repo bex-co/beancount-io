@@ -188,6 +188,12 @@ const ruFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
   },
+  "ledgerEditor.fileCarriageReturn": {
+    message:
+      "В этом файле внутри строки есть символ возврата каретки. Редактор показывает его как перенос строки, и при сохранении на его месте останется перенос строки.",
+    description:
+      "Warning above the file editor when a line of the file holds a lone carriage return character, for example in an imported narration. The entry editor says the same of an entry.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "Возможно, файл {filename} не сохранился. Проверьте его перед повторным сохранением.",

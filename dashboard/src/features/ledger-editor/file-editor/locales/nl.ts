@@ -190,6 +190,12 @@ const nlFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "Shown above a file too large for the editor's whole-file save. Journal entry edits still work. MiB is mebibyte.",
   },
+  "ledgerEditor.fileCarriageReturn": {
+    message:
+      "Dit bestand heeft binnen een regel een carriage return. De editor toont die als regeleinde en bij het opslaan komt er een regeleinde voor in de plaats.",
+    description:
+      "Warning above the file editor when a line of the file holds a lone carriage return character, for example in an imported narration. The entry editor says the same of an entry.",
+  },
   "ledgerEditor.fileSaveUnconfirmed": {
     message:
       "{filename} is mogelijk niet opgeslagen. Controleer het bestand voordat je het opnieuw opslaat.",

@@ -192,11 +192,17 @@ export const TextEditor = ({
   // Typing carries the marks along with their lines. Text replaced as a whole
   // (Discard, Load latest, another writer's change) sweeps them all to its
   // end, so they go back to the lines they name. The editor takes new text in
-  // its own effect, which runs before this one.
+  // its own effect, which runs before this one. It keeps the line ending it
+  // opened with, though, and would save the new text with that one.
   const typedRef = useRef(content);
   useEffect(() => {
     if (content === typedRef.current) return;
     typedRef.current = content;
+    const model = editorRef.current?.getModel();
+    if (model && monacoRef.current) {
+      const { CRLF, LF } = monacoRef.current.editor.EndOfLineSequence;
+      model.setEOL(content.includes("\r\n") ? CRLF : LF);
+    }
     showErrors();
   }, [content, showErrors]);
 
