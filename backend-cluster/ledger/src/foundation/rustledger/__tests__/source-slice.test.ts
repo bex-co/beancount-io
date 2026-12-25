@@ -2385,6 +2385,28 @@ describe("every date spelling the lexer reads", () => {
     });
     expect(inventory.visualise()).toEqual(["5 QACU"]);
   });
+
+  // Python `Decimal` addition runs under the 28-digit context, so a lot
+  // summed past 28 significant digits spells the rounded sum at the dropped
+  // scale, as `time-clamp` and `journal-running-balance` already do
+  // (#262, #354); this inventory mirrors theirs.
+  it("sums a lot past 28 significant digits at Python's rounded scale", () => {
+    const posting = {
+      account: "Assets:Broker",
+      units: {
+        number: "0.123456789012345678901234567890",
+        currency: "USD",
+      },
+    };
+    for (const mirrors of ["fava", "stock"] as const) {
+      const inventory = new VisualInventory(mirrors);
+      inventory.addPosting(posting);
+      inventory.addPosting(posting);
+      expect(inventory.visualise()).toEqual([
+        "0.2469135780246913578024691358 USD",
+      ]);
+    }
+  });
 });
 
 // w31-routine/493: appending a moved entry to a file that ends inside open
