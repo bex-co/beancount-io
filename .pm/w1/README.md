@@ -87,6 +87,8 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
+- [741](./741.md) — `bea import` books a hand-typed exchange or foreign purchase again when the bank's own posting carries the price (`-1000.00 USD @@ 920.00 EUR`): the row reads `new`, `--duplicates skip` writes it, and a price added to an imported entry makes its bank ID a conflict (A1; routine cli-qa, 2026-12-24; major; gap in w5/931)
+- [742](./742.md) — `bea import --config` with a Beancount 2 importer file says `beancount.ingest` has to be installed in the engine; Beancount 3 has none, and the file has to be ported to Beangulp (A1/A2; routine cli-qa, 2026-12-24; minor; gap in w5/639)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [632](./blocked/632.md) — Hosted capital gains (REST, GraphQL, MCP) have the same whole-number fallback from `4e6ae3c48`; mirror whatever 631 settles (A1; routine cli-qa, 2026-12-21; hosted half of 631, read from code) — **blocked:** fixed in `cbe2d51be`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [622](./blocked/622.md) — Hosted capital gains (REST, GraphQL, MCP) have the same `{{total}}` running split and compound-cost gap from `203daf0be`; mirror whatever 621 settles (A1; routine cli-qa, 2026-12-20; hosted half of 621, read from code) — **blocked:** fixed in `4e6ae3c48`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
