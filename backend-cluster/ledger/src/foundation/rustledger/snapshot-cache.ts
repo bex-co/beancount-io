@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import type { FileMap } from "@rustledger/wasm";
+import { isAnonymousRequest } from "@/shared/async-context";
 import type { LedgerSnapshot } from "./engine";
 
 /**
@@ -134,6 +135,40 @@ export function snapshotWeight(
       (directive.payee?.length ?? 0) + (directive.narration?.length ?? 0);
   }
   return units + Math.ceil(characters / 256);
+}
+
+/** Most ledgers each side of a {@link RequestSnapshotCache} keeps. */
+const REQUEST_SNAPSHOT_MAX_ENTRIES = 64;
+
+/**
+ * The API thread's snapshots, in two parts of one weight budget: a quarter for
+ * anonymous readers, the rest for signed-in ones, so a crawl of the public
+ * ledgers never evicts what a signed-in reader comes back to. A ledger both
+ * kinds read is parsed and kept once for each.
+ */
+export class RequestSnapshotCache<V> {
+  private readonly signedIn: CoalescingLruCache<V>;
+  private readonly anonymous: CoalescingLruCache<V>;
+
+  constructor(weight: { max: number; of: (value: V) => number }) {
+    const part = (share: number) =>
+      new CoalescingLruCache<V>(REQUEST_SNAPSHOT_MAX_ENTRIES, {
+        max: weight.max * share,
+        of: weight.of,
+      });
+    this.signedIn = part(0.75);
+    this.anonymous = part(0.25);
+  }
+
+  getOrLoad(key: string, loader: () => Promise<V>): Promise<V> {
+    const own = isAnonymousRequest() ? this.anonymous : this.signedIn;
+    return own.getOrLoad(key, loader);
+  }
+
+  clear(): void {
+    this.signedIn.clear();
+    this.anonymous.clear();
+  }
 }
 
 /**

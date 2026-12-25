@@ -39,6 +39,7 @@ import {
   buildSnapshotCacheKey,
   CoalescingLruCache,
   MAX_SNAPSHOT_CACHE_WEIGHT,
+  RequestSnapshotCache,
   snapshotWeight,
 } from "./snapshot-cache";
 import { LedgerHandleCache } from "./ledger-handle-cache";
@@ -1511,11 +1512,7 @@ const snapshotCache = new CoalescingLruCache<LedgerSnapshot>(
 );
 // Worker responses cross a structured-clone boundary, so retain the same
 // content-addressed object identity/coalescing contract for request callers.
-// This one serves every ledger, so it keeps more of them than one worker does;
-// the weight bounds its memory.
-const REQUEST_SNAPSHOT_CACHE_MAX_ENTRIES = 64;
-const workerSnapshotCache = new CoalescingLruCache<LedgerSnapshot>(
-  REQUEST_SNAPSHOT_CACHE_MAX_ENTRIES,
+const workerSnapshotCache = new RequestSnapshotCache<LedgerSnapshot>(
   SNAPSHOT_CACHE_WEIGHT,
 );
 

@@ -91,6 +91,8 @@ interface PendingTask<T extends RustledgerWorkerValue> {
 
 interface WorkerSlot {
   worker: WorkerLike;
+  /** The callers it serves, in a partitioned pool. */
+  anonymous: boolean;
   /** Affinity keys this worker ran, least recently used first. */
   warmKeys: Set<string>;
   current?: PendingTask<RustledgerWorkerValue>;
@@ -177,14 +179,20 @@ class InProcessWorker extends EventEmitter implements WorkerLike {
  * waits for it, since any other worker would repeat the parse; busy on another
  * ledger, the task takes an idle worker instead.
  *
- * Anonymous readers, crawlers among them, never hold every worker of a pool
- * with two or more, and wait in a queue of their own.
+ * Anonymous readers, crawlers among them, wait in a queue of their own. From
+ * three workers up, a third of the pool is theirs and the rest never runs their
+ * work, so they cannot evict what a signed-in reader's worker has cached. Two
+ * workers are shared, one of them at most to anonymous readers, so that a
+ * deployment without any keeps its whole pool.
  */
 export class RustledgerWorkerPool {
   /** How many worker threads this pool runs at most. */
   public readonly workerCount: number;
-  /** How many of them anonymous tasks may hold at once. */
+  /** Whether each worker serves only one kind of caller. */
+  private readonly partitioned: boolean;
+  /** How many workers anonymous and signed-in tasks may each hold at once. */
   private readonly anonymousWorkerCount: number;
+  private readonly signedInWorkerCount: number;
   private readonly maxQueueDepth: number;
   private readonly taskTimeoutMs: number;
   private readonly filterTimeoutMs: number;
@@ -196,10 +204,11 @@ export class RustledgerWorkerPool {
 
   constructor(options: RustledgerWorkerPoolOptions = {}) {
     this.workerCount = Math.max(1, options.workerCount ?? DEFAULT_WORKER_COUNT);
-    this.anonymousWorkerCount = Math.max(
-      1,
-      this.workerCount - Math.ceil(this.workerCount / 3),
-    );
+    this.partitioned = this.workerCount >= 3;
+    this.anonymousWorkerCount = Math.max(1, Math.floor(this.workerCount / 3));
+    this.signedInWorkerCount = this.partitioned
+      ? this.workerCount - this.anonymousWorkerCount
+      : this.workerCount;
     this.maxQueueDepth = Math.max(
       0,
       options.maxQueueDepth ?? DEFAULT_MAX_QUEUE_DEPTH,
@@ -347,33 +356,52 @@ export class RustledgerWorkerPool {
   ): boolean {
     const running = this.workers.filter((slot) => slot.current);
     if (running.length >= this.workerCount) return false;
-    if (
-      pending.anonymous &&
-      running.filter((slot) => slot.current?.anonymous).length >=
-        this.anonymousWorkerCount
-    ) {
-      return false;
-    }
+    const held = running.filter(
+      (slot) => slot.current?.anonymous === pending.anonymous,
+    ).length;
+    if (held >= this.workersFor(pending.anonymous)) return false;
     return (
       pending.affinityKey === undefined ||
-      !running.some((slot) => slot.current?.affinityKey === pending.affinityKey)
+      !running.some(
+        (slot) =>
+          slot.current?.affinityKey === pending.affinityKey &&
+          this.serves(slot, pending.anonymous),
+      )
     );
   }
 
-  /** An idle worker: one warm for the key, else a new one, else the least warm. */
-  private takeSlot(affinityKey: string | undefined): WorkerSlot {
-    const idle = this.workers.filter((slot) => !slot.current);
+  private workersFor(anonymous: boolean): number {
+    return anonymous ? this.anonymousWorkerCount : this.signedInWorkerCount;
+  }
+
+  private serves(slot: WorkerSlot, anonymous: boolean): boolean {
+    return !this.partitioned || slot.anonymous === anonymous;
+  }
+
+  /** A worker warm for the key, else the idle one with most room, else a new one. */
+  private takeSlot({
+    affinityKey,
+    anonymous,
+  }: Pick<PendingTask<never>, "affinityKey" | "anonymous">): WorkerSlot {
+    const own = this.workers.filter((slot) => this.serves(slot, anonymous));
+    const idle = own.filter((slot) => !slot.current);
     const warm =
       affinityKey === undefined
         ? undefined
         : idle.find((slot) => slot.warmKeys.has(affinityKey));
     if (warm) return warm;
-    // A task that caches nothing needs no thread of its own while one is idle.
+    // A thread takes about a second to start, so an idle one is used first
+    // unless this task would evict a ledger from it.
+    const hasRoom =
+      affinityKey === undefined
+        ? idle.length > 0
+        : idle.some((slot) => slot.warmKeys.size < MAX_WARM_KEYS);
     if (
-      this.workers.length < this.workerCount &&
-      (affinityKey !== undefined || idle.length === 0)
+      !hasRoom &&
+      own.length <
+        (this.partitioned ? this.workersFor(anonymous) : this.workerCount)
     ) {
-      return this.createSlot();
+      return this.createSlot(anonymous);
     }
     return idle.reduce((least, slot) =>
       slot.warmKeys.size < least.warmKeys.size ? slot : least,
@@ -388,7 +416,7 @@ export class RustledgerWorkerPool {
       const [pending] = this.queue.splice(index, 1);
       let slot: WorkerSlot;
       try {
-        slot = this.takeSlot(pending.affinityKey);
+        slot = this.takeSlot(pending);
       } catch (error) {
         pending.reject(
           new InternalServerError(
@@ -444,10 +472,11 @@ export class RustledgerWorkerPool {
     slot.worker.postMessage(task);
   }
 
-  private createSlot(): WorkerSlot {
+  private createSlot(anonymous: boolean): WorkerSlot {
     const worker = this.workerFactory();
     const slot: WorkerSlot = {
       worker,
+      anonymous,
       warmKeys: new Set(),
       removed: false,
     };

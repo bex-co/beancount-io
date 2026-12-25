@@ -4,6 +4,7 @@ import {
   createCacheHelper,
   type CacheHelper,
 } from "@/shared/cache";
+import { isAnonymousRequest } from "@/shared/async-context";
 
 const MIB = 1024 * 1024;
 
@@ -11,29 +12,52 @@ const MIB = 1024 * 1024;
  * Separate pools, so one kind of entry never evicts another. Validated price
  * feeds are the only copy of the last good price during an outage (ADR 015
  * section 5); file maps are large but can always be read again from Gitea.
+ * Anonymous readers have file maps of their own, so a crawl of the public
+ * ledgers never evicts a signed-in reader's.
  */
 const POOL_LIMITS = {
-  fileMaps: { maxBytes: 64 * MIB, maxEntries: 10_000 },
+  fileMaps: { maxBytes: 48 * MIB, maxEntries: 10_000 },
+  anonymousFileMaps: { maxBytes: 16 * MIB, maxEntries: 10_000 },
   priceFeeds: { maxBytes: 64 * MIB, maxEntries: 4_000 },
   unvalidatedPriceFeeds: { maxBytes: MIB, maxEntries: 1_000 },
 } as const;
 
 /** The ledger service's in-memory cache, bounded per pool. */
 export function createLedgerCache(): CacheHelper {
-  const fileMaps = new BoundedMemoryStore(POOL_LIMITS.fileMaps);
   const priceFeeds = new BoundedMemoryStore(POOL_LIMITS.priceFeeds);
   const unvalidated = new BoundedMemoryStore(POOL_LIMITS.unvalidatedPriceFeeds);
-  const poolOf = (key: string): BoundedMemoryStore => {
-    if (key.startsWith(CACHE_KEY_PREFIXES.unvalidatedPriceFeed)) {
-      return unvalidated;
-    }
-    return key.startsWith(CACHE_KEY_PREFIXES.priceFeed) ? priceFeeds : fileMaps;
+  const helperOver = (fileMaps: BoundedMemoryStore): CacheHelper => {
+    const poolOf = (key: string): BoundedMemoryStore => {
+      if (key.startsWith(CACHE_KEY_PREFIXES.unvalidatedPriceFeed)) {
+        return unvalidated;
+      }
+      return key.startsWith(CACHE_KEY_PREFIXES.priceFeed)
+        ? priceFeeds
+        : fileMaps;
+    };
+    return createCacheHelper({
+      get: (key) => poolOf(key).get(key),
+      set: (key, value, ttlMs) => poolOf(key).set(key, value, ttlMs),
+      del: (key) => poolOf(key).del(key),
+    });
   };
-  return createCacheHelper({
-    get: (key) => poolOf(key).get(key),
-    set: (key, value, ttlMs) => poolOf(key).set(key, value, ttlMs),
-    del: (key) => poolOf(key).del(key),
-  });
+  const signedIn = helperOver(new BoundedMemoryStore(POOL_LIMITS.fileMaps));
+  const anonymous = helperOver(
+    new BoundedMemoryStore(POOL_LIMITS.anonymousFileMaps),
+  );
+  // Chosen once per call, not per store access: `getOrSet` stores its value
+  // under a lock, which can run it in another request's async context.
+  const own = () => (isAnonymousRequest() ? anonymous : signedIn);
+  return {
+    get: (key) => own().get(key),
+    set: (key, value, ttlMs) => own().set(key, value, ttlMs),
+    del: (key) => own().del(key),
+    getOrSet: (key, ttlMs, loader, shouldCache) =>
+      own().getOrSet(key, ttlMs, loader, shouldCache),
+    getStrict: (key) => own().getStrict(key),
+    setStrict: (key, value, ttlMs) => own().setStrict(key, value, ttlMs),
+    delStrict: (key) => own().delStrict(key),
+  };
 }
 
 /**

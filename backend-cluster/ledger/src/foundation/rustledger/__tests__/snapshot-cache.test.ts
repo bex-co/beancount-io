@@ -3,8 +3,10 @@ import {
   buildSnapshotCacheKey,
   CoalescingLruCache,
   MAX_SNAPSHOT_CACHE_WEIGHT,
+  RequestSnapshotCache,
   snapshotWeight,
 } from "../snapshot-cache";
+import { asyncContext } from "@/shared/async-context";
 
 describe("CoalescingLruCache", () => {
   it("coalesces concurrent loads for the same key into one loader run", async () => {
@@ -239,5 +241,42 @@ describe("buildSnapshotCacheKey", () => {
       files: { "a.bean": "x", "b.bean": "y" },
     });
     expect(oneFile).not.toBe(twoFiles);
+  });
+});
+
+describe("RequestSnapshotCache", () => {
+  const anonymously = <T>(run: () => T): T =>
+    asyncContext.run({ requestId: "crawler", anonymous: true }, run);
+
+  it("keeps a signed-in reader's ledger through any crawl", async () => {
+    const cache = new RequestSnapshotCache<string>({ max: 400, of: () => 10 });
+    const load = jest.fn(async () => "own");
+    await cache.getOrLoad("own", load);
+    for (let page = 0; page < 200; page += 1) {
+      await anonymously(() => cache.getOrLoad(`page-${page}`, async () => ""));
+    }
+    await cache.getOrLoad("own", load);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives anonymous readers a quarter of the weight", async () => {
+    const cache = new RequestSnapshotCache<string>({ max: 400, of: () => 10 });
+    const loads = async () => {
+      const load = jest.fn(async () => "");
+      // Newest first, so a page that was kept is read before it is evicted.
+      for (let page = 39; page >= 0; page -= 1) {
+        await cache.getOrLoad(`page-${page}`, load);
+      }
+      return load.mock.calls.length;
+    };
+    const fill = async () => {
+      for (let page = 0; page < 40; page += 1) {
+        await cache.getOrLoad(`page-${page}`, async () => "");
+      }
+    };
+    await fill();
+    expect(await loads()).toBe(40 - 30);
+    await anonymously(fill);
+    expect(await anonymously(loads)).toBe(40 - 10);
   });
 });

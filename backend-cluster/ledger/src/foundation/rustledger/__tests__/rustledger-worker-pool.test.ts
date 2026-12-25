@@ -439,37 +439,84 @@ describe("RustledgerWorkerPool", () => {
       await pool.close();
     });
 
-    it("keeps a worker and the queue open to signed-in readers under a crawl", async () => {
+    it("gives a crawl a third of the workers and never the signed-in ones", async () => {
       const { pool, workers } = makePool({ workerCount: 3 });
       const page = (index: number) => ({ "main.bean": ";".repeat(index) });
-      const crawl = [1, 2, 3].map((index) =>
+      const crawl = [1, 2].map((index) =>
         anonymously(() => query(pool, page(index))),
       );
-      expect(workers).toHaveLength(2);
+      expect(workers).toHaveLength(1);
       await expect(
-        anonymously(() => query(pool, page(4))),
+        anonymously(() => query(pool, page(3))),
       ).rejects.toBeInstanceOf(RateLimitedError);
 
-      const reader = query(pool, LARGE);
-      expect(workers[2].posted).toHaveLength(1);
-      const queued = query(pool, SMALL);
+      // Signed-in readers have the other two workers and a queue of their own.
+      const readers = [LARGE, SMALL].map((files) => query(pool, files));
+      const queued = query(pool, page(9));
+      expect(workers).toHaveLength(3);
+      expect(workers.map((worker) => worker.posted.length)).toEqual([1, 1, 1]);
 
+      // An idle worker of the others' does not take the waiting page.
+      finish(workers[1]);
       finish(workers[2]);
-      await reader;
-      expect(workers[2].posted).toHaveLength(2);
-      finish(workers[2]);
-      await queued;
-      // The first place a crawler frees goes to the crawl's waiting page.
+      await Promise.all(readers);
+      expect(workers.map((worker) => worker.posted.length)).toEqual([1, 2, 1]);
+
+      finish(workers[0]);
+      expect(workers[0].posted).toHaveLength(2);
       finish(workers[0]);
       finish(workers[1]);
-      const last = workers.find((worker) =>
-        worker.posted.some(
-          (task) => "files" in task && task.files["main.bean"] === ";;;",
-        ),
+      await Promise.all([...crawl, queued]);
+      await pool.close();
+    });
+
+    it("reads one ledger for both kinds of caller at once", async () => {
+      const { pool, workers } = makePool({ workerCount: 3 });
+      const crawler = anonymously(() => query(pool, LARGE));
+      const reader = query(pool, LARGE);
+      expect(workers.map((worker) => worker.posted.length)).toEqual([1, 1]);
+      workers.forEach(finish);
+      await Promise.all([crawler, reader]);
+      await pool.close();
+    });
+
+    it("shares two workers, one of them at most with anonymous readers", async () => {
+      const { pool, workers } = makePool({ workerCount: 2 });
+      const crawl = [LARGE, SMALL].map((files) =>
+        anonymously(() => query(pool, files)),
       );
-      finish(last as FakeWorker);
-      await Promise.all(crawl.slice(0, 2));
-      await crawl[2];
+      expect(workers).toHaveLength(1);
+      const reader = pool.parse(SMALL, "main.bean");
+      expect(workers[1].posted).toHaveLength(1);
+      finish(workers[0]);
+      await crawl[0];
+      workers.forEach(finish);
+      await Promise.all([crawl[1], reader]);
+
+      const readers = [LARGE, SMALL].map((files) => query(pool, files));
+      expect(workers.every((worker) => worker.posted.length >= 2)).toBe(true);
+      workers.forEach(finish);
+      await Promise.all(readers);
+      await pool.close();
+    });
+
+    it("starts another thread only when the idle one has no room", async () => {
+      const { pool, workers } = makePool({ workerCount: 2 });
+      const read = async (index: number) => {
+        const done = query(pool, { "main.bean": ";".repeat(index) });
+        const latest = workers.reduce((a, b) =>
+          (b.posted[b.posted.length - 1]?.id ?? 0) >
+          (a.posted[a.posted.length - 1]?.id ?? 0)
+            ? b
+            : a,
+        );
+        finish(latest);
+        await done;
+      };
+      for (let index = 0; index < 8; index += 1) await read(index);
+      expect(workers).toHaveLength(1);
+      await read(8);
+      expect(workers.map((worker) => worker.posted.length)).toEqual([8, 1]);
       await pool.close();
     });
 

@@ -1,3 +1,4 @@
+import { asyncContext } from "@/shared/async-context";
 import { CACHE_KEYS } from "@/shared/cache";
 import { resolveManagedPriceFeed } from "@/foundation/managed-prices/managed-price-cache";
 import {
@@ -15,14 +16,15 @@ import {
 } from "../load-cached-ledger-file-map";
 
 const MIB = 1024 * 1024;
-const FILE_MAP_POOL_MIB = 64;
+const FILE_MAP_POOL_MIB = 48;
 
 const load = (
   client: GiteaCommitClient,
   cache: ReturnType<typeof memoryCache>,
   owner: string,
   repo: string,
-) => loadCachedFileMapForRepo(client, cache, owner, repo, { committedOnly: true });
+) =>
+  loadCachedFileMapForRepo(client, cache, owner, repo, { committedOnly: true });
 
 /** A client for one repo whose HEAD the test moves. */
 function movingHead(sha: string) {
@@ -71,6 +73,30 @@ describe("the ledger service cache", () => {
 
     expect((await price()).blob?.text).toBe(text);
     expect(calls).toHaveLength(1);
+  });
+
+  it("keeps a signed-in reader's ledger through a crawl of large ones", async () => {
+    const cache = memoryCache();
+    const own = giteaClient({ "main.bean": "2020-01-01 open Assets:Cash\n" });
+    await load(own.client, cache, "o", "own");
+
+    const crawled = giteaClient({
+      "main.bean": `; ${"x".repeat(3.5 * MIB)}\n`,
+    });
+    await asyncContext.run(
+      { requestId: "crawler", anonymous: true },
+      async () => {
+        for (let i = 0; i < 20; i += 1) {
+          await load(crawled.client, cache, "o", `book-${i}`);
+        }
+        // The crawler's own latest ledger is kept, in its own store.
+        await load(crawled.client, cache, "o", "book-19");
+      },
+    );
+    expect(crawled.counts.contents).toBe(20);
+
+    await load(own.client, cache, "o", "own");
+    expect(own.counts.contents).toBe(1);
   });
 
   it("keeps a good price through more failing feeds than their pool holds", async () => {
