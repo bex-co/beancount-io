@@ -8640,7 +8640,7 @@ async function verifyValidationHints(): Promise<void> {
   };
   const { errors } = await parseLedgerFiles(files, "main.bean");
   const cases: Array<[string, number, string[]]> = [
-    ["LOAD", 1, ["Create", "./prices.bean", "remove"]],
+    ["LOAD", 1, ['Create "prices.bean"', "remove"]],
     ["E8005", 3, ["Remove", "qa_nonexistent_plugin", "beancount.plugins."]],
     ["E8005", 4, ['Did you mean "beancount.plugins.auto_accounts"?']],
     ["E1002", 5, ["Assets:Dup", "accounts.bean", "line 1", "Delete"]],
@@ -20171,6 +20171,27 @@ async function verifyIncludeErrorPlaces(): Promise<void> {
       JSON.stringify(["main.beancount:1", "sub.beancount:2"]),
     `each include of a missing file gets its own error (got ${JSON.stringify(missingTwice)})`,
   );
+  // w23-routine/531: a file made where the hint says clears the error.
+  for (const [target, hinted, created] of [
+    ["2026/jan.bean", "books/2026/jan.bean", "books/2026/jan.bean"],
+    ["./jan.bean", "books/jan.bean", "books/jan.bean"],
+    ["../shared.bean", "shared.bean", "shared.bean"],
+    ["2026/*.bean", "books/2026/*.bean", "books/2026/feb.bean"],
+  ] as const) {
+    const files = {
+      "main.beancount": 'include "books/index.bean"\n',
+      "books/index.bean": `include "${target}"\n`,
+    };
+    const errorsOf = async (ledger: Record<string, string>) =>
+      (await parseLedgerFiles(ledger, "main.beancount", { today: "2099-01-01" }))
+        .errors;
+    const [before] = await errorsOf(files);
+    const after = await errorsOf({ ...files, [created]: "" });
+    assert(
+      before?.hint?.includes(`"${hinted}"`) === true && after.length === 0,
+      `the hint for include "${target}" in books/ names ${hinted}, which clears it (got ${JSON.stringify([before?.hint, after])})`,
+    );
+  }
   // w21/773: other include and plugin errors had no file or line.
   for (const [name, files, expected] of [
     [

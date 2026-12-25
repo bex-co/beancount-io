@@ -168,6 +168,87 @@ describe("reportUrlIncludes", () => {
     ]);
   });
 
+  // w23-routine/531: the hint repeated the include as written, so for one in a
+  // folder's file, or one with a `./` or `../`, the file it named was refused
+  // or left the error as it was.
+  describe("the hint names the file to create from the ledger's root", () => {
+    const hintFor = (
+      file: string,
+      target: string,
+      engineKey: string,
+      others: Record<string, string> = {},
+    ) => {
+      const [error] = reportUrlIncludes(
+        [readFailure(engineKey)],
+        {
+          ...others,
+          ...(file === "main.bean"
+            ? {}
+            : { "main.bean": `include "${file}"\n` }),
+          [file]: `include "${target}"\n`,
+        },
+        "main.bean",
+        ORIGINS,
+      );
+      expect([error!.message, error!.file, error!.line]).toEqual([
+        `Included file not found: ${target}`,
+        file,
+        1,
+      ]);
+      return error!.hint;
+    };
+
+    it.each([
+      ["main.bean", "2026/jan.bean", "2026/jan.bean"],
+      ["main.bean", "./prices.bean", "prices.bean"],
+      ["main.bean", "/2026/jan.bean", "2026/jan.bean"],
+      ["books/index.bean", "2026/jan.bean", "books/2026/jan.bean"],
+      ["books/index.bean", "./jan.bean", "books/jan.bean"],
+      ["books/index.bean", "../shared.bean", "shared.bean"],
+      ["books/index.bean", "/shared.bean", "shared.bean"],
+    ])("in %s, %s is %s", (file, target, path) => {
+      expect(hintFor(file, target, path)).toBe(
+        `Create "${path}", or remove the include line.`,
+      );
+    });
+
+    it.each([
+      ["leaves the ledger", "main.bean", "../x.bean", "../x.bean"],
+      [
+        "leaves the ledger from a folder",
+        "books/index.bean",
+        "../../x.bean",
+        "../x.bean",
+      ],
+      ["is the ledger itself", "books/index.bean", "..", "."],
+      ["names a folder that is not there", "main.bean", "2026/", "2026"],
+      ["is under a file", "main.bean", "main.bean/x.bean", "main.bean/x.bean"],
+      ["has a name no new file may have", "main.bean", "a:b.bean", "a:b.bean"],
+      [
+        "is an existing file but for letter case",
+        "main.bean",
+        "Prices.bean",
+        "Prices.bean",
+      ],
+      [
+        "is in an existing folder but for letter case",
+        "main.bean",
+        "Txns/feb.bean",
+        "Txns/feb.bean",
+      ],
+    ])(
+      "offers no file for an include that %s",
+      (_, file, target, engineKey) => {
+        expect(
+          hintFor(file, target, engineKey, {
+            "prices.bean": "",
+            "txns/jan.bean": "",
+          }),
+        ).toBe("Correct or remove the include line.");
+      },
+    );
+  });
+
   it("gives a managed price URL with a trailing slash the URL wording, at its line", () => {
     const [error] = reportUrlIncludes(
       [readFailure("https:/beancount.io/prices/BTC-USD")],
@@ -335,6 +416,76 @@ describe("locateIncludeAndPluginErrors", () => {
       "main.bean",
     );
     expect(place(error!)).toEqual(["main.bean", 1]);
+  });
+
+  // w23-routine/531
+  describe("the hint of an unmatched glob", () => {
+    const unmatched = (pattern: string) =>
+      engine(`include pattern "${pattern}" does not match any files`);
+
+    it.each([
+      ["main.bean", "2026/*.bean", "2026/*.bean"],
+      ["main.bean", "./2026/*.bean", "2026/*.bean"],
+      ["books/index.bean", "2026/*.bean", "books/2026/*.bean"],
+      ["books/index.bean", "../txns/**/[a-m]?.bean", "txns/**/[a-m]?.bean"],
+    ])("in %s, %s is %s", (file, target, pattern) => {
+      const written = unmatched(target);
+      const [error] = locateIncludeAndPluginErrors(
+        [written],
+        { "main.bean": `include "${file}"\n`, [file]: `include "${target}"\n` },
+        "main.bean",
+      );
+      expect(error).toMatchObject({
+        message: written.message,
+        hint: `Add a file matching "${pattern}", or remove the include line.`,
+        file,
+        line: 1,
+      });
+    });
+
+    it.each([
+      ["leaves the ledger", "../2026/*.bean"],
+      ["is a URL", "https://beancount.io/*.bean"],
+      ["ends in a slash", "2026/*/"],
+      ["cannot be read", "2026/[z-a].bean"],
+      ["is in an existing folder but for letter case", "Books/2026-*.bean"],
+    ])("offers no file for a glob that %s", (_, target) => {
+      const [error] = locateIncludeAndPluginErrors(
+        [unmatched(target)],
+        { "main.bean": `include "${target}"\n`, "books/a.bean": "" },
+        "main.bean",
+      );
+      expect([error!.hint, error!.line]).toEqual([
+        "Correct or remove the include line.",
+        1,
+      ]);
+    });
+
+    it("is that of the include that matches nothing, one error each", () => {
+      const out = locateIncludeAndPluginErrors(
+        [unmatched("txns/*.bean"), unmatched("txns/*.bean")],
+        {
+          "main.bean":
+            'include "txns/*.bean"\ninclude "2025/index.bean"\ninclude "2026/index.bean"\n',
+          "txns/a.bean": "",
+          "2025/index.bean": 'include "txns/*.bean"\n',
+          "2026/index.bean": '\ninclude "txns/*.bean"\n',
+        },
+        "main.bean",
+      );
+      expect(out.map((error) => [...place(error), error.hint])).toEqual([
+        [
+          "2025/index.bean",
+          1,
+          'Add a file matching "2025/txns/*.bean", or remove the include line.',
+        ],
+        [
+          "2026/index.bean",
+          2,
+          'Add a file matching "2026/txns/*.bean", or remove the include line.',
+        ],
+      ]);
+    });
   });
 
   it("puts a file included twice on its second include", () => {
