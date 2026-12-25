@@ -696,7 +696,10 @@ def import_entries(
         str, typer.Option("--config-source", help="Label for how the importer/mapping was chosen (for the preview).")
     ] = "--config",
     delimiter_source: Annotated[
-        str, typer.Option("--delimiter-source", help="Where the delimiter was given: --delimiter or --csv.")
+        str,
+        typer.Option(
+            "--delimiter-source", help="Where the delimiter was given: --delimiter or --csv, or detected in the file."
+        ),
     ] = "--delimiter",
     time_per_row: Annotated[
         bool,

@@ -2028,13 +2028,17 @@ class HeaderRecord(NamedTuple):
 
     ``reads`` says whether the header inference reads a full mapping off it.
     When it does not, a bare `skip=` would only be refused again, so the
-    refusal lists ``cells`` for a mapping to name instead.
+    refusal lists ``cells`` for a mapping to name instead. ``delimiter`` is
+    the separator it was found with, and ``detected`` whether a run with that
+    `skip=` alone reads the file with it: when not, the refusal names it too.
     """
 
     line: int
     skip: int
     cells: list[str]
     reads: bool
+    delimiter: str
+    detected: bool = True
 
 
 def _heads(candidate: list[str], transaction: list[str]) -> bool:
@@ -2056,26 +2060,57 @@ def _heads(candidate: list[str], transaction: list[str]) -> bool:
     )
 
 
-def find_header_record(source: Path, *, delimiter: str | None, encoding: str) -> HeaderRecord | None:
+def find_header_record(source: Path, *, delimiter: str | None, encoding: str, skip: int = 0) -> HeaderRecord | None:
     """The head record that looks like the file's header row, or None.
 
-    Only the unread-header refusals call this: when a preamble pushed the
-    header down, its record index is the `--csv skip=` value that starts the
-    header there. The first record that infers a complete mapping wins,
-    judged the way the import judges it: a column of direction words never
-    claims the narration or payee, so a header the guard leaves incomplete is
-    not one, and one it completes still is. Failing that, the first record
-    directly above a transaction (`_transaction_date`) that names that
-    transaction's columns (`_heads`) is the header, marked as reading none:
-    ING's `Buchung` is no date name, so its header line was missed and a
-    preamble line listed as the file's columns (w1/609). Anything unreadable
-    misses, and the refusal stands without its hint.
+    Only the unread-header refusals and the memory of what an importer read
+    call this: when a preamble pushed the header down, its record index is
+    the `--csv skip=` value that starts the header there. A typed `delimiter`
+    is the only one tried. Otherwise the separator the run with `skip` detects
+    goes first, and when it shows no header row the others are tried: above a
+    `;` header a title of one cell has no separator to agree on, so the file
+    was searched as one column and only the title was named (w1/747). Several
+    of those showing one, a header that reads a full mapping goes first, then
+    the separator detected at that header's own skip, which the next run uses,
+    then the first in the file. Anything unreadable misses, and the refusal
+    stands without its hint.
+    """
+    if delimiter is not None:
+        return _header_record_under(source, delimiter, encoding)
+    try:
+        used = detect_delimiter(source, encoding=encoding, skip=skip)
+        found = _header_record_under(source, used, encoding)
+        searched = (
+            [found]
+            if found is not None
+            else [_header_record_under(source, other, encoding) for other in CANDIDATE_DELIMITERS if other != used]
+        )
+        records = [
+            record._replace(detected=detect_delimiter(source, encoding=encoding, skip=record.skip) == record.delimiter)
+            for record in searched
+            if record is not None
+        ]
+    except (OSError, UsageError):
+        return None
+    return max(records, key=lambda record: (record.reads, record.detected, -record.skip), default=None)
+
+
+def _header_record_under(source: Path, delimiter: str, encoding: str) -> HeaderRecord | None:
+    """The head record that looks like the header row of a file split on `delimiter`, or None.
+
+    The first record that infers a complete mapping wins, judged the way the
+    import judges it: a column of direction words never claims the narration
+    or payee, so a header the guard leaves incomplete is not one, and one it
+    completes still is. Failing that, the first record directly above a
+    transaction (`_transaction_date`) that names that transaction's columns
+    (`_heads`) is the header, marked as reading none: ING's `Buchung` is no
+    date name, so its header line was missed and a preamble line listed as the
+    file's columns (w1/609).
     """
     fallback: HeaderRecord | None = None
     try:
-        delim = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding)
         with open(source, encoding=_read_codec(encoding), newline="") as stream:
-            reader = csv.reader(stream, delimiter=delim, strict=True)
+            reader = csv.reader(stream, delimiter=delimiter, strict=True)
             start = 1
             above: HeaderRecord | None = None
             for index in range(_HEADER_SEARCH_RECORDS):
@@ -2084,13 +2119,19 @@ def find_header_record(source: Path, *, delimiter: str | None, encoding: str) ->
                     break
                 cells = [_normalize_header(cell) for cell in record]
                 if any(cells):
-                    if any(_header_name(cell) in _TEXT_SYNONYMS for cell in cells):
-                        directions = direction_word_columns(source, delimiter=delim, encoding=encoding, skip=index)
+                    inferred = infer_mapping(cells)
+                    # Finding the direction words reads the whole file, and
+                    # they only change which column holds the text: without a
+                    # date column there is no full mapping to complete.
+                    if (
+                        inferred is not None
+                        and inferred.roles.get("date") is not None
+                        and any(_header_name(cell) in _TEXT_SYNONYMS for cell in cells)
+                    ):
+                        directions = direction_word_columns(source, delimiter=delimiter, encoding=encoding, skip=index)
                         inferred = infer_mapping(cells, directions)
-                    else:
-                        inferred = infer_mapping(cells)
                     if inferred is not None and inferred.spec is not None:
-                        return HeaderRecord(start, index, cells, reads=True)
+                        return HeaderRecord(start, index, cells, reads=True, delimiter=delimiter)
                     if (
                         fallback is None
                         and above is not None
@@ -2098,7 +2139,7 @@ def find_header_record(source: Path, *, delimiter: str | None, encoding: str) ->
                         and _heads(above.cells, cells)
                     ):
                         fallback = above
-                    above = HeaderRecord(start, index, cells, reads=False)
+                    above = HeaderRecord(start, index, cells, reads=False, delimiter=delimiter)
                 start = reader.line_num + 1
     except (OSError, UnicodeDecodeError, csv.Error, UsageError):
         return None

@@ -377,8 +377,11 @@ def test_a_file_with_no_readable_header_row_still_imports(book: Book, content: b
         ),
         ("2025-0{m}-14,Shop {m},-1.00\n", "header=none,date=1,narration=2,amount=3"),
         ("Date,Description,Amount,Café\n2025-0{m}-14,Shop {m},-1.00,x\n", "auto"),
+        # Titles that are not split as the header row is (w1/747).
+        ("Account statement\nDate;Description;Amount\n2025-0{m}-14;Shop {m};-1.00\n", "skip=1"),
+        ("Statement, month {m}\nDate;Description;Amount\n2025-0{m}-14;Shop {m};-1.00\n", "skip=1"),
     ],
-    ids=["semicolon", "quoted", "preamble", "no-header", "cp1252"],
+    ids=["semicolon", "quoted", "preamble", "no-header", "cp1252", "title", "title-with-a-comma"],
 )
 @pytest.mark.parametrize("importer_first", [True, False])
 def test_the_header_row_is_known_however_the_file_is_written(
@@ -397,6 +400,42 @@ def test_the_header_row_is_known_however_the_file_is_written(
 
     assert refused.exit_code == 2, refused.output
     assert "matches multiple source accounts" in refused.stderr
+
+
+@pytest.fixture
+def titled(book: Book) -> Book:
+    """Exports under `Girokonto, EUR`, and January's entry as saved before w1/747: that title for a header row."""
+    for month, name in enumerate(("january", "february", "march", "card"), start=1):
+        book.write(
+            f"{name}.csv", f"Girokonto, EUR\nDate;Description;Amount\n2025-0{month}-14;Shop {name};-{month}0.00\n"
+        )
+    book.ok("january", *book.config())
+    record = book.record("csv")
+    stored = json.loads(record.read_text())
+    assert [entry["headers"] for entry in stored["sources"]] == [["Date", "Description", "Amount"]]
+    stored["sources"][0]["headers"] = ["Girokonto", "EUR"]
+    record.write_text(json.dumps(stored))
+    return book
+
+
+def test_an_entry_that_names_the_title_still_knows_the_header_row(titled: Book) -> None:
+    titled.ok("card", "--csv", "skip=1", "--account", CARD)
+
+    refused = titled.run("february", "--apply")
+
+    assert refused.exit_code == 2, refused.output
+    assert f"matches multiple source accounts: {CHECKING}, {CARD}." in refused.stderr.replace("\n", " ")
+
+
+def test_the_choice_after_an_entry_that_names_the_title_is_kept(titled: Book) -> None:
+    titled.ok("january", "--csv", "skip=1", "--account", CHECKING)
+    assert titled.reader("february") == MAPPED
+
+    titled.ok("february", *titled.config())
+    titled.ok("february", "--apply")
+
+    assert "Expenses:Groceries" in titled.entry("february")
+    assert titled.reader("march") == IMPORTED
 
 
 def test_an_importer_naming_a_parent_account_is_known_by_the_account_it_posts_to(book: Book) -> None:

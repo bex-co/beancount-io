@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from bea_engine.amounts import SYMBOL_CURRENCIES as _SYMBOL_CURRENCIES
 from bea_engine.amounts import require_decimal_notation
@@ -1671,42 +1671,98 @@ def _lookalike_header(column: str, headers: list[str]) -> str | None:
 
 
 #: How many leading records the refusal for a column the header lacks
-#: searches for it. ING's German export puts 14 records of account details
-#: above its header, and a search of 10 told it the file lacked `Buchung`
-#: (w1/609). The frontend's `_HEADER_SEARCH_RECORDS` matches it.
+#: searches for it, under each separator it tries. ING's German export puts
+#: 14 records of account details above its header, and a search of 10 told it
+#: the file lacked `Buchung` (w1/609). The frontend's `_HEADER_SEARCH_RECORDS`
+#: matches it.
 _HEADER_SEARCH_RECORDS = 100
 
 
-def _header_line_for(
-    source: Path, column: str, *, skip: int, delimiter: str | None, encoding: str
-) -> tuple[int | None, tuple[int, int] | None]:
-    """The line of the header row `skip` starts, and the first head record holding `column` as (line, record index).
+class _HeadRecord(NamedTuple):
+    """A head record holding a mapped column's name, and how many of the mapped columns' names it holds."""
 
-    Only the refusal for a mapped column the header lacks calls this: when a
-    preamble pushed the header down, the index is the `--csv skip=` value that
-    starts the header there, and when no record holds it, the refusal names
-    the header row's line rather than say the file lacks the column.
-    Anything unreadable misses, and the refusal stands without its hint.
+    line: int
+    skip: int
+    delimiter: str
+    named: int
+
+
+def _head_record_under(
+    source: Path, column: str, columns: Collection[str], *, delimiter: str, encoding: str
+) -> _HeadRecord | None:
+    """The first head record of a file split on `delimiter` that names `column` and the most of `columns`.
+
+    `Date;2025-04-30` in a preamble names one, and starting there was refused for the next column.
     """
-    header: int | None = None
+    wanted = set(columns)
+    best: _HeadRecord | None = None
     try:
-        delim = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding)
         with open(source, encoding=_read_codec(encoding), newline="") as stream:
-            reader = csv.reader(stream, delimiter=delim, strict=True)
+            reader = csv.reader(stream, delimiter=delimiter, strict=True)
             start = 1
             for index in range(_HEADER_SEARCH_RECORDS):
                 record = next(reader, None)
                 if record is None:
                     break
-                # `open_records`' reading: `skip` records, then any blank lines.
-                if header is None and index >= skip and any(cell.strip() for cell in record):
-                    header = start
-                if any(_normalize_header(cell) == column for cell in record):
-                    return header, (start, index)
+                cells = {_normalize_header(cell) for cell in record}
+                if column in cells and len(cells & wanted) > (best.named if best is not None else 0):
+                    best = _HeadRecord(start, index, delimiter, named=len(cells & wanted))
+                    if best.named == len(wanted):
+                        break
                 start = reader.line_num + 1
-    except (OSError, UnicodeDecodeError, csv.Error, UsageError):
-        return header, None
-    return header, None
+    except (OSError, UnicodeDecodeError, csv.Error):
+        pass
+    return best
+
+
+def _header_further_down(
+    source: Path, column: str, columns: Collection[str], *, delimiter: str, detected: bool, encoding: str
+) -> _HeadRecord | None:
+    """The head record that starts the header of a file whose header row lacks the mapped `column`.
+
+    Only that refusal calls this: when a preamble pushed the header down, the
+    record's index is the `--csv skip=` value that starts the header there. A
+    typed `delimiter` is the only one tried; a `detected` one was chosen by
+    the preamble, and a title of one cell above a `;` header chose `,`, under
+    which no record holds the column (w1/747). Under another separator than
+    the one in force, a header row has to name two of the mapped columns. The
+    record naming the most goes first, then one under the separator in force,
+    then one under the separator detected at its own skip, which the next run
+    uses, then the first in the file.
+    """
+    found = _head_record_under(source, column, columns, delimiter=delimiter, encoding=encoding)
+    if not detected or (found is not None and found.named == len(set(columns))):
+        return found
+    others = (
+        _head_record_under(source, column, columns, delimiter=other, encoding=encoding)
+        for other in _CANDIDATE_DELIMITERS
+        if other != delimiter
+    )
+    return max(
+        [record for record in (found, *others) if record is not None and (record is found or record.named > 1)],
+        key=lambda record: (
+            record.named,
+            record is found,
+            record.delimiter == detect_delimiter(source, encoding, record.skip),
+            -record.skip,
+        ),
+        default=None,
+    )
+
+
+def _header_line(source: Path, *, skip: int, delimiter: str, encoding: str) -> int | None:
+    """The line of the header row after `skip` records, as `open_records` reads it: past any blank lines."""
+    try:
+        with open(source, encoding=_read_codec(encoding), newline="") as stream:
+            reader = csv.reader(stream, delimiter=delimiter, strict=True)
+            start = 1
+            for index, record in enumerate(reader):
+                if index >= skip and any(cell.strip() for cell in record):
+                    return start
+                start = reader.line_num + 1
+    except (OSError, UnicodeDecodeError, csv.Error):
+        pass
+    return None
 
 
 class CsvImporter:
@@ -1739,6 +1795,8 @@ class CsvImporter:
         recalled_settings: str | None = None,
     ) -> None:
         self._delimiter_source = delimiter_source
+        # Read off the file rather than typed: another one may split the rows below a title (w1/747).
+        self._delimiter_detected = delimiter is None or delimiter_source == "detected"
         # `--csv header=none`: the mapping names columns by position (w1/540).
         self._headerless = headerless
         # A remedy to paste names the ledger it is about (w5/838, as w5/619).
@@ -1911,6 +1969,23 @@ class CsvImporter:
                     f"{len(headers)} column{'s' if len(headers) != 1 else ''}; positions count from 1."
                 )
             if counts[column] == 0:
+                used = self._delimiter or detect_delimiter(source, self._encoding, self._skip)
+                # Before the one-column advice: that column can be a quoted title above the header (w1/747).
+                found = _header_further_down(
+                    source,
+                    column,
+                    wanted.values(),
+                    delimiter=used,
+                    detected=self._delimiter_detected,
+                    encoding=self._encoding,
+                )
+                if found is not None and (found.skip, found.delimiter) != (self._skip, used):
+                    keys, separator = self._skipping(source, found)
+                    raise UsageError(
+                        f"The mapping names column {column!r} for {role}, which {source.name}'s header lacks — "
+                        f"but {source.name} has {column!r} on line {found.line}{separator}. "
+                        f"Pass --csv {keys} to start the header there."
+                    )
                 other = unsplit_header(headers, self._delimiter)
                 if other is not None:
                     # A forced delimiter that does not split the header read as
@@ -1927,16 +2002,6 @@ class CsvImporter:
                         f"{_shown_delimiter(self._delimiter)}, but it looks {_SEPARATOR_NAMES[other]}-separated. "
                         + remedy
                     )
-                header, found = _header_line_for(
-                    source, column, skip=self._skip, delimiter=self._delimiter, encoding=self._encoding
-                )
-                if found is not None and found[1] != self._skip:
-                    line, index = found
-                    raise UsageError(
-                        f"The mapping names column {column!r} for {role}, which {source.name}'s header lacks — "
-                        f"but {source.name} has {column!r} on line {line}. "
-                        f"Pass --csv {self._skipping(index)} to start the header there."
-                    )
                 lookalike = _lookalike_header(column, headers)
                 hint = f" Did you mean {lookalike!r}? Column names are case-sensitive." if lookalike else ""
                 if not hint and column.isdigit():
@@ -1944,6 +2009,7 @@ class CsvImporter:
                     hint = " To name columns by position in a file with no header row, add header=none to --csv."
                 # The header row lacks it, not the file: past the search a
                 # preamble can still hide the header (w1/609).
+                header = _header_line(source, skip=self._skip, delimiter=used, encoding=self._encoding)
                 where = f" (line {header})" if header is not None else ""
                 raise UsageError(
                     f"The mapping names column {column!r} for {role}, which {source.name}'s header row{where} "
@@ -2044,26 +2110,34 @@ class CsvImporter:
         magnitude = number.copy_abs()
         return magnitude if side == "credit" else _negated(magnitude)
 
-    def _skipping(self, skip: int) -> str:
-        """The `--csv` value that starts the header `skip` records down.
+    def _skipping(self, source: Path, found: _HeadRecord) -> tuple[str, str]:
+        """The `--csv` value that starts the header at `found`, and how the refusal says that record was read.
 
         Pasted alone, `skip=` reads the mapping off the header again and drops
         what was typed beside the columns, so a run with such a key gets its
-        whole mapping (w1/646).
+        whole mapping (w1/646). The separator is named when a run with that
+        `skip=` would detect another one.
         """
+        named = self._delimiter_detected and found.delimiter != detect_delimiter(source, self._encoding, found.skip)
+        separator = f", read as {_SEPARATOR_NAMES[found.delimiter]}-separated" if named else ""
         keyed = (
             self._mapping.sign != "bank"
             or self._encoding != "utf-8"
             or self._forced_decimal_comma is not None
             or self._delimiter_source == "--csv"
         )
-        return self._spec(self._constant_currency, skip=skip) if keyed else f"skip={skip}"
+        if keyed:
+            return self._spec(self._constant_currency, skip=found.skip, delimiter=found.delimiter), separator
+        parts = [f"skip={found.skip}"] if found.skip or self._skip else []
+        if named:
+            parts.append(f"delimiter={'comma' if found.delimiter == ',' else _shown_delimiter(found.delimiter)}")
+        return ",".join(parts), separator
 
-    def _spec(self, currency: str | None, *, skip: int | None = None) -> str:
+    def _spec(self, currency: str | None, *, skip: int | None = None, delimiter: str | None = None) -> str:
         """This run's whole `--csv` value for a shell, with `currency` in place of any `currency=` it has.
 
         `currency=EUR` alone is refused, as `currency=` needs its mapping beside it (w1/644).
-        `skip` replaces the run's own.
+        `skip` and `delimiter` replace the run's own.
         """
         skip = self._skip if skip is None else skip
         parts = ["header=none"] if self._headerless else []
@@ -2078,10 +2152,10 @@ class CsvImporter:
             parts.append(f"sign={self._mapping.sign}")
         if skip:
             parts.append(f"skip={skip}")
-        return self._shell_spec(parts, self._delimiter or ",")
+        return self._shell_spec(parts, delimiter or self._delimiter or ",", skip)
 
-    def _shell_spec(self, parts: Sequence[str], delimiter: str) -> str:
-        """`--csv` parts and how this run reads the file, quoted for a shell."""
+    def _shell_spec(self, parts: Sequence[str], delimiter: str, skip: int) -> str:
+        """`--csv` parts and how this run reads the file after `skip` records, quoted for a shell."""
         parts = list(parts)
         if self._encoding != "utf-8":
             parts.append(f"encoding={self._encoding}")
@@ -2090,7 +2164,7 @@ class CsvImporter:
         spec = shlex.quote(",".join(parts))
         if delimiter != ",":
             return f"{spec},delimiter={_shown_delimiter(delimiter)}"
-        detected = detect_delimiter(self._source, self._encoding, self._skip) if self._source is not None else ","
+        detected = detect_delimiter(self._source, self._encoding, skip) if self._source is not None else ","
         return spec if detected == "," else f"{spec},delimiter=comma"
 
     def naming(self, currency: str | None) -> str:
@@ -2324,7 +2398,7 @@ class CsvImporter:
             constant = role == "currency" and column == self._constant_currency
             parts.append(f"{role}={column if constant else headers.index(column) + 1}")
         parts.append(f"direction={direction}")
-        return self._shell_spec(parts, delimiter)
+        return self._shell_spec(parts, delimiter, skip)
 
     def _is_blank_row(self, row: dict[str, str], headers: set[str]) -> bool:
         """Whether every mapped cell in the row is empty or whitespace."""

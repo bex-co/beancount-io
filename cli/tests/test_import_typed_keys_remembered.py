@@ -312,7 +312,7 @@ def test_a_skip_typed_for_one_account_claims_no_export_of_another(book: Book) ->
         assert book.refused(name).startswith(several)
     assert rows(book.ok("titled.csv", "--account", CHECKING)) == rows(typed)
     assert rows(book.ok("june.csv", "--account", CHECKING)) == [(CHECKING, "2025-06-14", "Bakery", "-22.00 EUR")]
-    assert "Name them with --csv" in book.refused("may.csv", "--account", SAVINGS)
+    assert book.refused("may.csv", "--account", SAVINGS).endswith("Pass --csv skip=1 to start there.")
     assert rows(book.ok("may.csv", "--csv", "skip=1", "--account", SAVINGS))[0][0] == SAVINGS
 
 

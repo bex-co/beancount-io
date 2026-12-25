@@ -31,7 +31,7 @@ from cli.utils import IntoPath, NonEmptyPath, atomic_write, exclusive_lock, iner
 
 if TYPE_CHECKING:
     # Imported where used at run time: the CSV mapper is not loaded for other imports.
-    from cli.csv_mapper import CsvMapping, FirstTransaction, HeaderRow
+    from cli.csv_mapper import CsvMapping, FirstTransaction, HeaderRecord, HeaderRow
 
 
 class Duplicates(StrEnum):
@@ -233,23 +233,25 @@ def _unread_header_hint(
         used = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding, skip=skip)
     except UsageError:
         headers, used = None, ","
+    # Before the one-column advice: that column can be a quoted title above the header (w1/747).
+    found = find_header_record(source, delimiter=delimiter, encoding=encoding, skip=skip)
+    if found is not None and (found.skip, found.delimiter) != (skip, used):
+        where, keys = _header_reading(found, "")
+        lead = f"{where[:1].upper()}{where[1:]} of {source.name} looks like the header row."
+        if found.reads:
+            return f"{lead} Pass --csv {_start_spec(found, keys, skip)} to start there."
+        # No mapping reads off it, so a bare skip= would be refused again (w1/609).
+        shown = ", ".join(shown_header(cell) for cell in found.cells)
+        directions = direction_word_columns(source, delimiter=found.delimiter, encoding=encoding, skip=found.skip)
+        return f"{lead} Its columns are: {shown}. " + _name_them(
+            found.cells, account, keys=keys, skip=found.skip, directions=directions
+        )
     unsplit = _unsplit_header(headers, used)
     if unsplit is not None:
         return (
             f"{source.name}'s header was read as one column ({unsplit[0]!r}) with delimiter "
             f"{_display_delimiter(used)}, but it looks {_SEPARATOR_NAMES[unsplit[1]]}-separated: pass --delimiter "
             f"{_display_delimiter(unsplit[1])}, or omit --delimiter so bea detects it."
-        )
-    found = find_header_record(source, delimiter=used, encoding=encoding)
-    if found is not None and found.skip != skip:
-        lead = f"Line {found.line} of {source.name} looks like the header row."
-        if found.reads:
-            return f"{lead} Pass --csv skip={found.skip} to start there."
-        # No mapping reads off it, so a bare skip= would be refused again (w1/609).
-        shown = ", ".join(shown_header(cell) for cell in found.cells)
-        directions = direction_word_columns(source, delimiter=used, encoding=encoding, skip=found.skip)
-        return f"{lead} Its columns are: {shown}. " + _name_them(
-            found.cells, account, skip=found.skip, directions=directions
         )
     transaction = first_transaction(source, delimiter=used, encoding=encoding, skip=skip, account=account)
     if transaction is not None:
@@ -262,6 +264,24 @@ def _unread_header_hint(
     columns = f" Its columns are: {shown}." if headers and len(headers) > 1 else ""
     lead = f"For a CSV export whose header row bea could not read, map the columns directly.{columns}"
     return f"{lead} {_name_them(headers, account, skip=skip)}"
+
+
+def _header_reading(found: HeaderRecord, keys: str) -> tuple[str, str]:
+    """The line of a header row the search found, and the `keys` its `--csv` line carries beside `skip=`.
+
+    Both name the separator only when a run with that `skip=` would detect another one.
+    """
+    if found.detected:
+        return f"line {found.line}", keys
+    return (
+        f"read as {_SEPARATOR_NAMES[found.delimiter]}-separated, line {found.line}",
+        ",".join(filter(None, (keys, f"delimiter={_SEPARATOR_NAMES[found.delimiter]}"))),
+    )
+
+
+def _start_spec(found: HeaderRecord, keys: str, skip: int) -> str:
+    """The `--csv` value that starts the header at a record the search found, in place of a typed `skip`."""
+    return _keyed_spec("", keys, found.skip if found.skip or skip else None)
 
 
 def _name_them(
@@ -761,19 +781,19 @@ def _inferred_mapping(
         columns = ", ".join(shown_header(header) for header in headers) if headers else "(none)"
         used = delimiter if delimiter is not None else detect_delimiter(source, encoding=encoding, skip=skip)
         clause = f" (delimiter {_display_delimiter(used)})" if used != "," else ""
-        found = find_header_record(source, delimiter=used, encoding=encoding)
-        if found is not None and found.skip != skip:
+        found = find_header_record(source, delimiter=delimiter, encoding=encoding, skip=skip)
+        if found is not None and (found.skip, found.delimiter) != (skip, used):
+            where, keys = _header_reading(found, keys)
             lead = (
-                f"Cannot read a column mapping from line {skip + 1} of {source.name}: line {found.line} looks like "
-                "the header row."
+                f"Cannot read a column mapping from line {skip + 1} of {source.name}: {where} looks like the header "
+                "row."
             )
             if found.reads:
-                raise UsageError(
-                    f"{lead} Pass --csv {_keyed_spec('', keys, found.skip)} to start there.", details=notes
-                )
+                raise UsageError(f"{lead} Pass --csv {_start_spec(found, keys, skip)} to start there.", details=notes)
             # No mapping reads off it, so a bare skip= would be refused again (w1/609).
             shown = ", ".join(shown_header(cell) for cell in found.cells)
-            above = direction_word_columns(source, delimiter=used, encoding=encoding, skip=found.skip)
+            clause = f" (delimiter {_display_delimiter(found.delimiter)})" if found.delimiter != "," else ""
+            above = direction_word_columns(source, delimiter=found.delimiter, encoding=encoding, skip=found.skip)
             raise UsageError(
                 f"{lead} Its columns are: {shown}{clause}. "
                 + _name_them(found.cells, account, keys=keys, skip=found.skip, directions=above),
@@ -1222,27 +1242,34 @@ def _header_at(source: Path, skip: int, headerless: bool) -> list[str] | None:
     return headers
 
 
-def _found_header(source: Path) -> list[str] | None:
-    """The header row of a CSV no mapping says how to read, or None when the file shows none.
+def _found_headers(source: Path) -> list[list[str]]:
+    """The header row of a CSV no mapping says how to read; none when the file shows none.
 
     An importer reads what it likes, so nothing tells bea where the header is:
     it is looked for as the unread-header refusals look for it, under any
     preamble. A file of one column, and bytes no text encoding reads, have none.
+    A second one is what an entry saved before w1/747 names: only the separator
+    the file's first record is read with was tried, and that record was taken
+    for the header row when none showed under it.
     """
-    from cli.csv_mapper import find_header_record, first_transaction, probe_decoding
+    from cli.csv_mapper import detect_delimiter, find_header_record, first_transaction, probe_decoding
 
     if _not_csv(source) is not None:
-        return None
+        return []
     try:
         encoding = probe_decoding(source)
     except OSError:
-        return None
+        return []
     if encoding == "latin-1":
-        return None
+        return []
     found = find_header_record(source, delimiter=None, encoding=encoding)
-    headerless = found is None and first_transaction(source, delimiter=None, encoding=encoding) is not None
-    headers = _header_at(source, found.skip if found is not None else 0, headerless)
-    return headers if headers is not None and len(headers) > 1 else None
+    earlier = 0
+    if found is not None and found.delimiter == detect_delimiter(source, encoding=encoding):
+        earlier, headerless = found.skip, False
+    else:
+        headerless = first_transaction(source, delimiter=None, encoding=encoding) is not None
+    rows = [found.cells if found is not None else None, _header_at(source, earlier, headerless)]
+    return [row for row in rows if row is not None and len(row) > 1]
 
 
 def _matching_entries(
@@ -1286,7 +1313,8 @@ def _matching_entries(
             fits = skips[0]
         matched.append((entry, fits, fits is not None or digest in files))
     if any(isinstance(entry.get("importer"), str) and not known for entry, _, known in matched):
-        seen = {*signatures.values(), None if typed else header_signature(_found_header(source))} - {None}
+        found = () if typed else map(header_signature, _found_headers(source))
+        seen = {*signatures.values(), *found} - {None}
         matched = [
             (
                 entry,
@@ -1343,13 +1371,22 @@ def _statement_header(file: Path, source: Path) -> list[str] | None:
     """The header row by which a later run knows the CSV an importer reads now (w1/745).
 
     Best effort: a file with none to be found is remembered by the ledger's
-    importer path alone, as every importer run was.
+    importer path alone, as every importer run was. Entries can know the file
+    by two rows, as one saved before w1/747 can name the title above the
+    header row. The row found in the file decides then: by their order alone,
+    a run saved the choice under one row and the next run under the other.
     """
+    from cli.csv_mapper import header_signature
+
     if _not_csv(source) is not None:
         return None
-    for entry, _ in _matching_entries(file, source, None):
-        return list(entry["headers"])
-    return _found_header(source)
+    known = [list(entry["headers"]) for entry, _ in _matching_entries(file, source, None)]
+    signatures = {header_signature(headers) for headers in known}
+    if len(signatures) == 1:
+        return known[0]
+    found = _found_headers(source)
+    kept = [headers for headers in found if header_signature(headers) in signatures]
+    return next(iter([*kept, *known, *found]), None)
 
 
 def _entry_headerless(entry: dict[str, Any]) -> bool:
@@ -2541,7 +2578,8 @@ def import_entries(
     if csv_mapping is not None:
         with preserve_settings_notes():
             refuse_undecodable(source, csv_encoding, beside_typed)
-    if csv_mode and csv_delimiter is None:
+    delimiter_detected = csv_mode and csv_delimiter is None
+    if delimiter_detected:
         with preserve_settings_notes():
             csv_delimiter = detect_delimiter(source, encoding=csv_encoding, skip=csv_skip or 0)
     if csv_origin == "inferred --csv" and csv_request is not None:
@@ -2816,6 +2854,9 @@ def import_entries(
             if flag_delimiter is None and spec_delimiter is not None and csv_origin == "--csv":
                 # Its advice names `delimiter=` in --csv, where it was given (w5/845).
                 argv += ["--delimiter-source", "--csv"]
+            elif delimiter_detected and spec_delimiter is None:
+                # Not typed, so its advice may find the header row under another one (w1/747).
+                argv += ["--delimiter-source", "detected"]
         if csv_rules_arg is not None:
             argv += ["--rules", str(csv_rules_arg)]
         if remembered_run:

@@ -198,7 +198,10 @@ is required. The file may start with a BOM and with blank lines before the
 header (error line numbers still count them); when title lines push the header
 down, `--csv skip=N` starts the header after N leading records, and the
 refusals name the header's line with the skip that reaches it, searching the
-first 100 records. A header line found only because a transaction line
+first 100 records. The titles need not be split as the header is: unless you
+passed a separator, each one is tried, and the refusal gives a `delimiter=`
+beside the skip when the skip alone would read the file with another one. A
+header line found only because a transaction line
 follows it (ING's German export heads its date column `Buchung`, a name bea
 does not read as a date) is named with its columns and a `--csv` line
 carrying the skip, since the skip alone would not read it. Some banks
