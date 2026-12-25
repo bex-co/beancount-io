@@ -36,15 +36,12 @@ import {
   collectEvents,
   collectLedgerAccounts,
   commodityPairsWithPrices,
-  deriveReportAccounts,
   entriesCountPerType,
   fetchProjectedIncludes,
   filterDirectivesAsync,
-  filterUsesSourceLocations,
   intervalTotals,
   isUnbookedDirective,
   linechartSeries,
-  ledgerFiscalYearEnd,
   parseTimeWindow,
   parseFavaOptions,
   parseLedgerFiles,
@@ -82,6 +79,7 @@ import {
   toManagedPricesPublic,
   toPostingsPerAccountPublic,
 } from "./ledger-data-mappers";
+import { buildLedgerSnapshot } from "./ledger-snapshot";
 
 type BaseParams = { ledgerId: string; userId: string | undefined };
 
@@ -135,25 +133,13 @@ export class LedgerDataService {
         ledgerOwner,
         ledgerName,
       );
-    const snapshot = await parseLedgerFiles(files, entryPoint, {
-      repoPaths,
-      ...(filterUsesSourceLocations(filter) && { includeSourceDetails: true }),
-    });
-    // The WASM does not surface `name_*` overrides; recover the real root names
-    // so account-selection honors `option "name_assets" "Actif"` etc.
-    const reportAccounts = deriveReportAccounts({
-      source: files[entryPoint],
-      operatingCurrencies: snapshot.options.operating_currencies ?? [],
-    });
-    // Fava `fiscal-year-end` (default `12-31`) as `MM-DD`, so `fyXXXX`/fiscal-
-    // quarter `time` filters resolve to the ledger's real accounting periods,
-    // or the declaration they are refused for (w31-routine/326).
-    const fiscalYearEnd = ledgerFiscalYearEnd(
-      snapshot.directives,
+    const snapshot = await buildLedgerSnapshot(
       files,
       entryPoint,
+      repoPaths,
+      filter,
     );
-    return { ...snapshot, reportAccounts, fiscalYearEnd, managedPrices };
+    return { ...snapshot, managedPrices };
   }
 
   private async loadAttributes(

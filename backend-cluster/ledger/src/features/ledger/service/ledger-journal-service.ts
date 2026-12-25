@@ -41,13 +41,11 @@ import {
   collectSourceFiles,
   deleteSliceFromFile,
   discoveredDocumentFile,
-  deriveReportAccounts,
   directiveToText,
   entryBalances,
   entryDocumentFiles,
   filesAsStockLexes,
   filterDirectivesAsync,
-  filterUsesSourceLocations,
   matchesJournalDisplayFilters,
   findEntrySliceAsync,
   findEntrySlicesAsync,
@@ -58,7 +56,6 @@ import {
   hashEntry,
   parseDateRange,
   parseEntryId,
-  ledgerFiscalYearEnd,
   parseFavaOptions,
   parseLedgerFiles,
   normalizeSliceReplacement,
@@ -109,6 +106,7 @@ import {
   plaintextJournalRoots,
   rootOptionLines,
 } from "./plaintext-journal-roots";
+import { buildLedgerSnapshot } from "./ledger-snapshot";
 import {
   atLinesBeforeEdits,
   projectNewLedgerErrors,
@@ -956,34 +954,17 @@ export class LedgerJournalService {
     filter?: string,
     includeSourceDetails = false,
   ) {
-    const snapshot = await parseLedgerFiles(files, entryPoint, {
-      repoPaths,
-      ...((includeSourceDetails || filterUsesSourceLocations(filter)) && {
-        includeSourceDetails: true,
-      }),
-    });
-    // The WASM does not surface `name_*` overrides; recover the real report root
-    // names (and the derived clamp account names) from the raw entry-point source
-    // so the account-journal `time` clamp and the plaintext export honor
-    // `option "name_assets" "Actif"` etc. instead of the beancount defaults.
-    const reportAccounts = deriveReportAccounts({
-      source: files[entryPoint],
-      operatingCurrencies: snapshot.options.operating_currencies ?? [],
-    });
-    // Fava `fiscal-year-end` (default `12-31`) as `MM-DD`, so `fyXXXX`/fiscal-
-    // quarter `time` filters resolve to the ledger's real accounting periods,
-    // or the declaration they are refused for (w31-routine/326).
-    const fiscalYearEnd = ledgerFiscalYearEnd(
-      snapshot.directives,
+    const snapshot = await buildLedgerSnapshot(
       files,
       entryPoint,
+      repoPaths,
+      filter,
+      includeSourceDetails,
     );
     // The file map rides along, so a read that also needs source text
     // (`includeSource`) slices the same revision it parsed (w1/m44).
     return {
       ...snapshot,
-      reportAccounts,
-      fiscalYearEnd,
       files,
       entryPoint,
       managedPricePaths,
