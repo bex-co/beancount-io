@@ -1681,6 +1681,41 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
+    // w23-routine/533: the ledger loads the file, so a rename that left its
+    // include as written took its entries out of the ledger.
+    it("refuses a rename an include with Windows separators names, then rewrites it", async () => {
+      const f = await fixture(identity, {
+        "main.bean": 'include "d\\\\x.bean" ; year\n',
+        "d/x.bean": "; x\n",
+        "d/inc.bean": 'include ".\\\\x.bean"\n',
+        "d/all.bean": 'include "..\\\\d\\\\*.bean"\n',
+      });
+      try {
+        const refused = await f.call(surface, "d/x.bean", "d/y.bean");
+        expect(refused.success).toBe(false);
+        expect(f.change).not.toHaveBeenCalled();
+        const done = await f.call(surface, "d/x.bean", "d/y.bean", {
+          updateIncludes: true,
+        });
+        expect(done.success).toBe(true);
+        expect([...(updated(done.result) ?? [])].sort()).toEqual([
+          "d/inc.bean",
+          "main.bean",
+        ]);
+        expect(f.files.get("main.bean")?.content).toBe(
+          'include "d/y.bean" ; year\n',
+        );
+        expect(f.files.get("d/inc.bean")?.content).toBe('include "./y.bean"\n');
+        // The pattern would lose the file in another folder.
+        const lost = await f.call(surface, "d/y.bean", "e/y.bean", {
+          updateIncludes: true,
+        });
+        expect(lost.success).toBe(false);
+      } finally {
+        await f.close();
+      }
+    });
+
     // A quote is no longer a name a new file can take (w23-routine/054); a space is.
     it.each(["my file.bean"])(
       "writes a new name %p that reads back as the same path",
@@ -1919,6 +1954,25 @@ describe.each(["rest", "gql", "mcp"])(
         // Relative to its new folder; the root-anchored include needs nothing.
         expect(f.files.get("e/inc.bean")?.content).toBe(
           '; mine\ninclude "../d/x.bean" ; sibling\ninclude "/d/x.bean"\n',
+        );
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("rewrites its includes with Windows separators for the new folder", async () => {
+      const f = await fixture(identity, {
+        "d/x.bean": "; x\n",
+        "b.bean": "; b\n",
+        "d/inc.bean": 'include ".\\\\x.bean"\ninclude "..\\\\b.bean"\n',
+      });
+      try {
+        const moved = await f.call(surface, "d/inc.bean", "e/f/inc.bean", {
+          updateIncludes: true,
+        });
+        expect(moved.success).toBe(true);
+        expect(f.files.get("e/f/inc.bean")?.content).toBe(
+          'include "../../d/x.bean"\ninclude "../../b.bean"\n',
         );
       } finally {
         await f.close();

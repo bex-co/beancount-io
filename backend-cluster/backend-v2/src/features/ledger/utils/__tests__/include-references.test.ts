@@ -165,6 +165,29 @@ describe("findDanglingDeleteIncluders and planIncludeRemovals for syntax-recover
     expect(dropped.size).toBe(0);
   });
 
+  // w23-routine/533: the ledger loads the file, so deleting it needs the guard.
+  it("flags and strips an include written with Windows separators", async () => {
+    const files = {
+      "main.bean":
+        'include "txns\\\\2026.bean"\ninclude "txns\\\\*.bean"\ninclude "txns\\2026.bean"\n',
+      "books/index.bean": 'include "..\\\\txns\\\\2026.bean"\n',
+      "txns/2026.bean": "; txns\n",
+    };
+    const deletedPaths = ["txns/2026.bean"];
+    expect(
+      await findDanglingDeleteIncluders({ ...access(files), deletedPaths }),
+    ).toEqual(new Map([["txns/2026.bean", ["main.bean", "books/index.bean"]]]));
+    const removals = await planIncludeRemovals({
+      ...access(files),
+      deletedPaths,
+    });
+    // A single `\` is an escape, so that line names `txns2026.bean`.
+    expect(removals.map(({ path, content }) => [path, content])).toEqual([
+      ["books/index.bean", ""],
+      ["main.bean", 'include "txns\\\\*.bean"\ninclude "txns\\2026.bean"\n'],
+    ]);
+  });
+
   it("flags and strips clean standalone indented includes while leaving refused trailing-text ones untouched (w31-routine/604)", async () => {
     const main = [
       "2026-01-01 open Assets:Cash USD",

@@ -3,7 +3,7 @@ import { splitByteOrderMark } from "./byte-order-mark";
 import { holdsAccount } from "./document-folders";
 import {
   formatOptionLine,
-  resolveIncludeTarget,
+  resolveDocumentTarget,
   scanIncludeLines,
 } from "./include-target";
 import { isSkippedLine } from "./skipped-line";
@@ -558,8 +558,8 @@ function documentsRefiled(
       return false;
     }
     return refiled(
-      resolveIncludeTarget(path, document.target).split("/"),
-      resolveIncludeTarget(path, now.document.target).split("/"),
+      resolveDocumentTarget(path, document.target).split("/"),
+      resolveDocumentTarget(path, now.document.target).split("/"),
       from,
       to,
     );

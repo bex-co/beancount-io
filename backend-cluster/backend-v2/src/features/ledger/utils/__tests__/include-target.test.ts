@@ -10,6 +10,7 @@ import {
   movedDocumentTarget,
   parseIncludeLine,
   refileDocuments,
+  resolveDocumentTarget,
   resolveIncludeTarget,
   scanIncludeLines,
   stripIncludeFromLine,
@@ -343,12 +344,12 @@ describe("option lines", () => {
     });
   });
 
-  it('decodes option string escapes like decodeStringLiteral (\\n, \\t, \\r, \\\\, \\", and identity)', () => {
+  it('decodes option string escapes like decodeStringLiteral (\\n, \\t, \\r, \\b, \\f, \\\\, \\", and identity)', () => {
     expect(
-      optionOf('option "docu\\ments" "a\\tb\\nc\\rd\\\\e\\"f"'),
+      optionOf('option "docu\\ments" "a\\tb\\nc\\rd\\be\\ff\\\\g\\"h"'),
     ).toMatchObject({
       name: "documents",
-      value: 'a\tb\nc\rd\\e"f',
+      value: 'a\tb\nc\rd\be\ff\\g"h',
     });
     expect(optionOf('option "docume\\nts" "docs"')?.name).toBe("docume\nts");
   });
@@ -499,8 +500,29 @@ describe("include targets", () => {
     ["inc.bean", "./b.bean", "b.bean"],
     ["d/inc.bean", "/b.bean", "b.bean"],
     ["d/inc.bean", "*.bean", "d/*.bean"],
+    // w23-routine/533: the ledger service's rows for its own rule.
+    ["main.bean", "txns\\2026.bean", "txns/2026.bean"],
+    ["main.bean", ".\\x.bean", "x.bean"],
+    ["d/inc.bean", "..\\x.bean", "x.bean"],
+    ["d/inc.bean", "\\x.bean", "d/x.bean"],
+    ["main.bean", "a\\b/../c.bean", "a/c.bean"],
+    ["main.bean", "C:\\books\\x.bean", "C:/books/x.bean"],
+    ["main.bean", "x.bean\\", "x.bean"],
+    ["main.bean", "x.bean/", "x.bean"],
+    ["main.bean", "..\\..\\x.bean", "../../x.bean"],
+    ["main.bean", "/../x.bean", "../x.bean"],
+    ["d/inc.bean", "..\\txns\\*.bean", "txns/*.bean"],
   ])("resolves %p's %p to %p", (including, target, resolved) => {
     expect(resolveIncludeTarget(including, target)).toBe(resolved);
+  });
+
+  it("leaves a `\\` in a document's filename, as the ledger does", () => {
+    expect(resolveDocumentTarget("d/inc.bean", "..\\s\\jan.pdf")).toBe(
+      "d/..\\s\\jan.pdf",
+    );
+    expect(resolveDocumentTarget("d/inc.bean", "../s/jan.pdf")).toBe(
+      "s/jan.pdf",
+    );
   });
 
   it.each([
@@ -510,6 +532,9 @@ describe("include targets", () => {
     ["d/inc.bean", "d/y.bean", "./x.bean", "./y.bean"],
     ["d/inc.bean", "c.bean", "./x.bean", "../c.bean"],
     ["d/inc.bean", "e/c.bean", "/b.bean", "/e/c.bean"],
+    ["main.bean", "e/c.bean", "txns\\b.bean", "e/c.bean"],
+    ["main.bean", "e/c.bean", ".\\b.bean", "./e/c.bean"],
+    ["d/inc.bean", "e/c.bean", "..\\b.bean", "../e/c.bean"],
   ])(
     "names %p's new target %p in the style of %p",
     (including, path, previous, target) => {
