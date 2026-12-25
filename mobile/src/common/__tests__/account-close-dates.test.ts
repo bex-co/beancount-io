@@ -72,7 +72,7 @@ describe("the account picker", () => {
       source
         .replace(/\s+/g, "")
         .includes(
-          "pickerAccounts(type,opened,entryDate??getFormatDate(newDate()),closeDates,budgetRoots,)",
+          "pickerAccounts(type,opened,entryDate??getFormatDate(newDate()),closeDates,roots,)",
         ),
     ).toBe(true);
     // `pickerAccounts` keeps the filter list whole and dates the posting pickers.

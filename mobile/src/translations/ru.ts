@@ -879,6 +879,7 @@ export const ru: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "Счёт не выбран",
   budgetReplacesCurrent: "Заменяет текущий бюджет этого счёта.",
+  budgetAccountsOnly: "Бюджет применяется только к счетам доходов и расходов.",
   budgetAccountHelp:
     "Бюджет применяется к одному счёту. Более новая запись для того же счёта и валюты действует с указанной даты.",
   budgetInterval: "Интервал",

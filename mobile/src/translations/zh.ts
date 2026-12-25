@@ -784,6 +784,7 @@ export const zh: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "未选择账户",
   budgetReplacesCurrent: "将替换该账户当前的预算。",
+  budgetAccountsOnly: "预算仅适用于收入和支出账户。",
   budgetAccountHelp:
     "预算适用于单个账户。同一账户和币种的新条目从其日期起生效。",
   budgetInterval: "时间间隔",

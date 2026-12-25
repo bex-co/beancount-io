@@ -872,6 +872,8 @@ export const nl: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "Geen rekening gekozen",
   budgetReplacesCurrent: "Vervangt het huidige budget van deze rekening.",
+  budgetAccountsOnly:
+    "Budgetten gelden alleen voor inkomsten- en uitgavenrekeningen.",
   budgetAccountHelp:
     "Budgetten gelden voor één rekening. Een nieuwere regel voor dezelfde rekening en valuta geldt vanaf de datum.",
   budgetInterval: "Interval",

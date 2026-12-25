@@ -889,6 +889,7 @@ export const de: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "Kein Konto gewählt",
   budgetReplacesCurrent: "Ersetzt das aktuelle Budget dieses Kontos.",
+  budgetAccountsOnly: "Budgets gelten nur für Einnahmen- und Ausgabenkonten.",
   budgetAccountHelp:
     "Budgets gelten für ein Konto. Ein neuerer Eintrag für dasselbe Konto und dieselbe Währung gilt ab seinem Datum.",
   budgetInterval: "Intervall",

@@ -1,4 +1,5 @@
 import { I18n } from "i18n-js";
+import type { RootNames } from "../../../../common/account-root";
 import type { AccountLine } from "../../../../common/account-util";
 import {
   loadScreen,
@@ -8,9 +9,15 @@ import { en } from "../../../../translations/en";
 
 /**
  * Runs the real Open Account screen on a prefilled name, in a ledger that has
- * `accounts`. A save is recorded in `sent` and refused, so the form stays.
+ * `accounts`, with any other route `params`. A save is recorded in `sent` and
+ * refused, so the form stays.
  */
-export function openForm(prefill: string, accounts: readonly string[] = []) {
+export function openForm(
+  prefill: string,
+  accounts: readonly string[] = [],
+  params: Record<string, string> = {},
+  roots: RootNames = {},
+) {
   const i18n = new I18n({ en });
   i18n.locale = "en";
   const sent: { account: string }[] = [];
@@ -21,6 +28,7 @@ export function openForm(prefill: string, accounts: readonly string[] = []) {
     real: [
       "./account-name",
       "./open-date",
+      "@/common/account-root",
       "@/common/account-util",
       "@/common/bidi",
       "@/common/draft-dirty",
@@ -70,10 +78,14 @@ export function openForm(prefill: string, accounts: readonly string[] = []) {
         useAccountCloseDates: () => ({ get: () => undefined }),
       },
       "@/common/hooks/use-ledger-root-names": {
-        useLedgerRootNames: () => ({}),
+        useLedgerRootNames: () => roots,
       },
       "@/common/hooks/use-route-params": {
-        useRouteParams: () => ({ prefill, prefillRoot: "Expenses" }),
+        useRouteParams: () => ({
+          prefill,
+          prefillRoot: "Expenses",
+          ...params,
+        }),
       },
       "@/common/hooks/use-today": { useToday: () => "2026-12-13" },
       "@/common/hooks/use-is-here": { useIsHere: () => () => true },
@@ -95,6 +107,13 @@ export function openForm(prefill: string, accounts: readonly string[] = []) {
   screen.render();
   const input = () =>
     screen.find((el) => el.props.testID === "open-account-name-input");
+  const openTypes = () => {
+    screen
+      .find((el) => el.props.testID === "open-account-prefix-picker")
+      .props.onPress();
+    screen.render();
+    return screen.find((el) => el.props.title === "Choose account type").props;
+  };
   const done = (): Node =>
     screen.find((el) => el.type === "Stack.Screen").props.options.headerRight();
   return {
@@ -107,6 +126,15 @@ export function openForm(prefill: string, accounts: readonly string[] = []) {
       screen
         .find((el) => String(el.props.key).startsWith("prefix-"))
         .children.join(""),
+    /** The account types the root button opens, and choosing one. */
+    types: () => {
+      const picker = openTypes();
+      return (picker.items as { value: string }[]).map(({ value }) => value);
+    },
+    chooseType: (value: string) => {
+      openTypes().onSelect({ value });
+      screen.render();
+    },
     typeName: (text: string) => {
       input().props.onChangeText(text);
       screen.render();
@@ -126,7 +154,11 @@ export function openForm(prefill: string, accounts: readonly string[] = []) {
     notices: () =>
       screen
         .findAll((el) => el.type === "InlineError")
-        .map((el) => (el.props.message as AccountLine).shown),
+        .map((el) =>
+          typeof el.props.message === "string"
+            ? el.props.message
+            : (el.props.message as AccountLine).shown,
+        ),
     spokenNotices: () =>
       screen
         .findAll((el) => el.type === "InlineError")

@@ -129,6 +129,7 @@ describe("a budget's picker with nothing to offer", () => {
           prefill: "",
           prefillRoot: "Expenses",
           openDate: "2027-01-01",
+          purpose: "budget",
         },
       },
     ]);

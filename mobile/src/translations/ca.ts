@@ -887,6 +887,8 @@ export const ca: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "Cap compte triat",
   budgetReplacesCurrent: "Substitueix el pressupost actual d'aquest compte.",
+  budgetAccountsOnly:
+    "Els pressupostos s'apliquen només a comptes d'ingressos i de despeses.",
   budgetAccountHelp:
     "Els pressupostos s'apliquen a un sol compte. Una entrada més recent per al mateix compte i moneda entra en vigor en la seva data.",
   budgetInterval: "Interval",

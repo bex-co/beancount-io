@@ -855,6 +855,7 @@ export const fa: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "حسابی انتخاب نشده است",
   budgetReplacesCurrent: "بودجه فعلی این حساب را جایگزین می‌کند.",
+  budgetAccountsOnly: "بودجه فقط برای حساب‌های درآمد و هزینه اعمال می‌شود.",
   budgetAccountHelp:
     "هر بودجه برای یک حساب اعمال می‌شود. مورد جدیدتر برای همان حساب و ارز از تاریخ خود اعمال می‌شود.",
   budgetInterval: "بازه زمانی",

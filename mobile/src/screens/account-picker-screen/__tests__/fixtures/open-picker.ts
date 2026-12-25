@@ -34,6 +34,7 @@ export function openPicker({
       "./picker-sections",
       "./push-account-picker",
       "@/common/account-close-dates",
+      "@/common/account-root",
       "@/common/account-util",
       "@/common/clean-free-text",
       "@/common/format-util",
@@ -126,6 +127,11 @@ export function openPicker({
       (list().sections as { data: string[] }[]).flatMap(({ data }) => data),
     /** Whether a row under the results offers to create the account. */
     offersCreate: () => createRowIn(list().ListFooterComponent) !== undefined,
+    /** What is said under the results. */
+    footer: () =>
+      screen
+        .findAll((el) => el.type === "Text", list().ListFooterComponent)
+        .map((el) => el.children.join("")),
     /** What the list says when it has no rows, and the row below, if any. */
     empty: () => {
       const part = list().ListEmptyComponent;

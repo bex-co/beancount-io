@@ -2,6 +2,7 @@ import {
   getAccountRoot,
   orderAccountsByRootPriority,
   pickAccountRoot,
+  takesBudget,
 } from "../index";
 
 describe("account-root", () => {
@@ -30,6 +31,38 @@ describe("account-root", () => {
 
     it("should return null for empty input", () => {
       expect(getAccountRoot("")).toBe(null);
+    });
+  });
+
+  // w21/304: on a card or a savings account a budget's verdict read backwards.
+  describe("takesBudget", () => {
+    it("is for the income and expense roots and what is under them", () => {
+      const yes = ["Income", "Expenses", "Income:Salary", "Expenses:Food:Out"];
+      const no = [
+        "Assets:Savings",
+        "Liabilities:Visa",
+        "Equity:Opening",
+        "Assets",
+        "ExpensesX:Food",
+        "Assets:Expenses",
+        "",
+      ];
+      expect(yes.filter((account) => takesBudget(account))).toEqual(yes);
+      expect(no.filter((account) => takesBudget(account))).toEqual([]);
+    });
+
+    it("goes by the ledger's own names, not Beancount's", () => {
+      const roots = {
+        assets: "Expenses",
+        liabilities: "Pasivos",
+        equity: "Patrimonio",
+        income: "Ingresos",
+        expenses: "Gastos",
+      };
+      expect(takesBudget("Gastos:Comida", roots)).toBe(true);
+      expect(takesBudget("Ingresos", roots)).toBe(true);
+      expect(takesBudget("Expenses:Banco", roots)).toBe(false);
+      expect(takesBudget("Pasivos:Visa", roots)).toBe(false);
     });
   });
 

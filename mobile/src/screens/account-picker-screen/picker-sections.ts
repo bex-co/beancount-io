@@ -11,6 +11,7 @@ import {
   openOn,
   type CloseDates,
 } from "../../common/account-close-dates";
+import { takesBudget, type RootNames } from "../../common/account-root";
 import { foldAccents } from "../../common/accent-fold";
 import { filterAccounts } from "../../common/account-search";
 import { foldDottedI } from "../../common/merchant-key";
@@ -298,17 +299,6 @@ export function withParentAccounts(accounts: readonly string[]): string[] {
   return result;
 }
 
-/** The accounts whose root is one of `roots`. */
-function underRoots(
-  accounts: readonly string[],
-  roots: readonly string[],
-): string[] {
-  return accounts.filter((account) => roots.includes(account.split(":")[0]!));
-}
-
-/** The roots a budget may use, unless the ledger renames them (w21/304). */
-const DEFAULT_BUDGET_ROOTS: readonly string[] = ["Income", "Expenses"];
-
 /**
  * The accounts a picker lists. A filter keeps every opened account plus their
  * parents (w21/036). A budget is offered the accounts open today plus their
@@ -316,21 +306,20 @@ const DEFAULT_BUDGET_ROOTS: readonly string[] = ["Income", "Expenses"];
  * the server rolls children up by prefix, and a budget's account need not be
  * opened itself, so `Expenses:Food` was reachable only through a spurious
  * `open` (w21/396), and so are the roots (w21/876). A posting gets only
- * accounts open on its date. A budget is offered only the ledger's Income and
- * Expenses roots (`budgetRoots`): on a card or a savings account the sign runs
- * the other way and the verdict read backwards (w21/304).
+ * accounts open on its date. A budget is offered only the accounts it may be on
+ * (`takesBudget`, w21/304).
  */
 export function pickerAccounts(
   type: string,
   opened: readonly string[],
   onDate: string,
   closeDates: CloseDates,
-  budgetRoots: readonly string[] = DEFAULT_BUDGET_ROOTS,
+  rootNames: RootNames = {},
 ): string[] {
   if (type === "filter") return withParentAccounts(opened);
   const allOpen = openOn(opened, onDate, closeDates);
   if (type !== "budget") return allOpen;
-  const open = underRoots(allOpen, budgetRoots);
+  const open = allOpen.filter((account) => takesBudget(account, rootNames));
   // And the roots themselves, each ahead of its accounts: "Total monthly
   // spending" budgets Expenses whole, and the server rolls its children up by
   // prefix (w21/876).
@@ -364,7 +353,7 @@ export function blankPickerNote(
   opened: readonly string[],
   onDate: string,
   closeDates: CloseDates,
-  budgetRoots: readonly string[] = DEFAULT_BUDGET_ROOTS,
+  rootNames: RootNames = {},
 ): BlankPickerNote | null {
   if (opened.length === 0) {
     return { key: "accountPickerNoAccounts", opensAccount: true };
@@ -375,7 +364,7 @@ export function blankPickerNote(
       ? { key: "accountPickerOpenLater", date, opensAccount: false }
       : null;
   }
-  const offered = underRoots(opened, budgetRoots);
+  const offered = opened.filter((account) => takesBudget(account, rootNames));
   if (offered.length === 0) {
     return { key: "accountPickerNoBudgetAccounts", opensAccount: true };
   }
@@ -387,4 +376,58 @@ export function blankPickerNote(
         date: onDate,
         opensAccount: true,
       };
+}
+
+/**
+ * A name's words: its segments, their hyphenated parts, the humps of
+ * `CreditCard`, and every Han character, which no space sets apart.
+ */
+const WORD_BREAK = /[\s:_-]+|(?<=\p{Ll})(?=\p{Lu})|(?=\p{Script=Han})/u;
+
+/**
+ * Whether each word of `query` starts at a word of `account`: "sav", "savings"
+ * and "liab:visa" name an account, "rent" does not name `Assets:Current`. The
+ * scattered letters that search also accepts would name one for any word.
+ */
+function namesAccount(query: string, account: string): boolean {
+  const words = (text: string) =>
+    text.normalize("NFC").split(WORD_BREAK).filter(Boolean);
+  const key = (text: string) => foldAccents(foldDottedI(nameKey(text)));
+  const parts = words(account).map(key);
+  const typed = query.split(/[\s:_-]+/).filter(Boolean);
+  return (
+    typed.length > 0 &&
+    typed.every((word) =>
+      parts.some((_, at) => parts.slice(at).join("").startsWith(key(word))),
+    )
+  );
+}
+
+/**
+ * What a search in a budget's picker asks for that no budget may be on
+ * (`takesBudget`), or null (w23-routine/521):
+ *
+ * - `"name"`: the typed name is under another root ("liabilities:visa"), so it
+ *   is not offered to create either;
+ * - `"account"`: it names an account the picker leaves out and none it lists.
+ *   `Assets:Savings` read as "No matching accounts". A budget's own "savings"
+ *   may still be created, as `Expenses:Savings`.
+ */
+export function leftOutOfBudget(
+  query: string,
+  /** The full name Create would give the query (`createdAccountName`). */
+  createdName: string,
+  opened: readonly string[],
+  results: readonly string[],
+  rootNames: RootNames = {},
+): "name" | "account" | null {
+  if (!isSearchQuery(query)) return null;
+  if (!takesBudget(createdName, rootNames)) return "name";
+  if (results.some((account) => namesAccount(query, account))) return null;
+  return opened.some(
+    (account) =>
+      !takesBudget(account, rootNames) && namesAccount(query, account),
+  )
+    ? "account"
+    : null;
 }

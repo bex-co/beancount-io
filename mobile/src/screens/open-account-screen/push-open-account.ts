@@ -16,6 +16,8 @@ interface PushOpenAccountOptions {
    * by then (w21/008). Open Account validates it and otherwise uses today.
    */
   openDate?: string;
+  /** What the account is for, when that limits its type (`takesBudget`). */
+  purpose?: "budget";
   /** Receives the opened account. One-shot; consumed on the first success. */
   onCreated: (account: string) => void;
 }
@@ -30,11 +32,22 @@ interface PushOpenAccountOptions {
  */
 export const pushOpenAccount = (
   router: OpenAccountRouter,
-  { prefill, prefillRoot, openDate, onCreated }: PushOpenAccountOptions,
+  {
+    prefill,
+    prefillRoot,
+    openDate,
+    purpose,
+    onCreated,
+  }: PushOpenAccountOptions,
 ): void => {
   AccountCreated.setFn(onCreated);
   router.push({
     pathname: "/(app)/open-account",
-    params: { prefill, prefillRoot, ...(openDate ? { openDate } : {}) },
+    params: {
+      prefill,
+      prefillRoot,
+      ...(openDate ? { openDate } : {}),
+      ...(purpose ? { purpose } : {}),
+    },
   });
 };

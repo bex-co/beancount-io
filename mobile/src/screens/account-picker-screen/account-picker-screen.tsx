@@ -39,6 +39,7 @@ import {
   blankPickerNote,
   findAccountLocation,
   isSearchQuery,
+  leftOutOfBudget,
   pickerAccounts,
   showCreateAccountRow,
   showCreateBelowResults,
@@ -353,10 +354,6 @@ function AccountPickerScreenComponent(): JSX.Element {
   const closeDates = useAccountCloseDates(ledgerId);
   const opened = accountOrderFor(type) === "from" ? assets : expenses;
   const roots = useLedgerRootNames();
-  const budgetRoots = useMemo(
-    () => [roots.income ?? "Income", roots.expenses ?? "Expenses"],
-    [roots.income, roots.expenses],
-  );
   const accounts = useMemo(
     () =>
       pickerAccounts(
@@ -364,9 +361,9 @@ function AccountPickerScreenComponent(): JSX.Element {
         opened,
         entryDate ?? getFormatDate(new Date()),
         closeDates,
-        budgetRoots,
+        roots,
       ),
-    [type, opened, entryDate, closeDates, budgetRoots],
+    [type, opened, entryDate, closeDates, roots],
   );
 
   // Grouped once: the chips are its titles, and the browse list is a slice of
@@ -566,6 +563,7 @@ function AccountPickerScreenComponent(): JSX.Element {
       prefill: capitalizeAccountPrefill(trimmedQuery),
       prefillRoot: createFallbackRoot,
       openDate: entryDate,
+      purpose: type === "budget" ? "budget" : undefined,
       onCreated: (account) => {
         confirmSelection(account, Date.now());
       },
@@ -575,6 +573,7 @@ function AccountPickerScreenComponent(): JSX.Element {
     trimmedQuery,
     createFallbackRoot,
     entryDate,
+    type,
     router,
     confirmSelection,
   ]);
@@ -589,14 +588,20 @@ function AccountPickerScreenComponent(): JSX.Element {
     createFallbackRoot,
     roots,
   );
+  const searchResults = isSearching ? (visibleSections[0]?.data ?? []) : [];
+  // A name no budget may be on gets that reason, not a date to change.
+  const leftOut =
+    type === "budget"
+      ? leftOutOfBudget(query, createdName, opened, searchResults, roots)
+      : null;
   const closedMatch =
-    type === "filter"
+    type === "filter" || leftOut === "name"
       ? null
       : (closedAccountNamed(trimmedQuery, checkDate, closeDates) ??
         closedAccountNamed(createdName, checkDate, closeDates));
   // The same for an account the ledger opens later than the entry's date.
   const futureMatch =
-    type === "filter"
+    type === "filter" || leftOut === "name"
       ? null
       : (notYetOpenAccountNamed(trimmedQuery, checkDate, closeDates) ??
         notYetOpenAccountNamed(createdName, checkDate, closeDates));
@@ -604,10 +609,11 @@ function AccountPickerScreenComponent(): JSX.Element {
   const blankNote =
     isSearching || accounts.length > 0
       ? null
-      : blankPickerNote(type, opened, checkDate, closeDates, budgetRoots);
+      : blankPickerNote(type, opened, checkDate, closeDates, roots);
   const showCreateRow =
     !closedMatch &&
     !futureMatch &&
+    leftOut !== "name" &&
     showCreateAccountRow(
       query,
       visibleSections.length,
@@ -625,10 +631,10 @@ function AccountPickerScreenComponent(): JSX.Element {
 
   // Loose matches ("pets" in `Expenses:Transport:Tram`) must not hide Create
   // for a name the ledger does not have (w21/258).
-  const searchResults = isSearching ? (visibleSections[0]?.data ?? []) : [];
   const showCreateFooter =
     !closedMatch &&
     !futureMatch &&
+    leftOut !== "name" &&
     showCreateBelowResults(
       query,
       searchResults,
@@ -698,6 +704,11 @@ function AccountPickerScreenComponent(): JSX.Element {
         ) : null}
       </>
     ) : null;
+
+  // Why a search does not offer an account the ledger has, or a name under its
+  // root: a budget cannot be on it. A closed or later account's own reason
+  // comes first.
+  const showLeftOut = leftOut !== null && !closedMatch && !futureMatch;
 
   if (loading && accounts.length === 0) {
     return (
@@ -821,18 +832,29 @@ function AccountPickerScreenComponent(): JSX.Element {
                       blankNote.date &&
                       formatLedgerDate(blankNote.date, locale),
                   })
-                : t("accountPickerNoResults")}
+                : t(
+                    showLeftOut
+                      ? "budgetAccountsOnly"
+                      : "accountPickerNoResults",
+                  )}
             </Text>
             {matchNotes}
             {showCreateRow && createRow}
           </View>
         }
         ListFooterComponent={
-          showCreateFooter
-            ? createRow
-            : searchResults.length > 0
-              ? matchNotes
-              : null
+          searchResults.length > 0 ? (
+            <>
+              {showLeftOut ? (
+                <Text key={fontScale} style={styles.emptyText}>
+                  {t("budgetAccountsOnly")}
+                </Text>
+              ) : (
+                matchNotes
+              )}
+              {showCreateFooter && createRow}
+            </>
+          ) : null
         }
         renderItem={({ item }) => (
           <AccountRow

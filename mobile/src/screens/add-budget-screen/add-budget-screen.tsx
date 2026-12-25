@@ -1,4 +1,5 @@
 import { formatLedgerDate } from "@/common/date-format";
+import { takesBudget } from "@/common/account-root";
 import { isolateAccountPath } from "@/common/bidi";
 import { AccountText } from "@/components/account-text";
 import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
@@ -36,6 +37,7 @@ import { budgetAmountPlaceholder } from "./amount-placeholder";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { haptics } from "@/common/haptics";
 import { useLedgerMeta } from "@/common/hooks/use-ledger-meta";
+import { useLedgerRootNames } from "@/common/hooks/use-ledger-root-names";
 import { useSession } from "@/common/hooks/use-session";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -322,6 +324,7 @@ function AddBudgetScreenImpl(): JSX.Element {
     buildBudgetEntry,
   );
   const isHere = useIsHere();
+  const roots = useLedgerRootNames();
 
   const params = useRouteParams<{
     account?: string;
@@ -499,6 +502,13 @@ function AddBudgetScreenImpl(): JSX.Element {
       // The accounts open on the budget's own date are listed (w21/877).
       entryDate: getFormatDate(date),
       onSelect: (selected) => {
+        // The picker and its Open Account offer no other account, but a link to
+        // either page resets it in place, as one that knows of no budget, and
+        // it still hands its account here.
+        if (!takesBudget(selected, roots)) {
+          setSubmitError(t("budgetAccountsOnly"));
+          return;
+        }
         setAccount(selected);
         setSubmitError(null);
       },

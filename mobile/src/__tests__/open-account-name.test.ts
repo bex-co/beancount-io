@@ -369,9 +369,9 @@ describe("typedSubPathIssue", () => {
     expect(source.includes("openAccounts: meta?.accounts,")).toBe(true);
     expect(source.includes("busy: loading,")).toBe(true);
     expect(source.includes("onSubmitEditing={handleSubmit}")).toBe(true);
-    expect(
-      source.includes("const showsPreview = nameOk && !alreadyOpen;"),
-    ).toBe(true);
+    expect(source.includes("const showsPreview = nameOk && !alreadyOpen")).toBe(
+      true,
+    );
     expect(source.includes("{showsPreview ? (")).toBe(true);
     expect(source.includes('t("openAccountNamePreview", {')).toBe(true);
   });

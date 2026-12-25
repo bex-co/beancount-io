@@ -865,6 +865,7 @@ export const bg: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "Не е избрана сметка",
   budgetReplacesCurrent: "Заменя текущия бюджет на тази сметка.",
+  budgetAccountsOnly: "Бюджетите важат само за сметки за приходи и разходи.",
   budgetAccountHelp:
     "Бюджетът важи за една сметка. По-нов запис за същата сметка и валута влиза в сила на своята дата.",
   budgetInterval: "Интервал",

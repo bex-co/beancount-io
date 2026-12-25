@@ -46,7 +46,7 @@ import { useLedgerGuard } from "@/components/ledger-guard";
 import { Picker } from "@/components/picker";
 import { TextInputModal } from "@/components/text-input-modal";
 import { getRootIcon } from "@/components/account-type-icon/root-icon";
-import type { AccountRoot } from "@/common/account-root";
+import { takesBudget, type AccountRoot } from "@/common/account-root";
 import type { ColorTheme } from "@/types/theme-props";
 import {
   ACCOUNT_ROOT_PREFIXES,
@@ -262,21 +262,31 @@ export function OpenAccountScreenComponent(): JSX.Element {
   // as `prefillRoot`; `pushOpenAccount` registers who receives the account.
   // `prefillRoot` is validated because route params can arrive from any deep
   // link, not just the picker.
-  const { prefill, prefillRoot, openDate } = useRouteParams<{
+  const { prefill, prefillRoot, openDate, purpose } = useRouteParams<{
     prefill?: string;
     prefillRoot?: string;
     openDate?: string;
+    purpose?: string;
   }>();
   // The ledger may rename its roots (`option "name_assets" "Activos"`); the
   // state keeps the canonical root, which picks the icon and colour, and the
   // name written is the ledger's own (w21/073).
   const roots = useLedgerRootNames();
+  // Opened for a budget, it offers and accepts only what a budget may be on. A
+  // name can still arrive under another root, pasted or in a link: the form
+  // then says why and holds Done.
+  const forBudget = purpose === "budget";
+  const offeredRoots = ACCOUNT_ROOT_PREFIXES.filter(
+    (root) => !forBudget || takesBudget(ledgerRootName(root, roots), roots),
+  );
   const [seed] = useState(() =>
     splitPrefillAccountName(
       prefill ?? "",
-      ACCOUNT_ROOT_PREFIXES.includes(prefillRoot as AccountRootPrefix)
+      offeredRoots.includes(prefillRoot as AccountRootPrefix)
         ? (prefillRoot as AccountRootPrefix)
-        : "Assets",
+        : forBudget
+          ? "Expenses"
+          : "Assets",
       roots,
     ),
   );
@@ -378,12 +388,13 @@ export function OpenAccountScreenComponent(): JSX.Element {
           today,
         )
       : null;
-  const canSubmit = submitState.canSubmit && !saved;
+  const refusedForBudget = forBudget && !takesBudget(account, roots);
+  const canSubmit = submitState.canSubmit && !saved && !refusedForBudget;
   const rootKey = rootPrefix.toLowerCase() as AccountRoot;
   const rootIcon = getRootIcon(rootKey);
   const rootTone = rootIcon.tone(theme);
 
-  const rootItems = ACCOUNT_ROOT_PREFIXES.map((prefix) => {
+  const rootItems = offeredRoots.map((prefix) => {
     const key = prefix.toLowerCase() as AccountRoot;
     const icon = getRootIcon(key);
     const tone = icon.tone(theme);
@@ -459,8 +470,9 @@ export function OpenAccountScreenComponent(): JSX.Element {
     setSubmitError(result.message || t("openAccountFailed"));
   };
 
-  const validationMessage =
-    subPath.length > 0 && !validation.ok
+  const validationMessage = refusedForBudget
+    ? t("budgetAccountsOnly")
+    : subPath.length > 0 && !validation.ok
       ? validation.reason === "firstComponentMustStartUppercase"
         ? t(VALIDATION_KEYS[validation.reason], {
             root: isolateAccountPath(validation.root),
@@ -475,17 +487,18 @@ export function OpenAccountScreenComponent(): JSX.Element {
   // where the field beside the root shows only a few letters of what is typed
   // (w23-routine/413). The field, the save, the duplicate check and what
   // VoiceOver reads keep the plain name (w23-routine/414).
-  const showsPreview = nameOk && !alreadyOpen;
-  const existingNotice = existing
-    ? accountLine(account, (path) =>
-        t(existing.key, {
-          account: isolateAccountPath(path),
-          ...(existing.date
-            ? { date: formatLedgerDate(existing.date, locale) }
-            : {}),
-        }),
-      )
-    : null;
+  const showsPreview = nameOk && !alreadyOpen && !refusedForBudget;
+  const existingNotice =
+    existing && !refusedForBudget
+      ? accountLine(account, (path) =>
+          t(existing.key, {
+            account: isolateAccountPath(path),
+            ...(existing.date
+              ? { date: formatLedgerDate(existing.date, locale) }
+              : {}),
+          }),
+        )
+      : null;
   return (
     <SafeAreaView edges={["bottom"]} style={styles.container}>
       <Stack.Screen

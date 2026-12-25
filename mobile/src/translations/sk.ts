@@ -886,6 +886,7 @@ export const sk: Translations = {
   budgetAccountPlaceholder: "Expenses:Groceries",
   budgetAccountNotSelected: "Nie je vybraný účet",
   budgetReplacesCurrent: "Nahradí aktuálny rozpočet tohto účtu.",
+  budgetAccountsOnly: "Rozpočet sa vzťahuje len na účty príjmov a výdavkov.",
   budgetAccountHelp:
     "Rozpočet sa vzťahuje na jeden účet. Novší záznam pre rovnaký účet a menu platí od svojho dátumu.",
   budgetInterval: "Interval",
