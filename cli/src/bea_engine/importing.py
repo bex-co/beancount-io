@@ -609,6 +609,9 @@ def answer(
     claimed, owners = _claim_payeeless_ids(hashed, identities, account)
     column_claims = _claim_payee_column_ids(hashed, identities, account, claimed, owners)
     batch_rows: dict[int, int] = {}
+    # What earlier rows of this export met, by `id()`: of two equal entries,
+    # two rows are each shown one (w1/741).
+    met: set[int] = set()
     reused_here = _reused_references(entries, account, keys)
     # The spelled reference without its namespace: raw rows key a bank
     # reference under `bank` while stamped rows look it up under `import-id`,
@@ -661,6 +664,12 @@ def answer(
         claim_print = (
             (fingerprint[0], hashed[index].column_payee, *fingerprint[2:]) if index in column_claims else fingerprint
         )
+
+        def same_row(key: tuple[str, str, str], found: Any) -> bool:
+            return _same_row(
+                key, found, account, claim_print, lookup_only=key in lookup_only, booked=id(found) not in batch_rows
+            )
+
         # An older generated id is lookup-only *and* content-checked: that
         # format was lossy enough to hand two genuinely different rows one
         # digest, so a hit on it means "already imported" only when the
@@ -677,8 +686,7 @@ def answer(
                     dated,
                     entry,
                     account,
-                    claim_print,
-                    key in lookup_only,
+                    functools.partial(same_row, key),
                     # The view proves a key only as far as plugins and the
                     # loader left it alone; without either, a new key is new.
                     source=written_source if key in identities or plugins_ran else None,
@@ -689,10 +697,7 @@ def answer(
             # A stored narration-only id belongs to the row that claimed its
             # entry, whichever other row's own id happens to spell it.
             and not (id_source == "hash" and _is_generated_identity(key) and owners.get(_spot(found), index) != index)
-            and (
-                (same := _same_row(key, found, account, claim_print, lookup_only=key in lookup_only))
-                or key not in lookup_only
-            )
+            and ((same := same_row(key, found)) or key not in lookup_only)
         ]
         if hits:
             # A canonical digest proves the original source row even if
@@ -712,7 +717,7 @@ def answer(
         dates is no unique id: the ledger entry on another date is that other
         occurrence, not this row corrected, whatever the distance (w5/948).
         """
-        found = _nearest(dated.get(hits[0][0], [hits[0][1]]), entry, account, fingerprint)
+        found = _nearest(dated.get(hits[0][0], [hits[0][1]]), entry, account, fingerprint, batch_rows)
         days = abs((entry.date - found.date).days)
         statement_reuses = any((name, value) in reused_spellings for (name, _, value), _, _ in hits)
         return found, days, days >= _REUSED_REFERENCE_DAYS or (days > 0 and statement_reuses)
@@ -793,7 +798,7 @@ def answer(
                 f"dated {_relative_days(transfer.date, entry.date)}, for the same amount; a bank that shares one "
                 "reference across both legs makes this that transfer."
             )
-        twin = _possible_twin(fingerprints, entry, account, fingerprint, owners, index)
+        twin = _possible_twin(fingerprints, entry, account, fingerprint, owners, index, met)
         if twin is not None:
             return twin, _twin_reason(entry, twin, batch_rows.get(id(twin)), keys=keys)
         counterpart = _transfer_counterpart(counterparts, entry, account, fingerprint, paired, index)
@@ -809,13 +814,13 @@ def answer(
             # ledger's entries count: another row of the statement is
             # another transaction the bank listed.
             bought = entry._replace(date=purchased)
-            twin = _possible_twin(fingerprints, bought, account, fingerprint, owners, index, skip=batch_rows)
+            twin = _possible_twin(fingerprints, bought, account, fingerprint, owners, index, met, skip=batch_rows)
             if twin is not None:
                 return twin, _twin_reason(entry, twin, None, purchase_day="row", keys=keys)
         # The other order: the card's QFX entry is already in the ledger on its
         # DTPOSTED day with the DTUSER day noted, and the card's CSV dates this
         # purchase by that day (w1/548).
-        twin = _possible_twin(purchases, entry, account, fingerprint, owners, index)
+        twin = _possible_twin(purchases, entry, account, fingerprint, owners, index, met)
         if twin is not None:
             return twin, _twin_reason(entry, twin, None, purchase_day="entry", keys=keys)
         return None
@@ -985,6 +990,7 @@ def answer(
                 _index_twin(fingerprints, entry, account, ledger=False)
             # Held back or not, a later row that lists it again names it.
             batch_rows[id(entry)] = index + 1
+            met.add(id(match))
         rule = entry.meta.pop("_csv_rule", None) if isinstance(entry, Transaction) else None
         currency_column = entry.meta.pop("_csv_currency_column", None) if isinstance(entry, Transaction) else None
         if isinstance(entry, Transaction):
@@ -2292,7 +2298,12 @@ def _lots_agree(ours: _Lot | None, theirs: _Lot | None) -> bool:
     return all(a is None or b is None or a == b for a, b in zip(ours, theirs, strict=True))
 
 
-def _legs_agree(ours: Sequence[_Leg], theirs: Sequence[_Leg]) -> bool:
+def _states_no_value(legs: Sequence[_Leg]) -> bool:
+    """Whether a row states neither a price nor anything of a lot, as a bank's row does."""
+    return all(" @" not in text and (lot is None or all(field is None for field in lot)) for text, lot, _ in legs)
+
+
+def _legs_agree(ours: Sequence[_Leg], theirs: Sequence[_Leg], *, booked: bool = False) -> bool:
     """Whether two rows move the same source amounts out of the same lots.
 
     A cost field either side leaves open agrees with any value. An importer
@@ -2312,11 +2323,19 @@ def _legs_agree(ours: Sequence[_Leg], theirs: Sequence[_Leg]) -> bool:
     other way, at another price, for another owner, or from a lot the other
     states differently never supplies it (w5/979). Zero amounts carry no units
     to share, so they pair off one for one.
+
+    With `booked`, theirs is an entry the ledger holds. Its price or cost is
+    then no difference to a row of ours that states neither: a bank says only
+    what it moved, and the `-1000.00 USD @@ 920.00 EUR` someone typed was
+    booked a second time from its statement (w1/741). A row that states
+    either is compared as written.
     """
     from decimal import MAX_PREC, localcontext
 
+    units_only = booked and _states_no_value(ours)
+
     def links(mine: Sequence[_Leg], other: Sequence[_Leg]) -> list[list[int]]:
-        return [[j for j, leg in enumerate(other) if _supplies(leg, wanted)] for wanted in mine]
+        return [[j for j, leg in enumerate(other) if _supplies(leg, wanted, units_only)] for wanted in mine]
 
     zero = [leg for leg in ours if _units_of(leg[0])[0] == 0]
     zero_theirs = [leg for leg in theirs if _units_of(leg[0])[0] == 0]
@@ -2331,17 +2350,20 @@ def _legs_agree(ours: Sequence[_Leg], theirs: Sequence[_Leg]) -> bool:
         ) and _transported([Decimal(1)] * len(zero), [Decimal(1)] * len(zero_theirs), links(zero, zero_theirs))
 
 
-def _supplies(leg: _Leg, wanted: _Leg) -> bool:
+def _supplies(leg: _Leg, wanted: _Leg, units_only: bool) -> bool:
     """Whether a booked leg can supply units to an incoming one.
 
-    Same owner, commodity, price and direction, and a lot that agrees.
+    Same owner, commodity, price and direction, and a lot that agrees. With
+    `units_only` the booked price does not count, nor its lot unless the
+    incoming leg asks for one, as an open `{}` does.
     """
     (number, currency, price), (count, unit, quoted) = _units_of(leg[0]), _units_of(wanted[0])
     return (
         leg[2] == wanted[2]
-        and (currency, price) == (unit, quoted)
+        and currency == unit
+        and (units_only or price == quoted)
         and (number > 0) == (count > 0)
-        and _lots_agree(wanted[1], leg[1])
+        and ((units_only and wanted[1] is None) or _lots_agree(wanted[1], leg[1]))
     )
 
 
@@ -2781,9 +2803,16 @@ _TRANSFER_DAYS = 7
 _REUSED_REFERENCE_DAYS = 7
 
 
-def _nearest(entries: list[Any], entry: Any, account: str, fingerprint: tuple[Any, ...]) -> Any:
-    """Of the entries under one bank id, the one with this row's source amounts dated nearest it."""
-    agreeing = [found for found in entries if _legs_agree(fingerprint[3], _fingerprint(found, account)[3])]
+def _nearest(entries: list[Any], entry: Any, account: str, fingerprint: tuple[Any, ...], batch: Collection[int]) -> Any:
+    """Of the entries under one bank id, the one with this row's source amounts dated nearest it.
+
+    `batch` holds the `id()` of those that are earlier rows of this import.
+    """
+    agreeing = [
+        found
+        for found in entries
+        if _legs_agree(fingerprint[3], _fingerprint(found, account)[3], booked=id(found) not in batch)
+    ]
     return min(agreeing or entries, key=lambda found: abs((entry.date - found.date).days))
 
 
@@ -2877,22 +2906,11 @@ def _transfer_side(
 _COUNTERPART_DAYS = 3
 
 
-def _amounts_key(fingerprint: tuple[Any, ...]) -> tuple[str, ...]:
-    """The source amounts, summed by currency and price: one sale booked across lots is one amount (w5/603)."""
-    totals: dict[tuple[str, str], Decimal] = {}
-    for text, _, _ in fingerprint[3]:
-        number, currency, price = _units_of(text)
-        totals[currency, price] = totals.get((currency, price), Decimal(0)) + number
-    return tuple(
-        sorted(
-            f"{_exact_amount(number, currency)}{f' @ {price}' if price else ''}"
-            for (currency, price), number in totals.items()
-        )
-    )
-
-
 def _blind_key(legs: Sequence[_Leg]) -> tuple[str, ...]:
-    """The source amounts summed by currency alone, the price and lot a leg states left out (w5/931)."""
+    """The source amounts summed by currency alone, the price and lot a leg states left out (w5/931).
+
+    One sale booked across lots is one amount (w5/603).
+    """
     totals: dict[str, Decimal] = {}
     for text, _, _ in legs:
         number, currency, _price = _units_of(text)
@@ -2907,14 +2925,13 @@ def _transfer_legs_agree(ours: Sequence[_Leg], theirs: Sequence[_Leg]) -> bool:
     side's booking attached to them, so a row that states neither agrees with
     any price or cost on the booked posting: the booked `100 EUR @ 1.10 USD`
     is the 100 EUR the receiving statement lists, and booking it again doubled
-    the cash. A row that does state a price or lot is compared as written.
-    Source-fact comparison under a native ID stays strict (w5/931).
+    the cash. A row that does state a price or lot is compared as written
+    (w5/931). `_legs_agree` with `booked` is the same rule for an entry that is
+    this row, where the account a leg posts to counts too.
     """
     if _blind_key(ours) != _blind_key(theirs):
         return False
-    if all(" @" not in text and (lot is None or all(field is None for field in lot)) for text, lot, _ in ours):
-        return True
-    return _legs_agree(ours, theirs)
+    return _states_no_value(ours) or _legs_agree(ours, theirs)
 
 
 def _transfer_counterpart(
@@ -3052,12 +3069,11 @@ def _under_id(
     dated: dict[tuple[str, str, str], list[Any]],
     entry: Any,
     account: str,
-    fingerprint: tuple[Any, ...],
-    lookup_only: bool,
+    same: Callable[[Any], bool],
     source: Callable[..., list[Any]] | None = None,
     open_lots: bool = False,
 ) -> Any:
-    """The entry a native ID names for this row: the nearest one under it that agrees, else the latest.
+    """The entry a native ID names for this row: the nearest one under it that agrees (`same`), else the latest.
 
     A reused reference names several entries, and judging the row against the
     latest alone made January's re-import a conflict with February's
@@ -3083,21 +3099,17 @@ def _under_id(
         # its ID (w5/974).
         return [other for other in rows if _completed(other, account)]
 
-    agreeing = [
-        other for other in dated.get(key, []) if _same_row(key, other, account, fingerprint, lookup_only=lookup_only)
-    ]
+    agreeing = [other for other in dated.get(key, []) if same(other)]
     written: list[Any] = []
     if not agreeing and source is not None:
         written = spelled(key)
-        agreeing = [other for other in written if _same_row(key, other, account, fingerprint, lookup_only=lookup_only)]
+        agreeing = [other for other in written if same(other)]
     if agreeing and _is_native_identity(key) and source is not None:
         # A plugin's rewrite of the written row can agree with a different bank
         # amount, so the file's own row under the ID has the last word: when
         # it exists and nothing it spells agrees, the row is a change (w5/996).
         written = stated(spelled(key))
-        if written and not any(
-            _same_row(key, other, account, fingerprint, lookup_only=lookup_only) for other in written
-        ):
+        if written and not any(same(other) for other in written):
             return min(written, key=lambda other: abs((entry.date - other.date).days))
     if agreeing:
         return min(agreeing, key=lambda other: abs((entry.date - other.date).days))
@@ -3112,9 +3124,7 @@ def _under_id(
     # the row already imported (w5/974).
     if found is None and open_lots and source is not None:
         unselected = spelled(key, open_lots=True)
-        agreeing = [
-            other for other in unselected if _same_row(key, other, account, fingerprint, lookup_only=lookup_only)
-        ]
+        agreeing = [other for other in unselected if same(other)]
         pool = agreeing or unselected
         if pool:
             return min(pool, key=lambda other: abs((entry.date - other.date).days))
@@ -3242,7 +3252,13 @@ def _booked_by_line(authored: list[Any], options: Any) -> dict[tuple[Any, Any], 
 
 
 def _same_row(
-    key: tuple[str, str, str], found: Any, account: str, fingerprint: tuple[Any, ...], *, lookup_only: bool
+    key: tuple[str, str, str],
+    found: Any,
+    account: str,
+    fingerprint: tuple[Any, ...],
+    *,
+    lookup_only: bool,
+    booked: bool,
 ) -> bool:
     """Whether an id hit names the same source row rather than changed data.
 
@@ -3250,7 +3266,8 @@ def _same_row(
     fields cannot invalidate that proof. Older lookup-only hashes retain the
     date/amount guard against lossy collisions. Native IDs compare exact source
     amounts and commodities, allowing date and description cleanup. Pre-release
-    file identities retain their full-content comparison.
+    file identities retain their full-content comparison. `booked` says the
+    ledger holds the entry, rather than an earlier row of this import.
     """
     generated = _is_generated_identity(key)
     if generated and not lookup_only:
@@ -3258,7 +3275,7 @@ def _same_row(
     if not _completed(found, account):
         return False
     found_print = _fingerprint(found, account)
-    if not _legs_agree(fingerprint[3], found_print[3]):
+    if not _legs_agree(fingerprint[3], found_print[3], booked=booked):
         return False
     if generated:
         # An older id spelled a description without framing its `|`, so it can
@@ -4517,7 +4534,7 @@ def _claim_payeeless_ids(
                     if found is None or any(found is entry for entry, _, _ in stored):
                         continue
                     found_print = _fingerprint(found, account)
-                    if found_print[0] == row.date and _legs_agree(row.legs, found_print[3]):
+                    if found_print[0] == row.date and _legs_agree(row.legs, found_print[3], booked=True):
                         stored.append((found, value, index))
         unclaimed = list(indices)
         leftover: list[tuple[Any, str, int]] = []
@@ -4569,7 +4586,7 @@ def _claim_payee_column_ids(
             if found is None or id(found) in named or _spot(found) in owners or not _completed(found, account):
                 continue
             found_print = _fingerprint(found, account)
-            if found_print[0] == row.date and _legs_agree(row.legs, found_print[3]):
+            if found_print[0] == row.date and _legs_agree(row.legs, found_print[3], booked=True):
                 owners[_spot(found)] = index
                 claimed[index] = [value]
                 claims.add(index)
@@ -4906,19 +4923,19 @@ def _hash_import_ids(
 def _candidate_key(entry: Any, account: str) -> tuple[Any, ...]:
     """Date, who was paid, and source amounts: what may flag a possible duplicate.
 
-    The amounts leave lots out; `_possible_twin` compares those. The payee
+    The amounts leave prices and lots out; `_twins` compares those. The payee
     names who was paid. A row with no payee — the documented
     one-description CSV mapping puts the bank text in `narration` — is named
     by its narration instead; otherwise every same-day same-amount row would
     collapse onto date + amount and `--duplicates skip` would drop real ones.
     """
     fingerprint = _fingerprint(entry, account)
-    return fingerprint[0], fingerprint[1] or fingerprint[2], _amounts_key(fingerprint)
+    return fingerprint[0], fingerprint[1] or fingerprint[2], _blind_key(fingerprint[3])
 
 
 def _narration_key(entry: Any, account: str) -> tuple[Any, ...]:
     fingerprint = _fingerprint(entry, account)
-    return "narration", fingerprint[0], fingerprint[2], _amounts_key(fingerprint)
+    return "narration", fingerprint[0], fingerprint[2], _blind_key(fingerprint[3])
 
 
 def _index_twin(
@@ -4933,13 +4950,16 @@ def _index_twin(
 
     Rows of one export that differ in whether they name a payee are rows the
     bank listed apart (w5/140), so only the ledger's entries meet across it.
-    A ledger entry with neither text is filed under its date and amounts
-    alone too (`_blank_key`). `day` files the entry under that date instead
-    of its own, still as itself.
+    So are two that differ in whether they state a price (w1/741): an earlier
+    row is filed as "listed", apart from the entries. A ledger entry with
+    neither text is filed under its date and amounts alone too (`_blank_key`).
+    `day` files the entry under that date instead of its own, still as itself.
     """
     keyed = entry if day is None else entry._replace(date=day)
-    fingerprints.setdefault(_candidate_key(keyed, account), []).append(entry)
-    if ledger:
+    if not ledger:
+        fingerprints.setdefault(("listed", *_candidate_key(keyed, account)), []).append(entry)
+    else:
+        fingerprints.setdefault(_candidate_key(keyed, account), []).append(entry)
         fingerprints.setdefault(_narration_key(keyed, account), []).append(entry)
         if not _match_text(entry.payee) and not _match_text(entry.narration):
             fingerprints.setdefault(_blank_key(keyed, account), []).append(entry)
@@ -4953,7 +4973,7 @@ def _blank_key(entry: Any, account: str) -> tuple[Any, ...]:
     the corrected re-import met them on no text and booked each again (w1/574).
     """
     fingerprint = _fingerprint(entry, account)
-    return "blank", fingerprint[0], _amounts_key(fingerprint)
+    return "blank", fingerprint[0], _blind_key(fingerprint[3])
 
 
 def _purchase_day(entry: Any) -> datetime.date | None:
@@ -4977,6 +4997,9 @@ def _twins(
 ) -> list[Any]:
     """The entries sharing the row's candidate key whose lots agree with it, the latest first.
 
+    An entry that agrees only but for a price or cost the row does not state
+    comes after every one that agrees as written.
+
     Payee meets payee. When either side names none, narration meets
     narration: an entry keyed by its payee never met a one-description row
     of the same text, so a bank export of rows beancount-migrate had written
@@ -4993,12 +5016,17 @@ def _twins(
     blank = [
         found for found in fingerprints.get(_blank_key(entry, account), []) if owners.get(_spot(found), index) == index
     ]
-    candidates = [
-        *reversed(fingerprints.get(_candidate_key(entry, account), [])),
-        *reversed(by_narration),
-        *reversed(blank),
-    ]
-    return [found for found in candidates if _legs_agree(fingerprint[3], _fingerprint(found, account)[3])]
+    key = _candidate_key(entry, account)
+    listed = reversed(fingerprints.get(("listed", *key), []))
+    agreeing = [found for found in listed if _legs_agree(fingerprint[3], _fingerprint(found, account)[3])]
+    valued: list[Any] = []
+    for found in [*reversed(fingerprints.get(key, [])), *reversed(by_narration), *reversed(blank)]:
+        legs = _fingerprint(found, account)[3]
+        if _legs_agree(fingerprint[3], legs):
+            agreeing.append(found)
+        elif _legs_agree(fingerprint[3], legs, booked=True):
+            valued.append(found)
+    return [*agreeing, *valued]
 
 
 def _possible_twin(
@@ -5008,12 +5036,15 @@ def _possible_twin(
     fingerprint: tuple[Any, ...],
     owners: dict[_Spot, int],
     index: int,
+    met: Collection[int],
     *,
     skip: Collection[int] = (),
 ) -> Any:
-    """The latest of the row's `_twins` whose `id()` is not in `skip`, if any."""
-    twins = _twins(fingerprints, entry, account, fingerprint, owners, index)
-    return next((found for found in twins if id(found) not in skip), None)
+    """The latest of the row's `_twins` whose `id()` is not in `skip`, if any, and one no earlier row `met` first."""
+    twins = [
+        found for found in _twins(fingerprints, entry, account, fingerprint, owners, index) if id(found) not in skip
+    ]
+    return next((found for found in twins if id(found) not in met), twins[0] if twins else None)
 
 
 def _source_amounts(entry: Any, account: str) -> str:

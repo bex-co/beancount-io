@@ -1018,7 +1018,12 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   into postings: a `-104 USD` withdrawal matches `-100 USD` and `-4 USD`, and a
   written `-4 HOOL` lot reduction matches a statement's `-1` and `-3` fills
   of it, provided each unit moves for the same account, in the same direction,
-  at the same price and from a lot both sides agree on. An ID repeated within one export with different data is a
+  at the same price and from a lot both sides agree on. A price or cost on the
+  booked posting does not matter to a row that states none, and a bank's rows
+  state none: `-1000.00 USD` is the row of the entry you typed as
+  `-1000.00 USD @@ 920.00 EUR`, with an ID or without one (a possible
+  duplicate, below). A row that does state one, from a Python importer, is
+  compared with it. An ID repeated within one export with different data is a
   conflict too; it names the ID and the earlier row of the import, and the fix
   is in the source file rather than the ledger: in an OFX file, one of the
   `<STMTTRN>` rows sharing the `FITID` the refusal names. An ID repeated within one export with the
@@ -1137,7 +1142,8 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   old position. One-description ids that an earlier release numbered behind
   payee-bearing rows are matched the same way.
 - Date, normalized payee, and signed source amount/currency identify a *possible*
-  duplicate even when bank IDs or narration differ. An OFX row whose `DTUSER`
+  duplicate even when bank IDs or narration differ, whatever price or cost the
+  booked posting has if the row states none. An OFX row whose `DTUSER`
   purchase date differs from its `DTPOSTED` is also compared on the purchase
   date against the ledger's entries, and a ledger entry recording a `dtuser`
   purchase date is also compared on that date against every import's rows
