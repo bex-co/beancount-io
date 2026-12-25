@@ -364,7 +364,7 @@ describe("isolatePath", () => {
       "commit-detail-screen",
       "commit-detail-screen.tsx",
     );
-    expect(commit.includes("{isolatePath(f.filename)}")).toBe(true);
+    expect(commit.includes("{isolatePath(drawn(f.filename))}")).toBe(true);
     expect(
       commit.includes('name:isolatePath(file.previousFilename??""),'),
     ).toBe(true);

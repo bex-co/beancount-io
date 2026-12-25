@@ -3,6 +3,7 @@ import {
   refetchNamedQueries,
 } from "@/common/apollo/refresh-named-queries";
 import { isolatePath } from "@/common/bidi";
+import { breakablePath } from "@/common/breakable-path";
 import { routeText } from "@/common/route-text";
 import { isConflictFailure } from "@/common/ledger-conflict";
 import { ledgerWriteFailureMessage } from "@/common/ledger-refusal";
@@ -31,6 +32,7 @@ import { ColorTheme } from "@/types/theme-props";
 import {
   fontSizes,
   gutter,
+  prefersStackedLayout,
   relaxLineHeights,
   rowMinHeight,
   rowPaddingVertical,
@@ -289,6 +291,7 @@ function FileRow({
     () => relaxLineHeights(baseStyles, fontScale),
     [baseStyles, fontScale],
   );
+  const largeText = prefersStackedLayout(fontScale);
   const isDir = entry.type === "dir";
   const editable = !isDir && isOpenableTextEntry(entry);
   const isLink = entry.type === "symlink" || entry.type === "submodule";
@@ -335,12 +338,19 @@ function FileRow({
           />
         </View>
         <View style={styles.rowText}>
+          {/* Cut in the middle, as the editor's path line and a commit's
+              files are: cut at its end, `…-statement-2026-01.bean` read the
+              same as `…-02.bean`, each beside its own Delete. About 16
+              letters fit at AX2, where even that cut left `.beancount`
+              statements alike ("chase-c…ancount"), so there the whole name
+              wraps (w23-routine/522). */}
           <Text
             key={`label-${fontScale}`}
             style={styles.rowLabel}
-            numberOfLines={1}
+            numberOfLines={largeText ? undefined : 1}
+            ellipsizeMode="middle"
           >
-            {entry.name}
+            {largeText ? breakablePath(entry.name) : entry.name}
           </Text>
           {/* A dimmed row said nothing of why it would not open (w21/771). */}
           {!tappable && (
