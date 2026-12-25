@@ -1192,9 +1192,12 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   skip them all and record it with `bea add transaction`. An opening you typed
   stops counting once the account has an older entry. So for a row it missed, or
   to import the history before it, move that opening to before the rows instead,
-  with the balance the account had then. Only the source account's opening
-  counts. A transfer dated before the opening balance of the account it goes to
-  is new, and changes that account's balance.
+  with the balance the account had then. Only the source account's opening holds
+  a row back. A transfer that the other account's opening may count is new, and
+  changes that account's balance. If that opening is an `S` entry and the row is
+  dated no later than three days after it, a note names the row: look for the
+  transfer in the old ledger, and
+  [leave the row out](USAGE.md#start-a-new-year-in-its-own-file) if it is there.
 - Identical nontransaction directives are skipped. They are compared, and
   written, as the ledger reads them back: text in Unicode NFC, and a balance
   assertion without the difference a failing one reports. A `price` directive

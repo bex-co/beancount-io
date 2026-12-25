@@ -1285,6 +1285,9 @@ def answer(
         if row["include"] and (warning := flipped.get(row["row"])) is not None:
             row["reason"] = " ".join(filter(None, (row["reason"], warning)))
             validation_warnings.append(f"Row {row['row']}: {warning}")
+    summed = _summed_transfers(row_entries, existing, written, account, windows, options, source)
+    if summed is not None:
+        notes.append(summed)
 
     validation_errors = [*refused_rows, *(error for error in validation_errors if error not in refused_rows)]
     preview: dict[str, Any] = {
@@ -4076,6 +4079,76 @@ def _opening_balances(existing: list[Any], written: list[Any], source: str, opti
                 opening = _Opening(name, shown, stated, closing, later[0] if later else None)
                 openings.setdefault(name, []).append(opening)
     return openings
+
+
+def _summed_transfers(
+    row_entries: list[tuple[dict[str, Any], Any]],
+    existing: list[Any],
+    written: list[Any],
+    account: str,
+    windows: dict[str, tuple[Any, Any]],
+    options: Any,
+    source: Path,
+) -> str | None:
+    """A note on the new rows whose transfer the other account's opening balance may count already (w1/740).
+
+    A transfer under way over the year end is booked on both accounts on the
+    day its first bank dates it, and `PRINT FROM OPEN ON` sums both up: the
+    second bank's January row then meets no entry, and booked the money again.
+    A transfer made in those first days looks the same and is more common, so
+    the row stays `new`. Only an `S` entry is such a sum. A balance typed from a
+    statement has a transfer under way on one side at most, so there the row
+    may be the half that is missing.
+    """
+    from beancount.core.data import Transaction
+    from beancount.core.flags import FLAG_SUMMARIZE
+
+    balance_roots = ledger_roots(options)[:2]
+    summed = {
+        posting.account
+        for entry in written
+        if isinstance(entry, Transaction) and entry.flag == FLAG_SUMMARIZE
+        for posting in entry.postings
+    }
+    openings: dict[str, _Opening | None] = {}
+    found: dict[str, tuple[_Opening, list[int]]] = {}
+    for row, entry in row_entries:
+        if row["status"] != "new" or not isinstance(entry, Transaction):
+            continue
+        legs = _source_legs(entry, account)
+        moved = {leg.units.currency for leg in legs}
+        # An account opened since the older ledger ended, or by this import, was in none of its transfers.
+        opened = max(windows[leg.account][0].date if leg.account in windows else entry.date.max for leg in legs)
+        for name in dict.fromkeys(
+            posting.account
+            for posting in entry.postings
+            if posting.account in summed
+            and posting.account.split(":", 1)[0] in balance_roots
+            and not f"{posting.account}:".startswith(f"{account}:")
+            # Shares bought with the row's money: no other bank lists them.
+            and (posting.cost is None or getattr(posting.units, "currency", None) in moved)
+        ):
+            if name not in openings:
+                stated = _opening_balances(existing, written, name, options).get(name, [])
+                openings[name] = next((opening for opening in stated if opening.currencies is None), None)
+            opening = openings[name]
+            if opening is None or opened > opening.entry.date:
+                continue
+            if (entry.date - opening.entry.date).days <= _COUNTERPART_DAYS:
+                found.setdefault(name, (opening, []))[1].append(row["row"])
+    if not found:
+        return None
+    named = "; ".join(
+        f"{'row' if len(rows) == 1 else 'rows'} {', '.join(map(str, rows))} with {name}, which opens with the sum of "
+        f"an older ledger through {opening.entry.date} ({_where(opening.entry)})"
+        for name, (opening, rows) in found.items()
+    )
+    count = len({number for _, rows in found.values() for number in rows})
+    return (
+        f"{count} row(s) are transfers that an opening balance may already count: {named}. Look in that ledger for the "
+        "same transfer between the two accounts within a few days of the row's date. If it is there, the row books it "
+        f"twice: delete the row from {source.name}, or its entry once it is written. If not, keep the row."
+    )
 
 
 def _late_opens(entry: Any, windows: dict[str, tuple[Any, Any]]) -> list[tuple[str, Any]]:

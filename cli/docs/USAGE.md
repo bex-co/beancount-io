@@ -1770,6 +1770,15 @@ Neither does a `pad`, which adjusts itself to the older rows, nor an entry that
 corrects an account with older entries of its own. An `S` entry still counts
 beside a missed row you wrote later, but not beside the old year's own entries.
 
+A transfer under way over the year end, such as a card payment the bank dates 30
+December and the card 2 January, is in the opening balances whole, because the
+old ledger books both sides on one day. Its January row is new, as a transfer
+made on 2 January would be, so look for it in the old ledger. If it is there,
+leave the row out: delete it from the download, or its entry from `2027.bean`
+after the import. A note from `bea import` names the rows to look for, those
+dated no later than three days after the `S` entry of the account they post to.
+It cannot name a row no rule matched, or one whose other account stood at zero.
+
 `bea query "PRINT FROM CLOSE ON 2027-01-01 CLEAR" -o closed.bean` writes the
 other half: every entry before 2027, then one entry for each income and expense
 account that moves its balance to `Equity:Earnings:Current`.
