@@ -321,7 +321,9 @@ after the row and has an [opening balance](#duplicate-decisions), the reason
 also names that transaction and its location: review and move
 or restate it to describe the balance before the imported history, so that
 history is not counted twice. Import does not edit existing opens or opening
-balances. A never-opened account's row names the missing account and the
+balances. A row that is on another account already, such as the card this one
+replaced, is no reason to re-date anything
+([below](#rows-of-the-account-it-replaced)). A never-opened account's row names the missing account and the
 `bea add open` line that fixes it. Every blocked row stays in the diff so the
 proposal stays visible, and `--apply` refuses with exit **4** while any row is
 blocked. Every row blocked on the same account prints the same
@@ -779,7 +781,8 @@ one was. A note then names their rules files.
 
 Rows of that export that were imported under the old name already are possible
 duplicates. The reason names their entries, and `--duplicates skip` leaves them
-out ([Duplicate decisions](#duplicate-decisions)).
+out ([Duplicate decisions](#duplicate-decisions)). So are the rows of a card
+that this one [replaced](#rows-of-the-account-it-replaced).
 
 Later imports need no flags. An account that is not open in the ledger, or was
 closed before the file's first row, does not count among those that share a
@@ -792,6 +795,61 @@ Blocked rows ask for a remembered `--default-account` that is gone by its flag.
 When a `--config` importer still posts to an account the ledger has dropped,
 change the name in the importer. When part of the ledger did not load, bea
 cannot tell a missing account from an unread one, and takes nothing over.
+
+### Rows of the account it replaced
+
+The first download of a new card or account number often lists the old one's
+rows as well. The ledger has them on the old account, and the transaction that
+moved its balance brought their sum to the new one:
+
+```beancount
+2026-02-01 * "Card replaced"
+  Liabilities:Card      96.85 USD
+  Liabilities:NewCard  -96.85 USD
+```
+
+bea looks for those rows on the old account. One that is there is a possible
+duplicate. The reason names its entry and the transaction that moved the balance,
+and `--duplicates skip` leaves it out and imports the rest. Do not re-date the
+new account's `open` for such rows. If you did, they are still possible
+duplicates, and `include` would now count them twice. Before the `open`,
+`include` shows them `blocked`, because the ledger cannot take them there.
+
+The old account is one of these:
+
+- An account whose balance moved to the new one. The transaction between them
+  left nothing there, or was the last one of an account closed since, or was the
+  first one of the new account, as when one account is split in two. If a card
+  was replaced twice, both older cards count.
+- A closed account under the same root (`Assets` or `Liabilities`) whose rows
+  the file repeats: a card paid off before it was replaced moved no balance.
+- For a row before the new account's `open`, any asset or liability account. The
+  ledger says that the new one did not exist then.
+
+An entry there is the row when it has the row's bank ID, was imported from the
+row, or has its date, amount and text. An entry you typed in other words, or up
+to a week away, is the row when the whole balance moved or the file repeats that
+account's rows. An entry answers for one row. When the file lists the transfer
+between the two accounts from both sides, both rows are possible duplicates of it.
+
+After the new account's `open`, both cards can be in use. There a row is held
+back only if the file repeats the old account's rows: more than half of the
+entries the ledger has there on the file's days, and not just one that is alike
+by chance. So a coffee on the new card is new beside the same coffee on the old
+one. If the old card's balance came here later, a note names the two.
+
+A row that is on neither account stays `blocked`, and the reason says what the
+balance that moved makes of it. If that balance counts the row, record it on the
+old account with the command shown: that account is then left at 0. If it does
+not, re-date the new account's `open`, and the import adds the row to the
+balance here. When the ledger does not show which, the reason names both. Once
+the `open` is older than the row, the row is new, and a note names it if the old
+account is not left at 0.
+
+bea cannot tell which account was replaced if you neither closed it nor moved
+its balance by such a transaction, once the new account's `open` is older than
+the rows. Close it with `bea add close`. A balance that moved over a third
+account, such as `Equity:Transfers`, needs the `close` too.
 
 ## OFX without an importer (`--ofx`)
 
@@ -1225,6 +1283,9 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   another transaction. If such an entry has savings' own id and lists savings
   first, the row is a possible duplicate: either you corrected its sign, or the
   entry was first imported to savings by mistake.
+- A row that is on the account this one replaced is a possible duplicate as well.
+  Its entry stays on that account, and the balance that moved counts it
+  ([Rows of the account it replaced](#rows-of-the-account-it-replaced)).
 - A bank can start to give its rows IDs: it adds an ID column to its CSV, or you
   change to its QFX. The next export then repeats rows of the last one with IDs
   the ledger has never seen. bea looks such a row up by its content hash too,

@@ -232,7 +232,7 @@ def answer(
     """
     from beancount.core.data import Balance, Close, Document, Open, Price, Transaction
 
-    from bea_engine import managed_load
+    from bea_engine import managed_load, replaced
     from bea_engine.csv_mapper import (
         CsvImporter,
         parse_decimal,
@@ -687,7 +687,6 @@ def answer(
     # so the full tuples never meet and the partial-overlap guard below stayed
     # shut for CSV/OFX references against hand-written ledger entries.
     reused_spellings = {(name, value) for name, _, value in reused_here}
-    first_uses = _first_uses(entries, Transaction)
 
     def opened_by(opened: Any) -> str | None:
         """The plugin that dated this `open`, or None for one a ledger file or a row of this import holds.
@@ -811,9 +810,10 @@ def answer(
     if any(kind == "digest" for _, kind, _ in dated):
         banked = {index: row for index, row in hashed_with("bank").items() if not under_own_id(index)}
     balance_sheet = [name for name in open_currencies if name.split(":", 1)[0] in roots[:2]]
+    given_ids = hashed_with("generated")
     by_hash = _claim_by_hash(
         entries,
-        {**hashed, **hashed_with("generated")},
+        {**hashed, **given_ids},
         banked,
         dated,
         account,
@@ -824,8 +824,8 @@ def answer(
         roots[:2],
     )
 
-    def pair_transfers() -> dict[_Spot, int]:
-        """Each transfer's row, among the transfers and rows the ledger does not already settle.
+    def unanswered_rows() -> tuple[dict[int, _OpenRow], set[_Spot]]:
+        """The rows the ledger does not settle by an ID of theirs, and the entries that settle the others.
 
         Read before the preview accepts any row, so every id found here is the
         ledger's. A row whose own id finds its entry is that entry, never the
@@ -833,8 +833,6 @@ def answer(
         overlapping export took this month's transfer, and the row that was
         its other side was booked again with exit 0 (w1/654).
         """
-        if not counterparts and not transfer_ids:
-            return {}
         settled: set[_Spot] = set()
         open_rows: dict[int, tuple[Any, tuple[Any, ...], list[tuple[str, str, str]], list[Any]]] = {}
         for index, raw in enumerate(entries):
@@ -881,9 +879,43 @@ def answer(
             # An entry another row settles is that row, so it is no evidence about this one.
             spots = frozenset(_spot(found) for found in resembled) - settled
             rows[index] = _OpenRow(entry, fingerprint, ids, spots)
-        return _assign_counterparts(counterparts, transfer_ids, rows, account, settled)
+        return rows, settled
 
-    pairs = pair_transfers()
+    from_old = replaced.may_apply(entries, account, existing, windows)
+    unanswered, settled_at = unanswered_rows() if from_old or counterparts or transfer_ids else ({}, set())
+    pairs = _assign_counterparts(counterparts, transfer_ids, unanswered, account, settled_at)
+    # A replaced card's first download lists the old card's rows, which the balance that came here counts (w1/751).
+    old_rows = (
+        replaced.find(
+            entries,
+            {index: row.entry for index, row in unanswered.items() if not row.resembles},
+            {**hashed, **given_ids, **hashed_with("bank")},
+            account,
+            [*balance_sheet, *memory.former],
+            keys,
+            existing=existing,
+            written=written,
+            windows=windows,
+            options=options,
+            opened_by=opened_by,
+            paired=set(pairs.values()),
+            reviews=lambda name: [opening.review() for opening in opening_balances.get(name, [])],
+            ledger=file,
+            source=source,
+        )
+        if from_old
+        else replaced.OldRows(file, source, account)
+    )
+    if old_rows.held:
+        # A transfer offered to one of them goes to the row that is left.
+        unanswered = {index: row for index, row in unanswered.items() if index not in old_rows.held}
+        pairs = _assign_counterparts(counterparts, transfer_ids, unanswered, account, settled_at)
+    # What `add open` and "re-date that open" name: a row held back as another account's asks for no day here.
+    first_uses = _first_uses(
+        [entry for index, entry in enumerate(entries) if index not in old_rows.unwritable], Transaction
+    )
+    for name, day in old_rows.opens.items():
+        first_uses[name] = day, first_uses.get(name, (day, []))[1]
 
     def repeated(
         index: int, entry: Any, ids: list[tuple[str, str, str]], fingerprint: tuple[Any, ...]
@@ -900,6 +932,8 @@ def answer(
             if twin is not None:
                 return twin, _twin_reason(entry, twin, None, keys=keys)
             return held.entry, held.reason(entry, account)
+        if index in old_rows.held and (index in old_rows.early or counted(entry) is None):
+            return old_rows.held[index].found, old_rows.reason(index)
 
         def taken(found: Any) -> bool:
             # One entry was one row, so it is not a second one that has an ID of its own.
@@ -1234,6 +1268,7 @@ def answer(
                 opened_by=opened_by,
                 renamed=renamed,
                 rules=(memory.rules, rule_accounts),
+                of_old=functools.partial(old_rows.advice, index),
             )
             if blocked_reason is not None:
                 status, reason, include = "blocked", blocked_reason, False
@@ -1318,6 +1353,7 @@ def answer(
                 opened_by=opened_by,
                 renamed=renamed,
                 rules=(memory.rules, rule_accounts),
+                of_old=functools.partial(old_rows.advice, row_dict["row"] - 1),
             )
             if still is None:
                 row_dict.update(status=was, reason=why, include=True)
@@ -1440,6 +1476,9 @@ def answer(
     summed = _summed_transfers(row_entries, existing, written, account, windows, options, source)
     if summed is not None:
         notes.append(summed)
+    uncounted = old_rows.note({row["row"] - 1 for row in rows if row["status"] == "new"})
+    if uncounted is not None:
+        notes.append(uncounted)
 
     validation_errors = [*refused_rows, *(error for error in validation_errors if error not in refused_rows)]
     preview: dict[str, Any] = {
@@ -1547,7 +1586,8 @@ def answer(
                 )
             else:
                 guidance = "Import needs review; nothing was written."
-            guidance += _blocked_summary(blocked, padded_rows, costed_rows)
+            early_rows = sum(row["status"] == "blocked" and row["row"] - 1 in old_rows.late for row in rows)
+            guidance += _blocked_summary(blocked, padded_rows, costed_rows, early_rows)
             # Invalid rows were dropped from the refusal it raised first, so
             # fixing everything it listed met the next refusal (w5/858).
             if validation_errors:
@@ -3745,12 +3785,14 @@ def _entries_after(
     return result
 
 
-def _blocked_summary(blocked: int, padded: int, costed: int = 0) -> str:
+def _blocked_summary(blocked: int, padded: int, costed: int = 0, early: int = 0) -> str:
     """The apply refusal's sentence about blocked rows, naming each cause that applies (w5/873, w1/592)."""
     if not blocked:
         return ""
     causes = []
-    if (other := blocked - padded - costed) > 0:
+    if early:
+        causes.append(f"an account that opens after {'it' if early == 1 else 'them'}")
+    if (other := blocked - padded - costed - early) > 0:
         causes.append(
             "an unopened account or a currency mismatch" if other == 1 else "unopened accounts or currency mismatches"
         )
@@ -4055,6 +4097,7 @@ def _blocked_reason(
     opened_by: Callable[[Any], str | None] = lambda opened: None,
     renamed: Mapping[str, str] = MappingProxyType({}),
     rules: tuple[str | None, Collection[str]] = (None, ()),
+    of_old: Callable[[str], str | None] = lambda name: None,
 ) -> str | None:
     """Why a transaction cannot be written, or None when its accounts allow it.
 
@@ -4071,6 +4114,8 @@ def _blocked_reason(
     An account in `renamed` came from memory and was open before: its advice
     there replaces the `add open`, which put one account's money on two
     (w1/748). `rules` is a remembered rules file with the accounts it names.
+    `of_old` says what to do about a row of the time before the source account
+    opened, when it belongs to the one that account replaced (w1/751).
     """
     invalid = _invalid_name(entry)
     if invalid is not None:
@@ -4117,7 +4162,10 @@ def _blocked_reason(
             verb = "is" if len(missing) == 1 else "are"
             remedy = unread_root() or f"Run: {'; '.join(remedies[name] for name in missing)}."
             reasons.append(f"{noun} {quoted} {verb} not open. {remedy}")
-    inactive = _inactive_reason(entry, windows or {}, first_uses, source, lifecycles, opening_balances or {}, opened_by)
+            reasons += [said for name in missing if (said := of_old(name)) is not None]
+    inactive = _inactive_reason(
+        entry, windows or {}, first_uses, source, lifecycles, opening_balances or {}, opened_by, of_old
+    )
     if inactive is not None:
         reasons.append(inactive)
     if reasons:
@@ -4501,6 +4549,7 @@ def _inactive_reason(
     lifecycles: dict[str, list[Any]] | None,
     opening_balances: dict[str, list[_Opening]],
     opened_by: Callable[[Any], str | None],
+    of_old: Callable[[str], str | None],
 ) -> str | None:
     """Why a posting's account cannot take this row's date, though it is opened.
 
@@ -4509,7 +4558,8 @@ def _inactive_reason(
     whole `--apply` with exit 1, valid rows and all (w5/339).
 
     An open that `opened_by` says a plugin dated is on no line to re-date, so
-    the reason names the plugin, as `add` does (w1/722).
+    the reason names the plugin, as `add` does (w1/722). Re-dating the open is
+    not the advice for a row that `of_old` has some for.
     """
     reasons = []
     for name in dict.fromkeys(name for name, _ in _entry_accounts(entry, active_only=True)):
@@ -4526,10 +4576,13 @@ def _inactive_reason(
                 )
             else:
                 earliest = first_uses.get(name, (entry.date, None))[0]
+                advice = of_old(name)
                 reasons.append(
-                    f"Account '{name}' opens {opened.date} ({_where(opened)}), after this row's "
-                    f"{entry.date}. Re-date that open to {min(earliest, entry.date)} or earlier."
+                    f"Account '{name}' opens {opened.date} ({_where(opened)}), after this row's {entry.date}. "
+                    + (advice or f"Re-date that open to {min(earliest, entry.date)} or earlier.")
                 )
+                if advice is not None:
+                    continue
             reasons += [opening.review() for opening in opening_balances.get(name, [])]
         if closed is not None and entry.date > closed.date:
             # close_tree's child close has no editable ledger line. Share
@@ -4941,13 +4994,18 @@ class _HeldByHash:
             else f"The entry {_where(self.entry)} was first imported to {self.first}, from a row with this date, "
             f"description and amount, and is on {account} now, so it may be this row."
         )
-        ours, theirs = _clock(row), _clock(self.entry)
-        if ours is None or theirs is None or _same_clock(ours, theirs):
-            return said
-        return (
-            f"{said} It is timed {str(self.entry.meta['time']).strip()} and this row "
-            f"{str(row.meta['time']).strip()}, so this row may also be a separate transaction."
-        )
+        return said + _at_another_time(row, self.entry)
+
+
+def _at_another_time(row: Any, found: Any) -> str:
+    """A sentence on the times of day that a row and the entry it may be state, when they differ."""
+    ours, theirs = _clock(row), _clock(found)
+    if ours is None or theirs is None or _same_clock(ours, theirs):
+        return ""
+    return (
+        f" It is timed {str(found.meta['time']).strip()} and this row {str(row.meta['time']).strip()}, "
+        "so this row may also be a separate transaction."
+    )
 
 
 def _claim_by_hash(
@@ -5017,49 +5075,17 @@ def _claim_by_hash(
     if not waiting or (len(settled) == len(rows) and not banked):
         return {}
     rows = {**rows, **banked}
-    accounts = dict.fromkeys(unicodedata.normalize("NFC", name) for name in names)
-    if any(leg.account != account for index in rows for leg in _source_legs(entries[index], account)):
-        # An importer that files under a parent hashes the parent's name, which the ledger need not open.
-        accounts |= dict.fromkeys(name.rsplit(":", 1)[0] for name in [*accounts] if name.count(":") > 1)
-    accounts.pop(account, None)
-    # The rows of each digest input: which row, its number among the equal ones, and whether an older release wrote it.
-    lines: dict[str, list[tuple[int, int, bool]]] = {}
-    for index, row in rows.items():
-        for position, (stem, number) in enumerate(row.stems):
-            lines.setdefault(stem, []).append((index, number, position > 0))
 
-    def may_be(index: int, found: Any, digest: str, name: str) -> bool:
-        if index in settled or (index in banked and _has_bank_id(found, digest, account, keys, balance_roots)):
-            return False
+    def on_account(index: int, found: Any, digest: str, name: str) -> str | None:
+        if index in banked and _has_bank_id(found, digest, account, keys, balance_roots):
+            return None
         if name == account:
-            return index in banked and not _moved_away(entries[index], found, account, balance_roots)
-        return _moved_here(entries[index], found, account, name)
+            fits = index in banked and not _moved_away(entries[index], found, account, balance_roots)
+        else:
+            fits = _moved_here(entries[index], found, account, name)
+        return account if fits else None
 
-    offers: list[tuple[tuple[bool, int, bool, bool, int, int], Any, str]] = []
-    for stem, places in lines.items():
-        if all(index in settled for index, _, _ in places):
-            continue
-        equal = max(number for _, number, _ in places)
-        # The child account a row was filed under is part of the amount, under the parent's name.
-        child = f" [{account}:" in stem
-        own_account = [account] if any(index in banked for index, _, _ in places) else []
-        for name in [*own_account, *accounts]:
-            base = (stem.replace(f" [{account}:", f" [{name}:") if child else stem) + name
-            occurrence = 1
-            while (digest := _digest(base, occurrence)) in held or occurrence <= equal:
-                for found in waiting.get(digest, ()):
-                    for index, number, older in places:
-                        row = rows[index]
-                        if not may_be(index, found, digest, name):
-                            continue
-                        if older and not _legs_agree(row.legs, _legs(found, account), booked=True):
-                            continue
-                        clocks = _clock(entries[index]), _clock(found)
-                        times = 0 if clocks[0] == clocks[1] or _same_clock(*clocks) else 1 if None in clocks else 2
-                        other_payee = older and _match_text(found.payee) != row.payee
-                        rank = (older, times, other_payee, occurrence != number, index, occurrence)
-                        offers.append((rank, found, name))
-                occurrence += 1
+    offers = _offered_by_hash(entries, rows, settled, held, waiting, [account, *names], account, on_account)
     given: dict[int, _HeldByHash] = {}
     for rank, found, name in sorted(offers, key=lambda offer: offer[0]):
         index = rank[4]
@@ -5068,6 +5094,58 @@ def _claim_by_hash(
             named.add(_spot(found))
             owners.setdefault(_spot(found), passed.get(_spot(found), index))
     return given
+
+
+def _offered_by_hash(
+    entries: Sequence[Any],
+    rows: Mapping[int, _HashedRow],
+    settled: Collection[int],
+    held: Collection[str],
+    waiting: Mapping[str, Sequence[Any]],
+    names: Iterable[str],
+    account: str,
+    stands_on: Callable[[int, Any, str, str], str | None],
+) -> list[tuple[tuple[bool, int, bool, bool, int, int], Any, str]]:
+    """Each entry of `waiting` that has the id a row would have under one of `names`: how well it fits, best least.
+
+    `stands_on` takes a row's index, an entry, the digest and the name it was made for. It answers with the account
+    the entry has the row on now, or None when it is not this row. `held` are all the digests of the ledger there:
+    a file numbers equal rows without a gap, so the first number nothing holds ends the search.
+    """
+    accounts = dict.fromkeys(unicodedata.normalize("NFC", name) for name in names)
+    if any(leg.account != account for index in rows for leg in _source_legs(entries[index], account)):
+        # An importer that files under a parent hashes the parent's name, which the ledger need not open.
+        accounts |= dict.fromkeys(name.rsplit(":", 1)[0] for name in [*accounts] if name.count(":") > 1)
+    # The rows of each digest input: which row, its number among the equal ones, and whether an older release wrote it.
+    lines: dict[str, list[tuple[int, int, bool]]] = {}
+    for index, row in rows.items():
+        for position, (stem, number) in enumerate(row.stems):
+            lines.setdefault(stem, []).append((index, number, position > 0))
+    offers: list[tuple[tuple[bool, int, bool, bool, int, int], Any, str]] = []
+    for stem, places in lines.items():
+        if all(index in settled for index, _, _ in places):
+            continue
+        equal = max(number for _, number, _ in places)
+        # The child account a row was filed under is part of the amount, under the parent's name.
+        child = f" [{account}:" in stem
+        for name in accounts:
+            base = (stem.replace(f" [{account}:", f" [{name}:") if child else stem) + name
+            occurrence = 1
+            while (digest := _digest(base, occurrence)) in held or occurrence <= equal:
+                for found in waiting.get(digest, ()):
+                    for index, number, older in places:
+                        row = rows[index]
+                        if index in settled or (on := stands_on(index, found, digest, name)) is None:
+                            continue
+                        if older and not _legs_agree(row.legs, _legs(found, on), booked=True):
+                            continue
+                        clocks = _clock(entries[index]), _clock(found)
+                        times = 0 if clocks[0] == clocks[1] or _same_clock(*clocks) else 1 if None in clocks else 2
+                        other_payee = older and _match_text(found.payee) != row.payee
+                        rank = (older, times, other_payee, occurrence != number, index, occurrence)
+                        offers.append((rank, found, name))
+                occurrence += 1
+    return offers
 
 
 def _has_bank_id(found: Any, digest: str, account: str, keys: list[str], balance_roots: tuple[str, ...]) -> bool:
