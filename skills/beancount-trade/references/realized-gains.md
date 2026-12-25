@@ -53,6 +53,14 @@ shows. Writing the lot's date (`{100 USD, 2025-01-10}`) keeps the
 acquisition date everywhere. Amounts are in each row's cost
 currency — never sum across currencies.
 
+A row with a negative quantity (after `bea` 0.5.0) takes back a sale that a
+later entry undid, on the day it was undone and in the undone sale's bucket.
+Show both rows and say which sale it undoes; the totals already count it, also
+when it falls in the year after the sale. `bea` 0.5.0 and earlier leave the
+undone sale in the rows and the totals with nothing against it. Where the
+tie-out below differs there, look for an entry that puts units back into a lot
+sold before, and say the report counts that sale although the books do not.
+
 **Tie-out.** The per-lot gains must equal what was actually booked to the
 ledger's gains account(s) that year — the one thing the command does not
 answer. `$gains_pattern` matches the ledger's own naming (for example
@@ -76,7 +84,10 @@ books a gain is a sale, and adding the sale price (`@ PRICE`) to that posting
 reports it. If it books none (a merger paid
 partly in cash, or a ticker change or merger that `bea` 0.5.0 and earlier
 list), adding a price would report a gain the ledger never booked: say so
-instead.
+instead. An undone purchase, its postings turned round, is no sale either and
+stays as it is. An entry whose quantity is negative undoes a sale without
+naming its price, so that sale is still counted: adding the price it was sold
+at takes it back.
 
 **Options.** An option leg closed by assignment or exercise stays unpriced,
 even when its transaction books a gain: that gain is the stock leg's, whose
@@ -89,7 +100,8 @@ Expiries and closes book to the premium account, so include it in
 The queries behind the command, for windows it does not carve (a custom
 predicate, a per-lot filter the flags cannot express) — the per-lot rows (on
 an undated `"NONE"` sale they show the sale's own day as `acquired` and
-0 held days; the command's row is the one to quote):
+0 held days, and they show an undone sale without the entry that undid it; the
+command's row is the one to quote):
 
 <!-- recipe: realized-gains -->
 ```sh

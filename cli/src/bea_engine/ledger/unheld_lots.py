@@ -67,13 +67,15 @@ def _without_lots(
 
     `judge` is asked of each whether it is the mistake looked for: given its
     entry, whether the account was short of the commodity already, and whether
-    the entry covers a short. `account` reads a posting's account.
+    the entry covers a short or puts back one the account covered, as undoing
+    the cover does. `account` reads a posting's account.
     """
     from beancount.core.data import Transaction
     from beancount.core.inventory import Inventory
     from beancount.core.position import Cost
 
     held: dict[_Key, Any] = defaultdict(Inventory)
+    covered: dict[_Key, set[Any]] = defaultdict(set)  # the short lots each account covered
     waiting: list[tuple[Any, Any, _Key, bool]] = []
     found: list[Found] = []
     day: datetime.date | None = None
@@ -91,7 +93,7 @@ def _without_lots(
                 short = {}
             short.setdefault(key, any_lot(key, long=False))
             if not any_lot(key, long=True):
-                judged = judge(entry, posting, short[key], covers)
+                judged = judge(entry, posting, short[key], covers or posting.cost in covered[key])
                 found.append(Found(entry, posting, judged))
                 if judged:
                     continue
@@ -112,10 +114,16 @@ def _without_lots(
             and isinstance(posting.units.number, Decimal)
         ]
         opening = {key for _, _, key, _ in waiting}
-        covers = any(
-            isinstance(posting.cost, Cost) and posting.units.number > 0 and (key in opening or any_lot(key, long=False))
+        covering = [
+            (posting, key)
             for posting, key in legs
-        )
+            if isinstance(posting.cost, Cost)
+            and posting.units.number > 0
+            and (key in opening or any_lot(key, long=False))
+        ]
+        covers = bool(covering)
+        for posting, key in covering:
+            covered[key].add(posting.cost)
         for posting, key in legs:
             if isinstance(posting.cost, Cost) and posting.units.number < 0 and not any_lot(key, long=True):
                 waiting.append((entry, posting, key, covers))

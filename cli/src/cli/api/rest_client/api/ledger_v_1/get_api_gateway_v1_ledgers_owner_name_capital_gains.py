@@ -126,21 +126,27 @@ def sync_detailed(
     apart lots with the same cost and date, such as two grants vested on one day. A lot closes when a
     posting with a price reduces a lot its account holds, long or short: covering a short (or settling a
     costed foreign-currency payable) reports the opening cost as proceeds and the cover price as basis,
-    and opening a short realizes nothing. A reduction without a price states no proceeds, so it is no
-    row: a split or an own-account transfer (the same transaction takes the same commodity back in) is
-    left out, and so is a ticker change, a share-class conversion or a stock-for-stock merger (every
-    posting of the transaction is a lot held at cost and one runs the other way, so it books no gain).
-    Any other one has a leg outside the lots, such as a sale written without `@` or a merger paid partly
-    in cash, and is listed in `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns
-    its file and line), account, commodity, acquired date, label, quantity and per-unit cost, so the
-    totals never leave a sale out silently. A sale of a lot dated after it, which only a hand edit
-    writes, has no holding period rather than a negative one: `held_days` and `long_held` are null on
-    its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its
-    date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's
-    first transaction; `time` and `fromDate`/`toDate` bound the sale date (bounds that miss `time`'s
-    period are refused, as reversed ones are) and `account` filters the posting account, narrowing only
-    the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
-    currencies.
+    and opening a short realizes nothing. An entry that undoes a sale is a row that takes it back: it
+    puts units back into a lot the account sold them from (same cost, date and label) and gives back the
+    gain, or for a sale at cost the cash, so its quantity, proceeds, basis and gain are negative, `sold`
+    is the day it was undone, and `acquired`, `held_days`, `long_held` and its total are the undone
+    sale's. Units a purchase, a transfer, a split or a return of capital puts into a lot take nothing
+    back. A reduction without a price states no proceeds, so it is no row: a split or an own-account
+    transfer (the same transaction takes the same commodity back in) is left out, and so is a ticker
+    change, a share-class conversion or a stock-for-stock merger (every posting of the transaction is a
+    lot held at cost and one runs the other way, so it books no gain). Any other one has a leg outside
+    the lots, such as a sale written without `@` or a merger paid partly in cash, and is listed in
+    `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns its file and line),
+    account, commodity, acquired date, label, quantity and per-unit cost, so the totals never leave a
+    sale out silently. A negative quantity there undoes a sale without naming its price, so that sale is
+    still counted; an undone purchase is listed too, and is no sale to price. A sale of a lot dated
+    after it, which only a hand edit writes, has no holding period rather than a negative one:
+    `held_days` and `long_held` are null on its row, its gain totals under `holding_unknown`, and
+    `lots_dated_after_sale` lists it with its date, `entry_hash`, account, commodity, acquired date and
+    label. Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound
+    the sale date (bounds that miss `time`'s period are refused, as reversed ones are) and `account`
+    filters the posting account, narrowing only the rows, `unpriced_reductions` and
+    `lots_dated_after_sale`. All figures stay in their booked currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -196,21 +202,27 @@ def sync(
     apart lots with the same cost and date, such as two grants vested on one day. A lot closes when a
     posting with a price reduces a lot its account holds, long or short: covering a short (or settling a
     costed foreign-currency payable) reports the opening cost as proceeds and the cover price as basis,
-    and opening a short realizes nothing. A reduction without a price states no proceeds, so it is no
-    row: a split or an own-account transfer (the same transaction takes the same commodity back in) is
-    left out, and so is a ticker change, a share-class conversion or a stock-for-stock merger (every
-    posting of the transaction is a lot held at cost and one runs the other way, so it books no gain).
-    Any other one has a leg outside the lots, such as a sale written without `@` or a merger paid partly
-    in cash, and is listed in `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns
-    its file and line), account, commodity, acquired date, label, quantity and per-unit cost, so the
-    totals never leave a sale out silently. A sale of a lot dated after it, which only a hand edit
-    writes, has no holding period rather than a negative one: `held_days` and `long_held` are null on
-    its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its
-    date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's
-    first transaction; `time` and `fromDate`/`toDate` bound the sale date (bounds that miss `time`'s
-    period are refused, as reversed ones are) and `account` filters the posting account, narrowing only
-    the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
-    currencies.
+    and opening a short realizes nothing. An entry that undoes a sale is a row that takes it back: it
+    puts units back into a lot the account sold them from (same cost, date and label) and gives back the
+    gain, or for a sale at cost the cash, so its quantity, proceeds, basis and gain are negative, `sold`
+    is the day it was undone, and `acquired`, `held_days`, `long_held` and its total are the undone
+    sale's. Units a purchase, a transfer, a split or a return of capital puts into a lot take nothing
+    back. A reduction without a price states no proceeds, so it is no row: a split or an own-account
+    transfer (the same transaction takes the same commodity back in) is left out, and so is a ticker
+    change, a share-class conversion or a stock-for-stock merger (every posting of the transaction is a
+    lot held at cost and one runs the other way, so it books no gain). Any other one has a leg outside
+    the lots, such as a sale written without `@` or a merger paid partly in cash, and is listed in
+    `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns its file and line),
+    account, commodity, acquired date, label, quantity and per-unit cost, so the totals never leave a
+    sale out silently. A negative quantity there undoes a sale without naming its price, so that sale is
+    still counted; an undone purchase is listed too, and is no sale to price. A sale of a lot dated
+    after it, which only a hand edit writes, has no holding period rather than a negative one:
+    `held_days` and `long_held` are null on its row, its gain totals under `holding_unknown`, and
+    `lots_dated_after_sale` lists it with its date, `entry_hash`, account, commodity, acquired date and
+    label. Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound
+    the sale date (bounds that miss `time`'s period are refused, as reversed ones are) and `account`
+    filters the posting account, narrowing only the rows, `unpriced_reductions` and
+    `lots_dated_after_sale`. All figures stay in their booked currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -261,21 +273,27 @@ async def asyncio_detailed(
     apart lots with the same cost and date, such as two grants vested on one day. A lot closes when a
     posting with a price reduces a lot its account holds, long or short: covering a short (or settling a
     costed foreign-currency payable) reports the opening cost as proceeds and the cover price as basis,
-    and opening a short realizes nothing. A reduction without a price states no proceeds, so it is no
-    row: a split or an own-account transfer (the same transaction takes the same commodity back in) is
-    left out, and so is a ticker change, a share-class conversion or a stock-for-stock merger (every
-    posting of the transaction is a lot held at cost and one runs the other way, so it books no gain).
-    Any other one has a leg outside the lots, such as a sale written without `@` or a merger paid partly
-    in cash, and is listed in `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns
-    its file and line), account, commodity, acquired date, label, quantity and per-unit cost, so the
-    totals never leave a sale out silently. A sale of a lot dated after it, which only a hand edit
-    writes, has no holding period rather than a negative one: `held_days` and `long_held` are null on
-    its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its
-    date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's
-    first transaction; `time` and `fromDate`/`toDate` bound the sale date (bounds that miss `time`'s
-    period are refused, as reversed ones are) and `account` filters the posting account, narrowing only
-    the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
-    currencies.
+    and opening a short realizes nothing. An entry that undoes a sale is a row that takes it back: it
+    puts units back into a lot the account sold them from (same cost, date and label) and gives back the
+    gain, or for a sale at cost the cash, so its quantity, proceeds, basis and gain are negative, `sold`
+    is the day it was undone, and `acquired`, `held_days`, `long_held` and its total are the undone
+    sale's. Units a purchase, a transfer, a split or a return of capital puts into a lot take nothing
+    back. A reduction without a price states no proceeds, so it is no row: a split or an own-account
+    transfer (the same transaction takes the same commodity back in) is left out, and so is a ticker
+    change, a share-class conversion or a stock-for-stock merger (every posting of the transaction is a
+    lot held at cost and one runs the other way, so it books no gain). Any other one has a leg outside
+    the lots, such as a sale written without `@` or a merger paid partly in cash, and is listed in
+    `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns its file and line),
+    account, commodity, acquired date, label, quantity and per-unit cost, so the totals never leave a
+    sale out silently. A negative quantity there undoes a sale without naming its price, so that sale is
+    still counted; an undone purchase is listed too, and is no sale to price. A sale of a lot dated
+    after it, which only a hand edit writes, has no holding period rather than a negative one:
+    `held_days` and `long_held` are null on its row, its gain totals under `holding_unknown`, and
+    `lots_dated_after_sale` lists it with its date, `entry_hash`, account, commodity, acquired date and
+    label. Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound
+    the sale date (bounds that miss `time`'s period are refused, as reversed ones are) and `account`
+    filters the posting account, narrowing only the rows, `unpriced_reductions` and
+    `lots_dated_after_sale`. All figures stay in their booked currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -329,21 +347,27 @@ async def asyncio(
     apart lots with the same cost and date, such as two grants vested on one day. A lot closes when a
     posting with a price reduces a lot its account holds, long or short: covering a short (or settling a
     costed foreign-currency payable) reports the opening cost as proceeds and the cover price as basis,
-    and opening a short realizes nothing. A reduction without a price states no proceeds, so it is no
-    row: a split or an own-account transfer (the same transaction takes the same commodity back in) is
-    left out, and so is a ticker change, a share-class conversion or a stock-for-stock merger (every
-    posting of the transaction is a lot held at cost and one runs the other way, so it books no gain).
-    Any other one has a leg outside the lots, such as a sale written without `@` or a merger paid partly
-    in cash, and is listed in `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns
-    its file and line), account, commodity, acquired date, label, quantity and per-unit cost, so the
-    totals never leave a sale out silently. A sale of a lot dated after it, which only a hand edit
-    writes, has no holding period rather than a negative one: `held_days` and `long_held` are null on
-    its row, its gain totals under `holding_unknown`, and `lots_dated_after_sale` lists it with its
-    date, `entry_hash`, account, commodity, acquired date and label. Lots are followed from the ledger's
-    first transaction; `time` and `fromDate`/`toDate` bound the sale date (bounds that miss `time`'s
-    period are refused, as reversed ones are) and `account` filters the posting account, narrowing only
-    the rows, `unpriced_reductions` and `lots_dated_after_sale`. All figures stay in their booked
-    currencies.
+    and opening a short realizes nothing. An entry that undoes a sale is a row that takes it back: it
+    puts units back into a lot the account sold them from (same cost, date and label) and gives back the
+    gain, or for a sale at cost the cash, so its quantity, proceeds, basis and gain are negative, `sold`
+    is the day it was undone, and `acquired`, `held_days`, `long_held` and its total are the undone
+    sale's. Units a purchase, a transfer, a split or a return of capital puts into a lot take nothing
+    back. A reduction without a price states no proceeds, so it is no row: a split or an own-account
+    transfer (the same transaction takes the same commodity back in) is left out, and so is a ticker
+    change, a share-class conversion or a stock-for-stock merger (every posting of the transaction is a
+    lot held at cost and one runs the other way, so it books no gain). Any other one has a leg outside
+    the lots, such as a sale written without `@` or a merger paid partly in cash, and is listed in
+    `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns its file and line),
+    account, commodity, acquired date, label, quantity and per-unit cost, so the totals never leave a
+    sale out silently. A negative quantity there undoes a sale without naming its price, so that sale is
+    still counted; an undone purchase is listed too, and is no sale to price. A sale of a lot dated
+    after it, which only a hand edit writes, has no holding period rather than a negative one:
+    `held_days` and `long_held` are null on its row, its gain totals under `holding_unknown`, and
+    `lots_dated_after_sale` lists it with its date, `entry_hash`, account, commodity, acquired date and
+    label. Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound
+    the sale date (bounds that miss `time`'s period are refused, as reversed ones are) and `account`
+    filters the posting account, narrowing only the rows, `unpriced_reductions` and
+    `lots_dated_after_sale`. All figures stay in their booked currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

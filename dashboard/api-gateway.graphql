@@ -1190,10 +1190,13 @@ type RegisterAssertion {
 }
 
 type GainsData {
+  """
+  One row per closed lot. An entry that undoes a sale is a row that takes it back: quantity, proceeds, basis and gain are negative, sold is the day it was undone, and acquired, heldDays, longHeld and its total are the undone sale's.
+  """
   rows: [GainsRow!]!
 
   """
-  Lot reductions without a price that the same transaction does not offset. A split or an own-account transfer takes the same commodity back in, and a ticker change or a stock-for-stock merger holds only lots at cost, so neither is listed. Any other one, such as a sale to cash or a merger paid partly in cash, has a leg outside the lots and may be a sale the rows and totals leave out because no proceeds were stated. Adding @ PRICE to the posting reports one as a sale.
+  Lot reductions without a price that the same transaction does not offset. A split or an own-account transfer takes the same commodity back in, and a ticker change or a stock-for-stock merger holds only lots at cost, so neither is listed. Any other one, such as a sale to cash or a merger paid partly in cash, has a leg outside the lots and may be a sale the rows and totals leave out because no proceeds were stated. Adding @ PRICE to the posting reports one as a sale. A negative quantity undoes a sale, which stays counted until that entry has the sale's price; an undone purchase is no sale and needs none.
   """
   unpricedReductions: [GainsUnpricedReduction!]!
 

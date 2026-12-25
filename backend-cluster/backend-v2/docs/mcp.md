@@ -1728,6 +1728,11 @@ naming the period (`from-date '2026-12-01' is after the time period
 2026-11-01 through 2026-11-30.`), as a reversed `fromDate`/`toDate` is and as
 `bea report capital-gains` refuses them, rather than answered with no rows and
 zero totals (w31-routine/648). A bound on the period's last day still reports.
+A sale that a later entry undid stays a row, and the undoing entry is another
+one with a negative quantity, proceeds, basis and gain, dated the day of the
+undoing and held as long as the sale it takes back, so sum the rows or read
+`totals` rather than count them; with no price it is in `unpriced_reductions`
+with a negative quantity and the sale is still counted (w1/733).
 Plaintext journal's text holds the ledger's transactions, balance assertions and
 pads only, the same text the dashboard's Export journal downloads: no `close`,
 `commodity`, `price`, `event`, `note`, `document` or `custom` directives, and

@@ -3,11 +3,14 @@ import { BadUserInputError, echoValue } from "@/shared/errors";
 import { toCalendarDate } from "./directive-date";
 import { accountPredicate } from "./account-matcher";
 import {
+  decimal,
   inPythonContext,
   plain,
   PYTHON_DECIMAL_PRECISION,
   pythonQuotient,
 } from "./python-decimal";
+import { lotPrice, SoldLots } from "./undone-sales";
+import type { Return, Sale, Taken } from "./undone-sales";
 import type {
   JournalCostPublic,
   JournalPostingPublic,
@@ -45,7 +48,11 @@ import type {
  * dated after the sale that reduces it, which only a hand edit writes, has
  * no holding period: a negative count filed its gain under one year or less.
  * Its row is held for an unknown time, as an undated lot's is, and
- * `lots_dated_after_sale` names the sale (w1/551, the CLI's w1/549). No
+ * `lots_dated_after_sale` names the sale (w1/551, the CLI's w1/549). An
+ * entry that undoes a sale, which {@link SoldLots} tells from a purchase, is
+ * a row for each sale it takes back: every figure negative, under that
+ * sale's holding period, so the two cancel in one bucket. Without a price it
+ * is listed in `unpriced_reductions`, its quantity negative (w1/733). No
  * quotes are read, so every figure is booked arithmetic, rounded as the
  * CLI's `Decimal` arithmetic rounds it, and a `@@` sale's proceeds are its
  * written total, which its lots share so that they sum to it
@@ -70,7 +77,8 @@ type GainsRow = {
 };
 
 /**
- * A lot reduction the rows leave out for want of a price. The CLI names its
+ * A lot reduction, or an undone sale with a negative quantity, that the rows
+ * leave out for want of a price. The CLI names its
  * `file` and `line`; the hosted journal carries neither, so the entry hash
  * stands in — getEntryContext returns the entry's file, line and text.
  */
@@ -203,13 +211,6 @@ function heldLong(acquired: string, sold: string): boolean {
   return dateKey(sold) > dateKey(acquired) + 10_000;
 }
 
-/** A number from the journal, or null when it is not one (an unresolved cost). */
-function decimal(text: string | undefined | null): BigNumber | null {
-  if (text === undefined || text === null || text === "") return null;
-  const value = new BigNumber(text);
-  return value.isFinite() ? value : null;
-}
-
 /**
  * Beancount's inventory key, `(units.currency, Cost)`: `100` and `100.00`
  * are one lot, as `Decimal` equality makes them.
@@ -304,9 +305,14 @@ function isReported(
 export function composeGains(params: GainsParams): GainsResult {
   const { transactions, window, account, roots, start, end, sources } = params;
   const inScope = accountPredicate(account, roots);
-  const rows: GainsRow[] = [];
-  const unpriced: UnpricedReduction[] = [];
+  // Each row beside the place of its posting: an entry can take back a sale
+  // its day loads after it.
+  const rows: Placed<GainsRow>[] = [];
+  const unpriced: Placed<UnpricedReduction>[] = [];
   const datedAfter: LotDatedAfterSale[] = [];
+  const soldLots = new SoldLots(roots, ({ units, cost }) =>
+    lotKey(units.currency, cost!, new BigNumber(cost!.number)),
+  );
   const held = new Map<string, Map<string, HeldLot>>();
   // Each account's net units of a commodity per cost currency. `"NONE"`
   // booking matches no lot: a sale written `{100 USD}` names no lot date
@@ -320,18 +326,89 @@ export function composeGains(params: GainsParams): GainsResult {
   // quotient's residue (1000.00 over three units read 999.999...9) until
   // {@link atCostPlaces} rounded it as the sale's gain was booked.
   const totalCosts = new Set<string>();
-  for (const entry of [...transactions].reverse()) {
+
+  const listed = (
+    entry: JournalTransactionPublic,
+    posting: JournalPostingPublic,
+  ) => isReported(entry, { window, start, end }) && inScope(posting.account);
+
+  /** The first `quantity` units of a priced posting, at its price and at its lot's cost. */
+  const amounts = (
+    entry: JournalTransactionPublic,
+    posting: JournalPostingPublic,
+    quantity: BigNumber,
+  ): [BigNumber, BigNumber] => {
+    const source = sources?.get(entry.entry_hash);
+    const cost = posting.cost!;
+    const number = new BigNumber(cost.number);
+    const key = lotKey(posting.units.currency, cost, number);
+    const share = totalPriceShares(entry.postings, source).get(posting);
+    const places = totalCosts.has(JSON.stringify([posting.account, key]))
+      ? atCostPlaces(entry.postings, cost, source)
+      : null;
+    const multiplied = inPythonContext(quantity.times(number));
+    return [
+      share === undefined
+        ? inPythonContext(quantity.times(lotPrice(posting)!))
+        : totalShare(share, quantity),
+      places === null
+        ? multiplied
+        : multiplied.decimalPlaces(places, BigNumber.ROUND_HALF_EVEN),
+    ];
+  };
+
+  const unpricedRow = (
+    entry: JournalTransactionPublic,
+    posting: JournalPostingPublic,
+    { acquired, label }: Sale,
+    quantity: BigNumber,
+  ): UnpricedReduction => ({
+    date: entry.date,
+    entry_hash: entry.entry_hash,
+    account: posting.account,
+    commodity: posting.units.currency,
+    acquired,
+    label,
+    quantity: { number: plain(quantity), currency: posting.units.currency },
+    cost: {
+      number: plain(new BigNumber(posting.cost!.number)),
+      currency: posting.cost!.currency,
+    },
+  });
+
+  const takeBack = (back: Return, { sale, start, quantity }: Taken) => {
+    const { entry, posting, place } = back;
+    if (!listed(entry, posting)) return;
+    if (lotPrice(posting) === null) {
+      const row = unpricedRow(entry, posting, sale, quantity.negated());
+      unpriced.push({ place, row });
+      return;
+    }
+    let [atPrice, atCost] = amounts(entry, posting, start.plus(quantity));
+    if (!start.isZero()) {
+      // The posting's units before these took back another sale.
+      const [earlierPrice, earlierCost] = amounts(entry, posting, start);
+      atPrice = inPythonContext(atPrice.minus(earlierPrice));
+      atCost = inPythonContext(atCost.minus(earlierCost));
+    }
+    const row = gainsRow(entry.date, sale, quantity.negated(), [
+      atPrice.negated(),
+      atCost.negated(),
+    ]);
+    rows.push({ place, row });
+  };
+
+  for (const [number, entry] of [...transactions].reverse().entries()) {
     // The engine could not book it, so no lot moved (the journal lists it
     // only so it can be fixed).
     if (entry.not_booked === true) continue;
-    const reported = isReported(entry, { window, start, end });
     const source = sources?.get(entry.entry_hash);
-    const shares = totalPriceShares(entry.postings, source);
-    for (const posting of entry.postings) {
+    for (const [leg, posting] of entry.postings.entries()) {
       const units = decimal(posting.units.number);
       const cost = posting.cost;
       const costNumber = decimal(cost?.number);
       if (units === null || !cost || costNumber === null) continue;
+      const place: [number, number] = [number, leg];
       let lots = held.get(posting.account);
       if (lots === undefined) {
         lots = new Map();
@@ -350,7 +427,30 @@ export function composeGains(params: GainsParams): GainsResult {
       const net = nets.get(netKey) ?? new BigNumber(0);
       nets.set(netKey, net.plus(units));
       const after = before.plus(units);
-      if (!runsAgainst(before, units) && runsAgainst(net, units)) {
+      const settle = () => {
+        if (after.isZero()) lots.delete(key);
+        else
+          lots.set(key, { currency, cost, number: costNumber, units: after });
+      };
+      const saleKeys = [bucketKey];
+      // An undated `"NONE"` sale leaves its own key short beside a net that
+      // is not, so units put back into that key cover nothing.
+      if (opening || !runsAgainst(net, units)) {
+        const back = {
+          entry,
+          posting,
+          held: before,
+          place,
+          taken: new BigNumber(0),
+        };
+        const undone = soldLots.takeBack(back, bucketKey);
+        if (undone.length > 0) {
+          settle();
+          for (const taken of undone) takeBack(back, taken);
+          continue;
+        }
+      }
+      if (opening && runsAgainst(net, units)) {
         const named = namedLot(
           lots.values(),
           currency,
@@ -359,11 +459,18 @@ export function composeGains(params: GainsParams): GainsResult {
           units,
         );
         acquired = named === null || named.date === "" ? null : named.date;
-        if (named !== null) label = named.label ?? null;
+        if (named !== null) {
+          label = named.label ?? null;
+          saleKeys.push(
+            JSON.stringify([
+              posting.account,
+              lotKey(currency, named, new BigNumber(named.number)),
+            ]),
+          );
+        }
         before = net;
       }
-      if (after.isZero()) lots.delete(key);
-      else lots.set(key, { currency, cost, number: costNumber, units: after });
+      settle();
       if (opening) {
         recordTotalCost(
           totalCosts,
@@ -378,58 +485,64 @@ export function composeGains(params: GainsParams): GainsResult {
       }
       // An augmentation: opening or adding to a lot, long or short.
       if (!runsAgainst(before, units)) continue;
-      if (!reported) continue;
-      if (!inScope(posting.account)) continue;
-      if (!posting.price) {
-        if (!offsetInEntry(entry.postings, posting.units.currency, units)) {
-          unpriced.push({
-            date: entry.date,
-            entry_hash: entry.entry_hash,
-            account: posting.account,
-            commodity: posting.units.currency,
-            acquired,
-            label,
-            quantity: {
-              number: plain(BigNumber.min(before.abs(), units.abs())),
-              currency: posting.units.currency,
-            },
-            cost: { number: plain(costNumber), currency: cost.currency },
-          });
-        }
+      const price = lotPrice(posting);
+      if (posting.price) {
+        // Priced in another currency than the cost, whose difference would
+        // carry no single currency, or without a number.
+        if (price === null) continue;
+      } else if (offsetInEntry(entry.postings, currency, units)) {
         continue;
       }
-      const row = closedLot(
+      const sale = closedLot(
+        entry,
         posting,
-        cost,
         { acquired, label },
-        entry.date,
         before,
         units,
-        shares.get(posting),
-        totalCosts.has(bucketKey)
-          ? atCostPlaces(entry.postings, cost, source)
-          : null,
       );
-      if (row === null) continue;
-      rows.push(row);
-      if (acquired !== null && acquired > entry.date) {
-        datedAfter.push({
-          date: entry.date,
-          entry_hash: entry.entry_hash,
-          account: posting.account,
-          commodity: posting.units.currency,
-          acquired,
-          label,
-        });
+      if (listed(entry, posting)) {
+        if (price === null) {
+          const row = unpricedRow(entry, posting, sale, sale.quantity);
+          unpriced.push({ place, row });
+        } else {
+          const figures = amounts(entry, posting, sale.quantity);
+          const row = gainsRow(entry.date, sale, sale.quantity, figures);
+          rows.push({ place, row });
+          if (acquired !== null && acquired > entry.date) {
+            datedAfter.push({
+              date: entry.date,
+              entry_hash: entry.entry_hash,
+              account: posting.account,
+              commodity: currency,
+              acquired,
+              label,
+            });
+          }
+        }
+      }
+      if (price !== null || soldLots.booksGain(entry)) {
+        for (const [back, taken] of soldLots.sold(sale, saleKeys)) {
+          takeBack(back, taken);
+        }
       }
     }
   }
+  const found = inPlace(rows);
   return {
-    rows,
-    totals: bucketTotals(rows),
-    unpriced_reductions: unpriced,
+    rows: found,
+    totals: bucketTotals(found),
+    unpriced_reductions: inPlace(unpriced),
     lots_dated_after_sale: datedAfter,
   };
+}
+
+/** A row beside the place of its posting: its entry's in the ledger, then its own. */
+type Placed<T> = { place: [number, number]; row: T };
+
+function inPlace<T>(placed: Placed<T>[]): T[] {
+  return [...placed]
+    .sort(({ place: a }, { place: b }) => a[0] - b[0] || a[1] - b[1])
+    .map(({ row }) => row);
 }
 
 /**
@@ -1325,59 +1438,65 @@ function writtenTotal(price: BigNumber, units: BigNumber): BigNumber | null {
 }
 
 /**
- * What one priced reducing posting closed, or null when its price is in
- * another currency than the cost, whose difference would carry no single
- * currency, or has no number. A sale
- * out of a long lot takes the price as proceeds and the cost as basis; a
- * cover into a short one swaps them, so the opening cost is the proceeds.
- * The quantity is what the lot held, at most: a posting can only close
- * what was there. A `@@` total is shared as `_total_price_share` shares it
- * for the CLI ({@link totalShare}), and the amount at cost of a lot opened
- * at a total cost is rounded to `costPlaces` ({@link atCostPlaces}).
+ * What one reducing posting closed. The quantity is what the lot held, at
+ * most: a posting can only close what was there.
  */
 function closedLot(
+  entry: JournalTransactionPublic,
   posting: JournalPostingPublic,
-  cost: JournalCostPublic,
   { acquired, label }: { acquired: string | null; label: string | null },
-  sold: string,
   before: BigNumber,
   units: BigNumber,
-  share: TotalPrice | undefined,
-  costPlaces: number | null,
-): GainsRow | null {
-  const price = posting.price;
-  const priceNumber = decimal(price?.number);
-  if (!price || priceNumber === null) return null;
-  if (price.currency !== cost.currency) return null;
+): Sale {
   const quantity = BigNumber.min(before.abs(), units.abs());
-  const atPrice =
-    share === undefined
-      ? inPythonContext(quantity.times(priceNumber))
-      : totalShare(share, quantity);
-  const multiplied = inPythonContext(quantity.times(cost.number));
-  const atCost =
-    costPlaces === null
-      ? multiplied
-      : multiplied.decimalPlaces(costPlaces, BigNumber.ROUND_HALF_EVEN);
-  const [proceeds, basis] = before.gt(0)
-    ? [atPrice, atCost]
-    : [atCost, atPrice];
+  const sold = entry.date;
   // A lot dated after its sale was held for no known time, not a negative one.
   const known = acquired !== null && acquired <= sold ? acquired : null;
   return {
-    account: posting.account,
-    commodity: posting.units.currency,
+    entry,
+    posting,
+    left: quantity,
+    quantity,
     acquired,
     label,
-    sold,
-    held_days: known === null ? null : heldDays(known, sold),
-    long_held: known === null ? null : heldLong(known, sold),
-    quantity: { number: plain(quantity), currency: posting.units.currency },
-    proceeds: { number: plain(proceeds), currency: cost.currency },
-    basis: { number: plain(basis), currency: cost.currency },
+    heldDays: known === null ? null : heldDays(known, sold),
+    longHeld: known === null ? null : heldLong(known, sold),
+  };
+}
+
+/**
+ * A row of `sale` on `date`, its own or that of an entry that takes it back,
+ * from the units at their price and at their lot's cost. A sale out of a
+ * long lot takes the price as proceeds and the cost as basis; a cover into a
+ * short one swaps them, so the opening cost is the proceeds. A `@@` total is
+ * shared as `_total_price_share` shares it for the CLI ({@link totalShare}),
+ * and the amount at cost of a lot opened at a total cost is rounded to
+ * {@link atCostPlaces}.
+ */
+function gainsRow(
+  date: string,
+  sale: Sale,
+  quantity: BigNumber,
+  [atPrice, atCost]: [BigNumber, BigNumber],
+): GainsRow {
+  const { account, units, cost } = sale.posting;
+  const covers = new BigNumber(units.number).gt(0);
+  const [proceeds, basis] = covers ? [atCost, atPrice] : [atPrice, atCost];
+  const { currency } = cost!;
+  return {
+    account,
+    commodity: units.currency,
+    acquired: sale.acquired,
+    label: sale.label,
+    sold: date,
+    held_days: sale.heldDays,
+    long_held: sale.longHeld,
+    quantity: { number: plain(quantity), currency: units.currency },
+    proceeds: { number: plain(proceeds), currency },
+    basis: { number: plain(basis), currency },
     gain: {
       number: plain(inPythonContext(proceeds.minus(basis))),
-      currency: cost.currency,
+      currency,
     },
   };
 }

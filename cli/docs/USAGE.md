@@ -3758,8 +3758,47 @@ CSV's `term` is `unknown`, its gain totals under holding unknown, and the text
 ends with `1 sale reduces a lot dated after it, so its holding period is
 unknown: main.bean:15 (correct the lot's date where the lot was acquired).`
 `--json` lists each such sale under `lots_dated_after_sale` (date, `file`,
-`line`, account, commodity, acquired and label). A reduction without a price states no
-proceeds, so it is never a row. Splits and own-account transfers are such reductions, and the
+`line`, account, commodity, acquired and label).
+
+`bea update` changes no price, amount or lot, so a sale recorded wrong is
+undone, then recorded again. The entry that undoes it puts the units back into
+the lot they left, named with its date, at the price they were sold at, and
+turns the sale's other postings round:
+
+```bash
+bea add transaction "Undo: wrong price" --date 2026-08-01 \
+  -p 'Assets:Coinbase 0.03 BTC {60000.00 USD, 2026-01-10} @ 80000.00 USD' \
+  -p 'Assets:Checking -2400.00 USD' -p 'Income:Gains'
+bea report capital-gains --time 2026
+```
+
+`capital-gains` lists it as a row that takes the sale back: its quantity,
+proceeds, basis and gain are negative, and it is dated the day of the undoing.
+Its acquired date, days held and total are the undone sale's, so the two cancel
+in one total, even when the lot's anniversary came between them. A sale undone
+the next year stays in its own year and is taken back in the next, as in the
+books. An entry takes a sale back when it names a lot (cost, date and label)
+the account sold units of by the end of that day, and gives the sale back:
+
+- It takes the gain back: at its price, it debits the account that took the gain
+  or credits the one that took the loss. That is an account the sale posted to
+  or, beside a cash leg, any income account (or, for a loss, any expense account).
+- A sale at cost has no gain to take back. There the entry is at the sale's
+  price and takes the cash back out of an account the sale paid it into.
+- On the day the lot was bought, a purchase opens the same lot. There the entry
+  has to take both the gain and the cash back from the accounts of that sale, so
+  shares bought back the same day stay a purchase.
+
+Any other units that come into a sold lot take nothing back: a purchase, a
+transfer (out and back too), a split, a return of capital, a lot carried through
+equity. No more units are taken back than were sold. When several sales of the
+lot fit, the one nearest in price is taken back, then one whose accounts are all
+the entry posts to, then one of as many units, then the latest, since a mistake
+is mostly found soon. A cover of a short is undone the same way. An entry that
+leaves out the lot's date (`{60000.00 USD}`) on a later day buys a new lot, and
+the sale stays.
+
+A reduction without a price states no proceeds, so it is never a row. Splits and own-account transfers are such reductions, and the
 same transaction takes the commodity back in, so they stay out. So do a
 ticker change, a share-class conversion and a stock-for-stock merger
 (`-10 OLDCO {100.00 USD, 2025-01-02}` beside `5 NEWCO {200.00 USD, 2025-01-02}`):
@@ -3773,6 +3812,16 @@ report it as a sale).` (never a bare `No sales.`), `--json` lists each under
 `unpriced_reductions` (date, `file`, `line`, account, commodity, acquired,
 label, quantity and per-unit `cost`), and CSV adds it as a row with empty proceeds,
 basis and gain and its location in `unpriced_at`.
+An entry that undoes a purchase is listed there too: it posts only to lots and
+accounts of that purchase, with the signs turned round. It is no sale, and a
+price would report one that never happened, but a sale at cost is written the same
+way. So text says `1 lot reduction without a price books no gain and is not
+counted: main.bean:25 (leave it as it is if it undoes a purchase; if it is a sale
+at cost, add its cost as @ PRICE).` An entry that undoes a sale but has no price
+leaves the sale counted. Its quantity is negative in the list, and text says `1
+undone sale without a price is not taken back above: main.bean:25 (add @ PRICE,
+the price it was sold at).`
+
 `cash-flow` is a direct-method statement at cost: operating, investing and
 financing rows explain the change in cash and cash equivalents over `--time`
 intersected with `--from-date / --to-date` (both inclusive), and cash held
@@ -3982,7 +4031,8 @@ The table holds the figures `--json` carries, with these rules:
   `section,item,date,currency,amount`; `holdings`, `register` and
   `capital-gains` have their own, one row per holding, posting (repeated per
   currency of its running balance, `line` identifies the posting) and lot
-  (then one per reduction without a price, located by `unpriced_at`).
+  (negative where it takes an undone sale back, then one per reduction without
+  a price, located by `unpriced_at`).
 - An empty period prints the header alone and exits 0. `--json` and
   `--format csv` cannot be combined.
 - A redirect, a pipe and `-o FILE` receive the same bytes. Printed straight to

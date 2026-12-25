@@ -1715,17 +1715,30 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     writes, has no holding period: a negative count filed the gain under one
     year or less (w1/549). Its row is held for an unknown time, as an
     undated lot's is, and `lots_dated_after_sale` names where the sale is.
+
+    An entry that undoes a sale, which `SoldLots` tells from a purchase, is a
+    row for each sale it takes back: every figure negative, under that sale's
+    holding period, so the two cancel in one bucket. Without a price it is
+    listed in `unpriced_reductions`, its quantity negative (w1/733).
     """
     from beancount.core.data import Transaction
     from beancount.core.inventory import Inventory
     from beancount.core.position import Cost
 
+    from bea_engine.undone_sales import Return, Sale, SoldLots, Taken
+
     matches = _report_filter_match(filtered.account, filtered.ledger.root_accounts) if filtered.account else None
     start, end = bounds
     window = filtered.date_range
-    rows: list[dict[str, Any]] = []
-    unpriced: list[dict[str, Any]] = []
+    # Each row beside the place of its posting: an entry can take back a sale
+    # its day loads after it.
+    rows: list[tuple[tuple[int, int], dict[str, Any]]] = []
+    unpriced: list[tuple[tuple[int, int], dict[str, Any]]] = []
+    # Where a listed reduction undoes a purchase: the price the text asks for
+    # would report a sale that never happened.
+    undone_purchases: list[str] = []
     dated_after: list[dict[str, Any]] = []
+    sold_lots = SoldLots(filtered.ledger.options)
     # A reduction is a posting that shrinks a lot the account already holds,
     # in either direction: a sale out of a long lot, or a cover (a payment
     # settling a costed payable) into a short one. Reading only negative
@@ -1748,15 +1761,74 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     # (1000.00 over three units read 999.999...9) until `_at_cost` rounds it
     # as the sale's gain was booked.
     total_costs: set[tuple[Any, ...]] = set()
-    for entry in filtered.ledger.all_entries:
-        if not isinstance(entry, Transaction):
-            continue
-        reported = (
+
+    def reported(entry: Any, posting: Any) -> bool:
+        return (
             (window is None or window.begin <= entry.date < window.end)
             and (start is None or entry.date >= start)
             and (end is None or entry.date <= end)
+            and (matches is None or matches(posting.account))
         )
-        for posting in entry.postings:
+
+    def amounts(entry: Any, posting: Any, quantity: Decimal) -> tuple[Decimal, Decimal]:
+        """The first `quantity` units of a priced posting, at its price and at its lot's cost."""
+        at_price = _total_price_share(entry, posting, quantity)
+        if at_price is None:
+            at_price = quantity * posting.price.number
+        cost = _at_cost(total_costs, entry, posting.account, posting.units.currency, posting.cost, quantity)
+        return at_price, cost
+
+    def row(entry: Any, sale: Sale, quantity: Decimal, at_price: Decimal, at_cost: Decimal) -> dict[str, Any]:
+        """A row of `sale` on `entry`'s day, whose own it is or which takes it back."""
+        currency, commodity = sale.posting.cost.currency, sale.posting.units.currency
+        # A sale brings in its price for its lot's cost, a cover the other way round.
+        proceeds, basis = (at_price, at_cost) if sale.posting.units.number < 0 else (at_cost, at_price)
+        return {
+            "account": sale.posting.account,
+            "commodity": commodity,
+            "acquired": sale.acquired,
+            "label": sale.label,
+            "sold": entry.date,
+            "held_days": sale.held_days,
+            "long_held": sale.long_held,
+            "quantity": {"number": quantity, "currency": commodity},
+            "proceeds": {"number": proceeds, "currency": currency},
+            "basis": {"number": basis, "currency": currency},
+            "gain": {"number": proceeds - basis, "currency": currency},
+        }
+
+    def unpriced_row(entry: Any, posting: Any, sale: Sale, quantity: Decimal) -> dict[str, Any]:
+        return {
+            "date": entry.date,
+            "file": entry.meta.get("filename"),
+            "line": entry.meta.get("lineno"),
+            "account": posting.account,
+            "commodity": posting.units.currency,
+            "acquired": sale.acquired,
+            "label": sale.label,
+            "quantity": {"number": quantity, "currency": posting.units.currency},
+            "cost": {"number": posting.cost.number, "currency": posting.cost.currency},
+        }
+
+    def take_back(back: Return, taken: Taken) -> None:
+        entry, posting = back.entry, back.posting
+        if not reported(entry, posting):
+            return
+        if back.price is None:
+            unpriced.append((back.place, unpriced_row(entry, posting, taken.sale, _negative(taken.quantity))))
+            return
+        at_price, at_cost = amounts(entry, posting, taken.start + taken.quantity)
+        if taken.start:
+            # The posting's units before these took back another sale.
+            earlier_price, earlier_cost = amounts(entry, posting, taken.start)
+            at_price, at_cost = at_price - earlier_price, at_cost - earlier_cost
+        figures = (_negative(number) for number in (taken.quantity, at_price, at_cost))
+        rows.append((back.place, row(entry, taken.sale, *figures)))
+
+    for number, entry in enumerate(filtered.ledger.all_entries):
+        if not isinstance(entry, Transaction):
+            continue
+        for leg, posting in enumerate(entry.postings):
             units = posting.units
             cost = posting.cost
             if (
@@ -1777,72 +1849,41 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
             net_key = (posting.account, units.currency, cost.currency)
             net = held_nets.get(net_key, Decimal(0))
             held_nets[net_key] = net + units.number
-            if not _runs_against(before, units.number) and _runs_against(net, units.number):
+            keys = [(posting.account, units.currency, cost)]
+            # An undated `"NONE"` sale leaves its own key short beside a net
+            # that is not, so units put back into that key cover nothing.
+            if opening or not _runs_against(net, units.number):
+                back = Return(entry, posting, before, (number, leg))
+                if undone := sold_lots.take_back(back):
+                    lots.add_position(posting)
+                    for taken in undone:
+                        take_back(back, taken)
+                    continue
+            if opening and _runs_against(net, units.number):
                 before, named = net, _named_lot(lots, units, cost)
                 acquired = named.date if named is not None else None
                 label = named.label if named is not None else label
+                if named is not None:
+                    keys.append((posting.account, units.currency, named))
             lots.add_position(posting)
             if opening:
                 _record_total_cost(total_costs, posting, before)
             if not _runs_against(before, units.number):
                 continue
+            price = posting.price
+            if price is None:
+                if _offset_in_entry(entry.postings, units):
+                    continue
+            # An unfinished `@ USD` in a partial read has the parser's MISSING
+            # sentinel for a number, which crashed the multiplication (w5/1043).
+            # A partial read also keeps a posting whose price currency the
+            # parser refused against its cost; its gain would subtract 100 USD
+            # from 150 EUR and call the difference USD (w5/1046).
+            elif not isinstance(price.number, Decimal) or price.currency != cost.currency:
+                continue
             # `abs()` rounds to the 28-digit context; `copy_abs()` keeps the
             # exact posted magnitudes so the clamp cannot overstate a close.
             quantity = min(before.copy_abs(), units.number.copy_abs())
-            if not reported:
-                continue
-            if matches is not None and not matches(posting.account):
-                continue
-            price = posting.price
-            if price is None:
-                if not _offset_in_entry(entry.postings, units):
-                    unpriced.append(
-                        {
-                            "date": entry.date,
-                            "file": entry.meta.get("filename"),
-                            "line": entry.meta.get("lineno"),
-                            "account": posting.account,
-                            "commodity": units.currency,
-                            "acquired": acquired,
-                            "label": label,
-                            "quantity": {"number": quantity, "currency": units.currency},
-                            "cost": {"number": cost.number, "currency": cost.currency},
-                        }
-                    )
-                continue
-            # An unfinished `@ USD` in a partial read has the parser's MISSING
-            # sentinel for a number, which crashed the multiplication (w5/1043).
-            if not isinstance(price.number, Decimal):
-                continue
-            # A partial read keeps a posting whose price currency the parser
-            # refused against its cost; its gain would subtract 100 USD from
-            # 150 EUR and call the difference USD (w5/1046).
-            if price.currency != cost.currency:
-                continue
-            at_price = _total_price_share(entry, posting, quantity)
-            if at_price is None:
-                at_price = quantity * price.number
-            proceeds: dict[str, Any]
-            basis: dict[str, Any]
-            at_cost = _at_cost(total_costs, entry, posting.account, units.currency, cost, quantity)
-            if before > 0:
-                proceeds = {"number": at_price, "currency": price.currency}
-                basis = {"number": at_cost, "currency": cost.currency}
-            else:
-                proceeds = {"number": at_cost, "currency": cost.currency}
-                basis = {"number": at_price, "currency": price.currency}
-            if acquired is not None and acquired > entry.date:
-                dated_after.append(
-                    {
-                        "date": entry.date,
-                        "file": entry.meta.get("filename"),
-                        "line": entry.meta.get("lineno"),
-                        "account": posting.account,
-                        "commodity": units.currency,
-                        "acquired": acquired,
-                        "label": label,
-                    }
-                )
             known = acquired if acquired is not None and acquired <= entry.date else None
             held = (entry.date - known).days if known is not None else None
             # "More than one year" is by calendar date, not `held > 365`: a
@@ -1854,32 +1895,41 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
                 if known is not None
                 else None
             )
-            gain = {"number": proceeds["number"] - basis["number"], "currency": cost.currency}
-            rows.append(
-                {
-                    "account": posting.account,
-                    "commodity": units.currency,
-                    "acquired": acquired,
-                    "label": label,
-                    "sold": entry.date,
-                    "held_days": held,
-                    "long_held": long_held,
-                    "quantity": {"number": quantity, "currency": units.currency},
-                    "proceeds": proceeds,
-                    "basis": basis,
-                    "gain": gain,
-                }
-            )
+            sale = Sale(entry, posting, quantity, acquired, label, held, long_held)
+            undoes_purchase = price is None and sold_lots.undoes_purchase(entry, keys)
+            if reported(entry, posting):
+                if price is None:
+                    unpriced.append(((number, leg), unpriced_row(entry, posting, sale, quantity)))
+                    if undoes_purchase:
+                        undone_purchases.append(f"{entry.meta.get('filename')}:{entry.meta.get('lineno')}")
+                else:
+                    if acquired is not None and acquired > entry.date:
+                        dated_after.append(
+                            {
+                                "date": entry.date,
+                                "file": entry.meta.get("filename"),
+                                "line": entry.meta.get("lineno"),
+                                "account": posting.account,
+                                "commodity": units.currency,
+                                "acquired": acquired,
+                                "label": label,
+                            }
+                        )
+                    rows.append(((number, leg), row(entry, sale, quantity, *amounts(entry, posting, quantity))))
+            if price is not None or (sold_lots.books_gain(entry) and not undoes_purchase):
+                for back, taken in sold_lots.sold(sale, keys):
+                    take_back(back, taken)
+    listed, left_out = ([one for _, one in sorted(found, key=lambda item: item[0])] for found in (rows, unpriced))
     totals: dict[str, dict[str, Decimal]] = {"one_year_or_less": {}, "more_than_one_year": {}, "holding_unknown": {}}
-    for row in rows:
-        if row["long_held"] is None:
+    for one in listed:
+        if one["long_held"] is None:
             bucket = totals["holding_unknown"]
-        elif row["long_held"]:
+        elif one["long_held"]:
             bucket = totals["more_than_one_year"]
         else:
             bucket = totals["one_year_or_less"]
-        currency = row["gain"]["currency"]
-        bucket[currency] = bucket.get(currency, Decimal(0)) + row["gain"]["number"]
+        currency = one["gain"]["currency"]
+        bucket[currency] = bucket.get(currency, Decimal(0)) + one["gain"]["number"]
     # No quotes are read — every figure comes from booked postings — so
     # valuation is trivially complete; the keys stay for the shared heading.
     metadata = _bounded(_metadata(filtered, "units", ledger_errors), bounds) | {
@@ -1895,9 +1945,10 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     return metadata | {
         "display_precision": _display_precision(filtered),
         "gain_signs": "positive_for_gain",
-        "rows": rows,
+        "rows": listed,
         "totals": totals,
-        "unpriced_reductions": unpriced,
+        "unpriced_reductions": left_out,
+        "undone_purchases": undone_purchases,
         "lots_dated_after_sale": dated_after,
     }
 
@@ -2079,6 +2130,11 @@ def _runs_against(held: Decimal, units: Decimal) -> bool:
     `_offset_in_entry` already holds for the same-transaction side.
     """
     return held != 0 and units != 0 and (held > 0) != (units > 0)
+
+
+def _negative(number: Decimal) -> Decimal:
+    """`number` with its sign turned round and every digit kept, zero as it is."""
+    return number.copy_negate() if number else number
 
 
 def _named_lot(lots: Any, units: Any, cost: Any) -> Any:

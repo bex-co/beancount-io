@@ -397,6 +397,22 @@ def test_what_opens_adds_to_or_covers_a_short_and_what_is_held_is_written(
     _coins(ledger)
 
 
+def test_a_cover_of_the_whole_short_is_undone(tmp_path: Path) -> None:
+    """The short it closed comes back, which is no lot missing from the account (w1/733)."""
+    short = "{70000.00 USD, 2026-02-01}"
+    ledger = _ledger(tmp_path, BOOKS + SHORT)
+    cover = (f"Assets:Kraken 0.05 BTC {short} @ 60000.00 USD", "Assets:Bank -3000.00 USD", GAINS)
+    undo = (f"Assets:Kraken -0.05 BTC {short} @ 60000.00 USD", "Assets:Bank 3000.00 USD", GAINS)
+
+    # An account that covered no such short has no lot to give up at a gain.
+    assert HOLDS_NONE in _refused(_ledger(tmp_path), *undo)
+    _ledger(tmp_path, BOOKS + SHORT)
+    assert _add(ledger, *cover) == ""
+    assert "Assets:Kraken" not in _coins(ledger)
+    assert _add(ledger, *undo, date="2026-08-02") == ""
+    assert _coins(ledger)["Assets:Kraken"] == Decimal("-0.05")
+
+
 def test_none_booking_and_a_renamed_assets_root(tmp_path: Path) -> None:
     ledger = _ledger(tmp_path, BOOKS.replace("open Assets:Kraken", 'open Assets:Kraken "NONE"'))
     assert _add(ledger, f"Assets:Kraken {SOLD}", CASH, GAINS) == ""

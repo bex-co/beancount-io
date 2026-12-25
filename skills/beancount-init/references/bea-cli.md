@@ -576,6 +576,11 @@ suite's minimum version no longer needs it.
   listed under `unpriced_reductions` and named after the text totals. 0.4.1
   and earlier leave it out without notice; only the booked-gains tie-out
   shows the gap.
+- **Undone sales in `report capital-gains` (after 0.5.0).** An entry that
+  puts sold units back into their lot, at the price they were sold at and with
+  the gain given back, is a row with a negative quantity, proceeds, basis and
+  gain that takes the sale back. 0.5.0 and earlier read it as a purchase and
+  still count the undone sale; only the booked-gains tie-out shows it.
 - **`add open --meta` (after 0.4.1).** `bea add open --meta 'key:value'`
   writes metadata such as `cash-flow-role: "cash"` under the new `open`.
   0.4.1 and earlier refuse `--meta` as an unknown option (exit 2, nothing

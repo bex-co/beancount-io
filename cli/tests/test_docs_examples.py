@@ -83,6 +83,16 @@ QUICK_START = [
     'bea add transaction "Coffee" --date 2026-08-02 --posting "Expenses:Dining 12.50" --posting "Assets:Checking"',
 ]
 
+# The sale at a wrong price that USAGE's undoing entry takes back (w1/733).
+SOLD_AT_A_WRONG_PRICE = [
+    *USAGE_SETUP,
+    "bea add open --date 2026-01-01 --account Assets:Coinbase",
+    "bea add open --date 2026-01-01 --account Income:Gains",
+    "bea add transaction Buy --date 2026-01-10 -p 'Assets:Coinbase 0.10 BTC {60000.00 USD}' -p Assets:Checking",
+    "bea add transaction Sell --date 2026-08-01 -p 'Assets:Checking 2400.00 USD' -p Income:Gains "
+    "-p 'Assets:Coinbase -0.03 BTC {60000.00 USD, 2026-01-10} @ 80000.00 USD'",
+]
+
 PLANS = {
     # Quick start builds books/; the command map reuses it.
     "README.md": DocPlan(expect={2: (0, ["987.50"])}),
@@ -94,7 +104,7 @@ PLANS = {
         mode="isolated",
         setup=USAGE_SETUP,
         setup_skip=frozenset({3, 4}),
-        fence_setup={32: QUICK_START},
+        fence_setup={21: SOLD_AT_A_WRONG_PRICE, 33: QUICK_START},
         expect={
             # `init --existing` on the seeded ledger (w1/m42).
             5: (0, ["AGENTS.md already exists; left unchanged"]),
@@ -102,8 +112,9 @@ PLANS = {
             # The new year's file opens with last year's balances (w1/718).
             7: (0, ["Opening-Balances", "1,000 USD"]),
             18: (0, ["Preview only.", "Updated 1 of 1 transactions"]),
+            21: (0, ["-0.03 BTC", "-600.00 USD", "One year or less:    0.00 USD", "takes an undone sale back"]),
             # The JSON automation transcript: the values agents copy (w1/127).
-            32: (
+            33: (
                 0,
                 [
                     '"valid": true',

@@ -602,7 +602,9 @@ def _emit_csv(kind: str, file: Any, data: dict[str, Any], target: CsvOutput) -> 
 
 
 # Rendering hints for the text tables; JSON and CSV carry exact numbers.
-_TEXT_ONLY_KEYS = frozenset({"display_precision", "average_cost_precision", "cost_precision", "earnings_parts"})
+_TEXT_ONLY_KEYS = frozenset(
+    {"display_precision", "average_cost_precision", "cost_precision", "earnings_parts", "undone_purchases"}
+)
 
 
 def _emit_json(file: Any, data: dict[str, Any]) -> None:
@@ -1025,7 +1027,7 @@ def capital_gains(
         # A bare "No sales." under a reduction that booked a gain without a
         # price read as nothing realized (w1/308).
         typer.echo("No priced sales." if unpriced else "No sales.")
-        _unpriced_note(unpriced)
+        _unpriced_notes(unpriced, data.get("undone_purchases") or [])
         return
     output.table(
         ["SOLD", "ACCOUNT", "COMMODITY", "ACQUIRED", "HELD", "QTY", "PROCEEDS", "BASIS", "GAIN"],
@@ -1059,8 +1061,16 @@ def capital_gains(
     typer.echo(f"  {'More than one year:':<20} {_amounts(totals['more_than_one_year'], conversion, precision)}")
     if data["totals"]["holding_unknown"]:
         typer.echo(f"  {'Holding unknown:':<20} {_amounts(totals['holding_unknown'], conversion, precision)}")
+    if any(_taken_back(row) for row in rows):
+        typer.echo("")
+        typer.echo("A row with a negative QTY takes an undone sale back, and is held as long as that sale was.")
     _dated_after_note(data.get("lots_dated_after_sale") or [])
-    _unpriced_note(unpriced)
+    _unpriced_notes(unpriced, data.get("undone_purchases") or [])
+
+
+def _taken_back(row: dict[str, Any]) -> bool:
+    """Whether a row, or an entry left out for want of a price, takes an undone sale back (w1/733)."""
+    return Decimal(str(row["quantity"]["number"])) < 0
 
 
 def _dated_after_note(dated_after: list[dict[str, Any]]) -> None:
@@ -1083,21 +1093,45 @@ def _dated_after_note(dated_after: list[dict[str, Any]]) -> None:
     typer.echo(note)
 
 
-def _unpriced_note(unpriced: list[dict[str, Any]]) -> None:
-    """Name each lot reduction the totals leave out for want of a price (w1/308)."""
-    if not unpriced:
-        return
-    # A sale booked across several lots is one entry: name its line once.
-    where = ", ".join(dict.fromkeys(f"{item['file']}:{item['line']}" for item in unpriced))
-    if len(unpriced) == 1:
-        note = f"1 lot reduction without a price is not counted: {where} (add @ PRICE to report it as a sale)."
-    else:
-        note = (
-            f"{len(unpriced)} lot reductions without a price are not counted: {where} "
-            "(add @ PRICE to report them as sales)."
-        )
-    typer.echo("")
-    typer.echo(note)
+def _unpriced_notes(unpriced: list[dict[str, Any]], undone_purchases: list[str]) -> None:
+    """Name each entry the totals leave out for want of a price (w1/308).
+
+    A sale that booked its gain needs its price, and an undone sale the price
+    of the sale it takes back. An undone purchase is no sale: with a price it
+    would be reported as one that never happened (w1/733). A sale at cost is
+    written the same way, so the text names both.
+    """
+    sold: list[str] = []
+    bought: list[str] = []
+    undone: list[str] = []
+    for item in unpriced:
+        place = f"{item['file']}:{item['line']}"
+        (undone if _taken_back(item) else bought if place in undone_purchases else sold).append(place)
+    for places, one, several in (
+        (
+            sold,
+            "1 lot reduction without a price is not counted: {} (add @ PRICE to report it as a sale).",
+            "{} lot reductions without a price are not counted: {} (add @ PRICE to report them as sales).",
+        ),
+        (
+            bought,
+            "1 lot reduction without a price books no gain and is not counted: {} (leave it as it is if it undoes "
+            "a purchase; if it is a sale at cost, add its cost as @ PRICE).",
+            "{} lot reductions without a price book no gain and are not counted: {} (leave those that undo a "
+            "purchase as they are; add its cost as @ PRICE to each sale at cost).",
+        ),
+        (
+            undone,
+            "1 undone sale without a price is not taken back above: {} (add @ PRICE, the price it was sold at).",
+            "{} undone sales without a price are not taken back above: {} (add @ PRICE, the price each was sold at).",
+        ),
+    ):
+        if not places:
+            continue
+        # A sale booked across several lots is one entry: name its line once.
+        where = ", ".join(dict.fromkeys(places))
+        typer.echo("")
+        typer.echo(one.format(where) if len(places) == 1 else several.format(len(places), where))
 
 
 def _acquired(row: dict[str, Any]) -> str:
