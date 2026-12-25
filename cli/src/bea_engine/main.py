@@ -712,6 +712,10 @@ def import_entries(
         str | None,
         typer.Option("--recalled-settings", help="On a remembered --csv run, the flags its advice must repeat."),
     ] = None,
+    remembered: Annotated[
+        str | None,
+        typer.Option("--remembered", help="What import memory, not the command line, supplied: a JSON object."),
+    ] = None,
 ) -> None:
     """Extract bank-export entries, review duplicates, optionally append.
 
@@ -761,7 +765,28 @@ def import_entries(
                 delimiter_source=delimiter_source,
                 time_per_row=time_per_row,
                 recalled_settings=recalled_settings,
+                remembered=remembered,
             )
+
+
+@app.command("remembered-accounts")
+def remembered_accounts(
+    file: Annotated[Path, typer.Option("--file", "-f", help="Root ledger file to read.")],
+    account: Annotated[list[str], typer.Option("--account", help="An account import memory names; repeat for each.")],
+) -> None:
+    """What the accounts of remembered import settings are in a ledger today.
+
+    Answers `{"complete": bool, "accounts": {name: {"opened", "closed",
+    "held_by"}}}`: `closed` is the date of its close, if any, and `held_by`
+    the accounts that hold the entries once imported into a name that is not
+    open. `complete` is false when a file, include or plugin was not read, so
+    a missing `open` proves nothing. The frontend asks only when settings of
+    several accounts, or of another than the one typed, read a header row.
+    """
+    with protocol.answering("remembered-accounts") as answer:
+        from bea_engine import remembered
+
+        answer.data = remembered.answer(_ledger(file), account)
 
 
 @app.command()

@@ -22,11 +22,12 @@ import shlex
 import sys
 import unicodedata
 from collections import Counter, deque
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from decimal import Context, Decimal, InvalidOperation
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
 
 from bea_engine.ledger import write as ledger_write
@@ -60,8 +61,9 @@ from bea_engine.protocol import ConflictError, EngineError, LedgerError, PluginE
 from bea_engine.query import format_errors
 
 if TYPE_CHECKING:
-    from bea_engine.csv_mapper import CsvImporter
+    from bea_engine.csv_mapper import CsvImporter, CsvRule
     from bea_engine.ledger.adding import MisstatedBalance
+    from bea_engine.remembered import Remembered
 
 #: The guide a refusal points to, by its public URL: an installed bea carries no `docs/` folder.
 _IMPORTING_GUIDE = "https://github.com/bex-co/beancount-io/blob/main/cli/docs/IMPORTING.md"
@@ -220,6 +222,7 @@ def answer(
     time_per_row: bool = False,
     headerless: bool = False,
     recalled_settings: str | None = None,
+    remembered: str | None = None,
 ) -> dict[str, Any]:
     """Extract, review, optionally write, and answer with the preview payload.
 
@@ -245,6 +248,14 @@ def answer(
         written_forms,
     )
     from bea_engine.ofx_importer import OfxImporter
+    from bea_engine.remembered import (
+        Remembered,
+        closed_source,
+        gone_source,
+        holders,
+        renamed_advice,
+        unread_part,
+    )
 
     if duplicates not in {"review", "skip", "include"}:
         raise UsageError(f"--duplicates must be review, skip, or include; got {duplicates!r}.")
@@ -291,6 +302,37 @@ def answer(
     csv_mode = csv_mapping is not None
     ofx_mode = ofx
     nocode_mode = csv_mode or ofx_mode
+    open_currencies = _open_currencies(existing, Open)
+    windows = _active_windows(existing)
+    # Settings kept from an earlier run can name an account the ledger has since renamed or closed. Opening the
+    # old name again, as a typed one is told to, booked the month on both (w1/748). Under `auto_accounts` that
+    # happened without a word, so a name an earlier run saw open is not opened by this one either.
+    memory = Remembered.parse(remembered)
+    gone = [name for name, _ in memory.accounts if name not in open_currencies and name not in memory.unseen]
+    unread = unread_part(errors)
+    kept_source = memory.named_by("--account")
+    if kept_source in gone:
+        if unread is not None:
+            raise UsageError(
+                f"{memory.settings} are for {kept_source}, which is not open in the part of this ledger that could "
+                f"be read. Fix this first, or pass --account with the account {source.name} belongs to. Nothing was "
+                "written.",
+                details=format_errors([unread], file),
+            )
+        if hint := unread_root():
+            raise UsageError(
+                f"{memory.settings} are for {kept_source}, which is not open in this ledger. {hint} "
+                "Nothing was written."
+            )
+        raise UsageError(
+            gone_source(
+                memory,
+                kept_source,
+                source,
+                holders(existing, [kept_source])[kept_source],
+                [name for name in memory.others if name in windows and windows[name][1] is None],
+            )
+        )
     skipped_blank = 0
     skipped_pending = 0
     csv_id_mapped = False
@@ -298,20 +340,20 @@ def answer(
     # `--default-account`), which the frontend would remember as settings.
     named_settings: list[str] = []
     csv_importer: CsvImporter | None = None
+    rules: list[CsvRule] | None = None
     if csv_mode:
         if csv_account is None or csv_mapping is None:
             raise UsageError("--csv needs --account ACCOUNT, naming the account the export belongs to.")
         mapping = parse_mapping(csv_mapping)
         csv_id_mapped = mapping.column("id") is not None
         csv_account, default_account, rules = _nocode_settings(
-            csv_account, default_account, rules_file, roots, named_settings, notes
+            csv_account, default_account, rules_file, roots, named_settings, notes, memory
         )
         resolved_date_format = "%Y-%m-%d" if date_format is None else date_format
         resolved_delimiter = parse_delimiter(delimiter) if delimiter is not None else None
         resolved_encoding = parse_encoding(encoding) if encoding is not None else "utf-8"
         resolved_decimal = parse_decimal(decimal) if decimal is not None else None
         operating = options.get("operating_currency") or []
-        source_opens = _open_currencies(existing, Open)
         importer: Any = CsvImporter(
             account=csv_account,
             mapping=mapping,
@@ -320,8 +362,8 @@ def answer(
             default_account=default_account,
             currency=_row_currency(existing, csv_account, options, checked="currency" not in mapping.columns),
             known_currencies=_known_currencies(existing, operating),
-            source_open=csv_account in source_opens,
-            source_currencies=source_opens.get(csv_account),
+            source_open=csv_account in open_currencies,
+            source_currencies=open_currencies.get(csv_account),
             delimiter=resolved_delimiter,
             encoding=resolved_encoding,
             account_roots=roots,
@@ -412,10 +454,10 @@ def answer(
     elif ofx_mode:
         if csv_account is None:
             raise UsageError("--ofx needs --account ACCOUNT, naming the account the export belongs to.")
-        csv_account, default_account, ofx_rules = _nocode_settings(
-            csv_account, default_account, rules_file, roots, named_settings, notes
+        csv_account, default_account, rules = _nocode_settings(
+            csv_account, default_account, rules_file, roots, named_settings, notes, memory
         )
-        importer = OfxImporter(account=csv_account, rules=ofx_rules, default_account=default_account)
+        importer = OfxImporter(account=csv_account, rules=rules, default_account=default_account)
         preview_config = "ofx"
         account, entries = _extracted_rows(importer, source, existing, logs)
         if importer.missing_fitids:
@@ -500,6 +542,29 @@ def answer(
     if not nocode_mode:
         # On rows proven to be directives, as the ledger would read them.
         _deduplicate(importer, entries, existing, logs)
+    transactions = [entry for entry in entries if isinstance(entry, Transaction)]
+    statement_account = _statement_account(transactions, account)
+    first = min((entry.date for entry in transactions), default=None)
+
+    def closed_before_the_file(name: str) -> bool:
+        closed = windows[name][1] if name in windows else None
+        return closed is not None and first is not None and first > closed.date
+
+    if kept_source is not None and first is not None and closed_before_the_file(kept_source):
+        raise UsageError(closed_source(memory, kept_source, source, windows[kept_source][1].date, first))
+    # The header row's other accounts that can take no row of this file; nothing is said of them without rows.
+    others = [name for name in memory.others if name != statement_account] if first is not None else []
+    idle = [
+        name
+        for name in others
+        if unread is None and name not in memory.unseen and (name not in windows or closed_before_the_file(name))
+    ]
+    if memory.chose and len(idle) < len(others):
+        in_use = [name for name in others if name not in idle]
+        raise UsageError(
+            f"This file could also be from {' or '.join(in_use)}; nothing was written.",
+            result={"accounts_in_use": in_use},
+        )
     # The importer's own verdicts, a hook's or `extract()`'s, which bea reviews
     # rather than trusts: possible duplicates unless its own matching says more.
     marks = _importer_marks(entries)
@@ -519,8 +584,6 @@ def answer(
     # The ledger's entries that record a purchase day apart from their date
     # (an OFX row's DTUSER), filed under that day (w1/548).
     purchases: dict[tuple[Any, ...], list[Any]] = {}
-    open_currencies = _open_currencies(existing, Open)
-    windows = _active_windows(existing)
     # Only what the ledger writes can be a duplicate: a forecast plugin's
     # projected copy made every real payment it predicted a "possible
     # duplicate" cited at the template's line, and `--duplicates skip` then
@@ -857,6 +920,8 @@ def answer(
             return None
         return found
 
+    renamed = {name: renamed_advice(memory, name, option) for name, option in memory.accounts if name in gone}
+    rule_accounts = {rule.account for rule in rules or []} if memory.rules is not None else set()
     stage_opens = reports_unused_accounts(options)
     # Blocked rows with what they were before the block, for the second look below.
     held: list[tuple[dict[str, Any], Any, str, str | None, str | None]] = []
@@ -1099,6 +1164,8 @@ def answer(
                 lifecycles=lifecycles,
                 opening_balances=opening_balances,
                 opened_by=opened_by,
+                renamed=renamed,
+                rules=(memory.rules, rule_accounts),
             )
             if blocked_reason is not None:
                 status, reason, include = "blocked", blocked_reason, False
@@ -1161,6 +1228,7 @@ def answer(
         )
         # A plugin that fails on these rows opens nothing: its accounts are read as they stand.
         after = {**open_currencies, **_open_currencies(entries_after, Open)}
+        after = {name: allowed for name, allowed in after.items() if name not in gone}
         windows_after = {**windows, **_active_windows(entries_after)}
         lifecycles_after = ledger_write._lifecycles(entries_after, snapshot.contents)
         opened_after = after
@@ -1180,6 +1248,8 @@ def answer(
                 lifecycles=lifecycles_after,
                 opening_balances=opening_balances,
                 opened_by=opened_by,
+                renamed=renamed,
+                rules=(memory.rules, rule_accounts),
             )
             if still is None:
                 row_dict.update(status=was, reason=why, include=True)
@@ -1297,6 +1367,8 @@ def answer(
         if row["include"] and (warning := flipped.get(row["row"])) is not None:
             row["reason"] = " ".join(filter(None, (row["reason"], warning)))
             validation_warnings.append(f"Row {row['row']}: {warning}")
+    # A run that chose among them asked who holds the entries of the gone ones when it first did.
+    held_now = holders(existing, [name for name in idle if name not in windows] if not memory.chose else [])
     summed = _summed_transfers(row_entries, existing, written, account, windows, options, source)
     if summed is not None:
         notes.append(summed)
@@ -1309,8 +1381,16 @@ def answer(
         "into": str(target),
         "importer": _name(importer),
         "account": account,
-        # For the frontend's import memory only; it takes this out of the answer.
-        "source_account": _statement_account([e for e in entries if isinstance(e, Transaction)], account),
+        # For the frontend's import memory only; it takes these three out of the answer.
+        "source_account": statement_account,
+        # Of the accounts the run was set up with, those open in the ledger as it stands, or as `--apply` leaves it.
+        "opened_settings": sorted(
+            name
+            for name in {statement_account, *named_settings}
+            if name in open_currencies or (apply and name in opened_after)
+        ),
+        # The header row's other accounts that can take none of these rows, with those that hold a gone one's entries.
+        "idle_accounts": {name: held_now.get(name, []) for name in idle},
         "rows": rows,
         "ready": len(texts),
         "written": 0,
@@ -1553,6 +1633,7 @@ def _nocode_settings(
     roots: tuple[str, ...],
     named_settings: list[str],
     notes: list[str],
+    memory: Remembered,
 ) -> tuple[str, str, Any]:
     """Validated source account, default account, and rules for a no-code import.
 
@@ -1562,6 +1643,7 @@ def _nocode_settings(
     is left out of this import with a note in ``notes``.
     """
     from bea_engine.csv_mapper import load_rules
+    from bea_engine.remembered import renamed_advice
 
     # Before the preview, not after: an invalid name would otherwise block
     # every row with the wrong diagnosis instead of failing on the typo.
@@ -1572,7 +1654,13 @@ def _nocode_settings(
         default_account = f"{roots[-1]}:Uncategorized"
         fallback = f"the built-in default account {default_account}"
     else:
-        default_account = _valid_account(default_account, "--default-account", roots)
+        try:
+            default_account = _valid_account(default_account, "--default-account", roots)
+        except UsageError as exc:
+            kept = unicodedata.normalize("NFC", default_account)
+            if kept != memory.named_by("--default-account"):
+                raise
+            raise UsageError(f"{exc} {renamed_advice(memory, kept, '--default-account')}") from None
         fallback = f"--default-account {default_account}"
         named_settings.append(default_account)
     named_settings.append(csv_account)
@@ -3890,6 +3978,8 @@ def _blocked_reason(
     lifecycles: dict[str, list[Any]] | None = None,
     opening_balances: dict[str, list[_Opening]] | None = None,
     opened_by: Callable[[Any], str | None] = lambda opened: None,
+    renamed: Mapping[str, str] = MappingProxyType({}),
+    rules: tuple[str | None, Collection[str]] = (None, ()),
 ) -> str | None:
     """Why a transaction cannot be written, or None when its accounts allow it.
 
@@ -3903,6 +3993,9 @@ def _blocked_reason(
     `unread_root`, an encrypted ledger nearby, may open (w1/702). `currency_column`
     is the CSV column that named this row's commodity, if one did, and
     `csv_importer` the CSV run's importer, which writes the options to paste.
+    An account in `renamed` came from memory and was open before: its advice
+    there replaces the `add open`, which put one account's money on two
+    (w1/748). `rules` is a remembered rules file with the accounts it names.
     """
     invalid = _invalid_name(entry)
     if invalid is not None:
@@ -3922,7 +4015,7 @@ def _blocked_reason(
         for name in missing:
             if (problem := new_account_format_problem(name)) is not None:
                 return problem
-        remedies = []
+        remedies = {}
         flag = " --allow-errors" if stage_opens else ""
         bea = bea_command(ledger)
         for name in missing:
@@ -3932,14 +4025,23 @@ def _blocked_reason(
             # names are refused up front — but a suggestion that only sometimes
             # pastes cleanly is worse than one that always does.
             constraint = "".join(f" -c {currency}" for currency in sorted(currencies or ()))
-            remedies.append(
+            remedies[name] = (
                 f"{bea} add open --account {shlex.quote(name)} --date {opened.isoformat()}{constraint}{flag}"
             )
-        quoted = ", ".join(f"'{name}'" for name in missing)
-        noun = "Account" if len(missing) == 1 else "Accounts"
-        verb = "is" if len(missing) == 1 else "are"
-        remedy = unread_root() or f"Run: {'; '.join(remedies)}."
-        reasons.append(f"{noun} {quoted} {verb} not open. {remedy}")
+        rules_file, ruled = rules
+        for name in [name for name in missing if name in renamed or (rules_file is not None and name in ruled)]:
+            missing.remove(name)
+            advice = renamed.get(name) or (
+                f"If it was renamed, change it in the remembered rules {rules_file}. If it is a new account, run: "
+                f"{remedies[name]}."
+            )
+            reasons.append(f"Account '{name}' is not open. {unread_root() or advice}")
+        if missing:
+            quoted = ", ".join(f"'{name}'" for name in missing)
+            noun = "Account" if len(missing) == 1 else "Accounts"
+            verb = "is" if len(missing) == 1 else "are"
+            remedy = unread_root() or f"Run: {'; '.join(remedies[name] for name in missing)}."
+            reasons.append(f"{noun} {quoted} {verb} not open. {remedy}")
     inactive = _inactive_reason(entry, windows or {}, first_uses, source, lifecycles, opening_balances or {}, opened_by)
     if inactive is not None:
         reasons.append(inactive)

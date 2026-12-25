@@ -1113,6 +1113,22 @@ class _Reading(NamedTuple):
     missing: Path | None
     #: The `skip=` the entry's column mapping reads this file with, or None when it cannot.
     skip: int | None
+    #: The readings of other accounts it was preferred to, because the ledger dropped or closed those accounts.
+    others: tuple[Any, ...] = ()
+
+
+class _State(NamedTuple):
+    """What the ledger says today of an account that import memory names (`bea_engine.remembered`)."""
+
+    opened: bool
+    #: The date of its close, if it has one.
+    closed: str | None
+    #: For one that is not open, the accounts that hold the entries once imported into it.
+    held_by: list[str]
+
+
+#: Asks the ledger about accounts, by their NFC names; None when the ledger cannot tell.
+_AskLedger = Callable[[Sequence[str]], dict[str, _State] | None]
 
 
 def _reading(entry: dict[str, Any], digest: str | None, *, skip: int | None, forgotten: bool) -> _Reading:
@@ -1137,6 +1153,30 @@ def _same_account(stored: Any, account: str) -> bool:
     return isinstance(stored, str) and unicodedata.normalize("NFC", stored) == unicodedata.normalize("NFC", account)
 
 
+def _nfc(account: str) -> str:
+    return unicodedata.normalize("NFC", account)
+
+
+def _names(entry: dict[str, Any], key: str) -> list[str]:
+    """The account names a remembered entry lists under `key`, in NFC.
+
+    `replaces` holds the accounts whose exports the entry's own account now
+    gets: a renamed account's former names, and the closed ones it came after.
+    `passed_over` holds the header row's other accounts that the ledger had
+    dropped or closed when a run without flags chose this one. `unopened`
+    holds those of its settings that no run has seen the ledger open. Releases
+    through 0.5.0 write none of them, and leave them in entries they do not save.
+    """
+    stored = entry.get(key)
+    return [_nfc(name) for name in stored if isinstance(name, str)] if isinstance(stored, list) else []
+
+
+def _dropped(entry: dict[str, Any], known: dict[str, _State]) -> bool:
+    """Whether the ledger no longer opens an account it did open; one only previewed may still be opened."""
+    account = _nfc(entry["account"])
+    return not known[account].opened and account not in _names(entry, "unopened")
+
+
 def _find_csv_entry(file: Path, headers: list[str] | None, account: str) -> dict[str, Any] | None:
     """The remembered entry for a header row and account, without side effects."""
     from cli.csv_mapper import header_signature
@@ -1155,6 +1195,20 @@ def _find_csv_entry(file: Path, headers: list[str] | None, account: str) -> dict
         ):
             return entry
     return None
+
+
+def _header_entries(file: Path, headers: list[str] | None) -> list[dict[str, Any]]:
+    """Every remembered entry of a header row, whatever its account and whatever reads it."""
+    from cli.csv_mapper import header_signature
+
+    if not headers:
+        return []
+    wanted = header_signature(headers)
+    return [
+        entry
+        for entry in _stored_sources(_csv_record(file, reading=True))
+        if isinstance(entry.get("account"), str) and header_signature(entry["headers"]) == wanted
+    ]
 
 
 def _entry_identity(entry: dict[str, Any]) -> OfxIdentity | None:
@@ -1509,9 +1563,28 @@ def _proven_date_note(name: str, date_format: str, proof: tuple[str, str] | None
     )
 
 
-def _several_accounts(record: Path, readings: Sequence[_Reading], *, keys_typed: bool) -> UsageError:
-    """The refusal to choose between the accounts one header row was read for, with what to type for each."""
-    accounts = ", ".join(sorted({reading.entry["account"] for reading in readings}))
+def _several_accounts(
+    record: Path,
+    readings: Sequence[_Reading],
+    *,
+    keys_typed: bool,
+    known: dict[str, _State] | None = None,
+) -> UsageError:
+    """The refusal to choose between the accounts one header row was read for, with what to type for each.
+
+    One the ledger does not open is `known` as such: `--account` with its name
+    would only be told to open it again (w1/748).
+    """
+
+    def shown(reading: _Reading) -> str:
+        account = reading.entry["account"]
+        state = known[_nfc(account)] if known is not None else None
+        if state is None or (state.opened and state.closed is None):
+            return str(account)
+        return f"{account} ({f'closed {state.closed}' if state.opened else 'not open in this ledger'})"
+
+    accounts = ", ".join(sorted({shown(reading) for reading in readings}))
+    dropped = [reading for reading in readings if known is not None and _dropped(reading.entry, known)]
     choose, again = "Pass --account ACCOUNT to select the export's account", "with --csv and the right --account"
     if not keys_typed and any(reading.importer is not None for reading in readings):
         read: dict[Path, list[str]] = {}
@@ -1528,7 +1601,7 @@ def _several_accounts(record: Path, readings: Sequence[_Reading], *, keys_typed:
         ways += [
             f"--account {shlex.quote(reading.entry['account'])} to use the column mapping of that account"
             for reading in readings
-            if reading.importer is None
+            if reading.importer is None and reading not in dropped
         ]
         choose, again = f"Pass {', or '.join(ways)}", "with --config, or with --csv and the right --account"
     return UsageError(
@@ -1536,10 +1609,191 @@ def _several_accounts(record: Path, readings: Sequence[_Reading], *, keys_typed:
         # A mistaken account remembered once would otherwise refuse every
         # flag-free import of this header for good (w5/452).
         details=[
+            *(_dropped_advice(reading, known) for reading in dropped if known is not None),
             f"If one of them was a mistake, delete {record} to forget the settings remembered for this "
-            f"ledger, then import again {again}."
+            f"ledger, then import again {again}.",
         ],
     )
+
+
+def _dropped_advice(reading: _Reading, known: dict[str, _State]) -> str:
+    """What to do about an account the ledger does not open, in the refusal that names it."""
+    account = reading.entry["account"]
+    holders = known[_nfc(account)].held_by
+    if reading.importer is not None:
+        where = f"; the entries imported into it are on {' and '.join(holders)} now" if holders else ""
+        return f"{account} is not open in this ledger{where}. If it was renamed, change the name in {reading.importer}."
+    if len(holders) == 1:
+        return (
+            f"The entries imported into {account} are on {holders[0]} now. If it was renamed to that and this is its "
+            f"export, pass --account {shlex.quote(holders[0])}, which takes the settings of {account} over."
+        )
+    return (
+        f"If {account} was renamed and this is its export, pass --account with its new name, which takes the settings "
+        f"of {account} over."
+    )
+
+
+def _standing_in(record: Path, readings: Sequence[_Reading], ask: _AskLedger, *, keys_typed: bool) -> _Reading:
+    """The one of several accounts' readings that is left when the ledger dropped or closed the others (w1/748).
+
+    An account closed before the file can have no row in it, and the engine
+    holds that against the rows (`Remembered.chose`). One that is not open is
+    passed over only when this account is known to have come in its place:
+    `--account` was typed for it while the other was gone, or it holds the
+    entries imported into the other. A second account of the same bank is not
+    a new name for the first, and taking it for one books to the wrong account.
+    """
+
+    def others(reading: _Reading) -> tuple[_Reading, ...]:
+        return tuple(other for other in readings if other is not reading)
+
+    def account(reading: _Reading) -> str:
+        return _nfc(reading.entry["account"])
+
+    settled = [
+        reading
+        for reading in readings
+        if {account(other) for other in others(reading)}
+        <= {*_names(reading.entry, "replaces"), *_names(reading.entry, "passed_over")}
+    ]
+    if len(settled) == 1:
+        return settled[0]._replace(others=others(settled[0]))
+    known = ask([account(reading) for reading in readings])
+    if known is None:
+        raise _several_accounts(record, readings, keys_typed=keys_typed)
+    dropped = [reading for reading in readings if _dropped(reading.entry, known)]
+    explained = [
+        reading
+        for reading in dropped
+        if any(
+            account(reading) in _names(other.entry, "replaces") or known[account(reading)].held_by == [account(other)]
+            for other in others(reading)
+        )
+    ]
+    closed = [reading for reading in readings if known[account(reading)].closed is not None]
+    left = [reading for reading in readings if reading not in dropped and reading not in closed]
+    if not left and closed:
+        # An old export of one of them: the last to be closed, if the file is not older still.
+        last = max(str(known[account(reading)].closed) for reading in closed)
+        left = [reading for reading in closed if known[account(reading)].closed == last]
+    if len(left) != 1 or len(explained) < len(dropped):
+        listed = [reading for reading in readings if reading not in explained]
+        raise _several_accounts(record, listed, keys_typed=keys_typed, known=known)
+    return left[0]._replace(others=others(left[0]))
+
+
+def _taken_over(
+    account: str, readings: Sequence[_Reading], ask: _AskLedger, *, source: Path, notes: list[str]
+) -> _Reading | None:
+    """The settings a typed `--account` with none of its own takes over from an account that is gone (w1/748).
+
+    A bank account that was renamed, or a card that was replaced, keeps its
+    rules, formats and columns under the old name. Read afresh instead, every
+    row lost its category with no word. Only a typed account that the ledger
+    opens takes settings over, only from one that it does not open or has
+    closed, and never when the entries imported into that one are elsewhere:
+    then this is another account. The run lists what it took, and the old
+    entry stays in the record.
+    """
+    mapped = [
+        reading
+        for reading in readings
+        if reading.importer is None and reading.skip is not None and isinstance(reading.entry.get("mapping"), str)
+    ]
+    if not mapped:
+        return None
+    known = ask([account, *(_nfc(reading.entry["account"]) for reading in mapped)])
+    if known is None:
+        notes.append(
+            f"This ledger did not load completely, so bea cannot tell whether {account} replaces "
+            f"{' or '.join(reading.entry['account'] for reading in mapped)}, whose settings read this header row. "
+            f"None of them were used."
+        )
+        return None
+    if not known[account].opened:
+        return None
+    behind = [reading for reading in mapped if _left_behind(reading.entry, known)]
+    # Of an account renamed twice, the settings under its last name.
+    came_before = {name for reading in behind for name in _names(reading.entry, "replaces")}
+    last = [reading for reading in behind if _nfc(reading.entry["account"]) not in came_before]
+    gone = [
+        reading
+        for reading in last
+        if any(
+            name in known and account in known[name].held_by
+            for name in (_nfc(reading.entry["account"]), *_names(reading.entry, "replaces"))
+        )
+    ]
+    if not gone:
+        replaced = {name for reading in readings for name in _names(reading.entry, "replaces")}
+        gone = [reading for reading in last if _nfc(reading.entry["account"]) not in replaced]
+    if len(gone) > 1:
+        # One whose entries are on a third account is that one's, and leaves the rest to choose from.
+        gone = [reading for reading in gone if not known[_nfc(reading.entry["account"])].held_by] or gone
+    if not gone:
+        return None
+    if len(gone) > 1:
+        notes.append(
+            f"This header row has settings for {' and '.join(_with_kept(reading.entry) for reading in gone)}, which "
+            f"this ledger no longer opens or has closed. bea does not choose between them for {account}, so none were "
+            "used: pass --rules and the other options you want."
+        )
+        return None
+    former = gone[0].entry
+    entry = _under_new_name(former, account, known)
+    afresh = f"--csv {_shell_spec(entry['mapping']) if _entry_headerless(entry) else 'auto'}"
+    notes.append(_new_name_note(former, account, known, source, afresh=afresh, taken=entry is not former))
+    return gone[0]._replace(entry=entry) if entry is not former else None
+
+
+def _left_behind(entry: dict[str, Any], known: dict[str, _State]) -> bool:
+    """Whether the ledger dropped or closed the account of a remembered entry, so another may have taken its place."""
+    return _dropped(entry, known) or known[_nfc(entry["account"])].closed is not None
+
+
+def _new_name_note(
+    entry: dict[str, Any], account: str, known: dict[str, _State], source: Path, *, afresh: str, taken: bool
+) -> str:
+    """The note of a run whose typed account takes another's settings over, or that says why it does not.
+
+    `afresh` is the flag that reads the file without them.
+    """
+    former = entry["account"]
+    state = known[_nfc(former)]
+    gone = f"was closed {state.closed}" if state.opened else "is not open in this ledger"
+    if taken:
+        return (
+            f"{former} {gone}, so {account} takes over the settings remembered for it. To read {source.name} without "
+            f"them, pass {afresh} --account {shlex.quote(account)}."
+        )
+    return (
+        f"{former} {gone}, but the entries imported into it are on {' and '.join(state.held_by)} now, so {account} "
+        f"does not take over the settings remembered for {_with_kept(entry)}."
+    )
+
+
+def _with_kept(entry: dict[str, Any]) -> str:
+    """A remembered entry's account, with the flags that give its rules and default account to another."""
+    kept = [
+        shlex.join([flag, value])
+        for flag, key in (("--rules", "rules"), ("--default-account", "default_account"))
+        if isinstance(value := entry.get(key), str)
+    ]
+    return f"{entry['account']} ({' '.join(kept)})" if kept else str(entry["account"])
+
+
+def _under_new_name(entry: dict[str, Any], account: str, known: dict[str, _State]) -> dict[str, Any]:
+    """A remembered entry's settings for the account that takes them over, with the former names it had.
+
+    The entry itself when the entries imported into its account are on others:
+    then those are its new name, and this is another account.
+    """
+    if (holders := known[_nfc(entry["account"])].held_by) and account not in holders:
+        return entry
+    kept = {key: value for key, value in entry.items() if key not in {"files", "importer", "unopened"}}
+    former = [_nfc(entry["account"]), *_names(entry, "replaces")]
+    return {**kept, "account": account, "replaces": [name for name in dict.fromkeys(former) if name != account]}
 
 
 def _recall_csv(
@@ -1549,6 +1803,7 @@ def _recall_csv(
     *,
     notes: list[str],
     config_notes: list[str],
+    ask: _AskLedger,
     skip: int | None = None,
     headerless: bool | None = None,
     keys_typed: bool = False,
@@ -1560,7 +1815,9 @@ def _recall_csv(
     an importer read this file last, or was the last one chosen for the header
     row, the answer names it instead (w1/745); not for `--csv` keys typed over
     the mapping (`keys_typed`). Entries of several accounts are refused, unless
-    one importer reads them all and so tells them apart itself.
+    one importer reads them all and so tells them apart itself, or the ledger
+    has only one of them left (`_standing_in`). An account typed for the first
+    time can take over the entry of one that is gone (`_taken_over`).
     Stale assumptions are repaired loudly: a remembered `sign=ledger` is
     dropped (sign is never re-applied across files) and an unreadable
     remembered `--rules` path degrades to an unruled import, each announced
@@ -1577,25 +1834,35 @@ def _recall_csv(
         return None
     digest = _source_sha256(source)
     forgotten = not _is_record(_config_record(file, reading=True))
+
+    def read(entries: Sequence[tuple[dict[str, Any], int | None]]) -> list[_Reading]:
+        return [
+            _Reading(entry, None, None, fits) if keys_typed else _reading(entry, digest, skip=fits, forgotten=forgotten)
+            for entry, fits in _one_per_account(entries, digest, mapping_only=keys_typed)
+        ]
+
+    known_here = _matching_entries(file, source, digest, skip=skip, headerless=headerless)
     matches = [
-        (entry, fits)
-        for entry, fits in _matching_entries(file, source, digest, skip=skip, headerless=headerless)
-        if account is None or _same_account(entry["account"], account)
+        (entry, fits) for entry, fits in known_here if account is None or _same_account(entry["account"], account)
     ]
-    if keys_typed and all(fits is None for _, fits in matches):
+    if keys_typed and matches and all(fits is None for _, fits in matches):
         return None
     if account is None:
         sharing = _sharing_entries(file, [entry for entry, fits in matches if fits is not None])
         matches += [(other, None) for other in sharing if all(other != entry for entry, _ in matches)]
-    readings = [
-        _Reading(entry, None, None, fits) if keys_typed else _reading(entry, digest, skip=fits, forgotten=forgotten)
-        for entry, fits in _one_per_account(matches, digest, mapping_only=keys_typed)
-    ]
+    readings = read(matches)
+    if account is not None and not readings:
+        taken = _taken_over(_nfc(account), read(known_here), ask, source=source, notes=notes)
+        readings = [taken] if taken is not None else []
     if not readings:
         return None
-    if len(readings) > 1 and (None in (importers := {reading.importer for reading in readings}) or len(importers) > 1):
-        raise _several_accounts(record, readings, keys_typed=keys_typed)
     reading = readings[0]
+    if len(readings) > 1:
+        if None in (importers := {reading.importer for reading in readings}) or len(importers) > 1:
+            reading = _standing_in(record, readings, ask, keys_typed=keys_typed)
+        else:
+            # One importer reads them all. The account it read last is the one its refusals can name.
+            reading = readings[-1]
     if (
         reading.missing is not None
         and not forgotten
@@ -1622,14 +1889,18 @@ def _recall_csv(
     return reading
 
 
-def _recall_ofx(file: Path, source: Path, account: str | None = None, *, notes: list[str]) -> dict[str, Any] | None:
+def _recall_ofx(
+    file: Path, source: Path, account: str | None = None, *, notes: list[str], ask: _AskLedger
+) -> dict[str, Any] | None:
     """A remembered `--ofx` run for this root ledger and OFX source account, if any.
 
     Returns the stored entry only when the file names exactly one source
     account (bank id and account id) and the memory holds it — and, when
     `--account` was typed, only when it names the same account. A typed
     account that differs recalls nothing: it wins for this run and the
-    memory is updated after. An entry for the same account number at
+    memory is updated after. When the ledger opens it, and has dropped or
+    closed the remembered one, it takes that one's settings over (w1/748).
+    An entry for the same account number at
     another bank, or a legacy one that cannot prove its bank, recalls
     nothing and is named in `notes` (w5/1031). An unreadable remembered
     `--rules` path degrades to an unruled import, announced in `notes`, as
@@ -1654,7 +1925,15 @@ def _recall_ofx(file: Path, source: Path, account: str | None = None, *, notes: 
                 )
         return None
     if account is not None and not _same_account(entry.get("account"), account):
-        return None
+        account = _nfc(account)
+        known = ask([account, _nfc(entry["account"])])
+        if known is None or not known[account].opened or not _left_behind(entry, known):
+            return None
+        taken = _under_new_name(entry, account, known)
+        notes.append(_new_name_note(entry, account, known, source, afresh="--ofx", taken=taken is not entry))
+        if taken is entry:
+            return None
+        entry = taken
     _usable_rules(entry, notes)
     return entry
 
@@ -1737,6 +2016,9 @@ def _remember_csv(
     importer: Path | None = None,
     chosen: bool = True,
     quiet: bool = False,
+    opened: Collection[str] = (),
+    idle: dict[str, list[str]] | None = None,
+    settled: bool = False,
 ) -> bool:
     """Persist what read a header row for an account, without re-reading a source already imported.
 
@@ -1746,6 +2028,15 @@ def _remember_csv(
     row; the file itself (`digest`) is remembered with what read it either way,
     so the run that follows a preview reads it the same (w1/745). Releases
     through 0.5.0 skip an entry without a mapping, and keep it.
+
+    `opened` are the accounts of `spec` the ledger was seen to open, and
+    `idle` the other accounts of the header row that it has dropped or closed,
+    with those that hold the entries imported into them. This account
+    `replaces` one whose entries it holds, one that had replaced it, and the
+    only one left when it was typed for the first time. A run that chose this
+    account over them (`settled`) passes over the rest, so the next one can
+    too. No entry is removed for them: the ledger may be on another branch
+    today (w1/748).
 
     A failed save is named in `notes` as well as on stderr, so the JSON
     envelope of the import that succeeded says its settings were not kept;
@@ -1758,6 +2049,7 @@ def _remember_csv(
         return False
     record = _csv_record(file)
     reader = str(importer) if importer is not None else None
+    account = _nfc(spec["account"])
     try:
         wanted = header_signature(headers)
         with _memory_lock(record):
@@ -1773,8 +2065,16 @@ def _remember_csv(
             # maps (w5/886).
             latest = next((entry for entry in stored if same_entry(entry)), None)
             if sign_change is not None:
-                spec = {**spec, **_signed(_sign_ledger_files(latest), sign_change[0], ledger=sign_change[1])}
+                spec = {**spec, **_signed(_sign_ledger_files(latest or spec), sign_change[0], ledger=sign_change[1])}
             entry = {**(latest or {}), **spec}
+            came_after = {_nfc(other["account"]) for other in stored if account in _names(other, "replaces")}
+            replaced = {name for other in stored if not same_entry(other) for name in _names(other, "replaces")}
+            idle = idle or {}
+            former = [name for name, holders in idle.items() if account in holders or name in came_after]
+            unclaimed = [name for name, holders in idle.items() if not holders and name not in replaced]
+            if latest is None and not former and len(unclaimed) == 1:
+                former = unclaimed
+            _name_accounts(entry, latest, opened, former, passed_over=idle if settled else ())
             mapped = isinstance(entry.get("mapping"), str)
             if not mapped and reader is None:
                 return False
@@ -1807,6 +2107,12 @@ def _remember_csv(
                     if reader is not None and not readers and not isinstance(other.get("mapping"), str):
                         continue
                     other = {**other, "files": readers}
+                for key in ("replaces", "passed_over"):
+                    if account in (listed := _names(other, key)):
+                        # It is in use again, so the header row is not the other account's alone.
+                        listed.remove(account)
+                        other = {name: value for name, value in other.items() if name != key}
+                        other |= {key: listed} if listed else {}
                 sources.append(other)
             if entry not in sources:
                 sources.append(entry)
@@ -1825,7 +2131,6 @@ def _remember_csv(
     # Shared by another account, the header row is refused without flags whatever was chosen.
     shared = any(header_signature(other["headers"]) == wanted for other in sources if other is not entry)
     if chosen and latest is not None and mapped and (was is None) != (now is None) and not shared:
-        account = spec["account"]
         taken = (
             f"Without flags, bea now reads this header row for {account} with these importers, not with the column "
             f"mapping it remembers. To go back to that, pass {_mapping_flags(entry)}."
@@ -1838,14 +2143,44 @@ def _remember_csv(
     return True
 
 
-def _mapping_flags(entry: dict[str, Any] | None) -> str:
+def _name_accounts(
+    entry: dict[str, Any],
+    latest: dict[str, Any] | None,
+    opened: Collection[str],
+    replaces: Collection[str],
+    *,
+    passed_over: Collection[str] = (),
+) -> None:
+    """Bring the lists of names in an entry (`_names`) up to date before it is saved; an empty one is not written."""
+    names = [_nfc(name) for name in (entry.get("account"), entry.get("default_account")) if isinstance(name, str)]
+    # Once seen open, always seen: a name the ledger has since dropped must not look like one that never was there.
+    before = [
+        _nfc(name)
+        for name in ((latest or {}).get("account"), (latest or {}).get("default_account"))
+        if isinstance(name, str)
+    ]
+    unopened = [
+        name
+        for name in names
+        if name not in opened and (name not in before or name in _names(latest or {}, "unopened"))
+    ]
+    former = [name for name in dict.fromkeys([*_names(entry, "replaces"), *replaces]) if name != names[0]]
+    passed = dict.fromkeys([*_names(entry, "passed_over"), *passed_over])
+    passed_over = [name for name in passed if name != names[0] and name not in former]
+    for key, listed in (("unopened", unopened), ("replaces", former), ("passed_over", passed_over)):
+        entry.pop(key, None)
+        if listed:
+            entry[key] = listed
+
+
+def _mapping_flags(entry: dict[str, Any], *, account: str | None = None) -> str:
     """The flags that read a header row by its columns: the mapping remembered for it, or `--csv auto`."""
-    mapping = entry.get("mapping") if entry is not None else None
-    account = shlex.quote(entry["account"]) if entry is not None else "ACCOUNT"
+    mapping = entry.get("mapping")
+    account = account or shlex.quote(entry["account"])
     return f"--csv {_shell_spec(mapping) if isinstance(mapping, str) else 'auto'} --account {account}"
 
 
-def _remember_ofx(file: Path, spec: dict[str, Any], notes: list[str]) -> bool:
+def _remember_ofx(file: Path, spec: dict[str, Any], notes: list[str], *, opened: Collection[str]) -> bool:
     """Persist a resolved OFX source account, replacing the entry for that account.
 
     Another bank's entry under the same account number is kept (w5/1031); a
@@ -1867,6 +2202,10 @@ def _remember_ofx(file: Path, spec: dict[str, Any], notes: list[str]) -> bool:
                 for entry in stored
                 if not (entry["acctid"] == acctid and _entry_identity(entry) in (identity, None))
             ]
+            latest = next((entry for entry in stored if _entry_identity(entry) == identity), None)
+            former = [_nfc(latest["account"]), *_names(latest, "replaces")] if latest is not None else []
+            spec = dict(spec)
+            _name_accounts(spec, latest, opened, former)
             atomic_write(record, json.dumps({"accounts": [*accounts, spec]}))
         return True
     except OSError as exc:
@@ -2076,6 +2415,9 @@ def import_entries(
     # next run without flags follows it (w1/745).
     source_digest: str | None = None
     statement_header: list[str] | None = None
+    recalled: _Reading | None = None
+    remembered: dict[str, Any] | None = None
+    headers: list[str] | None = None
     recalled_importer: _Reading | None = None
     ofx_to_remember: dict[str, Any] | None = None
     ofx_mode = ofx
@@ -2132,6 +2474,26 @@ def import_entries(
     carried_delimiter = chosen_delimiter
     typed_keys: Any = None
     sign_typed = False
+    # What the ledger says of remembered accounts, each asked for once: only a run whose header row belongs to
+    # another account than the one typed, or to several, pays for this second load (w1/748).
+    account_states: dict[str, _State] = {}
+
+    def ask_ledger(names: Sequence[str]) -> dict[str, _State] | None:
+        if asked := [name for name in names if name not in account_states]:
+            flags = [part for name in asked for part in ("--account", name)]
+            try:
+                answered = launch.helper_json(["remembered-accounts", "--file", str(file), *flags])
+            except BeaError:
+                return None  # The import loads the ledger too, and says what is wrong with it.
+            if not answered["complete"]:
+                return None
+            account_states.update((name, _State(**state)) for name, state in answered["accounts"].items())
+        return account_states
+
+    def flags_today(entry: dict[str, Any]) -> str:
+        """`_mapping_flags`, without the name of an account that the ledger no longer opens."""
+        known = ask_ledger([_nfc(entry["account"])])
+        return _mapping_flags(entry, account="ACCOUNT" if known is not None and _dropped(entry, known) else None)
 
     def beside_typed(part: str) -> str:
         """The `--csv` value a refusal or note prints to add `part`: what was typed, with `part` in place of its key.
@@ -2296,13 +2658,15 @@ def import_entries(
             _check_delimiter_conflict(flag_delimiter, peek.delimiter)
             if peek.delimiter is not None:
                 csv_delimiter = peek.delimiter
+            unused_notes: list[str] = []
             if (
                 _recall_csv(
                     file,
                     source,
                     csv_account,
-                    notes=[],
+                    notes=unused_notes,
                     config_notes=[],
+                    ask=ask_ledger,
                     skip=csv_skip,
                     headerless=typed_headerless,
                     keys_typed=True,
@@ -2313,6 +2677,7 @@ def import_entries(
                 sign_typed = any(part.partition("=")[0].strip() == "sign" for part in split_spec(csv_request))
                 csv_request = None
             else:
+                recall_notes += unused_notes
                 with preserve_settings_notes(failed_inference=True):
                     refuse_undecodable(source, csv_encoding, beside_typed)
                     csv_request = _inferred_mapping(
@@ -2344,7 +2709,7 @@ def import_entries(
         found_identities = _ofx_identities(source)
         ofx_identity = found_identities[0] if len(found_identities) == 1 else None
         if not ofx:
-            ofx_recalled = _recall_ofx(file, source, csv_account, notes=recall_notes)
+            ofx_recalled = _recall_ofx(file, source, csv_account, notes=recall_notes, ask=ask_ledger)
             if ofx_recalled is not None:
                 if recall_notes:
                     ofx_to_remember = ofx_recalled
@@ -2391,6 +2756,7 @@ def import_entries(
             csv_account,
             notes=recall_notes,
             config_notes=config_notes,
+            ask=ask_ledger,
             skip=csv_skip,
             headerless=typed_headerless,
             keys_typed=typed_keys is not None,
@@ -2656,7 +3022,6 @@ def import_entries(
             if transaction is not None:
                 with preserve_settings_notes():
                     _refuse_value_named(source, csv_request, mapping, transaction, csv_run_account)
-        headers: list[str] | None = None
         prior: dict[str, Any] | None = None
         if not remembered_run:
             # The entry this run replaces, read before the dates: a refresh
@@ -3037,7 +3402,7 @@ def import_entries(
                 # Another account may share the header row, and removing them would be
                 # refused in turn. A mapping saved for it reads more than `auto` does.
                 use = f"Pass --config {shlex.quote(str(config_path))} in place of {them} to use the importer"
-                instead = f"add {_mapping_flags(recalled_importer.entry)} to read {source.name} by its header row"
+                instead = f"add {flags_today(recalled_importer.entry)} to read {source.name} by its header row"
             elif _looks_like_ofx(source):
                 instead = (
                     "replace --config with --ofx to import it without an importer"
@@ -3105,6 +3470,34 @@ def import_entries(
         json_remembered = None
     if not ofx_mode:
         source_digest = _source_sha256(source)
+    # What memory supplied, for the engine to hold against the ledger it loads: names it no longer opens, and
+    # the header row's other accounts (w1/748).
+    chosen_over = recalled.others if recalled is not None else ()
+    supplied: dict[str, str] = {}
+    unseen: list[str] = []
+    if remembered_run:
+        if csv_account is None and csv_run_account is not None:
+            supplied[csv_run_account] = "--account"
+        if chosen_default_account is None and default_account is not None:
+            supplied[default_account] = "--default-account"
+        unseen = _names((ofx_recalled if ofx_mode else remembered) or {}, "unopened")
+    read_by = statement_header if not csv_mode else remembered["headers"] if remembered is not None else headers
+    same_header = _header_entries(file, read_by)
+    rivals = [other.entry for other in chosen_over] or same_header
+    if not csv_mode and not ofx_mode:
+        for entry in same_header:
+            if entry.get("importer") == str(config_path) and _nfc(entry["account"]) not in _names(entry, "unopened"):
+                supplied[entry["account"]] = str(config_path)
+    if supplied or rivals:
+        given = {
+            "source": recalled_source,
+            "accounts": supplied,
+            "rules": str(csv_rules_arg) if remembered_run and rules_file is None and csv_rules_arg else None,
+            "others": [entry["account"] for entry in rivals],
+            "unseen": [*unseen, *(name for entry in rivals for name in _names(entry, "unopened"))],
+            "chose": bool(chosen_over),
+        }
+        argv += ["--remembered", json.dumps(given)]
     try:
         preview = launch.helper_json(argv, writes="--apply" in argv, pass_fds=sorted(set(descriptor_fds)))
     except BeaError as exc:
@@ -3113,7 +3506,12 @@ def import_entries(
         # An importer that raised has no preview, only what it printed first —
         # shown ahead of the error it leads up to; JSON keeps it in error.result.
         if isinstance(exc.result, dict):
-            exc.result.pop("source_account", None)
+            for private in ("source_account", "opened_settings", "idle_accounts"):
+                exc.result.pop(private, None)
+            if recalled is not None and (in_use := exc.result.get("accounts_in_use")):
+                rivals = [other for other in chosen_over if _nfc(other.entry["account"]) in in_use]
+                record = _csv_record(file, reading=True)
+                raise _several_accounts(record, [recalled, *rivals], keys_typed=typed_keys is not None) from exc
             for note in exc.result.get("notes") or []:
                 output.note(str(note))
             if exc.result.get("importer_output"):
@@ -3137,10 +3535,15 @@ def import_entries(
             # Nothing on this command line chose the importer that cannot read the file.
             exc.details.append(
                 f"These importers read this header row last. To read {source.name} by its columns instead, pass "
-                f"{_mapping_flags(recalled_importer.entry)}."
+                f"{flags_today(recalled_importer.entry)}."
             )
         raise
     statement_account = preview.pop("source_account", None) or preview["account"]
+    opened_settings = preview.pop("opened_settings", None) or []
+    idle = {
+        name: holders or (account_states[name].held_by if name in account_states else [])
+        for name, holders in (preview.pop("idle_accounts", None) or {}).items()
+    }
     # Only a successful preview/apply commits settings. A rejected apply may
     # carry a preview in error.result, but must preserve the previous memory.
     if memory_note is not None:
@@ -3188,6 +3591,9 @@ def import_entries(
             digest=source_digest,
             chosen=csv_chosen,
             quiet=csv_to_remember is None and not csv_chosen,
+            opened=opened_settings,
+            idle=idle,
+            settled=bool(chosen_over),
         ):
             if csv_chosen:
                 _decide_mapping(file, kept["headers"])
@@ -3196,7 +3602,7 @@ def import_entries(
                 output.note(discarded_note)
     if (
         ofx_to_remember is not None
-        and _remember_ofx(file, ofx_to_remember, frontend_notes)
+        and _remember_ofx(file, ofx_to_remember, frontend_notes, opened=opened_settings)
         and discarded_note is not None
     ):
         frontend_notes.append(discarded_note)
@@ -3216,6 +3622,9 @@ def import_entries(
             importer=config_path,
             chosen=config is not None,
             quiet=config is None,
+            opened=opened_settings,
+            idle=idle,
+            settled=bool(chosen_over),
         )
 
     if context.current().json_output:

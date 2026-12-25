@@ -569,7 +569,8 @@ the category value, or `unmatched`), and JSON rows carry the same value in
 `rule`. List the categorization queue with
 `bea list transaction --flag '!'`, categorize, and re-import only after
 opening any missing accounts: a rule naming an account the ledger does not
-open fails validation with the `bea add open` command to run.
+open fails validation with the `bea add open` command to run (with a remembered
+rules file, the row also says to change the name there if the account was renamed).
 
 One rules file can serve every account of a ledger. A rule naming the
 `--account` being imported could only post a row against its own source, so
@@ -675,7 +676,8 @@ only one account uses those headers, the next import needs no flags. If checking
 kept separately and subsequent previews and applies require
 `--account ACCOUNT`; bea refuses to choose between them. Lines above the
 header row tell two accounts apart only when no `skip=` has read both. An
-account whose exports a [Python importer](#a-python-importer---config) reads counts as well.
+account whose exports a [Python importer](#a-python-importer---config) reads counts as well,
+and [one that was renamed or replaced](#a-renamed-or-replaced-account) does not.
 Always specify
 `--account` when importing from a new account, since headers alone cannot
 identify a bank account. A run whose `--account` or `--default-account` the
@@ -751,6 +753,41 @@ may name the importer the ledger relies on. The refusal names the file. Make
 it readable or delete it, or choose for that run with `--config FILE` or
 `--csv auto`.
 
+### A renamed or replaced account
+
+Remembered settings name an account as it was when they were saved. After it is
+renamed in the ledger, or closed because the bank replaced a card, a flag-free
+import stops with exit **2** and writes nothing. It asks for the account the
+export belongs to now, and names it when the ledger shows where the entries
+imported under the old name went. Pass it once:
+
+```bash norun
+# After Assets:Checking became Assets:Chase:Checking in the ledger.
+bea --file books/main.bean import february.csv --account Assets:Chase:Checking
+bea --file books/main.bean import march.csv --apply
+```
+
+The first `--account` that has no settings of its own for the header row takes
+over those of the one account there that the ledger no longer opens or has
+closed: its columns, `--rules`, `--default-account` and date format. bea does
+not ask whether the new account is at the same bank; a note says whose settings
+it took and lists them, and `--csv auto --account ACCOUNT` starts without them.
+Nothing is taken over from an account whose imported entries are on a third
+one, nor when several accounts are gone and nothing tells which of them this
+one was. A note then names their rules files.
+
+Later imports need no flags. An account that is not open in the ledger, or was
+closed before the file's first row, does not count among those that share a
+header row. The exception is a missing account that nothing ties to the one
+left: that one may be a second account at the same bank, so bea still asks for
+`--account`. The settings of the old name stay in the record, in case the
+ledger opens it again.
+
+Blocked rows ask for a remembered `--default-account` that is gone by its flag.
+When a `--config` importer still posts to an account the ledger has dropped,
+change the name in the importer. When part of the ledger did not load, bea
+cannot tell a missing account from an unread one, and takes nothing over.
+
 ## OFX without an importer (`--ofx`)
 
 An OFX or QFX export — the format banks offer beside CSV — imports with no
@@ -771,7 +808,9 @@ The first import previews every row; the account is remembered per OFX bank
 and account id (`BANKID` with `ACCTID`; a card statement has no bank), so
 `--apply` re-runs flag-free, as does next month's export from the same
 account. A mapping remembered for the same account number at another bank is
-not reused, and one saved before bea recorded the bank needs `--account` once. `--rules` match the statement text (merchant name, memo, and type
+not reused, and one saved before bea recorded the bank needs `--account` once.
+After the ledger renames or closes the account, `--account` with its successor
+[takes the settings over](#a-renamed-or-replaced-account); `--ofx --account ACCOUNT` starts without them. `--rules` match the statement text (merchant name, memo, and type
 joined with ` / `), `--default-account` catches the rest, and unmatched rows
 post to `<expenses root>:Uncategorized` with flag `!` for the review queue —
 the same mapping the CSV path uses. Pass `--ofx` to force the OFX path, for

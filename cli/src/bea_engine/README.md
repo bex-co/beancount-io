@@ -102,6 +102,7 @@ doing money arithmetic, and a float would silently round.
 | `balance --file PATH [ACCOUNT...]`  | filtered balances or the trial balance                     |
 | `init --file PATH --currency CCY --date DATE` | starter ledger creation                          |
 | `import --file PATH --source PATH`  | CSV/OFX/Beangulp extract, dedup preview, optional append   |
+| `remembered-accounts --file PATH --account NAME...` | `{"complete": true, "accounts": {name: {"opened", "closed", "held_by"}}}`: whether the ledger opens the accounts import memory names, and which accounts hold the entries imported into one it does not; `complete` is false when part of the ledger was not read |
 | `update --file PATH --type TYPE --request JSON [--into PATH] [--apply]` | rewrite entries in place: a preview diff, or the write |
 | `version`                           | `{"version": "0.1.0"}`                                     |
 
