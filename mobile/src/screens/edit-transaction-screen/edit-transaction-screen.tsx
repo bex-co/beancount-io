@@ -56,6 +56,7 @@ import CodeEditor, {
   type InsertSpec,
 } from "@/components/code-editor/code-editor";
 import { createEditorRecovery } from "@/components/code-editor/editor-recovery";
+import { servedEntryText } from "@/components/code-editor/editor-text";
 import {
   applyEditorEdit,
   createRevisionTracker,
@@ -226,8 +227,9 @@ const EditTransactionBody = ({
     resetRevisionTracker(revisionTrackerRef.current);
     shaRef.current = context.sha256sum;
     locationRef.current = entryLocation(context.entry);
-    recoveryRef.current.loaded(context.slice);
-    setDocumentSpec({ value: context.slice, epoch });
+    const text = servedEntryText(context.slice);
+    recoveryRef.current.loaded(text);
+    setDocumentSpec({ value: text, epoch });
     setHasUnsavedChanges(false);
     setInitialized(true);
   }, [data, initialized, shownSha]);
@@ -331,8 +333,9 @@ const EditTransactionBody = ({
     resetRevisionTracker(revisionTrackerRef.current);
     shaRef.current = context.sha256sum;
     locationRef.current = entryLocation(context.entry);
-    recoveryRef.current.loaded(context.slice);
-    setDocumentSpec({ value: context.slice, epoch });
+    const text = servedEntryText(context.slice);
+    recoveryRef.current.loaded(text);
+    setDocumentSpec({ value: text, epoch });
     setHasUnsavedChanges(false);
     setSaveError(null);
     setInsertSpec(null);

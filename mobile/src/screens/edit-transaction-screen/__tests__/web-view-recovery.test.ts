@@ -19,9 +19,7 @@ describe("Edit Transaction after the editor's web view is killed", () => {
   });
 
   it("keeps the loaded slice and the saved text for the recovery", () => {
-    expect(screen.includes("recoveryRef.current.loaded(context.slice);")).toBe(
-      true,
-    );
+    expect(screen.includes("recoveryRef.current.loaded(text);")).toBe(true);
     expect(screen.includes("recoveryRef.current.saved(content);")).toBe(true);
   });
 

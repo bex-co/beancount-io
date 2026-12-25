@@ -1,6 +1,11 @@
 import fs from "fs";
 import path from "path";
-import { EDITOR_LINE_SEPARATOR, editorText, pastedText } from "../editor-text";
+import {
+  EDITOR_LINE_SEPARATOR,
+  editorText,
+  pastedText,
+  servedEntryText,
+} from "../editor-text";
 import { withLineEnding } from "../../../common/ledger-file-content";
 
 // w21/815: CodeMirror's default separator broke lines at a lone carriage
@@ -41,6 +46,22 @@ describe("the editor's text", () => {
         'Text.of(editorText(documentSpec.savedValue).split("\\n"))',
       ),
     ).toBe(true);
+  });
+});
+
+// w23-routine/511; the screen's side is in its `windows-line-endings.test.ts`.
+describe("an entry's source as the server hands it over", () => {
+  it("loses the end of its last line break, and no other `\\r`", () => {
+    for (const [slice, text] of [
+      ['* "a\rb"\r\n  A:B\r', '* "a\rb"\n  A:B'],
+      // One line, and a line that ends in `\r\r\n`.
+      ["pad A:B A:C\r", "pad A:B A:C"],
+      ["a\r\r\nb\r\r", "a\r\nb\r"],
+      ["a\nb", "a\nb"],
+      ["", ""],
+    ]) {
+      expect(editorText(servedEntryText(slice))).toBe(text);
+    }
   });
 });
 
