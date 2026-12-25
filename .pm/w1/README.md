@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [739](./739.md) — USAGE's new-year recipe does not say the new file has lost its `custom` lines, so `FY2027` there reads the calendar year and the budgets are gone (A1; routine cli-qa, 2026-12-24)
 - [740](./740.md) — a card payment sent on 30 December and received on 2 January is booked twice in a new year's file: the opening balance has both sides, and the January row reads `new` (A1; loopx, 2026-12-24)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [632](./blocked/632.md) — Hosted capital gains (REST, GraphQL, MCP) have the same whole-number fallback from `4e6ae3c48`; mirror whatever 631 settles (A1; routine cli-qa, 2026-12-21; hosted half of 631, read from code) — **blocked:** fixed in `cbe2d51be`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy

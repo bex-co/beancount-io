@@ -314,6 +314,112 @@ def test_doc_examples(doc: str, tmp_path: Path, runner_env: dict[str, str]) -> N
     run_doc(doc, DOCS[doc], PLANS[doc], tmp_path, runner_env)
 
 
+# A club whose year ends in June, with one of every directive before its new year on 2026-07-01 (w1/739).
+CLUB_BY_HAND = """\
+option "title" "Club"
+option "operating_currency" "USD"
+plugin "beancount.plugins.noduplicates"
+"""
+CLUB = """
+2025-01-01 custom "fava-option" "fiscal-year-end" "12-31"
+2025-07-01 custom "fava-option" "fiscal-year-end" "06-30"
+2025-07-01 custom "budget" Expenses:Pitch "monthly" 100.00 USD
+2025-07-01 custom "budget" Expenses:Kit "monthly" 40.00 USD
+2025-07-01 custom "budget" Expenses:Club "monthly" 30.00 USD
+2025-07-01 commodity USD
+  name: "US Dollar"
+2025-07-01 query "dues" "SELECT sum(position) AS dues WHERE account = 'Income:Dues' AND date >= 2026-07-01"
+2025-07-01 open Assets:Bank USD
+2025-07-01 open Income:Dues USD
+2025-07-01 open Expenses:Pitch USD
+2025-07-01 open Expenses:Kit USD
+2025-07-01 open Expenses:Club USD
+2025-07-01 open Expenses:Club:Room USD
+2025-07-01 open Equity:Opening-Balances
+2025-07-01 event "location" "Leeds"
+2025-07-01 pad Assets:Bank Equity:Opening-Balances
+2025-07-02 balance Assets:Bank 500.00 USD
+2025-07-02 note Assets:Bank "Opened at the branch"
+2025-07-02 document Assets:Bank "statement.pdf"
+2025-07-03 price EUR 1.05 USD
+2025-07-04 price EUR 1.08 USD
+
+2025-09-05 * "Dues 2025/26"
+  Assets:Bank  900.00 USD
+  Income:Dues
+
+2026-06-01 close Expenses:Kit
+2026-06-01 close Expenses:Club
+
+2026-08-10 * "Dues 2026/27"
+  Assets:Bank  1000.00 USD
+  Income:Dues
+
+2026-09-01 * "Pitch hire"
+  Expenses:Pitch  250.00 USD
+  Assets:Bank
+
+2027-01-01 custom "budget" Expenses:Pitch "monthly" 120.00 USD
+"""
+
+
+def test_the_new_year_recipe_keeps_what_the_new_file_reads(tmp_path: Path, runner_env: dict[str, str]) -> None:
+    """The recipe followed on a June year end: FY2027 reads the same in both files (w1/739)."""
+    env = {**runner_env, "BEA_CONFIG_DIR": str(tmp_path / "cfg")}
+    books = tmp_path / "books"
+    books.mkdir()
+    (books / "statement.pdf").touch()
+    (books / "main.bean").write_text(CLUB_BY_HAND + CLUB)
+    section = DOCS["USAGE.md"].read_text().partition("### Start a new year in its own file\n")[2].partition("\n### ")[0]
+    recipe = re.search(r"^```bash\n(.*?)^```$", section, re.S | re.M)
+    assert recipe
+
+    def bea(command: str) -> str:
+        result = run_script(command, books, env)
+        assert result.returncode == 0, result.stderr
+        return result.stdout
+
+    def kinds(file: str) -> dict[str, int]:
+        table = bea(
+            f"bea --file {file} query --format csv "
+            '"SELECT type, count(*) FROM #entries WHERE date < 2026-07-01 GROUP BY type"'
+        )
+        return {kind: int(count) for kind, count in (line.split(",") for line in table.splitlines()[1:])}
+
+    bea(recipe[1].replace("2027-01-01", "2026-07-01"))
+    old, new = kinds("main.bean"), kinds("2027.bean")
+    assert len(old) == 12, "the ledger holds one of every directive"
+    # What applies to the new year is there, and the section names the rest as left behind.
+    assert {kind: new.get(kind, 0) for kind in ("commodity", "custom", "query")} == {
+        kind: old[kind] for kind in ("commodity", "custom", "query")
+    }
+    history = section.partition("The rest is history")[2]
+    assert all(f"`{kind}`" in history for kind in old if new.get(kind, 0) < old[kind])
+    assert set(old) - set(new) == {"balance", "close", "document", "event", "note", "pad"}
+
+    # The two steps the section leaves to do by hand: a closed account's budget goes, unless an account under it
+    # is open, and the lines the export lacks come.
+    new_file = books / "2027.bean"
+    assert "Expenses:Kit" in bea("bea --file 2027.bean report budget -t FY2027")
+    kept = [line for line in new_file.read_text().splitlines(keepends=True) if '"budget" Expenses:Kit' not in line]
+    new_file.write_text(CLUB_BY_HAND + "".join(kept))
+    bea("bea --file 2027.bean check")
+    for command, shown in {
+        "report income-statement -t FY2027": ["2026-07-01 through 2027-06-30", "Net Profit: 750.00 USD"],
+        "report budget -t FY2027": [
+            "2026-07-01 through 2027-06-30",
+            "Expenses:Pitch  100.00 USD",
+            "Expenses:Pitch  120.00 USD",
+            "Expenses:Club   30.00 USD",
+        ],
+        "report balance-sheet -t FY2027": ["2,150.00 USD"],
+        "query '.run dues'": ["-1000.00 USD"],
+    }.items():
+        answer = bea(f"bea --file 2027.bean {command}")
+        assert answer == bea(f"bea --file main.bean {command}")
+        assert all(fragment in answer for fragment in shown), answer
+
+
 def write_doc(tmp_path: Path, body: str) -> Path:
     path = tmp_path / "SYN.md"
     path.write_text(body)

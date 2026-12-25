@@ -1430,6 +1430,8 @@ quotient's digits: one that does not come out even, such as what is left of a
 `{{100.00 USD}}` lot of 3 after one is sold, and an opening balance that a
 later whole-number `balance` needs to the digit. `SELECT` tables, `--format csv`
 and `--json` give these sums as before.
+Other directives dated before an `OPEN ON` are not printed, though some still
+apply: [what to copy](#start-a-new-year-in-its-own-file).
 When included directives use default root names, the export switches `name_*`
 options around those directives without changing their result order, then
 restores the root ledger's names at the end. A directive needing both the
@@ -1715,6 +1717,8 @@ does not include the encrypted files in `skipped`.
 ```bash
 # Everything before 2027 becomes one opening entry per account; 2027's entries follow
 bea query "PRINT FROM OPEN ON 2027-01-01" -o 2027.bean
+# The older directives that still apply: fiscal year end, budgets, commodities, stored queries
+bea query "PRINT FROM date < 2027-01-01 AND type IN ('commodity', 'custom', 'query')" >> 2027.bean
 bea --file 2027.bean check
 bea --file 2027.bean balance
 ```
@@ -1722,10 +1726,26 @@ bea --file 2027.bean balance
 `2027.bean` is a ledger of its own, so add the new year's entries to it and do
 not `include` it from the old ledger, which would count every balance twice.
 Each lot keeps its cost, date and label. Income and expense accounts start the
-year at zero, with their earlier total in `Equity:Earnings:Previous`. Copy by
-hand what the file does not carry: `operating_currency`, `title` and any other
-option, `plugin` lines, and the `commodity` directives and stored queries dated
-before the new year.
+year at zero, with their earlier total in `Equity:Earnings:Previous`. If your
+year starts on another day, give that day in both commands, such as
+`2026-07-01`.
+
+The second command is needed because `OPEN ON` leaves out every `custom` and
+`commodity` directive and stored `query` dated before the new year. Without the
+`fiscal-year-end` line, `-t FY2027` in the new file means the calendar year, and
+without the `budget` lines it has no budget. Two things are left to do by hand:
+
+- Delete a `budget` line if its account and every account under it were closed
+  before the new year. The new file has no `close` for them, so it would go on
+  counting that budget.
+- Copy the `plugin` lines, and the `option` lines `2027.bean` lacks, such as
+  `operating_currency` and `title`.
+
+The rest is history and stays in the old file: every `transaction`, `balance`,
+`pad`, `note`, `document` and `event` dated before the new year, each `price`
+but the last of its pair, and the `open` and `close` of an account closed by
+then. To keep the old events too, add `'event'` to the list in the second
+command.
 
 The first download of the year usually reaches back into the old one. Those
 rows are in the opening balance already, so `bea import` holds each back as a
