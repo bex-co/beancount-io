@@ -1,7 +1,5 @@
 import { useCallback, useState } from "react";
 import {
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -28,12 +26,12 @@ import {
   selectServerUrl,
 } from "@/common/server-url-actions";
 import { serverUrlOverrideVar } from "@/common/vars/server-url";
+import { AboveKeyboardView } from "@/components/above-keyboard-view";
 import { Button } from "@/components/button";
 import { PressableScale } from "@/components/pressable-scale";
 import { createConnectionTestGate } from "./connection-test-gate";
 import { connectionTone } from "./connection-tone";
 import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
-import { useStackKeyboardOffset } from "@/common/hooks/use-stack-keyboard-offset";
 import { InlineError } from "@/components/inline-error";
 
 /** How far the title may shrink to stay on one line, as the tab header's. */
@@ -189,7 +187,6 @@ export function ServerSettingsScreen(): JSX.Element {
   const theme = useTheme().colorTheme;
   const styles = getStyles(theme);
   const { t } = useTranslations();
-  const keyboardVerticalOffset = useStackKeyboardOffset();
   const override = useReactiveVar(serverUrlOverrideVar);
   const activeUrl = override ?? defaultRuntimeServerUrl();
   const [url, setUrl] = useState(activeUrl);
@@ -303,11 +300,7 @@ export function ServerSettingsScreen(): JSX.Element {
       <Stack.Screen
         options={{ headerShown: true, title: t("serverSettings") }}
       />
-      <KeyboardAvoidingView
-        style={styles.screen}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={keyboardVerticalOffset}
-      >
+      <AboveKeyboardView style={styles.screen}>
         <ScrollView
           {...fieldInView}
           contentContainerStyle={styles.content}
@@ -433,7 +426,7 @@ export function ServerSettingsScreen(): JSX.Element {
             </Text>
           </PressableScale>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </AboveKeyboardView>
     </SafeAreaView>
   );
 }

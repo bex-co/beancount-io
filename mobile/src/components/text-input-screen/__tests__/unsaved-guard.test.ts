@@ -65,7 +65,6 @@ function openScreen(multiline: boolean, initialValue?: string) {
       Pressable: "Pressable",
       ScrollView: "ScrollView",
       Text: "Text",
-      KeyboardAvoidingView: "KeyboardAvoidingView",
       Platform: { OS: "ios" },
       useWindowDimensions: () => ({ fontScale: 1 }),
     },
@@ -93,8 +92,8 @@ function openScreen(multiline: boolean, initialValue?: string) {
       leadingInputTextAlign: () => "left",
       letterSpacing: (n: number) => n,
     },
-    "@/common/hooks/use-stack-keyboard-offset": {
-      useStackKeyboardOffset: () => 0,
+    "@/components/above-keyboard-view": {
+      AboveKeyboardView: "AboveKeyboardView",
     },
     "@/common/hooks/use-top-on-new-search": {
       useTopOnNewSearch: () => undefined,

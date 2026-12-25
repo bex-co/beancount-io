@@ -27,7 +27,7 @@ describe("lists searched with the keyboard up", () => {
     });
   }
 
-  // w21/319: the multiline layout's KeyboardAvoidingView already shrinks the
+  // w21/319: the multiline layout's AboveKeyboardView already shrinks the
   // list by the keyboard, so the scroll view must not inset for it again.
   it("insets the suggestions only where nothing else avoids the keyboard", () => {
     const source = compact("components/text-input-screen/index.tsx");
@@ -37,9 +37,6 @@ describe("lists searched with the keyboard up", () => {
       ),
     ).toBe(true);
     expect(source.includes('keyboardDismissMode="on-drag"')).toBe(true);
-    expect(
-      source.includes('behavior={Platform.OS==="ios"?"padding":undefined}'),
-    ).toBe(true);
   });
 
   it("drops the picker's fixed padding for the inset", () => {
@@ -62,6 +59,20 @@ describe("lists searched with the keyboard up", () => {
     ).toBe(true);
     expect(source.includes('keyboardDismissMode="interactive"')).toBe(true);
   });
+
+  // w23-routine/508: React Native's own view kept the last 10 pt under the
+  // keyboard. The body around the form or the box is the shared one.
+  for (const file of [
+    "components/text-input-screen/index.tsx",
+    "screens/profile/profile-screen.tsx",
+    "screens/welcome/server-settings-screen.tsx",
+  ]) {
+    it(`${file} ends above the keyboard`, () => {
+      const source = compact(file);
+      expect(source.includes("<AboveKeyboardView")).toBe(true);
+      expect(source.includes("<KeyboardAvoidingView")).toBe(false);
+    });
+  }
 
   // w23-routine/500: iOS does not follow the field when the text size changes.
   // w23-routine/503: and it scrolls the form to its top for a tap on the header.

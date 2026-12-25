@@ -3,8 +3,6 @@ import { useApolloClient } from "@apollo/client";
 import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
 import { renameLedgerOwner } from "@/common/vars/rename-ledger-owner";
 import {
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -29,7 +27,6 @@ import { useLedgerDirectory } from "@/common/ledger-directory/ledger-directory-p
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useToast } from "@/common/hooks";
 import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
-import { useStackKeyboardOffset } from "@/common/hooks/use-stack-keyboard-offset";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
   fontSizes,
@@ -42,6 +39,7 @@ import { contentColumn } from "@/common/content-column";
 import { LEADING_TEXT_ALIGN, leadingInputTextAlign } from "@/common/rtl";
 import { isGravatarUrl } from "@/common/user-display";
 import type { ColorTheme } from "@/types/theme-props";
+import { AboveKeyboardView } from "@/components/above-keyboard-view";
 import { Button } from "@/components/button";
 import { CardLoadFailure } from "@/components/card-load-failure";
 import { LoadingTile } from "@/components/loading-tile";
@@ -227,7 +225,6 @@ export function ProfileScreen(): JSX.Element {
   const client = useApolloClient();
   const [saved, setSaved] = useState(false);
   const [avatarFallback, setAvatarFallback] = useState(false);
-  const keyboardVerticalOffset = useStackKeyboardOffset();
   const screenOptions = useMemo(() => ({ title: t("profile") }), [t]);
 
   const savedValues: ProfileValues = useMemo(
@@ -483,11 +480,7 @@ export function ProfileScreen(): JSX.Element {
   return (
     <SafeAreaView style={styles.container} edges={["bottom"]}>
       <Stack.Screen options={screenOptions} />
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        keyboardVerticalOffset={keyboardVerticalOffset}
-      >
+      <AboveKeyboardView style={styles.flex}>
         {body}
         {user ? (
           <ProfileFooter
@@ -499,7 +492,7 @@ export function ProfileScreen(): JSX.Element {
             onSave={() => void onSubmit()}
           />
         ) : null}
-      </KeyboardAvoidingView>
+      </AboveKeyboardView>
     </SafeAreaView>
   );
 }

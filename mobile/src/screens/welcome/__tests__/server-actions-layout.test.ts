@@ -59,8 +59,6 @@ function loadServerSettings(): any {
         };
       if (id === "react-native")
         return {
-          KeyboardAvoidingView: "KeyboardAvoidingView",
-          Platform: { OS: "ios" },
           ScrollView: "ScrollView",
           StyleSheet: { create: (styles: unknown) => styles },
           Text: "Text",
@@ -105,8 +103,8 @@ function loadServerSettings(): any {
       if (id === "./connection-tone") return connectionTone;
       if (id === "@/common/hooks/use-focused-field-in-view")
         return { useFocusedFieldInView: () => ({}) };
-      if (id === "@/common/hooks/use-stack-keyboard-offset")
-        return { useStackKeyboardOffset: () => 0 };
+      if (id === "@/components/above-keyboard-view")
+        return { AboveKeyboardView: "AboveKeyboardView" };
       if (id === "@/components/inline-error")
         return { InlineError: "InlineError" };
       throw new Error(`Unexpected dependency: ${id}`);

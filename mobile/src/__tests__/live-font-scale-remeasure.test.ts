@@ -1763,7 +1763,6 @@ describe("TextInputScreen live font-scale remeasurement", () => {
       },
       TextInput: "TextInput",
       Pressable: "Pressable",
-      KeyboardAvoidingView: "KeyboardAvoidingView",
       Platform: { OS: "ios" },
     },
     "@/common/theme": partial({
@@ -1798,8 +1797,8 @@ describe("TextInputScreen live font-scale remeasurement", () => {
       leadingInputTextAlign: () => "left",
       letterSpacing: (n: number) => n,
     },
-    "@/common/hooks/use-stack-keyboard-offset": {
-      useStackKeyboardOffset: () => 0,
+    "@/components/above-keyboard-view": {
+      AboveKeyboardView: "AboveKeyboardView",
     },
     "./match-suggestions": require("../components/text-input-screen/match-suggestions"),
     "@/common/clean-free-text": require("../common/clean-free-text"),
@@ -1900,7 +1899,7 @@ describe("TextInputScreen live font-scale remeasurement", () => {
     expect(backCalls.length).toBe(1);
   });
 
-  it("remounts labels in multiline Narration mode without unmounting KeyboardAvoidingView or TextInput", () => {
+  it("remounts labels in multiline Narration mode without unmounting AboveKeyboardView or TextInput", () => {
     const baseProps = {
       initialValue: "Groceries",
       headerTitle: "Narration",
@@ -1920,7 +1919,7 @@ describe("TextInputScreen live font-scale remeasurement", () => {
     expect(saveNodeOf(enlarged).text.props.key).not.toEqual(
       saveNodeOf(before).text.props.key,
     );
-    for (const type of ["KeyboardAvoidingView", "TextInput"]) {
+    for (const type of ["AboveKeyboardView", "TextInput"]) {
       for (const node of findAll(enlarged, ofType(type))) {
         expect(node.props.key).toBe(undefined);
       }
@@ -2235,7 +2234,6 @@ describe("ProfileScreen live font-scale remeasurement", () => {
   const { ProfileScreen } = load("screens/profile/profile-screen.tsx", {
     "react-native": {
       ...reactNative,
-      KeyboardAvoidingView: "KeyboardAvoidingView",
       Platform: { OS: "ios" },
       Pressable: "Pressable",
       TextInput: "TextInput",
@@ -2318,8 +2316,8 @@ describe("ProfileScreen live font-scale remeasurement", () => {
     },
     "@/common/hooks/use-theme-style": themeHooks,
     "@/common/hooks": { useToast: () => ({ showToast() {} }) },
-    "@/common/hooks/use-stack-keyboard-offset": {
-      useStackKeyboardOffset: () => 0,
+    "@/components/above-keyboard-view": {
+      AboveKeyboardView: "AboveKeyboardView",
     },
     "@/common/hooks/use-translations": {
       useTranslations: () => ({ t: (key: string) => labels[key] ?? key }),
@@ -2406,11 +2404,11 @@ describe("ProfileScreen live font-scale remeasurement", () => {
       expect(textsRestored[index].props.key).toEqual(node.props.key);
     });
 
-    // SafeAreaView, KeyboardAvoidingView, ScrollView, and TextInput must stay
+    // SafeAreaView, AboveKeyboardView, ScrollView, and TextInput must stay
     // mounted across live scale changes so unsaved edits and focus survive.
     for (const type of [
       "SafeAreaView",
-      "KeyboardAvoidingView",
+      "AboveKeyboardView",
       "ScrollView",
       "TextInput",
     ]) {
