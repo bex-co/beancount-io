@@ -327,6 +327,12 @@ const faAiAgent: Record<string, TranslationEntry> = {
     description:
       "Short status label beside the stop button while a response is generating",
   },
+  "aiAgent.replyCutOff": {
+    message:
+      "این پاسخ پیش از کامل شدن متوقف شد. بخواهید ادامه دهد یا پرسش مشخص‌تری مطرح کنید.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
   "aiAgent.restorePrompt": {
     message: "بازیابی پرسش",
     description:

@@ -305,6 +305,12 @@ const zhAiAgent: Record<string, TranslationEntry> = {
     description:
       "Short status label beside the stop button while a response is generating",
   },
+  "aiAgent.replyCutOff": {
+    message:
+      "这条回复没有写完就停止了。你可以让它继续，或把问题问得更具体一些。",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
   "aiAgent.restorePrompt": {
     message: "恢复问题",
     description:

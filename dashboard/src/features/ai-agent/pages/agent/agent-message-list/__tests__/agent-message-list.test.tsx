@@ -51,6 +51,32 @@ const parsedReceipt = {
   },
 } as const;
 
+describe("AgentMessageList before the reply has any content", () => {
+  // The model's thinking arrives as a reasoning part with no text.
+  const thinking = streamingMessage([
+    { type: "step-start" },
+    { type: "reasoning", text: "", state: "streaming" },
+  ]);
+  const typing = (container: HTMLElement) =>
+    container.querySelectorAll("[data-typing-indicator]");
+
+  it("shows the typing indicator while the model thinks", () => {
+    const { container } = renderList(thinking);
+    expect(typing(container)).toHaveLength(1);
+  });
+
+  it("drops it once text arrives or the reply ends", () => {
+    const answered = renderList(
+      streamingMessage([
+        ...thinking.parts,
+        { type: "text", text: "About $4.50." },
+      ]),
+    );
+    expect(typing(answered.container)).toHaveLength(0);
+    expect(typing(renderList(thinking, false).container)).toHaveLength(0);
+  });
+});
+
 describe("AgentMessageList tool activity", () => {
   it("settles unfinished read and approval tools when their reply ends", async () => {
     const user = userEvent.setup();

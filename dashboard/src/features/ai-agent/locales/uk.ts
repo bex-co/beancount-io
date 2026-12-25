@@ -367,6 +367,12 @@ const ukAiAgent: Record<string, TranslationEntry> = {
     description:
       "Short status label beside the stop button while a response is generating",
   },
+  "aiAgent.replyCutOff": {
+    message:
+      "Ця відповідь зупинилася, не завершившись. Попросіть продовжити або поставте конкретніше запитання.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
   "aiAgent.restorePrompt": {
     message: "Відновити запит",
     description:

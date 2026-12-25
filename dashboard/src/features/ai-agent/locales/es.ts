@@ -347,6 +347,12 @@ const esAiAgent: Record<string, TranslationEntry> = {
     description:
       "Short status label beside the stop button while a response is generating",
   },
+  "aiAgent.replyCutOff": {
+    message:
+      "Esta respuesta se detuvo antes de terminar. Pide que continúe o haz una pregunta más concreta.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
   "aiAgent.restorePrompt": {
     message: "Restaurar consulta",
     description:

@@ -327,6 +327,12 @@ const nlAiAgent: Record<string, TranslationEntry> = {
     description:
       "Short status label beside the stop button while a response is generating",
   },
+  "aiAgent.replyCutOff": {
+    message:
+      "Dit antwoord stopte voordat het klaar was. Vraag om verder te gaan of stel een gerichtere vraag.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
   "aiAgent.restorePrompt": {
     message: "Vraag herstellen",
     description:

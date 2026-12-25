@@ -368,6 +368,12 @@ const skAiAgent: Record<string, TranslationEntry> = {
     description:
       "Short status label beside the stop button while a response is generating",
   },
+  "aiAgent.replyCutOff": {
+    message:
+      "Táto odpoveď sa zastavila skôr, než bola dokončená. Požiadajte o pokračovanie alebo položte konkrétnejšiu otázku.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
   "aiAgent.restorePrompt": {
     message: "Obnoviť otázku",
     description:

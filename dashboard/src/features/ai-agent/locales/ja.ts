@@ -304,6 +304,12 @@ const jaAiAgent: Record<string, TranslationEntry> = {
     description:
       "Short status label beside the stop button while a response is generating",
   },
+  "aiAgent.replyCutOff": {
+    message:
+      "この回答は途中で停止しました。続きを依頼するか、質問をより具体的にしてください。",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
   "aiAgent.restorePrompt": {
     message: "入力を復元",
     description:

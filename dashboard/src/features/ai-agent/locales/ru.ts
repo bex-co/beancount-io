@@ -367,6 +367,12 @@ const ruAiAgent: Record<string, TranslationEntry> = {
     description:
       "Short status label beside the stop button while a response is generating",
   },
+  "aiAgent.replyCutOff": {
+    message:
+      "Этот ответ прервался, не завершившись. Попросите продолжить или задайте более конкретный вопрос.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
   "aiAgent.restorePrompt": {
     message: "Восстановить запрос",
     description:

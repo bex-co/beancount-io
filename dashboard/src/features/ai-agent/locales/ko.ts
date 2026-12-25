@@ -304,6 +304,12 @@ const koAiAgent: Record<string, TranslationEntry> = {
     description:
       "Short status label beside the stop button while a response is generating",
   },
+  "aiAgent.replyCutOff": {
+    message:
+      "답변이 완료되기 전에 중단되었습니다. 계속해 달라고 요청하거나 더 구체적으로 질문해 주세요.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
   "aiAgent.restorePrompt": {
     message: "프롬프트 복원",
     description:

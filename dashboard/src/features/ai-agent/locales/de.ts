@@ -327,6 +327,12 @@ const deAiAgent: Record<string, TranslationEntry> = {
     description:
       "Short status label beside the stop button while a response is generating",
   },
+  "aiAgent.replyCutOff": {
+    message:
+      "Diese Antwort wurde vorzeitig beendet. Bitten Sie um die Fortsetzung oder stellen Sie eine enger gefasste Frage.",
+    description:
+      "Notice above the message box when the assistant's last reply ended early",
+  },
   "aiAgent.restorePrompt": {
     message: "Eingabe wiederherstellen",
     description:

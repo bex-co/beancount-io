@@ -199,6 +199,9 @@ export function AgentMessageList({
                 <SentFileParts parts={message.parts} />
               )}
 
+              {/* The model thinks before it writes, and sends no text for it. */}
+              {isStreaming && displayBlocks.length === 0 && <TypingIndicator />}
+
               {displayBlocks.map((block, blockIndex, blocks) => {
                 if (block.type === "text") {
                   // Only the trailing text block of the streaming message still

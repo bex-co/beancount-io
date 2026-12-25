@@ -106,6 +106,7 @@ export function AgentPageImpl() {
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const isAutoScrollingRef = useRef(false);
   const [shouldAutoScroll, setShouldAutoScroll] = useState(true);
+  const [replyCutOff, setReplyCutOff] = useState(false);
 
   const i18nRef = useRef(i18n);
   i18nRef.current = i18n;
@@ -172,6 +173,21 @@ export function AgentPageImpl() {
     transport,
     messages: initialMessages,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
+    onFinish: ({ message, finishReason, isAbort, isError }) => {
+      // "tool-calls" with nothing to approve is a turn that ran out of steps.
+      const outOfSteps =
+        finishReason === "tool-calls" &&
+        !message.parts.some(
+          (part) => isToolUIPart(part) && part.state === "approval-requested",
+        );
+      setReplyCutOff(
+        !isAbort &&
+          !isError &&
+          (finishReason === "length" ||
+            finishReason === "content-filter" ||
+            outOfSteps),
+      );
+    },
     onError: (chatError) => {
       if (
         chatError instanceof DOMException &&
@@ -211,6 +227,7 @@ export function AgentPageImpl() {
     setStagedFiles([]);
     setInput("");
     submittedQuestion.current = undefined;
+    setReplyCutOff(false);
     setShouldAutoScroll(true);
     clearError?.();
     setMessages?.(initialMessages);
@@ -349,6 +366,7 @@ export function AgentPageImpl() {
 
     setShouldAutoScroll(true);
     submittedQuestion.current = input.trim();
+    setReplyCutOff(false);
     void sendMessage({ role: "user", parts });
     setInput("");
   };
@@ -482,6 +500,11 @@ export function AgentPageImpl() {
     <>
       {sessionNotice}
       {errorAlert}
+      {replyCutOff && !isLoading && !error ? (
+        <p role="status" className="mb-2.5 text-sm text-muted-foreground">
+          {t("aiAgent.replyCutOff")}
+        </p>
+      ) : null}
     </>
   );
 
