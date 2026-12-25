@@ -1,7 +1,7 @@
 import type { ApolloClient } from "@apollo/client";
 import { describe, expect, it } from "vitest";
 import { base64Decode, base64Encode } from "@/common/lib/utils/encode";
-import { includeNewFile } from "../include-new-file";
+import { canIncludeNewFile, includeNewFile } from "../include-new-file";
 
 /** What `main.bean` holds once `new.bean` is included; null when not written. */
 async function mainAfterInclude(main: string): Promise<string | null> {
@@ -33,6 +33,25 @@ async function mainAfterInclude(main: string): Promise<string | null> {
   });
   return written;
 }
+
+// `new.BEAN` got no offer and no warning, so its entries were left out of the
+// ledger in silence (w23-routine/517).
+describe("which new files can be included", () => {
+  it.each([
+    ["new.bean", true],
+    ["new.BEAN", true],
+    ["notes.Beancount", true],
+    ["books/2026.BeAn", true],
+    ["books/MAIN.BEAN", true],
+    ["main.bean", false],
+    ["MAIN.BEAN", false],
+    ["Main.Bean", false],
+    ["notes.TXT", false],
+    ["new.BEAN.bak", false],
+  ])("%s: %s", (path, included) => {
+    expect(canIncludeNewFile(path)).toBe(included);
+  });
+});
 
 // Beancount ends a line at `\n` only. A lone `\r` is text, as in a narration
 // left by an import; written as a line break, it joined the include to the next

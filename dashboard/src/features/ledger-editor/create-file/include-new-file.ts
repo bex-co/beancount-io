@@ -13,8 +13,11 @@ import {
 
 export const ENTRY_POINT = "main.bean";
 
+/** An include loads a file whatever the letter case of its extension. */
 export function canIncludeNewFile(path: string): boolean {
-  return /\.(bean|beancount)$/.test(path) && path !== ENTRY_POINT;
+  return (
+    /\.(bean|beancount)$/i.test(path) && path.toLowerCase() !== ENTRY_POINT
+  );
 }
 
 const INCLUDE = /^[ \t]*include[ \t]+"([^"]*)"/;

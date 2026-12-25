@@ -607,7 +607,11 @@ export async function gateFileWrite(
   return dryRun ? current : projection;
 }
 
-const LEDGER_FILE = /\.(bean|beancount)$/u;
+/**
+ * A ledger file by its name, in any letter case: an include loads `new.BEAN`
+ * as it loads `new.bean`, so an orphan of either name leaves its entries out.
+ */
+const LEDGER_FILE = /\.(bean|beancount)$/iu;
 
 /**
  * The ledger files a write creates or rewrites that no loaded file includes

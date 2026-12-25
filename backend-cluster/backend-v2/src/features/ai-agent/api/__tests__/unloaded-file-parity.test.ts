@@ -182,6 +182,28 @@ describe("a ledger file nothing includes", () => {
   });
 });
 
+// `new.BEAN` was left out of the list on every surface, though an include
+// loads it like `new.bean` (w23-routine/517).
+describe("a ledger file nothing includes whose extension has capitals", () => {
+  it.each(["qa-x/ORPHAN.BEAN", "notes.Beancount"])(
+    "%s is named by MCP, REST and GraphQL",
+    async (path) => {
+      const f = await fixture();
+      try {
+        const mcp = await f.mcp(path, false);
+        expect(mcp.notLoaded).toEqual([path]);
+        expect(mcp.summary).toContain(
+          `${path} is not included by any loaded file`,
+        );
+        expect((await f.rest(path, false)).notLoaded).toEqual([path]);
+        expect(await f.gql(path)).toMatchObject({ notLoaded: [path] });
+      } finally {
+        await f.close();
+      }
+    },
+  );
+});
+
 describe("a ledger file an include reaches", () => {
   it("is named by no surface", async () => {
     const f = await fixture();
@@ -221,6 +243,18 @@ describe("unloadedLedgerFiles", () => {
       ),
     ).toEqual([]);
     expect(projectedSourceFiles).not.toHaveBeenCalled();
+  });
+
+  it("names only the ledger files no include or glob loads", async () => {
+    expect(
+      await ask(
+        ["new.BEAN", "books/2026.BEAN", "MAIN.BEAN", "notes.TXT"].map(
+          (path) => ({ path, content: "x" }),
+        ),
+        // The closure of `include "books/*"` in main.bean.
+        async () => ["books/2026.BEAN", "main.bean"],
+      ),
+    ).toEqual(["new.BEAN", "MAIN.BEAN"]);
   });
 
   it("names nothing when the ledger service cannot answer", async () => {
