@@ -1,17 +1,18 @@
-name: CI (cli) runner retry
+name: CI runner retry
 
-# Re-runs a failed `CI (cli install)` run on main once when every job that did not
-# pass is one GitHub never gave a runner: cancelled after about 15 minutes with
+# Re-runs a failed `CI (cli install)` or `CI` (mobile) run on main once when every
+# job that did not pass is one GitHub never gave a runner: cancelled after about 15 minutes with
 # no runner and no steps, annotated "The job was not acquired by Runner of type
 # hosted even after multiple attempts". Hosted macOS arm64 capacity does this
-# to the `installation` legs (w1/400, w1/510); no code change can clear it.
+# to the `installation` legs (w1/400, w1/510) and to mobile's store artwork job
+# (w23-routine/274); no code change can clear it.
 #
 # A job that started and failed is never retried, so a real failure, on macOS
 # or anywhere else, keeps the run red without delay. The macOS legs stay in the
 # matrix: if the one re-run is starved again, the run stays red, because a
 # macOS install nobody ran is not a pass.
 #
-# The re-run is skipped when a newer `CI (cli install)` run on main exists. main shares
+# The re-run is skipped when a newer run of the same workflow on main exists. main shares
 # one concurrency group, so re-running an older run could cancel the newer
 # run's pending slot, and the newer run checks a commit that contains this one.
 #
@@ -21,7 +22,7 @@ name: CI (cli) runner retry
 
 on:
   workflow_run:
-    workflows: ["CI (cli install)"]
+    workflows: ["CI (cli install)", "CI"]
     types: [completed]
     branches: [main]
 
@@ -43,6 +44,8 @@ jobs:
       RUN_ID: ${{ github.event.workflow_run.id }}
       RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
       RUN_URL: ${{ github.event.workflow_run.html_url }}
+      WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+      WORKFLOW: ${{ github.event.workflow_run.name }}
     steps:
       - name: Re-run when every failure is an unassigned job
         run: |
@@ -66,10 +69,10 @@ jobs:
             note "Not re-running $RUN_URL: $((n_failed - n_unassigned)) of $n_failed failed jobs started, so the failure is real."
             exit 0
           fi
-          newest=$(gh run list --workflow ci-cli-install.yml --branch main --limit 1 \
+          newest=$(gh run list --workflow "$WORKFLOW_ID" --branch main --limit 1 \
             --json databaseId --jq '.[0].databaseId')
           if [ "$newest" != "$RUN_ID" ]; then
-            note "Not re-running $RUN_URL: newer CI (cli install) run $newest on main covers it. Unassigned: $names"
+            note "Not re-running $RUN_URL: newer $WORKFLOW run $newest on main covers it. Unassigned: $names"
             exit 0
           fi
           note "Re-running $n_unassigned job(s) of $RUN_URL that never got a runner: $names"

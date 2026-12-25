@@ -1,6 +1,8 @@
 name: CI (cli)
 
-# Static checks, the tests the change can affect, and one install smoke test.
+# Static checks and one install smoke test beside the tests the change can
+# affect, which `plan` splits into jobs of similar length: the `direct` ones are
+# the likely ones to fail, the `history` ones past commits relate to the change.
 # The whole suite runs in ci-cli-full.yml and the install matrix in
 # ci-cli-install.yml, both on a schedule; a release runs both itself.
 
@@ -39,9 +41,53 @@ jobs:
   cli:
     name: cli
     runs-on: ubuntu-latest
-    defaults:
-      run:
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: cli/uv.lock
+      - name: Install dependencies
         working-directory: cli
+        run: uv sync --all-groups --locked
+      - name: Static checks
+        working-directory: cli
+        run: make check-static
+      - name: Build installation artifacts
+        working-directory: cli
+        run: make release-artifacts
+      - name: Install the wheel and test customer workflows
+        working-directory: cli
+        run: python3 scripts/test-install.py dist/beancount_io-*.whl --python 3.12 --installer uv
+
+  plan:
+    name: select tests
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # test selection reads the change and past commits' file lists
+          filter: blob:none
+      - id: select
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TEST_SELECTION: ${{ vars.CI_TEST_SELECTION }} # "full" turns selection off
+        run: |
+          set -o pipefail
+          python3 scripts/test-changed.py cli --base "$BASE" --matrix | tee -a "$GITHUB_OUTPUT"
+
+  tests:
+    name: tests ${{ matrix.stage }} ${{ matrix.shard }}
+    needs: plan
+    if: needs.plan.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,16 +98,12 @@ jobs:
           enable-cache: true
           cache-dependency-glob: cli/uv.lock
       - name: Install dependencies
+        working-directory: cli
         run: uv sync --all-groups --locked
-      - name: Static checks
-        run: make check-static
       - name: Tests the change can affect
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           TEST_SELECTION: ${{ vars.CI_TEST_SELECTION }} # "full" turns selection off
-        run: python3 ../scripts/test-changed.py cli --base "$BASE"
-
-      - name: Build installation artifacts
-        run: make release-artifacts
-      - name: Install the wheel and test customer workflows
-        run: python3 scripts/test-install.py dist/beancount_io-*.whl --python 3.12 --installer uv
+        run: >-
+          python3 scripts/test-changed.py cli --base "$BASE"
+          --stage ${{ matrix.stage }} --shard ${{ matrix.shard }}

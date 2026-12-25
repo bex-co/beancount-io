@@ -1,0 +1,48 @@
+name: CI full (skills)
+
+# The skills run `bea`, but a push that changes only the CLI does not start
+# ci-skills.yml. This runs all of it on main, every six hours when the CLI
+# changed since the last pass. A red run belongs to whoever pushed to cli/ since
+# the previous run (`BATCH_RUNS` in scripts/loopx-guard.py).
+
+on:
+  schedule:
+    - cron: "47 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: anything new to test
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.needed.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/ci-full-needed.py ci-skills-full.yml
+          cli/src
+          cli/pyproject.toml
+          cli/uv.lock
+          .github/workflows/ci-skills-full.yml
+          | tee -a "$GITHUB_OUTPUT"
+
+  skills:
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    uses: ./.github/workflows/ci-skills.yml

@@ -62,6 +62,46 @@ class CliSelectionTest(unittest.TestCase):
                 self.assertEqual(changed.select_cli([path], reads, {path: {PAST}})[0], {OTHER})
         self.assertEqual(self.select("cli/README.md", "mobile/app.ts"), set())
 
+    def test_direct_tests_leave_out_the_ones_only_history_relates(self) -> None:
+        source = "cli/src/bea_engine/ledger/adding.py"
+        self.assertEqual(self.select(source, OTHER, related={source: {PAST}}), {ENGINE, PAST, OTHER})
+        self.assertEqual(changed.direct_cli([source, OTHER], TESTS), {ENGINE, OTHER})
+        self.assertEqual(changed.direct_cli(["cli/src/cli/main.py"], TESTS), set())
+
+
+class ShardTest(unittest.TestCase):
+    SLOW = {"usual": 10.0, "t0": 100.0, "t1": 90.0}
+
+    def test_shards_cover_every_file_once(self) -> None:
+        files = [f"t{n}" for n in range(10)]
+        for slow in ({}, self.SLOW):
+            parts = [changed.shard(files, f"{n}/4", slow) for n in range(1, 5)]
+            self.assertEqual(sorted(sum(parts, [])), sorted(files))
+        with self.assertRaises(ValueError):
+            changed.shard(files, "5/4")
+
+    def test_slow_files_are_spread_out(self) -> None:
+        files = [f"t{n}" for n in range(10)]
+        parts = [changed.shard(files, f"{n}/2", self.SLOW) for n in (1, 2)]
+        self.assertEqual([changed.cost(part, self.SLOW) for part in parts], [140.0, 130.0])
+
+    def test_timings_keep_the_slowest_files_and_the_usual_time_of_the_rest(self) -> None:
+        log = "2.50s call     tests/test_a.py::test_x[1::2]\n0.50s setup    tests/test_a.py::test_x\n1.00s call     tests/test_b.py::T::test_y\n"
+        with mock.patch.object(changed, "SLOW_FILES", 1):
+            self.assertEqual(changed.timings(log), {"usual": 1.0, "cli/tests/test_a.py": 3.0})
+
+    def test_the_matrix_follows_the_work_and_has_no_empty_job(self) -> None:
+        slow = {"usual": changed.SHARD_SECONDS / 10}
+        self.assertTrue(changed.TIMINGS.exists())
+        jobs = changed.matrix({"direct": ["a"], "history": [f"t{n}" for n in range(25)], "none": []}, slow)
+        self.assertEqual(
+            [(job["stage"], job["shard"]) for job in jobs],
+            [("direct", "1/1"), ("history", "1/3"), ("history", "2/3"), ("history", "3/3")],
+        )
+        self.assertEqual(changed.matrix({"direct": [], "history": []}, slow), [])
+        many = changed.matrix({"direct": [f"d{n}" for n in range(500)], "history": [f"h{n}" for n in range(900)]}, slow)
+        self.assertLessEqual(len(many), changed.MAX_SHARDS)
+
 
 class JsSelectionTest(unittest.TestCase):
     SOURCE = "dashboard/src/router.tsx"
@@ -71,6 +111,11 @@ class JsSelectionTest(unittest.TestCase):
 
     def test_sources_join_the_tests_that_read_files(self) -> None:
         self.assertEqual(self.select(self.SOURCE, "cli/x.py"), {self.SOURCE, "dashboard/src/test/scan.test.ts"})
+
+    def test_the_schema_snapshot_only_codegen_reads_runs_no_extra_tests(self) -> None:
+        self.assertEqual(self.select("dashboard/api-gateway.graphql"), {"dashboard/src/test/scan.test.ts"})
+        readers = changed.git("grep", "-l", "api-gateway[.]graphql", "--", "dashboard/*.ts", "dashboard/*.tsx").split()
+        self.assertEqual(readers, ["dashboard/codegen.ts"])
 
     def test_config_and_deleted_sources_run_everything(self) -> None:
         for path in ("dashboard/package.json", "dashboard/yarn.lock", "dashboard/vitest.config.ts", "dashboard/src/gone.ts"):
@@ -87,13 +132,6 @@ class PlanTest(unittest.TestCase):
             self.assertIsNone(changed.plan("cli", "0" * 40)[0])
         with mock.patch.dict(os.environ, {"TEST_SELECTION": "full"}):
             self.assertEqual(changed.plan("cli", "HEAD"), (None, "TEST_SELECTION=full"))
-
-    def test_shards_cover_every_file_once(self) -> None:
-        files = [f"t{n}" for n in range(10)]
-        parts = [changed.shard(files, f"{n}/4") for n in range(1, 5)]
-        self.assertEqual(sorted(sum(parts, [])), sorted(files))
-        with self.assertRaises(ValueError):
-            changed.shard(files, "5/4")
 
 
 class FullNeededTest(unittest.TestCase):

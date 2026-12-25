@@ -52,8 +52,51 @@ jobs:
       - run: yarn typecheck
       - run: yarn test:unit
 
+  # The artwork job takes 13 minutes on macOS and reads few of mobile's files.
+  # Compared with the last green run, not this push: main shares one concurrency
+  # group, so a pushed commit's own run can be dropped while it waits.
+  store-inputs:
+    name: did a store input change
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.needed.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      # store-inputs.test.ts fails when a script reads a file this list misses.
+      - id: needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 scripts/ci-full-needed.py ci.yml
+          mobile/metadata
+          mobile/docs/marketing-showcase
+          mobile/scripts/build-screenshots.sh
+          mobile/src/scripts
+          mobile/src/translations
+          mobile/src/common/calendar-date.ts
+          mobile/src/common/date-format.ts
+          mobile/src/common/number-locale.ts
+          mobile/src/common/plural.ts
+          mobile/src/common/translation-types.ts
+          mobile/src/assets/images/icon.png
+          mobile/app.json
+          mobile/package.json
+          mobile/yarn.lock
+          mobile/tsconfig.json
+          scripts/ci-full-needed.py
+          .github/workflows/ci.yml
+          | tee -a "$GITHUB_OUTPUT"
+
   store-metadata:
     name: store metadata and artwork
+    needs: store-inputs
+    if: needs.store-inputs.outputs.run == 'true'
     runs-on: macos-15
     defaults:
       run:

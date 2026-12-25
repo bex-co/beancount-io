@@ -231,6 +231,7 @@ CI_RUNS = 300
 BATCH_RUNS = {
     "CI full (cli)": ("cli", "backend-cluster/backend-v2/docs/openapi/v1.json"),
     "CI full (dashboard)": ("dashboard",),
+    "CI full (skills)": ("cli",),
     "CI (cli install)": ("cli",),
 }
 # Workflows that run only the tests a push affects, and the full run of each. A

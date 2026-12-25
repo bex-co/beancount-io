@@ -237,8 +237,8 @@ def runner_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str
     return env
 
 
-def run_doc(doc: str, path: Path, plan: DocPlan, tmp_path: Path, env: dict[str, str]) -> None:
-    """Run one document's fences; failures name the document and fence line."""
+def run_doc(doc: str, path: Path, plan: DocPlan, tmp_path: Path, env: dict[str, str], only: int | None = None) -> None:
+    """Run one document's fences, or its fence ONLY; failures name the document and fence line."""
     fences = collect(doc, path)
     assert fences, f"{doc} has no bash fences"
     unknown = set(plan.expect) - {fence.index for fence in fences}
@@ -260,6 +260,8 @@ def run_doc(doc: str, path: Path, plan: DocPlan, tmp_path: Path, env: dict[str, 
         if not fence.runnable:
             first = next((ln for ln in fence.body.splitlines() if ln.strip()), "")
             assert first.startswith("#"), f"{doc} fence {fence.index} (line {fence.line}) is norun without a reason"
+            continue
+        if only not in (None, fence.index):
             continue
         script = script_for(fence.body)
         assert script is not None, f"{doc} fence {fence.index} (line {fence.line}) runs nothing"
@@ -309,9 +311,24 @@ def run_doc(doc: str, path: Path, plan: DocPlan, tmp_path: Path, env: dict[str, 
             cwd = apply_cd(line, cwd, root)
 
 
-@pytest.mark.parametrize("doc", sorted(DOCS))
-def test_doc_examples(doc: str, tmp_path: Path, runner_env: dict[str, str]) -> None:
-    run_doc(doc, DOCS[doc], PLANS[doc], tmp_path, runner_env)
+def doc_runs() -> list[tuple[str, int | None]]:
+    """What runs as one test: a whole narrative, or one fence of a gallery.
+
+    A gallery's fences share nothing, and run in turn they took 80 seconds:
+    longer than all the other tests of most changes run side by side.
+    """
+    runs: list[tuple[str, int | None]] = []
+    for doc in sorted(DOCS):
+        if PLANS[doc].mode == "isolated":
+            runs += [(doc, fence.index) for fence in collect(doc, DOCS[doc]) if fence.runnable]
+        else:
+            runs.append((doc, None))
+    return runs
+
+
+@pytest.mark.parametrize("doc, only", doc_runs(), ids=lambda value: "all" if value is None else str(value))
+def test_doc_examples(doc: str, only: int | None, tmp_path: Path, runner_env: dict[str, str]) -> None:
+    run_doc(doc, DOCS[doc], PLANS[doc], tmp_path, runner_env, only)
 
 
 # A club whose year ends in June, with one of every directive before its new year on 2026-07-01 (w1/739).

@@ -2,7 +2,9 @@
 """Run the tests a change can affect, instead of a package's whole suite.
 
     python3 scripts/test-changed.py <package> [--base REF] [--list]
-    python3 scripts/test-changed.py <package> --full [--shard I/N]
+    python3 scripts/test-changed.py <package> --full
+    python3 scripts/test-changed.py cli [--base REF | --full] [--stage S] [--shard I/N]
+    python3 scripts/test-changed.py cli [--base REF] --matrix
 
 Packages: cli, dashboard, backend-v2, ledger, mobile. The change is everything
 since the merge base with REF (default origin/main): commits, the working tree
@@ -13,7 +15,10 @@ and untracked files.
 - cli: most tests start `bea` in a subprocess, so no import graph reaches the
   engine. A source file selects the tests that import it, that are named after
   it, and that past commits changed together with it. A document, or another
-  package's file, selects the tests that name it.
+  package's file, selects the tests that name it. `--stage direct` leaves out
+  the tests only history relates, `--stage history` runs just those. Locally the
+  direct tests run first and a failure there ends the run. CI runs both at once,
+  split into the jobs `--matrix` prints.
 - mobile: always everything. Most of its tests read source files and the whole
   suite takes two minutes.
 
@@ -22,14 +27,17 @@ no test is known to cover, an unknown base) runs the full suite. The scheduled
 `CI full (...)` workflows run everything on main, so a test this misses is
 still run there. TEST_SELECTION=full turns selection off.
 
-Outside CI one run at a time holds a machine-wide lock and uses half the cores,
-so parallel agents queue instead of starving each other.
+Outside CI one run at a time holds a machine-wide lock and uses half the cores
+(two thirds for cli, whose tests mostly wait on processes), so parallel agents
+queue instead of starving each other.
 """
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import json
+import math
 import os
 import re
 import subprocess
@@ -62,6 +70,16 @@ PROSE = re.compile(r"\.(md|txt)$|(^|/)LICENSE")
 # Co-change history: how far back, and the size above which a commit is a sweep that relates nothing.
 HISTORY_COMMITS = 1500
 HISTORY_MAX_FILES = 40
+# CI splits a CLI selection into jobs of about this many seconds of tests (measured on a
+# laptop core; a hosted runner's four take about 5 minutes for them), at most MAX_SHARDS in all.
+SHARD_SECONDS = 600
+MAX_SHARDS = 8
+# Seconds of the slowest CLI test files, and "usual" for any other. It only balances jobs, so a
+# stale one costs time, never a test. `--timings LOG` rewrites it from the output of
+# `pytest --durations=0 --durations-min=0`.
+TIMINGS = ROOT / "scripts/cli-slow-tests.json"
+SLOW_FILES = 150
+DURATION = re.compile(r"^([\d.]+)s (?:call|setup|teardown)\s+(tests/\S+?)::", re.MULTILINE)
 # A module this share of the tests imports (the Typer app) is how they start, not what they test.
 HUB_SHARE = 0.15
 
@@ -115,6 +133,11 @@ def cli_owners(path: str, tests: dict[str, str]) -> set[str]:
     return named if len(importers) > HUB_SHARE * len(tests) else named | importers
 
 
+def direct_cli(changed: list[str], tests: dict[str, str]) -> set[str]:
+    """The changed tests, and those that import, are named after, or name a changed file."""
+    return set().union(*(select_cli([path], tests, {})[0] or () for path in changed))
+
+
 def select_cli(changed: list[str], tests: dict[str, str], related: dict[str, set[str]]) -> tuple[set[str] | None, str]:
     """The CLI tests to run, or None for all of them, and why."""
     selected: set[str] = set()
@@ -143,6 +166,8 @@ def select_js(home: str, changed: list[str], unseen: set[str]) -> tuple[set[str]
         inside = path[len(home) + 1 :]
         if PROSE.search(path) or inside.startswith("docs/"):
             continue
+        if inside == "api-gateway.graphql":
+            continue  # only codegen reads it, and what that writes is in src/
         if not inside.startswith(("src/", "scripts/")):
             return None, f"{path} is outside the import graph"
         if not JS_SOURCE.search(path):
@@ -155,11 +180,50 @@ def select_js(home: str, changed: list[str], unseen: set[str]) -> tuple[set[str]
     return inputs, f"{len(changed)} changed file(s)"
 
 
-def shard(files: list[str], spec: str) -> list[str]:
+def seconds() -> dict[str, float]:
+    return json.loads(TIMINGS.read_text()) if TIMINGS.exists() else {}
+
+
+def timings(log: str) -> dict[str, float]:
+    """What TIMINGS holds, from the durations pytest printed."""
+    total: dict[str, float] = {}
+    for took, file in DURATION.findall(log):
+        total[f"cli/{file}"] = total.get(f"cli/{file}", 0.0) + float(took)
+    ranked = sorted(total, key=lambda file: (-total[file], file))
+    slowest, rest = ranked[:SLOW_FILES], ranked[SLOW_FILES:]
+    usual = sum(total[file] for file in rest) / max(1, len(rest))
+    return {"usual": round(usual, 1), **{file: round(total[file], 1) for file in sorted(slowest)}}
+
+
+def cost(files: list[str], slow: dict[str, float]) -> float:
+    usual = slow.get("usual", 1.0)
+    return sum(slow.get(file, usual) for file in files)
+
+
+def shard(files: list[str], spec: str, slow: dict[str, float] | None = None) -> list[str]:
+    """Part I of N, the slowest files dealt first, each to the part with the least work."""
     index, count = (int(part) for part in spec.split("/"))
     if not 1 <= index <= count:
         raise ValueError(f"--shard {spec}: want I/N with 1 <= I <= N")
-    return sorted(files)[index - 1 :: count]
+    slow = slow or {}
+    parts: list[list[str]] = [[] for _ in range(count)]
+    loads = [0.0] * count
+    for file in sorted(files, key=lambda file: (-cost([file], slow), file)):
+        least = loads.index(min(loads))
+        parts[least].append(file)
+        loads[least] += cost([file], slow)
+    return sorted(parts[index - 1])
+
+
+def matrix(stages: dict[str, list[str]], slow: dict[str, float]) -> list[dict[str, str]]:
+    """The CI jobs for STAGES: each stage in proportion to its work, never an empty job."""
+    work = {stage: cost(files, slow) for stage, files in stages.items() if files}
+    size = max(SHARD_SECONDS, sum(work.values()) / max(1, MAX_SHARDS - len(work) + 1))
+    jobs = []
+    for stage, load in work.items():
+        count = min(math.ceil(load / size), len(stages[stage]))
+        jobs += [{"stage": stage, "shard": f"{index}/{count}"} for index in range(1, count + 1)]
+    return jobs
 
 
 def command(package: str, files: list[str] | None, workers: int) -> list[str]:
@@ -167,7 +231,7 @@ def command(package: str, files: list[str] | None, workers: int) -> list[str]:
     home = PACKAGES[package]
     inside = [f[len(home) + 1 :] for f in files or []]
     if package == "cli":
-        return ["uv", "run", "pytest", *(inside or ["tests/"]), "-n", str(workers)]
+        return ["uv", "run", "pytest", *(inside or ["tests/"]), "-n", str(workers), "--dist", "worksteal"]
     if package == "mobile":
         return ["yarn", "test:unit"]
     limit = f"--maxWorkers={workers}"
@@ -218,32 +282,70 @@ def plan(package: str, base: str) -> tuple[list[str] | None, str]:
     return sorted(chosen), f"{why} -> {len(chosen)} {what} ({total} test files in all)"
 
 
+def cli_stages(base: str, full: bool) -> tuple[dict[str, list[str]], str]:
+    """The CLI's tests to run by stage, in the order to run them, and why."""
+    listed = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "cli/tests").split("\0")
+    every = [p for p in listed if CLI_TEST.match(p) and (ROOT / p).exists()]
+    files, why = (None, "--full") if full else plan("cli", base)
+    if files is None:
+        return {"all": every}, f"full suite: {why}"
+    direct = direct_cli(changed_files(base)[1], {p: (ROOT / p).read_text() for p in every}) & set(files)
+    return {"direct": sorted(direct), "history": sorted(set(files) - direct)}, f"selected: {why}"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the tests a change can affect.")
     parser.add_argument("package", choices=PACKAGES)
     parser.add_argument("--base", default="origin/main")
     parser.add_argument("--full", action="store_true", help="run the whole suite")
-    parser.add_argument("--shard", metavar="I/N", help="with --full, for cli: run one part of the suite")
+    parser.add_argument("--stage", choices=("all", "direct", "history"), default="all", help="cli: run one stage")
+    parser.add_argument("--shard", metavar="I/N", help="cli: run one part of the tests")
+    parser.add_argument("--matrix", action="store_true", help="cli: print the CI jobs and run nothing")
+    parser.add_argument("--timings", metavar="LOG", type=Path, help="cli: rewrite the slowest files' times and run nothing")
     parser.add_argument("--list", action="store_true", help="print the selection and run nothing")
     args = parser.parse_args()
-    if args.shard and not (args.full and args.package == "cli"):
-        parser.error("--shard needs cli --full")
+    if args.package != "cli" and (args.shard or args.matrix or args.timings or args.stage != "all"):
+        parser.error("--stage, --shard, --matrix and --timings are for cli")
+    if args.timings:
+        TIMINGS.write_text(json.dumps(timings(args.timings.read_text()), indent=2) + "\n")
+        return 0
 
-    files, why = (None, "--full") if args.full else plan(args.package, args.base)
-    if args.shard:
-        every = [p for p in git("ls-files", "--", "cli/tests").splitlines() if CLI_TEST.match(p)]
-        files, why = shard(every, args.shard), f"shard {args.shard}"
-    print(f"test-changed: {args.package}: {'full suite' if files is None else 'selected'}: {why}", flush=True)
+    if args.package == "cli":
+        stages, why = cli_stages(args.base, args.full)
+        slow = seconds()
+        if args.matrix:
+            print(f"matrix={json.dumps(matrix(stages, slow))}")
+            return 0
+        if args.stage != "all":
+            # A stage the plan did not make (the whole suite has none) is an error, never an empty pass.
+            if args.stage not in stages:
+                parser.error(f"--stage {args.stage}: this change runs the {why}")
+            stages = {args.stage: stages[args.stage]}
+        if args.shard:
+            stages = {"+".join(stages): shard(sum(stages.values(), []), args.shard, slow)}
+        runs: list[list[str] | None] = list(stages.values())
+        why = f"{why}; " + ", ".join(f"{len(files)} {stage}" for stage, files in stages.items())
+    else:
+        files, why = (None, "--full") if args.full else plan(args.package, args.base)
+        runs = [files]
+        why = f"{'full suite' if files is None else 'selected'}: {why}"
+    print(f"test-changed: {args.package}: {why}", flush=True)
     if args.list:
-        print("\n".join(files or []))
+        print("\n".join(file for files in runs for file in files or []))
         return 0
-    if files == []:
-        return 0
+    runs = [files for files in runs if files != []]
     cores = os.cpu_count() or 2
-    workers = cores if os.environ.get("CI") else max(2, cores // 2)
+    spare = cores * 2 // 3 if args.package == "cli" else cores // 2
+    workers = cores if os.environ.get("CI") else max(2, spare)
     env = {**os.environ, "JEST_LITE_MAX_WORKERS": str(workers)}
+    if not runs:
+        return 0
     with machine_lock():
-        return subprocess.run(command(args.package, files, workers), cwd=ROOT / PACKAGES[args.package], env=env, check=False).returncode
+        for files in runs:
+            done = subprocess.run(command(args.package, files, workers), cwd=ROOT / PACKAGES[args.package], env=env, check=False)
+            if done.returncode != 0:
+                return done.returncode
+    return 0
 
 
 if __name__ == "__main__":

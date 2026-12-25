@@ -14,6 +14,8 @@ on:
       - "skills.sh.json"
       - ".agents/plugins/**"
       - ".github/workflows/ci-skills.yml"
+  # ci-skills-full.yml runs all of it on a schedule, for changes to the CLI.
+  workflow_call:
   pull_request:
     branches: [main]
     paths:
@@ -55,19 +57,6 @@ jobs:
       - name: Sync CLI (customer bea + upstream oracle)
         working-directory: cli
         run: uv sync --all-groups --locked
-      - name: Did anything customers install change
-        id: customer
-        # The slow customer-suite tests below never read the development skills
-        # in .agents/skills. An unknown base counts as changed.
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if git diff --quiet "$BASE" HEAD -- skills scripts/skills docs/skills \
-            .claude-plugin plugin.json skills.sh.json .agents/plugins .github/workflows/ci-skills.yml; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Run skills checks
         env:
           SKILLS_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -78,18 +67,70 @@ jobs:
         run: python3 scripts/skills/test_ci_check.py
       - name: Run cookbook verifier tests
         run: python3 scripts/skills/test_verify_bql_cookbook.py
+      - name: Run development QA helper tests
+        run: node --test .agents/skills/qa-shared/scripts/qa-login.test.mjs .agents/skills/qa-shared/scripts/qa-mcp.test.mjs .agents/skills/qa-shared/scripts/qa-contract-replay.test.mjs
+
+  changes:
+    name: did anything customers install change
+    runs-on: ubuntu-latest
+    outputs:
+      customer: ${{ steps.customer.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: customer
+        # The slow customer-suite tests below never read the development skills
+        # in .agents/skills. An unknown base, as on a schedule, counts as changed.
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && git diff --quiet "$BASE" HEAD -- skills scripts/skills docs/skills \
+            .claude-plugin plugin.json skills.sh.json .agents/plugins .github/workflows/ci-skills.yml; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  customer:
+    # Each suite starts `bea` hundreds of times; side by side they take as long
+    # as the slowest instead of half an hour.
+    name: customer suite (${{ matrix.suite }})
+    needs: changes
+    if: needs.changes.outputs.customer == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [report-pack, business-metrics, installer and first query, published bea]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: cli/uv.lock
+      - name: Sync CLI (customer bea + upstream oracle)
+        working-directory: cli
+        run: uv sync --all-groups --locked
       - name: Run report-pack build tests
-        if: steps.customer.outputs.changed == 'true'
+        if: matrix.suite == 'report-pack'
         run: python3 scripts/skills/test_report_pack.py
       - name: Run business-metrics script tests
-        if: steps.customer.outputs.changed == 'true'
+        if: matrix.suite == 'business-metrics'
         run: python3 scripts/skills/test_business_metrics.py
       - name: Run customer-suite installer and first-query tests
-        if: steps.customer.outputs.changed == 'true'
+        if: matrix.suite == 'installer and first query'
         run: python3 scripts/skills/test_beancount_skills.py
       - name: Run bea recipe tests against the published minimum bea
-        if: steps.customer.outputs.changed == 'true'
-        # The step above runs the checkout's bea; customers run a release.
+        if: matrix.suite == 'published bea'
+        # The suite above runs the checkout's bea; customers run a release.
         # Install the minimum bea-cli.md declares and run the recipes on it.
         run: |
           minimum="$(python3 scripts/skills/ci-check.py --print-bea-minimum)"
@@ -98,8 +139,6 @@ jobs:
           "$RUNNER_TEMP/published-bea/bin/bea" --version
           cd scripts/skills
           PATH="$RUNNER_TEMP/published-bea/bin:$PATH" SKILLS_BEA=published python3 -m unittest -v test_beancount_skills.TestBeaRecipes
-      - name: Run development QA helper tests
-        run: node --test .agents/skills/qa-shared/scripts/qa-login.test.mjs .agents/skills/qa-shared/scripts/qa-mcp.test.mjs .agents/skills/qa-shared/scripts/qa-contract-replay.test.mjs
 
   installer-windows:
     # Installer evidence on native Windows, not proof that an agent discovers
