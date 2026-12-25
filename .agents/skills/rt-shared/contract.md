@@ -200,19 +200,18 @@ quick, otherwise carry on and name it in the summary. Never delete, skip, or wea
   range and a branch not based on the base. It enforces **`yarn lint`** in
   every touched
   JS/TS package (including `backend-cluster/ledger` and
-  `backend-cluster/backend-v2`, whose CI workflows omit `yarn lint`), fails if
+  `backend-cluster/backend-v2`), fails if
   `eslint --fix` leaves uncommitted rewrites, rejects mangled `Bearer [REDACTED]`
   redactor artifacts in added production source lines, and runs agent-guidance,
   skill, and secret checks when applicable.
 - `dashboard/` → `yarn format:check`, `yarn lint`, `python3 scripts/test-changed.py dashboard`, `yarn build`
 - `mobile/` → `yarn format:check`, `yarn lint`, `yarn typecheck`, `python3 scripts/test-changed.py mobile`
 - `backend-cluster/ledger/` → **`yarn lint`**, `yarn typecheck`, `yarn test`,
-  `yarn verify:rustledger` (`CI (ledger)` only runs `yarn lint:deadcode`, NOT
-  ESLint, so running `yarn lint` locally before pushing is mandatory)
+  `yarn verify:rustledger`
 - `backend-cluster/backend-v2/` → **`yarn lint`**, `yarn format:check`,
-  `yarn typecheck`, `yarn test` (`CI (backend parity)` only runs
-  `yarn lint:deadcode`, NOT ESLint, so running `yarn lint` locally before
-  pushing is mandatory)
+  `yarn typecheck`, `yarn test`. For both packages, run `yarn lint` before
+  pushing: it applies ESLint fixes, while CI's `yarn lint:check` only reports
+  them.
 - `cli/` → `make check-changed`
 - `skills/` or `.agents/skills/` → `python3 scripts/skills/ci-check.py` (from the repo root)
 - other `backend-cluster/*`, `deploy/` → the commands in that package's scoped `AGENTS.md` (including `yarn lint` whenever the package defines one)

@@ -43,7 +43,8 @@ Do the actual engineering, following `depends_on` order inside a milestone:
   - `mobile/` → `yarn format:check`, `yarn lint`, `yarn typecheck`, `python3 scripts/test-changed.py mobile`
   - `cli/` → `make check-changed`
   - `skills/` or `.agents/skills/` → `python3 scripts/skills/ci-check.py` (from the repo root)
-  - `backend-cluster/*`, `deploy/` → the commands in that package's scoped `AGENTS.md`, with `python3 scripts/test-changed.py backend-v2` or `ledger` for the tests
+  - `backend-cluster/backend-v2/`, `backend-cluster/ledger/` → the `yarn` checks in `.github/workflows/ci-backend-parity.yml` or `ci-ledger.yml`, with `python3 scripts/test-changed.py backend-v2` or `ledger` for the tests
+  - other `backend-cluster/*`, `deploy/` → the commands in that package's scoped `AGENTS.md`
   - any `AGENTS.md` or skill change → `python3 scripts/check-agent-guidance.py` (from the repo root)
   - before every landing → `python3 scripts/scan-secrets.py`
 

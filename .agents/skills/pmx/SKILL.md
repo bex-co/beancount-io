@@ -62,7 +62,7 @@ If the scan reports anything, or `/land` fails (a rebase conflict it cannot reso
 
 Say in one line what was routed (the id and path) and the landed SHA, then invoke `/loopx <wN>` (with `--no-listen` if it was given). From here the whole contract is `/loopx`'s — arm the guard, dispatch each item to a fresh-context worker, verify its outcome, keep going until its Exit. `/pmx` does not stop early, add checkpoints, or tell the user to resume.
 
-Two consequences of composing literally, which the report should state plainly:
+Three consequences of composing literally, which the report should state plainly:
 
 - `/loopx` drains the **whole** workstream, not just the item you added. It picks the lowest-numbered actionable milestone, then the lowest open inbox note, so older pending items in `<wN>` may run before the routed work.
 - The routed item goes through triage like any other. It can come out landed, closed as already done, blocked, or deleted, with evidence for the outcome.

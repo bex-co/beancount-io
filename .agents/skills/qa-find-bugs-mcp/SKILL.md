@@ -151,7 +151,8 @@ Cloudflare or bot-protection page is not an application error.
 Reproduce from a fresh request with the same credential kind and target, and
 check a nearby working control (another tool, the REST route, or a second
 ledger). Documented behaviors are not bugs: `405` on authenticated `GET`, an
-empty `resources/list`, SSE framing, a loosened published `outputSchema`,
+empty last `resources/list` page when the ledger count is a multiple of 20,
+SSE framing, a loosened published `outputSchema`,
 `PREMIUM_REQUIRED` on a free account, and error text that states a limit
 without naming a plan. Deployment lag is not a bug either: when the served
 inventory or prompt text differs from HEAD, cite the commit that already

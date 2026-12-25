@@ -7,8 +7,7 @@
 #   2. Runs `yarn lint` in every touched JS/TS package whose package.json
 #      defines a "lint" script (dashboard, mobile, backend-cluster/ledger,
 #      backend-cluster/backend-v2, backend-cluster/idl/*, etc.), catching
-#      ESLint and Knip regressions locally even when a CI workflow omits
-#      `yarn lint` (e.g. ci-ledger.yml / ci-backend-parity.yml). Also fails if
+#      ESLint and Knip regressions before CI does. Also fails if
 #      `eslint --fix` mutates files in place so fixes are reviewed and committed.
 #   3. Rejects mangled agent-redactor artifacts in newly added production
 #      source lines.

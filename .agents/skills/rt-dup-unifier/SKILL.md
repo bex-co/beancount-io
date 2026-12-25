@@ -84,9 +84,9 @@ Compose `/land` for this one unification. Loop within budget.
   or read both copies (the engine/cli twins from `cli/tests`, for example),
   add a drift guard: a test that fails when the two disagree, by comparing
   the shared constants, patterns or tables directly or by running both over
-  the same inputs. This holds for twins that agree today too: an unguarded
-  twin is a finding on its own, and its guard lands as a test-only commit
-  even when nothing has drifted. A fix for a drifted twin lands with its guard
+  the same inputs. When an unguarded pair agrees today, report it in your
+  summary instead of landing the guard alone: the pre-PR gate rejects a
+  test-only diff from this routine. A fix for a drifted twin lands with its guard
   in the same commit; without one the fix is incomplete. When no test can see
   both sides, say so in your summary.
 - If unification requires an abstraction more complex than either original

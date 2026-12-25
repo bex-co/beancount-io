@@ -130,8 +130,7 @@ Run the owning package's checks from inside the package after each round:
 - website: the checks its own guidance names.
 
 A check your change turned red is yours: fix it before the next review. A
-check that was already red is not; note it in the report and carry on (root
-`AGENTS.md`, "Failing checks").
+check that was already red is not; note it in the report and carry on.
 
 ## 6. Loop and stop
 
