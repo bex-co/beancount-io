@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { completeOAuthAuthorization } from "@/common/oauth/authorization-completion";
@@ -49,6 +49,8 @@ export function OAuthCallbackScreen(): JSX.Element {
   const styles = useThemeStyle(getStyles);
   const { t } = useTranslations();
   const signedIn = useSignedInOnArrival();
+  // Keys the texts, so a text-size change while this is open remeasures them.
+  const { fontScale } = useWindowDimensions();
 
   useEffect(() => {
     if (!callbackUrl || startedFor.current === callbackUrl) return;
@@ -80,11 +82,13 @@ export function OAuthCallbackScreen(): JSX.Element {
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.card}>
-        <Text style={styles.title}>
+        <Text key={`title-${fontScale}`} style={styles.title}>
           {showFailure ? t("journalError") : t("signIn")}
         </Text>
         {!showFailure ? (
-          <Text style={styles.message}>{t("loading")}</Text>
+          <Text key={`message-${fontScale}`} style={styles.message}>
+            {t("loading")}
+          </Text>
         ) : null}
         {showFailure ? (
           <Button

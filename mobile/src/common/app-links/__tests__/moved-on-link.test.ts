@@ -152,6 +152,7 @@ function loadPages(): (screen?: Screen) => string {
     "react-native": {
       StyleSheet: { create: (styles: unknown) => styles },
       View: "View",
+      useWindowDimensions: () => ({ fontScale: 1 }),
     },
     "@apollo/client": { useReactiveVar: (read: () => unknown) => read() },
     "@/common/vars": vars,

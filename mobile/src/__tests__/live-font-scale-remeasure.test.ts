@@ -4335,6 +4335,106 @@ describe("LoadMoreFailed live font-scale remeasurement", () => {
   });
 });
 
+// The page that stands in for a form (w23-routine/529).
+describe("LedgerWriteGuard live font-scale remeasurement", () => {
+  let access: { canWrite: boolean; loading: boolean; error?: string };
+  let status: string;
+  const { useRetryBusy } = load(
+    "common/hooks/use-retry-busy.ts",
+    { "react-native": reactNative },
+    "var setTimeout = () => 0;",
+  );
+  const { LedgerWriteGuard } = load("components/ledger-write-guard.tsx", {
+    "react-native": {
+      ...reactNative,
+      ActivityIndicator: "ActivityIndicator",
+      Pressable: "Pressable",
+    },
+    "expo-router": {
+      Stack: { Screen: "Stack.Screen" },
+      useRouter: () => ({ canGoBack: () => true }),
+    },
+    "react-native-safe-area-context": { SafeAreaView: "SafeAreaView" },
+    "@/common/graphql-error-codes": {
+      isLedgerGone: (error?: string) => error === "gone",
+    },
+    "@/common/hooks/use-ledger-access": {
+      useLedgerAccess: () => ({
+        ...access,
+        refetch: () => new Promise(() => undefined),
+      }),
+    },
+    "@/common/hooks/use-retry-busy": { useRetryBusy },
+    "@/common/hooks/use-route-params": { useRouteParams: () => ({}) },
+    "@/common/hooks/use-translations": {
+      useTranslations: () => ({ t: (key: string) => key }),
+    },
+    "@/common/opening-ledger": { useAwaitsLedger: () => false },
+    "@/common/route-ledger": { bindRouteLedger: () => ({ status }) },
+    "@/common/theme": { useTheme: () => ({ colorTheme: {} }) },
+  });
+  const form: Node = { type: "Form", props: {}, children: [] };
+  const guard = (scale: number): Node => {
+    fontScale = scale;
+    return render(LedgerWriteGuard, { children: form });
+  };
+  beforeEach(() => {
+    access = { canWrite: false, loading: false };
+    status = "match";
+  });
+
+  for (const [state, error, lines] of [
+    ["another ledger", undefined, ["formLedgerNotSelected"]],
+    ["gone", "gone", ["ledgerGoneTitle", "ledgerGoneMessage"]],
+    ["failed", "offline", ["discoveryLoadError", "discoveryRetry"]],
+    ["read-only", undefined, ["ledgerReadOnly"]],
+  ] as const) {
+    it(`remounts every line and both links, and nothing else (${state})`, () => {
+      access.error = error;
+      if (state === "another ledger") status = "mismatch";
+      const [before, enlarged, restored] = [1, 2.143, 1].map(guard);
+      const keys = (tree: Node) =>
+        findAll(tree, ofType("Text")).map((text) => text.props.key);
+
+      expect(findAll(before, ofType("Text")).map(textOf)).toEqual([
+        ...lines,
+        "discoveryTitle",
+        "back",
+      ]);
+      expect(new Set(keys(before)).size).toBe(lines.length + 2);
+      keys(enlarged).forEach((key, i) =>
+        expect(key).not.toEqual(keys(before)[i]),
+      );
+      expect(keys(restored)).toEqual(keys(before));
+      expect(
+        findAll(
+          enlarged,
+          (node) => node.type !== "Text" && node.props.key !== undefined,
+        ),
+      ).toEqual([]);
+    });
+  }
+
+  it("keeps Try again busy while its check is running", () => {
+    access.error = "offline";
+    const spinners = (tree: Node) =>
+      findAll(tree, ofType("ActivityIndicator")).length;
+    const before = guard(1);
+    expect(spinners(before)).toBe(0);
+    findAll(
+      before,
+      (node) => node.props.testID === "ledger-write-guard-retry",
+    )[0].props.onPress();
+    expect(spinners(guard(1))).toBe(1);
+    expect(spinners(guard(2.143))).toBe(1);
+  });
+
+  it("hands on the form it lets through as it is, so its fields stay mounted", () => {
+    access.canWrite = true;
+    for (const scale of [1, 2.143, 1]) expect(guard(scale) === form).toBe(true);
+  });
+});
+
 describe("TransactionsScreen footer and load-error live font-scale remeasurement", () => {
   type JournalState = {
     data?: { getLedgerJournal: { data: any[]; total: number } };
@@ -7674,6 +7774,8 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.changeMessage}",
       "{styles.changeMeta}",
       "{styles.olderText}",
+      // Its first load (w23-routine/529).
+      "{styles.sectionHeader}",
     ],
   ],
   // Commit detail: the summary, the three section labels, the stats, the file
@@ -7771,6 +7873,9 @@ const KEYED_TEXTS: [string, string[]][] = [
       "{styles.sectionTitle}",
       "{styles.footerText}",
       "{styles.footerText}",
+      // Its first load (w23-routine/529).
+      "{styles.accountPath}",
+      "{styles.sectionTitle}",
     ],
   ],
   // The Balance card's caption, shared by the account detail only (w22/023).

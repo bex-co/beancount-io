@@ -50,6 +50,7 @@ const reactNative = {
   Pressable: "Pressable",
   Text: "Text",
   View: "View",
+  useWindowDimensions: () => ({ fontScale: 1 }),
 };
 
 /** The route's params: a link's form names its ledger. */

@@ -68,6 +68,7 @@ const reactNative = {
   Pressable: "Pressable",
   Text: "Text",
   View: "View",
+  useWindowDimensions: () => ({ fontScale: 1 }),
 };
 
 const retryBusy: Record<string, any> = {};

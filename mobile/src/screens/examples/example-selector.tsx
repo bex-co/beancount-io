@@ -1,6 +1,12 @@
 import { exampleCardAccessibilityLabel } from "./example-card-label";
 import { EXAMPLE_TITLE_KEYS } from "./example-titles";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { EXAMPLE_IDS, type ExampleId } from "@/common/guest/guest-state";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { LEADING_TEXT_ALIGN } from "@/common/rtl";
@@ -49,6 +55,8 @@ export function ExampleSelector({
 }) {
   const { t } = useTranslations();
   const theme = useTheme().colorTheme;
+  // Keys every text, so a text-size change while this is open remeasures them.
+  const { fontScale } = useWindowDimensions();
   const hasConnectionError = availability?.includes("connection");
   // The caption under a card: its description, or why it cannot be opened.
   const exampleCaption = (index: number): string | null =>
@@ -64,10 +72,16 @@ export function ExampleSelector({
   const noneAvailable = availability && !availability.includes("available");
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <Text style={[styles.description, { color: theme.black80 }]}>
+      <Text
+        key={`introduction-${fontScale}`}
+        style={[styles.description, { color: theme.black80 }]}
+      >
         {t("guestIntroduction")}
       </Text>
-      <Text style={[styles.caption, { color: theme.black80 }]}>
+      <Text
+        key={`read-only-${fontScale}`}
+        style={[styles.caption, { color: theme.black80 }]}
+      >
         {t("guestReadOnly")} · {serverUrl}
       </Text>
       {EXAMPLE_IDS.map((id, index) => (
@@ -89,7 +103,10 @@ export function ExampleSelector({
             { backgroundColor: theme.white, borderColor: theme.black20 },
           ]}
         >
-          <Text style={[styles.name, { color: theme.text01 }]}>
+          <Text
+            key={`name-${fontScale}`}
+            style={[styles.name, { color: theme.text01 }]}
+          >
             {t(titles[index])}
           </Text>
           {!availability ? (
@@ -97,7 +114,10 @@ export function ExampleSelector({
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             >
-              <Text style={[styles.caption, { opacity: 0 }]}>
+              <Text
+                key={`placeholder-${fontScale}`}
+                style={[styles.caption, { opacity: 0 }]}
+              >
                 {t(descriptions[index])}
               </Text>
               <LoadingTile
@@ -111,14 +131,20 @@ export function ExampleSelector({
               />
             </View>
           ) : (
-            <Text style={[styles.caption, { color: theme.black80 }]}>
+            <Text
+              key={`caption-${fontScale}`}
+              style={[styles.caption, { color: theme.black80 }]}
+            >
               {exampleCaption(index)}
             </Text>
           )}
         </PressableScale>
       ))}
       {noneAvailable && (
-        <Text style={[styles.description, { color: theme.black80 }]}>
+        <Text
+          key={`none-available-${fontScale}`}
+          style={[styles.description, { color: theme.black80 }]}
+        >
           {t(hasConnectionError ? "guestConnectionError" : "guestNoExamples")}
         </Text>
       )}

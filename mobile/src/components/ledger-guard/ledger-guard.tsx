@@ -11,6 +11,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  useWindowDimensions,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useTheme } from "@/common/theme";
@@ -122,6 +123,9 @@ const LedgerGuardProviderComponent = ({
   const styles = useThemeStyle(getStyles);
   const theme = useTheme().colorTheme;
   const { t } = useTranslations();
+  // Keys the texts of the pages below, so a text-size change while one is open
+  // remeasures them (w23-routine/529); the page let through takes no key.
+  const { fontScale } = useWindowDimensions();
 
   // Self-heal an empty selection (fresh install, or splash-time validation
   // cleared a stale id) by defaulting to the user's first ledger.
@@ -208,6 +212,7 @@ const LedgerGuardProviderComponent = ({
                 {/* The spinner takes the label's place and keeps its room,
                     so Settings beside it does not wrap. */}
                 <Text
+                  key={`retry-${fontScale}`}
                   style={[
                     styles.buttonText,
                     listRetry.busy && styles.hiddenLabel,
@@ -240,7 +245,10 @@ const LedgerGuardProviderComponent = ({
                   size={20}
                   color={theme.black}
                 />
-                <Text style={[styles.buttonText, styles.buttonTextSecondary]}>
+                <Text
+                  key={`settings-${fontScale}`}
+                  style={[styles.buttonText, styles.buttonTextSecondary]}
+                >
                   {t("settings")}
                 </Text>
               </TouchableOpacity>
@@ -260,8 +268,12 @@ const LedgerGuardProviderComponent = ({
             color={theme.black40}
             style={styles.icon}
           />
-          <Text style={styles.title}>{t("ledgerGuardTitle")}</Text>
-          <Text style={styles.message}>{t("ledgerGuardMessage")}</Text>
+          <Text key={`title-${fontScale}`} style={styles.title}>
+            {t("ledgerGuardTitle")}
+          </Text>
+          <Text key={`message-${fontScale}`} style={styles.message}>
+            {t("ledgerGuardMessage")}
+          </Text>
           <View style={styles.actions}>
             <TouchableOpacity
               style={styles.button}
@@ -279,7 +291,7 @@ const LedgerGuardProviderComponent = ({
                 size={20}
                 color={theme.white}
               />
-              <Text style={styles.buttonText}>
+              <Text key={`create-${fontScale}`} style={styles.buttonText}>
                 {t("createLedgerEmptyCreate")}
               </Text>
             </TouchableOpacity>
@@ -299,7 +311,10 @@ const LedgerGuardProviderComponent = ({
                 size={20}
                 color={theme.black}
               />
-              <Text style={[styles.buttonText, styles.buttonTextSecondary]}>
+              <Text
+                key={`discover-${fontScale}`}
+                style={[styles.buttonText, styles.buttonTextSecondary]}
+              >
                 {t("createLedgerEmptyDiscover")}
               </Text>
             </TouchableOpacity>
@@ -320,7 +335,10 @@ const LedgerGuardProviderComponent = ({
                 size={20}
                 color={theme.black}
               />
-              <Text style={[styles.buttonText, styles.buttonTextSecondary]}>
+              <Text
+                key={`settings-${fontScale}`}
+                style={[styles.buttonText, styles.buttonTextSecondary]}
+              >
                 {t("settings")}
               </Text>
             </TouchableOpacity>
@@ -342,8 +360,12 @@ const LedgerGuardProviderComponent = ({
             color={theme.black40}
             style={styles.icon}
           />
-          <Text style={styles.title}>{t("ledgerGoneTitle")}</Text>
-          <Text style={styles.message}>{t("ledgerGoneMessage")}</Text>
+          <Text key={`title-${fontScale}`} style={styles.title}>
+            {t("ledgerGoneTitle")}
+          </Text>
+          <Text key={`message-${fontScale}`} style={styles.message}>
+            {t("ledgerGoneMessage")}
+          </Text>
           <View style={styles.actions}>
             <TouchableOpacity
               style={styles.button}
@@ -361,7 +383,7 @@ const LedgerGuardProviderComponent = ({
                 size={20}
                 color={theme.white}
               />
-              <Text style={styles.buttonText}>
+              <Text key={`discover-${fontScale}`} style={styles.buttonText}>
                 {t("createLedgerEmptyDiscover")}
               </Text>
             </TouchableOpacity>
@@ -382,7 +404,10 @@ const LedgerGuardProviderComponent = ({
                 size={20}
                 color={theme.black}
               />
-              <Text style={[styles.buttonText, styles.buttonTextSecondary]}>
+              <Text
+                key={`settings-${fontScale}`}
+                style={[styles.buttonText, styles.buttonTextSecondary]}
+              >
                 {t("settings")}
               </Text>
             </TouchableOpacity>

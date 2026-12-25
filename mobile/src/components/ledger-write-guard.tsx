@@ -5,6 +5,7 @@ import {
   Pressable,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -38,6 +39,10 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
   const { t } = useTranslations();
   const router = useRouter();
   const theme = useTheme().colorTheme;
+  // Keys the page's texts, so a text-size change while it is open remeasures
+  // them (w23-routine/529). `children` takes no key: a form that is let through
+  // keeps its text, its focus and the keyboard.
+  const { fontScale } = useWindowDimensions();
   // Deleted, renamed or unshared: said as the tabs say it, with no Try again,
   // which could never succeed (w23-routine/393).
   const gone = isLedgerGone(error);
@@ -73,7 +78,10 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
         }}
       />
       {elsewhere ? (
-        <Text style={{ color: theme.text01, textAlign: LEADING_TEXT_ALIGN }}>
+        <Text
+          key={`elsewhere-${fontScale}`}
+          style={{ color: theme.text01, textAlign: LEADING_TEXT_ALIGN }}
+        >
           {t("formLedgerNotSelected")}
         </Text>
       ) : loading ? (
@@ -84,6 +92,7 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
       ) : gone ? (
         <>
           <Text
+            key={`gone-title-${fontScale}`}
             accessibilityRole="header"
             style={{
               color: theme.text01,
@@ -95,13 +104,19 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
           >
             {t("ledgerGoneTitle")}
           </Text>
-          <Text style={{ color: theme.text01, textAlign: LEADING_TEXT_ALIGN }}>
+          <Text
+            key={`gone-message-${fontScale}`}
+            style={{ color: theme.text01, textAlign: LEADING_TEXT_ALIGN }}
+          >
             {t("ledgerGoneMessage")}
           </Text>
         </>
       ) : (
         <>
-          <Text style={{ color: theme.text01, textAlign: LEADING_TEXT_ALIGN }}>
+          <Text
+            key={`message-${fontScale}`}
+            style={{ color: theme.text01, textAlign: LEADING_TEXT_ALIGN }}
+          >
             {t(error ? "discoveryLoadError" : "ledgerReadOnly")}
           </Text>
           {error ? (
@@ -116,7 +131,10 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
               <View
                 style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
               >
-                <Text style={{ color: theme.primary }}>
+                <Text
+                  key={`retry-${fontScale}`}
+                  style={{ color: theme.primary }}
+                >
                   {t("discoveryRetry")}
                 </Text>
                 {busy ? (
@@ -132,7 +150,10 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
         accessibilityRole="button"
         onPress={() => router.replace("/(app)/ledger-selection")}
       >
-        <Text style={{ color: theme.primary, textAlign: LEADING_TEXT_ALIGN }}>
+        <Text
+          key={`browse-${fontScale}`}
+          style={{ color: theme.primary, textAlign: LEADING_TEXT_ALIGN }}
+        >
           {t("discoveryTitle")}
         </Text>
       </Pressable>
@@ -145,7 +166,10 @@ export function LedgerWriteGuard({ children }: { children: ReactNode }) {
           accessibilityRole="button"
           onPress={() => router.back()}
         >
-          <Text style={{ color: theme.primary, textAlign: LEADING_TEXT_ALIGN }}>
+          <Text
+            key={`back-${fontScale}`}
+            style={{ color: theme.primary, textAlign: LEADING_TEXT_ALIGN }}
+          >
             {t("back")}
           </Text>
         </Pressable>

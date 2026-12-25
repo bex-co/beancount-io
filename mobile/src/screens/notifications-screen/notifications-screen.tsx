@@ -636,10 +636,11 @@ function NotificationsScreenImpl(): JSX.Element {
 function NotificationsOpening(): JSX.Element {
   const styles = useThemeStyle(getStyles);
   const { t } = useTranslations();
+  const { fontScale } = useWindowDimensions();
   return (
     <LedgerOpening title={t("notificationsTitle")}>
       <View style={styles.scrollContent}>
-        <Text style={styles.sectionHeader}>
+        <Text key={`errors-${fontScale}`} style={styles.sectionHeader}>
           {t("notificationsErrorsSection")}
         </Text>
         <View style={styles.divider} />

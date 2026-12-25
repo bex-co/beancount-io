@@ -77,6 +77,7 @@ const reactNative = {
   Text: "Text",
   TouchableOpacity: "TouchableOpacity",
   View: "View",
+  useWindowDimensions: () => ({ fontScale: 1 }),
 };
 
 const retryBusy: Record<string, any> = {};

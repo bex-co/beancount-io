@@ -825,9 +825,11 @@ const AccountDetailOpening = ({
 }): JSX.Element => {
   const styles = useThemeStyle(getStyles);
   const { t } = useTranslations();
+  const { fontScale } = useWindowDimensions();
   return (
     <LedgerOpening title={accountLeafName(account)}>
       <AccountText
+        key={`path-${fontScale}`}
         style={styles.accountPath}
         account={account}
         format={isolateAccountPath}
@@ -835,7 +837,9 @@ const AccountDetailOpening = ({
       <View style={styles.chartContainer}>
         <BalanceChartCard label="" currency="" series={[]} loading />
       </View>
-      <Text style={styles.sectionTitle}>{t("transactions")}</Text>
+      <Text key={`transactions-${fontScale}`} style={styles.sectionTitle}>
+        {t("transactions")}
+      </Text>
       <AccountJournalListEmpty loading message="" />
     </LedgerOpening>
   );

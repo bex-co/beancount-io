@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
@@ -58,6 +59,7 @@ const MessageIcon = ({ type }: { type: ToastType }) => {
 };
 
 const Message = ({ message }: { message: ToastMessage }) => {
+  const { fontScale } = useWindowDimensions();
   return (
     <Animated.View
       entering={FadeIn.duration(300)}
@@ -71,7 +73,9 @@ const Message = ({ message }: { message: ToastMessage }) => {
       >
         <MessageIcon type={message.type} />
         {message.type !== "text" ? <View style={styles.space} /> : null}
-        <Text style={styles.messageText}>{message.message}</Text>
+        <Text key={`message-${fontScale}`} style={styles.messageText}>
+          {message.message}
+        </Text>
       </View>
     </Animated.View>
   );
