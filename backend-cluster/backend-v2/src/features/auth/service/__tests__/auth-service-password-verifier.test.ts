@@ -123,6 +123,19 @@ it("keeps the model's real password verifier for accounts with a password", asyn
   expect(compare).not.toHaveBeenCalled();
 });
 
+it("counts the oversized cap in characters, so a long astral password is checked", async () => {
+  const { user, service } = fixture();
+
+  // 100 characters in 200 UTF-16 units: within the cap the GraphQL inputs
+  // state in characters, so sign-in looks the account up instead of
+  // refusing the password untried, as a pre-policy password may need.
+  await expect(
+    service.verifyPasswordCredentials(ACCOUNT.email, "🔑".repeat(100)),
+  ).resolves.toEqual(ACCOUNT);
+
+  expect(user.getByMail).toHaveBeenCalled();
+});
+
 it("charges oversized passwords without allowing a database or bcrypt call", async () => {
   const { user, service } = fixture();
   const admission = jest.spyOn(requestLimits, "enforcePasswordRequestLimits");

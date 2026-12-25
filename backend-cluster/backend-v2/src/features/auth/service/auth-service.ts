@@ -140,8 +140,17 @@ export type AuthResponse = {
   expireAt: Date;
 };
 
-/** Sign-in's input cap; new passwords are held to `password-policy.ts`. */
+/**
+ * Sign-in's input cap, in characters as the GraphQL inputs state it; new
+ * passwords are held to `password-policy.ts`. Counted in code points, not
+ * UTF-16 units, so a pre-policy password of astral characters within the
+ * cap is checked rather than refused untried.
+ */
 const MAX_LOGIN_PASSWORD_LENGTH = 128;
+
+const exceedsPasswordCap = (value: string): boolean =>
+  value.length > MAX_LOGIN_PASSWORD_LENGTH &&
+  [...value].length > MAX_LOGIN_PASSWORD_LENGTH;
 
 const DISPOSABLE_EMAIL_DOMAINS = new Set([
   "mailinator.com",
@@ -397,7 +406,7 @@ export class AuthService implements IAuthService {
     await enforcePasswordRequestLimits(email, ip);
     // Reject overlong passwords before touching the database or bcrypt.
     // Use the same generic error as wrong password to avoid leaking signal.
-    if (password.length > MAX_LOGIN_PASSWORD_LENGTH) {
+    if (exceedsPasswordCap(password)) {
       throw new BadUserInputError("Invalid email or password");
     }
     let user: User | null = null;
@@ -569,7 +578,7 @@ export class AuthService implements IAuthService {
     const invalid = () =>
       new BadUserInputError("Invalid email, verification code or password");
     if (
-      params.password.length > MAX_LOGIN_PASSWORD_LENGTH ||
+      exceedsPasswordCap(params.password) ||
       params.challengeId.length > 128 ||
       !/^\d{6}$/.test(params.code)
     )
