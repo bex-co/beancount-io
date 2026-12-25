@@ -14,7 +14,7 @@ import { useApolloClient } from "@apollo/client";
 import {
   Alert,
   BackHandler,
-  FlatList,
+  type FlatList,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -63,6 +63,7 @@ import { haptics } from "@/common/haptics";
 import { settleWithin } from "@/common/settle-within";
 import { CONNECTION_TIMEOUT_MS } from "@/common/oauth/discovery";
 import { encodeLedgerFileContent } from "@/common/ledger-file-content";
+import { FolderList } from "./folder-list";
 import { canIncludeNewFile, includeInEntryPoint } from "./include-new-file";
 import { isOpenableTextEntry } from "@/common/ledger-file-types";
 import {
@@ -451,6 +452,13 @@ export function LedgerFileBrowserScreen(): JSX.Element {
   const currentPath = pathStack[pathStack.length - 1];
   const inSubDir = pathStack.length > 1;
 
+  // How far each folder's list is scrolled. Opening a folder drops its own
+  // place, so only going up finds one; another ledger or text size, which moves
+  // every row, drops them all.
+  const [places] = useState(() => new Map<string, number>());
+  useEffect(() => places.clear(), [places, ledgerId, fontScale]);
+  const listKey = `${ledgerId}/${currentPath}`;
+
   // Android's Back goes up a folder before it leaves the tab, and tapping the
   // Files tab again goes back to the root (w21/274). The folder stack is
   // component state, so without this Back left the tab from any depth.
@@ -480,10 +488,11 @@ export function LedgerFileBrowserScreen(): JSX.Element {
     if (!inSubDir) return undefined;
     return navigation.addListener("tabPress" as never, () => {
       if (navigation.isFocused()) {
+        places.clear();
         setPathState({ ledgerId, stack: [""] });
       }
     });
-  }, [inSubDir, ledgerId, navigation]);
+  }, [inSubDir, ledgerId, navigation, places]);
 
   const [refreshing, setRefreshing] = useState(false);
   // The ledger New Ledger File was opened on, null while it is closed. It shows
@@ -971,6 +980,7 @@ export function LedgerFileBrowserScreen(): JSX.Element {
 
   const handleEntryPress = (entry: DirEntry) => {
     if (entry.type === "dir") {
+      places.delete(`${ledgerId}/${entry.path}`);
       updatePathStack((stack) => pushPathStack(stack, entry.path));
     } else if (isOpenableTextEntry(entry)) {
       router.push({
@@ -1049,11 +1059,11 @@ export function LedgerFileBrowserScreen(): JSX.Element {
         <SkeletonList />
       ) : (
         <FadeInView fill>
-          <FlatList
-            ref={listRef}
-            // A ledger read before lists at once, with no skeleton between, so
-            // it opened at the previous ledger's offset (w23-routine/434).
-            key={ledgerId}
+          <FolderList
+            key={listKey}
+            listRef={listRef}
+            places={places}
+            placeKey={listKey}
             data={sorted}
             contentContainerStyle={styles.listContent}
             contentInsetAdjustmentBehavior="automatic"

@@ -65,7 +65,6 @@ const inert = (given: Record<string, unknown> = {}) =>
 const modules: Record<string, Record<string, unknown>> = {
   react,
   "react-native": {
-    FlatList: "FlatList",
     StyleSheet: { create: (styles: unknown) => styles },
     TouchableOpacity: "TouchableOpacity",
     useWindowDimensions: () => ({ fontScale: 1 }),
@@ -140,6 +139,7 @@ const modules: Record<string, Record<string, unknown>> = {
     includeInEntryPoint: () => include(),
   },
   "./utils": utils,
+  "./folder-list": { FolderList: "FlatList" },
 };
 
 const screen: Record<string, any> = {};

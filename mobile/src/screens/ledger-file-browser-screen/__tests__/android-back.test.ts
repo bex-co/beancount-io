@@ -33,7 +33,7 @@ describe("the file browser's Back and tab re-tap", () => {
     expect(source.includes('navigation.addListener("tabPress"')).toBe(true);
     expect(
       source.includes(
-        'if(navigation.isFocused()){setPathState({ledgerId,stack:[""]});}',
+        'if(navigation.isFocused()){places.clear();setPathState({ledgerId,stack:[""]});}',
       ),
     ).toBe(true);
   });

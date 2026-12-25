@@ -6743,6 +6743,7 @@ describe("LedgerFileBrowserScreen live font-scale remeasurement", () => {
       },
       "@/components/text-input-modal": { TextInputModal: "TextInputModal" },
       "./utils": ledgerFileBrowserUtils,
+      "./folder-list": { FolderList: "FlatList" },
     },
   );
 
@@ -6847,8 +6848,8 @@ describe("LedgerFileBrowserScreen live font-scale remeasurement", () => {
     expect(crumbAx2Again.props.key).toEqual(crumbAx2.props.key);
     expect(crumbRestored.props.key).toEqual(crumbLarge.props.key);
 
-    // FlatList keeps its key (its ledger's, w23-routine/434) so it stays
-    // mounted, and the create dialog stays open across scale changes.
+    // FlatList keeps its key (its ledger's and folder's, w23-routine/523) so
+    // it stays mounted, and the create dialog stays open across scale changes.
     const listKey = findAll(atLarge, ofType("FlatList"))[0].props.key;
     for (const tree of [atLarge, atAx2, atXxxl, atAx1, restoredLarge]) {
       const list = findAll(tree, ofType("FlatList"))[0];
