@@ -52,9 +52,18 @@ export function reset() {
   page.view = null;
   page.window.scrollY = 0;
   page.window.listeners.clear();
+  Object.assign(page.navigator, { vendor: "", userAgent: "" });
+  page.wordEnds = "read";
   (globalThis as any).document ??= {
     documentElement: { style: {} },
-    body: { style: {} },
+    body: { style: {}, append() {} },
+    // The one element the editor makes: a field that takes the focus from it.
+    createElement: () => ({
+      style: {},
+      setAttribute() {},
+      remove() {},
+      focus: () => page.view.loseWord(),
+    }),
   };
 }
 
@@ -157,6 +166,10 @@ export const page = {
   view: null as any,
   /** A finger comes down on the text. A tap where the cursor is does no more. */
   touch: (): void => undefined,
+  /** Given `IPHONE` by a test that composes words. */
+  navigator: { vendor: "", userAgent: "" },
+  /** What becomes of a composed word that iOS ends: see `PageView.endWord`. */
+  wordEnds: "read" as "read" | "dropped" | "doubled" | "never",
   /** iOS ends the page's process; it starts again after `downMs`. */
   restart: (_downMs: number): void => undefined,
   window: {
@@ -173,6 +186,11 @@ export const page = {
       page.window.listeners.forEach((run) => run());
     },
   },
+};
+
+export const IPHONE = {
+  vendor: "Apple Computer, Inc.",
+  userAgent: "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148",
 };
 
 /** Runs a module from its source, on this React and this clock. */
@@ -197,6 +215,7 @@ export function load(
     "setTimeout",
     "clearTimeout",
     "window",
+    "navigator",
     outputText,
   )(
     loaded,
@@ -205,9 +224,19 @@ export function load(
     setTimer,
     clearTimer,
     page.window,
+    page.navigator,
   );
   return loaded;
 }
+
+const { composedWord } = load(
+  path.join(SRC, "components/code-editor/composed-word.ts"),
+  {
+    "@codemirror/view": cmView,
+    "../../common/clean-free-text": require("../../../../common/clean-free-text"),
+  },
+  stub,
+);
 
 const { cursorScrollMargin, scrollIntoView, scrollMargins, styleModule } =
   cmView.EditorView;
@@ -275,7 +304,20 @@ class PageView {
   state: cmState.EditorState;
   layout: PageLayout;
   scrollDOM: any;
-  contentDOM = { getBoundingClientRect: () => ({ left: 50 }) };
+  contentDOM = {
+    getBoundingClientRect: () => ({ left: 50 }),
+    blur: () => {
+      this.hasFocus = false;
+      this.loseWord();
+    },
+  };
+  hasFocus = true;
+  compositionStarted = false;
+  private word: any;
+  /** Where the word being composed is. */
+  private composed = { from: 0, to: 0 };
+  /** The timer that reads the finished word out of the page. */
+  private unread = 0;
   documentPadding = { top: PADDING, bottom: PADDING };
   constructor({ state }: { state: cmState.EditorState }) {
     this.state = state;
@@ -292,13 +334,74 @@ class PageView {
       },
     };
     this.layout = new PageLayout(state, this.scrollDOM.style);
+    this.word = composedWord.create(this);
     page.view = this;
   }
   get defaultLineHeight() {
     return this.layout.rowHeight;
   }
   /** The page draws no gutter, which would cover the left edge. */
-  plugin = () => null;
+  plugin = (of: unknown) => (of === composedWord ? this.word : null);
+  private event(type: string, data = "") {
+    composedWord.domEventObservers[type].call(this.word, { data }, this);
+  }
+  /** A word on the Pinyin keyboard, as the keyboard shows it key by key. */
+  compose(...shown: string[]) {
+    const { from, to } = this.state.selection.main;
+    this.composed = { from, to };
+    shown.forEach((text, i) => {
+      this.event("keydown");
+      if (i === 0) this.event("compositionstart");
+      this.compositionStarted = true;
+      this.event("compositionupdate", text);
+      this.write(text, i === 0 ? ".start" : "");
+    });
+  }
+  /** Puts `text` in the place of the composed word. */
+  private write(text: string, start = "") {
+    const { from, to } = this.composed;
+    this.composed = { from, to: from + text.length };
+    this.dispatch({
+      changes: { from, to, insert: text },
+      selection: { anchor: from + text.length },
+      userEvent: `input.type.compose${start}`,
+    });
+  }
+  /**
+   * iOS ends the word as `text`, which CodeMirror reads from the page a frame
+   * later ("read"), unless it updates before that ("dropped"). An update just
+   * ahead leaves the finished word behind the unfinished one ("doubled").
+   */
+  endWord(text: string) {
+    if (page.wordEnds === "never") return;
+    this.event("compositionupdate", text);
+    if (page.wordEnds === "doubled") {
+      const { to } = this.composed;
+      this.composed = { from: to, to };
+      this.write(text);
+    } else {
+      this.unread = setTimer(() => this.write(text), 16);
+    }
+    if (page.wordEnds === "dropped") setTimer(() => this.dispatch({}), 10);
+    this.compositionStarted = false;
+    this.event("compositionend", text);
+  }
+  /** On the way to the Home Screen: a word of its own, begun by no key. */
+  endWordAgain(text: string) {
+    this.event("compositionstart");
+    const { head } = this.state.selection.main;
+    this.composed = { from: head, to: head };
+    this.event("compositionupdate", text);
+    this.write(text, ".start");
+    this.event("compositionend", text);
+  }
+  /** The focus leaves the editor: iOS ends the word without its gaps. */
+  loseWord() {
+    if (!this.compositionStarted) return;
+    const { from, to } = this.composed;
+    const text = this.state.sliceDoc(from, to).replaceAll("\u2006", "");
+    setTimer(() => this.compositionStarted && this.endWord(text), 20);
+  }
   posAtCoords = ({ y }: { y: number }) => this.layout.rowAt(y);
   /** Null for a line too far off screen to be drawn. */
   coordsAtPos = (pos: number) => {
@@ -356,6 +459,8 @@ class PageView {
     const startState = this.state;
     const transaction =
       spec instanceof cmState.Transaction ? spec : startState.update(spec);
+    // An update draws the page again from the state, read or not.
+    clearTimer(this.unread);
     this.state = transaction.state;
     this.lay(transaction);
     const { docChanged, state } = transaction;
@@ -366,6 +471,7 @@ class PageView {
       docChanged,
       transactions: [transaction],
     };
+    this.word.update(update);
     state
       .facet(cmView.EditorView.updateListener)
       .forEach((listener) => listener(update));
@@ -376,7 +482,9 @@ class PageView {
   }
   scrollSnapshot = () => cmView.EditorView.scrollIntoView(0);
   requestMeasure() {}
-  focus() {}
+  focus() {
+    this.hasFocus = true;
+  }
   destroy() {}
 }
 Object.setPrototypeOf(PageView, cmView.EditorView);
@@ -392,6 +500,7 @@ const { default: CodeEditor } = load(
         }, []),
     },
     "@codemirror/view": { ...cmView, EditorView: PageView },
+    "./composed-word": { composedWord },
   },
   (id) =>
     require(
@@ -464,6 +573,7 @@ export function bridge(first: any, latest: () => any) {
       setTimer(() => to(props), BRIDGE_MS);
     },
     requestSave: () => setTimer(() => handle.current.requestSave(), BRIDGE_MS),
+    blur: () => setTimer(() => handle.current.blur(), BRIDGE_MS),
   };
 }
 

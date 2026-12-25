@@ -41,7 +41,7 @@ describe("code editor keyboard chrome", () => {
   it("dismisses by blurring the editor from the bar's own button", () => {
     expect(
       compactSource("components/code-editor/code-editor.tsx").includes(
-        "blur(){viewRef.current?.contentDOM.blur();}",
+        "blur(){constview=viewRef.current;if(view)afterWord(view,()=>view.contentDOM.blur());}",
       ),
     ).toBe(true);
     expect(

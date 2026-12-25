@@ -51,6 +51,7 @@ import { EDITOR_LINE_SEPARATOR, editorText, pastedText } from "./editor-text";
 import { type InputChange, undoPeriodShortcut } from "./period-shortcut";
 import { editorHistory, isTextReplaced, replaceText } from "./replace-text";
 import { placeAtNewSize } from "./text-size-place";
+import { composedWord } from "./composed-word";
 import {
   beancountIndent,
   copyBeancountState,
@@ -335,6 +336,7 @@ function buildExtensions(
     EditorView.clipboardInputFilter.of((text) => pastedText(text)),
     accessCompartment.of(accessExtensions(access)),
     editorHistory,
+    composedWord,
     lineNumbers(),
     highlightActiveLine(),
     highlightActiveLineGutter(),
@@ -369,10 +371,7 @@ function buildExtensions(
           const view = update.view;
           draftSink.timer = setTimeout(() => {
             draftSink.timer = null;
-            draftSink.send?.(
-              view.state.doc.toString(),
-              documentEpochRef.current,
-            );
+            draftSink.send?.(wholeText(view), documentEpochRef.current);
           }, DRAFT_DEBOUNCE_MS);
         }
       }
@@ -390,6 +389,62 @@ function buildExtensions(
     ),
     keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
   ];
+}
+
+/** Runs `act` once the word an iOS keyboard is still composing has ended. */
+function afterWord(view: EditorView, act: () => void) {
+  const word = view.plugin(composedWord);
+  if (word) word.afterWord(act);
+  else act();
+}
+
+/** The editor's text, without the gaps iOS shows in a word being composed. */
+function wholeText(view: EditorView): string {
+  return view.plugin(composedWord)?.text() ?? view.state.doc.toString();
+}
+
+/** An insert-bar key: its text at the cursor, or around the selection. */
+function insertAtCursor(view: EditorView, insertSpec: InsertSpec) {
+  const { from, to } = view.state.selection.main;
+  // ⇥ stands for one unit of this document's indentation.
+  const text =
+    insertSpec.text === INSERT_INDENT
+      ? view.state.facet(indentUnit)
+      : insertSpec.text;
+  // A pair (`""`) around a selection wraps it rather than replacing it.
+  const wrapped = wrapSelection(
+    text,
+    insertSpec.cursorOffset,
+    view.state.sliceDoc(from, to),
+  );
+  if (wrapped) {
+    view.dispatch(
+      view.state.update({
+        changes: { from, to, insert: wrapped.text },
+        selection: {
+          anchor: from + wrapped.selectFrom,
+          head: from + wrapped.selectTo,
+        },
+        scrollIntoView: true,
+        userEvent: "input",
+      }),
+    );
+    view.focus();
+    return;
+  }
+  const cursorOffset = Math.max(
+    0,
+    Math.min(insertSpec.cursorOffset ?? text.length, text.length),
+  );
+  view.dispatch(
+    view.state.update({
+      changes: { from, to, insert: text },
+      selection: { anchor: from + cursorOffset },
+      scrollIntoView: true,
+      userEvent: "input",
+    }),
+  );
+  view.focus();
 }
 
 /** The part of the cursor, 0 to 1, that shows above what covers the editor. */
@@ -540,21 +595,24 @@ export default function CodeEditor({
 
   requestSaveRef.current = () => {
     const view = viewRef.current;
-    if (!view || view.state.readOnly) return;
-    const document = view.state.doc;
-    // A clean buffer has nothing to save: the Save button is disabled for it,
-    // and a hardware keyboard's Cmd-S sent the same text back as a write
-    // (w21/941).
-    if (document.eq(savedDocumentRef.current)) return;
-    const content = view.state.doc.toString();
-    const epoch = documentEpochRef.current;
-    const revision = editRevisionRef.current;
-    void onSaveRef
-      .current(content, epoch, revision)
-      .then((saved) => {
-        if (saved && epoch === documentEpochRef.current) markSaved(document);
-      })
-      .catch(() => undefined);
+    if (!view) return;
+    afterWord(view, () => {
+      if (view.state.readOnly) return;
+      const document = view.state.doc;
+      // A clean buffer has nothing to save: the Save button is disabled for it,
+      // and a hardware keyboard's Cmd-S sent the same text back as a write
+      // (w21/941).
+      if (document.eq(savedDocumentRef.current)) return;
+      const content = document.toString();
+      const epoch = documentEpochRef.current;
+      const revision = editRevisionRef.current;
+      void onSaveRef
+        .current(content, epoch, revision)
+        .then((saved) => {
+          if (saved && epoch === documentEpochRef.current) markSaved(document);
+        })
+        .catch(() => undefined);
+    });
   };
 
   useDOMImperativeHandle(
@@ -564,7 +622,8 @@ export default function CodeEditor({
         requestSaveRef.current();
       },
       blur() {
-        viewRef.current?.contentDOM.blur();
+        const view = viewRef.current;
+        if (view) afterWord(view, () => view.contentDOM.blur());
       },
     }),
     [],
@@ -738,7 +797,7 @@ export default function CodeEditor({
     if (!locked) return;
     // Nothing is typed from here on, so this is the text the screen can copy.
     void onLockedRef
-      .current?.(view.state.doc.toString(), documentEpochRef.current)
+      .current?.(wholeText(view), documentEpochRef.current)
       ?.catch(() => undefined);
   }, [readOnly, locked]);
 
@@ -748,46 +807,9 @@ export default function CodeEditor({
     if (!view || !insertSpec || readOnly || locked) return;
     if (insertSpec.seq === prevInsertSeq.current) return;
     prevInsertSeq.current = insertSpec.seq;
-    const { from, to } = view.state.selection.main;
-    // ⇥ stands for one unit of this document's indentation.
-    const text =
-      insertSpec.text === INSERT_INDENT
-        ? view.state.facet(indentUnit)
-        : insertSpec.text;
-    // A pair (`""`) around a selection wraps it rather than replacing it.
-    const wrapped = wrapSelection(
-      text,
-      insertSpec.cursorOffset,
-      view.state.sliceDoc(from, to),
-    );
-    if (wrapped) {
-      view.dispatch(
-        view.state.update({
-          changes: { from, to, insert: wrapped.text },
-          selection: {
-            anchor: from + wrapped.selectFrom,
-            head: from + wrapped.selectTo,
-          },
-          scrollIntoView: true,
-          userEvent: "input",
-        }),
-      );
-      view.focus();
-      return;
-    }
-    const cursorOffset = Math.max(
-      0,
-      Math.min(insertSpec.cursorOffset ?? text.length, text.length),
-    );
-    view.dispatch(
-      view.state.update({
-        changes: { from, to, insert: text },
-        selection: { anchor: from + cursorOffset },
-        scrollIntoView: true,
-        userEvent: "input",
-      }),
-    );
-    view.focus();
+    afterWord(view, () => {
+      if (!view.state.readOnly) insertAtCursor(view, insertSpec);
+    });
   }, [insertSpec, readOnly, locked]);
 
   // Jump to a specific line.  Guards against a 1-line doc (content not yet
