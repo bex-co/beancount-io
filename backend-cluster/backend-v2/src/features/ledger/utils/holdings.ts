@@ -577,9 +577,10 @@ export function composeHoldings(params: {
   account: string | undefined;
   roots: readonly string[];
   /**
-   * The ledger's Assets and Liabilities root names. An uncosted balance under
-   * any other root (`Expenses:Travel 100 EUR @ 1.1 USD`) is a flow, not a
-   * holding (w1/256, the CLI's rule).
+   * The ledger's Assets and Liabilities root names. A balance under any other
+   * root is a flow, not a holding, whether it has no cost (`Expenses:Travel
+   * 100 EUR @ 1.1 USD`, w1/256) or is a lot that left with one, such as coin
+   * that paid a network fee (w1/734): the CLI's rule.
    */
   positionRoots: readonly string[];
   conversionTarget: string | null;
@@ -640,14 +641,13 @@ export function composeHoldings(params: {
     ) {
       continue;
     }
+    if (!params.positionRoots.includes(name.split(":", 1)[0]!)) continue;
     if (!inScope(name)) continue;
     const scope = groupBy === "account" ? [name] : [];
     if (typeof held !== "string" || held === "") {
-      // Cash is told apart by its commodity, not by a missing cost — the
-      // CLI's rule (w1/253) — and only a balance-sheet account holds a
-      // position (w1/256).
+      // Cash is told apart by its commodity, not by a missing cost: the
+      // CLI's rule (w1/253).
       if (money.has(commodity)) continue;
-      if (!params.positionRoots.includes(name.split(":", 1)[0]!)) continue;
       const amount = moneyIn(row[at("units")], commodity);
       if (amount === null || new BigNumber(amount).isZero()) continue;
       const pendingKey = JSON.stringify([...scope, commodity]);

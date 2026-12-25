@@ -4211,6 +4211,45 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual(allocation["VTI"], Decimal("13.79310344827586206896551724"))
         self.assertEqual(sum(allocation.values()), Decimal("100.0000000000000000000000000"))
 
+    def test_holdings_recipes_leave_out_a_lot_that_was_spent_or_earned(self):
+        # A network fee paid in coin and a reward's income leg keep a lot under
+        # Expenses and Income. `report holdings` lists neither (w1/734).
+        self.ledger.write_text(
+            'option "operating_currency" "USD"\n'
+            "2026-01-01 open Assets:Exchange BTC\n"
+            "2026-01-01 open Assets:Wallet BTC,GAS\n"
+            "2026-01-01 open Liabilities:Loan BTC\n"
+            "2026-01-01 open Income:Rewards BTC\n"
+            "2026-01-01 open Expenses:Fees BTC,GAS\n"
+            "2026-01-01 open Equity:OpeningBalances\n"
+            '2026-01-10 * "Opening"\n  Assets:Exchange 0.10 BTC {60000.00 USD}\n  Assets:Wallet 3 GAS {2.00 USD}\n'
+            "  Equity:OpeningBalances -6006.00 USD\n"
+            '2026-02-01 * "To the wallet"\n  Assets:Exchange -0.05 BTC {60000.00 USD, 2026-01-10}\n'
+            "  Assets:Wallet 0.049 BTC {60000.00 USD, 2026-01-10}\n  Expenses:Fees 0.001 BTC {60000.00 USD, 2026-01-10}\n"
+            '2026-02-02 * "All the gas"\n  Assets:Wallet -3 GAS {2.00 USD, 2026-01-10}\n  Expenses:Fees 3 GAS {2.00 USD, 2026-01-10}\n'
+            '2026-03-01 * "Reward"\n  Assets:Wallet 0.02 BTC {70000.00 USD}\n  Income:Rewards -0.02 BTC {70000.00 USD}\n'
+            '2026-04-01 * "Borrowed"\n  Assets:Wallet 0.01 BTC {80000.00 USD}\n  Liabilities:Loan -0.01 BTC {80000.00 USD}\n'
+            "2026-04-02 price BTC 90000.00 USD\n"
+        )
+        held = {
+            ("Assets:Exchange", "2026-01-10"): Decimal("0.05"),
+            ("Assets:Wallet", "2026-01-10"): Decimal("0.049"),
+            ("Assets:Wallet", "2026-03-01"): Decimal("0.02"),
+            ("Assets:Wallet", "2026-04-01"): Decimal("0.01"),
+            ("Liabilities:Loan", "2026-04-01"): Decimal("-0.01"),
+        }
+        lots = {(row[0], row[3]): Decimal(str(row[4])) for row in self.query_recipe("holdings-lots")}
+        self.assertEqual(lots, held)
+        market = {(row[0], row[2]): Decimal(str(row[4])) for row in self.query_recipe("holdings-lots-market")}
+        self.assertEqual(market, held)
+        # The gas is gone, so it needs no price.
+        self.assertEqual(self.query_recipe("holdings-unpriced"), [])
+        total = self.query_recipe("holdings-market-total")
+        self.assertEqual([(row[0], Decimal(str(row[1]))) for row in total], [("USD", Decimal("10710.00"))])
+        allocation = self.query_recipe(
+            "holdings-allocation", **{"<total_market>": "10710.00", "<cost_currency>": "USD"})
+        self.assertEqual([(row[0], Decimal(str(row[3]))) for row in allocation], [("BTC", Decimal(100))])
+
     def test_allocation_lists_only_the_lots_its_total_covers(self):
         self.mixed_currency_ledger(
             "Assets:Brokerage", "Equity:Other",

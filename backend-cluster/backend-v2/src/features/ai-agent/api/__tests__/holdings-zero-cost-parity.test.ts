@@ -176,11 +176,11 @@ async function fixture(detail: unknown[][], prices: unknown[][] = PRICES) {
   });
 
   /** One holdings read on each surface, in one shape. */
-  const holdings = async (groupBy: "account" | "commodity") => {
-    const query = new URLSearchParams({
-      account: "Assets:Qa20261205r1",
-      groupBy,
-    });
+  const holdings = async (
+    groupBy: "account" | "commodity",
+    account = "Assets:Qa20261205r1",
+  ) => {
+    const query = new URLSearchParams({ account, groupBy });
     const response = await fetch(
       `${rest.url}/api-gateway/v1/ledgers/alice/main/holdings?${query}`,
     );
@@ -194,7 +194,7 @@ async function fixture(detail: unknown[][], prices: unknown[][] = PRICES) {
     const gql = await graphql({
       schema,
       source: `query($a: String, $g: String) { getLedgerHoldings(ledgerId: "alice/main", account: $a, groupBy: $g) { groups { account accounts commodity units ${money} averageCost ${money} costBasis ${money} marketValue ${money} price ${money} } totals valuation missingPriceSummary } }`,
-      variableValues: { a: "Assets:Qa20261205r1", g: groupBy },
+      variableValues: { a: account, g: groupBy },
       contextValue: { identity: pinnedReadToken },
     });
     expect(gql.errors).toBeUndefined();
@@ -344,6 +344,117 @@ describe("holdings of units a second currency quotes", () => {
             /^KES has no USD quote at \d{4}-\d\d-\d\d; shown in units \(KES is priced in EUR only; add a direct KES price in USD\)$/,
           ),
         ],
+      }),
+    );
+  });
+});
+
+/**
+ * w1/734. A transfer that pays its network fee in coin leaves the fee's lot
+ * under Expenses, and every surface listed it as still held: 0.100 BTC where
+ * 0.099 was left. Only the Assets and Liabilities roots hold a lot, in `bea`
+ * and here.
+ */
+describe("holdings beside a fee and a dinner paid with their lots", () => {
+  const lot = (
+    account: string,
+    commodity: string,
+    cost: string,
+    date: string,
+    units: string,
+    book: string,
+  ) => [
+    account,
+    commodity,
+    "USD",
+    cost,
+    date,
+    null,
+    { [commodity]: units },
+    { USD: book },
+  ];
+  const btc = (account: string, units: string, book: string) =>
+    lot(account, "BTC", "60000.00", "2026-01-10", units, book);
+  const eur = (account: string, units: string, book: string) =>
+    lot(account, "EUR", "1.10", "2026-05-01", units, book);
+  let f: Awaited<ReturnType<typeof fixture>>;
+  beforeAll(async () => {
+    f = await fixture(
+      [
+        eur("Assets:Cash:EUR", "254.50", "279.95"),
+        btc("Assets:Coinbase", "0.050", "3000.00"),
+        btc("Assets:Ledger", "0.049", "2940.00"),
+        btc("Expenses:Fees", "0.001", "60.00"),
+        eur("Expenses:Food", "45.50", "50.05"),
+      ],
+      [
+        ["2026-05-01", "EUR", { USD: "1.10" }, "USD"],
+        ["2026-05-01", "BTC", { USD: "90000.00" }, "USD"],
+      ],
+    );
+  });
+  afterAll(async () => {
+    await f.close();
+  });
+
+  it("count what is left on REST, MCP and GraphQL, as bea does", async () => {
+    const group = (
+      accounts: string[],
+      commodity: string,
+      units: string,
+      average: string,
+      basis: string,
+      market: string,
+      price: string,
+    ) => ({
+      account: null,
+      accounts,
+      commodity,
+      units: { number: units, currency: commodity },
+      average: usd(average),
+      basis: usd(basis),
+      market: usd(market),
+      price: usd(price),
+    });
+    expect(await f.holdings("commodity", ".*")).toEqual(
+      alike({
+        groups: [
+          group(
+            ["Assets:Coinbase", "Assets:Ledger"],
+            "BTC",
+            "0.099",
+            "60000",
+            "5940",
+            "8910",
+            "90000",
+          ),
+          group(
+            ["Assets:Cash:EUR"],
+            "EUR",
+            "254.5",
+            "1.1",
+            "279.95",
+            "279.95",
+            "1.1",
+          ),
+        ],
+        totals: {
+          cost_basis: { USD: "6219.95" },
+          market_value: { USD: "9189.95" },
+        },
+        valuation: "complete",
+        summary: [],
+      }),
+    );
+  });
+
+  it("list nothing under an expense account", async () => {
+    expect(await f.holdings("account", "Expenses:Fees")).toEqual(
+      alike({
+        groups: [],
+        totals: { cost_basis: {}, market_value: {} },
+        valuation: "complete",
+        summary: [],
       }),
     );
   });

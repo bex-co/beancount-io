@@ -828,6 +828,98 @@ describe("composeHoldings", () => {
       ]);
     });
 
+    // w1/734: coin that paid a fee, bought a dinner or was earned keeps its
+    // lot in the flow account's leg. The rule is the root, not the cost.
+    const spent: Cell[][] = [
+      ["Assets:Broker", "VTI", "USD", map("VTI", "10"), map("USD", "1000")],
+      ["Assets:Wallet", "BTC", "USD", map("BTC", "0.049"), map("USD", "2940")],
+      ["Assets:Wallet", "BTC", "USD", map("BTC", "0.02"), map("USD", "1400")],
+      ["Expenses:Fees", "BTC", "USD", map("BTC", "0.001"), map("USD", "60")],
+      ["Expenses:Fees", "GAS", "USD", map("GAS", "3"), map("USD", "6")],
+      [
+        "Income:Staking",
+        "BTC",
+        "USD",
+        map("BTC", "-0.02"),
+        map("USD", "-1400"),
+      ],
+      ["Equity:Opening", "VTI", "USD", map("VTI", "-10"), map("USD", "-1000")],
+      [
+        "Liabilities:Loan",
+        "BTC",
+        "USD",
+        map("BTC", "-0.01"),
+        map("USD", "-800"),
+      ],
+    ];
+    const spentQuotes: Cell[][] = [
+      ["2024-03-01", "BTC", map("USD", "90000")],
+      ["2024-03-01", "VTI", map("USD", "120")],
+    ];
+    const shownRows = (result: ReturnType<typeof compose>) =>
+      result.groups.map((group) => [
+        group.account ?? group.accounts,
+        group.units.number,
+        group.cost_basis!.number,
+        group.market_value.number,
+      ]);
+
+    it("counts a lot as held only in a balance-sheet account", () => {
+      const result = compose({}, spent, spentQuotes);
+      expect(shownRows(result)).toEqual([
+        ["Assets:Broker", "10", "1000", "1200"],
+        ["Assets:Wallet", "0.069", "4340", "6210"],
+        ["Liabilities:Loan", "-0.01", "-800", "-900"],
+      ]);
+      expect(result.totals).toEqual({
+        cost_basis: { USD: "4540" },
+        market_value: { USD: "6510" },
+      });
+      // The gas is spent, so nothing needs its price.
+      expect(result.valuation).toBe("complete");
+      expect(result.missing_prices).toEqual([]);
+    });
+
+    it("adds up by commodity only the lots still held", () => {
+      const result = compose({ groupBy: "commodity" }, spent, spentQuotes);
+      expect(shownRows(result)).toEqual([
+        [["Assets:Wallet", "Liabilities:Loan"], "0.059", "3540", "5310"],
+        [["Assets:Broker"], "10", "1000", "1200"],
+      ]);
+    });
+
+    it("lists no lot under a flow account's filter", () => {
+      const result = compose({ account: "Expenses" }, spent, spentQuotes);
+      expect(result.groups).toEqual([]);
+      expect(result.totals).toEqual({ cost_basis: {}, market_value: {} });
+    });
+
+    it("reads the renamed roots of a lot", () => {
+      const names: Record<string, string> = {
+        Assets: "Activos",
+        Liabilities: "Pasivos",
+        Equity: "Capital",
+        Income: "Ingresos",
+        Expenses: "Gastos",
+      };
+      const result = compose(
+        {
+          roots: Object.values(names),
+          positionRoots: ["Activos", "Pasivos"],
+        },
+        spent.map(([name, ...rest]) => [
+          (name as string).replace(/^\w+/, (root) => names[root]!),
+          ...rest,
+        ]),
+        spentQuotes,
+      );
+      expect(result.groups.map((group) => group.account)).toEqual([
+        "Activos:Broker",
+        "Activos:Wallet",
+        "Pasivos:Loan",
+      ]);
+    });
+
     it("names the missing leg of an unquoted priced lot and keeps its units", () => {
       const result = compose({}, [fixture[3]!], []);
       expect(result.valuation).toBe("partial");

@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [734](./734.md) — `bea report holdings` counts coin spent from its lot (a network fee, a dinner) as still held, under `Expenses:` and in the market value (A1, minor; routine cli-qa, 2026-12-24; gap in 256)
 - [736](./736.md) — A refused `bea update` of a purchase calls a transfer it never touched "the transaction rewritten", and its advice fails (A1, minor; routine cli-qa, 2026-12-24; gap in 550 and 464)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [632](./blocked/632.md) — Hosted capital gains (REST, GraphQL, MCP) have the same whole-number fallback from `4e6ae3c48`; mirror whatever 631 settles (A1; routine cli-qa, 2026-12-21; hosted half of 631, read from code) — **blocked:** fixed in `cbe2d51be`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy

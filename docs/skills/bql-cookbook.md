@@ -205,7 +205,7 @@ ORDER BY date
 
 ## Investments
 
-Open lots at cost, what cannot be priced, market value, and allocation. Cash in investment accounts is not a lot and appears in none of these.
+Open lots at cost, what cannot be priced, market value, and allocation. Cash in investment accounts is not a lot and appears in none of these. Neither does a lot that was spent (a network fee paid in coin): it sits under `Expenses:`, which the account pattern leaves out.
 
 ### Open lots at own cost
 
@@ -213,7 +213,7 @@ Open lots at cost, what cannot be priced, market value, and allocation. Cash in 
 ```sql
 SELECT account, currency AS commodity, cost_number, cost_date, sum(number) AS units,
   sum(number * cost_number) AS cost, cost_currency
-WHERE cost_number IS NOT NULL
+WHERE account ~ '^Assets:|^Liabilities:' AND cost_number IS NOT NULL
 GROUP BY account, commodity, cost_number, cost_date, cost_currency
 HAVING sum(number) != 0 ORDER BY account, commodity, cost_date
 ```
@@ -225,7 +225,8 @@ HAVING sum(number) != 0 ORDER BY account, commodity, cost_date
 <!-- cookbook: holdings-unpriced | fixture: skills/beancount-ask/evals/files/eval10_ledger.beancount -->
 ```sql
 SELECT account, currency AS commodity, sum(number) AS units
-WHERE cost_number IS NOT NULL AND currency(value(position)) != cost_currency
+WHERE account ~ '^Assets:|^Liabilities:' AND cost_number IS NOT NULL
+  AND currency(value(position)) != cost_currency
 GROUP BY account, commodity HAVING sum(number) != 0
 ```
 
@@ -238,7 +239,8 @@ GROUP BY account, commodity HAVING sum(number) != 0
 SELECT account, currency AS commodity, cost_date, cost_currency, sum(number) AS units,
   sum(number * cost_number) AS cost, sum(number(value(position))) AS market,
   sum(number(value(position))) - sum(number * cost_number) AS unrealized
-WHERE cost_number IS NOT NULL AND currency(value(position)) = cost_currency
+WHERE account ~ '^Assets:|^Liabilities:' AND cost_number IS NOT NULL
+  AND currency(value(position)) = cost_currency
 GROUP BY account, commodity, cost_date, cost_currency
 HAVING sum(number) != 0 ORDER BY account, commodity, cost_date
 ```
@@ -250,7 +252,8 @@ HAVING sum(number) != 0 ORDER BY account, commodity, cost_date
 <!-- cookbook: holdings-market-total | fixture: skills/beancount-ask/evals/files/eval10_ledger.beancount -->
 ```sql
 SELECT cost_currency, sum(number(value(position))) AS total_market
-WHERE cost_number IS NOT NULL AND currency(value(position)) = cost_currency
+WHERE account ~ '^Assets:|^Liabilities:' AND cost_number IS NOT NULL
+  AND currency(value(position)) = cost_currency
 GROUP BY cost_currency
 ```
 
@@ -263,7 +266,8 @@ GROUP BY cost_currency
 SELECT commodity, cost_currency, market, 100 * market / 36000.00000000 AS share_pct
 FROM (SELECT currency AS commodity, cost_currency,
         sum(number(value(position))) AS market
-      WHERE cost_number IS NOT NULL AND currency(value(position)) = cost_currency
+      WHERE account ~ '^Assets:|^Liabilities:' AND cost_number IS NOT NULL
+        AND currency(value(position)) = cost_currency
         AND cost_currency = 'USD'
       GROUP BY commodity, cost_currency)
 ORDER BY market DESC

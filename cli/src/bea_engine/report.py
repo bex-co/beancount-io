@@ -999,10 +999,14 @@ def _holdings(
     it, else forms its own (w1/314), and its group reports `cost_basis` and
     `average_cost` as null. Under a currency conversion only the commodity's
     own quote in that currency values it, as on the statements: the step
-    through a second currency belongs to a lot costed in it (w1/731). Only a balance
-    sheet position counts: an uncosted balance under Income, Expenses or
-    Equity (`Expenses:Travel 100 EUR @ 1.1 USD`) is a flow, not a holding
-    (w1/256).
+    through a second currency belongs to a lot costed in it (w1/731).
+
+    Only a balance under the Assets or Liabilities root is held, with a cost
+    or without one: one under Income, Expenses or Equity is a flow
+    (`Expenses:Travel 100 EUR @ 1.1 USD`, w1/256). Coin that paid a fee or a
+    dinner leaves with its lot, and the lot listed under Expenses counted it
+    as still held; a reward's income leg took the coin it earned back off the
+    total (w1/734).
     """
     from fava.core.tree import Tree
 
@@ -1024,14 +1028,14 @@ def _holdings(
     # (scope..., commodity) -> [units, accounts] for uncosted non-cash units.
     uncosted: dict[tuple[str, ...], list[Any]] = {}
     for name, node in sorted(Tree(filtered.entries).items()):
-        if not name or (matches is not None and not matches(name)):
+        if name.split(":", 1)[0] not in positions or (matches is not None and not matches(name)):
             continue
         scope = (name,) if group_by == "account" else ()
         for (commodity, cost), number in node.balance.items():
             if number == 0:
                 continue
             if cost is None:
-                if commodity in money or name.split(":", 1)[0] not in positions:
+                if commodity in money:
                     continue
                 pending = uncosted.get((*scope, commodity))
                 if pending is None:

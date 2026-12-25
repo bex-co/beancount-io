@@ -107,13 +107,13 @@ One row per account and commodity: `balance` is the units held, `book_value` the
 bea --file "$ledger" --json --no-input report holdings [--group-by commodity]
 ```
 
-It answers units, average cost, cost basis, and market value per position, labels values from stale quotes, and reports unpriced commodities in `missing_prices` instead of valuing them. Use the BQL below only for what the command does not answer: per-lot costs, unrealized gains, and allocation. Open lots first — every lot still held, at its own cost:
+It answers units, average cost, cost basis, and market value per position, labels values from stale quotes, and reports unpriced commodities in `missing_prices` instead of valuing them. Use the BQL below only for what the command does not answer: per-lot costs, unrealized gains, and allocation. Open lots first — every lot still held, at its own cost. Keep the account pattern: coin that paid a fee or a dinner leaves with its lot, and that lot then sits under `Expenses:`, spent, not held:
 
 <!-- recipe: holdings-lots -->
 ```sql
 SELECT account, currency AS commodity, cost_number, cost_date, sum(number) AS units,
   sum(number * cost_number) AS cost, cost_currency
-WHERE cost_number IS NOT NULL
+WHERE account ~ '^Assets:|^Liabilities:' AND cost_number IS NOT NULL
 GROUP BY account, commodity, cost_number, cost_date, cost_currency
 HAVING sum(number) != 0 ORDER BY account, commodity, cost_date
 ```
@@ -123,7 +123,8 @@ Market value needs a `price` directive per commodity, and `value(position)` has 
 <!-- recipe: holdings-unpriced -->
 ```sql
 SELECT account, currency AS commodity, sum(number) AS units
-WHERE cost_number IS NOT NULL AND currency(value(position)) != cost_currency
+WHERE account ~ '^Assets:|^Liabilities:' AND cost_number IS NOT NULL
+  AND currency(value(position)) != cost_currency
 GROUP BY account, commodity HAVING sum(number) != 0
 ```
 
@@ -134,7 +135,8 @@ Name every row of that output as unpriced (units and cost from `holdings-lots`, 
 SELECT account, currency AS commodity, cost_date, cost_currency, sum(number) AS units,
   sum(number * cost_number) AS cost, sum(number(value(position))) AS market,
   sum(number(value(position))) - sum(number * cost_number) AS unrealized
-WHERE cost_number IS NOT NULL AND currency(value(position)) = cost_currency
+WHERE account ~ '^Assets:|^Liabilities:' AND cost_number IS NOT NULL
+  AND currency(value(position)) = cost_currency
 GROUP BY account, commodity, cost_date, cost_currency
 HAVING sum(number) != 0 ORDER BY account, commodity, cost_date
 ```
@@ -151,7 +153,8 @@ Allocation: for each cost currency the first query lists, bind `<cost_currency>`
 <!-- recipe: holdings-market-total -->
 ```sql
 SELECT cost_currency, sum(number(value(position))) AS total_market
-WHERE cost_number IS NOT NULL AND currency(value(position)) = cost_currency
+WHERE account ~ '^Assets:|^Liabilities:' AND cost_number IS NOT NULL
+  AND currency(value(position)) = cost_currency
 GROUP BY cost_currency
 ```
 
@@ -160,7 +163,8 @@ GROUP BY cost_currency
 SELECT commodity, cost_currency, market, 100 * market / <total_market> AS share_pct
 FROM (SELECT currency AS commodity, cost_currency,
         sum(number(value(position))) AS market
-      WHERE cost_number IS NOT NULL AND currency(value(position)) = cost_currency
+      WHERE account ~ '^Assets:|^Liabilities:' AND cost_number IS NOT NULL
+        AND currency(value(position)) = cost_currency
         AND cost_currency = '<cost_currency>'
       GROUP BY commodity, cost_currency)
 ORDER BY market DESC

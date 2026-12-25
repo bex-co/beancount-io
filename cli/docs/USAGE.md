@@ -3636,9 +3636,12 @@ still a holding, and so is an uncosted `500 EUR` that no lot is costed in
 (valued at its quote) unless EUR is declared with
 `option "operating_currency" "EUR"`. Only a ledger that declares no
 `operating_currency` also treats every posting-price and `price`-directive
-quote currency as cash. Only balance-sheet accounts hold positions: an uncosted
-balance under Income, Expenses or Equity (`Expenses:Travel 100 EUR @ 1.1 USD`)
-is a flow and never a holding. Every other
+quote currency as cash. Only balance-sheet accounts hold positions: a balance
+under Income, Expenses or Equity is a flow and never a holding, with a cost (the
+`Expenses:Fees 0.001 BTC {60000.00 USD}` a transfer paid in coin) or without one
+(`Expenses:Travel 100 EUR @ 1.1 USD`), so units that were spent are neither
+listed nor valued, and `--account Expenses` answers `No holdings.`;
+`bea balance Expenses --conversion units` shows them. Every other
 uncosted position — shares bought as `3 AAPL @ 200 USD` — is a holding with an
 unknown basis: it joins the costed group of the same commodity when there is
 exactly one and a period-end quote (in the requested currency, or in that
