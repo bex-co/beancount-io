@@ -1,5 +1,9 @@
 import type { Context, Next } from "koa";
-import { getRequestContext, getSessionToken } from "@/shared/async-context";
+import {
+  getRequestContext,
+  getSessionToken,
+  isAnonymousRequest,
+} from "@/shared/async-context";
 import { requestContextMiddleware } from "../request-context-middleware";
 
 function contextWith(headers: Record<string, string>) {
@@ -25,7 +29,9 @@ const UUID_RE =
 
 describe("requestContextMiddleware", () => {
   it("adopts the forwarded request id and exposes it to the async context", async () => {
-    const { ctx, set } = contextWith({ "x-bcio-context": "request-id=abc-123" });
+    const { ctx, set } = contextWith({
+      "x-bcio-context": "request-id=abc-123",
+    });
     const { next, seen } = capturingNext();
 
     await requestContextMiddleware()(ctx, next);
@@ -95,11 +101,39 @@ describe("requestContextMiddleware", () => {
     // The parser tolerates unknown keys so a new field can ship without a
     // lockstep deploy, but unread caller-controlled data stays out of reach.
     expect(Object.keys(seen[0] ?? {}).sort()).toEqual([
+      "anonymous",
       "requestId",
       "sessionToken",
     ]);
     expect(seen[0]?.sessionToken).toBeUndefined();
   });
+
+  it.each([
+    ["the anonymous protocol", { authorization: "Anonymous" }, true],
+    ["a credential", { authorization: "token abc123" }, false],
+    ["no Authorization header", {}, false],
+    [
+      "an envelope that claims it",
+      {
+        authorization: "token abc123",
+        "x-bcio-context": "request-id=a,anonymous=true",
+      },
+      false,
+    ],
+  ])(
+    "tells whether the reader is anonymous from %s",
+    async (_label, headers, anonymous) => {
+      const { ctx } = contextWith(headers as Record<string, string>);
+      const seen: boolean[] = [];
+      const next = (async () => {
+        seen.push(isAnonymousRequest());
+      }) as Next;
+
+      await requestContextMiddleware()(ctx, next);
+
+      expect(seen).toEqual([anonymous]);
+    },
+  );
 
   it("leaves the store empty once the request is over", async () => {
     const { ctx } = contextWith({});
@@ -127,17 +161,20 @@ describe("requestContextMiddleware", () => {
     ["adopted", "request-id=abc-123"],
     ["minted because none arrived", ""],
     ["minted because the forwarded one was unprintable", "request-id=a\nb"],
-  ])("echoes the same id it stored when the id is %s", async (_label, envelope) => {
-    const { ctx, set } = contextWith(
-      envelope ? { "x-bcio-context": envelope } : {},
-    );
-    const { next, seen } = capturingNext();
+  ])(
+    "echoes the same id it stored when the id is %s",
+    async (_label, envelope) => {
+      const { ctx, set } = contextWith(
+        envelope ? { "x-bcio-context": envelope } : {},
+      );
+      const { next, seen } = capturingNext();
 
-    await requestContextMiddleware()(ctx, next);
+      await requestContextMiddleware()(ctx, next);
 
-    expect(set).toHaveBeenCalledTimes(1);
-    expect(set).toHaveBeenCalledWith("X-Request-Id", seen[0]?.requestId);
-  });
+      expect(set).toHaveBeenCalledTimes(1);
+      expect(set).toHaveBeenCalledWith("X-Request-Id", seen[0]?.requestId);
+    },
+  );
 
   it("hands the relayed credential to getSessionToken inside the request", async () => {
     const { ctx } = contextWith({
@@ -161,7 +198,10 @@ describe("requestContextMiddleware", () => {
   it.each([
     ["no session-token entry", "request-id=a"],
     ["an empty session-token", "request-id=a,session-token="],
-    ["a session-token the parser rejected", `request-id=a,session-token=${"t".repeat(2049)}`],
+    [
+      "a session-token the parser rejected",
+      `request-id=a,session-token=${"t".repeat(2049)}`,
+    ],
   ])("leaves the credential undefined for %s", async (_label, envelope) => {
     const { ctx } = contextWith({ "x-bcio-context": envelope });
     const seen: Array<string | undefined> = [];
@@ -196,7 +236,9 @@ describe("requestContextMiddleware", () => {
   });
 
   it("lets a downstream failure through and still clears the store", async () => {
-    const { ctx, set } = contextWith({ "x-bcio-context": "request-id=abc-123" });
+    const { ctx, set } = contextWith({
+      "x-bcio-context": "request-id=abc-123",
+    });
     const boom = new Error("downstream exploded");
     const next = (async () => {
       throw boom;
