@@ -104,6 +104,7 @@ import { MerchantDetailSkeleton } from "./merchant-detail-skeleton";
 import { merchantKey } from "@/common/merchant-key";
 import { localizeDigits } from "@/common/date-format";
 import { useRouteParams } from "@/common/hooks/use-route-params";
+import { useHeldReads } from "./use-held-reads";
 
 const PAGE_SIZE = 20;
 const DIRECTIVE_TYPES = [DirectiveType.TRANSACTION];
@@ -251,11 +252,11 @@ const getStyles = (theme: ColorTheme) =>
 
 function MerchantDetailBody({
   payee,
-  spellings,
+  opened,
 }: {
   payee: string;
   /** Every spelling the Merchants row merged, the displayed one first. */
-  spellings: readonly string[];
+  opened: readonly string[];
 }) {
   const ledgerId = useLedgerGuard();
   const router = useRouter();
@@ -275,11 +276,29 @@ function MerchantDetailBody({
   // Totals in currencies that share a symbol read by code, the ledger's own
   // keeping it (w21/535); the list's recurrence reads in it too.
   const { primaryCurrency } = useLedgerReadContext(ledgerId!);
-  const { detections, enoughHistory } = usePayeeRecurrence(
-    ledgerId,
-    primaryCurrency,
+  const series = usePayeeRecurrence(ledgerId, primaryCurrency);
+  const { refetch: refetchSeries } = series;
+  // The Merchants list's own rollup, refreshed after a write: an edit that
+  // recased the payee moves the spellings the detail reads by (w21/724).
+  const {
+    data: rollup,
+    error: rollupError,
+    refetch: refetchRollup,
+  } = useQueryShellQuery({
+    variables: { ledgerId: ledgerId!, query: PAYEE_ROLLUP_BQL },
+    skip: !ledgerId,
+  });
+  const spellings = useMemo(
+    () =>
+      merchantSpellings(
+        opened,
+        aggregatePayees(rollup?.queryShell?.table ?? null),
+      ),
+    [opened, rollup?.queryShell?.table],
   );
   const [isRefreshing, setIsRefreshing] = useState(false);
+  /** A pull is on, or the reads its answer led to are. */
+  const pulledRef = useRef(false);
   // The row count at which a page came back with nothing new: the list stops
   // there instead of asking again, until it reloads to another length. Replaces
   // a page counter that only went up, so the list stopped at 500 rows and, after
@@ -306,6 +325,7 @@ function MerchantDetailBody({
   const {
     data: weightsData,
     error: weightsError,
+    networkStatus: weightsStatus,
     refetch: refetchWeights,
   } = useQueryShellQuery({
     variables: { ledgerId: ledgerId!, query: weightsBql },
@@ -318,6 +338,7 @@ function MerchantDetailBody({
   const {
     data: moneyData,
     error: moneyError,
+    networkStatus: moneyStatus,
     refetch: refetchMoney,
   } = useQueryShellQuery({
     variables: { ledgerId: ledgerId!, query: moneyBql },
@@ -328,6 +349,7 @@ function MerchantDetailBody({
     data: metaData,
     loading: metaLoading,
     error: metaError,
+    networkStatus: metaStatus,
     refetch: refetchMeta,
   } = useQueryShellQuery({
     variables: { ledgerId: ledgerId!, query: metaBql },
@@ -338,6 +360,7 @@ function MerchantDetailBody({
     data: totalsData,
     loading: totalsLoading,
     error: totalsError,
+    networkStatus: totalsStatus,
     refetch: refetchTotals,
   } = useQueryShellQuery({
     variables: { ledgerId: ledgerId!, query: totalsBql },
@@ -373,10 +396,38 @@ function MerchantDetailBody({
     notifyOnNetworkStatusChange: true,
   });
 
-  const metaTable = metaData?.queryShell?.table;
-  const totalsTable = totalsData?.queryShell?.table;
-  const weightsTable = weightsData?.queryShell?.table;
-  const moneyTable = moneyData?.queryShell?.table;
+  // The page changes once, when every read of a pull has answered: those it
+  // started, and those by other spellings that its answer brought.
+  const readingAnew = [
+    metaStatus,
+    totalsStatus,
+    weightsStatus,
+    moneyStatus,
+    networkStatus,
+  ].some(
+    (status) =>
+      status === NetworkStatus.loading || status === NetworkStatus.setVariables,
+  );
+  const reading = isRefreshing || readingAnew;
+  useEffect(() => {
+    if (!reading) pulledRef.current = false;
+  }, [reading]);
+  const shown = useHeldReads(
+    {
+      meta: metaData,
+      totals: totalsData,
+      weights: weightsData,
+      money: moneyData,
+      detections: series.detections,
+      enoughHistory: series.enoughHistory,
+    },
+    reading,
+  );
+  const { detections, enoughHistory } = shown;
+  const metaTable = shown.meta?.queryShell?.table;
+  const totalsTable = shown.totals?.queryShell?.table;
+  const weightsTable = shown.weights?.queryShell?.table;
+  const moneyTable = shown.money?.queryShell?.table;
   const stats = useMemo(() => {
     const meta = splitMerchantMeta(
       mapMerchantDailyMeta(metaTable ?? null),
@@ -562,15 +613,22 @@ function MerchantDetailBody({
     [shownEntries, spellings],
   );
 
+  // Held with the header, so that the rows and the count change together.
+  const { rows } = useHeldReads(
+    { rows: journalData && { transactions, rowKeys } },
+    reading,
+  );
   const sections = useMemo(
-    () => groupToSections(transactions, "", locale),
-    [transactions, locale],
+    () => groupToSections(rows?.transactions ?? [], "", locale),
+    [rows?.transactions, locale],
   );
 
   // Free-text pages are noisy; keep filling until we have a screenful of
   // exact matches or the window is exhausted.
   useEffect(() => {
     if (
+      // During a pull the spellings that say which rows match may be old.
+      !isRefreshing &&
       !journalLoading &&
       !isLoadingMore &&
       hasMore &&
@@ -578,28 +636,38 @@ function MerchantDetailBody({
     ) {
       void loadMore();
     }
-  }, [journalLoading, isLoadingMore, hasMore, transactions.length, loadMore]);
+  }, [
+    isRefreshing,
+    journalLoading,
+    isLoadingMore,
+    hasMore,
+    transactions.length,
+    loadMore,
+  ]);
 
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);
+    pulledRef.current = true;
     forgetDepth();
     stalledAtRef.current = null;
-    try {
-      await Promise.all([
-        refetchMeta(),
-        refetchTotals(),
-        refetchWeights(),
-        refetchMoney(),
-        refetchJournal(),
-      ]);
-    } catch {
-      // A read that failed keeps what it showed, under the stale banner, or
-      // shows its own tile (w23-routine/357).
-    } finally {
-      setIsRefreshing(false);
-    }
+    // Every read the page's figures come from: the spellings and "Monthly"
+    // kept what they were opened with (w23-routine/518). A read that failed
+    // keeps what it showed, under the stale banner, or shows its own tile
+    // (w23-routine/357), and does not stop the spinner before the others.
+    await Promise.allSettled([
+      refetchRollup(),
+      refetchSeries(),
+      refetchMeta(),
+      refetchTotals(),
+      refetchWeights(),
+      refetchMoney(),
+      refetchJournal(),
+    ]);
+    setIsRefreshing(false);
   }, [
     forgetDepth,
+    refetchRollup,
+    refetchSeries,
     refetchMeta,
     refetchTotals,
     refetchWeights,
@@ -627,13 +695,13 @@ function MerchantDetailBody({
   };
 
   const statsLoading = (metaLoading || totalsLoading) && !stats;
-  const journalInitialLoading = journalLoading && !journalData && !journalError;
+  const journalInitialLoading = journalLoading && !rows && !journalError;
   const isInitialLoading = statsLoading || journalInitialLoading;
   // Stats and journal are independent; a journal failure must not hide stats.
   const fatalError = !stats && (metaError || totalsError);
   // A refresh that failed over rows already loaded keeps them, under the stale
   // banner; only a failed first load has nothing to list (w21/081, w21/575).
-  const listError = journalData ? undefined : journalError;
+  const listError = rows ? undefined : journalError;
   // Try again re-reads only what failed, and leaves the pull spinner alone: the
   // tile shows its own progress (mobile/AGENTS.md; w23-routine/356). Returning
   // the reads keeps the tile busy until they settle.
@@ -807,16 +875,19 @@ function MerchantDetailBody({
   return (
     <View style={styles.container} testID="merchant-detail">
       {isShowingStaleDataFromQueries([
-        { data: journalData, error: journalError },
+        { data: rows, error: journalError },
         // The count, totals and date range a pull failed to refresh, as on
         // account detail's chart (w21/239). Only while the header is shown:
         // in its place, its tile says what failed (w23-routine/357). Weights
-        // feed the total at the recorded rates, and the money legs the total
-        // as paid: figures on screen too.
-        { data: stats && metaData, error: metaError },
-        { data: stats && totalsData, error: totalsError },
-        { data: stats && weightsData, error: weightsError },
-        { data: stats && moneyData, error: moneyError },
+        // feed the total at the recorded rates, the money legs the total as
+        // paid, the series "Monthly", and the rollup the spellings all of
+        // them are read by: on screen too.
+        { data: stats && shown.meta, error: metaError },
+        { data: stats && shown.totals, error: totalsError },
+        { data: stats && shown.weights, error: weightsError },
+        { data: stats && shown.money, error: moneyError },
+        { data: stats && series.data, error: series.error },
+        { data: stats && rollup, error: rollupError },
       ]) ? (
         <StaleDataBanner />
       ) : null}
@@ -831,7 +902,7 @@ function MerchantDetailBody({
         keyExtractor={(item, index) =>
           // Unique per row: identical twins share a hash (w21/419).
           isJournalTransaction(item)
-            ? (rowKeys.get(item) ?? item.entry_hash)
+            ? (rows?.rowKeys.get(item) ?? item.entry_hash)
             : `row:${index}`
         }
         renderItem={({ item }) => (
@@ -866,7 +937,7 @@ function MerchantDetailBody({
         onEndReachedThreshold={0.4}
         refreshControl={
           <ThemedRefreshControl
-            refreshing={isRefreshing}
+            refreshing={isRefreshing || (readingAnew && pulledRef.current)}
             onRefresh={onRefresh}
           />
         }
@@ -893,20 +964,6 @@ function MerchantDetailRoute({
     () => [payee, ...otherSpellings],
     [payee, otherSpellings],
   );
-  // The Merchants list's own rollup, refreshed after a write: an edit that
-  // recased the payee moves the spellings the detail reads by (w21/724).
-  const { data: rollup } = useQueryShellQuery({
-    variables: { ledgerId: selectedLedgerId, query: PAYEE_ROLLUP_BQL },
-    skip: !selectedLedgerId || binding.status === "mismatch",
-  });
-  const spellings = useMemo(
-    () =>
-      merchantSpellings(
-        opened,
-        aggregatePayees(rollup?.queryShell?.table ?? null),
-      ),
-    [opened, rollup?.queryShell?.table],
-  );
 
   if (binding.status === "mismatch") {
     // A revived merchant from another ledger: its stats and journal would be
@@ -919,7 +976,15 @@ function MerchantDetailRoute({
       />
     );
   }
-  return <MerchantDetailBody payee={payee} spellings={spellings} />;
+  return (
+    <MerchantDetailBody
+      // It holds what it shows while it reads: never another merchant's, nor
+      // another ledger's.
+      key={`${selectedLedgerId}:${payee}`}
+      payee={payee}
+      opened={opened}
+    />
+  );
 }
 
 export function MerchantDetailScreen() {

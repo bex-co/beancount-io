@@ -46,7 +46,7 @@ import { MerchantsListSkeleton } from "./merchants-list-skeleton";
 import {
   aggregatePayees,
   PAYEE_ROLLUP_BQL,
-  payeeCountsThroughBql,
+  payeeLaterCountsBql,
   withCountsThrough,
   type MerchantSort,
 } from "./selectors/aggregate-payees";
@@ -194,17 +194,18 @@ function MerchantsDirectory() {
   } = usePayeeRecurrence(ledgerId, primaryCurrency);
 
   // Counted to today, as the detail counts (w21/812).
-  const { data: countsData, refetch: refetchCounts } = useQueryShellQuery({
-    variables: { ledgerId: ledgerId!, query: payeeCountsThroughBql(today) },
+  const { data: laterData, refetch: refetchLater } = useQueryShellQuery({
+    variables: { ledgerId: ledgerId!, query: payeeLaterCountsBql(today) },
     skip: !ledgerId,
   });
   const merchants = useMemo(
     () =>
       withCountsThrough(
         aggregatePayees(rollupData?.queryShell?.table ?? null),
-        countsData?.queryShell?.table ?? null,
+        laterData?.queryShell?.table ?? null,
+        today,
       ),
-    [rollupData?.queryShell?.table, countsData?.queryShell?.table],
+    [rollupData?.queryShell?.table, laterData?.queryShell?.table, today],
   );
 
   const sections = useMemo(
@@ -245,14 +246,14 @@ function MerchantsDirectory() {
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);
     try {
-      await Promise.all([refetchRollup(), refetchCounts(), refetchSeries()]);
+      await Promise.all([refetchRollup(), refetchLater(), refetchSeries()]);
     } catch {
       // A failed read keeps its rows under the stale banner, or shows the
       // list's tile on a first load (w23-routine/358).
     } finally {
       setIsRefreshing(false);
     }
-  }, [refetchRollup, refetchCounts, refetchSeries]);
+  }, [refetchRollup, refetchLater, refetchSeries]);
 
   const onToggleSort = useCallback(() => {
     setSort((current) => {

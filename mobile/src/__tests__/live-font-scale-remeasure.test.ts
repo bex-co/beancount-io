@@ -4889,7 +4889,7 @@ describe("MerchantsScreen live font-scale remeasurement", () => {
       },
       "./selectors/aggregate-payees": {
         PAYEE_ROLLUP_BQL: "PAYEE_ROLLUP",
-        payeeCountsThroughBql: () => "COUNTS",
+        payeeLaterCountsBql: () => "LATER",
         aggregatePayees: () => merchantsFixture,
         withCountsThrough: (m: any[]) => m,
       },
@@ -5402,6 +5402,14 @@ describe("MerchantDetailScreen empty, error, and loading-footer live font-scale 
         parseSpellings: () => [],
         exactPayeeFilter: () => "WHOLE FOODS",
       },
+      "@/screens/merchants-screen/selectors/aggregate-payees": {
+        PAYEE_ROLLUP_BQL: "ROLLUP",
+        aggregatePayees: () => [],
+      },
+      "@/screens/merchant-detail-screen/selectors/merchant-spellings": {
+        merchantSpellings: (opened: readonly string[]) => opened,
+      },
+      "./use-held-reads": { useHeldReads: (live: unknown) => live },
       "./selectors/merchant-stats": {
         buildMerchantDailyMetaBql: () => "META",
         buildMerchantDailyTotalsBql: () => "TOTALS",
@@ -5446,7 +5454,7 @@ describe("MerchantDetailScreen empty, error, and loading-footer live font-scale 
         ? (style as Record<string, unknown>)
         : {};
   const listOf = (tree: Node) => findAll(tree, ofType("SectionList"))[0];
-  const props = { payee: "WHOLE FOODS", spellings: ["WHOLE FOODS"] };
+  const props = { payee: "WHOLE FOODS", opened: ["WHOLE FOODS"] };
 
   it("remounts the empty state and loadingFooterText and relaxes lineHeight at AX2, and leaves each load failure's message to CardLoadFailure", () => {
     // 1. Fatal stats error in ListHeaderComponent, and 2. a journal list error

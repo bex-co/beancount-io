@@ -59,46 +59,59 @@ export const PAYEE_ROLLUP_BQL =
   "SELECT payee, count(*) as transaction_count, min(date) as first_date, max(date) as last_date FROM #entries WHERE payee != '' GROUP BY payee ORDER BY transaction_count DESC";
 
 /**
- * Each payee's entries on or before `today`: the count the merchant's detail
- * shows. The rollup's own count took in payments pre-entered for later, so the
- * list read "4 transactions" over a detail of "3 transactions · $1,500.00
- * scheduled" (w21/812). The rollup keeps its dates, its scheduled end among
- * them.
+ * Each payee's entries after `today`, which the list leaves out of its counts,
+ * as the merchant's detail does. The rollup's own count took in payments
+ * pre-entered for later, so the list read "4 transactions" over a detail of
+ * "3 transactions · $1,500.00 scheduled" (w21/812). The rollup keeps its
+ * dates, its scheduled end among them.
  */
-export function payeeCountsThroughBql(today: string): string {
-  const through = /^\d{4}-\d{2}-\d{2}$/.test(today)
-    ? ` AND date <= ${today}`
-    : "";
-  return `SELECT payee, count(*) as transaction_count FROM #entries WHERE payee != ''${through} GROUP BY payee`;
+export function payeeLaterCountsBql(today: string): string {
+  return `SELECT payee, count(*) as transaction_count FROM #entries WHERE payee != '' AND date > ${today} GROUP BY payee`;
 }
 
 /**
- * The directory with each merchant counted through today, its spellings
- * summed as the rollup's are. Unchanged until that read lands; a merchant
- * with entries only after today counts none.
+ * The directory with each merchant counted through today: the rollup's count
+ * less the entries after today (`laterTable`), its spellings summed as the
+ * rollup's are. Unchanged until that read lands.
+ *
+ * The two reads need not be of one moment, as opening a merchant re-reads the
+ * rollup alone. So the rollup's own dates decide what they can: a merchant
+ * with nothing after today has its whole count, one with nothing before has
+ * none, and one with both has at least one of each. Taking the counts
+ * themselves from the other read listed a new payee as "0 transactions" beside
+ * its new date (w23-routine/518).
  */
 export function withCountsThrough(
   merchants: readonly MerchantAggregate[],
-  table: QueryResultTableLike | null | undefined,
+  laterTable: QueryResultTableLike | null | undefined,
+  today: string,
 ): MerchantAggregate[] {
-  if (!table?.types || !table.rows) return [...merchants];
-  const payeeIdx = columnIndex(table.types, COL.payee);
-  const countIdx = columnIndex(table.types, COL.count);
+  if (!laterTable?.types || !laterTable.rows) return [...merchants];
+  const payeeIdx = columnIndex(laterTable.types, COL.payee);
+  const countIdx = columnIndex(laterTable.types, COL.count);
   if (payeeIdx < 0 || countIdx < 0) return [...merchants];
-  const counts = new Map<string, number>();
-  for (const row of table.rows) {
+  const laterCounts = new Map<string, number>();
+  for (const row of laterTable.rows) {
     if (!Array.isArray(row)) continue;
     const payee = asString(row[payeeIdx]);
     const count = asCount(row[countIdx]);
     if (!payee || count === null) continue;
     const key = merchantKey(payee);
-    counts.set(key, (counts.get(key) ?? 0) + count);
+    laterCounts.set(key, (laterCounts.get(key) ?? 0) + count);
   }
   return sortMerchants(
-    merchants.map((merchant) => ({
-      ...merchant,
-      transactionCount: counts.get(merchantKey(merchant.payee)) ?? 0,
-    })),
+    merchants.map((merchant) => {
+      const { firstDate, lastDate, transactionCount: all } = merchant;
+      if (lastDate <= today) return merchant;
+      const later =
+        firstDate > today
+          ? all
+          : Math.min(
+              Math.max(laterCounts.get(merchantKey(merchant.payee)) ?? 0, 1),
+              all - 1,
+            );
+      return { ...merchant, transactionCount: all - later };
+    }),
     "count",
   );
 }

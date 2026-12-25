@@ -136,7 +136,7 @@ function renderFailedMerchantsScreen({
     },
     "./selectors/aggregate-payees": {
       PAYEE_ROLLUP_BQL: "PAYEE_ROLLUP",
-      payeeCountsThroughBql: () => "COUNTS",
+      payeeLaterCountsBql: () => "LATER",
       aggregatePayees: () => [],
       withCountsThrough: (merchants: unknown[]) => merchants,
     },
