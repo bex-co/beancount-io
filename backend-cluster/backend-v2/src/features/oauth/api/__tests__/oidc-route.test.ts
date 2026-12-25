@@ -4226,6 +4226,44 @@ describe("oidc-route: unified MCP + identity provider", () => {
       response_types: ["code"],
       token_endpoint_auth_method: "none",
     },
+    "https://grok.com/oauth/mcp-client.json": {
+      client_id: "https://grok.com/oauth/mcp-client.json",
+      client_name: "Grok",
+      client_uri: "https://grok.com",
+      redirect_uris: [
+        "https://grok.com/connectors-oauth-exchange-code/",
+        "https://console.x.ai/connectors-oauth-exchange-code/",
+        "http://localhost:8787/callback",
+        "http://127.0.0.1:8787/callback",
+      ],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    "https://www.perplexity.ai/.well-known/mcp-client.json": {
+      client_id: "https://www.perplexity.ai/.well-known/mcp-client.json",
+      client_name: "Perplexity",
+      client_uri: "https://www.perplexity.ai",
+      redirect_uris: ["www.", "enterprise.", "staging.", "testing."].flatMap(
+        (sub) =>
+          ["ai", "com"].map(
+            (tld) =>
+              `https://${sub}perplexity.${tld}/rest/connections/oauth_callback`,
+          ),
+      ),
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+    "https://zed.dev/oauth/client-metadata.json": {
+      client_id: "https://zed.dev/oauth/client-metadata.json",
+      client_name: "Zed",
+      client_uri: "https://zed.dev",
+      redirect_uris: ["http://127.0.0.1/callback"],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
   };
 
   describe("CIMD hosts reach consent without registering", () => {
@@ -4458,6 +4496,27 @@ describe("oidc-route: unified MCP + identity provider", () => {
         "https://muse.ai/api/hatch/oauth/callback",
         "muse.ai",
         false,
+      ],
+      [
+        "Grok",
+        "https://grok.com/oauth/mcp-client.json",
+        "https://grok.com/connectors-oauth-exchange-code/",
+        "grok.com",
+        false,
+      ],
+      [
+        "Perplexity",
+        "https://www.perplexity.ai/.well-known/mcp-client.json",
+        "https://www.perplexity.ai/rest/connections/oauth_callback",
+        "www.perplexity.ai",
+        false,
+      ],
+      [
+        "Zed (any loopback port)",
+        "https://zed.dev/oauth/client-metadata.json",
+        "http://127.0.0.1:50123/callback",
+        "zed.dev",
+        true,
       ],
       [
         "Hermes Agent (a pinned port past the first)",

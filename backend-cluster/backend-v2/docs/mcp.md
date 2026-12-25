@@ -113,8 +113,8 @@ client's authorization flow:
 #### How a client identifies itself
 
 - **By its own metadata document (CIMD).** Claude, Claude Code, ChatGPT, Codex,
-  VS Code, Hermes Agent, LobeHub and Glama publish one and use it by themselves:
-  give them the endpoint URL and nothing else. The server fetches documents only
+  VS Code, Hermes Agent, LobeHub, Glama, Grok, Perplexity and Zed publish one
+  and use it by themselves: give them the endpoint URL and nothing else. The server fetches documents only
   from the publishers listed in `OAUTH_CONFIG.clientMetadataDocuments`
   ([`config.ts`](../src/features/oauth/data/config.ts)). Any other document is
   refused with `invalid_client`.
