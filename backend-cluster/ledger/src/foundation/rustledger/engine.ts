@@ -1,3 +1,4 @@
+import { config } from "@/config";
 import type {
   BeancountError,
   DirectiveJson,
@@ -41,6 +42,7 @@ import {
   MAX_SNAPSHOT_CACHE_WEIGHT,
   RequestSnapshotCache,
   snapshotWeight,
+  snapshotWeightForMb,
 } from "./snapshot-cache";
 import { LedgerHandleCache } from "./ledger-handle-cache";
 import {
@@ -1512,9 +1514,10 @@ const snapshotCache = new CoalescingLruCache<LedgerSnapshot>(
 );
 // Worker responses cross a structured-clone boundary, so retain the same
 // content-addressed object identity/coalescing contract for request callers.
-const workerSnapshotCache = new RequestSnapshotCache<LedgerSnapshot>(
-  SNAPSHOT_CACHE_WEIGHT,
-);
+const workerSnapshotCache = new RequestSnapshotCache<LedgerSnapshot>({
+  max: snapshotWeightForMb(config.ledgerParsedCacheMb),
+  of: snapshotWeight,
+});
 
 /** Test hook: reset the shared snapshot cache (stubs vary per test case). */
 export function clearLedgerSnapshotCache(): void {

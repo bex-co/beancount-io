@@ -1,3 +1,4 @@
+import { config } from "@/config";
 import {
   BoundedMemoryStore,
   CACHE_KEY_PREFIXES,
@@ -16,14 +17,32 @@ const MIB = 1024 * 1024;
  * ledgers never evicts a signed-in reader's.
  */
 const POOL_LIMITS = {
-  fileMaps: { maxBytes: 48 * MIB, maxEntries: 10_000 },
-  anonymousFileMaps: { maxBytes: 16 * MIB, maxEntries: 10_000 },
   priceFeeds: { maxBytes: 64 * MIB, maxEntries: 4_000 },
   unvalidatedPriceFeeds: { maxBytes: MIB, maxEntries: 1_000 },
 } as const;
 
+const FILE_MAP_MAX_ENTRIES = 10_000;
+/** The public ledgers are few and small, so a large cache goes to signed-in readers. */
+const MAX_ANONYMOUS_FILE_MAP_MB = 256;
+
+/** Splits the file map budget: a quarter for anonymous readers, up to a cap. */
+function fileMapStores(totalMb: number) {
+  const anonymousMb = Math.min(totalMb / 4, MAX_ANONYMOUS_FILE_MAP_MB);
+  const store = (mb: number) =>
+    new BoundedMemoryStore({
+      maxBytes: mb * MIB,
+      maxEntries: FILE_MAP_MAX_ENTRIES,
+    });
+  return {
+    signedIn: store(totalMb - anonymousMb),
+    anonymous: store(anonymousMb),
+  };
+}
+
 /** The ledger service's in-memory cache, bounded per pool. */
-export function createLedgerCache(): CacheHelper {
+export function createLedgerCache(
+  fileCacheMb: number = config.ledgerFileCacheMb,
+): CacheHelper {
   const priceFeeds = new BoundedMemoryStore(POOL_LIMITS.priceFeeds);
   const unvalidated = new BoundedMemoryStore(POOL_LIMITS.unvalidatedPriceFeeds);
   const helperOver = (fileMaps: BoundedMemoryStore): CacheHelper => {
@@ -41,10 +60,9 @@ export function createLedgerCache(): CacheHelper {
       del: (key) => poolOf(key).del(key),
     });
   };
-  const signedIn = helperOver(new BoundedMemoryStore(POOL_LIMITS.fileMaps));
-  const anonymous = helperOver(
-    new BoundedMemoryStore(POOL_LIMITS.anonymousFileMaps),
-  );
+  const fileMaps = fileMapStores(fileCacheMb);
+  const signedIn = helperOver(fileMaps.signedIn);
+  const anonymous = helperOver(fileMaps.anonymous);
   // Chosen once per call, not per store access: `getOrSet` stores its value
   // under a lock, which can run it in another request's async context.
   const own = () => (isAnonymousRequest() ? anonymous : signedIn);

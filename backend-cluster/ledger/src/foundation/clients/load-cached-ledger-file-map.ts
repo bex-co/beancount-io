@@ -24,7 +24,7 @@ import { lock } from "@/shared/lock";
 const log = logger.child({ module: "cached-file-map" });
 const FILE_MAP_HEAD_LOCK_PREFIX = "cache:file-map-head:";
 /** A book above this is read live, so a few never crowd out everyone else's. */
-const MAX_CACHED_FILE_MAP_BYTES = 4 * 1024 * 1024;
+const MAX_CACHED_FILE_MAP_BYTES = 16 * 1024 * 1024;
 
 /**
  * Cache for a ledger's loaded `.bean` FileMap, keyed by the repo's HEAD
@@ -334,9 +334,10 @@ export async function loadCachedFileMapForRepo(
     CACHE_KEYS.ledger.fileMapBySha(owner, repo, sha),
     // Keyed by an immutable commit SHA, so correctness is push-driven, not
     // TTL-driven; the TTL only bounds how long a superseded commit's full copy
-    // lingers. Kept short (2h) — combined with superseded-SHA eviction above —
-    // so a commit-and-read loop can't pile up full ledger copies.
-    TTL.HOUR_2,
+    // lingers. Superseded-SHA eviction above and the store's own size limit keep
+    // a commit-and-read loop from piling up full ledger copies, so a reader who
+    // comes back the same day still finds theirs.
+    TTL.HOUR_24,
     () => fetchBeanFileMap(client, owner, repo, sha),
     (value) =>
       ledgerFileMapPayloadBytes(value.files, value.repoPaths) <=
@@ -384,7 +385,7 @@ async function evictSupersededFileMap(
       }
       // The pointer outlives the FileMap TTL so a later HEAD move still finds
       // the superseded SHA to delete.
-      await cacheHelper.set(headKey, sha, TTL.HOUR_24);
+      await cacheHelper.set(headKey, sha, 2 * TTL.HOUR_24);
     },
   );
 }

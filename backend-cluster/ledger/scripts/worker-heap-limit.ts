@@ -8,6 +8,7 @@
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
+import { setFlagsFromString } from "node:v8";
 import {
   createNodeWorker,
   RustledgerWorkerPool,
@@ -23,6 +24,9 @@ const LEDGER = `plugin "fava.plugins.amortize_over"
 `;
 
 export async function verifyWorkerHeapLimit(): Promise<void> {
+  // As when the process was started with a larger heap, which V8 would
+  // otherwise give every worker too.
+  setFlagsFromString("--max-old-space-size=8192");
   const pool = new RustledgerWorkerPool({
     workerCount: 1,
     // As in production: the pool's own default differs under jest only.

@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { availableParallelism } from "node:os";
 import { extname, join } from "node:path";
-import { getHeapStatistics } from "node:v8";
+import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { Worker } from "node:worker_threads";
 import type { DirectiveJson, FileMap, QueryResult } from "@rustledger/wasm";
 import {
@@ -112,6 +112,10 @@ export interface RustledgerWorkerPoolOptions {
 export function createNodeWorker(): WorkerLike {
   const sourceExtension = extname(__filename);
   const workerPath = join(__dirname, `rustledger-worker${sourceExtension}`);
+  // A `--max-old-space-size` the process was started with overrides every
+  // worker's own limit below. This thread's heap is already sized, so clearing
+  // the flag changes only the workers.
+  setFlagsFromString("--max-old-space-size=0");
   const worker = new Worker(workerPath, {
     resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB },
     // Compiled production workers load `.js` directly. Development runs the

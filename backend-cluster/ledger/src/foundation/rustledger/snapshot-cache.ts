@@ -113,6 +113,11 @@ export class CoalescingLruCache<V> {
  */
 export const MAX_SNAPSHOT_CACHE_WEIGHT = 1_000_000;
 
+/** The weight that takes at most `mb` of heap, at the 390 bytes above. */
+export function snapshotWeightForMb(mb: number): number {
+  return Math.floor((mb * 2 ** 20) / 390);
+}
+
 /**
  * How much heap a snapshot holds, from counts it already has: one unit for
  * each directive, posting and error, one more for a directive's source
@@ -138,7 +143,7 @@ export function snapshotWeight(
 }
 
 /** Most ledgers each side of a {@link RequestSnapshotCache} keeps. */
-const REQUEST_SNAPSHOT_MAX_ENTRIES = 64;
+const REQUEST_SNAPSHOT_MAX_ENTRIES = 256;
 
 /**
  * The API thread's snapshots, in two parts of one weight budget: a quarter for

@@ -29,6 +29,16 @@ export interface AppConfig {
    * it only where the memory allows.
    */
   rustledgerWorkers?: number;
+  /**
+   * `LEDGER_FILE_CACHE_MB`: the most the cached ledger files take, counted at
+   * two bytes a character. Raise the process's heap limit along with it.
+   */
+  ledgerFileCacheMb: number;
+  /**
+   * `LEDGER_PARSED_CACHE_MB`: the most the API thread's parsed ledgers take.
+   * Each worker keeps its own, which this does not change.
+   */
+  ledgerParsedCacheMb: number;
 }
 
 /**
@@ -132,6 +142,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     rustledgerWorkers: env.RUSTLEDGER_WORKERS
       ? positiveInt(env.RUSTLEDGER_WORKERS, 1)
       : undefined,
+    ledgerFileCacheMb: positiveInt(env.LEDGER_FILE_CACHE_MB, 256),
+    ledgerParsedCacheMb: positiveInt(env.LEDGER_PARSED_CACHE_MB, 370),
     managedPrices: {
       origins: parseManagedPriceOrigins(
         env.MANAGED_PRICE_ORIGINS ?? DEFAULT_MANAGED_PRICE_ORIGINS,

@@ -23,8 +23,6 @@ export const TTL = {
   MIN_30: 30 * 60 * 1000,
   /** 1 hour */
   HOUR_1: 60 * 60 * 1000,
-  /** 2 hours */
-  HOUR_2: 2 * 60 * 60 * 1000,
   /** 24 hours */
   HOUR_24: 24 * 60 * 60 * 1000,
 } as const;

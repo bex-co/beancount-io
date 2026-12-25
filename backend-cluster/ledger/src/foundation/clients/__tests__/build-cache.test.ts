@@ -10,13 +10,14 @@ import {
   memoryCache,
   SHA,
 } from "@/foundation/managed-prices/__tests__/test-support";
+import { createLedgerCache } from "../build-cache";
 import {
   loadCachedFileMapForRepo,
   type GiteaCommitClient,
 } from "../load-cached-ledger-file-map";
 
 const MIB = 1024 * 1024;
-const FILE_MAP_POOL_MIB = 48;
+const FILE_MAP_POOL_MIB = 192;
 
 const load = (
   client: GiteaCommitClient,
@@ -97,6 +98,36 @@ describe("the ledger service cache", () => {
 
     await load(own.client, cache, "o", "own");
     expect(own.counts.contents).toBe(1);
+  });
+
+  it("keeps a 6 MB ledger, which is read from Gitea once", async () => {
+    const cache = memoryCache();
+    const { client, counts } = giteaClient({
+      "main.bean": `; ${"x".repeat(6 * MIB)}\n`,
+    });
+    await load(client, cache, "o", "large");
+    await load(client, cache, "o", "large");
+    expect(counts.contents).toBe(1);
+  });
+
+  it("gives signed-in readers the rest of a large cache", async () => {
+    const cache = createLedgerCache(2048);
+    const { client, counts } = giteaClient({
+      "main.bean": `; ${"x".repeat(3.5 * MIB)}\n`,
+    });
+    const readTwice = async () => {
+      counts.contents = 0;
+      for (let round = 0; round < 2; round += 1) {
+        for (let i = 0; i < 60; i += 1) {
+          await load(client, cache, "o", `book-${i}`);
+        }
+      }
+      return counts.contents;
+    };
+    // Sixty books count 420 MiB: over the anonymous cap, under the rest.
+    expect(await readTwice()).toBe(60);
+    const crawl = { requestId: "crawler", anonymous: true };
+    expect(await asyncContext.run(crawl, readTwice)).toBe(120);
   });
 
   it("keeps a good price through more failing feeds than their pool holds", async () => {
