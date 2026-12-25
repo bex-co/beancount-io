@@ -326,6 +326,12 @@ export const ru: Translations = {
   accountPickerOpenLater:
     "Чтобы использовать ваши счета, которые открываются {{date}}, измените дату.",
   accountPickerNoAccounts: "В этой книге пока нет счетов.",
+  accountPickerNoBudgetAccounts:
+    "В этой книге пока нет счетов доходов или расходов.",
+  accountPickerNoBudgetAccountOpen:
+    "На {{date}} нет открытых счетов доходов или расходов.",
+  accountPickerBudgetOpensLater:
+    "Чтобы использовать следующий счёт доходов или расходов, который открывается {{date}}, измените дату.",
   cancel: "Отмена",
   confirm: "Подтвердить",
   saving: "Сохранение…",

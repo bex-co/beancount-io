@@ -333,6 +333,12 @@ export const ca: Translations = {
   accountPickerOpenLater:
     "Els vostres comptes s'obren el {{date}}. Canvieu la data per utilitzar-los.",
   accountPickerNoAccounts: "Aquest llibre encara no té comptes.",
+  accountPickerNoBudgetAccounts:
+    "Aquest llibre encara no té comptes d'ingressos ni de despeses.",
+  accountPickerNoBudgetAccountOpen:
+    "El {{date}} no hi ha cap compte d'ingressos ni de despeses obert.",
+  accountPickerBudgetOpensLater:
+    "El vostre pròxim compte d'ingressos o de despeses s'obre el {{date}}. Canvieu la data per utilitzar-lo.",
   cancel: "Cancel·lar",
   confirm: "Confirmar",
   saving: "Guardant…",

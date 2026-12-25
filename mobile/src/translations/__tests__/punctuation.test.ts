@@ -99,6 +99,8 @@ describe("punctuation in the translations", () => {
       accountPickerClosedOn: ledger,
       accountPickerOpensOn: ledger,
       accountPickerOpenLater: ledger,
+      accountPickerNoBudgetAccountOpen: ledger,
+      accountPickerBudgetOpensLater: ledger,
       pricesNotUpdatedSince: short,
       valuationPriceDate: short,
       ledgerEntryDashedDate: iso,

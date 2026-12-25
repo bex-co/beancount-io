@@ -322,6 +322,12 @@ export const en = {
   accountPickerOpenLater:
     "Your accounts open on {{date}}. Change the date to use them.",
   accountPickerNoAccounts: "This ledger has no accounts yet.",
+  accountPickerNoBudgetAccounts:
+    "This ledger has no income or expense accounts yet.",
+  accountPickerNoBudgetAccountOpen:
+    "No income or expense account is open on {{date}}.",
+  accountPickerBudgetOpensLater:
+    "Your next income or expense account opens on {{date}}. Change the date to use it.",
   cancel: "Cancel",
   confirm: "Confirm",
   saving: "Saving…",

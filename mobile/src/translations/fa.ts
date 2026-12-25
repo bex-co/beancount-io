@@ -319,6 +319,12 @@ export const fa: Translations = {
   accountPickerOpenLater:
     "حساب‌های شما در {{date}} باز می‌شوند. برای استفاده از آن‌ها تاریخ را تغییر دهید.",
   accountPickerNoAccounts: "این دفتر هنوز هیچ حسابی ندارد.",
+  accountPickerNoBudgetAccounts:
+    "این دفتر هنوز هیچ حساب درآمد یا هزینه‌ای ندارد.",
+  accountPickerNoBudgetAccountOpen:
+    "در {{date}} هیچ حساب درآمد یا هزینه‌ای باز نیست.",
+  accountPickerBudgetOpensLater:
+    "حساب درآمد یا هزینهٔ بعدی شما در {{date}} باز می‌شود. برای استفاده از آن تاریخ را تغییر دهید.",
   cancel: "لغو",
   confirm: "تأیید",
   saving: "در حال ذخیره…",

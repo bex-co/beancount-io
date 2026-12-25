@@ -325,6 +325,12 @@ export const uk: Translations = {
   accountPickerOpenLater:
     "Щоб використати ваші рахунки, які відкриваються {{date}}, змініть дату.",
   accountPickerNoAccounts: "У цій книзі ще немає рахунків.",
+  accountPickerNoBudgetAccounts:
+    "У цій книзі ще немає рахунків доходів чи витрат.",
+  accountPickerNoBudgetAccountOpen:
+    "Станом на {{date}} немає відкритих рахунків доходів чи витрат.",
+  accountPickerBudgetOpensLater:
+    "Щоб використати наступний рахунок доходів чи витрат, який відкривається {{date}}, змініть дату.",
   cancel: "Скасувати",
   confirm: "Підтвердити",
   saving: "Збереження…",

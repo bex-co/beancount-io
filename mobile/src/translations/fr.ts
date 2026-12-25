@@ -327,6 +327,12 @@ export const fr: Translations = {
   accountPickerOpenLater:
     "Vos comptes ouvrent le {{date}}. Changez la date pour les utiliser.",
   accountPickerNoAccounts: "Ce grand livre n'a encore aucun compte.",
+  accountPickerNoBudgetAccounts:
+    "Ce grand livre n'a encore aucun compte de revenus ou de dépenses.",
+  accountPickerNoBudgetAccountOpen:
+    "Aucun compte de revenus ou de dépenses n'est ouvert au {{date}}.",
+  accountPickerBudgetOpensLater:
+    "Votre prochain compte de revenus ou de dépenses ouvre le {{date}}. Changez la date pour l'utiliser.",
   cancel: "Annuler",
   confirm: "Confirmer",
   saving: "Enregistrement…",

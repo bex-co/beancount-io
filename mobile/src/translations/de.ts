@@ -333,6 +333,12 @@ export const de: Translations = {
   accountPickerOpenLater:
     "Ihre Konten werden am {{date}} eröffnet. Ändern Sie das Datum, um sie zu verwenden.",
   accountPickerNoAccounts: "Dieses Hauptbuch hat noch keine Konten.",
+  accountPickerNoBudgetAccounts:
+    "Dieses Hauptbuch hat noch keine Einnahmen- oder Ausgabenkonten.",
+  accountPickerNoBudgetAccountOpen:
+    "Am {{date}} ist kein Einnahmen- oder Ausgabenkonto geöffnet.",
+  accountPickerBudgetOpensLater:
+    "Ihr nächstes Einnahmen- oder Ausgabenkonto wird am {{date}} eröffnet. Ändern Sie das Datum, um es zu verwenden.",
   cancel: "Abbrechen",
   confirm: "Bestätigen",
   saving: "Speichern…",

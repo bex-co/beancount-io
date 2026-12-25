@@ -327,6 +327,12 @@ export const sk: Translations = {
   accountPickerOpenLater:
     "Vaše účty sa otvárajú {{date}}. Zmeňte dátum, aby ste ich mohli použiť.",
   accountPickerNoAccounts: "Táto kniha zatiaľ nemá žiadne účty.",
+  accountPickerNoBudgetAccounts:
+    "Táto kniha zatiaľ nemá žiadne účty príjmov ani výdavkov.",
+  accountPickerNoBudgetAccountOpen:
+    "Dňa {{date}} nie je otvorený žiadny účet príjmov ani výdavkov.",
+  accountPickerBudgetOpensLater:
+    "Váš ďalší účet príjmov alebo výdavkov sa otvára {{date}}. Zmeňte dátum, aby ste ho mohli použiť.",
   cancel: "Zrušiť",
   confirm: "Potvrdiť",
   saving: "Ukladanie…",

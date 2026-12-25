@@ -325,6 +325,12 @@ export const bg: Translations = {
   accountPickerOpenLater:
     "За да използвате сметките си, които се откриват на {{date}}, променете датата.",
   accountPickerNoAccounts: "Тази книга все още няма сметки.",
+  accountPickerNoBudgetAccounts:
+    "Тази книга все още няма сметки за приходи или разходи.",
+  accountPickerNoBudgetAccountOpen:
+    "Към {{date}} няма открита сметка за приходи или разходи.",
+  accountPickerBudgetOpensLater:
+    "За да използвате следващата си сметка за приходи или разходи, която се открива на {{date}}, променете датата.",
   cancel: "Отказ",
   confirm: "Потвърждение",
   saving: "Запазване…",

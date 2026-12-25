@@ -27,7 +27,6 @@ import { useLedgerReadContext } from "@/common/hooks/use-ledger-read-context";
 import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
 import {
   closedAccountNamed,
-  firstOpeningAfter,
   notYetOpenAccountNamed,
 } from "@/common/account-close-dates";
 import { withoutInvisibleMarks } from "@/common/clean-free-text";
@@ -37,6 +36,7 @@ import { groupAccountsByRoot } from "@/common/ledger-meta-utils";
 import { splitAccountLeaf } from "@/common/account-util";
 import {
   ALL_ROOTS,
+  blankPickerNote,
   findAccountLocation,
   isSearchQuery,
   pickerAccounts,
@@ -600,12 +600,11 @@ function AccountPickerScreenComponent(): JSX.Element {
       ? null
       : (notYetOpenAccountNamed(trimmedQuery, checkDate, closeDates) ??
         notYetOpenAccountNamed(createdName, checkDate, closeDates));
-  // Nothing to browse because every account opens after the entry's date:
-  // say when, rather than "No matching accounts" (w21/643).
-  const opensLater =
-    type === "filter" || isSearching
+  // Nothing to offer, and nothing typed that failed to match: say why.
+  const blankNote =
+    isSearching || accounts.length > 0
       ? null
-      : firstOpeningAfter(opened, checkDate, closeDates);
+      : blankPickerNote(type, opened, checkDate, closeDates, budgetRoots);
   const showCreateRow =
     !closedMatch &&
     !futureMatch &&
@@ -618,7 +617,7 @@ function AccountPickerScreenComponent(): JSX.Element {
         error: accessError,
       },
       type,
-      opened.length > 0,
+      !blankNote?.opensAccount,
     );
   const createLabel = trimmedQuery
     ? t("accountPickerCreate", { name: trimmedQuery })
@@ -653,7 +652,9 @@ function AccountPickerScreenComponent(): JSX.Element {
       <Text
         key={fontScale}
         style={[styles.listItemText, styles.createText]}
-        numberOfLines={1}
+        // A typed name may be any length; "Open Account" wraps whole, which
+        // Ukrainian needs at AX2.
+        numberOfLines={trimmedQuery ? 1 : 2}
       >
         {createLabel}
       </Text>
@@ -814,13 +815,13 @@ function AccountPickerScreenComponent(): JSX.Element {
               testID="account-picker-empty-text"
               style={styles.emptyText}
             >
-              {opensLater
-                ? t("accountPickerOpenLater", {
-                    date: formatLedgerDate(opensLater, locale),
+              {blankNote
+                ? t(blankNote.key, {
+                    date:
+                      blankNote.date &&
+                      formatLedgerDate(blankNote.date, locale),
                   })
-                : opened.length === 0 && !isSearching
-                  ? t("accountPickerNoAccounts")
-                  : t("accountPickerNoResults")}
+                : t("accountPickerNoResults")}
             </Text>
             {matchNotes}
             {showCreateRow && createRow}

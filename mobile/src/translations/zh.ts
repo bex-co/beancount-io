@@ -296,6 +296,10 @@ export const zh: Translations = {
   accountPickerOpensOn: "{{name}} 将于 {{date}} 开立。请更改日期以使用它。",
   accountPickerOpenLater: "你的账户将于 {{date}} 开立。请更改日期以使用它们。",
   accountPickerNoAccounts: "此账本还没有账户。",
+  accountPickerNoBudgetAccounts: "此账本还没有收入或支出账户。",
+  accountPickerNoBudgetAccountOpen: "在 {{date}} 没有可用的收入或支出账户。",
+  accountPickerBudgetOpensLater:
+    "你的下一个收入或支出账户将于 {{date}} 开立。请更改日期以使用它。",
   cancel: "取消",
   confirm: "确定",
   saving: "保存…",

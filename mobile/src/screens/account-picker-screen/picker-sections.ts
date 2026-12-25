@@ -6,6 +6,7 @@
  * Kept free of any `@/` imports so the jest-lite runner can require it.
  */
 import {
+  firstOpeningAfter,
   nameKey,
   openOn,
   type CloseDates,
@@ -160,8 +161,8 @@ function offersCreate(type?: string): boolean {
 /**
  * Whether the create-account row belongs in the empty state. It renders exactly
  * when a query matched nothing (no sections at all — see
- * `visibleAccountSections`), or the picker has no accounts at all (a new
- * ledger, w21/643), *and* the caller may write to this ledger:
+ * `visibleAccountSections`), or the picker has no accounts to offer
+ * (`blankPickerNote`, w21/643), *and* the caller may write to this ledger:
  * offering Create to a read-only collaborator only walks them into the open
  * account screen's write guard.
  *
@@ -297,6 +298,17 @@ export function withParentAccounts(accounts: readonly string[]): string[] {
   return result;
 }
 
+/** The accounts whose root is one of `roots`. */
+function underRoots(
+  accounts: readonly string[],
+  roots: readonly string[],
+): string[] {
+  return accounts.filter((account) => roots.includes(account.split(":")[0]!));
+}
+
+/** The roots a budget may use, unless the ledger renames them (w21/304). */
+const DEFAULT_BUDGET_ROOTS: readonly string[] = ["Income", "Expenses"];
+
 /**
  * The accounts a picker lists. A filter keeps every opened account plus their
  * parents (w21/036). A budget is offered the accounts open today plus their
@@ -313,14 +325,12 @@ export function pickerAccounts(
   opened: readonly string[],
   onDate: string,
   closeDates: CloseDates,
-  budgetRoots: readonly string[] = ["Income", "Expenses"],
+  budgetRoots: readonly string[] = DEFAULT_BUDGET_ROOTS,
 ): string[] {
   if (type === "filter") return withParentAccounts(opened);
   const allOpen = openOn(opened, onDate, closeDates);
   if (type !== "budget") return allOpen;
-  const open = allOpen.filter((account) =>
-    budgetRoots.includes(account.split(":")[0]!),
-  );
+  const open = underRoots(allOpen, budgetRoots);
   // And the roots themselves, each ahead of its accounts: "Total monthly
   // spending" budgets Expenses whole, and the server rolls its children up by
   // prefix (w21/876).
@@ -329,4 +339,52 @@ export function pickerAccounts(
     ...roots.filter((root) => !open.includes(root)),
     ...withParentAccounts(open),
   ];
+}
+
+/** What a picker with nothing to browse says before anything is typed. */
+interface BlankPickerNote {
+  /** Its translation key, filled with `date` when the sentence names a day. */
+  key: string;
+  date?: string;
+  /** Whether the way on is to open an account, rather than change the date. */
+  opensAccount: boolean;
+}
+
+/**
+ * Why a picker offers nothing (`pickerAccounts` is empty), or null when that
+ * needs no more than "No matching accounts". It asks about the accounts this
+ * picker could offer, not the ledger's: one bank account was enough to leave a
+ * budget's picker, which takes Income and Expenses only, blank with no reason
+ * and no way on (w23-routine/520). Each reason holds on `onDate`, the day the
+ * entry is dated: no such account yet, one that opens later (w21/643), or none
+ * still open.
+ */
+export function blankPickerNote(
+  type: string,
+  opened: readonly string[],
+  onDate: string,
+  closeDates: CloseDates,
+  budgetRoots: readonly string[] = DEFAULT_BUDGET_ROOTS,
+): BlankPickerNote | null {
+  if (opened.length === 0) {
+    return { key: "accountPickerNoAccounts", opensAccount: true };
+  }
+  if (type !== "budget") {
+    const date = firstOpeningAfter(opened, onDate, closeDates);
+    return date
+      ? { key: "accountPickerOpenLater", date, opensAccount: false }
+      : null;
+  }
+  const offered = underRoots(opened, budgetRoots);
+  if (offered.length === 0) {
+    return { key: "accountPickerNoBudgetAccounts", opensAccount: true };
+  }
+  const date = firstOpeningAfter(offered, onDate, closeDates);
+  return date
+    ? { key: "accountPickerBudgetOpensLater", date, opensAccount: false }
+    : {
+        key: "accountPickerNoBudgetAccountOpen",
+        date: onDate,
+        opensAccount: true,
+      };
 }

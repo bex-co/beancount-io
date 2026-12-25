@@ -328,6 +328,12 @@ export const es: Translations = {
   accountPickerOpenLater:
     "Tus cuentas se abren el {{date}}. Cambia la fecha para usarlas.",
   accountPickerNoAccounts: "Este libro aún no tiene cuentas.",
+  accountPickerNoBudgetAccounts:
+    "Este libro aún no tiene cuentas de ingresos ni de gastos.",
+  accountPickerNoBudgetAccountOpen:
+    "El {{date}} no hay ninguna cuenta de ingresos ni de gastos abierta.",
+  accountPickerBudgetOpensLater:
+    "Tu próxima cuenta de ingresos o gastos se abre el {{date}}. Cambia la fecha para usarla.",
   cancel: "Cancelar",
   confirm: "Confirmar",
   saving: "Guardando…",

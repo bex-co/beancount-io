@@ -326,6 +326,12 @@ export const nl: Translations = {
   accountPickerOpenLater:
     "Je rekeningen worden geopend op {{date}}. Wijzig de datum om ze te gebruiken.",
   accountPickerNoAccounts: "Dit grootboek heeft nog geen rekeningen.",
+  accountPickerNoBudgetAccounts:
+    "Dit grootboek heeft nog geen inkomsten- of uitgavenrekeningen.",
+  accountPickerNoBudgetAccountOpen:
+    "Op {{date}} is er geen inkomsten- of uitgavenrekening open.",
+  accountPickerBudgetOpensLater:
+    "Je volgende inkomsten- of uitgavenrekening wordt geopend op {{date}}. Wijzig de datum om deze te gebruiken.",
   cancel: "Annuleren",
   confirm: "Bevestigen",
   saving: "Opslaan…",
