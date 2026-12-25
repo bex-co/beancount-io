@@ -5,6 +5,7 @@ import {
 import { currencyMinorUnits } from "../../common/currency-util";
 import { toAsciiNumerals } from "../../common/ascii-numerals";
 import { isOpenOn, type CloseDates } from "../../common/account-close-dates";
+import type { AccountRoot } from "../../common/account-root";
 
 let _postingIdCounter = 0;
 const nextId = () => `posting-${++_postingIdCounter}`;
@@ -806,25 +807,94 @@ export function formatRemainderAmount(rem: string, currency: string): string {
   );
 }
 
+/** The first two rows of a new entry; an empty string is a row left to pick. */
+export type OpeningAccounts = { source: string; target: string };
+
+/** What an entry is paid from by default, in that order. */
+const SOURCE_ROOTS: readonly AccountRoot[] = [
+  "assets",
+  "liabilities",
+  "income",
+];
+
 /**
- * The accounts a new entry opens with: the first open asset as the source,
- * and the first open expense (else another open asset) as the target, by the
- * ledger's recent-use ranking. That ranking still lists a heavily used account
- * just closed first, and the form opened on it only for Done to be refused
- * (w21/103). With nothing open the ranking's own first entries stand.
+ * The accounts a new entry opens with, by the ledger's recent-use ranking: the
+ * first open asset (else a card, else income) as the source, and the first open
+ * expense, else another open asset, as the target. The ranking still lists a
+ * heavily used account just closed first, and the form opened on it only for
+ * Done to be refused (w21/103). With nothing open the whole ranking stands.
+ *
+ * A side with no account of its kind stays empty and reads "Select account".
+ * Never the other side's account: with no open expense the source filled both
+ * rows, and an amount and Done saved an entry that moved nothing
+ * (w23-routine/519).
+ *
+ * `given` are accounts already settled, a receipt's or a picked one: they stay,
+ * and only the empty side is filled. A receipt read as one account twice keeps
+ * it on the side its root calls for.
  */
 export function defaultPostingAccounts(
-  assets: readonly string[],
-  expenses: readonly string[],
-  isOpen: (account: string) => boolean,
-): { source: string; target: string } {
-  const source = assets.find(isOpen) ?? assets[0] ?? "";
-  const target =
-    expenses.find(isOpen) ??
-    assets.find((account) => account !== source && isOpen(account)) ??
-    expenses[0] ??
-    (assets.length > 1 ? assets[1] : source);
-  return { source, target };
+  accounts: readonly string[],
+  {
+    rootOf,
+    isOpen,
+    takesCurrency,
+  }: {
+    rootOf: (account: string) => AccountRoot | null;
+    isOpen: (account: string) => boolean;
+    /** Whether the account's `open` allows the entry's currency. */
+    takesCurrency: (account: string) => boolean;
+  },
+  given: OpeningAccounts = { source: "", target: "" },
+): OpeningAccounts {
+  const open = accounts.filter(isOpen);
+  const usable = open.length > 0 ? open : accounts;
+  const under = (root: AccountRoot, except: string) =>
+    usable.filter((account) => account !== except && rootOf(account) === root);
+
+  const twice = given.source !== "" && given.source === given.target;
+  const spent = twice && rootOf(given.source) === "expenses";
+  const target = twice && !spent ? "" : given.target;
+  const sources = SOURCE_ROOTS.map((root) => under(root, target));
+  const paying = sources.find((found) => found.length > 0) ?? [];
+  const source =
+    (spent ? "" : given.source) ||
+    (paying.find(takesCurrency) ?? paying[0] ?? "");
+  return {
+    source,
+    target:
+      target ||
+      (under("expenses", source)[0] ??
+        under("assets", source).find(takesCurrency) ??
+        ""),
+  };
+}
+
+/**
+ * The form once its opening accounts are known. What the user did before that
+ * stays, on a slow read or after opening the ledger's first account from the
+ * picker: a picked account is never replaced and a typed amount is kept
+ * (w23-routine/519). Only empty rows are filled, and never with an account
+ * another row holds. `opened` is the untouched form, whose amount a receipt
+ * supplies.
+ */
+export function fillOpeningPostings(
+  current: readonly Posting[],
+  opened: readonly Posting[],
+  { source, target }: OpeningAccounts,
+  minorUnits = 2,
+  commaDecimal = false,
+): Posting[] {
+  const typed = current.some((posting) => posting.amountInput.trim() !== "");
+  const filled = current.map((posting, i) => {
+    const offered = [source, target][i] ?? "";
+    const taken = current.some((other) => other.account === offered);
+    const account = posting.account || (taken ? "" : offered);
+    return i === 0 && !typed
+      ? { ...opened[0]!, id: posting.id, account }
+      : { ...posting, account };
+  });
+  return applyAutoFill(filled, minorUnits, commaDecimal);
 }
 
 /** What a posting says, as the draft keeps it. */

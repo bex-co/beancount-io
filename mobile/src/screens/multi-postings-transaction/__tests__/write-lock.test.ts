@@ -41,6 +41,7 @@ function openForm() {
       },
       "expo-router": {
         Stack: { Screen: "Stack.Screen" },
+        useIsFocused: () => true,
         useRouter: () => ({
           back: () => undefined,
           canGoBack: () => true,

@@ -19,6 +19,11 @@ import {
 const source = (file: string, modules: Record<string, unknown> = {}) =>
   load(path.join(SRC, file), { react, ...modules }, () => stub);
 
+const openingAccounts = () => ({
+  source: "Assets:Cash",
+  target: "Expenses:Food",
+});
+
 it("Done on an unfinished entry says why and leaves the form where it is", async () => {
   reset();
   const shown: unknown[] = [];
@@ -37,7 +42,14 @@ it("Done on an unfinished entry says why and leaves the form where it is", async
     {
       react: { ...react, memo: (component: unknown) => component },
       "react-native": native,
-      "expo-router": { Stack: { Screen: "Header" }, useRouter: () => stub },
+      "expo-router": {
+        Stack: { Screen: "Header" },
+        useIsFocused: () => true,
+        useRouter: () => stub,
+      },
+      "@/screens/multi-postings-transaction/hooks/use-opening-accounts": {
+        useOpeningAccounts: () => openingAccounts,
+      },
       "./postings-utils": require("../postings-utils"),
       "./draft-dirty": require("../draft-dirty"),
       "@/common/single-flight": require("../../../common/single-flight"),

@@ -12,13 +12,25 @@ import { openCurrenciesOf, type OpenCurrencies } from "../account-currencies";
 export function useAccountOpenCurrencies(
   ledgerId: string | undefined,
 ): OpenCurrencies {
-  const { data } = useLedgerAccountCurrenciesQuery({
+  return useAccountOpenCurrenciesState(ledgerId).openCurrencies;
+}
+
+/**
+ * The same map, and whether it has arrived, for a form that settles its
+ * accounts by it once (w23-routine/519). A failed read counts as settled.
+ */
+export function useAccountOpenCurrenciesState(ledgerId: string | undefined): {
+  openCurrencies: OpenCurrencies;
+  settled: boolean;
+} {
+  const { data, error } = useLedgerAccountCurrenciesQuery({
     variables: { ledgerId: ledgerId ?? "" },
     skip: !ledgerId,
     fetchPolicy: "cache-and-network",
   });
-  return useMemo(
+  const openCurrencies = useMemo(
     () => openCurrenciesOf(data?.getLedgerAccountDirectives),
     [data],
   );
+  return { openCurrencies, settled: data !== undefined || Boolean(error) };
 }

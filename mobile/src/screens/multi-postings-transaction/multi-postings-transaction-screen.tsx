@@ -32,7 +32,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useIsFocused, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Swipeable } from "react-native-gesture-handler";
 import { Ionicons } from "@expo/vector-icons";
@@ -67,6 +67,7 @@ import { useLedgerWrite } from "@/common/hooks/use-ledger-write";
 import { useSession } from "@/common/hooks/use-session";
 import { useLedgerMeta } from "@/common/hooks/use-ledger-meta";
 import { useAddEntriesToRemote } from "@/screens/multi-postings-transaction/hooks/use-add-entries-to-remote";
+import { useOpeningAccounts } from "@/screens/multi-postings-transaction/hooks/use-opening-accounts";
 import { ListItem } from "@/screens/multi-postings-transaction/list-item";
 import {
   type Posting,
@@ -77,7 +78,7 @@ import {
   emptyRowStartsNegative,
   createRootForPosting,
   createPrefilledPostings,
-  defaultPostingAccounts,
+  fillOpeningPostings,
   formatRemainderAmount,
   hasNonZeroAmount,
   hasUnparsedAmount,
@@ -656,7 +657,6 @@ const MultiPostingsTransactionScreenComponent = () => {
   const {
     data: ledgerMeta,
     assets,
-    expenses,
     currencies,
     loading: metaLoading,
     error: metaError,
@@ -777,57 +777,76 @@ const MultiPostingsTransactionScreenComponent = () => {
     closeDates,
   ]);
 
+  // Waits for the close dates too, so a cold start cannot seed a closed
+  // account (w21/103).
+  const openingAccounts = useOpeningAccounts({
+    ledgerId,
+    accounts: assets,
+    loaded: !metaLoading && closeDatesSettled,
+    closeDates,
+    date,
+    currency,
+  });
+  // Only while the form is the page shown: a pick or a new account on its way
+  // back from the picker lands first, and the rows are filled around it. Filled
+  // behind the picker, the other row could already hold the account being
+  // picked (w23-routine/519).
+  const isFocused = useIsFocused();
+  const pickedRef = useRef(false);
   useEffect(() => {
-    // Waits for the close dates too, so a cold start cannot seed a closed
-    // account (w21/103).
-    if (!metaLoading && closeDatesSettled && assets.length > 0) {
-      const isOpen = (account: string) => isOpenOn(account, date, closeDates);
-      const isSeedable = (account: string) =>
-        isSeedableOn(account, date, closeDates);
-      const { source, target } = defaultPostingAccounts(
-        assets,
-        expenses,
-        isOpen,
+    if (!isFocused || openingAccounts === null) return;
+    // The parser may return no account at all, a closed one or one the
+    // ledger never opened: that side then opens as a blank entry's would.
+    const usable = (account?: string) =>
+      account && isSeedableOn(account, date, closeDates) ? account : "";
+    const receipt = {
+      source: usable(prefillSourceAccount),
+      target: usable(prefillTargetAccount),
+    };
+    const { source, target } = openingAccounts(receipt);
+    const opened = prefillAmount
+      ? createPrefilledPostings(
+          source,
+          target,
+          prefillAmount,
+          minorUnits,
+          commaDecimal,
+        )
+      : createInitialPostings(source, target, minorUnits);
+    if (!seeded) {
+      setPostings((current) =>
+        fillOpeningPostings(
+          current,
+          opened,
+          openingAccounts({
+            source: current[0]!.account || receipt.source,
+            target: current[1]!.account || receipt.target,
+          }),
+          minorUnits,
+          commaDecimal,
+        ),
       );
-      // The parser may return no account at all, a closed one or one the
-      // ledger never opened; fall back
-      // to the same defaults a blank transaction would get.
-      const seededPostings = prefillAmount
-        ? createPrefilledPostings(
-            prefillSourceAccount && isSeedable(prefillSourceAccount)
-              ? prefillSourceAccount
-              : source,
-            prefillTargetAccount && isSeedable(prefillTargetAccount)
-              ? prefillTargetAccount
-              : target,
-            prefillAmount,
-            minorUnits,
-            commaDecimal,
-          )
-        : createInitialPostings(source, target, minorUnits);
+    } else if (
       // Seeded once, then again only while untouched: the first seed can come
       // from last session's persisted ranking (w21/110).
-      if (
-        seeded &&
-        !shouldReseed(postings, initialDraft.postings, seededPostings)
-      ) {
-        return;
-      }
-      setPostings(seededPostings);
-      setInitialDraft((draft) => ({ ...draft, postings: seededPostings }));
-      setSeeded(true);
+      !pickedRef.current &&
+      shouldReseed(postings, initialDraft.postings, opened)
+    ) {
+      setPostings(opened);
+    } else {
+      return;
     }
+    setInitialDraft((draft) => ({ ...draft, postings: opened }));
+    setSeeded(true);
     // `postings` and the seed are read only to compare; a reseed is driven by
     // the ledger's ranking, the close dates and the date.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     seeded,
-    metaLoading,
-    closeDatesSettled,
+    isFocused,
+    openingAccounts,
     closeDates,
     date,
-    assets,
-    expenses,
     prefillAmount,
     prefillSourceAccount,
     prefillTargetAccount,
@@ -962,8 +981,10 @@ const MultiPostingsTransactionScreenComponent = () => {
       entryDate: date,
       // A new account starts under the root this row calls for (w21/259).
       createRoot: createRootForPosting(postings, index),
-      onSelect: (account) =>
-        setPostings((prev) => updatePostingAccount(prev, index, account)),
+      onSelect: (account) => {
+        pickedRef.current = true;
+        setPostings((prev) => updatePostingAccount(prev, index, account));
+      },
     });
   };
 
