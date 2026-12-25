@@ -5599,6 +5599,7 @@ describe("LedgerDrawer live font-scale remeasurement", () => {
         ...reactNative,
         BackHandler: { addEventListener: () => ({ remove() {} }) },
         Image: "Image",
+        Keyboard: { dismiss() {} },
         Linking: { openURL: async () => undefined },
         Platform: { OS: "ios" },
         Pressable: "Pressable",

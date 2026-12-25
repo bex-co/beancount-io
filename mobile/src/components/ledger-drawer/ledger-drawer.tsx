@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BackHandler,
   Image,
+  Keyboard,
   Linking,
   Platform,
   Pressable,
@@ -563,12 +564,19 @@ export function LedgerDrawer({
     shown: drawerSections.length,
   });
 
-  // A query belongs to the visit that typed it: reopening the drawer starts
-  // from the whole collection rather than yesterday's search.
+  // The drawer is not a screen, so no field loses the focus when it opens or
+  // closes: the keyboard stayed over the drawer's rows, or over Home's tab bar
+  // and typing into the hidden filter (w23-routine/506). Following `open`
+  // leaves it alone for a swipe that is let go short of the other end.
   useEffect(() => {
-    if (!open) {
+    if (!open) return undefined;
+    Keyboard.dismiss();
+    return () => {
+      Keyboard.dismiss();
+      // A query belongs to the visit that typed it: reopening the drawer starts
+      // from the whole collection rather than yesterday's search.
       setQuery("");
-    }
+    };
   }, [open]);
 
   const [refreshing, setRefreshing] = useState(false);
@@ -911,7 +919,11 @@ export function LedgerDrawer({
               testID="drawer-ledger-filter"
               style={styles.filterField}
               value={query}
-              onChangeText={setQuery}
+              // Losing the focus makes iOS confirm the word being typed, one
+              // more change that arrives after closing has cleared the query.
+              onChangeText={(text) => {
+                if (open) setQuery(text);
+              }}
               placeholder={t("discoverySearch")}
             />
           ) : null}
