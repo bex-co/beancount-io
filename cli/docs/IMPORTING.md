@@ -1263,6 +1263,17 @@ bea ingest extract --config ingest.py downloads/ -o extracted.bean
 bea ingest archive --config ingest.py downloads/ -o documents/ --dry-run
 ```
 
+A file written for Beancount 2 imports `beancount.ingest`, `beancount.query` or
+`beancount.prices`, which Beancount 3 dropped. No package can be installed to
+add them, and the refusal names what replaced each. For `beancount.ingest`,
+read a CSV with `--csv` and an OFX file with `--ofx`, or port the file: enable
+Beangulp, import from `beangulp` instead of `beancount.ingest`, and list each
+importer in `CONFIG` as `beangulp.Adapter(Bank(...))`. Beancount 2's configured
+CSV importer (`beancount.ingest.importers.csv`) returns only the bank's side of
+each row unless it has a `categorizer`, and `bea import` shows such a row as
+`invalid`, so use `--csv` for those files. An installed importer package that
+does this needs a release made for Beancount 3.
+
 Beangulp 0.2.0, the version the managed engine pins, accepts
 `bea ingest extract --reverse` (`-r`) and exits 0 but ignores it: entries are
 still serialized oldest first. `bea` forwards the flag unchanged, so this is

@@ -12,6 +12,7 @@ import copy
 import datetime
 import functools
 import hashlib
+import importlib.util
 import inspect
 import io
 import os
@@ -449,31 +450,36 @@ def answer(
             _with_output(exc, logs)
             raise
         except ImportError as exc:
-            if not _is_missing_dependency(exc, config.parent):
+            failed = _first_choice(exc)
+            if not _is_missing_dependency(failed, config.parent):
                 # A wrong name or a relative import is a mistake in the
                 # configuration; nothing is missing, so nothing is to install.
                 shadow = config.parent / config.stem
-                if shadow.is_dir() and not (shadow / "__init__.py").exists() and config.stem in str(exc):
+                if shadow.is_dir() and not (shadow / "__init__.py").exists() and config.stem in str(failed):
                     # A same-named `.py` wins over a folder with no
                     # `__init__.py`, so the config imports itself (w5/781).
                     raise LedgerError(
-                        f"Importer failed ({type(exc).__name__}): {exc}. The configuration "
+                        f"Importer failed ({type(failed).__name__}): {failed}. The configuration "
                         f"{config.name} shadows the {shadow.name}/ folder beside it: Python imports "
                         "the configuration file itself instead of the folder. Rename the config or "
                         f"add {shadow.name}/__init__.py.",
                         traceback=_traceback(exc),
                     ) from exc
                 raise LedgerError(
-                    f"Importer failed ({type(exc).__name__}): {exc}. The configuration runs as a script, so "
+                    f"Importer failed ({type(failed).__name__}): {failed}. The configuration runs as a script, so "
                     "a module beside it is imported by its plain name ('import helper'), not relatively.",
                     traceback=_traceback(exc),
+                ) from exc
+            if _lacks_beancount_part(failed):
+                raise _with_output(
+                    UsageError(_beancount_part_refusal(failed, config), traceback=_traceback(exc)), logs
                 ) from exc
             # This handler runs inside the engine, so the module is missing from
             # the engine's environment — not from whatever launched `bea`.
             # Installing it beside the frontend changes nothing here.
             raise _with_output(
                 UsageError(
-                    f"Importer dependency is unavailable: {exc}. Importer configurations are executed by the "
+                    f"Importer dependency is unavailable: {failed}. Importer configurations are executed by the "
                     "managed engine, not the environment you run bea from, so the package has to be installed "
                     "there; 'bea engine status' prints which engine serves and where it lives. "
                     f"See {_IMPORTING_GUIDE}#python-dependencies-and-metadata.",
@@ -1864,6 +1870,111 @@ def _is_missing_dependency(exc: ImportError, beside: Path) -> bool:
         return False
     top = (exc.name or "").partition(".")[0]
     return not top or not ((beside / f"{top}.py").is_file() or (beside / top).is_dir())
+
+
+def _lacks_beancount_part(exc: BaseException) -> bool:
+    """Whether an import failed inside `beancount`, a package the engine has.
+
+    Nothing can be installed to add such a module: Beancount 2 had it and
+    Beancount 3 dropped it, or the name is wrong (w1/742).
+    """
+    return isinstance(exc, ModuleNotFoundError) and (exc.name or "").startswith("beancount.")
+
+
+def _first_choice(exc: ImportError) -> ImportError:
+    """The import to report when a file tries Beangulp and falls back to Beancount 2's own part.
+
+    `try: from beangulp import importer / except ImportError: from
+    beancount.ingest import importer` serves both versions, so what is missing
+    here is its first choice.
+    """
+    while _lacks_beancount_part(exc) and isinstance(exc.__context__, ImportError):
+        exc = exc.__context__
+    return exc
+
+
+#: What replaced the parts of Beancount 2 that importer files use and Beancount 3 dropped:
+#: the project, the engine feature that adds it (None where the engine always has it), and
+#: the import to write. Only the wording comes from here; that a part is missing is the
+#: engine's own answer.
+_SUCCESSORS: dict[str, tuple[str, str | None, str]] = {
+    "beancount.ingest": ("Beangulp", "beangulp", "import from beangulp instead of beancount.ingest"),
+    "beancount.prices": ("Beanprice", "beanprice", "import from beanprice instead of beancount.prices"),
+    "beancount.query": ("beanquery", None, "import from beanquery instead of beancount.query"),
+    "beancount.utils.csv_utils": ("Beangulp", "beangulp", "import from beangulp.csv_utils"),
+    "beancount.utils.date_utils": (
+        "Beangulp",
+        "beangulp",
+        "import parse_date from beangulp.date_utils in place of parse_date_liberally",
+    ),
+    "beancount.utils.file_type": ("Beangulp", "beangulp", "import from beangulp.file_type"),
+}
+
+
+def _beancount_part_refusal(exc: ImportError, config: Path) -> str:
+    """The refusal for a file that imports a part of Beancount this engine does not have, with the way on.
+
+    The advice for a missing package said to install `beancount.ingest`, which
+    no package for Beancount 3 provides (w1/742).
+    """
+    from beancount import __version__
+
+    missing = str(exc.name)
+    successor, feature, instead = _SUCCESSORS.get(missing, (None, None, None))
+    file = _importing_file(exc, config)
+    installed = _installed_path(file)
+    if installed is not None:
+        subject = f"{installed.as_posix()}, which {config.name} loads from an installed package,"
+    else:
+        subject = str(file.relative_to(config.parent) if file.is_relative_to(config.parent) else file)
+    if successor is not None:
+        subject += " was written for Beancount 2: it"
+    said = [
+        f"{subject} imports {missing}, which Beancount {__version__}, the one bea runs, does not have, "
+        "and no package can be installed to add it."
+    ]
+    if missing == "beancount.ingest":
+        # First, because it is less work than porting, and because Beancount 2's configured
+        # CSV importer returns the bank's side alone, which no port makes a balanced row.
+        said.append(
+            "A CSV, OFX or QFX export may need no importer: in place of --config, pass --csv auto --account ACCOUNT, "
+            "or --ofx --account ACCOUNT."
+        )
+    if installed is not None:
+        # Not the user's file to edit.
+        package = installed.parts[0].removesuffix(".py")
+        said.append(f"Look for a release of {package} made for Beancount 3, or leave it out of {config.name}.")
+    elif instead is None:
+        said.append("Check that the name is spelled right; Beancount 3 dropped some modules Beancount 2 had.")
+    else:
+        steps = [instead]
+        if feature is not None and importlib.util.find_spec(feature) is None:
+            steps.insert(0, f"run 'bea engine enable {feature}'")
+        if missing == "beancount.ingest":
+            steps.append("wrap each importer in CONFIG as beangulp.Adapter(...)")
+        said.append(f"The successor of {missing} is {successor}: {', then '.join(steps)}.")
+    said.append(f"See {_IMPORTING_GUIDE}#python-dependencies-and-metadata.")
+    return " ".join(said)
+
+
+def _importing_file(exc: BaseException, config: Path) -> Path:
+    """The file whose import failed: the configuration, or a module it loads."""
+    found, step = config, exc.__traceback__
+    while step is not None:
+        name = step.tb_frame.f_code.co_filename
+        # The import machinery's own frames, frozen or `importlib.import_module`.
+        if not name.startswith("<") and Path(name).parent.name != "importlib":
+            found = Path(name)
+        step = step.tb_next
+    return found
+
+
+def _installed_path(file: Path) -> Path | None:
+    """A file of an installed package by its path inside the environment, or None for the user's own file."""
+    for position in range(len(file.parts) - 1, 0, -1):
+        if file.parts[position - 1] in ("site-packages", "dist-packages"):
+            return Path(*file.parts[position:])
+    return None
 
 
 def _importer(config: Path, source: Path, name: str | None) -> Any:
