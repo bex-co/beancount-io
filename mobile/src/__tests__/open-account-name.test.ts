@@ -675,6 +675,22 @@ describe("Open Account's typed currency", () => {
     }
   });
 
+  // w23-routine/507: the Pinyin keyboard keeps U+2006 between the letters until
+  // Return, and a pasted code can carry a mark nobody sees.
+  it("reads a code without the marks nobody sees in it", () => {
+    for (const [typed, code] of [
+      ["g\u2006b\u2006p", "GBP"],
+      ["v\u2006t\u2006i ", "VTI"],
+      ["\u200bEUR\u200e", "EUR"],
+    ]) {
+      expect(typedCurrencyCode(typed)).toBe(code);
+    }
+    for (const spaced of ["G BP", "G\u00a0BP", "G\u202fBP", "G\u2009BP"]) {
+      expect(typedCurrencyCode(spaced)).toBe(null);
+    }
+    expect(typedCurrencyCode("\u2006\u200b")).toBe(null);
+  });
+
   it("refuses what the ledger would not read as a commodity", () => {
     for (const bad of [
       "",

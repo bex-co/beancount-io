@@ -52,6 +52,19 @@ describe("server URL normalization", () => {
     }
   });
 
+  // w23-routine/507: the Pinyin keyboard keeps U+2006 inside `ledger` until
+  // Return. The host was refused, and the path kept it as %E2%80%86.
+  it("drops the marks nobody sees", () => {
+    for (const typed of [
+      "https://led\u2006ger.example/books",
+      "https://ledger.example/bo\u2006oks",
+      "\u200bhttps://ledger.example/books\u200e",
+    ]) {
+      expect(ok(typed)).toBe("https://ledger.example/books/");
+    }
+    expect(ok("https://led ger.example/")).toBe("rejected:invalid");
+  });
+
   it("leaves an ASCII host, an IP and a port alone", () => {
     expect(ok("https://Host.Example/")).toBe("https://host.example/");
     expect(ok("https://203.0.113.7:8443/")).toBe("https://203.0.113.7:8443/");

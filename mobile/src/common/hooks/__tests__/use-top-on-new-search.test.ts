@@ -153,6 +153,7 @@ const openPicker = async (selectedItem?: string, list = ACCOUNTS) => {
       "./scroll-to-selected": require("../../../screens/account-picker-screen/scroll-to-selected"),
       "./create-account-prefill": { createdAccountName: () => "" },
       "@/common/account-close-dates": require("../../account-close-dates"),
+      "@/common/clean-free-text": require("../../clean-free-text"),
       "@/common/hooks/use-account-close-dates": {
         useAccountCloseDates: () => new Map(),
       },

@@ -30,6 +30,7 @@ import {
   firstOpeningAfter,
   notYetOpenAccountNamed,
 } from "@/common/account-close-dates";
+import { withoutInvisibleMarks } from "@/common/clean-free-text";
 import { formatLedgerDate } from "@/common/date-format";
 import { getFormatDate } from "@/common/format-util";
 import { groupAccountsByRoot } from "@/common/ledger-meta-utils";
@@ -320,7 +321,12 @@ function AccountPickerScreenComponent(): JSX.Element {
     refetch: contextRefetch,
   } = useLedgerReadContext(ledgerId);
 
-  const [query, setQuery] = useState("");
+  const [typed, setTyped] = useState("");
+  // What everything below compares; the field keeps its own text, since a
+  // changed value ends a word being typed. `rent` on the Pinyin keyboard is
+  // `ren` U+2006 `t` until Return, which read as two words and put a more used
+  // `Expenses:Rental-Car` above `Expenses:Rent` (w23-routine/507).
+  const query = withoutInvisibleMarks(typed);
   const [activeRoot, setActiveRoot] = useState<string | null>(ALL_ROOTS);
 
   // One snapshot for the screen's whole life: this ledger's habits (a chart of
@@ -737,8 +743,8 @@ function AccountPickerScreenComponent(): JSX.Element {
       <SearchBar
         testID="account-picker-search"
         style={styles.searchBar}
-        value={query}
-        onChangeText={setQuery}
+        value={typed}
+        onChangeText={setTyped}
         placeholder={t("accountPickerSearchPlaceholder")}
       />
 

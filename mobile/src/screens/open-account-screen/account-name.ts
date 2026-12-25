@@ -368,10 +368,12 @@ export function isCommodityCode(code: string): boolean {
  * A currency typed into Open Account's "Other…": trimmed and upper-cased, or
  * null when it is not a commodity code. The picker lists only commodities the
  * ledger has posted, so opening a first EUR, GBP or stock account had no way
- * to name its commodity (w21/234).
+ * to name its commodity (w21/234). Marks nobody sees are left out first: `gbp`
+ * on the Pinyin keyboard is `g` U+2006 `b` U+2006 `p` until Return, and was
+ * refused with nothing wrong on screen (w23-routine/507).
  */
 export function typedCurrencyCode(input: string): string | null {
-  const code = input.trim().toUpperCase();
+  const code = withoutInvisibleMarks(input).trim().toUpperCase();
   return isCommodityCode(code) ? code : null;
 }
 

@@ -1,3 +1,5 @@
+import { withoutInvisibleMarks } from "./clean-free-text";
+
 export const OFFICIAL_SERVER_URL = "https://beancount.io/";
 
 export type ServerUrlErrorCode =
@@ -136,7 +138,9 @@ export function validateServerUrl(
   input: string,
   options: ServerUrlOptions = {},
 ): ServerUrlValidation {
-  const candidate = input.trim();
+  // `ledger` typed on the Pinyin keyboard is `led` U+2006 `ger` until Return:
+  // refused inside a host, and kept inside a path (w23-routine/507).
+  const candidate = withoutInvisibleMarks(input).trim();
   if (!candidate) return { ok: false, code: "empty" };
 
   let parsed: URL;
