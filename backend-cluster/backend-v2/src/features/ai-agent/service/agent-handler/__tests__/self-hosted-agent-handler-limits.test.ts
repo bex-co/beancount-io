@@ -675,3 +675,80 @@ it("holds one step for the turn while it runs", async () => {
   servers[0].closeAllConnections();
   await expect(left).rejects.toThrow();
 });
+
+describe("what each step sends the provider", () => {
+  type Body = {
+    cache_control?: unknown;
+    messages: { role: string; content: unknown }[];
+  };
+  const bodies = (provider: { bodies: string[] }) =>
+    provider.bodies.map((body) => JSON.parse(body) as Body);
+
+  it("asks for the conversation so far to be cached on every step", async () => {
+    const f = await setup({
+      replies: [{ body: LIST_FILES }, { body: ANSWER }],
+    });
+
+    await f.ask();
+
+    const sent = bodies(f.provider);
+    expect(sent).toHaveLength(2);
+    for (const { cache_control } of sent)
+      expect(cache_control).toEqual({ type: "ephemeral" });
+  });
+
+  it("lists files by path, type, size and date only, in this turn and when replayed", async () => {
+    const f = await setup({
+      replies: [{ body: LIST_FILES }, { body: ANSWER }],
+    });
+
+    const streamed = await f.ask();
+    const output = streamed
+      .split("\n")
+      .filter((line) => line.startsWith("data: {"))
+      .map((line) => JSON.parse(line.slice(6)) as Record<string, unknown>)
+      .find(({ type }) => type === "tool-output-available")?.output as {
+      ok: true;
+      result: Record<string, unknown>[];
+    };
+    // The client receives every field.
+    expect(output.result[0]).toHaveProperty("name");
+
+    await f.ask([
+      ...CONVERSATION,
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-listLedgerFiles",
+            toolCallId: "toolu_1",
+            state: "output-available",
+            input: {},
+            output,
+          },
+        ],
+      },
+      { id: "u2", role: "user", parts: [{ type: "text", text: "And tea?" }] },
+    ]);
+
+    const [, step, replayed] = bodies(f.provider).map(({ messages }) =>
+      messages
+        .flatMap(({ content }) => content as { type: string }[])
+        .find(({ type }) => type === "tool_result"),
+    ) as ({ content: string } | undefined)[];
+    const entry = output.result[0];
+    expect(JSON.parse(step?.content ?? "")).toEqual({
+      ok: true,
+      result: [
+        {
+          path: entry.path,
+          type: entry.type,
+          size: entry.size,
+          lastCommitterDate: entry.lastCommitterDate,
+        },
+      ],
+    });
+    expect(replayed?.content).toBe(step?.content);
+  });
+});

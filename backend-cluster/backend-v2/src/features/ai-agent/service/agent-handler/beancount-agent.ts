@@ -41,7 +41,7 @@ e.g. account ~ "Expenses" AND currency = "USD"  /  year = 2024 AND flag = "*"
 If a query fails, simplify and retry.
 
 ## Editing workflow
-- Discover, then read, before you edit; reuse the exact text you read (drop the line-number prefixes).
+- Discover, then read, before you edit; reuse the exact text you read.
 - Put all related changes in one edit so they commit together, and write the change description for a human approver.
 - Append new transactions to the appropriate existing file in date order; match the ledger's date format, account names, and currency.
 - If the user rejects an edit, ask what to change before retrying.
@@ -123,6 +123,11 @@ export class BeancountAgent {
       stopWhen: stepCountIs(MAX_STEPS),
       maxRetries: 3,
       maxOutputTokens: AGENT_STEP_MAX_OUTPUT_TOKENS,
+      // Each step resends the tools, instructions and history. Anthropic
+      // caches them up to the newest message; OpenAI ignores the option.
+      providerOptions: {
+        anthropic: { cacheControl: { type: "ephemeral" } },
+      },
     });
   }
 

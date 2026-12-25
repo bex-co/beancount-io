@@ -104,6 +104,24 @@ export function createListLedgerFilesTool(ctx: ToolContext) {
     description,
     inputSchema: listLedgerFilesInputSchema,
     outputSchema: listLedgerFilesOutputSchema,
+    // The model needs what to open and what changed lately; an edit takes its
+    // `sha` from readLedgerFiles. The client still receives every field.
+    toModelOutput: ({ output }) => ({
+      type: "json",
+      value: output.ok
+        ? {
+            ok: true,
+            result: output.result.map(
+              ({ path, type, size, lastCommitterDate }) => ({
+                path,
+                type,
+                size,
+                lastCommitterDate,
+              }),
+            ),
+          }
+        : output,
+    }),
     execute: (input) =>
       executeListLedgerFiles(
         {

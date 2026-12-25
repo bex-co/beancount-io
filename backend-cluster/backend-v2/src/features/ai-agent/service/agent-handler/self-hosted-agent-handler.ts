@@ -262,7 +262,7 @@ export class SelfHostedAgentHandler implements IAgentHandler {
         settled = history.inTrailingMessage;
         modelMessages = await convertToModelMessages(
           enrichMessagesWithFileContext(history.messages),
-          { ignoreIncompleteToolCalls: true },
+          { ignoreIncompleteToolCalls: true, tools: agent.tools },
         );
       } catch (err) {
         // An AI SDK conversion error carries the message it refused.
@@ -290,12 +290,17 @@ export class SelfHostedAgentHandler implements IAgentHandler {
         // A turn refused another step after a self-metered tool ends with
         // the step that ran it.
         mayContinue: () => allowance.holdStep(),
-        onFinish: async ({ totalUsage, finalStep }) => {
+        onFinish: async ({ totalUsage, finalStep, finishReason, steps }) => {
           const totalTokens =
             (totalUsage.inputTokens ?? 0) + (totalUsage.outputTokens ?? 0);
-          handlerLogger.debug("AI CFO token usage", {
+          handlerLogger.info("AI CFO token usage", {
             userId,
+            modelId: finalStep.response.modelId,
+            finishReason,
+            steps: steps.length,
             inputTokens: totalUsage.inputTokens,
+            cacheReadTokens: totalUsage.inputTokenDetails.cacheReadTokens,
+            cacheWriteTokens: totalUsage.inputTokenDetails.cacheWriteTokens,
             outputTokens: totalUsage.outputTokens,
             totalTokens,
           });
