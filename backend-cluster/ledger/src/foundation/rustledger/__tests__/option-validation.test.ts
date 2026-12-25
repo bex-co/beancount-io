@@ -210,7 +210,7 @@ describe("locateOptionErrors", () => {
       'option"bogus_opt""val"',
       'option "bogus_\\opt" "val"',
       'option"tolerance_multiplier""abc"',
-      'option "t\\olerance_multiplier" "a\\bc"',
+      'option "t\\olerance_multiplier" "ab\\c"',
       'option"inferred_tolerance_multiplier""3"',
       'option "inferred_t\\olerance_multiplier" "3"',
       'option "use_p\\recise_interpolation" "TRUE"',

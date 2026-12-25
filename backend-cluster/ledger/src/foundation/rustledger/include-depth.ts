@@ -2,11 +2,9 @@ import type { FileMap } from "@rustledger/wasm";
 import { BadUserInputError } from "@/shared/errors";
 import {
   extractIncludeDeclarations,
-  GlobWorkBudget,
-  includeGlobMatches,
+  IncludeWalk,
   isGlob,
   isUrlIncludeTarget,
-  resolveIncludeTarget,
 } from "./file-map-loader";
 
 /**
@@ -53,21 +51,16 @@ interface Frame {
 function reachesOf(
   files: FileMap,
   path: string,
-  paths: readonly string[],
-  budget: GlobWorkBudget,
+  includes: IncludeWalk,
 ): Reach[] {
   const text = files[path] ?? "";
   // Every declaration holds the word; most files of a large ledger do not.
   if (!text.includes("include")) return [];
   return extractIncludeDeclarations(text).map(({ target, line }) => {
     if (isUrlIncludeTarget(target)) return { target, line, paths: [] };
-    const resolved = resolveIncludeTarget(path, target);
+    const resolved = includes.resolve(path, target);
     if (isGlob(resolved)) {
-      return {
-        target,
-        line,
-        paths: includeGlobMatches(resolved, paths, budget),
-      };
+      return { target, line, paths: includes.matches(path, target) };
     }
     return {
       target,
@@ -113,11 +106,11 @@ function walk(files: FileMap, entryPoint: string): string | undefined {
   // it: a map of fewer files cannot hold one, so most ledgers are not walked.
   if (paths.length <= MAX_INCLUDE_DEPTH + 1) return undefined;
   if (!Object.hasOwn(files, entryPoint)) return undefined;
-  const budget = new GlobWorkBudget();
+  const includes = new IncludeWalk(files, entryPoint);
   const entered = new Set([entryPoint]);
   const frameOf = (path: string): Frame => ({
     path,
-    reaches: reachesOf(files, path, paths, budget),
+    reaches: reachesOf(files, path, includes),
     include: 0,
     file: 0,
   });

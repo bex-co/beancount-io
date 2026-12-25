@@ -1,11 +1,9 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
 import {
-  collectSourceFiles,
-  GlobWorkBudget,
-  includeGlobMatches,
+  includeClosure,
+  IncludeWalk,
   isGlob,
   isUrlIncludeTarget,
-  resolveIncludeTarget,
   scanIncludeMatches,
 } from "./file-map-loader";
 
@@ -46,7 +44,7 @@ const listings = new WeakMap<FileMap, Map<string, FileMap>>();
  * none of the files.
  *
  * So the engine is handed each such include as an include of a list file that
- * names each file the service's glob ({@link globToRegExp}) reaches, sorted,
+ * names each file the service's glob ({@link IncludeWalk}) reaches, sorted,
  * as the engine ordered a glob's: it loads what `collectSourceFiles` lists. A
  * glob that reaches nothing is handed over written literal behind a NUL,
  * which no path holds, so the engine still reports that it matches nothing,
@@ -73,11 +71,11 @@ export function withGlobIncludesListed(
   // `parseableFiles` hands one ledger's files over several times a parse.
   const known = listings.get(files)?.get(entryPoint);
   if (known !== undefined) return known;
-  const paths = Object.keys(files);
-  const budget = new GlobWorkBudget();
+  const { sources, engineGlobbed } = includeClosure(files, entryPoint);
+  const walk = new IncludeWalk(files, entryPoint, engineGlobbed);
   let listed: FileMap | undefined;
   let lists = 0;
-  for (const file of collectSourceFiles(files, entryPoint)) {
+  for (const file of sources) {
     const text = files[file]!;
     if (!text.includes("include") || !GLOB_CHAR_RE.test(text)) continue;
     let rewritten = "";
@@ -85,11 +83,10 @@ export function withGlobIncludesListed(
     for (const match of scanIncludeMatches(text)) {
       if (match.rawSpan === undefined) continue;
       if (isUrlIncludeTarget(match.target)) continue;
-      const resolved = resolveIncludeTarget(file, match.target);
-      if (!isGlob(resolved)) continue;
+      if (!isGlob(walk.resolve(file, match.target))) continue;
       const [rawStart, rawEnd] = match.rawSpan;
       listed ??= Object.assign(Object.create(null), files) as FileMap;
-      const matched = includeGlobMatches(resolved, paths, budget);
+      const matched = walk.matches(file, match.target);
       let replacement: string;
       if (matched.length === 0) {
         replacement = `${NO_MATCH}${literalTarget(match.target)}`;
@@ -116,6 +113,12 @@ export function withGlobIncludesListed(
 }
 
 const UNMATCHED_RE = /^include pattern "\0(.*)" does not match any files$/su;
+/**
+ * The engine's words for a target with no glob character of its own, a pattern
+ * only for the name of its folder (`include "x.bean"` in `books [1]/a.bean`).
+ */
+const UNREAD_RE =
+  /^failed to read file [^\0]*\0(.*): file not found in virtual filesystem: [^\0]*\0\1$/su;
 const LIST_HOP_RE = / -> \0include-glob-\d+/gu;
 
 /**
@@ -136,6 +139,11 @@ export function withGlobIncludesRead(
               UNMATCHED_RE,
               (_, pattern: string) =>
                 `include pattern "${pattern.replace(/\[(.)\]/gsu, "$1")}" does not match any files`,
+            )
+            .replace(
+              UNREAD_RE,
+              (_, target: string) =>
+                `include pattern "${target}" does not match any files`,
             )
             .replace(LIST_HOP_RE, ""),
         }

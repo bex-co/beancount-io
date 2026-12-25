@@ -172,6 +172,7 @@ import { verifyNoteHeaderTags } from "./note-header-tags";
 import { verifyRepeatedHeaderTags } from "./repeated-header-tags";
 import { verifyBookingMethods } from "./booking-methods";
 import { verifyGlobIncludes } from "./glob-includes";
+import { verifyWindowsIncludes } from "./windows-includes";
 import {
   verifyCompoundCostInterpolation,
   verifyCompoundCostUnits,
@@ -22626,6 +22627,7 @@ const CHECKS: Check[] = [
   verifyRepeatedHeaderTags,
   verifyBookingMethods,
   verifyGlobIncludes,
+  verifyWindowsIncludes,
   verifyPercentFlags,
   verifyFlagsAgainstAccounts,
   verifyStockDates,

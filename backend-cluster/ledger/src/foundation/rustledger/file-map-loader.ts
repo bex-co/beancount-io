@@ -99,6 +99,8 @@ const SKIPPED_LINE_RE = new RegExp(`^${SKIPPED_LINE}`, "u");
 /** One `include "…"` declaration scanned from a file's text. */
 interface IncludeMatch {
   target: string;
+  /** The target as the line writes it, its escapes intact. */
+  written: string;
   /** 1-based line number of the declaration. */
   line: number;
   /**
@@ -174,6 +176,7 @@ export function scanIncludeMatches(content: string): IncludeMatch[] {
         const rawStart = lineStart + bom + direct[1]!.length;
         found.push({
           target: decodeStringLiteral(direct[2]!),
+          written: direct[2]!,
           line: i + 1,
           rawSpan: [rawStart, rawStart + direct[2]!.length],
         });
@@ -198,7 +201,11 @@ export function scanIncludeMatches(content: string): IncludeMatch[] {
     }
     const raw = RECOVERED_INCLUDE_RE.exec(recovered.line)?.[1];
     if (raw !== undefined) {
-      found.push({ target: decodeStringLiteral(raw), line: i + 1 });
+      found.push({
+        target: decodeStringLiteral(raw),
+        written: raw,
+        line: i + 1,
+      });
     }
     datedHeader = recovered.dated ? recovered.line : undefined;
     inString =
@@ -233,20 +240,29 @@ export function isUrlIncludeTarget(target: string): boolean {
 }
 
 /**
- * Resolve an `include` target the way beancount does — relative to the directory
- * of the file that declares it — into a normalized, repo-relative path. That
- * path is both the Gitea blob key we fetch and the key the WASM engine looks the
- * include up under, so the two agree. Glob metacharacters (`*` / `?` / `[…]`)
- * survive normalization, so the result can be a pattern.
+ * The repo-relative path an `include` target names, resolved from the folder of
+ * the file that declares it. It is both the Gitea blob key we fetch and the key
+ * the engine looks the include up under, so it follows the engine's rule: a `\`
+ * is a `/`, a trailing `/` is dropped, and `/../x.bean` is `../x.bean`, outside
+ * the ledger. A rule of our own let `include "txns\\2026.bean"` count while the
+ * service said the ledger does not load its file (w23-routine/533); stock
+ * Beancount takes a `\` for a separator only on Windows.
+ *
+ * Glob metacharacters (`*` / `?` / `[…]`) survive, so the result can be a
+ * pattern, which the service matches itself ({@link IncludeWalk}).
  */
 export function resolveIncludeTarget(
   includingPath: string,
   target: string,
 ): string {
-  const joined = target.startsWith("/")
-    ? target
-    : posix.join(posix.dirname(includingPath), target);
-  return posix.normalize(joined).replace(/^\/+/u, "");
+  const joined = (
+    target.startsWith("/")
+      ? target
+      : `${posix.dirname(includingPath)}/${target}`
+  ).replaceAll("\\", "/");
+  if (isGlob(joined)) return posix.normalize(joined).replace(/^\/+/u, "");
+  const path = posix.normalize(joined.replace(/^\/+/u, ""));
+  return path.endsWith("/") ? path.slice(0, -1) : path;
 }
 
 /** Whether an include target is a glob pattern (`include "accounts/*.txt"`). */
@@ -344,8 +360,15 @@ function classMatches(
  *
  * Returns `null` for a malformed or over-budget pattern. The caller skips it
  * and lets the ledger engine surface its ordinary "matched no files" error.
+ *
+ * With `asEngine` it matches as rustledger's own globs do: `*`, `?` and a
+ * class match a `/` too, and any wildcard a hidden name. `null` is then also
+ * for a pattern the engine refuses ({@link IncludeWalk}).
  */
-export function globToRegExp(glob: string): GlobMatcher | null {
+export function globToRegExp(
+  glob: string,
+  asEngine = false,
+): GlobMatcher | null {
   // Include patterns are ledger-controlled. Bound matcher state size and
   // wildcard count before evaluating them synchronously over a repo tree.
   const wildcardCount = [...glob].filter(
@@ -378,6 +401,7 @@ export function globToRegExp(glob: string): GlobMatcher | null {
         }
         continue;
       }
+      if (asEngine && end - i > 1) return null;
       tokens.push({ type: "star" });
       i = end;
       continue;
@@ -425,6 +449,7 @@ export function globToRegExp(glob: string): GlobMatcher | null {
         i = j + 1;
         continue;
       }
+      if (asEngine) return null;
       tokens.push({ type: "literal", value: "[" });
       i += 1;
       continue;
@@ -473,7 +498,8 @@ export function globToRegExp(glob: string): GlobMatcher | null {
       addEpsilonClosure(states, true);
       let segmentStart = true;
       for (const char of path) {
-        const hiddenLead = segmentStart && char === ".";
+        const hiddenLead = !asEngine && segmentStart && char === ".";
+        const crosses = asEngine || char !== "/";
         segmentStart = char === "/";
         const next = new Set<number>();
         for (const state of states) {
@@ -483,15 +509,15 @@ export function globToRegExp(glob: string): GlobMatcher | null {
             if (!hiddenLead || startsPart[state]) next.add(state + 1);
           } else if (hiddenLead) {
             continue;
-          } else if (token.type === "one" && char !== "/") {
+          } else if (token.type === "one" && crosses) {
             next.add(state + 1);
           } else if (
             token.type === "class" &&
-            char !== "/" &&
+            crosses &&
             classMatches(token, char)
           ) {
             next.add(state + 1);
-          } else if (token.type === "star" && char !== "/") {
+          } else if (token.type === "star" && crosses) {
             next.add(state);
           } else if (token.type === "globstar") {
             next.add(state);
@@ -522,6 +548,136 @@ export function includeGlobMatches(
   const pattern = globToRegExp(resolved);
   if (!pattern) return [];
   return paths.filter((path) => budget.test(pattern, path)).sort();
+}
+
+/**
+ * A target the engine follows and the service did not until w23-routine/533:
+ * one with a `\`, or ending in a `/`.
+ */
+const ENGINE_ONLY_TARGET_RE = /\\|\/$/u;
+
+/**
+ * The pattern the engine matched for an include in a file that only it
+ * followed, or null for one it matched nothing with: it does not resolve a
+ * `.`, a `..` or a leading `/` in a pattern.
+ */
+function enginePattern(file: string, target: string): GlobMatcher | null {
+  const folder = posix.dirname(file);
+  const joined = `${folder === "." ? "" : `${folder}/`}${target.replaceAll("\\", "/")}`;
+  return joined === resolveIncludeTarget(file, target)
+    ? globToRegExp(joined, true)
+    : null;
+}
+
+/**
+ * The files `entryPoint` loads, sorted, and those of them in which a pattern
+ * matches as the engine's own do ({@link IncludeWalk}).
+ */
+export function includeClosure(
+  files: FileMap,
+  entryPoint: string,
+): { sources: string[]; engineGlobbed: ReadonlySet<string> } {
+  const filePaths = Object.keys(files);
+  const globBudget = new GlobWorkBudget();
+  const visited = new Set<string>();
+  const pushMatches = (pattern: GlobMatcher | null, into: string[]): void => {
+    if (!pattern) return;
+    for (const path of filePaths) {
+      if (!visited.has(path) && globBudget.test(pattern, path)) into.push(path);
+    }
+  };
+
+  // A file belongs to the first group that reaches it: those the service
+  // always knew of, those only the engine followed an include to, and those
+  // that a pattern neither of them matched reaches now.
+  const known = [entryPoint];
+  const engineOnly: string[] = [];
+  const added: string[] = [];
+  const engineGlobbed = new Set<string>();
+  for (const group of [known, engineOnly, added]) {
+    while (group.length > 0) {
+      const path = group.pop()!;
+      if (visited.has(path) || !Object.hasOwn(files, path)) continue;
+      visited.add(path);
+      if (group === engineOnly) engineGlobbed.add(path);
+
+      for (const target of extractIncludeTargets(files[path] ?? "")) {
+        if (isUrlIncludeTarget(target)) continue;
+        const resolved = resolveIncludeTarget(path, target);
+        const isNew = group === known && ENGINE_ONLY_TARGET_RE.test(target);
+        if (!isGlob(resolved)) {
+          (isNew ? engineOnly : group).push(resolved);
+          continue;
+        }
+        const own = group === engineOnly ? enginePattern(path, target) : null;
+        if (own) pushMatches(own, group);
+        else {
+          pushMatches(
+            globToRegExp(resolved),
+            isNew || group === engineOnly ? added : group,
+          );
+        }
+      }
+    }
+  }
+  return { sources: [...visited].sort(), engineGlobbed };
+}
+
+/**
+ * What the includes of one ledger reach, for a walk from its entry point.
+ *
+ * A pattern loads the files Beancount's glob gives ({@link globToRegExp}), but
+ * for one in a file the service did not know the ledger loads, as only an
+ * include with a `\` or a trailing `/` reaches it (w23-routine/533). There the
+ * engine matched the pattern itself, into folders under its own and hidden
+ * names, and what that loaded must go on counting. A ledger with no such
+ * include is never walked for it: `resolve` sees each include before the walk
+ * is in the file it reaches.
+ */
+export class IncludeWalk {
+  private readonly paths: readonly string[];
+  private readonly budget = new GlobWorkBudget();
+  private engineGlobbed: ReadonlySet<string> | undefined;
+  private mayEngineGlob = false;
+
+  constructor(
+    private readonly files: FileMap,
+    private readonly entryPoint: string,
+    engineGlobbed?: ReadonlySet<string>,
+  ) {
+    this.paths = Object.keys(files);
+    this.engineGlobbed = engineGlobbed;
+    this.mayEngineGlob = engineGlobbed !== undefined;
+  }
+
+  resolve(file: string, target: string): string {
+    this.mayEngineGlob ||= ENGINE_ONLY_TARGET_RE.test(target);
+    return resolveIncludeTarget(file, target);
+  }
+
+  /** Those of `paths` that a pattern in `file` loads, sorted. */
+  matches(
+    file: string,
+    target: string,
+    paths: readonly string[] = this.paths,
+    budget: GlobWorkBudget = this.budget,
+  ): string[] {
+    if (this.mayEngineGlob) {
+      this.engineGlobbed ??= includeClosure(
+        this.files,
+        this.entryPoint,
+      ).engineGlobbed;
+      const own = this.engineGlobbed.has(file)
+        ? enginePattern(file, target)
+        : null;
+      if (own) return paths.filter((path) => budget.test(own, path)).sort();
+    }
+    return includeGlobMatches(
+      resolveIncludeTarget(file, target),
+      paths,
+      budget,
+    );
+  }
 }
 
 /** Default ledger parse root. */
@@ -954,35 +1110,7 @@ export function collectSourceFiles(
   files: FileMap,
   entryPoint: string,
 ): string[] {
-  const filePaths = Object.keys(files);
-  const visited = new Set<string>();
-  const pending = [entryPoint];
-  const globBudget = new GlobWorkBudget();
-
-  while (pending.length > 0) {
-    const path = pending.pop();
-    if (path === undefined || visited.has(path) || !Object.hasOwn(files, path))
-      continue;
-    visited.add(path);
-
-    for (const target of extractIncludeTargets(files[path] ?? "")) {
-      if (isUrlIncludeTarget(target)) continue;
-      const resolved = resolveIncludeTarget(path, target);
-      if (isGlob(resolved)) {
-        const pattern = globToRegExp(resolved);
-        if (!pattern) continue;
-        for (const candidate of filePaths) {
-          if (!visited.has(candidate) && globBudget.test(pattern, candidate)) {
-            pending.push(candidate);
-          }
-        }
-      } else if (!visited.has(resolved) && Object.hasOwn(files, resolved)) {
-        pending.push(resolved);
-      }
-    }
-  }
-
-  return [...visited].sort();
+  return includeClosure(files, entryPoint).sources;
 }
 
 /** Approximate payload bytes, for cache admission decisions. */

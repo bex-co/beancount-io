@@ -3,31 +3,91 @@ import { config } from "@/config";
 import { parseManagedPriceUrl } from "@/foundation/managed-prices/managed-price-policy";
 import { assertPortableRepoPath } from "@/shared/safe-repo-path";
 import {
-  extractIncludeDeclarations,
   globToRegExp,
   GlobWorkBudget,
   includeGlobMatches,
+  IncludeWalk,
   isGlob,
   isUrlIncludeTarget,
   resolveIncludeTarget,
+  scanIncludeMatches,
 } from "./file-map-loader";
 import { loadedFiles } from "./source-slice";
-import { scanDirectives } from "./plugins/collect-plugins";
+import { decodeStringLiteral, scanDirectives } from "./plugins/collect-plugins";
 import { withStockLines } from "./stock-lines";
 
 const ENGINE_READ_FAILURE = "failed to read file ";
 
+/** One `include`, where it is, and the path or pattern it resolves to. */
+interface Include {
+  file: string;
+  line: number;
+  target: string;
+  /** The target as its line writes it, escapes intact. */
+  written: string;
+  resolved: string;
+}
+
+/** The includes of the files the entry point loads, in load order. */
+function includesOf(
+  files: Readonly<Record<string, string>>,
+  loaded: readonly string[],
+  walk?: IncludeWalk,
+): Include[] {
+  return loaded.flatMap((file) =>
+    scanIncludeMatches(files[file]!).map(({ target, written, line }) => ({
+      file,
+      line,
+      target,
+      written,
+      resolved:
+        walk?.resolve(file, target) ?? resolveIncludeTarget(file, target),
+    })),
+  );
+}
+
+/** A `\` escape in a written target, but `\"` and `\/`, which hide nothing. */
+const ESCAPE_RE = /\\([^"/])/gsu;
+/** What Beancount reads for an escape that is not the character itself. */
+const CONTROL_ESCAPES: Readonly<Record<string, string>> = {
+  n: "a line break",
+  t: "a tab",
+  r: "a carriage return",
+  b: "a backspace",
+  f: "a form feed",
+};
+
+/** The distinct characters {@link ESCAPE_RE} finds escaped in `written`. */
+const escapedIn = (written: string): string[] => [
+  ...new Set(Array.from(written.matchAll(ESCAPE_RE), (match) => match[1]!)),
+];
+
 /**
- * The path the engine looks an include up under, and names when it cannot
- * read it: {@link resolveIncludeTarget}'s, less any trailing `/`, which the
- * engine drops (`include "2026/"` is read, and reported, as `2026`). A
- * pattern keeps it: the engine reports a pattern as written. A key with the
- * slash never matched, so the engine's raw text went out with no file or
- * line (w31-routine/662).
+ * The target as a message quotes it: as its line writes it when it holds a
+ * `\`. Beancount's own reading of `books\2026.bean`, `books2026.bean`, is no
+ * text the user wrote.
  */
-function engineIncludeKey(file: string, target: string): string {
-  const resolved = resolveIncludeTarget(file, target);
-  return isGlob(resolved) ? resolved : resolved.replace(/\/+$/u, "");
+const quoted = ({ target, written }: Include): string =>
+  escapedIn(written).length > 0 ? written : target;
+
+/** `written` with a `/` for each `\` its writer meant as one. */
+const withSlashes = (written: string): string =>
+  written.replace(ESCAPE_RE, (_, escaped: string) =>
+    escaped === "\\" ? "/" : `/${escaped}`,
+  );
+
+/**
+ * Why a single `\` in an include names no folder, in `bea`'s words
+ * (`backslash_reading`, w1/589).
+ */
+function backslashReading(misread: readonly string[]): string {
+  const read = misread.map(
+    (char, index) =>
+      `"\\${char}"${index === 0 ? " in it" : ""} as ${CONTROL_ESCAPES[char] ?? `"${char}"`}`,
+  );
+  const last = read.pop();
+  const list = read.length === 0 ? last : `${read.join(", ")} and ${last}`;
+  return `"\\" is a folder separator only on Windows, and Beancount reads ${list}`;
 }
 
 /** The hint for an include that no new file can satisfy. */
@@ -77,19 +137,121 @@ function newFileCheck(
   };
 }
 
+/** What the hints are worked out from, each part read when a hint needs it. */
+interface HintLedger {
+  /** The repository's files at a path, or that a pattern matches. */
+  filesAt: (path: string) => string[];
+  isLoaded: (path: string) => boolean;
+  /**
+   * The new file that would satisfy an include of `target`, `path` from the
+   * ledger's root, as a hint asks for it; null when none can. A `pattern` is
+   * tried on one path of its shape, each wildcard standing for one character;
+   * one only for the name of its own folder (`books [1]`) never matches there.
+   */
+  newFile: (target: string, path: string, pattern: boolean) => string | null;
+  /**
+   * The glob for the files of the folder at `path`, written as the folder is in
+   * `written`, or null when `path` names no folder. A folder of `.beancount`
+   * files gets a glob that matches them.
+   */
+  folderGlob: (written: string, path: string) => string | null;
+}
+
+function hintLedger(
+  files: Readonly<Record<string, string>>,
+  loaded: readonly string[],
+  repoPaths: readonly string[] = Object.keys(files),
+): HintLedger {
+  const canCreate = newFileCheck(files);
+  const budget = new GlobWorkBudget();
+  let known: Set<string> | undefined;
+  let read: Set<string> | undefined;
+  return {
+    filesAt: (path) => {
+      if (!isGlob(path)) {
+        known ??= new Set(repoPaths);
+        return known.has(path) ? [path] : [];
+      }
+      try {
+        return includeGlobMatches(path, repoPaths, budget);
+      } catch {
+        return []; // Past the budget: a hint is no reason to refuse the ledger.
+      }
+    },
+    isLoaded: (path) => (read ??= new Set(loaded)).has(path),
+    newFile: (target, path, pattern) => {
+      if (pattern) {
+        const example = path.replace(/\[[^\]]+\]|[*?]/gu, "0");
+        return isGlob(target) &&
+          globToRegExp(path) !== null &&
+          canCreate(example)
+          ? `add a file matching "${path}"`
+          : null;
+      }
+      return !/[/\\]$/u.test(target) && canCreate(path)
+        ? `create "${path}"`
+        : null;
+    },
+    folderGlob: (written, path) => {
+      const inFolder = Object.keys(files).filter((file) =>
+        file.startsWith(`${path}/`),
+      );
+      if (inFolder.length === 0) return null;
+      const extension =
+        inFolder.some((file) => file.endsWith(".beancount")) &&
+        !inFolder.some((file) => file.endsWith(".bean"))
+          ? "beancount"
+          : "bean";
+      return `${written.replace(/\/+$/u, "")}/*.${extension}`;
+    },
+  };
+}
+
 /**
- * The hint for a pattern no file matches, `pattern` being the one from the
- * ledger's root. Whether a file could match is tried on one path of its
- * shape, each wildcard standing for one character.
+ * The hint for an include with a single `\`, or null for any other
+ * (w23-routine/533). It is an escape, not a folder separator: Beancount reads
+ * `"txns\2026.bean"` as `txns2026.bean`. So the hint gives the line that names
+ * the file on every system, with a `/`. A `\\` is read as a `/`
+ * ({@link resolveIncludeTarget}), so there only the file is missing.
  */
-function unmatchedPatternHint(
-  pattern: string,
-  canCreate: (path: string) => boolean,
+function misreadHint(
+  { file, written }: Include,
+  ledger: HintLedger,
+): string | null {
+  const misread = escapedIn(written).filter((char) => char !== "\\");
+  if (misread.length === 0) return null;
+  const reading = backslashReading(misread);
+  let line = withSlashes(written);
+  let path = resolveIncludeTarget(file, decodeStringLiteral(line));
+  let reached = ledger.filesAt(path);
+  const glob = reached.length === 0 ? ledger.folderGlob(line, path) : null;
+  if (glob !== null) {
+    line = glob;
+    path = resolveIncludeTarget(file, decodeStringLiteral(glob));
+    reached = ledger.filesAt(path);
+  }
+  const again = reached.find(ledger.isLoaded);
+  if (again !== undefined) {
+    return `${reading}. The ledger already loads "${again}": correct or remove the include line.`;
+  }
+  const write = `${reading}. Write include "${line}" in its place`;
+  if (reached.length > 0) return `${write}, or remove the include line.`;
+  const add = ledger.newFile(line, path, isGlob(path));
+  return add === null
+    ? `${reading}. ${CORRECT_INCLUDE}`
+    : `${write} and ${add}, or remove the include line.`;
+}
+
+/** The hint for an include whose file is missing, or a `pattern` no file matches. */
+function missingHint(
+  { target, resolved }: Include,
+  ledger: HintLedger,
+  pattern: boolean,
 ): string {
-  const example = pattern.replace(/\[[^\]]+\]|[*?]/gu, "0");
-  return globToRegExp(pattern) !== null && canCreate(example)
-    ? `Add a file matching "${pattern}", or remove the include line.`
-    : CORRECT_INCLUDE;
+  const add = ledger.newFile(target, resolved, pattern);
+  return add === null
+    ? CORRECT_INCLUDE
+    : `${add[0]!.toUpperCase()}${add.slice(1)}, or remove the include line.`;
 }
 
 /**
@@ -103,32 +265,20 @@ function unmatchedPatternHint(
  * folder's files (stock fails outright with `IsADirectoryError`).
  */
 function repositoryIncludeMessage(
-  { file, target }: { file: string; target: string },
-  engineKey: string,
-  files: Readonly<Record<string, string>>,
-  canCreate: (path: string) => boolean,
+  include: Include,
+  ledger: HintLedger,
 ): { message: string; hint: string } {
-  const inFolder = Object.keys(files).filter((path) =>
-    path.startsWith(`${engineKey}/`),
+  const message = `Included file not found: ${quoted(include)}`;
+  const misread = misreadHint(include, ledger);
+  if (misread !== null) return { message, hint: misread };
+  const glob = ledger.folderGlob(
+    withSlashes(include.written),
+    include.resolved,
   );
-  if (inFolder.length === 0) {
-    const path = resolveIncludeTarget(file, target);
-    return {
-      message: `Included file not found: ${target}`,
-      hint: canCreate(path)
-        ? `Create "${path}", or remove the include line.`
-        : CORRECT_INCLUDE,
-    };
-  }
-  // A folder of `.beancount` files gets a glob that matches them.
-  const extension =
-    inFolder.some((path) => path.endsWith(".beancount")) &&
-    !inFolder.some((path) => path.endsWith(".bean"))
-      ? "beancount"
-      : "bean";
-  const glob = `${target.replace(/\/+$/u, "")}/*.${extension}`;
+  if (glob === null)
+    return { message, hint: missingHint(include, ledger, false) };
   return {
-    message: `include "${target}" names a folder; include its files with a glob such as "${glob}"`,
+    message: `include "${quoted(include)}" names a folder; include its files with a glob such as "${glob}"`,
     hint: `Write include "${glob}" in its place, or remove the include line.`,
   };
 }
@@ -172,29 +322,25 @@ export function reportUrlIncludes(
   files: Readonly<Record<string, string>>,
   entryPoint: string,
   origins: readonly string[] = config.managedPrices.origins,
+  repoPaths?: readonly string[],
 ): BeancountError[] {
-  const urlIncludes = new Map<
-    string,
-    { file: string; line: number; target: string; url: boolean }[]
-  >();
-  for (const file of loadedFiles(files, entryPoint)) {
-    for (const { target, line } of extractIncludeDeclarations(files[file]!)) {
-      const engineKey = engineIncludeKey(file, target);
-      urlIncludes.set(engineKey, [
-        ...(urlIncludes.get(engineKey) ?? []),
-        { file, line, target, url: isUrlIncludeTarget(target) },
-      ]);
-    }
+  const loaded = loadedFiles(files, entryPoint);
+  const includes = new Map<string, Include[]>();
+  for (const include of includesOf(files, loaded)) {
+    includes.set(include.resolved, [
+      ...(includes.get(include.resolved) ?? []),
+      include,
+    ]);
   }
-  if (urlIncludes.size === 0) return errors;
+  if (includes.size === 0) return errors;
 
-  const canCreate = newFileCheck(files);
+  const ledger = hintLedger(files, loaded, repoPaths);
   const reported = new Map<string, number>();
   return errors.map((error) => {
     if (error.code !== "LOAD" || !error.message.startsWith(ENGINE_READ_FAILURE))
       return error;
     const rest = error.message.slice(ENGINE_READ_FAILURE.length);
-    for (const [engineKey, declared] of urlIncludes) {
+    for (const [engineKey, declared] of includes) {
       if (rest.startsWith(`${engineKey}: `)) {
         const count = reported.get(engineKey) ?? 0;
         reported.set(engineKey, count + 1);
@@ -202,9 +348,9 @@ export function reportUrlIncludes(
         // A plain path is not in the repository: the engine's "file not
         // found in virtual filesystem: <resolved path>" named neither what
         // the user typed nor where (w21/189).
-        const wording = include.url
+        const wording = isUrlIncludeTarget(include.target)
           ? { message: urlIncludeMessage(include.target, origins), hint: null }
-          : repositoryIncludeMessage(include, engineKey, files, canCreate);
+          : repositoryIncludeMessage(include, ledger);
         return {
           ...error,
           message: wording.message,
@@ -218,9 +364,7 @@ export function reportUrlIncludes(
   });
 }
 
-const GLOB_UNMATCHED = withStockLines(
-  /^include pattern "(.*)" does not match any files$/u,
-);
+const GLOB_UNMATCHED = /^include pattern "(.*)" does not match any files$/su;
 /**
  * A file loaded again. The engine words a cycle with its include chain after
  * it, entry point first and the repeated file last (w31-routine/460).
@@ -258,6 +402,7 @@ export function locateIncludeAndPluginErrors(
   errors: BeancountError[],
   files: Readonly<Record<string, string>>,
   entryPoint: string,
+  repoPaths?: readonly string[],
 ): BeancountError[] {
   const located = (error: BeancountError) =>
     error.file !== null && error.file !== undefined;
@@ -273,14 +418,9 @@ export function locateIncludeAndPluginErrors(
   ) {
     return errors;
   }
-  const includes = loadedFiles(files, entryPoint).flatMap((file) =>
-    extractIncludeDeclarations(files[file]!).map((include) => ({
-      file,
-      line: include.line,
-      target: include.target,
-      resolved: engineIncludeKey(file, include.target),
-    })),
-  );
+  const loaded = loadedFiles(files, entryPoint);
+  const walk = new IncludeWalk(files, entryPoint);
+  const includes = includesOf(files, loaded, walk);
   const pluginLines = new Map<string, number>();
   const { plugins } = scanDirectives(files[entryPoint] ?? "");
   for (const { name, line } of plugins) {
@@ -288,17 +428,14 @@ export function locateIncludeAndPluginErrors(
   }
   const at = (place: { file: string; line: number } | undefined) =>
     place === undefined ? null : place;
-  const canCreate = newFileCheck(files);
-  const paths = Object.keys(files);
-  const patternBudget = new GlobWorkBudget();
+  const ledger = hintLedger(files, loaded, repoPaths);
   const unmatched = new Map<string, typeof includes>();
   const nextUnmatched = (pattern: string) => {
     const left =
       unmatched.get(pattern) ??
       includes.filter(
-        ({ target, resolved }) =>
-          target === pattern &&
-          includeGlobMatches(resolved, paths, patternBudget).length === 0,
+        ({ file, target }) =>
+          target === pattern && walk.matches(file, target).length === 0,
       );
     unmatched.set(pattern, left.length > 1 ? left.slice(1) : left);
     return left[0];
@@ -308,7 +445,8 @@ export function locateIncludeAndPluginErrors(
     include.resolved === path ||
     (!isUrlIncludeTarget(include.target) &&
       isGlob(include.resolved) &&
-      includeGlobMatches(include.resolved, [path], globBudget).length > 0);
+      walk.matches(include.file, include.target, [path], globBudget).length >
+        0);
   const cyclesSeen = new Map<string, number>();
   const closing = (repeated: string, chain: string, message: string) => {
     const tail = ` -> ${repeated}`;
@@ -334,6 +472,7 @@ export function locateIncludeAndPluginErrors(
   return errors.map((error) => {
     if (located(error)) return error;
     let place: { file: string; line: number } | null = null;
+    let { message } = error;
     let hint: string | null = null;
     const glob = GLOB_UNMATCHED.exec(error.message);
     const duplicate = DUPLICATE_INCLUDE.exec(error.message);
@@ -343,7 +482,9 @@ export function locateIncludeAndPluginErrors(
       const include = nextUnmatched(glob[1]!);
       place = at(include);
       if (include !== undefined && error.code === "LOAD") {
-        hint = unmatchedPatternHint(include.resolved, canCreate);
+        message = `include pattern "${quoted(include)}" does not match any files`;
+        hint =
+          misreadHint(include, ledger) ?? missingHint(include, ledger, true);
       }
     } else if (duplicate?.[2] !== undefined) {
       place = at(closing(duplicate[1]!, duplicate[2], error.message));
@@ -358,6 +499,7 @@ export function locateIncludeAndPluginErrors(
     if (place === null) return error;
     return {
       ...error,
+      message,
       file: place.file,
       line: place.line,
       column: 1,

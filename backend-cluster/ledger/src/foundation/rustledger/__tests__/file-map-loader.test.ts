@@ -636,6 +636,57 @@ describe("loadLedgerFileMap", () => {
     ]);
   });
 
+  // w23-routine/533
+  it("follows includes written with Windows separators", async () => {
+    const contents = {
+      "main.bean":
+        'include "books\\\\2026.bean"\ninclude "a\\\\1.txt"\ninclude "lists\\\\*.txt"\n',
+      "books/2026.bean": 'include "..\\\\shared.bean"\n',
+      "shared.bean": "",
+      "a/1.txt": 'include "b\\\\2.txt"\n',
+      "a/b/2.txt": "",
+      "lists/x.txt": "",
+      "notes.txt": "nothing includes this",
+    };
+    const { client } = mockClient(
+      Object.keys(contents).map((path) => ({ path, type: "blob" })),
+      contents,
+    );
+    const { files, sourceFiles } = await loadLedgerFileMap(
+      client,
+      "alice",
+      "books",
+    );
+    const reached = [
+      "a/1.txt",
+      "a/b/2.txt",
+      "books/2026.bean",
+      "lists/x.txt",
+      "main.bean",
+      "shared.bean",
+    ];
+    expect(Object.keys(files)).toEqual(reached);
+    expect(sourceFiles).toEqual(reached);
+  });
+
+  it("asks the repository for no path outside the ledger, nor one holding a `\\`", async () => {
+    const contents = {
+      "main.bean":
+        'include "..\\\\..\\\\x.txt"\ninclude "/..\\\\x.txt"\ninclude "a\\\\b.txt"\n',
+      "x.txt": "",
+      "a\\b.txt": "",
+    };
+    const { client, repoGetContents } = mockClient(
+      Object.keys(contents).map((path) => ({ path, type: "blob" })),
+      contents,
+    );
+    const { sourceFiles } = await loadLedgerFileMap(client, "alice", "books");
+    expect(sourceFiles).toEqual(["main.bean"]);
+    expect(repoGetContents.mock.calls.map((call) => call[2])).toEqual([
+      "main.bean",
+    ]);
+  });
+
   it("does not fetch an include target that is not in the repo (typo)", async () => {
     const { client, repoGetContents } = mockClient(
       [{ path: "main.bean", type: "blob" }],
@@ -754,6 +805,32 @@ describe("include targets", () => {
     expect(
       resolveIncludeTarget("books/main.bean", "..//shared//opens.bean"),
     ).toBe("shared/opens.bean");
+  });
+
+  // w23-routine/533: the paths the live engine reads for each target; stock
+  // takes a `\` for a folder separator only on Windows.
+  it.each([
+    ["main.bean", "txns\\2026.bean", "txns/2026.bean"],
+    ["main.bean", ".\\x.bean", "x.bean"],
+    ["books/index.bean", "..\\x.bean", "x.bean"],
+    ["books/index.bean", "y\\x.bean", "books/y/x.bean"],
+    ["main.bean", "a\\b/c.bean", "a/b/c.bean"],
+    ["main.bean", "a\\b/../c.bean", "a/c.bean"],
+    ["main.bean", "txns\\\\2026.bean", "txns/2026.bean"],
+    ["main.bean", "C:\\books\\x.bean", "C:/books/x.bean"],
+    ["books/index.bean", "C:\\books\\x.bean", "books/C:/books/x.bean"],
+    ["books/index.bean", "\\x.bean", "books/x.bean"],
+    ["books/index.bean", "/y\\x.bean", "y/x.bean"],
+    ["main.bean", "x.bean\\", "x.bean"],
+    ["main.bean", "x.bean/", "x.bean"],
+    ["main.bean", "..\\..\\x.bean", "../../x.bean"],
+    ["main.bean", "/../x.bean", "../x.bean"],
+    ["main.bean", "/", "."],
+    ["main.bean", "\\", "."],
+    ["main.bean", "txns\\*.bean", "txns/*.bean"],
+    ["books/index.bean", "..\\txns\\**\\[a-m]?.bean", "txns/**/[a-m]?.bean"],
+  ])("in %s, %j is %s, as the engine reads it", (file, target, path) => {
+    expect(resolveIncludeTarget(file, target)).toBe(path);
   });
 
   it("reports each include with its line", () => {

@@ -10,11 +10,9 @@ import {
 } from "./entry-hash";
 import {
   extractIncludeTargets,
-  GlobWorkBudget,
-  includeGlobMatches,
+  IncludeWalk,
   isGlob,
   isUrlIncludeTarget,
-  resolveIncludeTarget,
 } from "./file-map-loader";
 import { DATED_HEADER_TOKEN, SOURCE_DATE } from "./source-date";
 import { decimalTextWithPythonContext } from "./decimal-context";
@@ -1025,7 +1023,7 @@ export function includeTraversalOrder(
 export function loadedFiles(files: FileMap, entryPoint: string): string[] {
   const order: string[] = [];
   const visited = new Set<string>();
-  const walk = new IncludeWalk();
+  const walk = new LoadWalk(files, entryPoint);
   const visit = (file: string): void => {
     if (visited.has(file) || files[file] === undefined) return;
     visited.add(file);
@@ -1046,7 +1044,7 @@ export function stockLoadOrder(files: FileMap, entryPoint: string): string[] {
   if (files[entryPoint] === undefined) return [];
   const order = [entryPoint];
   const seen = new Set(order);
-  const walk = new IncludeWalk();
+  const walk = new LoadWalk(files, entryPoint);
   for (let next = 0; next < order.length; next += 1) {
     for (const file of includedBy(order[next], files, walk)) {
       if (seen.has(file) || files[file] === undefined) continue;
@@ -1057,10 +1055,14 @@ export function stockLoadOrder(files: FileMap, entryPoint: string): string[] {
   return order;
 }
 
-/** One include walk's glob work budget, and the managed feeds it reached. */
-class IncludeWalk {
-  readonly globBudget = new GlobWorkBudget();
+/** One include walk, and the managed feeds it reached. */
+class LoadWalk {
+  readonly includes: IncludeWalk;
   readonly feeds = new Set<string>();
+
+  constructor(files: FileMap, entryPoint: string) {
+    this.includes = new IncludeWalk(files, entryPoint);
+  }
 }
 
 /**
@@ -1071,18 +1073,16 @@ class IncludeWalk {
  * `reportUrlIncludes` reports it. A feed holds prices only (the overlay
  * validates it), so its text is not read for includes.
  */
-function includedBy(file: string, files: FileMap, walk: IncludeWalk): string[] {
+function includedBy(file: string, files: FileMap, walk: LoadWalk): string[] {
   if (walk.feeds.has(file)) return [];
   const included: string[] = [];
   for (const target of extractIncludeTargets(files[file] ?? "")) {
-    const resolved = resolveIncludeTarget(file, target);
+    const resolved = walk.includes.resolve(file, target);
     if (isUrlIncludeTarget(target)) {
       walk.feeds.add(resolved);
       included.push(resolved);
     } else if (isGlob(resolved)) {
-      included.push(
-        ...includeGlobMatches(resolved, Object.keys(files), walk.globBudget),
-      );
+      included.push(...walk.includes.matches(file, target));
     } else {
       included.push(resolved);
     }

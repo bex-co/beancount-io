@@ -57,9 +57,10 @@ import { strayQuoteTokens, withStrayQuotesMasked } from "../stray-quotes";
  */
 
 /**
- * Decode Beancount's string-literal escapes as its C lexer does: the recognized
- * escapes `\n \t \r \\ \"` map to their control/literal characters; any other
- * `\<char>` sequence drops the backslash and keeps the following character.
+ * Decode Beancount's string-literal escapes as its C lexer and the engine do: the
+ * recognized escapes `\n \t \r \b \f \\ \"` map to their control/literal
+ * characters; any other `\<char>` sequence drops the backslash and keeps the
+ * following character.
  * (The single shared copy: `beancount-options.ts`, `strip.ts` and
  * `url-include-errors.ts` all decode through this.)
  */
@@ -71,6 +72,8 @@ export function decodeStringLiteral(raw: string): string {
       if (ch === "n") out += "\n";
       else if (ch === "t") out += "\t";
       else if (ch === "r") out += "\r";
+      else if (ch === "b") out += "\b";
+      else if (ch === "f") out += "\f";
       else out += ch;
       escaped = false;
     } else if (ch === "\\") {

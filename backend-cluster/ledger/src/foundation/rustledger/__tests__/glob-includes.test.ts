@@ -6,6 +6,7 @@ import {
 } from "../file-map-loader";
 import { withGlobIncludesListed, withGlobIncludesRead } from "../glob-includes";
 import { parseableFiles } from "../parseable-files";
+import { loadedFiles } from "../source-slice";
 
 /**
  * w31-routine/247. Beancount expands an include with Python's
@@ -299,6 +300,88 @@ describe("a glob include is handed to the engine as Beancount loads it", () => {
   });
 });
 
+// w23-routine/533: the engine reads a `\` in an include as a `/`.
+describe("a glob include written with Windows separators", () => {
+  const PATHS = [
+    "books/y/.hidden.bean",
+    "books/y/a.bean",
+    "books/y/q1/deeper.bean",
+    "shared.bean",
+    "txns/b.bean",
+    "txns/q1/deeper.bean",
+  ];
+  const through = (index: string, patterns: string[]): FileMap => ({
+    ...ledger([index], PATHS),
+    "books/index.bean": patterns
+      .map((pattern) => `include "${pattern}"\n`)
+      .join(""),
+  });
+  const reached = (files: FileMap) => {
+    const { loads, sources, unmatched } = handed(files);
+    expect(sources).toEqual([...new Set(loads)].sort());
+    expect(loadedFiles(files, "main.bean").sort()).toEqual(sources);
+    expect(unmatched).toEqual([]);
+    return sources.filter((path) => !/^main|index/u.test(path));
+  };
+
+  it("loads the files its `/` spelling does", () => {
+    expect(
+      reached(
+        through("books/index.bean", [
+          "y\\\\*.bean",
+          "..\\\\s*.bean",
+          "/txns\\\\*.bean",
+        ]),
+      ),
+    ).toEqual(["books/y/a.bean", "shared.bean", "txns/b.bean"]);
+  });
+
+  // The service did not know that the ledger loads such a file, so its
+  // patterns were left to the engine's own matcher, whose `*` spans folders.
+  // What that loaded counts in people's ledgers, so it stays loaded, and the
+  // service now lists it.
+  it.each(["books\\\\index.bean", "books/index.bean/"])(
+    "goes on loading what the engine matched in a file reached by %s",
+    (index) => {
+      for (const pattern of ["y/*.bean", "y\\\\*.bean", "y/**/*.bean"]) {
+        expect(reached(through(index, [pattern]))).toEqual([
+          "books/y/.hidden.bean",
+          "books/y/a.bean",
+          "books/y/q1/deeper.bean",
+        ]);
+      }
+      expect(reached(through(index, ["y/?.bean"]))).toEqual(["books/y/a.bean"]);
+      expect(reached(through(index, ["y/q1[/]*.bean"]))).toEqual([
+        "books/y/q1/deeper.bean",
+      ]);
+    },
+  );
+
+  it("reads one the engine matched nothing with as Beancount does", () => {
+    const index = "books\\\\index.bean";
+    for (const pattern of ["y/**.bean", "./y/*.bean", "../books/y/*.bean"]) {
+      expect(reached(through(index, [pattern]))).toEqual(["books/y/a.bean"]);
+    }
+  });
+
+  it("reads a file that a `/` reaches too as Beancount does", () => {
+    const files = through("books/index.bean", ["y/*.bean"]);
+    files["main.bean"] = `include "books\\\\index.bean"\n${files["main.bean"]}`;
+    expect(reached(files)).toEqual(["books/y/a.bean"]);
+  });
+
+  it("reads a file that only its own matches reach as Beancount does", () => {
+    const files = through("boo*\\\\index.bean", ["y/*.bean"]);
+    expect(reached(files)).toEqual(["books/y/a.bean"]);
+  });
+
+  it("names one that matches nothing as Beancount reads it", () => {
+    const loaded = handed(ledger(["nope\\\\*.bean"], ["txns/a.bean"]));
+    expect(loaded.loads).toEqual(["main.bean"]);
+    expect(loaded.unmatched).toEqual(["nope\\*.bean"]);
+  });
+});
+
 describe("a hidden file in an included folder (w21/657)", () => {
   const hidden = (includes: string[]) =>
     ledger(includes, ["y/a.bean", "y/.hidden.bean", ".archive/old.bean"]);
@@ -351,6 +434,17 @@ describe("withGlobIncludesRead", () => {
       'include pattern "../t*[]?/**.bean" does not match any files',
       'Duplicate filename parsed: "main.bean" (include cycle: main.bean -> main.bean)',
     ]);
+  });
+
+  // w23-routine/533: a target that is a pattern only for its folder's name.
+  it("names a file the engine looked for behind the NUL", () => {
+    expect(
+      withGlobIncludesRead([
+        error(
+          "failed to read file b [1]/\0y/x.bean: file not found in virtual filesystem: b [1]/\0y/x.bean",
+        ),
+      ]).map((read) => read.message),
+    ).toEqual(['include pattern "y/x.bean" does not match any files']);
   });
 
   it("returns errors that name no list file as they are", () => {

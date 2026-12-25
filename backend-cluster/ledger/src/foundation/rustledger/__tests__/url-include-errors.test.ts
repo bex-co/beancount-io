@@ -249,6 +249,131 @@ describe("reportUrlIncludes", () => {
     );
   });
 
+  // w23-routine/533: Beancount takes a `\` for a folder separator only on
+  // Windows. The engine reads `\\` as `/` everywhere; a single one is an escape.
+  describe("an include written with Windows separators", () => {
+    const READS =
+      '"\\" is a folder separator only on Windows, and Beancount reads ';
+    const reported = (
+      written: string,
+      engineKey: string,
+      others: Record<string, string> = {},
+      repoPaths?: string[],
+    ) => {
+      const files = {
+        ...others,
+        "main.bean": `${others["main.bean"] ?? ""}include "books/index.bean"\n`,
+        "books/index.bean": `\ninclude "${written}"\n`,
+      };
+      const [error] = reportUrlIncludes(
+        [readFailure(engineKey)],
+        files,
+        "main.bean",
+        ORIGINS,
+        repoPaths && [...Object.keys(files), ...repoPaths],
+      );
+      expect([error!.file, error!.line]).toEqual(["books/index.bean", 2]);
+      return [error!.message, error!.hint];
+    };
+
+    it.each([
+      ["y\\\\2026.bean", "books/y/2026.bean"],
+      ["..\\\\2026.txt", "2026.txt"],
+      [".\\\\y/2026.bean", "books/y/2026.bean"],
+      ["\\\\2026.bean", "books/2026.bean"],
+    ])("names the missing file of %s with a /", (written, path) => {
+      expect(reported(written, path)).toEqual([
+        `Included file not found: ${written}`,
+        `Create "${path}", or remove the include line.`,
+      ]);
+    });
+
+    it.each([
+      ["leaves the ledger", "..\\\\..\\\\x.bean", "../x.bean"],
+      ["names a drive", "C:\\\\books\\\\x.bean", "books/C:/books/x.bean"],
+      ["ends in one", "y\\\\", "books/y"],
+      ["is the ledger's root", "/", "."],
+      ["climbs out of the root", "/../x.bean", "../x.bean"],
+    ])("offers no file for one that %s", (_, written, engineKey) => {
+      expect(reported(written, engineKey)).toEqual([
+        `Included file not found: ${written}`,
+        "Correct or remove the include line.",
+      ]);
+    });
+
+    it("writes the glob of a folder with a /", () => {
+      expect(
+        reported("y\\\\2026", "books/y/2026", { "books/y/2026/a.bean": "" }),
+      ).toEqual([
+        'include "y\\\\2026" names a folder; include its files with a glob such as "y/2026/*.bean"',
+        'Write include "y/2026/*.bean" in its place, or remove the include line.',
+      ]);
+    });
+
+    it("gives a single one the line that names the file everywhere", () => {
+      const there = { "books/y/2026.bean": "" };
+      expect(reported("y\\2026.bean", "books/y2026.bean", there)).toEqual([
+        "Included file not found: y\\2026.bean",
+        `${READS}"\\2" in it as "2". Write include "y/2026.bean" in its place, or remove the include line.`,
+      ]);
+      expect(reported("y\\2026.bean", "books/y2026.bean")[1]).toBe(
+        `${READS}"\\2" in it as "2". Write include "y/2026.bean" in its place and create "books/y/2026.bean", or remove the include line.`,
+      );
+    });
+
+    it("says what each escape is read as, once", () => {
+      expect(
+        reported("n\\new\\\\t\\two\\2\\2.bean", "books/n\new/t\two22.bean"),
+      ).toEqual([
+        "Included file not found: n\\new\\\\t\\two\\2\\2.bean",
+        `${READS}"\\n" in it as a line break, "\\t" as a tab and "\\2" as "2". Write include "n/new/t/two/2/2.bean" in its place and create "books/n/new/t/two/2/2.bean", or remove the include line.`,
+      ]);
+      expect(reported("a\\bank\\food.bean", "books/a\bank\food.bean")[1]).toBe(
+        `${READS}"\\b" in it as a backspace and "\\f" as a form feed. Write include "a/bank/food.bean" in its place and create "books/a/bank/food.bean", or remove the include line.`,
+      );
+    });
+
+    it("asks for no file the repository has but no include reached", () => {
+      expect(
+        reported("y\\2026.txt", "books/y2026.txt", {}, ["books/y/2026.txt"])[1],
+      ).toBe(
+        `${READS}"\\2" in it as "2". Write include "y/2026.txt" in its place, or remove the include line.`,
+      );
+    });
+
+    it("writes the glob of the folder a single one names", () => {
+      expect(
+        reported("y\\q1", "books/yq1", { "books/y/q1/a.bean": "" })[1],
+      ).toBe(
+        `${READS}"\\q" in it as "q". Write include "y/q1/*.bean" in its place, or remove the include line.`,
+      );
+    });
+
+    it("sends no one to include a file the ledger loads already", () => {
+      expect(
+        reported("y\\2026.bean", "books/y2026.bean", {
+          "main.bean": 'include "books/y/2026.bean"\n',
+          "books/y/2026.bean": "",
+        })[1],
+      ).toBe(
+        `${READS}"\\2" in it as "2". The ledger already loads "books/y/2026.bean": correct or remove the include line.`,
+      );
+    });
+
+    it("offers no line for a single one that no `/` mends", () => {
+      expect(reported("C:\\me\\x.bean", "books/C:mex.bean")[1]).toBe(
+        `${READS}"\\m" in it as "m" and "\\x" as "x". Correct or remove the include line.`,
+      );
+    });
+
+    it("leaves an escaped quote as it was", () => {
+      expect(reported('odd\\"x.bean', 'books/odd"x.bean')).toEqual([
+        'Included file not found: odd"x.bean',
+        "Correct or remove the include line.",
+      ]);
+    });
+  });
+
   it("gives a managed price URL with a trailing slash the URL wording, at its line", () => {
     const [error] = reportUrlIncludes(
       [readFailure("https:/beancount.io/prices/BTC-USD")],
@@ -461,6 +586,57 @@ describe("locateIncludeAndPluginErrors", () => {
       ]);
     });
 
+    // w23-routine/533: messages with the pattern as the live engine reads it.
+    it.each([
+      [
+        "y\\\\*.bean",
+        "y\\*.bean",
+        'Add a file matching "books/y/*.bean", or remove the include line.',
+      ],
+      [
+        "y\\*.bean",
+        "y*.bean",
+        '"\\" is a folder separator only on Windows, and Beancount reads "\\*" in it as "*". Write include "y/*.bean" in its place and add a file matching "books/y/*.bean", or remove the include line.',
+      ],
+      [
+        "z\\new*.bean",
+        "z\new*.bean",
+        '"\\" is a folder separator only on Windows, and Beancount reads "\\n" in it as a line break. Write include "z/new*.bean" in its place, or remove the include line.',
+      ],
+    ])("written %s quotes the line", (written, pattern, hint) => {
+      const [error] = locateIncludeAndPluginErrors(
+        [unmatched(pattern)],
+        {
+          "main.bean": 'include "books/index.bean"\n',
+          "books/index.bean": `include "${written}"\n`,
+          "books/z/new1.bean": "",
+        },
+        "main.bean",
+      );
+      expect(error).toMatchObject({
+        message: `include pattern "${written}" does not match any files`,
+        hint,
+        file: "books/index.bean",
+        line: 1,
+      });
+    });
+
+    it("offers no file for a pattern only its folder's name makes", () => {
+      const [error] = locateIncludeAndPluginErrors(
+        [unmatched("x.bean")],
+        {
+          "main.bean": 'include "b [[]1]/index.bean"\n',
+          "b [1]/index.bean": 'include "x.bean"\n',
+        },
+        "main.bean",
+      );
+      expect([...place(error!), error!.hint]).toEqual([
+        "b [1]/index.bean",
+        1,
+        "Correct or remove the include line.",
+      ]);
+    });
+
     it("is that of the include that matches nothing, one error each", () => {
       const out = locateIncludeAndPluginErrors(
         [unmatched("txns/*.bean"), unmatched("txns/*.bean")],
@@ -499,6 +675,19 @@ describe("locateIncludeAndPluginErrors", () => {
       "main.bean",
     );
     expect(place(error!)).toEqual(["main.bean", 3]);
+  });
+
+  it("puts a file included again with a `\\` on that include", () => {
+    const [error] = locateIncludeAndPluginErrors(
+      [engine('Duplicate filename parsed: "books/2026.bean"')],
+      {
+        "main.bean":
+          'include "books/2026.bean"\ninclude "books\\\\2026.bean"\n',
+        "books/2026.bean": "",
+      },
+      "main.bean",
+    );
+    expect(place(error!)).toEqual(["main.bean", 2]);
   });
 
   it("puts a file included again with a trailing slash on that include", () => {

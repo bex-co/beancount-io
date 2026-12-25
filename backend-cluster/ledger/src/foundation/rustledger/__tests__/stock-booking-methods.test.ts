@@ -147,9 +147,12 @@ describe("withStockBookingMethods", () => {
     );
     expect(
       withStockBookingMethods(
-        'option"\\b\\o\\o\\k\\in\\g\\_\\m\\et\\h\\o\\d""fifo"\n',
+        'option"b\\o\\o\\k\\in\\g\\_\\m\\et\\h\\o\\d""fifo"\n',
       ),
-    ).toBe('option"\\b\\o\\o\\k\\in\\g\\_\\m\\et\\h\\o\\d""STRICT"\n');
+    ).toBe('option"b\\o\\o\\k\\in\\g\\_\\m\\et\\h\\o\\d""STRICT"\n');
+    // Stock and the engine read `\b` as a backspace: no name they know.
+    const backspace = 'option "\\booking_method" "fifo"\n';
+    expect(withStockBookingMethods(backspace)).toBe(backspace);
     expect(
       withStockBookingMethods(
         lines(

@@ -2119,8 +2119,9 @@ async function parseLedgerFilesUncached(
     directives: () => directives,
     settled,
   });
-  errors = reportUrlIncludes(errors, files, entryPoint);
-  errors = locateIncludeAndPluginErrors(errors, files, entryPoint);
+  const { repoPaths } = options;
+  errors = reportUrlIncludes(errors, files, entryPoint, undefined, repoPaths);
+  errors = locateIncludeAndPluginErrors(errors, files, entryPoint, repoPaths);
   errors = reportUndecodableSources(errors, files, entryPoint);
 
   // The transactions the pads and balances were checked without, and the
