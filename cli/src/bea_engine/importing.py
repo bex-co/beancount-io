@@ -1309,6 +1309,8 @@ def answer(
         "into": str(target),
         "importer": _name(importer),
         "account": account,
+        # For the frontend's import memory only; it takes this out of the answer.
+        "source_account": _statement_account([e for e in entries if isinstance(e, Transaction)], account),
         "rows": rows,
         "ready": len(texts),
         "written": 0,
@@ -2204,6 +2206,20 @@ def _source_legs(entry: Any, account: str) -> list[Any]:
     """
     exact = [p for p in entry.postings if p.account == account]
     return exact or [p for p in entry.postings if p.account.startswith(f"{account}:")]
+
+
+def _statement_account(entries: Sequence[Any], account: str) -> str:
+    """The one account every row of an importer's statement posts to, or its `account()` when no single one is.
+
+    `account()` may name only the parent the document is filed under, while a
+    column mapping remembered for the same statement names the account itself
+    (w1/745). A brokerage's rows share its cash account, whatever they bought.
+    """
+    shared: set[str] | None = None
+    for entry in entries:
+        if legs := {posting.account for posting in _source_legs(entry, account)}:
+            shared = legs if shared is None else shared & legs
+    return next(iter(shared)) if shared is not None and len(shared) == 1 else account
 
 
 def _opens_a_lot(posting: Any) -> bool:

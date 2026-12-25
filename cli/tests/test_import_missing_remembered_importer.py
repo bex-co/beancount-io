@@ -84,7 +84,8 @@ def test_a_plain_csv_falls_back_to_its_header_row(book: Path) -> None:
 def test_legacy_importer_memory_requires_explicit_selection(book: Path, bea_config_dir: Path) -> None:
     config = book.parent / "importers.py"
     shutil.copy(CONFIG, config)
-    (record,) = (bea_config_dir / "importers").glob("*.json")
+    # Beside it, `csv-*.json` keeps the header row the importer read (w1/745).
+    (record,) = (r for r in (bea_config_dir / "importers").glob("*.json") if not r.name.startswith("csv-"))
     legacy = json.dumps({"config": str(config)})
     record.write_text(legacy)
 
@@ -93,7 +94,8 @@ def test_legacy_importer_memory_requires_explicit_selection(book: Path, bea_conf
     assert result.exit_code == 0, result.output
     assert "was saved without a record of explicit selection" in result.stderr
     assert "csv → Assets:Checking: 1 ready" in result.stdout
-    assert record.read_text() == legacy
+    # Still unconfirmed; the run only settled its own header row (w1/745).
+    assert json.loads(record.read_text()) == {**json.loads(legacy), "undecided": []}
 
 
 def test_json_carries_the_note_and_the_fallback_source(book: Path) -> None:

@@ -664,7 +664,9 @@ columns, rules, default account and date format; it infers from the header only
 when nothing is remembered. When only one account uses those headers, the next import needs
 no flags. If checking and savings exports share headers, their mappings are
 kept separately and subsequent previews and applies require
-`--account ACCOUNT`; bea refuses to choose between them. Always specify
+`--account ACCOUNT`; bea refuses to choose between them. An account whose
+exports a [Python importer](#a-python-importer---config) reads counts as well.
+Always specify
 `--account` when importing from a new account, since headers alone cannot
 identify a bank account. A run whose `--account` or `--default-account` the
 ledger does not open is not remembered — it says so — so a typo never becomes a
@@ -853,7 +855,32 @@ ingest script that keeps its list under another name, as
 `CONFIG = importers`; one that builds the list inside the `Ingest(...)` call
 is told to bind it to `CONFIG` at module level. An import
 executes this Python file, so select a trusted configuration with `--config`.
-After a successful run, bea remembers that selection per root ledger. Both this path and a `--csv` mapping
+After a successful run, bea remembers that selection per root ledger, so the
+`--apply` above needs no `--config`.
+
+Without flags, a CSV is read the way that same file was last read, or else the
+way its header row was last read with `--csv` or `--config`; when the header row
+belongs to more than one account, bea refuses (exit 2) and names what to type
+for each. A preview counts, so `--apply` writes the entries it showed. A header
+row that neither flag has read, and a file that is not CSV, go to the importer
+this ledger remembers. In detail:
+
+- For the same account the last explicit choice wins, and a run that changes
+  it says so: after `--config`, that account's next exports go to the importer
+  and the column mapping is kept but not used; after `--csv`, they go to the
+  mapping again.
+- When the importer reads checking and a `--csv` mapping reads the card's
+  exports with the same header row, pass `--config importers.py` for checking
+  and `--account Liabilities:Card` for the card, on previews and applies alike.
+  One importer that reads several accounts tells them apart itself.
+- A run that failed or was refused changes nothing. When no header row can be
+  found in the file, bea remembers the importer alone.
+- bea 0.5.0 and earlier saved the importer without the header rows it read.
+  Beside such a record a remembered mapping is still used, and the run says
+  that the importer may be the later choice until one `--csv` or `--config`
+  run settles it for that header row.
+
+Both the importer's path and a `--csv` mapping
 belong to the ledger file, not to the spelling typed for it: on a
 case-insensitive volume `Books/main.bean` and `books/main.bean` share one
 memory. An explicit `--config` overrides it. Older saved paths need one
@@ -861,15 +888,16 @@ successful run with `--config` to record your selection. Without an explicit
 or previously confirmed selection, bea uses its built-in OFX or CSV handling.
 A saved path whose file has since been moved or deleted is ignored with a
 stderr note (`The remembered importer <path> is missing; ignoring it.`), and the
-run falls back to built-in handling.
+run falls back to built-in handling: a mapping remembered for the same account,
+or the header row.
 Human output reports `Using importers from <path> (<source>)` on stderr. The
 source is `--config` or `remembered`. JSON
 includes the path in `config` and its source in `config_source`.
 The importer chooses the account and categories itself, so `--account`,
 `--rules`, `--default-account`, `--date-format` and `--delimiter` are refused
 (exit 2) on a run that resolves to a Python importer, including a remembered
-one. Pass `--csv auto` with them to read the file by its header
-row instead.
+one. Pass `--csv` with them to read the file by its header
+row instead; the refusal prints the mapping to type.
 If multiple importers recognize the export, select one with `--importer NAME`.
 Importers that share a name, such as two instances of one class configured for
 different accounts, are listed as `NAME#1`, `NAME#2` in `CONFIG` order with the
