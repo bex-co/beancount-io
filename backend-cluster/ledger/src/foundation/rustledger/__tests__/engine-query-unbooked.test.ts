@@ -102,8 +102,10 @@ async function query(
   return [...mockRuns];
 }
 
+/** The option every stream starts with: its entries are booked. */
+const NONE = 'option "booking_method" "NONE"';
 const header = (narration: string) =>
-  `2026-11-05 ! "Broker" "${narration}" #tag ^link\n  ref: "a"`;
+  `${NONE}\n\n2026-11-05 ! "Broker" "${narration}" #tag ^link\n  ref: "a"`;
 
 describe("a query over a ledger with a transaction that is not booked", () => {
   it("reads its header, without postings", async () => {
@@ -127,9 +129,9 @@ describe("a query over a ledger with a transaction that is not booked", () => {
       "Transaction has 2 postings with missing amounts; at most one is allowed when any of them has no currency to interpolate in",
       2,
     );
-    expect((await query([entry("x", FULL)], [twoBlank]))[2]).toBe("");
+    expect((await query([entry("x", FULL)], [twoBlank]))[2]).toBe(NONE);
     const blanks = [...FULL, leg("Assets:A"), leg("Assets:B")];
-    expect((await query([entry("x", blanks)], [refusal("x")]))[2]).toBe("");
+    expect((await query([entry("x", blanks)], [refusal("x")]))[2]).toBe(NONE);
     expect(
       (await query([entry("x", blanks.slice(0, 3))], [refusal("x")]))[2],
     ).toBe(header("x"));

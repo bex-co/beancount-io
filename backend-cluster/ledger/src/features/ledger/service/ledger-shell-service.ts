@@ -294,13 +294,15 @@ function assertBqlReady(query: string): void {
  * columns/rows, so silently mapping it reads as "query ran, zero matches" to
  * the dashboard AND to the AI/MCP BQL tools (which are prompted to retry on
  * error but never see one). Surface severity-`error` entries as
- * BadUserInputError; warnings pass through.
+ * BadUserInputError; warnings pass through. One of phase `validate` is of the
+ * ledger, which no other query would get past, so it is not called the query's.
  */
 function assertQuerySucceeded(result: QueryResult): void {
   const failures = result.errors.filter((error) => error.severity === "error");
   if (failures.length > 0) {
+    const ofLedger = failures.some(({ phase }) => phase === "validate");
     throw new BadUserInputError(
-      `Invalid BQL query: ${failures.map((error) => withSupportedSpelling(error.message)).join("; ")}`,
+      `${ofLedger ? "" : "Invalid BQL query: "}${failures.map((error) => withSupportedSpelling(error.message)).join("; ")}`,
       "query",
     );
   }

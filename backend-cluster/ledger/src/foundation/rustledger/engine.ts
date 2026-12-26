@@ -12,6 +12,7 @@ import { readsAccountsTable, withAccountDates } from "./account-dates";
 import { withoutErrorsOnReopened } from "./active-accounts";
 import {
   aggregateOperatingCurrencies,
+  bookedMethod,
   entryPointOptionLines,
 } from "./beancount-options";
 import {
@@ -25,6 +26,7 @@ import {
 } from "./document-validation";
 import {
   isBookingError,
+  isPlacedIn,
   placeEntries,
   postsToPadded,
   unbookedEntries,
@@ -53,6 +55,7 @@ import { orderByLookupError } from "./order-by-lookups";
 import { ordinalRangeError } from "./ordinal-range-guard";
 import {
   applyPlugins,
+  bookedPlaceOf,
   captureDirectiveSourceIds,
   captureDirectiveSourceLocations,
   captureGeneratedDirectives,
@@ -62,9 +65,11 @@ import {
   HANDLED_PLUGIN_NAMES,
   inheritDirectiveSourceId,
   isDroppedDirective,
+  isGeneratedDirective,
   isUnbookedDirective,
   localTodayStr,
   locateDirective,
+  markBookedPlaces,
   markDroppedDirective,
   markGeneratedDirective,
   markUnbookedDirective,
@@ -102,6 +107,7 @@ import {
   type EntrySourceDetails,
 } from "./source-slice";
 import { selectColumnError } from "./star-columns";
+import { isPrint } from "./stock-print";
 import {
   ledgerValueWidths,
   stringOutputError,
@@ -128,20 +134,28 @@ function unsupportedIntegerResultQueryError(
 ): QueryResult {
   const maxSafe = Number.MAX_SAFE_INTEGER;
   const minSafe = Number.MIN_SAFE_INTEGER;
-  const detail =
+  return failedQuery(
     causeMessage ??
-    `Query result integer is outside the supported JavaScript safe-integer range (${minSafe} to ${maxSafe}); use a decimal literal (for example ${maxSafe}.0) to preserve exact digits.`;
+      `Query result integer is outside the supported JavaScript safe-integer range (${minSafe} to ${maxSafe}); use a decimal literal (for example ${maxSafe}.0) to preserve exact digits.`,
+  );
+}
+
+function failedQuery(
+  message: string,
+  phase: BeancountError["phase"] = "query",
+  place?: DirectiveSourceLocation,
+): QueryResult {
   return {
     columns: [],
     rows: [],
     errors: [
       {
-        message: detail,
+        message,
         code: null,
-        phase: "query",
+        phase,
         hint: null,
-        file: null,
-        line: null,
+        file: place?.filename ?? null,
+        line: place?.lineno ?? null,
         column: null,
         end_line: null,
         end_column: null,
@@ -339,16 +353,64 @@ interface MaterializedDirectiveStream {
   sourceByLine: ReadonlyMap<number, DirectiveSourceLocation>;
 }
 
+/** `directive` as a stream of booked entries writes it: {@link bookedMethod}. */
+const asBooked = (directive: DirectiveJson): DirectiveJson =>
+  directive.type === "open" && directive.booking
+    ? { ...directive, booking: bookedMethod(directive.booking) }
+    : directive;
+
+/**
+ * `directives` for the engine to book again as it did: each day's transactions
+ * in the order they were booked, where the reports list them by line, and a
+ * sale from an `AVERAGE` account at `{}`. Its cost is the average at its place
+ * (the one cost without a date), which another order changes and whose last
+ * digits the engine does not read back. Where a plugin copied a trade the
+ * averages are not the ones booked, so there the figures stay, and decide.
+ */
+function inBookedOrder(directives: readonly DirectiveJson[]): DirectiveJson[] {
+  const keepsFigures = directives.some(
+    (entry) => isGeneratedDirective(entry) && lotsOf(entry).length > 0,
+  );
+  const next = directives
+    .filter((entry) => bookedPlaceOf(entry) !== undefined)
+    .sort((a, b) =>
+      a.date === b.date
+        ? bookedPlaceOf(a)! - bookedPlaceOf(b)!
+        : a.date < b.date
+          ? -1
+          : 1,
+    )
+    .values();
+  return directives.map((directive) => {
+    if (bookedPlaceOf(directive) === undefined) return directive;
+    const entry = next.next().value!;
+    if (keepsFigures || !lotsOf(entry).some(({ date }) => !date)) return entry;
+    const sale = structuredClone(entry);
+    for (const cost of lotsOf(sale)) {
+      if (!cost.date) delete cost.number;
+    }
+    inheritDirectiveSourceId(entry, sale);
+    return sale;
+  });
+}
+
+/** The costs a transaction's postings name. */
+const lotsOf = (entry: DirectiveJson) =>
+  entry.type === "transaction"
+    ? entry.postings.flatMap(({ cost }) => cost ?? [])
+    : [];
+
 function materializeDirectives(
   directives: readonly DirectiveJson[],
   entryPointSource: string | undefined,
   quotedMeta?: QuotedMetaLookup,
+  write = asBooked,
 ): MaterializedDirectiveStream {
   const segments: Array<{ text: string; source?: DirectiveSourceLocation }> = [
     ...entryPointOptionLines(entryPointSource).map((text) => ({ text })),
     ...directives.map((directive) => ({
       // The engine reads this text back: an empty payee stays `""`.
-      text: directiveToText(directive, {
+      text: directiveToText(write(directive), {
         keepEmptyPayee: true,
         quotedInSource:
           quotedMeta &&
@@ -397,6 +459,18 @@ function remapMaterializedError(
   };
 }
 
+/** The booked transactions of `directives` and all else, for the engine's checks. */
+const bookedStream = (
+  directives: readonly DirectiveJson[],
+  entryPointSource: string | undefined,
+) =>
+  materializeDirectives(
+    inBookedOrder(
+      directives.filter((directive) => !isUnbookedDirective(directive)),
+    ),
+    entryPointSource,
+  );
+
 /**
  * The padding of a stream that is not the source's: a TS plugin changed it, or
  * the engine could not book a transaction of it. The engine sizes a pad with
@@ -407,10 +481,7 @@ async function expandTransformedPads(
   entryPointSource: string | undefined,
 ): Promise<DirectiveJson[]> {
   if (!directives.some(({ type }) => type === "pad")) return [];
-  const materialized = materializeDirectives(
-    directives.filter((directive) => !isUnbookedDirective(directive)),
-    entryPointSource,
-  );
+  const materialized = bookedStream(directives, entryPointSource);
   return withLedger(
     materialized.files,
     MATERIALIZED_ENTRY_POINT,
@@ -422,15 +493,22 @@ async function transformedValidationErrors(
   directives: DirectiveJson[],
   entryPointSource: string | undefined,
 ): Promise<BeancountError[] | null> {
-  const materialized = materializeDirectives(directives, entryPointSource);
+  const materialized = bookedStream(directives, entryPointSource);
   const snapshot = await withLedger(
     materialized.files,
     MATERIALIZED_ENTRY_POINT,
     snapshotOf,
   );
-  // A renderer defect must not replace trustworthy errors from the original
-  // parse with validation over a partial synthetic stream.
-  if (snapshot.errors.some((error) => error.phase === "parse")) return null;
+  // A renderer defect, or an entry booked before and refused now, must not
+  // replace trustworthy errors from the original parse with validation over a
+  // partial synthetic stream.
+  if (
+    snapshot.errors.some(
+      (error) => error.phase === "parse" || isBookingError(error),
+    )
+  ) {
+    return null;
+  }
   return snapshot.errors
     .filter(
       (error) =>
@@ -632,6 +710,10 @@ async function parseLedgerFilesUncached(
       entryPoint,
     ),
   };
+  // Only an average is of the entries before it.
+  if (Object.values(files).some((source) => source.includes("AVERAGE"))) {
+    markBookedPlaces(raw.directives);
+  }
   unbooked.forEach(markUnbookedDirective);
   dropped.forEach(markDroppedDirective);
   // A document's path is relative to the file that names it.
@@ -705,16 +787,21 @@ async function parseLedgerFilesUncached(
       },
     );
     directives = applied.directives;
-    // Beancount validates after its plugins: the transformed stream's results
-    // replace every one but the file-aware document checks.
+    // Beancount books before its plugins and validates after them: the
+    // transformed stream's results replace every one but those of booking, of
+    // what is not booked, and the file-aware document checks.
     const revalidated = hasHandledPlugin
       ? await transformedValidationErrors(directives, files[entryPoint])
       : null;
     if (revalidated !== null) {
+      const onUnbooked = isPlacedIn(unbooked, placed);
       errors = [
         ...errors.filter(
           (error) =>
-            error.phase !== "validate" || isDocumentValidationError(error),
+            error.phase !== "validate" ||
+            isDocumentValidationError(error) ||
+            isBookingError(error) ||
+            onUnbooked(error),
         ),
         ...revalidated,
       ];
@@ -818,30 +905,51 @@ export async function queryLedgerFilesResult(
 const isSyntaxError = (error: BeancountError): boolean =>
   error.code?.startsWith("P") === true;
 
-/** The stream BQL reads for a parse, written once while the parse is cached. */
-const queryStreams = new WeakMap<LedgerSnapshot, MaterializedDirectiveStream>();
+/**
+ * What BQL reads for a parse: its entries by line, as the reports list them,
+ * or as they were booked; or, for `#accounts`, with each account opened as it
+ * states and again under `NONE`: that table reads the first, booking the last.
+ */
+type QueryStream = "by line" | "as booked" | "accounts";
+
+/** Those streams, each written once while the parse is cached. */
+const queryStreams = new WeakMap<
+  LedgerSnapshot,
+  Map<QueryStream, MaterializedDirectiveStream>
+>();
 
 function queryStreamOf(
   snapshot: LedgerSnapshot,
+  kind: QueryStream,
   files: FileMap,
   entryPoint: string,
 ): MaterializedDirectiveStream {
-  let stream = queryStreams.get(snapshot);
-  if (stream === undefined) {
-    stream = materializeDirectives(
-      // The padding is written out, so a pad would pad again. A transaction
-      // that is not booked is its header, as Beancount lists it.
-      stockKeptEntries(
-        snapshot.directives.filter(
-          (directive) =>
-            directive.type !== "pad" && !isDroppedDirective(directive),
-        ),
-      ),
-      files[entryPoint],
-      quotedMetaInSource(files, entryPoint),
-    );
-    queryStreams.set(snapshot, stream);
-  }
+  const streams = queryStreams.get(snapshot) ?? new Map();
+  queryStreams.set(snapshot, streams);
+  const written = streams.get(kind);
+  if (written !== undefined) return written;
+  // The padding is written out, so a pad would pad again. A transaction
+  // that is not booked is its header, as Beancount lists it.
+  const entries = stockKeptEntries(
+    snapshot.directives.filter(
+      (directive) => directive.type !== "pad" && !isDroppedDirective(directive),
+    ),
+  );
+  const stream = materializeDirectives(
+    kind === "by line"
+      ? entries
+      : kind === "as booked"
+        ? inBookedOrder(entries)
+        : entries.flatMap<DirectiveJson>((entry) =>
+            entry.type === "open"
+              ? [entry, { ...entry, booking: "NONE" }]
+              : [entry],
+          ),
+    files[entryPoint],
+    quotedMetaInSource(files, entryPoint),
+    kind === "accounts" ? (directive) => directive : asBooked,
+  );
+  streams.set(kind, stream);
   return stream;
 }
 
@@ -871,13 +979,61 @@ export async function queryLedgerFilesResultInProcess(
     const answer = await answerQuery(query, files, entryPoint);
     if (answer !== undefined) return answer;
   }
-  const stream = queryStreamOf(await snapshot(), files, entryPoint);
-  return (await answerQuery(
-    query,
-    stream.files,
-    MATERIALIZED_ENTRY_POINT,
-    stream,
-  ))!;
+  const read = await snapshot();
+  const answerOver = async (kind: QueryStream) => {
+    const stream = queryStreamOf(read, kind, files, entryPoint);
+    return (await answerQuery(
+      query,
+      stream.files,
+      MATERIALIZED_ENTRY_POINT,
+      stream,
+    ))!;
+  };
+  if (readsAccountsTable(query)) return answerOver("accounts");
+  const byLine = await answerOver("by line");
+  const answer = byLine.errors.some(isRefusedStream)
+    ? await answerOver("as booked")
+    : byLine;
+  return isPrint(query) ? withStatedMethods(answer, read.directives) : answer;
+}
+
+/** The error of a stream the engine refuses every query over. */
+const isRefusedStream = ({ phase }: BeancountError) => phase === "validate";
+
+/**
+ * That error, at the entry it is about. The engine's own is of the copy, and
+ * without one the answer would read as an empty ledger.
+ */
+function refusedStream(
+  ledger: Ledger,
+  { sourceByLine }: MaterializedDirectiveStream,
+): QueryResult {
+  const cause = ledger.getErrors().find(isBookingError);
+  return failedQuery(
+    `BQL cannot read this ledger, so no query on it has an answer. It reads a copy of the booked entries, and that copy was refused${cause ? `: ${cause.message}` : ""}. The journal and the reports do not read the copy and still answer.`,
+    "validate",
+    sourceByLine.get(cause?.line ?? 0),
+  );
+}
+
+/** `result` of a `PRINT` with the booking method each account states. */
+function withStatedMethods(
+  result: QueryResult,
+  directives: readonly DirectiveJson[],
+): QueryResult {
+  const stated = new Map<string, string | null | undefined>();
+  for (const entry of directives) {
+    if (entry.type !== "open") continue;
+    stated.set(`${entry.date} open ${entry.account}`, entry.booking);
+  }
+  const rows = result.rows.map(([cell]) => [
+    String(cell).replace(
+      /^(\n*(\S+ open \S+)[^\n]*) "NONE"(?=\n|$)/u,
+      (_line, text: string, open: string) =>
+        `${text} "${stated.get(open) ?? "NONE"}"`,
+    ),
+  ]);
+  return { ...result, rows };
 }
 
 /**
@@ -939,6 +1095,7 @@ async function answerQuery(
         if (parseErrors.length > 0) {
           return { columns: [], rows: [], errors: parseErrors };
         }
+        if (refusesQueries(ledger)) return refusedStream(ledger, stream);
         const located = materializedLocationError(query);
         if (located !== undefined) return located;
       }

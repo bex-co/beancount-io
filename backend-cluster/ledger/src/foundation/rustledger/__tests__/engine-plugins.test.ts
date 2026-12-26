@@ -505,7 +505,7 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
         phase: "parse",
         hint: null,
         file: "__plugin_transformed__.bean",
-        line: 2,
+        line: 3,
         column: 1,
         end_line: null,
         end_column: null,

@@ -1754,14 +1754,28 @@ oracle queries `balances-*` pin the order against stock.
 
 ## BQL on a ledger with a `pad`
 
-A ledger with a `pad` is not queried as written. Its parsed entries, with the
-padding the statements show, are written out again as one file, and the query
-runs over that file (w21/323). The same happens for a ledger with a handled
-Fava plugin, a tagged document, a pushed key that an entry also writes
-(w31-routine/028) or that the engine gave a directive other than a transaction
-(w31-routine/370), a day's entries in two files out of stock's order, or a transaction
-whose postings stock lists in another order than written (see the next two
-sections).
+A ledger with a `pad` is queried as written (w6/m14). One with a handled Fava
+plugin, a document found in a folder of `option "documents"`, a transaction the
+engine could not book or a line it could not parse is not. Its parsed entries,
+with the padding the statements show, are written out again as one file, in the
+order the reports list them, and the query runs over that file (w21/323,
+`queryStreamOf`).
+
+The engine books that file again (w23-routine/541). Each posting names its lot
+by then, so every account but an `AVERAGE` one is written under `NONE`, which
+matches no lot: a sale listed above the same-day purchase it took, in another
+file, reads as it was booked. It was refused there, and every query answered no
+rows and no error. `PRINT` and `#accounts` still give the method each account
+states. An `AVERAGE` account keeps its method, since BQL merges the lots of one.
+Where the engine refuses a sale from such an account, the file is written once
+more in the order of booking, with those sales at `{}`, and a day's rows come in
+that order. A file it refuses all the same answers with an error that says so,
+as when `amortize_over` spreads a purchase over months after a sale took the
+average of all of it. A ledger queried as written pays nothing for this. One of
+37,000 transactions that is written out takes about 0.35 s for the first query
+and 35 ms for the next, as before; the first on `#accounts` takes as long again,
+and the first on a ledger written out twice about 1.3 s.
+`scripts/kept-behaviour.ts` pins the rows.
 
 The engine's parse turns a number or a date in metadata into text, so writing
 the entry out again cannot tell `ref: "00123"` from `ref: 00123`. The service
@@ -2304,6 +2318,10 @@ over that (`postsToPadded`, `expandTransformedPads`); every error stays the
 first run's, on its line. On a ledger of 37,000 transactions that parse takes
 about 640 ms instead of 280 ms; any other ledger is parsed once.
 `scripts/kept-behaviour.ts` pins stock's padding, balances and errors.
+With a handled Fava plugin the checks that follow the plugins run again, over
+the booked entries it leaves. An error of booking, and any other on a
+transaction that is not booked, stays the first run's, on its line
+(w23-routine/541).
 
 A posting to an account before its `open`, or to one never opened, moves the
 pads and the balances as in stock, which reads every posting and reports the

@@ -64,6 +64,24 @@ const unbookedDirectives = new WeakSet<DirectiveJson>();
  */
 const droppedDirectives = new WeakSet<DirectiveJson>();
 
+/**
+ * Each transaction's place in the engine's list, the order it books a day in.
+ * Read, like the mark above, in the thread that parsed the ledger.
+ */
+const bookedPlaces = new WeakMap<DirectiveJson, number>();
+
+/** Record the places of the transactions of the engine's `directives`. */
+export function markBookedPlaces(directives: readonly DirectiveJson[]): void {
+  directives.forEach((directive, place) => {
+    if (directive.type === "transaction") bookedPlaces.set(directive, place);
+  });
+}
+
+/** A transaction's place in that list, or its source's for a plugin's copy. */
+export function bookedPlaceOf(directive: DirectiveJson): number | undefined {
+  return bookedPlaces.get(directive);
+}
+
 /** Record where the source writes a directive that has no source ID. */
 export function locateDirective(
   directive: DirectiveJson,
@@ -102,6 +120,8 @@ export function inheritDirectiveSourceId(
   // And one of a transaction that is not booked is not booked either.
   if (unbookedDirectives.has(source)) unbookedDirectives.add(output);
   if (droppedDirectives.has(source)) droppedDirectives.add(output);
+  const place = bookedPlaces.get(source);
+  if (place !== undefined) bookedPlaces.set(output, place);
 }
 
 /** Record that `output` was generated from the directive it inherited its source from. */

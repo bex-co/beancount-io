@@ -202,6 +202,22 @@ export function unbookedEntries(
   return { unbooked, dropped };
 }
 
+/** Whether an error is in one of `entries`: the header above its line is theirs. */
+export function isPlacedIn(
+  entries: ReadonlySet<DirectiveJson>,
+  { positions, written }: PlacedEntries,
+): (error: BeancountError) => boolean {
+  if (entries.size === 0) return () => false;
+  const theirs = new Set([...entries].map((entry) => positions.get(entry)));
+  const headers = [...written.values()].flat().sort((a, b) => a.line - b.line);
+  return ({ file, line }) => {
+    const above = headers.findLast(
+      (at) => at.file === file && at.line <= (line ?? 0),
+    );
+    return above !== undefined && theirs.has(above);
+  };
+}
+
 /**
  * Whether any of `transactions` posts to an account with a `pad`, or to one
  * below it, whose postings the pad counts too.

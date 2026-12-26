@@ -331,16 +331,37 @@ const quoted = (text: string) =>
     .replace(/\r/gu, "\\r")
     .replace(/\t/gu, "\\t")}"`;
 
+/** The `booking_method` of `options`: the last valid name, else the default. */
+function bookingMethodOf(options: ReturnType<typeof scanOptions>): string {
+  return (
+    options.findLast(
+      ({ name, value }) =>
+        name === "booking_method" && BOOKING_METHODS.has(value),
+    )?.value ?? "STRICT"
+  );
+}
+
+/**
+ * The method an account's booked entries are written out under. Each posting
+ * names its lot by then, so none is matched to one again: listed by line, a
+ * sale can come before the purchase it took (w23-routine/541). An `AVERAGE`
+ * account keeps its method, as BQL merges the lots of one.
+ */
+export const bookedMethod = (method: string): string =>
+  method === "AVERAGE" ? method : "NONE";
+
 /**
  * Canonical single-line `option "<name>" "<value>"` directives for every
  * `option` Beancount reads from `source`, for re-emitting an entry point's
- * options onto a materialized directive stream (w31-routine/558).
+ * options onto a materialized directive stream (w31-routine/558), whose
+ * entries are booked ({@link bookedMethod}).
  */
-export function entryPointOptionLines(source: string | undefined): string[] {
-  if (source === undefined) return [];
-  return scanOptions(source).map(
-    ({ name, value }) => `option ${quoted(name)} ${quoted(value)}`,
-  );
+export function entryPointOptionLines(source = ""): string[] {
+  const options = scanOptions(source);
+  return [
+    ...options.filter(({ name }) => name !== "booking_method"),
+    { name: "booking_method", value: bookedMethod(bookingMethodOf(options)) },
+  ].map(({ name, value }) => `option ${quoted(name)} ${quoted(value)}`);
 }
 
 /**
@@ -360,12 +381,7 @@ export function validityOptionLines(source: string | undefined): string[] {
   const lines: string[] = [];
   const option = (name: string, value: string) =>
     lines.push(`option "${name}" ${quoted(value)}`);
-  let booking = "STRICT";
-  for (const { name, value } of scanOptions(source)) {
-    if (name === "booking_method" && BOOKING_METHODS.has(value)) {
-      booking = value;
-    }
-  }
+  const booking = bookingMethodOf(scanOptions(source));
   if (booking !== "STRICT") option("booking_method", booking);
   for (const [currency, tolerance] of scanInferredToleranceDefaults([source])) {
     option("inferred_tolerance_default", `${currency}:${tolerance.toFixed()}`);

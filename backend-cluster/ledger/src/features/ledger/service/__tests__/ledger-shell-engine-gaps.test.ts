@@ -19,7 +19,7 @@ jest.mock("@/foundation/clients/load-cached-ledger-file-map", () => ({
   loadCachedFileMapForRepo: jest.fn(),
 }));
 
-const failure = (message: string): QueryResult =>
+const failure = (message: string, phase = "query"): QueryResult =>
   ({
     columns: [],
     rows: [],
@@ -27,7 +27,7 @@ const failure = (message: string): QueryResult =>
       {
         message,
         code: null,
-        phase: "query",
+        phase,
         hint: null,
         file: null,
         line: null,
@@ -39,8 +39,8 @@ const failure = (message: string): QueryResult =>
     ],
   }) as QueryResult;
 
-async function refusal(engineMessage: string): Promise<string> {
-  queryLedgerFilesResultMock.mockResolvedValue(failure(engineMessage));
+async function refusal(engineMessage: string, phase?: string) {
+  queryLedgerFilesResultMock.mockResolvedValue(failure(engineMessage, phase));
   const error = await new LedgerShellService(
     { getPublicApiClient: jest.fn().mockResolvedValue({}) } as never,
     {} as never,
@@ -72,5 +72,10 @@ describe("refusals for BQL forms this engine does not accept", () => {
     expect(await refusal("syntax error at SELEKT")).toBe(
       "Invalid BQL query: syntax error at SELEKT",
     );
+  });
+
+  it("does not call a ledger no query can read an invalid query", async () => {
+    const message = "BQL cannot read this ledger: no matching lot";
+    expect(await refusal(message, "validate")).toBe(message);
   });
 });

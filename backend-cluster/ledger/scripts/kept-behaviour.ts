@@ -758,13 +758,171 @@ async function verifyErrorPlaces(): Promise<void> {
   }
 }
 
+const trade = (name: string, units: string, cash: string) =>
+  `2026-12-18 * "${name}"\n  Assets:Broker  ${units}\n  Assets:Bank  ${cash} USD\n${cash.startsWith("-") ? "" : "  Income:Gains\n"}`;
+const brokerWith = (method: string) =>
+  [
+    'include "b.bean"',
+    `2026-01-01 open Assets:Broker ${method}`,
+    '2026-01-01 open Assets:Bank\n  ref: "007"',
+    "2026-01-01 open Income:Gains",
+    "2026-12-19 price ACME 45.00 USD",
+    "\n\n\n",
+  ].join("\n");
+/** The sale loads after the lot it takes, and is on an earlier line. */
+const SOLD_ABOVE = {
+  "main.bean":
+    brokerWith('"FIFO"') + trade("buy 20", "5 ACME {20.00 USD}", "-100.00"),
+  "b.bean":
+    trade("buy 30", "5 ACME {30.00 USD}", "-150.00") +
+    trade("sell", "-5 ACME {} @ 40.00 USD", "200.00"),
+};
+/** An average of more digits than a cost holds, sold from twice. */
+const AVERAGED = {
+  "main.bean":
+    brokerWith('"AVERAGE"') + trade("buy 20", "8 ACME {20.00 USD}", "-160.00"),
+  "b.bean":
+    trade("buy 30", "6 ACME {30.00 USD}", "-180.00") +
+    trade("sell", "-12 ACME {} @ 40.00 USD", "480.00") +
+    trade("sell", "-1 ACME {} @ 40.00 USD", "40.00"),
+};
+/** Lots of one cost, the first of them labelled. */
+const LABELLED = {
+  "main.bean":
+    brokerWith('"FIFO"') +
+    trade("buy", '5 ACME {20.00 USD, "a"}', "-100.00") +
+    trade("buy", "5 ACME {20.00 USD}", "-100.00"),
+  "b.bean": trade("sell", "-7 ACME {} @ 40.00 USD", "280.00"),
+};
+const STATEMENT = "docs/Assets/Bank/2026-12-19.statement.pdf";
+const OVERSOLD =
+  '2026-12-20 * "over"\n  Assets:Broker  -50 ACME {} @ 40.00 USD\n  Assets:Bank\n';
+
+/**
+ * A ledger written out for BQL reads as it was booked, though the engine books
+ * the copy again (w23-routine/541): the same rows in the same order, the same
+ * lots, no error of the copy's, and never no rows without an error.
+ */
+async function verifyBookedAgain(): Promise<void> {
+  const change = (files: FileMap, before: string, after = "") => ({
+    ...files,
+    "main.bean": before + files["main.bean"] + after,
+  });
+  for (const [name, files] of Object.entries({
+    SOLD_ABOVE,
+    AVERAGED,
+    LABELLED,
+  })) {
+    const read = async (
+      source: FileMap,
+      query: string,
+      repoPaths = Object.keys(files),
+    ) => {
+      const { errors, rows } = await queryLedgerFilesResult(
+        source,
+        "main.bean",
+        query,
+        { repoPaths },
+      );
+      deepStrictEqual(errors, [], `${name}: ${query}`);
+      return rows;
+    };
+    const variants: Array<[FileMap, string[], number, string[]]> = [
+      [change(files, 'plugin "fava.plugins.link_documents"\n'), [], 0, []],
+      [change(files, 'option "documents" "docs"\n'), [STATEMENT], 1, []],
+      [change(files, "", OVERSOLD), [], 1, ["E4002"]],
+    ];
+    const count = "SELECT count(*) FROM #entries";
+    const [[entries]] = (await read(files, count)) as [[number]];
+    for (const [source, documents, more, codes] of variants) {
+      const repoPaths = [...Object.keys(files), ...documents];
+      const { errors } = await parseLedgerFiles(source, "main.bean", {
+        repoPaths,
+      });
+      deepStrictEqual(
+        errors.map(({ code }) => code),
+        codes,
+        name,
+      );
+      deepStrictEqual(
+        await read(source, count, repoPaths),
+        [[entries + more]],
+        name,
+      );
+      for (const query of [
+        "SELECT account, sum(position) WHERE account ~ 'Broker' GROUP BY account",
+        "SELECT * FROM #accounts",
+        "SELECT account, booking, open.meta['ref'], getprice('ACME', 'USD') FROM #accounts",
+      ]) {
+        deepStrictEqual(
+          await read(source, query, repoPaths),
+          await read(files, query),
+          `${name}: ${query}`,
+        );
+      }
+    }
+  }
+
+  // The reports' order: by line within the day, whichever file an entry is in.
+  const plugin = change(SOLD_ABOVE, 'plugin "fava.plugins.link_documents"\n');
+  deepStrictEqual(
+    (
+      await queryLedgerFilesResult(
+        plugin,
+        "main.bean",
+        "SELECT narration, cost_number WHERE account ~ 'Broker'",
+      )
+    ).rows.map((row) => row.map(String)),
+    [
+      ["buy 30", "30.00"],
+      ["sell", "20.00"],
+      ["buy 20", "20.00"],
+    ],
+  );
+  const printed = await queryLedgerFilesResult(plugin, "main.bean", "PRINT");
+  ok(printed.rows.some(([row]) => /Assets:Broker +"FIFO"\n/u.test(String(row))));
+
+  // A copy that is refused all the same: the sale took the average of the whole
+  // purchase, of which the plugin then leaves a third by that day.
+  const { columns, errors } = await queryLedgerFilesResult(
+    {
+      "main.bean": `plugin "fava.plugins.amortize_over"
+2026-01-01 open Assets:Broker "AVERAGE"
+2026-01-01 open Assets:Bank
+2026-02-01 * "spread"
+  amortize_months: 3
+  Assets:Broker  6 ACME {20.00 USD}
+  Assets:Bank
+2026-02-02 * "buy"
+  Assets:Broker  4 ACME {30.00 USD}
+  Assets:Bank
+2026-02-03 * "sell"
+  Assets:Broker  -2 ACME {}
+  Assets:Bank
+`,
+    },
+    "main.bean",
+    "SELECT account",
+  );
+  deepStrictEqual(columns, []);
+  deepStrictEqual(
+    errors.map(({ file, line, message }) => [
+      file,
+      line,
+      message.startsWith("BQL cannot read this ledger, "),
+    ]),
+    [["main.bean", 11, true]],
+  );
+}
+
 /**
  * What this service adds to the engine on purpose: Beancount's order for one
  * day's entries, documents of the repository, account open dates in BQL, one
  * set of files for every read, strings read whole, pads that leave out a
  * transaction the engine could not book, a day's trades in two files booked by
  * line where the engine refuses one, an account active again from an open
- * after its close, and errors on the line that causes them.
+ * after its close, errors on the line that causes them, and BQL over a ledger
+ * written out as it was booked.
  */
 export async function verifyKeptBehaviour(): Promise<void> {
   // One day reads by line, whichever file an entry is in.
@@ -887,5 +1045,6 @@ export async function verifyKeptBehaviour(): Promise<void> {
   await verifySameDayTrades();
   await verifyReopenedAccounts();
   await verifyErrorPlaces();
+  await verifyBookedAgain();
   console.log("✓ the behaviour this service adds to the engine holds");
 }

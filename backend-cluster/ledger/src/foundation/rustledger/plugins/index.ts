@@ -11,6 +11,7 @@ import { linkDocuments } from "./link-documents";
 import { tagDiscoveredDocuments } from "./tag-discovered-documents";
 import { getDirectiveSourceId as sourceIdOf } from "./provenance";
 export {
+  bookedPlaceOf,
   captureDirectiveSourceIds,
   captureDirectiveSourceLocations,
   captureGeneratedDirectives,
@@ -23,6 +24,7 @@ export {
   isGeneratedDirective,
   isUnbookedDirective,
   locateDirective,
+  markBookedPlaces,
   markDroppedDirective,
   markGeneratedDirective,
   markUnbookedDirective,

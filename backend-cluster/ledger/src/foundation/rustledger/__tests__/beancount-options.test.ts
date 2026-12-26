@@ -767,11 +767,30 @@ describe("aggregateOperatingCurrencies", () => {
 // w31-routine/558: engine.ts re-emits entry-point options onto materialized
 // directive streams via scanDirectives instead of raw line filtering.
 describe("entryPointOptionLines", () => {
-  it("returns empty for undefined or sources without options", () => {
-    expect(entryPointOptionLines(undefined)).toEqual([]);
-    expect(entryPointOptionLines("2026-01-01 open Assets:Cash USD\n")).toEqual(
-      [],
-    );
+  const NONE = 'option "booking_method" "NONE"';
+
+  it("has only the booking method for undefined or sources without options", () => {
+    expect(entryPointOptionLines(undefined)).toEqual([NONE]);
+    expect(entryPointOptionLines("2026-01-01 open Assets:Cash USD\n")).toEqual([
+      NONE,
+    ]);
+  });
+
+  // w23-routine/541: the entries are booked, so no lot is matched again.
+  it("writes NONE for the method of the source, but keeps AVERAGE", () => {
+    const linesFor = (...methods: string[]) =>
+      entryPointOptionLines(
+        [
+          'option "title" "T"',
+          ...methods.map((method) => `option "booking_method" "${method}"`),
+        ].join("\n"),
+      );
+    expect(linesFor("FIFO")).toEqual(['option "title" "T"', NONE]);
+    expect(linesFor("AVERAGE", "LIFO")).toEqual(['option "title" "T"', NONE]);
+    expect(linesFor("FIFO", "AVERAGE", "fifo")).toEqual([
+      'option "title" "T"',
+      'option "booking_method" "AVERAGE"',
+    ]);
   });
 
   it("omits options swallowed by runaway quotes, multiline strings, or skipped lines", () => {
@@ -789,6 +808,6 @@ describe("entryPointOptionLines", () => {
           "",
         ].join("\n"),
       ),
-    ).toEqual(['option "name_liabilities" "Pasivos"']);
+    ).toEqual(['option "name_liabilities" "Pasivos"', NONE]);
   });
 });
