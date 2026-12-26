@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { ApolloClient, ApolloLink, InMemoryCache } from "@apollo/client";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import {
   REFRESHED,
   UNTOUCHED,
@@ -673,6 +674,106 @@ describe("useImportSubmit", () => {
         successCount: 2500,
       });
       expect(track.mock.calls).toEqual([["import_completed", {}]]);
+    });
+
+    /** Import again as Configure does: the rest of the rows, and the opens still missing. */
+    const importAll = async (
+      submit: () => Promise<{ successCount: number }>,
+    ) => {
+      let successCount = -1;
+      await act(async () => {
+        ({ successCount } = await submit());
+      });
+      return successCount;
+    };
+    const lost = () => new TypeError("Failed to fetch");
+
+    it("repeats a first call whose answer was lost, opens and cuts alike, once the accounts are listed (w23-routine/557)", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockMutate.mockRejectedValueOnce(lost()).mockResolvedValue(accepted);
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+      const rows = transactions(2500);
+
+      await importAll(() => result.current.submitImport(rows, opens));
+      const landed = await importAll(() =>
+        result.current.submitImport(rows, []),
+      );
+
+      const [first, ...again] = sent();
+      expect(first!.entries.slice(0, 2)).toEqual(opens);
+      expect(again[0]).toEqual(first);
+      expect(
+        again.flatMap((call) =>
+          call.entries.flatMap(({ transaction }) => transaction?.payee ?? []),
+        ),
+      ).toEqual(rows.map((txn) => txn.payee));
+      expect(landed).toBe(2500);
+    });
+
+    it("counts the rows, not the kept opens, when a call after the repeat is refused (w23-routine/557)", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockMutate
+        .mockRejectedValueOnce(lost())
+        .mockResolvedValueOnce(accepted)
+        .mockResolvedValueOnce({
+          data: { bulkEntries: { success: false, message: "Refused" } },
+        });
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+      const rows = transactions(2500);
+
+      await importAll(() => result.current.submitImport(rows, opens));
+
+      expect(await importAll(() => result.current.submitImport(rows, []))).toBe(
+        998,
+      );
+    });
+
+    it("repeats a later call whose answer was lost under its id (w23-routine/557)", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockMutate
+        .mockResolvedValueOnce(accepted)
+        .mockRejectedValueOnce(lost())
+        .mockResolvedValue(accepted);
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+      const rows = transactions(2500);
+
+      const landed = await importAll(() =>
+        result.current.submitImport(rows, opens),
+      );
+      await importAll(() =>
+        result.current.submitImport(rows.slice(landed), []),
+      );
+
+      expect(landed).toBe(998);
+      expect(sent()).toHaveLength(4);
+      expect(sent()[2]).toEqual(sent()[1]);
+    });
+
+    it("sends only the opens still missing after a refused first call (w23-routine/557)", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockMutate
+        .mockRejectedValueOnce(
+          new CombinedGraphQLErrors({
+            errors: [
+              {
+                message: "Duplicate open",
+                extensions: { code: "VALIDATION_FAILED" },
+              },
+            ],
+          }),
+        )
+        .mockResolvedValue(accepted);
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+      const rows = transactions(3);
+
+      await importAll(() => result.current.submitImport(rows, opens));
+      await importAll(() => result.current.submitImport(rows, opens.slice(1)));
+
+      expect(
+        sent()[1]!
+          .entries.slice(0, 2)
+          .map(({ type }) => type),
+      ).toEqual(["OPEN", "TRANSACTION"]);
     });
 
     it("reports what landed when a later call is refused, and refreshes", async () => {

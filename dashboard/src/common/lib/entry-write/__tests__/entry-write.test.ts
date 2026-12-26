@@ -1,9 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CombinedGraphQLErrors } from "@apollo/client/errors";
+import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
+import { LedgerEntryType, type AddEntryInput } from "@/graphql/definitions";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
+import { EntryWriteMaybeSavedError } from "../entry-write-maybe-saved-error";
 import {
-  EntryWriteMaybeSavedError,
   fingerprint,
   isEntryWriteInProgress,
   sendEntryWrite,
@@ -167,5 +168,112 @@ describe("useEntryWrite", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("useEntryWrite keeps the opens of a save that may have landed (w23-routine/557)", () => {
+  const books = { ledgerId: "alice/books", entries: [{ amount: "20.00" }] };
+  const opens: AddEntryInput[] = [
+    {
+      type: LedgerEntryType.Open,
+      open: { date: "2026-01-01", account: "Expenses:Books", currencies: [] },
+    },
+  ];
+  const refusal = (code: string) =>
+    new CombinedGraphQLErrors({
+      errors: [{ message: code, extensions: { code } }],
+    });
+  const lost = () => new TypeError("Failed to fetch");
+  const setup = () => {
+    const { result, rerender } = renderHook(({ open }) => useEntryWrite(open), {
+      initialProps: { open: true },
+    });
+    return {
+      /** Sends `rest`; the opens it went out with. */
+      save: async (
+        rest: object,
+        missing: readonly AddEntryInput[],
+        error?: Error,
+      ) => {
+        const sent = result.current.keepOpens(rest, missing);
+        await result.current
+          .send(async () => {
+            if (error) throw error;
+          })
+          .catch(() => {});
+        return sent;
+      },
+      setOpen: (open: boolean) => rerender({ open }),
+    };
+  };
+
+  it.each([
+    ["a lost connection", lost()],
+    [
+      "a 504",
+      new ServerError("", {
+        response: new Response(null, { status: 504 }),
+        bodyText: "",
+      }),
+    ],
+    ["a ledger service that did not answer", refusal("SERVICE_UNAVAILABLE")],
+  ])("after %s, until the save is answered", async (_, error) => {
+    const { save } = setup();
+    await save(books, opens, error);
+    expect(await save(books, [], error)).toEqual(opens);
+    expect(await save(books, [])).toEqual(opens);
+    expect(await save(books, [])).toEqual([]);
+  });
+
+  it.each(["VALIDATION_FAILED", "UNBALANCED", "CONFLICT", "BAD_USER_INPUT"])(
+    "until a repeat is refused as %s, which settles the first try too",
+    async (code) => {
+      const { save } = setup();
+      await save(books, opens, lost());
+      expect(await save(books, [], refusal(code))).toEqual(opens);
+      expect(await save(books, [])).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["a rate limit", refusal("RATE_LIMITED")],
+    ["an ended session", refusal("UNAUTHENTICATED")],
+    [
+      "a proxy's 403",
+      new ServerError("", {
+        response: new Response(null, { status: 403 }),
+        bodyText: "",
+      }),
+    ],
+  ])("through %s, which says nothing about the first try", async (_, error) => {
+    const { save } = setup();
+    await save(books, opens, lost());
+    expect(await save(books, [], error)).toEqual(opens);
+    expect(await save(books, [])).toEqual(opens);
+    // On a first try the same answer means that nothing was written.
+    await save(books, opens, error);
+    expect(await save(books, [])).toEqual([]);
+  });
+
+  it("for that entry only, also after another one was tried", async () => {
+    const { save } = setup();
+    const edited = { ...books, entries: [{ amount: "21.00" }] };
+    await save(books, opens, lost());
+    expect(await save(edited, [], refusal("VALIDATION_FAILED"))).toEqual([]);
+    expect(await save(books, [])).toEqual(opens);
+  });
+
+  it("but takes an open the user chose after a save that had none", async () => {
+    const { save } = setup();
+    await save(books, [], lost());
+    expect(await save(books, opens)).toEqual(opens);
+  });
+
+  it("and forgets them when the dialog closes", async () => {
+    const { save, setOpen } = setup();
+    await save(books, opens, lost());
+    setOpen(false);
+    setOpen(true);
+    expect(await save(books, [])).toEqual([]);
   });
 });

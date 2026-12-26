@@ -136,8 +136,14 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
           },
         );
 
+        // The same rows after an answer that was lost go out with the opens
+        // they had, so every batch is cut where it was (w23-routine/557).
+        const opens = entryWrite.keepOpens(
+          { ledgerId, transactionInputs },
+          openEntries,
+        );
         const entries: AddEntryInput[] = [
-          ...openEntries,
+          ...opens,
           ...transactionInputs.map((transaction) => ({
             type: LedgerEntryType.Transaction,
             transaction,
@@ -172,8 +178,7 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
         // Batches land in order from the front, the account openings first.
         const written = Math.max(
           0,
-          Math.min(landed * MAX_BULK_ENTRIES, entries.length) -
-            openEntries.length,
+          Math.min(landed * MAX_BULK_ENTRIES, entries.length) - opens.length,
         );
 
         // Ensure minimum 2-second delay for better UX

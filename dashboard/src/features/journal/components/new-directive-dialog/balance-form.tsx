@@ -161,7 +161,10 @@ export function BalanceForm({
       const variables: BulkEntriesMutationVariables = {
         ledgerId,
         entries: [
-          ...accounts.openEntries([data.account], data.date),
+          ...entryWrite.keepOpens(
+            { ledgerId, balance: balanceInput },
+            accounts.openEntries([data.account], data.date),
+          ),
           { type: LedgerEntryType.Balance, balance: balanceInput },
         ],
       };

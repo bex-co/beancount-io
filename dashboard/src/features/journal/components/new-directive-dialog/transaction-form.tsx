@@ -506,7 +506,11 @@ export function TransactionForm({
         postings: ledgerPostings,
       };
 
-      const opens = accounts.openEntries(named, data.date);
+      // `prepared` holds the costs that only the text form can write.
+      const opens = entryWrite.keepOpens(
+        { ledgerId, transactionInput, prepared },
+        accounts.openEntries(named, data.date),
+      );
       const needsText = prepared.some(
         ({ amount }) =>
           amount?.cost?.kind === "total" || amount?.cost?.kind === "empty",

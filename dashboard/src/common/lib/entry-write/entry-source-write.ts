@@ -1,10 +1,7 @@
 import { useState } from "react";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
-import {
-  EntryWriteMaybeSavedError,
-  newRequestId,
-  sendEntryWrite,
-} from "./entry-write";
+import { newRequestId, sendEntryWrite } from "./entry-write";
+import { EntryWriteMaybeSavedError } from "./entry-write-maybe-saved-error";
 
 /**
  * Retry-safe deletes and edits of one entry (w23-routine/549). An entry is

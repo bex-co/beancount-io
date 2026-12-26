@@ -1,4 +1,4 @@
-import { EntryWriteMaybeSavedError } from "@/common/lib/entry-write/entry-write";
+import { EntryWriteMaybeSavedError } from "@/common/lib/entry-write/entry-write-maybe-saved-error";
 import { useCallback, useContext, useEffect, useRef } from "react";
 import { storeCopy } from "@/common/lib/subscription/store-copy";
 import { formatLedgerSize, KB } from "@/common/lib/format/format-ledger-size";
