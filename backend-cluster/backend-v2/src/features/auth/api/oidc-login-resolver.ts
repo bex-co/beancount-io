@@ -35,7 +35,7 @@ export class OidcLoginResolver {
     @Args() args: CreateOidcLinkUrlInput,
   ): Promise<string> {
     return this.oidcLogin.createLinkUrl(
-      ctx.getCurrentIdentity().userId,
+      ctx.getCurrentIdentity(),
       args.next ?? undefined,
     );
   }
@@ -46,7 +46,7 @@ export class OidcLoginResolver {
       "Stop signing in to this account through the configured OIDC provider, by email too, until it is linked again with createOidcLinkUrl. Needs a password on the account.",
   })
   public async unlinkOidc(@Ctx() ctx: IContext): Promise<boolean> {
-    await this.oidcLogin.unlink(ctx.getCurrentIdentity().userId);
+    await this.oidcLogin.unlink(ctx.getCurrentIdentity());
     return true;
   }
 }

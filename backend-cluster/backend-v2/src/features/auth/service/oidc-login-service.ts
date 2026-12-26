@@ -11,6 +11,7 @@ import type { IModels } from "@/foundation/models";
 import type { IAuthService } from "@/features/auth/service/auth-service";
 import type { OidcLoginState } from "@/features/auth/data/oidc-login-state-model";
 import { validateAuthReturnPath } from "@/features/auth/utils/auth-return-path";
+import { assertBrowserSession, type Identity } from "@/server/api/identity";
 import { BadUserInputError, ForbiddenError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 
@@ -56,10 +57,10 @@ export interface IOidcLoginService {
   ): Promise<{ redirectUrl: string; state?: string }>;
   /** Returns where to send the browser. */
   finish(params: OidcCallbackParams): Promise<string>;
-  /** A start URL that links the provider to this signed-in account. */
-  createLinkUrl(userId: string, next?: string): Promise<string>;
+  /** A start URL that links the provider to this browser's account. */
+  createLinkUrl(identity: Identity, next?: string): Promise<string>;
   isLinked(userId: string): Promise<boolean>;
-  unlink(userId: string): Promise<void>;
+  unlink(identity: Identity): Promise<void>;
 }
 
 interface Discovery {
@@ -107,7 +108,7 @@ export class OidcLoginService implements IOidcLoginService {
   constructor(
     private readonly models: Pick<
       IModels,
-      "user" | "oidcIdentity" | "oidcLoginState" | "magicLinkToken"
+      "user" | "oidcIdentity" | "oidcLoginState" | "magicLinkToken" | "jwt"
     >,
     private readonly db: DbExecutor,
     private readonly auth: Pick<IAuthService, "registerOidcUser">,
@@ -206,9 +207,16 @@ export class OidcLoginService implements IOidcLoginService {
     }
   };
 
-  createLinkUrl = async (userId: string, next?: string) => {
+  createLinkUrl = async (identity: Identity, next?: string) => {
+    assertBrowserSession(
+      identity,
+      this.models.jwt,
+      "Linking a sign-in provider",
+    );
     this.settings();
-    const ticket = await this.models.oidcLoginState.createLinkTicket(userId);
+    const ticket = await this.models.oidcLoginState.createLinkTicket(
+      identity.userId,
+    );
     const url = new URL(OIDC_START_PATH, this.config.oauth.issuer);
     url.searchParams.set("link", ticket);
     const returnPath = validateAuthReturnPath(next);
@@ -221,8 +229,14 @@ export class OidcLoginService implements IOidcLoginService {
       ? this.models.oidcIdentity.isLinked(this.db, userId, this.issuer())
       : false;
 
-  unlink = async (userId: string) => {
+  unlink = async (identity: Identity) => {
+    assertBrowserSession(
+      identity,
+      this.models.jwt,
+      "Unlinking a sign-in provider",
+    );
     this.settings();
+    const { userId } = identity;
     const user = await this.models.user.getById(this.db, userId);
     if (!user?.password) {
       throw new ForbiddenError(

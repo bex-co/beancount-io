@@ -7,21 +7,27 @@ import {
 } from "@/features/auth/service/oidc-login-service";
 import { UNKNOWN_CLIENT_ADDRESS } from "@/server/client-address";
 import { identityFromState } from "@/server/rest/identity-middleware";
+import { isBrowserSession } from "@/server/api/identity";
 
 const STATE_COOKIE = "oidcState";
 
 const queryValue = (value: unknown) =>
   typeof value === "string" ? value : undefined;
 
-/** The account this browser's session cookie is signed in to, if any. */
-const sessionUserId = (ctx: RouterContext) => {
-  const identity = identityFromState(ctx);
-  return identity?.method === "session" ? identity.userId : undefined;
-};
-
 /** Browser redirects for signing in through the configured OIDC provider. */
 export function setOidcLoginRoutes(router: Router, layers: AppLayers): void {
   const oidc = layers.services.oidcLogin;
+
+  /**
+   * The account this browser is signed in to, if any. A CLI sign-in is no
+   * browser, so it starts and finishes no link (`isBrowserSession`).
+   */
+  const sessionUserId = (ctx: RouterContext) => {
+    const identity = identityFromState(ctx);
+    return isBrowserSession(identity, layers.database.models.jwt)
+      ? identity.userId
+      : undefined;
+  };
 
   router.get(OIDC_START_PATH, async (ctx) => {
     if (!oidc.providerName()) ctx.throw(404);

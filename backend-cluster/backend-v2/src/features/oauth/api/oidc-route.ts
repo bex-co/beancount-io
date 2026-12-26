@@ -23,7 +23,8 @@ import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check"
 import {
   accountMayAuthenticate,
   API_SCOPES,
-  assertSessionIdentity,
+  assertBrowserSession,
+  isBrowserSession,
   oauthGrantMayRefresh,
   resolveLedgerPin,
 } from "@/server/api/identity";
@@ -876,12 +877,17 @@ export function setOidcRoutes(
       // two hops, no browser, no user interaction.
       //
       // A delegated scope cannot express "this person agreed", so the credential
-      // must be the product's own session — the same rule CLI device approval
-      // applies (`cli-auth-service.authorizeSession`). This route sits outside
-      // the op-class gate by necessity (always-public.ts: requiring a token to
-      // obtain a token closes the only door in), which is exactly why the check
-      // has to live here.
-      assertSessionIdentity(identity, "Approving an OAuth authorization");
+      // must be the product's own browser session — the same rule CLI device
+      // approval applies (`cli-auth-service.authorizeSession`). A CLI sign-in
+      // is a session too, but the grant would outlive its month and its logout.
+      // This route sits outside the op-class gate by necessity
+      // (always-public.ts: requiring a token to obtain a token closes the only
+      // door in), which is exactly why the check has to live here.
+      assertBrowserSession(
+        identity,
+        layers.database.models.jwt,
+        "Approving an OAuth authorization",
+      );
 
       // oidc-provider v9 requires an explicit Grant document to issue an auth code.
       // Without grantId in the consent result, the resumed auth endpoint finds no grant
@@ -1055,7 +1061,7 @@ export function setOidcRoutes(
     try {
       pinRequestToIssuer(ctx.req);
       const identity = identityFromState(ctx);
-      if (identity?.method === "session") {
+      if (isBrowserSession(identity, layers.database.models.jwt)) {
         signedInUsers.set(ctx.req, identity.userId);
       }
       ctx.respond = false;

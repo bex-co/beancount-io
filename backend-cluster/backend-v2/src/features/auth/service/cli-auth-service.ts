@@ -15,10 +15,13 @@ import {
 } from "@/features/auth/utils/cli-auth-codes";
 import { incrementInWindow } from "@/foundation/redis/redis-counter";
 import { CACHE_KEYS } from "@/shared/cache";
-import { assertSessionIdentity, type Identity } from "@/server/api/identity";
+import {
+  assertBrowserSession,
+  assertSessionIdentity,
+  type Identity,
+} from "@/server/api/identity";
 import {
   BadUserInputError,
-  ForbiddenError,
   RateLimitedError,
   ServiceUnavailableError,
 } from "@/shared/errors";
@@ -151,12 +154,11 @@ export class CliAuthService implements ICliAuthService {
    * against the session, where only the matching device code can collect it.
    */
   async authorizeSession(userCode: string, identity: Identity): Promise<void> {
-    assertSessionIdentity(identity, "Approving CLI authentication");
-    if (this.models.jwt.isCliSession(identity)) {
-      throw new ForbiddenError(
-        "A CLI sign-in cannot approve another one. Sign in from a browser to approve it.",
-      );
-    }
+    assertBrowserSession(
+      identity,
+      this.models.jwt,
+      "Approving CLI authentication",
+    );
     const session = await this.findByUserCode(userCode, identity);
     assertPending(session);
 

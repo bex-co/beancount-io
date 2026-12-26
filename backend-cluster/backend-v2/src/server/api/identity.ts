@@ -24,6 +24,7 @@ import {
 } from "@/server/api/authorization/authorization-contract";
 import type { IAuthorizationService } from "@/server/api/authorization/authorization-service";
 import type { User } from "@/features/auth/data/user-model/types";
+import type { IJwtModel } from "@/features/auth/data/jwt-model";
 
 const identityLogger = logger.child({ module: "identity" });
 
@@ -351,6 +352,42 @@ export function assertSessionIdentity(
     identityAssurance(identity).type !== "interactive"
   ) {
     throw new ForbiddenError(`${action} requires a full signed-in session`);
+  }
+}
+
+/**
+ * Whether the caller is a person's browser sign-in: a full session that is not
+ * a CLI one.
+ *
+ * A `bea` sign-in resolves as a session too, told apart only by its shorter
+ * life (`IJwtModel.isCliSession`). It may do what a session does except the
+ * ceremonies a person performs in a browser: approving an OAuth grant or
+ * another CLI sign-in, vouching for a provider sign-on, linking or unlinking a
+ * sign-in provider. Approving and linking would turn a token that ends within
+ * a month, or at logout, into access that does not.
+ */
+export function isBrowserSession(
+  identity: Identity | undefined,
+  jwt: Pick<IJwtModel, "isCliSession">,
+): identity is Identity {
+  return (
+    identity?.method === "session" &&
+    identityAssurance(identity).type === "interactive" &&
+    !jwt.isCliSession(identity)
+  );
+}
+
+/** `assertSessionIdentity` that also refuses a CLI sign-in (`isBrowserSession`). */
+export function assertBrowserSession(
+  identity: Identity,
+  jwt: Pick<IJwtModel, "isCliSession">,
+  action: string,
+): void {
+  assertSessionIdentity(identity, action);
+  if (jwt.isCliSession(identity)) {
+    throw new ForbiddenError(
+      `${action} requires a browser sign-in, not a CLI one. Sign in from a browser instead.`,
+    );
   }
 }
 

@@ -17,6 +17,7 @@ import {
 } from "@/server/api/identity";
 import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
 import { AccountService } from "@/features/auth/service/account-service";
+import { JwtPostgresModel } from "@/features/auth/data/jwt-model";
 import { gqlOpId, requireScopeClass } from "@/server/api/op-class";
 import {
   DISCOURSE_CLIENT_ID,
@@ -111,6 +112,20 @@ const inlineTransactions = {
 
 const OTHER_TOKEN = "other-bearer-token";
 const OTHER_USER = { ...TEST_USER, id: "user_other456", ledger_username: "bo" };
+// The same user signed in with `bea`: a session that lives a month, not a year.
+const CLI_TOKEN = "cli-bearer-token";
+const CLI_SESSION_ID = "jwt_cli";
+
+/** Tells a CLI sign-in from a browser one, as production does. */
+const SESSIONS = new JwtPostgresModel({
+  secret: "test-jwt-secret",
+  expMins: 525600,
+});
+/** The claims a session minted now for `days` resolves with. */
+const sessionClaims = (days: number) => {
+  const issuedAt = Math.floor(Date.now() / 1000);
+  return { issuedAt, expiresAt: issuedAt + days * DAY_SECONDS };
+};
 
 describe("OAuth well-known URL derivation", () => {
   it("preserves issuer and resource path prefixes", () => {
@@ -507,6 +522,15 @@ describe("oidc-route: unified MCP + identity provider", () => {
           method: "session",
           scopes: new Set(),
           tokenId: TEST_SESSION_ID,
+          ...sessionClaims(365),
+        };
+      } else if (ctx.headers.authorization === `Bearer ${CLI_TOKEN}`) {
+        ctx.state.identity = {
+          userId: TEST_USER.id,
+          method: "session",
+          scopes: new Set(),
+          tokenId: CLI_SESSION_ID,
+          ...sessionClaims(30),
         };
       } else if (ctx.headers.authorization === `Bearer ${OTHER_TOKEN}`) {
         ctx.state.identity = {
@@ -549,6 +573,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
         exists: jest.fn(
           async (_db: unknown, tokenId: string) => tokenId !== ENDED_SESSION_ID,
         ),
+        isCliSession: jest.fn(SESSIONS.isCliSession.bind(SESSIONS)),
       },
     };
 
@@ -1073,6 +1098,15 @@ describe("oidc-route: unified MCP + identity provider", () => {
       browser.session = TEST_SCOPED_TOKEN;
 
       expect((await browser.authorize()).prompted).toBe(true);
+    });
+
+    it("does not take a CLI sign-in for the product session", async () => {
+      const browser = await signedInBrowser();
+      browser.session = CLI_TOKEN;
+
+      expect((await browser.authorize()).prompted).toBe(true);
+      const silent = await browser.authorize({ prompt: "none" });
+      expect(silent.callback?.searchParams.get("error")).toBe("login_required");
     });
 
     it("gives another signed-in user their own account", async () => {
@@ -2796,6 +2830,39 @@ describe("oidc-route: unified MCP + identity provider", () => {
     });
 
     expect(res.status).toBe(403);
+  });
+
+  // A `bea` sign-in is a session, but one that ends within a month and at
+  // logout. A grant it approved would outlive both by a year, sliding forward
+  // on every refresh.
+  it("consent: a CLI sign-in cannot approve a grant that a browser session can", async () => {
+    const { jar, uid } = await startAuthorization();
+    const upsert = jest.spyOn(MemoryAdapter.prototype, "upsert");
+
+    const refused = await postInteractionLogin({
+      uid,
+      jar,
+      bearer: CLI_TOKEN,
+      body: { ledgerId: "ada/personal" },
+    });
+    const saved = upsert.mock.contexts.map(
+      (adapter) => (adapter as MemoryAdapter).model,
+    );
+    upsert.mockRestore();
+
+    expect(refused.status).toBe(403);
+    expect(saved).not.toContain("Grant");
+    expect(refused.headers.get("location")).toBeNull();
+
+    // The same interaction, approved from a year-long browser session.
+    const approved = await postInteractionLogin({
+      uid,
+      jar,
+      bearer: TEST_TOKEN,
+      body: { ledgerId: "ada/personal" },
+    });
+    expect(approved.status).toBe(303);
+    expect(approved.headers.get("location")).toBeTruthy();
   });
 
   it("consent: an unauthenticated approval is refused, not treated as a bad form", async () => {
@@ -5362,6 +5429,7 @@ describe("oidc-route: path-prefixed public issuer", () => {
           method: "session",
           scopes: new Set(),
           tokenId: TEST_SESSION_ID,
+          ...sessionClaims(365),
         };
       } else if (ctx.headers.authorization === `Bearer ${TEST_SCOPED_TOKEN}`) {
         ctx.state.identity = {
@@ -5398,7 +5466,10 @@ describe("oidc-route: path-prefixed public issuer", () => {
               getByIdForUpdate: async (_db: unknown, id: string) =>
                 id === TEST_USER.id ? TEST_USER : null,
             },
-            jwt: { exists: async () => true },
+            jwt: {
+              exists: async () => true,
+              isCliSession: SESSIONS.isCliSession.bind(SESSIONS),
+            },
           } as never,
         },
         clients: {} as never,
