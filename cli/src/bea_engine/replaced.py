@@ -90,6 +90,8 @@ class _Handover:
     once: bool
     #: Whether `to` began with it, and the account it came from was done (`_handover`).
     began: bool
+    #: Whether only the day of the source account's `open` says so. The day that a row asks for no longer does.
+    dated: bool
     then: _Handover | None
 
     def said(self, name: str) -> str:
@@ -178,6 +180,8 @@ class _Former:
     stays: bool = False
     #: Whether the file repeats the rows of an account whose balance came here as this one's did, or of this one.
     beside: bool = False
+    #: Whether the file has enough of its rows to say so alone, also if the ledger did not say that it ended.
+    proven: bool = False
 
     @property
     def whole(self) -> bool:
@@ -287,13 +291,17 @@ class OldRows:
         """The rows that are older than an `open` a line of the ledger dates."""
         return {index for index, target in self.early.items() if target.opened is not None and not target.by_plugin}
 
-    def reason(self, index: int) -> str:
-        """Why a held row may be in the ledger already, and what to do about it."""
+    def reason(self, index: int, included: bool = False) -> str:
+        """Why a held row may be in the ledger already, and what to do about it, also once `include` was chosen."""
         offer, former = self.held[index], self.held[index].former
         row, found, target = self._rows[index], offer.found, self._targets[index]
         first = ""
         if index in self.early and target.opened is not None and not target.by_plugin:
-            first = f"re-date the open of that account ({_where(target.opened)}) to {row.date} or earlier and "
+            before = self._close_first(target, self._delete_first(target, former))
+            first = (
+                f"re-date the open of that account ({_where(target.opened)}) to {row.date} or earlier"
+                f"{before and f'{before},'} and "
+            )
         own = f" If it is another transaction, made on {target.name}, {first}record it with bea add transaction."
         if offer.how in (_How.LEFT, _How.CAME) and former.handover is not None:
             has = f"left {former.name}" if offer.how is _How.LEFT else "came"
@@ -304,7 +312,7 @@ class OldRows:
         says, maybe = self._says(offer), "" if offer.how is _How.OPENING else ", so it may be this row"
         time = _at_another_time(row, found)
         if former.handover is not None and former.counted and former.settled:
-            if index in self.early:
+            if index in self.early and not included:
                 # Both cards can be in use later. Before the `open`, the ledger says that only the old one was.
                 own = ""
             counts = "counts it" if offer.how is _How.OPENING else "counts that entry"
@@ -353,7 +361,7 @@ class OldRows:
         if target is None or target.name != name or target.by_plugin:
             return None
         if index in self.held:
-            return self.reason(index)
+            return self.reason(index, included=True)
         alike = ""
         if (offer := self.resembling.get(index)) is not None:
             older = offer.former.name
@@ -362,16 +370,21 @@ class OldRows:
             return alike or None
         formers, row = self.lacking.get(index, []), self._rows[index]
         named = " or ".join(former.name for former in formers)
-        if len(formers) > 1 and all(former.handover is not None for former in formers):
-            return (
-                f"No entry on {named} is this row, and they came before {name}. Record it on the one it was made on, "
-                "with bea add transaction. If the balance that moved from there leaves the row out, change the "
-                "transaction that moved it by the same amount."
-            )
         reviews, delete = "".join(f" {review}" for review in self._reviews(name)), self._delete_first(target)
-        redate = f"e-date that open to {min(row.date, target.earliest or row.date)} or earlier{delete}"
+        before = self._close_first(target, delete)
+        redate = f"e-date that open to {min(row.date, target.earliest or row.date)} or earlier{before}"
         if not formers:
             return f"R{redate}.{reviews}{alike and f' {alike}'}"
+        # An `open` can be later than the first rows of its account, whatever came before that.
+        own = f" If it was made on {name}, r{redate}.{reviews}"
+        if len(formers) > 1 and any(former.handover is not None and former.settled for former in formers):
+            came = f", and they came before {name}" if all(former.settled for former in formers) else ""
+            chain = any(former.handover is not None and former.handover.then is not None for former in formers)
+            return (
+                f"No entry on {named} is this row{came}. Record it on the one it was made on, with bea add "
+                f"transaction. If the balance that moved from there leaves the row out, change "
+                f"{'each' if chain else 'the'} transaction that moved it by the same amount.{own}"
+            )
         former = formers[0]
         if len(formers) > 1 or former.handover is None:
             made, record = "that account", self._record(index, former)
@@ -379,7 +392,7 @@ class OldRows:
                 named, made, record = named.replace(" or ", " and "), "one of them", " with bea add transaction"
             return (
                 f"{self.source.name} repeats rows of {named}, and no entry there is this row. If it was made on "
-                f"{made}, record it there{record}. If it was made on {name}, r{redate}.{reviews}"
+                f"{made}, record it there{record}.{own}"
             )
         moved = former.handover.said(named)
         if not former.repeated or _is_early(named, row.date, self._windows):
@@ -391,13 +404,13 @@ class OldRows:
         if self._counts_it(index, formers):
             return (
                 f"No entry on {named} is this row. {moved} and counts it already: without it, {named} is left at "
-                f"{shown}. Record it there{self._record(index, former)}."
+                f"{shown}. Record it there{self._record(index, former)}.{own}"
             )
         pad = self._check(index, former)[1]
         if pad is not None:
             return (
                 f"No entry on {named} is this row. {moved} and counts it already: the pad {_where(pad)} makes up for "
-                f"it. Record it there{self._record(index, former)}."
+                f"it. Record it there{self._record(index, former)}.{own}"
             )
         if former.whole and former.stays and not (shown or delete):
             return (
@@ -407,7 +420,7 @@ class OldRows:
         those = "that transaction" if former.handover.then is None else "those transactions"
         return (
             f"No entry on {named} is this row. {moved}. Record it there{self._record(index, former)}. If the balance "
-            f"that moved leaves the row out, change {those} by the same amount."
+            f"that moved leaves the row out, change {those} by the same amount.{own}"
         )
 
     def note(self, new: Collection[int]) -> str | None:
@@ -492,6 +505,27 @@ class OldRows:
             return ""
         have = "has" if len(names) == 1 else "have"
         return f", after deleting the rows that {' and '.join(sorted(names))} {have} already from {self.source.name}"
+
+    def _close_first(self, target: _Target, delete: str) -> str:
+        """`delete`, and which accounts to close before the open is re-dated.
+
+        One that was never closed can count as ended by the day of that `open`
+        alone. Once it has the day of a row, only a `close` still says so, or a
+        file that lists enough of its rows. Else the held rows would be new.
+        """
+        names = {
+            former.name
+            for index, offer in self.held.items()
+            if self._targets[index] is target
+            and (former := offer.former).stays
+            and not former.proven
+            and former.closed is None
+            and former.handover is not None
+            and former.handover.dated
+        }
+        if not names:
+            return delete
+        return f"{f'{delete} and' if delete else ', after'} closing {' and '.join(sorted(names))} with bea add close"
 
     def _counts_it(self, index: int, formers: list[_Former]) -> bool:
         """Whether the balances that moved are off by just this row, or by all the rows `formers` lack."""
@@ -837,8 +871,8 @@ def find(
                 break
         else:
             in_use = [former for former in formers if not _is_early(former.name, row.date, windows)]
-            if formers:
-                in_use = in_use or formers[:1]
+            # What an account in use gave counts no row from before it was open.
+            if in_use := in_use or [former for former in formers if former.settled][:1]:
                 off_by = {currency: -number for currency, number in _leg_totals(_source_legs(row, account)).items()}
                 its_own = [former for former in in_use if old._left([former], off_by) == off_by]
                 old.lacking[index] = its_own[:1] or in_use
@@ -1001,7 +1035,7 @@ def _handover(
         and (then is None or then.began)
     )
     once = len(emptied) == 1 and (then is None or then.once)
-    return _Handover(moved, to, whole is not None, once, began, then)
+    return _Handover(moved, to, whole is not None, once, began, not known if then is None else then.dated, then)
 
 
 def _offers(
@@ -1207,7 +1241,7 @@ def _weigh_together(formers: Collection[_Former]) -> None:
         if sum((former.shown for former in group), _Shown()).proves:
             for former in group:
                 former.repeated = former.mostly = former.clearly = True
-                former.stays = former.handover is not None
+                former.stays, former.proven = former.handover is not None, True
     handed_over = [former for former in gave if former.ended or former.repeated]
     shown = sum((former.shown for former in handed_over if former.mostly), _Shown())
     if any(former.stays for former in handed_over) or len(shown.same_day) >= 2:

@@ -387,7 +387,8 @@ def test_include_does_not_write_a_row_before_the_open(book: Book) -> None:
         f"Account '{NEW}' opens 2026-02-01 ({book.at('open ' + NEW)}), after this row's 2026-01-05. The entry "
         f"{book.at('WHOLE FOODS')} on {CARD} has this row's date, amount and text, so it may be this row. The balance "
         f"of {CARD} moved here on 2026-02-01 ({book.at('Card replaced')}) and counts that entry already: leave the "
-        "row out with --duplicates skip."
+        f"row out with --duplicates skip. If it is another transaction, made on {NEW}, re-date the open of that "
+        f"account ({book.at('open ' + NEW)}) to 2026-01-05 or earlier and record it with bea add transaction."
     )
     assert refused["message"] == (
         "Import needs review; nothing was written. 2 rows are blocked by an account that opens after them; resolve "
@@ -487,7 +488,8 @@ def test_a_row_that_the_balance_counts_goes_to_the_old_card(book: Book) -> None:
         f"No entry on {CARD} is this row. The balance of {CARD} moved here on 2026-02-01 "
         f"({book.at('Card replaced')}) and counts it already: without it, {CARD} is left at 9.00 USD. Record it "
         "there: bea add transaction --date 2026-01-12 --flag '!' --narration BOOKS "
-        f"--posting '{CARD} -9.00 USD' --posting {FOOD}."
+        f"--posting '{CARD} -9.00 USD' --posting {FOOD}. If it was made on {NEW}, re-date that open to 2026-01-12 or "
+        "earlier."
     )
     book.paste(reason)
     assert book.statuses(source) == [HELD, HELD, HELD, "new"]
@@ -547,7 +549,10 @@ def test_a_row_the_figures_say_nothing_about(book: Book, counted: bool) -> None:
 
     reason = lacking(book, source)
 
-    assert reason.endswith("If the balance that moved leaves the row out, change that transaction by the same amount.")
+    assert reason.endswith(
+        "If the balance that moved leaves the row out, change that transaction by the same amount. If it was made on "
+        f"{NEW}, re-date that open to 2026-01-12 or earlier."
+    )
     assert "counts it" not in reason
     book.paste(reason)
     if not counted:
@@ -781,7 +786,8 @@ def test_two_cards_replaced_by_one(book: Book) -> None:
     assert reason == (
         f"No entry on {CARD} or {SECOND} is this row, and they came before {NEW}. Record it on the one it was made "
         "on, with bea add transaction. If the balance that moved from there leaves the row out, change the "
-        "transaction that moved it by the same amount."
+        f"transaction that moved it by the same amount. If it was made on {NEW}, re-date that open to 2026-01-12 or "
+        "earlier."
     )
 
     # What the second card is left at says that it is a row of that one.
@@ -1324,7 +1330,8 @@ def test_a_row_from_before_the_old_card_was_open(book: Book) -> None:
     assert (first["status"], last["status"]) == (BLOCKED, HELD)
     assert first["reason"].endswith(
         f"The balance of {CARD} moved here on 2026-02-01 ({book.at('Card replaced')}). If that balance counts this row "
-        "already, delete the row from feb.csv. If not, re-date that open to 2026-01-05 or earlier."
+        "already, delete the row from feb.csv. If not, re-date that open to 2026-01-05 or earlier, after closing "
+        f"{CARD} with bea add close."
     )
 
 

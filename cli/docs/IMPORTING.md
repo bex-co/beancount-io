@@ -833,7 +833,8 @@ duplicate. The reason names its entry and the transaction that moved the balance
 and `--duplicates skip` leaves it out and imports the rest. Do not re-date the
 new account's `open` for such rows. If you did, they are still possible
 duplicates, and `include` would now count them twice. Before the `open`,
-`include` shows them `blocked`, because the ledger cannot take them there.
+`include` shows them `blocked`, because the ledger cannot take them there. The
+reason then says how to record one that is a purchase of the new account's own.
 
 An account counts as the old one when it was closed, or when the new account
 began with the transaction that took its balance. After that the old one can
@@ -880,6 +881,12 @@ not, re-date the new account's `open`, and the import adds the row to the
 balance here. When the ledger does not show which, the reason names both. Once
 the `open` is older than the row, the row is new, and a note names it if the old
 account is not left at 0.
+
+A row can also be the new account's own from before its `open`, and only you can
+tell. Then leave the old accounts as they are, and re-date the `open` to the day
+the reason names. If the reason asks you to close an old account first, do that
+too: nothing but that `open` told bea that the account ended, and its rows would
+be new.
 
 Close the old account with `bea add close`: that always counts. Without it, bea
 cannot tell that a card was replaced from a single row, or from the two sides of
