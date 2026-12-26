@@ -185,6 +185,12 @@ const ptAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "Este tipo de arquivo não pode ser lido. Anexe um arquivo PDF, CSV, OFX, JPEG, PNG, GIF ou WebP. Antes, salve a planilha como CSV, ou a imagem de outro formato como JPEG ou PNG.",
+    description:
+      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.attachmentTooLarge": {
     message:
       "Os anexos podem ter até {limit}. Exporte um período mais curto ou salve a digitalização ou a foto em uma resolução menor.",

@@ -23,6 +23,14 @@ const TEXT_MEDIA_TYPES = new Set([
 ]);
 const IMAGE_FORMATS = new Set(["jpg", "jpeg", "png", "gif", "webp", "image"]);
 
+/** Image formats the models read. */
+export const MODEL_IMAGE_TYPES: ReadonlySet<string> = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+]);
+
 const MEDIA_TYPE_MAP: Record<string, string> = {
   csv: "text/csv",
   pdf: "application/pdf",

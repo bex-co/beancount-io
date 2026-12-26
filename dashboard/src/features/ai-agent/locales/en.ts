@@ -184,6 +184,12 @@ const enAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "This file type can't be read. Attach a PDF, CSV, OFX, JPEG, PNG, GIF, or WebP file. Save a spreadsheet as CSV, or any other image as JPEG or PNG, first.",
+    description:
+      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.attachmentTooLarge": {
     message:
       "Attachments can be up to {limit}. Export a shorter date range, or save the scan or photo at a lower resolution.",

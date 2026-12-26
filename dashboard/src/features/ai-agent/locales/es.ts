@@ -185,6 +185,12 @@ const esAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "Este tipo de archivo no se puede leer. Adjunta un archivo PDF, CSV, OFX, JPEG, PNG, GIF o WebP. Antes, guarda la hoja de cálculo como CSV, o la imagen de otro formato como JPEG o PNG.",
+    description:
+      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.attachmentTooLarge": {
     message:
       "Los archivos adjuntos pueden ocupar hasta {limit}. Exporta un rango de fechas más corto o guarda el escaneo o la foto con menor resolución.",

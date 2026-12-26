@@ -182,6 +182,12 @@ const jaAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "このファイル形式は読み取れません。PDF、CSV、OFX、JPEG、PNG、GIF、WebP のいずれかのファイルを添付してください。表計算ファイルは CSV、その他の形式の画像は JPEG または PNG として保存してから添付してください。",
+    description:
+      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.attachmentTooLarge": {
     message:
       "添付ファイルは {limit} までです。期間を短くしてエクスポートするか、スキャンや写真を低い解像度で保存してください。",

@@ -185,6 +185,12 @@ const ukAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "Файли цього типу не вдається прочитати. Прикріпіть файл PDF, CSV, OFX, JPEG, PNG, GIF або WebP. Таблицю спершу збережіть як CSV, а зображення в іншому форматі — як JPEG або PNG.",
+    description:
+      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.attachmentTooLarge": {
     message:
       "Вкладення можуть бути не більше {limit}. Експортуйте коротший період або збережіть скан чи фото з нижчою роздільною здатністю.",

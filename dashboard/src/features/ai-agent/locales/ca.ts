@@ -187,6 +187,12 @@ const caAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "Aquest tipus de fitxer no es pot llegir. Adjunteu un fitxer PDF, CSV, OFX, JPEG, PNG, GIF o WebP. Abans, deseu el full de càlcul com a CSV, o la imatge d'un altre format com a JPEG o PNG.",
+    description:
+      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.attachmentTooLarge": {
     message:
       "Els fitxers adjunts poden ocupar fins a {limit}. Exporteu un interval de dates més curt o deseu l'escaneig o la foto amb una resolució més baixa.",

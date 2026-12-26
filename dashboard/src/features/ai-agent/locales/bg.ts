@@ -186,6 +186,12 @@ const bgAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "Този тип файл не може да бъде прочетен. Прикачете файл PDF, CSV, OFX, JPEG, PNG, GIF или WebP. Преди това запазете таблицата като CSV, а изображение в друг формат – като JPEG или PNG.",
+    description:
+      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.attachmentTooLarge": {
     message:
       "Прикачените файлове могат да бъдат до {limit}. Експортирайте по-кратък период или запазете сканираното копие или снимката с по-ниска резолюция.",

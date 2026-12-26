@@ -11,6 +11,7 @@ import {
 import {
   classifyFile,
   isUnreadableFile,
+  MODEL_IMAGE_TYPES,
   uploadedMediaType,
 } from "@/features/llm/utils/media-type-utils";
 import type { IAssetStorageService } from "@/features/s3/service/asset-storage-service";
@@ -21,7 +22,7 @@ import {
 import { tempAssetTooLargeError } from "@/features/s3/temp-asset-size";
 import type { Identity } from "@/server/api/identity";
 import { BadUserInputError, ServiceUnavailableError } from "@/shared/errors";
-import { mediaTypeCharset } from "@/shared/media-type";
+import { mediaTypeCharset, mediaTypeEssence } from "@/shared/media-type";
 import { BodyTooLargeError, readCappedBody } from "@/shared/read-capped-body";
 
 /** What a turn needs to read the caller's own uploads. */
@@ -42,6 +43,29 @@ function refusedFileError(): BadUserInputError {
     "messages has a file URL that is not one of your uploads",
     "messages",
     "Upload the file and send its download URL. Only images and PDFs may be linked from elsewhere.",
+  );
+}
+
+function unreadableFileError(mediaType: string): BadUserInputError {
+  return new BadUserInputError(
+    `messages has a file of a type the assistant cannot read: ${mediaType}`,
+    "messages",
+    "Start a new conversation and attach a CSV, OFX, QIF, PDF, JPEG, PNG, GIF or WEBP file. Save a spreadsheet as CSV first.",
+  );
+}
+
+/**
+ * Whether a type names an image format the models do not read (HEIC, TIFF,
+ * SVG). `image` and `image/*` name no format, and `image/jpg` is a common
+ * misspelling of JPEG, so the provider reads those.
+ */
+function isUnreadableImage(mediaType: string): boolean {
+  const type = mediaTypeEssence(mediaType);
+  return (
+    type !== undefined &&
+    type.startsWith("image/") &&
+    type !== "image/jpg" &&
+    !MODEL_IMAGE_TYPES.has(type)
   );
 }
 
@@ -78,11 +102,7 @@ function readableMediaType(declared: string, { pathname }: URL): string {
   if (mediaType && !isUnreadableFile("", mediaType)) return mediaType;
   const named = uploadedMediaType(undefined, pathname);
   if (named && !isUnreadableFile("", named)) return named;
-  throw new BadUserInputError(
-    `messages has a file of a type the assistant cannot read: ${mediaType ?? declared}`,
-    "messages",
-    "Start a new conversation and attach a CSV, OFX, QIF, PDF, JPEG, PNG, GIF or WEBP file. Save a spreadsheet as CSV first.",
-  );
+  throw unreadableFileError(mediaType ?? declared);
 }
 
 /**
@@ -157,9 +177,10 @@ async function readTextFile(
 /**
  * The conversation with each text file (CSV, OFX, plain text) replaced by its
  * content as a text part, since the providers take only images and PDFs as
- * files. A file that is neither, and a URL that is not the caller's own
- * upload, are refused before anything is downloaded. Each file is read once a
- * turn, one after another, within one byte budget and one deadline.
+ * files. A file that is neither, an image in a format the models do not read,
+ * and a URL that is not the caller's own upload, are refused before anything
+ * is downloaded. Each file is read once a turn, one after another, within one
+ * byte budget and one deadline.
  */
 export async function inlineTextFiles(
   messages: ModelMessage[],
@@ -173,7 +194,10 @@ export async function inlineTextFiles(
   for (const { role, content } of messages) {
     if (role !== "user" || typeof content === "string") continue;
     for (const part of content) {
-      if (part.type !== "file" || isReadByProvider(part.mediaType)) continue;
+      if (part.type !== "file") continue;
+      if (isUnreadableImage(part.mediaType))
+        throw unreadableFileError(part.mediaType);
+      if (isReadByProvider(part.mediaType)) continue;
       const url = fileUrlOf(part);
       if (!url) continue;
       const mediaType = readableMediaType(part.mediaType, url);

@@ -22,7 +22,9 @@ function sizedFile(name: string, size: number, type = "text/csv"): File {
 }
 
 const TOO_LARGE = "Attachments can be up to 20 MB.";
-const createStagedEntries = (files: File[]) => stage(files, TOO_LARGE);
+const UNREADABLE = "This file type can't be read.";
+const createStagedEntries = (files: File[]) =>
+  stage(files, { unreadable: UNREADABLE, tooLarge: TOO_LARGE });
 
 describe("staged attachment identity", () => {
   beforeEach(() => {
@@ -110,13 +112,10 @@ describe("attachment size limit", () => {
   });
 
   it("stages a file over the limit already refused, with the reason and no upload", () => {
-    const [over, atLimit] = stage(
-      [
-        sizedFile("scan.png", MAX_ATTACHMENT_BYTES + 1, "image/png"),
-        sizedFile("statement.csv", MAX_ATTACHMENT_BYTES),
-      ],
-      TOO_LARGE,
-    );
+    const [over, atLimit] = createStagedEntries([
+      sizedFile("scan.png", MAX_ATTACHMENT_BYTES + 1, "image/png"),
+      sizedFile("statement.csv", MAX_ATTACHMENT_BYTES),
+    ]);
 
     expect(over).toMatchObject({
       uploading: false,
@@ -130,5 +129,61 @@ describe("attachment size limit", () => {
     expect(atLimit.uploading).toBe(true);
     expect(atLimit.error).toBeUndefined();
     expect(atLimit.refused).toBeUndefined();
+  });
+});
+
+const XLSX =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+describe("attachment types", () => {
+  it.each([
+    ["photo.heic", "image/heic"],
+    ["photo.HEIC", ""],
+    ["scan.tiff", "image/tiff"],
+    ["logo.svg", "image/svg+xml"],
+    ["scan.bmp", "image/bmp"],
+    ["may.xlsx", XLSX],
+    ["may.xls", "application/vnd.ms-excel"],
+    ["may.xlsx", ""],
+    ["statement", ""],
+  ])("stages %s (%s) already refused, with the reason", (name, type) => {
+    const [entry] = createStagedEntries([new File(["x"], name, { type })]);
+
+    expect(entry).toMatchObject({
+      uploading: false,
+      error: UNREADABLE,
+      refused: true,
+    });
+    expect(entry.previewObjectUrl).toBeUndefined();
+  });
+
+  it.each([
+    ["receipt.jpg", "image/jpeg"],
+    ["receipt.jpg", "image/jpg"],
+    ["receipt.JPG", ""],
+    ["receipt.png", "image/png"],
+    ["receipt.gif", "image/gif"],
+    ["receipt.webp", "image/webp"],
+    ["may.pdf", "application/pdf"],
+    ["may.csv", "text/csv"],
+    // Windows gives a CSV Excel's type, and browsers give an OFX none.
+    ["may.csv", "application/vnd.ms-excel"],
+    ["may.ofx", ""],
+    ["MAY.QFX", ""],
+    ["may.qfx", "application/vnd.intu.qfx"],
+    ["may.qif", ""],
+    ["notes.md", "text/markdown"],
+  ])("uploads %s (%s)", (name, type) => {
+    const [entry] = createStagedEntries([new File(["x"], name, { type })]);
+
+    expect(entry).toMatchObject({ uploading: true });
+    expect(entry.refused).toBeUndefined();
+  });
+
+  it("names the type of a file that is also too large", () => {
+    const [entry] = createStagedEntries([
+      sizedFile("scan.tiff", MAX_ATTACHMENT_BYTES + 1, "image/tiff"),
+    ]);
+    expect(entry.error).toBe(UNREADABLE);
   });
 });

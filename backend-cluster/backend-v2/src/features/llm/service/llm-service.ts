@@ -39,6 +39,7 @@ import { mediaTypeCharset } from "@/shared/media-type";
 import { BodyTooLargeError } from "@/shared/read-capped-body";
 import {
   isUnreadableFile,
+  MODEL_IMAGE_TYPES,
   statementMediaType,
   uploadedMediaType,
 } from "../utils/media-type-utils";
@@ -51,14 +52,6 @@ import { logger } from "@/shared/logger";
 
 /** The output cap the raw proxy sends when a request names none (w3-routine/m52/t001). */
 const DEFAULT_PROXY_MAX_COMPLETION_TOKENS = 1500;
-
-/** Image formats the parsing models read. */
-const MODEL_IMAGE_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-]);
 
 /** Receipt formats the parsing models accept. */
 const RECEIPT_CONTENT_TYPES = new Set([

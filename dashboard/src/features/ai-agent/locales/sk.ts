@@ -186,6 +186,12 @@ const skAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "Tento typ súboru sa nedá prečítať. Priložte súbor PDF, CSV, OFX, JPEG, PNG, GIF alebo WebP. Tabuľku najprv uložte ako CSV a obrázok v inom formáte ako JPEG alebo PNG.",
+    description:
+      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.attachmentTooLarge": {
     message:
       "Prílohy môžu mať najviac {limit}. Exportujte kratšie obdobie alebo uložte sken či fotografiu v nižšom rozlíšení.",

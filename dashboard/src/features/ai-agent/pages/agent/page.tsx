@@ -273,12 +273,12 @@ export function AgentPageImpl() {
 
   const handleFilesSelected = (files: File[]) => {
     if (isSignedOut) return;
-    const newEntries = createStagedEntries(
-      files,
-      t("aiAgent.attachmentTooLarge", {
+    const newEntries = createStagedEntries(files, {
+      unreadable: t("aiAgent.attachmentUnreadable"),
+      tooLarge: t("aiAgent.attachmentTooLarge", {
         limit: formatFileSize(MAX_ATTACHMENT_BYTES, i18n.language),
       }),
-    );
+    });
     setStagedFiles((prev) => [...prev, ...newEntries]);
 
     for (const entry of newEntries) {

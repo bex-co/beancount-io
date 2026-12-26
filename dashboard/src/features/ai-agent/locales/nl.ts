@@ -185,6 +185,12 @@ const nlAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "Dit bestandstype kan niet worden gelezen. Voeg een PDF-, CSV-, OFX-, JPEG-, PNG-, GIF- of WebP-bestand bij. Sla een spreadsheet eerst op als CSV, of een afbeelding in een ander formaat als JPEG of PNG.",
+    description:
+      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.attachmentTooLarge": {
     message:
       "Bijlagen mogen maximaal {limit} zijn. Exporteer een kortere periode, of sla de scan of foto op in een lagere resolutie.",

@@ -564,24 +564,27 @@ describe("the files a turn reads", () => {
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ],
     ["xls", "application/vnd.ms-excel"],
-  ])(
-    "refuses an %s workbook before the model",
-    async (extension, mediaType) => {
-      const f = await setup();
-      const fetched = storage(() => "unused");
-      const url = await presign(
-        f,
-        `tmp/usr_alice/2026-12-01-abcdefgh.${extension}`,
-      );
+    ["heic", "image/heic"],
+    ["heif", "Image/HEIF; charset=binary"],
+    ["tiff", "image/tiff"],
+    ["svg", "image/svg+xml"],
+    ["bmp", "image/bmp"],
+    ["heic", "application/octet-stream"],
+  ])("refuses %s (%s) before the model", async (extension, mediaType) => {
+    const f = await setup();
+    const fetched = storage(() => "unused");
+    const url = await presign(
+      f,
+      `tmp/usr_alice/2026-12-01-abcdefgh.${extension}`,
+    );
 
-      await f.ask(withFiles(file(url, mediaType)));
+    await f.ask(withFiles(file(url, mediaType)));
 
-      expect(f.refusals).toEqual([expect.any(BadUserInputError)]);
-      expect(fetched).not.toHaveBeenCalled();
-      expect(f.provider.bodies).toHaveLength(0);
-      expect(f.count()).toBe(5_000);
-    },
-  );
+    expect(f.refusals).toEqual([expect.any(BadUserInputError)]);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(f.provider.bodies).toHaveLength(0);
+    expect(f.count()).toBe(5_000);
+  });
 
   it("refuses a text file whose bytes are not text", async () => {
     const f = await setup();
@@ -604,7 +607,13 @@ describe("the files a turn reads", () => {
   });
 
   it.each([
-    ["image", "https://x.test/a.png", "image/png"],
+    ["JPEG", "https://x.test/a.jpeg", "image/jpeg"],
+    ["image/jpg", "https://x.test/a.jpg", "image/jpg"],
+    ["PNG", "https://x.test/a.png", "image/png"],
+    ["GIF", "https://x.test/a.gif", "image/gif"],
+    ["WebP", "https://x.test/a.webp", "image/webp"],
+    ["image of no named format", "https://x.test/a", "image"],
+    ["image/*", "https://x.test/b", "image/*"],
     ["PDF", "https://x.test/a.pdf", "application/pdf"],
   ])(
     "passes an external %s to the provider as its URL",

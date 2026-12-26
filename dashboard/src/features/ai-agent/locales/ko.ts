@@ -182,6 +182,12 @@ const koAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "이 파일 형식은 읽을 수 없습니다. PDF, CSV, OFX, JPEG, PNG, GIF 또는 WebP 파일을 첨부하세요. 스프레드시트는 CSV로, 다른 형식의 이미지는 JPEG 또는 PNG로 먼저 저장하세요.",
+    description:
+      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.attachmentTooLarge": {
     message:
       "첨부 파일은 최대 {limit}까지 가능합니다. 더 짧은 기간으로 내보내거나 스캔본 또는 사진을 더 낮은 해상도로 저장하세요.",

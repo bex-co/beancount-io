@@ -183,6 +183,12 @@ const zhAiAgent: Record<string, TranslationEntry> = {
     description:
       "Visible and announced attachment failure with the file name and localized reason",
   },
+  "aiAgent.attachmentUnreadable": {
+    message:
+      "无法读取此类型的文件。请附加 PDF、CSV、OFX、JPEG、PNG、GIF 或 WebP 文件。请先将电子表格保存为 CSV，或将其他格式的图像保存为 JPEG 或 PNG。",
+    description:
+      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+  },
   "aiAgent.attachmentTooLarge": {
     message:
       "附件最大为 {limit}。请导出较短的日期范围，或以较低的分辨率保存扫描件或照片。",

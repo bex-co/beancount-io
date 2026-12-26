@@ -12,6 +12,26 @@ export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 export const ATTACHMENT_ACCEPT =
   "image/jpeg,image/png,image/gif,image/webp,.pdf,.csv,.ofx,.qfx";
 
+/** The image types the API passes to the model; it refuses any other. */
+const READABLE_IMAGE_TYPE = /^image\/(?:jpe?g|png|gif|webp)$/;
+const READABLE_TYPE =
+  /^(?:text\/.+|application\/(?:pdf|json|xml|x-ofx|vnd\.intu\.qfx|(?:x-)?qif))$/;
+const READABLE_EXTENSION =
+  /\.(?:pdf|csv|ofx|qfx|qif|txt|text|json|xml|jpe?g|png|gif|webp)$/i;
+
+/**
+ * Whether the API reads this file, by backend-v2's rule (`agent-file-parts`):
+ * an image by its type, any other file by its type or its extension. Browsers
+ * give an OFX no type, and Windows gives a CSV Excel's. The check is needed
+ * because the picker's "All files" skips `ATTACHMENT_ACCEPT`.
+ */
+function isReadableFile({ name, type }: File): boolean {
+  const mediaType = type.split(";")[0].trim().toLowerCase();
+  if (mediaType.startsWith("image/"))
+    return READABLE_IMAGE_TYPE.test(mediaType);
+  return READABLE_TYPE.test(mediaType) || READABLE_EXTENSION.test(name);
+}
+
 export interface StagedFile {
   /** Stable identity for upload callbacks and chip keys across removals. */
   id: string;
@@ -22,7 +42,7 @@ export interface StagedFile {
   previewObjectUrl?: string;
   uploading: boolean;
   error?: string;
-  /** Refused before upload (over `MAX_ATTACHMENT_BYTES`): trying again cannot help. */
+  /** Refused before upload (its type or its size): trying again cannot help. */
   refused?: boolean;
 }
 
@@ -34,17 +54,23 @@ export function resetStagedFileIdCounterForTests(): void {
 }
 
 /**
- * Stage chosen files. One over `MAX_ATTACHMENT_BYTES` is staged already
- * refused, with `tooLarge` as its reason, so it is never uploaded.
+ * Stage chosen files. One the assistant cannot read, or one over
+ * `MAX_ATTACHMENT_BYTES`, is staged already refused with its reason, so it is
+ * never uploaded.
  */
 export function createStagedEntries(
   files: File[],
-  tooLarge: string,
+  reasons: { unreadable: string; tooLarge: string },
 ): StagedFile[] {
   return files.map((file) => {
     const id = `staged-${++stagedFileIdCounter}`;
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      return { id, file, uploading: false, error: tooLarge, refused: true };
+    const refusal = !isReadableFile(file)
+      ? reasons.unreadable
+      : file.size > MAX_ATTACHMENT_BYTES
+        ? reasons.tooLarge
+        : undefined;
+    if (refusal !== undefined) {
+      return { id, file, uploading: false, error: refusal, refused: true };
     }
     return {
       id,
