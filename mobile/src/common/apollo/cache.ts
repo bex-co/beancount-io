@@ -48,7 +48,9 @@ export const cache = new InMemoryCache({
         // the field (w23-routine/319). Each write replaced the other's rows, so
         // the two would send each other back to the network. A row merges with
         // the cached row of the same account; the incoming list still decides
-        // which accounts there are, in its order.
+        // which accounts there are, in its order. An account opened again after
+        // its close has a row for each open, always in one order, so its first
+        // row merges with the first and so on (w23-routine/542).
         getLedgerAccountDirectives: {
           merge(
             existing: readonly Row[] | undefined,
@@ -56,15 +58,18 @@ export const cache = new InMemoryCache({
             { readField, mergeObjects },
           ) {
             if (!existing) return incoming;
-            const before = new Map<string, Row>();
+            const before = new Map<string, Row[]>();
             for (const row of existing) {
               const account = readField<string>("account", row);
-              if (typeof account === "string") before.set(account, row);
+              if (typeof account !== "string") continue;
+              before.set(account, [...(before.get(account) ?? []), row]);
             }
             return incoming.map((row) => {
               const account = readField<string>("account", row);
               const cached =
-                typeof account === "string" ? before.get(account) : undefined;
+                typeof account === "string"
+                  ? before.get(account)?.shift()
+                  : undefined;
               return cached ? mergeObjects(cached, row) : row;
             });
           },

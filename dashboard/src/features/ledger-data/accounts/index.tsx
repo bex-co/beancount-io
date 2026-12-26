@@ -9,6 +9,7 @@ import {
 import { useTranslations } from "@/common/hooks/use-translations";
 import { foldAccountSearch } from "@/common/lib/beancount/account-search";
 import { compareCurrencyCodes } from "@/common/lib/beancount/currency-amount";
+import { opensOn } from "@/common/lib/beancount/account-availability";
 import {
   Link,
   useHydrated,
@@ -777,8 +778,8 @@ export default function LedgerAccountsPage({
   );
 
   const accounts = useMemo(
-    () => data?.getLedgerAccountDirectives ?? [],
-    [data],
+    () => [...opensOn(data?.getLedgerAccountDirectives ?? [], today).values()],
+    [data, today],
   );
   const accountGroups = useMemo(
     () => groupByType(accounts, accountTypes),

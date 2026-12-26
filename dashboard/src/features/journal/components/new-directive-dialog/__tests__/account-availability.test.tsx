@@ -15,6 +15,11 @@ const directives = [
   { account: "Assets:Future", openedAt: "2027-01-01", closedAt: null },
   { account: closedAccount, openedAt: "2026-01-01", closedAt: "2026-06-30" },
   { account: laterAccount, openedAt: "2027-01-01", closedAt: null },
+  // Opened again after its close, the latest open first, as the server lists it.
+  { account: "Assets:Again", openedAt: "2026-09-01", closedAt: null },
+  { account: "Assets:Again", openedAt: "2026-01-01", closedAt: "2026-06-30" },
+  { account: "Assets:Twice", openedAt: "2026-09-01", closedAt: null },
+  { account: "Assets:Twice", openedAt: "2026-01-01", closedAt: null },
 ];
 
 vi.mock("@apollo/client/react", () => ({
@@ -260,6 +265,48 @@ describe("New Entry refuses accounts the ledger would reject (w3-routine/560)", 
     });
     expect(entries[1].type).toBe("TRANSACTION");
   });
+});
+
+describe("an account opened again after its close (w23-routine/542)", () => {
+  it("is offered, once, and taken on the days one of its opens lasts", async () => {
+    render(<NoteForm ledgerId="owner/ledger" />);
+    const date = screen.getByRole("textbox", { name: "Date" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Note content" }), {
+      target: { value: "statement" },
+    });
+    for (const [day, refusal] of [
+      ["2026-03-15", null],
+      ["2026-07-15", "was closed on 2026-06-30, before this entry."],
+      ["2026-09-08", null],
+      ["2025-12-31", "opens on 2026-01-01, after this entry."],
+    ] as const) {
+      fireEvent.change(date, { target: { value: day } });
+      setAccount("Assets:Agai");
+      const offered = screen
+        .queryAllByRole("option")
+        .map((option) => option.textContent);
+      expect([day, offered]).toEqual([day, refusal ? [] : ["Assets:Again"]]);
+
+      setAccount("Assets:Again");
+      const submit = screen.getByRole("button", { name: "Create Note Entry" });
+      if (refusal) {
+        expect(
+          await screen.findByText(`Assets:Again ${refusal}`),
+        ).toBeInTheDocument();
+        expect(submit).toBeDisabled();
+      } else {
+        await waitFor(() => expect(submit).toBeEnabled());
+      }
+    }
+  });
+});
+
+it("offers an account opened twice without a close once (w23-routine/542)", () => {
+  render(<NoteForm ledgerId="owner/ledger" />);
+  setAccount("Assets:Twic");
+  expect(
+    screen.getAllByRole("option").map((option) => option.textContent),
+  ).toEqual(["Assets:Twice"]);
 });
 
 describe("New Entry account suggestions use the entry date", () => {

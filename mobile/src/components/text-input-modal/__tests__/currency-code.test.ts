@@ -57,7 +57,10 @@ const FORMS = [
       "@/common/hooks/use-account-close-dates": {
         useAccountCloseDates: () => ({ openedOn: new Map() }),
       },
-      "@/common/account-close-dates": { closedBeforeDate: () => undefined },
+      "@/common/account-close-dates": {
+        closedBeforeDate: () => undefined,
+        datesOn: () => ({}),
+      },
       "@/common/hooks/use-account-open-currencies": {
         useAccountOpenCurrencies: () => new Map(),
       },

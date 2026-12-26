@@ -41,12 +41,14 @@ interface HeaderBudget {
 }
 
 /**
- * An `open` a budget's currency is judged against: the account, the
- * currencies it names (none: any currency), and where it is, as `main.bean:3`
- * or `entry 1 of this call`; a plugin's open has no place (w1/444).
+ * An `open` a budget's currency is judged against: the account, its
+ * `YYYY-MM-DD` date, the currencies it names (none: any currency), and where
+ * it is, as `main.bean:3` or `entry 1 of this call`; a plugin's open has no
+ * place (w1/444).
  */
 export interface BudgetOpen {
   readonly account: string;
+  readonly date: string;
   readonly currencies: readonly string[];
   /** The file it is written in, for an open the ledger already has. */
   readonly path?: string;
@@ -167,25 +169,25 @@ function closeFromHeader(
 }
 
 /**
- * An `open` header's account and the currencies it names after it, past its
- * booking string and comment; none means the account takes any currency.
+ * An `open` header's account and date, and the currencies it names after them,
+ * past its booking string and comment; none means the account takes any
+ * currency.
  */
 function openFromHeader(
   header: string,
-): { account: string; currencies: string[] } | undefined {
+): { account: string; date: string; currencies: string[] } | undefined {
   const match = OPEN_ACCOUNT.exec(header);
   const account = match?.[4];
   if (!match || !account || !ACCOUNT_START.test(account)) return undefined;
-  if (normalizeIsoDate(match[1], match[2], match[3]) === undefined) {
-    return undefined;
-  }
+  const date = normalizeIsoDate(match[1], match[2], match[3]);
+  if (date === undefined) return undefined;
   const currencies = header
     .slice(match[0].length)
     .replace(/"[^"]*"/g, " ")
     .split(";")[0]
     .split(/[\s,]+/)
     .filter(Boolean);
-  return { account, currencies };
+  return { account, date, currencies };
 }
 
 /**
@@ -292,8 +294,8 @@ const placeOf = ({ source }: JournalOpenPublic | JournalClosePublic) =>
   };
 
 /**
- * The ledger's `open` directives at or under `account`, each with the
- * currencies it names and its `file:line` (w1/444).
+ * The ledger's `open` directives at or under `account`, each with its date,
+ * the currencies it names and its `file:line` (w1/444).
  */
 export async function ledgerOpensUnder(
   favaApiClient: Pick<BudgetAccountsFavaClient, "journal">,
@@ -311,6 +313,7 @@ export async function ledgerOpensUnder(
   );
   return opens.map((open) => ({
     account: open.account,
+    date: open.date,
     currencies: open.currencies ?? [],
     ...placeOf(open),
   }));
@@ -424,15 +427,24 @@ export function unmatchedBudgetCurrency(
 
 /**
  * The accounts `closes` close on or before `day`, each with its first such
- * close: Beancount refuses every posting to one after it (w1/468).
+ * close: Beancount refuses every posting to one after it (w1/468). A close
+ * that one of `opens` follows is not one of them: the account takes postings
+ * again from that day, which a budget dated `day` counts (w23-routine/542).
  */
 function closedBy(
   day: string,
   closes: readonly BudgetClose[],
+  opens: readonly { account: string; date: string }[],
 ): Map<string, BudgetClose> {
+  const lastOpen = new Map<string, string>();
+  for (const { account, date } of opens)
+    if (date > (lastOpen.get(account) ?? "")) lastOpen.set(account, date);
   const first = new Map<string, BudgetClose>();
   for (const close of closes)
-    if (close.date <= day) {
+    if (
+      close.date <= day &&
+      close.date >= (lastOpen.get(close.account) ?? "")
+    ) {
       const known = first.get(close.account);
       if (!known || close.date < known.date) first.set(close.account, close);
     }
@@ -441,16 +453,17 @@ function closedBy(
 
 /**
  * The opens a budget dated `day` can match spending on: those whose account
- * `closes` does not close on or before it (the CLI's `budget_live_opens`,
- * w1/467). A budget on an account with no date judges every open.
+ * `closes` does not close on or before it, unless it is opened again after
+ * (the CLI's `budget_live_opens`, w1/467). A budget with no date judges every
+ * open.
  */
-export function liveOpens<T extends { account: string }>(
+export function liveOpens<T extends { account: string; date: string }>(
   opens: readonly T[],
   day: string | undefined,
   closes: readonly BudgetClose[],
 ): T[] {
   if (day === undefined) return [...opens];
-  const closed = closedBy(day, closes);
+  const closed = closedBy(day, closes, opens);
   return opens.filter(({ account }) => !closed.has(account));
 }
 
@@ -463,14 +476,28 @@ export function liveOpens<T extends { account: string }>(
  * after its `close`, so such a budget reads 0 actual against its whole amount
  * every period from its date on. Names each close where it is, and the
  * accounts beside it still open on `day` (w1/468).
+ *
+ * `readOpens` reads the opens under the account's root. Only a refusal asks
+ * for them, since an account opened again takes it back (w23-routine/542).
  */
-export function closedBudgetAccount(
+export async function closedBudgetAccount(
   account: string,
   day: string,
   opened: readonly string[],
   closes: readonly BudgetClose[],
+  readOpens: () => Promise<readonly BudgetOpen[]>,
+): Promise<{ reason: string; remedy: string } | undefined> {
+  const refusal = (opens: readonly BudgetOpen[]) =>
+    closedRefusal(account, day, opened, closedBy(day, closes, opens));
+  return refusal([]) && refusal(await readOpens());
+}
+
+function closedRefusal(
+  account: string,
+  day: string,
+  opened: readonly string[],
+  closed: ReadonlyMap<string, BudgetClose>,
 ): { reason: string; remedy: string } | undefined {
-  const closed = closedBy(day, closes);
   const live = opened.filter((name) => !closed.has(name));
   if (!opened.some(under(account)) || live.some(under(account)))
     return undefined;
@@ -574,7 +601,16 @@ export async function checkBudgetAccountsExist(params: {
       const ended =
         date === undefined
           ? undefined
-          : closedBudgetAccount(account, date, opened, closes);
+          : await closedBudgetAccount(
+              account,
+              date,
+              opened,
+              closes,
+              async () => [
+                ...(await opensUnder(rootOf(account))),
+                ...openedInCall,
+              ],
+            );
       if (ended !== undefined)
         return [
           new ValidationError(
@@ -641,17 +677,22 @@ function nearestUnder(account: string, names: readonly string[]): string[] {
 /**
  * The `custom "budget"` directives a whole ledger file declares, each with
  * the 1-based line its directive starts on, its account, date and currency;
- * its `open` directives with the currencies each names; and its `close`
- * directives with their dates: what a file write adds or orphans is read from
- * these (w31-routine/168, w31-routine/169, w1/444, w1/468).
+ * its `open` directives with their dates and the currencies each names; and
+ * its `close` directives with their dates: what a file write adds or orphans
+ * is read from these (w31-routine/168, w31-routine/169, w1/444, w1/468).
  */
 export function fileBudgetAccounts(text: string): {
   budgets: ({ line: number } & HeaderBudget)[];
-  opens: { line: number; account: string; currencies: string[] }[];
+  opens: {
+    line: number;
+    account: string;
+    date: string;
+    currencies: string[];
+  }[];
   closes: { line: number; account: string; date: string }[];
 } {
   const budgets: ({ line: number } & HeaderBudget)[] = [];
-  const opens: { line: number; account: string; currencies: string[] }[] = [];
+  const opens: ReturnType<typeof fileBudgetAccounts>["opens"] = [];
   const closes: { line: number; account: string; date: string }[] = [];
   for (const { line, kind, header } of directiveHeaders(text)) {
     if (kind === "Open") {

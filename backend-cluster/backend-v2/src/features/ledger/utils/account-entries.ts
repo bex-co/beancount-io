@@ -76,16 +76,47 @@ export async function getAllCloseEntries(
   );
 }
 
+/**
+ * The close that ends each `open`: its account's first on that day or later;
+ * none while the account is still open. An `open` after a close starts the
+ * account again, and one on the day of the close does not, since a day's opens
+ * come before its closes (stock's rule, w23-routine/538 and 542).
+ */
+export function closeEnding<T extends { account: string; date: string }>(
+  closes: readonly T[],
+): (open: { account: string; date: string }) => T | undefined {
+  const byAccount = new Map<string, T[]>();
+  for (const close of [...closes].sort((a, b) =>
+    a.date < b.date ? -1 : a.date > b.date ? 1 : 0,
+  )) {
+    const known = byAccount.get(close.account);
+    if (known) known.push(close);
+    else byAccount.set(close.account, [close]);
+  }
+  return ({ account, date }) =>
+    byAccount.get(account)?.find((close) => close.date >= date);
+}
+
+/**
+ * How many postings each account has; none are known for a ledger BQL cannot
+ * read (`amortize_over` spreading a purchase into an `AVERAGE` account), whose
+ * accounts still list (w23-routine/541).
+ */
 export async function getAccountEntryCounts(
   client: FavaApiClient,
   owner: string,
   repoName: string,
 ): Promise<Map<string, number>> {
-  const response = await client.shell.queryShellPost(owner, repoName, {
-    query: "SELECT account, count(account) ORDER BY account",
-  });
+  const response = await client.shell
+    .queryShellPost(owner, repoName, {
+      query: "SELECT account, count(account) ORDER BY account",
+    })
+    .catch((error: unknown) => {
+      if (error instanceof FavaApiError && error.status === 400) return null;
+      throw error;
+    });
 
-  const result = response.data?.data?.result;
+  const result = response?.data?.data?.result;
   if (!result || !("rows" in result)) {
     return new Map();
   }

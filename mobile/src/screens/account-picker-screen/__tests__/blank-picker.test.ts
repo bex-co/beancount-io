@@ -37,6 +37,39 @@ const says = (picker: ReturnType<typeof pick>) => {
   return [text, row];
 };
 
+// w23-routine/542: the picker had no row for it on any day after the close.
+describe("an account opened again after its close", () => {
+  const opens = [
+    { ...RENT, openedAt: "2026-09-01", closedAt: undefined },
+    RENT,
+    BANK,
+  ];
+  const picker = (type: string, on: string) =>
+    openPicker({
+      accounts: [BANK.account, RENT.account],
+      directives: opens,
+      params: { type, entryDate: on },
+    });
+
+  it("is offered on a day it is open, and once", () => {
+    for (const on of [TODAY, "2026-09-01", "2026-06-30", "2026-03-15"]) {
+      expect([on, ...picker("expense", on).rows()]).toEqual([
+        on,
+        BANK.account,
+        RENT.account,
+      ]);
+    }
+  });
+
+  it("is not offered between its opens, and says so when searched for", () => {
+    expect(picker("expense", "2026-07-15").rows()).toEqual([BANK.account]);
+    expect(says(picker("budget", "2026-07-15"))).toEqual([
+      "accountPickerBudgetOpensLater 2026-09-01",
+      undefined,
+    ]);
+  });
+});
+
 describe("a budget's picker with nothing to offer", () => {
   it("says the ledger has no income or expense account, and opens one", () => {
     expect(says(pick("budget", [BANK, CARD]))).toEqual([

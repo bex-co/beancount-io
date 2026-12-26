@@ -1,3 +1,4 @@
+import { opensOn } from "@/common/lib/beancount/account-availability";
 import { isZeroStatementAmount } from "@/features/reports/export/presentation";
 import { accountClosedInStatement } from "../../balance-sheet/utils";
 import type { CashAccountSnapshot, InvalidCashFlowRoleValue } from "./model";
@@ -62,7 +63,8 @@ export function joinCashAccountStatus(
   directives: AccountDirectiveLike[],
   invalidRoleValues: InvalidCashFlowRoleValue[] = [],
 ): CashAccountStatusRow[] {
-  const byAccount = new Map(directives.map((item) => [item.account, item]));
+  // The last open says whether an account opened again stays open.
+  const byAccount = opensOn(directives, "9999-12-31");
   const invalidByAccount = new Map(
     invalidRoleValues.map((item) => [item.account, item.value]),
   );

@@ -390,7 +390,13 @@ describe("unopenedBudgets with loaded and unloaded files (w31-routine/549)", () 
     accounts?: string[];
     opensUnder?: Record<
       string,
-      { account: string; currencies: string[]; path?: string; where?: string }[]
+      {
+        account: string;
+        date?: string;
+        currencies: string[];
+        path?: string;
+        where?: string;
+      }[]
     >;
     closesUnder?: Record<
       string,
@@ -440,8 +446,8 @@ describe("unopenedBudgets with loaded and unloaded files (w31-routine/549)", () 
           async () =>
             opts.accounts ?? ["Expenses:Food:Groceries", "Expenses:Rent"],
         ),
-        getOpensUnder: jest.fn(
-          async (_owner, _name, account) =>
+        getOpensUnder: jest.fn(async (_owner, _name, account) =>
+          (
             opts.opensUnder?.[account] ?? [
               {
                 account: "Expenses:Food:Groceries",
@@ -449,7 +455,8 @@ describe("unopenedBudgets with loaded and unloaded files (w31-routine/549)", () 
                 path: "main.bean",
                 where: "main.bean:1",
               },
-            ],
+            ]
+          ).map((open) => ({ date: "2020-01-01", ...open })),
         ),
         getClosesUnder: jest.fn(
           async (_owner, _name, root) =>
@@ -1075,6 +1082,78 @@ describe("unopenedBudgets with loaded and unloaded files (w31-routine/549)", () 
         },
       ]);
     }
+  });
+
+  // w23-routine/542: the close counted whatever opened the account after it.
+  describe("a budget on an account opened again after its close", () => {
+    const CLOSED = [
+      "2026-01-01 open Expenses:Rent USD",
+      "2026-03-31 close Expenses:Rent",
+      "",
+    ].join("\n");
+    const REOPEN = "2026-09-01 open Expenses:Rent USD\n";
+    const LATE = `${BUDGET("Expenses:Rent", "USD", "2026-10-15")}\n`;
+    const added = (
+      files: Record<string, string>,
+      overlays: { path: string; content: string }[],
+      opensUnder?: Parameters<typeof budgetServices>[0]["opensUnder"],
+    ) =>
+      unopenedBudgets(
+        budgetServices({
+          files,
+          loadedBefore: Object.keys(files),
+          accounts: ["Expenses:Rent"],
+          opensUnder,
+        }),
+        identity,
+        "alice/main",
+        overlays,
+      );
+
+    it("is accepted when the same file opens it again, and refused when it does not", async () => {
+      const files = { "main.bean": CLOSED };
+      expect(
+        await added(files, [
+          { path: "main.bean", content: `${CLOSED}${REOPEN}${LATE}` },
+        ]),
+      ).toEqual([]);
+      expect(
+        await added(files, [
+          { path: "main.bean", content: `${CLOSED}${LATE}` },
+        ]),
+      ).toEqual([
+        {
+          message: expect.stringContaining(
+            "budget account Expenses:Rent is closed on 2026-03-31 at main.bean:2",
+          ),
+          source: expect.stringContaining("main.bean:"),
+        },
+      ]);
+    });
+
+    it("is accepted when another loaded file opens it again", async () => {
+      const files = { "main.bean": `${CLOSED}${REOPEN}`, "budgets.bean": "" };
+      expect(
+        await added(files, [{ path: "budgets.bean", content: LATE }], {
+          Expenses: [
+            {
+              account: "Expenses:Rent",
+              date: "2026-09-01",
+              currencies: ["USD"],
+              path: "main.bean",
+              where: "main.bean:3",
+            },
+          ],
+          "Expenses:Rent": [
+            {
+              account: "Expenses:Rent",
+              currencies: ["USD"],
+              path: "main.bean",
+            },
+          ],
+        }),
+      ).toEqual([]);
+    });
   });
 
   // w31-routine/603: unmatchedBudgetCurrency must run for new or forward-dated

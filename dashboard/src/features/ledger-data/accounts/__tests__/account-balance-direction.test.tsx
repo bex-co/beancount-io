@@ -113,7 +113,7 @@ afterEach(() => {
   clients.splice(0).forEach((client) => client.stop());
 });
 
-async function setup(language: "en" | "fa") {
+async function setup(language: "en" | "fa", rows: object[] = accounts) {
   const requests: Array<{ name: string; variables: Record<string, unknown> }> =
     [];
   const client = new ApolloClient({
@@ -131,7 +131,7 @@ async function setup(language: "en" | "fa") {
             );
             return;
           }
-          observer.next({ data: { getLedgerAccountDirectives: accounts } });
+          observer.next({ data: { getLedgerAccountDirectives: rows } });
           observer.complete();
         }),
     ),
@@ -253,6 +253,45 @@ describe("account balance reading direction", () => {
       ]);
     },
   );
+});
+
+// w23-routine/542: two rows under one name, both "Closed", and a parent whose
+// total counted the account twice.
+describe("an account opened again after its close", () => {
+  const bank = (dates: object) => ({ ...accounts[0], ...dates });
+  const first = { openedAt: "2025-01-01", closedAt: "2025-06-30" };
+  const listed = async (...dates: object[]) => {
+    const parent = { ...accounts[1], account: "Assets:بانک" };
+    const { table } = await setup("en", [...dates.map(bank), parent]);
+    const names = within(table).getAllByRole("link", { name: accountName });
+    const [row, above] = [accountName, "Assets:بانک"].map((name) =>
+      table.querySelector(`[title="${name}"]`)!.closest("tr"),
+    );
+    return {
+      count: names.length,
+      closed: within(row!).queryAllByText(/closed/i).length > 0,
+      above: within(above!).getAllByRole("cell")[3]!.textContent,
+    };
+  };
+
+  it("has one row, open while its last open lasts", async () => {
+    const again = await listed({ openedAt: "2025-09-01" }, first);
+    expect(again).toMatchObject({ count: 1, closed: false });
+    expect(again.above).toContain("-33.71 USD");
+    cleanup();
+    const closedAgain = { openedAt: "2025-09-01", closedAt: "2025-10-31" };
+    expect(await listed(closedAgain, first)).toMatchObject({
+      count: 1,
+      closed: true,
+    });
+  });
+
+  it("stays closed until the day it opens again", async () => {
+    expect(await listed({ openedAt: "2999-01-01" }, first)).toMatchObject({
+      count: 1,
+      closed: true,
+    });
+  });
 });
 
 describe("Accounts balances at every width", () => {

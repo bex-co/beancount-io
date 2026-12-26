@@ -5,9 +5,12 @@ import {
   closedAccountNamed,
   closedBefore,
   closedBeforeDate,
+  closedOnBy,
+  datesOn,
   firstOpeningAfter,
   isOpenOn,
   isSeedableOn,
+  listedAccountsAsOf,
   notYetOpenAccountNamed,
   openOn,
 } from "../account-close-dates";
@@ -135,7 +138,9 @@ describe("closedAccountNamed", () => {
     );
     // The closed wording is chosen by `existingAccountNotice` (w21/723).
     expect(open.includes("existingAccountNotice(")).toBe(true);
-    expect(open.includes("closeDates.get(existingName),")).toBe(true);
+    expect(open.includes("datesOn(existingName, today, closeDates)")).toBe(
+      true,
+    );
   });
 });
 
@@ -618,5 +623,161 @@ describe("closedAccountNamed across case", () => {
         closedAt: "2026-06-30",
       });
     }
+  });
+});
+
+// w23-routine/542: an account opened again after its close has a row for each
+// open. Read as one open and one close, it was "Closed" on Accounts and in no
+// picker, while the ledger took every entry on it.
+describe("an account the ledger opens again after its close", () => {
+  const COFFEE = "Expenses:Coffee";
+  const TODAY = "2026-12-25";
+  // As the server answers: the latest open first, each with its own close.
+  const rows = [
+    { account: COFFEE, openedAt: "2026-09-01", closedAt: null },
+    {
+      account: "Expenses:Again",
+      openedAt: "2026-09-01",
+      closedAt: "2026-10-31",
+    },
+    { account: "Expenses:Twice", openedAt: "2026-09-01", closedAt: null },
+    {
+      account: "Expenses:SameDay",
+      openedAt: "2026-06-30",
+      closedAt: "2026-06-30",
+    },
+    { account: COFFEE, openedAt: "2026-01-01", closedAt: "2026-06-30" },
+    {
+      account: "Expenses:Again",
+      openedAt: "2026-01-01",
+      closedAt: "2026-06-30",
+    },
+    {
+      account: "Expenses:Later",
+      openedAt: "2026-01-01",
+      closedAt: "2027-03-31",
+    },
+    { account: "Expenses:Never", openedAt: "2026-01-01", closedAt: null },
+    {
+      account: "Expenses:Once",
+      openedAt: "2026-01-01",
+      closedAt: "2026-06-30",
+    },
+    {
+      account: "Expenses:SameDay",
+      openedAt: "2026-01-01",
+      closedAt: "2026-06-30",
+    },
+    { account: "Expenses:Twice", openedAt: "2026-01-01", closedAt: null },
+  ];
+  const names = [...new Set(rows.map(({ account }) => account))].sort();
+  const dates = closeDatesOf(rows);
+  const short = (accounts: string[]) =>
+    accounts.map((account) => account.slice("Expenses:".length)).join(" ");
+
+  it("takes entries while one of its opens lasts, and none between them", () => {
+    const offered: [string, string][] = [
+      ["2025-12-31", ""],
+      ["2026-01-01", "Again Coffee Later Never Once SameDay Twice"],
+      ["2026-03-15", "Again Coffee Later Never Once SameDay Twice"],
+      ["2026-06-30", "Again Coffee Later Never Once SameDay Twice"],
+      ["2026-07-01", "Later Never Twice"],
+      ["2026-08-31", "Later Never Twice"],
+      ["2026-09-01", "Again Coffee Later Never Twice"],
+      ["2026-10-31", "Again Coffee Later Never Twice"],
+      ["2026-11-01", "Coffee Later Never Twice"],
+      [TODAY, "Coffee Later Never Twice"],
+      ["2027-04-01", "Coffee Never Twice"],
+    ];
+    for (const [day, expected] of offered) {
+      expect(`${day} ${short(openOn(names, day, dates))}`).toBe(
+        `${day} ${expected}`,
+      );
+    }
+  });
+
+  it("reads the same in whatever order the rows come", () => {
+    const reversed = closeDatesOf([...rows].reverse());
+    for (const day of ["2025-12-31", "2026-03-15", "2026-07-15", TODAY]) {
+      for (const name of names) {
+        expect(datesOn(name, day, reversed)).toEqual(datesOn(name, day, dates));
+      }
+    }
+  });
+
+  it("is listed and unmarked today, and marked on a day between its opens", () => {
+    expect(short(listedAccountsAsOf(names, TODAY, dates))).toBe(
+      "Coffee Later Never Twice",
+    );
+    const marks = (day: string) =>
+      names.map((name) => closedOnBy(name, day, dates) ?? "-").join(" ");
+    expect(marks(TODAY)).toBe("2026-10-31 - - - 2026-06-30 2026-06-30 -");
+    expect(marks("2026-07-15")).toBe(
+      "2026-06-30 2026-06-30 - - 2026-06-30 2026-06-30 -",
+    );
+  });
+
+  it("is still closed today when its second open is dated later", () => {
+    const later = closeDatesOf([
+      { account: COFFEE, openedAt: "2027-01-01", closedAt: null },
+      { account: COFFEE, openedAt: "2026-01-01", closedAt: "2026-06-30" },
+    ]);
+    expect(closedOnBy(COFFEE, TODAY, later)).toBe("2026-06-30");
+    expect(isOpenOn(COFFEE, TODAY, later)).toBe(false);
+    expect(isOpenOn(COFFEE, "2027-01-01", later)).toBe(true);
+  });
+
+  it("is named with the dates of that day when a search asks for it", () => {
+    const closed = (day: string, name = COFFEE) =>
+      closedAccountNamed(name, day, dates)?.closedAt ?? null;
+    expect([closed(TODAY), closed("2026-07-15"), closed("2026-03-15")]).toEqual(
+      [null, "2026-06-30", null],
+    );
+    expect(closed(TODAY, "Expenses:Again")).toBe("2026-10-31");
+    expect(notYetOpenAccountNamed(COFFEE, "2025-12-31", dates)).toEqual({
+      account: COFFEE,
+      openedAt: "2026-01-01",
+    });
+    expect(notYetOpenAccountNamed(COFFEE, "2026-07-15", dates)).toBe(null);
+    expect(firstOpeningAfter([COFFEE], "2025-12-31", dates)).toBe("2026-01-01");
+    // Closed that day, and it opens again.
+    expect(firstOpeningAfter([COFFEE], "2026-07-15", dates)).toBe("2026-09-01");
+  });
+
+  it("keeps its budget running, until it is closed again", () => {
+    expect(names.map((name) => budgetEndsOn(name, dates) ?? "-")).toEqual([
+      "2026-10-31",
+      "-",
+      "2027-03-31",
+      "-",
+      "2026-06-30",
+      "2026-06-30",
+      "-",
+    ]);
+    expect(closedBeforeDate(COFFEE, "2026-10-15", dates)).toBe(undefined);
+    expect(closedBeforeDate("Expenses:Again", TODAY, dates)).toBe("2026-10-31");
+  });
+
+  // A backend-v2 from before the fix gives every open the first close, and so
+  // answers the same for an account that is open again and one closed again.
+  // Neither may read as open until the server can tell them apart.
+  it("reads as closed, as before, from a server that cannot say", () => {
+    const old = closeDatesOf([
+      { account: COFFEE, openedAt: "2026-09-01", closedAt: "2026-06-30" },
+      { account: COFFEE, openedAt: "2026-01-01", closedAt: "2026-06-30" },
+      // Closed before its only open: listed under its close, not lost.
+      {
+        account: "Expenses:Odd",
+        openedAt: "2026-09-01",
+        closedAt: "2026-06-30",
+      },
+    ]);
+    expect(closedOnBy(COFFEE, TODAY, old)).toBe("2026-06-30");
+    expect(openOn([COFFEE, "Expenses:Odd"], TODAY, old)).toEqual([]);
+    expect(openOn([COFFEE], "2026-03-15", old)).toEqual([COFFEE]);
+    expect(closedAccountNamed(COFFEE, TODAY, old)?.closedAt).toBe("2026-06-30");
+    expect(closedAccountNamed("Expenses:Odd", TODAY, old)?.closedAt).toBe(
+      "2026-06-30",
+    );
   });
 });

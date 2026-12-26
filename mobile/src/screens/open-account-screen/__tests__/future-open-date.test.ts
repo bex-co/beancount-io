@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { closeDatesOf } from "../../../common/account-close-dates";
+import { closeDatesOf, datesOn } from "../../../common/account-close-dates";
 import { existingAccountNotice, ledgerSpelling } from "../account-name";
 
 /**
@@ -75,14 +75,15 @@ describe("existingAccountNotice for a close after today", () => {
 describe("the notice for an account stored decomposed", () => {
   const nfd = "Expenses:Cafe\u0301";
   const typed = "Expenses:Caf\u00e9";
-  const notice = (directive: { closedAt?: string; openedAt?: string }) => {
-    const dates = closeDatesOf([{ account: nfd, ...directive }]);
+  const notice = (...opens: { closedAt?: string; openedAt?: string }[]) => {
+    const today = "2026-10-23";
     const name = ledgerSpelling(typed, [nfd]);
-    return existingAccountNotice(
-      name === undefined ? undefined : dates.get(name),
-      name === undefined ? undefined : dates.openedOn?.get(name),
-      "2026-10-23",
+    const { closedAt, openedAt } = datesOn(
+      name ?? typed,
+      today,
+      closeDatesOf(opens.map((dates) => ({ account: nfd, ...dates }))),
     );
+    return existingAccountNotice(closedAt, openedAt, today);
   };
 
   it("finds the ledger's spelling, preferring an exact one", () => {
@@ -100,6 +101,17 @@ describe("the notice for an account stored decomposed", () => {
       notice({ openedAt: "2026-01-01", closedAt: "2026-05-01T00:00:00Z" }),
     ).toEqual({ key: "openAccountClosed", date: "2026-05-01" });
   });
+
+  // w23-routine/542: it said the account was closed and cannot be reopened.
+  it("says an account opened again after its close is open", () => {
+    const first = { openedAt: "2026-01-01", closedAt: "2026-05-01" };
+    expect(notice({ openedAt: "2026-09-01" }, first)).toEqual({
+      key: "openAccountAlreadyOpen",
+    });
+    expect(
+      notice({ openedAt: "2026-09-01", closedAt: "2026-10-01" }, first),
+    ).toEqual({ key: "openAccountClosed", date: "2026-10-01" });
+  });
 });
 
 describe("Open Account's date", () => {
@@ -111,7 +123,7 @@ describe("Open Account's date", () => {
       )
       .replace(/\s+/g, "");
     expect(screen.includes("maximumDate={newDate()}")).toBe(true);
-    expect(screen.includes("closeDates.openedOn?.get(existingName)")).toBe(
+    expect(screen.includes("datesOn(existingName,today,closeDates)")).toBe(
       true,
     );
     expect(screen.includes("ledgerSpelling(account,meta?.accounts)")).toBe(

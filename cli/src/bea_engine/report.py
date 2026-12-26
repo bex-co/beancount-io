@@ -604,8 +604,24 @@ def budget_live_opens(opens: Iterable[Any], closes: Iterable[Any], day: date) ->
     budget dated on or after the close of every account under it would read
     0 actual against its whole amount, month after month.
     """
-    closed = {entry.account for entry in closes if entry.date <= day}
+    closed = {name for name, entry in budget_closes(opens, closes).items() if entry.date <= day}
     return [entry for entry in opens if entry.account not in closed]
+
+
+def budget_closes(opens: Iterable[Any], closes: Iterable[Any]) -> dict[str, Any]:
+    """The `close` each account ends with, by account: the first one on or after its last `open`.
+
+    Beancount takes postings again from a later `open` on, so a close before
+    it ends no budget (w23-routine/542).
+    """
+    last: dict[str, date] = {}
+    for entry in opens:
+        last[entry.account] = max(entry.date, last.get(entry.account, entry.date))
+    ended: dict[str, Any] = {}
+    for entry in sorted(closes, key=lambda entry: entry.date):
+        if entry.date >= last.get(entry.account, entry.date):
+            ended.setdefault(entry.account, entry)
+    return ended
 
 
 def budget_end(account: str, opens: Iterable[Any], closes: Iterable[Any]) -> date | None:
@@ -617,12 +633,11 @@ def budget_end(account: str, opens: Iterable[Any], closes: Iterable[Any]) -> dat
     never opens has no end here; the report reads whatever it matches.
     """
     opened = {entry.account for entry in budget_subtree(account, opens)}
-    closed: dict[str, date] = {}
-    for entry in budget_subtree(account, closes):
-        closed[entry.account] = min(entry.date, closed.get(entry.account, entry.date))
+    closed = budget_closes(opens, closes)
     if not opened or not opened <= closed.keys():
         return None
-    return max(closed[name] for name in opened)
+    last: date = max(closed[name].date for name in opened)
+    return last
 
 
 def budget_subtree(account: str, entries: Iterable[Any]) -> list[Any]:

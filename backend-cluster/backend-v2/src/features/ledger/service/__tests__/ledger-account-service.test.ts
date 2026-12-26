@@ -302,6 +302,102 @@ describe("LedgerAccountService", () => {
       });
     });
 
+    // w23-routine/542: every open of an account got the same close, so one
+    // opened again read as closed before it was opened.
+    it("gives each open the close that ends it, and none while it is open", async () => {
+      const entries = (rows: [string, string][]) => ({
+        data: {
+          success: true,
+          data: {
+            total: rows.length,
+            items: rows.map(([account, date]) => ({
+              account,
+              date,
+              entry_hash: `${account} ${date}`,
+            })),
+          },
+        },
+      });
+      // Newest first, as the journal answers.
+      mockGetJournal
+        .mockReset()
+        .mockResolvedValueOnce(
+          entries([
+            ["Expenses:Again", "2026-09-01"],
+            ["Expenses:Shut", "2026-09-01"],
+            ["Expenses:Twice", "2026-09-01"],
+            ["Expenses:SameDay", "2026-06-30"],
+            ["Expenses:Again", "2026-01-01"],
+            ["Expenses:Later", "2026-01-01"],
+            ["Expenses:Never", "2026-01-01"],
+            ["Expenses:Once", "2026-01-01"],
+            ["Expenses:SameDay", "2026-01-01"],
+            ["Expenses:Shut", "2026-01-01"],
+            ["Expenses:Twice", "2026-01-01"],
+          ]),
+        )
+        .mockResolvedValueOnce(
+          entries([
+            ["Expenses:Later", "2027-03-31"],
+            ["Expenses:Shut", "2026-10-31"],
+            ["Expenses:Again", "2026-06-30"],
+            ["Expenses:Once", "2026-06-30"],
+            ["Expenses:SameDay", "2026-06-30"],
+            ["Expenses:Shut", "2026-06-30"],
+          ]),
+        );
+      mockGetLedgerBalanceSheet.mockResolvedValue({
+        data: {
+          success: true,
+          data: {
+            assets_hierarchy_data: { account: "Assets", children: [] },
+            liabilities_hierarchy_data: { account: "Debts", children: [] },
+          },
+        },
+      });
+
+      const result = await service.getAccountDirectives(OWNER, LEDGER);
+
+      expect(
+        result.map(
+          ({ account, openedAt, closedAt, closeEntryHash }) =>
+            `${account} ${openedAt}..${closedAt ?? ""} ${closeEntryHash ?? "-"}`,
+        ),
+      ).toEqual([
+        "Expenses:Again 2026-09-01.. -",
+        "Expenses:Shut 2026-09-01..2026-10-31 Expenses:Shut 2026-10-31",
+        "Expenses:Twice 2026-09-01.. -",
+        "Expenses:SameDay 2026-06-30..2026-06-30 Expenses:SameDay 2026-06-30",
+        "Expenses:Again 2026-01-01..2026-06-30 Expenses:Again 2026-06-30",
+        "Expenses:Later 2026-01-01..2027-03-31 Expenses:Later 2027-03-31",
+        "Expenses:Never 2026-01-01.. -",
+        "Expenses:Once 2026-01-01..2026-06-30 Expenses:Once 2026-06-30",
+        "Expenses:SameDay 2026-01-01..2026-06-30 Expenses:SameDay 2026-06-30",
+        "Expenses:Shut 2026-01-01..2026-06-30 Expenses:Shut 2026-06-30",
+        "Expenses:Twice 2026-01-01.. -",
+      ]);
+    });
+
+    // w23-routine/541: the ledger service refuses BQL over one rare ledger.
+    it("still lists the accounts of a ledger BQL cannot read, with no count", async () => {
+      mockQueryShell.mockRejectedValueOnce(
+        new FavaApiError("BQL cannot read this ledger", 400),
+      );
+      const result = await service.getAccountDirectives(OWNER, LEDGER);
+      expect(result[0]).toMatchObject({
+        account: "Assets:Cash",
+        entryCount: 0,
+        referenceCount: 7,
+      });
+    });
+
+    it("fails when the ledger service does", async () => {
+      mockQueryShell.mockRejectedValueOnce(new FavaApiError("down", 503));
+      await expect(service.getAccountDirectives(OWNER, LEDGER)).rejects.toThrow(
+        "down",
+      );
+    });
+
     it("passes the open directive's metadata through", async () => {
       mockGetJournal.mockReset();
       mockGetJournal

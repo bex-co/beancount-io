@@ -13,14 +13,24 @@ import { foldCase } from "./case-fold";
  * Free of `@/` imports so the jest-lite runner can require it.
  */
 
+/** One `open` of an account, and the `close` that ends it, when one does. */
+type AccountSpan = { openedAt?: string; closedAt?: string };
+
 /**
  * Close date per account, from `getLedgerAccountDirectives`. It also carries
  * each account's open date (`openedOn`) when the read supplied one, so every
  * caller that asks whether an account takes an entry also hears that it was
  * not opened until later (w21/229).
+ *
+ * An account opened again after its close has a row for each `open`. Both maps
+ * hold its last one, which says whether it stays open; `earlier` holds the
+ * others, latest first. Ask `datesOn` for the dates that count on a day: read
+ * as one open and one close, such an account was closed for good, and no entry
+ * could be put on it (w23-routine/542).
  */
 export type CloseDates = ReadonlyMap<string, string> & {
   readonly openedOn?: ReadonlyMap<string, string>;
+  readonly earlier?: ReadonlyMap<string, readonly AccountSpan[]>;
 };
 
 export function closeDatesOf(
@@ -33,13 +43,51 @@ export function closeDatesOf(
     | null
     | undefined,
 ): CloseDates {
+  const spans = new Map<string, AccountSpan[]>();
+  for (const { account, closedAt, openedAt } of directives ?? []) {
+    const span = {
+      openedAt: openedAt?.slice(0, 10),
+      closedAt: closedAt?.slice(0, 10),
+    };
+    spans.set(account, [...(spans.get(account) ?? []), span]);
+  }
   const dates = new Map<string, string>();
   const opened = new Map<string, string>();
-  for (const { account, closedAt, openedAt } of directives ?? []) {
-    if (closedAt) dates.set(account, closedAt.slice(0, 10));
-    if (openedAt) opened.set(account, openedAt.slice(0, 10));
+  const earlier = new Map<string, readonly AccountSpan[]>();
+  for (const [account, rows] of spans) {
+    const [last, ...others] = rows.sort((a, b) =>
+      (b.openedAt ?? "").localeCompare(a.openedAt ?? ""),
+    );
+    if (last?.closedAt) dates.set(account, last.closedAt);
+    if (last?.openedAt) opened.set(account, last.openedAt);
+    if (others.length > 0) earlier.set(account, others);
   }
-  return Object.assign(dates, { openedOn: opened });
+  return Object.assign(dates, { openedOn: opened, earlier });
+}
+
+/** Every open of `account`, latest first. */
+function spansOf(account: string, closeDates: CloseDates): AccountSpan[] {
+  const last: AccountSpan = {
+    openedAt: closeDates.openedOn?.get(account),
+    closedAt: closeDates.get(account),
+  };
+  return [last, ...(closeDates.earlier?.get(account) ?? [])];
+}
+
+/**
+ * The dates `account` goes by on `day`: its latest open up to then and the
+ * close that ends that one, or its first open when all of them are later.
+ */
+export function datesOn(
+  account: string,
+  day: string,
+  closeDates: CloseDates,
+): AccountSpan {
+  const spans = spansOf(account, closeDates);
+  return (
+    spans.find(({ openedAt }) => openedAt === undefined || openedAt <= day) ??
+    spans[spans.length - 1]!
+  );
 }
 
 /**
@@ -70,7 +118,7 @@ export function budgetHasEnded(
  * opens itself — no directive of its own, only its children's — ends with the
  * last of them, while an account with nothing opened at or under it has no
  * end. Without a declared-account list the descendants are not known and the
- * account's own date stands.
+ * account's own date stands. An account opened again counts by its last open.
  */
 export function budgetEndsOn(
   account: string,
@@ -115,9 +163,8 @@ export function isOpenOn(
   entryDate: string,
   closeDates: CloseDates,
 ): boolean {
-  const openedAt = closeDates.openedOn?.get(account);
+  const { openedAt, closedAt } = datesOn(account, entryDate, closeDates);
   if (openedAt !== undefined && entryDate < openedAt) return false;
-  const closedAt = closeDates.get(account);
   return closedAt === undefined || entryDate <= closedAt;
 }
 
@@ -171,7 +218,7 @@ export function listedAccountsAsOf(
   closeDates: CloseDates,
 ): string[] {
   return accounts.filter((account) => {
-    const openedAt = closeDates.openedOn?.get(account);
+    const { openedAt } = datesOn(account, today, closeDates);
     if (openedAt !== undefined && openedAt > today) return false;
     return closedOnBy(account, today, closeDates) === undefined;
   });
@@ -180,16 +227,17 @@ export function listedAccountsAsOf(
 /**
  * The day `account` closed, when that is on or before `today`, as the
  * dashboard's Accounts page counts it closed. Undefined for an open account,
- * one whose close is dated later (it is not closed yet), and a parent with no
- * `close` of its own. A closed account that still holds money stays listed
- * (`listedAccountsAsOf`), and this is what marks it so (w23-routine/345).
+ * one opened again since, one whose close is dated later (it is not closed
+ * yet), and a parent with no `close` of its own. A closed account that still
+ * holds money stays listed (`listedAccountsAsOf`), and this is what marks it so
+ * (w23-routine/345).
  */
 export function closedOnBy(
   account: string,
   today: string,
   closeDates: CloseDates,
 ): string | undefined {
-  const closedAt = closeDates.get(account);
+  const { closedAt } = datesOn(account, today, closeDates);
   return closedAt !== undefined && closedAt <= today ? closedAt : undefined;
 }
 
@@ -219,14 +267,19 @@ export function closedAccountNamed(
   // account the user typed as "Café" (w21/256).
   const wanted = nameKey(query.trim());
   if (!wanted) return null;
-  for (const [account, closedAt] of closeDates) {
+  // One open now may have been closed on that day, between two of its opens.
+  const everClosed = new Set([
+    ...closeDates.keys(),
+    ...(closeDates.earlier?.keys() ?? []),
+  ]);
+  for (const account of everClosed) {
     if (nameKey(account) !== wanted) continue;
     // An account the ledger opens after onDate is not "closed by" it — it
     // does not exist yet. `notYetOpenAccountNamed` owns that case (w21/374),
     // and the picker consults it when this yields.
-    const openedAt = closeDates.openedOn?.get(account);
+    const { openedAt, closedAt } = datesOn(account, onDate, closeDates);
     if (openedAt !== undefined && onDate < openedAt) continue;
-    if (!isOpenOn(account, onDate, closeDates)) {
+    if (closedAt !== undefined && onDate > closedAt) {
       return { account, closedAt };
     }
   }
@@ -246,8 +299,10 @@ export function notYetOpenAccountNamed(
 ): { account: string; openedAt: string } | null {
   const wanted = nameKey(query.trim());
   if (!wanted) return null;
-  for (const [account, openedAt] of closeDates.openedOn ?? []) {
-    if (nameKey(account) === wanted && onDate < openedAt) {
+  for (const account of closeDates.openedOn?.keys() ?? []) {
+    if (nameKey(account) !== wanted) continue;
+    const { openedAt } = datesOn(account, onDate, closeDates);
+    if (openedAt !== undefined && onDate < openedAt) {
       return { account, openedAt };
     }
   }
@@ -268,9 +323,10 @@ export function firstOpeningAfter(
   let first: string | null = null;
   for (const account of accounts) {
     if (isOpenOn(account, onDate, closeDates)) return null;
-    const openedAt = closeDates.openedOn?.get(account);
-    if (openedAt !== undefined && onDate < openedAt) {
-      if (first === null || openedAt < first) first = openedAt;
+    for (const { openedAt } of spansOf(account, closeDates)) {
+      if (openedAt !== undefined && onDate < openedAt) {
+        if (first === null || openedAt < first) first = openedAt;
+      }
     }
   }
   return first;

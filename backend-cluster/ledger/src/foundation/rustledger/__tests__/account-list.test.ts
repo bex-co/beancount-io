@@ -135,6 +135,40 @@ describe("collectLedgerAccounts", () => {
     );
   });
 
+  // w23-routine/542: an account opened again after its close read as closed.
+  it("leaves out a close that a later open of the account follows", () => {
+    const opened = (account: string, date: string): DirectiveJson => ({
+      ...open(account),
+      date,
+    });
+    // In Beancount's order: a day's opens come before its closes.
+    const directives: DirectiveJson[] = [
+      opened("Assets:Again", "2026-01-01"),
+      opened("Assets:Once", "2026-01-01"),
+      opened("Assets:Open", "2026-01-01"),
+      opened("Assets:SameDay", "2026-01-01"),
+      opened("Assets:Shut", "2026-01-01"),
+      opened("Assets:Twice", "2026-01-01"),
+      opened("Assets:SameDay", "2026-06-30"),
+      close("Assets:Again", "2026-06-30"),
+      close("Assets:Once", "2026-06-30"),
+      close("Assets:SameDay", "2026-06-30"),
+      close("Assets:Shut", "2026-06-30"),
+      opened("Assets:Again", "2026-09-01"),
+      opened("Assets:Shut", "2026-09-01"),
+      opened("Assets:Twice", "2026-09-01"),
+      close("Assets:Shut", "2026-10-31"),
+    ];
+    expect(toCloseDateMap(collectLedgerAccounts(directives))).toEqual({
+      "Assets:Again": { close_date: null },
+      "Assets:Once": { close_date: "2026-06-30" },
+      "Assets:Open": { close_date: null },
+      "Assets:SameDay": { close_date: "2026-06-30" },
+      "Assets:Shut": { close_date: "2026-10-31" },
+      "Assets:Twice": { close_date: null },
+    });
+  });
+
   it("produces the full AccountDataPublic shape with best-effort fields", () => {
     const directives: DirectiveJson[] = [
       {

@@ -423,8 +423,9 @@ export async function unopenedBudgets(
   const elsewhere = ({ path }: { path?: string }) =>
     path === undefined || !currentPathSet.has(path);
   const writtenOpens: BudgetOpen[] = written.flatMap(({ path, opens }) =>
-    opens.map(({ line, account, currencies }) => ({
+    opens.map(({ line, account, date, currencies }) => ({
       account,
+      date,
       currencies,
       path,
       where: `${path}:${line}`,
@@ -467,7 +468,10 @@ export async function unopenedBudgets(
         ...writtenCloses,
       ];
       const refused =
-        closedBudgetAccount(account, date, opened, closes) ??
+        (await closedBudgetAccount(account, date, opened, closes, async () => [
+          ...((await opensUnder?.(rootOf(account))) ?? []).filter(elsewhere),
+          ...writtenOpens,
+        ])) ??
         (currency !== undefined && opensUnder
           ? unmatchedBudgetCurrency(
               account,

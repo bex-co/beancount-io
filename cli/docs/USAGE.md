@@ -4010,8 +4010,8 @@ for EUR only), the report, which never converts, could only ever read 0 actual
 against it. The refusal names each limiting `open`, where it is, and the
 currencies it allows. A subtree with any account opened without a currency list
 takes a budget in any currency. An account closed on or before the budget's
-date counts as not open for both checks, since Beancount refuses every posting
-to it after its `close`: a budget dated then on `Expenses:Dining`, closed
+date, and not opened again later, counts as not open for both checks, since
+Beancount refuses every posting to it after its `close`: a budget dated then on `Expenses:Dining`, closed
 `2025-06-30`, is refused naming that `close` and where it is, and one on
 `Expenses:Home` still needs an account under it open on that date.
 `--allow-errors` records any of these anyway, with a warning, as hosted

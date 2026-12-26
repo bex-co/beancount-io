@@ -831,6 +831,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
           ? [
               {
                 account: input.entry.account,
+                date: input.entry.date,
                 currencies: input.entry.currencies ?? [],
                 where: `entry ${index} of this call`,
               },

@@ -4,7 +4,11 @@ import {
 } from "../../common/number-utils";
 import { currencyMinorUnits } from "../../common/currency-util";
 import { toAsciiNumerals } from "../../common/ascii-numerals";
-import { isOpenOn, type CloseDates } from "../../common/account-close-dates";
+import {
+  datesOn,
+  isOpenOn,
+  type CloseDates,
+} from "../../common/account-close-dates";
 import type { AccountRoot } from "../../common/account-root";
 
 let _postingIdCounter = 0;
@@ -731,11 +735,10 @@ export function postingDateProblems(
 ): (PostingDateProblem | null)[] {
   return postings.map(({ account }) => {
     if (!account || isOpenOn(account, date, closeDates)) return null;
-    const openedAt = closeDates.openedOn?.get(account);
+    const { openedAt, closedAt } = datesOn(account, date, closeDates);
     if (openedAt !== undefined && date < openedAt) {
       return { kind: "opensLater", on: openedAt };
     }
-    const closedAt = closeDates.get(account);
     return closedAt === undefined ? null : { kind: "closed", on: closedAt };
   });
 }

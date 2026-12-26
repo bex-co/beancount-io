@@ -3,7 +3,7 @@ import { takesBudget } from "@/common/account-root";
 import { isolateAccountPath } from "@/common/bidi";
 import { AccountText } from "@/components/account-text";
 import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
-import { closedBeforeDate } from "@/common/account-close-dates";
+import { closedBeforeDate, datesOn } from "@/common/account-close-dates";
 import { useAccountOpenCurrencies } from "@/common/hooks/use-account-open-currencies";
 import { refusesCurrency } from "@/common/account-currencies";
 import {
@@ -489,7 +489,7 @@ function AddBudgetScreenImpl(): JSX.Element {
   // And before the account exists: the card would judge months it had no
   // account for (w21/948). Only declared accounts have an open date, so a
   // parent rolled up from its children is never refused.
-  const openedAt = closeDates.openedOn?.get(account.trim());
+  const { openedAt } = datesOn(account.trim(), getFormatDate(date), closeDates);
   const opensLater =
     openedAt !== undefined && getFormatDate(date) < openedAt
       ? openedAt

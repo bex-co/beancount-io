@@ -521,7 +521,7 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
     """
     from beancount.core.data import Close, Open
 
-    from bea_engine.report import budget_live_opens, budget_refusal, budget_subtree
+    from bea_engine.report import budget_closes, budget_live_opens, budget_refusal, budget_subtree
     from fava.modules.budgets import parse_budgets
 
     entry = writer.custom_entry(directive)
@@ -551,7 +551,8 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
         unread: list[str] = []
         reason = _unopened_budget_account(account, [entry.account for entry in live])
         if reason is not None and budget_subtree(account, opens):
-            reason, remedy = _closed_budget_account(account, budget.date_start, closes, live, staged)
+            ended = list(budget_closes(opens, closes).values())
+            reason, remedy = _closed_budget_account(account, budget.date_start, ended, live, staged)
         elif reason is not None:
             remedy = "Budget an account the ledger opens, or a parent of one"
             # An encrypted root may open it already, so opening it here is no advice to give (w1/702).

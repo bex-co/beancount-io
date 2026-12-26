@@ -9,6 +9,7 @@ import {
   unwrapFavaResponse,
 } from "@/foundation/fava";
 import {
+  closeEnding,
   getAllOpenEntries,
   getAllCloseEntries,
   getAccountEntryCounts,
@@ -185,12 +186,8 @@ export class LedgerAccountService
       getAccountReferenceCounts(favaApiClient, ledgerOwner, ledgerName),
     ]);
 
-    const closeMap = new Map<string, { date: string; entry_hash: string }>(
-      closeItems.map((item) => [
-        item.account,
-        { date: item.date, entry_hash: item.entry_hash },
-      ]),
-    );
+    const closed = new Set(closeItems.map(({ account }) => account));
+    const closeOf = closeEnding(closeItems);
 
     const balanceMap = new Map<string, Record<string, string>>(
       (lastEntriesResponse.data?.data ?? []).map((entry) => [
@@ -209,7 +206,7 @@ export class LedgerAccountService
         "get closed account balances",
       );
       const collectClosedBalances = (node: SerializableTreeNodePublic) => {
-        if (closeMap.has(node.account) && !balanceMap.has(node.account)) {
+        if (closed.has(node.account) && !balanceMap.has(node.account)) {
           balanceMap.set(node.account, node.balance);
         }
         node.children.forEach(collectClosedBalances);
@@ -218,11 +215,12 @@ export class LedgerAccountService
       collectClosedBalances(sheet.liabilities_hierarchy_data);
     }
 
+    // One item for each `open`: an account opened again has two (w23-routine/542).
     return openItems.map((item) => ({
       account: item.account,
       openedAt: item.date,
-      closedAt: closeMap.get(item.account)?.date,
-      closeEntryHash: closeMap.get(item.account)?.entry_hash,
+      closedAt: closeOf(item)?.date,
+      closeEntryHash: closeOf(item)?.entry_hash,
       balance: balanceMap.get(item.account),
       entryCount: countMap.get(item.account) ?? 0,
       referenceCount: referenceCounts

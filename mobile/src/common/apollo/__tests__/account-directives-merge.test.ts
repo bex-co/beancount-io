@@ -74,6 +74,56 @@ describe("the account directives' two selections in the cache", () => {
     );
   });
 
+  // w23-routine/542: both rows of an account opened again merged with its last
+  // cached row, so the currencies' answer made each of them the closed one.
+  it("keeps the rows of an account opened again apart", () => {
+    const opens = [
+      { closedAt: null, openedAt: "2026-09-01" },
+      { closedAt: "2026-06-30", openedAt: "2026-01-01" },
+    ];
+    const both = {
+      getLedgerAccountDirectives: opens.map((dates) =>
+        row("Expenses:Coffee", dates),
+      ),
+    };
+    const datesRead = () =>
+      cache
+        .readQuery<any>({ query: CLOSE_DATES, variables })
+        .getLedgerAccountDirectives.map(({ closedAt, openedAt }: any) => ({
+          closedAt,
+          openedAt,
+        }));
+    cache.writeQuery({ query: CLOSE_DATES, variables, data: both });
+    cache.writeQuery({
+      query: CURRENCIES,
+      variables,
+      data: currencies([
+        ["Expenses:Coffee", []],
+        ["Expenses:Coffee", ["USD"]],
+      ]),
+    });
+    expect(datesRead()).toEqual(opens);
+    cache.writeQuery({ query: CLOSE_DATES, variables, data: both });
+    expect([complete(CLOSE_DATES), complete(CURRENCIES)]).toEqual([true, true]);
+  });
+
+  it("reads the dates again when a row has no cached one to merge with", () => {
+    cache.writeQuery({
+      query: CLOSE_DATES,
+      variables,
+      data: closeDates("Expenses:Coffee"),
+    });
+    cache.writeQuery({
+      query: CURRENCIES,
+      variables,
+      data: currencies([
+        ["Expenses:Coffee", []],
+        ["Expenses:Coffee", []],
+      ]),
+    });
+    expect(complete(CLOSE_DATES)).toBe(false);
+  });
+
   it("lets the incoming list decide the accounts and overwrite what it carries", () => {
     cache.writeQuery({
       query: CURRENCIES,

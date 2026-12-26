@@ -28,6 +28,7 @@ export function openForm(
     file: "screens/open-account-screen/open-account-screen.tsx",
     component: "OpenAccountScreenComponent",
     real: [
+      "@/common/account-close-dates",
       "./account-name",
       "./open-date",
       "@/common/account-root",

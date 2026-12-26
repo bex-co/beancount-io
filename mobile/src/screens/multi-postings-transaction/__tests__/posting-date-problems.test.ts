@@ -42,6 +42,23 @@ describe("postingDateProblems", () => {
     ).toEqual([null]);
   });
 
+  // w23-routine/542: the row said "closed" on every day after the first close.
+  it("goes by the dates of that day for an account opened again", () => {
+    const again = closeDatesOf([
+      { account: JAR, openedAt: "2026-09-01", closedAt: null },
+      { account: JAR, openedAt: "2026-01-01", closedAt: "2026-06-30" },
+    ]);
+    const problem = (date: string) =>
+      postingDateProblems([{ account: JAR }], date, again)[0];
+    expect(problem("2026-12-25")).toBe(null);
+    expect(problem("2026-03-15")).toBe(null);
+    expect(problem("2026-07-15")).toEqual({ kind: "closed", on: "2026-06-30" });
+    expect(problem("2025-12-31")).toEqual({
+      kind: "opensLater",
+      on: "2026-01-01",
+    });
+  });
+
   it("answers each row, an empty one with nothing", () => {
     expect(
       postingDateProblems(

@@ -1,4 +1,5 @@
 import { useAccountCloseDates } from "@/common/hooks/use-account-close-dates";
+import { datesOn } from "@/common/account-close-dates";
 import { accountLine } from "@/common/account-util";
 import { isolateAccountPath } from "@/common/bidi";
 import { formatLedgerDate } from "@/common/date-format";
@@ -384,14 +385,13 @@ export function OpenAccountScreenComponent(): JSX.Element {
   const existingName = alreadyOpen
     ? ledgerSpelling(account, meta?.accounts)
     : undefined;
-  const existing =
+  const dates =
     existingName !== undefined
-      ? existingAccountNotice(
-          closeDates.get(existingName),
-          closeDates.openedOn?.get(existingName),
-          today,
-        )
-      : null;
+      ? datesOn(existingName, today, closeDates)
+      : undefined;
+  const existing = dates
+    ? existingAccountNotice(dates.closedAt, dates.openedAt, today)
+    : null;
   const refusedForBudget = forBudget && !takesBudget(account, roots);
   const canSubmit = submitState.canSubmit && !saved && !refusedForBudget;
   const rootKey = rootPrefix.toLowerCase() as AccountRoot;
