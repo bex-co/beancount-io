@@ -1,11 +1,13 @@
-"""A transaction that gives up units it brings in, in an account that held others before it (w1/762).
+"""A transaction that gives up units it brings in (w1/762, w1/769).
 
 A statement prints a vest as one line: 100 shares released, 37 of them
-withheld for tax. The first one books as one transaction, the account having
-held none. From the second one on it was refused with no word on why, or with
-the form that sells shares of the older vest, which books a gain nobody made.
-It is told the two transactions that book it, and every one printed here is
-followed: the lots and the gain are what the statement says.
+withheld for tax. The first one books as one transaction where it names the
+cost, the account having held none; typed at a price alone it left a short
+with no cost beside the whole lot, and an ESPP's gain in no account. From the
+second one on it was refused with no word on why, or with the form that sells
+shares of the older vest, which books a gain nobody made. Each is told the two
+transactions that book it, and every one printed here is followed: the lots
+and the gain are what the statement says.
 """
 
 from __future__ import annotations
@@ -969,6 +971,462 @@ def test_two_transactions_that_would_not_book_are_not_printed(tmp_path: Path) ->
     assert not _commands(lines)
 
 
+def _is_bare(posting: str) -> bool:
+    return posting.startswith("Assets:Broker -") and "{" not in posting
+
+
+#: Held once and all sold, so that the account holds none again.
+SOLD_OUT = """
+2024-02-15 * "Buy"
+  Assets:Broker  10 ACME {150.00 USD}
+  Assets:Cash
+
+2024-03-15 * "Sell"
+  Assets:Broker  -10 ACME {150.00 USD, 2024-02-15} @ 150.00 USD
+  Assets:Cash  1500.00 USD
+"""
+
+
+@pytest.mark.parametrize("method", [*MATCHING, "STRICT_WITH_SIZE"])
+@pytest.mark.parametrize("shape", [shape for shape in SHAPES if shape != "sold with an older lot named"])
+def test_an_account_that_holds_none_is_given_the_same_two(tmp_path: Path, shape: str, method: str) -> None:
+    """At a price alone the units left a short with no cost, and what they made was in no account (w1/769)."""
+    postings, first, second, lots, gain, _ = SHAPES[shape]
+    ledger = _ledger(tmp_path, method, held=SOLD_OUT if method in ("FIFO", "HIFO") else "")
+    before = ledger.read_text()
+
+    lines, warnings = _add(ledger, *postings)
+
+    assert warnings == []
+    if any(map(_is_bare, postings)):
+        assert [_postings(command) for command in _commands(lines)] == [first, second], lines
+        assert ledger.read_text() == before
+        text = " ".join(lines)
+        # There is no older lot to sell, so nothing else is offered.
+        assert "So record two, in this order:" in text
+        assert "held before this transaction" not in text and "a sale of shares held at cost" not in text
+        _follow(ledger, lines)
+    elif shape == "discount, cost typed, gain forgotten":
+        assert "Transaction does not balance: (66.60 USD)" in " ".join(lines)
+        return
+    else:
+        assert lines == []  # One transaction that names the cost books there, as it did.
+    assert _lots(ledger) == [lot for lot in lots if lot != OLDER]
+    assert -_taken_in(ledger, "Income:Gains") == Decimal(gain)
+
+
+@pytest.mark.parametrize(
+    ("postings", "second", "report"),
+    [
+        (
+            [
+                "Assets:Broker 100 ACME {136.00 USD}",
+                "Assets:Cash -13600.00 USD",
+                "Assets:Broker -40 ACME @ 160.00 USD",
+                "Assets:Cash 6400.00 USD",
+            ],
+            [
+                "Assets:Broker -40 ACME {136.00 USD, 2024-05-15} @ 160.00 USD",
+                "Assets:Cash 6400.00 USD",
+                "Income:Gains",
+            ],
+            ("60", "136.00", "960.00"),
+        ),
+        ([*VEST, "Assets:Broker -37 ACME @ 160.00 USD", TAX], [OWN, TAX], ("63", "160.00", "0.00")),
+    ],
+    ids=["ESPP", "vest"],
+)
+def test_the_first_purchase_or_vest_is_told_the_two_transactions_that_book_it(
+    tmp_path: Path, postings: list[str], second: list[str], report: tuple[str, str, str]
+) -> None:
+    ledger = _ledger(tmp_path, held="")
+    text = ledger.read_text()
+
+    refused = _bea(tmp_path, *_args(*postings))
+
+    assert refused.returncode == 2
+    given = postings[2].split()[1].lstrip("-")
+    commands = [f"bea {shlex.join(_args(*legs))}" for legs in (postings[:2], second)]
+    assert refused.stderr.splitlines() == [
+        f"Error: --posting 3 '{postings[2]}' sells ACME that this transaction brings into Assets:Broker at cost for a "
+        "price alone, which Beancount books as a new ACME short beside the lot: the lot stays whole and no gain is "
+        f"booked. Nothing was written. The {given} ACME are from the 100 ACME this transaction brings in, and "
+        f"{BECAUSE}. So record two, in this order:",
+        *(f"  {command}" for command in commands),
+    ]
+    told = json.loads(_bea(tmp_path, "--json", *_args(*postings), "--allow-errors").stderr)["error"]
+    assert told["details"] == [f"{command} --allow-errors" for command in commands]
+    assert ledger.read_text() == text
+
+    for command in commands:
+        written = _bea(tmp_path, *shlex.split(command)[1:])
+        assert (written.returncode, written.stderr) == (0, "")
+    left, cost, gain = report
+    assert _lots(ledger) == [(left, cost, DAY, None)]
+    rows = json.loads(_bea(tmp_path, "--json", "report", "capital-gains", "-t", "2024").stdout)["data"]["rows"]
+    assert [(row["quantity"]["number"], row["gain"]["number"]) for row in rows] == [(given, gain)]
+    # A purchase of an earlier day, entered later, breaks neither.
+    assert _add(ledger, "Assets:Broker 5 ACME {90.00 USD}", "Assets:Cash -450.00 USD", date="2024-01-10") == ([], [])
+
+
+#: Transactions that give up units with no cost, or bring some in, and leave none that can only be their own.
+WRITES: dict[str, tuple[str, list[str], list[Any]]] = {
+    "a short": ("", ["Assets:Broker -40 ACME @ 160.00 USD", "Assets:Cash 6400.00 USD"], [("-40", None, None, None)]),
+    "a short closed beside a new one": (
+        '\n2024-02-15 * "Short"\n  Assets:Broker  -5 ACME {150.00 USD}\n  Assets:Cash\n',
+        ["Assets:Broker 5 ACME {150.00 USD, 2024-02-15}", "Assets:Broker -3 ACME @ 150.00 USD", "Assets:Cash -300 USD"],
+        [("-3", None, None, None)],
+    ),
+    "a short beside a purchase of another": (
+        "",
+        ["Assets:Broker 10 VTI {100.00 USD}", "Assets:Broker -4 ACME @ 160.00 USD", "Assets:Cash -360.00 USD"],
+        [("-4", None, None, None), ("10", "100.00", DAY, None)],
+    ),
+    "a short of more than comes in": (
+        "",
+        [VEST[0], "Assets:Cash -16000.00 USD", "Assets:Broker -150 ACME @ 165.00 USD", "Assets:Cash 24750.00 USD"],
+        [("-150", None, None, None), ("100", "160.00", DAY, None)],
+    ),
+    "a short of more than comes in, part of it named": (
+        "",
+        [
+            *VEST,
+            "Assets:Broker -80 ACME {160.00 USD} @ 160.00 USD",
+            "Assets:Broker -30 ACME @ 160.00 USD",
+            "Assets:Cash 17600.00 USD",
+        ],
+        [("-30", None, None, None), ("20", "160.00", DAY, None)],
+    ),
+    "given up in another account": (
+        "",
+        [*VEST, "Assets:Spare -37 ACME @ 160.00 USD", TAX],
+        [("100", "160.00", DAY, None)],
+    ),
+    "in and out with no cost": (
+        "",
+        [
+            "Assets:Broker 100 ACME @ 160.00 USD",
+            "Assets:Cash -16000.00 USD",
+            "Assets:Broker -37 ACME @ 160.00 USD",
+            CASH,
+        ],
+        [("63", None, None, None)],
+    ),
+    "some come in with no cost": (
+        "",
+        [
+            VEST[0],
+            "Assets:Broker 50 ACME @ 160.00 USD",
+            "Income:Vests -24000.00 USD",
+            "Assets:Broker -37 ACME @ 160.00 USD",
+            TAX,
+        ],
+        [("13", None, None, None), ("100", "160.00", DAY, None)],
+    ),
+    "enough held with no cost": (
+        '\n2024-02-15 * "Gift"\n  Assets:Broker  50 ACME @ 150.00 USD\n  Income:Vests\n',
+        [*VEST, "Assets:Broker -37 ACME @ 160.00 USD", TAX],
+        [("13", None, None, None), ("100", "160.00", DAY, None)],
+    ),
+    "just enough held with no cost": (
+        '\n2024-02-15 * "Gift"\n  Assets:Broker  37 ACME @ 150.00 USD\n  Income:Vests\n',
+        [*VEST, "Assets:Broker -37 ACME @ 160.00 USD", TAX],
+        [("100", "160.00", DAY, None)],
+    ),
+    "enough held with no cost, beside a lot": (
+        f'{HELD}\n2024-02-15 * "Gift"\n  Assets:Broker  50 ACME @ 150.00 USD\n  Income:Vests\n',
+        [*VEST, "Assets:Broker -37 ACME @ 160.00 USD", TAX],
+        [("13", None, None, None), OLDER, ("100", "160.00", DAY, None)],
+    ),
+    "moved": (
+        "",
+        [*VEST, "Assets:Broker -37 ACME", "Assets:Spare 37 ACME"],
+        [("-37", None, None, None), ("100", "160.00", DAY, None)],
+    ),
+    "moved, with a price": (
+        "",
+        [*VEST, "Assets:Broker -37 ACME @ 160.00 USD", "Assets:Spare 37 ACME @ 160.00 USD"],
+        [("-37", None, None, None), ("100", "160.00", DAY, None)],
+    ),
+    "moved, the other account left open": (
+        "",
+        [*VEST, "Assets:Broker -37 ACME", "Assets:Spare"],
+        [("-37", None, None, None), ("100", "160.00", DAY, None)],
+    ),
+}
+
+
+@pytest.mark.parametrize(("held", "postings", "lots"), WRITES.values(), ids=WRITES)
+def test_units_that_are_not_only_its_own_are_written(
+    tmp_path: Path, held: str, postings: list[str], lots: list[Any]
+) -> None:
+    ledger = _ledger(tmp_path, held=f"2024-01-01 open Assets:Spare\n{held}")
+
+    assert _add(ledger, *postings) == ([], [])
+
+    assert sorted(_lots(ledger), key=str) == sorted(lots, key=str)
+
+
+@pytest.mark.parametrize(
+    ("short", "left"),
+    [
+        (
+            ["Assets:Broker 10 VTI {100.00 USD}", "Assets:Broker -15 VTI @ 100.00 USD", "Assets:Cash 500.00 USD"],
+            [("10", "100.00", DAY, None), ("63", "160.00", DAY, None), ("-15", None, None, None)],
+        ),
+        (
+            [
+                "Assets:Broker 10 VTI {100.00 USD}",
+                "Assets:Broker 40 VTI @ 100.00 USD",
+                "Assets:Broker -45 VTI @ 100.00 USD",
+                "Assets:Cash -500.00 USD",
+            ],
+            [("10", "100.00", DAY, None), ("63", "160.00", DAY, None), ("-5", None, None, None)],
+        ),
+        (["Assets:Spare -80 ACME @ 160.00 USD", "Assets:Cash 12800.00 USD"], MINE[1:]),
+    ],
+    ids=["another commodity", "another commodity, some with no cost", "another account"],
+)
+def test_a_short_beside_a_vest_does_not_hide_it(tmp_path: Path, short: list[str], left: list[Any]) -> None:
+    ledger = _ledger(tmp_path, held="2024-01-01 open Assets:Spare\n")
+
+    lines, _ = _add(ledger, *short, *VEST, "Assets:Broker -37 ACME @ 160.00 USD", TAX)
+
+    told = f"--posting {len(short) + 3} 'Assets:Broker -37 ACME @ 160.00 USD' sells ACME that this transaction brings"
+    assert lines[0].startswith(told)
+    _follow(ledger, lines)
+    assert _lots(ledger) == left
+
+
+@pytest.mark.parametrize("into", ["Assets:Spare", "Assets:Spare 20 ACME"], ids=["left open", "stated"])
+def test_units_moved_beside_those_withheld_are_told_with_them(tmp_path: Path, into: str) -> None:
+    ledger = _ledger(tmp_path, held="2024-01-01 open Assets:Spare\n")
+    tax = "Expenses:Taxes 2720.00 USD"
+
+    lines, _ = _add(ledger, *VEST, "Assets:Broker -17 ACME @ 160.00 USD", tax, "Assets:Broker -20 ACME", into)
+
+    # An account left open would take the price of the units, and not the units, once they have their lot.
+    text, two = " ".join(lines), [OWN.replace("-37", "-17"), OWN.replace("-37", "-20")]
+    assert "If the 37 ACME are from the 100 ACME this transaction brings in, record what brings them in first" in text
+    assert f"in a second one of that day, as '{two[0]}' and '{two[1]}'" in text
+    assert not _commands(lines)
+    assert _add(ledger, *VEST) == ([], [])
+    assert _add(ledger, *two, tax, f"Assets:Spare 20 ACME {{160.00 USD, {DAY}}}") == ([], [])
+    assert _lots(ledger) == MINE[1:]
+
+
+def test_units_with_no_price_beside_cash_left_open_have_two_where_others_were_held(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path)
+
+    lines, _ = _add(ledger, *VEST, "Assets:Broker -37 ACME", "Assets:Cash")
+
+    assert [_postings(command) for command in _commands(lines)] == [VEST, [OWN, "Assets:Cash"]], lines
+    _follow(ledger, lines)
+    assert (_lots(ledger), _taken_in(ledger, "Assets:Cash")) == (MINE, Decimal("5920.00"))
+
+
+def test_units_of_two_commodities_may_be_older_where_one_was_held(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path)
+    bought = ["Assets:Broker 100 ACME {160.00 USD}", "Assets:Broker 10 VTI {100.00 USD}", "Assets:Cash -17000.00 USD"]
+    sold = ["Assets:Broker -37 ACME @ 160.00 USD", "Assets:Broker -4 VTI @ 100.00 USD", "Assets:Cash 6320.00 USD"]
+
+    lines, _ = _add(ledger, *bought, *sold)
+
+    text = " ".join(lines)
+    assert "If the 37 ACME and 4 VTI are from the 100 ACME and 10 VTI this transaction brings in" in text
+    assert "'Assets:Broker -37 ACME {} @ 160.00 USD'" in text
+    _follow(ledger, lines)
+    assert _lots(ledger) == [OLDER, ("6", "100.00", DAY, None), ("63", "160.00", DAY, None)]
+
+
+def test_some_held_with_no_cost_do_not_cover_a_vest(tmp_path: Path) -> None:
+    gift = '\n2024-02-15 * "Gift"\n  Assets:Broker  20 ACME @ 150.00 USD\n  Income:Vests\n'
+    ledger = _ledger(tmp_path, held=gift)
+
+    lines, _ = _add(ledger, *ESPP, "Assets:Broker -37 ACME @ 160.00 USD", CASH)
+
+    # Twenty of them may be the ones held.
+    assert EITHER in " ".join(lines)
+    assert "held before this transaction" not in " ".join(lines)
+    _follow(ledger, lines)
+    assert set(_lots(ledger)) == {("20", None, None, None), ("63", "158.20", DAY, None)}
+
+
+@pytest.mark.parametrize(
+    "cost",
+    ["{}", "{USD}", f"{{{DAY}}}", "{160.00}", "{{USD}}", "{60.00 # USD}", "{# 6000.00 USD}"],
+)
+@pytest.mark.parametrize("held", [HELD, ""], ids=["older lot", "none"])
+def test_a_cost_booking_fills_in_is_read_as_the_lots(tmp_path: Path, cost: str, held: str) -> None:
+    ledger = _ledger(tmp_path, held=held)
+    vest = [f"Assets:Broker 100 ACME {cost}", VEST[1]]
+
+    lines, _ = _add(ledger, *vest, "Assets:Broker -37 ACME @ 160.00 USD", TAX)
+
+    assert [_postings(command) for command in _commands(lines)] == [vest, [OWN, TAX]], lines
+    _follow(ledger, lines)
+    assert _lots(ledger) == (MINE if held else MINE[1:])
+
+
+def test_none_booking_warns_of_a_first_vest_or_purchase_at_a_price_alone(tmp_path: Path) -> None:
+    for legs, then in (
+        ([*VEST, "Assets:Broker -37 ACME @ 160.00 USD", TAX], f"then '{OWN}' and '{TAX}'."),
+        (
+            [*ESPP, "Assets:Broker -37 ACME @ 160.00 USD", CASH],
+            f"then '{ESPP_OWN}' and '{CASH}' and 'Income:Gains' with no amount.",
+        ),
+        (
+            [VEST[0], "Assets:Cash -16000.00 USD", "Assets:Broker -37 ACME @ 160.00 USD", CASH],
+            f"then '{OWN}' and '{CASH}'.",
+        ),
+    ):
+        ledger = _ledger(tmp_path, "NONE", held="")
+        lines, warnings = _add(ledger, *legs)
+        assert lines == []
+        [warning] = warnings
+        assert warning.startswith(
+            "'Assets:Broker -37 ACME @ 160.00 USD' booked a short of ACME with no cost. If the 37 ACME are from"
+        )
+        assert warning.endswith(then)
+
+
+def test_average_booking_writes_what_no_second_transaction_could(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path, "AVERAGE", held="")
+
+    assert _add(ledger, *VEST, "Assets:Broker -37 ACME @ 160.00 USD", TAX) == ([], [])
+
+
+def test_money_bought_at_a_cost_and_spent_at_once_books_its_gain(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path, held="2024-01-01 open Assets:Wallet\n")
+    bought = ["Assets:Wallet 100 EUR {1.10 USD}", "Assets:Cash -110.00 USD"]
+
+    # Spent in kind, it is written as it was: the expense has the euros.
+    kind = [*bought, "Assets:Wallet -30 EUR", "Expenses:Taxes 30 EUR"]
+    assert _add(ledger, *kind) == ([], [])
+
+    ledger = _ledger(tmp_path, held="2024-01-01 open Assets:Wallet\n")
+    lines, _ = _add(ledger, *bought, "Assets:Wallet -30 EUR @ 1.12 USD", "Expenses:Taxes 33.60 USD")
+    second = [f"Assets:Wallet -30 EUR {{1.10 USD, {DAY}}} @ 1.12 USD", "Expenses:Taxes 33.60 USD", "Income:Gains"]
+    assert [_postings(command) for command in _commands(lines)] == [bought, second]
+    _follow(ledger, lines)
+    assert (_taken_in(ledger, "Income:Gains"), _taken_in(ledger, "Expenses:Taxes")) == (
+        Decimal("-0.60"),
+        Decimal("33.60"),
+    )
+
+
+@pytest.mark.parametrize("held", [HELD, ""], ids=["older lot", "none"])
+def test_a_gain_stated_beside_cash_that_has_it_too_is_told_the_posting_alone(tmp_path: Path, held: str) -> None:
+    ledger = _ledger(tmp_path, held=held)
+
+    lines, _ = _add(
+        ledger, *ESPP, "Assets:Broker -37 ACME @ 160.00 USD", "Assets:Cash 5986.60 USD", "Income:Gains -66.60 USD"
+    )
+
+    # The two would book the gain a second time.
+    text = " ".join(lines)
+    assert f"in a second one of that day, as '{ESPP_OWN}'" in text
+    assert not _commands(lines)
+    # The amounts do not add up, so with others held they may be meant.
+    assert ("If the 37 ACME are from the 100 ACME" in text, OLDER_SALE in text) == (bool(held), bool(held))
+
+
+@pytest.mark.parametrize("held", [HELD, ""], ids=["older lot", "none"])
+@pytest.mark.parametrize("cost", ["", "{160.00 USD} "], ids=["bare", "costed"])
+def test_an_account_that_is_short_already_is_told_that_alone(tmp_path: Path, cost: str, held: str) -> None:
+    short = '\n2024-03-15 * "Short"\n  Assets:Broker  -20 ACME @ 155.00 USD\n  Assets:Cash  3100.00 USD\n'
+    ledger = _ledger(tmp_path, held=held + short)
+
+    lines, _ = _add(ledger, *VEST, f"Assets:Broker -37 ACME {cost}@ 160.00 USD", TAX)
+
+    # What comes in would be refused as well on its own, as units that cover the short.
+    assert "No position matches 100 ACME {160.00 USD} in Assets:Broker" in lines[1]
+    assert not _commands(lines)
+    assert BECAUSE not in " ".join(lines)
+
+
+def test_empty_braces_in_an_account_that_holds_none_keep_their_answer(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path, held="")
+
+    lines, _ = _add(ledger, *ESPP, "Assets:Broker -37 ACME {} @ 160.00 USD", CASH, "Income:Gains")
+
+    assert "name their cost in the leg: 'Assets:Broker -37 ACME {158.20 USD} @ 160.00 USD'." in lines[-1]
+    assert not _commands(lines)
+
+
+def test_a_sale_and_a_purchase_that_leave_nothing_to_pay_are_told_the_posting(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path, held="")
+
+    lines, _ = _add(ledger, "Assets:Broker -10 ACME @ 160.00 USD", "Assets:Broker 10 ACME {160.00 USD}", "Income:Gains")
+
+    assert "If the 10 ACME given up are the ones this transaction brings in, record what brings them in first" in (
+        " ".join(lines)
+    )
+    assert _lots(ledger) == []
+
+
+def test_a_purchase_and_a_sale_in_two_rows_keep_the_sales_answer(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path, held="")
+    rows = [
+        _row(VEST[0], "Assets:Cash -16000.00 USD"),
+        _row("Assets:Broker -37 ACME @ 165.00 USD", "Assets:Cash 6105.00 USD"),
+    ]
+
+    lines, _ = _bulk(ledger, rows, partial=True)
+
+    assert lines[0].startswith("Added 1 of 2 transactions; 1 row was rejected.")
+    assert (
+        f"{HELD_SALE}reduce the lot and price it, with a gains leg to balance: 'Assets:Broker -37 ACME {{}} @"
+        in lines[1]
+    )
+    assert not _rows_told(lines[1])
+    assert _lots(ledger) == [("100", "160.00", DAY, None)]
+
+
+@pytest.mark.parametrize("held", [HELD, ""], ids=["older lot", "none"])
+def test_a_ledger_that_has_such_a_short_says_which_transaction_left_it(tmp_path: Path, held: str) -> None:
+    two = ["Assets:Broker -30 ACME @ 160.00 USD", "Assets:Broker -7 ACME @ 160.00 USD"]
+    legs = "".join(f"  {leg}\n" for leg in (*VEST, *two, TAX))
+    ledger = _ledger(tmp_path, held=f'{held}\n{DAY} * "Vest"\n{legs}')
+    line = ledger.read_text().splitlines().index(f"  {two[0]}") + 1
+
+    assert _bea(tmp_path, "check").returncode == 0
+    assert _add(ledger, "Assets:Cash -5.00 USD", "Expenses:Fees 5.00 USD", date="2024-08-15") == ([], [])
+    assert _add(ledger, OWN.replace("-37", "-20"), "Assets:Cash 3200.00 USD", date="2024-08-15") == ([], [])
+
+    lines, _ = _add(ledger, "Assets:Broker 10 ACME {170.00 USD}", "Assets:Cash -1700.00 USD", date="2024-08-15")
+
+    assert "No position matches 10 ACME {170.00 USD} in Assets:Broker" in lines[1]
+    assert lines[2:] == [
+        f"The ACME short with no cost comes from {ledger}:{line}, '{two[0]}': a price alone booked a new short beside "
+        "the lot instead of reducing it. Rewrite that transaction there, then retry. If the 37 ACME are from the 100 "
+        "ACME this transaction brings in, replace it with two of that day, in this order, since "
+        f"{BECAUSE}: '{VEST[0]}' and '{VEST[1]}'; "
+        f"then '{OWN.replace('-37', '-30')}' and '{OWN.replace('-37', '-7')}' and '{TAX}'."
+    ]
+
+
+def _after_a_short(tmp_path: Path, method: str, held: str) -> list[str]:
+    """What a later purchase is told where a purchase for cash has left such a short in the ledger."""
+    legs = [VEST[0], "Assets:Cash -16000.00 USD", "Assets:Broker -37 ACME @ 160.00 USD", CASH]
+    ledger = _ledger(tmp_path, method, held=f'{held}\n{DAY} * "Purchase"\n' + "".join(f"  {leg}\n" for leg in legs))
+    lines, _ = _add(ledger, "Assets:Broker 10 ACME {170.00 USD}", "Assets:Cash -1700.00 USD", date="2024-08-15")
+    assert "No position matches 10 ACME {170.00 USD} in Assets:Broker" in lines[1]
+    return lines[2:]
+
+
+def test_a_short_in_the_ledger_that_may_be_of_older_shares_is_told_so(tmp_path: Path) -> None:
+    [told] = _after_a_short(tmp_path, "STRICT", HELD)
+
+    assert f"then '{OWN}' and '{CASH}'. {OLDER_SALE}" in told
+    assert told.endswith(OLDER_LOT.format(37))
+
+
+def test_average_booking_is_told_of_no_form_for_a_short_in_the_ledger(tmp_path: Path) -> None:
+    # No sale reduces a lot there, and no lot was held before.
+    assert _after_a_short(tmp_path, "AVERAGE", "") == []
+
+
 def test_an_account_that_holds_none_takes_one_transaction(tmp_path: Path) -> None:
     ledger = _ledger(tmp_path, held="")
 
@@ -1117,6 +1575,66 @@ def test_a_batch_is_given_two_rows(tmp_path: Path, withheld: str) -> None:
     assert _lots(ledger) == MINE
 
 
+@pytest.mark.parametrize("held", [HELD, ""], ids=["older lot", "none"])
+@pytest.mark.parametrize("later", [DAY, "2024-08-15"], ids=["one day", "two days"])
+def test_each_vest_of_a_batch_is_given_its_own_two_rows(tmp_path: Path, later: str, held: str) -> None:
+    """One refused for its units leaves no short that another one is judged beside (w1/769)."""
+    ledger = _ledger(tmp_path, held=held)
+    grants = [
+        _row(*VEST, "Assets:Broker -37 ACME @ 160.00 USD", TAX),
+        _row(
+            "Assets:Broker 50 ACME {161.00 USD}",
+            "Income:Vests -8050.00 USD",
+            "Assets:Broker -18 ACME @ 161.00 USD",
+            "Expenses:Taxes 2898.00 USD",
+            date=later,
+        ),
+    ]
+    other = _row("Assets:Cash -5.00 USD", "Expenses:Fees 5.00 USD")
+
+    lines, _ = _bulk(ledger, [grants[0], other, grants[1]], partial=True)
+
+    assert lines[0].startswith("Added 1 of 3 transactions; 2 rows were rejected.")
+    told = [_rows_told(line) for line in lines if line.startswith("Row ")]
+    assert [len(rows) for rows in told] == [2, 2], lines
+    assert OLDER_SALE not in " ".join(lines) and HELD_SALE not in " ".join(lines)
+    assert _bulk(ledger, [*told[0], *told[1]]) == ([], [])
+    assert _lots(ledger) == [*([OLDER] if held else []), ("63", "160.00", DAY, None), ("32", "161.00", later, None)]
+    assert _taken_in(ledger, "Income:Gains") == 0
+
+
+@pytest.mark.parametrize("held", [HELD, ""], ids=["older lot", "none"])
+def test_two_vests_of_one_day_and_cost_are_each_given_two_rows(tmp_path: Path, held: str) -> None:
+    ledger = _ledger(tmp_path, held=held)
+    second = ["Assets:Broker 50 ACME {160.00 USD}", "Income:Vests -8000.00 USD"]
+    withheld = ["Assets:Broker -18 ACME @ 160.00 USD", "Expenses:Taxes 2880.00 USD"]
+
+    lines, _ = _bulk(ledger, [_row(*VEST, "Assets:Broker -37 ACME @ 160.00 USD", TAX), _row(*second, *withheld)])
+
+    assert lines[0].startswith("2 of 2 row(s) failed validation; nothing was written.")
+    told = [_rows_told(line) for line in lines if line.startswith("Row ")]
+    assert [len(rows) for rows in told] == [2, 2], lines
+    assert OLDER_SALE not in " ".join(lines) and HELD_SALE not in " ".join(lines)
+    assert _bulk(ledger, [*told[0], *told[1]]) == ([], [])
+    assert _lots(ledger) == [*([OLDER] if held else []), ("95", "160.00", DAY, None)]
+
+
+def test_two_vests_with_no_price_in_a_batch_are_each_given_two_rows(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path, held="")
+    second = ["Assets:Broker 50 ACME {161.00 USD}", "Income:Vests -8050.00 USD"]
+    rows = [
+        _row(*VEST, "Assets:Broker -37 ACME", "Expenses:Taxes"),
+        _row(*second, "Assets:Broker -18 ACME", "Expenses:Taxes"),
+    ]
+
+    lines, _ = _bulk(ledger, rows, partial=True)
+
+    told = [_rows_told(line) for line in lines if line.startswith("Row ")]
+    assert [len(two) for two in told] == [2, 2], lines
+    assert _bulk(ledger, [*told[0], *told[1]]) == ([], [])
+    assert _lots(ledger) == [("63", "160.00", DAY, None), ("32", "161.00", DAY, None)]
+
+
 def test_a_row_keeps_a_total_cost(tmp_path: Path) -> None:
     ledger = _ledger(tmp_path)
     vest = _row(VEST[0], VEST[1], "Assets:Broker -37 ACME @ 160.00 USD", TAX)
@@ -1167,8 +1685,9 @@ CONFIG = [Vests()]
 """
 
 
-def test_an_import_row_is_given_the_commands_that_record_it(tmp_path: Path) -> None:
-    ledger = _ledger(tmp_path)
+@pytest.mark.parametrize("held", [HELD, ""], ids=["older lot", "none"])
+def test_an_import_row_is_given_the_commands_that_record_it(tmp_path: Path, held: str) -> None:
+    ledger = _ledger(tmp_path, held=held)
     (tmp_path / "importer_of_vests.py").write_text(IMPORTER)
     (tmp_path / "vests.txt").write_text("vest")
     args = ["--json", "--no-input", "--file", str(ledger), "import", str(tmp_path / "vests.txt")]
@@ -1187,12 +1706,16 @@ def test_an_import_row_is_given_the_commands_that_record_it(tmp_path: Path) -> N
     for command in commands:
         written = _bea(tmp_path, *shlex.split(command)[1:])
         assert written.returncode == 0, written.stderr
-    assert _lots(ledger) == MINE
+    assert _lots(ledger) == (MINE if held else MINE[1:])
 
 
-@pytest.mark.parametrize("withheld", ["{160.00 USD} ", ""], ids=["costed", "bare"])
-def test_ask_is_given_ledger_text(tmp_path: Path, withheld: str) -> None:
-    ledger = _ledger(tmp_path)
+@pytest.mark.parametrize(
+    ("withheld", "held"),
+    [("{160.00 USD} ", HELD), ("", HELD), ("", "")],
+    ids=["costed", "bare", "bare, none held"],
+)
+def test_ask_is_given_ledger_text(tmp_path: Path, withheld: str, held: str) -> None:
+    ledger = _ledger(tmp_path, held=held)
     head = f'{DAY} ! "ACME" "Vest; \\"Q2\\"" #rsu ^grant\n  grant: "it\'s 7"\n'
     text = (
         f'{head}  Assets:Broker  100 ACME {{160.00 USD}} ; released\n    lot: "7"\n  Income:Vests  -16000.00 USD\n'
@@ -1206,7 +1729,7 @@ def test_ask_is_given_ledger_text(tmp_path: Path, withheld: str) -> None:
     given = told.partition("in this order:\n")[2]
     assert given == (f'{head}  {VEST[0]}\n    lot: "7"\n  {VEST[1]}\n\n{head}  {OWN}\n  {TAX}')
     assert appending.answer(ledger, given)["written"] == 2
-    assert _lots(ledger) == MINE
+    assert _lots(ledger) == (MINE if held else MINE[1:])
 
 
 def test_the_commands_keep_the_users_own_words(tmp_path: Path) -> None:
@@ -1261,7 +1784,7 @@ def _household(method: str, seed: int, ledger: Path) -> None:
     lots: dict[tuple[str, Decimal, str | None], int] = defaultdict(int)
     gain = tax = Decimal(0)
     day = datetime.date(2024, 2, 15)
-    followed = 0
+    followed = expected = 0
     for quarter in range(8):
         date = day.isoformat()
         value = Decimal(draw.randrange(12000, 20000)) / 100
@@ -1289,6 +1812,8 @@ def _household(method: str, seed: int, ledger: Path) -> None:
             assert len(commands) == 2, lines
             _follow(ledger, lines)
             followed += 1
+        # The first one names its cost in one transaction, or is told the two as well.
+        expected += method != "NONE" and (quarter > 0 or not given)
         lots[date, cost, label] += count - sold
         gain += sold * (value - cost)
         tax += Decimal(0) if discount else fetched
@@ -1312,10 +1837,10 @@ def _household(method: str, seed: int, ledger: Path) -> None:
     assert held == {lot: units for lot, units in lots.items() if units}
     assert -_taken_in(ledger, "Income:Gains") == gain
     assert _taken_in(ledger, "Expenses:Taxes") == tax
-    assert followed == (0 if method == "NONE" else 7)
+    assert followed == expected
 
 
-@pytest.mark.parametrize("seed", [1, 2])
+@pytest.mark.parametrize("seed", [1, 2, 10])
 @pytest.mark.parametrize("method", [*MATCHING, "STRICT_WITH_SIZE", "NONE"])
 def test_two_years_of_vests_book_as_the_statements_say(tmp_path: Path, method: str, seed: int) -> None:
     _household(method, seed, _ledger(tmp_path, method, held=""))
@@ -1381,6 +1906,65 @@ def test_any_vest_purchase_or_exercise_books_as_its_two_transactions(tmp_path: P
         day = [] if sold == count else [(count - sold, cost, DAY)]
         assert [(int(n), Decimal(str(basis)), date) for n, basis, date, _ in _lots(ledger)] == lots + day, postings
         assert -_taken_in(ledger, "Income:Gains") == gain, postings
+        assert -_taken_in(ledger, "Income:Vests") == income, postings
+
+
+@pytest.mark.parametrize("method", [*MATCHING, "STRICT_WITH_SIZE"])
+def test_any_first_vest_purchase_or_exercise_at_a_price_alone_books_as_its_two_transactions(
+    tmp_path: Path, method: str
+) -> None:
+    """One lot or two, given up in one posting or two, paid with cash, income or both (w1/769)."""
+    draw = random.Random(769)
+    for _ in range(60):
+        ledger = _ledger(tmp_path, method, held="")
+        bought = [
+            (draw.randrange(30, 150), draw.randrange(9000, 20000) / Decimal(100), label)
+            for label in draw.choice([(None,), (None,), ("A", None)])
+        ]
+        count, cost = sum(units for units, _, _ in bought), sum(units * each for units, each, _ in bought)
+        vest = draw.random() < 0.5
+        price = bought[0][1] + (0 if vest and draw.random() < 0.7 else draw.randrange(-500, 900) / Decimal(100))
+        sold = [draw.randrange(1, count // 2) for _ in range(draw.choice([1, 1, 2]))]
+        # The lot bought at the price goes first, then the one that came in first.
+        left, basis, more = [], Decimal(0), sum(sold)
+        for units, each, label in sorted(bought, key=lambda lot: lot[1] != price):
+            took = min(units, more)
+            more, basis = more - took, basis + took * each
+            left += [(units - took, each, label)] if units > took else []
+        income = cost if vest else (cost * draw.choice([0, 15, 40]) / 100).quantize(Decimal("0.01"))
+        fetched, gain = sum(sold) * price, sum(sold) * price - basis
+        settled = "Expenses:Taxes" if vest else "Assets:Cash"
+        money = [("Income:Vests", -income)] if income else []
+        if not vest and draw.random() < 0.5:
+            money += [(settled, fetched - (cost - income))]
+        else:
+            money += (
+                [("Assets:Purchases", income - cost), (settled, fetched)] if cost > income else [(settled, fetched)]
+            )
+        others = [f"{account} {_usd(amount)}" for account, amount in money]
+        if draw.random() < 0.3:
+            others[-1] = others[-1].split()[0]
+        elif gain and draw.random() < 0.5:
+            others += [draw.choice([f"Income:Gains {_usd(-gain)}", "Income:Gains"])]
+        given = [
+            f"Assets:Broker -{units} ACME {draw.choice([f'@ {price}', f'@@ {units * price}'])} USD" for units in sold
+        ]
+        brought = [
+            f"Assets:Broker {n} ACME {{{each} USD{f', {chr(34)}{label}{chr(34)}' if label else ''}}}"
+            for n, each, label in bought
+        ]
+        postings = [*given, *others]
+        draw.shuffle(postings)
+        postings = [*brought, *postings] if draw.random() < 0.5 else [*postings, *brought]
+
+        lines, _ = _add(ledger, *postings)
+
+        assert len(_commands(lines)) == 2, (postings, lines)
+        assert "held before this transaction" not in " ".join(lines), (postings, lines)
+        _follow(ledger, lines)
+        held = sorted((int(n), Decimal(str(each)), label or "") for n, each, _, label in _lots(ledger))
+        assert held == sorted((n, each, label or "") for n, each, label in left), postings
+        assert abs(_taken_in(ledger, "Income:Gains") + gain) <= Decimal("0.01"), postings
         assert -_taken_in(ledger, "Income:Vests") == income, postings
 
 

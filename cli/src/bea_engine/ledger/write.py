@@ -5488,7 +5488,7 @@ COST_AND_PRICE_CURRENCIES = "Cost and price currencies must match: "
 # Why a priced leg with no cost is refused where its account holds lots:
 # a sale that names no lot (w1/437), a purchase that names no cost (w1/440).
 _UNCOSTED_SALE = (
-    "sells {currency} that {account} holds at cost for a price alone, which Beancount books as a new "
+    "sells {currency} {held} at cost for a price alone, which Beancount books as a new "
     "{currency} short beside the lot: the lot stays whole and no gain is booked."
 )
 _UNCOSTED_PURCHASE = (
@@ -5498,7 +5498,7 @@ _UNCOSTED_PURCHASE = (
 # A leg with neither a cost nor a price that Beancount balanced by filling a
 # leg written without an amount with its units (w1/457).
 _FILLED_SALE = (
-    "sells {currency} that {account} holds at cost with neither a lot nor a price, and Beancount balanced it by "
+    "sells {currency} {held} at cost with neither a lot nor a price, and Beancount balanced it by "
     "filling {filled}, which was given no amount, with {units}: the lot stays whole and no gain is booked."
 )
 # The same, filled into an expense: what was used up, or spent as a fee (w1/732).
@@ -5600,6 +5600,8 @@ class UncostedLegRejected(CandidateRejected):
     cost with cash quoted in them are bought twice, and a leg written without
     an amount takes both halves: that one is told to drop the price (w1/710).
     So is one that sells them at a cost for cash quoted in them (w1/711).
+    Units a transaction gives up of those it brings in itself leave the same
+    short in an account that held none before (w1/769).
     """
 
     def __init__(self, legs: list[UncostedLeg]) -> None:
@@ -5652,6 +5654,27 @@ def _filled_with(entry: Any, posting: Any) -> Any:
     )
 
 
+def _with_costs(typed: Any, booked: Any) -> Any:
+    """A transaction as written, each cost its units come in at filled in as booked where it leaves a number open.
+
+    `100 ACME {}` beside the cash paid costs what booking works out (w1/769).
+    """
+    from beancount.core.number import MISSING
+    from beancount.core.position import Cost
+
+    costs = {(leg.meta or {}).get("lineno"): leg.cost for leg in booked.postings if isinstance(leg.cost, Cost)}
+    postings = []
+    for leg in typed.postings:
+        cost, units = costs.get(leg.meta["lineno"]), getattr(leg.units, "number", None)
+        if cost is not None and leg.cost is not None and isinstance(units, Decimal) and units > 0:
+            spec = leg.cost._replace(currency=cost.currency)
+            if MISSING in (spec.number_per, spec.number_total):
+                spec = spec._replace(number_per=cost.number, number_total=None)
+            leg = leg._replace(cost=spec)
+        postings.append(leg)
+    return typed._replace(postings=postings)
+
+
 def _fills_gains(entry: Any, fill: Any, income: str) -> bool:
     """Whether `fill` is a sale's gains leg: an income account given no amount that took the cash too (w1/457)."""
     return fill.account.split(":", 1)[0] == income and any(
@@ -5679,7 +5702,9 @@ def _uncosted_legs(
     account under that root, which books them beside the lots with no cost
     basis (w1/440). A price-only leg in a commodity the account holds no lots
     of stays: a currency exchange, an uncosted holding, a deliberate short,
-    a foreign-currency expense.
+    a foreign-currency expense. The transaction's own lots count for units it
+    takes away where the account holds none before it: a purchase, a vest or
+    an exercise with a part given up at once (`own_units.leaves_short`, w1/769).
 
     With `filled`, the legs are those written with neither a cost nor a
     price that Beancount balanced by filling a leg written without an amount
@@ -5694,6 +5719,8 @@ def _uncosted_legs(
     from beancount.core.data import Booking, Open, Transaction
     from beancount.core.inventory import Inventory
     from beancount.core.position import Cost
+
+    from bea_engine.ledger.own_units import leaves_short
 
     def leg(entry: Any, posting: Any) -> Any:
         # `posting` when it is one of the legs, or with `filled` the leg
@@ -5745,9 +5772,13 @@ def _uncosted_legs(
                     )
                     if (listed and key[1] not in listed) or (taken and not _fills_gains(entry, other, income)):
                         continue
-                held = any(lot.units.number > 0 for lot in lots.get(key, ()))
+                held = [lot.units.number for lot in lots.get(key, ())]
                 bought = posting.units.number > 0
-                if held and (bought or uncosted.get(key, Decimal(0)) + posting.units.number < 0):
+                loose = uncosted.get(key, Decimal(0))
+                if any(number > 0 for number in held):
+                    if bought or loose + posting.units.number < 0:
+                        found.append((entry, posting))
+                elif not (bought or held) and leaves_short(postings, *key, loose):
                     found.append((entry, posting))
         for posting in postings:
             key = (posting.account, getattr(posting.units, "currency", ""))
@@ -9371,6 +9402,9 @@ def validate_candidate(
 
     # Each account's units with no cost, by commodity, in load order.
     loose_units: dict[tuple[str, str], list[tuple[Any, Decimal]]] | None = None
+    # The postings the write adds that are refused below for the units they give up: another one of the batch is
+    # judged as if each named its lot (w1/769).
+    given_up = {_meta_location(leg) for _, leg in (*priced_legs, *filled_legs) if leg.units.number < 0}
 
     def _loose_held(entry: Any, account: str, commodity: str) -> Decimal:
         # How many units of a commodity with no cost an account holds before `entry`.
@@ -9380,7 +9414,9 @@ def validate_candidate(
             for prior in entries:
                 legs: list[Any] = prior.postings if isinstance(prior, Transaction) else []
                 for leg in legs:
-                    if leg.cost is None and isinstance(getattr(leg.units, "number", None), Decimal):
+                    if leg.cost is not None or _meta_location(leg) in given_up:
+                        continue
+                    if isinstance(getattr(leg.units, "number", None), Decimal):
                         loose_units.setdefault((leg.account, leg.units.currency), []).append((prior, leg.units.number))
         place = _meta_location(entry)
         loose = [
@@ -9488,9 +9524,13 @@ def validate_candidate(
         lineno = entry.meta["lineno"]
         if how is None and lineno in own_advice:
             return own_advice[lineno]
-        typed = _typed_entry(entry) if _own(entry) else entry if how is not None else None
+        if _own(entry):
+            typed = _typed_entry(entry)
+        else:
+            typed = _written_at(entry.meta) if how is not None else None
         if typed is None:
             return None
+        typed = _with_costs(typed, entry)
         row = row_at(lineno) if row_at is not None else None
         advice = own_units.own_units(
             typed,
@@ -9516,17 +9556,29 @@ def validate_candidate(
             own_advice[lineno] = advice
         return advice
 
+    def _brought(entry: Any, posting: Any) -> bool:
+        # Whether the account held no lot of the units before, so that the lot in question is the entry's own (w1/769).
+        return bool(_holding(entry, posting.account, posting.units.currency).is_empty())
+
+    def _held_by(entry: Any, posting: Any) -> str:
+        # Where the lot is that a posting should have named.
+        into = posting.account
+        return f"that this transaction brings into {into}" if _brought(entry, posting) else f"that {into} holds"
+
     def _sold_for(entry: Any, posting: Any = None) -> str:
         # What a sale form is for: beside the two transactions, only for lots held before (w1/762).
-        own = _own_units(entry)
-        if own is None or own.certain or (posting is not None and posting.meta["lineno"] not in own.lines):
-            return _SALE_OF_HELD
-        return own.older
+        how: Literal["postings"] | None = None if _own(entry) else "postings"
+        own = _own_units(entry, how) if posting is None else _own_at(entry, posting, how)
+        return own.older if own is not None else _SALE_OF_HELD
+
+    def _own_at(entry: Any, posting: Any, how: Literal["postings"] | None = None) -> own_units.OwnUnits | None:
+        # What an entry is told of the units one of its postings gives up, where they are or may be its own.
+        own = _own_units(entry, how)
+        return own if own is not None and (posting.meta or {}).get("lineno") in own.lines else None
 
     def _own_first(entry: Any, posting: Any, hint: str) -> tuple[str, tuple[str, ...]]:
         # A refused leg's hint, after the two transactions where the units it gives up are or may be the entry's own.
-        own = _own_units(entry)
-        if own is None or posting.meta["lineno"] not in own.lines:
+        if (own := _own_at(entry, posting)) is None:
             return hint, ()
         advice = [*_own_once(entry, own), *(() if own.certain else (hint,))]
         return advice[0], tuple(advice[1:])
@@ -9608,6 +9660,7 @@ def validate_candidate(
         tail = (_FILLED_EXPENSE if expense else _FILLED_SALE if units.number < 0 else _FILLED_PURCHASE).format(
             currency=units.currency,
             account=posting.account,
+            held=_held_by(entry, posting),
             filled=filled.account,
             units=f"{format(took, 'f')} {units.currency}",
         )
@@ -9680,6 +9733,8 @@ def validate_candidate(
             *((entry, posting, None) for entry, posting in unbooked),
             *((move.entry, move.posting, move) for move in moves),
         ]:
+            if move is None and _brought(entry, posting) and _own_at(entry, posting) is None:
+                continue  # No lot is there to name, neither one held nor one it brings in.
             # Booking may regroup the postings by currency; their lines keep the order they were written in.
             order = sorted({at for other in entry.postings if isinstance(at := (other.meta or {}).get("lineno"), int)})
             # A lot moved beside a purchase books no gain that a leg given no amount could take (w1/709).
@@ -9689,7 +9744,7 @@ def validate_candidate(
             elif priced:
                 leg, hint = _uncosted_sale(entry, posting) if sale else _uncosted_purchase(posting)
                 tail = (_UNCOSTED_SALE if sale else _UNCOSTED_PURCHASE).format(
-                    currency=posting.units.currency, account=posting.account
+                    currency=posting.units.currency, account=posting.account, held=_held_by(entry, posting)
                 )
             else:
                 leg, tail, hint = _filled_leg(entry, posting)
@@ -9724,17 +9779,26 @@ def validate_candidate(
             options.get("booking_method"),
         )
         hints = []
+        told: set[tuple[Any, Any]] = set()  # the entries whose own two transactions stand for all their postings
         for prior, posting in origins:
             if (
                 posting.account == account
                 and posting.units.currency == currency
                 and not _proposed_entry(prior, filenames, original_lines)
+                and _meta_location(prior) not in told
             ):
                 leg, sale = _uncosted_sale(prior, posting)
+                rewrite = f"Rewrite that leg there, then retry. {sale}"
+                if (own := _own_at(prior, posting, "postings")) is not None:
+                    told.add(_meta_location(prior))
+                    advice = [*own.advice, *(() if own.certain else (sale,))]
+                    rewrite = f"Rewrite that transaction there, then retry. {' '.join(advice)}"
+                elif _brought(prior, posting):
+                    continue
                 hints.append(
                     f"The {currency} short with no cost comes from {_location(posting, filenames)}, "
                     f"{shlex.quote(leg)}: a price alone booked a new short beside the lot instead of reducing it. "
-                    f"Rewrite that leg there, then retry. {sale}"
+                    f"{rewrite}"
                 )
         return hints
 

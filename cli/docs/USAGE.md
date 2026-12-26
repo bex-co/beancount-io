@@ -3178,10 +3178,17 @@ bea add transaction "Shares withheld" --date 2026-08-15 \
   -p "Assets:Brokerage -37 AAPL {160.00 USD, 2026-08-15} @ 160.00 USD" -p "Expenses:Taxes 5920.00 USD"
 ```
 
-One transaction can hold all of it only in an account that had no such shares
-before, as at a first vest, or under `NONE` booking with the cost typed. Any
-other is refused with the two to record, made from what was typed: as commands,
-as two rows for bulk input, or as ledger text for `bea ask`. Where the shares
+One transaction can hold all of it only with the cost typed on the shares given
+up, in an account that had no such shares before, as at a first vest, or under
+`NONE` booking. A purchase of an earlier day entered after it breaks it there.
+Any other is refused with the two to record, made from what was typed: as
+commands, as two rows for bulk input, or as ledger text for `bea ask`. So is a
+first vest or purchase whose shares go at a price alone
+(`-37 AAPL @ 160.00 USD`), which would leave a short with no cost beside the
+whole lot, and the gain in no account; the same goes for a currency or points
+bought at a cost and spent in one transaction. `NONE` booking writes that one
+with a warning. A short of more than comes in, and units that another posting
+takes in or that the account holds with no cost, are written. Where the shares
 may as well be older ones (a gains leg, a price other than the cost, only cash
 paid), those two come first, and the form for `a sale of AAPL held before this
 transaction` after them. A vest that books by taking an older lot, as `{}` does,
