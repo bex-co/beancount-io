@@ -92,7 +92,8 @@ other row keeps `payee=`. Switching an existing import to `payer=` keeps its
 earlier rows' ids: such a row is also looked up under the id it had with its
 payee read from `payee=`, which counts only for an entry of the same date and
 source amounts that no other row's own id names, so the overlap of the next
-export is skipped rather than booked again under who paid. `payer=` needs
+export is skipped rather than booked again under who paid. If you re-dated the
+entry since, its row is a possible duplicate. `payer=` needs
 `payee=`; Smart Import reads DKB's export the same way. `id` and `currency`
 are optional. Amounts
 take either `amount=Column` or the `debit=A,credit=B` pair (exactly one of the
@@ -1316,18 +1317,22 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   whitespace) are still
   recognized: import offers every older spelling as a lookup-only key, matches
   it, and writes only the current one, so no re-hash pass is needed. An older
-  *amount* digest also has to agree with the date and source amounts before it counts
+  *amount* digest also has to agree with the source amounts before it counts
   as a match, because that form was lossy enough to give two different rows one
   digest — a disagreement is ignored rather than reported as a conflict. A
   reused **native** bank ID with different source amounts or commodities is
   still a conflict.
-- Ids written before payees were hashed (narration only) also stay
-  lookup-only. Because their occurrence suffixes followed the old export's row
+- Ids written before payees were hashed, or before the bank's export had a
+  payee column (narration only), also stay lookup-only. Because their
+  occurrence suffixes followed the old export's row
   order, every such id that a group of same-narration rows reaches is given to
   the row with that entry's payee — an entry with no payee to a row with no
   payee; an id whose payee no row has (edited since) stays with the row at its
   old position. One-description ids that an earlier release numbered behind
-  payee-bearing rows are matched the same way.
+  payee-bearing rows are matched the same way. If you re-dated such an entry
+  since, its row is a possible duplicate whose reason names the entry's file and
+  line, because the id does not say which of two merchants' equal rows the entry
+  was. An entry whose amount you edited is not found by an older id.
 - Date, normalized payee, and signed source amount/currency identify a *possible*
   duplicate even when bank IDs or narration differ, whatever price or cost the
   booked posting has if the row states none. An OFX row whose `DTUSER`

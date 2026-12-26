@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [752](./752.md) — When a bank adds a Merchant column, an overlapping row whose entry was re-dated is booked again, exit 0 (A1; loopx, 2026-12-25)
 - [753](./753.md) — The first import of a second account at the same bank prints an `add open` dated after its rows when both accounts were charged one fee; regression of 751 (A1; loopx, 2026-12-25)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
 - [632](./blocked/632.md) — Hosted capital gains (REST, GraphQL, MCP) have the same whole-number fallback from `4e6ae3c48`; mirror whatever 631 settles (A1; routine cli-qa, 2026-12-21; hosted half of 631, read from code) — **blocked:** fixed in `cbe2d51be`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy

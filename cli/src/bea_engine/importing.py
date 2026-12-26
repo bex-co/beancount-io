@@ -675,7 +675,7 @@ def answer(
         return written_index[1 if open_lots else 0].get(key, [])
 
     hashed = _hash_rows(entries, account, keys, Transaction, prefix="ofx" if ofx_mode else "csv")
-    claimed, owners = _claim_payeeless_ids(hashed, identities, account)
+    claimed, owners, redated = _claim_payeeless_ids(hashed, identities, account)
     column_claims = _claim_payee_column_ids(hashed, identities, account, claimed, owners)
     batch_rows: dict[int, int] = {}
     # What earlier rows of this export met, by `id()`: of two equal entries,
@@ -820,6 +820,7 @@ def answer(
         [*balance_sheet, *memory.former],
         claimed,
         owners,
+        redated,
         keys,
         roots[:2],
     )
@@ -4872,6 +4873,7 @@ def _hash_rows(
                     value for value in dict.fromkeys([column.canonical, *column.narration_only]) if value not in known
                 ),
                 column_payee=column.payee,
+                stems=tuple(dict.fromkeys([*row.stems, *column.stems])),
             )
         hashed[index] = row
     return hashed
@@ -4879,7 +4881,7 @@ def _hash_rows(
 
 def _claim_payeeless_ids(
     hashed: dict[int, _HashedRow], identities: dict[tuple[str, str, str], Any], account: str
-) -> tuple[dict[int, list[str]], dict[_Spot, int]]:
+) -> tuple[dict[int, list[str]], dict[_Spot, int], dict[_Spot, int]]:
     """Give each stored narration-only id to the row it was written for.
 
     Ids written before payees were hashed number identical narrations in
@@ -4893,19 +4895,24 @@ def _claim_payeeless_ids(
     An entry whose payee no row has (edited later) keeps the meaning the old
     id had — the row at its occurrence — or, if that row was claimed, the next
     unclaimed row in export order. A row left without a claim has no older id
-    at all.
+    at all. A payee-bearing row whose own id the ledger holds needs none.
 
     Returns each row's claimed older ids, and the claiming row of every stored
     entry by its `_spot`: no other row of the batch may match that entry through a
-    generated id.
+    generated id. An entry whose date was edited takes part last, and is returned
+    apart with the row it would have had: `_claim_by_hash` holds a row back for it
+    (w1/752).
     """
     groups: dict[str, list[int]] = {}
     for index, row in hashed.items():
         groups.setdefault(row.group, []).append(index)
     claimed: dict[int, list[str]] = {}
     owners: dict[_Spot, int] = {}
+    redated: dict[_Spot, int] = {}
     for indices in groups.values():
         stored: list[tuple[Any, str, int]] = []
+        # The `id()` of each entry with another date than the rows, unless a row's own id names it.
+        late: set[int] = set()
         # A row's own id reaches first, so an older spelling — numbered
         # differently — cannot take an entry from the row it is canonical for.
         for own in (True, False):
@@ -4918,24 +4925,36 @@ def _claim_payeeless_ids(
                     if found is None or any(found is entry for entry, _, _ in stored):
                         continue
                     found_print = _fingerprint(found, account)
-                    if found_print[0] == row.date and _legs_agree(row.legs, found_print[3], booked=True):
+                    if _legs_agree(row.legs, found_print[3], booked=True):
                         stored.append((found, value, index))
-        unclaimed = list(indices)
+                        if found_print[0] != row.date and not own:
+                            late.add(id(found))
+        stored.sort(key=lambda hit: id(hit[0]) in late)
+        unclaimed = [
+            index
+            for index in indices
+            if hashed[index].canonical in hashed[index].narration_only
+            or _stored(identities, account, hashed[index].canonical) is None
+        ]
         leftover: list[tuple[Any, str, int]] = []
         for legacy in (False, True):
             for found, value, reached_by in leftover if legacy else stored:
                 payee = _match_text(found.payee)
                 candidates = unclaimed if legacy else [index for index in unclaimed if hashed[index].payee == payee]
-                if not candidates:
+                # Without a payee, a late one names no row: it takes one that the others leave.
+                if not candidates or (not legacy and not payee and id(found) in late):
                     if not legacy:
                         leftover.append((found, value, reached_by))
                     continue
                 owner = reached_by if reached_by in candidates else candidates[0]
                 unclaimed.remove(owner)
+                if found.date != hashed[owner].date:
+                    redated[_spot(found)] = owner
+                    continue
                 owners[_spot(found)] = owner
                 if value != hashed[owner].canonical:
                     claimed[owner] = [value]
-    return claimed, owners
+    return claimed, owners, redated
 
 
 def _claim_payee_column_ids(
@@ -4980,21 +4999,28 @@ def _claim_payee_column_ids(
 
 @dataclass(frozen=True)
 class _HeldByHash:
-    """An entry on the source account that was first imported to `first`, from a row equal to one of this file."""
+    """An entry on the source account that was first imported to `first`, from a row equal to one of this file.
+
+    `banked` says that the row of this file has a bank's ID.
+    """
 
     entry: Any
     first: str
+    banked: bool
 
     def reason(self, row: Any, account: str) -> str:
         """Why `row` may be this entry, for a person to decide."""
-        said = (
-            f"The entry {_where(self.entry)} was first imported from a row with this date, description and amount "
-            "but no bank ID, so it may be this row."
-            if self.first == account
-            else f"The entry {_where(self.entry)} was first imported to {self.first}, from a row with this date, "
-            f"description and amount, and is on {account} now, so it may be this row."
+        to, since = "", ""
+        if self.first != account:
+            to, since = f" to {self.first},", f", and is on {account} now"
+        elif self.banked:
+            since = " but no bank ID"
+        elif self.entry.date != row.date:
+            since = f", and is dated {self.entry.date} now"
+        return (
+            f"The entry {_where(self.entry)} was first imported{to} from a row with this date, description and amount"
+            f"{since}, so it may be this row.{_at_another_time(row, self.entry)}"
         )
-        return said + _at_another_time(row, self.entry)
 
 
 def _at_another_time(row: Any, found: Any) -> str:
@@ -5017,6 +5043,7 @@ def _claim_by_hash(
     names: Collection[str],
     claimed: Collection[int],
     owners: dict[_Spot, int],
+    redated: Mapping[_Spot, int],
     keys: list[str],
     balance_roots: tuple[str, ...],
 ) -> dict[int, _HeldByHash]:
@@ -5035,6 +5062,13 @@ def _claim_by_hash(
     again (w1/750). So these are looked for under `account` too, among the
     entries that have no bank ID: one with another ID is another transaction.
 
+    The other `rows` are looked for there by their older ids alone, which name no
+    payee, or that of another column. `_claim_payeeless_ids` and
+    `_claim_payee_column_ids` settle those whose entry kept its date. Once a rent
+    paid in January was dated February, a new Merchant column booked it again
+    (w1/752). `redated` names the row such an entry was given, so the id of
+    another one does not take it.
+
     Such an entry was made from a row of the same date, text and amount, which
     can still be another account's: two accounts of a bank charge one fee on
     one day. Or it is another of the day's equal rows, when the file lists only
@@ -5051,12 +5085,14 @@ def _claim_by_hash(
     reached: set[_Spot] = set()
     # The entries a row's own id names, when the row is another one instead, at the row's time.
     passed: dict[_Spot, int] = {}
+    # The rows whose own id names only entries at another time: that is their answer (w1/416).
+    elsewhen: set[int] = set()
     for index, row in rows.items() if held else ():
         own = str(entries[index].meta.get("import-id") or row.canonical).rsplit(":", 1)[1]
         mine = [
             found
             for found in held.get(own, [])
-            if owners.get(_spot(found), index) == index
+            if owners.get(_spot(found), redated.get(_spot(found), index)) == index
             and not _moved_away(entries[index], found, account, balance_roots)
         ]
         if mine and _clock(entries[index]) is not None:
@@ -5064,6 +5100,8 @@ def _claim_by_hash(
             found, _, same = _timed_duplicate(entries[index], mine[0], key, dated, account, row, owners, index)
             if same:
                 passed |= {_spot(other): index for other in mine if other is not found}
+            else:
+                elsewhen.add(index)
             mine = [found] if same else []
         if mine:
             settled.add(index)
@@ -5080,17 +5118,31 @@ def _claim_by_hash(
         if index in banked and _has_bank_id(found, digest, account, keys, balance_roots):
             return None
         if name == account:
-            fits = index in banked and not _moved_away(entries[index], found, account, balance_roots)
+            fits = not _moved_away(entries[index], found, account, balance_roots)
         else:
             fits = _moved_here(entries[index], found, account, name)
         return account if fits else None
 
-    offers = _offered_by_hash(entries, rows, settled, held, waiting, [account, *names], account, on_account)
     given: dict[int, _HeldByHash] = {}
-    for rank, found, name in sorted(offers, key=lambda offer: offer[0]):
-        index = rank[4]
+    ranked = []
+    for rank, found, name in _offered_by_hash(
+        entries, rows, settled, held, waiting, [account, *names], account, on_account
+    ):
+        older, times, other_payee, number, index, occurrence = rank
+        by_older_id = name == account and index not in banked
+        if by_older_id and not older:
+            # The current id under another number is an equal row's, unless its entry is one that `redated` returns.
+            if _spot(found) not in redated:
+                continue
+            older, other_payee = True, _match_text(found.payee) != rows[index].payee
+        if by_older_id and index in elsewhen:
+            continue
+        # A re-dated entry answers for a row that nothing else does, or that has its payee.
+        late = by_older_id and found.date != entries[index].date
+        ranked.append(((older, times, other_payee, late, number, index, occurrence), index, found, name))
+    for _, index, found, name in sorted(ranked, key=lambda offer: offer[0]):
         if index not in given and _spot(found) not in named:
-            given[index] = _HeldByHash(found, name)
+            given[index] = _HeldByHash(found, name, index in banked)
             named.add(_spot(found))
             owners.setdefault(_spot(found), passed.get(_spot(found), index))
     return given
