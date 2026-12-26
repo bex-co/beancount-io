@@ -15,7 +15,7 @@ Skills are discovered from two directories, in priority order:
 | `./.agents/skills/` | Project-level: relative to the directory you run `bea ask` from, not the ledger's directory |
 | `<config>/skills/` | User-level: `<config>` is `$BEA_CONFIG_DIR`, else `$XDG_CONFIG_HOME/bea`, else `~/.config/bea` |
 
-Every immediate subdirectory that contains a `SKILL.md` with a `name` and `description` is discovered. The subdirectory's own name does not matter to discovery, so renaming `test-skill` to `test-skill.bak` does **not** disable it. When the same skill `name` exists in both places, the project-level version wins. Malformed files are skipped silently.
+Every immediate subdirectory that contains a `SKILL.md` with a `name` and `description` is discovered. The subdirectory's own name does not matter to discovery, so renaming `test-skill` to `test-skill.bak` does **not** disable it. When the same skill `name` exists in both places, the project-level version wins. Malformed files are skipped silently. A `SKILL.md` that is a link to a file with another name (`SKILL.md -> ~/notes.md`) is skipped, and `bea ask` names it on stderr; a skill folder that is itself a link, as the [skills installer](../../docs/skills/installation.md) makes it, is discovered as usual.
 
 ## Creating a skill
 

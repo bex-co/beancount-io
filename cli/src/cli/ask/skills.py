@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -47,9 +48,13 @@ def _parse_skill(path: Path) -> AgentSkill | None:
     name = fm.get("name")
     description = fm.get("description")
 
-    if not isinstance(name, str) or not name:
+    if not isinstance(name, str) or not isinstance(description, str):
         return None
-    if not isinstance(description, str) or not description:
+    # Both go into the system prompt's skill index, one line per skill; a
+    # line break in either would let a skill add lines of its own there.
+    name = " ".join(name.split())
+    description = " ".join(description.split())
+    if not name or not description:
         return None
     truncated = len(description) > MAX_DESCRIPTION
     if truncated:
@@ -76,7 +81,17 @@ def _parse_skill(path: Path) -> AgentSkill | None:
     )
 
 
-def _load_skills_from_dir(skills_root: Path) -> list[AgentSkill]:
+def _links_elsewhere(skill_file: Path) -> bool:
+    """Whether SKILL_FILE is a link to a file that is not itself a `SKILL.md`.
+
+    Such a link would send any local file with skill frontmatter to the model.
+    A skill folder linked to an absolute path, as the skills installer links
+    it, still ends at a `SKILL.md`. Case is ignored for case-insensitive disks.
+    """
+    return skill_file.resolve().name.casefold() != "skill.md"
+
+
+def _load_skills_from_dir(skills_root: Path, skipped: list[Path]) -> list[AgentSkill]:
     if not skills_root.is_dir():
         return []
     results: list[AgentSkill] = []
@@ -86,29 +101,36 @@ def _load_skills_from_dir(skills_root: Path) -> list[AgentSkill]:
         skill_file = skill_dir / "SKILL.md"
         if not skill_file.is_file():
             continue
+        if _links_elsewhere(skill_file):
+            skipped.append(skill_file)
+            continue
         skill = _parse_skill(skill_file)
         if skill is not None:
             results.append(skill)
     return results
 
 
-def load_skills(cwd: Path | None = None) -> list[AgentSkill]:
+def load_skills(cwd: Path | None = None, skipped: list[Path] | None = None) -> list[AgentSkill]:
     """Discover and load skills from project-level and user-level directories.
 
     Project-level:  <cwd>/.agents/skills/
     User-level:     ~/.config/bea/skills/
 
     Project-level skills take precedence when names collide.
-    Missing dirs and malformed files are silently skipped.
+    Missing dirs and malformed files are silently skipped. A `SKILL.md` that
+    links to a file of another name is skipped too, and appended to SKIPPED
+    for `project_skills_notice` to name.
     """
+    if skipped is None:
+        skipped = []
     base = cwd if cwd is not None else Path.cwd()
     project_skills_dir = base / ".agents" / "skills"
     from cli.config import user_skills_dir as config_user_skills_dir
 
     user_skills_dir = config_user_skills_dir()
 
-    project = _load_skills_from_dir(project_skills_dir)
-    user = _load_skills_from_dir(user_skills_dir)
+    project = _load_skills_from_dir(project_skills_dir, skipped)
+    user = _load_skills_from_dir(user_skills_dir, skipped)
     user_names = {skill.name for skill in user}
     for skill in project:
         skill.project = True
@@ -125,12 +147,13 @@ def load_skills(cwd: Path | None = None) -> list[AgentSkill]:
     return skills
 
 
-def project_skills_notice(skills: list[AgentSkill]) -> list[str]:
+def project_skills_notice(skills: list[AgentSkill], skipped: Sequence[Path] = ()) -> list[str]:
     """What the user should know about the skills the working directory supplied.
 
     A repository's `.agents/skills/` was loaded silently: its descriptions
     reach the model on every turn, and a same-named one replaced the user's
     own skill (w5/454). Nothing to say when only the user's skills loaded.
+    SKIPPED are the `SKILL.md` links `load_skills` passed over.
     """
     lines: list[str] = []
     project = [skill for skill in skills if skill.project]
@@ -142,6 +165,8 @@ def project_skills_notice(skills: list[AgentSkill]) -> list[str]:
             f"Loaded {len(project)} project skill(s) from .agents/skills in the working directory: {named}. "
             "Their descriptions are sent to the model on every turn; run ask only in a directory you trust."
         )
+    for path in skipped:
+        lines.append(f"Skipped {path}: it links to {path.resolve()}, not to a SKILL.md.")
     for skill in skills:
         if skill.truncated:
             lines.append(f"Skill {skill.name!r}: description cut to {MAX_DESCRIPTION} characters.")

@@ -4707,7 +4707,10 @@ any user skill one replaces, on stderr: their descriptions are sent to the
 model on every turn, so run `ask` only in a directory you trust. A description
 is cut to 1,024 characters and the whole skill index to 32 KiB, with a note. Each file needs YAML frontmatter with a nonempty
 `name` and `description`, followed by Markdown instructions; invalid files are
-skipped. Names and descriptions are supplied up front and full instructions
+skipped, and a name or description spanning lines is joined into one. A
+`SKILL.md` that is a link to a file of another name is skipped and named on
+stderr; a skill folder that is itself a link, as the skills installer makes
+it, loads as usual. Names and descriptions are supplied up front and full instructions
 load on demand. Interactive prompt history is saved in `ask_history` in the
 configuration directory, owner-only (`0600` in a `0700` directory, like
 `credentials.json`); set `BEA_NO_ASK_HISTORY=1` to keep it in memory only.

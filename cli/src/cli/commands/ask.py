@@ -83,8 +83,9 @@ def ask(
     from cli.config import settings
     from cli.errors import hostless_proxy_refusal, proxy_refusal
 
-    skills = load_skills()
-    for line in project_skills_notice(skills):
+    skipped: list[Path] = []
+    skills = load_skills(skipped=skipped)
+    for line in project_skills_notice(skills, skipped):
         output.note(line)
     if (hostless := hostless_proxy_refusal()) is not None:
         raise hostless
