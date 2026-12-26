@@ -47,7 +47,6 @@ import { contentColumn } from "@/common/content-column";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useToast } from "@/common/hooks/use-toast";
-import { MAX_LOADING_TOAST_DURATION } from "@/common/providers/toast-provider/toast-queue";
 import {
   GetLedgerDirContentDocument,
   type GetLedgerDirContentQuery,
@@ -63,6 +62,7 @@ import { LedgerOpening, useLedgerGuard } from "@/components/ledger-guard";
 import { TextInputModal } from "@/components/text-input-modal";
 import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
 import { MAY_LAND_FOR_MS } from "@/common/apollo/unconfirmed-writes";
+import { LONGEST_WRITE_MS } from "@/common/apollo/write-limit";
 import { haptics } from "@/common/haptics";
 import { settleWithin } from "@/common/settle-within";
 import { CONNECTION_TIMEOUT_MS } from "@/common/oauth/discovery";
@@ -859,8 +859,9 @@ export function LedgerFileBrowserScreen(): JSX.Element {
       const dismissSaving = toast.showToast({
         message: t("saving"),
         type: "loading",
-        // The usual cap is for one request; this can wait on four in a row.
-        duration: 4 * MAX_LOADING_TOAST_DURATION,
+        // Two writes in a row, the file and its include, and short reads around
+        // them. Those have no time limit, so this toast needs one.
+        duration: 2 * LONGEST_WRITE_MS + 30_000,
       });
       setCreating(true);
       setCreateLedger(null);

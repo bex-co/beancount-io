@@ -97,9 +97,8 @@ export const ToastProvider: React.FC<ToastProviderProps> = ({ children }) => {
       if (Platform.OS === "ios" && message.type !== "loading") {
         AccessibilityInfo.announceForAccessibility(message.message);
       }
-      setTimeout(() => {
-        removeToast(id);
-      }, toastDuration(message));
+      const duration = toastDuration(message);
+      if (duration !== null) setTimeout(() => removeToast(id), duration);
       return () => removeToast(id);
     },
     [removeToast],

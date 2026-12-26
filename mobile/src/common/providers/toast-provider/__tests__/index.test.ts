@@ -3,7 +3,6 @@ import path from "path";
 import {
   DEFAULT_TOAST_DURATION,
   MAX_ERROR_TOAST_DURATION,
-  MAX_LOADING_TOAST_DURATION,
   requireToastContext,
   toastDuration,
   withToast,
@@ -34,11 +33,9 @@ describe("toast queue", () => {
   });
 
   it("keeps a loading toast up until its work settles (w21/299)", () => {
-    // "Saving…" showed for two seconds and nothing for the rest of a 6 s write.
-    expect(toastDuration({ message: "Saving…", type: "loading" })).toBe(
-      MAX_LOADING_TOAST_DURATION,
-    );
-    expect(MAX_LOADING_TOAST_DURATION > 6000).toBe(true);
+    // "Saving…" showed for two seconds, and later for sixty, while the form
+    // still waited for a slow write (w23-routine/552).
+    expect(toastDuration({ message: "Saving…", type: "loading" })).toBe(null);
     // Only a loading toast: the others keep their durations.
     expect(toastDuration({ message: "Saved", type: "success" })).toBe(
       DEFAULT_TOAST_DURATION,
@@ -88,6 +85,12 @@ describe("toast queue", () => {
     expect(source.includes("withToast(prev, { id, ...message })")).toBe(true);
     expect(source.includes("withoutToast(prev, id)")).toBe(true);
     expect(source.includes("toastDuration(message)")).toBe(true);
+    // No timer at all without a duration: `setTimeout(…, null)` ends at once.
+    expect(
+      source.includes(
+        "if (duration !== null) setTimeout(() => removeToast(id), duration)",
+      ),
+    ).toBe(true);
   });
 });
 

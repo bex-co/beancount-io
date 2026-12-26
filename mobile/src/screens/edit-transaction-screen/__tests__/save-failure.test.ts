@@ -277,6 +277,11 @@ describe("saveToastMessage", () => {
     );
   });
 
+  it("does not say failed of a save that was not confirmed (w23-routine/552)", () => {
+    const lost = { networkError: new Error("The server did not answer") };
+    expect(saveToastMessage(lost, i18n, "Couldn't save")).toBe(undefined);
+  });
+
   it("is what Edit Transaction's save passes as its failure toast", () => {
     const source = fs
       .readFileSync(

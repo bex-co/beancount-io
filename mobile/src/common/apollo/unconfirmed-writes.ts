@@ -1,4 +1,9 @@
-import { ApolloLink, makeVar, Observable } from "@apollo/client";
+import {
+  ApolloLink,
+  makeVar,
+  Observable,
+  type GraphQLRequest,
+} from "@apollo/client";
 import { isMutationOperation } from "@apollo/client/utilities";
 import { isEntryWriteInProgress } from "../entry-write";
 import { isLedgerWriteUnconfirmed } from "../ledger-refusal";
@@ -26,21 +31,26 @@ export const MAY_LAND_FOR_MS = 90_000;
 /** Mutations that name a ledger and write nothing to it. */
 const NOT_A_WRITE = /^(ParseReceipt|(Unstar|Star)Discovery)/;
 
+/** Whether a request writes to a ledger. */
+export const isLedgerWrite = ({
+  query,
+  operationName,
+  variables,
+}: GraphQLRequest): boolean =>
+  isMutationOperation(query) &&
+  typeof variables?.ledgerId === "string" &&
+  !NOT_A_WRITE.test(operationName ?? "");
+
 /**
  * Notes every ledger write that ends unconfirmed, and forgets it when the same
- * write, sent again, succeeds. Every screen's writes pass here. Whatever ends a
- * request early (a time limit) belongs below this link, to be noted too.
+ * write, sent again, succeeds. Every screen's writes pass here. The link that
+ * ends a write without an answer (`write-limit.ts`) is below this one, so that
+ * write is noted too.
  */
 export const unconfirmedWriteLink = new ApolloLink((operation, forward) => {
-  const { query, operationName, variables } = operation;
+  if (!isLedgerWrite(operation)) return forward(operation);
+  const { operationName, variables } = operation;
   const { ledgerId } = variables;
-  if (
-    !isMutationOperation(query) ||
-    typeof ledgerId !== "string" ||
-    NOT_A_WRITE.test(operationName)
-  ) {
-    return forward(operation);
-  }
   const ended = (error: unknown) => {
     const unconfirmed =
       isLedgerWriteUnconfirmed(error) || isEntryWriteInProgress(error);

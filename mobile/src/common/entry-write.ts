@@ -95,7 +95,9 @@ export function useEntryWrite() {
       } catch (error) {
         if (error instanceof EntryWriteMaybeSavedError) {
           nonce.current = null;
-          await invalidateLedgerData(client, "entries");
+          // Not awaited: the form is held until this throws, and a read has no
+          // time limit.
+          void invalidateLedgerData(client, "entries");
         }
         throw error;
       }

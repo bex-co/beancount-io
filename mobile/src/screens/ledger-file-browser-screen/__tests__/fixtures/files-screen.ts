@@ -16,7 +16,7 @@ export type Node = {
 
 type Modules = Record<string, Record<string, unknown>>;
 
-export type Toast = { message: string; type: string };
+export type Toast = { message: string; type: string; duration?: number };
 
 let slots: unknown[];
 let cursor: number;
@@ -167,6 +167,7 @@ export function filesScreen({
     render,
     openDialog,
     opened,
+    toasts: () => toasts.shown,
     messages: () => toasts.shown.map((toast) => toast.message),
   };
 }

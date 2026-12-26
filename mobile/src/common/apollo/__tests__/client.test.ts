@@ -8,6 +8,8 @@ import { buildAuthHeaders } from "../auth-headers";
 import * as authErrorLink from "../auth-error-link";
 import * as refusedAccess from "../refused-access";
 import * as unconfirmedWrites from "../unconfirmed-writes";
+import * as writeLimit from "../write-limit";
+import { ledgerWriteFailureMessage } from "../../ledger-refusal";
 import type { Session } from "../../oauth/session-record";
 
 describe("Apollo authorization headers", () => {
@@ -57,6 +59,7 @@ describe("Apollo requests", () => {
       "@/common/apollo/refused-access": refusedAccess,
       "@/common/apollo/server-answers": { serverAnswerLink: passThrough },
       "@/common/apollo/unconfirmed-writes": unconfirmedWrites,
+      "@/common/apollo/write-limit": writeLimit,
       "@/common/apollo/cache": { cache: new apollo.InMemoryCache() },
       "@/common/apollo/default-options": { APOLLO_DEFAULT_OPTIONS: {} },
       "@/common/oauth/oauth-token-manager": {
@@ -211,6 +214,130 @@ describe("Apollo requests", () => {
     accessToken: `access-${userId}`,
     accessTokenExpiresAt: 123,
     refreshToken: `refresh-${userId}`,
+  });
+
+  // w23-routine/552: whichever hop never answers, the write ends, and once the
+  // app has said so nothing of it is sent any more.
+  it("end a write that no one answers, and send nothing of it later", async () => {
+    const original = {
+      fetch: globalThis.fetch,
+      now: Date.now,
+      setInterval: globalThis.setInterval,
+      clearInterval: globalThis.clearInterval,
+    };
+    const settle = async () => {
+      for (let i = 0; i < 5; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
+    const session = oauthSession("user-1");
+    const save = async (silent: "token" | "answer" | "refresh" | "replay") => {
+      let now = 0;
+      const ticks = new Set<() => void>();
+      Date.now = () => now;
+      globalThis.setInterval = ((tick: () => void) => {
+        ticks.add(tick);
+        return tick;
+      }) as unknown as typeof setInterval;
+      globalThis.clearInterval = ((tick: unknown) =>
+        ticks.delete(tick as () => void)) as typeof clearInterval;
+      let arrive: (token: string) => void = () => undefined;
+      const never = new Promise<string>((resolve) => (arrive = resolve));
+      const signals: (AbortSignal | null | undefined)[] = [];
+      globalThis.fetch = ((_input: unknown, options?: RequestInit) => {
+        signals.push(options?.signal);
+        return silent === "answer" || signals.length > 1
+          ? new Promise(() => {})
+          : Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  errors: [
+                    { message: "old", extensions: { code: "UNAUTHENTICATED" } },
+                  ],
+                }),
+                { headers: { "content-type": "application/json" } },
+              ),
+            );
+      }) as unknown as typeof fetch;
+      unconfirmedWrites.unconfirmedWritesVar([]);
+      const client = loadClient({
+        getSession: () => session,
+        getAccessToken: async () => (silent === "token" ? never : "old"),
+        onErrorLink: authErrorLink.createAuthErrorLink({
+          getSession: () => session,
+          refresh: async () => (silent === "refresh" ? never : "new"),
+          teardown: async () => {},
+          onTerminalRefreshFailure: () => {},
+        }),
+      });
+      let message: string | null = null;
+      client
+        .mutate({
+          mutation: apollo.gql`
+            mutation addEntries($ledgerId: String!) {
+              addEntries(ledgerId: $ledgerId)
+            }
+          `,
+          variables: { ledgerId: "alice/books" },
+        })
+        .catch((error: unknown) => {
+          message = ledgerWriteFailureMessage(error, { t: (key) => key });
+        });
+      await settle();
+      while (now < 200_000) {
+        now += 5_000;
+        for (const tick of [...ticks]) tick();
+        await settle();
+      }
+      const sent = signals.length;
+      arrive("new");
+      await settle();
+      client.stop();
+      return {
+        message,
+        sent,
+        sentLater: signals.length - sent,
+        aborted: signals[signals.length - 1]?.aborted ?? null,
+        noted: unconfirmedWrites.unconfirmedWritesVar().length,
+      };
+    };
+    try {
+      expect(await save("token")).toEqual({
+        message: "ledgerWriteOffline",
+        sent: 0,
+        sentLater: 0,
+        aborted: null,
+        noted: 0,
+      });
+      expect(await save("answer")).toEqual({
+        message: "ledgerWriteUnconfirmed",
+        sent: 1,
+        sentLater: 0,
+        aborted: true,
+        noted: 1,
+      });
+      // The server refused the old token: nothing was written.
+      expect(await save("refresh")).toEqual({
+        message: "ledgerWriteOffline",
+        sent: 1,
+        sentLater: 0,
+        aborted: false,
+        noted: 0,
+      });
+      expect(await save("replay")).toEqual({
+        message: "ledgerWriteUnconfirmed",
+        sent: 2,
+        sentLater: 0,
+        aborted: true,
+        noted: 1,
+      });
+    } finally {
+      unconfirmedWrites.unconfirmedWritesVar([]);
+      globalThis.fetch = original.fetch;
+      Date.now = original.now;
+      globalThis.setInterval = original.setInterval;
+      globalThis.clearInterval = original.clearInterval;
+    }
   });
 
   // Sends one mutation as user-1; `next` is the session once it is answered.

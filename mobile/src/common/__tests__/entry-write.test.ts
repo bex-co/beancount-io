@@ -118,7 +118,7 @@ describe("fingerprint", () => {
 });
 
 /** The real hook, with React and Apollo stubbed, as use-single-entry-write.test does. */
-function loadHook() {
+function loadHook(refreshed: Promise<void> = Promise.resolve()) {
   const invalidations: string[] = [];
   const exports: Record<string, any> = {};
   const modules: Record<string, unknown> = {
@@ -129,8 +129,9 @@ function loadHook() {
     },
     "@apollo/client": { useApolloClient: () => ({}) },
     "./apollo/invalidate-ledger": {
-      invalidateLedgerData: async (_client: unknown, scope: string) => {
+      invalidateLedgerData: (_client: unknown, scope: string) => {
         invalidations.push(scope);
+        return refreshed;
       },
     },
     "./graphql-error-codes": { graphQLErrorExtensions },
@@ -195,7 +196,8 @@ describe("useEntryWrite", () => {
   });
 
   it("refreshes the ledger's data and reports maybe-saved when the write never finishes", async () => {
-    const { hook, invalidations } = loadHook();
+    // Without waiting for the refresh, whose reads may get no answer either.
+    const { hook, invalidations } = loadHook(new Promise(() => {}));
     let calls = 0;
     let caught: unknown;
     try {

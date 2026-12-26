@@ -2,6 +2,7 @@ import { fromPromise, type Operation } from "@apollo/client";
 import { onError } from "@apollo/client/link/error";
 import type { Session } from "../oauth/session-record";
 import { OAuthRefreshError } from "../oauth/token-manager";
+import { tokenInTime } from "./write-limit";
 
 export type AuthErrorLinkDependencies = {
   getSession: () => Session | null;
@@ -54,21 +55,20 @@ export function createAuthErrorLink(dependencies: AuthErrorLinkDependencies) {
       return undefined;
     }
 
-    return fromPromise(
-      dependencies.refresh().catch((error: unknown) => {
-        // A terminal failure has normally cleared the session already; only a
-        // different account's session is left where it is.
-        const current = dependencies.getSession();
-        if (
-          error instanceof OAuthRefreshError &&
-          error.terminal &&
-          (current === null || isOwnSession(operation, current))
-        ) {
-          dependencies.onTerminalRefreshFailure();
-        }
-        throw error;
-      }),
-    ).flatMap((token) => {
+    const refreshed = dependencies.refresh().catch((error: unknown) => {
+      // A terminal failure has normally cleared the session already; only a
+      // different account's session is left where it is.
+      const current = dependencies.getSession();
+      if (
+        error instanceof OAuthRefreshError &&
+        error.terminal &&
+        (current === null || isOwnSession(operation, current))
+      ) {
+        dependencies.onTerminalRefreshFailure();
+      }
+      throw error;
+    });
+    return fromPromise(tokenInTime(operation, refreshed)).flatMap((token) => {
       // The session may have changed while the refresh was in flight.
       if (!isOwnSession(operation, dependencies.getSession())) {
         throw new OAuthRefreshError(false);
