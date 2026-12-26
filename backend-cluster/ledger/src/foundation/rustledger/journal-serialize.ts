@@ -43,7 +43,11 @@ import {
   type SourceSyntax,
 } from "./source-slice";
 import { withStockLines } from "./stock-lines";
-import { perUnitFromTotalCostString } from "./total-cost";
+import {
+  perUnitFromTotalCost,
+  perUnitFromTotalCostString,
+  totalOfCutQuotient,
+} from "./total-cost";
 
 /**
  * Journal item serialization + subtype filters + per-directive plaintext —
@@ -724,6 +728,13 @@ export interface DirectiveTextOptions {
    */
   readonly stockFigures?: boolean;
   /**
+   * Write what the engine divided from a total as that total, so that it weighs
+   * the same when the engine reads it back. The engine cuts the quotient to 28
+   * digits: units times it can miss the total, and whole amounts allow no
+   * residue (w23-routine/544).
+   */
+  readonly totals?: boolean;
+  /**
    * The 1-based column currencies line up at: the ledger's Fava
    * `currency-column` for a written entry, as Fava's `insert_entry` aligns
    * one (w3-routine/691). 61, Fava's default, when absent; at most 200.
@@ -791,6 +802,19 @@ const beforePunctuation = (currency: string) =>
   currency.length === 1 ? `${currency} ` : currency;
 
 /**
+ * The total a posting's cost was divided from. A part that a plugin made of a
+ * purchase still names the total of the whole: it is read as a price is.
+ */
+function totalCostOf({ units, cost }: PostingJson): string | undefined {
+  if (!units || cost?.number?.kind !== "per_unit_from_total") return undefined;
+  const { total, per_unit: booked } = cost.number;
+  const off = perUnitFromTotalCost(total, units.number)?.minus(booked).abs();
+  return off?.lte(new BigNumber(booked).abs().shiftedBy(-10))
+    ? total
+    : totalOfCutQuotient(booked, units.number);
+}
+
+/**
  * Render a posting's position string (`units [{cost}] [@ price]`), at the
  * engine's figures unless `stockFigures` says otherwise: the parse reads this
  * text back, and a lot it writes at stock's per-unit cost would not match the
@@ -798,28 +822,37 @@ const beforePunctuation = (currency: string) =>
  */
 function renderPositionString(
   posting: PostingJson,
-  stockFigures: boolean,
+  { stockFigures = false, totals = false }: DirectiveTextOptions,
 ): string {
   if (!posting.units) return "";
   let str = `${posting.units.number} ${posting.units.currency}`;
   if (posting.cost) {
     const parts: string[] = [];
+    const total = totals ? totalCostOf(posting) : undefined;
     if (posting.cost.number) {
-      const perUnit = stockFigures
-        ? shownPerUnitCost(posting, posting.cost.number)
-        : costNumberToPerUnit(posting.cost.number, posting.units.number);
+      const number =
+        total ??
+        (stockFigures
+          ? shownPerUnitCost(posting, posting.cost.number)
+          : costNumberToPerUnit(posting.cost.number, posting.units.number));
       const { currency } = posting.cost;
       parts.push(
-        currency ? `${perUnit} ${beforePunctuation(currency)}` : perUnit,
+        currency ? `${number} ${beforePunctuation(currency)}` : number,
       );
     }
     if (posting.cost.date) parts.push(posting.cost.date);
     if (posting.cost.label) parts.push(`"${escapeString(posting.cost.label)}"`);
-    str = `${str} {${parts.join(", ")}}`;
+    const cost = `{${parts.join(", ")}}`;
+    str = `${str} ${total === undefined ? cost : `{${cost}}`}`;
   }
   const price = stockFigures ? shownPrice(posting) : posting.price;
   if (price) {
-    str += ` @ ${price.number} ${price.currency}`;
+    // A posting with a cost weighs its cost.
+    const total =
+      totals && !posting.cost
+        ? totalOfCutQuotient(price.number, posting.units.number)
+        : undefined;
+    str += ` ${total === undefined ? `@ ${price.number}` : `@@ ${total}`} ${price.currency}`;
   }
   // Total price rides a render-side extension like posting tags (w23-routine/m6/t010).
   // Both set renders both, which the engine bean-check refuses — the typed
@@ -912,7 +945,7 @@ function renderTransaction(
   const widthAccount =
     accounts.length > 0 ? Math.max(...accounts.map(codePoints)) : 1;
   const positions = directive.postings.map((posting) =>
-    renderPositionString(posting, options.stockFigures === true),
+    renderPositionString(posting, options),
   );
   const { aligned, width } = alignPositionStrings(positions);
   const widthPosition = Math.max(1, width);

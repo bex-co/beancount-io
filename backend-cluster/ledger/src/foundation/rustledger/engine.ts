@@ -403,8 +403,15 @@ const lotsOf = (entry: DirectiveJson) =>
 function materializeDirectives(
   directives: readonly DirectiveJson[],
   entryPointSource: string | undefined,
-  quotedMeta?: QuotedMetaLookup,
-  write = asBooked,
+  {
+    quotedMeta,
+    write = asBooked,
+    totals,
+  }: {
+    quotedMeta?: QuotedMetaLookup;
+    write?: (directive: DirectiveJson) => DirectiveJson;
+    totals?: boolean;
+  },
 ): MaterializedDirectiveStream {
   const segments: Array<{ text: string; source?: DirectiveSourceLocation }> = [
     ...entryPointOptionLines(entryPointSource).map((text) => ({ text })),
@@ -412,6 +419,7 @@ function materializeDirectives(
       // The engine reads this text back: an empty payee stays `""`.
       text: directiveToText(write(directive), {
         keepEmptyPayee: true,
+        totals,
         quotedInSource:
           quotedMeta &&
           ((key, value) => quotedMeta(directive.date, key, value)),
@@ -459,7 +467,10 @@ function remapMaterializedError(
   };
 }
 
-/** The booked transactions of `directives` and all else, for the engine's checks. */
+/**
+ * The booked transactions of `directives` and all else, for the engine's
+ * checks: each weighs what it weighed when it was booked.
+ */
 const bookedStream = (
   directives: readonly DirectiveJson[],
   entryPointSource: string | undefined,
@@ -469,6 +480,7 @@ const bookedStream = (
       directives.filter((directive) => !isUnbookedDirective(directive)),
     ),
     entryPointSource,
+    { totals: true },
   );
 
 /**
@@ -946,8 +958,10 @@ function queryStreamOf(
               : [entry],
           ),
     files[entryPoint],
-    quotedMetaInSource(files, entryPoint),
-    kind === "accounts" ? (directive) => directive : asBooked,
+    {
+      quotedMeta: quotedMetaInSource(files, entryPoint),
+      write: kind === "accounts" ? (directive) => directive : asBooked,
+    },
   );
   streams.set(kind, stream);
   return stream;

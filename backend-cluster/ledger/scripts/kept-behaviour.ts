@@ -916,13 +916,101 @@ async function verifyBookedAgain(): Promise<void> {
 }
 
 /**
+ * Right entries in whole amounts, whose price or cost per unit does not end:
+ * units times it misses the total in the last digit.
+ */
+const WHOLE_TOTALS: Array<[string, string]> = [
+  ["a total cost", "  Assets:Broker  7 ACME {{200 USD}}\n  Assets:Cash  -200 USD\n"],
+  ["a total price", "  Assets:Broker  7 ACME @@ 200 USD\n  Assets:Cash  -200 USD\n"],
+  ["a yen price", "  Assets:Broker  85.10 EUR @@ 14000 JPY\n  Assets:Cash  -14000 JPY\n"],
+  ["a yen cost", "  Assets:Broker  11 ACME {{14000 JPY}}\n  Assets:Cash  -14000 JPY\n"],
+  ["a compound cost", "  Assets:Broker  7 ACME {10 # 5 USD}\n  Assets:Cash  -75 USD\n"],
+  ["a blank leg", "  Assets:Broker  7 ACME {{200 USD}}\n  Assets:Cash\n"],
+  ["many units", "  Assets:Broker  7000000000 SHIB @@ 1 USD\n  Assets:Cash  -1 USD\n"],
+];
+const HANDLED_PLUGINS = [
+  "forecast",
+  "amortize_over",
+  "link_documents",
+  "tag_discovered_documents",
+];
+
+/**
+ * A handled Fava plugin has the engine check a copy of the entries. An entry
+ * weighs there what it weighed when it was booked (w23-routine/544): a right
+ * one gets no balance error, and a write that adds it is not refused; one that
+ * does not balance keeps its error, in the same words, on its line.
+ */
+async function verifyTotalsBesideAPlugin(): Promise<void> {
+  const opens = ["Assets:Broker", "Assets:Cash", "Assets:Prepaid", "Income:G"]
+    .map((account) => `2026-01-01 open ${account}\n`)
+    .join("");
+  const errorsOf = async (source: string) =>
+    (await parseLedgerFiles({ "main.bean": source }, "main.bean")).errors;
+  const placed = async (source: string) =>
+    (await errorsOf(source)).map(({ line, message }) => `${line} ${message}`);
+
+  // A lot sold whole, and one in two parts whose totals do not end.
+  const sales =
+    '2026-02-03 * "buy"\n  Assets:Broker  7 QQQ {{200 USD}}\n  Assets:Cash  -200 USD\n' +
+    '2026-02-04 * "all"\n  Assets:Broker  -7 QQQ {} @ 40 USD\n  Assets:Cash  280 USD\n  Income:G  -80 USD\n' +
+    '2026-02-03 * "buy"\n  Assets:Broker  46 VTI {{600 USD}}\n  Assets:Cash  -600 USD\n' +
+    '2026-02-04 * "part"\n  Assets:Broker  -28 VTI {} @ 16 USD\n  Assets:Cash  448 USD\n  Income:G\n' +
+    '2026-02-05 * "rest"\n  Assets:Broker  -18 VTI {} @ 16 USD\n  Assets:Cash  288 USD\n  Income:G\n';
+  const right =
+    WHOLE_TOTALS.map(
+      ([name, postings]) => `2026-02-02 * "${name}"\n${postings}`,
+    ).join("") + sales;
+  // One whole dollar off.
+  const wrong =
+    '2026-02-06 * "off"\n  Assets:Broker  7 ACME {{200 USD}}\n  Assets:Cash  -199 USD\n' +
+    '2026-02-06 * "off"\n  Assets:Broker  7 ACME @@ 200 USD\n  Assets:Cash  -201 USD\n';
+  const line = `${opens}${right}`.split("\n").length + 1;
+  const off = [
+    `${line} Transaction does not balance: residual 1 USD`,
+    `${line + 3} Transaction does not balance: residual -1 USD`,
+  ];
+  deepStrictEqual(await placed(`\n${opens}${right}${wrong}`), off);
+  for (const name of HANDLED_PLUGINS) {
+    const head = `plugin "fava.plugins.${name}"\n${opens}`;
+    deepStrictEqual(await placed(head + right + wrong), off, name);
+    const before = toBeancountErrorsPublic(await errorsOf(head));
+    const after = toBeancountErrorsPublic(await errorsOf(head + right));
+    deepStrictEqual(newLedgerErrors(before, after), [], name);
+  }
+
+  // Each copy of a template weighs as the template does.
+  for (const [name, postings] of WHOLE_TOTALS) {
+    const template = (body: string) =>
+      `plugin "fava.plugins.forecast"\n${opens}2026-02-02 # "x [MONTHLY REPEAT 3 TIMES]"\n${body}`;
+    deepStrictEqual(await placed(template(postings)), [], name);
+    if (name === "a blank leg") continue;
+    deepStrictEqual(
+      await placed(template(`${postings}  Assets:Prepaid  1 GBP\n`)),
+      Array(3).fill("6 Transaction does not balance: residual 1 GBP"),
+      name,
+    );
+  }
+  // A part of a purchase has its own weight, not the whole's.
+  const spread = (from: string, to: string) =>
+    `plugin "fava.plugins.amortize_over"\n${opens}2026-02-02 * "x"\n  amortize_months: 3\n  Assets:Broker  7 ACME ${from}\n  Assets:Prepaid  ${to}\n`;
+  for (const from of ["{{200 USD}}", "@@ 200 USD"]) {
+    for (const to of ["{{200 USD}}", "@@ 200 USD"]) {
+      deepStrictEqual(await placed(spread(from, `-7 ACME ${to}`)), [], from);
+    }
+    // Fava spreads the first posting's commodity over both, so this is wrong.
+    ok((await placed(spread(from, "-200 USD"))).length > 0, from);
+  }
+}
+
+/**
  * What this service adds to the engine on purpose: Beancount's order for one
  * day's entries, documents of the repository, account open dates in BQL, one
  * set of files for every read, strings read whole, pads that leave out a
  * transaction the engine could not book, a day's trades in two files booked by
  * line where the engine refuses one, an account active again from an open
- * after its close, errors on the line that causes them, and BQL over a ledger
- * written out as it was booked.
+ * after its close, errors on the line that causes them, BQL over a ledger
+ * written out as it was booked, and no balance error of a copy's own.
  */
 export async function verifyKeptBehaviour(): Promise<void> {
   // One day reads by line, whichever file an entry is in.
@@ -1046,5 +1134,6 @@ export async function verifyKeptBehaviour(): Promise<void> {
   await verifyReopenedAccounts();
   await verifyErrorPlaces();
   await verifyBookedAgain();
+  await verifyTotalsBesideAPlugin();
   console.log("✓ the behaviour this service adds to the engine holds");
 }

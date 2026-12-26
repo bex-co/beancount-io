@@ -2323,6 +2323,17 @@ the booked entries it leaves. An error of booking, and any other on a
 transaction that is not booked, stays the first run's, on its line
 (w23-routine/541).
 
+Those checks read a copy of the entries, in which each weighs what it weighed
+when it was booked (w23-routine/544). The engine divides a total cost or price
+by the units and cuts the quotient to 28 digits, so `7 ACME {{200 USD}}` written
+back per unit was `-1E-26 USD` off, and whole amounts allow no residue: a right
+purchase was listed as unbalanced and could not be saved. The copy states the
+total instead. The engine hands over a cost's total, and a `@@` price only as
+the quotient, so that total is the product rounded by no more than the
+quotient's last digit. A `@` price written out to 28 digits looks the same, and
+a residue that size on it is not reported beside a plugin. BQL's copy keeps the
+cost per unit, by which it tells lots apart.
+
 A posting to an account before its `open`, or to one never opened, moves the
 pads and the balances as in stock, which reads every posting and reports the
 inactive account only in `validate_active_accounts` (w31-routine/343). The engine

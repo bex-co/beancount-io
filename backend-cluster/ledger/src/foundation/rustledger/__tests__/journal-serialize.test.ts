@@ -585,6 +585,75 @@ describe("serializeDirective metadata order", () => {
   });
 });
 
+// w23-routine/544: units times a quotient cut to 28 digits can miss the total.
+describe("a total for the engine to read back", () => {
+  const UNIT = "28.57142857142857142857142857";
+  type Posting = Partial<
+    Extract<DirectiveJson, { type: "transaction" }>["postings"][number]
+  >;
+  const text = (units: string, posting: Posting, totals = true) =>
+    directiveToText(
+      {
+        type: "transaction",
+        date: "2026-01-02",
+        flag: "*",
+        tags: [],
+        links: [],
+        postings: [
+          {
+            account: "Assets:Broker",
+            units: { number: units, currency: "ACME" },
+            ...posting,
+          },
+        ],
+      },
+      { totals },
+    )
+      .split("\n")[1]!
+      .replace(/ +/gu, " ")
+      .trim();
+  const cost: Posting["cost"] = {
+    number: { kind: "per_unit_from_total", per_unit: UNIT, total: "200" },
+    currency: "USD",
+    date: "2026-01-01",
+    label: "a",
+  };
+  const price = { number: UNIT, currency: "USD" };
+
+  it("is written for a cost and for a price", () => {
+    expect(text("7", { cost })).toBe(
+      'Assets:Broker 7 ACME {{200 USD, 2026-01-01, "a"}}',
+    );
+    expect(text("-7", { price })).toBe("Assets:Broker -7 ACME @@ 200 USD");
+  });
+
+  it("is a cost's alone where a posting has both", () => {
+    expect(text("7", { cost, price })).toContain(`"a"}} @ ${UNIT} USD`);
+  });
+
+  it("is not the whole's for a part of a purchase", () => {
+    expect(text("2", { cost })).toContain(`2 ACME {${UNIT} USD, `);
+    expect(text("2", { price })).toContain(`2 ACME @ ${UNIT} USD`);
+  });
+
+  it("weighs a part the same at a cost and at a price", () => {
+    // Close enough to a round number to be read as one: both legs are.
+    const [per_unit, units] = ["1666.666666666666666666666667", "0.6"];
+    const number = { kind: "per_unit_from_total" as const, per_unit };
+    expect(
+      text(units, { cost: { ...cost, number: { ...number, total: "5000" } } }),
+    ).toContain("{{1000 USD, ");
+    expect(text(units, { price: { ...price, number: per_unit } })).toContain(
+      "@@ 1000 USD",
+    );
+  });
+
+  it("is only written when asked for", () => {
+    expect(text("7", { cost }, false)).toContain(`{${UNIT} USD, 2026-01-01`);
+    expect(text("7", { price }, false)).toContain(`@ ${UNIT} USD`);
+  });
+});
+
 describe("a one-letter currency (w6/m14)", () => {
   // Stock's lexer, and the engine's since 0.25, reads one only before a blank.
   it("is written with a blank before a cost's date or brace", () => {

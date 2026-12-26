@@ -241,6 +241,30 @@ describe("the errors of a ledger a Fava plugin runs on", () => {
     expect(mockCopies.at(-1)).toContain('"buy"');
   });
 
+  // w23-routine/544: BQL's copy keeps the cost its lots are told apart by.
+  it("are of a copy that weighs a total as it was booked", async () => {
+    const [per_unit, total] = ["33.33333333333333333333333333", "100"];
+    load("FIFO", {
+      number: { kind: "per_unit_from_total", per_unit, total },
+      currency: "USD",
+      date: "2026-12-18",
+    });
+    mockDirectives[3] = {
+      ...mockDirectives[3],
+      postings: [
+        {
+          ...(mockDirectives[3] as Transaction).postings[0]!,
+          units: { number: "-3", currency: "A" },
+        },
+      ],
+    } as Transaction;
+    expect(await errorsOf()).toEqual([]);
+    expect(mockCopies.at(-1)).toContain("{{100 USD, 2026-12-18}}");
+    mockCopies.length = 0;
+    await query("SELECT narration");
+    expect(mockCopies.at(-1)).toContain(`{${per_unit} USD, 2026-12-18}`);
+  });
+
   it("keep a refusal that has no place", async () => {
     mockErrors = [{ ...refusal(1, "x"), file: null, line: null }];
     expect(await errorsOf()).toEqual([["E4001", null, null]]);
