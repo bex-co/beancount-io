@@ -152,6 +152,18 @@ describe("AgentPageImpl when a reply ends early", () => {
     expect(screen.getByText(NOTICE)).toBeVisible();
   });
 
+  it("leaves it to the reply when the month's AI tokens stopped it", () => {
+    render(<AgentPageImpl />);
+    finish({ finishReason: "tool-calls" }, [
+      editPart("output-available"),
+      {
+        type: "data-allowance-used-up",
+        data: { blockedUntil: "2027-01-01T00:00:00.000Z" },
+      },
+    ]);
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
   it("stays quiet for a finished, stopped or failed reply", () => {
     render(<AgentPageImpl />);
     finish({ finishReason: "stop" });

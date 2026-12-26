@@ -359,6 +359,17 @@ const frAiAgent: Record<string, TranslationEntry> = {
     description:
       "Notice above the message box when the assistant's last reply ended early",
   },
+  "aiAgent.tokensUsedUp": {
+    message:
+      "Vous avez utilisé les jetons d'IA de ce mois-ci. Ils seront renouvelés le {date}.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply between two steps, or refused the next message - interpolation: {date} is when they renew, a date and time formatted in the app language",
+  },
+  "aiAgent.tokensUsedUpNoDate": {
+    message: "Vous avez utilisé les jetons d'IA de ce mois-ci.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply or refused the next message, and when they renew is unknown",
+  },
   "aiAgent.restorePrompt": {
     message: "Restaurer le message",
     description:

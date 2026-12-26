@@ -50,6 +50,11 @@ import {
 } from "./attachment";
 import { useAgentSession } from "../../hooks/use-agent-session";
 import {
+  ALLOWANCE_USED_UP_PART,
+  getAllowanceRefusal,
+  useAllowanceUsedUpMessage,
+} from "./allowance-used-up";
+import {
   AlertCircle,
   ChevronDown,
   CornerDownLeft,
@@ -79,6 +84,7 @@ export function AgentPageImpl() {
   const initialQuestion = (searchParams as { q?: string }).q;
   const { t, i18n } = useTranslations();
   const formatError = useErrorMessage();
+  const allowanceUsedUp = useAllowanceUsedUpMessage();
   const { ledgerDisplayName } = useLedger();
   const { canWrite } = useLedgerPermission();
   const authStatus = useAuthStatus();
@@ -174,11 +180,14 @@ export function AgentPageImpl() {
     messages: initialMessages,
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
     onFinish: ({ message, finishReason, isAbort, isError }) => {
-      // "tool-calls" with nothing to approve is a turn that ran out of steps.
+      // "tool-calls" with nothing to approve is a turn that ran out of steps,
+      // unless the month's AI tokens stopped it, which its last part says.
       const outOfSteps =
         finishReason === "tool-calls" &&
         !message.parts.some(
-          (part) => isToolUIPart(part) && part.state === "approval-requested",
+          (part) =>
+            part.type === ALLOWANCE_USED_UP_PART ||
+            (isToolUIPart(part) && part.state === "approval-requested"),
         );
       setReplyCutOff(
         !isAbort &&
@@ -209,6 +218,9 @@ export function AgentPageImpl() {
   // a retry would be refused the same way.
   const notConfiguredError =
     !isLoading && error ? getConfigurationError(error) : null;
+  // The month's AI tokens are used up: the same words as a turn they stopped.
+  const allowanceRefusal =
+    !isLoading && error ? getAllowanceRefusal(error) : null;
 
   const isAwaitingApproval = useMemo(() => {
     if (messages.length === 0) return false;
@@ -452,7 +464,9 @@ export function AgentPageImpl() {
         />
         <div className="min-w-0 flex-1 space-y-2.5">
           <p className="break-words leading-snug text-foreground">
-            {formatError(error)}
+            {allowanceRefusal
+              ? allowanceUsedUp(allowanceRefusal)
+              : formatError(error)}
           </p>
           {showRetryAction || showRestoreAction ? (
             <div className="flex flex-wrap items-center gap-2">

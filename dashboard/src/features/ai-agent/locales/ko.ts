@@ -316,6 +316,16 @@ const koAiAgent: Record<string, TranslationEntry> = {
     description:
       "Notice above the message box when the assistant's last reply ended early",
   },
+  "aiAgent.tokensUsedUp": {
+    message: "이번 달 AI 토큰을 모두 사용했습니다. {date}에 다시 채워집니다.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply between two steps, or refused the next message - interpolation: {date} is when they renew, a date and time formatted in the app language",
+  },
+  "aiAgent.tokensUsedUpNoDate": {
+    message: "이번 달 AI 토큰을 모두 사용했습니다.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply or refused the next message, and when they renew is unknown",
+  },
   "aiAgent.restorePrompt": {
     message: "프롬프트 복원",
     description:

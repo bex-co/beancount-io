@@ -287,3 +287,37 @@ it("sets the direction of each block in a mixed-language assistant reply", () =>
     ['include "main.bean"', "auto"],
   ]);
 });
+
+describe("AgentMessageList when the month's AI tokens stop a reply", () => {
+  it("ends the reply with when they renew", () => {
+    renderList(
+      streamingMessage([
+        { type: "step-start" },
+        finishedQuery,
+        {
+          type: "data-allowance-used-up",
+          data: { blockedUntil: "2027-01-01T00:00:00.000Z" },
+        },
+      ]),
+      false,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "You've used this month's AI tokens. They renew on Jan 1, 2027, 12:00 AM.",
+    );
+  });
+
+  it("still says they are used up when it cannot read when they renew", () => {
+    renderList(
+      streamingMessage([
+        finishedQuery,
+        { type: "data-allowance-used-up", data: { blockedUntil: "soon" } },
+      ]),
+      false,
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /^You've used this month's AI tokens\.$/u,
+    );
+  });
+});

@@ -379,6 +379,16 @@ const ukAiAgent: Record<string, TranslationEntry> = {
     description:
       "Notice above the message box when the assistant's last reply ended early",
   },
+  "aiAgent.tokensUsedUp": {
+    message: "Ви витратили ШІ-токени цього місяця. Вони оновляться {date}.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply between two steps, or refused the next message - interpolation: {date} is when they renew, a date and time formatted in the app language",
+  },
+  "aiAgent.tokensUsedUpNoDate": {
+    message: "Ви витратили ШІ-токени цього місяця.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply or refused the next message, and when they renew is unknown",
+  },
   "aiAgent.restorePrompt": {
     message: "Відновити запит",
     description:

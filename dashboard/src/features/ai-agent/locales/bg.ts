@@ -340,6 +340,17 @@ const bgAiAgent: Record<string, TranslationEntry> = {
     description:
       "Notice above the message box when the assistant's last reply ended early",
   },
+  "aiAgent.tokensUsedUp": {
+    message:
+      "Използвахте ИИ токените си за този месец. Те ще бъдат подновени на {date}.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply between two steps, or refused the next message - interpolation: {date} is when they renew, a date and time formatted in the app language",
+  },
+  "aiAgent.tokensUsedUpNoDate": {
+    message: "Използвахте ИИ токените си за този месец.",
+    description:
+      "Shown when the month's AI tokens stopped the assistant's reply or refused the next message, and when they renew is unknown",
+  },
   "aiAgent.restorePrompt": {
     message: "Възстанови заявката",
     description:
