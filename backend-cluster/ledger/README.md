@@ -4042,67 +4042,35 @@ another lot than `bean-check` and `bea` take. With `lots.bean` (included from
 `Income:Gains`. The engine alone takes the 100 USD lot and books no gain
 (w31-routine/176).
 
-In one file load order is line order, so the service books such a ledger a
-second time from one file written in stock's order (`cross-file-lots.ts`,
-w31-routine/178). That file holds the entry point's options and plugins, then every
-dated entry of every loaded file, byte for byte, sorted by date, type and line
-number, each inside the `pushtag` and `pushmeta` stacks open at its place.
-Each transaction's booked postings, the padding, and the checks of every dated
-entry (placed back on the file and line they came from) are taken from that
-run. The rest stays as the files as written give it: the directives' order,
-tags and metadata, the errors of options, includes and pushes, and
-a document's file check, whose path is read from the file that declares it.
-BQL then runs over the snapshot's materialized stream (w21/323), so the check,
-the journal, holdings, capital gains and BQL all read stock's lot: the sale
-above takes `{200 USD}`, and a later `-5 QAVTI {100 USD}` checks clean.
+The service keeps the engine's lot: a FIFO or LIFO sale takes same-day lots
+bought in different files in include order, and such a ledger is parsed once.
 
-The prices `implicit_prices` draws come from that run too (w31-routine/369): the
-plugin draws from the postings as booked, so the engine's run of the files as
-written drew the prices of its own order. A sale `-1 QAXDP {} @ 120.00 USD` in
-`main.bean`, on a higher line than the same-day buy in an included file that it
-sells from, was booked first, failed and drew no price, so the commodities,
-BQL's `#prices`, `getprice`, `value()`, the holdings and the `at_value`
-statements read the buy's 100.00 for the day where stock reads 120.00. Written
-at the lot's cost, the sale opened a short lot that the buy then reduced, and
-the buy's 100.00 went missing instead. A price both runs list stays where the
-first run lists it, so the written ones keep their place; one only the first
-run drew goes, and one only the stock-ordered run drew closes its day's
-entries, where the engine lists the prices it draws. The day's order is then
-stock's as for any other day ("Prices: a day's written and drawn quotes in line
-order"). `verifyCrossFileDrawnPrices` (`scripts/cross-file-drawn-prices.ts`)
-pins the commodities, the `prices` table, `getprice` and the `at_value` balance
-sheet under every booking method with the include above or below the sale, and
-fails its raw-engine check once the engine draws the sale's price itself.
+A trade the engine refuses for that order is another matter. A sale in
+`main.bean` is booked before that day's purchase in an included file, so the
+sale, or the purchase, was refused in a ledger stock reads without an error
+(w23-routine/537). When a transaction the engine refuses posts lots to an
+account that two files post lots to on that day, the ledger is booked a second
+time with every such day by line (`line-order-booking.ts`). The transactions of
+those days are written, by line and each inside the `pushtag` and `pushmeta`
+open at its place, in one more included file, and are blank where they were,
+so every other line keeps its place; errors are put back on the lines as
+written. The entries, their IDs, the padding and the errors then all come from
+that run, and BQL reads the entries as for any ledger with a refusal.
 
-A managed price feed is one of the loaded files (w5/1477). The source helpers
-(`loadedFiles`, `stockLoadOrder`) follow a URL include to the virtual file the
-overlay writes under its resolved key, as the engine loads it, so the
-stock-ordered run writes the feed's prices and the snapshot keeps them, counted
-as written, not drawn. Skipping the include dropped every feed price from a
-ledger with same-day lots in two files: `open_ledger/crypto-example` read BTC at
-its last purchase while Commodities called the feed up to date. A feed the
-overlay could not validate has no key and is still reported at its include.
-`verifyCrossFileFeedPrices` (`scripts/cross-file-feed-prices.ts`) pins it.
+The second booking is read only when it refuses fewer transactions, or as many
+with the first of them on a later day: a sale of more than is left, refused now
+that the earlier trades count. Otherwise the first one stays, with its errors:
+a sale of more than is held keeps its line and its words. A FIFO or LIFO sale in
+a ledger read from the second booking takes its lots by line on those days, as
+in stock. Of two trades on the same line number of two files, the one loaded
+first is booked first, where stock keeps the order in which it reads the files
+(breadth first, a glob's matches as the file system lists them), so such a pair
+can still be refused.
 
-The second run happens only when a day has postings at cost of one commodity
-to one account in two files, and the engine's order of that day's transactions
-differs from stock's. Checking that costs about 1 ms on a 2.7 MB ledger. On a
-2.7 MB ledger with 37,230 transactions and such a day every day of a year, a
-parse takes 1.2 s instead of 0.7 s, and a query took 420 ms instead of 105 ms
-once the parse was cached (in process, Node 22). The query cost is that of a
-ledger with a `pad`, and the stream such a query reads is now built once per
-cached parse (w31-routine/179), so only the first query pays for it.
-
-The engine's booking stays when the two runs cannot be matched entry for entry
-(a plugin adds a transaction, or the stock-ordered file does not parse). Of
-two entries on the same line number of two files, the stock-ordered file
-writes first the one in the file stock's loader reads first, breadth first, as
-the duplicate checks place a tie (w31-routine/374, w31-routine/375): under nested includes the
-engine's depth-first load order differs, so lots, pads and balances tied on a
-line were read the other way. `yarn verify:rustledger` pins stock's
-answers for both two-file layouts and three-deep includes, and fails its "raw
-engine still books … in load order" check once an engine bump books as stock
-does, the cue to delete `cross-file-lots.ts` and this section.
+A ledger without such a refusal pays nothing for this. On 37,000 transactions, a
+ledger that needs the second booking parses in about 1.0 s instead of 0.45 s,
+whether one day or 2,000 are booked by line. `scripts/kept-behaviour.ts` pins
+stock's holdings for such trades and the lot a FIFO sale takes.
 
 Same-day pads in two files are padded the same way (w31-routine/331). Stock's pad
 plugin keeps the last pad it meets on an account active, by date and then

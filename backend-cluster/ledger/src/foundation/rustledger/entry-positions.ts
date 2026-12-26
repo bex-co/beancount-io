@@ -3,7 +3,7 @@ import { parentOf } from "./account-tree";
 import { loadedFiles } from "./source-slice";
 
 /** Where a dated directive starts in the source. */
-interface EntryPosition {
+export interface EntryPosition {
   file: string;
   /** One-based line of its header. */
   line: number;
@@ -14,7 +14,15 @@ export interface PlacedEntries {
   directives: DirectiveJson[];
   /** Where each directive the source writes starts. */
   positions: ReadonlyMap<DirectiveJson, EntryPosition>;
+  /** Every dated header, per `date|type`, in load order. */
+  written: ReadonlyMap<string, readonly EntryPosition[]>;
 }
+
+/**
+ * The days booked by line (`line-order-booking.ts`), by `date|type`: their
+ * entries' places in load order, in the order of their lines.
+ */
+export type LineOrder = ReadonlyMap<string, readonly number[]>;
 
 /** Beancount's `SORT_ORDER`; every other directive sorts as a transaction. */
 const TYPE_RANK: Partial<Record<DirectiveJson["type"], number>> = {
@@ -42,7 +50,7 @@ const HEADER =
   /(?:^\uFEFF?|\n)(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]*([a-z]+|\S)/gu;
 
 /** The position of every dated header, per `date|type`, in load order. */
-function writtenPositions(
+export function writtenPositions(
   files: FileMap,
   entryPoint: string,
 ): Map<string, EntryPosition[]> {
@@ -79,7 +87,8 @@ function writtenPositions(
  * the file.
  *
  * The engine gives a directive no position. It lists one day's directives of
- * one type in load order, so each takes the next header of its date and type.
+ * one type in load order, or by line on a day of `order`, so each takes the
+ * next header of its date and type.
  * Where their number differs (a plugin added one, or one did not parse), those
  * directives have no position and follow the day's others of their rank.
  */
@@ -87,6 +96,7 @@ export function placeEntries(
   directives: readonly DirectiveJson[],
   files: FileMap,
   entryPoint: string,
+  order?: LineOrder,
 ): PlacedEntries {
   const written = writtenPositions(files, entryPoint);
   const byKey = new Map<string, DirectiveJson[]>();
@@ -100,7 +110,10 @@ export function placeEntries(
   for (const [key, group] of byKey) {
     const at = written.get(key);
     if (at?.length !== group.length) continue;
-    group.forEach((directive, index) => positions.set(directive, at[index]!));
+    const places = order?.get(key);
+    group.forEach((directive, index) =>
+      positions.set(directive, at[places?.[index] ?? index]!),
+    );
   }
   const line = (directive: DirectiveJson) =>
     positions.get(directive)?.line ?? Infinity;
@@ -111,7 +124,7 @@ export function placeEntries(
     const [left, right] = [line(a), line(b)];
     return left === right ? 0 : left < right ? -1 : 1;
   });
-  return { directives: sorted, positions };
+  return { directives: sorted, positions, written };
 }
 
 /** The engine's codes for a transaction it could not book. */

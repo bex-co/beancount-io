@@ -27,12 +27,19 @@ import {
   placeEntries,
   postsToPadded,
   unbookedEntries,
+  type LineOrder,
 } from "./entry-positions";
 import { favaBudgetErrors } from "./fava-budgets";
 import { fiscalYearEndOptionErrors } from "./fava-options";
 import { assertIncludeDepth } from "./include-depth";
 import { directiveToText } from "./journal-serialize";
 import { LedgerHandleCache } from "./ledger-handle-cache";
+import {
+  atItsLine,
+  lineOrderFor,
+  refusesLess,
+  writtenByLine,
+} from "./line-order-booking";
 import { loadRustledger, type RustledgerModule } from "./loader";
 import { queryResultToRecords, type QueryRecordsResult } from "./mappers";
 import {
@@ -240,6 +247,34 @@ function snapshotOf(ledger: Ledger): ParsedLedgerSnapshot {
     directiveCount: ledger.directiveCount(),
     paddingTransactions: expandedPads.padding_transactions,
   };
+}
+
+/**
+ * The ledger as the engine books it. Where that refuses a transaction on a
+ * day two files trade its account, it is booked again with the transactions
+ * of such days by line, as Beancount does, and that booking is read if it
+ * refuses less.
+ */
+async function bookedLedger(files: FileMap, entryPoint: string) {
+  const booked = (raw: ParsedLedgerSnapshot, order?: LineOrder) => {
+    const placed = placeEntries(raw.directives, files, entryPoint, order);
+    return {
+      raw,
+      placed,
+      unbooked: unbookedEntries(placed, raw.errors),
+      order,
+    };
+  };
+  const first = booked(await withLedger(files, entryPoint, snapshotOf));
+  const order = lineOrderFor(first.placed, first.unbooked);
+  if (order === undefined) return first;
+  const written = writtenByLine(files, entryPoint, order);
+  const raw = await withLedger(written.files, entryPoint, snapshotOf);
+  // A string left open above it can hide what was moved.
+  if (raw.directives.length < first.raw.directives.length) return first;
+  const errors = raw.errors.map((error) => atItsLine(error, written.rows));
+  const again = booked({ ...raw, errors }, order);
+  return refusesLess(again.unbooked, first.unbooked) ? again : first;
 }
 
 /** The pad of an account on a date from one source, which its padding names. */
@@ -577,7 +612,10 @@ async function parseLedgerFilesUncached(
   const hasHandledPlugin = favaPlugins.some(({ name }) =>
     HANDLED_PLUGIN_NAMES.has(name),
   );
-  const raw = await withLedger(files, entryPoint, snapshotOf);
+  const { raw, placed, unbooked, order } = await bookedLedger(
+    files,
+    entryPoint,
+  );
   const ledgerOptions: LedgerOptions = {
     ...raw.options,
     operating_currencies: aggregateOperatingCurrencies(
@@ -586,8 +624,6 @@ async function parseLedgerFilesUncached(
       entryPoint,
     ),
   };
-  const placed = placeEntries(raw.directives, files, entryPoint);
-  const unbooked = unbookedEntries(placed, raw.errors);
   unbooked.forEach(markUnbookedDirective);
   // A document's path is relative to the file that names it.
   for (const directive of placed.directives) {
@@ -627,12 +663,16 @@ async function parseLedgerFilesUncached(
       undefined,
       options.includeSourceDetails === true,
     );
-    const probed = await withLedger(probe.files, entryPoint, (ledger) =>
+    // Booked as the entries are: an ID holds the lots a sale takes.
+    const source = order
+      ? writtenByLine(probe.files, entryPoint, order).files
+      : probe.files;
+    const probed = await withLedger(source, entryPoint, (ledger) =>
       withCustomStringsRead(ledger.getDirectives()),
     );
     // An ID numbers twins in the order it meets them: the stream's.
     sourceDetails = sourceDetailsFromProbe(
-      placeEntries(probed, files, entryPoint).directives,
+      placeEntries(probed, files, entryPoint, order).directives,
       probe,
     );
   }

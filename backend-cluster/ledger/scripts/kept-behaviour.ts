@@ -2,6 +2,7 @@ import { deepStrictEqual } from "node:assert";
 import type { FileMap } from "@rustledger/wasm";
 import {
   accountHierarchy,
+  buildEntryIdMap,
   buildPriceMap,
   countLedgerDirectives,
   parseLedgerFiles,
@@ -227,11 +228,161 @@ async function verifyPadsBesideARefusal(): Promise<void> {
   }
 }
 
+const TRADED = ["Assets:Broker", "Assets:Bank", "Income:Gains"];
+const opensWith = (booking = "") =>
+  TRADED.map(
+    (account, at) => `2026-01-01 open ${account}${at === 0 ? booking : ""}\n`,
+  ).join("");
+const bought = (units: number, cost: number, day = "2026-12-18") =>
+  `${day} * "buy"\n  Assets:Broker  ${units} ACME {${cost}.00 USD}\n  Assets:Bank\n`;
+const sold = (units: number, cost = "", day = "2026-12-18") =>
+  `${day} * "sell"\n  Assets:Broker  -${units} ACME {${cost}} @ 25.00 USD\n  Assets:Bank  ${units * 25}.00 USD\n  Income:Gains\n`;
+const TRADES = 'include "trades.bean"\n\n';
+const HALF_SOLD = ["6 ACME", "-100 USD", "-20 USD"];
+
+/**
+ * Ledgers that trade one account in two files on one day (w23-routine/537),
+ * each with the position, cash and gains it ends with, and its errors. All but
+ * the last are stock Beancount 3.2.3's, whose errors differ in their words.
+ */
+const SAME_DAY_TRADES: Array<[string, FileMap, string[], string[]]> = [
+  ...(
+    [
+      ["at a cost", "20.00 USD", ""],
+      ["with {}", "", ""],
+      ["with {} from a FIFO account", "", ' "FIFO"'],
+    ] as const
+  ).flatMap(([name, cost, booking]): typeof SAME_DAY_TRADES => {
+    const [opens, sale, buy] = [
+      opensWith(booking),
+      sold(4, cost),
+      bought(10, 20),
+    ];
+    return [
+      [
+        `a sale ${name}, the include above it`,
+        { "main.bean": `${TRADES}${opens}\n${sale}`, "trades.bean": buy },
+        HALF_SOLD,
+        [],
+      ],
+      [
+        `a sale ${name}, the include below it`,
+        { "main.bean": `${opens}\n${sale}${TRADES}`, "trades.bean": buy },
+        HALF_SOLD,
+        [],
+      ],
+      [
+        `a sale ${name}, each in an include`,
+        {
+          "main.bean": `include "sales.bean"\n${TRADES}${opens}`,
+          "sales.bean": `\n\n\n${sale}`,
+          "trades.bean": buy,
+        },
+        HALF_SOLD,
+        [],
+      ],
+    ];
+  }),
+  [
+    "a purchase and its sale on each of two days",
+    {
+      "main.bean": `${TRADES}${opensWith()}\n${sold(10)}${sold(5, "", "2026-12-19")}`,
+      "trades.bean": bought(10, 20) + bought(5, 30, "2026-12-19"),
+    },
+    ["none", "25 USD", "-25 USD"],
+    [],
+  ],
+  [
+    "a sale of more than is held",
+    {
+      "main.bean": `${TRADES}${opensWith()}\n${sold(15)}`,
+      "trades.bean": bought(10, 20),
+    },
+    ["10 ACME", "-200 USD"],
+    ["main.bean:7 BOOK"],
+  ],
+  [
+    "a later sale of more than is left",
+    {
+      "main.bean": `${TRADES}${opensWith()}\n${sold(10)}${sold(2, "", "2026-12-20")}`,
+      "trades.bean": bought(10, 20),
+    },
+    ["none", "50 USD", "-50 USD"],
+    ["main.bean:11 BOOK"],
+  ],
+  [
+    // Stock takes the 30.00 USD lot, on the lower line: no gain (1bf7cf2b5).
+    "a FIFO sale the engine books, from the lot loaded first",
+    {
+      "main.bean": `${TRADES}${opensWith(' "FIFO"')}\n${bought(5, 20)}${sold(5, "", "2026-12-19")}`,
+      "trades.bean": bought(5, 30),
+    },
+    ["5 ACME", "-125 USD", "-25 USD"],
+    [],
+  ],
+];
+
+async function verifySameDayTrades(): Promise<void> {
+  for (const [name, files, ends, errors] of SAME_DAY_TRADES) {
+    const parsed = await parseLedgerFiles(files, "main.bean", {
+      includeSourceDetails: true,
+    });
+    const ids = buildEntryIdMap(parsed.directives);
+    for (const entry of parsed.directives) {
+      if (entry.type !== "transaction") continue;
+      // An edit and a delete find the entry by this.
+      const at = parsed.sourceDetails?.[ids.get(entry)!];
+      deepStrictEqual(
+        at && files[at.filename]!.split("\n")[at.lineno - 1],
+        `${entry.date} * "${entry.narration}"`,
+        `${name}: the line its details open`,
+      );
+    }
+    deepStrictEqual(
+      parsed.errors.map(({ file, line, code }) => `${file}:${line} ${code}`),
+      errors,
+      `${name}: the errors`,
+    );
+    const entries = stockKeptEntries(parsed.directives);
+    const prices = buildPriceMap(entries);
+    const reported = ["Assets", "Income"].flatMap((root) =>
+      accountHierarchy(entries, root, "units", prices).children.flatMap(
+        ({ account, balance }) =>
+          Object.entries(balance).map(
+            ([currency, sum]) => [account, `${Number(sum)} ${currency}`] as const,
+          ),
+      ),
+    );
+    const { rows } = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      "SELECT account, sum(number), currency GROUP BY account, currency",
+    );
+    const queried = rows.map(
+      ([account, sum, currency]) =>
+        [String(account), `${Number(sum)} ${String(currency)}`] as const,
+    );
+    for (const [reader, read] of [
+      ["the reports", reported],
+      ["BQL", queried],
+    ] as const) {
+      // BQL lists an account with nothing left, the reports do not.
+      const byAccount = new Map(read.filter(([, sum]) => !/^0 /u.test(sum)));
+      deepStrictEqual(
+        TRADED.map((account) => byAccount.get(account) ?? "none"),
+        TRADED.map((_, at) => ends[at] ?? "none"),
+        `${name}: what ${reader} end with`,
+      );
+    }
+  }
+}
+
 /**
  * What this service adds to the engine on purpose: Beancount's order for one
  * day's entries, documents of the repository, account open dates in BQL, one
- * set of files for every read, strings read whole, and pads that leave out a
- * transaction the engine could not book.
+ * set of files for every read, strings read whole, pads that leave out a
+ * transaction the engine could not book, and a day's trades in two files
+ * booked by line where the engine refuses one.
  */
 export async function verifyKeptBehaviour(): Promise<void> {
   // One day reads by line, whichever file an entry is in.
@@ -350,5 +501,6 @@ export async function verifyKeptBehaviour(): Promise<void> {
     ],
   );
   await verifyPadsBesideARefusal();
+  await verifySameDayTrades();
   console.log("✓ the behaviour this service adds to the engine holds");
 }
