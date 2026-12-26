@@ -749,3 +749,21 @@ describe("projectedSourceFiles", () => {
     ]);
   });
 });
+
+// w23-routine/548: a write sent on a `base` is worked out on that commit alone,
+// or a repeat would not come to the same bytes.
+it("reads the ledger at the commit a caller names, in every read a write makes", async () => {
+  const data = service();
+  parseMock.mockResolvedValue({ errors: [], directives: [], options: {} });
+  const at = { ledgerId: "alice/books", userId: undefined, ref: "c0" };
+  await Promise.allSettled([
+    data.getErrors(at),
+    data.getFavaOptions(at),
+    data.checkProjectedErrors({ ...at, overlays: [] }),
+    data.projectedEntryIds({ ...at, overlays: [], ranges: [] }),
+    data.projectedSourceFiles({ ...at, overlays: [] }),
+  ]);
+  expect(loadMock.mock.calls.map(([, , , , options]) => options)).toEqual(
+    Array(5).fill({ ref: "c0" }),
+  );
+});

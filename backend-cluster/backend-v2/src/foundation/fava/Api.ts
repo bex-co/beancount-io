@@ -1302,6 +1302,11 @@ export interface EntryAddBulkEntriesRequest {
    * New files created in the entries' own commit, such as the receipt a document entry names: the check counts each as present, and a refused write stores none.
    */
   attachments?: BulkEntriesAttachment[] | null;
+  /**
+   * Base
+   * The full sha of the commit to work the write out on, instead of the latest: its files are read as that commit left them, and the write is a 409 once one of them has changed since. With `dryRun` it also asks what became of this same write, sent before on this `base` and never answered: when it was committed, the answer is that commit's, `commit` included.
+   */
+  base?: string | null;
 }
 
 /**
@@ -3910,7 +3915,7 @@ export interface EntryAddBulkEntriesResult {
   new_errors: BeancountErrorPublic[];
   /**
    * Commit
-   * The sha of the commit the write made; absent on a preview.
+   * The sha of the commit the write made; absent on a preview, unless its `base` finds the write already committed.
    */
   commit?: string | null;
 }

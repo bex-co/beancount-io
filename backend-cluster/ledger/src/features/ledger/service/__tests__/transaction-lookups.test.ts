@@ -136,6 +136,7 @@ describe("transaction lookups with native omitted narration", () => {
       expect.anything(),
       "synthetic",
       "book",
+      {},
     );
     expect(parseMock).toHaveBeenCalledTimes(1);
     expect(parseMock).toHaveBeenCalledWith(files, "main.bean", {

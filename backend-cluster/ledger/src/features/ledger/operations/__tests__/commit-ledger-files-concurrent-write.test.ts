@@ -3,6 +3,7 @@ import {
   LostWriteRaceError,
 } from "@/features/ledger/operations/commit-ledger-files";
 import { isGiteaWriteConflict } from "@/features/gitea/utils/gitea-error";
+import { droppedConnection } from "@/features/gitea/utils/__tests__/fake-git-host";
 import { ServiceUnavailableError } from "@/shared/errors";
 
 /**
@@ -283,6 +284,28 @@ describe("a commit that loses the race for the branch ref", () => {
       await run(fixture.client, "; mine\n");
       expect(fixture.calls()).toBe(1);
       expect(fixture.remote()).toBe("; a\n; mine\n");
+    });
+
+    // w23-routine/548: no answer at all, unlike a status, came from no one.
+    describe("because the connection dropped", () => {
+      it("does not write again when the commit had landed", async () => {
+        const fixture = remoteWith("; a\n", (_call, sent) => {
+          fixture.setRemote(sent);
+          throw droppedConnection();
+        });
+        await run(fixture.client, "; mine\n");
+        expect(fixture.calls()).toBe(1);
+        expect(fixture.remote()).toBe("; a\n; mine\n");
+      });
+
+      it("does not write again on a file that moved on: the commit may lie under it", async () => {
+        const fixture = remoteWith("; a\n", (_call, sent) => {
+          fixture.setRemote(`${sent}; theirs\n`);
+          throw droppedConnection();
+        });
+        await expect(run(fixture.client, "; mine\n")).rejects.toThrow();
+        expect(fixture.calls()).toBe(1);
+      });
     });
 
     it("still reports a failure that left the file alone as retryable, once", async () => {

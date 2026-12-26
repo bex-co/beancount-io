@@ -40,6 +40,8 @@ jest.mock("@/server/auth", () => ({
                 },
               };
         },
+        // The commit that failed is not in the history.
+        repoGetAllCommits: async () => ({ data: [] }),
         repoChangeFiles: async (
           _o: string,
           _r: string,

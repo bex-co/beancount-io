@@ -1,5 +1,8 @@
 import { posix } from "node:path";
-import { runIdempotentEntryWrite } from "@/features/ledger/utils/entry-write-idempotency";
+import {
+  type EntryWriteRun,
+  runIdempotentEntryWrite,
+} from "@/features/ledger/utils/entry-write-idempotency";
 import { retryLostEntryWriteRace } from "@/features/ledger/utils/entry-write-race";
 import {
   resolveEntryFile,
@@ -18,7 +21,7 @@ import {
 } from "@/features/s3/temp-asset-size";
 import { receiptExtensionOf } from "@/shared/media-type";
 import { parseLedgerId } from "@/shared/str";
-import { nanoidBase58 } from "@/shared/nanoid-base58";
+import { nanoidBase58, seededBase58 } from "@/shared/nanoid-base58";
 import { fetchAssetAsBase64 } from "@/shared/fetch-asset-base64";
 import { type BcioOptionsPublic, unwrapFavaResponse } from "@/foundation/fava";
 import { NotFoundError, withoutAllowInvalidOffer } from "@/shared/errors";
@@ -41,6 +44,8 @@ import {
 } from "@/server/api/authorization";
 
 const moduleLogger = logger.child({ module: "ledger-receipt-workflow" });
+
+const LINK_ID_LENGTH = 8;
 
 type ReceiptPostingInput = {
   account: string;
@@ -196,6 +201,19 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       action: AUTHORIZATION_ACTIONS.ASSISTED_RECEIPT_INSERT,
       resource: [tempAssetResource(receiptObjectKey), ledgerResource(ledgerId)],
     });
+    // The receipt's file name and link carry this id, so a repeat has to make
+    // the same one: another would be another commit (w23-routine/548).
+    const linkId = params.requestId
+      ? seededBase58(
+          JSON.stringify([
+            identity.userId,
+            ledgerId,
+            params.requestId,
+            receiptObjectKey,
+          ]),
+          LINK_ID_LENGTH,
+        )
+      : nanoidBase58(LINK_ID_LENGTH);
     // After authorization, so a stored result is only ever replayed to a
     // caller allowed to make the write; before the receipt is promoted, so a
     // retry neither stores a second copy nor posts a second entry.
@@ -210,13 +228,15 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       // runs again on what landed, check included, as the entry writes do
       // (w31-routine/007): two inserts at once both commit (w31-routine/433).
       // Inside the id's claim: a retry is the same write, not a second one.
-      write: () =>
+      write: (run?: EntryWriteRun<string>) =>
         retryLostEntryWriteRace(() =>
           this.insertAuthorized({
             ledgerId,
             receiptObjectKey,
             input,
             identity,
+            linkId,
+            run,
           }),
         ),
     }).catch((error: unknown) => {
@@ -230,8 +250,10 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     receiptObjectKey: string;
     input: InsertReceiptInput;
     identity: Identity;
+    linkId: string;
+    run?: EntryWriteRun<string>;
   }): Promise<InsertReceiptResult> {
-    const { ledgerId, receiptObjectKey, input, identity } = params;
+    const { ledgerId, receiptObjectKey, input, identity, linkId, run } = params;
     const { userId } = identity;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     const favaApiClient = await this.favaClientFactory.getPublicApiClient(
@@ -254,9 +276,17 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
         input,
         identity,
         bcioData,
+        linkId,
+        run,
       });
     }
-    return this.s3Strategy({ ledgerId, receiptObjectKey, input, identity });
+    return this.s3Strategy({
+      ledgerId,
+      receiptObjectKey,
+      input,
+      identity,
+      run,
+    });
   }
 
   private async gitStrategy(params: {
@@ -265,30 +295,23 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     input: InsertReceiptInput;
     identity: Identity;
     bcioData: BcioOptionsPublic;
+    linkId: string;
+    run?: EntryWriteRun<string>;
   }): Promise<InsertReceiptResult> {
-    const { ledgerId, receiptObjectKey, input, identity, bcioData } = params;
+    const { ledgerId, receiptObjectKey, input, identity, bcioData, run } =
+      params;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     // A folder the ledger can't store the receipt in is refused before
     // anything is checked or stored (w31-routine/153).
     const receiptFolder = resolveReceiptFolder(bcioData);
 
-    const linkId = nanoidBase58(8);
-    const linkTag = `rcpt_${linkId}`;
+    const linkTag = `rcpt_${params.linkId}`;
     const transaction = receiptTransaction(input, { links: [linkTag] });
     // Checked before the receipt is downloaded, so a refused entry —
     // unbalanced, an unknown account — is refused as under S3 storage, ahead
     // of a missing upload (w23-routine/058, w31-routine/092). The document
     // directive is checked with the commit that stores its file.
-    await this.ledgerEntryWriter.writeBulkEntries(
-      identity.userId,
-      ledgerOwner,
-      ledgerName,
-      [transaction],
-      "web",
-      false,
-      true,
-      { refuseOnError: true },
-    );
+    await this.checkEntry(ledgerId, identity, transaction, run);
 
     // The directive lands where the bulk write routes a document; its path
     // must resolve from there. The date passed the check above.
@@ -320,7 +343,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       input.date,
       input.payee,
       receiptExtension(receiptObjectKey, receipt.contentType),
-      linkId,
+      params.linkId,
       receiptFolder,
     );
 
@@ -349,7 +372,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       "web",
       false,
       false,
-      { attachments: [{ path: receiptPath, content: receipt.base64 }] },
+      { attachments: [{ path: receiptPath, content: receipt.base64 }], run },
     );
 
     // Consumed like S3 storage's: left in place, the same key stored a second
@@ -367,6 +390,31 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
         validation: committed.validation,
       }),
     };
+  }
+
+  /**
+   * Refuse the entry before anything is stored for it. Not on a repeat of an
+   * insert nobody answered: that one may be in the ledger, which could refuse
+   * a second copy, and its commit runs the same checks.
+   */
+  private async checkEntry(
+    ledgerId: string,
+    identity: Identity,
+    transaction: LedgerEntryInput,
+    run: EntryWriteRun<string> | undefined,
+  ): Promise<void> {
+    if (run?.unanswered.length) return;
+    const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
+    await this.ledgerEntryWriter.writeBulkEntries(
+      identity.userId,
+      ledgerOwner,
+      ledgerName,
+      [transaction],
+      "web",
+      false,
+      true,
+      { refuseOnError: true },
+    );
   }
 
   /**
@@ -444,22 +492,19 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     receiptObjectKey: string;
     input: InsertReceiptInput;
     identity: Identity;
+    run?: EntryWriteRun<string>;
   }): Promise<InsertReceiptResult> {
-    const { ledgerId, receiptObjectKey, input, identity } = params;
+    const { ledgerId, receiptObjectKey, input, identity, run } = params;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
     // Checked before anything else, so a refused entry is refused ahead of a
     // missing upload and leaves no permanent copy behind (w23-routine/058,
     // w31-routine/092); the receipt URL does not change what is checked.
-    await this.ledgerEntryWriter.writeBulkEntries(
-      identity.userId,
-      ledgerOwner,
-      ledgerName,
-      [receiptTransaction(input, { meta: { receipt: "" } })],
-      "web",
-      false,
-      true,
-      { refuseOnError: true },
+    await this.checkEntry(
+      ledgerId,
+      identity,
+      receiptTransaction(input, { meta: { receipt: "" } }),
+      run,
     );
 
     const adminClient = this.favaClientFactory.getAdminClient();
@@ -485,6 +530,9 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
       ledgerName,
       [receiptTransaction(input, { meta: { receipt: receiptUrl } })],
       "web",
+      false,
+      false,
+      { run },
     );
 
     await this.promoteCommittedReceipt(

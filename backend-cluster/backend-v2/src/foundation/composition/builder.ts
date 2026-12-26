@@ -210,6 +210,7 @@ export function buildServiceLayer(input: {
   const directiveAppend = new DirectiveAppendWorkflow(
     ledgerRepo,
     input.clients.favaClientFactory,
+    input.clients.giteaClientFactory,
     directiveLimitPreview,
   );
   const authMail = new AuthMailService(

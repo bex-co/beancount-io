@@ -33,6 +33,7 @@ import {
 } from "@/foundation/rustledger/tolerance-options";
 import { NotFoundDetailError } from "@/server/py-errors";
 import { changeExistingFiles } from "./files";
+import { findLandedCommit } from "@/features/gitea/utils/landed-commit";
 import type { ContentsResponse } from "@/features/gitea/client/gitea-api";
 import {
   assertPortableRepoPath,
@@ -95,13 +96,13 @@ function lineOffset(text: string, line: number): number {
  */
 async function writtenEntryHashes(
   data: ReturnType<typeof servicesForRequest>["data"],
-  ledgerId: string,
+  ledger: { ledgerId: string; ref?: string },
   overlays: { path: string; content: string }[],
   ranges: ReplacedSourceRange[],
 ): Promise<string[]> {
   try {
     const ids = await data.projectedEntryIds({
-      ledgerId,
+      ...ledger,
       userId: undefined,
       overlays,
       ranges,
@@ -110,7 +111,7 @@ async function writtenEntryHashes(
     return ids.every((id): id is string => id !== null) ? ids : [];
   } catch (error) {
     log.warn("could not resolve the hashes of committed entries", {
-      ledgerId,
+      ledgerId: ledger.ledgerId,
       error: error instanceof Error ? error.message : String(error),
     });
     return [];
@@ -125,14 +126,14 @@ async function writtenEntryHashes(
  */
 async function assertEntriesAreRead(
   data: ReturnType<typeof servicesForRequest>["data"],
-  ledgerId: string,
+  ledger: { ledgerId: string; ref?: string },
   updates: { path: string; content: string }[],
   ranges: ReplacedSourceRange[],
 ): Promise<void> {
   let ids: (string | null)[];
   try {
     ids = await data.projectedEntryIds({
-      ledgerId,
+      ...ledger,
       userId: undefined,
       overlays: updates.map(({ path, content }) => ({ path, content })),
       ranges,
@@ -372,6 +373,14 @@ function assertCostPriceCurrencies(rows: BulkEntryWire[]): void {
   });
 }
 
+/** The commit a write names as its `base`: a full sha, so no branch moves it. */
+function readBase(base: unknown): string | undefined {
+  if (base === undefined || base === null) return undefined;
+  if (typeof base === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(base))
+    return base;
+  throw new BadUserInputError("base must be a full commit sha", "base");
+}
+
 export function setEntriesHandler(router: Router): void {
   // operationId: addBulkEntries — POST /entries/{o}/{r}/bulk →
   // success({entry_hashes})
@@ -388,10 +397,13 @@ export function setEntriesHandler(router: Router): void {
         dryRun?: boolean | null;
         /** Files created in the entries' commit (w31-routine/430). */
         attachments?: unknown;
+        /** The commit to work the write out on (w23-routine/548). */
+        base?: unknown;
       };
       const defaultFilename = body.filename || "main.bean";
       const allowInvalid = body.allowInvalid === true;
       const dryRun = body.dryRun === true;
+      const base = readBase(body.base);
       const rows = body.entries ?? [];
       if (rows.length === 0) {
         throw new BadUserInputError(
@@ -425,6 +437,7 @@ export function setEntriesHandler(router: Router): void {
             owner,
             repoName,
             safeUrlPath,
+            { ref: base },
           );
           const data = res.data as ContentsResponse | ContentsResponse[] | null;
           file = data === null || Array.isArray(data) ? null : data;
@@ -499,13 +512,13 @@ export function setEntriesHandler(router: Router): void {
       }
 
       const { data } = servicesForRequest(ctx);
-      const ledgerId = ledgerIdOf(ctx);
+      const ledger = { ledgerId: ledgerIdOf(ctx), ref: base };
       // Fava's insert_entry aligns a new entry to the ledger's
       // `currency-column`, as the editor does (w3-routine/691), and indents
       // it the ledger's `indent` deep (w31-routine/424).
       const { currency_column: currencyColumn, indent } =
         await data.getFavaOptions({
-          ledgerId,
+          ...ledger,
           userId: undefined,
         });
 
@@ -539,7 +552,7 @@ export function setEntriesHandler(router: Router): void {
       // entry text, so the check below loads it too (w23-routine/062).
       const loaded = new Set(
         await data.projectedSourceFiles({
-          ledgerId,
+          ...ledger,
           userId: undefined,
           overlays: [...currentContents].map(([path, { current }]) => ({
             path,
@@ -642,6 +655,25 @@ export function setEntriesHandler(router: Router): void {
         });
       }
 
+      // The caller sent this write on this `base` before and never heard what
+      // became of it, and asks with a dry run. The files on `base` give the
+      // same bytes again, so the commit that wrote them is this write's
+      // (w23-routine/548).
+      const landed =
+        dryRun && base
+          ? await findLandedCommit(
+              client,
+              owner,
+              repoName,
+              updates.map(({ path, content, sha }) => ({
+                path,
+                contentBase64: content,
+                sha,
+              })),
+              base,
+            )
+          : undefined;
+
       // Check the projection, then commit — the text-append route's order
       // (w0/m2). A second `open` for an open account, or a balance against
       // an unopened one, used to be committed and only surfaced later as a
@@ -649,7 +681,7 @@ export function setEntriesHandler(router: Router): void {
       // The check always runs: the flag suppresses only the refusal, and
       // the projection is reported on the response either way (w23-routine/161).
       const after = await data.checkProjectedErrors({
-        ledgerId,
+        ...ledger,
         userId: undefined,
         overlays: updates,
         enforceInputLimits: false,
@@ -657,7 +689,7 @@ export function setEntriesHandler(router: Router): void {
         addedFiles: attachments.map(({ path }) => path),
       });
       const projection = await projectNewLedgerErrors(after, () =>
-        data.getErrors({ ledgerId, userId: undefined }),
+        data.getErrors({ ...ledger, userId: undefined }),
       );
       // A refusal and a preview name the line the reader has (w31-routine/116).
       const current = atLinesBeforeEdits(projection, lineEdits);
@@ -668,24 +700,26 @@ export function setEntriesHandler(router: Router): void {
         // new: look for the entries themselves (w21/682). An unclosed quote
         // above them is refused by name before any check (w31-routine/282).
         if (after.length > 0) {
-          await assertEntriesAreRead(data, ledgerId, updates, ranges);
+          await assertEntriesAreRead(data, ledger, updates, ranges);
         }
       }
       // An attachment counts as a created file does: its bytes count toward
       // the ledger's size, and only a `.bean` one adds directives.
-      await checkLedgerLimitsForFileChanges(
-        client,
-        owner,
-        repoName,
-        Object.fromEntries(
-          [...updates, ...attachments].map((u) => [u.path, u.content]),
-        ),
-        { exempt: directiveLimitExempt(ctx) },
-      );
+      if (!landed) {
+        await checkLedgerLimitsForFileChanges(
+          client,
+          owner,
+          repoName,
+          Object.fromEntries(
+            [...updates, ...attachments].map((u) => [u.path, u.content]),
+          ),
+          { exempt: directiveLimitExempt(ctx) },
+        );
+      }
       // A caller that has to do something irreversible first — store a
       // receipt — asks whether the entries would be accepted, so a refusal
       // leaves nothing behind (w23-routine/058).
-      if (dryRun) {
+      if (dryRun && !landed) {
         ctx.body = successResponse({
           entry_hashes: [],
           included_files: included,
@@ -709,35 +743,37 @@ export function setEntriesHandler(router: Router): void {
       // The attachments are created in the entries' commit, so one revert
       // undoes both, and a refused or failed write stores neither
       // (w31-routine/430).
-      const { commit } = await changeExistingFiles(
-        client,
-        owner,
-        repoName,
-        {
-          files: [],
-          message:
-            attachments.length > 0
-              ? `${message} with ${attachments.map(({ path }) => path).join(", ")}`
-              : message,
-        },
-        [
-          ...updates.map((u) => ({
-            operation: "update" as const,
-            path: u.path,
-            content: u.content,
-            sha: u.sha,
-          })),
-          ...attachments.map(({ path, content }) => ({
-            operation: "create" as const,
-            path,
-            content,
-          })),
-        ],
-      );
+      const { commit } = landed
+        ? { commit: landed }
+        : await changeExistingFiles(
+            client,
+            owner,
+            repoName,
+            {
+              files: [],
+              message:
+                attachments.length > 0
+                  ? `${message} with ${attachments.map(({ path }) => path).join(", ")}`
+                  : message,
+            },
+            [
+              ...updates.map((u) => ({
+                operation: "update" as const,
+                path: u.path,
+                content: u.content,
+                sha: u.sha,
+              })),
+              ...attachments.map(({ path, content }) => ({
+                operation: "create" as const,
+                path,
+                content,
+              })),
+            ],
+          );
       ctx.body = successResponse({
         entry_hashes: await writtenEntryHashes(
           data,
-          ledgerId,
+          ledger,
           updates.map(({ path, content }) => ({ path, content })),
           ranges,
         ),

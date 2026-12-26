@@ -82,6 +82,8 @@ import {
 import { buildLedgerSnapshot } from "./ledger-snapshot";
 
 type BaseParams = { ledgerId: string; userId: string | undefined };
+/** `ref` reads the ledger as that commit left it, not as it is now. */
+type AtCommitParams = BaseParams & { ref?: string };
 
 /** One projected file: base64 UTF-8 text, or `null` to project a deletion. */
 export type ProjectedFileOverlay = {
@@ -114,6 +116,7 @@ export class LedgerDataService {
     ledgerId: string,
     userId: string | undefined,
     filter?: string,
+    ref?: string,
   ): Promise<
     LedgerSnapshot & {
       reportAccounts: ReportAccounts;
@@ -132,6 +135,7 @@ export class LedgerDataService {
         this.cacheHelper,
         ledgerOwner,
         ledgerName,
+        { ref },
       );
     const snapshot = await buildLedgerSnapshot(
       files,
@@ -367,15 +371,15 @@ export class LedgerDataService {
     return accountsForPayee(snapshot.directives, payee);
   }
 
-  async getErrors(params: BaseParams): Promise<BeancountErrorPublic[]> {
-    const { ledgerId, userId } = params;
-    const snapshot = await this.loadSnapshot(ledgerId, userId);
+  async getErrors(params: AtCommitParams): Promise<BeancountErrorPublic[]> {
+    const { ledgerId, userId, ref } = params;
+    const snapshot = await this.loadSnapshot(ledgerId, userId, undefined, ref);
     return toBeancountErrorsPublic(snapshot.errors);
   }
 
-  async getFavaOptions(params: BaseParams): Promise<FavaOptionsPublic> {
-    const { ledgerId, userId } = params;
-    const snapshot = await this.loadSnapshot(ledgerId, userId);
+  async getFavaOptions(params: AtCommitParams): Promise<FavaOptionsPublic> {
+    const { ledgerId, userId, ref } = params;
+    const snapshot = await this.loadSnapshot(ledgerId, userId, undefined, ref);
     return parseFavaOptions(snapshot.directives);
   }
 
@@ -416,7 +420,7 @@ export class LedgerDataService {
   }
 
   async checkProjectedErrors(
-    params: BaseParams & {
+    params: AtCommitParams & {
       overlays: ProjectedFileOverlay[];
       enforceInputLimits?: boolean;
       addedFiles?: readonly string[];
@@ -445,7 +449,7 @@ export class LedgerDataService {
   }
 
   async projectedEntryIds(
-    params: BaseParams & {
+    params: AtCommitParams & {
       overlays: ProjectedFileOverlay[];
       ranges: ReplacedSourceRange[];
       enforceInputLimits?: boolean;
@@ -465,7 +469,7 @@ export class LedgerDataService {
   }
 
   async projectedSourceFiles(
-    params: BaseParams & {
+    params: AtCommitParams & {
       overlays: ProjectedFileOverlay[];
       enforceInputLimits?: boolean;
     },
@@ -482,7 +486,7 @@ export class LedgerDataService {
    * included.
    */
   private async projectFileMap(
-    params: BaseParams & {
+    params: AtCommitParams & {
       overlays: ProjectedFileOverlay[];
       enforceInputLimits?: boolean;
       addedFiles?: readonly string[];
@@ -510,6 +514,7 @@ export class LedgerDataService {
         this.cacheHelper,
         ledgerOwner,
         ledgerName,
+        { ref: params.ref },
       );
     // The committed files alone: the managed feeds are resolved again below,
     // over the includes the projection holds.

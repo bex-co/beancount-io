@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { customAlphabet } from "nanoid";
 
 // Base58 alphabet (Bitcoin/IPFS style - excludes 0, O, I, l to avoid confusion)
@@ -18,6 +19,15 @@ const BASE58_ALPHABET =
 export function nanoidBase58(length: number = 12): string {
   const generator = customAlphabet(BASE58_ALPHABET, length);
   return generator();
+}
+
+/** A Base58 id, of at most 32 characters, that is always the same for a `seed`. */
+export function seededBase58(seed: string, length: number): string {
+  const bytes = createHash("sha256").update(seed).digest().subarray(0, length);
+  return Array.from(
+    bytes,
+    (byte) => BASE58_ALPHABET[byte % BASE58_ALPHABET.length],
+  ).join("");
 }
 
 export function prefixedNanoidBase58(

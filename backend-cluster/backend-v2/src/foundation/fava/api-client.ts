@@ -124,10 +124,35 @@ export class FavaApiError extends Error {
     public readonly timedOut = false,
     /** Positive integer seconds from the upstream `Retry-After` header, when valid. */
     public readonly retryAfter?: number,
+    /** No connection was made, so the ledger never saw the request. */
+    public readonly notSent = false,
   ) {
     super(message);
     this.name = "FavaApiError";
   }
+}
+
+/**
+ * Whether `fetch` failed while it was still connecting. Every other failure
+ * without a response leaves open what the ledger did with the request. A host
+ * with several addresses fails with one error for each.
+ */
+function connectionNeverMade(error: unknown): boolean {
+  const cause = (error as { cause?: unknown } | null | undefined)?.cause as
+    | { errors?: unknown[] }
+    | undefined;
+  const failures = cause?.errors?.length ? cause.errors : [cause];
+  return failures.every((failure) => {
+    const { code, syscall } = (failure ?? {}) as {
+      code?: unknown;
+      syscall?: unknown;
+    };
+    return (
+      code === "UND_ERR_CONNECT_TIMEOUT" ||
+      syscall === "connect" ||
+      syscall === "getaddrinfo"
+    );
+  });
 }
 
 /**
@@ -229,6 +254,7 @@ export class ApiClient extends Api<unknown> {
           err,
           false,
           retryAfter,
+          connectionNeverMade(e),
         );
       }
     };

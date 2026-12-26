@@ -261,6 +261,11 @@ async function fixture(caller = identity) {
     }),
     getPublicApiClient: async () => ({
       entries: { addBulkEntries },
+      repo: {
+        repoGetAllCommits: async () => ({
+          data: { success: true, data: [{ sha: "0".repeat(40) }] },
+        }),
+      },
       journal: {
         getJournal: async (
           _owner: string,
@@ -356,6 +361,7 @@ async function fixture(caller = identity) {
     new DirectiveAppendWorkflow(
       new LedgerRepoService(fava as never, authorization),
       fava as never,
+      { getUserApiClient: jest.fn() },
     ),
   );
   resolver = new LedgerEntryMutationResolver(service);

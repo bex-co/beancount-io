@@ -456,7 +456,12 @@ export function favaApiErrorToDomainError(
       return new ServiceUnavailableError("Ledger API");
     default:
       return error.status === undefined || error.status >= 500
-        ? new ServiceUnavailableError("Ledger API")
+        ? new ServiceUnavailableError(
+            "Ledger API",
+            undefined,
+            undefined,
+            error.notSent,
+          )
         : new InternalServerError(`Failed to ${operation}`, error);
   }
 }

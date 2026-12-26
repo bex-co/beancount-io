@@ -3812,7 +3812,12 @@ after a timeout or a dropped reply (a ledger timeout answers `SERVICE_UNAVAILABL
   `error.requestInProgress: true` and `error.reasonCode: "REQUEST_IN_PROGRESS"`
   (REST `error.metadata`, GraphQL extensions). Wait a few seconds and send the
   same call with the same id.
-- A write that is refused or fails releases its id, so the retry runs again.
+- A write that is refused releases its id, so the retry runs again.
+- A write whose answer was lost on the way (`SERVICE_UNAVAILABLE`, or no reply)
+  may have landed. The retry looks for its commit in the ledger's history first,
+  under whatever was written since: when it is there, that result comes back and
+  nothing is written, and otherwise the retry writes. It can be sent at once,
+  since the first attempt and the retry cannot both commit (w23-routine/548).
 - Without an id, nothing changes: the write is not deduplicated.
 
 Ids are scoped to the caller and the ledger. A dry run is never deduplicated

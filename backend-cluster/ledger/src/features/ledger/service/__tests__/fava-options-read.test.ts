@@ -65,6 +65,7 @@ describe("getFavaOptions", () => {
       expect.anything(),
       "alice",
       "books",
+      {},
     );
   });
 

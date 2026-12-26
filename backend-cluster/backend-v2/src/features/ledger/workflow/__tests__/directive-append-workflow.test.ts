@@ -194,6 +194,7 @@ function fixture(
     workflow: new DirectiveAppendWorkflow(
       ledgerRepo as never,
       favaClientFactory as never,
+      { getUserApiClient: jest.fn() },
       options.limitPreview as never,
     ),
   };

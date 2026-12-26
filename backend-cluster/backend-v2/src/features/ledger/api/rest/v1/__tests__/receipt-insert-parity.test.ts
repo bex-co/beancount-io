@@ -318,6 +318,9 @@ it.each([identity, { ...identity, ledgerScope: undefined }])(
           },
         ],
         "web",
+        false,
+        false,
+        {},
       );
       expect(f.deleteTemp).toHaveBeenCalledTimes(3);
       expect(f.deleteTemp).toHaveBeenCalledWith(receiptObjectKey);

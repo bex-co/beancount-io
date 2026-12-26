@@ -61,6 +61,7 @@ function fixture(before: string) {
   const append = new DirectiveAppendWorkflow(
     repo,
     factory as unknown as IFavaClientFactory,
+    { getUserApiClient: jest.fn() },
   );
   return {
     repo,

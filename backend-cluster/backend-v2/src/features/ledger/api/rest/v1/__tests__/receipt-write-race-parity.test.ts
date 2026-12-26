@@ -119,6 +119,10 @@ async function fixture(storage: Storage, uploaded: string[]) {
     rivals: [] as string[],
     /** Commits that reached the ledger, landed or refused. */
     attempts: 0,
+    /** `main.bean` as each commit left it; its index, padded, is the sha. */
+    history: [MAIN],
+    /** Set to lose the next commit's answer once it has landed. */
+    loseAnswer: false,
     /** While set, a commit waits until this many commits are waiting. */
     gate: undefined as
       | {
@@ -133,9 +137,14 @@ async function fixture(storage: Storage, uploaded: string[]) {
     permanent: new Map<string, string>(),
   };
   const main = () => state.files.get("main.bean")!;
+  const shaOf = (index: number) => String(index).padStart(40, "0");
+  const land = (content: string) => {
+    state.files.set("main.bean", content);
+    return shaOf(state.history.push(content) - 1);
+  };
   const landRival = () => {
     const line = state.rivals.shift();
-    if (line) state.files.set("main.bean", `${main()}${line}\n`);
+    if (line) land(`${main()}${line}\n`);
   };
   const gate = (size: number) => {
     let open!: () => void;
@@ -152,10 +161,31 @@ async function fixture(storage: Storage, uploaded: string[]) {
       body: {
         entries: BulkRow[];
         dryRun?: boolean;
+        base?: string;
         attachments?: { path: string; content: string }[];
       },
     ) => {
       const verdict = { errors_before: 0, errors_after: 0, new_errors: [] };
+      const read = body.base ? state.history[Number(body.base)]! : main();
+      const text = body.entries.map(rendered).join("");
+      const landed = state.history.indexOf(
+        `${read}${text}`,
+        Number(body.base) + 1,
+      );
+      if (body.dryRun === true && body.base && landed > 0)
+        return envelope({
+          entry_hashes: body.entries.map((_entry, i) => `hash-${i}`),
+          included_files: [],
+          commit: shaOf(landed),
+          ...verdict,
+        });
+      // A ledger with the `noduplicates` plugin.
+      const payee = `"${body.entries.at(-1)!.item.payee}"`;
+      if (body.dryRun === true && !body.base && main().includes(payee))
+        throw new FavaApiError("Duplicate entry", 400, {
+          error: "Duplicate entry",
+          code: "NEW_LEDGER_ERRORS",
+        });
       if (body.dryRun === true)
         return envelope({
           entry_hashes: [],
@@ -163,7 +193,6 @@ async function fixture(storage: Storage, uploaded: string[]) {
           preview: [],
           ...verdict,
         });
-      const read = main();
       if (state.gate) {
         state.gate.waiting += 1;
         if (state.gate.waiting >= state.gate.size) state.gate.open();
@@ -173,16 +202,17 @@ async function fixture(storage: Storage, uploaded: string[]) {
       landRival();
       if (main() !== read)
         throw new FavaApiError(LOST_RACE, 409, { error: LOST_RACE });
-      state.files.set(
-        "main.bean",
-        `${read}${body.entries.map(rendered).join("")}`,
-      );
+      const commit = land(`${read}${text}`);
       for (const { path, content } of body.attachments ?? [])
         state.files.set(path, Buffer.from(content, "base64").toString());
+      if (state.loseAnswer) {
+        state.loseAnswer = false;
+        throw new FavaApiError("Unknown API error");
+      }
       return envelope({
         entry_hashes: body.entries.map((_entry, i) => `hash-${i}`),
         included_files: [],
-        commit: `commit-${state.attempts}`,
+        commit,
         ...verdict,
       });
     },
@@ -201,6 +231,10 @@ async function fixture(storage: Storage, uploaded: string[]) {
     }),
     getPublicApiClient: async () => ({
       entries: { addBulkEntries },
+      repo: {
+        repoGetAllCommits: async () =>
+          envelope([{ sha: shaOf(state.history.length - 1) }]),
+      },
       reports: {
         getLedgerBcioOptions: async () =>
           envelope({
@@ -459,6 +493,33 @@ describe("a receipt insert that loses every race (w31-routine/433)", () => {
         expect(f.state.attempts).toBe(0);
         expect(f.main()).toBe(MAIN);
         expect(f.copy).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    },
+  );
+});
+
+describe("a receipt insert whose answer was lost (w23-routine/548)", () => {
+  it.each(cases)(
+    "is answered on its resend, booked and stored once, under %s storage via %s",
+    async (storage, surface) => {
+      const f = await fixture(storage, [keyOf("a")]);
+      f.state.loseAnswer = true;
+      try {
+        expect(await f.insert(surface, "a", "req-lost")).toMatchObject({
+          ok: false,
+          code: "SERVICE_UNAVAILABLE",
+        });
+        // Not consumed: nobody knows yet that an entry names it.
+        expect(f.state.uploads.size).toBe(1);
+        expect(await f.insert(surface, "a", "req-lost")).toEqual({ ok: true });
+        expect(booked(f.main(), "race a")).toBe(1);
+        expect(f.state.attempts).toBe(1);
+        expect(f.state.uploads.size).toBe(0);
+        expect(
+          storage === "s3" ? f.state.permanent.size : f.receiptFiles().length,
+        ).toBe(1);
       } finally {
         await f.close();
       }

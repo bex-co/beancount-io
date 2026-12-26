@@ -65,3 +65,15 @@ export function isGiteaWriteConflict(error: unknown): boolean {
   if (status === 500) return LOST_REF_RACE_RE.test(giteaErrorMessage(error));
   return false;
 }
+
+/**
+ * Whether a request to Gitea ended without a response: the connection dropped,
+ * or never opened. `fetch` reports both as this one TypeError with no status,
+ * so a commit that failed this way may still have landed. Matched by its text,
+ * because an abort and a mistake in our own code are thrown errors too, and
+ * neither says anything about the commit (w23-routine/548).
+ */
+export function isGiteaAnswerLost(error: unknown): boolean {
+  const { name, message } = (error ?? {}) as Partial<Error>;
+  return name === "TypeError" && message === "fetch failed";
+}

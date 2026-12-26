@@ -4,6 +4,7 @@ import { commitShaOf } from "@/features/gitea/utils/commit-sha";
 import { logger } from "@/shared/logger";
 import {
   giteaErrorStatus,
+  isGiteaAnswerLost,
   isGiteaNotFound,
   isGiteaWriteConflict,
 } from "@/features/gitea/utils/gitea-error";
@@ -316,10 +317,12 @@ export async function commitLedgerFiles(
     } catch (error) {
       if (!isGiteaWriteConflict(error)) {
         // An unrecognized server error may be a lost race the classifier does
-        // not know, or a commit that landed and lost its answer (w23-routine/072).
+        // not know, or a commit that landed and lost its answer (w23-routine/072),
+        // as is a connection that dropped with no answer (w23-routine/548).
         // Content decides which: a landed commit is done, never rewritten.
+        const answerLost = isGiteaAnswerLost(error);
         const outcome =
-          (giteaErrorStatus(error) ?? 0) >= 500
+          answerLost || (giteaErrorStatus(error) ?? 0) >= 500
             ? await probeFailedWrite(
                 operations.map(({ operation, path, sha, content }) => ({
                   operation,
@@ -338,7 +341,9 @@ export async function commitLedgerFiles(
           files: operations.map((operation) => operation.path),
         });
         if (outcome === "landed") return {};
-        if (outcome !== "lost-race") {
+        // With no answer, files that moved on do not show that this commit
+        // lost: it may lie under the one that moved them.
+        if (outcome !== "lost-race" || answerLost) {
           throw giteaWriteErrorFromCause("commit ledger files", error);
         }
       }

@@ -214,7 +214,33 @@ it("lets exactly one concurrent claim win an idempotency key and replays the fin
   await expect(redisIdempotencyStore.peek("idem")).resolves.toBeUndefined();
   await expect(
     redisIdempotencyStore.claim("idem", "hash-b", 60_000),
-  ).resolves.toEqual({ claimed: true });
+  ).resolves.toEqual({ claimed: true, unanswered: [] });
+});
+
+// w23-routine/548
+it("hands an unanswered attempt to exactly one retry of the same request", async () => {
+  const unanswered = [{ base: "c0", files: [{ path: 'a"b.bean' }] }, "c1"];
+  await redisIdempotencyStore.claim("lost", "hash-a", 60_000);
+  await redisIdempotencyStore.park("lost", "hash-a", unanswered, 60_000);
+  const parked = { requestHash: "hash-a", status: "unanswered", unanswered };
+  await expect(redisIdempotencyStore.peek("lost")).resolves.toEqual(parked);
+  await expect(
+    redisIdempotencyStore.claim("lost", "hash-b", 60_000),
+  ).resolves.toEqual({ claimed: false, record: parked });
+
+  const claims = await Promise.all(
+    Array.from({ length: 20 }, () =>
+      redisIdempotencyStore.claim("lost", "hash-a", 60_000),
+    ),
+  );
+  expect(claims.filter((claim) => claim?.claimed)).toEqual([
+    { claimed: true, unanswered },
+  ]);
+  await expect(redisIdempotencyStore.peek("lost")).resolves.toEqual({
+    requestHash: "hash-a",
+    status: "in-progress",
+  });
+  expect(await control.pTTL("lost")).toBeGreaterThan(0);
 });
 
 it("times out written commands while retaining a bounded backlog until their replies arrive", async () => {

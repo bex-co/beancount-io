@@ -37,6 +37,17 @@ import {
   type BudgetOpen,
 } from "@/features/ledger/utils/budget-account-check";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
+import type { IGiteaClientFactory } from "@/foundation/clients/gitea-client-factory";
+import {
+  type EntryWriteRun,
+  sendCommit,
+} from "@/features/ledger/utils/entry-write-idempotency";
+import {
+  findCommitOf,
+  gitBlobSha,
+  ledgerHeadCommit,
+  type UnansweredAppend,
+} from "@/features/ledger/utils/unanswered-commit";
 import type {
   ILedgerRepoService,
   ILedgerGeneratedFileWriter,
@@ -128,6 +139,8 @@ export interface IDirectiveAppendWorkflow {
     identity: Identity;
     ledgerId: string;
     input: AppendDirectiveTextInput;
+    /** The append's `requestId` at work: its attempts nobody answered. */
+    run?: EntryWriteRun<UnansweredAppend>;
   }): Promise<AppendDirectiveTextResult>;
 }
 
@@ -147,6 +160,10 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
   constructor(
     private readonly ledgerRepo: RepoDeps,
     private readonly favaClientFactory: IFavaClientFactory,
+    private readonly giteaClientFactory: Pick<
+      IGiteaClientFactory,
+      "getUserApiClient"
+    >,
     /** Lets a preview refuse what the commit would (w5/904); absent, a preview does not look. */
     private readonly limitPreview?: DirectiveLimitPreview,
   ) {}
@@ -161,10 +178,12 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
     identity,
     ledgerId,
     input,
+    run,
   }: {
     identity: Identity;
     ledgerId: string;
     input: AppendDirectiveTextInput;
+    run?: EntryWriteRun<UnansweredAppend>;
   }): Promise<AppendDirectiveTextResult> {
     const { text, path, dryRun = false, allowInvalid = false } = input;
     // The projected bean-check cannot see engine rounding: it runs the engine
@@ -227,6 +246,13 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
         })
       ).map((file) => [file.path, file]),
     );
+    // Asked once the files are read, and before any check that an append
+    // already in the ledger would fail: one that lands later than this changes
+    // a file just read, and the commit below is refused.
+    for (const earlier of run?.unanswered ?? []) {
+      const landed = await this.landedAppend(ledgerId, identity, earlier);
+      if (landed) return landed;
+    }
     // A routed file with an unportable path is refused, naming its
     // option, before the preview or the commit would create it. Left to the
     // repository's create, the preview passed and the commit's refusal named
@@ -427,45 +453,20 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
     // align with the i-th directive in `text` even when auto-routing
     // interleaves directives across multiple files (w31-routine/600).
     const wrote: { path: string; line: number }[] = [];
-    let entryHashes: string[] = [];
-    let commit: string | undefined;
     if (!dryRun) {
       for (const target of targets) {
         for (const { index, line } of target.placed) {
           wrote[index] = { path: target.path, line };
         }
       }
-      ({ commit } = await this.ledgerRepo.changeGeneratedFiles({
-        ledgerId,
-        identity,
-        operations: targets.map((target) => ({
-          operation: target.sha ? ("update" as const) : ("create" as const),
-          path: target.path,
-          content: target.content,
-          ...(target.sha && { sha: target.sha }),
-        })),
-        message: `Add ${summary}`,
-      }));
-      this.logger.info("Appended directive text", {
-        ledgerId,
-        count: directives.length,
-        paths,
-      });
-      entryHashes = await this.writtenEntryHashes(
-        ledgerId,
-        identity,
-        targets,
-        wrote,
-      );
     }
-
-    return {
+    const result: AppendDirectiveTextResult = {
       success: true,
       message: dryRun ? `Would add ${summary}` : `Added ${summary}`,
       dryRun,
       count: directives.length,
       wrote,
-      entryHashes,
+      entryHashes: [],
       // A commit's diff is the ledger's history; a preview's diff is the only
       // place the caller can see what it approved — so it is only computed
       // when it will be read. A line-by-line diff of a whole ledger file is
@@ -483,8 +484,93 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
       appendedUnsorted: targets
         .filter((target) => target.appended)
         .map((target) => target.path),
+    };
+    if (dryRun) return result;
+
+    const send = () =>
+      this.ledgerRepo.changeGeneratedFiles({
+        ledgerId,
+        identity,
+        operations: targets.map((target) => ({
+          operation: target.sha ? ("update" as const) : ("create" as const),
+          path: target.path,
+          content: target.content,
+          ...(target.sha && { sha: target.sha }),
+        })),
+        message: `Add ${summary}`,
+      });
+    const { commit } = run
+      ? await sendCommit(
+          run,
+          {
+            base: await this.headCommit(ledgerId, identity),
+            files: targets.map(({ path: written, content }) => ({
+              path: written,
+              sha: gitBlobSha(content),
+            })),
+            result,
+          },
+          send,
+        )
+      : await send();
+    this.logger.info("Appended directive text", {
+      ledgerId,
+      count: directives.length,
+      paths,
+    });
+    return {
+      ...result,
+      entryHashes: await this.writtenEntryHashes(
+        ledgerId,
+        identity,
+        targets,
+        wrote,
+      ),
       ...(commit && { commit }),
     };
+  }
+
+  private async headCommit(
+    ledgerId: string,
+    identity: Identity,
+  ): Promise<string | undefined> {
+    const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
+    return ledgerHeadCommit(
+      await this.favaClientFactory.getPublicApiClient(
+        ledgerId,
+        identity.userId,
+      ),
+      ledgerOwner,
+      ledgerName,
+    );
+  }
+
+  /** What an append nobody answered would have, if it is in the ledger. */
+  private async landedAppend(
+    ledgerId: string,
+    identity: Identity,
+    { base, files, result }: UnansweredAppend,
+  ): Promise<AppendDirectiveTextResult | undefined> {
+    const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
+    const landed = await findCommitOf(
+      await this.giteaClientFactory.getUserApiClient(identity.userId),
+      ledgerOwner,
+      ledgerName,
+      base,
+      files,
+    );
+    return (
+      landed && {
+        ...result,
+        entryHashes: await this.writtenEntryHashes(
+          ledgerId,
+          identity,
+          landed.files,
+          [...result.wrote],
+        ),
+        commit: landed.commit,
+      }
+    );
   }
 
   /**
