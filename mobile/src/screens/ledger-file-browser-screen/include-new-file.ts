@@ -65,7 +65,7 @@ export function withIncludeLine(content: string, path: string): string | null {
  * its files, patterns too, as the server resolves them. False when the read
  * fails: the caller then goes by the text of the entry point alone.
  */
-async function isFileLoaded(
+export async function isFileLoaded(
   client: ApolloClient<object>,
   ledgerId: string,
   path: string,
@@ -87,7 +87,8 @@ async function isFileLoaded(
  * the entry point unless one covers it already: `include "2026/*.bean"` loads
  * a new `2026/dec.bean`, and a second include of it is the error "Duplicate
  * filename parsed" (w23-routine/481). True once the file is loaded, false when
- * the include could not be written; never throws.
+ * the include could not be written; never throws. A write that only lost its
+ * answer counts as written: the ledger is asked again after any failure.
  */
 export async function includeInEntryPoint(
   client: ApolloClient<object>,
@@ -125,6 +126,6 @@ export async function includeInEntryPoint(
     });
     return true;
   } catch {
-    return false;
+    return isFileLoaded(client, ledgerId, path);
   }
 }

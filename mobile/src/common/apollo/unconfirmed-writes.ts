@@ -21,7 +21,7 @@ type UnconfirmedWrite = {
 export const unconfirmedWritesVar = makeVar<readonly UnconfirmedWrite[]>([]);
 
 /** How long the gateway waits for the ledger service, which may still write. */
-const MAY_LAND_FOR_MS = 90_000;
+export const MAY_LAND_FOR_MS = 90_000;
 
 /** Mutations that name a ledger and write nothing to it. */
 const NOT_A_WRITE = /^(ParseReceipt|(Unstar|Star)Discovery)/;

@@ -1,78 +1,17 @@
-import fs from "fs";
-import path from "path";
-import vm from "vm";
-import ts from "typescript";
-import * as utils from "../utils";
+import { filesScreen, find, settle, type Node } from "./fixtures/files-screen";
 
 /**
  * w23-routine/457: New Ledger File stayed up when a link switched ledgers, and
- * Create then wrote the file into the ledger the link named. Runs the real
- * screen over a small hook runtime.
+ * Create then wrote the file into the ledger the link named.
  */
-type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
-
 let ledgerId: string;
 let created: { ledgerId: string; path: string }[];
 let listings: ((entries: unknown[]) => void)[];
 let create: () => Promise<void>;
 let include: () => Promise<boolean>;
-let toasts: { message: string; type: string }[];
-let opened: string[];
-let slots: unknown[];
-let cursor: number;
-let effects: (() => void)[];
+let screen: ReturnType<typeof filesScreen>;
 
-const changed = (before: unknown[] | undefined, after?: unknown[]) =>
-  !before || !after || after.some((dep, i) => !Object.is(dep, before[i]));
-const memo = (make: () => unknown, deps?: unknown[]) => {
-  const at = cursor++;
-  const held = slots[at] as { deps?: unknown[]; value: unknown } | undefined;
-  if (!held || changed(held.deps, deps)) slots[at] = { deps, value: make() };
-  return (slots[at] as { value: unknown }).value;
-};
-const react = {
-  useState: (initial: any) => {
-    const at = cursor++;
-    if (!(at in slots)) {
-      slots[at] = typeof initial === "function" ? initial() : initial;
-    }
-    const set = (next: any) =>
-      (slots[at] = typeof next === "function" ? next(slots[at]) : next);
-    return [slots[at], set];
-  },
-  useRef: (initial: unknown) => memo(() => ({ current: initial }), []),
-  useMemo: memo,
-  useCallback: (fn: unknown, deps: unknown[]) => memo(() => fn, deps),
-  useEffect: (effect: () => void, deps?: unknown[]) => {
-    const at = cursor++;
-    if (changed(slots[at] as unknown[] | undefined, deps)) effects.push(effect);
-    slots[at] = deps;
-  },
-  createElement: (type: unknown, props: any, ...children: unknown[]): Node => ({
-    type,
-    props: props ?? {},
-    children: children.flat(),
-  }),
-};
-
-/** A module whose every export is a no-op, except those given. */
-const inert = (given: Record<string, unknown> = {}) =>
-  new Proxy(given, {
-    get: (target, key) =>
-      key in target ? target[key as string] : () => undefined,
-  });
-
-const modules: Record<string, Record<string, unknown>> = {
-  react,
-  "react-native": {
-    StyleSheet: { create: (styles: unknown) => styles },
-    TouchableOpacity: "TouchableOpacity",
-    useWindowDimensions: () => ({ fontScale: 1 }),
-  },
-  "expo-router": {
-    router: { push: (to: any) => opened.push(to.params.path) },
-    useNavigation: () => ({ addListener: () => undefined }),
-  },
+const modules = {
   "@apollo/client": {
     useApolloClient: () => ({
       query: () =>
@@ -83,38 +22,6 @@ const modules: Record<string, Record<string, unknown>> = {
         ),
     }),
   },
-  "@/common/theme": {
-    relaxLineHeights: (styles: unknown) => styles,
-    useTheme: () => ({ colorTheme: {} }),
-  },
-  "@/common/hooks/use-theme-style": { useThemeStyle: () => ({}) },
-  "@/common/hooks/use-translations": {
-    useTranslations: () => ({ t: (key: string) => key }),
-  },
-  "@/common/hooks/use-toast": {
-    useToast: () => ({
-      showToast: (toast: (typeof toasts)[number]) => {
-        toasts.push(toast);
-        return () => (toasts = toasts.filter((shown) => shown !== toast));
-      },
-    }),
-  },
-  "@/common/hooks/use-ledger-access": {
-    useLedgerAccess: () => ({ canWrite: true }),
-  },
-  "@/common/hooks/use-is-here": { useIsHere: () => () => true },
-  "@/common/vars": { ledgerVar: () => ledgerId },
-  "@/common/route-text": { routeText: (text: string) => text },
-  "@/common/haptics": { haptics: inert() },
-  "@/common/settle-within": {
-    settleWithin: async (promise: Promise<unknown>) => ({
-      status: "done",
-      value: await promise,
-    }),
-  },
-  "@/components/ledger-guard": { useLedgerGuard: () => ledgerId },
-  "@/components/text-input-modal": { TextInputModal: "TextInputModal" },
-  "@/components/ledger-drawer": { LedgerDrawerHeader: "LedgerDrawerHeader" },
   "@/generated-graphql/graphql": {
     useGetLedgerDirContentQuery: () => ({
       data: {
@@ -138,47 +45,7 @@ const modules: Record<string, Record<string, unknown>> = {
     canIncludeNewFile: () => true,
     includeInEntryPoint: () => include(),
   },
-  "./utils": utils,
-  "./folder-list": { FolderList: "FlatList" },
 };
-
-const screen: Record<string, any> = {};
-vm.runInNewContext(
-  ts.transpileModule(
-    fs.readFileSync(path.join(__dirname, "..", "index.tsx"), "utf8"),
-    {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        jsx: ts.JsxEmit.React,
-      },
-    },
-  ).outputText,
-  {
-    exports: screen,
-    React: react,
-    require: (id: string) => inert(modules[id]),
-  },
-);
-
-const find = (node: Node, type: string): Node | undefined =>
-  node?.type === type
-    ? node
-    : (node?.children ?? [])
-        .map((child) => find(child as Node, type))
-        .find(Boolean);
-/** Renders once and gives the dialog as drawn, before any effect has run. */
-const render = () => {
-  cursor = 0;
-  effects = [];
-  const tree = screen.LedgerFileBrowserScreen() as Node;
-  effects.forEach((effect) => effect());
-  return { tree, dialog: find(tree, "TextInputModal")!.props };
-};
-const openDialog = () => {
-  find(render().tree, "LedgerDrawerHeader")!.props.action.onPress();
-  return render().dialog;
-};
-const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
   ledgerId = "alice/books";
@@ -186,14 +53,12 @@ beforeEach(() => {
   listings = [];
   create = async () => undefined;
   include = async () => true;
-  toasts = [];
-  opened = [];
-  slots = [];
+  screen = filesScreen({ ledger: () => ledgerId, modules });
 });
 
 describe("New Ledger File when the ledger changes under it", () => {
   it("creates the file in the ledger it was opened on", async () => {
-    const dialog = openDialog();
+    const dialog = screen.openDialog();
     expect(dialog.visible).toBe(true);
     dialog.onConfirm("notes.bean");
     await settle();
@@ -201,23 +66,23 @@ describe("New Ledger File when the ledger changes under it", () => {
   });
 
   it("is gone as soon as the other ledger shows, and does not come back", () => {
-    openDialog();
+    screen.openDialog();
     ledgerId = "bob/taxes";
-    expect(render().dialog.visible).toBe(false);
+    expect(screen.render().dialog.visible).toBe(false);
     ledgerId = "alice/books";
-    expect(render().dialog.visible).toBe(false);
+    expect(screen.render().dialog.visible).toBe(false);
   });
 
   it("creates nothing when the folder lookup ends after the switch", async () => {
-    openDialog().onConfirm("2026/notes.bean");
+    screen.openDialog().onConfirm("2026/notes.bean");
     await settle();
-    expect(render().dialog.busy).toBe(true);
+    expect(screen.render().dialog.busy).toBe(true);
     ledgerId = "bob/taxes";
-    render();
+    screen.render();
     listings.shift()!([]);
     await settle();
     expect(created).toEqual([]);
-    expect(render().dialog.busy).toBe(false);
+    expect(screen.render().dialog.busy).toBe(false);
   });
 });
 
@@ -227,10 +92,9 @@ describe("New Ledger File when the ledger changes under it", () => {
  * nothing.
  */
 describe("Files while a new file is being created", () => {
-  const messages = () => toasts.map((toast) => toast.message);
   /** Whether "+" and the empty folder's button are off. */
   const buttonsOff = () => {
-    const { tree } = render();
+    const { tree } = screen.render();
     const empty = find(tree, "FlatList")!.props.ListEmptyComponent as Node;
     return [
       find(tree, "LedgerDrawerHeader")!.props.action.disabled,
@@ -241,19 +105,19 @@ describe("Files while a new file is being created", () => {
   it("says so, with both buttons off, until main.bean is written", async () => {
     let written!: (included: boolean) => void;
     include = () => new Promise((resolve) => (written = resolve));
-    openDialog().onConfirm("notes.bean");
-    expect(messages()).toEqual(["saving"]);
+    screen.openDialog().onConfirm("notes.bean");
+    expect(screen.messages()).toEqual(["saving"]);
     await settle();
-    expect(render().dialog.visible).toBe(false);
-    expect(messages()).toEqual(["saving"]);
+    expect(screen.render().dialog.visible).toBe(false);
+    expect(screen.messages()).toEqual(["saving"]);
     expect(buttonsOff()).toEqual([true, true]);
-    expect(opened).toEqual([]);
+    expect(screen.opened).toEqual([]);
 
     written(true);
     await settle();
-    expect(messages()).toEqual(["ledgerCreateFileSuccess"]);
+    expect(screen.messages()).toEqual(["ledgerCreateFileSuccess"]);
     expect(buttonsOff()).toEqual([false, false]);
-    expect(opened).toEqual(["notes.bean"]);
+    expect(screen.opened).toEqual(["notes.bean"]);
   });
 
   const failures: [string, () => void, string][] = [
@@ -271,13 +135,13 @@ describe("Files while a new file is being created", () => {
   for (const [step, fail, message] of failures) {
     it(`takes another file after a failed ${step}`, async () => {
       fail();
-      openDialog().onConfirm("notes.bean");
+      screen.openDialog().onConfirm("notes.bean");
       expect(buttonsOff()).toEqual([true, true]);
       await settle();
-      expect(messages()).toEqual([message]);
+      expect(screen.messages()).toEqual([message]);
       expect(buttonsOff()).toEqual([false, false]);
 
-      openDialog().onConfirm("more.bean");
+      screen.openDialog().onConfirm("more.bean");
       await settle();
       expect(created.map((file) => file.path)).toEqual([
         "notes.bean",

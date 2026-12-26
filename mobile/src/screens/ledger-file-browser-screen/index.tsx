@@ -6,7 +6,10 @@ import { isolatePath } from "@/common/bidi";
 import { breakablePath } from "@/common/breakable-path";
 import { routeText } from "@/common/route-text";
 import { isConflictFailure } from "@/common/ledger-conflict";
-import { ledgerWriteFailureMessage } from "@/common/ledger-refusal";
+import {
+  isLedgerWriteUnconfirmed,
+  ledgerWriteFailureMessage,
+} from "@/common/ledger-refusal";
 import { useGuest } from "@/common/guest/guest-context";
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -59,12 +62,22 @@ import { LedgerDrawerHeader } from "@/components/ledger-drawer";
 import { LedgerOpening, useLedgerGuard } from "@/components/ledger-guard";
 import { TextInputModal } from "@/components/text-input-modal";
 import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
+import { MAY_LAND_FOR_MS } from "@/common/apollo/unconfirmed-writes";
 import { haptics } from "@/common/haptics";
 import { settleWithin } from "@/common/settle-within";
 import { CONNECTION_TIMEOUT_MS } from "@/common/oauth/discovery";
 import { encodeLedgerFileContent } from "@/common/ledger-file-content";
 import { FolderList } from "./folder-list";
-import { canIncludeNewFile, includeInEntryPoint } from "./include-new-file";
+import {
+  canIncludeNewFile,
+  includeInEntryPoint,
+  isFileLoaded,
+} from "./include-new-file";
+import {
+  createMessage,
+  lookForCreated,
+  type NewFile,
+} from "./unconfirmed-create";
 import { isOpenableTextEntry } from "@/common/ledger-file-types";
 import {
   buildLedgerFilePath,
@@ -527,6 +540,12 @@ export function LedgerFileBrowserScreen(): JSX.Element {
   // The create mutation's own `loading` ends before main.bean is written, which
   // turned "+" back on while a second create was still ignored (w23-routine/485).
   const [creating, setCreating] = useState(false);
+  // The files whose create lost its answer, until it is known what became of
+  // them (w23-routine/551).
+  const unconfirmedRef = useRef<readonly NewFile[]>([]);
+  // The file main.bean is getting an include for. Deleted meanwhile, it would
+  // leave the include of a file that is not there.
+  const [includingPath, setIncludingPath] = useState<string | null>(null);
   // Which Create attempt is current. Cancel moves it on, so an attempt still
   // waiting on the folder lookup finds itself void and writes nothing (w21/376).
   const createAttemptRef = useRef(0);
@@ -642,6 +661,85 @@ export function LedgerFileBrowserScreen(): JSX.Element {
     [nameCheckLists, t],
   );
 
+  /**
+   * What follows once a new file is there: its include, the message and, right
+   * after Create, the editor. A file that may not be this screen's own gets no
+   * include, and the message says so unless the ledger loads it already.
+   */
+  const finishCreate = async (
+    { ledgerId, path: createdPath, filename, include }: NewFile,
+    { mine, open }: { mine: boolean; open: boolean },
+  ) => {
+    let included: boolean | null = null;
+    if (include) {
+      setIncludingPath(createdPath);
+      included = mine
+        ? await includeInEntryPoint(client, ledgerId, createdPath)
+        : await isFileLoaded(client, ledgerId, createdPath);
+      setIncludingPath(null);
+    }
+    haptics.success();
+    // The editor opens the *selected* ledger's file. Switched, or left,
+    // during the create, the file exists in the ledger it was made in
+    // and opening that path elsewhere could edit another ledger's file
+    // of the same name (w21/196): say where, and open nothing.
+    const stayedHere = ledgerVar() === ledgerId && isHere();
+    toast.showToast({
+      message:
+        included === false
+          ? t("ledgerCreateFileIncludeFailed", {
+              name: isolateFileName(filename),
+            })
+          : stayedHere
+            ? t("ledgerCreateFileSuccess", { name: isolateFileName(filename) })
+            : t("ledgerCreateFileSuccessIn", {
+                name: isolateFileName(filename),
+                ledger: isolateFileName(ledgerId),
+              }),
+      type: included === false ? "error" : "success",
+    });
+    if (included) void invalidateLedgerData(client, "entries");
+    // Not awaited: the user is on their way into the editor, and the
+    // listing behind them repaints as soon as the refetch lands.
+    void invalidateLedgerData(client, "file");
+    if (!open || !stayedHere) return;
+    router.push({
+      pathname: guest
+        ? "/examples/ledger-file-editor"
+        : "/(app)/ledger-file-editor",
+      params: { path: routeText(createdPath), ledger: ledgerId },
+    });
+  };
+
+  // A create without an answer can land up to 90 seconds later. The app reads
+  // the list again meanwhile (`unconfirmed-writes.ts`), and the file cannot
+  // show in it without this running: it finishes what Create began. Only while
+  // Files is shown, so main.bean never changes under its own editor.
+  const finishUnconfirmed = async () => {
+    for (const file of unconfirmedRef.current) {
+      if (file.ledgerId !== ledgerId || !file.include) continue;
+      const lookedAt = Date.now();
+      const found = await lookForCreated(client, file);
+      if (found === null) continue;
+      if (found === "absent" && lookedAt < file.settledBy) continue;
+      // Left meanwhile: coming back looks again.
+      if (!isHere()) return;
+      // Another look, or the same name sent again, may have taken it over.
+      if (!unconfirmedRef.current.includes(file)) continue;
+      unconfirmedRef.current = unconfirmedRef.current.filter(
+        (other) => other !== file,
+      );
+      if (found === "absent") continue;
+      await finishCreate(file, { mine: found === "made", open: false });
+    }
+  };
+  useFocusEffect(
+    useCallback(() => {
+      if (!creating) void finishUnconfirmed();
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- finishUnconfirmed is rebuilt each render; `data` is the list it follows
+    }, [creating, data, ledgerId]),
+  );
+
   const handleCreate = useCallback(
     async (input: string) => {
       const check = checkLedgerFileName(input, nameCheckLists.names, {
@@ -743,6 +841,21 @@ export function LedgerFileBrowserScreen(): JSX.Element {
         if (createAttemptRef.current !== attempt) return;
         setLookingUp(false);
       }
+      // The same name sent before, without an answer, may have made the file.
+      const isSame = (other: NewFile) =>
+        other.ledgerId === ledgerId && other.path === filePath;
+      const earlier = unconfirmedRef.current.find(isSame);
+      unconfirmedRef.current = unconfirmedRef.current.filter(
+        (other) => !isSame(other),
+      );
+      const file: NewFile = {
+        ledgerId,
+        path: filePath,
+        filename,
+        include: includeNew && canIncludeNewFile(filePath),
+        sentAt: earlier?.sentAt ?? Date.now(),
+        settledBy: earlier?.settledBy ?? 0,
+      };
       const dismissSaving = toast.showToast({
         message: t("saving"),
         type: "loading",
@@ -757,55 +870,33 @@ export function LedgerFileBrowserScreen(): JSX.Element {
             ledgerId,
             path: filePath,
             content: encodeLedgerFileContent(""),
-            message: `create ${filePath}`,
+            message: createMessage(filePath),
           },
         });
-        const createdPath = result.data?.createLedgerFile.path ?? filePath;
+        const path = result.data?.createLedgerFile.path ?? filePath;
         // The entry point is written after the file exists, so a failure here
         // leaves a created file, and says so.
-        const wantsInclude = includeNew && canIncludeNewFile(createdPath);
-        const included = wantsInclude
-          ? await includeInEntryPoint(client, ledgerId, createdPath)
-          : null;
-        haptics.success();
-        // The editor opens the *selected* ledger's file. Switched, or left,
-        // during the create, the file exists in the ledger it was made in
-        // and opening that path elsewhere could edit another ledger's file
-        // of the same name (w21/196): say where, and open nothing.
-        const stayedHere = ledgerVar() === ledgerId && isHere();
-        toast.showToast({
-          message:
-            included === false
-              ? t("ledgerCreateFileIncludeFailed", {
-                  name: isolateFileName(filename),
-                })
-              : stayedHere
-                ? t("ledgerCreateFileSuccess", {
-                    name: isolateFileName(filename),
-                  })
-                : t("ledgerCreateFileSuccessIn", {
-                    name: isolateFileName(filename),
-                    ledger: isolateFileName(ledgerId),
-                  }),
-          type: included === false ? "error" : "success",
-        });
-        if (included) void invalidateLedgerData(client, "entries");
-        // Not awaited: the user is on their way into the editor, and the
-        // listing behind them repaints as soon as the refetch lands.
-        void invalidateLedgerData(client, "file");
-        if (!stayedHere) return;
-        router.push({
-          pathname: guest
-            ? "/examples/ledger-file-editor"
-            : "/(app)/ledger-file-editor",
-          params: { path: routeText(createdPath), ledger: ledgerId },
-        });
+        await finishCreate({ ...file, path }, { mine: true, open: true });
       } catch (createError: unknown) {
+        const conflict = isConflictFailure(createError);
+        const unconfirmed = isLedgerWriteUnconfirmed(createError);
+        if (unconfirmed) file.settledBy = Date.now() + MAY_LAND_FOR_MS;
+        const found =
+          file.include && file.settledBy > 0 && (unconfirmed || conflict)
+            ? await lookForCreated(client, file)
+            : null;
+        if (found === "made" || found === "doubtful") {
+          await finishCreate(file, { mine: found === "made", open: true });
+          return;
+        }
+        if (file.settledBy > 0 && found !== "taken") {
+          unconfirmedRef.current = [...unconfirmedRef.current, file];
+        }
         haptics.error();
         // A file of that name is there already (another device made it, or the
         // list was stale): say so by name, remember it, and refresh the list,
         // where the generic failure toast told the user nothing (w21/564).
-        if (isConflictFailure(createError)) {
+        if (conflict || found === "taken") {
           const clash = createClash(createError, filename, filePath);
           const existing = clash.name;
           void invalidateLedgerData(client, "file");
@@ -841,10 +932,9 @@ export function LedgerFileBrowserScreen(): JSX.Element {
     },
     [
       client,
-      guest,
-      isHere,
       canWrite,
       createLedgerFile,
+      finishCreate,
       includeNew,
       currentPath,
       entries,
@@ -1074,7 +1164,9 @@ export function LedgerFileBrowserScreen(): JSX.Element {
                 <FileRow
                   entry={item}
                   canWrite={canWrite}
-                  deleting={deletingPath !== null}
+                  deleting={
+                    deletingPath !== null || includingPath === item.path
+                  }
                   onPress={() => handleEntryPress(item)}
                   onDelete={() => handleDelete(item)}
                 />
