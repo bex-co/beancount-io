@@ -118,6 +118,95 @@ expect_contains "an older release still lists its own changes" "$notes" 'Accept 
 expect_missing "an older release does not claim to be empty" "$notes" 'no user-facing changes'
 git -C "$fixture" checkout -q main
 
+# --- upgrade steps come first --------------------------------------------------
+
+upgrade="$work/upgrade"
+make_fixture "$upgrade"
+bash "$render" 0.5.1 "$upgrade" >"$work/no-file.md"
+
+commit_steps() {
+  mkdir -p "$upgrade/cli/docs"
+  cat >"$upgrade/cli/docs/UPGRADING.md"
+  git -C "$upgrade" add cli/docs/UPGRADING.md
+  git -C "$upgrade" commit -q -m "docs(cli): upgrade steps"
+}
+
+expect_same() {
+  if diff "$2" "$3" >&2; then pass "$1"; else fail "$1"; fi
+}
+
+commit_steps <<'STEPS'
+# Upgrading bea
+
+An introduction no release prints.
+
+## Next release
+
+- A step not released yet.
+
+## 0.5.10
+
+- A step for 0.5.10.
+
+## 0.5.0
+
+- A step for 0.5.0.
+STEPS
+bash "$render" 0.5.1 "$upgrade" >"$notes"
+expect_same "other versions' steps leave the notes unchanged" "$work/no-file.md" "$notes"
+
+commit_steps <<'STEPS'
+# Upgrading bea
+
+An introduction no release prints.
+
+## Next release
+
+- A step not released yet.
+
+## 0.5.1
+
+- **Tokens.** Rename the variable
+  your script reads.
+
+```bash
+## not a heading
+bea import statement.csv --config importers.py
+```
+
+- A last step.
+
+## 0.5.0
+
+- A step for 0.5.0.
+STEPS
+bash "$render" 0.5.1 "$upgrade" >"$notes"
+# The whole section, word for word, between the lead and New; the rest as before.
+{
+  sed -n '1,2p' "$work/no-file.md"
+  cat <<'STEPS'
+Before you upgrade:
+
+- **Tokens.** Rename the variable
+  your script reads.
+
+```bash
+## not a heading
+bea import statement.csv --config importers.py
+```
+
+- A last step.
+
+STEPS
+  sed -n '3,$p' "$work/no-file.md"
+} >"$work/expected.md"
+expect_contains "New follows the lead when there are no steps" <(sed -n '3p' "$work/no-file.md") '^New:$'
+expect_same "a version's own steps open its notes, above New" "$work/expected.md" "$notes"
+bash "$render" 0.5.1 "$upgrade" >"$work/again.md"
+expect_same "a re-run prints the same notes" "$notes" "$work/again.md"
+(cd "$upgrade/cli" && bash "$render" 0.5.1) >"$work/from-cli.md"
+expect_same "the notes are the same from the package folder" "$notes" "$work/from-cli.md"
+
 # --- singular counts stay grammatical ------------------------------------------
 
 single="$work/single"

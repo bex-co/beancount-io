@@ -26,7 +26,20 @@ rolled back automatically.
 After choosing the release version, update `pyproject.toml`,
 `src/cli/engine/manifest.json` (runtime version), and
 `src/bea_engine/__init__.py` (`FALLBACK_VERSION`). Regenerate locks with
-`uv lock` and `make release-lock`. From `cli/`, validate and test the installation:
+`uv lock` and `make release-lock`.
+
+Then review the upgrade steps in [UPGRADING.md](UPGRADING.md), which open the
+release notes:
+
+1. Look through the changes since the last tag for any that need users to do
+   something, and check that each step still matches the code.
+2. Rename `## Next release` to the version, `## X.Y.Z`. The notes print only the
+   section with exactly that heading, read from the tagged commit, and the
+   release workflow refuses a tag while `## Next release` is still there.
+   A release that needs nothing from users has no section.
+3. Commit, then preview the notes (see [Release notes](#release-notes)).
+
+From `cli/`, validate and test the installation:
 
 ```bash norun
 # Needs Homebrew and network for the tap test.
@@ -122,7 +135,15 @@ The workflow writes the GitHub Release body itself with
 under New and Fixes with upgrade instructions and a compare link. Board
 bookkeeping, other packages, and backend-only scopes stay out; an empty range
 says so instead of inventing changes. A re-run refreshes the notes, so the body
-always matches what the tag shipped. Preview a version's notes from `cli/` with:
+always matches what the tag shipped, and text added by hand on GitHub is lost.
+
+A change that needs users to do something also gets a step in
+[UPGRADING.md](UPGRADING.md), in the same commit, under `## Next release` (add
+the heading at the top if it is missing). Say what changed and what to do, and
+use full URLs, since relative links break in a release body. The notes print the
+version's section under "Before you upgrade:", above New.
+
+Preview a version's notes, as committed, from `cli/` with:
 
 ```bash norun
 bash scripts/render-release-notes.sh <version>

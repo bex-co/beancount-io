@@ -14,6 +14,10 @@
 # scopes) stays out, and an empty range says so instead of inventing changes.
 # Trailing board refs (` (w1/330)`) are internal tracker jargon and are
 # stripped; public PR refs (` (#212)`) stay as provenance.
+#
+# What users must do themselves comes first, under "Before you upgrade:": the
+# `## X.Y.Z` section of cli/docs/UPGRADING.md for exactly this version, read
+# from the same commit as the changes. No file or no section prints nothing.
 set -euo pipefail
 
 version="${1:?usage: render-release-notes.sh <version> [repo]}"
@@ -75,6 +79,17 @@ while IFS= read -r subject; do
   fi
 done < <(git -C "$repo" log --reverse --format='%s' "$range" 2>/dev/null || true)
 
+# Lines of this version's section, without the blank ones around it. A `## `
+# inside a code fence is a comment there, not the next section.
+upgrade_steps=""
+if git -C "$repo" cat-file -e HEAD:cli/docs/UPGRADING.md 2>/dev/null; then
+  upgrade_steps="$(git -C "$repo" show HEAD:cli/docs/UPGRADING.md | awk -v heading="## $version" '
+    { sub(/[[:space:]]+$/, "") }
+    /^```/ { fenced = !fenced }
+    !fenced && /^## / { inside = ($0 == heading); next }
+    inside && ($0 != "" || started) { started = 1; print }')"
+fi
+
 new_count="${#new_entries[@]}"
 fix_count="${#fix_entries[@]}"
 
@@ -96,6 +111,10 @@ fi
 
 printf '%s\n' "$lead"
 printf '\n'
+
+if [[ -n "$upgrade_steps" ]]; then
+  printf 'Before you upgrade:\n\n%s\n\n' "$upgrade_steps"
+fi
 
 if [[ "$new_count" -gt 0 ]]; then
   printf 'New:\n\n'

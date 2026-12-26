@@ -157,6 +157,23 @@ expect_rejects "rejects a tag behind pyproject.toml" bash "$release_check" cli-v
 expect_rejects "rejects a tag outside the cli namespace" bash "$release_check" v1.2.3
 expect_rejects "rejects a pre-release tag" bash "$release_check" cli-v1.2.3-rc1
 
+# Upgrade steps still headed "Next release" would be left out of the notes, so
+# they stop a tag, but not the untagged check between releases.
+mkdir -p "$work/docs"
+printf '# Upgrading\n\n## Next release\n\n- A step.\n' >"$work/docs/UPGRADING.md"
+expect_rejects "rejects a tag whose upgrade steps name no version" bash "$release_check" cli-v1.2.3
+if bash "$release_check" >/dev/null 2>"$work/err"; then
+  pass "unreleased upgrade steps pass without a tag"
+else
+  fail "unreleased upgrade steps pass without a tag: $(cat "$work/err")"
+fi
+printf '# Upgrading\n\n## 1.2.3\n\n- A step.\n' >"$work/docs/UPGRADING.md"
+if bash "$release_check" cli-v1.2.3 >/dev/null 2>"$work/err"; then
+  pass "a tag whose upgrade steps name its version passes"
+else
+  fail "a tag whose upgrade steps name its version passes: $(cat "$work/err")"
+fi
+
 if [ "$failures" -eq 0 ]; then
   echo "all release script tests passed"
   exit 0
