@@ -6,7 +6,10 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import type { UIMessage } from "ai";
 import { createFakeLedger } from "@/features/ai-agent/api/__tests__/fake-ledger";
 import { AiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
-import { FeatureUsageService } from "@/features/feature-usage/service/feature-usage-service";
+import {
+  billingMonthReset,
+  FeatureUsageService,
+} from "@/features/feature-usage/service/feature-usage-service";
 import type { IFeatureUsageModel } from "@/features/feature-usage/data/feature-usage-model/types";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
 import { AssetStorageService } from "@/features/s3/service/asset-storage-service";
@@ -19,7 +22,10 @@ import { AuthorizationService } from "@/server/api/authorization";
 import type { Identity } from "@/server/api/identity";
 import { BadUserInputError, RateLimitedError } from "@/shared/errors";
 import { estimateAgentStepTokens } from "../beancount-agent";
-import { SelfHostedAgentHandler } from "../self-hosted-agent-handler";
+import {
+  ALLOWANCE_USED_UP_PART,
+  SelfHostedAgentHandler,
+} from "../self-hosted-agent-handler";
 
 // The tier lookup is Stripe I/O.
 jest.mock("@/features/stripe/operations/get-user-tier");
@@ -45,16 +51,18 @@ const STEP_TOKENS = 1_500;
 
 const event = (data: { type: string } & Record<string, unknown>) =>
   `event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`;
-const START = event({
-  type: "message_start",
-  message: {
-    id: "msg_1",
-    model: "claude-sonnet-5",
-    role: "assistant",
-    content: [],
-    usage: { input_tokens: 1_000, output_tokens: 1 },
-  },
-});
+const start = (inputTokens: number) =>
+  event({
+    type: "message_start",
+    message: {
+      id: "msg_1",
+      model: "claude-sonnet-5",
+      role: "assistant",
+      content: [],
+      usage: { input_tokens: inputTokens, output_tokens: 1 },
+    },
+  });
+const START = start(1_000);
 const end = (stopReason: string) =>
   event({ type: "content_block_stop", index: 0 }) +
   event({
@@ -76,8 +84,9 @@ const textStart = (text: string) =>
     delta: { type: "text_delta", text },
   });
 const ANSWER = textStart("About $4.50.") + end("end_turn");
-const LIST_FILES =
-  START +
+/** A step that lists the ledger's files, reporting `inputTokens` and 500 out. */
+const listFiles = (inputTokens = 1_000) =>
+  start(inputTokens) +
   event({
     type: "content_block_start",
     index: 0,
@@ -94,9 +103,17 @@ const LIST_FILES =
     delta: { type: "input_json_delta", partial_json: "{}" },
   }) +
   end("tool_use");
+const LIST_FILES = listFiles();
 
-/** A provider reply: `body`, then the end, or silence until it is aborted. */
-type Reply = { body: string; hangs?: boolean; status?: number };
+/**
+ * A provider reply: `body`, or the body for the request it answers, then the
+ * end, or silence until it is aborted.
+ */
+type Reply = {
+  body: string | ((request: string) => string);
+  hangs?: boolean;
+  status?: number;
+};
 /** The provider refusing a call, as it does a prompt over the context window. */
 const REFUSAL: Reply = {
   status: 400,
@@ -108,7 +125,7 @@ const REFUSAL: Reply = {
 
 /** `fetch` answering with `reply`, ended by its signal as the real one is. */
 function respond(
-  { body, hangs, status = 200 }: Reply,
+  { body, hangs, status = 200 }: Reply & { body: string },
   signal: AbortSignal | null | undefined,
   onAbort: () => void,
 ): Response {
@@ -131,6 +148,19 @@ function respond(
   });
 }
 
+/** The UI message chunks a turn streamed. */
+const chunksOf = (stream: string) =>
+  stream
+    .split("\n")
+    .filter((line) => line.startsWith("data: {"))
+    .map(
+      (line) =>
+        JSON.parse(line.slice("data: ".length)) as { type: string } & Record<
+          string,
+          unknown
+        >,
+    );
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 async function until(condition: () => boolean) {
   while (!condition()) await new Promise((resolve) => setTimeout(resolve, 2));
@@ -145,21 +175,25 @@ async function setup({
   replies = [{ body: ANSWER }],
   gate,
   admission,
+  maxBytes = MAX_BYTES,
 }: {
   initial?: number;
   replies?: Reply[];
+  /** The most bytes of uploads one turn reads. */
+  maxBytes?: number;
   /** Holds a ledger write open once it has started. */
   gate?: Promise<void>;
-  /** Holds a turn's admission open. */
-  admission?: Promise<void>;
+  /** Holds the `n`th reservation (from 1) open until it settles. */
+  admission?: (n: number) => Promise<void> | undefined;
 } = {}) {
   let count = initial;
+  let reservations = 0;
   const model: IFeatureUsageModel = {
     getCount: async () => count,
     addAndGetCount: async (_db, _user, _key, _month, tokens) =>
       (count += tokens),
     reserveAndGetCount: async (_db, _user, _key, _month, tokens, max) => {
-      await admission;
+      await admission?.(++reservations);
       return count >= max ? null : (count += tokens);
     },
     releaseCount: async (_db, _user, _key, _month, tokens) => {
@@ -173,8 +207,15 @@ async function setup({
   const provider = { bodies: [] as string[], aborted: 0 };
   const providerFetch = (async (_url: unknown, init?: RequestInit) => {
     const reply = replies[Math.min(provider.bodies.length, replies.length - 1)];
-    const response = respond(reply, init?.signal, () => provider.aborted++);
-    provider.bodies.push(String(init?.body));
+    const request = String(init?.body);
+    const body =
+      typeof reply.body === "string" ? reply.body : reply.body(request);
+    const response = respond(
+      { ...reply, body },
+      init?.signal,
+      () => provider.aborted++,
+    );
+    provider.bodies.push(request);
     return response;
   }) as typeof globalThis.fetch;
 
@@ -215,7 +256,7 @@ async function setup({
       authorizeOrThrow: jest.fn().mockResolvedValue({ allowed: true }),
       authorize: jest.fn().mockResolvedValue({ allowed: true }),
     },
-    { assetStorage, maxBytes: MAX_BYTES },
+    { assetStorage, maxBytes },
   );
 
   const refusals: unknown[] = [];
@@ -270,12 +311,25 @@ async function setup({
     await settle();
     return text;
   };
+  /** Sends a turn and leaves after `waiting`, having read nothing. */
+  const leave = async (waiting: () => Promise<unknown>) => {
+    const request = http.request({
+      port: (server.address() as AddressInfo).port,
+      host: "127.0.0.1",
+      method: "POST",
+    });
+    request.on("error", () => undefined);
+    request.end();
+    await waiting();
+    request.destroy();
+    await until(() => turnsClosed === 1);
+  };
   return {
     ask,
+    leave,
     provider,
     refusals,
     assetStorage,
-    port: () => (server.address() as AddressInfo).port,
     count: () => count,
     commits: () => ledger.shas().length - 1,
     writesStarted: () => writesStarted,
@@ -379,14 +433,9 @@ describe("a turn whose client disconnects", () => {
   it("is charged nothing when it left before the model was called", async () => {
     let admit!: () => void;
     const admission = new Promise<void>((resolve) => (admit = resolve));
-    const f = await setup({ admission });
+    const f = await setup({ admission: () => admission });
 
-    const request = http.request({ port: f.port(), host: "127.0.0.1" });
-    request.on("error", () => undefined);
-    request.end();
-    await settle();
-    request.destroy();
-    await until(() => f.turnsClosed() === 1);
+    await f.leave(settle);
     admit();
     await settle();
 
@@ -680,7 +729,12 @@ it("holds one step for the turn while it runs", async () => {
   });
   const left = f.ask(CONVERSATION, "never");
   await until(() => f.provider.bodies.length === 1);
-  expect(f.count()).toBe(5_000 + estimateAgentStepTokens(CONVERSATION));
+  expect(f.count()).toBe(
+    5_000 +
+      estimateAgentStepTokens([
+        { role: "user", content: [{ type: "text", text: "Coffee?" }] },
+      ]),
+  );
   servers[0].closeAllConnections();
   await expect(left).rejects.toThrow();
 });
@@ -712,11 +766,9 @@ describe("what each step sends the provider", () => {
     });
 
     const streamed = await f.ask();
-    const output = streamed
-      .split("\n")
-      .filter((line) => line.startsWith("data: {"))
-      .map((line) => JSON.parse(line.slice(6)) as Record<string, unknown>)
-      .find(({ type }) => type === "tool-output-available")?.output as {
+    const output = chunksOf(streamed).find(
+      ({ type }) => type === "tool-output-available",
+    )?.output as {
       ok: true;
       result: Record<string, unknown>[];
     };
@@ -759,5 +811,208 @@ describe("what each step sends the provider", () => {
       ],
     });
     expect(replayed?.content).toBe(step?.content);
+  });
+});
+
+describe("each model call of a turn", () => {
+  /** A step whose prompt the provider bills at 4 characters a token. */
+  const billedListFiles: Reply = {
+    body: (request) => listFiles(Math.ceil(request.length / 4)),
+  };
+  const usedUp = {
+    type: ALLOWANCE_USED_UP_PART,
+    data: {
+      blockedUntil: billingMonthReset(
+        new FeatureUsageService(
+          {} as never,
+          {} as never,
+        ).getCurrentBillingMonth(),
+      ),
+    },
+  };
+  /**
+   * A turn at `initial` whose model asks for a tool every step, and a
+   * conversation that attaches 600 KB of a bank's CSV, read as about 200k
+   * tokens.
+   */
+  const largeCsvTurn = async (initial: number) => {
+    const f = await setup({
+      initial,
+      maxBytes: 1_000_000,
+      replies: [billedListFiles],
+    });
+    jest.spyOn(globalThis, "fetch").mockImplementation(
+      async () =>
+        new Response("2026-12-01,Coffee,4.50\n".repeat(25_000), {
+          headers: { "content-type": "text/csv" },
+        }),
+    );
+    const { downloadUrl } = await f.assetStorage.generateDownloadUrl(
+      "tmp/usr_alice/2026-12-01-abcdefgh.csv",
+    );
+    const conversation: UIMessage[] = [
+      {
+        id: "u1",
+        role: "user",
+        parts: [
+          { type: "text", text: "Import this" },
+          {
+            type: "file",
+            url: downloadUrl,
+            mediaType: "text/csv",
+            filename: "bank.csv",
+          },
+        ],
+      },
+    ];
+    return { f, conversation };
+  };
+
+  it("is held after the turn is charged, so a turn of 150k-token calls makes one on a fresh Free month and ends saying the allowance is used up", async () => {
+    const f = await setup({
+      initial: 0,
+      replies: [{ body: listFiles(149_500) }],
+    });
+
+    const chunks = chunksOf(await f.ask());
+
+    expect(f.provider.bodies).toHaveLength(1);
+    expect(f.count()).toBe(150_000);
+    expect(chunks.slice(-2)).toEqual([
+      usedUp,
+      expect.objectContaining({ type: "finish" }),
+    ]);
+    expect(chunks.map(({ type }) => type)).not.toContain("text-delta");
+  });
+
+  it("answers a small six-step turn in full, charging each call once", async () => {
+    const f = await setup({
+      initial: 0,
+      replies: [
+        ...Array<Reply>(5).fill({ body: LIST_FILES }),
+        { body: ANSWER },
+      ],
+    });
+
+    const chunks = chunksOf(await f.ask());
+
+    expect(f.provider.bodies).toHaveLength(6);
+    expect(chunks).toContainEqual(
+      expect.objectContaining({ type: "text-delta", delta: "About $4.50." }),
+    );
+    expect(chunks.map(({ type }) => type)).not.toContain(
+      ALLOWANCE_USED_UP_PART,
+    );
+    expect(f.count()).toBe(6 * STEP_TOKENS);
+  });
+
+  it("looks the plan up once for a ten-step turn", async () => {
+    jest.mocked(getUserTier).mockClear();
+    const f = await setup({
+      initial: 0,
+      replies: [
+        ...Array<Reply>(9).fill({ body: listFiles(100) }),
+        { body: ANSWER },
+      ],
+    });
+
+    await f.ask();
+
+    expect(f.provider.bodies).toHaveLength(10);
+    expect(getUserTier).toHaveBeenCalledTimes(1);
+  });
+
+  it("is charged each call once when its client leaves as the answer ends", async () => {
+    const f = await setup({
+      replies: [{ body: LIST_FILES }, { body: LIST_FILES }, { body: ANSWER }],
+    });
+
+    await f.ask(CONVERSATION, '"type":"finish"');
+
+    expect(f.provider.bodies).toHaveLength(3);
+    expect(f.count()).toBe(5_000 + 3 * STEP_TOKENS);
+  });
+
+  it("releases a hold taken as its client left, and is charged the call before it once", async () => {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let rehold = false;
+    const f = await setup({
+      replies: [{ body: LIST_FILES }, { body: ANSWER }],
+      admission: (n) => {
+        if (n !== 2) return undefined;
+        rehold = true;
+        return released;
+      },
+    });
+
+    await f.leave(() => until(() => rehold));
+    release();
+    await settle();
+
+    expect(f.provider.bodies).toHaveLength(1);
+    expect(f.count()).toBe(5_000 + STEP_TOKENS);
+  });
+
+  it("counts linked images and PDFs in the hold that admits the turn", async () => {
+    const f = await setup({
+      initial: 0,
+      replies: [{ body: textStart("word "), hangs: true }],
+    });
+    const linked = (url: string, mediaType: string) => ({
+      type: "file" as const,
+      url,
+      mediaType,
+      filename: "x",
+    });
+    const statements: UIMessage[] = [
+      {
+        id: "u1",
+        role: "user",
+        parts: [
+          { type: "text", text: "Compare these" },
+          linked("https://x.test/a.pdf", "application/pdf"),
+          linked("https://x.test/b.pdf", "application/pdf"),
+          linked("https://x.test/c.png", "image/png"),
+        ],
+      },
+    ];
+
+    await Promise.allSettled([
+      f.ask(statements, "word "),
+      f.ask(statements, "word "),
+    ]);
+
+    // Two PDFs and a photo hold more than a Free month: one turn is admitted.
+    expect(f.provider.bodies).toHaveLength(1);
+    expect(f.refusals).toEqual([expect.any(RateLimitedError)]);
+  });
+
+  it("holds a large CSV's text when it admits the turn: three such turns started together make one model call between them", async () => {
+    const { f, conversation } = await largeCsvTurn(0);
+
+    await Promise.all([1, 2, 3].map(() => f.ask(conversation)));
+
+    expect(f.provider.bodies).toHaveLength(1);
+    expect(f.refusals).toEqual([
+      expect.any(RateLimitedError),
+      expect.any(RateLimitedError),
+    ]);
+    for (const refusal of f.refusals)
+      expect(refusal).toMatchObject({
+        metadata: { quotaScope: "account_monthly" },
+      });
+  });
+
+  it("admits a large CSV one token below the allowance, as any call under it is, for one model call", async () => {
+    const { f, conversation } = await largeCsvTurn(FREE_QUOTA - 1);
+
+    const chunks = chunksOf(await f.ask(conversation));
+
+    expect(f.provider.bodies).toHaveLength(1);
+    expect(chunks.slice(-2)).toEqual([
+      usedUp,
+      expect.objectContaining({ type: "finish" }),
+    ]);
   });
 });

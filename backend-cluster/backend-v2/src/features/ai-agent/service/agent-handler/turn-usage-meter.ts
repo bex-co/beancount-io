@@ -6,35 +6,20 @@ import type {
 import { wrapLanguageModel } from "ai";
 import {
   estimateModelCallTokens,
-  estimateUploadTokens,
+  measurePrompt,
 } from "@/features/llm/utils/estimate-model-call-tokens";
-import { classifyFile } from "@/features/llm/utils/media-type-utils";
-
-/** The pages expected of a PDF whose reading was cut off. */
-const INTERRUPTED_PDF_PAGES = 4;
+import { AGENT_PDF_PAGES } from "./beancount-agent";
 
 /** What a call cut off before its provider reported usage is taken to cost. */
 function estimateInterruptedCall(
   { prompt, tools }: LanguageModelV4CallOptions,
   output: string,
 ): number {
-  let uploadTokens = 0;
-  const text = JSON.stringify({ prompt, tools }, (_key, value: unknown) => {
-    const part = value as {
-      type?: unknown;
-      mediaType?: unknown;
-      data?: { type: string; data?: Uint8Array | string };
-    } | null;
-    if (part?.type !== "file" || typeof part.mediaType !== "string")
-      return value;
-    uploadTokens += estimateUploadTokens(
-      classifyFile("", part.mediaType),
-      part.data?.data?.length ?? 0,
-      INTERRUPTED_PDF_PAGES,
-    );
-    return undefined;
-  });
-  return uploadTokens + estimateModelCallTokens(text, output, 0);
+  const { text, fileTokens } = measurePrompt(
+    { prompt, tools },
+    AGENT_PDF_PAGES,
+  );
+  return fileTokens + estimateModelCallTokens(text, output, 0);
 }
 
 /**
@@ -50,6 +35,8 @@ export class TurnUsageMeter {
     | undefined;
   /** The model that answered last, as its provider reports it. */
   answeredBy: string | undefined;
+  /** What the last finished call used, prompt and reply, as reported. */
+  lastCallTokens = 0;
 
   tokens(): number {
     return (
@@ -105,9 +92,10 @@ export class TurnUsageMeter {
         if (this.inFlight) this.inFlight.output += part.delta;
         break;
       case "finish":
-        this.finishedTokens +=
+        this.lastCallTokens =
           (part.usage.inputTokens.total ?? 0) +
           (part.usage.outputTokens.total ?? 0);
+        this.finishedTokens += this.lastCallTokens;
         this.inFlight = undefined;
         break;
     }

@@ -574,11 +574,17 @@ the caller's own temporary upload; any other URL is refused with
 because the model provider fetches them. Text files (CSV, OFX, QIF, plain
 text) reach the model as text; any other type, such as a spreadsheet workbook,
 is refused with `BAD_USER_INPUT` too. One turn reads at most 20 MiB of
-uploads, all its files together. A turn whose client disconnects stops, and
-uses the monthly AI allowance for what it had generated; a turn that fails
-uses it for the model calls that finished first. A receipt parse inside a turn
-holds its own share of the allowance, and the turn ends after the parse when
-no allowance is left for another step.
+uploads, all its files together. Each model call of a turn is checked against
+the monthly AI allowance: the first holds the conversation with its
+attachments (a text file's text, a photo per image, four pages per PDF), and
+before each later call the turn is charged what it has used and holds the next
+one. A turn refused another call ends with the step that just ran; its last UI
+part, `data-allowance-used-up`, carries `blockedUntil`, when the allowance
+renews. A turn refused at the start gets HTTP 429 with `error.metadata.quotaScope:
+"account_monthly"` and the same `blockedUntil`. A turn whose client disconnects
+stops, and uses the monthly AI allowance for what it had generated; a turn
+that fails uses it for the model calls that finished first. A receipt parse
+inside a turn holds its own share of the allowance.
 
 ### User-domain authorization
 

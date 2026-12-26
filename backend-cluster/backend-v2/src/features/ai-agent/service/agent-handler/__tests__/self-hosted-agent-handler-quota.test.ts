@@ -50,9 +50,9 @@ jest.mock("@/shared/logger", () => {
 });
 
 /**
- * The agent turn holds one model step's worth of the AI allowance from
- * admission until it ends, so a burst of turns near the limit reaches the
- * model once. Driven through the real handler, agent, tools, usage service
+ * The agent turn holds one model call's worth of the AI allowance before each
+ * call, and is charged what it has used before every call after the first, so
+ * a burst of turns near the limit reaches the model once. Driven through the real handler, agent, tools, usage service
  * and Anthropic adapter; the provider's HTTP and the usage row are faked.
  */
 const FREE_QUOTA = getTierLimits(SubscriptionTier.FREE).aiCfoTokensMax;
@@ -71,8 +71,13 @@ const messages: UIMessage[] = [
     parts: [{ type: "text", text: "What did I spend on coffee?" }],
   },
 ];
-/** What the turn holds while it runs. */
-const turnHold = estimateAgentStepTokens(messages);
+/** What the turn holds for a model call: its first, the question as prompt. */
+const turnHold = estimateAgentStepTokens([
+  {
+    role: "user",
+    content: [{ type: "text", text: "What did I spend on coffee?" }],
+  },
+]);
 /** One step as the fake provider reports it: 120 tokens in, 30 out. */
 const STEP_TOKENS = 150;
 /** The receipt's extraction plus its recommendation. */

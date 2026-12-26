@@ -2,11 +2,12 @@ import {
   convertToModelMessages,
   pipeUIMessageStreamToResponse,
   type UIMessage,
+  type UIMessageChunk,
 } from "ai";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type { ServerResponse } from "node:http";
 import { logger } from "@/shared/logger";
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, RateLimitedError } from "@/shared/errors";
 import type {
   AiUsageCall,
   AiUsageHold,
@@ -21,7 +22,11 @@ import { summarizeAiError } from "@/features/llm/utils/ai-error-summary";
 import type { ILedgerReceiptWorkflow } from "@/features/ledger/workflow/ledger-receipt-workflow";
 import type { IAuthorizationService } from "@/server/api/authorization";
 import { resolveAgentAccessMode } from "../../agent-access";
-import { BeancountAgent, estimateAgentStepTokens } from "./beancount-agent";
+import {
+  BeancountAgent,
+  estimateAgentStepTokens,
+  estimateNextAgentStepTokens,
+} from "./beancount-agent";
 import type { IAgentHandler, AgentHandlerContext } from "./agent-handler";
 import {
   inlineTextFiles,
@@ -78,29 +83,40 @@ function enrichMessagesWithFileContext(messages: UIMessage[]): UIMessage[] {
 const SELF_METERED_TOOLS: ReadonlySet<string> = new Set(["parseReceipt"]);
 
 /**
- * A turn's hold on the AI allowance: one step's worth, held before each model
- * call. However the turn ends (it finishes, fails, or its client disconnects
- * first) it is charged what `meter` counted, and a turn that used nothing is
- * charged nothing. Before a self-metered tool it is charged its usage so far
- * and holds nothing until the next model call. Every settle charges only
- * what is not yet charged, so no usage is charged twice.
+ * A turn's hold on the AI allowance: one model call's worth, held before each
+ * call. Before each call after the first the turn is charged what it has used
+ * so far, so that call is admitted or refused on a count that includes the
+ * turn's own usage. The plan is looked up once, when the turn is admitted.
+ * However the turn ends (it finishes, fails, or its client disconnects first)
+ * it is charged what `meter` counted, and a turn that used nothing is charged
+ * nothing. Before a self-metered tool it is charged its usage so far and holds
+ * nothing until the next model call. Every settle charges only what is not yet
+ * charged, so no usage is charged twice.
  */
 class TurnAllowance {
   private held: AiUsageHold | undefined;
+  /** The plan's limit, from the reservation that admitted the turn. */
+  private maxAllowed: number | undefined;
+  private callTokens = 0;
   private chargedTokens = 0;
   private ended = false;
+  /** When the allowance renews, once it has refused the turn a model call. */
+  usedUpUntil: string | undefined;
 
   constructor(
     private readonly usage: IAiCfoUsageService,
     private readonly userId: string,
     private readonly call: AiUsageCall,
-    private readonly stepTokens: number,
     private readonly meter: TurnUsageMeter,
   ) {}
 
-  /** Hold the turn's first step, or throw the account's monthly refusal. */
-  async admit(): Promise<void> {
-    this.held = await this.reserve();
+  /**
+   * Hold the turn's first model call, `callTokens`, or throw the account's
+   * monthly refusal.
+   */
+  async admit(callTokens: number): Promise<void> {
+    this.callTokens = callTokens;
+    await this.keep(await this.reserve());
   }
 
   /** Charge what the turn has used so far and hold nothing; it goes on. */
@@ -109,23 +125,29 @@ class TurnAllowance {
   }
 
   /**
-   * Hold a step for the next model call, if the turn holds none. False when
-   * the allowance refuses it, the usage store cannot say, or the turn has
-   * ended: the turn then makes no further model call.
+   * Before a model call after the first: charge what the turn has used so
+   * far, then hold the next call. False when the allowance refuses it (and
+   * `usedUpUntil` then says when it renews), the usage store cannot say, or
+   * the turn has ended: the turn then makes no further model call.
    */
   async holdStep(): Promise<boolean> {
-    if (!this.ended && !this.held) {
-      let hold;
-      try {
-        hold = await this.reserve();
-      } catch {
-        // The usage service has logged the refusal or the store failure.
-        return false;
-      }
-      // The turn may have ended while the step was being held.
-      if (this.ended) await this.settle(hold, 0);
-      else this.held = hold;
+    if (this.ended) return false;
+    await this.record();
+    this.callTokens = Math.max(
+      this.callTokens,
+      estimateNextAgentStepTokens(this.meter.lastCallTokens),
+    );
+    let hold;
+    try {
+      hold = await this.reserve();
+    } catch (err) {
+      // The usage service has logged the refusal or the store failure. The
+      // refusal (not a store failure) says when the allowance renews.
+      if (err instanceof RateLimitedError)
+        this.usedUpUntil = String(err.metadata?.blockedUntil);
+      return false;
     }
+    await this.keep(hold);
     return !this.ended;
   }
 
@@ -141,11 +163,21 @@ class TurnAllowance {
     await this.record(reportedTokens, answeredBy);
   }
 
+  /** A hold for the next call, on the limit the turn was admitted under. */
   private async reserve(): Promise<AiUsageHold> {
-    return {
-      ...(await this.usage.reserveOrRefuse(this.userId, this.stepTokens)),
-      ...this.call,
-    };
+    const reservation = await this.usage.reserveOrRefuse(
+      this.userId,
+      this.callTokens,
+      this.maxAllowed,
+    );
+    this.maxAllowed ??= reservation.maxAllowed;
+    return { ...reservation, ...this.call };
+  }
+
+  /** Keep `hold`, or release it if the turn ended while it was taken. */
+  private async keep(hold: AiUsageHold): Promise<void> {
+    if (this.ended) await this.settle(hold, 0);
+    else this.held = hold;
   }
 
   /** Charge what the turn used beyond what it has been charged. */
@@ -174,6 +206,34 @@ class TurnAllowance {
       });
     }
   }
+}
+
+/**
+ * The UI part that ends a turn the allowance refused another model call
+ * (ADR 0011 D4): the month's allowance is used up, and `blockedUntil` says
+ * when it renews. It is written here, not by a model, and costs nothing.
+ */
+export const ALLOWANCE_USED_UP_PART = "data-allowance-used-up";
+
+/** Adds the allowance notice right before `finish` when `usedUpUntil` says so. */
+function streamAllowanceNotice(
+  stream: ReadableStream<UIMessageChunk>,
+  usedUpUntil: () => string | undefined,
+): ReadableStream<UIMessageChunk> {
+  return stream.pipeThrough(
+    new TransformStream<UIMessageChunk, UIMessageChunk>({
+      transform(chunk, controller) {
+        const blockedUntil =
+          chunk.type === "finish" ? usedUpUntil() : undefined;
+        if (blockedUntil !== undefined)
+          controller.enqueue({
+            type: ALLOWANCE_USED_UP_PART,
+            data: { blockedUntil },
+          });
+        controller.enqueue(chunk);
+      },
+    }),
+  );
 }
 
 /**
@@ -207,30 +267,25 @@ export class SelfHostedAgentHandler implements IAgentHandler {
     if (this.model.provider === UNCONFIGURED_PROVIDER) {
       throw llmNotConfiguredError();
     }
-    // One step's worth of the allowance is held before any agent work. A turn
-    // is admitted while the month's count, holds included, is below the
-    // limit, so a burst of turns near the limit reaches the model once.
     const meter = new TurnUsageMeter();
     const allowance = new TurnAllowance(
       this.aiCfoUsage,
       userId,
       { surface: "agent", model: this.model.modelId },
-      estimateAgentStepTokens(messages),
       meter,
     );
-    await allowance.admit();
     const disconnected = new AbortController();
     const onClose = () => {
       // A finished turn is already charged. One that failed, or whose client
       // left first, is charged what its model calls used so far: nothing when
       // none answered.
       void allowance.charge();
-      // The client left first: stop the model call. A tool that is already
-      // running completes.
+      // The client left first: stop the downloads or the model call. A tool
+      // that is already running completes.
       if (!res.writableEnded) disconnected.abort();
     };
     res.once("close", onClose);
-    // It may have closed while the turn was being admitted.
+    // It may have closed before the turn began.
     if (res.destroyed) onClose();
 
     let result;
@@ -279,6 +334,13 @@ export class SelfHostedAgentHandler implements IAgentHandler {
         disconnected.signal,
       );
       if (disconnected.signal.aborted) return;
+      // The first model call is held once the turn's files are known: the
+      // text inlined from them, and the images and PDFs the provider reads.
+      // It is admitted while the month's count, holds included, is below the
+      // limit, so a burst of turns near the limit reaches the model once.
+      await allowance.admit(estimateAgentStepTokens(modelMessages));
+      // It may have closed while the turn was being admitted.
+      if (disconnected.signal.aborted) return;
 
       result = await agent.stream(modelMessages, {
         abortSignal: disconnected.signal,
@@ -287,8 +349,8 @@ export class SelfHostedAgentHandler implements IAgentHandler {
           if (SELF_METERED_TOOLS.has(toolCall.toolName))
             await allowance.settleSoFar();
         },
-        // A turn refused another step after a self-metered tool ends with
-        // the step that ran it.
+        // Each later model call is held after the turn is charged what it
+        // has used; a turn refused one ends with the step that just ran.
         mayContinue: () => allowance.holdStep(),
         onFinish: async ({ totalUsage, finalStep, finishReason, steps }) => {
           const totalTokens =
@@ -319,7 +381,10 @@ export class SelfHostedAgentHandler implements IAgentHandler {
     ctx.onStreamReady?.();
     pipeUIMessageStreamToResponse({
       response: res,
-      stream: streamSettledToolCalls(result.toUIMessageStream(), settled),
+      stream: streamAllowanceNotice(
+        streamSettledToolCalls(result.toUIMessageStream(), settled),
+        () => allowance.usedUpUntil,
+      ),
     });
   }
 }

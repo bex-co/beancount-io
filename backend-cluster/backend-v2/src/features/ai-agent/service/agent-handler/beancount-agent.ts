@@ -8,7 +8,10 @@ import {
   type ModelMessage,
 } from "ai";
 import { logger } from "@/shared/logger";
-import { estimateModelCallTokens } from "@/features/llm/utils/estimate-model-call-tokens";
+import {
+  estimateModelCallTokens,
+  measurePrompt,
+} from "@/features/llm/utils/estimate-model-call-tokens";
 import { summarizeAiError } from "@/features/llm/utils/ai-error-summary";
 import { createAgentTools, type AgentTools } from "../../tools";
 import type { ToolContext } from "../../tools/types";
@@ -83,21 +86,36 @@ Work in at most 10 steps. Answer concisely, with concrete numbers.`;
  */
 const AGENT_STEP_MAX_OUTPUT_TOKENS = 8192;
 
+/** The pages a PDF the model reads is taken to have, as a statement's. */
+export const AGENT_PDF_PAGES = 4;
+
 /**
- * What a turn holds against the AI allowance while it runs (ADR 0011 D4): one
- * model step, the instructions and the conversation as its prompt plus the
- * step's output cap. The hold is settled to the turn's usage.
+ * What a turn holds against the AI allowance for its first model call (ADR
+ * 0011 D4): the instructions and `messages` as its prompt, the files in them
+ * as the models read them (an image as one photo, a PDF as four pages), plus
+ * the step's output cap. Text files must already be inlined, so their text is
+ * counted as prompt.
  */
 export function estimateAgentStepTokens(
-  conversation: readonly unknown[],
+  messages: readonly ModelMessage[],
 ): number {
+  const { text, fileTokens } = measurePrompt(messages, AGENT_PDF_PAGES);
   return (
-    estimateModelCallTokens(
-      AGENT_SYSTEM_PROMPT,
-      JSON.stringify(conversation),
-      0,
-    ) + AGENT_STEP_MAX_OUTPUT_TOKENS
+    fileTokens +
+    estimateModelCallTokens(AGENT_SYSTEM_PROMPT, text, 0) +
+    AGENT_STEP_MAX_OUTPUT_TOKENS
   );
+}
+
+/**
+ * What a turn holds for a model call after its first: the call before it,
+ * whose prompt and reply begin this call's prompt, plus the step's output cap.
+ * What the tool results add is charged when the call settles.
+ */
+export function estimateNextAgentStepTokens(
+  previousCallTokens: number,
+): number {
+  return previousCallTokens + AGENT_STEP_MAX_OUTPUT_TOKENS;
 }
 
 /** The most model calls one turn makes. */

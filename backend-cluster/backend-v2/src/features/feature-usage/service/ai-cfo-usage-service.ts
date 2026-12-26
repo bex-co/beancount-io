@@ -79,6 +79,7 @@ export interface IAiCfoUsageService {
   reserveOrRefuse(
     userId: string,
     estimatedTokens: number,
+    maxAllowed?: number,
   ): Promise<UsageReservation>;
   settle(
     userId: string,
@@ -174,9 +175,10 @@ export class AiCfoUsageService implements IAiCfoUsageService {
   async reserveOrRefuse(
     userId: string,
     estimatedTokens: number,
+    maxAllowed?: number,
   ): Promise<UsageReservation> {
     const reservation = await this.readUsageStore(userId, () =>
-      this.reserve(userId, estimatedTokens),
+      this.reserve(userId, estimatedTokens, maxAllowed),
     );
     if (!reservation.allowed) throw monthlyQuotaRefusal(userId, reservation);
     return reservation;
@@ -213,17 +215,22 @@ export class AiCfoUsageService implements IAiCfoUsageService {
   /**
    * Admits an LLM request against the user's tier quota and holds its
    * estimated tokens until `settle`. Call it right before the model call;
-   * `allowed: false` means the quota is spent.
+   * `allowed: false` means the quota is spent. With `maxAllowed`, the limit
+   * an earlier reservation of the same work returned, the tier is not looked
+   * up again: for a paying user that is a call to Stripe.
    */
   async reserve(
     userId: string,
     estimatedTokens: number,
+    maxAllowed?: number,
   ): Promise<UsageReservation> {
-    const tier = await getUserTier({ ...this.tiers, userId });
+    maxAllowed ??= getTierLimits(
+      await getUserTier({ ...this.tiers, userId }),
+    ).aiCfoTokensMax;
     return this.featureUsageService.reserveUsage(
       userId,
       FEATURE_KEY_AI_CFO,
-      getTierLimits(tier).aiCfoTokensMax,
+      maxAllowed,
       estimatedTokens,
     );
   }

@@ -1,4 +1,4 @@
-import type { FileCategory } from "./media-type-utils";
+import { classifyFile, type FileCategory } from "./media-type-utils";
 
 /** Fewer characters per token than typical English text, so the estimate errs high. */
 const PROMPT_CHARS_PER_TOKEN = 3;
@@ -47,4 +47,35 @@ export function estimateUploadTokens(
   return category === "image"
     ? IMAGE_UPLOAD_TOKENS
     : pdfPages * PDF_PAGE_TOKENS;
+}
+
+/**
+ * A model call's prompt as the JSON text it is sent as, without its file
+ * parts, and what those add: each is counted as an upload of its type
+ * (`estimateUploadTokens`) instead of by its bytes or its URL. `prompt` is in
+ * the AI SDK's message shape or a provider call's. A file's length is that of
+ * the data it carries; a linked one carries none, so a linked PDF counts
+ * `pdfPages` pages.
+ */
+export function measurePrompt(
+  prompt: unknown,
+  pdfPages: number,
+): { text: string; fileTokens: number } {
+  let fileTokens = 0;
+  const text = JSON.stringify(prompt, (_key, value: unknown) => {
+    const part = value as {
+      type?: unknown;
+      mediaType?: unknown;
+      data?: { data?: { length: number } };
+    } | null;
+    if (part?.type !== "file" || typeof part.mediaType !== "string")
+      return value;
+    fileTokens += estimateUploadTokens(
+      classifyFile("", part.mediaType),
+      part.data?.data?.length ?? 0,
+      pdfPages,
+    );
+    return undefined;
+  });
+  return { text, fileTokens };
 }

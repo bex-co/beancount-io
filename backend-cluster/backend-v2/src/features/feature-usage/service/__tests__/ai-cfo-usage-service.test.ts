@@ -99,6 +99,26 @@ describe("AiCfoUsageService", () => {
       );
     });
 
+    it("holds against an earlier reservation's limit without looking the plan up", async () => {
+      mockFeatureUsageService.reserveUsage.mockResolvedValue({
+        allowed: true,
+        currentCount: 1_500,
+        maxAllowed: PREMIUM_TOKENS,
+        billingMonth: "2026-12",
+        reservedTokens: 1_500,
+      });
+
+      await service.reserveOrRefuse("user-1", 1_500, PREMIUM_TOKENS);
+
+      expect(mockGetUserTier).not.toHaveBeenCalled();
+      expect(mockFeatureUsageService.reserveUsage).toHaveBeenCalledWith(
+        "user-1",
+        FEATURE_KEY_AI_CFO,
+        PREMIUM_TOKENS,
+        1_500,
+      );
+    });
+
     it("refuses a spent allowance as the account's monthly quota", async () => {
       mockGetUserTier.mockResolvedValue(SubscriptionTier.FREE);
       mockFeatureUsageService.reserveUsage.mockResolvedValue({
