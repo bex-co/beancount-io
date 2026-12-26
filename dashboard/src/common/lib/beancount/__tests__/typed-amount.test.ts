@@ -29,6 +29,12 @@ describe("parseTypedAmount", () => {
     // Repeated separators group thousands.
     ["1.234.567", false, "1234567"],
     ["1,234,567", true, "1234567"],
+    // Indian (lakh) comma grouping, as mobile, Smart Import and bea read it:
+    // a group of three after at least one pair, in either language.
+    ["1,23,456.78", false, "123456.78"],
+    ["1,00,000", false, "100000"],
+    ["12,34,567", true, "1234567"],
+    ["-1,23,45,678.90", false, "-12345678.90"],
     // Before three digits, an English reader means what English writes.
     ["4,500", false, "4500"],
     ["4.500", false, "4.500"],
@@ -79,7 +85,7 @@ describe("parseTypedAmount", () => {
     },
   );
 
-  it.each(["abc", "12,34,567", "1.2.3,4,5", "--5", "4,5,6.7"])(
+  it.each(["abc", "123,45,678", "1.2.3,4,5", "--5", "4,5,6.7"])(
     "refuses %j",
     (text) => {
       expect(parseTypedAmount(text, false)).toEqual({ kind: "invalid" });

@@ -36,9 +36,21 @@ export function isCommaDecimalLanguage(language: string): boolean {
 /** `1.234.567` without its group separators, or null when not grouped so. */
 function ungroup(whole: string, separator: string): string | null {
   const [first = "", ...rest] = whole.split(separator);
-  if (!/^\d{1,3}$/.test(first) || rest.some((group) => !/^\d{3}$/.test(group)))
-    return null;
-  return first + rest.join("");
+  if (/^\d{1,3}$/.test(first) && rest.every((group) => /^\d{3}$/.test(group)))
+    return first + rest.join("");
+  // Indian (lakh) comma grouping — a lead of one or two digits, pairs, then
+  // a final three (`12,34,567`) — as mobile and Smart Import read it. No
+  // other separator groups that way.
+  const last = rest[rest.length - 1] ?? "";
+  if (
+    separator === "," &&
+    rest.length >= 2 &&
+    /^\d{1,2}$/.test(first) &&
+    rest.slice(0, -1).every((group) => /^\d{2}$/.test(group)) &&
+    /^\d{3}$/.test(last)
+  )
+    return first + rest.join("");
+  return null;
 }
 
 /**
@@ -50,7 +62,9 @@ function ungroup(whole: string, separator: string): string | null {
  * thousands group); a single one followed by exactly three digits is read
  * in the dashboard's language — `4.500` and `4,500` are a decimal and a group
  * in English, and in a comma-decimal language either could be meant, so the
- * reader is asked. Persian, Arabic-Indic and full-width digits and separators
+ * reader is asked. Commas also group the Indian way (pairs, then a final
+ * three: `12,34,567`), as mobile, Smart Import and `bea` read them. Persian,
+ * Arabic-Indic and full-width digits and separators
  * count, spaces and apostrophes — straight, curly or modifier-letter, as
  * smart punctuation types them — group three digits at a time, and a mark
  * that groups no three is refused rather than stripped and guessed, as
