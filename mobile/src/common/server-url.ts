@@ -14,6 +14,7 @@ import {
   validateServerUrl,
   type ServerUrlErrorCode,
 } from "./server-url-validation";
+import { askServerHealth } from "./server-health";
 import {
   CONNECTION_TIMEOUT_MS,
   discoverOAuthServer,
@@ -37,8 +38,6 @@ export type ServerConnectionResult =
   // Reachable and ours, but older than the app: the schema lacks fields the app
   // selects (w21/593).
   | { kind: "older" };
-
-const HEALTH_QUERY = "query ServerHealth { health }";
 
 /**
  * What the app needs the schema to have: the engine's fix `hint` on a ledger
@@ -81,13 +80,7 @@ export async function testServerConnection(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const [healthResult, oauthResult] = await Promise.allSettled([
-      fetch(endpointFor(validation.url, "api-gateway/"), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        credentials: "omit",
-        body: JSON.stringify({ query: HEALTH_QUERY }),
-        signal: controller.signal,
-      }),
+      askServerHealth(validation.url, fetch, controller.signal),
       discoverOAuthServer(validation.url, fetch, controller.signal),
     ]);
     if (controller.signal.aborted) return { kind: "timeout" };

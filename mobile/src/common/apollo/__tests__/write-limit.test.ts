@@ -19,7 +19,10 @@ import {
   unconfirmedWriteLink,
   unconfirmedWritesVar,
 } from "../unconfirmed-writes";
-import { LONGEST_WRITE_MS, tokenInTime, writeLimitLink } from "../write-limit";
+import { settle, installAppClock } from "../../__tests__/fixtures/app-clock";
+import type { OAuthSession } from "../../oauth/session-record";
+import { OAuthTokenManager } from "../../oauth/token-manager";
+import { LONGEST_WRITE_MS, writeLimitLink } from "../write-limit";
 
 /**
  * w23-routine/552: a save whose answer never came held the form for good.
@@ -29,68 +32,11 @@ import { LONGEST_WRITE_MS, tokenInTime, writeLimitLink } from "../write-limit";
  * value imports.
  */
 
-const START = 1_000_000;
-const real = {
-  now: Date.now,
-  setInterval: globalThis.setInterval,
-  clearInterval: globalThis.clearInterval,
-};
-let now = START;
-let intervals: { at: number; every: number; run: () => void }[] = [];
+const { pass, away, running, elapsed } = installAppClock();
 
 beforeEach(() => {
-  now = START;
-  intervals = [];
   unconfirmedWritesVar([]);
-  Date.now = () => now;
-  globalThis.setInterval = ((run: () => void, every: number) => {
-    const interval = { at: now + every, every, run };
-    intervals.push(interval);
-    return interval;
-  }) as unknown as typeof setInterval;
-  globalThis.clearInterval = ((interval: unknown) => {
-    intervals = intervals.filter((other) => other !== interval);
-  }) as typeof clearInterval;
 });
-
-afterEach(() => {
-  Date.now = real.now;
-  globalThis.setInterval = real.setInterval;
-  globalThis.clearInterval = real.clearInterval;
-});
-
-/** Lets every promise that can settle do so. */
-const settle = async () => {
-  for (let i = 0; i < 5; i += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-};
-
-/** Lets `seconds` pass with the app open. */
-async function pass(seconds: number) {
-  const end = now + seconds * 1_000;
-  for (;;) {
-    const due = intervals
-      .filter(({ at }) => at <= end)
-      .sort((a, b) => a.at - b.at)[0];
-    if (!due) break;
-    now = due.at;
-    due.at += due.every;
-    due.run();
-    await settle();
-  }
-  now = end;
-}
-
-/** iOS suspends the app, and runs what fell due the moment it is back. */
-async function away(seconds: number) {
-  now += seconds * 1_000;
-  for (const due of intervals.filter(({ at }) => at <= now)) {
-    due.at = now + due.every;
-    due.run();
-  }
-  await settle();
-}
 
 const WRITE = `mutation addEntries($ledgerId: String!) { write(ledgerId: $ledgerId) }`;
 
@@ -174,7 +120,7 @@ describe("a write that gets no answer", () => {
     await sent.answer(SAVED);
     expect(sent.outcome).toBe("saved");
     // Nothing is left to run out later.
-    expect(intervals).toEqual([]);
+    expect(running()).toBe(0);
     expect(unconfirmedWritesVar()).toEqual([]);
   });
 
@@ -185,7 +131,7 @@ describe("a write that gets no answer", () => {
     await sent.answer(SAVED);
     expect(sent.outcome).toBe("failed");
     expect(unconfirmedWritesVar().length).toBe(1);
-    expect(intervals).toEqual([]);
+    expect(running()).toBe(0);
   });
 });
 
@@ -302,68 +248,51 @@ describe("which operations have a limit", () => {
 });
 
 describe("a write that waits for a new token", () => {
-  const request = { query: gql(WRITE), variables: { ledgerId: "me/books" } };
-
-  it("stops waiting, and says that nothing was saved", async () => {
+  const session: OAuthSession = {
+    kind: "oauth",
+    serverUrl: "https://books.example.test/",
+    issuer: "https://books.example.test",
+    resource: "https://books.example.test/v1",
+    tokenEndpoint: "https://books.example.test/api-gateway/oauth/token",
+    revocationEndpoint: "https://books.example.test/api-gateway/oauth/revoke",
+    clientId: "beancount-mobile",
+    userId: "user-1",
+    scopes: ["ledger.read"],
+    tokenType: "Bearer",
+    accessToken: "access-old",
+    accessTokenExpiresAt: 0,
+    refreshToken: "refresh-old",
+  };
+  /** Asks for a token that never comes, and waits for the failure. */
+  async function noToken(): Promise<unknown> {
     let error: unknown = null;
-    tokenInTime(request, new Promise(() => {})).catch((caught: unknown) => {
-      error = caught;
-    });
-    await pass(25);
-    expect(error).toBe(null);
-    await pass(10);
+    new OAuthTokenManager({
+      getSession: () => session,
+      getServerUrl: () => session.serverUrl,
+      fetcher: (() => new Promise(() => {})) as typeof fetch,
+      persistSession: async () => {},
+      onTerminalFailure: async () => {},
+    })
+      .getAccessToken()
+      .catch((caught: unknown) => (error = caught));
+    while (error === null && elapsed() <= LONGEST_WRITE_MS) await pass(1);
+    return error;
+  }
+
+  it("says that nothing was saved, and is no sign-out", async () => {
+    const error = await noToken();
     expect(ledgerWriteFailureMessage(error, i18n)).toBe("ledgerWriteOffline");
     expect(isAuthTeardownError(error)).toBe(false);
-    expect(intervals).toEqual([]);
-  });
-
-  it("takes a slow one, and passes a refusal on", async () => {
-    let arrive: (token: string) => void = () => undefined;
-    const slow = tokenInTime(
-      request,
-      new Promise<string>((resolve) => (arrive = resolve)),
-    );
-    await pass(25);
-    arrive("token");
-    expect(await slow).toBe("token");
-    const refused = new Error("refused");
-    expect(
-      await tokenInTime(request, Promise.reject(refused)).catch(
-        (error: unknown) => error,
-      ),
-    ).toBe(refused);
-    await settle();
-    expect(intervals).toEqual([]);
   });
 
   it("takes no longer with the write than LONGEST_WRITE_MS", async () => {
     // A token, and another after the server refused that one.
-    for (let i = 0; i < 2; i += 1) {
-      let refreshing = true;
-      tokenInTime(request, new Promise(() => {})).catch(() => {
-        refreshing = false;
-      });
-      while (refreshing) await pass(1);
-    }
+    await noToken();
+    await noToken();
     const sent = send();
-    while (sent.outcome === "waiting") await pass(1);
-    expect(now - START <= LONGEST_WRITE_MS).toBe(true);
-  });
-
-  it("a read waits as before", async () => {
-    let settled = false;
-    const read = {
-      query: gql`
-        query GetLedger {
-          x
-        }
-      `,
-      variables: {},
-    };
-    void tokenInTime(read, new Promise(() => {})).finally(() => {
-      settled = true;
-    });
-    await pass(3_600);
-    expect(settled).toBe(false);
+    while (sent.outcome === "waiting" && elapsed() <= LONGEST_WRITE_MS) {
+      await pass(1);
+    }
+    expect(elapsed() <= LONGEST_WRITE_MS).toBe(true);
   });
 });

@@ -6,7 +6,7 @@ import { onErrorLink } from "@/common/apollo/error-handling";
 import { refusedAccessLink } from "@/common/apollo/refused-access";
 import { serverAnswerLink } from "@/common/apollo/server-answers";
 import { unconfirmedWriteLink } from "@/common/apollo/unconfirmed-writes";
-import { tokenInTime, writeLimitLink } from "@/common/apollo/write-limit";
+import { writeLimitLink } from "@/common/apollo/write-limit";
 import { cache } from "@/common/apollo/cache";
 import { APOLLO_DEFAULT_OPTIONS } from "@/common/apollo/default-options";
 import { oauthTokenManager } from "@/common/oauth/oauth-token-manager";
@@ -14,11 +14,11 @@ import { buildAuthHeaders } from "@/common/apollo/auth-headers";
 import { sessionOwnerContext } from "@/common/apollo/auth-error-link";
 import { sessionVar } from "@/common/vars/session";
 
-const middlewareLink = setContext(async (request, { headers = {} }) => {
+const middlewareLink = setContext(async (_request, { headers = {} }) => {
   // Read together with the token, before anything is awaited, so the operation
   // is tied to the session whose token it carries.
   const owner = sessionOwnerContext(sessionVar());
-  const token = await tokenInTime(request, oauthTokenManager.getAccessToken());
+  const token = await oauthTokenManager.getAccessToken();
   return {
     ...owner,
     headers: buildAuthHeaders(headers, token),

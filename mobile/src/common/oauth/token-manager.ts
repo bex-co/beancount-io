@@ -1,3 +1,6 @@
+import { afterLimit } from "../after-limit";
+import { askServerHealth } from "../server-health";
+import { onceUnanswerable } from "./dead-connection";
 import type { OAuthSession, Session } from "./session-record";
 import {
   apiResourceForServer,
@@ -7,6 +10,14 @@ import {
 import { accessTokenExpiry, parseOAuthTokenResponse } from "./token-response";
 
 const REFRESH_SKEW_MS = 60_000;
+
+/**
+ * How long a refresh has to answer before the requests that wait for its token
+ * fail, as they do offline. React Native sets no limit, so on a connection that
+ * went dead after the refresh left, every request was held for good
+ * (w23-routine/555).
+ */
+export const TOKEN_LIMIT_MS = 30_000;
 
 export class OAuthRefreshError extends Error {
   constructor(readonly terminal: boolean) {
@@ -63,13 +74,46 @@ function refreshKey(session: OAuthSession): string {
   ].join("\u0000");
 }
 
+type PendingRefresh = {
+  controller: AbortController;
+  promise: Promise<string>;
+  startedAt: number;
+};
+
+/**
+ * The token of a refresh, or a failure that keeps the session once its time is
+ * up. The refresh itself goes on: the server may have replaced the refresh
+ * token already, and then a late answer carries the only one that still works.
+ */
+function tokenInTime({ promise, startedAt }: PendingRefresh): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const stop = afterLimit(
+      TOKEN_LIMIT_MS,
+      () => reject(new OAuthRefreshError(false)),
+      startedAt,
+    );
+    promise.then(resolve, reject).finally(stop);
+  });
+}
+
+/**
+ * What `work` gives, or a failure as soon as `signal` is aborted. An aborted
+ * `fetch` does not always settle: on iOS the body of an answer that had begun
+ * to arrive stays pending.
+ */
+function unlessAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () =>
+      reject(new OAuthRefreshError(false)),
+    );
+    work.then(resolve, reject);
+  });
+}
+
 /** One token lifecycle authority shared by every Apollo operation. */
 export class OAuthTokenManager {
   private refreshGeneration = 0;
-  private readonly refreshes = new Map<
-    string,
-    { controller: AbortController; promise: Promise<string> }
-  >();
+  private readonly refreshes = new Map<string, PendingRefresh>();
 
   constructor(private readonly deps: TokenManagerDeps) {}
 
@@ -88,23 +132,38 @@ export class OAuthTokenManager {
       return session.accessToken;
     }
     const key = refreshKey(session);
-    const existing = this.refreshes.get(key);
-    if (existing) return existing.promise;
+    return tokenInTime(
+      this.refreshes.get(key) ?? this.startRefresh(session, key),
+    );
+  }
 
+  /**
+   * There is no second refresh while this one may still reach the server or be
+   * answered. The server ends the grant, and with it the session, when one
+   * refresh token comes in twice more than 30 seconds apart, whichever of the
+   * two requests was sent first.
+   */
+  private startRefresh(session: OAuthSession, key: string): PendingRefresh {
     const controller = new AbortController();
-    const generation = this.refreshGeneration;
+    const stop = onceUnanswerable(
+      (signal) =>
+        askServerHealth(session.serverUrl, this.deps.fetcher ?? fetch, signal),
+      () => controller.abort(),
+    );
     const promise = this.refresh(
       session,
       key,
-      generation,
+      this.refreshGeneration,
       controller.signal,
     ).finally(() => {
+      stop();
       if (this.refreshes.get(key)?.promise === promise) {
         this.refreshes.delete(key);
       }
     });
-    this.refreshes.set(key, { controller, promise });
-    return promise;
+    const pending = { controller, promise, startedAt: Date.now() };
+    this.refreshes.set(key, pending);
+    return pending;
   }
 
   /**
@@ -146,9 +205,8 @@ export class OAuthTokenManager {
     signal: AbortSignal,
   ): Promise<string> {
     const fetcher = this.deps.fetcher ?? fetch;
-    let response: Response;
-    try {
-      response = await fetcher(session.tokenEndpoint, {
+    const ask = async (): Promise<{ response: Response; body: unknown }> => {
+      const response = await fetcher(session.tokenEndpoint, {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
         credentials: "omit",
@@ -161,13 +219,12 @@ export class OAuthTokenManager {
           resource: session.resource,
         }).toString(),
       });
-    } catch {
-      throw new OAuthRefreshError(false);
-    }
-
+      return { response, body: await response.json() };
+    };
+    let response: Response;
     let body: unknown;
     try {
-      body = await response.json();
+      ({ response, body } = await unlessAborted(signal, ask()));
     } catch {
       throw new OAuthRefreshError(false);
     }

@@ -2,7 +2,6 @@ import { fromPromise, type Operation } from "@apollo/client";
 import { onError } from "@apollo/client/link/error";
 import type { Session } from "../oauth/session-record";
 import { OAuthRefreshError } from "../oauth/token-manager";
-import { tokenInTime } from "./write-limit";
 
 export type AuthErrorLinkDependencies = {
   getSession: () => Session | null;
@@ -68,7 +67,7 @@ export function createAuthErrorLink(dependencies: AuthErrorLinkDependencies) {
       }
       throw error;
     });
-    return fromPromise(tokenInTime(operation, refreshed)).flatMap((token) => {
+    return fromPromise(refreshed).flatMap((token) => {
       // The session may have changed while the refresh was in flight.
       if (!isOwnSession(operation, dependencies.getSession())) {
         throw new OAuthRefreshError(false);
