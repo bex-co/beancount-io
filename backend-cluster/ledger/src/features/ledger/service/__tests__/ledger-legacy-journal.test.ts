@@ -99,6 +99,31 @@ describe("runLegacyJournal", () => {
     expect(lastTwo.map((e) => e.narration)).toEqual(["b", "a"]);
   });
 
+  // `last` is a count of entries to fetch from the end (the GraphQL
+  // `JournalEntriesArgs.last` description), so 0 fetches none — not all
+  // of them, which `slice(-0)` returned. A count below zero fetches none
+  // either, rather than dropping entries from the other end.
+  it("honours a zero or negative first/last as fetching nothing", () => {
+    expect(runLegacyJournal(ds, { last: 0 }, idsOf(ds), noLocations)).toEqual(
+      [],
+    );
+    expect(runLegacyJournal(ds, { first: 0 }, idsOf(ds), noLocations)).toEqual(
+      [],
+    );
+    expect(
+      runLegacyJournal(ds, { first: 2, last: 0 }, idsOf(ds), noLocations),
+    ).toEqual([]);
+    expect(
+      runLegacyJournal(ds, { first: 0, last: 2 }, idsOf(ds), noLocations),
+    ).toEqual([]);
+    expect(runLegacyJournal(ds, { last: -1 }, idsOf(ds), noLocations)).toEqual(
+      [],
+    );
+    expect(runLegacyJournal(ds, { first: -1 }, idsOf(ds), noLocations)).toEqual(
+      [],
+    );
+  });
+
   it("sorts by amount ascending", () => {
     const out = runLegacyJournal(
       ds,

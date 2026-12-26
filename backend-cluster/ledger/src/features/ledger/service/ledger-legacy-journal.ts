@@ -380,13 +380,17 @@ export function runLegacyJournal(
   if (beforeInt !== null) endIdx = beforeInt;
   let paginated = entries.slice(startIdx, endIdx);
 
-  if (first !== undefined && last !== undefined) {
-    if (first < paginated.length) paginated = paginated.slice(0, first);
-    if (last < paginated.length) paginated = paginated.slice(-last);
-  } else if (first !== undefined) {
-    paginated = paginated.slice(0, first);
-  } else if (last !== undefined) {
-    paginated = paginated.slice(-last);
+  // `first`/`last` are counts, so they index from the ends by length:
+  // `slice(-last)` with `last: 0` is `slice(-0)`, the whole list, and a
+  // negative count dropped entries from the opposite end. Clamped at
+  // zero, either fetches nothing.
+  if (first !== undefined) {
+    paginated = paginated.slice(0, Math.max(0, first));
+  }
+  if (last !== undefined) {
+    paginated = paginated.slice(
+      Math.max(0, paginated.length - Math.max(0, last)),
+    );
   }
 
   return paginated.map((directive) => {
