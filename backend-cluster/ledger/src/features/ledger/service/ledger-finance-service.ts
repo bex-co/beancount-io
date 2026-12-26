@@ -33,6 +33,7 @@ import {
   type PriceMap,
   type ReportAccounts,
 } from "@/foundation/rustledger";
+import { isValidLeafAccount } from "@/foundation/rustledger/stock-account-names";
 import {
   loadCachedFileMapForRepo,
   type GiteaCommitClient,
@@ -415,7 +416,7 @@ export class LedgerFinanceService {
       // legacy Fava accounts when the ledger leaves the Beancount option unset.
       unrealizedAccount:
         snapshot.reportAccounts.unrealizedAccount ??
-        parseFavaOptions(snapshot.directives, "Earnings:Unrealized").unrealized,
+        legacyUnrealizedAccount(snapshot.directives),
     };
   }
 
@@ -544,4 +545,15 @@ export class LedgerFinanceService {
       throw error;
     }
   }
+}
+
+/**
+ * Fava's legacy `unrealized` option, Beancount's default when it is absent.
+ * The option is free text, so a value that is no account name falls back too,
+ * as an invalid `account_unrealized_gains` does.
+ */
+function legacyUnrealizedAccount(directives: DirectiveJson[]): string {
+  const fallback = "Earnings:Unrealized";
+  const legacy = parseFavaOptions(directives, fallback).unrealized;
+  return isValidLeafAccount(legacy) ? legacy : fallback;
 }
