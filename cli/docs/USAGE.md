@@ -5201,7 +5201,11 @@ select targets, endpoints, and state directories:
 
 `BEA_API_URL` and `BEA_DASHBOARD_URL` also validate Unicode and punycode
 hostnames. An invalid endpoint exits **2** before any request; `cloud logout`
-keeps the stored credential when endpoint validation fails.
+keeps the stored credential when endpoint validation fails. A plain `http://`
+endpoint on another machine is used as given, but a login, `BEA_TOKEN`, ledger
+data and `ask` questions cross it unencrypted, so bea prints one `Warning:` line
+on stderr per run naming the variable (none under `--json`, and none for
+`localhost`, `127.0.0.1` or `::1`).
 
 Hosted commands and `ask` also use HTTP(S) proxies from `HTTP_PROXY`,
 `HTTPS_PROXY`, and `ALL_PROXY` (including lowercase and mixed-case spellings).

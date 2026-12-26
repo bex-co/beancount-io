@@ -22,6 +22,7 @@ from cli.api.rest_client.models.get_ledger_response_200 import GetLedgerResponse
 from cli.engine import launch
 from cli.errors import BeaError, UsageError
 from cli.paths import find_program, program_to_start
+from cli.servers import LOOPBACK_HOSTS
 from cli.utils import ledger_name, owner_and_name, single_line, snake_keys
 
 # Cap captured Git diagnostics so a noisy clone failure cannot flood JSON stderr.
@@ -212,9 +213,6 @@ class NoSshCloneUrl(BeaError):
     """
 
 
-_LOOPBACK = {"localhost", "127.0.0.1", "::1"}
-
-
 def plain_https_address(http_url: str, *, loopback_http: bool = False) -> SplitResult | None:
     """The parts of a server-supplied Git address that is plain https, or None for anything else.
 
@@ -233,7 +231,7 @@ def plain_https_address(http_url: str, *, loopback_http: bool = False) -> SplitR
         or parts.username is not None
         or parts.password is not None
         or re.search(r"[\s\x00-\x1f\x7f]", http_url)
-        or not (parts.scheme == "https" or (loopback_http and parts.scheme == "http" and hostname in _LOOPBACK))
+        or not (parts.scheme == "https" or (loopback_http and parts.scheme == "http" and hostname in LOOPBACK_HOSTS))
     ):
         return None
     return parts
