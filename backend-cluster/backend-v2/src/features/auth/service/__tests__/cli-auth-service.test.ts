@@ -176,6 +176,20 @@ describe("CliAuthService", () => {
       expect(client.deviceLabel).toBeUndefined();
     });
 
+    it("cuts self-reported text at whole characters, never splitting one", async () => {
+      // The emoji sits on each bound (40 and 60 characters): counted in
+      // UTF-16 units it was halved, leaving a lone surrogate in the stored
+      // client text.
+      await service.createSession({
+        name: `${"a".repeat(39)}😀${"b".repeat(10)}`,
+        deviceLabel: `${"d".repeat(59)}😀${"e".repeat(10)}`,
+      });
+
+      const { client } = createdInput();
+      expect(client.name).toBe(`${"a".repeat(39)}😀`);
+      expect(client.deviceLabel).toBe(`${"d".repeat(59)}😀`);
+    });
+
     it("names an unidentified client rather than showing an empty consent screen", async () => {
       await service.createSession({});
 

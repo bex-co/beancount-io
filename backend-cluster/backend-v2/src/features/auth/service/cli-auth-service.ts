@@ -22,6 +22,7 @@ import {
 } from "@/server/api/identity";
 import {
   BadUserInputError,
+  firstChars,
   RateLimitedError,
   ServiceUnavailableError,
 } from "@/shared/errors";
@@ -383,7 +384,10 @@ function sanitize(value: string | undefined, max: number): string | undefined {
   const printable = [...value]
     .map((character) => (isControlCharacter(character) ? " " : character))
     .join("");
-  const cleaned = printable.trim().slice(0, max).trim();
+  // Cut by code point, as every bounded text here is: a UTF-16 slice halved
+  // an astral character on the bound, leaving a lone surrogate in the
+  // stored client text.
+  const cleaned = firstChars(printable.trim(), max).trim();
 
   return cleaned ? cleaned : undefined;
 }
