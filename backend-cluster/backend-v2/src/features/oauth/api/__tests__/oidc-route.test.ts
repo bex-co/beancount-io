@@ -1,6 +1,7 @@
 import * as http from "node:http";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
+import * as vm from "node:vm";
 import * as zlib from "node:zlib";
 import type { AddressInfo } from "node:net";
 import Koa from "koa";
@@ -69,6 +70,21 @@ jest.mock("@/features/ledger/utils/ledger-access-check", () => ({
     ledgerRepoId: 1,
   }),
 }));
+
+// oidc-provider refuses to fetch from special-use addresses (private,
+// loopback, link-local, cloud metadata) through an agent of the same class as
+// Node's default fetch dispatcher, which Node keeps on the real global object.
+// Jest's sandbox global does not carry it, so the provider would fail to build
+// that guard, only warn, and fetch unguarded as production never does. Give
+// the sandbox the real global's dispatcher before the provider first fetches.
+void fetch; // Node creates that dispatcher when fetch is first touched.
+const realGlobal = vm.runInThisContext("globalThis") as Record<symbol, unknown>;
+for (const version of [1, 2]) {
+  const key = Symbol.for(`undici.globalDispatcher.${version}`);
+  if (realGlobal[key] !== undefined) {
+    Object.defineProperty(globalThis, key, { value: realGlobal[key] });
+  }
+}
 
 const DAY_SECONDS = 24 * 60 * 60;
 const DISCOURSE_CLIENT_SECRET = "test-client-secret-value";
@@ -2317,6 +2333,60 @@ describe("oidc-route: unified MCP + identity provider", () => {
       status: res.status,
       clientId: body.client_id,
       error: body.error_description,
+    };
+  }
+
+  /**
+   * A `private_key_jwt` client registered with `jwks_uri`, and a token
+   * request it signed. oidc-provider fetches the key set only when it
+   * authenticates the client; the code is not one it issued, so a client
+   * that authenticates gets `invalid_grant`.
+   */
+  async function keyHolder(jwksUri: string, redirectUri: string) {
+    const { privateKey, publicKey } = await generateKeyPair("ES256");
+    const key = {
+      ...(await exportJWK(publicKey)),
+      kid: "client-key",
+      alg: "ES256",
+      use: "sig",
+    };
+    const reg = await registerHost([redirectUri], {
+      token_endpoint_auth_method: "private_key_jwt",
+      token_endpoint_auth_signing_alg: "ES256",
+      jwks_uri: jwksUri,
+    });
+    expect(reg.status).toBe(201);
+    const clientId = reg.clientId!;
+    return {
+      // Padding a set with copies of the key still verifies it.
+      keys: { keys: [key, key, key, key, key, key, key, key] },
+      async requestToken() {
+        const assertion = await new SignJWT({})
+          .setProtectedHeader({ alg: "ES256", kid: key.kid })
+          .setIssuer(clientId)
+          .setSubject(clientId)
+          .setAudience(ISSUER)
+          .setJti(crypto.randomUUID())
+          .setIssuedAt()
+          .setExpirationTime("1m")
+          .sign(privateKey);
+        const res = await fetch(`${ISSUER}/api-gateway/oauth/token`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "authorization_code",
+            code: "not-a-code-this-server-issued",
+            code_verifier: pkce().codeVerifier,
+            redirect_uri: redirectUri,
+            client_id: clientId,
+            client_assertion_type:
+              "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+            client_assertion: assertion,
+          }),
+        });
+        const body = (await res.json()) as { error?: string };
+        return { status: res.status, error: body.error };
+      },
     };
   }
 
@@ -5098,65 +5168,11 @@ describe("oidc-route: unified MCP + identity provider", () => {
     describe("jwks_uri", () => {
       const limit = CLIENT_FETCH_BODY_LIMITS.jwks_uri;
 
-      /**
-       * A `private_key_jwt` client registered with `jwks_uri`, and a token
-       * request it signed. oidc-provider fetches the key set only when it
-       * authenticates the client; the code is not one it issued, so a client
-       * that authenticates gets `invalid_grant`.
-       */
-      async function keyHolder(jwksUri: string) {
-        const { privateKey, publicKey } = await generateKeyPair("ES256");
-        const key = {
-          ...(await exportJWK(publicKey)),
-          kid: "client-key",
-          alg: "ES256",
-          use: "sig",
-        };
-        const reg = await registerHost([redirectUri], {
-          token_endpoint_auth_method: "private_key_jwt",
-          token_endpoint_auth_signing_alg: "ES256",
-          jwks_uri: jwksUri,
-        });
-        expect(reg.status).toBe(201);
-        const clientId = reg.clientId!;
-        return {
-          // Padding a set with copies of the key still verifies it.
-          keys: { keys: [key, key, key, key, key, key, key, key] },
-          async requestToken() {
-            const assertion = await new SignJWT({})
-              .setProtectedHeader({ alg: "ES256", kid: key.kid })
-              .setIssuer(clientId)
-              .setSubject(clientId)
-              .setAudience(ISSUER)
-              .setJti(crypto.randomUUID())
-              .setIssuedAt()
-              .setExpirationTime("1m")
-              .sign(privateKey);
-            const res = await fetch(`${ISSUER}/api-gateway/oauth/token`, {
-              method: "POST",
-              headers: { "content-type": "application/x-www-form-urlencoded" },
-              body: new URLSearchParams({
-                grant_type: "authorization_code",
-                code: "not-a-code-this-server-issued",
-                code_verifier: pkce().codeVerifier,
-                redirect_uri: redirectUri,
-                client_id: clientId,
-                client_assertion_type:
-                  "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-                client_assertion: assertion,
-              }),
-            });
-            const body = (await res.json()) as { error?: string };
-            return { status: res.status, error: body.error };
-          },
-        };
-      }
-
       it.each(ENCODINGS)(
         "refuses client authentication when the key set is past the cap (%s)",
         async (encoding) => {
           const jwksUri = `https://keys.example.test/${encoding}.json`;
-          const holder = await keyHolder(jwksUri);
+          const holder = await keyHolder(jwksUri, redirectUri);
           const meter = serve(jwksUri, holder.keys, encoding);
           expect(await holder.requestToken()).toEqual({
             status: 401,
@@ -5168,7 +5184,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
 
       it("authenticates a client whose key set is a few KB", async () => {
         const jwksUri = "https://keys.example.test/small.json";
-        const holder = await keyHolder(jwksUri);
+        const holder = await keyHolder(jwksUri, redirectUri);
         serve(jwksUri, holder.keys);
         const size = JSON.stringify(holder.keys).length;
         expect(size).toBeGreaterThan(1024);
@@ -5210,6 +5226,44 @@ describe("oidc-route: unified MCP + identity provider", () => {
           expectStoppedAt(meter, limit);
         },
       );
+    });
+  });
+
+  // ── Documents fetched about a client, over the network ────────────────────
+  //
+  // Nothing here mocks fetch. oidc-provider's own dispatcher refuses every
+  // connection to a special-use address, redirect hops included, and only
+  // warns when it cannot build that guard. A loopback server stands in for an
+  // internal one.
+
+  describe("documents about a client are never fetched from a special-use address", () => {
+    it("does not fetch a jwks_uri on loopback that an ordinary fetch reaches", async () => {
+      const redirectUri = "https://mcp-client.example.test/callback";
+      const requested: string[] = [];
+      let keys: unknown;
+      const keyServer = http.createServer((req, res) => {
+        requested.push(req.url ?? "");
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify(keys));
+      });
+      const jwksUri = `${await listenOnFreePort(keyServer)}/jwks.json`;
+      try {
+        const holder = await keyHolder(jwksUri, redirectUri);
+        // The server hands any ordinary fetch the client's real key set, so
+        // only the guard keeps the provider from authenticating the client.
+        keys = holder.keys;
+        expect(await (await fetch(jwksUri)).json()).toEqual(holder.keys);
+        requested.length = 0;
+
+        expect(await holder.requestToken()).toEqual({
+          status: 401,
+          error: "invalid_client",
+        });
+        expect(requested).toEqual([]);
+      } finally {
+        keyServer.closeAllConnections();
+        await new Promise<void>((resolve) => keyServer.close(() => resolve()));
+      }
     });
   });
 

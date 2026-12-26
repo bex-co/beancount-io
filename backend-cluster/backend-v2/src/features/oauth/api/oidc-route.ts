@@ -671,10 +671,6 @@ export function setOidcRoutes(
       if (!refreshToken || !client) return false;
       return shouldRotateRefreshToken(client, refreshToken);
     },
-
-    ...(config.env !== "production"
-      ? { dangerouslyAllowInsecureHttpToo: true }
-      : {}),
   });
 
   // Provider extends Koa — proxy=true makes it read X-Forwarded-Host/Proto when
