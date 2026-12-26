@@ -18,17 +18,14 @@ import type {
 
 let parsedDirectives: DirectiveJson[] = [];
 let filesSeenByWasm: Record<string, string> = {};
-let rawFilesSeenByWasm: Record<string, string> = {};
 let rawErrors: BeancountError[] = [];
 let transformedErrors: BeancountError[] = [];
 let rawPaddingTransactions: DirectiveJson[] = [];
 let transformedPaddingTransactions: DirectiveJson[] = [];
 let queryCalls = 0;
-let locatedParseErrors: BeancountError[] = [];
 
 jest.mock("@/foundation/rustledger/loader", () => ({
   loadRustledger: async () => ({
-    parseMultiFile: () => locatedParseErrors,
     Ledger: {
       fromFiles: (files: Record<string, string>) => {
         filesSeenByWasm = files;
@@ -39,7 +36,6 @@ jest.mock("@/foundation/rustledger/loader", () => ({
         const probeKey = /\b(bcio_source_probe\w*):/u.exec(
           Object.values(files).join("\n"),
         )?.[1];
-        if (!materialized) rawFilesSeenByWasm = files;
         const currentDirectives = () =>
           sourceProbe && probeKey
             ? parsedDirectives.map((directive, index) => ({
@@ -178,13 +174,11 @@ const paddingCash: DirectiveJson = {
 beforeEach(() => {
   parsedDirectives = [];
   filesSeenByWasm = {};
-  rawFilesSeenByWasm = {};
   rawErrors = [];
   transformedErrors = [];
   rawPaddingTransactions = [];
   transformedPaddingTransactions = [];
   queryCalls = 0;
-  locatedParseErrors = [];
   // Tests reuse identical file content with DIFFERENT stubbed parse results —
   // the content-addressed snapshot cache would otherwise serve test A's
   // snapshot to test B.
@@ -281,74 +275,7 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
     expect(snapshot.directives).toEqual([deposit, padCash, paddingCash]);
   });
 
-  it("leaves padding inside the balance tolerance out and reports the pad (w21/135)", async () => {
-    const tolerant = {
-      ...balanceCash,
-      tolerance: "1000",
-    } as DirectiveJson;
-    parsedDirectives = [openCash, openEquity, padCash, tolerant];
-    rawPaddingTransactions = [paddingCash];
-
-    const snapshot = await parseLedgerFiles(
-      { "main.bean": "2017-01-02 pad Assets:Cash Equity:Opening" },
-      "main.bean",
-    );
-
-    expect(snapshot.directives).toEqual([
-      openCash,
-      openEquity,
-      padCash,
-      tolerant,
-    ]);
-    expect(snapshot.errors.map((error) => [error.code, error.line])).toEqual([
-      ["E2003", 1],
-    ]);
-    expect(snapshot.valid).toBe(false);
-  });
-
-  it("locates the syntax errors the engine summarizes per file (w21/187)", async () => {
-    rawErrors = [
-      {
-        message: "parse errors in main.bean",
-        code: "LOAD",
-        phase: "load",
-        hint: null,
-        file: null,
-        line: null,
-        column: null,
-        end_line: null,
-        end_column: null,
-        severity: "error",
-      },
-    ];
-    locatedParseErrors = [
-      {
-        message: "main.bean: parse error: unexpected input",
-        code: "P0012",
-        phase: "parse",
-        hint: null,
-        file: "main.bean",
-        line: 5,
-        column: 16,
-        end_line: 5,
-        end_column: 19,
-        severity: "error",
-      },
-    ];
-
-    const snapshot = await parseLedgerFiles(
-      // An indented line, which the engine refuses itself (a column-0 line
-      // of text is stock's syntax error, w31-routine/270).
-      { "main.bean": "2026-01-01 open Assets:Cash\n  broken" },
-      "main.bean",
-    );
-
-    expect(
-      snapshot.errors.map((error) => [error.message, error.file, error.line]),
-    ).toEqual([["parse error: unexpected input", "main.bean", 5]]);
-  });
-
-  it("strips the fava plugin before parse and applies the amortize transform", async () => {
+  it("applies the amortize transform", async () => {
     parsedDirectives = [amortizeTxn];
     const source = [
       'plugin "fava.plugins.amortize_over"',
@@ -363,10 +290,6 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
       },
     );
 
-    // The plugin line was stripped from what the WASM parsed.
-    expect(rawFilesSeenByWasm["main.bean"]).not.toMatch(
-      /fava\.plugins\.amortize_over/,
-    );
     // The parsed txn was split into 3 monthly copies.
     const amortized = snapshot.directives.filter(
       (d) => d.type === "transaction" && (d.narration ?? "").includes("("),
@@ -379,7 +302,7 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
     ).toBeUndefined();
   });
 
-  it("refuses a stripped-but-unhandled fava plugin with a TS_PLUGIN_SKIPPED error", async () => {
+  it("refuses an unhandled fava plugin with a TS_PLUGIN_SKIPPED error", async () => {
     parsedDirectives = [openCash];
     const source = [
       'plugin "fava.plugins.some_unsupported"',
@@ -391,7 +314,6 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
       "main.bean",
     );
 
-    expect(rawFilesSeenByWasm["main.bean"]).not.toMatch(/fava\.plugins/);
     const skipped = snapshot.errors.find((e) => e.code === "TS_PLUGIN_SKIPPED");
     expect(skipped?.severity).toBe("error");
     expect(skipped?.file).toBe("main.bean");
@@ -563,10 +485,8 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
     expect(
       materializedSource.split("Padding inserted for Balance"),
     ).toHaveLength(2);
-    // The pad line stays beside its padding, as stock lists it (w6/m14).
-    expect(
-      materializedSource.split("pad Assets:Cash Equity:Opening"),
-    ).toHaveLength(2);
+    // The pad itself is left out, or the engine would pad again.
+    expect(materializedSource).not.toContain("pad Assets:Cash Equity:Opening");
   });
 
   it("does not execute BQL over a materialized stream with parse errors", async () => {
@@ -574,7 +494,7 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
     transformedErrors = [
       {
         message: "renderer emitted invalid syntax",
-        code: "E1000",
+        code: "P0012",
         phase: "parse",
         hint: null,
         file: "__plugin_transformed__.bean",

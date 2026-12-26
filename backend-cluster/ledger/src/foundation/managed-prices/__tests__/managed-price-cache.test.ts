@@ -87,7 +87,9 @@ describe("resolveManagedPriceFeed", () => {
 
   it("presents the caller's token as a cookie to the gated host only", async () => {
     const gated = feedDeps([feedResponse(T1)]);
-    await asCaller("tok-abc", () => resolveManagedPriceFeed(URL_A, ALIAS, gated.deps));
+    await asCaller("tok-abc", () =>
+      resolveManagedPriceFeed(URL_A, ALIAS, gated.deps),
+    );
     expect(gated.calls[0].init.headers).toMatchObject({
       cookie: "authSess:beancount.io=tok-abc",
     });
@@ -107,13 +109,14 @@ describe("resolveManagedPriceFeed", () => {
     ["another host entirely", "https://other.example/prices/BTC-USD"],
     ["a lookalike host", "https://beancount.io.evil.example/prices/BTC-USD"],
     ["a sibling subdomain", "https://www.beancount.io/prices/BTC-USD"],
-    ["a non-price path on the gated host", "https://beancount.io/catalog/BTC-USD"],
+    [
+      "a non-price path on the gated host",
+      "https://beancount.io/catalog/BTC-USD",
+    ],
     ["the bare prices path", "https://beancount.io/prices"],
   ])("never relays the credential to %s", async (_label, url) => {
     const { deps, calls } = feedDeps([feedResponse(T1)]);
-    await asCaller("tok-abc", () =>
-      resolveManagedPriceFeed(url, ALIAS, deps),
-    );
+    await asCaller("tok-abc", () => resolveManagedPriceFeed(url, ALIAS, deps));
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe(url);
     expect(calls[0].init.headers).not.toHaveProperty("cookie");
@@ -136,7 +139,9 @@ describe("resolveManagedPriceFeed", () => {
       feedResponse(T1, '"e1"'),
       feedResponse("", null, 304),
     ]);
-    await asCaller("tok-first", () => resolveManagedPriceFeed(URL_A, ALIAS, deps));
+    await asCaller("tok-first", () =>
+      resolveManagedPriceFeed(URL_A, ALIAS, deps),
+    );
     clock.advance(TEST_CONFIG.refreshMs);
     // A later caller refreshes the same feed; the 304 path must present that
     // caller's own token, not the one cached with the previous revision.
@@ -178,9 +183,10 @@ describe("resolveManagedPriceFeed", () => {
       asCaller("tok-bob", () => resolveManagedPriceFeed(URL_B, ALIAS, deps)),
     ]);
     const cookieFor = (url: string) =>
-      (calls.find((c) => c.url === url)?.init.headers as
-        | Record<string, string>
-        | undefined)?.cookie;
+      (
+        calls.find((c) => c.url === url)?.init.headers as
+          Record<string, string> | undefined
+      )?.cookie;
     expect(calls).toHaveLength(2);
     expect(cookieFor(URL_A)).toBe("authSess:beancount.io=tok-alice");
     expect(cookieFor(URL_B)).toBe("authSess:beancount.io=tok-bob");
@@ -328,33 +334,53 @@ describe("resolveManagedPriceFeed", () => {
     ["a 429", () => feedResponse("slow down", null, 429)],
     ["a 404", () => feedResponse("unknown alias", null, 404)],
     ["an empty body", () => feedResponse("", '"e9"')],
-    ["a transaction in the body", () => feedResponse(`${T1}2026-09-15 * "x"\n  Assets:A 1 USD\n  Assets:B -1 USD\n`, '"e9"')],
-    ["a changed commodity pair", () => feedResponse(feedText([["2026-09-15", "1"]], { commodity: "ETH" }), '"e9"')],
-    ["an invalid decimal", () => feedResponse("2026-09-15 price BTC 1e5 USD\n", '"e9"')],
-  ])("keeps the last revision through %s and backs off one minute", async (_label, make) => {
-    const failure = make();
-    const { deps, cache, calls, clock } = feedDeps([
-      feedResponse(T1, '"e1"'),
-      failure instanceof Error ? failure : () => failure,
-    ]);
-    await resolve(deps);
-    clock.advance(TEST_CONFIG.refreshMs);
-    const degraded = await resolve(deps);
-    expect(calls).toHaveLength(2);
-    expect(degraded.blob).toMatchObject({ revision: "e1", text: T1 });
-    expect(degraded.head).toEqual({
-      revision: "e1",
-      checkedAt: clock.now(),
-      nextRefreshAt: clock.now() + TEST_CONFIG.retryMs,
-      lastError: expect.any(String),
-    });
-    await expect(
-      cache.get(CACHE_KEYS.ledger.priceFeedBlob(HASH, "e1")),
-    ).resolves.toMatchObject({ revision: "e1" });
-    await expect(
-      cache.get(CACHE_KEYS.ledger.priceFeedBlob(HASH, "e9")),
-    ).resolves.toBeUndefined();
-  });
+    [
+      "a transaction in the body",
+      () =>
+        feedResponse(
+          `${T1}2026-09-15 * "x"\n  Assets:A 1 USD\n  Assets:B -1 USD\n`,
+          '"e9"',
+        ),
+    ],
+    [
+      "a changed commodity pair",
+      () =>
+        feedResponse(
+          feedText([["2026-09-15", "1"]], { commodity: "ETH" }),
+          '"e9"',
+        ),
+    ],
+    [
+      "an invalid decimal",
+      () => feedResponse("2026-09-15 price BTC 1e5 USD\n", '"e9"'),
+    ],
+  ])(
+    "keeps the last revision through %s and backs off one minute",
+    async (_label, make) => {
+      const failure = make();
+      const { deps, cache, calls, clock } = feedDeps([
+        feedResponse(T1, '"e1"'),
+        failure instanceof Error ? failure : () => failure,
+      ]);
+      await resolve(deps);
+      clock.advance(TEST_CONFIG.refreshMs);
+      const degraded = await resolve(deps);
+      expect(calls).toHaveLength(2);
+      expect(degraded.blob).toMatchObject({ revision: "e1", text: T1 });
+      expect(degraded.head).toEqual({
+        revision: "e1",
+        checkedAt: clock.now(),
+        nextRefreshAt: clock.now() + TEST_CONFIG.retryMs,
+        lastError: expect.any(String),
+      });
+      await expect(
+        cache.get(CACHE_KEYS.ledger.priceFeedBlob(HASH, "e1")),
+      ).resolves.toMatchObject({ revision: "e1" });
+      await expect(
+        cache.get(CACHE_KEYS.ledger.priceFeedBlob(HASH, "e9")),
+      ).resolves.toBeUndefined();
+    },
+  );
 
   it("accepts a header alias that differs only in separators or case", async () => {
     // feedText writes the pre-rename `; alias: BTCUSD`; the URL alias is BTC-USD.
@@ -368,7 +394,10 @@ describe("resolveManagedPriceFeed", () => {
 
   it("rejects a first revision whose header alias is not the requested instrument", async () => {
     const { deps } = feedDeps([
-      feedResponse(feedText([["2026-09-15", "1"]], { commodity: "ETH" }), '"e1"'),
+      feedResponse(
+        feedText([["2026-09-15", "1"]], { commodity: "ETH" }),
+        '"e1"',
+      ),
     ]);
     const result = await resolve(deps);
     expect(result.blob).toBeNull();

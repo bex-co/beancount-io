@@ -3,7 +3,6 @@ import type { BeancountOptionsPublic } from "@/foundation/ledger-api-types";
 import { scanDirectives } from "./plugins/collect-plugins";
 import { stockLoadOrder } from "./source-slice";
 import { isValidLeafAccount, isValidRootAccount } from "./stock-account-names";
-import { BOOKING_METHODS } from "./stock-booking-methods";
 import type { ClampAccountOptions } from "./time-clamp";
 import {
   DEFAULT_TOLERANCE_MULTIPLIER,
@@ -11,6 +10,17 @@ import {
   scanInferToleranceFromCost,
   scanToleranceMultiplier,
 } from "./tolerance-options";
+
+/** The booking methods Beancount knows, by the exact names it reads. */
+const BOOKING_METHODS: ReadonlySet<string> = new Set([
+  "STRICT",
+  "STRICT_WITH_SIZE",
+  "NONE",
+  "AVERAGE",
+  "FIFO",
+  "LIFO",
+  "HIFO",
+]);
 
 /**
  * A faithful port of the subset of Beancount's option handling that backs

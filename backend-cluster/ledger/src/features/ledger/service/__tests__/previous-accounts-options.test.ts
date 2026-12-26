@@ -138,7 +138,10 @@ function configure(options: string[]) {
 }
 
 /** Each account in the tree with its own units balance. */
-function balances(node: Tree, into: Record<string, Record<string, string>> = {}) {
+function balances(
+  node: Tree,
+  into: Record<string, Record<string, string>> = {},
+) {
   if (Object.keys(node.balance).length > 0) into[node.account] = node.balance;
   for (const child of node.children) balances(child, into);
   return into;
@@ -197,8 +200,7 @@ describe("the period clamp follows the ledger's previous-account options", () =>
     });
     const postings = register.items.flatMap(
       ({ entry }) =>
-        (entry as { postings?: Array<Record<string, unknown>> }).postings ??
-        [],
+        (entry as { postings?: Array<Record<string, unknown>> }).postings ?? [],
     );
     const summarized = postings.filter(
       (p) => p.account === "Equity:QA-Opening",

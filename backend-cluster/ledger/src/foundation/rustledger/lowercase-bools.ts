@@ -59,7 +59,7 @@ const LOWERCASE_BOOL_OR_TOKEN_RE = withStockLines(
 );
 
 /** The offset in `source` of each token stock's lexer refuses as a lowercase or capitalized bool, in order. */
-export function lowercaseBoolOffsets(source: string): number[] {
+function lowercaseBoolOffsets(source: string): number[] {
   if (!MAYBE_LOWERCASE_BOOL.test(source)) return [];
   const offsets: number[] = [];
   for (const match of source.matchAll(LOWERCASE_BOOL_OR_TOKEN_RE)) {

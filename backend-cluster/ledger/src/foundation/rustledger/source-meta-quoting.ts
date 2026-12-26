@@ -1,7 +1,5 @@
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import { bodyLines, indexBlocks, NOT_POSTING } from "./block-index";
-import { readCrossFileSource } from "./cross-file-order";
-import { POSTING } from "./generated-closes";
 import { looksLikeMetaLiteral } from "./journal-serialize";
 import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { getDirectiveSourceLocation } from "./plugins/provenance";
@@ -11,9 +9,13 @@ import {
   PushScopes,
   splitIntoBlocks,
   type PushScope,
+  withoutByteOrderMark,
 } from "./source-slice";
 import { withStockLines } from "./stock-lines";
 import { stockRefusesStatement } from "./stock-statements";
+
+/** A posting line's account, after its flag if it has one. */
+const POSTING = /^\s+(?:[*!&#?%]\s*|[PSTCURM]\s+)?(\S+)/u;
 
 /**
  * Which number- and date-shaped metadata values the source writes in quotes
@@ -96,7 +98,7 @@ export function quotedMetaInSource(
   };
 
   for (const source of sources) {
-    for (const block of splitIntoBlocks(readCrossFileSource(source))) {
+    for (const block of splitIntoBlocks(withoutByteOrderMark(source))) {
       if (!block.isDated) {
         const firstLine = block.text.split("\n", 1)[0]!;
         const pushed = PUSHMETA_LINE.exec(firstLine);
@@ -156,7 +158,7 @@ export type WrittenMeta = (
  * stacks stand there.
  */
 export function writtenMetaInSource(files: FileMap): WrittenMeta {
-  const index = indexBlocks(files, readCrossFileSource);
+  const index = indexBlocks(files, withoutByteOrderMark);
   const pushed = new Map<string, Map<number, PushScope["meta"]>>();
   const pushedAt = (file: string, startLine: number) => {
     let scopes = pushed.get(file);

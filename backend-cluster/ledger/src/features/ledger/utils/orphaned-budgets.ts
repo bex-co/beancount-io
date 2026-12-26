@@ -1,11 +1,13 @@
 import type { FileMap } from "@rustledger/wasm";
 import type { BeancountErrorPublic } from "@/foundation/ledger-api-types";
-import { readCrossFileSource } from "@/foundation/rustledger/cross-file-order";
 import { isCalendarDate } from "@/foundation/rustledger/directive-filter";
 import { unescapeStringLiteral } from "@/foundation/rustledger/custom-strings";
 import { collectSourceFiles } from "@/foundation/rustledger/file-map-loader";
 import { SOURCE_DATE } from "@/foundation/rustledger/source-date";
-import { probeBlocks } from "@/foundation/rustledger/source-slice";
+import {
+  probeBlocks,
+  withoutByteOrderMark,
+} from "@/foundation/rustledger/source-slice";
 import { withStockLines } from "@/foundation/rustledger/stock-lines";
 
 /** Account tokens start with an uppercase, titlecase, or caseless letter. */
@@ -65,7 +67,7 @@ const SOURCE_DATE_PARTS = /^(\d{4,})[-/](\d+)[-/](\d+)/u;
 function declarations(text: string): Declarations {
   const opened: string[] = [];
   const budgets: Declarations["budgets"] = [];
-  for (const block of probeBlocks(readCrossFileSource(text))) {
+  for (const block of probeBlocks(withoutByteOrderMark(text))) {
     if (!block.isDated) continue;
     const header = block.text.split("\n", 1)[0] ?? "";
     const parts = SOURCE_DATE_PARTS.exec(header);

@@ -33,9 +33,7 @@ it("ledger-v2 publishes no port in production (skipped when compose file absent)
   if (block === null) return;
   // `expose:` is fine — it is container-to-container. `ports:` is not: it binds
   // on the host, which is what puts these routes in reach of the internet.
-  const published = block
-    .split("\n")
-    .filter((l) => /^\s{4}ports:\s*$/.test(l));
+  const published = block.split("\n").filter((l) => /^\s{4}ports:\s*$/.test(l));
 
   expect(published).toEqual([]);
 });

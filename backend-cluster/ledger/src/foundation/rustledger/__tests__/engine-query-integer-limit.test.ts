@@ -72,7 +72,9 @@ describe("query integer result normalization", () => {
       expect.objectContaining({
         severity: "error",
         phase: "query",
-        message: expect.stringContaining("can't be represented as a JavaScript number"),
+        message: expect.stringContaining(
+          "can't be represented as a JavaScript number",
+        ),
       }),
     ]);
   });

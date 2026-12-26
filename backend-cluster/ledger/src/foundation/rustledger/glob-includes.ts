@@ -26,7 +26,7 @@ function escapeGlob(text: string): string {
  * `path` as an include target the engine reads as that one file: literal,
  * then escaped as a Beancount string.
  */
-export function literalTarget(path: string): string {
+function literalTarget(path: string): string {
   return escapeGlob(path).replace(/[\\"]/gu, "\\$&");
 }
 

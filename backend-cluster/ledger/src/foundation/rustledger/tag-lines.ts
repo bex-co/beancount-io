@@ -1,3 +1,4 @@
+import { withStockLines } from "./stock-lines";
 import { stockTokenAt } from "./posting-syntax-errors";
 import { END_OF_LINE, stockTokens, type TokenWalk } from "./stock-token-walk";
 
@@ -26,17 +27,27 @@ import { END_OF_LINE, stockTokens, type TokenWalk } from "./stock-token-walk";
  * USD 2026-08-30 * "Coffee"`, w31-routine/289).
  */
 
-/** A column-0 line that starts with a tag, which stock's lexer reads as tokens. */
-const TAG_LINE_START = /^#[A-Za-z0-9_/.-]/u;
-
 /**
  * A column-0 line Beancount skips whole, as a pattern to read at a line's
  * start outside a string: one that starts with `*`, `:`, `!`, `&`, `?` or `%`,
  * or with a `#` no tag character follows (w21/654, w31-routine/099). A tag line is
- * none ({@link TAG_LINE_START}).
+ * none.
  */
 export const SKIPPED_LINE = String.raw`(?:[*:!&?%]|#(?![A-Za-z0-9_/.-]))[^\n]*`;
+
+/** A line Beancount skips whole, or a string or comment matched first. */
+export const SKIPPED_LINE_OR_TOKEN_RE = withStockLines(
+  new RegExp(String.raw`^${SKIPPED_LINE}|"(?:[^"\\]|\\.)*"|;[^\n]*`, "gmu"),
+);
 const SKIPPED_LINE_RE = new RegExp(`^${SKIPPED_LINE}`, "u");
+
+/**
+ * Whether Beancount skips `line` whole, so a `"` on it opens no string. Only
+ * meaningful for a line that starts outside a string.
+ */
+export function isSkippedLine(line: string): boolean {
+  return SKIPPED_LINE_RE.test(line);
+}
 
 /** The tokens after a date that start a dated directive: a flag, or an entry's keyword. */
 const DATED_DIRECTIVE_STARTS: ReadonlySet<string> = new Set([
@@ -167,15 +178,6 @@ export function refusedLineStop(line: string): TagLineStop | undefined {
     return undefined;
   }
   return stopFrom(line, token.end);
-}
-
-/**
- * How stock reads `line`, a column-0 line that starts with a tag
- * ({@link TAG_LINE_START}), after its `unexpected TAG`; `undefined` for any
- * other line.
- */
-export function tagLineStop(line: string): TagLineStop | undefined {
-  return TAG_LINE_START.test(line) ? refusedLineStop(line) : undefined;
 }
 
 /**
@@ -337,7 +339,7 @@ export interface IndentedLineError {
  * its end, one that ends wanting more (`{1 USD`), and one that stops at a
  * string going on past the line.
  */
-export function indentedLineError(
+function indentedLineError(
   line: string,
   transaction: boolean,
 ): IndentedLineError | undefined {
@@ -472,7 +474,7 @@ const DATED_FIELDS: Readonly<Record<string, (walk: TokenWalk) => unknown>> = {
 };
 
 /** The token stock's grammar refuses on a dated line, and the tokens its parser shifted on the line before it. */
-export interface DatedLineError {
+interface DatedLineError {
   /** Its column from 0. */
   column: number;
   /** Its grammar name; `undefined` for one stock's lexer refuses. */
@@ -489,7 +491,7 @@ export interface DatedLineError {
  * directive reads to its end, and one that stops at a string going on past
  * the line, which is read where it closes (w31-routine/287).
  */
-export function datedLineError(line: string): DatedLineError | undefined {
+function datedLineError(line: string): DatedLineError | undefined {
   if (!/^\d/u.test(line)) return undefined;
   const walk = stockTokens(line, false);
   if (!walk.take("DATE")) return undefined;

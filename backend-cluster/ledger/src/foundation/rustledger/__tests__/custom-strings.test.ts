@@ -4,7 +4,6 @@ import {
   unescapeStringLiteral,
   withCustomStringsRead,
 } from "../custom-strings";
-import { readAsWritten } from "../parseable-files";
 
 // w31-routine/262: rustledger 0.24.0 hands a custom directive's string values over as
 // written between the quotes. The live engine and stock's answers on the same
@@ -68,12 +67,6 @@ describe("withCustomStringsRead", () => {
     const read = withCustomStringsRead([unescaped, note]);
     expect(read[0]).toBe(unescaped);
     expect(read[1]).toBe(note);
-  });
-
-  it("is how readAsWritten reads the engine's directives", () => {
-    expect(readAsWritten([custom(text(String.raw`C:\\tmp`))])).toEqual([
-      custom(text("C:\\tmp")),
-    ]);
   });
 
   it("is how the booked block parser reads a block, so a custom entry's ID is found", () => {

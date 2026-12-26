@@ -87,7 +87,7 @@ function firstOfMonth(year: number, month: number): string {
   const yearDelta = Math.floor((month - 1) / 12);
   return iso(year + yearDelta, month - yearDelta * 12, 1);
 }
-export function addDays(isoDate: string, days: number): string {
+function addDays(isoDate: string, days: number): string {
   const [y, m, d] = parts(isoDate);
   const dt = utcDate(y, m - 1, d);
   dt.setUTCDate(dt.getUTCDate() + days);

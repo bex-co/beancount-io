@@ -128,7 +128,7 @@ function readsWholeMeta(text: string, start: number, end: number): boolean {
  * `SELECT 1 AS filename WHERE filename ~ 'x'` read `filename`. Over
  * `#documents`, `filename` is the document's path, not a location.
  */
-export function readsLocation(query: string): boolean {
+function readsLocation(query: string): boolean {
   const { text, readsKey } = scanned(query);
   if (readsKey) return true;
   const aliases = new Set(

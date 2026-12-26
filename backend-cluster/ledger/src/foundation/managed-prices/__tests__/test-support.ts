@@ -47,9 +47,15 @@ export function fakeClock(start = Date.parse("2026-09-15T08:30:00Z")) {
 /** A scripted fetch: each call shifts the next response (or throws). */
 export function scriptedFetch(
   responses: Array<Response | Error | (() => Response)>,
-): { fetchImpl: typeof fetch; calls: Array<{ url: string; init: RequestInit }> } {
+): {
+  fetchImpl: typeof fetch;
+  calls: Array<{ url: string; init: RequestInit }>;
+} {
   const calls: Array<{ url: string; init: RequestInit }> = [];
-  const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+  const fetchImpl = (async (
+    url: string | URL | Request,
+    init?: RequestInit,
+  ) => {
     calls.push({ url: String(url), init: init ?? {} });
     const next = responses.shift();
     if (next === undefined) throw new Error("unexpected fetch");

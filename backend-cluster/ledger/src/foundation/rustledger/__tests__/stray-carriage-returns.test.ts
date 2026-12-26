@@ -1,7 +1,4 @@
-import type { BeancountError } from "@rustledger/wasm";
-import { locateBookErrors } from "../book-errors";
 import { scanDirectives } from "../plugins/collect-plugins";
-import { neutralizeIncludedOptionsAndPlugins } from "../plugins/strip";
 import { splitIntoBlocks } from "../source-slice";
 import {
   filesWithStrayCarriageReturnsAsSpaces,
@@ -126,27 +123,5 @@ describe("lines counted at line feeds alone", () => {
   it("places a plugin's directive on stock's line", () => {
     const source = `${NARRATION}plugin "beancount.plugins.auto_accounts"\r\n`;
     expect(scanDirectives(source).plugins.map(({ line }) => line)).toEqual([3]);
-  });
-
-  it("blanks an included file's option and keeps its line breaks", () => {
-    const sub = `${NARRATION}option "title" "x"\r\n2026-01-05 open Assets:Cash\r\n`;
-    expect(
-      neutralizeIncludedOptionsAndPlugins(
-        { "main.bean": 'include "sub.bean"\n', "sub.bean": sub },
-        "main.bean",
-      )["sub.bean"],
-    ).toBe(`${NARRATION}\r\n2026-01-05 open Assets:Cash\r\n`);
-  });
-
-  it("places a booking error on its transaction's first line", () => {
-    const source = `${NARRATION}  Assets:Cash  1 USD\r\n  Expenses:Food\r\n\r\n2026-01-05 * "Sell"\r\n  Assets:Stock  -1 HOOL {}\r\n  Assets:Cash\r\n`;
-    const error = {
-      code: "BOOK",
-      severity: "error",
-      message: 'No matching lot for HOOL in Assets:Stock (2026-01-05, "Sell")',
-    } as unknown as BeancountError;
-    expect(
-      locateBookErrors([error], { "main.bean": source }, "main.bean")[0]?.line,
-    ).toBe(6);
   });
 });

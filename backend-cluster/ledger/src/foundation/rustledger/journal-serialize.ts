@@ -43,7 +43,6 @@ import {
   type SourceSyntax,
 } from "./source-slice";
 import { withStockLines } from "./stock-lines";
-import { stockPerUnitCost, stockPerUnitPrice } from "./stock-per-unit";
 import { perUnitFromTotalCostString } from "./total-cost";
 
 /**
@@ -187,10 +186,7 @@ export function shownPerUnitCost(
   posting: PostingJson,
   number: CostNumberJson,
 ): string {
-  return (
-    stockPerUnitCost(posting) ??
-    costNumberToPerUnit(number, posting.units?.number)
-  );
+  return costNumberToPerUnit(number, posting.units?.number);
 }
 
 /**
@@ -198,11 +194,7 @@ export function shownPerUnitCost(
  * as stock divides it, where the parse marked one (w31-routine/265).
  */
 export function shownPrice(posting: PostingJson): AmountValue | undefined {
-  const { price } = posting;
-  const stock = stockPerUnitPrice(posting);
-  return price === undefined || stock === undefined
-    ? price
-    : { number: stock, currency: price.currency };
+  return posting.price;
 }
 
 /**

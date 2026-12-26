@@ -25,10 +25,7 @@ const NULL_NUMBER: QueryResult = {
 function makeService() {
   const giteaClientFactory = { getPublicApiClient: jest.fn(async () => ({})) };
   const cacheHelper = {} as never;
-  return new LedgerShellService(
-    giteaClientFactory as never,
-    cacheHelper,
-  );
+  return new LedgerShellService(giteaClientFactory as never, cacheHelper);
 }
 
 // w23-routine/134: queryShell/queryShellText attribute dtypes with the query's own

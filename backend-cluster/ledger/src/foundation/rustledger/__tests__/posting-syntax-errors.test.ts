@@ -3,18 +3,6 @@ import {
   postingAmounts,
   postingSyntaxErrors,
 } from "../posting-syntax-errors";
-import { stockSyntaxErrors } from "../stock-syntax-errors";
-
-/**
- * w31-routine/120: a negative price, a merge cost and a repeated cost component are
- * refused by stock beancount 3.2.3's parser and loaded clean by rustledger
- * 0.24.0. Every expected message and line below is what stock's `bean-check`
- * prints for the same text: the error sits on the posting's own line.
- */
-const check = (main: string, other?: Record<string, string>) =>
-  stockSyntaxErrors({ "main.bean": main, ...other }, "main.bean").map(
-    (e) => `${e.file}:${e.line} ${e.code} ${e.message}`,
-  );
 
 const posting = (line: string) =>
   postingSyntaxErrors(line).map(({ message }) => message);
@@ -24,20 +12,6 @@ const NEGATIVE = (amount: string) =>
 const MISSING = "<class 'beancount.core.number.MISSING'>";
 
 describe("a negative price", () => {
-  it("is reported on the posting's line, and the entry is no longer clean", () => {
-    expect(
-      check(
-        [
-          "2026-09-01 open Assets:Wallet",
-          '2026-09-01 * "qa" "negative price"',
-          "  Assets:Wallet  10 EUR @ -1.10 USD",
-          "  Assets:Bank:Checking  11.00 USD",
-          "",
-        ].join("\n"),
-      ),
-    ).toEqual([`main.bean:3 NEGATIVE_PRICE ${NEGATIVE("-1.10 USD")}`]);
-  });
-
   it.each([
     ["10 EUR @ -1.10 USD", "-1.10 USD"],
     ["10 EUR @@ -11.00 USD", "-11.00 USD"],
@@ -69,68 +43,9 @@ describe("a negative price", () => {
   ])("accepts %s, as stock does", (amount) => {
     expect(posting(`  Assets:Wallet  ${amount}`)).toEqual([]);
   });
-
-  it("reads a flagged posting, and leaves key lines and price directives alone", () => {
-    expect(
-      check(
-        [
-          "2026-09-01 price EUR -1.10 USD",
-          '2026-09-01 * "x"',
-          '  k1: "a @ -1 USD"',
-          "  ! Assets:Wallet  10 EUR @ -1.10 USD",
-          '    note: "@ -2 USD"',
-          "  Assets:Bank",
-          "",
-        ].join("\n"),
-      ),
-    ).toEqual([`main.bean:4 NEGATIVE_PRICE ${NEGATIVE("-1.10 USD")}`]);
-  });
-
-  it("does not read a line inside a multi-line narration as a posting", () => {
-    expect(
-      check(
-        [
-          '2026-09-01 * "first line',
-          "  Assets:Wallet  10 EUR @ -1.10 USD",
-          'last line"',
-          "  Assets:Wallet  10 EUR",
-          "  Assets:Bank",
-          "",
-        ].join("\n"),
-      ),
-    ).toEqual([]);
-  });
-
-  it("reads a slash-dated transaction too", () => {
-    expect(
-      check(
-        '2026/9/1 * "x"\n  Assets:Wallet  10 EUR @ -1 USD\n  Assets:Bank\n',
-      ),
-    ).toEqual([`main.bean:2 NEGATIVE_PRICE ${NEGATIVE("-1 USD")}`]);
-  });
 });
 
 describe("a merge cost", () => {
-  it("is reported on the reducing posting's line, with two lots held", () => {
-    expect(
-      check(
-        [
-          "2026-09-01 open Assets:Broker",
-          '2026-09-01 * "buy"',
-          "  Assets:Broker  10 HOOL {5 USD, 2026-01-01}",
-          "  Assets:Bank:Checking  -50.00 USD",
-          '2026-09-01 * "buy2"',
-          "  Assets:Broker  10 HOOL {7 USD, 2026-01-02}",
-          "  Assets:Bank:Checking  -70.00 USD",
-          '2026-09-02 * "sell"',
-          "  Assets:Broker  -5 HOOL {*}",
-          "  Assets:Bank:Checking  30.00 USD",
-          "",
-        ].join("\n"),
-      ),
-    ).toEqual(["main.bean:9 COST_MERGE Cost merging is not supported yet"]);
-  });
-
   it.each([
     ["10 HOOL {*}", ["Cost merging is not supported yet"]],
     ["10 HOOL {5 USD, *}", ["Cost merging is not supported yet"]],
@@ -149,25 +64,6 @@ describe("a merge cost", () => {
 });
 
 describe("a second amount, date or label in one cost spec", () => {
-  it("is reported on the posting's line", () => {
-    expect(
-      check(
-        [
-          '2026-09-01 * "buy"',
-          "  Assets:Broker  10 HOOL {5 USD, 2026-01-01, 2026-01-05}",
-          '  Assets:Broker  10 HOOL {5 USD, "a", "b"}',
-          "  Assets:Broker  10 HOOL {5 USD, 6 USD}",
-          "  Assets:Bank:Checking",
-          "",
-        ].join("\n"),
-      ),
-    ).toEqual([
-      "main.bean:2 DUPLICATE_COST_COMPONENT Duplicate date: '2026-01-05'.",
-      "main.bean:3 DUPLICATE_COST_COMPONENT Duplicate label: 'b'.",
-      "main.bean:4 DUPLICATE_COST_COMPONENT Duplicate cost: 'CompoundAmount(number_per=Decimal('6'), number_total=None, currency='USD')'.",
-    ]);
-  });
-
   it.each([
     ["{5 USD, 2026-01-01, 2026-01-01}", "Duplicate date: '2026-01-01'."],
     ["{5 USD, 2026/1/5, 2026-01-06}", "Duplicate date: '2026-01-06'."],
@@ -301,34 +197,6 @@ const PER_UNIT = (amount: string) =>
   `Per-unit cost may not be specified using total cost syntax: '${amount}'; ignoring per-unit cost`;
 const NO_UNITS = (price: string) =>
   `Total price on a posting without units: ${price}.`;
-
-describe("each refusal on its posting's line", () => {
-  it("reports the three spellings where stock does", () => {
-    expect(
-      check(
-        [
-          "2026-08-30 open Assets:Broker",
-          '2026-08-30 * "cost price mismatch"',
-          "  Assets:Broker  10 QAXR {100.00 USD} @ 90.00 EUR",
-          "  Assets:Cash  -1000.00 USD",
-          "",
-          '2026-08-30 * "per-unit cost in total cost"',
-          "  Assets:Total  10 QAXT {{100 # 5 USD}}",
-          "  Assets:Cash",
-          "",
-          '2026-08-30 * "total price without units"',
-          "  Assets:Cash  -10.00 USD",
-          "  Expenses:Food:Coffee  @@ 10.00 USD",
-          "",
-        ].join("\n"),
-      ),
-    ).toEqual([
-      `main.bean:3 COST_PRICE_CURRENCY ${MISMATCH("USD", "EUR")}`,
-      `main.bean:7 TOTAL_COST_PER_UNIT ${PER_UNIT("CompoundAmount(number_per=Decimal('100'), number_total=Decimal('5'), currency='USD')")}`,
-      `main.bean:12 TOTAL_PRICE_WITHOUT_UNITS ${NO_UNITS("10.00 USD")}`,
-    ]);
-  });
-});
 
 describe("a cost and a price in two currencies", () => {
   it.each([

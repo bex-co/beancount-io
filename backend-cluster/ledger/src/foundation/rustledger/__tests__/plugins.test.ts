@@ -71,18 +71,6 @@ describe("collectLedgerPlugins", () => {
   // `plugin` with a declaration after its fields. Stock 3.2.3's
   // `options_map["plugin"]` on the same text.
   it.each<[string, string[]]>([
-    [
-      '// plugin "beancount.plugins.auto_accounts"',
-      ["beancount.plugins.auto_accounts"],
-    ],
-    [
-      'TODO: plugin "beancount.plugins.auto_accounts"',
-      ["beancount.plugins.auto_accounts"],
-    ],
-    [
-      '#off plugin "beancount.plugins.auto_accounts"',
-      ["beancount.plugins.auto_accounts"],
-    ],
     ['plugin "beancount.plugins.auto_accounts" include "sub.bean"', []],
     ['// plugin "beancount.plugins.auto_accounts" junk', []],
     ['* plugin "beancount.plugins.auto_accounts"', []],
@@ -94,14 +82,6 @@ describe("collectLedgerPlugins", () => {
 
   // w31-routine/287: and on a dated line it refuses for the plugin later on it.
   it.each<[string, string[]]>([
-    [
-      '2019-12-31 plugin "beancount.plugins.auto_accounts"',
-      ["beancount.plugins.auto_accounts"],
-    ],
-    [
-      '2019-12-31 * "a" plugin "beancount.plugins.auto_accounts"',
-      ["beancount.plugins.auto_accounts"],
-    ],
     ['2019-12-31 * "a" plugin "beancount.plugins.auto_accounts" junk', []],
     ['2019-12-31 * "plugin beancount.plugins.auto_accounts"', []],
   ])("reads the plugins stock runs on dated %j", (line, plugins) => {
@@ -112,14 +92,6 @@ describe("collectLedgerPlugins", () => {
 
   // w31-routine/289: and run onto an indented line of a dated directive.
   it.each<[string, string[]]>([
-    [
-      '  Assets:Cash -5 USD plugin "beancount.plugins.auto_accounts"',
-      ["beancount.plugins.auto_accounts"],
-    ],
-    [
-      '  ref: "x" plugin "beancount.plugins.auto_accounts"',
-      ["beancount.plugins.auto_accounts"],
-    ],
     ['  Assets:Cash -5 USD plugin "beancount.plugins.auto_accounts" junk', []],
     ['  memo: "plugin beancount.plugins.auto_accounts"', []],
   ])("reads the plugins stock runs on indented %j", (line, plugins) => {

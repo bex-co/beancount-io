@@ -1,12 +1,8 @@
-import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
+import type { DirectiveJson } from "@rustledger/wasm";
 import { collectLedgerPricePairs } from "@/foundation/managed-prices/managed-price-overlay";
-import { defaultBookingMethod } from "../average-booking";
 import { discoverDocuments } from "../document-discovery";
 import { collectSourceFiles, extractIncludeTargets } from "../file-map-loader";
-import { withGlobIncludesListed } from "../glob-includes";
 import { orderMetaAsWritten } from "../meta-order";
-import { locateOptionErrors } from "../option-validation";
-import { sellGainsErrors } from "../sell-gains";
 
 /**
  * w31-routine/401: a comment that holds U+2028 or U+2029 read as two lines to the
@@ -27,46 +23,6 @@ const SEPARATORS = [
   ["U+0085", "\u0085"],
   ["a lone \\r", "\r"],
 ] as const;
-
-const optionError = (message: string): BeancountError => ({
-  message,
-  code: null,
-  phase: null,
-  hint: null,
-  file: null,
-  line: null,
-  column: null,
-  end_line: null,
-  end_column: null,
-  severity: "error",
-});
-
-/** A sale whose whole-number figures infer no tolerance (`sell-gains.test.ts`). */
-const SALE: DirectiveJson = {
-  type: "transaction",
-  date: "2024-02-01",
-  flag: "*",
-  narration: "sell",
-  tags: [],
-  links: [],
-  postings: [
-    {
-      account: "Assets:Stock",
-      units: { number: "-1", currency: "HOOL" },
-      cost: { number_per: "10.00", currency: "USD" },
-      price: { number: "12", currency: "USD" },
-    },
-    { account: "Assets:Cash", units: { number: "13", currency: "USD" } },
-    { account: "Income:Gains", units: { number: "-2", currency: "USD" } },
-  ],
-} as unknown as DirectiveJson;
-const SELL_GAINS = `plugin "beancount.plugins.sellgains"
-2024-01-01 open Assets:Cash
-2024-02-01 * "sell"
-  Assets:Stock  -1 HOOL {10.00 USD} @ 12 USD
-  Assets:Cash  13 USD
-  Income:Gains  -2 USD
-`;
 
 const invoice = (): DirectiveJson =>
   ({
@@ -112,28 +68,6 @@ const SCANNERS: Array<
     ["main.bean", "old.bean"],
   ],
   [
-    "a glob include (glob-includes)",
-    (separator) => {
-      const files = {
-        "main.bean": `; note${separator}include "*/2019.bean"\n`,
-        "old/2019.bean": "",
-      };
-      return withGlobIncludesListed(files, "main.bean") !== files;
-    },
-    true,
-  ],
-  [
-    "the booking method (average-booking OPTION)",
-    (separator) =>
-      defaultBookingMethod(
-        {
-          "main.bean": `; note${separator}option "booking_method" "AVERAGE"\n`,
-        },
-        "main.bean",
-      ) ?? null,
-    "AVERAGE",
-  ],
-  [
     "a documents root (document-discovery DOCUMENTS_OPTION)",
     (separator) =>
       discoverDocuments(
@@ -143,41 +77,6 @@ const SCANNERS: Array<
         ["main.bean"],
       ).errors.map((error) => error.message),
     ["Document root 'nowhere' does not exist"],
-  ],
-  [
-    "the line an option error is placed on (option-validation OPTION_RE)",
-    (separator) =>
-      locateOptionErrors(
-        [optionError(`[E7001] Invalid option "bogus_option"`)],
-        { "main.bean": `; note${separator}option "bogus_option" "x"\n` },
-        "main.bean",
-      )[0]!.line,
-    2,
-  ],
-  [
-    "inferred_tolerance_default (sell-gains)",
-    (separator) =>
-      sellGainsErrors(
-        [SALE],
-        {
-          "main.bean": `; note${separator}option "inferred_tolerance_default" "USD:1"\n${SELL_GAINS}`,
-        },
-        "main.bean",
-      ).length,
-    0,
-  ],
-  [
-    // A live rename leaves `Assets:Cash` under no root that counts as proceeds.
-    "a renamed account root (sell-gains)",
-    (separator) =>
-      sellGainsErrors(
-        [SALE],
-        {
-          "main.bean": `; note${separator}option "name_assets" "Activos"\n${SELL_GAINS}`,
-        },
-        "main.bean",
-      ).map(({ message }) => message),
-    ["Invalid price vs. proceeds/gains: (12 USD) vs. (); difference: (12 USD)"],
   ],
   [
     "a ledger price that shadows a managed one (managed-price-overlay)",

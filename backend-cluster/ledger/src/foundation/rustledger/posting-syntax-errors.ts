@@ -113,7 +113,7 @@ const NUMBER = /(?:\d[\d,]*\d|\d)(?:\.\d*)?/y;
  * `'._-`, ending in a capital or a digit, or a futures contract (`/` and a run
  * with a capital in it). `QAB.` is `QAB` and then a `.` (w31-routine/154).
  */
-export const STOCK_CURRENCY = String.raw`[A-Z][A-Z0-9'._-]*[A-Z0-9]|\/[0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
+const STOCK_CURRENCY = String.raw`[A-Z][A-Z0-9'._-]*[A-Z0-9]|\/[0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
 const CURRENCY = new RegExp(`(?:${STOCK_CURRENCY})`, "y");
 /** A lone capital is a currency only before whitespace, as stock's lexer reads it. */
 const CAPITAL = /[A-Z](?=[ \t\r]|$)/y;
@@ -226,13 +226,13 @@ function tokenize(text: string): Token[] | null {
 }
 
 /** A `Decimal` as Python holds it: a value and its exponent (`1.10` is 110e-2). */
-export interface Decimal {
+interface Decimal {
   value: BigNumber;
   exponent: number;
 }
 
 /** An operation's result held to Python's 28 significant digits. */
-export function fitted(value: BigNumber, exponent: number): Decimal {
+function fitted(value: BigNumber, exponent: number): Decimal {
   if (value.isZero() || (value.e ?? 0) - exponent + 1 <= 28) {
     return { value, exponent };
   }
@@ -241,7 +241,7 @@ export function fitted(value: BigNumber, exponent: number): Decimal {
 }
 
 /** `a / b` as Python's `Decimal` gives it: exact at the ideal exponent when it can be. */
-export function divided(a: Decimal, b: Decimal): Decimal | null {
+function divided(a: Decimal, b: Decimal): Decimal | null {
   if (b.value.isZero()) return null;
   const ideal = a.exponent - b.exponent;
   const quotient = divideWithPythonDecimalContext(a.value, b.value);
@@ -261,7 +261,7 @@ export function divided(a: Decimal, b: Decimal): Decimal | null {
 }
 
 /** Python's `str(Decimal)`, as a `Decimal`'s repr holds it: `1E-7`, not `0.0000001`. */
-export function decimalText({ value, exponent }: Decimal): string {
+function decimalText({ value, exponent }: Decimal): string {
   const sign = value.isNegative() ? "-" : "";
   const digits = value.abs().shiftedBy(-exponent).toFixed(0);
   const left = exponent + digits.length;
@@ -642,7 +642,7 @@ function costSpec(
 }
 
 /** An account as stock's lexer reads one: `{ACCOUNTTYPE}(:{ACCOUNTNAME})+`. */
-export const STOCK_ACCOUNT =
+const STOCK_ACCOUNT =
   String.raw`(?:[A-Z]|[^\x00-\x7f])(?:[A-Za-z0-9-]|[^\x00-\x7f])*` +
   String.raw`(?::(?:[A-Z0-9]|[^\x00-\x7f])(?:[A-Za-z0-9-]|[^\x00-\x7f])*)+`;
 
@@ -651,13 +651,6 @@ export const POSTING_HEAD = new RegExp(
   String.raw`^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?(${STOCK_ACCOUNT})`,
   "u",
 );
-
-/**
- * Inside a single-line `{…}` cost spec, stepping past quoted labels so a
- * `}`, `{`, `#`, digit run, or operator inside `"…"` never cuts the scan
- * short or mimics a cost token (w31-routine/580, w31-routine/583).
- */
-export const COST_INNER = String.raw`(?:[^"{}\n]|"(?:[^"\\\n]|\\[^\n])*")*`;
 
 const isOp = (token: Token | undefined, ...ops: Op[]) =>
   token?.kind === "op" && ops.includes(token.op);
@@ -792,118 +785,6 @@ export function postingSyntaxErrors(line: string): PostingSyntaxError[] {
   return errors;
 }
 
-/** The errors after which stock books the posting without its price. */
-const PRICE_IGNORED: ReadonlySet<string> = new Set([
-  "TOTAL_PRICE_WITHOUT_UNITS",
-  "COST_PRICE_CURRENCY",
-]);
-
-/**
- * `line`, a posting line, with its price blanked where stock reports it and
- * books the posting without it in balances: a total price on a posting with
- * no units, which stock drops, and a price in another currency than the
- * cost, whose weight is the cost's (w31-routine/148). Since 0.25 the engine
- * refuses either line and drops the transaction (w6/m14). Stock keeps the
- * second price, which `mismatched-prices.ts` puts back. `line` itself
- * otherwise; no column moves.
- */
-export function withoutStockIgnoredPrice(line: string): string {
-  if (!line.includes("@")) return line;
-  if (!postingSyntaxErrors(line).some(({ code }) => PRICE_IGNORED.has(code))) {
-    return line;
-  }
-  const posting = readPosting(line)!;
-  const from = posting.offset + posting.priceFrom!;
-  const to = posting.offset + posting.priceEnd!;
-  return line.slice(0, from) + " ".repeat(to - from) + line.slice(to);
-}
-
-/**
- * The price stock keeps on a posting line it reports `Cost and price
- * currencies must match` for: a `@@` total divided by the units, and a
- * negative one with its sign dropped, as its parser does. `undefined` for any
- * other line, and for a price with no number.
- */
-export function mismatchedPrice(
-  line: string,
-): { number: string; currency: string } | undefined {
-  if (
-    !postingSyntaxErrors(line).some(
-      ({ code }) => code === "COST_PRICE_CURRENCY",
-    )
-  ) {
-    return undefined;
-  }
-  const { units, price } = readPosting(line)!;
-  if (price?.number === undefined) return undefined;
-  const written = { ...price.number, value: price.number.value.abs() };
-  const perUnit = price.total
-    ? (divided(written, {
-        ...units.number!,
-        value: units.number!.value.abs(),
-      }) ?? { value: new BigNumber(0), exponent: 0 })
-    : written;
-  return {
-    number: perUnit.value.toFixed(Math.max(0, -perUnit.exponent)),
-    currency: price.currency!,
-  };
-}
-
-/**
- * `line`, a posting line, with each cost component stock reports as a
- * repeat (`Duplicate cost`, `Duplicate date`, `Duplicate label`) blanked
- * with the comma before it: stock books the first (w6/m14), where 0.25
- * refuses the line and drops the transaction. `line` itself otherwise; no
- * column moves.
- */
-export function withoutStockRepeatedCostParts(line: string): string {
-  if (!line.includes(",")) return line;
-  const posting = readPosting(line);
-  if (
-    posting?.cost === undefined ||
-    !costSpec(posting.cost.tokens, posting.cost.total)?.errors.some(
-      ({ code }) => code === "DUPLICATE_COST_COMPONENT",
-    )
-  ) {
-    return line;
-  }
-  const seen = new Set<string>();
-  let written = line;
-  let comma: Token | undefined;
-  let component: Token[] = [];
-  const close = () => {
-    const [only] = component;
-    const kind =
-      component.length !== 1
-        ? "cost"
-        : only!.kind === "date"
-          ? "date"
-          : only!.kind === "string"
-            ? "label"
-            : isOp(only, "*")
-              ? "merge"
-              : "cost";
-    if (kind !== "merge" && seen.has(kind) && comma !== undefined) {
-      const from = posting.offset + comma.start;
-      const to = posting.offset + component.at(-1)!.end;
-      written =
-        written.slice(0, from) + " ".repeat(to - from) + written.slice(to);
-    }
-    seen.add(kind);
-  };
-  for (const token of posting.cost.tokens) {
-    if (!isOp(token, ",")) {
-      component.push(token);
-      continue;
-    }
-    close();
-    comma = token;
-    component = [];
-  }
-  close();
-  return written;
-}
-
 /** A posting line's amounts as stock reads them; numbers may be expressions. */
 export interface PostingAmounts {
   account: string;
@@ -944,272 +825,11 @@ export function postingAmounts(line: string): PostingAmounts | undefined {
   };
 }
 
-/** A posting line's currencies as stock's booking first reads them. */
-export interface PostingCurrencies {
-  account: string;
-  /** The account alone: stock's auto posting, which takes the residual. */
-  auto: boolean;
-  /** The units' currency, `undefined` where the line leaves it out. */
-  units: string | undefined;
-  /**
-   * The cost spec's currency, when the line has a cost spec, and where one
-   * left out is written into it: `before` the currency and `after` it, at
-   * offset `at` of the line. `insert` is left out for a merge cost (`{*}`).
-   */
-  cost?: {
-    currency: string | undefined;
-    insert?: { at: number; before: string; after: string };
-  };
-  /**
-   * The price's currency, when the line has a price, and where one left out
-   * of a price with a number is written into it: `before` the currency, at
-   * offset `at` of the line, after the number (`@ 120.00` → `@ 120.00 USD`,
-   * w31-routine/300). `insert` is left out for a price that writes its currency or
-   * no number, and for a `@@` with no units, a price stock's parser drops.
-   */
-  price?: {
-    currency: string | undefined;
-    insert?: { at: number; before: string };
-  };
-  /**
-   * Where the units currency goes on a line that leaves it out at a cost or a
-   * price, which stock takes from the account's holdings (w31-routine/245): `before`
-   * it, at offset `at`, after the units number or the account. Left out for
-   * a line that writes the currency, and for a `@@` with no units, a price
-   * stock's parser drops.
-   */
-  unitsInsert?: { at: number; before: string };
-}
-
-/**
- * A posting line's units, cost and price currencies as stock's parser reads
- * them, for `cost-currency.ts` (w31-routine/198), or `undefined` when the line is not
- * a posting stock reads. A cost's currency goes after its amount (`{10}` →
- * `{10 USD}`), alone in an empty cost (`{}` → `{USD}`), and first in a cost
- * of a date or a label only (`{2026-02-01}` → `{USD, 2026-02-01}`).
- */
-export function postingCurrencies(line: string): PostingCurrencies | undefined {
-  const posting = readPosting(line);
-  if (posting === null) return undefined;
-  const { units, price } = posting;
-  const read: PostingCurrencies = {
-    account: posting.account,
-    auto:
-      units.number === undefined &&
-      units.currency === undefined &&
-      posting.cost === undefined &&
-      price === undefined,
-    units: units.currency,
-  };
-  if (posting.cost !== undefined) {
-    const { tokens, total, start, end } = posting.cost;
-    const found = costSpec(tokens, total);
-    if (found === null) return undefined;
-    const components: Token[][] = [[]];
-    for (const token of tokens) {
-      if (isOp(token, ",")) components.push([]);
-      else components.at(-1)!.push(token);
-    }
-    const merge = (component: Token[]) =>
-      component.length === 1 && isOp(component[0], "*");
-    const other = (component: Token[]) =>
-      merge(component) ||
-      (component.length === 1 &&
-        (component[0]!.kind === "date" || component[0]!.kind === "string"));
-    const amount = components.find(
-      (component) => component.length > 0 && !other(component),
-    );
-    const merged = components.some(merge);
-    const insert =
-      tokens.length === 0
-        ? { at: end, before: "", after: "" }
-        : amount !== undefined
-          ? { at: amount.at(-1)!.end, before: " ", after: "" }
-          : { at: start, before: "", after: ", " };
-    read.cost = {
-      currency: found.cost?.currency,
-      ...(merged
-        ? {}
-        : {
-            insert: {
-              ...insert,
-              at: insert.at + posting.offset,
-            },
-          }),
-    };
-  }
-  const priced =
-    price !== undefined && !(price.total && units.number === undefined);
-  if (price !== undefined) {
-    read.price = {
-      currency: price.currency,
-      ...(priced && price.number !== undefined && price.currency === undefined
-        ? {
-            insert: { at: posting.offset + posting.priceEnd!, before: " " },
-          }
-        : {}),
-    };
-  }
-  if (units.currency === undefined && (read.cost !== undefined || priced)) {
-    read.unitsInsert =
-      units.number === undefined
-        ? { at: posting.offset, before: "  " }
-        : { at: posting.offset + posting.unitsEnd, before: " " };
-  }
-  return read;
-}
-
-/** A posting line as stock's parser holds it, each number a `Decimal`. */
-export interface PostingDecimals {
-  account: string;
-  /** Where the account ends on the line. */
-  accountEnd: number;
-  units: { number?: Decimal; currency?: string };
-  /** Its cost spec, when the line has one. */
-  cost?: {
-    /** A `{{…}}`. */
-    total: boolean;
-    /** Its first amount; `undefined` in `{}` and a date or a label alone. */
-    amount?: {
-      per?: Decimal;
-      total?: Decimal;
-      hashed: boolean;
-      currency?: string;
-    };
-    /** Its date and label, the first of each, which stock keeps. */
-    date?: string;
-    label?: string;
-    /** Whether stock's parser reports it: `{*}`, a component twice, a `#` in `{{…}}`. */
-    refused: boolean;
-    /** Where the braces start on the line, and end. */
-    from: number;
-    to: number;
-  };
-  /** Its `@` price (`total`: `@@`), as written. */
-  price?: { total: boolean; number?: Decimal; currency?: string };
-}
-
-/**
- * A posting line's units, cost spec and price as stock's parser reads them,
- * numbers held as Python's `Decimal` holds them, for
- * `interpolation-rounding.ts` (w31-routine/199), or `undefined` when the line is not a
- * posting stock reads.
- */
-export function postingDecimals(line: string): PostingDecimals | undefined {
-  const posting = readPosting(line);
-  if (posting === null) return undefined;
-  const read: PostingDecimals = {
-    account: posting.account,
-    accountEnd: posting.offset,
-    units: posting.units,
-  };
-  if (posting.cost !== undefined) {
-    const found = costSpec(posting.cost.tokens, posting.cost.total);
-    if (found === null) return undefined;
-    const amount = found.cost;
-    read.cost = {
-      total: posting.cost.total,
-      ...(amount === undefined
-        ? {}
-        : {
-            amount: {
-              per: amount.per,
-              total: amount.total,
-              hashed: amount.hashed,
-              currency: amount.currency,
-            },
-          }),
-      ...(found.date === undefined ? {} : { date: found.date }),
-      ...(found.label === undefined ? {} : { label: found.label }),
-      refused: found.errors.length > 0,
-      from: posting.offset + posting.cost.from,
-      to: posting.offset + posting.cost.to,
-    };
-  }
-  if (posting.price !== undefined) read.price = posting.price;
-  return read;
-}
-
 /** Where stock's parser stands after a currency, and the tokens it lists as expected there. */
 const AFTER_UNITS = "end of file or EOL or ATAT or AT";
 const AFTER_COST = "RCURL or COMMA";
 const AFTER_TOTAL_COST = "RCURLCURL or COMMA";
 const AFTER_PRICE = "end of file or EOL";
-
-/**
- * What stock's grammar expects after `read`, a posting's tokens that end in a
- * currency: after its units, in a `{…}` or `{{…}}` cost, or after its price.
- * `undefined` when `read` does not read as the start of a posting, since
- * stock's syntax error is then an earlier one.
- */
-function expectedAfterCurrency(read: readonly Token[]): string | undefined {
-  let at = read.findIndex((token) => isOp(token, "{", "{{", "@", "@@"));
-  if (at < 0) return incompleteAmount(read) === null ? undefined : AFTER_UNITS;
-  if (incompleteAmount(read.slice(0, at)) === null) return undefined;
-  if (isOp(read[at], "{", "{{")) {
-    const total = isOp(read[at], "{{");
-    const end = read.findIndex(
-      (token, index) => index > at && isOp(token, "{", "{{", "}", "}}"),
-    );
-    if (end < 0) {
-      // The currency is in the cost spec: each component before it must read.
-      const inner = read.slice(at + 1);
-      let comma = inner.length - 1;
-      while (comma >= 0 && !isOp(inner[comma], ",")) comma -= 1;
-      if (comma >= 0 && costSpec(inner.slice(0, comma), total) === null) {
-        return undefined;
-      }
-      if (compoundAmount(inner.slice(comma + 1)) === null) return undefined;
-      return total ? AFTER_TOTAL_COST : AFTER_COST;
-    }
-    if (!isOp(read[end], total ? "}}" : "}")) return undefined;
-    if (costSpec(read.slice(at + 1, end), total) === null) return undefined;
-    at = end + 1;
-  }
-  if (!isOp(read[at], "@", "@@")) return undefined;
-  return incompleteAmount(read.slice(at + 1)) === null
-    ? undefined
-    : AFTER_PRICE;
-}
-
-/** The `-'._` run the engine reads as the rest of a currency (`QAB-`, `QAB-.`). */
-const CURRENCY_TAIL = /^[-'._]*/u;
-
-/**
- * A posting line's currency that runs into a `-` (`1 QAB-`, `{1 QAB-}`,
- * `@ 1 QAB-`, w31-routine/154): stock's lexer ends the currency at its last capital or
- * digit, and its grammar takes no `-` there, so the posting is the syntax
- * error `unexpected MINUS` at the `-`. The engine reads one currency named
- * `QAB-` and loads it clean. Returns the `-`'s column (from 0), the currency
- * as the engine reads it, and the tokens stock expected; `undefined` when no
- * currency runs into a `-`, or when the line before it does not read as a
- * posting (stock's error is then an earlier one).
- */
-export function postingCurrencyMinus(
-  line: string,
-): { column: number; written: string; expecting: string } | undefined {
-  const account = POSTING_HEAD.exec(line);
-  if (account === null) return undefined;
-  const offset = account[0].length;
-  const text = line.slice(offset);
-  const { tokens } = lex(text);
-  const at = tokens.findIndex(
-    (token, index) =>
-      token.kind === "currency" &&
-      isOp(tokens[index + 1], "-") &&
-      tokens[index + 1]!.start === token.end,
-  );
-  if (at < 0) return undefined;
-  const currency = tokens[at]!;
-  const expecting = expectedAfterCurrency(tokens.slice(0, at + 1));
-  if (expecting === undefined) return undefined;
-  const tail = CURRENCY_TAIL.exec(text.slice(currency.end))![0];
-  return {
-    column: offset + currency.end,
-    written: text.slice(currency.start, currency.end + tail.length),
-    expecting,
-  };
-}
 
 /** Stock's keywords, as its lexer reads them when no key goes on (`balances` is `balance` and an invalid `s`). */
 const STOCK_KEYWORD =
@@ -1339,63 +959,6 @@ export function stockTokenAt(
   }
   const punctuation = PUNCTUATION.find(([text]) => line.startsWith(text, at));
   return punctuation && token(punctuation[1], punctuation[0].length);
-}
-
-/**
- * A keyword where a posting's currency goes, with any `-'._` run the engine
- * reads as the rest of a currency (`TRUE-`, `NULL.`): not a longer currency
- * (`TRUE-1`) or an account (`TRUE-:Cash`).
- */
-const KEYWORD_CURRENCY =
-  /(TRUE|FALSE|NULL)(?![A-Z0-9'._-]*[A-Z0-9])[-'._]*(?![A-Za-z:]|\P{ASCII})/uy;
-
-/**
- * A posting's units, cost or price whose currency is a keyword the engine
- * reads as part of a currency (`1 TRUE-`, `{1 FALSE-}`, `@ 1 NULL-`, w31-routine/157):
- * stock's lexer reads `TRUE` as a bool before it reads a currency, so the
- * posting is the syntax error `unexpected BOOL` (`NONE` for `NULL`) at the
- * keyword, with the tokens stock expected; the engine books a currency named
- * `TRUE-`, and drops a bare `TRUE`, so `1 TRUE` takes the other postings'
- * currency. Returns the keyword's column (from 0), the token stock names, the
- * currency as the engine reads it and the expected tokens; `undefined` when no
- * number expression ends right before the keyword or the line before it is no
- * posting stock reads.
- */
-export function postingKeywordCurrency(line: string):
-  | {
-      column: number;
-      unexpected: string;
-      written: string;
-      expecting: string;
-    }
-  | undefined {
-  const account = POSTING_HEAD.exec(line);
-  if (account === null) return undefined;
-  const offset = account[0].length;
-  const text = line.slice(offset);
-  const { tokens, whole, stop } = lex(text);
-  const last = tokens.at(-1);
-  if (whole || !(last?.kind === "number" || isOp(last, ")"))) return undefined;
-  KEYWORD_CURRENCY.lastIndex = stop;
-  const found = KEYWORD_CURRENCY.exec(text);
-  if (found === null) return undefined;
-  const keyword = found[1]!;
-  const expecting = expectedAfterCurrency([
-    ...tokens,
-    {
-      kind: "currency",
-      text: keyword,
-      start: stop,
-      end: stop + keyword.length,
-    },
-  ]);
-  if (expecting === undefined) return undefined;
-  return {
-    column: offset + stop,
-    unexpected: keyword === "NULL" ? "NONE" : "BOOL",
-    written: found[0],
-    expecting,
-  };
 }
 
 /** The names stock's grammar gives the cost's braces. */

@@ -478,6 +478,10 @@ function isContinuation(line: string): boolean {
   return line.trim().length > 0 && (line[0] === " " || line[0] === "\t");
 }
 
+/** The text the engine reads: a byte-order mark is not part of line 1. */
+export const withoutByteOrderMark = (source: string): string =>
+  source.startsWith("\uFEFF") ? source.slice(1) : source;
+
 /**
  * Split a file's text into top-level blocks, mirroring fava's
  * `_find_entry_lines`: a block is a column-0 directive line plus its

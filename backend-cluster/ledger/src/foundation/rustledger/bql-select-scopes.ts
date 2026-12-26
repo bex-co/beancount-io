@@ -165,7 +165,7 @@ const SUBQUERY_OPENER_WORDS: ReadonlySet<string> = new Set([
 const QUOTED_IDENT = /^"[A-Za-z_][\w$]*"$/;
 
 /** Lowercased alias name after `AS`, accepting bare words and `"ident"` quotes. */
-export function aliasName(token: Token | undefined): string | undefined {
+function aliasName(token: Token | undefined): string | undefined {
   if (token === undefined) return undefined;
   if (token.kind === "word") return token.text.toLowerCase();
   if (token.kind === "string" && QUOTED_IDENT.test(token.text)) {
@@ -623,11 +623,7 @@ function itemNames(own: Own[]): ItemNames {
 }
 
 /** Whether a `*` item in `own` (whose FROM is not a subquery) exports `name`. */
-export function tableStarHas(
-  own: Own[],
-  significant: Token[],
-  name: string,
-): boolean {
+function tableStarHas(own: Own[], significant: Token[], name: string): boolean {
   const rows = postingRowsOf(own, significant);
   if (rows === "default") return DEFAULT_POSTINGS_STAR.has(name);
   if (rows === "postings") {
@@ -738,11 +734,7 @@ export function subqueryColumn(
  * through the underlying base-table column `name`). Iterative and memoized per
  * query so deeply nested subqueries stay O(n) (w31-routine/612).
  */
-export function isSubqueryShadowed(
-  query: Query,
-  own: Own[],
-  name: string,
-): boolean {
+function isSubqueryShadowed(query: Query, own: Own[], name: string): boolean {
   const inner = subqueryOf(query, own);
   if (inner === undefined) return false;
   let byScope = subqueryShadowedOf.get(query.scopes);
@@ -788,7 +780,7 @@ export function isSubqueryShadowed(
  * date` keeps the underlying column's type/value unless `own` itself reads a
  * subquery that already shadows `name` (w31-routine/612).
  */
-export function hasRetypingSelectAlias(
+function hasRetypingSelectAlias(
   query: Query,
   own: Own[],
   name: string,
@@ -819,133 +811,6 @@ export function columnName(expr: Own[]): string | undefined {
   return inner.length === 3 &&
     inner[0]?.token.kind === "word" &&
     inner[1]?.token.text === "."
-    ? lower(last)
-    : undefined;
-}
-
-/** A half-open token span `[lo, hi)` inside one SELECT's `own` tokens. */
-export type Span = [number, number];
-
-/** Precomputed paren-matching, direct-comma, and token-offset indices for `own`. */
-export type ScopeIndex = {
-  /** First later offset with `rel <= own[at].rel`, or `own.length`. */
-  after: Int32Array;
-  /** For each `(` offset with direct commas, those comma offsets in order. */
-  argCommas: Map<number, number[]>;
-  /** Offset of each `Own` entry in `own`, for resolving `selectItems` slices. */
-  offsets: Map<Own, number>;
-};
-
-const scopeIndices = new WeakMap<Own[], ScopeIndex>();
-
-/**
- * Precomputes paren-matching offsets, direct comma offsets per `(`, and token
- * positions in one linear pass over `own`, cached per SELECT scope.
- */
-export function scopeIndex(own: Own[]): ScopeIndex {
-  const known = scopeIndices.get(own);
-  if (known !== undefined) return known;
-  const n = own.length;
-  const after = new Int32Array(n).fill(n);
-  const shallower: number[] = [];
-  const opens: number[] = [];
-  const argCommas = new Map<number, number[]>();
-  const offsets = new Map<Own, number>();
-
-  for (let at = 0; at < n; at += 1) {
-    const entry = own[at] as Own;
-    offsets.set(entry, at);
-    while (
-      shallower.length > 0 &&
-      (own[shallower[shallower.length - 1] as number] as Own).rel >= entry.rel
-    ) {
-      after[shallower.pop() as number] = at;
-    }
-    shallower.push(at);
-
-    if (entry.token.text === "(") {
-      opens.push(at);
-    } else if (entry.token.text === ")") {
-      while (
-        opens.length > 0 &&
-        (own[opens[opens.length - 1] as number] as Own).rel >= entry.rel
-      ) {
-        opens.pop();
-      }
-    } else if (entry.token.text === "," && opens.length > 0) {
-      const open = opens[opens.length - 1] as number;
-      if (entry.rel === (own[open] as Own).rel + 1) {
-        const list = argCommas.get(open);
-        if (list === undefined) argCommas.set(open, [at]);
-        else list.push(at);
-      }
-    }
-  }
-  const index: ScopeIndex = { after, argCommas, offsets };
-  scopeIndices.set(own, index);
-  return index;
-}
-
-/** The contiguous `[lo, hi)` span of a `selectItems` slice in `own`, if any. */
-export function spanOf(own: Own[], slice: Own[]): Span | undefined {
-  const first = slice[0];
-  if (first === undefined) return undefined;
-  const lo = scopeIndex(own).offsets.get(first);
-  return lo === undefined ? undefined : [lo, lo + slice.length];
-}
-
-/** Argument spans `[lo, hi)` inside `own[open] … own[close]`. */
-export function callArgSpans(
-  index: ScopeIndex,
-  open: number,
-  close: number,
-): Span[] {
-  const commas = index.argCommas.get(open);
-  if (commas === undefined) return [[open + 1, close]];
-  const spans: Span[] = [];
-  let start = open + 1;
-  for (const comma of commas) {
-    spans.push([start, comma]);
-    start = comma + 1;
-  }
-  spans.push([start, close]);
-  return spans;
-}
-
-/** `unwrapped` of `own`'s span from `lo` to `hi`, as a span. */
-export function unwrappedSpan(
-  own: Own[],
-  after: Int32Array,
-  lo: number,
-  hi: number,
-): Span {
-  let pairs = 0;
-  while (
-    2 * pairs + 2 <= hi - lo &&
-    own[lo + pairs]?.token.text === "(" &&
-    own[hi - 1 - pairs]?.token.text === ")"
-  ) {
-    pairs += 1;
-  }
-  let peeled = 0;
-  while (peeled < pairs && (after[lo + peeled] as number) === hi - 1 - peeled) {
-    peeled += 1;
-  }
-  return [lo + peeled, hi - peeled];
-}
-
-/** The column a bare or `table.`-prefixed span reads, lowercased. */
-export function spanColumnName(
-  own: Own[],
-  lo: number,
-  hi: number,
-): string | undefined {
-  const last = hi > lo ? own[hi - 1]?.token : undefined;
-  if (last?.kind !== "word") return undefined;
-  if (hi - lo === 1) return lower(last);
-  return hi - lo === 3 &&
-    own[lo]?.token.kind === "word" &&
-    own[lo + 1]?.token.text === "."
     ? lower(last)
     : undefined;
 }
@@ -1240,10 +1105,7 @@ export function isCallParen(own: readonly Own[], openIndex: number): boolean {
 }
 
 /** Whether an item in `clause` ends before `entry`. */
-export function endsClauseItem(
-  entry: Own | undefined,
-  clause: Clause,
-): boolean {
+function endsClauseItem(entry: Own | undefined, clause: Clause): boolean {
   if (entry === undefined || entry.clause !== clause) return true;
   const { text } = entry.token;
   return entry.rel === 0 && (text === "," || text === ")" || text === ";");
@@ -1430,13 +1292,4 @@ export function maskShadowedAliases(
   }
 
   return applyEdits(cleaned, edits);
-}
-
-/** The text of `query` an expression spans, as written. */
-export function textOf(query: string, expr: Own[]): string {
-  const first = expr[0];
-  const last = expr[expr.length - 1];
-  return first === undefined || last === undefined
-    ? ""
-    : query.slice(first.token.start, last.token.end);
 }

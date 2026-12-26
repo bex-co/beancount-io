@@ -14,22 +14,19 @@ export {
   captureDirectiveSourceIds,
   captureDirectiveSourceLocations,
   captureGeneratedDirectives,
-  captureUncategorizedDirectives,
   captureUnbookedDirectives,
   getDirectiveSourceId,
   getDirectiveSourceLocation,
   discoveredDocumentFile,
   inheritDirectiveSourceId,
   isGeneratedDirective,
-  isUncategorizedDirective,
   isUnbookedDirective,
+  locateDirective,
   markGeneratedDirective,
-  markUncategorizedDirective,
   markUnbookedDirective,
   restoreDirectiveSourceIds,
   restoreDirectiveSourceLocations,
   restoreGeneratedDirectives,
-  restoreUncategorizedDirectives,
   restoreUnbookedDirectives,
   seedDirectiveSourceIds,
   stockKeptEntries,
@@ -38,13 +35,12 @@ export {
 
 export { pluginError };
 export type { PluginContext, PluginFn };
-export { stripFavaPlugins, neutralizeIncludedOptionsAndPlugins } from "./strip";
 export { collectLedgerPlugins } from "./collect-plugins";
 
 /**
  * Registry of fava plugins reimplemented in the TypeScript post-parse layer,
  * keyed by their full `plugin "..."` name. Applied by {@link applyPlugins} after
- * the WASM parse (their source directives are stripped by `stripFavaPlugins`).
+ * the WASM parse (which reports each as one it cannot run).
  */
 const PLUGIN_REGISTRY: Record<string, PluginFn> = {
   "fava.plugins.amortize_over": amortizeOver,

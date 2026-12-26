@@ -1,7 +1,6 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import { loadCachedFileMapForRepo } from "@/foundation/clients/load-cached-ledger-file-map";
 import { parseLedgerFiles } from "@/foundation/rustledger";
-import { markStockPerUnitFigures } from "@/foundation/rustledger/stock-per-unit";
 import { LedgerDataService } from "../ledger-data-service";
 
 jest.mock("@/foundation/clients/load-cached-ledger-file-map", () => ({
@@ -296,16 +295,9 @@ describe("a transaction lookup templates each posting's cost and price currency"
     },
     counter("-50.00", "EUR"),
   ]);
-  const source = [
-    '2026-12-20 * "qa-fx" "total"',
-    "  Assets:Fx  0.7 DDD {{33.33 USD}} @@ 33.33 USD",
-    "  Assets:Bank  -33.33 USD",
-    "",
-  ].join("\n");
 
   beforeEach(() => {
     const stream: DirectiveJson[] = [exchange, lot, total, labelled];
-    markStockPerUnitFigures(stream, { "main.bean": source }, "main.bean");
     parseMock.mockResolvedValue({
       valid: true,
       errors: [],
@@ -351,10 +343,10 @@ describe("a transaction lookup templates each posting's cost and price currency"
       account: "Assets:Fx",
       amount: "0.7",
       commodity: "DDD",
-      price: "47.61428571428571428571428571",
+      price: "47.614285714285714285714285714",
       priceCurrency: "USD",
       cost: {
-        number: "47.61428571428571428571428571",
+        number: "47.614285714285714285714285714",
         currency: "USD",
         date: "2026-12-20",
         label: null,

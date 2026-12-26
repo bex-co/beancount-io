@@ -56,14 +56,15 @@ const generatedDirectives = new WeakSet<DirectiveJson>();
  * groups, and so does the snapshot (w31-routine/201).
  */
 const unbookedDirectives = new WeakSet<DirectiveJson>();
-/**
- * The unbooked transactions Beancount refuses before it books them: its
- * `categorize_by_currency` cannot put a posting in a currency group, or finds
- * a second posting with no amount. Stock keeps a transaction whose sale fails,
- * with no postings, but leaves these out of its entries, so they give no
- * payee, narration, tag, link or year either (w31-routine/215).
- */
-const uncategorizedDirectives = new WeakSet<DirectiveJson>();
+
+/** Record where the source writes a directive that has no source ID. */
+export function locateDirective(
+  directive: DirectiveJson,
+  filename: string,
+  lineno: number,
+): void {
+  sourceLocations.set(directive, { filename, lineno });
+}
 
 /** Seed source IDs and optional locations on the raw pre-plugin stream. */
 export function seedDirectiveSourceIds(
@@ -130,19 +131,9 @@ export function isUnbookedDirective(directive: DirectiveJson): boolean {
   return unbookedDirectives.has(directive);
 }
 
-/** Record that stock refuses this unbooked transaction before booking it. */
-export function markUncategorizedDirective(directive: DirectiveJson): void {
-  uncategorizedDirectives.add(directive);
-}
-
-/** Whether stock leaves this transaction out of its entries altogether. */
-export function isUncategorizedDirective(directive: DirectiveJson): boolean {
-  return uncategorizedDirectives.has(directive);
-}
-
 /**
- * The entries as stock keeps them, for a report: a transaction it refuses
- * before booking is gone, and one whose booking fails stays with no postings.
+ * The entries as stock keeps them, for a report: a transaction whose
+ * booking fails stays with no postings.
  * Such a sale is in no balance or posting count, but it is still an entry and
  * still dates the report's span (w31-routine/312). The copy keeps the marks.
  */
@@ -153,7 +144,7 @@ export function stockKeptEntries(
   for (const directive of directives) {
     if (directive.type !== "transaction" || !isUnbookedDirective(directive)) {
       kept.push(directive);
-    } else if (!isUncategorizedDirective(directive)) {
+    } else {
       const empty: DirectiveJson = { ...directive, postings: [] };
       inheritDirectiveSourceId(directive, empty);
       unbookedDirectives.add(empty);
@@ -161,23 +152,6 @@ export function stockKeptEntries(
     }
   }
   return kept;
-}
-
-/** Serialize which transactions stock cannot categorize, parallel to the input. */
-export function captureUncategorizedDirectives(
-  directives: readonly DirectiveJson[],
-): boolean[] {
-  return directives.map((directive) => uncategorizedDirectives.has(directive));
-}
-
-/** Restore the uncategorized marks on the fresh objects from postMessage. */
-export function restoreUncategorizedDirectives(
-  directives: readonly DirectiveJson[],
-  captured: readonly boolean[],
-): void {
-  directives.forEach((directive, index) => {
-    if (captured[index] === true) uncategorizedDirectives.add(directive);
-  });
 }
 
 /** Serialize which directives failed booking, parallel to the input. */

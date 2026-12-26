@@ -57,7 +57,11 @@ export function parseManagedPriceUrl(
       detail: "the path must be /prices/<ALIAS> (letters, digits, . _ -)",
     };
   }
-  return { allowed: true, url: `${url.origin}${url.pathname}`, alias: match[1] };
+  return {
+    allowed: true,
+    url: `${url.origin}${url.pathname}`,
+    alias: match[1],
+  };
 }
 
 /**

@@ -194,23 +194,19 @@ describe("quotedMetaInSource", () => {
     ).toBeUndefined();
   });
 
-  it.each([
-    ["indented pushmeta", '  pushmeta ref: "00123"'],
-    ["indented escaped pushmeta", '  pushmeta ref: "\\00123"'],
-    ["recovered // pushmeta", '// pushmeta ref: "00123"'],
-    ["recovered #tag pushmeta", '#review pushmeta ref: "00123"'],
-    ["recovered option trailer", 'option "title" "T" pushmeta ref: "00123"'],
-    ["BOM-prefixed pushmeta", '\uFEFFpushmeta ref: "00123"'],
-  ])("reads quoted values from %s (w31-routine/565)", (_, pushLine) => {
-    const source = [
-      pushLine,
-      '2026-01-03 * "Shop"',
-      "  Assets:Cash  -1 USD",
-      "",
-    ].join("\n");
-    const quoted = lookup({ "main.bean": source });
-    expect(quoted("2026-01-03", "ref", "00123")).toBe(true);
-  });
+  it.each([["BOM-prefixed pushmeta", '\uFEFFpushmeta ref: "00123"']])(
+    "reads quoted values from %s (w31-routine/565)",
+    (_, pushLine) => {
+      const source = [
+        pushLine,
+        '2026-01-03 * "Shop"',
+        "  Assets:Cash  -1 USD",
+        "",
+      ].join("\n");
+      const quoted = lookup({ "main.bean": source });
+      expect(quoted("2026-01-03", "ref", "00123")).toBe(true);
+    },
+  );
 
   it("ignores refused pushmeta statements (w31-routine/565)", () => {
     expect(
@@ -222,44 +218,6 @@ describe("quotedMetaInSource", () => {
         "main.bean",
       ),
     ).toBeUndefined();
-  });
-
-  it("reads indented, recovered, BOM-prefixed, date-glued, and CRLF directives (w31-routine/565)", () => {
-    const quoted = lookup({
-      "main.bean": [
-        '\uFEFF2026-01-01 * "BOM"',
-        '  r1: "001"',
-        "  Assets:Cash  -1 USD",
-        "",
-        '  2026-01-02 * "Indented"',
-        '    r2: "002"',
-        "    Assets:Cash  -1 USD",
-        "",
-        '// 2026-01-03 * "Recovered"',
-        '  r3: "003"',
-        "  Assets:Cash  -1 USD",
-        "",
-        '2026-01-04* "Date-glued"',
-        '  r4: "004\\5"',
-        "  Assets:Cash  -1 USD",
-        "",
-        "2026-01-05commodity USD",
-        '  r5: "005"',
-        "",
-      ].join("\n"),
-    });
-    expect(quoted("2026-01-01", "r1", "001")).toBe(true);
-    expect(quoted("2026-01-02", "r2", "002")).toBe(true);
-    expect(quoted("2026-01-03", "r3", "003")).toBe(true);
-    expect(quoted("2026-01-04", "r4", "0045")).toBe(true);
-    expect(quoted("2026-01-05", "r5", "005")).toBe(true);
-
-    const crlf = lookup({
-      "main.bean":
-        'pushmeta batch: "0099"\r\n2026-01-06 * "CRLF"\r\n  ref: "001\\23"\r\n  Assets:Cash  -1 USD\r\n',
-    });
-    expect(crlf("2026-01-06", "batch", "0099")).toBe(true);
-    expect(crlf("2026-01-06", "ref", "00123")).toBe(true);
   });
 });
 
@@ -396,26 +354,6 @@ describe("writtenMetaInSource", () => {
   // w31-routine/565: indented, recovered, and BOM-prefixed pushmeta/popmeta and directives.
   it.each([
     [
-      "indented pushmeta/popmeta",
-      '  pushmeta document: "receipt.pdf"',
-      "  popmeta document:",
-    ],
-    [
-      "recovered // pushmeta/popmeta",
-      '// pushmeta document: "receipt.pdf"',
-      "// popmeta document:",
-    ],
-    [
-      "recovered #tag pushmeta/popmeta",
-      '#review pushmeta document: "receipt.pdf"',
-      "#review popmeta document:",
-    ],
-    [
-      "recovered option trailer pushmeta",
-      'option "title" "T" pushmeta document: "receipt.pdf"',
-      "popmeta document:",
-    ],
-    [
       "BOM-prefixed pushmeta",
       '\uFEFFpushmeta document: "receipt.pdf"',
       "popmeta document:",
@@ -438,44 +376,6 @@ describe("writtenMetaInSource", () => {
     expect(
       written(at("2026-01-06", "main.bean", 6), "document"),
     ).toBeUndefined();
-  });
-
-  it("reads indented, recovered, BOM-prefixed, and date-glued directive blocks (w31-routine/565)", () => {
-    const written = writtenMetaInSource({
-      "main.bean": [
-        '\uFEFF2026-01-01 * "BOM"',
-        "  document_number: 1001",
-        "  Assets:Cash  -1 USD",
-        "",
-        '  2026-01-02 * "Indented"',
-        "    document_number: 1002",
-        "    Assets:Cash  -1 USD",
-        '      document_q: "77"',
-        "",
-        '// 2026-01-03 * "Recovered"',
-        "  document_number: 1003",
-        "  Assets:Cash  -1 USD",
-        "",
-        '2026-01-04* "Date-glued"',
-        '  document_number: "\\1004"',
-        "  Assets:Cash  -1 USD",
-      ].join("\n"),
-    });
-    expect(written(at("2026-01-01", "main.bean", 1), "document_number")).toBe(
-      "1001",
-    );
-    expect(written(at("2026-01-02", "main.bean", 5), "document_number")).toBe(
-      "1002",
-    );
-    expect(
-      written(at("2026-01-02", "main.bean", 5), "document_q", "Assets:Cash"),
-    ).toBe('"77"');
-    expect(written(at("2026-01-03", "main.bean", 10), "document_number")).toBe(
-      "1003",
-    );
-    expect(written(at("2026-01-04", "main.bean", 14), "document_number")).toBe(
-      '"\\1004"',
-    );
   });
 });
 

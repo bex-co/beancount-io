@@ -46,12 +46,15 @@ const parseMock = parseLedgerFiles as jest.Mock;
 const findMock = findEntrySliceAsync as jest.Mock;
 
 const txn = (narration: string) =>
-  [`2026-03-04 * "${narration}"`, "  Expenses:Food  4.00 USD", "  Assets:Cash"].join(
-    "\n",
-  );
-const OPENS = ["2026-01-01 open Expenses:Food USD", "2026-01-01 open Assets:Cash USD"].join(
-  "\n",
-);
+  [
+    `2026-03-04 * "${narration}"`,
+    "  Expenses:Food  4.00 USD",
+    "  Assets:Cash",
+  ].join("\n");
+const OPENS = [
+  "2026-01-01 open Expenses:Food USD",
+  "2026-01-01 open Assets:Cash USD",
+].join("\n");
 const MAIN_ONE = [OPENS, "", txn("Lunch"), ""].join("\n");
 const MAIN_TWO = [OPENS, "", txn("Lunch"), "", txn("Lunch"), ""].join("\n");
 
@@ -70,11 +73,23 @@ const txnDirective = (narration: string) =>
   }) as DirectiveJson;
 
 const IDS = buildEntryIdMap([
-  { type: "open", date: "2026-01-01", account: "Expenses:Food", currencies: ["USD"] } as DirectiveJson,
-  { type: "open", date: "2026-01-01", account: "Assets:Cash", currencies: ["USD"] } as DirectiveJson,
+  {
+    type: "open",
+    date: "2026-01-01",
+    account: "Expenses:Food",
+    currencies: ["USD"],
+  } as DirectiveJson,
+  {
+    type: "open",
+    date: "2026-01-01",
+    account: "Assets:Cash",
+    currencies: ["USD"],
+  } as DirectiveJson,
   txnDirective("Lunch"),
 ]);
-const ENTRY_ID = [...IDS.entries()].find(([d]) => d.type === "transaction")![1]!;
+const ENTRY_ID = [...IDS.entries()].find(
+  ([d]) => d.type === "transaction",
+)![1]!;
 
 /** Production's unrecognized lost-race 500 (w23-routine/072): matched by NO retry rule. */
 const prodRace500 = () =>
@@ -84,7 +99,8 @@ const prodRace500 = () =>
   });
 
 function riggedService(remote: { text: string }) {
-  const shaOf = (text: string) => createHash("sha256").update(text).digest("hex");
+  const shaOf = (text: string) =>
+    createHash("sha256").update(text).digest("hex");
   const client = {
     repos: {
       repoGetContents: jest.fn(async () => ({
@@ -95,7 +111,11 @@ function riggedService(remote: { text: string }) {
         },
       })),
       repoChangeFiles: jest.fn(
-        async (_o: string, _r: string, body: { files: Array<{ content: string; sha?: string }> }) => {
+        async (
+          _o: string,
+          _r: string,
+          body: { files: Array<{ content: string; sha?: string }> },
+        ) => {
           const op = body.files[0]!;
           if (op.sha !== shaOf(remote.text)) throw prodRace500();
           remote.text = Buffer.from(op.content, "base64").toString("utf8");
@@ -159,7 +179,9 @@ describe("overlapped updates on one unique entry", () => {
       const [a, b] = await Promise.all([attempt("AAA"), attempt("BBB")]);
       const oks = [a, b].filter((r) => r === "ok");
       expect(oks).toHaveLength(1);
-      const blocks = remote.text.split("\n\n").filter((t) => t.includes("2026-03-04"));
+      const blocks = remote.text
+        .split("\n\n")
+        .filter((t) => t.includes("2026-03-04"));
       expect(blocks).toHaveLength(1);
       expect(blocks[0]).toContain(a === "ok" ? "AAA" : "BBB");
     },

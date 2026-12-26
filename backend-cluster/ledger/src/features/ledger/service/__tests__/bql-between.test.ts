@@ -1,8 +1,3 @@
-import { withStockCostLabel } from "@/foundation/rustledger/cost-label-column";
-import {
-  withStockGroupKeys,
-  withStockOrderKeys,
-} from "@/foundation/rustledger/stock-group-keys";
 import { rewriteBqlBetween as rewrite } from "../bql-between";
 
 describe("rewriteBqlBetween (w23-routine/191, w31-routine/298, w31-routine/532)", () => {
@@ -242,35 +237,6 @@ describe("rewriteBqlBetween (w23-routine/191, w31-routine/298, w31-routine/532)"
     "SELECT between_x FROM postings",
   ])("leaves %p alone", (query) => {
     expect(rewrite(query)).toBe(query);
-  });
-
-  it("keeps downstream stock-parity rewrites active after FROM BETWEEN and FROM NOT BETWEEN (w31-routine/513)", () => {
-    for (const clause of [
-      "FROM payee BETWEEN 'A' AND 'Z'",
-      "FROM payee NOT BETWEEN 'A' AND 'Z'",
-      "FROM (payee) BETWEEN ('A') AND ('Z')",
-      "FROM (payee) NOT BETWEEN ('A') AND ('Z')",
-    ]) {
-      const costQuery = rewrite(
-        `SELECT count(*) ${clause} WHERE cost_label = ''`,
-      );
-      expect(withStockCostLabel(costQuery)).not.toBe(costQuery);
-
-      const orderQuery = rewrite(
-        `SELECT units(position) ${clause} ORDER BY 1 DESC LIMIT 3`,
-      );
-      expect(withStockOrderKeys(orderQuery)).toContain(
-        "(currency(units(position))) DESC, (number(units(position))) DESC",
-      );
-
-      const groupQuery = rewrite(
-        `SELECT position, count(*) ${clause} GROUP BY position`,
-      );
-      expect(withStockGroupKeys(groupQuery).query).not.toBe(groupQuery);
-
-      const distinctQuery = rewrite(`SELECT DISTINCT number ${clause}`);
-      expect(withStockGroupKeys(distinctQuery).query).toContain("GROUP BY");
-    }
   });
 
   it("handles deeply nested parentheses in linear time without stack overflow (w31-routine/532)", () => {

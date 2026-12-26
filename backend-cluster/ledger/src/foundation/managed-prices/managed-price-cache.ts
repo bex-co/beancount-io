@@ -138,7 +138,9 @@ async function readHead(
   urlHash: string,
 ): Promise<PriceFeedHead> {
   return (
-    (await cache.get<PriceFeedHead>(CACHE_KEYS.ledger.priceFeedHead(urlHash))) ??
+    (await cache.get<PriceFeedHead>(
+      CACHE_KEYS.ledger.priceFeedHead(urlHash),
+    )) ??
     (await cache.get<PriceFeedHead>(
       CACHE_KEYS.ledger.unvalidatedPriceFeedHead(urlHash),
     )) ??
@@ -290,7 +292,10 @@ export async function resolveManagedPriceFeed(
         lastError: null,
       };
       await writeHead(cache, urlHash, refreshed);
-      log.debug("managed price feed unchanged", { url, revision: previous.revision });
+      log.debug("managed price feed unchanged", {
+        url,
+        revision: previous.revision,
+      });
       return { blob: previous, head: refreshed };
     }
 
@@ -327,7 +332,9 @@ export async function resolveManagedPriceFeed(
         await Promise.all([
           writeHead(cache, urlHash, refreshed),
           previous && previous.revision !== revision
-            ? cache.del(CACHE_KEYS.ledger.priceFeedBlob(urlHash, previous.revision))
+            ? cache.del(
+                CACHE_KEYS.ledger.priceFeedBlob(urlHash, previous.revision),
+              )
             : Promise.resolve(),
         ]);
         log.info("managed price feed refreshed", {

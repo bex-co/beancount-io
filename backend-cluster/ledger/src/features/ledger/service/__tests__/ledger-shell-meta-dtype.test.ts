@@ -30,22 +30,26 @@ describe("meta dtypes on both tables", () => {
   it("reports object for valued meta on both tables", () => {
     // Postings form: pre-stringified engine cells.
     expect(
-      dtypes("SELECT meta FROM postings LIMIT 2", ["meta"], [
-        ['qa-post-key: "post-value"'],
-        [""],
-      ]),
+      dtypes(
+        "SELECT meta FROM postings LIMIT 2",
+        ["meta"],
+        [['qa-post-key: "post-value"'], [""]],
+      ),
     ).toEqual(["object"]);
     // Entries form: dict samples.
-    expect(dtypes("SELECT meta FROM entries LIMIT 2", ["meta"], [
-      [{ "qa-txn-key": "txn-value" }],
-      [{}],
-    ])).toEqual(["object"]);
+    expect(
+      dtypes(
+        "SELECT meta FROM entries LIMIT 2",
+        ["meta"],
+        [[{ "qa-txn-key": "txn-value" }], [{}]],
+      ),
+    ).toEqual(["object"]);
   });
 
   it("reports object for blank and empty meta", () => {
-    expect(dtypes("SELECT meta FROM postings LIMIT 1", ["meta"], [[""]])).toEqual(
-      ["object"],
-    );
+    expect(
+      dtypes("SELECT meta FROM postings LIMIT 1", ["meta"], [[""]]),
+    ).toEqual(["object"]);
     expect(
       dtypes("SELECT meta FROM postings WHERE FALSE", ["meta"], []),
     ).toEqual(["object"]);
@@ -64,9 +68,9 @@ describe("meta dtypes on both tables", () => {
   });
 
   it("sniffs aliases shadowing the meta name", () => {
-    expect(
-      dtypes("SELECT 'x' AS meta LIMIT 1", ["meta"], [["x"]]),
-    ).toEqual(["str"]);
+    expect(dtypes("SELECT 'x' AS meta LIMIT 1", ["meta"], [["x"]])).toEqual([
+      "str",
+    ]);
     expect(
       dtypes("SELECT payee AS meta FROM postings WHERE FALSE", ["meta"], []),
     ).toEqual(["unknown"]);

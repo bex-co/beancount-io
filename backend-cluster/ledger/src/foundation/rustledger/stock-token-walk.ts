@@ -156,7 +156,7 @@ export class TokenWalk {
 }
 
 /** The whitespace stock's lexer skips between a line's tokens. */
-export const SPACE = /[ \t\r]*/y;
+const SPACE = /[ \t\r]*/y;
 
 /**
  * `line`'s tokens as stock's lexer reads them, up to a comment, in a walk. They

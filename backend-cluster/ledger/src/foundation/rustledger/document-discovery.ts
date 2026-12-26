@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
-import { directiveAccounts } from "./auto-accounts";
+import { directiveAccounts } from "./directive-accounts";
 import { decimalValue } from "./decimal-value";
 import { scanDirectives } from "./plugins/collect-plugins";
 import { markGeneratedDirective } from "./plugins/provenance";

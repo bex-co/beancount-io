@@ -1,10 +1,7 @@
 import BigNumber from "bignumber.js";
 import type { DirectiveJson, PostingJson } from "@rustledger/wasm";
 import { perUnitFromTotalCost } from "./total-cost";
-import {
-  normalizeEnginePerUnit,
-  withDecimalContext,
-} from "./decimal-context";
+import { normalizeEnginePerUnit, withDecimalContext } from "./decimal-context";
 import { isUnbookedDirective } from "./plugins/provenance";
 import { isFlowAccount, unitsByCostKey } from "./lot-inventory";
 import { settlePriceDays, type PriceQuote } from "./price-map";

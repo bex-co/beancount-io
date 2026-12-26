@@ -1,0 +1,176 @@
+import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
+import { loadedFiles } from "./source-slice";
+
+/** Where a dated directive starts in the source. */
+interface EntryPosition {
+  file: string;
+  /** One-based line of its header. */
+  line: number;
+}
+
+export interface PlacedEntries {
+  /** The directives in Beancount's order. */
+  directives: DirectiveJson[];
+  /** Where each directive the source writes starts. */
+  positions: ReadonlyMap<DirectiveJson, EntryPosition>;
+}
+
+/** Beancount's `SORT_ORDER`; every other directive sorts as a transaction. */
+const TYPE_RANK: Partial<Record<DirectiveJson["type"], number>> = {
+  open: -2,
+  balance: -1,
+  document: 1,
+  close: 2,
+};
+
+const KEYWORD_TYPES: ReadonlySet<string> = new Set([
+  "open",
+  "close",
+  "commodity",
+  "pad",
+  "balance",
+  "note",
+  "document",
+  "event",
+  "price",
+  "query",
+  "custom",
+]);
+
+const HEADER =
+  /(?:^\uFEFF?|\n)(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ \t]*([a-z]+|\S)/gu;
+
+/** The position of every dated header, per `date|type`, in load order. */
+function writtenPositions(
+  files: FileMap,
+  entryPoint: string,
+): Map<string, EntryPosition[]> {
+  const positions = new Map<string, EntryPosition[]>();
+  for (const file of loadedFiles(files, entryPoint)) {
+    const source = files[file]!;
+    let line = 1;
+    let counted = 0;
+    for (const match of source.matchAll(HEADER)) {
+      const start = match.index + (match[0].startsWith("\n") ? 1 : 0);
+      for (
+        let at = source.indexOf("\n", counted);
+        at !== -1 && at < start;
+        at = source.indexOf("\n", at + 1)
+      ) {
+        line += 1;
+      }
+      counted = start;
+      const [, year, month, day, keyword] = match;
+      const date = `${year}-${month!.padStart(2, "0")}-${day!.padStart(2, "0")}`;
+      const key = `${date}|${KEYWORD_TYPES.has(keyword!) ? keyword : "transaction"}`;
+      const written = positions.get(key);
+      if (written === undefined) positions.set(key, [{ file, line }]);
+      else written.push({ file, line });
+    }
+  }
+  return positions;
+}
+
+/**
+ * The engine's directives in Beancount's order, a day by directive type and
+ * then by line, with the place each is written at. The engine groups a day by
+ * type and file instead, so an account's running balance read otherwise than
+ * the file.
+ *
+ * The engine gives a directive no position. It lists one day's directives of
+ * one type in load order, so each takes the next header of its date and type.
+ * Where their number differs (a plugin added one, or one did not parse), those
+ * directives have no position and follow the day's others of their rank.
+ */
+export function placeEntries(
+  directives: readonly DirectiveJson[],
+  files: FileMap,
+  entryPoint: string,
+): PlacedEntries {
+  const written = writtenPositions(files, entryPoint);
+  const byKey = new Map<string, DirectiveJson[]>();
+  for (const directive of directives) {
+    const key = `${directive.date}|${directive.type}`;
+    const group = byKey.get(key);
+    if (group === undefined) byKey.set(key, [directive]);
+    else group.push(directive);
+  }
+  const positions = new Map<DirectiveJson, EntryPosition>();
+  for (const [key, group] of byKey) {
+    const at = written.get(key);
+    if (at?.length !== group.length) continue;
+    group.forEach((directive, index) => positions.set(directive, at[index]!));
+  }
+  const line = (directive: DirectiveJson) =>
+    positions.get(directive)?.line ?? Infinity;
+  const sorted = [...directives].sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    const rank = (TYPE_RANK[a.type] ?? 0) - (TYPE_RANK[b.type] ?? 0);
+    if (rank !== 0) return rank;
+    const [left, right] = [line(a), line(b)];
+    return left === right ? 0 : left < right ? -1 : 1;
+  });
+  return { directives: sorted, positions };
+}
+
+/** The engine's codes for a transaction it could not book. */
+const BOOKING_CODES: ReadonlySet<string> = new Set([
+  "BOOK",
+  "E3002",
+  "E4001",
+  "E4002",
+  "E4003",
+]);
+
+/** The date and narration a booking error's message ends with. */
+const NAMED_ENTRY = /\((\d{4}-\d\d-\d\d), ("(?:[^"\\]|\\.)*")\)$/su;
+
+/**
+ * The transactions the engine could not book: those its errors are placed in,
+ * or name where they have no position, and any it left a posting of without an
+ * amount. It lists them, so no report may count them.
+ */
+export function unbookedEntries(
+  { directives, positions }: PlacedEntries,
+  errors: readonly BeancountError[],
+): Set<DirectiveJson> {
+  const unbooked = new Set<DirectiveJson>();
+  const transactions = directives.filter(
+    (directive) => directive.type === "transaction",
+  );
+  for (const transaction of transactions) {
+    if (transaction.postings.some(({ units }) => units == null)) {
+      unbooked.add(transaction);
+    }
+  }
+  const byFile = Map.groupBy(
+    transactions.filter((entry) => positions.has(entry)),
+    (entry) => positions.get(entry)!.file,
+  );
+  for (const error of errors) {
+    if (error.code == null || !BOOKING_CODES.has(error.code)) continue;
+    // A file's transactions sorted by date, not line: the nearest above.
+    let found: DirectiveJson | undefined;
+    for (const entry of byFile.get(error.file ?? "") ?? []) {
+      const { line } = positions.get(entry)!;
+      if (
+        line <= (error.line ?? 0) &&
+        (found === undefined || line > positions.get(found)!.line)
+      ) {
+        found = entry;
+      }
+    }
+    const named = NAMED_ENTRY.exec(error.message);
+    if (named === null) {
+      if (found !== undefined) unbooked.add(found);
+      continue;
+    }
+    const names = (entry: DirectiveJson) =>
+      entry.type === "transaction" &&
+      entry.date === named[1] &&
+      JSON.stringify(entry.narration ?? "") === named[2];
+    if (found !== undefined && names(found)) unbooked.add(found);
+    else transactions.filter(names).forEach((entry) => unbooked.add(entry));
+  }
+  return unbooked;
+}

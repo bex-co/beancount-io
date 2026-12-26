@@ -540,7 +540,7 @@ export function globToRegExp(
  * `glob.glob(resolved, recursive=True)` gives, and none for a pattern
  * {@link globToRegExp} does not read.
  */
-export function includeGlobMatches(
+function includeGlobMatches(
   resolved: string,
   paths: readonly string[],
   budget: GlobWorkBudget,

@@ -5,7 +5,7 @@ import {
   resolveIncludeTarget,
 } from "@/foundation/rustledger/file-map-loader";
 import { isIsoDate } from "@/foundation/rustledger/directive-filter";
-import { SKIPPED_LINE_OR_TOKEN_RE } from "@/foundation/rustledger/parseable-files";
+import { SKIPPED_LINE_OR_TOKEN_RE } from "@/foundation/rustledger/tag-lines";
 import { withStrayQuotesMasked } from "@/foundation/rustledger/stray-quotes";
 import { OperationNotAllowedError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
@@ -391,8 +391,7 @@ export async function overlayManagedPrices(
   // it, so the same load re-fetches it unless it was checked moments ago.
   const resolved = await Promise.all(
     sources.map(async (source) => {
-      if (options.refresh)
-        await requestManagedPriceRefresh(source.url, deps);
+      if (options.refresh) await requestManagedPriceRefresh(source.url, deps);
       return resolveManagedPriceFeed(source.url, source.alias, deps);
     }),
   );

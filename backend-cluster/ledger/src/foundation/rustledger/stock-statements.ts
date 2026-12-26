@@ -88,7 +88,7 @@ const STATEMENT_READINGS: Readonly<Record<string, StatementReading>> = {
 };
 
 /** Stock's syntax error on a statement line, and where it stands. */
-export interface StatementSyntaxError {
+interface StatementSyntaxError {
   /** Its column from 0; 0 for an end of line, which is on the next line. */
   column: number;
   /** An unexpected end of the line, which stock places on the next line. */
@@ -108,7 +108,7 @@ export interface StatementSyntaxError {
  * the lexer's. `endsFile` says whether the line is the file's last, with no
  * line break after it.
  */
-export function statementSyntaxError(
+function statementSyntaxError(
   line: string,
   endsFile: boolean,
 ): StatementSyntaxError | undefined {
@@ -141,12 +141,6 @@ export function statementSyntaxError(
     message: `syntax error, unexpected ${found.name}${found.expecting === null ? "" : `, expecting ${found.expecting}`}: ${reading.hint}`,
     shifted: found.shifted,
   };
-}
-
-/** What to write instead of the statement on `line`, or `undefined` for no statement. */
-export function statementHint(line: string): string | undefined {
-  const keyword = STATEMENT_KEYWORD_RE.exec(line)?.[0].toUpperCase();
-  return keyword === undefined ? undefined : STATEMENT_READINGS[keyword]!.hint;
 }
 
 /**

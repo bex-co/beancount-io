@@ -1,7 +1,4 @@
-import { groupByCoverageError } from "@/foundation/rustledger/group-by-coverage-guard";
-import { idColumnError } from "@/foundation/rustledger/id-column-guard";
 import { unquoteBqlColumns } from "../bql-column-quotes";
-import { normalizeBqlQueryForEngine } from "../ledger-shell-service";
 
 /** Single spaces, so the cases read as queries; one test pins the padding. */
 const unquoted = (query: string) =>
@@ -98,19 +95,5 @@ describe("unquoteBqlColumns (w6/025)", () => {
     expect(unquoteBqlColumns('SELECT "meta"[\'x\'], "entry".date')).toBe(
       "SELECT   meta['x'],   entry.date",
     );
-  });
-
-  it("puts quoted columns before the guards", () => {
-    const refused = (query: string) => {
-      const normalized = normalizeBqlQueryForEngine(query);
-      return idColumnError(normalized) ?? groupByCoverageError(normalized);
-    };
-    expect(refused('SELECT "id"')).toBeDefined();
-    expect(refused('SELECT * FROM (SELECT "id")')).toBeDefined();
-    expect(refused('SELECT "account", count(*) GROUP BY "year"')).toBeDefined();
-    expect(
-      refused('SELECT account, count(*) GROUP BY "account"'),
-    ).toBeUndefined();
-    expect(refused('SELECT "id" FROM #prices')).toBeUndefined();
   });
 });

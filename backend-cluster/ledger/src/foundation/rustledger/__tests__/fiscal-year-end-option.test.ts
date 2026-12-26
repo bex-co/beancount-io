@@ -154,18 +154,6 @@ describe("fiscalYearEndOptionErrors (Fava 1.31's errors, at the line)", () => {
       "indented date-glued",
       '  2020-01-01custom "fava-option" "fiscal-year-end" "99-99"',
     ],
-    [
-      "recovered after junk",
-      'junk 2020-01-01 custom "fava-option" "fiscal-year-end" "99-99"',
-    ],
-    [
-      "recovered after tag",
-      '#TODO 2020-01-01 custom "fava-option" "fiscal-year-end" "99-99"',
-    ],
-    [
-      "recovered after option trailer",
-      'option "title" "x" 2020-01-01 custom "fava-option" "fiscal-year-end" "99-99"',
-    ],
   ])(
     "locates %s fava-option error to file:line (w31-routine/568)",
     (_label, written) => {

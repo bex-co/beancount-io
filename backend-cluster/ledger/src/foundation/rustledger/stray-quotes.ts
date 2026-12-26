@@ -179,7 +179,7 @@ function droppedStringAt(
  * and no quote. As a function, it says for an offset whether the tokens there
  * are read, and is asked in order.
  */
-export function readTokens(
+function readTokens(
   source: string,
   from: number,
   to: number,

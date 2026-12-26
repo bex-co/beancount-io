@@ -15,47 +15,44 @@ describe("routeIntegerLiterals", () => {
       "SELECT 9223372036854775807, 'x'",
       "SELECT decimal('9223372036854775807'), 'x'",
     ],
-    [
-      "SELECT int('9007199254740992')",
-      "SELECT decimal('9007199254740992')",
-    ],
-    [
-      "SELECT int('-9007199254740992')",
-      "SELECT decimal('-9007199254740992')",
-    ],
-    [
-      "SELECT int('+9007199254740992')",
-      "SELECT decimal('9007199254740992')",
-    ],
-    [
-      'SELECT int("9007199254740992")',
-      "SELECT decimal('9007199254740992')",
-    ],
+    ["SELECT int('9007199254740992')", "SELECT decimal('9007199254740992')"],
+    ["SELECT int('-9007199254740992')", "SELECT decimal('-9007199254740992')"],
+    ["SELECT int('+9007199254740992')", "SELECT decimal('9007199254740992')"],
+    ['SELECT int("9007199254740992")', "SELECT decimal('9007199254740992')"],
     ["SELECT int(9007199254740992)", "SELECT decimal('9007199254740992')"],
     ["SELECT int(-9007199254740992)", "SELECT decimal('-9007199254740992')"],
     ["SELECT -int(9007199254740992)", "SELECT -decimal('9007199254740992')"],
-    [
-      "SELECT int( '9007199254740992' )",
-      "SELECT decimal('9007199254740992')",
-    ],
-    [
-      "SELECT INT('9007199254740992')",
-      "SELECT decimal('9007199254740992')",
-    ],
+    ["SELECT int( '9007199254740992' )", "SELECT decimal('9007199254740992')"],
+    ["SELECT INT('9007199254740992')", "SELECT decimal('9007199254740992')"],
   ])("routes %p through decimal()", (query, expected) => {
     expect(routeIntegerLiterals(query)).toBe(expected);
   });
 
   it.each([
-    ["SELECT * FROM postings LIMIT 4294967296", "SELECT * FROM postings LIMIT 2147483647"],
-    ["SELECT * FROM postings LIMIT 4294967297", "SELECT * FROM postings LIMIT 2147483647"],
-    ["SELECT * FROM postings LIMIT 9223372036854775807", "SELECT * FROM postings LIMIT 2147483647"],
-    ["SELECT * FROM postings LIMIT 9007199254740992", "SELECT * FROM postings LIMIT 2147483647"],
+    [
+      "SELECT * FROM postings LIMIT 4294967296",
+      "SELECT * FROM postings LIMIT 2147483647",
+    ],
+    [
+      "SELECT * FROM postings LIMIT 4294967297",
+      "SELECT * FROM postings LIMIT 2147483647",
+    ],
+    [
+      "SELECT * FROM postings LIMIT 9223372036854775807",
+      "SELECT * FROM postings LIMIT 2147483647",
+    ],
+    [
+      "SELECT * FROM postings LIMIT 9007199254740992",
+      "SELECT * FROM postings LIMIT 2147483647",
+    ],
     [
       "SELECT * FROM postings LIMIT 79228162514264337593543950336",
       "SELECT * FROM postings LIMIT 2147483647",
     ],
-    ["select * from postings limit 4294967296", "select * from postings limit 2147483647"],
+    [
+      "select * from postings limit 4294967296",
+      "select * from postings limit 2147483647",
+    ],
     [
       "SELECT count(*) FROM (SELECT * FROM postings LIMIT 4294967297)",
       "SELECT count(*) FROM (SELECT * FROM postings LIMIT 2147483647)",

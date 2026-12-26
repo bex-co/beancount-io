@@ -1,4 +1,4 @@
-import { isSkippedLine, withDeclarationsRecovered } from "../parseable-files";
+import { isSkippedLine } from "../tag-lines";
 import { strayQuoteTokens, withStrayQuotesMasked } from "../stray-quotes";
 
 /**
@@ -170,10 +170,7 @@ let lastScan: { source: string; scan: DirectiveScan } | undefined;
  * (w31-routine/099); and a directive's strings may run over several lines (w31-routine/237).
  * A quote stock's lexer reads inside an invalid token opens none, nor does a
  * quote whose string never closes, and a string a tag line opens holds no
- * directive (`withStrayQuotesMasked`, w31-routine/266, w31-routine/269). A directive stock's
- * parser reads past an error on its line is one (`// plugin "…"`, `#off
- * plugin "…"`), and one it refuses for a declaration after its fields
- * (`plugin "…" include "x"`) is none (`withDeclarationsRecovered`, w31-routine/285).
+ * directive (`withStrayQuotesMasked`, w31-routine/266, w31-routine/269).
  * Lines count
  * `\n` breaks, a CRLF's `\r` with its `\n`, as stock's lexer counts them
  * and every caller splits the source: any other `\r` is a space (w31-routine/347).
@@ -193,9 +190,8 @@ export function scanDirectives(source: string): DirectiveScan {
       ({ start, runaway }) => runaway !== true && body[start] === '"',
     ),
   };
-  // Every offset is one in `body`: masking moves nothing, and nor does
-  // reading a declaration stock's parser reads past an error (w31-routine/285).
-  const read = withDeclarationsRecovered(withStrayQuotesMasked(body));
+  // Every offset is one in `body`: masking moves nothing.
+  const read = withStrayQuotesMasked(body);
   let at = 0;
   let line = 1;
   let lineStart = true;
@@ -295,56 +291,4 @@ export function collectLedgerPluginDeclarations(
     name,
     config,
   }));
-}
-
-/** The plugins each of Beancount's bundles runs, in its order (`combine_plugins`). */
-const BUNDLES = new Map([
-  ["beancount.plugins.auto", new Set(["auto_accounts", "implicit_prices"])],
-  [
-    "beancount.plugins.pedantic",
-    new Set([
-      "check_commodity",
-      "coherent_cost",
-      "leafonly",
-      "noduplicates",
-      "nounused",
-      "onecommodity",
-      "sellgains",
-      "unique_prices",
-      "check_drained",
-    ]),
-  ],
-]);
-
-/**
- * Every plugin the entry point runs, in the order stock runs them: a bundle
- * (`auto` or `pedantic`) as the plugins it combines, in its own order and
- * with no config.
- */
-export function beancountPluginSteps(
-  entryPointSource: string | undefined,
-): { name: string; config: string | null }[] {
-  return collectLedgerPluginDeclarations(entryPointSource).flatMap((plugin) => {
-    const bundle = BUNDLES.get(plugin.name);
-    return bundle === undefined
-      ? [plugin]
-      : [...bundle].map((member) => ({
-          name: `beancount.plugins.${member}`,
-          config: null,
-        }));
-  });
-}
-
-/**
- * The config of each run of Beancount's `beancount.plugins.<name>` the entry
- * point declares (`null` without one): its own declarations, and one with no
- * config per bundle that runs it (`auto` or `pedantic`).
- */
-export function beancountPluginRuns(
-  entryPointSource: string | undefined,
-  name: string,
-): (string | null)[] {
-  return beancountPluginSteps(entryPointSource)
-    .filter((step) => step.name === `beancount.plugins.${name}`)
-    .map((step) => step.config);
 }

@@ -495,32 +495,8 @@ describe("budgets Fava 1.31 cannot read (w31-routine/449)", () => {
   // `custom "budget"` entries must retain their file and line on FAVA_BUDGET.
   it.each([
     [
-      "date-glued",
-      '2026-01-01custom "budget" Expenses:Food "bogus-interval" 100 USD',
-    ],
-    [
       "date-glued tight",
       '2026-01-01custom"budget"Expenses:Food"bogus-interval"100USD',
-    ],
-    [
-      "indented",
-      '  2026-01-01 custom "budget" Expenses:Food "bogus-interval" 100 USD',
-    ],
-    [
-      "indented date-glued",
-      '  2026-01-01custom "budget" Expenses:Food "bogus-interval" 100 USD',
-    ],
-    [
-      "recovered after junk",
-      'junk 2026-01-01 custom "budget" Expenses:Food "bogus-interval" 100 USD',
-    ],
-    [
-      "recovered after tag",
-      '#TODO 2026-01-01 custom "budget" Expenses:Food "bogus-interval" 100 USD',
-    ],
-    [
-      "recovered after option trailer",
-      'option "title" "x" 2026-01-01 custom "budget" Expenses:Food "bogus-interval" 100 USD',
     ],
   ])(
     "locates %s budget error to file:line (w31-routine/568)",

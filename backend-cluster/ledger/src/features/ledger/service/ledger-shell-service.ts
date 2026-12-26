@@ -15,7 +15,6 @@ import {
 import { isPrint, stockPrintText } from "@/foundation/rustledger/stock-print";
 import type { CacheHelper } from "@/shared/cache";
 import { BadUserInputError } from "@/shared/errors";
-import { MAX_DROPPED } from "@/foundation/rustledger/stock-integer-arguments";
 import {
   queryResultToShellResult,
   queryResultToText,
@@ -320,12 +319,11 @@ const ENGINE_GAPS: ReadonlyArray<{ match: RegExp; supported: string }> = [
   {
     match: /SUBSTR expects \(string|(?:ROUND|ROOT) second arg must be integer/,
     supported:
-      "This engine takes only an integer value here, and reads an integer computed with +, - or * as a decimal, where stock keeps it an integer. This service wraps the ones it can type: wrap any other (a subquery's column, a metadata value) in int(…).",
+      "This engine takes only an integer value here, and reads an integer computed with +, - or * as a decimal, where stock keeps it an integer. Wrap it in int(…).",
   },
   {
-    // A literal count runs as stock reads it (w31-routine/641).
     match: /ROOT second arg must be a non-negative integer/,
-    supported: `Stock drops that many components from the end. This service answers a literal count from -1 to -${MAX_DROPPED} as stock does (root(account, -1)); for any other, nest parent() once for each component to drop.`,
+    supported: `Stock drops that many components from the end. Nest parent() once for each component to drop.`,
   },
 ];
 

@@ -8,7 +8,9 @@ describe("parseForwardedContext", () => {
   });
 
   it("keeps unknown keys so a new field needs no change here", () => {
-    expect(parseForwardedContext("request-id=a,platform=web,locale=en-US")).toEqual({
+    expect(
+      parseForwardedContext("request-id=a,platform=web,locale=en-US"),
+    ).toEqual({
       "request-id": "a",
       platform: "web",
       locale: "en-US",
@@ -45,9 +47,11 @@ describe("parseForwardedContext", () => {
   });
 
   it("lets the first occurrence of a key win", () => {
-    expect(parseForwardedContext("request-id=first,request-id=second")).toEqual({
-      "request-id": "first",
-    });
+    expect(parseForwardedContext("request-id=first,request-id=second")).toEqual(
+      {
+        "request-id": "first",
+      },
+    );
   });
 
   it("refuses an over-long header outright, before splitting it", () => {

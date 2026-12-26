@@ -1,6 +1,4 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { idColumnError } from "@/foundation/rustledger/id-column-guard";
-import { starAliasError } from "@/foundation/rustledger/star-alias-guard";
 import {
   LedgerShellService,
   normalizeBqlQueryForEngine,
@@ -179,58 +177,6 @@ describe("LedgerShellService column-fold normalization", () => {
   });
 
   it.each([
-    "SELECT DISTINCT * FROM payee LIMIT 1",
-    "SELECT distinct * FROM payee LIMIT 1",
-    "SELECT Distinct * FROM payee LIMIT 1",
-    "select distinct * from payee limit 1",
-    "SELECT * FROM payee WHERE year = 2026 LIMIT 1",
-    "SELECT * FROM payee ORDER BY year LIMIT 1",
-    "SELECT *, date FROM payee LIMIT 1",
-    "SELECT date, * FROM payee LIMIT 1",
-    "SELECT *, balance FROM payee LIMIT 1",
-    "SELECT *, weight FROM payee LIMIT 1",
-    "SELECT DISTINCT *, date FROM payee LIMIT 1",
-  ])(
-    "parenthesizes %s through the full pipeline without tripping idColumnError (w31-routine/496, w31-routine/516)",
-    async (query) => {
-      const expected = query.replace(/\bpayee\b/, "(payee)");
-      await makeService().queryShell({
-        ledgerId: "open_ledger/example",
-        userId: undefined,
-        query,
-      });
-      expect(queryLedgerFilesResult).toHaveBeenLastCalledWith(
-        expect.anything(),
-        "main.beancount",
-        expected,
-        { repoPaths: undefined },
-      );
-      await makeService().queryShellText({
-        ledgerId: "open_ledger/example",
-        userId: undefined,
-        query,
-      });
-      expect(queryLedgerFilesResult).toHaveBeenLastCalledWith(
-        expect.anything(),
-        "main.beancount",
-        expected,
-        { repoPaths: undefined },
-      );
-      expect(idColumnError(normalizeBqlQueryForEngine(query))).toBeUndefined();
-    },
-  );
-
-  it.each([
-    "SELECT *, date FROM payee LIMIT 1",
-    "SELECT date, * FROM payee LIMIT 1",
-    "SELECT *, balance FROM payee LIMIT 1",
-    "SELECT *, weight FROM payee LIMIT 1",
-    "SELECT DISTINCT *, date FROM payee LIMIT 1",
-  ])("does not trip idColumnError for %s (w31-routine/516)", (query) => {
-    expect(idColumnError(normalizeBqlQueryForEngine(query))).toBeUndefined();
-  });
-
-  it.each([
     ["SELECT date FROM TRUE LIMIT 2", "SELECT date FROM (TRUE) LIMIT 2"],
     ["SELECT date FROM FALSE", "SELECT date FROM (FALSE)"],
     ["SELECT date FROM NULL", "SELECT date FROM (NULL)"],
@@ -285,17 +231,4 @@ describe("LedgerShellService column-fold normalization", () => {
       );
     },
   );
-
-  it("still refuses explicit id and aliased star over fold columns (w31-routine/516)", () => {
-    expect(
-      idColumnError(
-        normalizeBqlQueryForEngine("SELECT *, id FROM payee LIMIT 1"),
-      ),
-    ).toBeDefined();
-    expect(
-      starAliasError(
-        normalizeBqlQueryForEngine("SELECT * AS x FROM payee LIMIT 1"),
-      ),
-    ).toBeDefined();
-  });
 });

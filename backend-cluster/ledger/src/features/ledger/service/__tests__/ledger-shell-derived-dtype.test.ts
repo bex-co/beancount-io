@@ -27,15 +27,18 @@ describe("derived column dtypes on empty results", () => {
 
   it("keeps int/set for bare derived columns", () => {
     expect(
-      dtypes(
-        "SELECT id, other_accounts, number FROM postings WHERE FALSE",
-        ["id", "other_accounts", "number"],
-      ),
+      dtypes("SELECT id, other_accounts, number FROM postings WHERE FALSE", [
+        "id",
+        "other_accounts",
+        "number",
+      ]),
     ).toEqual(["int", "set", "Decimal"]);
-    expect(dtypes("SELECT id, accounts FROM entries WHERE FALSE", [
-      "id",
-      "accounts",
-    ])).toEqual(["int", "set"]);
+    expect(
+      dtypes("SELECT id, accounts FROM entries WHERE FALSE", [
+        "id",
+        "accounts",
+      ]),
+    ).toEqual(["int", "set"]);
   });
 
   it("reports unknown for an alias shadowing a derived name", () => {

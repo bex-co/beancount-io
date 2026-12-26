@@ -7,7 +7,13 @@ import {
 describe("extractSelectAliases", () => {
   it.each([
     ["SELECT payee AS number FROM postings", [["number", "payee"]]],
-    ["SELECT payee AS number, date AS d FROM postings", [["number", "payee"], ["d", "date"]]],
+    [
+      "SELECT payee AS number, date AS d FROM postings",
+      [
+        ["number", "payee"],
+        ["d", "date"],
+      ],
+    ],
     ["SELECT upper(payee) AS number FROM postings", [["number", "upper"]]],
     ["SELECT number AS number FROM postings", [["number", "number"]]],
     ["SELECT NULL AS number LIMIT 1", [["number", ""]]],
@@ -23,11 +29,11 @@ describe("extractSelectAliases", () => {
       "SELECT (SELECT max(x) AS m FROM t2) AS outer FROM t1",
       [["outer", "select"]],
     ],
+    ["SELECT a AS x FROM t WHERE b IN (SELECT c AS y FROM u)", [["x", "a"]]],
     [
-      "SELECT a AS x FROM t WHERE b IN (SELECT c AS y FROM u)",
-      [["x", "a"]],
+      "SELECT payee AS p FROM postings GROUP BY p ORDER BY p LIMIT 1",
+      [["p", "payee"]],
     ],
-    ["SELECT payee AS p FROM postings GROUP BY p ORDER BY p LIMIT 1", [["p", "payee"]]],
     ["SELECT 'a, b' AS s FROM postings", [["s", "'"]]],
     ["SELECT 'number' AS number FROM postings", [["number", "'"]]],
     ["SELECT payee AS p /* FROM nowhere */ FROM postings", [["p", "payee"]]],
@@ -103,7 +109,8 @@ describe("bare clause-keyword aliases (w31-routine/545)", () => {
   );
 
   it("preserves meta aliases after AS from for metadata key ordering and object dtype", () => {
-    const query = "SELECT date AS from, meta AS m, commodity_meta(currency) AS cm LIMIT 1";
+    const query =
+      "SELECT date AS from, meta AS m, commodity_meta(currency) AS cm LIMIT 1";
     const info = extractSelectAliasInfo(query);
     expect([...info.roots]).toEqual([
       ["from", "date"],
@@ -152,7 +159,9 @@ describe("bare clause-keyword aliases (w31-routine/545)", () => {
       ["number", "payee"],
     ]);
     expect([
-      ...extractSelectAliases("SELECT as AS as FROM (SELECT account AS as) LIMIT 1"),
+      ...extractSelectAliases(
+        "SELECT as AS as FROM (SELECT account AS as) LIMIT 1",
+      ),
     ]).toEqual([["as", "as"]]);
     expect([
       ...extractSelectAliases("SELECT date AS from, payee AS number;"),

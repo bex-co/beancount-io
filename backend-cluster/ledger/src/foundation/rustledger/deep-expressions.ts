@@ -154,8 +154,3 @@ export function deepExpressions(source: string): DeepExpression[] {
   }
   return found;
 }
-
-/** What the scan reports at a number expression nested past the limit. */
-export const DEEP_EXPRESSION_MESSAGE = `Number expression nested more than ${MAX_EXPRESSION_DEPTH} levels deep`;
-export const DEEP_EXPRESSION_HINT =
-  "each ( and each sign before a number opens a level until the number is read; write the number the expression comes to. Until then the entry that holds it is dropped";

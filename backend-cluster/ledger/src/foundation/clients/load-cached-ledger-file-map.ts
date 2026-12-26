@@ -366,26 +366,23 @@ async function evictSupersededFileMap(
   sha: string,
 ): Promise<void> {
   const headKey = CACHE_KEYS.ledger.fileMapHeadSha(owner, repo);
-  await lock.acquire(
-    `${FILE_MAP_HEAD_LOCK_PREFIX}${headKey}`,
-    async () => {
-      const previousSha = await cacheHelper.get<string>(headKey);
-      if (previousSha === sha) return;
+  await lock.acquire(`${FILE_MAP_HEAD_LOCK_PREFIX}${headKey}`, async () => {
+    const previousSha = await cacheHelper.get<string>(headKey);
+    if (previousSha === sha) return;
 
-      if (previousSha !== undefined) {
-        // A slow read of old SHA A can finish after a push and a fast read of
-        // new SHA B. Re-resolve HEAD inside the serialized pointer update; if A
-        // is stale, it may populate A's immutable cache key for its own caller
-        // but must not evict B or repoint the repo marker backward.
-        const currentHead = await resolveHeadSha(client, owner, repo);
-        if (currentHead !== sha) return;
-        await cacheHelper.del(
-          CACHE_KEYS.ledger.fileMapBySha(owner, repo, previousSha),
-        );
-      }
-      // The pointer outlives the FileMap TTL so a later HEAD move still finds
-      // the superseded SHA to delete.
-      await cacheHelper.set(headKey, sha, 2 * TTL.HOUR_24);
-    },
-  );
+    if (previousSha !== undefined) {
+      // A slow read of old SHA A can finish after a push and a fast read of
+      // new SHA B. Re-resolve HEAD inside the serialized pointer update; if A
+      // is stale, it may populate A's immutable cache key for its own caller
+      // but must not evict B or repoint the repo marker backward.
+      const currentHead = await resolveHeadSha(client, owner, repo);
+      if (currentHead !== sha) return;
+      await cacheHelper.del(
+        CACHE_KEYS.ledger.fileMapBySha(owner, repo, previousSha),
+      );
+    }
+    // The pointer outlives the FileMap TTL so a later HEAD move still finds
+    // the superseded SHA to delete.
+    await cacheHelper.set(headKey, sha, 2 * TTL.HOUR_24);
+  });
 }

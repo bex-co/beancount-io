@@ -26,7 +26,8 @@ type ManagedPriceFetchResult =
   | { kind: "fetched"; text: string; etag: string | null }
   | {
       kind: "failed";
-      reason: "timeout" | "network" | "redirect" | "http" | "too-large" | "not-utf8";
+      reason:
+        "timeout" | "network" | "redirect" | "http" | "too-large" | "not-utf8";
       message: string;
     };
 
@@ -139,7 +140,13 @@ const MANAGED_PRICE_METADATA_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /** Header comments (`; key: value`) the validator records when present. */
-const HEADER_KEYS = new Set(["alias", "commodity", "quote", "source", "revision"]);
+const HEADER_KEYS = new Set([
+  "alias",
+  "commodity",
+  "quote",
+  "source",
+  "revision",
+]);
 
 // Separators are spaces and tabs only, as Beancount's lexer accepts: `\s`
 // would also admit NBSP and other Unicode whitespace, validating a body the
@@ -211,7 +218,8 @@ export function validateManagedPriceText(text: string): ManagedPriceValidation {
   if (bareCr) {
     return {
       ok: false,
-      reason: "a carriage return without a line feed (lines must end in LF or CRLF)",
+      reason:
+        "a carriage return without a line feed (lines must end in LF or CRLF)",
       line: text.slice(0, bareCr.index).split("\n").length,
     };
   }
@@ -256,7 +264,11 @@ export function validateManagedPriceText(text: string): ManagedPriceValidation {
         base.length > MAX_COMMODITY_LENGTH ||
         quote.length > MAX_COMMODITY_LENGTH
       ) {
-        return { ok: false, reason: "commodity name too long", line: lineNumber };
+        return {
+          ok: false,
+          reason: "commodity name too long",
+          line: lineNumber,
+        };
       }
       if (number.length > MAX_NUMBER_LENGTH || Number(number) <= 0) {
         return {

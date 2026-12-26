@@ -4,8 +4,6 @@ import {
   deriveBeancountOptions,
   validityOptionLines,
 } from "../beancount-options";
-import { marksClosingPostings } from "../check-closing";
-import { stockSyntaxErrors } from "../stock-syntax-errors";
 import {
   scanInferredToleranceDefaults,
   scanInferToleranceFromCost,
@@ -103,52 +101,6 @@ const SCANNERS: Array<
       'option "inferred_tolerance_default" "USD:0.05"',
       'option "tolerance_multiplier" "0.7"',
     ],
-  ],
-  [
-    "allow_pipe_separator (stock-syntax-errors scanDirectives)",
-    (line) => [
-      line('option "allow_pipe_separator" "TRUE"'),
-      "2026-01-01 open Assets:Cash USD",
-      "2026-01-01 open Expenses:Food USD",
-      "",
-      '2026-01-02 * "shop" | "lunch"',
-      "  Expenses:Food  10 USD",
-      "  Assets:Cash  -10 USD",
-    ],
-    (text) =>
-      stockSyntaxErrors({ "main.bean": text }, "main.bean").map(
-        (error) => `${error.line} ${error.message}`,
-      ),
-    [],
-  ],
-  [
-    "allow_pipe_separator glued/escaped (stock-syntax-errors scanDirectives)",
-    (line) => [
-      line('option"allow_pipe_separat\\or""\\TRUE"'),
-      "2026-01-01 open Assets:Cash USD",
-      "2026-01-01 open Expenses:Food USD",
-      "",
-      '2026-01-02 * "shop" | "lunch"',
-      "  Expenses:Food  10 USD",
-      "  Assets:Cash  -10 USD",
-    ],
-    (text) =>
-      stockSyntaxErrors({ "main.bean": text }, "main.bean").map(
-        (error) => `${error.line} ${error.message}`,
-      ),
-    [],
-  ],
-  [
-    "a closing posting check_closing checks (check-closing CLOSING_LINE)",
-    (line) => [
-      'plugin "beancount.plugins.check_closing"',
-      '2024-01-02 * "pay"',
-      "  Liabilities:Loan  50 USD",
-      line('    closing: "yes"'),
-      "  Assets:Cash  -50 USD",
-    ],
-    (text) => marksClosingPostings({ "main.bean": text }, "main.bean"),
-    true,
   ],
   [
     "where a routed include goes (routed-includes INCLUDE_LINE_RE)",

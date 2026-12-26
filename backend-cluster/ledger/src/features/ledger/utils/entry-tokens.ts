@@ -1,4 +1,4 @@
-import { isSkippedLine } from "@/foundation/rustledger/parseable-files";
+import { isSkippedLine } from "@/foundation/rustledger/tag-lines";
 import {
   DATED_HEADER_TOKEN,
   SOURCE_DATE,

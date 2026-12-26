@@ -5,7 +5,6 @@ import {
   resolveIncludeTarget,
 } from "../file-map-loader";
 import { withGlobIncludesListed, withGlobIncludesRead } from "../glob-includes";
-import { parseableFiles } from "../parseable-files";
 import { loadedFiles } from "../source-slice";
 
 /**
@@ -32,14 +31,14 @@ function ledger(includes: string[], paths: string[]): FileMap {
 const unclassed = (target: string) => target.replace(/\[(.)\]/gu, "$1");
 
 /**
- * What the engine loads from `parseableFiles(files)`, read the way it reads a
+ * What the engine loads from `withGlobIncludesListed(files)`, read the way it reads a
  * literal include: from the including file's folder, or from the root after a
  * `/`. A file read twice is listed twice, as the engine reports it. A glob
  * still left for the engine's own matcher fails the test, and a target behind
  * a NUL is one it reports as matching nothing, as written.
  */
 function handed(files: FileMap) {
-  const parseable = parseableFiles(files, "main.bean");
+  const parseable = withGlobIncludesListed(files, "main.bean");
   const loads: string[] = [];
   const unmatched: string[] = [];
   const read = new Set<string>();
@@ -134,7 +133,7 @@ describe("a glob include is handed to the engine as Beancount loads it", () => {
       "txns/a.bean",
     ]);
     const literal = ledger(["txns/a.bean"], paths);
-    expect(parseableFiles(literal, "main.bean")).toBe(literal);
+    expect(withGlobIncludesListed(literal, "main.bean")).toBe(literal);
   });
 
   it("reads a glob from the folder of the file that writes it", () => {
@@ -161,7 +160,7 @@ describe("a glob include is handed to the engine as Beancount loads it", () => {
     );
     files["main.bean"] +=
       'include "txns/*.bean" ; all of them\ninclude "txns/nothing*.bean"\n';
-    const parseable = parseableFiles(files, "main.bean");
+    const parseable = withGlobIncludesListed(files, "main.bean");
     expect(parseable["main.bean"]!.split("\n")).toEqual([
       "2026-01-01 open Assets:Cash USD",
       "2026-01-01 open Expenses:Food",
@@ -187,7 +186,7 @@ describe("a glob include is handed to the engine as Beancount loads it", () => {
       ["txns/a.bean"],
     );
     files["draft.bean"] = 'include "txns/*.bean"\n';
-    const parseable = parseableFiles(files, "main.bean");
+    const parseable = withGlobIncludesListed(files, "main.bean");
     expect(parseable["main.bean"]).toContain(
       'include "https://example.com/prices?x=*"\n',
     );
@@ -223,7 +222,7 @@ describe("a glob include is handed to the engine as Beancount loads it", () => {
     for (const source of cases) {
       const files: FileMap = { "main.bean": source };
       expect(withGlobIncludesListed(files, "main.bean")).toBe(files);
-      const parseable = parseableFiles(files, "main.bean");
+      const parseable = withGlobIncludesListed(files, "main.bean");
       expect(parseable["main.bean"]).not.toContain("\0");
       expect(parseable["main.bean"]).not.toContain("[*]");
       expect(Object.keys(parseable)).toEqual(["main.bean"]);
@@ -239,7 +238,7 @@ describe("a glob include is handed to the engine as Beancount loads it", () => {
     expect(loaded.loads).toEqual(["main.bean", "txns/a.bean"]);
     expect(loaded.sources).toEqual(["main.bean", "txns/a.bean"]);
     expect(
-      parseableFiles(withFollowUp, "main.bean")["main.bean"],
+      withGlobIncludesListed(withFollowUp, "main.bean")["main.bean"],
     ).not.toContain("[*]");
   });
 
@@ -261,42 +260,9 @@ describe("a glob include is handed to the engine as Beancount loads it", () => {
       "txns/a.bean": tx("txns/a.bean"),
     };
     expect(withGlobIncludesListed(files, "main.bean")).toBe(files);
-    const parseable = parseableFiles(files, "main.bean");
+    const parseable = withGlobIncludesListed(files, "main.bean");
     expect(Object.keys(parseable).sort()).toEqual(["main.bean", "txns/a.bean"]);
     expect(parseable["main.bean"]!.split("\n")[3]).toBe("");
-  });
-
-  // w31-routine/560: recovered glob includes must run through
-  // `withGlobIncludesListed` after declaration recovery so Beancount's glob
-  // semantics (and unmatched `**` reporting) apply instead of raw rustledger.
-  it("expands recovered glob includes under Beancount glob semantics", () => {
-    const tree = ["txns/a.bean", "txns/sub/b.bean", "txns/.hidden.bean"];
-    const recoveredForms = [
-      '// include "txns/*.bean"',
-      '#review include "txns/*.bean"',
-      'option "title" "t" include "txns/*.bean"',
-      '2026-01-31 include "txns/*.bean"',
-      'include "nope/*.bean" include "txns/*.bean"',
-      '2026-01-02 * "x"\n  Assets:Cash -5.00 USD include "txns/*.bean"',
-    ];
-    for (const line of recoveredForms) {
-      const files: FileMap = { "main.bean": `${MAIN}${line}\n` };
-      for (const path of tree) files[path] = tx(path);
-      const loaded = handed(files);
-      expect(loaded.loads).toEqual(["main.bean", "txns/a.bean"]);
-      expect(loaded.sources).toEqual(["main.bean", "txns/a.bean"]);
-      expect(loaded.unmatched).toEqual([]);
-    }
-
-    for (const line of [
-      '// include "qa-20261214/**.bean"',
-      '#review include "qa-20261214/**.bean"',
-    ]) {
-      const files: FileMap = { "main.bean": `${MAIN}${line}\n` };
-      const loaded = handed(files);
-      expect(loaded.loads).toEqual(["main.bean"]);
-      expect(loaded.unmatched).toEqual(["qa-20261214/**.bean"]);
-    }
   });
 });
 

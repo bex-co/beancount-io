@@ -1,10 +1,7 @@
 import BigNumber from "bignumber.js";
 import type { AmountValue, DirectiveJson, PostingJson } from "@rustledger/wasm";
 import { perUnitFromTotalCost } from "./total-cost";
-import {
-  normalizeEnginePerUnit,
-  withDecimalContext,
-} from "./decimal-context";
+import { normalizeEnginePerUnit, withDecimalContext } from "./decimal-context";
 import { firstAndLastDate } from "./interval-series";
 import { shiftIsoDate } from "./utc-date";
 
@@ -119,7 +116,10 @@ function multiplyScaled(
   left: ScaledDecimal,
   right: ScaledDecimal,
 ): ScaledDecimal {
-  return withDecimalContext(left.value.times(right.value), left.scale + right.scale);
+  return withDecimalContext(
+    left.value.times(right.value),
+    left.scale + right.scale,
+  );
 }
 
 function negateScaled(decimal: ScaledDecimal): ScaledDecimal {
@@ -722,7 +722,9 @@ function conversions(
   const lastDate = previousDay(date);
   // Negated residual, at a zero price in the conversion currency.
   const postings: PostingJson[] = nonZero
-    .sort((a, b) => (a.currency < b.currency ? -1 : a.currency > b.currency ? 1 : 0))
+    .sort((a, b) =>
+      a.currency < b.currency ? -1 : a.currency > b.currency ? 1 : 0,
+    )
     .map((position) => ({
       account: conversionAccount,
       units: {
@@ -754,10 +756,7 @@ function conversions(
 
 function describeBalance(positions: Position[]): string {
   return positions
-    .map(
-      (position) =>
-        `${formatScaled(position.number)} ${position.currency}`,
-    )
+    .map((position) => `${formatScaled(position.number)} ${position.currency}`)
     .join(", ");
 }
 

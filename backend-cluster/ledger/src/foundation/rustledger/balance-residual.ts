@@ -29,16 +29,13 @@ export function subtractDecimal(got: string, expected: string): string {
  * `Decimal` subtracts it, and "too much" when the account holds more than
  * the assertion says, "too little" otherwise.
  */
-export function stockResidual(got: string, expected: string): string {
+function stockResidual(got: string, expected: string): string {
   const diff = subtractDecimal(got, expected);
   return `${diff.replace(/^-/, "")} ${new BigNumber(diff).isGreaterThan(0) ? "too much" : "too little"}`;
 }
 
 /** WASM exposes the amounts in these two codes' diagnostic text only. */
-export function failedBalance(
-  message: string,
-  code: string | null | undefined,
-) {
+function failedBalance(message: string, code: string | null | undefined) {
   const pattern =
     code === "E2001"
       ? ENGINE_FAILED
@@ -50,20 +47,6 @@ export function failedBalance(
   const [whole, head, account, expected, currency, got, gotCurrency] = match;
   if (gotCurrency !== currency) return undefined;
   return { whole, head, account, expected, currency, got };
-}
-
-export function balanceFailureHint(
-  message: string,
-  code: string | null,
-  date: string | undefined,
-): string | undefined {
-  const balance = failedBalance(message, code);
-  if (!balance) return undefined;
-  const { account, got, expected, currency } = balance;
-  const diff = subtractDecimal(got, expected);
-  const direction = diff.startsWith("-") ? "less" : "more";
-  const day = date ?? "the assertion date";
-  return `${account} has ${diff.replace(/^-/, "")} ${currency} ${direction} than asserted at the start of ${day}. Correct the assertion or add missing transactions before ${day}. For a statement closing balance, use the day after the statement ends.`;
 }
 
 /**

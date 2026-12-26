@@ -44,7 +44,6 @@ import {
   directiveToText,
   entryBalances,
   entryDocumentFiles,
-  filesAsStockLexes,
   filterDirectivesAsync,
   matchesJournalDisplayFilters,
   findEntrySliceAsync,
@@ -627,11 +626,7 @@ function documentFilesOf(
 ): Map<DirectiveJson, EntryDocumentFiles> {
   let written: WrittenMeta | undefined;
   return entryDocumentFiles(directives, (directive, key, account) =>
-    (written ??= writtenMetaInSource(filesAsStockLexes(files)))(
-      directive,
-      key,
-      account,
-    ),
+    (written ??= writtenMetaInSource(files))(directive, key, account),
   );
 }
 
@@ -1507,10 +1502,7 @@ export class LedgerJournalService {
     const { ledgerId, userId, query } = params;
     const { limit, offset } = journalPage(query, {});
     const ledger = await this.loadFileMap(ledgerId, userId);
-    const rootPlan = plaintextJournalRoots(
-      filesAsStockLexes(ledger.files),
-      ledger.entryPoint,
-    );
+    const rootPlan = plaintextJournalRoots(ledger.files, ledger.entryPoint);
     const snapshot = await this.loadSnapshot(
       ledger,
       query?.filter,

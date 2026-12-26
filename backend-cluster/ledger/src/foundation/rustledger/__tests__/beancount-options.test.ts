@@ -34,60 +34,6 @@ const DEFAULT_OPTIONS: BeancountOptionsPublic = {
 };
 
 describe("deriveBeancountOptions", () => {
-  // w31-routine/285: stock's parser reads an option after a token it refuses.
-  it("applies an option read past an error on its line", () => {
-    expect(
-      deriveBeancountOptions({
-        title: null,
-        operatingCurrencies: [],
-        source:
-          '// option "name_assets" "Activos"\nTODO: option "render_commas" "FALSE"\n',
-      }),
-    ).toEqual({
-      ...DEFAULT_OPTIONS,
-      name_assets: "Activos",
-      render_commas: false,
-    });
-  });
-
-  // w31-routine/287: and after a date in front of it, or a directive on its line.
-  it("applies an option read past a dated line's error", () => {
-    expect(
-      deriveBeancountOptions({
-        title: null,
-        operatingCurrencies: [],
-        source:
-          '2026-01-31 option "name_assets" "Activos"\n2026-02-01 * "a" option "render_commas" "FALSE"\n',
-      }),
-    ).toEqual({
-      ...DEFAULT_OPTIONS,
-      name_assets: "Activos",
-      render_commas: false,
-    });
-  });
-
-  // w31-routine/289: and run onto an indented line of a dated directive.
-  it("applies an option run onto a posting's or a metadata line", () => {
-    expect(
-      deriveBeancountOptions({
-        title: null,
-        operatingCurrencies: [],
-        source: [
-          '2026-02-01 * "a"',
-          '  Assets:Cash -5.00 USD option "name_assets" "Activos"',
-          "",
-          "2026-02-02 open Assets:Q",
-          '  ref: "x" option "render_commas" "FALSE"',
-          "",
-        ].join("\n"),
-      }),
-    ).toEqual({
-      ...DEFAULT_OPTIONS,
-      name_assets: "Activos",
-      render_commas: false,
-    });
-  });
-
   it.each(["constructor", "valueOf", "hasOwnProperty", "__proto__"])(
     "ignores unknown Object.prototype option %s",
     (name) => {
@@ -689,21 +635,6 @@ describe("aggregateOperatingCurrencies", () => {
     ).toEqual(["CAD"]);
   });
 
-  // w31-routine/285: stock's parser reads an option after a token it refuses, and
-  // drops one with a declaration after its fields.
-  it("reads an included file's option read past an error, as stock does", () => {
-    expect(
-      aggregateOperatingCurrencies(
-        [],
-        {
-          "main.bean": 'include "settings.bean"\n',
-          "settings.bean": `// ${option("EUR")}\n${option("CAD")} include "x.bean"\n`,
-        },
-        "main.bean",
-      ),
-    ).toEqual(["EUR"]);
-  });
-
   it("appends an included file's currency to the entry file's", () => {
     expect(
       aggregateOperatingCurrencies(
@@ -859,23 +790,5 @@ describe("entryPointOptionLines", () => {
         ].join("\n"),
       ),
     ).toEqual(['option "name_liabilities" "Pasivos"']);
-  });
-
-  it("preserves multiline, escaped, BOM-prefixed, and recovered options as single lines", () => {
-    expect(
-      entryPointOptionLines(
-        [
-          '\uFEFFoption "title" "Line 1',
-          'Line\t2\\\\3\\"4"',
-          'option "na\\me_assets" "Activos"',
-          '// option "render_commas" "FALSE"',
-          "",
-        ].join("\r\n"),
-      ),
-    ).toEqual([
-      'option "title" "Line 1\\r\\nLine\\t2\\\\3\\"4"',
-      'option "name_assets" "Activos"',
-      'option "render_commas" "FALSE"',
-    ]);
   });
 });

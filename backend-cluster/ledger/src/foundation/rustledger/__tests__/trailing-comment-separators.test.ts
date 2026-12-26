@@ -4,7 +4,6 @@ import {
   aggregateOperatingCurrencies,
   deriveBeancountOptions,
 } from "../beancount-options";
-import { marksClosingPostings } from "../check-closing";
 import {
   scanInferredToleranceDefaults,
   scanToleranceMultiplier,
@@ -58,24 +57,6 @@ const SCANNERS: Array<
         "main.bean",
       ),
     ["EUR"],
-  ],
-  [
-    "a closing posting check_closing checks (check-closing CLOSING_LINE)",
-    (char) =>
-      marksClosingPostings(
-        {
-          "main.bean": [
-            'plugin "beancount.plugins.check_closing"',
-            '2024-01-02 * "pay"',
-            "  Liabilities:Loan  50 USD",
-            commented('    closing: "yes"', char),
-            "  Assets:Cash  -50 USD",
-            "",
-          ].join("\n"),
-        },
-        "main.bean",
-      ),
-    true,
   ],
   [
     "inferred_tolerance_default (tolerance-options)",

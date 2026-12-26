@@ -1,6 +1,17 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { collectSourceFiles, UNDECODABLE_SOURCE } from "./file-map-loader";
 
+/** `files` with each undecodable one empty, so the engine reads no marker. */
+export function withoutUndecodableSources(files: FileMap): FileMap {
+  if (!Object.values(files).includes(UNDECODABLE_SOURCE)) return files;
+  return Object.fromEntries(
+    Object.entries(files).map(([path, source]) => [
+      path,
+      source === UNDECODABLE_SOURCE ? "" : source,
+    ]),
+  );
+}
+
 /** One error per undecodable file the entry point's includes reach. */
 export function reportUndecodableSources(
   errors: BeancountError[],

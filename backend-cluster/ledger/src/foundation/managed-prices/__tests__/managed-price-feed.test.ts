@@ -56,20 +56,32 @@ describe("validateManagedPriceText", () => {
   });
 
   it.each([
-    ["a transaction", '2026-09-15 * "Coffee"\n  Assets:Cash -1 USD\n  Expenses:Food 1 USD\n', 1],
+    [
+      "a transaction",
+      '2026-09-15 * "Coffee"\n  Assets:Cash -1 USD\n  Expenses:Food 1 USD\n',
+      1,
+    ],
     ["an open", "2026-09-15 open Assets:Cash USD\n", 1],
     ["an option", 'option "operating_currency" "EUR"\n', 1],
     ["a plugin", 'plugin "beancount.plugins.auto"\n', 1],
     ["a nested include", 'include "other.bean"\n', 1],
     ["a pushtag", "pushtag #x\n", 1],
-    ["an unknown metadata key", "2026-09-15 price BTC 1 USD\n  note: \"x\"\n", 2],
-    ["a metadata value that is not a literal", '2026-09-15 price BTC 1 USD\n  price-source: Assets:Cash\n', 2],
+    ["an unknown metadata key", '2026-09-15 price BTC 1 USD\n  note: "x"\n', 2],
+    [
+      "a metadata value that is not a literal",
+      "2026-09-15 price BTC 1 USD\n  price-source: Assets:Cash\n",
+      2,
+    ],
     ["a zero price", "2026-09-15 price BTC 0 USD\n", 1],
     ["a negative price", "2026-09-15 price BTC -5 USD\n", 1],
     ["exponent notation", "2026-09-15 price BTC 1e5 USD\n", 1],
     ["an impossible date", "2026-02-30 price BTC 1 USD\n", 1],
     ["a self-quote", "2026-09-15 price USD 1 USD\n", 1],
-    ["mixed pairs", "2026-09-15 price BTC 1 USD\n2026-09-15 price ETH 1 USD\n", 2],
+    [
+      "mixed pairs",
+      "2026-09-15 price BTC 1 USD\n2026-09-15 price ETH 1 USD\n",
+      2,
+    ],
   ])("rejects %s", (_label, text, line) => {
     const result = validateManagedPriceText(`${GOOD}${text}`);
     expect(result.ok).toBe(false);
@@ -95,7 +107,9 @@ describe("validateManagedPriceText", () => {
 
   it("rejects metadata that precedes any price directive", () => {
     expect(
-      validateManagedPriceText('  provisional: TRUE\n2026-09-15 price BTC 1 USD\n'),
+      validateManagedPriceText(
+        "  provisional: TRUE\n2026-09-15 price BTC 1 USD\n",
+      ),
     ).toMatchObject({
       ok: false,
       reason: "metadata without a preceding price directive",
@@ -107,8 +121,16 @@ describe("validateManagedPriceText", () => {
   // and reads an indented line after either as `unexpected INDENT` (w5/629).
   it.each([
     ["a blank line", '2026-09-15 price BTC 1 USD\n\n  observed-at: "x"\n', 3],
-    ["a whitespace-only line", '2026-09-15 price BTC 1 USD\n \t\n  observed-at: "x"\n', 3],
-    ["a column-0 comment", '2026-09-15 price BTC 1 USD\n; note\n  observed-at: "x"\n', 3],
+    [
+      "a whitespace-only line",
+      '2026-09-15 price BTC 1 USD\n \t\n  observed-at: "x"\n',
+      3,
+    ],
+    [
+      "a column-0 comment",
+      '2026-09-15 price BTC 1 USD\n; note\n  observed-at: "x"\n',
+      3,
+    ],
   ])("rejects metadata after %s", (_label, text, line) => {
     expect(validateManagedPriceText(text)).toMatchObject({
       ok: false,
@@ -119,7 +141,9 @@ describe("validateManagedPriceText", () => {
 
   it("rejects an indented comment before the first price", () => {
     expect(
-      validateManagedPriceText("; alias: BTC-USD\n  ; note\n2026-09-15 price BTC 1 USD\n"),
+      validateManagedPriceText(
+        "; alias: BTC-USD\n  ; note\n2026-09-15 price BTC 1 USD\n",
+      ),
     ).toMatchObject({
       ok: false,
       reason: "indented comment without a preceding price directive",
@@ -140,18 +164,27 @@ describe("validateManagedPriceText", () => {
   // A lone CR ends no line for rustledger or Beancount: the body parsed as
   // `unexpected input`, keeping only the first price (w5/844).
   it.each([
-    ['2026-09-10 price BTC 70000 USD\r  observed-at: "2026-09-10T00:00:00Z"\n', 1],
-    ["; alias: BTC-USD\n2026-09-10 price BTC 70000 USD\r2026-09-11 price BTC 71000 USD\r", 2],
+    [
+      '2026-09-10 price BTC 70000 USD\r  observed-at: "2026-09-10T00:00:00Z"\n',
+      1,
+    ],
+    [
+      "; alias: BTC-USD\n2026-09-10 price BTC 70000 USD\r2026-09-11 price BTC 71000 USD\r",
+      2,
+    ],
   ])("rejects a carriage return without a line feed: %j", (text, line) => {
     expect(validateManagedPriceText(text)).toEqual({
       ok: false,
-      reason: "a carriage return without a line feed (lines must end in LF or CRLF)",
+      reason:
+        "a carriage return without a line feed (lines must end in LF or CRLF)",
       line,
     });
   });
 
   it("still accepts CRLF line endings", () => {
-    const result = validateManagedPriceText("; alias: BTC-USD\r\n2026-09-10 price BTC 70000 USD\r\n");
+    const result = validateManagedPriceText(
+      "; alias: BTC-USD\r\n2026-09-10 price BTC 70000 USD\r\n",
+    );
     expect(result.ok).toBe(true);
   });
 
@@ -171,12 +204,18 @@ describe("validateManagedPriceText", () => {
       validateManagedPriceText(
         "; commodity: ETH\n; quote: USD\n2026-09-15 price BTC 1 USD\n",
       ),
-    ).toMatchObject({ ok: false, reason: expect.stringContaining("header commodity ETH") });
+    ).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("header commodity ETH"),
+    });
     expect(
       validateManagedPriceText(
         "; commodity: BTC\n; quote: EUR\n2026-09-15 price BTC 1 USD\n",
       ),
-    ).toMatchObject({ ok: false, reason: expect.stringContaining("header quote EUR") });
+    ).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("header quote EUR"),
+    });
   });
 
   it("accepts a bare feed with no header comments and no metadata", () => {
@@ -295,7 +334,10 @@ describe("fetchManagedPriceFeed", () => {
       },
     );
     expect(result).toEqual({ kind: "not-modified" });
-    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
     expect(init.headers).toEqual({
       accept: "text/plain",
       "user-agent": "beancount-ledger-v2 managed-prices",
@@ -310,7 +352,10 @@ describe("fetchManagedPriceFeed", () => {
       ...options,
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
-    const [, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
     expect(init.headers).toEqual({
       accept: "text/plain",
       "user-agent": "beancount-ledger-v2 managed-prices",
@@ -364,24 +409,27 @@ describe("fetchManagedPriceFeed", () => {
     [404, "http"],
     [429, "http"],
     [500, "http"],
-  ])("fails a %s response as %s without reading a body", async (status, reason) => {
-    const fetchImpl = async () =>
-      response(status, "x", status === 429 ? { "retry-after": "30" } : {});
-    const result = await fetchManagedPriceFeed("https://x/prices/A", {
-      ...options,
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-    });
-    expect(result).toMatchObject({ kind: "failed", reason });
-    if (result.kind === "failed") {
-      expect(result.message).toBe(
-        status === 429
-          ? "HTTP 429 (retry after 30)"
-          : reason === "redirect"
-            ? `redirects are not followed (HTTP ${status})`
-            : `HTTP ${status}`,
-      );
-    }
-  });
+  ])(
+    "fails a %s response as %s without reading a body",
+    async (status, reason) => {
+      const fetchImpl = async () =>
+        response(status, "x", status === 429 ? { "retry-after": "30" } : {});
+      const result = await fetchManagedPriceFeed("https://x/prices/A", {
+        ...options,
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      });
+      expect(result).toMatchObject({ kind: "failed", reason });
+      if (result.kind === "failed") {
+        expect(result.message).toBe(
+          status === 429
+            ? "HTTP 429 (retry after 30)"
+            : reason === "redirect"
+              ? `redirects are not followed (HTTP ${status})`
+              : `HTTP ${status}`,
+        );
+      }
+    },
+  );
 
   it("stops reading past the byte cap", async () => {
     const fetchImpl = async () => response(200, "x".repeat(2048));

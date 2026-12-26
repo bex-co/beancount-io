@@ -1,6 +1,5 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import type { FavaOptionsPublic } from "@/foundation/ledger-api-types";
-import { readCrossFileSource } from "./cross-file-order";
 import { optionValue, unescapeStringLiteral } from "./custom-strings";
 import { parseFyeString, type FiscalYearEndOption } from "./fiscal-year";
 import { patternRefusal } from "./pattern-complexity";
@@ -10,7 +9,7 @@ import {
   UnsupportedPatternError,
 } from "./python-pattern";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
-import { loadedFiles, probeBlocks } from "./source-slice";
+import { loadedFiles, probeBlocks, withoutByteOrderMark } from "./source-slice";
 import { withStockLines } from "./stock-lines";
 
 export type { FiscalYearEndOption } from "./fiscal-year";
@@ -484,7 +483,7 @@ export function locateCustomEntries(
   keys: readonly CustomEntryKey[],
 ): Array<WrittenAt | undefined> {
   const blocks = loadedFiles(files, entryPoint).flatMap((file) =>
-    probeBlocks(readCrossFileSource(files[file] ?? ""))
+    probeBlocks(withoutByteOrderMark(files[file] ?? ""))
       .filter((block) => block.isDated)
       .map((block) => ({
         text: block.text,

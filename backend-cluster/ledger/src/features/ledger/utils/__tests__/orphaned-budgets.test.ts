@@ -238,29 +238,6 @@ describe("orphanedBudgets", () => {
     ]);
   });
 
-  // w31-routine/568: date-glued, indented, and recovered opens and budgets
-  // are parsed by stock Beancount and rustledger and must be tracked here too.
-  it("tracks date-glued, indented, and recovered opens and budgets (w31-routine/568)", () => {
-    const before = ledger({
-      "accounts.bean": `2026-01-01open Expenses:Food:Groceries USD\n${COFFEE}\n`,
-      "budgets.bean": [
-        '2026-09-01custom "budget" Expenses:Food:Groceries "monthly" 1 USD',
-        "",
-        '  2026-09-02 custom "budget" Expenses:Food:Groceries "monthly" 2 USD',
-        "",
-        'junk 2026-09-03 custom "budget" Expenses:Food:Groceries "monthly" 3 USD',
-        "",
-      ].join("\n"),
-    });
-    expect(
-      orphanedBudgets(...write(before, { "accounts.bean": `${COFFEE}\n` })),
-    ).toEqual([
-      at("budgets.bean", 1),
-      at("budgets.bean", 3),
-      at("budgets.bean", 5),
-    ]);
-  });
-
   // The twin in backend-v2 (w31-routine/576) reads an open or budget on a
   // date no calendar day has as no directive at all, as stock refuses the
   // date; this side must read them alike, or a write that removes such an
@@ -278,9 +255,7 @@ describe("orphanedBudgets", () => {
         "accounts.bean": `${date} open Expenses:Food:Groceries USD\n${COFFEE}\n`,
       });
       expect(
-        orphanedBudgets(
-          ...write(before, { "accounts.bean": `${COFFEE}\n` }),
-        ),
+        orphanedBudgets(...write(before, { "accounts.bean": `${COFFEE}\n` })),
       ).toEqual([]);
     }
   });
@@ -303,9 +278,7 @@ describe("orphanedBudgets", () => {
         "accounts.bean": `${date} open Expenses:Food:Groceries USD\n${COFFEE}\n`,
       });
       expect(
-        orphanedBudgets(
-          ...write(before, { "accounts.bean": `${COFFEE}\n` }),
-        ),
+        orphanedBudgets(...write(before, { "accounts.bean": `${COFFEE}\n` })),
       ).toEqual([at("budgets.bean", 2)]);
     }
   });
