@@ -441,6 +441,29 @@ describe("account search ignores case", () => {
     expect(fuzzyMatch("akaryakıt", "Expenses:Akaryakıt") > 0).toBe(true);
   });
 
+  // Full-width Latin and half-width katakana read as their ordinary forms,
+  // as the dashboard's account search folds them (`foldAccountSearch` via
+  // the ledger's width fold, w21/912) and as every other mobile search does
+  // (`foldForSearch`, the Transactions filter): a picker typed on a Japanese
+  // full-width input mode found nothing at all.
+  it("finds an account typed full-width or half-width katakana", () => {
+    expect(
+      filterAccounts("Ｅｘｐｅｎｓｅｓ：Ｇｙｍ", [
+        "Expenses:Gym",
+        "Assets:Bank",
+      ]),
+    ).toEqual(["Expenses:Gym"]);
+    expect(
+      filterAccounts("expenses:gym", ["Ｅｘｐｅｎｓｅｓ：Ｇｙｍ"]),
+    ).toEqual(["Ｅｘｐｅｎｓｅｓ：Ｇｙｍ"]);
+    expect(
+      filterAccounts("ｽﾀｰﾊﾞｯｸｽ", ["Expenses:スターバックス", "Expenses:Gym"]),
+    ).toEqual(["Expenses:スターバックス"]);
+    expect(fuzzyMatch("Ｅｘｐｅｎｓｅｓ：Ｇｙｍ", "Expenses:Gym") > 0).toBe(
+      true,
+    );
+  });
+
   it("finds a Turkish İ in capitals", () => {
     expect(
       filterAccounts("İŞBANK", ["Assets:İşBank", "Assets:Ziraat"]),
