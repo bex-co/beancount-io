@@ -953,20 +953,19 @@ def test_a_row_that_a_card_paid_off_lacks(book: Book) -> None:
 
 @pytest.mark.parametrize("rest", [[FEBRUARY], ["2026-01-02,BOOKS,-9.00", FEBRUARY]])
 def test_a_new_account_that_is_not_open_yet(book: Book, rest: list[str]) -> None:
-    """The `open` the import asks for begins after the rows of the old card, so that they stay out."""
+    """The `open` the import asks for has the day of the first row that is not held. The old card's rows stay out."""
     book.write(LEDGER + JANUARY)
     source = book.export(FIRST, LAST, *rest)
 
     rows = book.rows(source)
 
     assert [row["status"] for row in rows] == [HELD, HELD, *[BLOCKED] * len(rest)]
-    command = f"bea add open --account {NEW} --date 2026-02-06 -c USD"
-    assert all(f"Account '{NEW}' is not open. Run: {command}." in row["reason"] for row in rows[2:])
+    command = f"bea add open --account {NEW} --date {rest[0][:10]} -c USD"
+    assert [row["reason"] for row in rows[2:]] == [f"Account '{NEW}' is not open. Run: {command}."] * len(rest)
     book.bea(*shlex.split(command)[1:])
-    assert book.statuses(source)[:2] == [HELD, HELD]
-    if len(rest) == 1:
-        book.apply(source, "--duplicates", "skip")
-        assert book.amounts(NEW) == ["2026-02-06 -61.40"]
+    assert book.statuses(source) == [HELD, HELD, *["new"] * len(rest)]
+    book.apply(source, "--duplicates", "skip")
+    assert book.amounts(NEW) == [f"{row[:10]} {row.rsplit(',', 1)[1]}" for row in rest]
 
 
 def test_no_open_is_asked_for_when_every_row_is_on_the_old_card(book: Book) -> None:
@@ -1170,9 +1169,7 @@ def test_a_second_card_that_opened_later(book: Book) -> None:
         f"--duplicates skip leaves it out. If it is a separate transaction of {NEW}, re-date the open of that account "
         f"({book.at('open ' + NEW)}) to 2026-01-05 or earlier."
     )
-    assert books["reason"].endswith(
-        f"Re-date that open to 2026-01-09 or earlier, after deleting the rows that {CARD} has already from feb.csv."
-    )
+    assert books["reason"].endswith("after this row's 2026-01-09. Re-date that open to 2026-01-09 or earlier.")
     book.edit((OPEN, OPEN.replace("2026-02-01", "2026-01-05")))
     assert book.apply(source)["written"] == 2
 

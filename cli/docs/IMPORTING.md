@@ -328,11 +328,11 @@ replaced, is no reason to re-date anything
 `bea add open` line that fixes it. Every blocked row stays in the diff so the
 proposal stays visible, and `--apply` refuses with exit **4** while any row is
 blocked. Every row blocked on the same account prints the same
-line — dated for the earliest row of the import that posts there and allowing
-each currency the import posts — so running it once unblocks them all. The line
-carries `--file` for the ledger being imported (`bea --file books/main.bean add
-open …`) unless the working directory's own `main.bean` is that ledger, so it
-acts on the right books wherever it is pasted. "Opened"
+line — dated for the earliest of them, never later than the row it is printed
+on, and allowing each currency they post — so running it once unblocks them all.
+The line carries `--file` for the ledger being imported (`bea --file
+books/main.bean add open …`) unless the working directory's own `main.bean` is
+that ledger, so it acts on the right books wherever it is pasted. "Opened"
 is read from the ledger as the import would leave it: an account a plugin such
 as `auto_accounts` opens on first use, or one whose `open` the importer returns
 in the same batch, does not block its rows. Nor does a row older than that first
@@ -824,8 +824,8 @@ The old account is one of these:
   was replaced twice, both older cards count.
 - A closed account under the same root (`Assets` or `Liabilities`) whose rows
   the file repeats: a card paid off before it was replaced moved no balance.
-- For a row before the new account's `open`, any asset or liability account. The
-  ledger says that the new one did not exist then.
+- For a row before the new account's `open`, or while it has none, any asset or
+  liability account.
 
 An entry there is the row when it has the row's bank ID, was imported from the
 row, or has its date, amount and text. An entry you typed in other words, or up
@@ -839,6 +839,12 @@ entries the ledger has there on the file's days, and not just one that is alike
 by chance. So a coffee on the new card is new beside the same coffee on the old
 one. If the old card's balance came here later, a note names the two.
 
+One equal row on an account still in use proves nothing, as a bank charges the
+same fee to two accounts: while a new account has no `open`, or only the one an
+import asked for, rows are held back as such an account's only when the amounts
+the file shares with it outnumber those it lacks by two. If they are the new
+account's own after all, `--duplicates include` writes them.
+
 A row that is on neither account stays `blocked`, and the reason says what the
 balance that moved makes of it. If that balance counts the row, record it on the
 old account with the command shown: that account is then left at 0. If it does
@@ -849,8 +855,10 @@ account is not left at 0.
 
 bea cannot tell which account was replaced if you neither closed it nor moved
 its balance by such a transaction, once the new account's `open` is older than
-the rows. Close it with `bea add close`. A balance that moved over a third
-account, such as `Equity:Transfers`, needs the `close` too.
+the rows. Nor can it from a single row while the old account is in use: the first
+import names that entry and asks. Close the old account with `bea add close`. A
+balance that moved over a third account, such as `Equity:Transfers`, needs the
+`close` too.
 
 ## OFX without an importer (`--ofx`)
 

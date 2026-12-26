@@ -882,7 +882,7 @@ def answer(
             rows[index] = _OpenRow(entry, fingerprint, ids, spots)
         return rows, settled
 
-    from_old = replaced.may_apply(entries, account, existing, windows)
+    from_old = replaced.may_apply(entries, account, existing, windows, options)
     unanswered, settled_at = unanswered_rows() if from_old or counterparts or transfer_ids else ({}, set())
     pairs = _assign_counterparts(counterparts, transfer_ids, unanswered, account, settled_at)
     # A replaced card's first download lists the old card's rows, which the balance that came here counts (w1/751).
@@ -911,12 +911,10 @@ def answer(
         # A transfer offered to one of them goes to the row that is left.
         unanswered = {index: row for index, row in unanswered.items() if index not in old_rows.held}
         pairs = _assign_counterparts(counterparts, transfer_ids, unanswered, account, settled_at)
-    # What `add open` and "re-date that open" name: a row held back as another account's asks for no day here.
-    first_uses = _first_uses(
-        [entry for index, entry in enumerate(entries) if index not in old_rows.unwritable], Transaction
-    )
-    for name, day in old_rows.opens.items():
-        first_uses[name] = day, first_uses.get(name, (day, []))[1]
+    # What `add open` and "re-date that open" name: the first row that asks for it, or the line is no help to that row
+    # (w1/753). A row held back as another account's asks for none, until `include` says that it is this one's.
+    left_out = old_rows.unwritable if duplicates != "include" else set()
+    first_uses = _first_uses([entry for index, entry in enumerate(entries) if index not in left_out], Transaction)
 
     def repeated(
         index: int, entry: Any, ids: list[tuple[str, str, str]], fingerprint: tuple[Any, ...]
