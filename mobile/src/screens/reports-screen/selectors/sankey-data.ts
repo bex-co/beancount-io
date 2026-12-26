@@ -195,13 +195,16 @@ export function truncateSankeyLabel(
   if (maxChars <= 0) {
     return "";
   }
-  if (label.length <= maxChars) {
+  // Characters are code points, as `sankeyLabelWidth` counts them: an
+  // astral character is one char, and a UTF-16 cut could halve it.
+  const chars = [...label];
+  if (chars.length <= maxChars) {
     return label;
   }
   if (maxChars === 1) {
     return "…";
   }
-  return `${label.slice(0, maxChars - 1)}…`;
+  return `${chars.slice(0, maxChars - 1).join("")}…`;
 }
 
 /**

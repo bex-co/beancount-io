@@ -1,4 +1,20 @@
-import { probeFailedWrite, type CurrentFile } from "../failed-write-probe";
+import {
+  logUnclassifiedWriteFailure,
+  probeFailedWrite,
+  type CurrentFile,
+} from "../failed-write-probe";
+
+const warn = jest.fn();
+jest.mock("@/shared/logger", () => ({
+  logger: {
+    child: () => ({
+      warn: (...args: unknown[]) => warn(...args),
+      info: jest.fn(),
+      debug: jest.fn(),
+      error: jest.fn(),
+    }),
+  },
+}));
 
 const b64 = (text: string) => Buffer.from(text).toString("base64");
 const files = (table: Record<string, CurrentFile>) => async (path: string) =>
@@ -79,6 +95,17 @@ describe("probeFailedWrite (w23-routine/072)", () => {
     await expect(probeFailedWrite([update, other], files(table))).resolves.toBe(
       "lost-race",
     );
+  });
+
+  it("logs a failure detail cut at 500 characters, never splitting an astral one", () => {
+    warn.mockClear();
+    logUnclassifiedWriteFailure(
+      new Error(`${"x".repeat(499)}😀${"y".repeat(50)}`),
+      { path: "main.bean" },
+    );
+    const detail = warn.mock.calls[0]?.[1]?.detail as string;
+    expect(detail).toBe(`${"x".repeat(499)}😀`);
+    expect(detail.isWellFormed()).toBe(true);
   });
 
   it("never calls a delete landed or lost on its own", async () => {

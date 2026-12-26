@@ -112,6 +112,16 @@ describe("truncateSankeyLabel", () => {
     expect(truncateSankeyLabel("Transportation", 1)).toBe("…");
     expect(truncateSankeyLabel("Transportation", 0)).toBe("");
   });
+
+  it("counts characters as code points, so an astral character is one char and never split", () => {
+    // Ten characters (eleven UTF-16 units): fits whole, as `fitSankeyLabel`
+    // a few lines below already counts it.
+    expect(truncateSankeyLabel("AB😀CDEFGHI", 10)).toBe("AB😀CDEFGHI");
+    // The emoji straddles a UTF-16 cut: kept whole, with only the ellipsis cut.
+    const cut = truncateSankeyLabel("ABCDEFGH😀IJ", 10);
+    expect(cut).toBe("ABCDEFGH😀…");
+    expect(cut.isWellFormed()).toBe(true);
+  });
 });
 
 describe("sankeyRoleForId / sankeyColorForRole", () => {

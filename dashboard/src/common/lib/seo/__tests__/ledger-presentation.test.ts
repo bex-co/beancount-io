@@ -39,6 +39,21 @@ describe("public ledger presentation", () => {
     ).toEqual({ title: "stock-example", description: "Financial overview" });
   });
 
+  it("bounds the introduction in characters, never splitting an astral one", () => {
+    // 239 characters (241 UTF-16 units): fits the 240 bound whole.
+    const fits = `${"a".repeat(237)}😀😀`;
+    expect(
+      resolveLedgerPresentation({ ...defaults, readme: fits }).description,
+    ).toBe(fits);
+    // The emoji sits on the cut: kept whole, not halved into a lone surrogate.
+    const cut = resolveLedgerPresentation({
+      ...defaults,
+      readme: `${"a".repeat(236)}😀${"b".repeat(20)}`,
+    }).description;
+    expect(cut).toBe(`${"a".repeat(236)}😀…`);
+    expect(cut.isWellFormed()).toBe(true);
+  });
+
   it("bounds a README-derived introduction without truncating an authored description", () => {
     const text = "Public ledger examples. ".repeat(30);
     expect(
