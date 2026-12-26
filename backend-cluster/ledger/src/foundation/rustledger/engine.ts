@@ -9,6 +9,7 @@ import type {
   QueryResult,
 } from "@rustledger/wasm";
 import { readsAccountsTable, withAccountDates } from "./account-dates";
+import { withoutErrorsOnReopened } from "./active-accounts";
 import {
   aggregateOperatingCurrencies,
   entryPointOptionLines,
@@ -240,7 +241,10 @@ function snapshotOf(ledger: Ledger): ParsedLedgerSnapshot {
   const expandedPads = ledger.expandPads();
   return {
     valid: ledger.isValid(),
-    errors: withGlobIncludesRead(ledger.getErrors()),
+    errors: withoutErrorsOnReopened(
+      withGlobIncludesRead(ledger.getErrors()),
+      expandedPads.directives,
+    ),
     options: ledger.getOptions(),
     // The engine leaves the escapes in a custom entry's strings.
     directives: withCustomStringsRead(expandedPads.directives),

@@ -147,8 +147,8 @@ function settlePair(
   });
 }
 
-/** Quotes with a date on or before `day` (the lists are date-sorted). */
-function countUpTo(sortedDays: string[], day: string): number {
+/** How many of the sorted days are on or before `day`. */
+export function countUpTo(sortedDays: string[], day: string): number {
   let low = 0;
   let high = sortedDays.length;
   while (low < high) {

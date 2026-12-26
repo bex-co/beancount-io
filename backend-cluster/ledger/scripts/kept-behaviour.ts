@@ -1,5 +1,7 @@
 import { deepStrictEqual } from "node:assert";
 import type { FileMap } from "@rustledger/wasm";
+import { toBeancountErrorsPublic } from "@/features/ledger/service/ledger-data-mappers";
+import { newLedgerErrors } from "@/features/ledger/utils/new-ledger-errors";
 import {
   accountHierarchy,
   buildEntryIdMap,
@@ -377,12 +379,108 @@ async function verifySameDayTrades(): Promise<void> {
   }
 }
 
+const CLOSED = [
+  "2026-01-01 open Assets:Cash",
+  "2026-01-01 open Expenses:Coffee",
+  "2026-06-30 close Expenses:Coffee",
+  "",
+].join("\n");
+const REOPENED = `${CLOSED}2026-09-01 open Expenses:Coffee\n`;
+const coffee = (day: string) =>
+  `${day} * "Coffee"\n  Expenses:Coffee  4.00 USD\n  Assets:Cash\n`;
+
+/**
+ * Ledgers that close an account and, all but the last, open it again
+ * (w23-routine/538), each with the lines stock Beancount 3.2.3 reports.
+ */
+const REOPENED_ACCOUNTS: Array<[string, string, string[]]> = [
+  [
+    "postings after the second open",
+    REOPENED + coffee("2026-09-15") + coffee("2026-09-16"),
+    ["4 E1002"],
+  ],
+  [
+    "a posting on the day of that open, written above it",
+    `${CLOSED}${coffee("2026-09-01")}2026-09-01 open Expenses:Coffee\n`,
+    ["7 E1002"],
+  ],
+  [
+    "postings between the close and that open",
+    REOPENED + coffee("2026-07-15") + coffee("2026-08-31"),
+    ["4 E1002", "5 E1003", "8 E1003"],
+  ],
+  [
+    "postings on the day of a second close and after it",
+    `${REOPENED}2026-10-01 close Expenses:Coffee\n${coffee("2026-10-01")}${coffee("2026-10-02")}`,
+    ["4 E1002", "5 E1003", "9 E1003"],
+  ],
+  [
+    "a second open on the day of the close",
+    `${CLOSED}2026-06-30 open Expenses:Coffee\n${coffee("2026-09-15")}`,
+    ["4 E1002", "5 E1003"],
+  ],
+  [
+    "a pad into it",
+    `${REOPENED}2026-09-10 pad Expenses:Coffee Assets:Cash\n2026-09-11 balance Expenses:Coffee 5.00 USD\n`,
+    ["4 E1002"],
+  ],
+  [
+    "a pad out of it",
+    `${REOPENED}2026-09-10 pad Assets:Cash Expenses:Coffee\n2026-09-11 balance Assets:Cash 5.00 USD\n`,
+    ["4 E1002"],
+  ],
+  [
+    "a pad between the close and that open",
+    `${REOPENED}2026-07-10 pad Expenses:Coffee Assets:Cash\n2026-09-11 balance Expenses:Coffee 5.00 USD\n`,
+    ["4 E1002", "5 E1003"],
+  ],
+  [
+    "a child close_tree closed",
+    `${CLOSED}plugin "beancount.plugins.close_tree"\n2026-01-01 open Expenses:Coffee:Beans\n2026-09-01 open Expenses:Coffee:Beans\n${coffee("2026-09-15").replace("Coffee  ", "Coffee:Beans  ")}`,
+    ["6 E1002"],
+  ],
+  [
+    "a Fava plugin that copies every entry",
+    `${REOPENED}plugin "fava.plugins.link_documents"\n${coffee("2026-07-15")}${coffee("2026-09-15")}`,
+    ["4 E1002", "6 E1003"],
+  ],
+  ["an account that stays closed", CLOSED + coffee("2026-09-15"), ["4 E1003"]],
+];
+
+async function verifyReopenedAccounts(): Promise<void> {
+  const errorsOf = async (source: string) =>
+    (await parseLedgerFiles({ "main.bean": source }, "main.bean")).errors;
+  for (const [name, source, lines] of REOPENED_ACCOUNTS) {
+    deepStrictEqual(
+      (await errorsOf(source)).map(({ line, code }) => `${line} ${code}`).sort(),
+      lines,
+      `${name}: the errors`,
+    );
+  }
+  // A write may post to the account while it is active, and not while it is not.
+  const added = async (source: string, day: string) =>
+    newLedgerErrors(
+      toBeancountErrorsPublic(await errorsOf(source)),
+      toBeancountErrorsPublic(await errorsOf(source + coffee(day))),
+    ).map(({ message }) => message);
+  deepStrictEqual(await added(REOPENED, "2026-12-25"), []);
+  for (const [source, day] of [
+    [REOPENED, "2026-07-15"],
+    [CLOSED, "2026-12-25"],
+  ] as const) {
+    deepStrictEqual(await added(source, day), [
+      `Posting to inactive account Expenses:Coffee on ${day} (closed on 2026-06-30)`,
+    ]);
+  }
+}
+
 /**
  * What this service adds to the engine on purpose: Beancount's order for one
  * day's entries, documents of the repository, account open dates in BQL, one
  * set of files for every read, strings read whole, pads that leave out a
- * transaction the engine could not book, and a day's trades in two files
- * booked by line where the engine refuses one.
+ * transaction the engine could not book, a day's trades in two files booked by
+ * line where the engine refuses one, and an account active again from an open
+ * after its close.
  */
 export async function verifyKeptBehaviour(): Promise<void> {
   // One day reads by line, whichever file an entry is in.
@@ -502,5 +600,6 @@ export async function verifyKeptBehaviour(): Promise<void> {
   );
   await verifyPadsBesideARefusal();
   await verifySameDayTrades();
+  await verifyReopenedAccounts();
   console.log("✓ the behaviour this service adds to the engine holds");
 }
