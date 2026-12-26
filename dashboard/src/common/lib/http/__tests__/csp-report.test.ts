@@ -135,6 +135,21 @@ describe("the CSP report endpoint", () => {
     expect(logged(lines[0]).directive).toBeUndefined();
   });
 
+  it("cuts a logged field at whole characters, never splitting one", async () => {
+    const { receive, lines } = receiver();
+    // The emoji sits on the 300-character cut: counted in UTF-16 units it
+    // was halved, leaving a lone surrogate in the log line.
+    await receive(
+      post({
+        "csp-report": {
+          "blocked-uri": `${"x".repeat(299)}😀${"y".repeat(20)}`,
+        },
+      }),
+    );
+    expect(lines).toHaveLength(1);
+    expect(logged(lines[0]).blocked).toBe(`${"x".repeat(299)}😀`);
+  });
+
   it("logs at most twenty violations from one post", async () => {
     const { receive, lines } = receiver();
     await receive(

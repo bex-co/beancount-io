@@ -74,9 +74,13 @@ async function readBody(request: Request): Promise<string | null> {
 }
 
 // The line is JSON, which escapes control characters: a field cannot end the
-// line or forge another.
+// line or forge another. The cut is by code point, as every bounded text
+// here is: a UTF-16 slice halved an astral character on the bound, leaving
+// a lone surrogate in the log line.
 function clip(value: string): string {
-  return value.slice(0, MAX_FIELD_LENGTH);
+  return value.length <= MAX_FIELD_LENGTH
+    ? value
+    : [...value].slice(0, MAX_FIELD_LENGTH).join("");
 }
 
 /** A URL as origin and path; a keyword (`inline`, `eval`) or scheme as is. */
