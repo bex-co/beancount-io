@@ -260,6 +260,55 @@ describe("orphanedBudgets", () => {
       at("budgets.bean", 5),
     ]);
   });
+
+  // The twin in backend-v2 (w31-routine/576) reads an open or budget on a
+  // date no calendar day has as no directive at all, as stock refuses the
+  // date; this side must read them alike, or a write that removes such an
+  // open is refused for a budget that matched nothing before either.
+  it("does not count an open on a date stock refuses as an open", () => {
+    for (const date of [
+      "2026-13-01",
+      "2026-02-30",
+      "2026-02-29",
+      "02026-02-030",
+      "10000-01-01",
+      "0000-01-01",
+    ]) {
+      const before = ledger({
+        "accounts.bean": `${date} open Expenses:Food:Groceries USD\n${COFFEE}\n`,
+      });
+      expect(
+        orphanedBudgets(
+          ...write(before, { "accounts.bean": `${COFFEE}\n` }),
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  it("does not count a budget on a date stock refuses as a budget", () => {
+    const before = ledger();
+    expect(
+      orphanedBudgets(
+        ...write(before, {
+          "accounts.bean": `${COFFEE}\n`,
+          "budgets.bean": `${BUDGET("Expenses:Food:Groceries", "2026-02-30")}\n`,
+        }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("still counts opens and budgets on extended zero-padded and leap-day dates", () => {
+    for (const date of ["02026-01-01", "2026-001-002", "2028-02-29"]) {
+      const before = ledger({
+        "accounts.bean": `${date} open Expenses:Food:Groceries USD\n${COFFEE}\n`,
+      });
+      expect(
+        orphanedBudgets(
+          ...write(before, { "accounts.bean": `${COFFEE}\n` }),
+        ),
+      ).toEqual([at("budgets.bean", 2)]);
+    }
+  });
 });
 
 describe("unopenedBudgetAccount", () => {
