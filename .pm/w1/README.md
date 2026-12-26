@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [755](./755.md) — A PayPal purchase that the bank account pays for, or a draw on the day of a payout, is held as "the amount that left" the other account, and the `--duplicates skip` that its transfer needs drops it; a regression of w1/751 (A1; routine cli-qa, 2026-12-25)
 - [756](./756.md) — After Stripe and PayPal are imported, the bank's own first deposit is refused with advice to record it on a provider and change a payout; re-dating the printed `open`, which helps, is not named; a regression of w1/751 (A1; routine cli-qa, 2026-12-25)
 - [757](./757.md) — Stripe's reports write the currency as `usd`: the `--csv` line that bea offers is refused with no way on, and leaving the column out books `eur` sales as USD (A1; routine cli-qa, 2026-12-25)
 - [758](./758.md) — Equal sales of one day with different transaction IDs are possible duplicates of each other, so beside a payout that the bank already brought neither `skip` nor `include` is right (A1; routine cli-qa, 2026-12-25)

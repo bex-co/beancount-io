@@ -816,22 +816,28 @@ new account's `open` for such rows. If you did, they are still possible
 duplicates, and `include` would now count them twice. Before the `open`,
 `include` shows them `blocked`, because the ledger cannot take them there.
 
-The old account is one of these:
+An account counts as the old one when it was closed, or when the new account
+began with the transaction that took its balance. After that the old one can
+have one more entry, such as a late fee, or a small rest that stayed there.
+Any other account is in use, even if it came to 0: a card that is paid in full
+each month does, and so does a payment provider after each payout. Its rows are
+held back only when the file repeats them.
 
-- An account whose balance moved to the new one. The transaction between them
-  left nothing there, or was the last one of an account closed since, or was the
-  first one of the new account, as when one account is split in two. If a card
-  was replaced twice, both older cards count.
-- A closed account under the same root (`Assets` or `Liabilities`) whose rows
-  the file repeats: a card paid off before it was replaced moved no balance.
-- For a row before the new account's `open`, or while it has none, any asset or
-  liability account.
+bea knows that the new account began there when its `open` is dated after the
+old account's first entry, or once its own rows were imported. If a card was
+replaced twice, both older cards count. So does a closed account under the same
+root (`Assets` or `Liabilities`) whose rows the file repeats: a card paid off
+before it was replaced moved no balance. For a row before the new account's
+`open`, bea looks at every asset and liability account.
 
 An entry there is the row when it has the row's bank ID, was imported from the
 row, or has its date, amount and text. An entry you typed in other words, or up
-to a week away, is the row when the whole balance moved or the file repeats that
-account's rows. An entry answers for one row. When the file lists the transfer
-between the two accounts from both sides, both rows are possible duplicates of it.
+to a week away, is the row when the whole balance of an old account moved or the
+file repeats that account's rows. An entry answers for one row. When the file
+lists the transfer between the two accounts from both sides, both rows are
+possible duplicates of it. If the other account is in use and the file does not
+repeat its rows, only the side that came here is one: money that is passed on
+the day it comes, such as an owner's draw after a payout, looks like the other.
 
 After the new account's `open`, both cards can be in use. There a row is held
 back only if the file repeats the old account's rows: more than half of the
@@ -840,10 +846,13 @@ by chance. So a coffee on the new card is new beside the same coffee on the old
 one. If the old card's balance came here later, a note names the two.
 
 One equal row on an account still in use proves nothing, as a bank charges the
-same fee to two accounts: while a new account has no `open`, or only the one an
-import asked for, rows are held back as such an account's only when the amounts
-the file shares with it outnumber those it lacks by two. If they are the new
-account's own after all, `--duplicates include` writes them.
+same fee to two accounts. The file repeats such an account's rows only when the
+amounts they share outnumber those the file lacks by two, and a row has the text
+or ID of its entry. Entries you typed in other words are enough if all the
+account held moved here, and once. One equal row is a possible duplicate only
+before an `open` that you dated yourself, since the ledger says that the new
+account did not exist yet. If the rows held back are the new account's own after
+all, `--duplicates include` writes them.
 
 A row that is on neither account stays `blocked`, and the reason says what the
 balance that moved makes of it. If that balance counts the row, record it on the
@@ -853,12 +862,12 @@ balance here. When the ledger does not show which, the reason names both. Once
 the `open` is older than the row, the row is new, and a note names it if the old
 account is not left at 0.
 
-bea cannot tell which account was replaced if you neither closed it nor moved
-its balance by such a transaction, once the new account's `open` is older than
-the rows. Nor can it from a single row while the old account is in use: the first
-import names that entry and asks. Close the old account with `bea add close`. A
-balance that moved over a third account, such as `Equity:Transfers`, needs the
-`close` too.
+Close the old account with `bea add close`: that always counts. Without it, bea
+cannot tell that a card was replaced from a single row, or from the two sides of
+the transfer alone, if the new card was used before the balance moved or the old
+one had two or more entries since. A note names such a single row, and the side
+that left the old card is new. A balance that moved over a third account, such as
+`Equity:Transfers`, needs the `close` too.
 
 ## OFX without an importer (`--ofx`)
 

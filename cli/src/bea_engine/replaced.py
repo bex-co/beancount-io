@@ -15,6 +15,12 @@ that says what it does to the balance that moved.
 
 One equal row on an account in use proves nothing, as a bank charges one fee to
 two accounts. `_weigh` says what does (w1/753).
+
+Nor does money that moved between two accounts. A card that is paid in full and
+a payment provider after each payout hold nothing either, and the transfer that
+opens a second account comes from one that stays. Only an account that ended
+(`_Former.ended`) is taken for an old one by what the ledger says. For any
+other one the file has to list its rows (w1/755).
 """
 
 from __future__ import annotations
@@ -80,8 +86,10 @@ class _Handover:
     to: str
     #: Whether it left nothing there, or ended an account closed since. Otherwise it only was the first entry of `to`.
     whole: bool
-    #: Whether nothing happened there since and it left little: some rows are missing there, but the account is done.
-    last: bool
+    #: Whether that was so once, here and on from `to`. A card that is paid in full is left with nothing every month.
+    once: bool
+    #: Whether `to` began with it, and the account it came from was done (`_handover`).
+    began: bool
     then: _Handover | None
 
     def said(self, name: str) -> str:
@@ -96,6 +104,57 @@ class _Handover:
         return f"{'The' if self.whole else 'Part of the'} balance of {name} moved {' and then '.join(steps)}"
 
 
+@dataclass(frozen=True)
+class _Shown:
+    """What a file has of the entries of one account or more, by their amounts: a fee every month is one of them."""
+
+    #: Of the entries that are a row on their very days.
+    same_day: frozenset[tuple[str, ...]] = frozenset()
+    #: Of those some days off as well, unless the file has more rows of that time that are on no account.
+    near: frozenset[tuple[str, ...]] = frozenset()
+    #: Of the side of the transfer that left the account.
+    left: frozenset[tuple[str, ...]] = frozenset()
+    #: Of the entries that the file lacks.
+    lacks: frozenset[tuple[str, ...]] = frozenset()
+    #: Whether a row has the text or the ID of its entry.
+    worded: bool = False
+    #: Whether all that the accounts held came to the source account, and once.
+    emptied: bool = True
+
+    def __add__(self, other: _Shown) -> _Shown:
+        return _Shown(
+            self.same_day | other.same_day,
+            self.near | other.near,
+            self.left | other.left,
+            self.lacks | other.lacks,
+            self.worded or other.worded,
+            self.emptied and other.emptied,
+        )
+
+    @property
+    def more(self) -> int:
+        """How many more of their amounts the file has than it lacks."""
+        return len(self.same_day | self.near | self.left) - len(self.lacks)
+
+    @property
+    def proves(self) -> bool:
+        """Whether that is no chance, although the accounts are in use.
+
+        Two amounts beyond as many as the file lacks do, one of them with its
+        text or ID. So the rent and a fee that two accounts share do not, once
+        one of them has a purchase of its own. When all that was there came
+        here, and once, the side of the transfer is one of the two. For any
+        other account it is none: money that is passed on looks like it.
+        Entries typed by hand have other words, and can be some days off. On an
+        account emptied once two do without the words, and three with the near
+        ones and that side.
+        """
+        same_day, lacks = len(self.same_day), len(self.lacks)
+        if not self.emptied:
+            return self.worded and same_day - lacks >= 2
+        return same_day - lacks >= 2 or self.more >= 3 or (self.worded and len(self.same_day | self.left) - lacks >= 2)
+
+
 @dataclass
 class _Former:
     """An account that may hold rows of this file, and what the file and the ledger say of it."""
@@ -105,10 +164,12 @@ class _Former:
     until: datetime.date
     handover: _Handover | None = None
     closed: Any = None
+    #: What the file has of its entries.
+    shown: _Shown = _Shown()
+    #: Whether it has none of those days but the transfer, so that the file cannot show whose rows it lists.
+    unseen: bool = False
     #: Whether the file has most of its entries of those days, by their amounts at least.
     mostly: bool = False
-    #: If so, how many of them on their very days. Two are no chance.
-    exactly: int = 0
     #: Whether that is no chance, by their number or by how little else the file has for those days.
     clearly: bool = False
     #: Whether the file lists the rows of this account, not only one that looks like one of them (`_weigh`).
@@ -124,12 +185,35 @@ class _Former:
 
     @property
     def ended(self) -> bool:
-        """Whether the ledger says that this account came to an end: its balance moved here, or it was closed.
+        """Whether the ledger says that this account is done: it was closed, or the new one began with all it had.
 
-        Else it is in use, and may have the same fee. That includes the
-        checking account a second one got its first deposit from.
+        Else it is in use, whatever moved here: it can have the same fee, be
+        emptied again and again, or have given a second account its first
+        deposit. Then only the file can say that it lists its rows.
         """
-        return self.closed is not None or (self.handover is not None and (self.handover.whole or self.handover.last))
+        return self.closed is not None or (self.handover is not None and self.handover.began)
+
+    @property
+    def done(self) -> bool:
+        """Whether it ended, and the file does not deny it with other rows for the days of its entries.
+
+        Nothing denies a `close`.
+        """
+        return self.closed is not None or (self.ended and (self.mostly or self.unseen))
+
+    @property
+    def counted(self) -> bool:
+        """Whether the balance that came here counts its entries: the file lists them, or the ledger alone says so."""
+        return self.handover is not None and (self.repeated or (self.handover.whole and self.done))
+
+    @property
+    def settled(self) -> bool:
+        """Whether a balance came here that counts what it had: it ended, or all it held came here once.
+
+        Else money came here from an account in use, whose rows the file may
+        list all the same. Then nothing says that they are not this one's own.
+        """
+        return self.ended or (self.handover is not None and self.handover.once)
 
     def was_closed(self) -> str:
         """`was closed 2026-02-02 (at main.bean:20)`."""
@@ -206,12 +290,11 @@ class OldRows:
     def reason(self, index: int) -> str:
         """Why a held row may be in the ledger already, and what to do about it."""
         offer, former = self.held[index], self.held[index].former
-        row, found = self._rows[index], offer.found
-        own = ""
-        if index not in self.early:
-            # Both cards can be in use on that day. Before the `open`, the ledger says that only the old one was.
-            name = self._targets[index].name
-            own = f" If it is another transaction, made on {name}, record it with bea add transaction."
+        row, found, target = self._rows[index], offer.found, self._targets[index]
+        first = ""
+        if index in self.early and target.opened is not None and not target.by_plugin:
+            first = f"re-date the open of that account ({_where(target.opened)}) to {row.date} or earlier and "
+        own = f" If it is another transaction, made on {target.name}, {first}record it with bea add transaction."
         if offer.how in (_How.LEFT, _How.CAME) and former.handover is not None:
             has = f"left {former.name}" if offer.how is _How.LEFT else "came"
             return (
@@ -220,13 +303,15 @@ class OldRows:
             )
         says, maybe = self._says(offer), "" if offer.how is _How.OPENING else ", so it may be this row"
         time = _at_another_time(row, found)
-        if former.handover is not None and (former.whole or former.repeated):
+        if former.handover is not None and former.counted and former.settled:
+            if index in self.early:
+                # Both cards can be in use later. Before the `open`, the ledger says that only the old one was.
+                own = ""
             counts = "counts it" if offer.how is _How.OPENING else "counts that entry"
             return (
                 f"{says}{maybe}.{time} {former.handover.said(former.name)} and {counts} already: leave the row out "
                 f"with --duplicates skip.{own}"
             )
-        target = self._targets[index]
         if former.repeated:
             closed = f", which {former.was_closed()}" if former.closed else ""
             said = (
@@ -331,8 +416,9 @@ class OldRows:
         alike: dict[str, list[int]] = {}
         for index in sorted(self.resembling):
             # A fee that two accounts in use are charged is worth a word once, when the import first meets this one.
-            if index in new and (self.resembling[index].former.ended or self._targets[index].empty):
-                alike.setdefault(self.resembling[index].former.name, []).append(index)
+            former = self.resembling[index].former
+            if index in new and (former.settled or self._targets[index].empty):
+                alike.setdefault(former.name, []).append(index)
         for name, found in alike.items():
             offer = self.resembling[found[0]]
             former = offer.former
@@ -344,7 +430,7 @@ class OldRows:
                 named = f"Rows {', '.join(str(index + 1) for index in found)} are new, and are like entries on {name}"
                 named, same = f"{named} ({places})", "they are the same transactions"
                 delete = f"the rows from {self.source.name}, or their entries once they are written"
-            if not former.ended:
+            if not former.settled:
                 lines.append(
                     f"{named}. If {self._targets[found[0]].name} replaced {name}, {same}: close {name} before the "
                     "import, or delete what was written for this one."
@@ -400,7 +486,7 @@ class OldRows:
             if self._targets[index] is target
             and offer.former is not but
             and not offer.former.stays
-            and (offer.former.repeated or offer.former.whole)
+            and (offer.former.repeated or offer.former.counted)
         }
         if not names:
             return ""
@@ -561,11 +647,12 @@ def find(
 ) -> OldRows:
     """Look for `rows`, which nothing on the source account answers, on the accounts that came before it.
 
-    An account came before when its balance moved to this one: a transaction
-    between the two left nothing there, or was its last and it was closed, or
-    was the first entry here. That is followed further back, from card 2 to
-    card 1. A closed account of the same root whose rows the file repeats
-    counts too: a card paid off before it was replaced moved no balance.
+    An account came before when it ended: it was closed, or this one began with
+    all it had (`_handover`). That is followed further back, from card 2 to
+    card 1. A closed account of the same root counts too when the file repeats
+    its rows: a card paid off before it was replaced moved no balance. Any
+    other account that money came from counts only once the file lists its rows
+    (`_weigh`), since a payment provider is empty after each payout.
 
     Before the `open` of the source account a row can be on any account of the
     balance sheet, since the ledger says that this one did not exist. There a
@@ -606,6 +693,13 @@ def find(
     for entry in transactions:
         for leg in _source_legs(entry, account):
             days.setdefault(leg.account, set()).add(entry.date)
+
+    def begun(name: str) -> datetime.date | None:
+        """The day a person says that an account began, or None when a plugin or an import dated its `open`."""
+        opened = windows[name][0] if name in windows else None
+        undated = _is_undated(opened, days.get(name, ()), book.get(name, []))
+        return None if opened is None or undated or opened_by(opened) is not None else opened.date
+
     for index, row in rows.items():
         legs = _source_legs(row, account)
         name = next((leg.account for leg in legs if _is_early(leg.account, row.date, windows)), legs[0].account)
@@ -618,7 +712,7 @@ def find(
                 by_plugin,
                 _is_undated(opened, days[name], book.get(name, [])),
                 name not in book,
-                _came_before(name, ours, book, windows, first),
+                _came_before(name, ours, book, windows, first, begun),
             )
         of_target[index] = targets[name]
         if _is_early(name, row.date, windows):
@@ -683,34 +777,38 @@ def find(
     # A file can leave out the transfers between the older accounts, so one it lacks is no sign.
     formers = [former for target in targets.values() for former in target.formers.values()]
     moves = {_spot(former.handover.entry) for former in formers if former.handover is not None}
+    traded = {leg.units.currency for entry in transactions for leg in _source_legs(entry, account)}
     looks = functools.cache(lambda name: _looks(book.get(name, []), name))
-    for offered in of_former.values():
-        name = offered[0].former.name
-        others = sum(lacks(index, name) is offered[0].former for index in unknown)
-        own = functools.partial(looks, of_target[offered[0].index].name)
-        _weigh(offered, stands[name], own, moves, others, roots, first, last)
     for target in targets.values():
-        handed_over = [
-            former
-            for former in target.formers.values()
-            if former.handover is not None and (former.ended or former.repeated)
-        ]
-        if any(other.stays for other in handed_over) or sum(other.exactly for other in handed_over) >= 2:
-            # The bank lists the rows of every older account there, so one alike is enough.
-            for other in handed_over:
-                other.beside, other.stays = True, other.stays or other.mostly
-                other.clearly = other.clearly or other.mostly
+        for older in target.formers.values():
+            offered = of_former.get(id(older), [])
+            if not offered and older.handover is None:
+                continue
+            listed = [offer for offer in sides if offer.former is older and offer.how is _How.LEFT]
+            end = min(older.until, last)
+            there = [
+                entry
+                for entry in stands.get(older.name, ())
+                if first <= entry.date <= end
+                and _spot(entry) not in moves
+                and any(leg.account == older.name and leg.units.currency in traded for leg in entry.postings)
+            ]
+            others = sum(lacks(index, older.name) is older for index in unknown)
+            _weigh(older, offered, listed, there, others, roots)
+            # Once the ledger has an equal entry on both accounts, another one is no sign.
+            if older.shown.more > 0 and not looks(older.name).isdisjoint(looks(target.name)):
+                older.shown = _Shown()
+        _weigh_together(target.formers.values())
 
     def allowed(offer: _Offer) -> bool:
+        former, early, undated = offer.former, offer.index in old.early, of_target[offer.index].undated
         if offer.how in (_How.LEFT, _How.CAME):
             both_listed, days = offer.fit[0] == 0, offer.fit[1]
             formers = of_target[offer.index].formers.values()
-            return both_listed or offer.index in old.early or (days == 0 and any(former.clearly for former in formers))
-        early, former, undated = offer.index in old.early, offer.former, of_target[offer.index].undated
-        if former.stays or (early and (former.whole or former.repeated)):
+            listed = both_listed or early or (days == 0 and any(other.clearly for other in formers))
+            return listed and (former.repeated or former.done)
+        if former.stays or (early and former.counted):
             return True
-        if not early and former.handover is not None:
-            return False
         if former.repeated:
             return offer.how <= _How.DAY
         return (early or undated) and offer.how <= _How.TEXT and (former.ended or not undated)
@@ -723,7 +821,7 @@ def find(
             former
             for name in of_target[index].formers
             if (former := lacks(index, name)) is not None
-            and (former.stays or former.beside or (index in old.early and (former.whole or former.repeated)))
+            and (former.stays or former.beside or (index in old.early and (former.counted or former.repeated)))
         ]
         for former in formers:
             opening = next(
@@ -748,7 +846,7 @@ def find(
     old.resembling = _assigned(
         offer
         for offer in offers
-        if (offer.how <= _How.TEXT or (offer.former.whole and offer.former.clearly))
+        if (offer.how <= _How.TEXT or (offer.former.counted and offer.former.clearly))
         and offer.index not in old.held
         and (_spot(offer.found), offer.former.name) not in answered
     )
@@ -772,19 +870,23 @@ def _looks(entries: Iterable[Any], name: str) -> set[tuple[Any, ...]]:
     }
 
 
+def _is_imported(entry: Any) -> bool:
+    return (entry.meta or {}).get("import-id") not in (None, "")
+
+
 def _is_undated(opened: Any, days: Collection[datetime.date], own: Iterable[Any]) -> bool:
     """Whether the ledger does not say when an account began: it has no `open`, or one with the day of its first row.
 
     The import asks for just such an `open`, so it says no more than the rows
     do. `days` are those of the file's rows, and `own` the entries of the
     account: a later file no longer has the first row. An `open` before them
-    all says that the account was in use.
+    all says that the account was in use, and one with the day of an entry that
+    a person wrote was needed for that entry.
     """
-    return (
-        opened is None
-        or opened.date in days
-        or any(entry.date == opened.date and (entry.meta or {}).get("import-id") not in (None, "") for entry in own)
-    )
+    if opened is None:
+        return True
+    imported = [_is_imported(entry) for entry in own if entry.date == opened.date]
+    return any(imported) if imported else opened.date in days
 
 
 def _set_first_days(
@@ -803,7 +905,11 @@ def _set_first_days(
         if not target.by_plugin:
             old.unwritable.update(held)
         target.earliest = min((day for index, day in days.items() if index not in held), default=None)
-        moved = {index for index in held if (former := old.held[index].former).handover is not None and former.repeated}
+        moved = {
+            index
+            for index in held
+            if (former := old.held[index].former).handover is not None and former.repeated and former.settled
+        }
         target.asked_for = min((day for index, day in days.items() if index not in moved), default=None)
 
 
@@ -813,8 +919,9 @@ def _came_before(
     book: Mapping[str, list[Any]],
     windows: Mapping[str, tuple[Any, Any]],
     first: datetime.date,
+    begun: Callable[[str], datetime.date | None],
 ) -> dict[str, _Former]:
-    """The accounts whose balance came to `target`, over others or not, and those closed since the file begins."""
+    """The accounts that `target` got money from, over others or not, and those closed since the file begins."""
     root = f"{target.split(':', 1)[0]}:"
     found: dict[str, _Former] = {}
 
@@ -826,7 +933,7 @@ def _came_before(
         for name in dict.fromkeys(posting.account for entry in book.get(to, ()) for posting in entry.postings):
             if name in ours or name in found or not name.startswith(root):
                 continue
-            handover = _handover(name, to, book, closed(name), then)
+            handover = _handover(name, to, book, closed(name), then, begun(to))
             if handover is not None:
                 found[name] = _Former(name, handover.entry.date, handover, closed(name))
                 reached.append((name, handover))
@@ -839,39 +946,62 @@ def _came_before(
 
 
 def _handover(
-    name: str, to: str, book: Mapping[str, list[Any]], closed: Any, then: _Handover | None
+    name: str,
+    to: str,
+    book: Mapping[str, list[Any]],
+    closed: Any,
+    then: _Handover | None,
+    opened: datetime.date | None,
 ) -> _Handover | None:
-    """The last transaction that moved all `name` held to `to`, or else the one that `to` begins with, if any."""
+    """The last transaction that moved all `name` held to `to`, or else the one that `to` begins with, if any.
+
+    That alone is no sign that `to` replaced `name`: most second accounts begin
+    with money from the first, and a provider holds nothing after each payout.
+    It is one (`began`) when the first entry of `to` took all that was there
+    and `name` had no more than one entry since, such as a late fee. Less than
+    a tenth can stay behind when it had none, since a row that the ledger lacks,
+    or the bank's own figure, leaves a rest. What the first entry is says
+    nothing until the ledger knows `to`: its own rows were imported, or a person
+    `opened` it in the time of `name`.
+    """
     held: dict[str, Decimal] = {}
     entries = book[name]
     whole = part = None
+    emptied: set[datetime.date] = set()
     little = False
-    today: list[tuple[Any, list[str], bool]] = []
+    today: list[tuple[Any, dict[str, Decimal], bool]] = []
     for position, entry in enumerate(entries):
         ours = _leg_totals(p for p in entry.postings if p.account == name and _has_explicit_units(p))
         theirs = _leg_totals(p for p in entry.postings if p.account == to and _has_explicit_units(p))
         for currency, number in ours.items():
             held[currency] = held.get(currency, Decimal(0)) + number
-        if both := [currency for currency, number in ours.items() if number and theirs.get(currency)]:
+        if both := {currency: number for currency, number in ours.items() if number and theirs.get(currency)}:
             # Of two cards merged into one, the one with a credit has the sign of the new one.
-            today.append((entry, both, any(ours[currency] * theirs[currency] < 0 for currency in both)))
+            today.append((entry, both, any(number * theirs[currency] < 0 for currency, number in both.items())))
         final = position + 1 == len(entries)
         if not final and entries[position + 1].date == entry.date:
             continue
-        for other, currencies, against in today:
-            if not any(held.get(currency) for currency in currencies) or (final and closed is not None):
+        for other, both, against in today:
+            if not any(held[currency] for currency in both) or (final and closed is not None):
                 whole = other
+                emptied.add(other.date)
             elif against and other.date == book[to][0].date:
                 part = other
-                little = final and any(
-                    2 * abs(held[currency]) < abs(p.units.number)
-                    for currency in currencies
-                    for p in other.postings
-                    if p.account == name and _has_explicit_units(p) and p.units.currency == currency
-                )
+                little = any(10 * abs(held[currency]) < abs(number) for currency, number in both.items())
         today = []
-    entry = whole or part
-    return _Handover(entry, to, whole is not None, little, then) if entry is not None else None
+    moved = whole or part
+    if moved is None:
+        return None
+    since = sum(entry.date > moved.date for entry in entries)
+    known = any(entry.postings[0].account == to and _is_imported(entry) for entry in book[to])
+    began = (
+        (known or (opened is not None and entries[0].date < opened))
+        and moved.date == book[to][0].date
+        and (since <= 1 if whole is not None else little and not since)
+        and (then is None or then.began)
+    )
+    once = len(emptied) == 1 and (then is None or then.once)
+    return _Handover(moved, to, whole is not None, once, began, then)
 
 
 def _offers(
@@ -1005,65 +1135,85 @@ def _sides(
 
 
 def _weigh(
+    former: _Former,
     offers: Sequence[_Offer],
-    stands: Sequence[Any],
-    own: Callable[[], Collection[tuple[Any, ...]]],
-    moves: Collection[_Spot],
+    listed: Sequence[_Offer],
+    there: Sequence[Any],
     others: int,
     roots: Collection[str],
-    first: datetime.date,
-    last: datetime.date,
 ) -> None:
-    """Say whether the file repeats the rows of an account, by how many of its entries in those days are among them.
+    """Say how many of an account's entries in the file's days (`there`) the file repeats.
 
-    This is the one place that decides it. A row is held back, an `open` is
-    dated past it and a text calls it the other account's by what is set here.
+    With `_weigh_together` this is the one place that decides whose rows a file
+    has. A row is held back, an `open` is dated past it and a text calls it the
+    other account's by what is set here.
 
     One equal row proves little: two cards buy one coffee on one day, and a
     bank charges one fee to two accounts. A file that lists the older rows
     has most of what the ledger has there. One alike proves it only beside no
     more than one of the `others`, the file's rows of those days that are on no
-    account, and only of an account whose balance came here.
+    account, and only of an account that ended with its balance coming here.
 
-    An account in use is another account until the file shows more: two
-    amounts of its entries, on their very days, beyond as many as it has and
-    the file lacks. A fee every month is one amount, and both pay it. So are
-    the rent and a fee that two accounts share no proof, once one of them has
-    a purchase of its own. A payment between two accounts counts only when the
-    file has it, as each bank words and dates it its own way. Once the ledger
-    has an equal entry on both accounts (`own`), both are in use for certain.
+    An account in use is another account until the file shows more, in
+    `_weigh_together`. A payment between two accounts says nothing there without
+    the text or ID of the row, as each bank words and dates it its own way: the
+    file does not lack it, and two people can pay one sum into a third account.
+    The side of the transfer that left it is one of its rows, and is in `listed`.
     """
-    former, found = offers[0].former, _assigned(offers).values()
-    end = min(former.until, last)
-    there = [entry for entry in stands if first <= entry.date <= end and _spot(entry) not in moves]
-    if not former.ended:
-        met = {_spot(offer.found) for offer in found}
-        alike = {_blind_key(_legs(offer.found, former.name)) for offer in found if offer.how <= _How.DAY}
-        lacks = {
-            _blind_key(_legs(entry, former.name))
-            for entry in there
-            if _spot(entry) not in met
-            and not any(leg.account != former.name and leg.account.split(":", 1)[0] in roots for leg in entry.postings)
-        }
-        former.repeated = former.mostly = former.clearly = (
-            len(alike) - len(lacks) >= 2
-            and any(offer.how <= _How.TEXT for offer in found)
-            and _looks(stands, former.name).isdisjoint(own())
-        )
-        former.exactly = len(alike) if former.repeated else 0
-        return
-    listed = len(there)
-    same_day = sum(offer.how <= _How.DAY for offer in found)
-    former.mostly = 2 * len(found) > listed
-    former.exactly = same_day if former.mostly else 0
-    former.clearly = former.mostly and (len(found) >= others or same_day >= 2)
-    if former.whole:
-        former.stays = former.clearly and (same_day >= 1 or len(found) >= 2)
-    else:
-        former.stays = former.exactly >= 2
-    former.repeated = former.stays or (
-        former.handover is not None and former.clearly and any(offer.how <= _How.TEXT for offer in found)
+    found = _assigned(offers).values()
+    met = {_spot(offer.found) for offer in found}
+    same_day = [offer for offer in found if offer.how <= _How.DAY]
+    worded = any(offer.how <= _How.TEXT for offer in found)
+
+    def amounts(entries: Iterable[Any]) -> frozenset[tuple[str, ...]]:
+        return frozenset(_blind_key(_legs(entry, former.name)) for entry in entries)
+
+    def between(entry: Any) -> bool:
+        """Whether an entry moves money from or to another account of the balance sheet."""
+        return any(leg.account != former.name and leg.account.split(":", 1)[0] in roots for leg in entry.postings)
+
+    telling = [offer for offer in found if offer.how <= _How.TEXT or not between(offer.found)]
+    former.unseen = not there
+    former.shown = _Shown(
+        same_day=amounts(offer.found for offer in telling if offer.how <= _How.DAY),
+        near=amounts(offer.found for offer in telling if len(found) >= others),
+        left=amounts(offer.found for offer in listed),
+        lacks=amounts(entry for entry in there if _spot(entry) not in met and not between(entry)),
+        worded=worded,
+        emptied=former.handover is not None and former.handover.once,
     )
+    if not former.ended:
+        return
+    former.mostly = 2 * len(found) > len(there)
+    former.clearly = former.mostly and (len(found) >= others or len(same_day) >= 2)
+    if former.whole:
+        former.stays = former.clearly and (len(same_day) >= 1 or len(found) >= 2)
+    else:
+        former.stays = former.mostly and len(same_day) >= 2
+    former.repeated = former.stays or (former.handover is not None and former.clearly and worded)
+
+
+def _weigh_together(formers: Collection[_Former]) -> None:
+    """Say which accounts in use the file lists the rows of, each by itself and those that gave money here as one.
+
+    A bank that lists the rows of one older account lists those of each, so one
+    alike is enough on the next one.
+    """
+    gave = [former for former in formers if former.handover is not None]
+    for group in (
+        *([former] for former in formers if not former.ended),
+        [former for former in gave if former.shown.more > 0],
+    ):
+        if sum((former.shown for former in group), _Shown()).proves:
+            for former in group:
+                former.repeated = former.mostly = former.clearly = True
+                former.stays = former.handover is not None
+    handed_over = [former for former in gave if former.ended or former.repeated]
+    shown = sum((former.shown for former in handed_over if former.mostly), _Shown())
+    if any(former.stays for former in handed_over) or len(shown.same_day) >= 2:
+        for former in handed_over:
+            former.beside, former.stays = True, former.stays or former.mostly
+            former.clearly = former.clearly or former.mostly
 
 
 def _assigned(offers: Iterable[_Offer]) -> dict[int, _Offer]:
