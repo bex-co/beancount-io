@@ -98,6 +98,8 @@ function load(file: string): any {
           return { StackBackButton: "Back" };
         if (id === "@/common/hooks/use-foreground-refresh")
           return { useForegroundRefresh: () => undefined };
+        if (id === "@/common/apollo/unconfirmed-write-refresh")
+          return { UnconfirmedWriteRefresh: "UnconfirmedWriteRefresh" };
         if (id === "@/common/server-url-validation")
           return { isOfficialServerUrl: () => true };
         if (id === "@/common/vars/server-url")

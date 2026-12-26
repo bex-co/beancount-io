@@ -5,6 +5,7 @@ import { getEndpoint } from "@/common/request";
 import { onErrorLink } from "@/common/apollo/error-handling";
 import { refusedAccessLink } from "@/common/apollo/refused-access";
 import { serverAnswerLink } from "@/common/apollo/server-answers";
+import { unconfirmedWriteLink } from "@/common/apollo/unconfirmed-writes";
 import { cache } from "@/common/apollo/cache";
 import { APOLLO_DEFAULT_OPTIONS } from "@/common/apollo/default-options";
 import { oauthTokenManager } from "@/common/oauth/oauth-token-manager";
@@ -26,6 +27,7 @@ const middlewareLink = setContext(async (_operation, { headers = {} }) => {
 // use with apollo-client
 const link = middlewareLink.concat(
   ApolloLink.from([
+    unconfirmedWriteLink,
     serverAnswerLink,
     refusedAccessLink(cache),
     onErrorLink,

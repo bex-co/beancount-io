@@ -7,6 +7,7 @@ import * as apolloContext from "@apollo/client/link/context";
 import { buildAuthHeaders } from "../auth-headers";
 import * as authErrorLink from "../auth-error-link";
 import * as refusedAccess from "../refused-access";
+import * as unconfirmedWrites from "../unconfirmed-writes";
 import type { Session } from "../../oauth/session-record";
 
 describe("Apollo authorization headers", () => {
@@ -55,6 +56,7 @@ describe("Apollo requests", () => {
       "@/common/vars/session": { sessionVar: getSession },
       "@/common/apollo/refused-access": refusedAccess,
       "@/common/apollo/server-answers": { serverAnswerLink: passThrough },
+      "@/common/apollo/unconfirmed-writes": unconfirmedWrites,
       "@/common/apollo/cache": { cache: new apollo.InMemoryCache() },
       "@/common/apollo/default-options": { APOLLO_DEFAULT_OPTIONS: {} },
       "@/common/oauth/oauth-token-manager": {
@@ -154,6 +156,43 @@ describe("Apollo requests", () => {
       expect(client.readQuery(read)).toBe(null);
     } finally {
       client.stop();
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  // w23-routine/550: what the write's screen is told decides what is noted.
+  it("note a ledger write that left and got no answer, not one that never left", async () => {
+    const save = async (getAccessToken: () => Promise<string>) => {
+      unconfirmedWrites.unconfirmedWritesVar([]);
+      const client = loadClient({ getAccessToken });
+      await client
+        .mutate({
+          mutation: apollo.gql`
+            mutation addEntries($ledgerId: String!) {
+              addEntries(ledgerId: $ledgerId)
+            }
+          `,
+          variables: { ledgerId: "alice/books" },
+        })
+        .catch(() => undefined);
+      client.stop();
+      return unconfirmedWrites
+        .unconfirmedWritesVar()
+        .map(({ ledgerId }) => ledgerId);
+    };
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new TypeError("Network request failed");
+    }) as unknown as typeof fetch;
+    try {
+      expect(await save(async () => "opaque-access")).toEqual(["alice/books"]);
+      expect(
+        await save(async () => {
+          throw new TypeError("Network request failed");
+        }),
+      ).toEqual([]);
+    } finally {
+      unconfirmedWrites.unconfirmedWritesVar([]);
       globalThis.fetch = originalFetch;
     }
   });

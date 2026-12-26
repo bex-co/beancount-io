@@ -575,6 +575,15 @@ export function ledgerWriteFailureMessage(
 }
 
 /**
+ * Whether {@link ledgerWriteFailureMessage} tells the user the write was not
+ * confirmed: it may be in the ledger, or land yet.
+ */
+export function isLedgerWriteUnconfirmed(error: unknown): boolean {
+  const key = ledgerWriteFailureMessage(error, { t: (name) => name });
+  return key === "ledgerWriteUnconfirmed";
+}
+
+/**
  * Whether a write failed because the session ended under it: the server's
  * UNAUTHENTICATED, or a token refresh the server refused for good. The app
  * signs out and Welcome explains; an alert about the write on top read as a

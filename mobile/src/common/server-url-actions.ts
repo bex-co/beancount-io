@@ -2,6 +2,7 @@ import { apolloClient } from "@/common/apollo/client";
 import { sweepReceiptCaches } from "@/common/receipt-files";
 import { purgeApolloCache } from "@/common/apollo/cache-persist";
 import { teardownSessionCaches } from "@/common/apollo/session-teardown";
+import { unconfirmedWritesVar } from "@/common/apollo/unconfirmed-writes";
 import { defaultRuntimeServerUrl } from "@/common/server-url";
 import { oauthTokenManager } from "@/common/oauth/oauth-token-manager";
 import { clearPendingAuthorization } from "@/common/oauth/pending-authorization-storage";
@@ -47,6 +48,7 @@ export async function clearServerScopedState(
   accountUsageVar({});
   merchantRecurringOverridesVar({});
   resetTransactionFilters();
+  unconfirmedWritesVar([]);
   await teardownSessionCaches({
     clearSession: () => sessionVar(null),
     flushSession,
