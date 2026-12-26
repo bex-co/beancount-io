@@ -675,7 +675,7 @@ def answer(
         return written_index[1 if open_lots else 0].get(key, [])
 
     hashed = _hash_rows(entries, account, keys, Transaction, prefix="ofx" if ofx_mode else "csv")
-    claimed, owners, redated = _claim_payeeless_ids(hashed, identities, account)
+    claimed, owners, doubtful = _claim_payeeless_ids(hashed, identities, account)
     column_claims = _claim_payee_column_ids(hashed, identities, account, claimed, owners)
     batch_rows: dict[int, int] = {}
     # What earlier rows of this export met, by `id()`: of two equal entries,
@@ -820,22 +820,19 @@ def answer(
         [*balance_sheet, *memory.former],
         claimed,
         owners,
-        redated,
+        doubtful,
         keys,
         roots[:2],
     )
 
-    def unanswered_rows() -> tuple[dict[int, _OpenRow], set[_Spot]]:
-        """The rows the ledger does not settle by an ID of theirs, and the entries that settle the others.
+    def answered_rows() -> tuple[dict[_Spot, set[datetime.date]], dict[int, _OpenById]]:
+        """Each entry that is a row by its ID or its hash, with the dates of its rows, and the rows that have none.
 
         Read before the preview accepts any row, so every id found here is the
-        ledger's. A row whose own id finds its entry is that entry, never the
-        other side of another transfer: left in, last month's row of an
-        overlapping export took this month's transfer, and the row that was
-        its other side was booked again with exit 0 (w1/654).
+        ledger's.
         """
-        settled: set[_Spot] = set()
-        open_rows: dict[int, tuple[Any, tuple[Any, ...], list[tuple[str, str, str]], list[Any]]] = {}
+        settled: dict[_Spot, set[datetime.date]] = {}
+        open_rows: dict[int, _OpenById] = {}
         for index, raw in enumerate(entries):
             entry = normalize_entry_strings(raw)
             if not isinstance(entry, Transaction) or not _source_legs(entry, account):
@@ -862,14 +859,26 @@ def answer(
                     holders = [] if reused else [*holders, found]
             if index in by_hash:
                 holders = [by_hash[index].entry]
-            if holders:
-                settled.update(_spot(found) for found in holders)
-            elif index not in again:
+            for found in holders:
+                settled.setdefault(_spot(found), set()).add(entry.date)
+            if not holders and index not in again:
                 # A line listed again is its first row, so it is no second
                 # candidate: it took the next transfer from that one's own row.
                 open_rows[index] = entry, fingerprint, looked.ids, resembled
+        return settled, open_rows
+
+    settled_at, open_by_id = answered_rows()
+
+    def unanswered_rows() -> dict[int, _OpenRow]:
+        """The rows the ledger does not settle by an ID of theirs, and the entries each may be.
+
+        A row whose own id finds its entry is that entry, never the
+        other side of another transfer: left in, last month's row of an
+        overlapping export took this month's transfer, and the row that was
+        its other side was booked again with exit 0 (w1/654).
+        """
         rows: dict[int, _OpenRow] = {}
-        for index, (entry, fingerprint, ids, resembled) in open_rows.items():
+        for index, (entry, fingerprint, ids, resembled) in open_by_id.items():
             resembled = [*resembled, *_twins(fingerprints, entry, account, fingerprint, owners, index)]
             if (purchased := _purchase_day(entry)) is not None:
                 bought = entry._replace(date=purchased)
@@ -878,12 +887,12 @@ def answer(
             if marks.get(index) is not None:
                 resembled.append(marks[index])
             # An entry another row settles is that row, so it is no evidence about this one.
-            spots = frozenset(_spot(found) for found in resembled) - settled
+            spots = frozenset(_spot(found) for found in resembled) - settled_at.keys()
             rows[index] = _OpenRow(entry, fingerprint, ids, spots)
-        return rows, settled
+        return rows
 
     from_old = replaced.may_apply(entries, account, existing, windows, options)
-    unanswered, settled_at = unanswered_rows() if from_old or counterparts or transfer_ids else ({}, set())
+    unanswered = unanswered_rows() if from_old or counterparts or transfer_ids else {}
     pairs = _assign_counterparts(counterparts, transfer_ids, unanswered, account, settled_at)
     # A replaced card's first download lists the old card's rows, which the balance that came here counts (w1/751).
     old_rows = (
@@ -935,8 +944,12 @@ def answer(
             return old_rows.held[index].found, old_rows.reason(index)
 
         def taken(found: Any) -> bool:
-            # One entry was one row, so it is not a second one that has an ID of its own.
-            return index in banked and owners.get(_spot(found), index) != index
+            # One entry was one row, so it is not a second one that has an ID of its own. Nor is one that was re-dated,
+            # and is another row by its ID, an equal row of its new day, which `skip` then left out (w1/754).
+            days = settled_at.get(_spot(found))
+            return (index in banked and owners.get(_spot(found), index) != index) or (
+                days is not None and found.date not in days
+            )
 
         other_side = _transfer_side(ids, transfer_ids, entry, account, fingerprint, owns=reserved_for(index))
         if other_side is not None:
@@ -3193,6 +3206,10 @@ class _OpenRow:
     resembles: frozenset[_Spot]
 
 
+#: Such a row as its ids leave it: the entry, its fingerprint, its ids, and what it may be at another time of day.
+type _OpenById = tuple[Any, tuple[Any, ...], list[tuple[str, str, str]], list[Any]]
+
+
 def _transfer_side(
     ids: list[tuple[str, str, str]],
     transfer_ids: dict[tuple[str, str, str], list[Any]],
@@ -3607,11 +3624,8 @@ def _same_row(
     if not _legs_agree(fingerprint[3], found_print[3], booked=booked):
         return False
     if generated:
-        # An older id spelled a description without framing its `|`, so it can
-        # name a different payee and narration split; those must agree (w5/900).
-        if lookup_only and _needs_framing(found_print[1], found_print[2], fingerprint[1], fingerprint[2]):
-            return bool(found_print[:3] == fingerprint[:3])
-        return bool(found_print[0] == fingerprint[0])
+        # An earlier row of this import can hold the id that the claim found in the ledger.
+        return bool(found_print[0] == fingerprint[0]) and _same_texts(found_print[1:3], fingerprint[1:3])
     if key[1] in {"bank", "import-id"}:
         return True
     return found_print[:3] == fingerprint[:3]
@@ -4797,6 +4811,7 @@ class _HashedRow:
     group: str
     narration_only: tuple[str, ...]
     payee: str
+    narration: str
     date: Any
     legs: tuple[_Leg, ...]
     # A row `--csv payer=` named the payee of: the ids it had with its payee
@@ -4899,14 +4914,19 @@ def _claim_payeeless_ids(
     entry by its `_spot`: no other row of the batch may match that entry through a
     generated id. An entry whose date was edited takes part last, and is returned
     apart with the row it would have had: `_claim_by_hash` holds a row back for it
-    (w1/752).
+    (w1/752). So is one that an older id does not prove, because a text with a
+    `|` or `\\` was edited (`_same_texts`): its row was booked again (w1/754).
     """
     groups: dict[str, list[int]] = {}
+    # The groups of the rows that each entry has the own ids of. Unframed, a text with a `|` can spell another group's.
+    named: dict[int, set[str]] = {}
     for index, row in hashed.items():
         groups.setdefault(row.group, []).append(index)
+        if (found := _stored(identities, account, row.canonical)) is not None:
+            named.setdefault(id(found), set()).add(row.group)
     claimed: dict[int, list[str]] = {}
     owners: dict[_Spot, int] = {}
-    redated: dict[_Spot, int] = {}
+    doubtful: dict[_Spot, int] = {}
     for indices in groups.values():
         stored: list[tuple[Any, str, int]] = []
         # The `id()` of each entry with another date than the rows, unless a row's own id names it.
@@ -4921,6 +4941,8 @@ def _claim_payeeless_ids(
                         continue
                     found = _stored(identities, account, value)
                     if found is None or any(found is entry for entry, _, _ in stored):
+                        continue
+                    if named.get(id(found), {row.group}) != {row.group} or _other_split(row, _texts(found)):
                         continue
                     found_print = _fingerprint(found, account)
                     if _legs_agree(row.legs, found_print[3], booked=True):
@@ -4946,13 +4968,15 @@ def _claim_payeeless_ids(
                     continue
                 owner = reached_by if reached_by in candidates else candidates[0]
                 unclaimed.remove(owner)
-                if found.date != hashed[owner].date:
-                    redated[_spot(found)] = owner
+                row = hashed[owner]
+                proven = value == row.canonical or _same_texts((row.payee, row.narration), _texts(found))
+                if found.date != row.date or not proven:
+                    doubtful[_spot(found)] = owner
                     continue
                 owners[_spot(found)] = owner
-                if value != hashed[owner].canonical:
+                if value != row.canonical:
                     claimed[owner] = [value]
-    return claimed, owners, redated
+    return claimed, owners, doubtful
 
 
 def _claim_payee_column_ids(
@@ -4968,7 +4992,8 @@ def _claim_payee_column_ids(
     to its `payee=` cell, the account holder on DKB's export, so the row came
     back as new under who paid and was booked twice (w1/571). That id is
     lookup-only and, like the narration-only ones, names the row only when the
-    date and source amounts agree. It never takes an entry another row's own
+    date and source amounts agree, and so do texts with a `|` or `\\`
+    (`_same_texts`). It never takes an entry another row's own
     id names or another claim owns: with every import made with `payer=`, the
     account holder's own transfer in keeps the entry its id names.
 
@@ -4987,7 +5012,8 @@ def _claim_payee_column_ids(
             if found is None or id(found) in named or _spot(found) in owners or not _completed(found, account):
                 continue
             found_print = _fingerprint(found, account)
-            if found_print[0] == row.date and _legs_agree(row.legs, found_print[3], booked=True):
+            agrees = found_print[0] == row.date and _same_texts((row.column_payee, row.narration), found_print[1:3])
+            if agrees and _legs_agree(row.legs, found_print[3], booked=True):
                 owners[_spot(found)] = index
                 claimed[index] = [value]
                 claims.add(index)
@@ -5015,6 +5041,8 @@ class _HeldByHash:
             since = " but no bank ID"
         elif self.entry.date != row.date:
             since = f", and is dated {self.entry.date} now"
+        elif not _same_texts(_texts(row), _texts(self.entry)):
+            since = ", and has another payee or narration now"
         return (
             f"The entry {_where(self.entry)} was first imported{to} from a row with this date, description and amount"
             f"{since}, so it may be this row.{_at_another_time(row, self.entry)}"
@@ -5041,7 +5069,7 @@ def _claim_by_hash(
     names: Collection[str],
     claimed: Collection[int],
     owners: dict[_Spot, int],
-    redated: Mapping[_Spot, int],
+    doubtful: Mapping[_Spot, int],
     keys: list[str],
     balance_roots: tuple[str, ...],
 ) -> dict[int, _HeldByHash]:
@@ -5062,10 +5090,11 @@ def _claim_by_hash(
 
     The other `rows` are looked for there by their older ids alone, which name no
     payee, or that of another column. `_claim_payeeless_ids` and
-    `_claim_payee_column_ids` settle those whose entry kept its date. Once a rent
-    paid in January was dated February, a new Merchant column booked it again
-    (w1/752). `redated` names the row such an entry was given, so the id of
-    another one does not take it.
+    `_claim_payee_column_ids` settle those whose entry kept its date, and its
+    text if that has a `|` or `\\`. Once a rent paid in January was dated
+    February, or a `DINER\\OAKLAND` was reworded, a new Merchant column booked it
+    again (w1/752, w1/754). `doubtful` names the row such an entry was given, so
+    the id of another one does not take it.
 
     Such an entry was made from a row of the same date, text and amount, which
     can still be another account's: two accounts of a bank charge one fee on
@@ -5083,14 +5112,14 @@ def _claim_by_hash(
     reached: set[_Spot] = set()
     # The entries a row's own id names, when the row is another one instead, at the row's time.
     passed: dict[_Spot, int] = {}
-    # The rows whose own id names only entries at another time: that is their answer (w1/416).
-    elsewhen: set[int] = set()
+    # The rows whose own id names only entries at another time, and those: that is their answer (w1/416).
+    elsewhen: dict[int, set[_Spot]] = {}
     for index, row in rows.items() if held else ():
         own = str(entries[index].meta.get("import-id") or row.canonical).rsplit(":", 1)[1]
         mine = [
             found
             for found in held.get(own, [])
-            if owners.get(_spot(found), redated.get(_spot(found), index)) == index
+            if owners.get(_spot(found), doubtful.get(_spot(found), index)) == index
             and not _moved_away(entries[index], found, account, balance_roots)
         ]
         if mine and _clock(entries[index]) is not None:
@@ -5099,7 +5128,7 @@ def _claim_by_hash(
             if same:
                 passed |= {_spot(other): index for other in mine if other is not found}
             else:
-                elsewhen.add(index)
+                elsewhen[index] = {_spot(found) for found in mine}
             mine = [found] if same else []
         if mine:
             settled.add(index)
@@ -5128,17 +5157,30 @@ def _claim_by_hash(
     ):
         older, times, other_payee, number, index, occurrence = rank
         by_older_id = name == account and index not in banked
+        row, texts = rows[index], _texts(found)
         if by_older_id and not older:
-            # The current id under another number is an equal row's, unless its entry is one that `redated` returns.
-            if _spot(found) not in redated:
+            # The current id under another number is an equal row's, unless its entry is one of the `doubtful`.
+            if _spot(found) not in doubtful:
                 continue
-            older, other_payee = True, _match_text(found.payee) != rows[index].payee
-        if by_older_id and index in elsewhen:
+            older, other_payee = True, texts[0] != row.payee
+        if by_older_id and _other_split(row, texts):
             continue
-        # A re-dated entry answers for a row that nothing else does, or that has its payee.
-        late = by_older_id and found.date != entries[index].date
-        ranked.append(((older, times, other_payee, late, number, index, occurrence), index, found, name))
-    for _, index, found, name in sorted(ranked, key=lambda offer: offer[0]):
+        answered = by_older_id and index in elsewhen
+        # One more entry at another time tells such a row nothing.
+        if answered and times == 2:
+            continue
+        # An edited entry answers for a row that nothing else does, or that has its payee. A re-dated one goes last.
+        edited = 0
+        if by_older_id and found.date != row.date:
+            edited = 2
+        elif by_older_id:
+            edited = int(not any(_same_texts((payee, row.narration), texts) for payee in (row.payee, "")))
+        fit = (answered, older, times, other_payee, edited, number, index, occurrence)
+        ranked.append((fit, index, found, name))
+    for (answered, *_), index, found, name in sorted(ranked, key=lambda offer: offer[0]):
+        # A row at the time of its entry can have taken that one, and left it the entry that is at its own (w1/754).
+        if answered and not elsewhen[index] <= {_spot(held.entry) for held in given.values()}:
+            continue
         if index not in given and _spot(found) not in named:
             given[index] = _HeldByHash(found, name, index in banked)
             named.add(_spot(found))
@@ -5279,6 +5321,32 @@ def _frame(text: str, framed: bool) -> str:
 def _needs_framing(*fields: str | None) -> bool:
     """Whether a payee or narration holds the hash separator `|` or the backslash that escapes it (w5/900)."""
     return any(char in (field or "") for field in fields for char in "|\\")
+
+
+def _texts(entry: Any) -> tuple[str, str]:
+    """An entry's payee and narration as duplicate matching compares them."""
+    return _match_text(entry.payee), _match_text(entry.narration)
+
+
+def _same_texts(ours: tuple[str, str], theirs: tuple[str, str]) -> bool:
+    """Whether an older id proves its row, as far as the payee and narration of the row and the entry say.
+
+    Older ids joined a payee and a narration without framing a `|` in either,
+    so one can name a different split of the same text. With a `|` or `\\` in
+    any of the four, the two have to agree (w5/900).
+    """
+    return ours == theirs or not _needs_framing(*ours, *theirs)
+
+
+def _other_split(row: _HashedRow, theirs: tuple[str, str]) -> bool:
+    """Whether an entry divides the text of a row that has a payee and a narration at another `|`.
+
+    An older id is the same for both, and they are two transactions (w5/900).
+    Nobody edits an entry into that. But a person does divide a single text at
+    its `|`, so for a row with one description it proves nothing (w1/754).
+    """
+    ours = row.payee, row.narration
+    return all(ours) and ours != theirs and "|".join(ours) == "|".join(filter(None, theirs))
 
 
 def _hash_import_ids(
@@ -5594,6 +5662,7 @@ def _hash_import_ids(
             )
         ),
         payee=_match_text(entry.payee),
+        narration=_match_text(entry.narration),
         date=entry.date,
         # The fingerprint's legs, lot included, so a claim's content check
         # compares like with like (w5/349).

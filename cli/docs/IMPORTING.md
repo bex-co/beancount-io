@@ -1230,8 +1230,10 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   itself contains `|` or `\` is written with each as `\|` or `\\` in the hash
   input, so payee `Shop|Branch` with narration `Purchase` and payee `Shop` with
   narration `Branch|Purchase` are different rows; ids written before that
-  (unescaped) still match, but only when the payee and narration agree. Identical rows within one
-  file take an occurrence suffix, so re-importing the same file skips every row.
+  (unescaped) still match, but only when the payee and narration agree (see
+  "Ids written before payees were hashed" below for an entry you reworded).
+  Identical rows within one file take an occurrence suffix, so re-importing the
+  same file skips every row.
   A row with one description is counted among the one-description rows only, so
   a blank payee cell beside rows that name a payee gives the same id wherever
   the row falls. Keep this metadata when editing
@@ -1341,6 +1343,14 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   since, its row is a possible duplicate whose reason names the entry's file and
   line, because the id does not say which of two merchants' equal rows the entry
   was. An entry whose amount you edited is not found by an older id.
+- The same goes for an entry you reworded, if the row's text or the entry's has
+  a `|` or a `\`, as card networks write `DINER\OAKLAND\CA`. An older id does
+  not say where the payee ends in such a text, so with another payee or
+  narration on the entry its row is a possible duplicate, never skipped. When
+  the entry's payee and narration are the row's own text divided at another `|`,
+  the entry is another transaction and the row is new. One exception: a row with
+  a single description is a possible duplicate of an entry that has it divided
+  into a payee and a narration, because you may have done that.
 - Date, normalized payee, and signed source amount/currency identify a *possible*
   duplicate even when bank IDs or narration differ, whatever price or cost the
   booked posting has if the row states none. An OFX row whose `DTUSER`
@@ -1359,7 +1369,10 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   without one leading `'`, so an entry an earlier bea booked as
   `"'BRITISH GAS"` from a NatWest export meets the same row read as
   `BRITISH GAS` now. Two different named payees never meet on
-  a shared narration, and neither do two rows of one export. This does not prove
+  a shared narration, and neither do two rows of one export. Nor does a row meet
+  an entry you re-dated onto its day, when another row of the same import is that
+  entry by its ID: with a fare of 30 January that you dated 2 February, the fare
+  that the bank lists on 2 February is new. This does not prove
   duplication: two real purchases can have identical details. `--apply` requires
   `--duplicates skip` or `--duplicates include`; choose include to preserve
   legitimate repeated purchases. Review the rows before choosing;
