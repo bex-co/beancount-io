@@ -149,6 +149,56 @@ function pairOff<T extends LedgerError>(
   return { before: [...waiting.values()].flat(), after: unmatched };
 }
 
+/** What ends the error of a transaction that could not be booked. */
+const ENTRY_TAG = / \(\d{4}-\d{2}-\d{2}, ".*"\)$/s;
+
+/** The kind of such an error: its words, without what the entry states. */
+const kindOf = (message: string) =>
+  message
+    .replace(ENTRY_TAG, "")
+    .split(/\s+/)
+    .filter((word) => /^[a-z]+$/.test(word))
+    .join(" ");
+
+/**
+ * Both lists without the errors of each transaction that could not be booked
+ * before the write and cannot be after it, for a reason of another kind: a
+ * sale entered before its purchases reads "interpolation failed: …", then
+ * "Not enough units in …", then "Ambiguous lot match for …" as they are added
+ * (w23-routine/547). The rule of the servers' `withoutKnownRefusals`.
+ */
+function withoutKnownRefusals<T extends LedgerError>(
+  before: readonly LedgerError[],
+  after: readonly T[],
+): { before: LedgerError[]; after: T[] } {
+  const isRefusal = ({ message }: LedgerError) => ENTRY_TAG.test(message);
+  const entryKey = ({ message, filename }: LedgerError) =>
+    withFile(ENTRY_TAG.exec(message)?.[0] ?? "", filename);
+  // Those that read alike, then those of one kind, are left to the match by
+  // message: another account or requested amount still counts as new.
+  let others = {
+    before: before.filter(isRefusal),
+    after: after.filter(isRefusal),
+  };
+  for (const partOf of [matchingMessage, kindOf]) {
+    others = pairOff(
+      others.before,
+      others.after,
+      (error) => `${partOf(error.message)}\u0000${entryKey(error)}`,
+    );
+  }
+  const left = pairOff(others.before, others.after, entryKey);
+  const without = <E>(all: readonly E[], from: E[], unpaired: E[]) => {
+    const known = new Set(from);
+    for (const error of unpaired) known.delete(error);
+    return all.filter((error) => !known.has(error));
+  };
+  return {
+    before: without(before, others.before, left.before),
+    after: without(after, others.after, left.after),
+  };
+}
+
 /**
  * The first error a write left that the ledger did not have before, or null.
  * Compared by matching message and file, as the servers do, never by line: a
@@ -167,7 +217,8 @@ export function firstNewLedgerError<T extends LedgerError>(
   // alone, the one named must be the one the save added.
   const changed = pairOff(before, after, exactKey);
   if (changed.after.length === 0) return null;
-  const left = pairOff(changed.before, changed.after, matchingKey);
+  const refused = withoutKnownRefusals(changed.before, changed.after);
+  const left = pairOff(refused.before, refused.after, matchingKey);
   // The server gives an error no file when it cannot tell which of several
   // entries it is about, so one can lose its file or gain it without being new.
   const unplaced = left.before.filter(({ filename }) => !filename);

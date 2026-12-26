@@ -294,6 +294,73 @@ function withoutEntryTag(message: string): string {
     );
 }
 
+/** What ends the error of a transaction that could not be booked. */
+const ENTRY_TAG = / \(\d{4}-\d{2}-\d{2}, ".*"\)$/s;
+
+/** The kind of such an error: its words, without what the entry states. */
+const kindOf = (message: string) =>
+  message
+    .replace(ENTRY_TAG, "")
+    .split(/\s+/)
+    .filter((word) => /^[a-z]+$/.test(word))
+    .join(" ");
+
+/** An error's message, and the file it is in once the write is made. */
+interface PlacedError {
+  readonly message: string;
+  readonly file: string;
+}
+
+/**
+ * Both lists without the errors of each transaction that could not be booked
+ * before the write and cannot be after it, for a reason of another kind.
+ *
+ * The engine gives one reason, which follows the lots before the entry. A sale
+ * entered before its purchases reads "interpolation failed: …", then "Not
+ * enough units in …", then "Ambiguous lot match for …" as they are added, and
+ * at each change of kind a right purchase was refused (w23-routine/547).
+ *
+ * Such an error ends with the entry's date and narration, which tell the entry
+ * together with its file; an error without them takes no part. Each entry's
+ * errors pair one for one: first those that read alike, then those of one
+ * kind. Both are left to the match by message, so another account or requested
+ * amount still counts as new. The rest pair whatever their kind, and are known.
+ *
+ * It cannot tell two entries of one file with the same date and narration
+ * apart. If a write lets the engine book the one and stops it booking the
+ * other, for a reason of another kind, the second reads as known.
+ */
+function withoutKnownRefusals<T extends PlacedError>(
+  before: readonly T[],
+  after: readonly T[],
+): { before: T[]; after: T[] } {
+  const paired = new Set<T>();
+  let known = new Set<T>();
+  for (const partOf of [withoutEntryTag, kindOf, () => ""]) {
+    const keyOf = (error: T) => {
+      const tag = ENTRY_TAG.exec(error.message)?.[0];
+      if (tag === undefined || paired.has(error)) return undefined;
+      return [tag, error.file, partOf(error.message)].join("\u0000");
+    };
+    known = new Set();
+    const waiting = new Map<string, T[]>();
+    for (const error of before) {
+      const key = keyOf(error);
+      if (key === undefined) continue;
+      const alike = waiting.get(key);
+      if (alike) alike.push(error);
+      else waiting.set(key, [error]);
+    }
+    for (const error of after) {
+      const match = waiting.get(keyOf(error) ?? "")?.pop();
+      if (match) known.add(match).add(error);
+    }
+    for (const error of known) paired.add(error);
+  }
+  const isLeft = (error: T) => !known.has(error);
+  return { before: before.filter(isLeft), after: after.filter(isLeft) };
+}
+
 /** Files a write moves, `oldPath` to `newPath`: their errors move with them. */
 export type FileRenames = ReadonlyMap<string, string>;
 
@@ -444,7 +511,9 @@ export function citation(
  * with the same message in any file, once the errors placed alike are
  * matched: an engine error the ledger cannot place among same-day twins gains
  * or loses its place when a write adds or removes a twin, without being new
- * (w31-routine/315).
+ * (w31-routine/315). The error of a transaction that was refused before the write
+ * too is known, though its reason is now of another kind
+ * ({@link withoutKnownRefusals}).
  *
  * This is the ledger service's `newLedgerErrors` rule (w21/m1), restated
  * because packages share no code (`backend-cluster/ledger/src/features/ledger/
@@ -470,30 +539,33 @@ export function diffBeanCheckErrors(
   // new name, so a quoted narration that keeps the old one still matches; on
   // the `after` side, names already at or under `to` are not renamed twice when
   // `to` sits under `from` (w31-routine/620).
-  const messageBefore = account
-    ? (error: BeanCheckError) =>
-        withoutEntryTag(
-          renameAccountInMessage(error.message, account.from, account.to),
-        )
-    : (error: BeanCheckError) => withoutEntryTag(error.message);
-  const messageAfter = account
-    ? (error: BeanCheckError) =>
-        withoutEntryTag(
-          renameAccountInMessage(error.message, account.from, account.to, true),
-        )
-    : (error: BeanCheckError) => withoutEntryTag(error.message);
+  const renamed = (message: string, isAfter: boolean) =>
+    account
+      ? renameAccountInMessage(message, account.from, account.to, isAfter)
+      : message;
   const fileKey = (message: string, file: string) =>
     placedAcrossFiles(message) ? "" : file;
-  // Each message's `before` errors, counted per file ("" for none).
-  const left = new Map<string, Map<string, number>>();
-  for (const error of before) {
+  const compared = withoutKnownRefusals(
     // A moved file's errors did not appear with the move: keyed on the old
     // path every one of them read as new (w1/236).
-    const message = messageBefore(error);
-    const file = fileOf(error);
+    before.map((error) => ({
+      error,
+      message: renamed(error.message, false),
+      file: renames.get(fileOf(error)) ?? fileOf(error),
+    })),
+    after.map((error) => ({
+      error,
+      message: renamed(error.message, true),
+      file: fileOf(error),
+    })),
+  );
+  // Each message's `before` errors, counted per file ("" for none).
+  const left = new Map<string, Map<string, number>>();
+  for (const error of compared.before) {
+    const message = withoutEntryTag(error.message);
     const files = left.get(message) ?? new Map<string, number>();
-    const at = fileKey(message, renames.get(file) ?? file);
-    files.set(at, (files.get(at) ?? 0) + 1);
+    const file = fileKey(message, error.file);
+    files.set(file, (files.get(file) ?? 0) + 1);
     left.set(message, files);
   }
   const take = (files: Map<string, number> | undefined, file: string) => {
@@ -501,17 +573,18 @@ export function diffBeanCheckErrors(
     if (count > 0) files!.set(file, count - 1);
     return count > 0;
   };
-  const unmatched = after.filter((error) => {
-    const message = messageAfter(error);
-    return !take(left.get(message), fileKey(message, fileOf(error)));
+  const unmatched = compared.after.filter(({ message: full, file }) => {
+    const message = withoutEntryTag(full);
+    return !take(left.get(message), fileKey(message, file));
   });
-  return unmatched.filter((error) => {
-    const files = left.get(messageAfter(error));
-    if (fileOf(error) === "") {
-      return ![...(files?.keys() ?? [])].some((file) => take(files, file));
+  const added = unmatched.filter(({ message, file }) => {
+    const files = left.get(withoutEntryTag(message));
+    if (file === "") {
+      return ![...(files?.keys() ?? [])].some((at) => take(files, at));
     }
     return !take(files, "");
   });
+  return added.map(({ error }) => error);
 }
 
 export function toWriteValidation(

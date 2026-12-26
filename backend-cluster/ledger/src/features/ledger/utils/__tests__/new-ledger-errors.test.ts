@@ -543,6 +543,95 @@ describe("newLedgerErrors over a sale check_average_cost reports", () => {
   });
 });
 
+// w23-routine/547: the engine gives one reason a transaction is refused for, and
+// it follows the lots before the entry, so each purchase a sale lacked was
+// refused for the error the sale already had.
+describe("newLedgerErrors over a transaction refused for another reason", () => {
+  const NO_LOTS =
+    "interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns)";
+  const short = (requested: number) =>
+    `Not enough units in Assets:Broker: requested ${requested}, available 3; not enough to reduce`;
+  const NO_LOT = "No matching lot for ACME in Assets:Broker";
+  const AMBIGUOUS =
+    "Ambiguous lot match for ACME: 2 lots match in Assets:Broker";
+  const refused = (
+    reason: string,
+    line: number,
+    narration = "sell",
+    file = "main.bean",
+  ) => at(`${reason} (2024-05-01, "${narration}")`, file, line);
+
+  it("knows the sale at each reason, whichever way it changes", () => {
+    const reasons = [NO_LOTS, short(5), AMBIGUOUS, NO_LOT];
+    for (const before of reasons) {
+      for (const after of reasons) {
+        expect(
+          newLedgerErrors([refused(before, 7)], [refused(after, 12)]),
+        ).toEqual([]);
+      }
+    }
+  });
+
+  it("excuses one error of the entry for each it had", () => {
+    const before = [refused(short(5), 7)];
+    const second = refused(AMBIGUOUS, 20);
+    expect(newLedgerErrors(before, [refused(short(5), 7), second])).toEqual([
+      second,
+    ]);
+    expect(newLedgerErrors(before, [second, refused(short(5), 7)])).toEqual([
+      second,
+    ]);
+    const third = refused(NO_LOT, 28);
+    expect(
+      newLedgerErrors(before, [refused(NO_LOTS, 7), second, third]),
+    ).toEqual([second, third]);
+  });
+
+  it("tells two entries of a day apart by what each requests", () => {
+    expect(
+      newLedgerErrors(
+        [refused(short(7), 7), refused(NO_LOTS, 12)],
+        [refused(short(5), 16), refused(short(7), 11)],
+      ),
+    ).toEqual([]);
+  });
+
+  it("names the sale a purchase breaks, not the one refused before", () => {
+    const broken = refused(NO_LOT, 20, "sell later");
+    expect(
+      newLedgerErrors([refused(NO_LOT, 7)], [refused(short(5), 12), broken]),
+    ).toEqual([broken]);
+  });
+
+  it("counts another amount or account of the same reason as new", () => {
+    const larger = refused(short(6), 7);
+    expect(newLedgerErrors([refused(short(5), 7)], [larger])).toEqual([larger]);
+    const other = refused(NO_LOT.replace("Broker", "Other"), 7);
+    expect(newLedgerErrors([refused(NO_LOT, 7)], [other])).toEqual([other]);
+  });
+
+  it("knows the sale in the file the write moves it to", () => {
+    const moved = [{ file: "main.bean", start: 6, end: 10, to: "2024.bean" }];
+    const before = [refused(NO_LOTS, 7)];
+    const after = [refused(short(5), 2, "sell", "2024.bean")];
+    expect(newLedgerErrors(before, after, moved)).toEqual([]);
+    expect(newLedgerErrors(before, after)).toEqual(after);
+  });
+
+  it("does not let a warning take the place of an error", () => {
+    const warning = {
+      ...refused(AMBIGUOUS, 12),
+      severity: "warning" as const,
+    };
+    expect(
+      newLedgerErrors(
+        [refused(short(5), 7)],
+        [warning, refused(AMBIGUOUS, 16)],
+      ),
+    ).toEqual([]);
+  });
+});
+
 // w31-routine/315: an engine error the ledger cannot place among same-day twins
 // gains or loses its place when a write adds or removes a twin.
 describe("newLedgerErrors over an error with no file", () => {

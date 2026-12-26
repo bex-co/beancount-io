@@ -14,6 +14,10 @@
  * are the engine's, so they are read from it here: an upgrade that changes
  * them would make each known error read as new again.
  *
+ * A sale entered before its purchases is refused for one reason after another
+ * as they are added, one at a time (w23-routine/547). Each has the words of the
+ * engine too, and must end with the entry's date and narration.
+ *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
 import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
@@ -229,6 +233,91 @@ async function verifyKnownCostErrors(): Promise<void> {
   );
 }
 
+const EARLY_OPENS = [
+  '2026-01-01 open Assets:Strict "STRICT"',
+  '2026-01-01 open Assets:Fifo "FIFO"',
+  '2026-01-01 open Assets:Average "AVERAGE"',
+  "2026-01-01 open Assets:Cash",
+  "2026-01-01 open Income:Gains",
+  "",
+].join("\n");
+
+const earlySale = (account: string, cost: string) =>
+  txn(
+    "2026-05-01",
+    "sell",
+    `Assets:${account}  -5 HOOL ${cost} @ 20 USD`,
+    "Assets:Cash  100 USD",
+    "Income:Gains",
+  );
+
+/** The purchases a sale lacks, and the reason it is refused for after each. */
+const EARLY_BUYS = [
+  [3, 10, "2026-02-01"],
+  [1, 12, "2026-02-10"],
+  [4, 15, "2026-02-20"],
+] as const;
+const EARLY_SALES = [
+  ["Strict", "{}", ["2 unknowns", "available 3", "2 lots", "3 lots"]],
+  ["Fifo", "{}", ["2 unknowns", "available 3", "available 4", null]],
+  ["Average", "{}", ["2 unknowns", "available 3", "available 4", null]],
+  [
+    "Strict",
+    "{2026-02-10}",
+    ["2 unknowns", "No matching lot", "available 1", "available 1"],
+  ],
+  ["Average", "{12 USD}", [null, "available 3", "available 4", "costs 13 USD"]],
+] as const;
+
+/** The purchases of a sale already in the ledger are accepted one at a time. */
+async function verifyEarlySales(): Promise<void> {
+  const errorsOf = async (main: string) => {
+    const { factory } = committingRepo({ "main.bean": main });
+    const service = new LedgerDataService(factory as never, {} as never);
+    return service.getErrors({
+      ledgerId: "synthetic/early",
+      userId: undefined,
+    });
+  };
+  for (const [account, cost, reasons] of EARLY_SALES) {
+    const sale = earlySale(account, cost);
+    let main = `${EARLY_OPENS}\n${sale}`;
+    let before = await errorsOf(main);
+    for (const [step, reason] of reasons.entries()) {
+      const buy = EARLY_BUYS[step - 1];
+      if (buy) {
+        const [units, price, date] = buy;
+        main += `\n${txn(date, "buy", `Assets:${account}  ${units} HOOL {${price} USD}`, "Assets:Cash")}`;
+      }
+      const after = await errorsOf(main);
+      const where = `${account} ${cost} after ${step} purchases`;
+      const said = JSON.stringify(after.map(({ message }) => message));
+      if (
+        after.length !== (reason === null ? 0 : 1) ||
+        (reason !== null && !after[0]?.message.includes(reason))
+      ) {
+        fail(`${where}: expected ${reason ?? "no error"}, got ${said}`);
+      }
+      if (reason && !after[0]?.message.endsWith(' (2026-05-01, "sell")')) {
+        fail(`${where}: the error does not name its entry: ${said}`);
+      }
+      const { newErrors } = await projectNewLedgerErrors(
+        after,
+        async () => before,
+      );
+      // A sale that was fine and is refused after a purchase is a new error.
+      const broken = before.length === 0 && after.length > 0;
+      if (newErrors.length !== (step > 0 && broken ? 1 : 0)) {
+        fail(`${where}: ${newErrors.length} new errors, from ${said}`);
+      }
+      before = after;
+    }
+  }
+  console.log(
+    `✓ ${EARLY_SALES.length} sales entered before their purchases stay known as the reason changes, and one a purchase breaks is new (w23-routine/547)`,
+  );
+}
+
 export async function verifyKnownLotErrors(): Promise<void> {
   const { factory } = committingRepo({ "main.bean": MAIN });
   const service = new LedgerDataService(factory as never, {} as never);
@@ -295,4 +384,5 @@ export async function verifyKnownLotErrors(): Promise<void> {
   );
 
   await verifyKnownCostErrors();
+  await verifyEarlySales();
 }

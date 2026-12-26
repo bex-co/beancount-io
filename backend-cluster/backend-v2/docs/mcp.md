@@ -586,7 +586,12 @@ a message that a write can change without causing the error: the entry's
 (`got …`, or `accumulated …` for the zero balance `check_drained` checks on
 a close), and a lot error's available units (`available …`) or number of
 matching lots (`… lots match`). A changed account, expected amount or
-requested amount still makes the error new. The commodity plugins' errors
+requested amount still makes the error new. A transaction that could not be
+booked before the write, and cannot be after it for a reason of another kind,
+has the same error: a sale recorded before its purchases reads `interpolation
+failed`, then `Not enough units`, then `Ambiguous lot match` as they are
+added, and no purchase is refused for it. The entry's date, narration and
+file tell which one it is. The commodity plugins' errors
 match on what they are about. `check_commodity`'s missing-commodity error
 matches on its currency alone, because it names whichever account uses the
 currency first, so opening an account that sorts before that one, or

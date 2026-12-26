@@ -160,6 +160,61 @@ describe("firstNewLedgerError, for an error whose figure a save moved", () => {
   });
 });
 
+// The engine gives one reason a transaction is refused for, and it follows the
+// lots before the entry: each purchase a sale lacked opened the alert
+// (w23-routine/547).
+describe("firstNewLedgerError, for a transaction refused for another reason", () => {
+  const TAG = '2024-05-01, "sell"';
+  const NO_LOTS = `interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns) (${TAG})`;
+  const AMBIGUOUS = `Ambiguous lot match for ACME: 2 lots match in Assets:Broker (${TAG})`;
+  const NO_LOT = `No matching lot for ACME in Assets:Broker (${TAG})`;
+  const SHORT = refused(5, 3, TAG).message;
+
+  it("ignores a sale that was refused before, whatever for", () => {
+    const reasons = [NO_LOTS, SHORT, AMBIGUOUS, NO_LOT];
+    for (const before of reasons) {
+      for (const after of reasons) {
+        expect([
+          before,
+          after,
+          firstNewLedgerError([at(before)], [at(after)]),
+        ]).toEqual([before, after, null]);
+      }
+    }
+  });
+
+  it("names a sale that was booked, of another entry or file", () => {
+    expect(firstNewLedgerError([], [at(SHORT)])).toEqual(at(SHORT));
+    for (const other of [
+      refused(5, 3, '2024-05-02, "sell"'),
+      refused(5, 3, '2024-05-01, "sell more"'),
+      at(SHORT, "2024.bean"),
+      at("Transaction does not balance: residual -10 USD"),
+      at("Account Income:Gains was never opened"),
+    ]) {
+      expect(firstNewLedgerError([at(NO_LOTS)], [other])).toBe(other);
+    }
+  });
+
+  it("names the one the save added, not the one refused before", () => {
+    const second = at(AMBIGUOUS, "main.bean", 20);
+    const known = at(SHORT, "main.bean", 7);
+    expect(firstNewLedgerError([known], [known, second])).toBe(second);
+    expect(firstNewLedgerError([known], [second, known])).toBe(second);
+    const broken = at(NO_LOT.replace("sell", "sell later"));
+    expect(firstNewLedgerError([at(NO_LOT)], [at(SHORT), broken])).toBe(broken);
+  });
+
+  it("tells two entries of a day apart by what each requests", () => {
+    expect(
+      firstNewLedgerError(
+        [refused(7, 3, TAG), at(NO_LOTS)],
+        [refused(5, 3, TAG), refused(7, 4, TAG)],
+      ),
+    ).toBe(null);
+  });
+});
+
 // What each rule matches: an error before a save, the same one after it, and
 // one that is new though it reads much alike. The servers' own rows are in
 // their `__tests__/matching-messages.ts`.

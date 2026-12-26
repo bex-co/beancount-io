@@ -16,7 +16,7 @@ export type ErrorSnapshot = readonly LedgerError[] | null;
 
 // The toaster outlives individual editors and dialogs. A fixing write can
 // therefore clear a warning posted by a different hook instance.
-const warnedErrors = new Map<string, Pick<LedgerError, "message">>();
+const warnedErrors = new Map<string, LedgerError>();
 const pendingChecks = new Map<string, symbol>();
 
 /**
@@ -81,6 +81,56 @@ function matchingMessage(message: string): string {
     );
 }
 
+/** What ends the error of a transaction that could not be booked. */
+const ENTRY_TAG = / \(\d{4}-\d{2}-\d{2}, ".*"\)$/s;
+
+/** The kind of such an error: its words, without what the entry states. */
+const kindOf = (message: string) =>
+  message
+    .replace(ENTRY_TAG, "")
+    .split(/\s+/)
+    .filter((word) => /^[a-z]+$/.test(word))
+    .join(" ");
+
+/**
+ * Both lists without the errors of each transaction that could not be booked
+ * before the write and cannot be after it, for a reason of another kind: a
+ * sale entered before its purchases reads "interpolation failed: …", then
+ * "Not enough units in …", then "Ambiguous lot match for …" as they are added
+ * (w23-routine/547). The rule of the two services' `withoutKnownRefusals`,
+ * without the file, which is not compared here.
+ */
+function withoutKnownRefusals<T extends { readonly message: string }>(
+  before: readonly T[],
+  after: readonly T[],
+): { before: T[]; after: T[] } {
+  const paired = new Set<T>();
+  let known = new Set<T>();
+  for (const partOf of [matchingMessage, kindOf, () => ""]) {
+    const keyOf = (error: T) => {
+      const tag = ENTRY_TAG.exec(error.message)?.[0];
+      if (tag === undefined || paired.has(error)) return undefined;
+      return `${tag}\u0000${partOf(error.message)}`;
+    };
+    known = new Set();
+    const waiting = new Map<string, T[]>();
+    for (const error of before) {
+      const key = keyOf(error);
+      if (key === undefined) continue;
+      const alike = waiting.get(key);
+      if (alike) alike.push(error);
+      else waiting.set(key, [error]);
+    }
+    for (const error of after) {
+      const match = waiting.get(keyOf(error) ?? "")?.pop();
+      if (match) known.add(match).add(error);
+    }
+    for (const error of known) paired.add(error);
+  }
+  const isLeft = (error: T) => !known.has(error);
+  return { before: before.filter(isLeft), after: after.filter(isLeft) };
+}
+
 /**
  * Errors present after a write that were not there before, compared by
  * matching message: an append shifts every later line number, so positions
@@ -91,18 +141,24 @@ function newErrors(
   before: readonly LedgerError[],
   after: readonly LedgerError[],
 ): LedgerError[] {
+  const wrapped = (error: LedgerError) => ({ error, message: error.message });
+  const compared = withoutKnownRefusals(
+    before.map(wrapped),
+    after.map(wrapped),
+  );
   const remaining = new Map<string, number>();
-  for (const { message } of before) {
+  for (const { message } of compared.before) {
     const key = matchingMessage(message);
     remaining.set(key, (remaining.get(key) ?? 0) + 1);
   }
-  return after.filter(({ message }) => {
+  const added = compared.after.filter(({ message }) => {
     const key = matchingMessage(message);
     const left = remaining.get(key) ?? 0;
     if (left === 0) return true;
     remaining.set(key, left - 1);
     return false;
   });
+  return added.map(({ error }) => error);
 }
 
 /**
@@ -157,20 +213,17 @@ export function useWriteOutcome(ledgerId: string) {
 
       const first = before ? newErrors(before, after)[0] : undefined;
       if (!first) {
-        // A write that only moves the warned error's figure has not fixed it.
+        // A write that only moves the warned error's figure, or changes the
+        // reason a transaction is refused for, has not fixed it.
         const warned = warnedErrors.get(toastId);
-        const warnedKey = warned ? matchingMessage(warned.message) : undefined;
-        if (
-          warnedKey !== undefined &&
-          !after.some(({ message }) => matchingMessage(message) === warnedKey)
-        ) {
+        if (warned && newErrors(after, [warned]).length > 0) {
           warnedErrors.delete(toastId);
           toast.dismiss(toastId);
         }
         return false;
       }
 
-      const warning = { message: first.message };
+      const warning = { ...first };
       warnedErrors.set(toastId, warning);
       const forgetWarning = () => {
         if (warnedErrors.get(toastId) === warning) warnedErrors.delete(toastId);

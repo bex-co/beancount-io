@@ -582,6 +582,81 @@ describe("useWriteOutcome (w3-routine/640)", () => {
     });
   });
 
+  describe("a transaction refused for another reason (w23-routine/547)", () => {
+    const NO_LOTS =
+      'interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns) (2024-05-01, "sell")';
+    const short = (narration = "sell", requested = 5) =>
+      `Not enough units in Assets:Broker: requested ${requested}, available 3; not enough to reduce (2024-05-01, "${narration}")`;
+    const AMBIGUOUS =
+      'Ambiguous lot match for ACME: 2 lots match in Assets:Broker (2024-05-01, "sell")';
+
+    it.each([
+      [NO_LOTS, short()],
+      [short(), AMBIGUOUS],
+      [AMBIGUOUS, NO_LOTS],
+    ])("stays quiet about a sale already refused: %s", async (was, is) => {
+      state.before = [{ message: was }];
+      state.after = [{ message: is }];
+
+      expect(await writeAndReport()).toBe(false);
+      expect(toast.warning).not.toHaveBeenCalled();
+    });
+
+    it("tells two entries of a day apart by what each requests", async () => {
+      state.before = [{ message: short("sell", 7) }, { message: NO_LOTS }];
+      state.after = [{ message: short() }, { message: short("sell", 7) }];
+
+      expect(await writeAndReport()).toBe(false);
+    });
+
+    it.each([
+      ["a sale that was fine", [], [short()], short()],
+      ["one more than before", [short()], [NO_LOTS, AMBIGUOUS], AMBIGUOUS],
+      [
+        "an error that names no entry",
+        ["Account Assets:Fee was never opened"],
+        ["Transaction does not balance: residual -10 USD"],
+        "Transaction does not balance: residual -10 USD",
+      ],
+      ["another entry", [NO_LOTS], [short("other")], short("other")],
+      ["a second one", [short()], [AMBIGUOUS, short()], AMBIGUOUS],
+      [
+        "the sale the write broke, not the known one",
+        [short()],
+        [AMBIGUOUS, short("other")],
+        short("other"),
+      ],
+      [
+        "an error of another sort",
+        [short()],
+        ["Transaction does not balance: residual -10 USD"],
+        "Transaction does not balance: residual -10 USD",
+      ],
+    ])("warns about %s", async (_, before, after, named) => {
+      state.before = before.map((message) => ({ message }));
+      state.after = after.map((message) => ({ message }));
+
+      expect(await writeAndReport()).toBe(true);
+      expect(vi.mocked(toast.warning).mock.lastCall?.[0]).toContain(named);
+    });
+
+    it("keeps its warning until the sale is booked", async () => {
+      state.after = [{ message: short() }];
+      expect(await writeAndReport()).toBe(true);
+      const id = vi.mocked(toast.warning).mock.lastCall?.[1]?.id;
+
+      state.before = state.after;
+      state.after = [{ message: AMBIGUOUS }];
+      expect(await writeAndReport()).toBe(false);
+      expect(toast.dismiss).not.toHaveBeenCalled();
+
+      state.before = state.after;
+      state.after = [];
+      expect(await writeAndReport()).toBe(false);
+      expect(toast.dismiss).toHaveBeenCalledWith(id);
+    });
+  });
+
   it("does not warn about a slow read superseded by a fixing write", async () => {
     const { result } = renderHook(() => useWriteOutcome("alice/books"));
     let finishFirstRead: (value: unknown) => void = () => {};

@@ -936,4 +936,126 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     after: at('Plugin not found: "zerosums"', "plugins.bean", 2),
     matches: true,
   },
+  {
+    rule: "a sale entered before its purchases, at the first one (w23-routine/547)",
+    before: at(
+      'interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns) (2024-05-01, "sell")',
+      "main.bean",
+      7,
+    ),
+    after: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "main.bean",
+      12,
+    ),
+    matches: true,
+  },
+  {
+    rule: "the same sale once two lots match (w23-routine/547)",
+    before: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "main.bean",
+      12,
+    ),
+    after: at(
+      'Ambiguous lot match for ACME: 2 lots match in Assets:Broker (2024-05-01, "sell")',
+      "main.bean",
+      16,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a sale that names a lot, once the account has some of it (w23-routine/547)",
+    before: at(
+      'No matching lot for ACME in Assets:Broker (2024-05-01, "sell")',
+      "main.bean",
+      12,
+    ),
+    after: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "main.bean",
+      16,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a sale from an AVERAGE account, once it holds enough (w23-routine/547)",
+    before: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "main.bean",
+      12,
+    ),
+    after: at(
+      'Assets:Broker: AVERAGE pool of ACME costs 13 USD per unit, not the 12 USD the cost spec states; write the pool\'s cost or leave the spec empty (2024-05-01, "sell")',
+      "main.bean",
+      16,
+    ),
+    matches: true,
+  },
+  {
+    rule: "another kind of error on a sale of another day (w23-routine/547)",
+    before: at(
+      'interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns) (2024-05-01, "sell")',
+      "main.bean",
+      7,
+    ),
+    after: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-02, "sell")',
+      "main.bean",
+      12,
+    ),
+    matches: false,
+  },
+  {
+    rule: "another kind of error on a sale with another narration (w23-routine/547)",
+    before: at(
+      'interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns) (2024-05-01, "sell")',
+      "main.bean",
+      7,
+    ),
+    after: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell more")',
+      "main.bean",
+      12,
+    ),
+    matches: false,
+  },
+  {
+    rule: "another kind of error on a sale in another file (w23-routine/547)",
+    before: at(
+      'interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns) (2024-05-01, "sell")',
+      "main.bean",
+      7,
+    ),
+    after: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "2024.bean",
+      12,
+    ),
+    matches: false,
+  },
+  {
+    rule: "a refused sale that is booked and does not balance (w23-routine/547)",
+    before: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "main.bean",
+      12,
+    ),
+    after: at(
+      "Transaction does not balance: residual -10 USD",
+      "main.bean",
+      15,
+    ),
+    matches: false,
+  },
+  {
+    rule: "an account not open beside a sale refused before (w23-routine/547)",
+    before: at(
+      'Not enough units in Assets:Broker: requested 5, available 3; not enough to reduce (2024-05-01, "sell")',
+      "main.bean",
+      12,
+    ),
+    after: at("Account Income:Gains was never opened", "main.bean", 11),
+    matches: false,
+  },
 ];
