@@ -22,6 +22,7 @@ import { foldAccents } from "./accent-fold";
 import { foldArabicLetters } from "./arabic-script-fold";
 import { foldCase } from "./case-fold";
 import { foldDottedI } from "./merchant-key";
+import { foldWidth } from "./width-fold";
 import { SEGMENT_SEPARATOR } from "./account-util";
 import { frecencyScore, type RankingContext } from "./account-frecency";
 
@@ -67,10 +68,12 @@ function toNfc(text: string): string {
   return foldArabicLetters(text.normalize("NFC"));
 }
 
-// Search treats i and ı alike (w31-routine/279). Keep this fold out of
+// Search treats i and ı alike (w31-routine/279), and full-width Latin and
+// half-width katakana as their ordinary forms, as the dashboard's account
+// search folds them (`foldAccountSearch`, w21/912). Keep this fold out of
 // exactness so "yapı" puts Yapı ahead of a more frequently used Yapi.
 function foldForMatch(text: string): string {
-  return foldDottedI(foldAccents(toNfc(text)));
+  return foldDottedI(foldAccents(foldWidth(toNfc(text))));
 }
 
 function isSegmentStart(text: string, index: number): boolean {
