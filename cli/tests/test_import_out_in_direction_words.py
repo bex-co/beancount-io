@@ -8,8 +8,8 @@ so bea read the amount, ignored the column, and wrote every payment as money
 in with exit 0. Now `direction=` reads those words, and the unmapped column
 is refused: `支出`/`收入` under any header, `OUT`/`IN` under a header shaped
 like a direction column, so a Note column of In/Out is left alone. A row
-that moves money neither way (`NEUTRAL`, `不计收支`, `/`) is refused by row
-under `direction=`, and does not clear the column of the suspicion. All
+that has no direction (`NEUTRAL`, `不计收支`, `/`) is refused by row under
+`direction=`, and does not clear the column of the suspicion. All
 rows are synthetic, under the headers as publicly described.
 """
 
@@ -141,7 +141,8 @@ def test_a_neutral_row_is_refused_by_row_and_does_not_clear_the_column(
     mapped = _error(
         _import(tmp_path, "bank.csv", "--csv", f"date=Date,amount=Amount,narration=Description,direction={header}")
     )
-    assert f"Row 3 (line 4): unknown direction {neutral!r} in column {header!r}; use one of {WORDS}." in mapped
+    assert f"Row 3 (line 4): {neutral!r} in column {header!r} says neither money out nor money in" in mapped
+    assert f"write {words[0]} in that cell if the amount left Assets:Wise or {words[1]} if it came in" in mapped
     assert ledger.read_bytes() == before
 
 

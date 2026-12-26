@@ -235,6 +235,7 @@ def answer(
     from bea_engine import managed_load, replaced
     from bea_engine.csv_mapper import (
         CsvImporter,
+        listed_lines,
         parse_decimal,
         parse_delimiter,
         parse_encoding,
@@ -335,6 +336,7 @@ def answer(
         )
     skipped_blank = 0
     skipped_pending = 0
+    skipped_no_money = 0
     csv_id_mapped = False
     # The accounts the run names itself (`--account`, an explicit
     # `--default-account`), which the frontend would remember as settings.
@@ -393,6 +395,12 @@ def answer(
             notes.append(
                 f"Left out {len(importer.skipped_unposted)} row(s) whose status says they never posted "
                 f"({unposted}): declined, failed or reverted charges have no amount to book."
+            )
+        if importer.skipped_no_money:
+            skipped_no_money = len(importer.skipped_no_money)
+            notes.append(
+                f"Left out {skipped_no_money} row(s) that move no money, as column {mapping.column('direction')!r} "
+                f"says: {listed_lines(importer.skipped_no_money)}."
             )
         if importer.unread_statuses:
             # A bank's word for a hold that bea does not know would book the
@@ -1520,6 +1528,7 @@ def answer(
         "invalid": sum(row["status"] == "invalid" for row in rows),
         "skipped_blank": skipped_blank,
         "skipped_pending": skipped_pending,
+        "skipped_no_money": skipped_no_money,
         # Accounts a row posts to that the ledger still does not open after
         # this import — duplicates included, whose new text would carry them
         # too — so the frontend never remembers a mistyped `--account` or

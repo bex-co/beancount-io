@@ -98,21 +98,39 @@ _COMMA_GROUPING = re.compile(r"[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d?(?:,\d{2})*,\d{3}
 # One comma and exactly three digits after it: a thousands group only when the
 # whole part is a valid first group, so `0,125` and `1613,030` are decimals.
 _SINGLE_COMMA_THREE = re.compile(r"\d+,\d{3}")
-# Direction words a `direction=` column may hold, case-insensitive (w5/755):
-# English full words and abbreviations, ING's Dutch Af/Bij, Wise's OUT/IN,
-# Alipay's and WeChat Pay's 支出/收入 (w1/623), and the German Soll/Haben
-# the cooperative banks' (Volksbank, Raiffeisenbank) export marks S/H (w1/624).
-_DEBIT_WORDS = frozenset({"debit", "d", "dr", "af", "out", "支出", "soll", "s"})
-_CREDIT_WORDS = frozenset({"credit", "c", "cr", "bij", "in", "收入", "haben", "h"})
+# Direction words a `direction=` column may hold, case-insensitive, as money
+# out and money in (w5/755): English full words and abbreviations, ING's Dutch
+# Af/Bij, Wise's OUT/IN, Alipay's and WeChat Pay's 支出/收入 (w1/623), and the
+# German Soll/Haben the cooperative banks' (Volksbank, Raiffeisenbank) export
+# marks S/H (w1/624).
+_DIRECTION_PAIRS = (
+    ("DEBIT", "CREDIT"),
+    ("D", "C"),
+    ("Dr", "Cr"),
+    ("Af", "Bij"),
+    ("OUT", "IN"),
+    ("支出", "收入"),
+    ("Soll", "Haben"),
+    ("S", "H"),
+)
+_DEBIT_WORDS = frozenset(out.casefold() for out, _ in _DIRECTION_PAIRS)
+_CREDIT_WORDS = frozenset(into.casefold() for _, into in _DIRECTION_PAIRS)
 _DIRECTION_WORDS = _DEBIT_WORDS | _CREDIT_WORDS
 # The accepted words, as the refusals list them.
-_DIRECTION_WORD_LIST = "DEBIT/CREDIT, D/C, Dr/Cr, Af/Bij, OUT/IN, 支出/收入, Soll/Haben, S/H"
+_DIRECTION_WORD_LIST = ", ".join(map("/".join, _DIRECTION_PAIRS))
 # Full words unambiguous enough to indict a column whatever its header.
 _FULL_DIRECTION_WORDS = frozenset({"debit", "credit", "支出", "收入", "soll", "haben"})
-# A row that moves money neither way: Wise's NEUTRAL, Alipay's 不计收支 and
-# WeChat Pay's `/`. `direction=` refuses one by its row; beside direction
-# words it still leaves the column a direction column.
-_NEUTRAL_DIRECTION_WORDS = frozenset({"neutral", "不计收支", "/"})
+# Words for a row whose money can have moved, though the export gives it no
+# direction, each with the words its export writes for money out and in: Wise's
+# NEUTRAL (a conversion between own balances), Alipay's 不计收支 (a transfer to
+# a fund, a repayment, a refund) and WeChat Pay's `/` (a top-up, a withdrawal).
+# Left out, such a row would be a loss nobody sees, so `direction=` refuses it.
+_UNDIRECTED_WORDS = {"neutral": ("OUT", "IN"), "不计收支": ("支出", "收入"), "/": ("支出", "收入")}
+# Words for a row that moved no money: PayPal's Memo (an invoice sent, an
+# authorization). `direction=` leaves it out and names it (w1/759).
+_NO_MONEY_WORDS = frozenset({"memo"})
+# Beside direction words, all of these leave the column a direction column.
+_NEUTRAL_DIRECTION_WORDS = _NO_MONEY_WORDS.union(_UNDIRECTED_WORDS)
 _DIRECTION_COLUMN_WORDS = _DIRECTION_WORDS | _NEUTRAL_DIRECTION_WORDS
 # Headers (alphanumerics only, casefolded) that name a direction column.
 _DIRECTION_HEADERS = frozenset(
@@ -128,8 +146,12 @@ _DIRECTION_HEADERS = frozenset(
         "sollhaben",
         "sh",
         "sollhabenkennzeichen",
+        "balanceimpact",
     }
 )
+# PayPal's header says what a Memo under it means: no direction word has to
+# stand beside it.
+_BALANCE_IMPACT_HEADER = "balanceimpact"
 # ISO 4217 commodities with no minor unit: a three-decimal reading in one of
 # these is almost certainly dot-grouped thousands instead (w5/753).
 _ZERO_DECIMAL_CURRENCIES = frozenset(
@@ -640,6 +662,11 @@ def _directed_number(number: Decimal, cell: str, where: str, column: str) -> Dec
     )
 
 
+def moves_no_money(value: str | None) -> bool:
+    """Whether a `direction=` cell says that the row moved no money: PayPal's `Memo`."""
+    return (value or "").strip().casefold() in _NO_MONEY_WORDS
+
+
 def _blank_headed_cells(
     source: Path, lines: Collection[int], *, skip: int, delimiter: str, encoding: str
 ) -> tuple[int, dict[int, list[str]]]:
@@ -1036,6 +1063,13 @@ def _row_summary(row: dict[str, str], columns: dict[str, str]) -> str:
         if field in columns
     )
     return " ".join(cell for cell in cells if cell)
+
+
+def listed_lines(rows: Sequence[tuple[int, str]]) -> str:
+    """Rows by file line for a message: the first three with their text, and the line of every other one."""
+    shown = "; ".join(f"line {line} ({summary})" for line, summary in rows[:3])
+    rest = [str(line) for line, _ in rows[3:]]
+    return f"{shown}; and line{'s' if len(rest) > 1 else ''} {', '.join(rest)}" if rest else shown
 
 
 def _pending_column(headers: list[str], rows: list[dict[str, str]], columns: dict[str, str]) -> tuple[str, int] | None:
@@ -1921,6 +1955,8 @@ class CsvImporter:
         # pending, in file order: those rows are imported as posted (w1/597).
         self.status_column: str | None = None
         self.unread_statuses: dict[str, None] = {}
+        # Rows the mapped direction column says moved no money, by line, each summarized for the note.
+        self.skipped_no_money: list[tuple[int, str]] = []
         self._account_names: dict[str, bool] = {}
         self.pending_column: tuple[str, int] | None = None
         # Category values that were not account names, for the caller to report once.
@@ -2173,11 +2209,18 @@ class CsvImporter:
             parts.append(f"delimiter={'comma' if found.delimiter == ',' else _shown_delimiter(found.delimiter)}")
         return ",".join(parts), separator
 
-    def _spec(self, currency: str | None, *, skip: int | None = None, delimiter: str | None = None) -> str:
+    def _spec(
+        self,
+        currency: str | None,
+        *,
+        skip: int | None = None,
+        delimiter: str | None = None,
+        direction: str | None = None,
+    ) -> str:
         """This run's whole `--csv` value for a shell, with `currency` in place of any `currency=` it has.
 
         `currency=EUR` alone is refused, as `currency=` needs its mapping beside it (w1/644).
-        `skip` and `delimiter` replace the run's own.
+        `skip` and `delimiter` replace the run's own; `direction` is added, in place of a `sign=ledger`.
         """
         skip = self._skip if skip is None else skip
         parts = ["header=none"] if self._headerless else []
@@ -2188,7 +2231,9 @@ class CsvImporter:
         ]
         if currency is not None:
             parts.append(f"currency={currency}")
-        if self._mapping.sign != "bank":
+        if direction is not None:
+            parts.append(f"direction={_spec_column(direction)}")
+        elif self._mapping.sign != "bank":
             parts.append(f"sign={self._mapping.sign}")
         if skip:
             parts.append(f"skip={skip}")
@@ -2215,9 +2260,13 @@ class CsvImporter:
 
     def _same_account(self, currency: str) -> str:
         """The options that import the file into this account again, with `currency` as its `currency=`."""
+        return self._again(self._spec(currency))
+
+    def _again(self, spec: str) -> str:
+        """The options that import the file into this account again with `spec` as its `--csv` value."""
         recalled = self._recalled_settings
         flags = "" if recalled is None else f" --account {shlex.quote(self._account)}{recalled and f' {recalled}'}"
-        return f"--csv {self._spec(currency)}{flags}"
+        return f"--csv {spec}{flags}"
 
     def other_account(self, currency: str | None) -> str:
         """The options that import the file into another account, open for `currency`.
@@ -2464,7 +2513,7 @@ class CsvImporter:
         numbered: list[tuple[int, int, dict[str, str]]],
         category_header: str | None,
     ) -> None:
-        """Refuse an unmapped direction-shaped column when the amounts carry no sign.
+        """Refuse an unmapped direction-shaped column when the amounts carry no sign, or when it marks a `Memo` row.
 
         Unsigned magnitudes beside a DEBIT/CREDIT column would otherwise book
         every debit as money in, exit 0. Full words (DEBIT/CREDIT, 支出/收入,
@@ -2474,17 +2523,19 @@ class CsvImporter:
         header counts as direction-shaped, since nothing names the column
         anything else, and as no `--csv` name reaches it, its refusal gives
         the whole mapping by position (w1/625). Neutral rows (Wise's NEUTRAL)
-        do not clear a column that otherwise holds direction words. Signed
-        amounts carry their own direction, making the column redundant. With
+        do not clear a column that otherwise holds direction words. With
         `sign=ledger` already in the mapping the repair is a replacement, since
         `direction=` refuses the pair (w5/918).
+
+        Signed amounts carry their own direction, making the column redundant,
+        except where it says that a row moved no money: PayPal's invoice of
+        200.00 was booked as income when it was sent and again when it was
+        paid (w1/759).
         """
         columns = self._mapping.columns
         rows = [row for _, _, row in numbered]
-        for row in rows:
-            sign, _core, negations = _split_amount_sign(row.get(columns["amount"], ""))
-            if sign == "-" or negations:
-                return
+        signs = (_split_amount_sign(row.get(columns["amount"], "")) for row in rows)
+        signed = any(sign == "-" or negations for sign, _core, negations in signs)
         mapped = set(columns.values())
         delimiter = self._delimiter or detect_delimiter(source, encoding=self._encoding, skip=self._skip)
         header_skip, blank = (
@@ -2499,12 +2550,21 @@ class CsvImporter:
             if header in mapped:
                 continue
             cells = [row.get(header, "") for row in rows] if header else blank.get(position, [])
-            words = [cell.strip() for cell in cells if cell.strip()]
-            directed = [word for word in words if word.casefold() in _DIRECTION_WORDS]
-            if not directed or any(word.casefold() not in _DIRECTION_COLUMN_WORDS for word in words):
+            if any(word and word.casefold() not in _DIRECTION_COLUMN_WORDS for word in map(str.strip, cells)):
                 continue
-            named = not header or "".join(char for char in header.casefold() if char.isalnum()) in _DIRECTION_HEADERS
-            if not (named or any(word.casefold() in _FULL_DIRECTION_WORDS for word in directed)):
+            directed = [word for word in map(str.strip, cells) if word.casefold() in _DIRECTION_WORDS]
+            title = "".join(char for char in header.casefold() if char.isalnum())
+            named = not header or title in _DIRECTION_HEADERS
+            full = any(word.casefold() in _FULL_DIRECTION_WORDS for word in directed)
+            if not (named or full) or not (directed or title == _BALANCE_IMPACT_HEADER):
+                continue
+            if signed or not directed:
+                spec = (
+                    self._spec(self._constant_currency, direction=header)
+                    if header
+                    else self._positional_spec(headers, category_header, header_skip, position, delimiter)
+                )
+                self._refuse_booked_memos(f"Column {repr(header) if header else position}", cells, numbered, spec)
                 continue
             reason = (
                 "a column of words should decide each row's direction"
@@ -2531,6 +2591,83 @@ class CsvImporter:
             raise UsageError(
                 f"Column {header!r} {found} Add direction={header} to the --csv mapping ({_DIRECTION_WORD_LIST})."
             )
+
+    def _refuse_booked_memos(
+        self, column: str, cells: Sequence[str], numbered: list[tuple[int, int, dict[str, str]]], spec: str
+    ) -> None:
+        """Refuse a file whose unmapped direction column says that rows about to be booked moved no money.
+
+        `spec` is the mapping that leaves them out. It also takes every other
+        row's sign from the column, so where the amounts' own signs say
+        otherwise the refusal says that and gives the other way on (w1/759).
+        """
+        amount_column = self._mapping.columns["amount"]
+        booked: list[tuple[int, str]] = []
+        turned: list[str] = []
+        word = ""
+        for (number, line, row), cell in zip(numbered, cells, strict=True):
+            where = _at(number, line)
+            try:
+                amount = self._parse_decimal(where, amount_column, row.get(amount_column, ""))
+            except UsageError:
+                # Refused by its own row once the column is settled.
+                continue
+            if moves_no_money(cell):
+                # `0.00` moves nothing either way: PayPal's Fee on an invoice sent.
+                if amount:
+                    word = word or cell.strip()
+                    booked.append((line, _row_summary(row, self._mapping.columns)))
+            elif cell.strip().casefold() in _DIRECTION_WORDS:
+                posts = _negated(amount) if self._mapping.sign == "ledger" else amount
+                directed = _directed_number(amount, cell, where, column)
+                if posts != directed:
+                    turned.append(f"line {line}, {cell.strip()!r}, posts {directed} and not {posts}")
+        if not booked:
+            return
+        otherwise = (
+            f" That takes every amount's sign from the column too, which changes {len(turned)} of them "
+            f"({_sampled(turned, 1)}): if the signs are right as they are, delete the {word!r} lines from the export "
+            "instead."
+            if turned
+            else ""
+        )
+        raise UsageError(
+            f"{column} marks {len(booked)} row(s) {word!r}, a word for a row that moves no money, and this mapping "
+            f"would book them: {listed_lines(booked)}. To leave them out, pass {self._again(spec)}."
+            f"{otherwise} Nothing was written."
+        )
+
+    def _direction_remedy(self, numbered: list[tuple[int, int, dict[str, str]]]) -> str:
+        """What to do about a direction cell that bea cannot read."""
+        column = self._mapping.columns["direction"]
+        cells = (row.get(column, "").strip().casefold() for _, _, row in numbered)
+        if self.skipped_no_money or not _DIRECTION_COLUMN_WORDS.isdisjoint(cells):
+            return "Write the one it means in that cell of the export, or delete the line if the row moved no money."
+        return (
+            "No cell of that column is one of them: map the column that says each row's direction, or leave "
+            "direction= out if the amounts carry signs."
+        )
+
+    def _undirected(self, where: str, cell: str, numbered: list[tuple[int, int, dict[str, str]]]) -> UsageError:
+        """The refusal of a row that the export gives no direction, though its money can have moved (w1/759).
+
+        Only the person knows what a conversion or a withdrawal did to this
+        account, so the refusal asks that, in the words the file writes.
+        """
+        column = self._mapping.columns["direction"]
+        words = {row.get(column, "").strip().casefold() for _, _, row in numbered}
+        out, into = next(
+            (pair for pair in _DIRECTION_PAIRS if not words.isdisjoint(map(str.casefold, pair))),
+            _UNDIRECTED_WORDS[cell.casefold()],
+        )
+        lines = [line for _, line, row in numbered if row.get(column, "").strip().casefold() in _UNDIRECTED_WORDS]
+        others = f" The file has {len(lines)} such rows (lines {_sampled(lines, 20)})." if len(lines) > 1 else ""
+        return UsageError(
+            f"{where}: {cell!r} in column {column!r} says neither money out nor money in, but such a row can have "
+            f"moved money: a conversion, a withdrawal, a transfer between your own accounts. In the export, write "
+            f"{out} in that cell if the amount left {self._account} or {into} if it came in, or delete the line if "
+            f"it did neither.{others} Nothing was written."
+        )
 
     def _positional_spec(
         self, headers: list[str], category_header: str | None, skip: int, direction: int, delimiter: str
@@ -2595,6 +2732,7 @@ class CsvImporter:
             # no longer a line.
             numbered: list[tuple[int, int, dict[str, str]]] = []
             status_header = self.status_column = columns.get("status")
+            direction_header = columns.get("direction")
             for line, row in materialized:
                 if self._is_blank_row(row, blank_headers):
                     self.skipped_blank_rows += 1
@@ -2612,6 +2750,11 @@ class CsvImporter:
                     unposted = self.skipped_unposted if never_posts(status) else self.skipped_pending
                     unposted.append(_row_summary(row, columns))
                     continue
+                if direction_header is not None and moves_no_money(row.get(direction_header)):
+                    # An invoice PayPal sent stands in the file with its full
+                    # amount and leaves the balance as it is (w1/759).
+                    self.skipped_no_money.append((line, _row_summary(row, columns)))
+                    continue
                 if status_header is not None and is_unread_status(row.get(status_header)):
                     self.unread_statuses[(row.get(status_header) or "").strip()] = None
                 numbered.append((len(numbered) + 1, line, row))
@@ -2623,8 +2766,11 @@ class CsvImporter:
             ):
                 self._row_currency_column = currency_header
             if status_header is None:
+                left_out = {line for line, _ in self.skipped_no_money}
                 self.pending_column = _pending_column(
-                    headers, [row for _, row in materialized if not _is_header_repeat(row, headers)], columns
+                    headers,
+                    [row for line, row in materialized if line not in left_out and not _is_header_repeat(row, headers)],
+                    columns,
                 )
             # Blank cells never voted on the decimal convention anyway, so
             # skipping blank rows here changes only which number it names.
@@ -2672,8 +2818,13 @@ class CsvImporter:
                         raise _empty_amount(where, amount_column, row, columns)
                     number = self._parse_decimal(where, amount_column, amount_cell)
                     if "direction" in columns:
-                        direction_column = columns["direction"]
-                        number = _directed_number(number, self._cell(row, where, "direction"), where, direction_column)
+                        direction = self._cell(row, where, "direction")
+                        if direction.casefold() in _UNDIRECTED_WORDS:
+                            raise self._undirected(where, direction, numbered)
+                        try:
+                            number = _directed_number(number, direction, where, columns["direction"])
+                        except UsageError as exc:
+                            raise UsageError(f"{exc} {self._direction_remedy(numbered)} Nothing was written.") from None
                 else:
                     number = self._pair_number(row, where)
                 if self._mapping.sign == "ledger":

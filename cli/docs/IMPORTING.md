@@ -103,20 +103,31 @@ bank signed the cell, so a `Money Out` column printed `-4.50` still posts
 `-4.50`. A column that mixes non-zero signs is refused naming the column and
 the two disagreeing rows — map it as `amount=` instead, where the sign *is* the
 direction. When the export carries unsigned magnitudes with a direction column
-(`Type` holding DEBIT/CREDIT, D/C, Dr/Cr, or Af/Bij; Wise's `Direction`
-holding OUT/IN; Alipay's and WeChat Pay's `收/支` holding 支出/收入; a
-Volksbank or Raiffeisenbank `Soll/Haben` holding S/H or Soll/Haben), map it
-with `direction=Column`: the column decides each row's sign and the cell
-supplies only the magnitude, as with the pair. Unknown or blank direction
-cells are refused with the row named, and so is a row that moves money
-neither way (Wise's `NEUTRAL`, Alipay's `不计收支`, WeChat Pay's `/`).
+(`Type` holding DEBIT/CREDIT, D/C, Dr/Cr, or Af/Bij; PayPal's
+`Balance Impact` holding Credit/Debit; Wise's `Direction` holding OUT/IN;
+Alipay's and WeChat Pay's `收/支` holding 支出/收入; a Volksbank or
+Raiffeisenbank `Soll/Haben` holding S/H or Soll/Haben), map it with
+`direction=Column`: the column decides each row's sign and the cell supplies
+only the magnitude, as with the pair. A row that PayPal marks `Memo`
+(an invoice sent, an authorization) moved no money: it is left out, its date
+is not read, the preview names it ("Left out 1 row(s) that move no money, …"),
+and `skipped_no_money` counts it. Unknown or blank direction cells are refused
+with the row named, and so is a row that has no direction although its money
+can have moved: Wise's `NEUTRAL`, Alipay's `不计收支` and WeChat Pay's `/`
+stand on conversions, withdrawals and transfers between your own accounts.
+Write the file's word for money out or in (`OUT` or `IN`, `支出` or `收入`) in
+that cell of the export, by what the row did to the account you import, or
+delete the line if it did nothing to it.
 `direction=` combines with `amount=` only — not with the pair, which already
 decides the direction, and never with `sign=ledger`. An unmapped column whose
 values are only direction words is refused while the amounts carry no sign,
 naming the column and the mapping that reads it; neutral rows among them do
-not clear it. DEBIT/CREDIT, 支出/收入 and Soll/Haben count under any header,
-while the abbreviations, OUT/IN and S/H count only under a header that names
-a direction (`Type`, `Direction`, `收/支`, `Soll/Haben`, `S/H`,
+not clear it. Amounts with signs do not need the column, unless it marks a row
+`Memo`: that file is refused too, with those rows and the whole `--csv` line
+that leaves them out, or they would be booked as money. DEBIT/CREDIT, 支出/收入
+and Soll/Haben count under any header, while the abbreviations, OUT/IN and S/H
+count only under a header that names a direction (`Type`, `Direction`,
+`Balance Impact`, `收/支`, `Soll/Haben`, `S/H`,
 `Soll-/Haben-Kennzeichen`), so a `Note` column of In/Out or a `Size` column
 of S/H is left alone. A blank header counts as one that names a direction,
 since nothing says the column is anything else. No `--csv` name reaches such

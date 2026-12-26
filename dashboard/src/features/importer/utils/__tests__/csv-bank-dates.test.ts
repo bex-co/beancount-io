@@ -384,7 +384,13 @@ describe("findPostingColumn", () => {
       column: "收/支",
       role: "direction",
     });
+    expect(find("Balance Impact", ["Credit", "Memo"])).toEqual({
+      column: "Balance Impact",
+      role: "direction",
+    });
     expect(find("Direction", ["NEUTRAL", "NEUTRAL"])).toBeNull();
+    // Memo is a word like any other beside words that are no direction.
+    expect(find("Type", ["Memo", "Payment"])).toBeNull();
     // OUT/IN alone need a direction-shaped header, as in the CLI.
     expect(find("Note", ["In", "Out"])).toBeNull();
     expect(find("Direction", ["OUT", "IN"], ["-12.50", "30.00"])).toBeNull();

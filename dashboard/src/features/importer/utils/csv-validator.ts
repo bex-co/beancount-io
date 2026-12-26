@@ -1333,6 +1333,7 @@ const DIRECTION_HEADERS = new Set([
   "sollhaben",
   "sh",
   "sollhabenkennzeichen",
+  "balanceimpact",
 ]);
 // DEBIT/CREDIT and abbreviations, ING's Af/Bij, Wise's OUT/IN, Alipay's and
 // WeChat Pay's 支出/收入 (w1/623), and the Soll/Haben the cooperative banks'
@@ -1363,10 +1364,10 @@ const FULL_DIRECTION_WORDS = new Set([
   "soll",
   "haben",
 ]);
-// A row that moves money neither way (Wise's NEUTRAL, Alipay's 不计收支,
-// WeChat Pay's `/`): beside direction words it still leaves the column a
+// A row with no direction (Wise's NEUTRAL, Alipay's 不计收支, WeChat Pay's
+// `/`, PayPal's Memo): beside direction words it still leaves the column a
 // direction column.
-const NEUTRAL_DIRECTION_WORDS = new Set(["neutral", "不计收支", "/"]);
+const NEUTRAL_DIRECTION_WORDS = new Set(["neutral", "不计收支", "/", "memo"]);
 
 function postingRoleByName(column: string): "currency" | "amount" | null {
   // `Debit (EUR)` is a second amount as surely as `Debit` (w1/561).
@@ -1383,7 +1384,7 @@ const cellAt = (record: readonly string[], index: number) =>
 /**
  * Whether a column has a value and every value is a direction word: a
  * direction, never a row's text, whatever its header says (Chase's
- * `Details`). With `neutral`, rows that move money neither way
+ * `Details`). With `neutral`, rows with no direction
  * (`NEUTRAL_DIRECTION_WORDS`) may sit among them.
  */
 function holdsOnlyDirectionWords(

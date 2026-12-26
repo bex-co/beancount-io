@@ -3672,6 +3672,9 @@ def import_entries(
         if preview.get("skipped_pending"):
             noun = "row" if preview["skipped_pending"] == 1 else "rows"
             summary += f", {preview['skipped_pending']} pending {noun} left out"
+        if preview.get("skipped_no_money"):
+            noun = "row that moves" if preview["skipped_no_money"] == 1 else "rows that move"
+            summary += f", {preview['skipped_no_money']} {noun} no money left out"
         if preview["conflicts"]:
             noun = "conflict" if preview["conflicts"] == 1 else "conflicts"
             summary += f", {preview['conflicts']} {noun}"

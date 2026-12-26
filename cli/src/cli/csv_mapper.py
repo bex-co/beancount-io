@@ -778,6 +778,10 @@ DIRECTION_WORDS = frozenset(
     {"debit", "d", "dr", "af", "out", "支出", "soll", "s", "credit", "c", "cr", "bij", "in", "收入", "haben", "h"}
 )
 
+#: The engine's words for a row that moved no money (`bea_engine.csv_mapper._NO_MONEY_WORDS`),
+#: here so date inference skips the rows `direction=` leaves out (w1/759). A test pins that the two agree.
+NO_MONEY_WORDS = frozenset({"memo"})
+
 # Roles whose column holds a row's text: never one of only direction words.
 _TEXT_ROLES = frozenset({"payee", "narration"})
 
@@ -1624,10 +1628,13 @@ def _date_cells(
             counted.update(header for header in headers if header.casefold() == "category")
         row_number = 0
         status = (mapped_columns or {}).get("status")
+        direction = (mapped_columns or {}).get("direction")
         for line, row in rows:
             if _is_header_repeat(row, headers):
                 continue
-            if status is not None and is_unposted(row.get(status)):
+            if (status is not None and is_unposted(row.get(status))) or (
+                direction is not None and (row.get(direction) or "").strip().casefold() in NO_MONEY_WORDS
+            ):
                 # Left out by the import, numbered by none of its rows: a
                 # pending charge's `Pending` date cell refused the export (w5/831).
                 continue
