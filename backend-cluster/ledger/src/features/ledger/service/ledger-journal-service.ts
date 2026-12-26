@@ -99,6 +99,8 @@ import {
   type LedgerFileTransform,
 } from "@/features/ledger/operations/commit-ledger-files";
 import type { LedgerLimitOptions } from "@/core/ledger-limits";
+import { findCommitOfChange } from "@/features/gitea/utils/landed-commit";
+import { isGiteaNotFound } from "@/features/gitea/utils/gitea-error";
 import { entryCommitMessage } from "@/features/ledger/utils/commit-message";
 import { toBeancountErrorsPublic } from "@/features/ledger/service/ledger-data-mappers";
 import {
@@ -373,6 +375,25 @@ function relocateSlices(
     }
     throw new NotFoundError("Entry", target.base);
   });
+}
+
+/**
+ * The commit a slice write names its entries on: the one the ledger was at
+ * when the write was first sent (w23-routine/549). An entry's hash counts the
+ * identical ones before it, so once the write has landed the same hash names
+ * the twin that is left. Read on `base`, it names the entry it was sent for on
+ * every repeat, and a ledger with one twin fewer refuses it.
+ *
+ * With `dryRun` it also asks whether the write already landed: then the answer
+ * is the one the write gave, `commit` included, and otherwise the preview.
+ */
+type SliceWriteBase = string;
+
+/** The ledger a slice write names its entries on, and the one it changes. */
+interface SliceWriteLedgers {
+  loaded: LoadedLedgerWithManagedPrices;
+  /** The commit that already made the write, on top of `loaded`. */
+  landed?: string;
 }
 
 /** Where each transform edited its file, recorded when it runs (w31-routine/116). */
@@ -970,6 +991,7 @@ export class LedgerJournalService {
   private async loadFileMap(
     ledgerId: string,
     userId: string | undefined,
+    ref?: string,
   ): Promise<LoadedLedgerWithManagedPrices> {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     const client = await this.giteaClientFactory.getPublicApiClient(
@@ -981,7 +1003,70 @@ export class LedgerJournalService {
       this.cacheHelper,
       ledgerOwner,
       ledgerName,
+      { ref },
     );
+  }
+
+  /** The ledger a slice write names its entries on ({@link SliceWriteBase}). */
+  private async loadNamedOn(params: {
+    ledgerId: string;
+    userId: string;
+    base?: SliceWriteBase;
+  }): Promise<LoadedLedgerWithManagedPrices> {
+    const { ledgerId, userId, base } = params;
+    try {
+      return await this.loadFileMap(ledgerId, userId, base);
+    } catch (error) {
+      // A rewritten history no longer holds the commit, nor so the entry.
+      if (
+        base !== undefined &&
+        (error instanceof NotFoundError || isGiteaNotFound(error))
+      ) {
+        throw new ConflictError("Entry", STALE_TARGET);
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * The ledger a slice write changes: the latest, or, when a preview on a
+   * `base` finds the commit that already made the change, the one that commit
+   * was made on, so the write is worked out again exactly as it landed.
+   */
+  private async loadChangedBy(
+    params: {
+      ledgerId: string;
+      userId: string;
+      dryRun?: boolean;
+      base?: SliceWriteBase;
+    },
+    namedOn: LoadedLedgerWithManagedPrices,
+    transforms: ReadonlyMap<string, LedgerFileTransform>,
+  ): Promise<SliceWriteLedgers> {
+    const { ledgerId, userId, dryRun, base } = params;
+    if (base === undefined) return { loaded: namedOn };
+    if (dryRun) {
+      const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
+      const client = await this.giteaClientFactory.getPublicApiClient(
+        ledgerId,
+        userId,
+      );
+      const made = await findCommitOfChange(
+        client,
+        ledgerOwner,
+        ledgerName,
+        transforms,
+        base,
+      );
+      if (made) {
+        return {
+          loaded: await this.loadFileMap(ledgerId, userId, made.parent),
+          landed: made.commit,
+        };
+      }
+    }
+    const latest = await this.loadFileMap(ledgerId, userId);
+    return { loaded: latest.ref === namedOn.ref ? namedOn : latest };
   }
 
   /**
@@ -1732,6 +1817,7 @@ export class LedgerJournalService {
     allowInvalid?: boolean;
     /** Run every check and commit nothing. */
     dryRun?: boolean;
+    base?: SliceWriteBase;
   }): Promise<DeleteSliceResult> {
     return this.rerunLostRace((fence) =>
       this.deleteSourceSliceOnce(params, fence),
@@ -1744,8 +1830,8 @@ export class LedgerJournalService {
   ): Promise<DeleteSliceResult> {
     const { ledgerId, userId, entryHash, sha256sum, allowInvalid, dryRun } =
       params;
-    const loaded = await this.loadFileMap(ledgerId, userId);
-    const { files, entryPoint, repoPaths, managedPricePaths } = loaded;
+    const namedOn = await this.loadNamedOn(params);
+    const { files, entryPoint, repoPaths, managedPricePaths } = namedOn;
     const source = await this.resolveSourceEntryId(
       files,
       entryPoint,
@@ -1775,14 +1861,20 @@ export class LedgerJournalService {
     const transforms = new Map([
       [found.file, makeDeleteTransform(found.file, [target], edits)],
     ]);
+    const { loaded, landed } = await this.loadChangedBy(
+      params,
+      namedOn,
+      transforms,
+    );
+    const preview = dryRun && !landed;
     const validation = await this.projectWriteErrors(
       loaded,
       transforms,
       "delete",
-      { allowInvalid, dryRun },
+      { allowInvalid: allowInvalid || landed !== undefined, dryRun: preview },
       edits,
     );
-    let commit: CommitSha = {};
+    let commit: CommitSha = landed ? { commit: landed } : {};
     if (!dryRun) {
       commit = await this.commitTransforms(
         ledgerId,
@@ -1793,7 +1885,9 @@ export class LedgerJournalService {
       );
     }
     return {
-      message: dryRun ? "Would delete the entry" : "Entry deleted successfully",
+      message: preview
+        ? "Would delete the entry"
+        : "Entry deleted successfully",
       entryHash,
       files: [found.file],
       preview: [{ path: found.file, text: found.slice }],
@@ -1810,6 +1904,7 @@ export class LedgerJournalService {
     allowInvalid?: boolean;
     /** Run every check and commit nothing. */
     dryRun?: boolean;
+    base?: SliceWriteBase;
   }): Promise<DeleteMultiSlicesResult> {
     if (params.entries.length === 0) {
       throw new BadUserInputError(
@@ -1827,24 +1922,30 @@ export class LedgerJournalService {
     fence: LocationFence,
   ): Promise<DeleteMultiSlicesResult> {
     const { ledgerId, userId, entries, allowInvalid, dryRun } = params;
-    const loaded = await this.loadFileMap(ledgerId, userId);
+    const namedOn = await this.loadNamedOn(params);
     const edits: LineEdits = new Map();
     const { removed, transforms } = await this.planSliceRemoval(
-      loaded,
+      namedOn,
       entries,
       fence,
       edits,
     );
     const deletedHashes = removed.map(({ hash }) => hash);
 
+    const { loaded, landed } = await this.loadChangedBy(
+      params,
+      namedOn,
+      transforms,
+    );
+    const preview = dryRun && !landed;
     const validation = await this.projectWriteErrors(
       loaded,
       transforms,
       "delete",
-      { allowInvalid, dryRun },
+      { allowInvalid: allowInvalid || landed !== undefined, dryRun: preview },
       edits,
     );
-    let commit: CommitSha = {};
+    let commit: CommitSha = landed ? { commit: landed } : {};
     if (!dryRun) {
       commit = await this.commitTransforms(
         ledgerId,
@@ -1856,7 +1957,7 @@ export class LedgerJournalService {
     }
     return {
       // "1 entries" read wrong in every preview of a single delete (w1/226).
-      message: dryRun
+      message: preview
         ? `Would delete ${entryCount(deletedHashes.length)}`
         : `Deleted ${entryCount(deletedHashes.length)} successfully`,
       deletedHashes,
@@ -2184,6 +2285,7 @@ export class LedgerJournalService {
     allowInvalid?: boolean;
     /** Run every check and commit nothing. */
     dryRun?: boolean;
+    base?: SliceWriteBase;
   }): Promise<UpdateSliceResult> {
     const { newContent } = params;
     // Control characters are checked against the entry being replaced, once
@@ -2207,8 +2309,8 @@ export class LedgerJournalService {
       allowInvalid,
       dryRun,
     } = params;
-    const loaded = await this.loadFileMap(ledgerId, userId);
-    const { files, entryPoint, repoPaths, managedPricePaths } = loaded;
+    const namedOn = await this.loadNamedOn(params);
+    const { files, entryPoint, repoPaths, managedPricePaths } = namedOn;
     const source = await this.resolveSourceEntryId(
       files,
       entryPoint,
@@ -2261,16 +2363,22 @@ export class LedgerJournalService {
         ),
       ],
     ]);
+    const { loaded, landed } = await this.loadChangedBy(
+      params,
+      namedOn,
+      transforms,
+    );
+    const preview = dryRun && !landed;
     // The projection also reports to `applied`; the commit's run overwrites it.
     // On a dry run the projection's report is the preview's ground truth.
     const validation = await this.projectWriteErrors(
       loaded,
       transforms,
       "update",
-      { allowInvalid, dryRun },
+      { allowInvalid: allowInvalid || landed !== undefined, dryRun: preview },
       edits,
     );
-    let commit: CommitSha = {};
+    let commit: CommitSha = landed ? { commit: landed } : {};
     if (!dryRun) {
       commit = await this.commitTransforms(
         ledgerId,
@@ -2293,9 +2401,9 @@ export class LedgerJournalService {
         ? entryHash
         : ((
             await this.resolveEntryHashesAt(
-              { ...files, [found.file]: applied.current.content },
+              { ...loaded.files, [found.file]: applied.current.content },
               entryPoint,
-              repoPaths,
+              loaded.repoPaths,
               [
                 {
                   file: found.file,
@@ -2306,7 +2414,9 @@ export class LedgerJournalService {
             )
           )[0] ?? null);
     return {
-      message: dryRun ? "Would update the entry" : "Entry updated successfully",
+      message: preview
+        ? "Would update the entry"
+        : "Entry updated successfully",
       entryHash: newEntryHash,
       files: [found.file],
       ...commit,

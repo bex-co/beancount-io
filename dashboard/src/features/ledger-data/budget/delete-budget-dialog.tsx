@@ -7,6 +7,10 @@ import {
   DeleteLedgerEntrySourceSliceDocument,
 } from "@/graphql/definitions";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
+import {
+  isEntrySourceUnsettled,
+  useEntrySourceWrite,
+} from "@/common/lib/entry-write/entry-source-write";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { Button } from "@/common/components/ui/button";
@@ -78,34 +82,42 @@ export function DeleteBudgetDialog({
   const client = useApolloClient();
   const clearCache = useLedgerWriteRefresh();
   const [deleteMutation] = useMutation(DeleteLedgerEntrySourceSliceDocument);
+  const writeSource = useEntrySourceWrite();
+  // The checksum of each delete that may have landed. Read again, the hash
+  // finds nothing, or a second budget with the same text (w23-routine/549).
+  const [unsettled] = useState(() => new Map<string, string>());
 
   const doDelete = async (): Promise<boolean | void> => {
     if (!target) return;
     const { entry_hash: entryHash } = target;
     setFailure(null);
     try {
-      const { data } = await client.query({
-        query: GetLedgerEntryContextDocument,
-        variables: { entryHash: target.entry_hash, ledgerId },
-        fetchPolicy: "network-only",
-      });
-      const sha256sum = data?.getLedgerEntryContext?.sha256sum;
+      let sha256sum = unsettled.get(entryHash);
+      if (sha256sum === undefined) {
+        const { data } = await client.query({
+          query: GetLedgerEntryContextDocument,
+          variables: { entryHash, ledgerId },
+          fetchPolicy: "network-only",
+        });
+        sha256sum = data?.getLedgerEntryContext?.sha256sum;
+      }
       if (!sha256sum) {
         setFailure({ entryHash, message: t("common.errors.generic") });
         return;
       }
 
-      await deleteMutation({
-        variables: {
-          ledgerId,
-          input: { entryHash: target.entry_hash, sha256sum },
-        },
-      });
+      unsettled.set(entryHash, sha256sum);
+      await writeSource(
+        { ledgerId, input: { entryHash, sha256sum } },
+        (variables) => deleteMutation({ variables }),
+      );
+      unsettled.delete(entryHash);
       onSuccess(target);
       onOpenChange(false);
       clearCache();
       return true;
     } catch (err) {
+      if (!isEntrySourceUnsettled(err)) unsettled.delete(entryHash);
       // The dialog stays open on its target, with Cancel and Delete to retry.
       setFailure({ entryHash, message: formatError(err) });
       return undefined;

@@ -1,4 +1,9 @@
-import { BadUserInputError, ConflictError, DomainError } from "@/shared/errors";
+import {
+  BadUserInputError,
+  ConflictError,
+  DomainError,
+  ServiceUnavailableError,
+} from "@/shared/errors";
 import { toSafeRepoUrlPath } from "@/shared/safe-repo-path";
 import { commitShaOf } from "@/features/gitea/utils/commit-sha";
 import { logger } from "@/shared/logger";
@@ -13,6 +18,7 @@ import {
   probeFailedWrite,
   type CurrentFile,
 } from "@/features/gitea/utils/failed-write-probe";
+import { findLandedCommit } from "@/features/gitea/utils/landed-commit";
 import {
   readGiteaFileText,
   UndecodableTextError,
@@ -199,6 +205,37 @@ async function readFileOrNull(
 }
 
 /**
+ * The commit that made `operations`, which another commit now lies on. A
+ * history that cannot be read leaves the write's outcome unknown.
+ */
+async function commitUnderAnother(
+  client: GiteaFileCommitClient,
+  owner: string,
+  repo: string,
+  operations: readonly CommitOperation[],
+): Promise<string | undefined> {
+  try {
+    return await findLandedCommit(
+      client as unknown as Parameters<typeof findLandedCommit>[0],
+      owner,
+      repo,
+      operations.map(({ path, sha, content }) => ({
+        path,
+        sha,
+        contentBase64: content,
+      })),
+    );
+  } catch (error) {
+    log.warn("could not read the history after a failed commit", {
+      owner,
+      repo,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw new ServiceUnavailableError("Gitea");
+  }
+}
+
+/**
  * Atomically commit a read-modify-write to one or more ledger files, with real
  * optimistic-concurrency safety.
  *
@@ -320,9 +357,8 @@ export async function commitLedgerFiles(
         // not know, or a commit that landed and lost its answer (w23-routine/072),
         // as is a connection that dropped with no answer (w23-routine/548).
         // Content decides which: a landed commit is done, never rewritten.
-        const answerLost = isGiteaAnswerLost(error);
         const outcome =
-          answerLost || (giteaErrorStatus(error) ?? 0) >= 500
+          isGiteaAnswerLost(error) || (giteaErrorStatus(error) ?? 0) >= 500
             ? await probeFailedWrite(
                 operations.map(({ operation, path, sha, content }) => ({
                   operation,
@@ -341,11 +377,20 @@ export async function commitLedgerFiles(
           files: operations.map((operation) => operation.path),
         });
         if (outcome === "landed") return {};
-        // With no answer, files that moved on do not show that this commit
-        // lost: it may lie under the one that moved them.
-        if (outcome !== "lost-race" || answerLost) {
+        if (outcome !== "lost-race") {
           throw giteaWriteErrorFromCause("commit ledger files", error);
         }
+        // Files that moved on do not show that this commit lost: it may lie
+        // under the one that moved them, and the retry would make the change
+        // a second time (w23-routine/549). If it is not in the history it can
+        // no longer land, since the blobs it names are gone.
+        const commit = await commitUnderAnother(
+          client,
+          owner,
+          repo,
+          operations,
+        );
+        if (commit) return { commit };
       }
       log.warn("gitea write conflict; retrying with fresh content", {
         owner,

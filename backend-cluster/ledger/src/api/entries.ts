@@ -33,6 +33,7 @@ import {
 } from "@/foundation/rustledger/tolerance-options";
 import { NotFoundDetailError } from "@/server/py-errors";
 import { changeExistingFiles } from "./files";
+import { readBase } from "./read-base";
 import { findLandedCommit } from "@/features/gitea/utils/landed-commit";
 import type { ContentsResponse } from "@/features/gitea/client/gitea-api";
 import {
@@ -371,14 +372,6 @@ function assertCostPriceCurrencies(rows: BulkEntryWire[]): void {
       }
     });
   });
-}
-
-/** The commit a write names as its `base`: a full sha, so no branch moves it. */
-function readBase(base: unknown): string | undefined {
-  if (base === undefined || base === null) return undefined;
-  if (typeof base === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u.test(base))
-    return base;
-  throw new BadUserInputError("base must be a full commit sha", "base");
 }
 
 export function setEntriesHandler(router: Router): void {

@@ -387,6 +387,7 @@ describe("account row action names", () => {
         ledgerId: "alice/books",
         input: {
           entries: [{ entryHash: "open-0", sha256sum: "synthetic-sha" }],
+          requestId: expect.any(String),
         },
       },
     ]);

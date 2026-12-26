@@ -29,6 +29,7 @@ import {
   MOVE_TO_PATH_DESCRIPTION,
   moveEntriesParams,
 } from "@/features/ledger/utils/move-entries";
+import { ENTRY_REQUEST_ID_DESCRIPTION } from "@/features/ledger/utils/entry-write-idempotency";
 import { SliceWriteError } from "./ledger-resolver.types";
 
 @InputType()
@@ -73,6 +74,12 @@ class DeleteSourceSliceInput {
     description: "Alias of dryRun, as MCP spells it.",
   })
   dry_run?: boolean;
+
+  @Field(() => String, {
+    nullable: true,
+    description: ENTRY_REQUEST_ID_DESCRIPTION,
+  })
+  requestId?: string | null;
 }
 
 @ObjectType()
@@ -170,6 +177,12 @@ class DeleteMultiSourceSlicesInput {
     description: "Alias of dryRun, as MCP spells it.",
   })
   dry_run?: boolean;
+
+  @Field(() => String, {
+    nullable: true,
+    description: ENTRY_REQUEST_ID_DESCRIPTION,
+  })
+  requestId?: string | null;
 }
 
 @ObjectType()
@@ -345,6 +358,12 @@ class UpdateSourceSliceInput {
     description: "Alias of dryRun, as MCP spells it.",
   })
   dry_run?: boolean;
+
+  @Field(() => String, {
+    nullable: true,
+    description: ENTRY_REQUEST_ID_DESCRIPTION,
+  })
+  requestId?: string | null;
 }
 
 @ObjectType()
@@ -426,6 +445,7 @@ export class LedgerJournalMutationResolver {
         { primary: input.dry_run, legacy: input.dryRun },
         DRY_RUN_NAMES,
       ),
+      requestId: input.requestId,
     });
     return {
       ...result,
@@ -463,6 +483,7 @@ export class LedgerJournalMutationResolver {
         { primary: input.dry_run, legacy: input.dryRun },
         DRY_RUN_NAMES,
       ),
+      requestId: input.requestId,
     });
     return {
       ...result,
@@ -522,6 +543,7 @@ export class LedgerJournalMutationResolver {
         { primary: input.dry_run, legacy: input.dryRun },
         DRY_RUN_NAMES,
       ),
+      requestId: input.requestId,
     });
     return {
       ...result,

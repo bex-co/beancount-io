@@ -1,5 +1,6 @@
 import { useRef, useState, type RefObject } from "react";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useEntrySourceWrite } from "@/common/lib/entry-write/entry-source-write";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
@@ -131,6 +132,7 @@ export function DeleteAccountDialog({
   const [deleteEntries] = useMutation(
     DeleteMultipleLedgerEntrySourceSlicesDocument,
   );
+  const writeSource = useEntrySourceWrite();
 
   const contextLoading = openCtxLoading || closeCtxLoading;
   const contextError = openCtxError ?? closeCtxError;
@@ -176,9 +178,9 @@ export function DeleteAccountDialog({
           sha256sum: closeCtx.sha256sum,
         });
       }
-      await deleteEntries({
-        variables: { ledgerId, input: { entries } },
-      });
+      await writeSource({ ledgerId, input: { entries } }, (variables) =>
+        deleteEntries({ variables }),
+      );
       toast.success(
         t("page.accounts.accountDeletedToast", { account: account.account }),
       );

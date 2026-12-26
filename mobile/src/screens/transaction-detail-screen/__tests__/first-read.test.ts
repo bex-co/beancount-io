@@ -75,6 +75,9 @@ let row: ReturnType<typeof entry>;
 let drawn: { removed: boolean; shows: string; edits: string | null }[];
 let alerts: any[];
 let sent: unknown[];
+/** The id of each delete sent, and whether its answer is lost. */
+let deletes: string[];
+let answerLost: boolean;
 
 const link = new ApolloLink(
   ({ operationName }) =>
@@ -114,7 +117,11 @@ const { TransactionDetailScreen } = loadScreen(
     "@/common/apollo/invalidate-ledger": invalidateLedger,
     "@/generated-graphql/graphql": {
       useDeleteLedgerEntrySourceSliceMutation: () => [
-        ({ variables: { input } }: any) => sent.push(input.sha256sum),
+        async ({ variables: { input } }: any) => {
+          sent.push(input.sha256sum);
+          deletes.push(input.requestId);
+          if (answerLost) throw new Error(OFFLINE);
+        },
       ],
     },
     "@/common/hooks/use-ledger-errors": {
@@ -135,7 +142,7 @@ const { TransactionDetailScreen } = loadScreen(
       createSingleFlight: () => ({ busy: () => false, run: (go: any) => go() }),
     },
     "./delete-transaction": {
-      deleteTransaction: ({ perform }: any) => perform(),
+      deleteTransaction: ({ perform }: any) => perform().catch(() => undefined),
     },
     "./open-transaction-detail": {
       selectStashedTransaction: () => row,
@@ -196,7 +203,8 @@ async function open(was: {
     cache,
     defaultOptions: APOLLO_DEFAULT_OPTIONS,
   });
-  [wire, drawn, alerts, sent] = [[], [], [], []];
+  [wire, drawn, alerts, sent, deletes] = [[], [], [], [], []];
+  answerLost = false;
   olderServer = Boolean(was.older);
   row = entry(was.listed);
   server = was.now;
@@ -305,5 +313,32 @@ describe("an entry that changes or goes away once its text was shown", () => {
     await leave();
     expect(last().removed).toBe(true);
     expect(offersOnlyWhatItShows()).toBe(true);
+  });
+});
+
+// w23-routine/549: a second Delete after a lost answer took the identical entry
+// beside this one.
+describe("deleting an entry again", () => {
+  const remove = async () => {
+    actions().remove();
+    alerts.pop().buttons[1].onPress();
+    await settle();
+  };
+
+  it("sends the same delete until it is answered, then a new one", async () => {
+    const leave = await open({ listed: "new", now: "new" });
+    await answer();
+    answerLost = true;
+    await remove();
+    // What a write refreshes; the twin has the same ID and checksum.
+    await refresh();
+    await answer();
+    answerLost = false;
+    await remove();
+    await remove();
+    await leave();
+    expect(typeof deletes[0]).toBe("string");
+    expect(deletes[1]).toBe(deletes[0]);
+    expect(deletes[2] === deletes[0]).toBe(false);
   });
 });

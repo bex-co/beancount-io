@@ -562,6 +562,8 @@ export type DeleteMultiSourceSlicesInput = {
   /** Alias of dryRun, as MCP spells it. */
   dry_run?: InputMaybe<Scalars['Boolean']['input']>;
   entries: Array<DeleteMultiSourceSliceItemInput>;
+  /** Client-generated retry key, 1-200 characters. Send a new one per write and reuse it only to retry the same write: within 24 hours the same id and request return the first result without writing again; the same id with a different request is refused (VALIDATION_FAILED); a repeat while the first attempt is still writing is CONFLICT, so wait and retry with the same id. Omitted, the write is not deduplicated. */
+  requestId?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type DeleteMultiSourceSlicesResponse = {
@@ -598,6 +600,8 @@ export type DeleteSourceSliceInput = {
   entryHash?: InputMaybe<Scalars['String']['input']>;
   /** Alias of entryHash, as list output spells it. */
   entry_hash?: InputMaybe<Scalars['String']['input']>;
+  /** Client-generated retry key, 1-200 characters. Send a new one per write and reuse it only to retry the same write: within 24 hours the same id and request return the first result without writing again; the same id with a different request is refused (VALIDATION_FAILED); a repeat while the first attempt is still writing is CONFLICT, so wait and retry with the same id. Omitted, the write is not deduplicated. */
+  requestId?: InputMaybe<Scalars['String']['input']>;
   sha256sum: Scalars['String']['input'];
 };
 
@@ -3857,6 +3861,8 @@ export type UpdateSourceSliceInput = {
   /** Alias of entryHash, as list output spells it. */
   entry_hash?: InputMaybe<Scalars['String']['input']>;
   newContent: Scalars['String']['input'];
+  /** Client-generated retry key, 1-200 characters. Send a new one per write and reuse it only to retry the same write: within 24 hours the same id and request return the first result without writing again; the same id with a different request is refused (VALIDATION_FAILED); a repeat while the first attempt is still writing is CONFLICT, so wait and retry with the same id. Omitted, the write is not deduplicated. */
+  requestId?: InputMaybe<Scalars['String']['input']>;
   sha256sum: Scalars['String']['input'];
 };
 

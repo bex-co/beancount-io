@@ -78,6 +78,9 @@ const HANDOFFS: Record<string, Source> = {
       "addLedgerEntries",
       "appendLedgerText",
       "insertReceiptTransaction",
+      "updateEntrySource",
+      "deleteEntrySource",
+      "deleteEntrySources",
       "createLedger",
     ].map((tool) => [
       `${tool}.requestId`,

@@ -10,6 +10,7 @@ import {
   react,
   stub,
 } from "../../../../components/code-editor/__tests__/fixtures/editor-harness";
+import { createEntrySourceWrite } from "../../../../common/entry-source-write";
 import * as errorCodes from "../../../../common/graphql-error-codes";
 
 const same = { t: (key: string) => key };
@@ -45,6 +46,10 @@ export function loadScreen(
       "expo-router": {
         Stack: { Screen: "Stack.Screen" },
         useRouter: () => router,
+      },
+      "@/common/entry-source-write": {
+        useEntrySourceWrite: () =>
+          react.useRef(createEntrySourceWrite()).current,
       },
       "@/common/graphql-error-codes": errorCodes,
       "@/common/hooks/use-is-here": { useIsHere: () => isHere },

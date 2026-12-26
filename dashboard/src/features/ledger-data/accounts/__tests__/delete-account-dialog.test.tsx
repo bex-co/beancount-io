@@ -327,6 +327,37 @@ describe("DeleteAccountDialog", () => {
     });
   });
 
+  it("sends the same delete again after its answer was lost (w23-routine/549)", async () => {
+    const mutate = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue({ data: {} });
+    mockUseMutation.mockReturnValue([
+      mutate,
+      { loading: false },
+    ] as unknown as ReturnType<typeof useMutation>);
+    mockUseQuery.mockReturnValue({
+      data: {
+        getLedgerEntryContext: { sha256sum: "sum1", slice: "", entry: null },
+      },
+      loading: false,
+      error: undefined,
+    } as unknown as ReturnType<typeof useQuery>);
+    const user = userEvent.setup();
+    const onSuccess = vi.fn();
+    render(<DeleteAccountDialog {...defaultProps} onSuccess={onSuccess} />);
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+
+    expect(mutate.mock.calls[1]).toEqual(mutate.mock.calls[0]);
+    expect(mutate.mock.calls[0][0].variables.input).toEqual({
+      entries: [{ entryHash: "abc123", sha256sum: "sum1" }],
+      requestId: expect.any(String),
+    });
+  });
+
   it("shows success toast and calls onSuccess after deletion", async () => {
     const user = userEvent.setup();
     const onSuccess = vi.fn();

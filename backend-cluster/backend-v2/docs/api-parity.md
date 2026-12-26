@@ -431,25 +431,29 @@ A paginated read says whether more remains without changing its result's shape. 
 
 ## Retry-safe entry writes (w3-routine/m61)
 
-Every entry append accepts an optional `requestId` with one contract on every
-surface. It is enforced in the three services they converge on, not in the
-adapters:
+Every entry append, edit and delete accepts an optional `requestId` with one
+contract on every surface. It is enforced in the services they converge on, not
+in the adapters:
 
-| Service                                          | REST                                     | GraphQL                     | MCP                        |
-| ------------------------------------------------ | ---------------------------------------- | --------------------------- | -------------------------- |
-| `LedgerEntryService.addBulkEntries`              | `POST …/entries`, `POST /legacy/entries` | `bulkEntries`, `addEntries` | `addLedgerEntries`         |
-| `LedgerEntryService.appendDirectiveText`         | `POST …/directives/text`                 | `appendLedgerText`          | `appendLedgerText`         |
-| `LedgerReceiptWorkflow.insertReceiptTransaction` | `POST …/import/insert-receipt`           | `insertReceiptTransaction`  | `insertReceiptTransaction` |
+| Service                                          | REST                                     | GraphQL                                 | MCP                        |
+| ------------------------------------------------ | ---------------------------------------- | --------------------------------------- | -------------------------- |
+| `LedgerEntryService.addBulkEntries`              | `POST …/entries`, `POST /legacy/entries` | `bulkEntries`, `addEntries`             | `addLedgerEntries`         |
+| `LedgerEntryService.appendDirectiveText`         | `POST …/directives/text`                 | `appendLedgerText`                      | `appendLedgerText`         |
+| `LedgerReceiptWorkflow.insertReceiptTransaction` | `POST …/import/insert-receipt`           | `insertReceiptTransaction`              | `insertReceiptTransaction` |
+| `LedgerJournalService.updateSourceSlice`         | `PUT …/entry-source`                     | `updateLedgerEntrySourceSlice`          | `updateEntrySource`        |
+| `LedgerJournalService.deleteSourceSlice`         | `POST …/entry-source/delete`             | `deleteLedgerEntrySourceSlice`          | `deleteEntrySource`        |
+| `LedgerJournalService.deleteMultiSourceSlices`   | `POST …/entry-source/delete-many`        | `deleteMultipleLedgerEntrySourceSlices` | `deleteEntrySources`       |
 
 The contract (`features/ledger/utils/entry-write-idempotency.ts`):
 
 - The id is claimed atomically in Redis, keyed by user, ledger, and id, and kept 24 hours. The ledger in the key is `canonicalLedgerId` (the owner in lowercase, the name as sent), so a retry that spells the owner in another case replays the first result instead of writing twice (w23-routine/m38, w1/234).
 - The same id and request returns the first result. A different request is `VALIDATION_FAILED`, and an attempt still writing is `CONFLICT` with `requestInProgress: true` and `reasonCode: "REQUEST_IN_PROGRESS"`, which REST returns in `error.metadata`, GraphQL in its extensions and MCP in its error envelope (w31-routine/391). Ledger creation's in-progress conflict carries the same two fields.
 - A failed write, or one reporting `success: false`, releases the id.
+- A write whose answer was lost keeps the id with what a repeat needs to find its commit. An edit or a delete keeps the commit the ledger was at (`features/ledger/utils/source-slice-idempotency.ts`): every attempt names its entries there (the ledger service's `base`), so none can take an identical entry that inherited the hash, and `dryRun` with that `base` finds the commit that made the change, on whatever version it landed (w23-routine/549).
 - An unreachable store lets the write proceed unprotected.
 - Without an id, Redis is never touched.
 
-Parity is pinned by `structured-entry-parity` (replay, mismatch, in-progress, store down), and by `directive-text-parity` and `receipt-insert-parity` (replay), all through the real services. `entry-write-race-parity`, `receipt-insert-parity` and `lifecycle-parity` send the same pair at once on each surface and compare the refused one's code, `requestInProgress` and `reasonCode` (w31-routine/391). MCP's field carries no description, to keep `tools/list` within its byte budget; the server instructions state the contract once.
+Parity is pinned by `structured-entry-parity` (replay, mismatch, in-progress, store down), by `directive-text-parity` and `receipt-insert-parity` (replay), and by `entry-source-request-id-parity` (a lost answer, for both of two identical entries), all through the real services. `entry-write-race-parity`, `receipt-insert-parity` and `lifecycle-parity` send the same pair at once on each surface and compare the refused one's code, `requestInProgress` and `reasonCode` (w31-routine/391). MCP's field carries no description, to keep `tools/list` within its byte budget; the server instructions state the contract once.
 
 ## Contract evidence required per operation
 

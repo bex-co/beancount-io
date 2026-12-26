@@ -30,6 +30,7 @@ import {
   ledgerSelection,
   type McpRequestContext,
 } from "./mcp-context";
+import { mcpRequestId } from "./mcp-ledger-selection";
 import { normalizeAgentRepoPath } from "../tools/agent-repo-path";
 
 /**
@@ -46,15 +47,23 @@ export const dryRunInput = {
 
 /** One MCP tool per entry-source operation (ADR 019, 2026-10-18; w1/m38). */
 export const SOURCE_SLICE_OPERATION_SCHEMAS = {
-  update: updateSliceInput
-    .omit({ dryRun: true })
-    .extend({ ledger: ledgerSelection, ...dryRunInput }),
-  delete: deleteSliceInput
-    .omit({ dryRun: true })
-    .extend({ ledger: ledgerSelection, ...dryRunInput }),
+  update: updateSliceInput.omit({ dryRun: true, requestId: true }).extend({
+    ledger: ledgerSelection,
+    ...dryRunInput,
+    requestId: mcpRequestId,
+  }),
+  delete: deleteSliceInput.omit({ dryRun: true, requestId: true }).extend({
+    ledger: ledgerSelection,
+    ...dryRunInput,
+    requestId: mcpRequestId,
+  }),
   delete_many: deleteSlicesInput
-    .omit({ dryRun: true })
-    .extend({ ledger: ledgerSelection, ...dryRunInput }),
+    .omit({ dryRun: true, requestId: true })
+    .extend({
+      ledger: ledgerSelection,
+      ...dryRunInput,
+      requestId: mcpRequestId,
+    }),
   move: moveSlicesInput
     .omit({ dryRun: true })
     .extend({ ledger: ledgerSelection, ...dryRunInput }),
@@ -154,7 +163,9 @@ function validated<
   T extends {
     files: string[];
     dryRun: boolean;
+    message: string;
     validation: ReportedProjection;
+    replayed?: true;
   },
 >(
   write: () => Promise<T>,
@@ -163,11 +174,14 @@ function validated<
 ) {
   return write().then((written) => {
     // The service spells the echo dryRun; MCP publishes dry_run (w23-routine/m7/t003).
-    const { files, dryRun: echoed, validation, ...result } = written;
+    const { files, dryRun: echoed, validation, replayed, ...result } = written;
     return {
       ok: true as const,
       result: {
-        summary: summarizeWrite(summarize(written), validation),
+        summary: summarizeWrite(
+          replayed ? written.message : summarize(written),
+          validation,
+        ),
         ...result,
         dry_run: echoed,
         // The files the ledger rewrote; this was always empty (w23-routine/042).
@@ -204,6 +218,7 @@ export const SOURCE_SLICE_EXECUTORS = {
             ALLOW_INVALID_NAMES,
           ),
           dryRun,
+          requestId: args.requestId,
         }),
       // The service returns the new hash in `entryHash` too, so the old one
       // comes from the request (w23-routine/007). Text the engine does not
@@ -245,6 +260,7 @@ export const SOURCE_SLICE_EXECUTORS = {
             ALLOW_INVALID_NAMES,
           ),
           dryRun,
+          requestId: args.requestId,
         }),
       (written) =>
         written.dryRun
@@ -254,8 +270,15 @@ export const SOURCE_SLICE_EXECUTORS = {
     );
   },
   delete_many: (context: McpRequestContext, input: unknown) => {
-    const { ledger, entries, allowInvalid, allow_invalid, dry_run, dryRun } =
-      SOURCE_SLICE_OPERATION_SCHEMAS.delete_many.parse(input);
+    const {
+      ledger,
+      entries,
+      allowInvalid,
+      allow_invalid,
+      dry_run,
+      dryRun,
+      requestId,
+    } = SOURCE_SLICE_OPERATION_SCHEMAS.delete_many.parse(input);
     const ledgerId = resolveMcpLedger(context, ledger);
     const resolved = entries.map((entry) => ({
       entryHash: resolveEntryHash(entry),
@@ -275,6 +298,7 @@ export const SOURCE_SLICE_EXECUTORS = {
             ALLOW_INVALID_NAMES,
           ),
           dryRun: dryPreview,
+          requestId,
         }),
       (written) => {
         const noun = written.deletedCount === 1 ? "entry" : "entries";

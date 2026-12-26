@@ -8,6 +8,7 @@ import {
 import {
   giteaErrorMessage,
   giteaErrorStatus,
+  isGiteaAnswerLost,
   isGiteaWriteConflict,
 } from "@/features/gitea/utils/gitea-error";
 
@@ -61,6 +62,9 @@ function quotaErrorFromHookMessage(
  *     pre-receive hook decline, which stays a refusal: a Gitea-side failure
  *     (an outage, a ref lock with a new signature) is retryable, never
  *     "not allowed" (w23-routine/m1);
+ *   - a connection that dropped with no answer → `ServiceUnavailableError`
+ *     too: the write may have landed, and a refusal would say that it did not
+ *     (w23-routine/549);
  *   - anything else → `OperationNotAllowedError` carrying the underlying
  *     reason (e.g. Gitea's pre-receive hooks rejecting the push), instead of
  *     the default `InternalServerError` which would be masked to a generic
@@ -105,6 +109,7 @@ export function giteaWriteErrorFromCause(
         : `request failed with status ${status}`,
     );
   }
+  if (isGiteaAnswerLost(cause)) return new ServiceUnavailableError("Gitea");
   const reason =
     cause === undefined
       ? "request failed"

@@ -3910,6 +3910,11 @@ input DeleteSourceSliceInput {
 
   """Alias of dryRun, as MCP spells it."""
   dry_run: Boolean
+
+  """
+  Client-generated retry key, 1-200 characters. Send a new one per write and reuse it only to retry the same write: within 24 hours the same id and request return the first result without writing again; the same id with a different request is refused (VALIDATION_FAILED); a repeat while the first attempt is still writing is CONFLICT, so wait and retry with the same id. Omitted, the write is not deduplicated.
+  """
+  requestId: String
 }
 
 type DeleteMultiSourceSlicesResponse {
@@ -3948,6 +3953,11 @@ input DeleteMultiSourceSlicesInput {
 
   """Alias of dryRun, as MCP spells it."""
   dry_run: Boolean
+
+  """
+  Client-generated retry key, 1-200 characters. Send a new one per write and reuse it only to retry the same write: within 24 hours the same id and request return the first result without writing again; the same id with a different request is refused (VALIDATION_FAILED); a repeat while the first attempt is still writing is CONFLICT, so wait and retry with the same id. Omitted, the write is not deduplicated.
+  """
+  requestId: String
 }
 
 input DeleteMultiSourceSliceItemInput {
@@ -4070,6 +4080,11 @@ input UpdateSourceSliceInput {
 
   """Alias of dryRun, as MCP spells it."""
   dry_run: Boolean
+
+  """
+  Client-generated retry key, 1-200 characters. Send a new one per write and reuse it only to retry the same write: within 24 hours the same id and request return the first result without writing again; the same id with a different request is refused (VALIDATION_FAILED); a repeat while the first attempt is still writing is CONFLICT, so wait and retry with the same id. Omitted, the write is not deduplicated.
+  """
+  requestId: String
 }
 
 type AddEntryResponse {

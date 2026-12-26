@@ -1128,6 +1128,7 @@ describe("EntryContextDialog", () => {
               input: {
                 entryHash: (written as { entry_hash: string }).entry_hash,
                 sha256sum: "sha-written",
+                requestId: expect.any(String),
               },
             },
           });
@@ -1356,7 +1357,11 @@ describe("EntryContextDialog", () => {
       expect(mocks.deleteMutation).toHaveBeenCalledWith({
         variables: {
           ledgerId: "open_ledger/example",
-          input: { entryHash: "hash-1", sha256sum: "abc123" },
+          input: {
+            entryHash: "hash-1",
+            sha256sum: "abc123",
+            requestId: expect.any(String),
+          },
         },
       });
       await waitFor(() => {

@@ -220,6 +220,7 @@ describe("EntryContextPanel", () => {
           entryHash: "hash-1",
           sha256sum: "abc123",
           newContent: `${original}${posting}\n`,
+          requestId: expect.any(String),
         },
       },
     });
@@ -368,6 +369,80 @@ describe("EntryContextPanel", () => {
     });
     await waitFor(() => {
       expect(onDeleted).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // An identical entry beside this one takes over its hash and its checksum, so
+  // a second Delete or Save without the first one's id reached that entry too.
+  describe("a repeat after a lost answer (w23-routine/549)", () => {
+    const ids = (mutation: typeof mocks.deleteMutation) =>
+      mutation.mock.calls.map(
+        ([options]) =>
+          (options as { variables: { input: { requestId?: string } } })
+            .variables.input.requestId,
+      );
+
+    beforeEach(() => {
+      for (const mutation of [mocks.deleteMutation, mocks.updateMutation]) {
+        mutation
+          .mockReset()
+          .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+          .mockResolvedValue({ data: {} });
+      }
+      render(<EntryContextPanel entryHash="hash-1" ledgerId="alice/books" />);
+    });
+
+    it("sends the same delete again, then a new one", async () => {
+      fireEvent.click(screen.getByText("common.delete"));
+      for (const sent of [1, 2]) {
+        fireEvent.click(await screen.findByText("journal.entryDeleteConfirm"));
+        await waitFor(() =>
+          expect(ids(mocks.deleteMutation)).toHaveLength(sent),
+        );
+        await waitFor(() =>
+          expect(screen.getByText("common.delete")).toBeEnabled(),
+        );
+      }
+      await waitFor(() =>
+        expect(screen.queryByText("journal.entryDeleteConfirm")).toBeNull(),
+      );
+      fireEvent.click(screen.getByText("common.delete"));
+      fireEvent.click(await screen.findByText("journal.entryDeleteConfirm"));
+      await waitFor(() => expect(ids(mocks.deleteMutation)).toHaveLength(3));
+
+      const [first, second, third] = ids(mocks.deleteMutation);
+      expect(first).toEqual(expect.any(String));
+      expect(second).toBe(first);
+      expect(third).not.toBe(first);
+    });
+
+    it("sends the same edit again, and a new one once the text differs", async () => {
+      const save = () => screen.getByText("common.save").closest("button")!;
+      const saveText = async (text: string, sent: number) => {
+        fireEvent.change(
+          screen.getByRole("textbox", { name: "journal.entrySource" }),
+          { target: { value: text } },
+        );
+        await waitFor(() => expect(save()).toBeEnabled());
+        fireEvent.click(save());
+        await waitFor(() =>
+          expect(ids(mocks.updateMutation)).toHaveLength(sent),
+        );
+        await waitFor(() =>
+          expect(screen.getByText("common.delete")).toBeEnabled(),
+        );
+      };
+      mocks.updateMutation.mockRejectedValueOnce(
+        new TypeError("Failed to fetch"),
+      );
+      await saveText("5.50", 1);
+      await saveText("5.50", 2);
+      await saveText("6.00", 3);
+
+      const [first, second, third] = ids(mocks.updateMutation);
+      expect(first).toEqual(expect.any(String));
+      expect(second).toBe(first);
+      expect(third).not.toBe(first);
     });
   });
 

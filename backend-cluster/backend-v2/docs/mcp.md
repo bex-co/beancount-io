@@ -312,9 +312,9 @@ Five calls cover almost every session. Each links to the section that defines it
    when the result says `valid: true` ([the preview rule](#the-preview-rule)).
 3. **Commit.** Send the identical call with `dry_run: false`, then call
    `checkLedger` to confirm the ledger is still clean.
-4. **Retry safely.** Add a new `requestId` to an entry write. If the reply is
-   lost, resend the same call with the same id: the first result comes back and
-   nothing is written twice
+4. **Retry safely.** Add a new `requestId` to an entry write, edit or delete.
+   If the reply is lost, resend the same call with the same id: the first
+   result comes back and nothing is written twice
    ([retry-safe entry writes](#retry-safe-entry-writes-requestid)).
 5. **Edit one entry.** Take its `entry_hash` from `listLedgerEntries`, read
    `getEntryContext` for the current `sha256sum`, and send both with
@@ -438,9 +438,9 @@ the principal inputs; inspect the schema before constructing a call.
 | `createLedgerFiles`             | `description` or `message`, `files: [{ path, content }]`, optional `dry_run`; creates new files in one commit.                                                                                                                                                                                                                                                                                                            | Write              |
 | `updateLedgerFiles`             | `description` or `message`, `files: [{ path, old_string, new_string } \| { path, content }]`, optional `dry_run`; replaces exact text or whole files in one commit.                                                                                                                                                                                                                                                       | Write              |
 | `deleteLedgerFiles`             | `description` or `message`, `files: [{ path }]`, optional `dry_run`; deletes files in one commit.                                                                                                                                                                                                                                                                                                                         | Write              |
-| `updateEntrySource`             | `entryHash`, `sha256sum`, `newContent`, optional `dry_run`; replaces one entry's source. A preview returns the stored replacement.                                                                                                                                                                                                                                                                                        | Write              |
-| `deleteEntrySource`             | `entryHash`, `sha256sum`, optional `dry_run`; deletes one entry's source.                                                                                                                                                                                                                                                                                                                                                 | Write              |
-| `deleteEntrySources`            | `entries: [{entryHash, sha256sum}]`, optional `dry_run`; deletes entries' source in one commit.                                                                                                                                                                                                                                                                                                                           | Write              |
+| `updateEntrySource`             | `entryHash`, `sha256sum`, `newContent`, optional `dry_run`, `allowInvalid`, `requestId`; replaces one entry's source. A preview returns the stored replacement.                                                                                                                                                                                                                                                           | Write              |
+| `deleteEntrySource`             | `entryHash`, `sha256sum`, optional `dry_run`, `allowInvalid`, `requestId`; deletes one entry's source.                                                                                                                                                                                                                                                                                                                    | Write              |
+| `deleteEntrySources`            | `entries: [{entryHash, sha256sum}]`, optional `dry_run`, `allowInvalid`, `requestId`; deletes entries' source in one commit.                                                                                                                                                                                                                                                                                              | Write              |
 | `moveEntrySources`              | `entries: [{entryHash, sha256sum}]`, `toPath`, optional `includeFrom`, `allowInvalid`, `dry_run`; moves entries' source text into another file in one commit, adding its include to `includeFrom` when the ledger does not load it yet. A preview returns each moved entry's text and reports the same `validation` the commit will.                                                                                      | Write              |
 | `renameAccount`                 | `from`, `to`, optional `allowInvalid`, `dry_run`; renames an account and every account under it across the loaded files in one commit, moves its documents folders with the `document` lines that name their files, and moves the bank mappings that name it. A preview lists every changed line and mapping and reports the same `validation` the commit will.                                                           | Write              |
 | `renameLedgerFile`              | `oldPath`, `newPath`, optional `description` or `message`, `updateIncludes`, `dry_run`; moves a file, rewriting includes. A preview names the move plus the rewritten include lines and reports the same `validation` the commit will.                                                                                                                                                                                    | Write              |
@@ -3799,11 +3799,12 @@ way (w31-routine/433).
 
 ### Retry-safe entry writes (`requestId`)
 
-`addLedgerEntries`, `appendLedgerText`, and `insertReceiptTransaction` take an
+`addLedgerEntries`, `appendLedgerText`, `insertReceiptTransaction`,
+`updateEntrySource`, `deleteEntrySource` and `deleteEntrySources` take an
 optional `requestId` (1–200 characters), as do their REST and GraphQL twins and
-the legacy `addEntries` (w3-routine/m61). It copies ledger creation's contract
-(ADR026). Send a new id for each write, and reuse it only to retry that write
-after a timeout or a dropped reply (a ledger timeout answers `SERVICE_UNAVAILABLE` with a hint saying so):
+the legacy `addEntries` (w3-routine/m61, w23-routine/549). `moveEntrySources`
+does not. It copies ledger creation's contract (ADR026). Send a new id for each
+write, and reuse it only to retry that write after a timeout or a dropped reply (a ledger timeout answers `SERVICE_UNAVAILABLE` with a hint saying so):
 
 - Within 24 hours, the same id with the same request returns the first
   result without writing again, including its `validation` and `summary`.
@@ -3820,6 +3821,15 @@ after a timeout or a dropped reply (a ledger timeout answers `SERVICE_UNAVAILABL
   since the first attempt and the retry cannot both commit (w23-routine/548).
 - Without an id, nothing changes: the write is not deduplicated.
 
+An edit or a delete needs the id most when the ledger holds two identical
+entries. An `entry_hash` counts the identical entries before it, so once a
+delete of the first has landed, the same hash names the second, and a plain
+repeat deletes that one too. Under an id, every attempt means the entry the
+hash named when the first was sent. If identical entries were added or removed
+since, by anything but this write, the retry is `CONFLICT` and changes nothing:
+read the entries again and send a new id. To delete both on purpose, send two
+calls, each with its own id.
+
 Ids are scoped to the caller and the ledger. A dry run is never deduplicated
 and records nothing, but it answers as its commit would, so a `valid: true`
 preview never carries an id its commit would reject. It refuses an id outside
@@ -3830,7 +3840,7 @@ says the commit returns the first result and writes nothing, with an empty
 diff or preview (w31-routine/136). If the server's idempotency store is unreachable,
 the write still goes ahead, unprotected, rather than failing, and a preview
 runs as if the id were new. The dashboard and the mobile app send an id with
-every entry save.
+every entry they add, edit or delete.
 
 ### Legacy transaction insertion
 

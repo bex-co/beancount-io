@@ -1,4 +1,5 @@
 import { giteaWriteErrorFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
+import { droppedConnection } from "@/features/gitea/utils/__tests__/fake-git-host";
 import {
   ConflictError,
   NotFoundError,
@@ -28,6 +29,20 @@ describe("giteaWriteErrorFromCause", () => {
       expect(error).toBeInstanceOf(ServiceUnavailableError);
     },
   );
+
+  // w23-routine/549: the commit may have landed, and a refusal says it did not.
+  it("maps a dropped connection to ServiceUnavailableError, and no other thrown error", () => {
+    const from = (cause: unknown) =>
+      giteaWriteErrorFromCause("commit ledger files", cause);
+    expect(from(droppedConnection())).toBeInstanceOf(ServiceUnavailableError);
+    for (const cause of [
+      undefined,
+      new TypeError("x is not a function"),
+      new DOMException("aborted", "AbortError"),
+    ]) {
+      expect(from(cause)).toBeInstanceOf(OperationNotAllowedError);
+    }
+  });
 
   it("keeps a hook-declined push an OperationNotAllowedError", () => {
     const error = giteaWriteErrorFromCause(

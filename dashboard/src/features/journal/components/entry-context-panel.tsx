@@ -1,6 +1,7 @@
 import { useState, useEffect, useId, useRef, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useMutation } from "@apollo/client/react";
+import { useEntrySourceWrite } from "@/common/lib/entry-write/entry-source-write";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import {
   AlertDialog,
@@ -816,6 +817,7 @@ export function EntryContextPanel({
     UpdateLedgerEntrySourceSliceMutation,
     UpdateLedgerEntrySourceSliceMutationVariables
   >(UpdateLedgerEntrySourceSliceDocument);
+  const writeSource = useEntrySourceWrite();
 
   const handleSave = async (
     hash: string,
@@ -825,8 +827,8 @@ export function EntryContextPanel({
     if (!canWrite) return;
     const before = writeOutcome.snapshot();
     try {
-      const { data: saved } = await updateEntrySourceSlice({
-        variables: {
+      const { data: saved } = await writeSource(
+        {
           ledgerId,
           input: {
             entryHash: hash,
@@ -834,7 +836,8 @@ export function EntryContextPanel({
             newContent: newSource,
           },
         },
-      });
+        (variables) => updateEntrySourceSlice({ variables }),
+      );
       // An edit can break the ledger where creating would be refused
       // (an unbalanced transaction); say so instead of "saved". Finding out
       // revalidates the whole ledger, so only the message waits for it: the
@@ -871,15 +874,10 @@ export function EntryContextPanel({
   const handleDelete = async (hash: string, sha256sum: string) => {
     if (!canWrite) return;
     try {
-      await deleteEntrySourceSlice({
-        variables: {
-          ledgerId,
-          input: {
-            entryHash: hash,
-            sha256sum,
-          },
-        },
-      });
+      await writeSource(
+        { ledgerId, input: { entryHash: hash, sha256sum } },
+        (variables) => deleteEntrySourceSlice({ variables }),
+      );
       toast.success(t("journal.entryDeletedSuccess"));
       clearCache();
       onDeleted?.();

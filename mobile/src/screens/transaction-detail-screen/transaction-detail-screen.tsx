@@ -36,6 +36,7 @@ import { LoadingTile } from "@/components/loading-tile";
 import { HeaderTapArea } from "@/components/header-tap-area";
 import { MenuButton, type MenuButtonItem } from "@/components/menu-button";
 import { useThemeStyle, useToast } from "@/common/hooks";
+import { useEntrySourceWrite } from "@/common/entry-source-write";
 import { useLedgerWrite } from "@/common/hooks/use-ledger-write";
 import { useTranslations } from "@/common/hooks/use-translations";
 import {
@@ -616,6 +617,7 @@ const TransactionDetailImpl = ({
   );
 
   const [deleteMutation] = useDeleteLedgerEntrySourceSliceMutation();
+  const writeSource = useEntrySourceWrite();
   // One delete at a time: with no feedback a user repeated ⋯ → Delete, and
   // the second got "not found" after the first had succeeded (w21/197).
   const [deleting, setDeleting] = useState(false);
@@ -653,12 +655,10 @@ const TransactionDetailImpl = ({
             deleteTransaction({
               confirmWrite,
               perform: () =>
-                deleteMutation({
-                  variables: {
-                    input: { entryHash, sha256sum },
-                    ledgerId,
-                  },
-                }),
+                writeSource(
+                  { input: { entryHash, sha256sum }, ledgerId },
+                  (variables) => deleteMutation({ variables }),
+                ),
               // The server's reason is more useful than "delete failed".
               describeFailure: (e) =>
                 ledgerWriteFailureMessage(e, i18n, undefined, "delete"),
@@ -686,6 +686,7 @@ const TransactionDetailImpl = ({
     sha256sum,
     entryHash,
     ledgerId,
+    writeSource,
     deleteMutation,
     client,
     refetchContext,

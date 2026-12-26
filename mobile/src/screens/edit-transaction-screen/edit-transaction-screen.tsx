@@ -24,6 +24,7 @@ import {
   useTheme,
 } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks";
+import { useEntrySourceWrite } from "@/common/entry-source-write";
 import { useLedgerWrite } from "@/common/hooks/use-ledger-write";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
@@ -374,6 +375,7 @@ const EditTransactionBody = ({
   // behind it hold would only fire requests for a hash that no longer exists;
   // the detail screen is re-keyed on the way back instead.
   const [updateMutation] = useUpdateLedgerEntrySourceSliceMutation();
+  const writeSource = useEntrySourceWrite();
   const saveInFlightRef = useRef(false);
   // The same, for Back: it waits while a save is on its way (w23-routine/401).
   const [saving, setSaving] = useState(false);
@@ -454,8 +456,8 @@ const EditTransactionBody = ({
       try {
         const outcome = await confirmWrite({
           perform: async () => {
-            const result = await updateMutation({
-              variables: {
+            const result = await writeSource(
+              {
                 input: {
                   entryHash: targetEntryHash,
                   newContent: content,
@@ -463,7 +465,8 @@ const EditTransactionBody = ({
                 },
                 ledgerId: ledgerId ?? "",
               },
-            });
+              (variables) => updateMutation({ variables }),
+            );
             const payload = result.data?.updateLedgerEntrySourceSlice;
             if (!payload?.newSha256sum) {
               throw new Error(t(wording.saveFailed));

@@ -994,6 +994,11 @@ export interface DeleteMultiSourceSlicesRequest {
    * Run every check and return the preview without committing
    */
   dryRun?: boolean;
+  /**
+   * Base
+   * The full sha of the commit to name the entries on, instead of the latest: a hash counts the identical entries before it, so after a delete it names another one. The write is made on the latest commit, and is a 409 once an entry, or the number of entries identical to it, has changed since. With `dryRun` it also asks what became of this same write, sent before on this `base` and never answered: when it was committed, the answer is that commit's, `commit` included.
+   */
+  base?: string | null;
 }
 
 /**
@@ -1065,6 +1070,11 @@ export interface DeleteSourceSliceRequest {
    * Run every check and return the preview without committing
    */
   dryRun?: boolean;
+  /**
+   * Base
+   * The full sha of the commit to name the entries on, instead of the latest: a hash counts the identical entries before it, so after a delete it names another one. The write is made on the latest commit, and is a 409 once an entry, or the number of entries identical to it, has changed since. With `dryRun` it also asks what became of this same write, sent before on this `base` and never answered: when it was committed, the answer is that commit's, `commit` included.
+   */
+  base?: string | null;
 }
 
 /**
@@ -3475,6 +3485,11 @@ export interface UpdateSourceSliceRequest {
    * Run every check and return the preview without committing
    */
   dryRun?: boolean;
+  /**
+   * Base
+   * The full sha of the commit to name the entries on, instead of the latest: a hash counts the identical entries before it, so after a delete it names another one. The write is made on the latest commit, and is a 409 once an entry, or the number of entries identical to it, has changed since. With `dryRun` it also asks what became of this same write, sent before on this `base` and never answered: when it was committed, the answer is that commit's, `commit` included.
+   */
+  base?: string | null;
 }
 
 /**

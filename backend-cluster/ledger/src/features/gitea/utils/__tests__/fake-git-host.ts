@@ -47,6 +47,11 @@ export function fakeGitHost(files: Record<string, string>) {
     head: () => head().sha,
     text: (path = "main.bean") => head().files.get(path) ?? "",
     commits: () => commits.length - 1,
+    /** Every file at a commit, HEAD by default; `undefined` for an unknown one. */
+    files: (ref = head().sha) => {
+      const at = commits.find(({ sha }) => sha === ref);
+      return at && Object.fromEntries(at.files);
+    },
     /** Another client's commit. */
     write: (path: string, text: string) =>
       add(new Map(head().files).set(path, text)),
@@ -91,7 +96,11 @@ export function fakeGitHost(files: Record<string, string>) {
             data: changed
               .reverse()
               .slice(from, from + 50)
-              .map(({ sha }) => ({ sha })),
+              .map(({ sha }) => {
+                const parent =
+                  commits[commits.findIndex((c) => c.sha === sha) - 1];
+                return { sha, parents: parent ? [{ sha: parent.sha }] : [] };
+              }),
           };
         },
         repoChangeFiles: async (

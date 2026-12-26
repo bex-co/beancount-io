@@ -131,7 +131,9 @@ def sync_detailed(
     that would take a free ledger past its directive limit, or grow a ledger past its owner's size
     limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size
     (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file affected
-    text, no hashes.
+    text, no hashes. With a `requestId`, a call whose answer was lost can be sent again and never
+    touches another entry: `entryHash` counts identical entries, so after a delete it names the next
+    one.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -179,7 +181,9 @@ def sync(
     that would take a free ledger past its directive limit, or grow a ledger past its owner's size
     limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size
     (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file affected
-    text, no hashes.
+    text, no hashes. With a `requestId`, a call whose answer was lost can be sent again and never
+    touches another entry: `entryHash` counts identical entries, so after a delete it names the next
+    one.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -222,7 +226,9 @@ async def asyncio_detailed(
     that would take a free ledger past its directive limit, or grow a ledger past its owner's size
     limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size
     (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file affected
-    text, no hashes.
+    text, no hashes. With a `requestId`, a call whose answer was lost can be sent again and never
+    touches another entry: `entryHash` counts identical entries, so after a delete it names the next
+    one.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -268,7 +274,9 @@ async def asyncio(
     that would take a free ledger past its directive limit, or grow a ledger past its owner's size
     limit, is refused with RESOURCE_LIMIT_REACHED, naming the limit and the projected count or size
     (KB); deletes always pass. `dryRun` previews without committing: same checks, per-file affected
-    text, no hashes.
+    text, no hashes. With a `requestId`, a call whose answer was lost can be sent again and never
+    touches another entry: `entryHash` counts identical entries, so after a delete it names the next
+    one.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

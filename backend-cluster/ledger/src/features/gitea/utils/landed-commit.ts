@@ -5,6 +5,7 @@ import type {
 } from "@/features/gitea/client/gitea-api";
 import { toSafeRepoUrlPath } from "@/shared/safe-repo-path";
 import { isGiteaNotFound } from "./gitea-error";
+import { readGiteaFileText } from "./gitea-file-content";
 
 type GiteaClient = Pick<GiteaApi<unknown>, "repos">;
 
@@ -69,7 +70,8 @@ export async function findLandedCommit(
     }
   };
 
-  const commits = await commitsOf(client, owner, repo, first.path, base);
+  const listed = await commitsOf(client, owner, repo, first.path, base);
+  const commits = listed.map(({ sha }) => sha);
   if (base) commits.reverse();
   for (const commit of commits.slice(0, MAX_COMMITS_READ)) {
     const blob = await blobAt(first.path, commit);
@@ -86,6 +88,73 @@ export async function findLandedCommit(
   return undefined;
 }
 
+/**
+ * The commit since `base` that made this change, with the commit it was made
+ * on, or `undefined` when none did (w23-routine/549).
+ *
+ * A write that runs again when another one overtakes it commits on a later
+ * version than `base`, so its files are not known from there. Its change is:
+ * the commit that made it left each file as `changes` leaves the one before.
+ * A change that does not apply to that file, and so throws, was not made there.
+ */
+export async function findCommitOfChange(
+  client: GiteaClient,
+  owner: string,
+  repo: string,
+  changes: ReadonlyMap<
+    string,
+    (current: string | null) => string | Promise<string>
+  >,
+  base: string,
+): Promise<{ commit: string; parent: string } | undefined> {
+  const [first] = changes.keys();
+  if (first === undefined) return undefined;
+  const textAt = async (path: string, ref: string): Promise<string | null> => {
+    const url = toSafeRepoUrlPath(path);
+    try {
+      const { data } = await client.repos.repoGetContents(owner, repo, url, {
+        ref,
+      });
+      // Read as the ledger load reads it, without a leading byte-order mark.
+      const text = await readGiteaFileText(
+        client.repos as Parameters<typeof readGiteaFileText>[0],
+        owner,
+        repo,
+        url,
+        data as ContentsResponse,
+        { ref },
+      );
+      return text.replace(/^\uFEFF/u, "");
+    } catch (error) {
+      if (isGiteaNotFound(error)) return null;
+      throw error;
+    }
+  };
+  const madeBy = async (commit: string, parent: string) => {
+    for (const [path, change] of changes) {
+      const [before, after] = await Promise.all([
+        textAt(path, parent),
+        textAt(path, commit),
+      ]);
+      const changed = await Promise.resolve(before)
+        .then(change)
+        .catch(() => undefined);
+      if (changed === undefined || changed !== after || changed === before) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const commits = await commitsOf(client, owner, repo, first, base);
+  for (const { sha, parent } of commits.reverse().slice(0, MAX_COMMITS_READ)) {
+    if (parent !== undefined && (await madeBy(sha, parent))) {
+      return { commit: sha, parent };
+    }
+  }
+  return undefined;
+}
+
 /** The commits that changed `path`, newest first: all since `base`, or the latest page. */
 async function commitsOf(
   client: GiteaClient,
@@ -93,10 +162,10 @@ async function commitsOf(
   repo: string,
   path: string,
   base: string | undefined,
-): Promise<string[]> {
-  const commits: string[] = [];
+): Promise<{ sha: string; parent?: string }[]> {
+  const commits: { sha: string; parent?: string }[] = [];
   for (let page = 1; ; page += 1) {
-    let listed: { sha?: string }[];
+    let listed: { sha?: string; parents?: { sha?: string }[] }[];
     try {
       const { data } = await client.repos.repoGetAllCommits(owner, repo, {
         path,
@@ -113,7 +182,11 @@ async function commitsOf(
       if (isGiteaNotFound(error)) return commits;
       throw error;
     }
-    commits.push(...listed.flatMap(({ sha }) => (sha ? [sha] : [])));
+    commits.push(
+      ...listed.flatMap(({ sha, parents }) =>
+        sha ? [{ sha, parent: parents?.[0]?.sha }] : [],
+      ),
+    );
     if (!base || listed.length < COMMITS_PAGE) return commits;
   }
 }

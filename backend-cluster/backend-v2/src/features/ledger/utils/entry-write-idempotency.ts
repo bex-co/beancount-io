@@ -122,8 +122,11 @@ function assertSameRequest(
  * What a preview says when its id already committed the same request: its
  * commit returns that first result and writes nothing (w31-routine/136).
  */
-export function replayedPreviewMessage(commit: string | undefined): string {
-  return `Would add nothing: this requestId already made this write${commit ? ` in commit ${commit}` : ""}, so the commit returns that result and writes nothing again`;
+export function replayedPreviewMessage(
+  commit: string | undefined,
+  verb: "add" | "change" | "delete" = "add",
+): string {
+  return `Would ${verb} nothing: this requestId already made this write${commit ? ` in commit ${commit}` : ""}, so the commit returns that result and writes nothing again`;
 }
 
 /**
@@ -204,7 +207,13 @@ export async function runIdempotentEntryWrite<T, E = never>(params: {
   userId: string;
   ledgerId: string;
   /** Which write: part of the fingerprint, so one id never spans two kinds. */
-  operation: "bulkEntries" | "appendText" | "insertReceipt";
+  operation:
+    | "bulkEntries"
+    | "appendText"
+    | "insertReceipt"
+    | "deleteEntry"
+    | "deleteEntries"
+    | "updateEntry";
   requestId: string | null | undefined;
   /** The write's input, as the service normalized it; transport details excluded. */
   request: unknown;

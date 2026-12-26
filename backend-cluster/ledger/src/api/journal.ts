@@ -3,6 +3,7 @@ import { entryCount } from "@/features/ledger/utils/entry-count";
 import { authMiddleware } from "@/server/auth";
 import { successResponse } from "@/server/envelope";
 import { intQuery, strQuery, boolQuery } from "./query-params";
+import { readBase } from "./read-base";
 import { ledgerIdOf, servicesForRequest } from "./service-context";
 import type {
   CustomSubtype,
@@ -121,6 +122,7 @@ export function setJournalHandler(router: Router): void {
       new_content: string;
       allowInvalid?: boolean | null;
       dryRun?: boolean | null;
+      base?: unknown;
     };
     const dryRun = body.dryRun === true;
     const result = await journal.updateSourceSlice({
@@ -131,18 +133,20 @@ export function setJournalHandler(router: Router): void {
       newContent: body.new_content,
       allowInvalid: body.allowInvalid === true,
       dryRun,
+      base: readBase(body.base),
     });
+    const preview = dryRun && !result.commit;
     // Text the engine does not read as an entry leaves the entry no hash,
     // and the request's names nothing afterwards (w31-routine/636).
     const noEntry =
       result.newEntryHash === null
-        ? dryRun
+        ? preview
           ? ", but the new text is not read as an entry, so it would have no hash"
           : ", but the new text is not read as an entry, so it has no hash: fix it by editing its file"
         : "";
     ctx.body = successResponse({
       // Python fava-slim template: f"Updated entry {entry_hash}"
-      message: `${dryRun ? "Would update" : "Updated"} entry ${body.entry_hash}${noEntry}`,
+      message: `${preview ? "Would update" : "Updated"} entry ${body.entry_hash}${noEntry}`,
       entry_hash: result.entryHash,
       new_entry_hash: result.newEntryHash,
       new_sha256sum: result.newSha256sum,
@@ -152,7 +156,7 @@ export function setJournalHandler(router: Router): void {
       errors_after: result.validation.errorsAfter,
       new_errors: result.validation.newErrors,
       ...(result.commit ? { commit: result.commit } : {}),
-      ...(dryRun ? { preview: result.preview } : {}),
+      ...(preview ? { preview: result.preview } : {}),
     });
   });
 
@@ -164,6 +168,7 @@ export function setJournalHandler(router: Router): void {
       sha256sum: string;
       allowInvalid?: boolean | null;
       dryRun?: boolean | null;
+      base?: unknown;
     };
     const dryRun = body.dryRun === true;
     const result = await journal.deleteSourceSlice({
@@ -173,10 +178,12 @@ export function setJournalHandler(router: Router): void {
       sha256sum: body.sha256sum,
       allowInvalid: body.allowInvalid === true,
       dryRun,
+      base: readBase(body.base),
     });
+    const preview = dryRun && !result.commit;
     ctx.body = successResponse({
       // Python fava-slim template: f"Deleted entry {entry_hash}"
-      message: dryRun
+      message: preview
         ? `Would delete entry ${body.entry_hash}`
         : `Deleted entry ${body.entry_hash}`,
       entry_hash: result.entryHash,
@@ -185,7 +192,7 @@ export function setJournalHandler(router: Router): void {
       errors_after: result.validation.errorsAfter,
       new_errors: result.validation.newErrors,
       ...(result.commit ? { commit: result.commit } : {}),
-      ...(dryRun ? { preview: result.preview } : {}),
+      ...(preview ? { preview: result.preview } : {}),
     });
   });
 
@@ -197,6 +204,7 @@ export function setJournalHandler(router: Router): void {
       entries: { entry_hash: string; sha256sum: string }[];
       allowInvalid?: boolean | null;
       dryRun?: boolean | null;
+      base?: unknown;
     };
     const dryRun = body.dryRun === true;
     const result = await journal.deleteMultiSourceSlices({
@@ -204,15 +212,17 @@ export function setJournalHandler(router: Router): void {
       userId: "",
       allowInvalid: body.allowInvalid === true,
       dryRun,
+      base: readBase(body.base),
       entries: (body.entries ?? []).map((e) => ({
         entryHash: e.entry_hash,
         sha256sum: e.sha256sum,
       })),
     });
     const count = result.deletedHashes.length;
+    const preview = dryRun && !result.commit;
     ctx.body = successResponse({
       // Python: f"Deleted {n} entries: {', '.join(deleted_hashes)}"
-      message: dryRun
+      message: preview
         ? `Would delete ${entryCount(count)}: ${result.deletedHashes.join(", ")}`
         : `Deleted ${entryCount(count)}: ${result.deletedHashes.join(", ")}`,
       deleted_hashes: result.deletedHashes,
@@ -221,7 +231,7 @@ export function setJournalHandler(router: Router): void {
       errors_after: result.validation.errorsAfter,
       new_errors: result.validation.newErrors,
       ...(result.commit ? { commit: result.commit } : {}),
-      ...(dryRun ? { preview: result.preview } : {}),
+      ...(preview ? { preview: result.preview } : {}),
     });
   });
 
