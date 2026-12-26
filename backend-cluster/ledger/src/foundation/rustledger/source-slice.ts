@@ -15,7 +15,10 @@ import {
   isUrlIncludeTarget,
 } from "./file-map-loader";
 import { DATED_HEADER_TOKEN, SOURCE_DATE } from "./source-date";
-import { decimalTextWithPythonContext } from "./decimal-context";
+import {
+  decimalTextWithPythonContext,
+  withDecimalContext,
+} from "./decimal-context";
 import { POSTING_HEAD, stockTokenAt } from "./posting-syntax-errors";
 import { stockRefusesStatement } from "./stock-statements";
 import {
@@ -125,9 +128,17 @@ function scaledFromSource(source: string): ScaledDecimal {
   return { value: new Amount(source), scale: scaleOf(source) };
 }
 
-/** Python `Decimal.__add__`: value sum, scale = max(operand scales). */
+/**
+ * Python `Decimal.__add__`: value sum under the 28-digit context, scale =
+ * max of operand scales less a place per digit the rounding drops, as
+ * {@link withDecimalContext} spells it (`journal-running-balance.ts`'s copy
+ * goes through the same helper).
+ */
 function addScaled(a: ScaledDecimal, b: ScaledDecimal): ScaledDecimal {
-  return { value: a.value.plus(b.value), scale: Math.max(a.scale, b.scale) };
+  return withDecimalContext(
+    a.value.plus(b.value),
+    Math.max(a.scale, b.scale),
+  );
 }
 
 /** Format like `str(Decimal)` — preserve scale as trailing zeros. */
