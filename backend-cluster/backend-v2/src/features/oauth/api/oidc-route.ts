@@ -918,14 +918,6 @@ export function setOidcRoutes(
             "the native client grant must be account-wide",
           );
         }
-        if (
-          isMobileOAuthClient(params.client_id) &&
-          interactionBody.scope !== requestedScope
-        ) {
-          throw new errors.InvalidRequest(
-            "the displayed native-client scopes do not match the interaction",
-          );
-        }
 
         // Third-party clients must explicitly distinguish a restricted grant
         // from access across the user's ledgers. Missing form fields cannot
@@ -939,11 +931,15 @@ export function setOidcRoutes(
               "select either one ledger or explicit account-wide access",
             );
           }
-          if (accountWide && interactionBody.scope !== requestedScope) {
-            throw new errors.InvalidRequest(
-              "the displayed account-wide scopes do not match the interaction",
-            );
-          }
+        }
+
+        // Both consent pages show the scopes from their URL and post them back;
+        // whichever restriction was chosen, the grant holds exactly what the
+        // person saw. A page that showed no scopes posts none.
+        if ((interactionBody.scope ?? "") !== requestedScope) {
+          throw new errors.InvalidRequest(
+            "the displayed scopes do not match the interaction",
+          );
         }
 
         // The repository the person approved, taken from the same lookup that

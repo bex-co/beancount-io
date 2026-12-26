@@ -648,7 +648,8 @@ describe("oidc-route: unified MCP + identity provider", () => {
     clientAuth: string; // "Basic ..." header value, or "" for none required
     scope: string;
     redirectUri: string;
-    loginBody?: Record<string, string>;
+    /** Overrides the posted form; an `undefined` field is left out. */
+    loginBody?: Record<string, string | undefined>;
     prompt?: string;
     resource?: string;
     /** Reuse the browser's SSO cookies across authorizations for one client. */
@@ -713,10 +714,15 @@ describe("oidc-route: unified MCP + identity provider", () => {
           cookie: jar.header(),
           "content-type": "application/x-www-form-urlencoded",
         },
-        body: new URLSearchParams({
-          ...(opts.clientId === MOBILE_CLIENT_ID ? { scope: opts.scope } : {}),
-          ...opts.loginBody,
-        }),
+        // What the consent page posts: the scope it was told to show.
+        body: new URLSearchParams(
+          Object.entries({
+            scope: consentUrl.searchParams.get("scope") ?? undefined,
+            ...opts.loginBody,
+          }).filter(
+            (entry): entry is [string, string] => entry[1] !== undefined,
+          ),
+        ),
         redirect: "manual",
       },
     );
@@ -2754,6 +2760,8 @@ describe("oidc-route: unified MCP + identity provider", () => {
   async function startAuthorization(): Promise<{
     jar: CookieJar;
     uid: string;
+    /** The scope the consent page is told to show, which it posts back. */
+    scope: string;
     clientId: string;
     redirectUri: string;
   }> {
@@ -2774,11 +2782,11 @@ describe("oidc-route: unified MCP + identity provider", () => {
     authUrl.searchParams.set("prompt", "consent");
     const authRes = await fetch(authUrl, { redirect: "manual" });
     jar.absorb(authRes);
-    const uid = new URL(authRes.headers.get("location")!).searchParams.get(
-      "uid",
-    )!;
+    const consentUrl = new URL(authRes.headers.get("location")!);
+    const uid = consentUrl.searchParams.get("uid")!;
     expect(uid).toBeTruthy();
-    return { jar, uid, clientId, redirectUri };
+    const scope = consentUrl.searchParams.get("scope")!;
+    return { jar, uid, scope, clientId, redirectUri };
   }
 
   async function postInteractionLogin(opts: {
@@ -2817,7 +2825,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
   });
 
   it("consent: a scoped credential cannot approve even for its own pinned ledger", async () => {
-    const { jar, uid } = await startAuthorization();
+    const { jar, uid, scope } = await startAuthorization();
 
     // Naming the ledger the key is already confined to does not make the key a
     // valid approver — the escalation is over the *scopes*, which this handler
@@ -2826,7 +2834,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
       uid,
       jar,
       bearer: TEST_SCOPED_TOKEN,
-      body: { ledgerId: "ada/personal" },
+      body: { ledgerId: "ada/personal", scope },
     });
 
     expect(res.status).toBe(403);
@@ -2836,14 +2844,14 @@ describe("oidc-route: unified MCP + identity provider", () => {
   // logout. A grant it approved would outlive both by a year, sliding forward
   // on every refresh.
   it("consent: a CLI sign-in cannot approve a grant that a browser session can", async () => {
-    const { jar, uid } = await startAuthorization();
+    const { jar, uid, scope } = await startAuthorization();
     const upsert = jest.spyOn(MemoryAdapter.prototype, "upsert");
 
     const refused = await postInteractionLogin({
       uid,
       jar,
       bearer: CLI_TOKEN,
-      body: { ledgerId: "ada/personal" },
+      body: { ledgerId: "ada/personal", scope },
     });
     const saved = upsert.mock.contexts.map(
       (adapter) => (adapter as MemoryAdapter).model,
@@ -2859,7 +2867,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
       uid,
       jar,
       bearer: TEST_TOKEN,
-      body: { ledgerId: "ada/personal" },
+      body: { ledgerId: "ada/personal", scope },
     });
     expect(approved.status).toBe(303);
     expect(approved.headers.get("location")).toBeTruthy();
@@ -2905,14 +2913,14 @@ describe("oidc-route: unified MCP + identity provider", () => {
   // it ended after the request resolved it approves nothing; the
   // interleavings run against PostgreSQL in consent-reset-race.integration.
   it("consent: a session that has ended since the request resolved it saves no grant", async () => {
-    const { jar, uid } = await startAuthorization();
+    const { jar, uid, scope } = await startAuthorization();
     const upsert = jest.spyOn(MemoryAdapter.prototype, "upsert");
 
     const res = await postInteractionLogin({
       uid,
       jar,
       bearer: ENDED_TOKEN,
-      body: { ledgerId: "ada/personal" },
+      body: { ledgerId: "ada/personal", scope },
     });
     const saved = upsert.mock.contexts.map(
       (adapter) => (adapter as MemoryAdapter).model,
@@ -3141,11 +3149,14 @@ describe("oidc-route: unified MCP + identity provider", () => {
     expect(decodeJwt(refreshed.access_token).ledger_id).toBeUndefined();
   });
 
-  it.each<Record<string, string>>([
+  it.each<Record<string, string | undefined>>([
     {},
     { accountWide: "false" },
-    { accountWide: "true" },
+    { accountWide: "true", scope: undefined },
     { accountWide: "true", scope: "openid ledger.write" },
+    { ledgerId: "ada/personal", scope: undefined },
+    { ledgerId: "ada/personal", scope: "openid ledger.write" },
+    { ledgerId: "ada/personal", scope: "openid ledger.read ledger.write" },
     {
       accountWide: "true",
       scope: "openid ledger.read",
