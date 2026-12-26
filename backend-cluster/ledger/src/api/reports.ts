@@ -16,6 +16,7 @@ import {
   parseBcioOptions,
   parseFavaOptions,
   resolveConversion,
+  stockKeptEntries,
 } from "@/foundation/rustledger";
 import { BadUserInputError } from "@/shared/errors";
 import { accountReferenceCounts } from "@/features/ledger/utils/account-entries";
@@ -393,7 +394,8 @@ export function setReportsHandler(router: Router): void {
       operatingCurrencies: snapshot.options.operating_currencies ?? [],
     });
     const tree = accountHierarchy(
-      snapshot.directives,
+      // A transaction the engine could not book is in no balance.
+      stockKeptEntries(snapshot.directives),
       accountName,
       typeof target === "string" ? target : conversion,
       priceMap,

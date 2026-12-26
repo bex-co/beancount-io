@@ -1,4 +1,5 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
+import { parentOf } from "./account-tree";
 import { loadedFiles } from "./source-slice";
 
 /** Where a dated directive starts in the source. */
@@ -122,6 +123,10 @@ const BOOKING_CODES: ReadonlySet<string> = new Set([
   "E4003",
 ]);
 
+/** Whether an error says that a transaction could not be booked. */
+export const isBookingError = ({ code }: BeancountError): boolean =>
+  code != null && BOOKING_CODES.has(code);
+
 /** The date and narration a booking error's message ends with. */
 const NAMED_ENTRY = /\((\d{4}-\d\d-\d\d), ("(?:[^"\\]|\\.)*")\)$/su;
 
@@ -148,7 +153,7 @@ export function unbookedEntries(
     (entry) => positions.get(entry)!.file,
   );
   for (const error of errors) {
-    if (error.code == null || !BOOKING_CODES.has(error.code)) continue;
+    if (!isBookingError(error)) continue;
     // A file's transactions sorted by date, not line: the nearest above.
     let found: DirectiveJson | undefined;
     for (const entry of byFile.get(error.file ?? "") ?? []) {
@@ -173,4 +178,28 @@ export function unbookedEntries(
     else transactions.filter(names).forEach((entry) => unbooked.add(entry));
   }
   return unbooked;
+}
+
+/**
+ * Whether any of `transactions` posts to an account with a `pad`, or to one
+ * below it, whose postings the pad counts too.
+ */
+export function postsToPadded(
+  transactions: ReadonlySet<DirectiveJson>,
+  directives: readonly DirectiveJson[],
+): boolean {
+  if (transactions.size === 0) return false;
+  const padded = new Set<string>();
+  for (const directive of directives) {
+    if (directive.type === "pad") padded.add(directive.account);
+  }
+  for (const entry of transactions) {
+    if (entry.type !== "transaction") continue;
+    for (const { account } of entry.postings) {
+      for (let name = account; name !== ""; name = parentOf(name)) {
+        if (padded.has(name)) return true;
+      }
+    }
+  }
+  return false;
 }

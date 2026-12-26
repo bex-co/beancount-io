@@ -22,7 +22,12 @@ import {
   isDocumentValidationError,
   reconcileDocumentErrors,
 } from "./document-validation";
-import { placeEntries, unbookedEntries } from "./entry-positions";
+import {
+  isBookingError,
+  placeEntries,
+  postsToPadded,
+  unbookedEntries,
+} from "./entry-positions";
 import { favaBudgetErrors } from "./fava-budgets";
 import { fiscalYearEndOptionErrors } from "./fava-options";
 import { assertIncludeDepth } from "./include-depth";
@@ -349,13 +354,20 @@ function remapMaterializedError(
   };
 }
 
-/** Re-run the built-in pad plugin after a TS user plugin changed the stream. */
+/**
+ * The padding of a stream that is not the source's: a TS plugin changed it, or
+ * the engine could not book a transaction of it. The engine sizes a pad with
+ * such a transaction counted, which Beancount and every report leave out.
+ */
 async function expandTransformedPads(
   directives: DirectiveJson[],
   entryPointSource: string | undefined,
 ): Promise<DirectiveJson[]> {
   if (!directives.some(({ type }) => type === "pad")) return [];
-  const materialized = materializeDirectives(directives, entryPointSource);
+  const materialized = materializeDirectives(
+    directives.filter((directive) => !isUnbookedDirective(directive)),
+    entryPointSource,
+  );
   return withLedger(
     materialized.files,
     MATERIALIZED_ENTRY_POINT,
@@ -575,7 +587,8 @@ async function parseLedgerFilesUncached(
     ),
   };
   const placed = placeEntries(raw.directives, files, entryPoint);
-  unbookedEntries(placed, raw.errors).forEach(markUnbookedDirective);
+  const unbooked = unbookedEntries(placed, raw.errors);
+  unbooked.forEach(markUnbookedDirective);
   // A document's path is relative to the file that names it.
   for (const directive of placed.directives) {
     const at = placed.positions.get(directive);
@@ -584,7 +597,11 @@ async function parseLedgerFilesUncached(
     }
   }
   let { directives } = placed;
-  let { paddingTransactions } = raw;
+  // A handled plugin's stream is padded again below.
+  let paddingTransactions =
+    !hasHandledPlugin && postsToPadded(unbooked, directives)
+      ? await expandTransformedPads(directives, files[entryPoint])
+      : raw.paddingTransactions;
   orderMetaAsWritten(directives, files, entryPoint);
 
   // The engine has no filesystem, so the repository's file list stands in for
@@ -622,7 +639,7 @@ async function parseLedgerFilesUncached(
   const tracksSourceIds =
     favaPlugins.length > 0 ||
     sourceDetails !== undefined ||
-    raw.paddingTransactions.length > 0;
+    paddingTransactions.length > 0;
   if (tracksSourceIds) seedDirectiveSourceIds(directives, sourceDetails);
   // After the source is indexed: a discovered document has no source of its
   // own, and an identical written one must keep its identity.
@@ -679,7 +696,7 @@ async function parseLedgerFilesUncached(
     ...favaBudgetErrors(directives, files, entryPoint),
   ];
 
-  const unbooked = captureUnbookedDirectives(directives);
+  const notBooked = captureUnbookedDirectives(directives);
   const generated = captureGeneratedDirectives(directives);
   const locations = captureDirectiveSourceLocations(directives);
 
@@ -708,8 +725,8 @@ async function parseLedgerFilesUncached(
     ...(tracksSourceIds || generated.includes(true)
       ? { generated: Object.freeze(generated) as boolean[] }
       : {}),
-    ...(unbooked.includes(true)
-      ? { unbooked: Object.freeze(unbooked) as boolean[] }
+    ...(notBooked.includes(true)
+      ? { unbooked: Object.freeze(notBooked) as boolean[] }
       : {}),
     ...(discovered.documents.length > 0
       ? { discoveredDocuments: true as const }
@@ -809,8 +826,9 @@ export async function queryLedgerFilesResultInProcess(
 
 /**
  * Whether the engine refuses every query over `ledger`, as it does over a
- * source it could not parse in full or a transaction it could not book. Read
- * once per parsed ledger, and only for one with errors.
+ * source it could not parse in full or a transaction it could not book, or
+ * would count one the reports leave out (two blank amounts over two
+ * currencies). Read once per parsed ledger, and only for one with errors.
  */
 const refusesEveryQuery = new WeakMap<Ledger, boolean>();
 
@@ -819,7 +837,8 @@ function refusesQueries(ledger: Ledger): boolean {
   if (refuses === undefined) {
     refuses =
       !ledger.isValid() &&
-      ledger.query("SELECT date LIMIT 0").columns.length === 0;
+      (ledger.getErrors().some(isBookingError) ||
+        ledger.query("SELECT date LIMIT 0").columns.length === 0);
     refusesEveryQuery.set(ledger, refuses);
   }
   return refuses;

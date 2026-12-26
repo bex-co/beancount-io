@@ -33,7 +33,7 @@ export interface AccountTreeNode {
   cost_children?: Record<string, string>;
 }
 
-function parentOf(account: string): string {
+export function parentOf(account: string): string {
   const idx = account.lastIndexOf(":");
   return idx === -1 ? "" : account.slice(0, idx);
 }

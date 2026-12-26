@@ -101,7 +101,11 @@ const amortizeTxn: DirectiveJson = {
       account: "Assets:Prepaid-Expenses",
       units: { number: "-600.00", currency: "USD" },
     },
-    { account: "Expenses:Insurance:Auto" },
+    // The engine fills in a posting left blank.
+    {
+      account: "Expenses:Insurance:Auto",
+      units: { number: "600.00", currency: "USD" },
+    },
   ],
 } as DirectiveJson;
 
@@ -258,7 +262,10 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
       links: [],
       postings: [
         { account: "Assets:Cash", units: { number: "1.00", currency: "USD" } },
-        { account: "Equity:Opening" },
+        {
+          account: "Equity:Opening",
+          units: { number: "-1.00", currency: "USD" },
+        },
       ],
     } as DirectiveJson;
     // The engine groups the day by kind: pad before the transaction.

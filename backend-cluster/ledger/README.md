@@ -2289,15 +2289,14 @@ files that stock loads in another order than the engine. `yarn verify:rustledger
 pins stock's places and the write gate's verdict.
 
 A transaction that failed to book moves no pad and no balance, as in stock,
-which books before its pad plugin and its balance checks run (w31-routine/195). The
-engine sizes a pad with such a transaction counted, and checks balances with a
-sale it booked and the ledger refuses for `AVERAGE` counted. When one posts
-under a padded account, or such a sale under an asserted one, the pads and the
-balance checks run again on the source with those transactions blanked out,
-line for line, as BQL reads it, and the padding and the balance and unused-pad
-errors are that run's (`unbooked-checks.ts`). On a 20,000-transaction ledger
-that runs it, a parse takes about 550 ms instead of 450 ms; any other ledger
-skips it.
+which books before its pad plugin and its balance checks run (w31-routine/195).
+The engine's balance and unused-pad errors leave it out, but its padding counts
+it. When one posts to a padded account, or to one below it, the entries are
+written out without the refused ones and the padding is taken from a second run
+over that (`postsToPadded`, `expandTransformedPads`); every error stays the
+first run's, on its line. On a ledger of 37,000 transactions that parse takes
+about 640 ms instead of 280 ms; any other ledger is parsed once.
+`scripts/kept-behaviour.ts` pins stock's padding, balances and errors.
 
 A posting to an account before its `open`, or to one never opened, moves the
 pads and the balances as in stock, which reads every posting and reports the

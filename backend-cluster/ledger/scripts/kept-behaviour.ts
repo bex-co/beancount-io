@@ -1,8 +1,12 @@
 import { deepStrictEqual } from "node:assert";
+import type { FileMap } from "@rustledger/wasm";
 import {
+  accountHierarchy,
+  buildPriceMap,
   countLedgerDirectives,
   parseLedgerFiles,
   queryLedgerFilesResult,
+  stockKeptEntries,
 } from "@/foundation/rustledger";
 
 const OPENS = [
@@ -13,10 +17,221 @@ const OPENS = [
 const spend = (narration: string, amount: number) =>
   `2026-01-02 * "${narration}"\n  Assets:Cash  -${amount} USD\n  Expenses:Food\n`;
 
+const PADDED = [
+  ...["Assets:Cash", "Assets:Stock", "Income:Gains", "Equity:Opening"].map(
+    (account) => `2026-01-01 open ${account}`,
+  ),
+  '2026-01-02 * "start"\n  Assets:Cash  1000.00 USD\n  Equity:Opening\n',
+].join("\n");
+const BUY =
+  '2026-10-05 * "buy"\n  Assets:Stock  2 ACME {40.00 USD}\n  Assets:Cash  -80.00 USD\n';
+const sell = (day: string, proceeds = "250.00 USD", account = "Assets:Cash") =>
+  `${day} * "sell more than held"\n  Assets:Stock  -5 ACME {} @ 50.00 USD\n  ${account}  ${proceeds}\n  Income:Gains\n`;
+const SELL = sell("2026-11-05");
+/** Two blank amounts over two currencies: the engine books them all the same. */
+const BLANKS =
+  '2026-11-05 * "blanks"\n  Assets:Stock  -5 ACME\n  Assets:Cash  250.00 USD\n  Income:Gains\n  Equity:Opening\n';
+const padOn = (day: string, account = "Assets:Cash") =>
+  `${day} pad ${account} Equity:Opening\n`;
+const PAD = padOn("2026-11-20");
+const balance = (amount: string, day = "2026-12-01") =>
+  `${day} balance Assets:Cash ${amount}\n`;
+
+/**
+ * Ledgers with a pad and a transaction the engine could not book, each with
+ * what stock Beancount 3.2.3 reads: the amounts it pads, the cash it ends
+ * with, and its errors beside the refusal.
+ */
+const PADS_BESIDE_A_REFUSAL: Array<
+  [string, string | FileMap, string[], string[], string[]]
+> = [
+  [
+    "a sale of more than held",
+    BUY + SELL + PAD + balance("1500.00 USD"),
+    ["580 USD"],
+    ["1500 USD"],
+    [],
+  ],
+  [
+    "the pad first",
+    padOn("2026-02-01") + BUY + SELL + balance("1500.00 USD"),
+    ["580 USD"],
+    ["1500 USD"],
+    [],
+  ],
+  [
+    "a sale in the pad's window",
+    BUY + PAD + sell("2026-11-25") + balance("1500.00 USD"),
+    ["580 USD"],
+    ["1500 USD"],
+    [],
+  ],
+  [
+    "a sale after the pad's window",
+    BUY + PAD + balance("1500.00 USD") + sell("2026-12-05"),
+    ["580 USD"],
+    ["1500 USD"],
+    [],
+  ],
+  [
+    "two sales of one name and day",
+    BUY + SELL + SELL + PAD + balance("1500.00 USD"),
+    ["580 USD"],
+    ["1500 USD"],
+    [],
+  ],
+  [
+    "two pads",
+    BUY +
+      SELL +
+      PAD +
+      balance("1500.00 USD") +
+      padOn("2026-12-05") +
+      balance("1800.00 USD", "2026-12-10"),
+    ["580 USD", "300 USD"],
+    ["1800 USD"],
+    [],
+  ],
+  [
+    "two currencies",
+    BUY +
+      BUY.replace("ACME", "VTI").replaceAll("USD", "EUR") +
+      SELL +
+      SELL.replace("ACME", "VTI").replaceAll("USD", "EUR") +
+      PAD +
+      balance("1500.00 USD") +
+      balance("10.00 EUR"),
+    ["580 USD", "90 EUR"],
+    ["1500 USD", "10 EUR"],
+    [],
+  ],
+  [
+    "a pad left with nothing to fill",
+    BUY + SELL + PAD + balance("920.00 USD"),
+    [],
+    ["920 USD"],
+    ["E2003@15 Unused Pad entry"],
+  ],
+  [
+    "a pad that only the sale made look unused",
+    BUY + SELL + PAD + balance("1170.00 USD"),
+    ["250 USD"],
+    ["1170 USD"],
+    [],
+  ],
+  [
+    "a later balance",
+    BUY +
+      SELL +
+      PAD +
+      balance("1500.00 USD") +
+      balance("1250.00 USD", "2026-12-10"),
+    ["580 USD"],
+    ["1500 USD"],
+    [
+      "E2001@17 Balance failed for Assets:Cash: expected 1250.00 USD, got 1500.00 USD",
+    ],
+  ],
+  [
+    "a sale that touches only the pad's source",
+    BUY +
+      sell("2026-11-05", "250.00 USD", "Equity:Opening") +
+      PAD +
+      balance("1500.00 USD"),
+    ["580 USD"],
+    ["1500 USD"],
+    [],
+  ],
+  [
+    "two blank amounts",
+    BLANKS + PAD + balance("1500.00 USD"),
+    ["500 USD"],
+    ["1500 USD"],
+    [],
+  ],
+  [
+    "a Fava plugin that copies every entry",
+    {
+      "main.bean": `plugin "fava.plugins.link_documents"\n${PADDED}${BUY}${SELL}${PAD}${balance("1500.00 USD")}`,
+    },
+    ["580 USD"],
+    ["1500 USD"],
+    [],
+  ],
+  [
+    "included files",
+    {
+      "main.bean": `include "trades.bean"\ninclude "books/pads.bean"\n${PADDED}${balance("1500.00 USD")}`,
+      "trades.bean": `; trades\n${SELL}${BUY}`,
+      "books/pads.bean": PAD,
+    },
+    ["580 USD"],
+    ["1500 USD"],
+    [],
+  ],
+];
+
+async function verifyPadsBesideARefusal(): Promise<void> {
+  const refusal = /^E(?:3002|4002)$/u;
+  for (const [name, ledger, padded, cash, others] of PADS_BESIDE_A_REFUSAL) {
+    const files =
+      typeof ledger === "string" ? { "main.bean": PADDED + ledger } : ledger;
+    const {
+      directives,
+      errors,
+      sourceIds = [],
+    } = await parseLedgerFiles(files, "main.bean");
+    deepStrictEqual(
+      directives.flatMap((entry, at) => {
+        if (entry.type !== "transaction" || entry.flag !== "P") return [];
+        const { number, currency } = entry.postings[0]!.units!;
+        // Its details open by its pad's ID.
+        return sourceIds[at] == null ? [] : [`${Number(number)} ${currency}`];
+      }),
+      padded,
+      `${name}: what the pads fill in`,
+    );
+    const entries = stockKeptEntries(directives);
+    const balances = ["Assets", "Equity"].flatMap((root) =>
+      accountHierarchy(entries, root, "units", buildPriceMap(entries))
+        .children.flatMap(({ account, balance }) =>
+          Object.entries(balance).map(
+            ([currency, sum]) => `${account} ${Number(sum)} ${currency}`,
+          ),
+        ),
+    );
+    deepStrictEqual(
+      balances.filter((line) => line.startsWith("Assets:Cash ")),
+      cash.map((amount) => `Assets:Cash ${amount}`),
+      `${name}: the balance the reports show`,
+    );
+    const { rows } = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      "SELECT account, sum(number), currency WHERE account ~ 'Assets|Equity' GROUP BY account, currency",
+    );
+    deepStrictEqual(
+      rows.map(([account, sum, currency]) =>
+        [account, Number(sum), currency].join(" "),
+      ).sort(),
+      balances.sort(),
+      `${name}: BQL sums what the reports do`,
+    );
+    deepStrictEqual(
+      errors
+        .filter(({ code }) => !refusal.test(code ?? ""))
+        .map(({ code, line, message }) => `${code}@${line} ${message}`),
+      others,
+      `${name}: the errors beside the refusal`,
+    );
+  }
+}
+
 /**
  * What this service adds to the engine on purpose: Beancount's order for one
  * day's entries, documents of the repository, account open dates in BQL, one
- * set of files for every read, and strings read whole.
+ * set of files for every read, strings read whole, and pads that leave out a
+ * transaction the engine could not book.
  */
 export async function verifyKeptBehaviour(): Promise<void> {
   // One day reads by line, whichever file an entry is in.
@@ -134,5 +349,6 @@ export async function verifyKeptBehaviour(): Promise<void> {
       ],
     ],
   );
+  await verifyPadsBesideARefusal();
   console.log("✓ the behaviour this service adds to the engine holds");
 }

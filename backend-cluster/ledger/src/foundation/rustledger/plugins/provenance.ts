@@ -92,6 +92,8 @@ export function inheritDirectiveSourceId(
   if (location !== undefined) sourceLocations.set(output, location);
   // A rewrite of a copy (a link added to it) is still a copy.
   if (generatedDirectives.has(source)) generatedDirectives.add(output);
+  // And one of a transaction that is not booked is not booked either.
+  if (unbookedDirectives.has(source)) unbookedDirectives.add(output);
 }
 
 /** Record that `output` was generated from the directive it inherited its source from. */
