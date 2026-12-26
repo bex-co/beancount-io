@@ -3165,6 +3165,31 @@ behind is refused at the split's line, with the `bea update transactions` batch
 that moves both. What the split made moves along, so a sale or a transfer of the
 new units is given a row of that batch as well.
 
+Shares given up on the day they came in take two transactions for that reason:
+those withheld for tax at a vest, or sold at once from an ESPP purchase or an
+option exercise. What comes in goes first. The second names the lot by its cost
+and date, and needs an income account only where the shares went at another
+price than their cost:
+
+```bash
+bea add transaction "Vest" --date 2026-08-15 \
+  -p "Assets:Brokerage 100 AAPL {160.00 USD}" -p "Income:Stock-Awards -16000.00 USD"
+bea add transaction "Shares withheld" --date 2026-08-15 \
+  -p "Assets:Brokerage -37 AAPL {160.00 USD, 2026-08-15} @ 160.00 USD" -p "Expenses:Taxes 5920.00 USD"
+```
+
+One transaction can hold all of it only in an account that had no such shares
+before, as at a first vest, or under `NONE` booking with the cost typed. Any
+other is refused with the two to record, made from what was typed: as commands,
+as two rows for bulk input, or as ledger text for `bea ask`. Where the shares
+may as well be older ones (a gains leg, a price other than the cost, only cash
+paid), those two come first, and the form for `a sale of AAPL held before this
+transaction` after them. A vest that books by taking an older lot, as `{}` does,
+is written with a warning that names that lot. A sale beside a purchase is read
+as one of older shares, and gets the sale form alone, where it names their lot,
+gives up more than comes in, or has a gains leg while cash paid for a purchase
+at the sale's own price.
+
 A purchase of more of a holding kept at cost records its cost. A leg that adds
 units to an asset account already holding lots of them at cost, with a price
 but no cost (`5 HOOL @ 120 USD`), is what Beancount books as units with no

@@ -88,7 +88,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 ## Inbox
 
 - [761](./761.md) — A forgotten purchase or reinvested dividend dated before an existing `{}` sale is refused with only `main.bean:10: Ambiguous matches for "-10 VTI {}"`; say that the new lot is the reason and which lot to name in the old sale (A1; routine cli-qa, 2026-12-26)
-- [762](./762.md) — From the second vest on, a vest with shares withheld for tax in one entry is refused, and the advice, followed, sells shares of the older vest: 370.00 USD of gain that nobody made; give the two entries of one day instead (A1; routine cli-qa, 2026-12-26)
 - [763](./763.md) — `bea report capital-gains` says a bare `No sales.` for a 500.00 USD gain when the lot was given up without a price and the same fund comes back in the entry (sell and buy back, cash for half a share in a split); the hosted `offsetInEntry` has the same rule (A1; routine cli-qa, 2026-12-26)
 - [764](./764.md) — A fund purchase typed as the statement prints it (`2.190 VFIFX {45.6567 USD}` for 100.00 USD) is refused with only `Transaction does not balance: (-0.0118270 USD)`; name the total-cost form `{{100.00 USD}}` (A1; routine cli-qa, 2026-12-26)
 - [765](./765.md) — The command that `bea add balance --pad-from` prints for shares that left (`-0.123 VFIFX {}`) is refused as ambiguous when the account holds two or more lots (A1; routine cli-qa, 2026-12-26)

@@ -33,7 +33,7 @@ from fractions import Fraction
 from functools import cache, partial
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from bea_engine import stopping
 from bea_engine.include_glob import (
@@ -2622,15 +2622,19 @@ class RowText(str):
 
     Two rows can hold the same text, so only this tells a refusal which row
     another one repeats. `row` reads "row 3 of this import", and `field` names
-    what the user would change to tell two such rows apart.
+    what the user would change to tell two such rows apart. `form` is how it
+    gives transactions to write instead: as `rows` of the batch, or as
+    commands `chained` in one line, since a statement's own row is not
+    theirs to change (w1/762).
     """
 
     row: str
     field: str
+    form: Literal["rows", "chained"]
 
-    def __new__(cls, text: str, row: str, field: str) -> RowText:
+    def __new__(cls, text: str, row: str, field: str, form: Literal["rows", "chained"]) -> RowText:
         made = super().__new__(cls, text)
-        made.row, made.field = row, field
+        made.row, made.field, made.form = row, field, form
         return made
 
 
@@ -3809,6 +3813,20 @@ def undated_moves(
                 and (not spec.date or position.cost.date == spec.date)
                 and (not spec.label or position.cost.label == spec.label)
             ]
+            if (
+                not matches
+                and spec.date in (None, entry.date)
+                and any(
+                    other.account == account
+                    and other.units.currency == units.currency
+                    and (other.units.number > 0) != (units.number > 0)
+                    and other.cost.date in (None, entry.date)
+                    and (other.cost.currency, other.cost.label) == (spec.currency, spec.label)
+                    and booking_full.compute_cost_number(other.cost, other.units) == number  # type: ignore[no-untyped-call]
+                    for other in group
+                )
+            ):
+                continue  # It gives up units the entry brings in, whose lot the same cost and day key (w1/762).
             move = found.setdefault(units.currency, _NoneMove(units.number > 0))
             move.lines.add(line)
             move.filled |= empty
@@ -5522,6 +5540,8 @@ _STATED_TWICE = (
     "is quoted in {currency} that {account} already {moves} at a cost in {cost}. That states the {deal} twice, and "
     "Beancount {did}."
 )
+# What a sale form is for, where the transaction brings in none of the units itself.
+_SALE_OF_HELD = "a sale of shares held at cost"
 # A `{}` sale under NONE booking whose cost the other legs filled, which
 # booking dates the sale's day and books beside the lots (w1/473).
 _EMPTY_COST_SHORT = (
@@ -5552,6 +5572,7 @@ class UncostedLeg:
     sale: bool  # takes units away; a purchase adds them
     priced: bool = True  # a price alone; else neither a cost nor a price, balanced by a filled leg, or `{}`
     move: bool = False  # the transaction's other legs take the units in, so neither a sale nor a purchase
+    more: tuple[str, ...] = ()  # what follows the hint, each on a line of its own: two transactions to paste (w1/762)
 
 
 class UncostedLegRejected(CandidateRejected):
@@ -5587,7 +5608,7 @@ class UncostedLegRejected(CandidateRejected):
                 "uncosted move" if item.move else "uncosted sale" if item.sale else "uncosted purchase",
                 f"Proposed append (not written): {shlex.quote(item.leg)} {item.tail}",
                 item.lineno,
-                [item.hint],
+                [item.hint, *item.more],
                 item.source,
             )
             for item in legs
@@ -8805,6 +8826,7 @@ def validate_candidate(
     rounded: list[tuple[int, str]] | None = None,
     swapped: list[tuple[int, str]] | None = None,
     row_at: Callable[[int], str] | None = None,
+    raw_text: bool = False,
     before: Before | None = None,
 ) -> list[str]:
     """Refuse a candidate that fails validation, naming what it would break.
@@ -8856,10 +8878,13 @@ def validate_candidate(
     transactions with a filled-in amount Beancount rounded too coarsely, and
     what to say about it (w1/657). `swapped` does the same for those that
     `appended_costs` finds giving lots up for units of another commodity with
-    no date (`UndatedSwap`, w1/708); without it, that is in the answer.
+    no date (`UndatedSwap`, w1/708), or taking an older lot for units that
+    they bring in themselves (w1/762); without it, that is in the answer.
     `row_at` gives the appended text that holds a line of the candidate, whose
-    row (`RowText`) a duplicate of it is told (w1/716). `before` is the ledger
-    as the caller loaded it, so that a refusal does not load it again (w1/736).
+    row (`RowText`) a duplicate of it is told (w1/716), and how two
+    transactions to write instead of one are given: as commands, as rows, or
+    with `raw_text` as ledger text (w1/762). `before` is the ledger as the
+    caller loaded it, so that a refusal does not load it again (w1/736).
 
     `--allow-errors` tolerates errors the ledger already had — a failing
     balance assertion stays failing — but nothing the write itself introduces:
@@ -8892,7 +8917,7 @@ def validate_candidate(
     from beancount.plugins.unique_prices import UniquePricesError
 
     from bea_engine import managed_load
-    from bea_engine.ledger import rewrites, unheld_lots
+    from bea_engine.ledger import own_units, rewrites, unheld_lots
     from bea_engine.ledger.text import (
         default_roots_cause,
         default_roots_hint,
@@ -8989,6 +9014,12 @@ def validate_candidate(
     def _typed_entry(entry: Any) -> Any | None:
         # One of the write's own loaded transactions, as written.
         return _as_written(str(entry.meta["filename"])).get(entry.meta["lineno"])
+
+    def _typed_at(metadata: Mapping[str, Any]) -> Any | None:
+        # The one of them that holds an error's line.
+        written = _as_written(str(metadata.get("filename", "")))
+        start = max((at for at in written if at <= metadata["lineno"]), default=None)
+        return written[start] if start is not None else None
 
     # The moves the write adds that keep no lot, refused below with the
     # postings that do. One the load could not book is left out of the checks
@@ -9341,16 +9372,9 @@ def validate_candidate(
     # Each account's units with no cost, by commodity, in load order.
     loose_units: dict[tuple[str, str], list[tuple[Any, Decimal]]] | None = None
 
-    def _all_held(entry: Any, posting: Any) -> _Holding:
-        # What a posting's account holds of its commodity before `entry`, at cost or else with none (w1/732).
+    def _loose_held(entry: Any, account: str, commodity: str) -> Decimal:
+        # How many units of a commodity with no cost an account holds before `entry`.
         nonlocal loose_units
-        booking, lots, _ = _held_lots(entry, posting, None)
-        currencies = {lot.cost.currency for lot in lots}
-        for account, commodity in lot_postings:
-            if account == posting.account and commodity != posting.units.currency:
-                currencies |= {lot.cost.currency for lot in _holding(entry, account, commodity)}
-        if lots:
-            return _Holding(booking, lots, Decimal(0), currencies)
         if loose_units is None:
             loose_units = {}
             for prior in entries:
@@ -9361,10 +9385,21 @@ def validate_candidate(
         place = _meta_location(entry)
         loose = [
             number
-            for prior, number in loose_units.get((posting.account, posting.units.currency), ())
+            for prior, number in loose_units.get((account, commodity), ())
             if prior.date <= entry.date and _meta_location(prior) != place
         ]
-        return _Holding(booking, lots, sum(loose, Decimal(0)), currencies)
+        return sum(loose, Decimal(0))
+
+    def _all_held(entry: Any, posting: Any) -> _Holding:
+        # What a posting's account holds of its commodity before `entry`, at cost or else with none (w1/732).
+        booking, lots, _ = _held_lots(entry, posting, None)
+        currencies = {lot.cost.currency for lot in lots}
+        for account, commodity in lot_postings:
+            if account == posting.account and commodity != posting.units.currency:
+                currencies |= {lot.cost.currency for lot in _holding(entry, account, commodity)}
+        if lots:
+            return _Holding(booking, lots, Decimal(0), currencies)
+        return _Holding(booking, lots, _loose_held(entry, posting.account, posting.units.currency), currencies)
 
     def _expensed(entry: Any, sales: Sequence[Any]) -> str | None:
         # What units held at cost that an expense takes are told, or None (w1/732).
@@ -9373,6 +9408,8 @@ def validate_candidate(
 
         nonlocal lifecycles
         root = options.get("name_expenses", "Expenses")
+        if _own_units(entry) is not None:
+            return None  # Shares withheld for tax are no goods written off (w1/762).
         if all(leg.account.split(":", 1)[0] != root for leg in entry.postings):
             return None
         _held_at_cost(entry)  # builds lot_postings
@@ -9443,6 +9480,66 @@ def validate_candidate(
             return "@@", total[0], total[1]
         return "@", posting.price.number, posting.price.currency
 
+    # What each transaction the write adds that gives up units it brings in is told, by its first line (w1/762).
+    own_advice: dict[int, own_units.OwnUnits | None] = {}
+    own_told: set[tuple[Any, str]] = set()
+
+    def _own_units(entry: Any, how: Literal["postings"] | None = None) -> own_units.OwnUnits | None:
+        lineno = entry.meta["lineno"]
+        if how is None and lineno in own_advice:
+            return own_advice[lineno]
+        typed = _typed_entry(entry) if _own(entry) else entry if how is not None else None
+        if typed is None:
+            return None
+        row = row_at(lineno) if row_at is not None else None
+        advice = own_units.own_units(
+            typed,
+            own_units.Books(
+                entries=entries,
+                options=options,
+                holding=cache(partial(_holding, typed)),
+                loose=partial(_loose_held, typed),
+                booking=lambda account: bookings.get(account) or options.get("booking_method"),
+                line=_written_line,
+                price=_written_price,
+            ),
+            own_units.Surface(
+                how or ("text" if raw_text else row.form if isinstance(row, RowText) else "commands"),
+                bea_command(ledger),
+                (
+                    *(() if same_file(file, ledger) else ("--into", os.path.relpath(file, ledger.parent))),
+                    *(("--allow-errors",) if allow_errors else ()),
+                ),
+            ),
+        )
+        if how is None:
+            own_advice[lineno] = advice
+        return advice
+
+    def _sold_for(entry: Any, posting: Any = None) -> str:
+        # What a sale form is for: beside the two transactions, only for lots held before (w1/762).
+        own = _own_units(entry)
+        if own is None or own.certain or (posting is not None and posting.meta["lineno"] not in own.lines):
+            return _SALE_OF_HELD
+        return own.older
+
+    def _own_first(entry: Any, posting: Any, hint: str) -> tuple[str, tuple[str, ...]]:
+        # A refused leg's hint, after the two transactions where the units it gives up are or may be the entry's own.
+        own = _own_units(entry)
+        if own is None or posting.meta["lineno"] not in own.lines:
+            return hint, ()
+        advice = [*_own_once(entry, own), *(() if own.certain else (hint,))]
+        return advice[0], tuple(advice[1:])
+
+    def _own_once(entry: Any, own: own_units.OwnUnits | None) -> Sequence[str]:
+        # The two transactions, once for all the postings and errors of one that they stand for.
+        if own is None:
+            return ()
+        if (place := _meta_location(entry)) in own_told:
+            return ("The two transactions above cover it too.",)
+        own_told.add(place)
+        return own.advice
+
     def _uncosted_sale(entry: Any, posting: Any) -> tuple[str, str]:
         # A leg selling units held at cost for a price alone, as written, and
         # the sale form that reduces the lot at that price instead (w1/437).
@@ -9450,7 +9547,8 @@ def validate_candidate(
         price = f"{sign} {format(number, 'f')} {currency}"
         leg = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency} {price}"
         income = options.get("name_income", "Income")
-        return leg, _sale_hint(entry, [posting], partial(_sale_lots, entry), income=income, prices=[price])
+        lots = partial(_sale_lots, entry)
+        return leg, _sale_hint(entry, [posting], lots, income=income, prices=[price], what=_sold_for(entry, posting))
 
     def _uncosted_purchase(posting: Any) -> tuple[str, str]:
         # A leg buying units held at cost for a price alone, as written, and
@@ -9529,6 +9627,7 @@ def validate_candidate(
             currency=currency,
             gains=filled.account if gains else None,
             cash=None if gains else filled.account,
+            what=_sold_for(entry, posting),
         )
         fills = sum(bool((other.meta or {}).get("__automatic__")) for other in entry.postings)
         if fills == 1 and filled.account.split(":", 1)[0] == options.get("name_assets", "Assets"):
@@ -9601,9 +9700,9 @@ def validate_candidate(
             moves_on = (
                 move is not None and posting.units.currency not in move.bought and bool(move.into or not move.given)
             )
-            uncosted.append(
-                UncostedLeg(leg, tail, hint, order.index(written) + 1, source, written, sale, by_price, moves_on)
-            )
+            at = order.index(written) + 1
+            hint, more = _own_first(entry, posting, hint) if move is None else (hint, ())
+            uncosted.append(UncostedLeg(leg, tail, hint, at, source, written, sale, by_price, moves_on, more))
 
     def _short_origins(entry: Any, message: str) -> list[str]:
         # A position no lot matches, where the account holds a short with no
@@ -9679,6 +9778,7 @@ def validate_candidate(
             gains=terms.gains,
             cash=terms.cash,
             prices=terms.prices,
+            what=_sold_for(entry, posting),
         )
 
     def _empty_cost_sale(entry: Any, posting: Any, gains: str | None = None) -> list[str]:
@@ -9868,8 +9968,8 @@ def validate_candidate(
     parsed_files: dict[Path, dict[int, Any]] = {}
 
     def _written_at(metadata: Mapping[str, Any]) -> Any:
-        # The transaction holding an error's line as the write leaves its
-        # file, or None. Booking drops the postings of a group it cannot
+        # The transaction holding an error's line, its own first or a
+        # posting's, as the write leaves its file, or None. Booking drops the postings of a group it cannot
         # fill, so only the text still has them.
         from beancount.parser import parser
 
@@ -9891,14 +9991,14 @@ def validate_candidate(
                         )
         written = parsed_files[path]
         start = max((at for at in written if at <= lineno), default=None)
-        if start is None or all((leg.meta or {}).get("lineno") != lineno for leg in written[start].postings):
+        if start is None or lineno not in {start, *((leg.meta or {}).get("lineno") for leg in written[start].postings)}:
             return None
         return written[start]
 
     def _repriced(entry: Any, posting: Any) -> str | None:
         # What a sale only its price's currency keeps from its lot is told (w1/707).
         booking, lots, _ = _held_lots(entry, posting, None)
-        return _foreign_price_advice(posting, lots, booking)
+        return _foreign_price_advice(posting, lots, booking, _sold_for(entry, posting))
 
     def _priced_in_another_currency(error: Any, message: str) -> tuple[str, str] | None:
         # A posting no lot matches only for its price's currency, worded so
@@ -10008,8 +10108,10 @@ def validate_candidate(
                     currency=posting.units.currency, account=posting.account, date=entry.date
                 )
                 path = Path(name)
-                hint = " ".join(advice)
-                uncosted.append(UncostedLeg(leg, tail, hint, number, filenames.get(path, path), at, True, False))
+                hint, more = _own_first(written, posting, " ".join(advice))
+                uncosted.append(
+                    UncostedLeg(leg, tail, hint, number, filenames.get(path, path), at, True, False, more=more)
+                )
     if uncosted:
         raise UncostedLegRejected(sorted(uncosted, key=lambda item: item.lineno))
 
@@ -10259,7 +10361,15 @@ def validate_candidate(
             if lifecycles is None:
                 lifecycles = _lifecycles(entries, original_lines)
             message += _average_booking_suffix(error, options, lifecycles)
-        if "No position matches " in message:
+        own = None
+        if _UNBOOKED.search(message) and (appended or _rewrites() is None):
+            # Beancount looked among the lots held before for units the entry brings in, whatever it says it missed. One
+            # already in the ledger booked until the write gave its account others (w1/762).
+            typed = _typed_at(metadata) if appended else _written_at(metadata)
+            own = _own_units(typed, None if appended else "postings") if typed is not None else None
+            hints.extend(_own_once(typed, own))
+        their_own = own is not None and own.certain
+        if "No position matches " in message and not their_own:
             origins = _short_origins(getattr(error, "entry", None), message)
             if appended and (repriced := _priced_in_another_currency(error, message)) is not None:
                 message, form = repriced
@@ -10267,11 +10377,15 @@ def validate_candidate(
             hints.extend(origins)
         if appended and COST_AND_PRICE_CURRENCIES in message:
             hints.extend(_cost_in_another_currency(metadata))
-        if "Not enough lots to reduce " in message:
+        if "Not enough lots to reduce " in message and not their_own:
             hints.extend(_uncosted_origins(getattr(error, "entry", None), message))
-        if appended and ("Ambiguous matches for " in message or "No position matches " in message):
+        if appended and not their_own and ("Ambiguous matches for " in message or "No position matches " in message):
             hints.extend(_ambiguous_sale(getattr(error, "entry", None), message))
-        if "Too many missing numbers for currency group " in message and (appended or _rewrites() is None):
+        if (
+            "Too many missing numbers for currency group " in message
+            and not their_own
+            and (appended or _rewrites() is None)
+        ):
             hints.extend(_unfilled_sale(metadata) if appended else _lost_lot(metadata))
         if not appended and _UNBOOKED.search(message) and (update := _rewrites()) is not None:
             if (lot_advice := update.advice(metadata)) is not None:
@@ -10440,10 +10554,15 @@ def validate_candidate(
                         sale_lots=_sale_lots,
                         expensed=_expensed_once,
                         income=options.get("name_income", "Income"),
+                        what=_sold_for(error.entry),
                     )
-                    hints.append(
-                        interpolated or _currency_widen_hint(invalid["currency"], opened, filenames, _located_lines())
-                    )
+                    own = _own_units(error.entry) if appended and interpolated else None
+                    hints.extend(_own_once(error.entry, own))
+                    if own is None or not own.certain:
+                        hints.append(
+                            interpolated
+                            or _currency_widen_hint(invalid["currency"], opened, filenames, _located_lines())
+                        )
         if isinstance(error.entry, Open) and error.message.startswith("Duplicate open directive for "):
             if lifecycles is None:
                 lifecycles = _lifecycles(entries, original_lines)
@@ -10542,7 +10661,7 @@ def validate_candidate(
             if pad_hint not in pad_hints:
                 pad_hints.add(pad_hint)
                 hints.append(pad_hint)
-        if isinstance(error.entry, Transaction) and "does not balance" in error.message:
+        if isinstance(error.entry, Transaction) and "does not balance" in error.message and not their_own:
             residual = interpolate.compute_residual(error.entry.postings)  # type: ignore[no-untyped-call]
             if len(residual.currencies()) > 1:
                 redirect = (
@@ -10578,6 +10697,7 @@ def validate_candidate(
                                 partial(_sale_lots, error.entry),
                                 income=options.get("name_income", "Income"),
                                 currency=next(iter(options.get("operating_currency") or ()), None),
+                                what=_sold_for(error.entry),
                             )
                         )
                         if (action := _corporate_action(error.entry)) is not None:
@@ -10850,6 +10970,10 @@ def validate_candidate(
             ledger_errors=_collapse_repeats(current),
             preexisting_only=not new_records,
         )
+    noted = [(swap.entry, swap.note) for swap in swaps]
+    for entry in entries if appended_costs else ():
+        if isinstance(entry, Transaction) and _own(entry) and (own := _own_units(entry, "postings")) is not None:
+            noted += [(entry.meta["lineno"], note) for note in own_units.took_others(entry, own, _written_line)]
     messages = [
         *messages,
         *_average_inheritance_warnings(entries, options, filenames, original_lines),
@@ -10863,8 +10987,8 @@ def validate_candidate(
             if isinstance(entry, Transaction) and _own(entry):
                 rounded.extend((entry.meta["lineno"], note) for note in rounded_leg_notes(entry, options))
     if swapped is None:
-        return [*messages, *(swap.note for swap in swaps)]
-    swapped.extend((swap.entry, swap.note) for swap in swaps)
+        return [*messages, *(note for _, note in noted)]
+    swapped.extend(noted)
     return messages
 
 
@@ -11914,9 +12038,7 @@ def _only_costed_in(sale: Any, currencies: Iterable[str]) -> str:
     return f"{sale.account} holds {sale.units.currency} only at a cost in {' or '.join(currencies)}"
 
 
-def _priced_elsewhere(
-    costed: str, priced_in: str | None, currencies: Iterable[str], what: str = "a sale of shares held at cost"
-) -> str:
+def _priced_elsewhere(costed: str, priced_in: str | None, currencies: Iterable[str], what: str = _SALE_OF_HELD) -> str:
     """The advice for a sale priced in `priced_in` whose lots, as `costed` says, are costed in `currencies` (w1/458)."""
     held = " or ".join(currencies)
     return (
@@ -11999,7 +12121,7 @@ def _lots_to_sell(lots: Sequence[Any], sold: Decimal, booking: Any) -> tuple[lis
     return legs, hidden
 
 
-def _foreign_price_advice(sale: Any, lots: Sequence[Any], booking: Any) -> str | None:
+def _foreign_price_advice(sale: Any, lots: Sequence[Any], booking: Any, what: str = _SALE_OF_HELD) -> str | None:
     """The advice for a posting as written that only its price's currency keeps from selling its lot (w1/707).
 
     `-0.1 BTC {} @ 50000.00 EUR` beside `0.5 BTC {30000.00 USD}`: Beancount
@@ -12035,7 +12157,7 @@ def _foreign_price_advice(sale: Any, lots: Sequence[Any], booking: Any) -> str |
     costed = _only_costed_in(sale, held)
     if priced_in in held:
         costed = f"the {commodity} lot named is at a cost in {' or '.join(covering)}"
-    advice = [_priced_elsewhere(costed, priced_in, covering)]
+    advice = [_priced_elsewhere(costed, priced_in, covering, what)]
     for name, own in covering.items():
         legs, hidden = _lots_to_sell(own, -number, booking)
         # Under NONE, a cost typed in full already names its lot.
@@ -12097,7 +12219,7 @@ def _sale_hint(
     cash: str | None = None,
     prices: Sequence[str] = (),
     beside: Sequence[str] = (),
-    what: str = "a sale of shares held at cost",
+    what: str = _SALE_OF_HELD,
 ) -> str:
     """Name the sale form the guides use: the lot, the sale price, and a gains leg with no amount (w1/398).
 
@@ -12417,6 +12539,7 @@ def _interpolated_leg_hint(
     sale_lots: Callable[[Any, Any, str | None], SaleLots] | None = None,
     expensed: Callable[[Any, Sequence[Any]], str | None] | None = None,
     income: str = "Income",
+    what: str = _SALE_OF_HELD,
 ) -> str | None:
     """Advice for a leg Beancount filled in, in a currency its account does not take.
 
@@ -12529,6 +12652,7 @@ def _interpolated_leg_hint(
             currency=None if target == "CURRENCY" else target,
             gains=account if own_income else None,
             cash=None if own_income else account,
+            what=what,
         )
         if not remedies:
             return f"{account} was given no amount, so Beancount filled in {currency} from the other legs. {sale}"
@@ -13133,6 +13257,7 @@ def validate_append(
             appended_moves=_moves_units(texts),
             swapped=swapped,
             row_at=_row_finder(seeded, texts),
+            raw_text=not one_entry_each,
         )
     snapshot.verify()
     return warnings + _unread_open_notes(texts, snapshot) + respelled_account_notes(texts, snapshot)

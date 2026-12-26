@@ -3272,9 +3272,11 @@ def _uncosted_refusal(refused: write.UncostedLegRejected) -> protocol.UsageError
     It names the posting and the form that books against the lot.
     """
     first = refused.legs[0]
-    return protocol.UsageError(
-        f"--posting {first.number} {shlex.quote(first.leg)} {first.tail} {first.hint} Nothing was written."
-    )
+    said = f"--posting {first.number} {shlex.quote(first.leg)} {first.tail}"
+    if first.more:
+        # Commands to paste follow, each on a line of its own (w1/762).
+        return protocol.UsageError(f"{said} Nothing was written. {first.hint}", details=list(first.more))
+    return protocol.UsageError(f"{said} {first.hint} Nothing was written.")
 
 
 def _amountless_postings(directive: Any) -> int:
@@ -3987,7 +3989,7 @@ def _refuse_rows(rejected: list[str], rejected_rows: list[int], total: int, vali
 def _row_texts(rows: list[tuple[int, Any]]) -> list[str]:
     """Each row's text to append, which a row repeating it is told by its number (w1/716)."""
     return [
-        write.RowText(writer.format_transaction(directive), f"row {index + 1} of this batch", "narration")
+        write.RowText(writer.format_transaction(directive), f"row {index + 1} of this batch", "narration", "rows")
         for index, directive in rows
     ]
 
@@ -4600,7 +4602,7 @@ def _misbooked_rows(
     from beancount.core.data import Transaction
     from beancount.parser import parser
 
-    texts = [writer.format_transaction(directive) for _, directive in rows]
+    texts = _row_texts(rows)
     # (row position, posting index, line in the rendered text) for each stated inference.
     marked: list[tuple[int, int, int]] = []
     for position, (_, directive) in enumerate(rows):
@@ -4727,7 +4729,8 @@ def _placed_uncosted(
             if index in zero_net and not _outranks_zero_net(leg):
                 continue
             problems.setdefault(index, []).append(
-                f"Row {index + 1}, postings.{leg.number - 1}: {shlex.quote(leg.leg)} {leg.tail} {leg.hint}"
+                f"Row {index + 1}, postings.{leg.number - 1}: {shlex.quote(leg.leg)} {leg.tail} "
+                + " ".join([leg.hint, *leg.more])
             )
     return problems
 

@@ -77,7 +77,7 @@ def answer(
         # A sale priced without its lot books a new short beside the lot (w1/437),
         # and a purchase priced without its cost units with no cost basis (w1/440).
         leg = refused.legs[0]
-        raise protocol.UsageError(f"Write rejected: {leg.leg} {leg.tail} {leg.hint}") from None
+        raise protocol.UsageError(f"Write rejected: {leg.leg} {leg.tail} {' '.join([leg.hint, *leg.more])}") from None
     except ledger_write.CurrencyLessCostRejected as refused:
         # A cost with no currency that neither the other legs nor the account's lots give one (w1/637).
         bare = refused.costs[0]

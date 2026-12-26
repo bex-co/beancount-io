@@ -1466,7 +1466,7 @@ def answer(
         validation_warnings = ledger_write.validate_append(
             file,
             [
-                ledger_write.RowText(row["entry"], f"row {row['row']} of this import", "description")
+                ledger_write.RowText(row["entry"], f"row {row['row']} of this import", "description", "chained")
                 for row in rows
                 if row["include"]
             ],
