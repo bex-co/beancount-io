@@ -14,6 +14,13 @@ describe("newPasswordSchema", () => {
     expect(refusalOf("eight888")).toBeNull();
   });
 
+  it("counts the 8 characters in characters, not UTF-16 units", () => {
+    // Each key is one character in two UTF-16 units: seven are fourteen
+    // units, past a `.length` floor of 8, refused here as backend-v2 refuses.
+    expect(refusalOf("🔑".repeat(7))).toBe("auth.newPasswordMinLength");
+    expect(refusalOf("🔑".repeat(8))).toBeNull();
+  });
+
   it("caps UTF-8 bytes, not characters, at bcrypt's 72", () => {
     expect(refusalOf("x".repeat(72))).toBeNull();
     expect(refusalOf("x".repeat(73))).toBe("auth.newPasswordMaxLength");

@@ -14,14 +14,21 @@ const utf8 = new TextEncoder();
 
 /** The field rule for a password being chosen, as sign-up and reset apply it. */
 export function newPasswordSchema(t: ReturnType<typeof useTranslations>["t"]) {
-  return z
-    .string()
-    .min(1, t("auth.newPasswordRequired"))
-    .min(PASSWORD_MIN_LENGTH, t("auth.newPasswordMinLength"))
-    .refine(
-      (password) => utf8.encode(password).length <= PASSWORD_MAX_BYTES,
-      t("auth.newPasswordMaxLength"),
-    );
+  return (
+    z
+      .string()
+      .min(1, t("auth.newPasswordRequired"))
+      // Characters (code points), as backend-v2 counts them: zod's `.min`
+      // counts UTF-16 units, so seven astral characters passed it.
+      .refine(
+        (password) => [...password].length >= PASSWORD_MIN_LENGTH,
+        t("auth.newPasswordMinLength"),
+      )
+      .refine(
+        (password) => utf8.encode(password).length <= PASSWORD_MAX_BYTES,
+        t("auth.newPasswordMaxLength"),
+      )
+  );
 }
 
 const POLICY_KEYS = {
