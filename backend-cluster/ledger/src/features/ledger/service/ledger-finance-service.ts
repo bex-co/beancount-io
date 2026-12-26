@@ -14,14 +14,10 @@ import {
   balanceSheetCap,
   closeCurrentEarnings,
   collectLedgerCommodities,
-  deriveReportAccounts,
   filterDirectivesAsync,
-  filterUsesSourceLocations,
   intervalTotals,
-  ledgerFiscalYearEnd,
   parseTimeWindow,
   parseFavaOptions,
-  parseLedgerFiles,
   periodEquityView,
   postedAccountsOutsideRoots,
   stockKeptEntries,
@@ -44,6 +40,7 @@ import {
 import type { CacheHelper } from "@/shared/cache";
 import type { DirectiveJson } from "@rustledger/wasm";
 import { BadUserInputError } from "@/shared/errors";
+import { buildLedgerSnapshot } from "./ledger-snapshot";
 
 type BaseParams = { ledgerId: string; userId: string | undefined };
 type ConversionParams = {
@@ -406,36 +403,18 @@ export class LedgerFinanceService {
       ledgerOwner,
       ledgerName,
     );
-    const snapshot = await parseLedgerFiles(files, entryPoint, {
-      repoPaths,
-      ...(filterUsesSourceLocations(filter) && { includeSourceDetails: true }),
-    });
-    // The WASM does not surface `name_*` / `account_current_*` overrides, so
-    // recover the report root-account names (and the derived `time`-clamp
-    // account names) from the raw source — honoring `option "name_assets"
-    // "Actif"` etc. instead of assuming the beancount defaults. (Root names are
-    // independent of the ledger `title`, so we don't need to resolve it here.)
-    const reportAccounts = deriveReportAccounts({
-      source: files[entryPoint],
-      operatingCurrencies: snapshot.options.operating_currencies ?? [],
-    });
-    // The ledger's Fava `fiscal-year-end` (default `12-31`) drives `fyXXXX`/
-    // fiscal-quarter `time` parsing; thread it as `MM-DD` so a custom fiscal year
-    // maps to the right accounting period instead of the calendar year, or the
-    // declaration a fiscal period is refused for (w31-routine/326).
-    const fiscalYearEnd = ledgerFiscalYearEnd(
-      snapshot.directives,
+    const snapshot = await buildLedgerSnapshot(
       files,
       entryPoint,
+      repoPaths,
+      filter,
     );
     return {
       ...snapshot,
-      reportAccounts,
-      fiscalYearEnd,
       // Fava 1.31 uses Beancount's gains account. Keep explicitly configured
       // legacy Fava accounts when the ledger leaves the Beancount option unset.
       unrealizedAccount:
-        reportAccounts.unrealizedAccount ??
+        snapshot.reportAccounts.unrealizedAccount ??
         parseFavaOptions(snapshot.directives, "Earnings:Unrealized").unrealized,
     };
   }
