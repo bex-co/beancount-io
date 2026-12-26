@@ -4791,6 +4791,8 @@ Plugins, importers, ingest scripts and price sources do not receive
 they run in. A script that calls Beancount.io itself needs its own variable,
 under another name. This prevents accidental leaks and is not a sandbox: such
 code runs as you and can read the files you can, `credentials.json` included.
+The engine install and `bea upgrade` leave both out for `uv`, `pipx` and `brew`
+too; proxy, package index, cache and certificate variables still reach them.
 
 `cloud logout` revokes the stored session and deletes the credential file
 after an attempted revocation, including when that attempt fails. It first
@@ -5169,7 +5171,7 @@ select targets, endpoints, and state directories:
 | Variable | Default | Description |
 |---|---|---|
 | `BEA_FILE` | — | Ledger entry file, when `--file` is not passed |
-| `BEA_TOKEN` | — | Hosted credential for unattended jobs; never written to disk, and not passed to plugins, importers or ingest scripts |
+| `BEA_TOKEN` | — | Hosted credential for unattended jobs; never written to disk, and not passed to plugins, importers, ingest scripts, or the programs that install the engine or upgrade bea |
 | `BEA_CONFIG_DIR` | `$XDG_CONFIG_HOME/bea`, else `~/.config/bea` | Per-user state: credentials, `ask` history, user skills. The query shell's history and init file stay at Beanquery's `~/.config/beanquery/` |
 | `XDG_DATA_HOME` | `~/.local/share` | Root for the managed PyPI engine under `…/bea/engine/<version>` |
 | `XDG_CACHE_HOME` | `~/.cache` | Root for ledger write locks under `…/bea/locks`, managed price feeds under `…/bea/managed-prices` and Beancount's load cache under `…/bea/load-cache` |

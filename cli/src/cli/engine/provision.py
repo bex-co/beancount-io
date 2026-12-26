@@ -764,7 +764,7 @@ def _run(command: list[str], *, failure: str) -> None:
     # Deferred: launch imports this module.
     from cli.engine.launch import run_captured
 
-    completed = run_captured(command, cwd=paths.engine_root().parent)
+    completed = run_captured(command, env=paths.child_environment(), cwd=paths.engine_root().parent)
     if completed.returncode != 0:
         details = [line for line in (completed.stderr or completed.stdout or "").splitlines() if line.strip()]
         raise EngineError(f"{failure} (uv exited {completed.returncode}).", details=[*details[-20:], RETRY_ONCE_ONLINE])

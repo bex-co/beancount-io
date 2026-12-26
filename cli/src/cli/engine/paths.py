@@ -29,7 +29,7 @@ from cli.paths import expand_path
 PYTHON_ENV = "BEA_ENGINE_PYTHON"
 DIR_ENV = "BEA_ENGINE_DIR"
 
-#: Hosted credentials and the state of one, which no engine program inherits.
+#: Hosted credentials and the state of one, which no engine program or installer inherits.
 #: `launch._helper_env` alone relays a price credential, and only to the helper.
 _CLOUD_VARIABLES = frozenset(
     {"BEA_TOKEN", "BEA_MANAGED_PRICE_TOKEN", "BEA_MANAGED_PRICE_AUTH_ERROR", "BEA_MANAGED_PRICE_OTHER_SERVER"}
@@ -166,10 +166,10 @@ def checkout_source_root() -> Path | None:
 
 
 def child_environment() -> dict[str, str]:
-    """This process's environment for an engine program, without hosted credentials.
+    """This process's environment for an engine program or installer, without hosted credentials.
 
-    Engine programs run the user's plugins, importers and ingest scripts, which
-    need no beancount.io session.
+    Engine programs run the user's plugins, importers and ingest scripts, and an
+    installer can run a package's build code; none needs a beancount.io session.
     """
     return {name: value for name, value in os.environ.items() if name.upper() not in _CLOUD_VARIABLES}
 
