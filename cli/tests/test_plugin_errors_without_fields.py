@@ -247,7 +247,11 @@ def test_what_only_one_of_bean_checks_forms_prints_is_whole_in_both(tmp_path: Pa
     assert [error["message"][:15] for error in json.loads(listed)["errors"]] == ["needs a receipt", "Balance failed "]
 
 
-def test_a_plugins_output_keeps_its_stream_under_bean_checks_options_and_in_doctor(tmp_path: Path) -> None:
+def test_a_plugins_output_keeps_its_stream_under_bean_checks_options_and_in_doctor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A load of over a second, as on a busy machine, is cached, and the next command does not run the plugin.
+    monkeypatch.setenv("BEANCOUNT_DISABLE_LOAD_CACHE", "1")
     ledger = _books(tmp_path, "a string")
     rules = tmp_path / "rules.py"
     rules.write_text(rules.read_text().replace("    found = []\n", "    print('WORKING')\n    found = []\n"))
