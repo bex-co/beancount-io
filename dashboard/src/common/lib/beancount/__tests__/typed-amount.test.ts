@@ -42,6 +42,17 @@ describe("parseTypedAmount", () => {
     ["۴٫۵۰", false, "4.50"],
     ["−5", false, "-5"],
     ["1e3", false, "1000"],
+    // Digits from other keyboards count, as mobile reads them: a Hindi,
+    // Bengali, Tamil or Thai layout types its own digits.
+    ["१२.५०", false, "12.50"],
+    ["১২.৫০", false, "12.50"],
+    ["௧௨.௫௦", false, "12.50"],
+    ["๑๒.๕๐", false, "12.50"],
+    ["१,२३४.५०", false, "1234.50"],
+    // Direction marks a right-to-left keyboard or paste leaves around a
+    // signed amount are not part of the number, as mobile strips them.
+    ["\u200e-12.50", false, "-12.50"],
+    ["12.50\u200e", false, "12.50"],
     // Full-width keyboard spelling uses the same rules as ASCII.
     ["１２．５０", false, "12.50"],
     ["＋１２．５０", false, "12.50"],
