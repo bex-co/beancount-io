@@ -4864,7 +4864,21 @@ What it does, and the decisions behind it (w22/m12):
   first ledger the account can reach, because Git may be served from another
   address than the API (`BEA_API_URL`). An account with no ledger yet exits
   **2** and says to create one first. An address that is not plain `https://`
-  (no credentials in it; plain `http://` only on this machine) is refused.
+  (no credentials in it; plain `http://` only on this machine) is refused, as
+  is a host that is not one name by one spelling: only letters, digits, `-`
+  and dots (or a bracketed IPv6 address), with no `*` wildcard, `%` escape or
+  trailing dot. A Git host that is not plainly the server's own is asked
+  about before anything is minted or written: the API's host, a subdomain of
+  it, or a host sharing a parent of at least two labels with it
+  (`git.example.com` beside `api.example.com`) goes ahead, and an IP address
+  must be the API's exactly. Anything else (`https://github.com` from a
+  server at `api.example.com`) asks, and without a terminal exits **2**
+  unless `--yes` agrees. Every shipped deployment serves Git from the API's
+  own host, so none of them asks.
+- **The token has to fit Git's protocol.** A minted token that is not
+  printable ASCII without spaces is revoked again and `setup` exits **1**,
+  writing nothing; a stored one like it is never handed to Git, and the next
+  Git command mints a replacement.
 - **Only that address is touched.** `setup` writes two values to the global
   Git config under `credential.<git address>.helper`: an empty one, which
   resets Git's helper list for that address so a Keychain or Git Credential

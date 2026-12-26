@@ -53,6 +53,19 @@ LOCK_WAIT = 90.0
 #: How long a change waits on that lock before it says so, as bea's other
 #: bounded locks do: a holder's requests can take tens of seconds (w1/537).
 LOCK_NOTICE = 1.0
+#: A token Git can be given: printable ASCII with no spaces, as every minted one
+#: is (`bcio_<base58>`). It goes into Git's line protocol, where a newline would
+#: start another line of the answer.
+_TOKEN_FORM = re.compile(r"[!-~]+")
+#: A host name Git's helper may be registered for: letters, digits and `-` in
+#: dot-separated labels. Git reads `*` in a config URL as a wildcard and decodes
+#: `%` escapes, and a trailing dot names the same host under another spelling.
+_HOST_NAME = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*", re.IGNORECASE)
+
+
+def _is_git_token(token: object) -> bool:
+    """Whether `token` can be handed to Git as a password line."""
+    return isinstance(token, str) and _TOKEN_FORM.fullmatch(token) is not None
 
 
 @dataclass
@@ -122,6 +135,9 @@ def load_state() -> GitSignIn | None:
         return None
     if not fields["api_url"] or not fields["git_url"]:
         return None
+    if fields["token"] is not None and not _is_git_token(fields["token"]):
+        # Never handed to Git; the key it names stays, so it is still replaced and revoked.
+        fields["token"] = None
     return GitSignIn(**fields)  # type: ignore[arg-type]
 
 
@@ -250,12 +266,16 @@ def git_address(http_url: str) -> str:
     The value comes from the server and goes into the user's Git config, so
     anything but a plain address is refused: no credentials in it, no option
     look-alike host, and HTTPS only, since the token is the request's password
-    (a server on this machine may use plain HTTP).
+    (a server on this machine may use plain HTTP). The host is one host by one
+    spelling: a name of letters, digits, `-` and dots, or a bracketed IPv6
+    address, with no `*` wildcard, `%` escape or trailing dot.
     """
     from cli.commands.cloud.ledger.manager import plain_https_address
 
     parts = plain_https_address(http_url, loopback_http=True)
-    address = None if parts is None else server_identity(f"{parts.scheme}://{parts.netloc}")
+    address = None
+    if parts is not None and _plain_host(parts.netloc, parts.hostname or ""):
+        address = server_identity(f"{parts.scheme}://{parts.netloc}")
     if address is None:
         from cli.utils import single_line
 
@@ -264,6 +284,52 @@ def git_address(http_url: str) -> str:
             "https:// address; refusing to register a credential helper for it. Nothing was changed."
         )
     return address
+
+
+def _plain_host(netloc: str, hostname: str) -> bool:
+    """Whether `hostname` (from `netloc`) is a plain host name or a bracketed IPv6 address with no zone."""
+    import ipaddress
+
+    if not netloc.startswith("["):
+        return _HOST_NAME.fullmatch(hostname) is not None
+    try:
+        ipaddress.IPv6Address(hostname)
+    except ValueError:
+        return False
+    return "%" not in hostname
+
+
+def related_hosts(git_url: str, api_url: str) -> bool:
+    """Whether the Git address is plainly the API server's own, so setup may register it without asking.
+
+    It is when its host is the API's, a subdomain of it, or shares a parent
+    of at least two labels with it (`git.example.com` beside `api.example.com`,
+    `example.com` above it). An IP address, in any spelling a resolver takes
+    (`127.1`), has to be the API's exactly. With no Public Suffix List, two
+    sites under one shared hosting suffix still pass. Ports do not count.
+    """
+    import ipaddress
+    from urllib.parse import urlsplit
+
+    git_host, api_host = urlsplit(git_url).hostname or "", urlsplit(api_url).hostname or ""
+    if not git_host or not api_host:
+        return False
+    if git_host == api_host:
+        return True
+
+    def numeric(host: str) -> bool:
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            return host.rsplit(".", 1)[-1].isdigit()
+        return True
+
+    if numeric(git_host) or numeric(api_host):
+        return False
+    if git_host.endswith(f".{api_host}"):
+        return True
+    # The labels both end in, compared from the right.
+    return len(os.path.commonprefix([git_host.split(".")[::-1], api_host.split(".")[::-1]])) >= 2
 
 
 def helper_command() -> str:
@@ -446,10 +512,16 @@ def mint_token(client: AuthenticatedClient, state: GitSignIn) -> None:
     state.key_id, state.key_name = minted.key.id, minted.key.name
     state.token, state.expires_at = minted.plaintext, expires_at.isoformat()
     try:
+        if not _is_git_token(state.token):
+            raise BeaError(
+                "Unexpected server response: the Git token the server minted is not printable text without spaces, "
+                "so it cannot be handed to Git. Nothing was changed."
+            )
         save_state(state)
     except BeaError as exc:
-        # The check above passed and the save still failed: take the token
-        # back, rather than leave it valid with no record here (w1/534).
+        # A token Git cannot be given, or one the check above passed that the
+        # save still failed: take it back, rather than leave it valid with no
+        # record here (w1/534).
         unrevoked = try_revoke(client, state)
         outcome = (
             "The Git token the server had just minted is revoked again."

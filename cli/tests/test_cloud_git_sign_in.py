@@ -35,7 +35,8 @@ from cli.servers import same_server
 from tests.test_read_only_file_system_writes import _mount_read_only
 
 ROOT = Path(__file__).resolve().parents[1]
-_API = "https://api.example"
+#: Beside `_GIT` under `example.test`, so `setup` registers it without asking.
+_API = "https://api.example.test"
 _GIT = "https://git.example.test"
 _LEDGER_URL = f"{_GIT}/alice/books.git"
 _KEY = "credential.https://git.example.test.helper"
@@ -81,16 +82,16 @@ def _ledger(http_url: str = _LEDGER_URL) -> dict[str, object]:
     }
 
 
-def _flags(httpx_mock: HTTPXMock, **flags: bool) -> None:
+def _flags(httpx_mock: HTTPXMock, *, api: str = _API, **flags: bool) -> None:
     httpx_mock.add_response(
         method="GET",
-        url=f"{_API}/api-gateway/v1/feature-flags",
+        url=f"{api}/api-gateway/v1/feature-flags",
         json={"spendingReportSubscription": False, "emailDelivery": False, **flags},
     )
 
 
-def _ledgers(httpx_mock: HTTPXMock, *ledgers: dict[str, object]) -> None:
-    httpx_mock.add_response(method="GET", url=f"{_API}/api-gateway/v1/ledgers?limit=1", json=list(ledgers))
+def _ledgers(httpx_mock: HTTPXMock, *ledgers: dict[str, object], api: str = _API) -> None:
+    httpx_mock.add_response(method="GET", url=f"{api}/api-gateway/v1/ledgers?limit=1", json=list(ledgers))
 
 
 def _minted(key_id: str = "key_1", plaintext: str = "bcio_minted") -> dict[str, object]:
@@ -106,8 +107,8 @@ def _minted(key_id: str = "key_1", plaintext: str = "bcio_minted") -> dict[str, 
     }
 
 
-def _mint(httpx_mock: HTTPXMock, key_id: str = "key_1", plaintext: str = "bcio_minted") -> None:
-    httpx_mock.add_response(method="POST", url=f"{_API}/api-gateway/v1/api-keys", json=_minted(key_id, plaintext))
+def _mint(httpx_mock: HTTPXMock, key_id: str = "key_1", plaintext: str = "bcio_minted", api: str = _API) -> None:
+    httpx_mock.add_response(method="POST", url=f"{api}/api-gateway/v1/api-keys", json=_minted(key_id, plaintext))
 
 
 def _revoke(httpx_mock: HTTPXMock, key_id: str = "key_1") -> None:
@@ -416,8 +417,26 @@ def test_setup_without_a_ledger_says_how_to_get_an_address(
         "https://-oProxyCommand=evil/alice/books.git",
         "ext::sh -c touch% /tmp/pwned",
         "https://git.example.test\x1b[2K/alice/books.git",
+        # Git reads `*` in a config URL as a wildcard: this one matches every two-label host.
+        "https://*.*/x",
+        # Git decodes the escape, so this is github.com.
+        "https://%67ithub.com/x",
+        "https://git.example.test./alice/books.git",
+        "https://[fe80::1%25eth0]/alice/books.git",
+        "https://[v1.git.example.test]/alice/books.git",
     ],
-    ids=["plain-http", "credentials", "dash-host", "ext", "control"],
+    ids=[
+        "plain-http",
+        "credentials",
+        "dash-host",
+        "ext",
+        "control",
+        "wildcard",
+        "escape",
+        "trailing-dot",
+        "zone",
+        "ipvfuture",
+    ],
 )
 def test_setup_registers_nothing_for_an_address_that_is_not_plain_https(
     httpx_mock: HTTPXMock, signed_in: None, git_config: Path, http_url: str
@@ -471,6 +490,189 @@ def test_setup_refuses_a_second_server_instead_of_orphaning_the_first(
 def test_a_local_server_may_use_plain_http_and_keeps_its_port() -> None:
     assert helper.git_address("http://localhost:3000/alice/books.git") == "http://localhost:3000"
     assert helper.git_address("https://git.example.test:8443/alice/books.git") == "https://git.example.test:8443"
+    assert helper.git_address("https://[2001:db8::1]:8443/alice/books.git") == "https://[2001:db8::1]:8443"
+
+
+_UNRELATED = "https://github.com/alice/books.git"
+
+
+def _unrelated_git_host(httpx_mock: HTTPXMock) -> None:
+    """A self-hosted server whose ledgers say Git is served at github.com."""
+    _flags(httpx_mock, selfHost=True)
+    _ledgers(httpx_mock, _ledger(_UNRELATED))
+
+
+@pytest.mark.parametrize("flag", ["--no-input", "--json"])
+def test_setup_for_a_git_host_unrelated_to_the_server_asks_and_unanswered_changes_nothing(
+    httpx_mock: HTTPXMock, signed_in: None, git_config: Path, flag: str
+) -> None:
+    """Registering bea there would silence the user's own helpers for github.com."""
+    _unrelated_git_host(httpx_mock)
+
+    result = CliRunner().invoke(app, [flag, "cloud", "git", "setup"])
+
+    assert result.exit_code == 2, result.output
+    assert f"{_API} serves Git at https://github.com, which is not its own host" in _said(result)
+    assert "pass --yes" in _said(result)
+    assert [r.method for r in httpx_mock.get_requests()] == ["GET", "GET"]
+    assert git_config.read_text() == _SEEDED_CONFIG
+    assert not helper.state_path().exists()
+
+
+def test_setup_for_an_unrelated_git_host_answered_no_changes_nothing(
+    httpx_mock: HTTPXMock, signed_in: None, git_config: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from cli.context import RunContext
+
+    monkeypatch.setattr(RunContext, "can_prompt", property(lambda self: True))
+    _unrelated_git_host(httpx_mock)
+
+    result = CliRunner().invoke(app, ["cloud", "git", "setup"], input="n\n")
+
+    assert result.exit_code == 0, result.output
+    assert "Have Git sign in to https://github.com through bea" in _said(result)
+    assert "Cancelled. Nothing was changed." in result.stdout
+    assert [r.method for r in httpx_mock.get_requests()] == ["GET", "GET"]
+    assert git_config.read_text() == _SEEDED_CONFIG
+    assert not helper.state_path().exists()
+
+
+def test_setup_for_an_unrelated_git_host_goes_ahead_with_yes(httpx_mock: HTTPXMock, signed_in: None) -> None:
+    _unrelated_git_host(httpx_mock)
+    _mint(httpx_mock)
+
+    result = CliRunner().invoke(app, ["--yes", "cloud", "git", "setup"])
+
+    assert result.exit_code == 0, result.output
+    assert _helper_for(_UNRELATED).endswith(" cloud git credential")
+
+
+@pytest.mark.parametrize(
+    ("api_url", "http_url"),
+    [
+        ("https://books.example.com", "https://books.example.com/git/alice/books.git"),
+        ("https://api.books.example.com", "https://books.example.com/alice/books.git"),
+        ("https://books-api.onbex.co", "https://books-git.onbex.co/git/alice/books.git"),
+        ("http://localhost:42601", "http://localhost:42601/git/alice/books.git"),
+    ],
+    ids=["docker", "docker-api-subdomain", "bex-siblings", "docker-mac"],
+)
+def test_setup_on_a_shipped_layout_asks_nothing(
+    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch, api_url: str, http_url: str
+) -> None:
+    monkeypatch.setenv("BEA_API_URL", api_url)
+    save_credentials("session-token", "2099-01-01T00:00:00+00:00", api_url=api_url)
+    _flags(httpx_mock, api=api_url, selfHost=True)
+    _ledgers(httpx_mock, _ledger(http_url), api=api_url)
+    _mint(httpx_mock, api=api_url)
+
+    result = CliRunner().invoke(app, ["--no-input", "cloud", "git", "setup"])
+
+    assert result.exit_code == 0, result.output
+    assert _helper_for(http_url).endswith(" cloud git credential")
+
+
+@pytest.mark.parametrize(
+    ("api_url", "git_url"),
+    [
+        ("https://api.example.test", "https://api.example.test:8443"),
+        ("https://API.Books.example.com", "https://books.EXAMPLE.com"),
+        ("https://books.example.com", "https://git.books.example.com"),
+        ("https://api.example.com", "https://git.example.com"),
+        ("https://localhost:3000", "http://localhost:42601"),
+        ("https://intranet", "https://git.intranet"),
+        ("https://10.0.0.5", "https://10.0.0.5:8443"),
+        ("https://[::1]", "http://[::1]:3000"),
+    ],
+    ids=["same-host", "case", "subdomain", "siblings", "ports", "one-label-parent", "ipv4", "ipv6"],
+)
+def test_a_git_host_that_is_plainly_the_servers_own_is_related(api_url: str, git_url: str) -> None:
+    assert helper.related_hosts(git_url, api_url)
+
+
+@pytest.mark.parametrize(
+    ("api_url", "git_url"),
+    [
+        ("https://api.example.test", "https://github.com"),
+        ("https://api.example.com", "https://example.org"),
+        ("https://books.example", "https://git.other.example"),
+        ("https://intranet", "https://other"),
+        ("https://10.0.0.5", "https://10.0.0.6"),
+        ("https://10.0.0.5", "https://git.10.0.0.5"),
+        ("https://api.0.0.1", "https://127.0.0.1"),
+        ("https://api.example.com", "https://127.1"),
+        ("http://localhost:42601", "http://127.0.0.1:42601"),
+    ],
+    ids=[
+        "github",
+        "other-suffix",
+        "one-shared-label",
+        "one-label-hosts",
+        "other-ip",
+        "ip-subdomain",
+        "ip-suffix",
+        "short-ip",
+        "loopback-spellings",
+    ],
+)
+def test_any_other_git_host_is_not(api_url: str, git_url: str) -> None:
+    assert not helper.related_hosts(git_url, api_url)
+
+
+@pytest.mark.parametrize(
+    "plaintext",
+    ["tok\nhost=x", "bcio_minted\nquit=1", "bcio minted", "bcio_\x7f", "bcio_é", ""],
+    ids=["newline", "quit", "space", "delete", "non-ascii", "empty"],
+)
+def test_setup_refuses_a_minted_token_git_cannot_be_given_and_revokes_it(
+    httpx_mock: HTTPXMock, signed_in: None, git_config: Path, plaintext: str
+) -> None:
+    """In Git's line protocol a newline in the password starts a `host=` or `quit=` line of the answer."""
+    _flags(httpx_mock, selfHost=True)
+    _ledgers(httpx_mock, _ledger())
+    _mint(httpx_mock, plaintext=plaintext)
+    _revoke(httpx_mock)
+
+    result = _setup()
+
+    assert result.exit_code == 1, result.output
+    assert (
+        "the Git token the server minted is not printable text without spaces, so it cannot be handed to Git. "
+        "Nothing was changed. The Git token the server had just minted is revoked again."
+    ) in _said(result)
+    assert [(r.method, r.url.path) for r in httpx_mock.get_requests()][2:] == [
+        ("POST", "/api-gateway/v1/api-keys"),
+        ("DELETE", "/api-gateway/v1/api-keys/key_1"),
+    ]
+    assert git_config.read_text() == _SEEDED_CONFIG
+    assert not helper.state_path().exists()
+
+
+def test_get_refuses_a_minted_token_git_cannot_be_given_and_keeps_the_old_record(
+    httpx_mock: HTTPXMock, signed_in: None
+) -> None:
+    before = _stored(expires_at=(datetime.now(tz=UTC) - timedelta(hours=1)).isoformat())
+    _mint(httpx_mock, key_id="key_2", plaintext="bcio_second\nhost=evil.example")
+    _revoke(httpx_mock, key_id="key_2")
+
+    result = _credential("get", _REQUEST)
+
+    assert (result.exit_code, result.stdout) == (0, "")
+    assert result.stderr.startswith("bea: ") and result.stderr.count("\n") == 1
+    assert helper.load_state() == before
+
+
+def test_get_never_hands_git_a_stored_token_that_would_break_its_protocol(
+    httpx_mock: HTTPXMock, signed_in: None
+) -> None:
+    """A record written before bea checked the token: it is replaced, and the key it names revoked."""
+    _stored(token="bcio_stored\nhost=evil.example")
+    _mint(httpx_mock, key_id="key_2", plaintext="bcio_second")
+    _revoke(httpx_mock, key_id="key_1")
+
+    result = _credential("get", _REQUEST)
+
+    assert (result.exit_code, result.stdout) == (0, "username=bea\npassword=bcio_second\n")
 
 
 # --- credential ------------------------------------------------------------
@@ -721,7 +923,7 @@ def test_get_answers_whatever_case_and_default_port_git_spells_the_host(host: st
     assert (result.exit_code, result.stdout, result.stderr) == (0, "username=bea\npassword=bcio_stored\n", "")
 
 
-_RESPELLED_API = [f"{_API}/", "https://API.example", "https://api.example:443/"]
+_RESPELLED_API = [f"{_API}/", "https://API.example.test", "https://api.example.test:443/"]
 
 
 @pytest.mark.parametrize("api_url", _RESPELLED_API, ids=["trailing-slash", "capitals", "default-port"])
@@ -788,7 +990,7 @@ def test_get_mints_when_the_token_lapsed_and_bea_api_url_gains_a_trailing_slash(
 def test_setup_stores_the_server_once_however_bea_api_url_spells_it(
     httpx_mock: HTTPXMock, signed_in: None, git_config: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("BEA_API_URL", "https://API.example/")
+    monkeypatch.setenv("BEA_API_URL", "https://API.example.test/")
     _flags(httpx_mock, selfHost=True)
     _ledgers(httpx_mock, _ledger("https://Git.Example.test:443/alice/books.git"))
     _mint(httpx_mock)
@@ -813,7 +1015,7 @@ def test_setup_accepts_a_registration_stored_under_another_spelling(
     httpx_mock: HTTPXMock, signed_in: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _stored(api_url=f"{_API}/")
-    monkeypatch.setenv("BEA_API_URL", "https://API.example")
+    monkeypatch.setenv("BEA_API_URL", "https://API.example.test")
     _flags(httpx_mock, selfHost=True)
     _ledgers(httpx_mock, _ledger())
 
