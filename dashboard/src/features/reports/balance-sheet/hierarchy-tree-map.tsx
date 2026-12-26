@@ -7,6 +7,7 @@ import type {
 } from "echarts";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 import { getTreeMapColors } from "@/common/lib/chart/color";
+import { escapeTooltipText } from "@/common/lib/chart/tooltip";
 import { useIsDarkTheme } from "@/common/providers/theme-provider";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { useFormatPercent } from "@/common/hooks/use-format-percent";
@@ -208,11 +209,7 @@ export function HierarchyTreeMap({
           }
           const { name, value } = params;
           const size = typeof value === "number" ? value : 0;
-          // Written into HTML: a share under 0.1% reads "<0.1%".
-          const percentage = formatPercent(size / totalValue, 1).replace(
-            /</g,
-            "&lt;",
-          );
+          const percentage = formatPercent(size / totalValue, 1);
           // The amount as the statement table writes it, at the unit's own
           // precision, never rounded to cents (w5/1285).
           const amount =
@@ -223,10 +220,11 @@ export function HierarchyTreeMap({
             fractionDigitsOf(amount),
           );
 
-          // Fava-style tooltip: "{value} USD ({percentage}) <em>{account}</em>"
+          // Fava-style tooltip: "{value} USD ({percentage}) <em>{account}</em>";
+          // a share under 0.1% reads "<0.1%".
           return `<div style="padding: 6px 8px; font-size: 13px;">
-            ${formattedValue} ${unit} (${percentage})
-            <br/><em style="color: var(--muted-foreground); font-style: italic;">${name}</em>
+            ${escapeTooltipText(`${formattedValue} ${unit} (${percentage})`)}
+            <br/><em style="color: var(--muted-foreground); font-style: italic;">${escapeTooltipText(name)}</em>
           </div>`;
         }) as TooltipComponentFormatterCallback<TooltipComponentFormatterCallbackParams>,
       },

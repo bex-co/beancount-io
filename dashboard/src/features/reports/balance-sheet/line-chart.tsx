@@ -19,7 +19,10 @@ import { getChartColors } from "@/common/lib/chart/color";
 import type { ChartInterval } from "@/common/types/chart";
 import { formatDateAxis, smallValueAxisScale } from "@/common/lib/chart/chart";
 import { yAxisTickFormatter } from "@/common/lib/chart/y-axis-tick-formatter";
-import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
+import {
+  CONFINED_TOOLTIP,
+  escapeTooltipText,
+} from "@/common/lib/chart/tooltip";
 import type { ChartPeriodSeries } from "../components/chart-period-table";
 import { ReportChartFrame } from "../components/report-chart-frame";
 import { usePeriodAmount } from "../components/use-period-amount";
@@ -147,7 +150,7 @@ export function LineChart({
               interval ?? "monthly",
               fiscalYearEnd,
             );
-            let tooltip = `<div style="font-weight: bold; margin-bottom: 8px;">${date}</div>`;
+            let tooltip = `<div style="font-weight: bold; margin-bottom: 8px;">${escapeTooltipText(date)}</div>`;
             params.forEach((param) => {
               const unit = param.seriesName;
               if (!unit) return;
@@ -158,7 +161,7 @@ export function LineChart({
                   : formatNum(periodAmount(exactOf(balance), unit));
               tooltip += `<div style="margin: 4px 0;">
                   <span style="display: inline-block; width: 10px; height: 10px; background-color: ${param.color || "#000"}; margin-right: 8px; border-radius: 50%;"></span>
-                  ${unit}: ${amount}
+                  ${escapeTooltipText(`${unit}: ${amount}`)}
                 </div>`;
             });
             return tooltip;

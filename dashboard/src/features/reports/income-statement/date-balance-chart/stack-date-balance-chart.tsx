@@ -11,6 +11,7 @@ import type {
 } from "echarts";
 import { getChartColors } from "@/common/lib/chart/color";
 import { formatDateAxis } from "@/common/lib/chart/chart";
+import { escapeTooltipText } from "@/common/lib/chart/tooltip";
 import { parseDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import type { ChartPeriodSeries } from "../../components/chart-period-table";
 import { ReportChartFrame } from "../../components/report-chart-frame";
@@ -151,9 +152,9 @@ export function StackDateBalanceChart({
         const formattedValue = formatTooltipAmount(amount, unit);
 
         return `<div>
-          <div><strong>${formatDateAxis(params.name, interval ?? "monthly", fiscalYearEnd)}</strong></div>
-          <div>${series?.account ?? ""}</div>
-          <div>${formattedValue} ${unit}</div>
+          <div><strong>${escapeTooltipText(formatDateAxis(params.name, interval ?? "monthly", fiscalYearEnd))}</strong></div>
+          <div>${escapeTooltipText(series?.account)}</div>
+          <div>${escapeTooltipText(`${formattedValue} ${unit}`)}</div>
         </div>`;
       }) as TooltipComponentFormatterCallback<TooltipComponentFormatterCallbackParams>,
     };

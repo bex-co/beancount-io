@@ -8,6 +8,7 @@ import { init } from "@/common/components/react-echarts/runtime";
 import { use as registerCharts } from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
 import { node } from "../../overview/components/__tests__/overview-chart-test-utils";
+import { tooltipHtml } from "@/test/tooltip-html";
 
 const ledger = vi.hoisted(() => ({ renderCommas: true }));
 const chart = vi.hoisted(() => ({ option: undefined as unknown }));
@@ -82,13 +83,18 @@ function draw(
   const root = option.series[0]?.data[0];
   const leaves = (tile: Tile | undefined = root): Tile[] =>
     !tile ? [] : tile.children ? tile.children.flatMap(leaves) : [tile];
+  const html = (tile: Tile) =>
+    option.tooltip.formatter({
+      name: tile.name,
+      value: tile.value,
+      data: tile,
+    });
   const tooltip = (tile: Tile) =>
-    option.tooltip
-      .formatter({ name: tile.name, value: tile.value, data: tile })
+    html(tile)
       .replace(/<[^>]+>/g, " ")
       .replace(/\s+/g, " ")
       .trim();
-  return { option, root, leaves, tooltip };
+  return { option, root, leaves, html, tooltip };
 }
 
 /** What each drawn tile's tooltip says, as `amount unit (share) account`. */
@@ -440,6 +446,34 @@ describe("HierarchyTreeMap", () => {
       });
       const colors = drawn.leaves().map((tile) => tile.itemStyle.color);
       expect(drawnTiles(drawn.option, colors)).toBeGreaterThanOrEqual(3);
+    });
+  });
+
+  // An account name or a unit is the ledger's own text, which a public
+  // ledger's reader did not write.
+  describe("ledger text in the tooltip", () => {
+    const shown = (drawn: ReturnType<typeof draw>) =>
+      tooltipHtml(drawn.html(drawn.leaves()[0]));
+
+    it("shows an account name that reads as markup as text", () => {
+      const name = "Equity:<img src=x onerror=alert(1)>";
+      const drawn = draw(
+        account("Equity", {}, [account(name, { USD: "-100" })]),
+        { inverse: true },
+      );
+      const div = shown(drawn);
+      expect(div.querySelector("img")).toBeNull();
+      expect(div.querySelector("em")?.textContent).toBe(name);
+      expect(div.textContent).toContain("100.00 USD (100.0%)");
+    });
+
+    it("shows a unit that reads as markup as text", () => {
+      const drawn = draw(
+        account("Assets", {}, [account("Assets:Bank", { "<b>X": "100" })]),
+      );
+      const div = shown(drawn);
+      expect(div.querySelector("b")).toBeNull();
+      expect(div.textContent).toContain("100 <b>X (100.0%)");
     });
   });
 

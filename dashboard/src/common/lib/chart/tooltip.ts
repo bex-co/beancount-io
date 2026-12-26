@@ -1,3 +1,24 @@
+const HTML_ENTITIES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+/**
+ * Text for an HTML chart tooltip. ECharts writes a formatter's string into
+ * the page as HTML, so every value a tooltip formatter interpolates that does
+ * not come from the formatter's own markup (account and series names, units,
+ * dates, formatted amounts) goes through this first: `& < > " '` become
+ * entities and read as written. The map is ECharts' `format.encodeHTML`,
+ * written out so the chart modules that import this file leave ECharts in
+ * its lazy chunk.
+ */
+export function escapeTooltipText(text: string | undefined): string {
+  return (text ?? "").replace(/[&<>"']/g, (char) => HTML_ENTITIES[char]);
+}
+
 /**
  * The tooltip surface every chart shares: the app's popover radius, padding
  * and soft shadow. The app chart themes set it as their default; a tooltip

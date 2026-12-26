@@ -29,6 +29,7 @@ import { useQueryRetry } from "@/common/hooks/use-query-retry";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { getChartColors, opacity } from "@/common/lib/chart/color";
 import { formatDateAxis } from "@/common/lib/chart/chart";
+import { escapeTooltipText } from "@/common/lib/chart/tooltip";
 import {
   isFiscalInterval,
   type FiscalYearEnd,
@@ -229,7 +230,7 @@ export function BudgetChartCard({
       axisPointer: { type: "shadow" },
       formatter: ((params: TooltipComponentFormatterCallbackParams) => {
         if (!Array.isArray(params)) return "";
-        let result = `<div><strong>${params[0].name}</strong></div>`;
+        let result = `<div><strong>${escapeTooltipText(params[0].name)}</strong></div>`;
         params.forEach((param) => {
           // The period's own decimal, not the plotted double (w4/m55).
           const row = periodRows[param.dataIndex];
@@ -239,7 +240,7 @@ export function BudgetChartCard({
           const formatted = value === null ? "—" : showAmount(value);
           result += `<div style="color:${param.color}">
             <span style="display:inline-block;margin-right:4px;border-radius:10px;width:10px;height:10px;background-color:${param.color};"></span>
-            ${param.seriesName}: <strong>${formatted}</strong>
+            ${escapeTooltipText(param.seriesName)}: <strong>${escapeTooltipText(formatted)}</strong>
           </div>`;
         });
         return result;

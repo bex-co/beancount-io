@@ -21,6 +21,7 @@ import {
 } from "../../components/report-chart-option";
 import { type BaseChartProps, periodBalanceText } from "./utils";
 import { formatDateAxis } from "@/common/lib/chart/chart";
+import { escapeTooltipText } from "@/common/lib/chart/tooltip";
 /**
  * Single Date Balance Chart component
  * Displays data as a bar chart with multiple commodities shown separately
@@ -100,7 +101,7 @@ export function SingleDateBalanceChart({
       },
       formatter: ((params: TooltipComponentFormatterCallbackParams) => {
         if (!Array.isArray(params) || params.length === 0) return "";
-        let result = `<div><strong>${formatDateAxis(params[0].name, interval ?? "monthly", fiscalYearEnd)}</strong></div>`;
+        let result = `<div><strong>${escapeTooltipText(formatDateAxis(params[0].name, interval ?? "monthly", fiscalYearEnd))}</strong></div>`;
         params.forEach((param) => {
           const unit = param.seriesName;
           if (!unit) return;
@@ -116,7 +117,7 @@ export function SingleDateBalanceChart({
 
           result += `<div style="color: ${param.color}">
               <span style="display:inline-block;margin-right:4px;border-radius:10px;width:10px;height:10px;background-color:${param.color};"></span>
-              ${unit}: <span style="color: ${param.color}; font-weight: bold;">${formattedValue}</span>
+              ${escapeTooltipText(unit)}: <span style="color: ${param.color}; font-weight: bold;">${escapeTooltipText(formattedValue)}</span>
             </div>`;
         });
         return result;

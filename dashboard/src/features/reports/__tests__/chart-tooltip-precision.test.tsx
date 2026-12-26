@@ -10,6 +10,7 @@ import type { CashFlowIntervalPoint } from "@/features/reports/cash-flow/lib/mod
 import { PeriodDataDisclosures } from "@/features/reports/components/period-data-disclosures";
 import { SingleDateBalanceChart } from "@/features/reports/income-statement/date-balance-chart/single-date-balance-chart";
 import { StackDateBalanceChart } from "@/features/reports/income-statement/date-balance-chart/stack-date-balance-chart";
+import { tooltipHtml } from "@/test/tooltip-html";
 
 /**
  * A tooltip is the detailed readout, so it has to agree with the journal below
@@ -300,5 +301,89 @@ describe("statement tooltip period precision", () => {
     expect(text(tooltipFormatter()(hovered("USD", 1, -9000)))).toContain(
       `${account} -9,000.00 USD`,
     );
+  });
+});
+
+// A unit or an account name is the ledger's own text, which a public ledger's
+// reader did not write.
+describe("chart tooltips show ledger text as text", () => {
+  const MARKUP = "<img src=x onerror=alert(1)>";
+  const date = "2017-12-31";
+  const point: CashFlowIntervalPoint = {
+    date,
+    activities: { operating: {}, investing: {}, financing: {} },
+    net: {},
+    rounding: {},
+  };
+  const hovered = (seriesIndex = 0) => ({
+    name: date,
+    seriesName: MARKUP,
+    seriesIndex,
+    dataIndex: 0,
+    value: 5,
+    color: "#000",
+  });
+  const shown = (params: unknown) => tooltipHtml(tooltipFormatter()(params));
+
+  it("balance line chart: a unit", () => {
+    render(<LineChart data={[{ date, balance: { [MARKUP]: "5" } }]} />);
+    const div = shown([{ ...hovered(), value: [date, 5] }]);
+    expect(div.querySelector("img")).toBeNull();
+    expect(div.textContent).toContain(`${MARKUP}: 5`);
+  });
+
+  it("changes chart: a unit", () => {
+    render(
+      <SingleDateBalanceChart data={[{ date, balance: { [MARKUP]: "5" } }]} />,
+    );
+    const div = shown([hovered()]);
+    expect(div.querySelector("img")).toBeNull();
+    expect(div.textContent).toContain(`${MARKUP}: +5`);
+  });
+
+  it("stacked chart: an account and a unit", () => {
+    const account = `Income:${MARKUP}`;
+    render(
+      <StackDateBalanceChart
+        data={[
+          {
+            date,
+            balance: { [MARKUP]: "5" },
+            accountBalances: { [account]: { [MARKUP]: "5" } },
+          },
+        ]}
+      />,
+    );
+    const div = shown(hovered());
+    expect(div.querySelector("img")).toBeNull();
+    expect(div.textContent).toContain(account);
+    expect(div.textContent).toContain(`5 ${MARKUP}`);
+  });
+
+  it("net cash flow chart: a unit", () => {
+    render(<NetCashFlowChart data={[{ ...point, net: { [MARKUP]: "5" } }]} />);
+    const div = shown([hovered()]);
+    expect(div.querySelector("img")).toBeNull();
+    expect(div.textContent).toContain(`${MARKUP}: +5`);
+  });
+
+  it("activity breakdown chart: a unit", () => {
+    render(
+      <ActivityBreakdownChart
+        data={[
+          {
+            ...point,
+            activities: {
+              operating: { [MARKUP]: "5" },
+              investing: {},
+              financing: {},
+            },
+          },
+        ]}
+      />,
+    );
+    const div = shown(hovered());
+    expect(div.querySelector("img")).toBeNull();
+    expect(div.textContent).toContain(`+5 ${MARKUP}`);
   });
 });

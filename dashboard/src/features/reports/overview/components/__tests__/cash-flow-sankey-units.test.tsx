@@ -8,6 +8,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import CashFlowSankey from "../cash-flow-sankey";
+import { tooltipHtml } from "@/test/tooltip-html";
 
 const captured: { option?: Record<string, unknown> } = {};
 
@@ -21,20 +22,27 @@ vi.mock("@/common/hooks/use-format-number", () => ({
   useFormatNumber: () => (value: number) => String(value),
 }));
 
-/** The tooltip ECharts shows for an edge: it passes the link itself. */
-function tooltipFor(source: string, target: string): string {
+/** The tooltip HTML ECharts gets for `params`. */
+function tooltipOf(params: unknown): string {
   const option = captured.option as {
     tooltip: { formatter: (params: unknown) => string };
+  };
+  return option.tooltip.formatter(params);
+}
+
+/** The tooltip ECharts shows for an edge: it passes the link itself. */
+function edgeTooltip(source: string, target: string): string {
+  const option = captured.option as {
     series: [{ links: Array<{ source: string; target: string }> }];
   };
   const link = option.series[0].links.find(
     (candidate) => candidate.source === source && candidate.target === target,
   );
-  return option.tooltip
-    .formatter({ dataType: "edge", data: link })
-    .replace(/\s+/g, " ")
-    .trim();
+  return tooltipOf({ dataType: "edge", data: link });
 }
+
+const tooltipFor = (source: string, target: string) =>
+  edgeTooltip(source, target).replace(/\s+/g, " ").trim();
 
 const node = (account: string, balance: Record<string, unknown>) => ({
   account,
@@ -119,5 +127,24 @@ describe("cash flow sankey tooltips", () => {
     expect(
       getByText(/Balances in IRAUSD are not included/),
     ).toBeInTheDocument();
+  });
+
+  // An account name is the ledger's own text.
+  it("shows an account name that reads as markup as text", () => {
+    const account = "Income:<img src=x onerror=alert(1)>";
+    render(
+      <CashFlowSankey
+        incomeHierarchyData={node(account, { USD: -1000 }) as never}
+      />,
+    );
+    const edge = tooltipHtml(edgeTooltip(account, "Cash Flow"));
+    const accountNode = tooltipHtml(
+      tooltipOf({ dataType: "node", data: { id: account }, name: account }),
+    );
+    for (const div of [edge, accountNode]) {
+      expect(div.querySelector("img")).toBeNull();
+      expect(div.querySelector("strong")?.textContent).toContain(account);
+    }
+    expect(edge.textContent).toContain("1000 USD");
   });
 });

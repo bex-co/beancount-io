@@ -1,4 +1,5 @@
 import { ledgerDateToUtcMs } from "@/common/lib/chart/calendar-time-axis";
+import { escapeTooltipText } from "@/common/lib/chart/tooltip";
 import {
   localizeNumberText,
   smallValueAxisScale,
@@ -54,7 +55,7 @@ export function buildCommodityChartLabels(
       formatCommodityPriceLabel(point.value, pair.quote),
       language,
     );
-    return `${formatDate(point.date)}<br/>${commodityPairLabel(pair)}: ${price}`;
+    return `${escapeTooltipText(formatDate(point.date))}<br/>${escapeTooltipText(`${commodityPairLabel(pair)}: ${price}`)}`;
   };
 
   const formatAxisTick = (value: number): string =>

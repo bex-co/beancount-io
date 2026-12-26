@@ -15,7 +15,10 @@ import { getSankeyNodeColor, tintColor } from "../lib/sankey-colors";
 import { ChartUnitScope } from "./chart-unit-scope";
 import type { AccountMetaMap } from "@/features/reports/cash-flow/lib/model";
 import type { SerializableTreeNode } from "@/graphql/definitions";
-import { CONFINED_TOOLTIP } from "@/common/lib/chart/tooltip";
+import {
+  CONFINED_TOOLTIP,
+  escapeTooltipText,
+} from "@/common/lib/chart/tooltip";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import { sumDecimalNumbers } from "@/common/lib/beancount/decimal-number";
 import { ChartDataTable } from "../../components/chart-data-table";
@@ -260,19 +263,23 @@ export default function CashFlowSankey({
           // The link's own decimal, not the plotted double (w4/m53), in
           // the diagram's unit: USD keeps its cents, as in Flows.
           const { source, target, exact } = p.data;
+          const flow = `${labelOf(source)} → ${labelOf(target)}`;
+          const amount = `${formatNum(exact, sankeyData.unit ?? undefined, fractionDigitsOf(exact))}${sankeyData.unit ? ` ${sankeyData.unit}` : ""}`;
           return `
-            <strong>${labelOf(source)} → ${labelOf(target)}</strong><br/>
-            ${formatNum(exact, sankeyData.unit ?? undefined, fractionDigitsOf(exact))}${sankeyData.unit ? ` ${sankeyData.unit}` : ""}
+            <strong>${escapeTooltipText(flow)}</strong><br/>
+            ${escapeTooltipText(amount)}
           `;
         }
 
         if (p.dataType === "node") {
           const id = (p.data as { id?: string } | undefined)?.id ?? p.name;
           const total = id ? nodeTotals.get(id) : undefined;
-          return `<strong>${p.name}</strong>${
+          const amount =
             total && sankeyData.unit
-              ? `<br/>${formatNum(total, sankeyData.unit, fractionDigitsOf(total))} ${sankeyData.unit}`
-              : ""
+              ? `${formatNum(total, sankeyData.unit, fractionDigitsOf(total))} ${sankeyData.unit}`
+              : undefined;
+          return `<strong>${escapeTooltipText(p.name)}</strong>${
+            amount ? `<br/>${escapeTooltipText(amount)}` : ""
           }`;
         }
 

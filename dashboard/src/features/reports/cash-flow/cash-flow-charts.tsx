@@ -11,6 +11,7 @@ import type {
 import { sortUsdFirst } from "@/common/lib/utils/sort";
 import { getChartColors } from "@/common/lib/chart/color";
 import { formatDateAxis } from "@/common/lib/chart/chart";
+import { escapeTooltipText } from "@/common/lib/chart/tooltip";
 import { useTranslations } from "@/common/hooks/use-translations";
 import type { ChartInterval } from "@/common/types/chart";
 import type { ChartPeriodSeries } from "../components/chart-period-table";
@@ -97,7 +98,7 @@ export function NetCashFlowChart({
       },
       formatter: ((params: TooltipComponentFormatterCallbackParams) => {
         if (!Array.isArray(params) || params.length === 0) return "";
-        let result = `<div><strong>${formatDateAxis(params[0].name, interval ?? "monthly", fiscalYearEnd)}</strong></div>`;
+        let result = `<div><strong>${escapeTooltipText(formatDateAxis(params[0].name, interval ?? "monthly", fiscalYearEnd))}</strong></div>`;
         params.forEach((param) => {
           const series = periodSeries[param.seriesIndex ?? -1];
           const amount = series?.values[param.dataIndex];
@@ -105,7 +106,7 @@ export function NetCashFlowChart({
           const formattedValue = formatTooltipAmount(amount, series.unit);
           result += `<div style="color: ${param.color}">
               <span style="display:inline-block;margin-right:4px;border-radius:10px;width:10px;height:10px;background-color:${param.color};"></span>
-              ${series.unit}: <span style="color: ${param.color}; font-weight: bold;">${formattedValue}</span>
+              ${escapeTooltipText(series.unit)}: <span style="color: ${param.color}; font-weight: bold;">${escapeTooltipText(formattedValue)}</span>
             </div>`;
         });
         return result;
@@ -243,9 +244,9 @@ export function ActivityBreakdownChart({
         const formattedValue = formatTooltipAmount(amount, series.unit);
 
         return `<div>
-          <div><strong>${formatDateAxis(params.name, interval ?? "monthly", fiscalYearEnd)}</strong></div>
-          <div>${series.account ?? ""}</div>
-          <div>${formattedValue} ${series.unit}</div>
+          <div><strong>${escapeTooltipText(formatDateAxis(params.name, interval ?? "monthly", fiscalYearEnd))}</strong></div>
+          <div>${escapeTooltipText(series.account)}</div>
+          <div>${escapeTooltipText(`${formattedValue} ${series.unit}`)}</div>
         </div>`;
       }) as TooltipComponentFormatterCallback<TooltipComponentFormatterCallbackParams>,
     };
