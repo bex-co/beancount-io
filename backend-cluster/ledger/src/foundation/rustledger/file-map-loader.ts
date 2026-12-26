@@ -419,11 +419,22 @@ export function globToRegExp(
         j += 1;
       }
       const classChars: string[] = [];
-      while (j < chars.length && chars[j] !== "]") {
+      // As Python's glob reads it: a `]` right after `[`/`[!` is a member,
+      // and a `/` before the close cuts the class short (`[` is a literal),
+      // because the pattern splits on `/` first. The engine reads neither.
+      if (!asEngine && chars[j] === "]") {
+        classChars.push("]");
+        j += 1;
+      }
+      while (
+        j < chars.length &&
+        chars[j] !== "]" &&
+        (asEngine || chars[j] !== "/")
+      ) {
         classChars.push(chars[j]);
         j += 1;
       }
-      if (j < chars.length && classChars.length > 0) {
+      if (j < chars.length && chars[j] === "]" && classChars.length > 0) {
         const ranges: Array<readonly [string, string]> = [];
         for (
           let classIndex = 0;

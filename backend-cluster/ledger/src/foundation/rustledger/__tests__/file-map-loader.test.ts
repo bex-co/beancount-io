@@ -67,6 +67,43 @@ describe("globToRegExp safety bounds", () => {
     expect(globToRegExp("accounts/[z-a].bean")).toBeNull();
   });
 
+  // Python's glob (and backend-v2's `globMatches`, which restates this rule)
+  // reads a `]` right after `[` or `[!` as a literal class member, and
+  // splits a pattern on `/` even inside a class, so a class the `/` cuts
+  // short is a literal `[`. Reading the first `]` as the close made
+  // `[]].bean` load a file named `[].bean` here while backend-v2 guarded
+  // `].bean` as the included one.
+  it("reads a leading `]` in a class as a member, as Python's glob does", () => {
+    const bracket = globToRegExp("accounts/[]].bean");
+    expect(bracket?.test("accounts/].bean")).toBe(true);
+    expect(bracket?.test("accounts/[].bean")).toBe(false);
+    const negated = globToRegExp("accounts/[!]].bean");
+    expect(negated?.test("accounts/].bean")).toBe(false);
+    expect(negated?.test("accounts/x.bean")).toBe(true);
+    const pair = globToRegExp("accounts/[]a].bean");
+    expect(pair?.test("accounts/].bean")).toBe(true);
+    expect(pair?.test("accounts/a.bean")).toBe(true);
+    expect(pair?.test("accounts/b.bean")).toBe(false);
+    const negatedPair = globToRegExp("accounts/[!]a].bean");
+    expect(negatedPair?.test("accounts/b.bean")).toBe(true);
+    expect(negatedPair?.test("accounts/].bean")).toBe(false);
+    expect(negatedPair?.test("accounts/a.bean")).toBe(false);
+    // No second `]`: the class never closes, so `[` is a literal.
+    expect(globToRegExp("accounts/[].bean")?.test("accounts/[].bean")).toBe(
+      true,
+    );
+    expect(globToRegExp("accounts/[!].bean")?.test("accounts/[!].bean")).toBe(
+      true,
+    );
+  });
+
+  it("cuts a class short at a `/`, as Python's glob splits the pattern", () => {
+    const pattern = globToRegExp("x[a/b]y");
+    expect(pattern?.test("x[a/b]y")).toBe(true);
+    expect(pattern?.test("xay")).toBe(false);
+    expect(pattern?.test("xy")).toBe(false);
+  });
+
   // w21/657: Python's glob skips hidden names, which rustledger's matched.
   it("never lets a wildcard match a hidden file or directory name", () => {
     const pattern = globToRegExp("y/*.bean");
