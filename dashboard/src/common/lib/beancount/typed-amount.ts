@@ -17,8 +17,36 @@ export type AnnotatedAmount =
       choose: (reading: string) => AnnotatedAmount | null;
     });
 
-const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
-const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+/**
+ * The code point of each script's digit zero, ten digits apiece: the
+ * keyboards mobile reads (`ascii-numerals.ts`), so an amount typed or pasted
+ * on any of them is the same number in both apps.
+ */
+const DIGIT_ZEROS = [
+  0x0660, // Arabic-Indic
+  0x06f0, // Extended Arabic-Indic (Persian)
+  0x07c0, // N'Ko
+  0x0966, // Devanagari
+  0x09e6, // Bengali
+  0x0a66, // Gurmukhi
+  0x0ae6, // Gujarati
+  0x0b66, // Oriya
+  0x0be6, // Tamil
+  0x0c66, // Telugu
+  0x0ce6, // Kannada
+  0x0d66, // Malayalam
+  0x0e50, // Thai
+  0x0ed0, // Lao
+  0x0f20, // Tibetan
+  0x1040, // Myanmar
+  0x17e0, // Khmer
+  0x1810, // Mongolian
+  0xff10, // Fullwidth
+] as const;
+const OTHER_KEYBOARD_DIGIT = new RegExp(
+  `[${DIGIT_ZEROS.map((zero) => `${String.fromCodePoint(zero)}-${String.fromCodePoint(zero + 9)}`).join("")}]`,
+  "g",
+);
 
 /** Whether `language` writes its decimals with a comma (de, fr, es, …). */
 export function isCommaDecimalLanguage(language: string): boolean {
@@ -63,9 +91,11 @@ function ungroup(whole: string, separator: string): string | null {
  * in the dashboard's language — `4.500` and `4,500` are a decimal and a group
  * in English, and in a comma-decimal language either could be meant, so the
  * reader is asked. Commas also group the Indian way (pairs, then a final
- * three: `12,34,567`), as mobile, Smart Import and `bea` read them. Persian,
- * Arabic-Indic and full-width digits and separators
- * count, spaces and apostrophes — straight, curly or modifier-letter, as
+ * three: `12,34,567`), as mobile, Smart Import and `bea` read them. Digits
+ * and separators from other keyboards count — Persian, Arabic-Indic,
+ * Devanagari, Thai, full-width and the rest mobile reads — and direction
+ * marks around the sign are stripped, as mobile strips them. Spaces and
+ * apostrophes — straight, curly or modifier-letter, as
  * smart punctuation types them — group three digits at a time, and a mark
  * that groups no three is refused rather than stripped and guessed, as
  * `bea` and mobile refuse misgrouped separators. The ledger's `1e3` form
@@ -78,15 +108,13 @@ export function parseTypedAmount(
   let value = text.trim();
   if (!value) return { kind: "empty" };
   value = value
-    .replace(/[\u06f0-\u06f9]/g, (digit) =>
-      String(PERSIAN_DIGITS.indexOf(digit)),
-    )
-    .replace(/[\u0660-\u0669]/g, (digit) =>
-      String(ARABIC_DIGITS.indexOf(digit)),
-    )
-    .replace(/[\uff10-\uff19]/g, (digit) =>
-      String(digit.charCodeAt(0) - 0xff10),
-    )
+    // Direction marks a right-to-left keyboard or paste leaves around the
+    // sign are not part of the number, as mobile strips them.
+    .replace(/[\u200e\u200f\u061c]/g, "")
+    .replace(OTHER_KEYBOARD_DIGIT, (digit) => {
+      const code = digit.codePointAt(0) as number;
+      return String(code - DIGIT_ZEROS.find((zero) => code - zero < 10)!);
+    })
     .replace(/[\u066b\uff0e]/g, ".")
     .replace(/\uff0c/g, ",")
     .replace(/\uff0b/g, "+")
