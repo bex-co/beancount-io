@@ -160,8 +160,8 @@ Documented compute divergences (see also parity/README.md and normalize.ts):
   are not renderable by the engine; backend-v2 never sends them.
 - Unknown/unsupported plugins fail CLOSED on both services (one load error)
   but with different MESSAGE text: python emits the beancount import traceback
-  (source {filename:"<load>",lineno:0}); v2 emits rustledger's clean
-  "requires the python-plugins feature" (source null). beancount BUILTIN
+  (source {filename:"<load>",lineno:0}); v2 emits `Plugin "…" is not one
+Beancount.io can run` on the `plugin` line. beancount BUILTIN
   plugins implemented natively by rustledger (auto_accounts, implicit_prices —
   spot-verified strict-equal) are parity-tested; builtins rustledger does NOT
   implement would error on v2 while python executes them — visible, never a

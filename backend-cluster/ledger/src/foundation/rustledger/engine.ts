@@ -30,6 +30,7 @@ import {
   unbookedEntries,
   type LineOrder,
 } from "./entry-positions";
+import { withErrorPlaces } from "./error-places";
 import { favaBudgetErrors } from "./fava-budgets";
 import { fiscalYearEndOptionErrors } from "./fava-options";
 import { assertIncludeDepth } from "./include-depth";
@@ -242,7 +243,7 @@ function snapshotOf(ledger: Ledger): ParsedLedgerSnapshot {
   return {
     valid: ledger.isValid(),
     errors: withoutErrorsOnReopened(
-      withGlobIncludesRead(ledger.getErrors()),
+      ledger.getErrors(),
       expandedPads.directives,
     ),
     options: ledger.getOptions(),
@@ -653,7 +654,7 @@ async function parseLedgerFilesUncached(
     options.repoPaths,
   );
   let errors = [
-    ...reportUrlIncludes(raw.errors, files).filter(
+    ...reportUrlIncludes(withGlobIncludesRead(raw.errors, files), files).filter(
       (error) => options.applyTsPlugins === false || !isFavaPluginError(error),
     ),
     ...discovered.errors,
@@ -731,7 +732,11 @@ async function parseLedgerFilesUncached(
   directives = mergePaddingTransactions(directives, paddingTransactions);
   errors = [
     ...reportUndecodableSources(
-      reconcileDocumentErrors(errors, options.repoPaths),
+      withErrorPlaces(
+        reconcileDocumentErrors(errors, options.repoPaths),
+        files,
+        entryPoint,
+      ),
       files,
       entryPoint,
     ),

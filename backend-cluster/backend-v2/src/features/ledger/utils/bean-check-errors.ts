@@ -165,6 +165,10 @@ const MIXED_ACCOUNT =
  * - A second open after a close of the account ("Account X is opened again
  *   after its close on …"), the ledger service's words for the same error as
  *   a second open of an open account (w31-routine/454).
+ * - A file included again, which the ledger service puts on the later include,
+ *   and a plugin that cannot run, on the first file to declare it: another
+ *   order of the includes, or the first of two `plugin` lines taken out, moves
+ *   each to another file (w23-routine/539).
  */
 const PLACED_ACROSS_FILES = [
   MIXED_ACCOUNT,
@@ -178,6 +182,9 @@ const PLACED_ACROSS_FILES = [
   /^Account \S+ already closed$/,
   /^Duplicate transaction: /,
   /^Unused Pad entry$/,
+  /^Duplicate filename parsed: ".*"$/s,
+  /^Plugin not found: "/,
+  /^Plugin ".*" is not one Beancount\.io can run, /s,
 ];
 
 /** Whether an error with this matching message matches in any file. */

@@ -596,4 +596,64 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     after: at("Unused Pad entry", "other.bean", 4),
     matches: true,
   },
+  {
+    rule: "a file included again, on another file's include (w23-routine/539)",
+    before: at('Duplicate filename parsed: "a/x.bean"', "main.bean", 6),
+    after: at('Duplicate filename parsed: "a/x.bean"', "a/index.bean", 1),
+    matches: true,
+  },
+  {
+    rule: "another file included again (w23-routine/539)",
+    before: at('Duplicate filename parsed: "a/x.bean"', "main.bean", 6),
+    after: at('Duplicate filename parsed: "a/y.bean"', "main.bean", 6),
+    matches: false,
+  },
+  {
+    rule: "an include cycle, in another file (w23-routine/539)",
+    before: at(
+      'Duplicate filename parsed: "a.bean" (include cycle: a.bean -> a.bean)',
+      "a.bean",
+      6,
+    ),
+    after: at(
+      'Duplicate filename parsed: "a.bean" (include cycle: a.bean -> a.bean)',
+      "b.bean",
+      6,
+    ),
+    matches: false,
+  },
+  {
+    rule: "a plugin that cannot run, declared in another file (w23-routine/539)",
+    before: at(
+      'Plugin "my.own" is not one Beancount.io can run, so it was skipped: check its name or remove the line.',
+      "main.bean",
+      1,
+    ),
+    after: at(
+      'Plugin "my.own" is not one Beancount.io can run, so it was skipped: check its name or remove the line.',
+      "plugins.bean",
+      2,
+    ),
+    matches: true,
+  },
+  {
+    rule: "another plugin that cannot run (w23-routine/539)",
+    before: at(
+      'Plugin "my.own" is not one Beancount.io can run, so it was skipped: check its name or remove the line.',
+      "main.bean",
+      1,
+    ),
+    after: at(
+      'Plugin "my.other" is not one Beancount.io can run, so it was skipped: check its name or remove the line.',
+      "main.bean",
+      1,
+    ),
+    matches: false,
+  },
+  {
+    rule: "a plugin the engine does not find, declared in another file (w23-routine/539)",
+    before: at('Plugin not found: "zerosums"', "main.bean", 1),
+    after: at('Plugin not found: "zerosums"', "plugins.bean", 2),
+    matches: true,
+  },
 ];

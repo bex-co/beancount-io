@@ -157,8 +157,8 @@ describe("parity: beancount builtin plugins (rustledger-native)", () => {
 
   it("unknown plugin fails CLOSED on both (documented divergence: message text)", async () => {
     // Python: beancount loader import-error with a full traceback +
-    // source {filename:"<load>",lineno:0}; v2: rustledger's clean
-    // 'requires the python-plugins feature' error with source null.
+    // source {filename:"<load>",lineno:0}; v2: 'is not one Beancount.io can
+    // run', on the `plugin` line.
     // Same allow/deny semantics — both surface exactly one load error.
     const res = await expectParity({
       operation: "getLedgerErrors",

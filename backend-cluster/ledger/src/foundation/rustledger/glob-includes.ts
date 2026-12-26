@@ -1,4 +1,5 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
+import { placedAt } from "./error-places";
 import {
   includeClosure,
   IncludeWalk,
@@ -9,7 +10,8 @@ import {
 
 /**
  * The key a glob include's list file has: at the repository root, so its
- * includes are repository paths, and holding a NUL, which no path does.
+ * includes are repository paths, and holding a NUL, which no path does. The
+ * include's line and its file's place in the file map follow it.
  */
 const GLOB_LIST_KEY = "\0include-glob-";
 /** Written before a glob that reaches no file, so the engine's finds none. */
@@ -52,10 +54,7 @@ const listings = new WeakMap<FileMap, Map<string, FileMap>>();
  * back. Only the target changes, so no line moves.
  *
  * Uses {@link scanIncludeMatches} so multiline strings, skipped lines,
- * comments, and refused statements are never rewritten (w31-routine/560);
- * `parseableFiles` runs this after declaration recovery and refused-statement
- * blanking so recovered glob includes are normalized to column-0 includes
- * before expansion.
+ * comments, and refused statements are never rewritten (w31-routine/560).
  */
 export function withGlobIncludesListed(
   files: FileMap,
@@ -68,13 +67,13 @@ export function withGlobIncludesListed(
   ) {
     return files;
   }
-  // `parseableFiles` hands one ledger's files over several times a parse.
+  // `openLedger` hands one ledger's files over again for each read of it.
   const known = listings.get(files)?.get(entryPoint);
   if (known !== undefined) return known;
   const { sources, engineGlobbed } = includeClosure(files, entryPoint);
   const walk = new IncludeWalk(files, entryPoint, engineGlobbed);
+  const paths = Object.keys(files);
   let listed: FileMap | undefined;
-  let lists = 0;
   for (const file of sources) {
     const text = files[file]!;
     if (!text.includes("include") || !GLOB_CHAR_RE.test(text)) continue;
@@ -91,8 +90,7 @@ export function withGlobIncludesListed(
       if (matched.length === 0) {
         replacement = `${NO_MATCH}${literalTarget(match.target)}`;
       } else {
-        const key = `${GLOB_LIST_KEY}${lists}`;
-        lists += 1;
+        const key = `${GLOB_LIST_KEY}${match.line}-${paths.indexOf(file)}`;
         listed[key] = matched
           .map((path) => `include "${literalTarget(path)}"\n`)
           .join("");
@@ -118,28 +116,25 @@ const UNMATCHED_RE = /^include pattern "\0(.*)" does not match any files$/su;
  * only for the name of its folder (`include "x.bean"` in `books [1]/a.bean`).
  */
 const UNREAD_RE =
-  /^failed to read file [^\0]*\0(.*): file not found in virtual filesystem: [^\0]*\0\1$/su;
-const LIST_HOP_RE = / -> \0include-glob-\d+/gu;
+  /^failed to read included file [^\0]*\0(.*): file not found in virtual filesystem: [^\0]*\0\1$/su;
+const LIST_HOP_RE = / -> \0include-glob-\d+-\d+/gu;
 
-/** The place of an error in a list file, which is no file of the ledger. */
-const NOWHERE = {
-  file: null,
-  line: null,
-  column: null,
-  end_line: null,
-  end_column: null,
-} as const;
+/** Where the glob include is whose list file has the `key`. */
+function globIncludeOf(key: string, files: FileMap) {
+  const [line, at] = key.slice(GLOB_LIST_KEY.length).split("-").map(Number);
+  return { file: Object.keys(files)[at!]!, line: line! };
+}
 
 /**
  * The engine's `errors` for {@link withGlobIncludesListed}'s files as it
- * reports the files written: a glob that reaches nothing names its pattern as
- * written, and an include cycle leaves out the list files it went through. One
- * the engine places in a list file, where a glob closes the cycle, comes back
- * with no place; `locateIncludeAndPluginErrors` puts it on the glob's include
- * (w23-routine/534).
+ * reports the `files` written: a glob that reaches nothing names its pattern
+ * as written, and an include cycle leaves out the list files it went through.
+ * One that a glob closes, which the engine places in the list file, is on the
+ * glob's include (w23-routine/539).
  */
 export function withGlobIncludesRead(
   errors: BeancountError[],
+  files: FileMap,
 ): BeancountError[] {
   const namesList = ({ file, message }: BeancountError) =>
     message.includes("\0") || file?.startsWith(GLOB_LIST_KEY) === true;
@@ -148,7 +143,8 @@ export function withGlobIncludesRead(
     namesList(error)
       ? {
           ...error,
-          ...(error.file?.startsWith(GLOB_LIST_KEY) && NOWHERE),
+          ...(error.file?.startsWith(GLOB_LIST_KEY) &&
+            placedAt(globIncludeOf(error.file, files))),
           message: error.message
             .replace(
               UNMATCHED_RE,

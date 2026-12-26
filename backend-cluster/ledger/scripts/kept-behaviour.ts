@@ -1,4 +1,4 @@
-import { deepStrictEqual } from "node:assert";
+import { deepStrictEqual, ok } from "node:assert";
 import type { FileMap } from "@rustledger/wasm";
 import { toBeancountErrorsPublic } from "@/features/ledger/service/ledger-data-mappers";
 import { newLedgerErrors } from "@/features/ledger/utils/new-ledger-errors";
@@ -474,13 +474,120 @@ async function verifyReopenedAccounts(): Promise<void> {
   }
 }
 
+const CLOSING = `plugin "beancount.plugins.check_closing"
+2026-01-01 open Assets:Broker
+2026-01-01 open Assets:Cash
+2026-01-02 * "Buy"
+  Assets:Broker  9 ACME {10 USD}
+  Assets:Cash
+`;
+const closes = (day: string, units: number) =>
+  `${day} * "Sell"\n  Assets:Broker  -${units} ACME {}\n    closing: TRUE\n  Assets:Cash  ${units * 10} USD\n`;
+
+/** Name, the files, and each error's place with the start of its message. */
+const PLACED_ERRORS: Array<[string, FileMap, string[]]> = [
+  [
+    "a pattern that includes its own file",
+    { "main.bean": '\ninclude "**/*.bean"\n', "a/x.bean": "" },
+    ['main.bean:2 Duplicate filename parsed: "main.bean"'],
+  ],
+  [
+    "one in an included file, that a backslash reaches",
+    {
+      "main.bean": 'include "books\\\\index.bean"\n',
+      "books/index.bean": 'include "../a/*.bean"\ninclude "*.bean"\n',
+      "a/x.bean": "",
+    },
+    ['books/index.bean:2 Duplicate filename parsed: "books/index.bean"'],
+  ],
+  [
+    "a file included by name and by a pattern",
+    {
+      "main.bean": 'include "a/x.bean"\ninclude "a/*.bean"\n',
+      "a/x.bean": "",
+    },
+    ['main.bean:2 Duplicate filename parsed: "a/x.bean"'],
+  ],
+  [
+    "plugins that cannot run",
+    {
+      "main.bean":
+        'plugin "beancount.plugins.implicit_price"\nplugin "zerosums"\ninclude "p.bean"\n',
+      "p.bean": '\nplugin "my_plugins.custom"\nplugin "zerosums"\n',
+    },
+    [
+      'main.bean:2 Plugin not found: "zerosums"',
+      'main.bean:1 Plugin "beancount.plugins.implicit_price" is not one',
+      'p.bean:2 Plugin "my_plugins.custom" is not one Beancount.io can run',
+    ],
+  ],
+  [
+    "a posting that check_closing finds not closed",
+    {
+      "main.bean": `${CLOSING}include "sales.bean"\n`,
+      "sales.bean": closes("2026-03-01", 3) + closes("2026-02-01", 5),
+    },
+    [
+      "sales.bean:6 Balance failed for Assets:Broker: expected 0 ACME, got 4",
+      "sales.bean:2 Balance failed for Assets:Broker: expected 0 ACME, got 1",
+    ],
+  ],
+  [
+    "one beside a Fava plugin",
+    {
+      "main.bean": `${CLOSING}plugin "fava.plugins.link_documents"\n${closes("2026-02-01", 5)}`,
+    },
+    ["main.bean:9 Balance failed for Assets:Broker: expected 0 ACME, got 4"],
+  ],
+  [
+    "one of two that check_closing finds not closed",
+    {
+      "main.bean":
+        CLOSING +
+        closes("2026-02-01", 9) +
+        '2026-02-02 * "Buy"\n  Assets:Broker  9 ACME {10 USD}\n  Assets:Cash\n' +
+        closes("2026-03-01", 3),
+    },
+    ["null Balance failed for Assets:Broker: expected 0 ACME, got 6"],
+  ],
+  [
+    "a file name the engine makes up",
+    { "main.bean": 'plugin "check_option_expiry" "nonsense"\n' },
+    ["null Invalid configuration for check_option_expiry"],
+  ],
+];
+
+/**
+ * An error is on the line that causes it, or in no file, and never in one the
+ * ledger does not have (w23-routine/539). The engine puts a file included again
+ * on that file's first line, a cycle a pattern closes in a list file of this
+ * service, a plugin it cannot run nowhere, and `check_closing`'s in
+ * `<check_closing>`.
+ */
+async function verifyErrorPlaces(): Promise<void> {
+  for (const [name, files, expected] of PLACED_ERRORS) {
+    const { errors } = await parseLedgerFiles(files, "main.bean");
+    deepStrictEqual(
+      errors.map(({ file, line, message }, index) =>
+        `${file == null ? file : `${file}:${line}`} ${message}`.slice(
+          0,
+          expected[index]?.length,
+        ),
+      ),
+      expected,
+      name,
+    );
+    ok(!errors.some(({ message }) => /cargo|\0/u.test(message)), name);
+  }
+}
+
 /**
  * What this service adds to the engine on purpose: Beancount's order for one
  * day's entries, documents of the repository, account open dates in BQL, one
  * set of files for every read, strings read whole, pads that leave out a
  * transaction the engine could not book, a day's trades in two files booked by
- * line where the engine refuses one, and an account active again from an open
- * after its close.
+ * line where the engine refuses one, an account active again from an open
+ * after its close, and errors on the line that causes them.
  */
 export async function verifyKeptBehaviour(): Promise<void> {
   // One day reads by line, whichever file an entry is in.
@@ -601,5 +708,6 @@ export async function verifyKeptBehaviour(): Promise<void> {
   await verifyPadsBesideARefusal();
   await verifySameDayTrades();
   await verifyReopenedAccounts();
+  await verifyErrorPlaces();
   console.log("✓ the behaviour this service adds to the engine holds");
 }

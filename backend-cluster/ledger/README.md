@@ -4201,16 +4201,38 @@ refused a `**` inside a path part (`recursive wildcards must form a single path
 component`) and loaded none of the files (w21/657, w31-routine/247).
 
 The service reads a glob as Python does (`globToRegExp`, which also decides
-`source-files` and which non-`.bean` files are fetched), and `parseableFiles`
+`source-files` and which non-`.bean` files are fetched), and `openLedger`
 hands the engine each glob include of a loaded file as an include of a list
 file that names the files the glob reaches (`glob-includes.ts`), so what loads
 is what `source-files` lists. A pattern that reaches nothing still reads
 `include pattern "…" does not match any files` (stock: `File glob "…" does
-not match any files`) at its line. A pattern from the root (`/txns/*.bean`)
+not match any files`) at its line. One that reaches its own file, or another
+that includes it, is a cycle, reported at its line too. A pattern from the root (`/txns/*.bean`)
 reads from the ledger's root, as a path from the root does. `yarn
 verify:rustledger` pins stock's files, balances and errors, and fails its
 raw-engine check once the engine's `*` stops matching `/`, the cue to delete
 the rewrite and this section.
+
+## Errors: the file and line they name
+
+An error names a file of the ledger and a line in it, or no file: the apps open
+that line. The engine gives some errors no place or a wrong one, and
+`withErrorPlaces` (`error-places.ts`) finds it in the sources, which it reads
+again only for a ledger with such an error (w23-routine/539):
+
+- `Duplicate filename parsed: "…"`, for a file included again: on the later
+  include in the order the files load, by name or by pattern. The engine says
+  line 1 of the repeated file.
+- `Plugin not found: "…"` and `Plugin "…" is not one Beancount.io can run`: on
+  the `plugin` line. The engine gives no place, and for the second advises
+  installing its own program, which nobody can do here.
+- `check_closing`'s `Balance failed for …`: on the posting marked `closing:`.
+  The engine names a file `<check_closing>`. Its error has no date, so where
+  only some of the marked postings of one account and currency fail, it has no
+  file.
+
+Any other file the ledger does not have is left out. `yarn verify:rustledger`
+(`scripts/kept-behaviour.ts`) checks each on the live engine.
 
 ## Includes: nesting depth
 

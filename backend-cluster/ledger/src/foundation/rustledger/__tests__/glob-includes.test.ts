@@ -164,11 +164,11 @@ describe("a glob include is handed to the engine as Beancount loads it", () => {
     expect(parseable["main.bean"]!.split("\n")).toEqual([
       "2026-01-01 open Assets:Cash USD",
       "2026-01-01 open Expenses:Food",
-      'include "/\0include-glob-0" ; all of them',
+      'include "/\0include-glob-3-0" ; all of them',
       'include "\0txns/nothing[*].bean"',
       "",
     ]);
-    expect(parseable["\0include-glob-0"]).toBe(
+    expect(parseable["\0include-glob-3-0"]).toBe(
       [
         'include "txns/[[]x].bean"',
         'include "txns/b\\\\s.bean"',
@@ -388,14 +388,17 @@ describe("withGlobIncludesRead", () => {
 
   it("names an unmatched pattern as written and leaves out the list files", () => {
     expect(
-      withGlobIncludesRead([
-        error(
-          'include pattern "\0../t[*][[]][?]/[*][*].bean" does not match any files',
-        ),
-        error(
-          'Duplicate filename parsed: "main.bean" (include cycle: main.bean -> \0include-glob-0 -> main.bean)',
-        ),
-      ]).map((read) => read.message),
+      withGlobIncludesRead(
+        [
+          error(
+            'include pattern "\0../t[*][[]][?]/[*][*].bean" does not match any files',
+          ),
+          error(
+            'Duplicate filename parsed: "main.bean" (include cycle: main.bean -> \0include-glob-3-1 -> main.bean)',
+          ),
+        ],
+        {},
+      ).map((read) => read.message),
     ).toEqual([
       'include pattern "../t*[]?/**.bean" does not match any files',
       'Duplicate filename parsed: "main.bean" (include cycle: main.bean -> main.bean)',
@@ -405,33 +408,42 @@ describe("withGlobIncludesRead", () => {
   // w23-routine/533: a target that is a pattern only for its folder's name.
   it("names a file the engine looked for behind the NUL", () => {
     expect(
-      withGlobIncludesRead([
-        error(
-          "failed to read file b [1]/\0y/x.bean: file not found in virtual filesystem: b [1]/\0y/x.bean",
-        ),
-      ]).map((read) => read.message),
+      withGlobIncludesRead(
+        [
+          error(
+            "failed to read included file b [1]/\0y/x.bean: file not found in virtual filesystem: b [1]/\0y/x.bean",
+          ),
+        ],
+        {},
+      ).map((read) => read.message),
     ).toEqual(['include pattern "y/x.bean" does not match any files']);
   });
 
-  // w23-routine/534: `file` was `\0include-glob-0`, at a line of that file.
-  it("leaves no error in a list file", () => {
+  // `file` was the list file's key, at a line of that file (w23-routine/539).
+  it("puts a cycle a pattern closes on the pattern's include", () => {
+    const files = {
+      "main.bean": 'include "a/index.bean"\n',
+      "a/index.bean": '\ninclude "x.bean"\ninclude "*.bean"\n',
+      "a/x.bean": "",
+    };
+    const listed = Object.keys(withGlobIncludesListed(files, "main.bean"));
     const inList = {
       ...error(
-        'Duplicate filename parsed: "main.bean" (include cycle: main.bean -> \0include-glob-0 -> main.bean)',
+        `Duplicate filename parsed: "a/index.bean" (include cycle: main.bean -> a/index.bean -> ${listed.at(-1)} -> a/index.bean)`,
       ),
-      file: "\0include-glob-0",
-      line: 2,
+      file: listed.at(-1)!,
+      line: 1,
       column: 1,
-      end_line: 3,
+      end_line: 2,
       end_column: 1,
     };
-    expect(withGlobIncludesRead([inList])).toEqual([
+    expect(withGlobIncludesRead([inList], files)).toEqual([
       {
         ...inList,
         message:
-          'Duplicate filename parsed: "main.bean" (include cycle: main.bean -> main.bean)',
-        file: null,
-        line: null,
+          'Duplicate filename parsed: "a/index.bean" (include cycle: main.bean -> a/index.bean -> a/index.bean)',
+        file: "a/index.bean",
+        line: 3,
         column: null,
         end_line: null,
         end_column: null,
@@ -441,6 +453,6 @@ describe("withGlobIncludesRead", () => {
 
   it("returns errors that name no list file as they are", () => {
     const errors = [error('Duplicate filename parsed: "txns/a.bean"')];
-    expect(withGlobIncludesRead(errors)).toBe(errors);
+    expect(withGlobIncludesRead(errors, {})).toBe(errors);
   });
 });
