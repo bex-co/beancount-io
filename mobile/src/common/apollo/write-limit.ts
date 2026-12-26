@@ -4,8 +4,7 @@ import {
   type FetchResult,
   type GraphQLRequest,
 } from "@apollo/client";
-import { afterLimit, TICK_MS } from "../after-limit";
-import { TOKEN_LIMIT_MS } from "../oauth/token-manager";
+import { afterLimit } from "../after-limit";
 import { isLedgerWrite, MAY_LAND_FOR_MS } from "./unconfirmed-writes";
 
 /**
@@ -15,13 +14,6 @@ import { isLedgerWrite, MAY_LAND_FOR_MS } from "./unconfirmed-writes";
  * says more, comes first.
  */
 const WRITE_LIMIT_MS = MAY_LAND_FOR_MS + 10_000;
-
-/**
- * The longest a write takes, however it ends: a token, another when the server
- * refuses that one (which it does at once), then the answer.
- */
-export const LONGEST_WRITE_MS =
-  2 * TOKEN_LIMIT_MS + WRITE_LIMIT_MS + 3 * TICK_MS;
 
 /**
  * The other mutations whose form holds Back until they settle: Create Ledger

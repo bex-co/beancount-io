@@ -62,7 +62,6 @@ import { LedgerOpening, useLedgerGuard } from "@/components/ledger-guard";
 import { TextInputModal } from "@/components/text-input-modal";
 import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
 import { MAY_LAND_FOR_MS } from "@/common/apollo/unconfirmed-writes";
-import { LONGEST_WRITE_MS } from "@/common/apollo/write-limit";
 import { haptics } from "@/common/haptics";
 import { settleWithin, waitForReadBack } from "@/common/settle-within";
 import { CONNECTION_TIMEOUT_MS } from "@/common/oauth/discovery";
@@ -859,9 +858,6 @@ export function LedgerFileBrowserScreen(): JSX.Element {
       const dismissSaving = toast.showToast({
         message: t("saving"),
         type: "loading",
-        // Two writes in a row, the file and its include, and short reads around
-        // them. Those have no time limit, so this toast needs one.
-        duration: 2 * LONGEST_WRITE_MS + 30_000,
       });
       setCreating(true);
       setCreateLedger(null);

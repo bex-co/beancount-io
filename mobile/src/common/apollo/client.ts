@@ -4,6 +4,7 @@ import { setContext } from "@apollo/client/link/context";
 import { getEndpoint } from "@/common/request";
 import { onErrorLink } from "@/common/apollo/error-handling";
 import { refusedAccessLink } from "@/common/apollo/refused-access";
+import { readLimitLink } from "@/common/apollo/read-limit";
 import { serverAnswerLink } from "@/common/apollo/server-answers";
 import { unconfirmedWriteLink } from "@/common/apollo/unconfirmed-writes";
 import { writeLimitLink } from "@/common/apollo/write-limit";
@@ -32,9 +33,10 @@ const link = middlewareLink.concat(
     serverAnswerLink,
     refusedAccessLink(cache),
     onErrorLink,
-    // Next to the request: a write sent again with a new token gets the full
-    // time, and Apollo's error link does not pass on that one is dropped.
+    // Next to the request: one sent again with a new token gets the full time,
+    // and Apollo's error link does not pass on that one is dropped.
     writeLimitLink,
+    readLimitLink,
     new HttpLink({
       // HttpLink accepts a URI resolver. Reading it per operation makes a
       // runtime server change effective without recreating Apollo providers.

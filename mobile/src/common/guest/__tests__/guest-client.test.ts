@@ -16,6 +16,8 @@ import {
   DeleteLedgerEntrySourceSliceDocument,
 } from "../../../generated-graphql/graphql";
 import { createGuestClient } from "../guest-client";
+import { settle, installAppClock } from "../../__tests__/fixtures/app-clock";
+import { READ_LIMIT_MS } from "../../apollo/read-limit";
 
 const query = gql`
   query GetLedger($ledgerId: String!) {
@@ -357,6 +359,31 @@ describe("guest read isolation", () => {
       client.query({ query, variables, fetchPolicy: "network-only" }),
     );
     expect(failures).toEqual(["unavailable", "connection"]);
+  });
+
+  // w23-routine/559: the fetch's own 15 seconds end with the headers.
+  describe("an answer that stops in the middle", () => {
+    const { pass } = installAppClock();
+
+    it("ends the read, and keeps the example that is on screen", async () => {
+      await client.query({ query, variables });
+      globalThis.fetch = async () =>
+        ({
+          status: 200,
+          headers: new Headers({ "content-type": "application/json" }),
+          text: () => new Promise<string>(() => {}),
+        }) as Response;
+      let ended = false;
+      client
+        .query({ query, variables, fetchPolicy: "network-only" })
+        .catch(() => (ended = true));
+      await settle();
+      await pass(READ_LIMIT_MS / 1_000);
+      expect(ended).toBe(false);
+      await pass(5);
+      expect(ended).toBe(true);
+      expect(failures).toEqual([]);
+    });
   });
 
   it("cannot populate a replacement client with a late old response", async () => {

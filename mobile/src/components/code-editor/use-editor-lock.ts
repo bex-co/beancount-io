@@ -3,9 +3,8 @@ import { settleWithin } from "@/common/settle-within";
 import type { EditorRecovery } from "./editor-recovery";
 
 /**
- * How long Copy & Reload waits for the new version. iOS gives a request up
- * after a minute without an answer and Android never does, and the editor takes
- * no typing meanwhile.
+ * How long Copy & Reload waits for the new version. A read goes on for longer
+ * (`READ_LIMIT_MS`), and the editor takes no typing meanwhile.
  */
 export const RELOAD_TIMEOUT_MS = 60_000;
 

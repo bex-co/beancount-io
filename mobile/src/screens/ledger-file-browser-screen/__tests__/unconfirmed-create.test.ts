@@ -148,7 +148,6 @@ const modules = {
   "@/common/ledger-refusal": refusal,
   "@/common/ledger-conflict": conflict,
   "@/common/apollo/unconfirmed-writes": { MAY_LAND_FOR_MS: 90_000 },
-  "@/common/apollo/write-limit": { LONGEST_WRITE_MS: 175_000 },
   "@/generated-graphql/graphql": {
     useGetLedgerDirContentQuery: () => ({ data: onScreen, loading: false }),
     useCreateLedgerFileMutation: () => [
@@ -217,11 +216,12 @@ const INCLUDED = 'option "title" "x"\ninclude "trip.bean"\n';
 const UNTOUCHED = 'option "title" "x"\n';
 
 describe("New File when the answer to the create is lost", () => {
-  it("says Saving… for as long as the file and its include can take", async () => {
+  it("says Saving… until the file and its include are done", async () => {
     screen.openDialog().onConfirm("trip");
     const [saving] = screen.toasts();
     expect(saving!.message).toBe("saving");
-    expect(saving!.duration! >= 2 * 175_000).toBe(true);
+    // Stays up until it is dismissed (`toastDuration`).
+    expect([saving!.type, saving!.duration]).toEqual(["loading", undefined]);
     await rest();
     expect(screen.messages()).toEqual(["ledgerCreateFileSuccess"]);
   });

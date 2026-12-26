@@ -35,7 +35,7 @@ let ledger: string;
 let readOnly: string[];
 let filtered: string[];
 let replaced: rewrite.ShownRoute[];
-let checks: ((readable?: boolean) => void)[];
+let checks: ((readable?: boolean, error?: Error) => void)[];
 let session: { userId: string; serverUrl: string } | null;
 let browsed: string[];
 let vars: Record<string, unknown>;
@@ -266,10 +266,10 @@ function mount() {
   const client = {
     query: () =>
       new Promise((resolve, reject) =>
-        checks.push((readable = true) =>
+        checks.push((readable = true, error = new Error("FORBIDDEN")) =>
           readable
             ? resolve({ data: { getLedger: { id: serverId } } })
-            : reject(new Error("FORBIDDEN")),
+            : reject(error),
         ),
       ),
   };
@@ -533,6 +533,35 @@ describe("a screen opened while a ledger link is still opening", () => {
     go("/");
     await settle();
     expect(shown.pathname).toBe("/");
+  });
+});
+
+// w23-routine/559: a check on a dead connection ends after two minutes.
+describe("a ledger link whose check got no answer", () => {
+  const BOB = `${ORIGIN}/ledger/bob/taxes/budget`;
+  const noAnswer = async () => {
+    await settle();
+    checks.shift()!(
+      false,
+      Object.assign(new Error(), { networkError: new Error("no answer") }),
+    );
+    await settle();
+  };
+
+  it("does not bring up the browser over what the user went on to", async () => {
+    receive(BOB);
+    go("/reports");
+    const before = stack;
+    await noAnswer();
+    expect(browsed).toEqual([]);
+    expect(stack).toBe(before);
+    expect(ledger).toBe("alice/books");
+  });
+
+  it("still opens the browser for a user who waits on the link's page", async () => {
+    receive(BOB);
+    await noAnswer();
+    expect(browsed).toEqual([BOB]);
   });
 });
 

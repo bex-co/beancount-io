@@ -24,8 +24,9 @@ export async function settleWithin<T>(
 /**
  * How long a screen waits for the reads after its own write. A ledger of 37,000
  * transactions is read back in about 4 seconds, so the wait nearly always ends
- * with the list up to date (w21/193). A read has no limit of its own: over a
- * connection that went dead, the form was held for good (w23-routine/556).
+ * with the list up to date (w21/193). A read itself goes on for minutes over a
+ * connection that went dead (`READ_LIMIT_MS`), and held the form as long
+ * (w23-routine/556).
  */
 const READ_BACK_WAIT_MS = 10_000;
 

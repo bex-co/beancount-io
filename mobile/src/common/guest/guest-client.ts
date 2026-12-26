@@ -7,6 +7,7 @@ import {
 } from "@apollo/client";
 import { onError } from "@apollo/client/link/error";
 import { getMainDefinition } from "@apollo/client/utilities";
+import { readLimitLink } from "../apollo/read-limit";
 import { endpointFor } from "../server-url-validation";
 import {
   EXAMPLE_IDS,
@@ -138,6 +139,8 @@ export function createGuestClient(
         const failure = guestReadFailure(error);
         if (flagsSession(failure, anythingLoaded)) onFailure?.(failure);
       }),
+      // The 15 seconds below end with the headers; this bounds the rest.
+      readLimitLink,
       new HttpLink({
         uri: endpointFor(serverUrl, "api-gateway/"),
         credentials: "omit",

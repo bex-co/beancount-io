@@ -128,7 +128,9 @@ export async function openScreenLink(
  * then navigate. On failure leave the current selection intact and open the
  * original URL in the browser. A `push` whose check got no answer stays put
  * instead, for its caller to say so: that says nothing about the ledger, and
- * the browser would be as offline.
+ * the browser would be as offline. So does an incoming link the user has moved
+ * on from: that check can take minutes, and the browser came up over whatever
+ * they were doing by then (w23-routine/559).
  */
 export async function openAppLinkTarget(args: {
   client: ApolloClient<object>;
@@ -180,7 +182,7 @@ export async function openAppLinkTarget(args: {
     target = canonicalAppLinkTarget(target, data?.getLedger?.id);
   } catch (error) {
     if (!isCurrentSession()) return { ok: false, reason: "aborted" };
-    if (!incoming && (error as ApolloError).networkError) {
+    if ((error as ApolloError).networkError && (!incoming || hasMovedOn())) {
       return { ok: false, reason: "unreachable" };
     }
     if (handedToBrowser.size > 50) handedToBrowser.clear();

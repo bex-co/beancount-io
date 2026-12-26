@@ -22,7 +22,7 @@ import {
 import { settle, installAppClock } from "../../__tests__/fixtures/app-clock";
 import type { OAuthSession } from "../../oauth/session-record";
 import { OAuthTokenManager } from "../../oauth/token-manager";
-import { LONGEST_WRITE_MS, writeLimitLink } from "../write-limit";
+import { writeLimitLink } from "../write-limit";
 
 /**
  * w23-routine/552: a save whose answer never came held the form for good.
@@ -248,6 +248,11 @@ describe("which operations have a limit", () => {
 });
 
 describe("a write that waits for a new token", () => {
+  /**
+   * A token, another when the server refuses that one (which it does at once),
+   * then the answer, and a look at the clock late for each.
+   */
+  const LONGEST_WRITE_MS = 2 * 30_000 + 100_000 + 3 * 5_000;
   const session: OAuthSession = {
     kind: "oauth",
     serverUrl: "https://books.example.test/",

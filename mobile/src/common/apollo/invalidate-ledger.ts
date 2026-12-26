@@ -36,6 +36,7 @@ import {
 } from "@apollo/client";
 import type { ApolloClient, ObservableQuery } from "@apollo/client";
 import { canonicalStringify, print } from "@apollo/client/utilities";
+import { readLimitError } from "./read-limit";
 
 /**
  * How much of the ledger a write touched.
@@ -202,13 +203,17 @@ export function createInvalidationGuard(persistor: {
  * row stayed listed (w21/904). Only these reads skip deduplication; the
  * screens' own co-mounted queries still share one request (w21/975).
  */
-function readBack(observableQuery: ObservableQuery): Promise<unknown> {
+function readBack(
+  observableQuery: ObservableQuery,
+  failedAs?: Error,
+): Promise<unknown> {
   return observableQuery.reobserve(
     {
       fetchPolicy: "network-only",
       pollInterval: 0,
       context: {
         ...observableQuery.options.context,
+        failedAs,
         queryDeduplication: false,
       },
     },
@@ -266,7 +271,10 @@ export async function invalidateLedgerData(
     // lands in the cache instead of each going back to the network for it.
     // Two kinds still read for themselves: a watcher with a pre-write request
     // in flight, and, if the shared read-back fails, each of the rest, so
-    // every screen reports the failure as it did when each read alone.
+    // every screen reports the failure as it did when each read alone. One
+    // that got no answer in time fails them all with it: a request per row
+    // would go out over the same dead connection, and saving would stay on
+    // hold for as long again (w23-routine/559).
     const readBacks = new Map<string, Promise<unknown>>();
     const pending: Promise<unknown>[] = [];
     await client.refetchQueries({
@@ -295,7 +303,11 @@ export async function invalidateLedgerData(
         } else if (hasRequestInFlight(observableQuery)) {
           pending.push(readBack(observableQuery));
         } else {
-          pending.push(shared.catch(() => readBack(observableQuery)));
+          pending.push(
+            shared.catch((error: unknown) =>
+              readBack(observableQuery, readLimitError(error)),
+            ),
+          );
         }
         return false;
       },

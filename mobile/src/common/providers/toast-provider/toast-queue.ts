@@ -22,7 +22,7 @@ export const MAX_ERROR_TOAST_DURATION = 8000;
  * A "loading" toast says that work is in progress, and `runLedgerWrite`
  * dismisses it when that work ends. The default two seconds, and then a cap of
  * 60, hid "Saving…" while the form still waited for a slow write (w21/299,
- * w23-routine/552). A caller whose work might never end names a duration.
+ * w23-routine/552).
  */
 export const toastDuration = (
   message: Omit<ToastMessage, "id">,

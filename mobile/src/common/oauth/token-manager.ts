@@ -17,7 +17,7 @@ const REFRESH_SKEW_MS = 60_000;
  * went dead after the refresh left, every request was held for good
  * (w23-routine/555).
  */
-export const TOKEN_LIMIT_MS = 30_000;
+const TOKEN_LIMIT_MS = 30_000;
 
 export class OAuthRefreshError extends Error {
   constructor(readonly terminal: boolean) {

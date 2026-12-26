@@ -6,6 +6,7 @@ import * as apollo from "@apollo/client";
 import * as apolloContext from "@apollo/client/link/context";
 import { buildAuthHeaders } from "../auth-headers";
 import * as authErrorLink from "../auth-error-link";
+import * as readLimit from "../read-limit";
 import * as refusedAccess from "../refused-access";
 import * as unconfirmedWrites from "../unconfirmed-writes";
 import * as writeLimit from "../write-limit";
@@ -62,6 +63,7 @@ describe("Apollo requests", () => {
       "@/common/apollo/server-answers": { serverAnswerLink: passThrough },
       "@/common/apollo/unconfirmed-writes": unconfirmedWrites,
       "@/common/apollo/write-limit": writeLimit,
+      "@/common/apollo/read-limit": readLimit,
       "@/common/apollo/cache": { cache: new apollo.InMemoryCache() },
       "@/common/apollo/default-options": { APOLLO_DEFAULT_OPTIONS: {} },
       "@/common/oauth/oauth-token-manager": {
@@ -218,7 +220,7 @@ describe("Apollo requests", () => {
     refreshToken: `refresh-${userId}`,
   });
 
-  // w23-routine/552, 555: whichever hop never answers, the request ends, and
+  // w23-routine/552, 555, 559: whichever hop never answers, the request ends, and
   // once the app has said so nothing of it is sent any more.
   describe("that no one answers", () => {
     const { pass } = installAppClock();
@@ -357,7 +359,7 @@ describe("Apollo requests", () => {
       });
     });
 
-    it("end a read that waits for a token, as offline", async () => {
+    it("end a read, as offline", async () => {
       expect(await send(READ, "token")).toEqual({
         message: "ledgerWriteOffline",
         sent: 0,
@@ -370,6 +372,20 @@ describe("Apollo requests", () => {
         sent: 1,
         sentLater: 0,
         aborted: false,
+        noted: 0,
+      });
+      expect(await send(READ, "answer")).toEqual({
+        message: "ledgerWriteUnconfirmed",
+        sent: 1,
+        sentLater: 0,
+        aborted: true,
+        noted: 0,
+      });
+      expect(await send(READ, "replay")).toEqual({
+        message: "ledgerWriteUnconfirmed",
+        sent: 2,
+        sentLater: 0,
+        aborted: true,
         noted: 0,
       });
     });
