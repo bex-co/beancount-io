@@ -86,9 +86,18 @@ export function limitChanges(
 }
 
 function addInterval(at: Date, interval: BillingInterval): Date {
+  // One billing period on, clamped to the target month's last day, as
+  // Stripe ends the period: a bare `setUTCMonth` on Jan 31 rolls into
+  // Mar 3, and Feb 29 yearly into Mar 1, previewing a next charge days
+  // after the one Stripe will make.
+  const day = at.getUTCDate();
   const next = new Date(at);
+  next.setUTCDate(1);
   if (interval === "year") next.setUTCFullYear(next.getUTCFullYear() + 1);
   else next.setUTCMonth(next.getUTCMonth() + 1);
+  const lastDay = new Date(0);
+  lastDay.setUTCFullYear(next.getUTCFullYear(), next.getUTCMonth() + 1, 0);
+  next.setUTCDate(Math.min(day, lastDay.getUTCDate()));
   return next;
 }
 
