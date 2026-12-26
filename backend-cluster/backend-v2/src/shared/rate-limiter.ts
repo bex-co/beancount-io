@@ -162,12 +162,22 @@ export function isRateLimited(
   key: string,
   options: { windowMs?: number; max?: number } = {},
 ): boolean {
+  return rateLimitCount(key, options) >= (options.max || 100);
+}
+
+/**
+ * How many times `checkRateLimit` has charged this key in its current window,
+ * which is what `isRateLimited` compares with `max`. Counts nothing; the same
+ * options select the same bucket.
+ */
+export function rateLimitCount(
+  key: string,
+  options: { windowMs?: number; max?: number } = {},
+): number {
   const windowMs = options.windowMs || 60 * 1000;
   const max = options.max || 100;
   const entry = rateLimitStores.get(storeKeyFor(windowMs, max))?.[key];
-  return (
-    entry !== undefined && entry.resetTime > Date.now() && entry.count >= max
-  );
+  return entry !== undefined && entry.resetTime > Date.now() ? entry.count : 0;
 }
 
 /**

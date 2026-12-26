@@ -1,7 +1,6 @@
 import { EventEmitter } from "node:events";
 import { BaseAgent, Client, utils } from "ssh2";
 import type {
-  ClientInfo,
   Connection,
   IdentityCallback,
   ParsedKey,
@@ -10,6 +9,7 @@ import type {
   SignCallback,
 } from "ssh2";
 import { SshProxyServer } from "../ssh-proxy-server";
+import { appearFrom } from "./proxy-harness";
 import { generateTestKeyPair } from "./test-keys";
 import { sshFingerprint } from "../ssh-authenticator";
 import { SshAuthenticator } from "../ssh-authenticator";
@@ -146,14 +146,22 @@ function offerKeys(port: number, privateKeys: string[]): Promise<boolean> {
 /**
  * An agent that declines to sign with its first `declines` keys, as one does
  * when a hardware key is left untouched or an approval prompt is dismissed:
- * the server has accepted the key, and the client never signs with it.
+ * the server has accepted the key, and the client never signs with it. With
+ * `stall`, it never answers for the next key either, as one still waiting for
+ * a touch does, so the connection stays open holding every key it offered.
  */
 class DecliningAgent extends BaseAgent<ParsedKey> {
+  /** Resolves once the agent is asked to sign with the key it stalls on. */
+  readonly stalled: Promise<void>;
+  private onStall!: () => void;
+
   constructor(
     private readonly keys: ParsedKey[],
     private readonly declines: number,
+    private readonly stall = false,
   ) {
     super();
+    this.stalled = new Promise((resolve) => (this.onStall = resolve));
   }
   getIdentities(cb: IdentityCallback<ParsedKey>): void {
     cb(undefined, this.keys);
@@ -164,8 +172,34 @@ class DecliningAgent extends BaseAgent<ParsedKey> {
       k.getPublicSSH().equals(key.getPublicSSH()),
     );
     if (index < this.declines) cb(new Error("declined to sign"));
+    else if (this.stall) this.onStall();
     else cb(undefined, this.keys[index].sign(data));
   }
+}
+
+/** A client connecting with an agent that holds `privateKeys`. */
+function agentClient(
+  port: number,
+  privateKeys: string[],
+  declines: number,
+  stall = false,
+): { client: Client; agent: DecliningAgent } {
+  const agent = new DecliningAgent(
+    privateKeys.map((key) => utils.parseKey(key) as ParsedKey),
+    declines,
+    stall,
+  );
+  const client = new Client();
+  // A refusal surfaces as an error and then a close; only the close matters.
+  client.on("error", () => {});
+  client.connect({
+    host: "127.0.0.1",
+    port,
+    readyTimeout: 5000,
+    username: "git",
+    agent,
+  });
+  return { client, agent };
 }
 
 /**
@@ -178,22 +212,13 @@ function offerFromAgent(
   declines: number,
   onReady: (client: Client) => void = (client) => client.end(),
 ): Promise<boolean> {
-  const keys = privateKeys.map((key) => utils.parseKey(key) as ParsedKey);
+  const { client } = agentClient(port, privateKeys, declines);
   return new Promise((resolve) => {
-    const client = new Client();
     client.once("ready", () => {
       resolve(true);
       onReady(client);
     });
-    client.on("error", () => {});
     client.once("close", () => resolve(false));
-    client.connect({
-      host: "127.0.0.1",
-      port,
-      readyTimeout: 5000,
-      username: "git",
-      agent: new DecliningAgent(keys, declines),
-    });
   });
 }
 
@@ -235,10 +260,7 @@ describe("SshProxyServer", () => {
     const made = makeServer(indexed);
     server = made.server;
     // eslint-disable-next-line no-restricted-syntax -- SshProxyServer.listen() binds 0.0.0.0 itself; unlike a hostless listen, that IPv4 wildcard is not handed a port held on 127.0.0.1.
-    await server.listen();
-    port = (
-      server as unknown as { server: { address(): { port: number } } }
-    ).server.address().port;
+    port = await server.listen();
     return made;
   }
 
@@ -466,16 +488,6 @@ describe("SshProxyServer", () => {
   // would assert nothing this file is about.
 
   describe("authentication limits", () => {
-    /** Makes the next connections appear to come from `ip`. */
-    function appearFrom(ip: string): () => void {
-      const ssh = (server as unknown as { server: Server }).server;
-      const rewrite = (_client: Connection, info: ClientInfo) => {
-        info.ip = ip;
-      };
-      ssh.prependListener("connection", rewrite);
-      return () => ssh.removeListener("connection", rewrite);
-    }
-
     const unheldKeys = (n: number) =>
       Array.from(
         { length: n },
@@ -550,7 +562,7 @@ describe("SshProxyServer", () => {
       const { lookups } = await start("user-1");
       const [unheld] = unheldKeys(1);
 
-      const restore = appearFrom("198.51.100.7");
+      const restore = appearFrom(server, "198.51.100.7");
       for (let i = 0; i < 61; i++) await offerKeys(port, [unheld]);
       restore();
       expect(lookups).toHaveBeenCalledTimes(60);
@@ -562,7 +574,7 @@ describe("SshProxyServer", () => {
       const { lookups } = await start("user-1");
       const [unheld] = unheldKeys(1);
       const offerFrom = async (ip: string, keys: string[]) => {
-        const restore = appearFrom(ip);
+        const restore = appearFrom(server, ip);
         try {
           return await offerKeys(port, keys);
         } finally {
@@ -603,7 +615,7 @@ describe("SshProxyServer", () => {
       it("stops looking keys up for an address past 60 connections that closed without signing", async () => {
         const { lookups } = await start("user-1");
 
-        const restore = appearFrom("198.51.100.7");
+        const restore = appearFrom(server, "198.51.100.7");
         for (let i = 0; i < 70; i++)
           expect(await acceptedButUnsigned()).toBe(false);
         expect(lookups).toHaveBeenCalledTimes(60);
@@ -714,6 +726,67 @@ describe("SshProxyServer", () => {
 
           expect(await offerFromAgent(port, agentKeys, 9)).toBe(true);
           expect(lookups).toHaveBeenCalledTimes(10);
+        }, 30_000);
+
+        /**
+         * Opens a connection whose agent declines the first `declines` of
+         * `agentKeys` and never answers for the next, and resolves once the
+         * server has accepted that one too. The connection stays open.
+         */
+        async function holdUnsigned(agentKeys: string[], declines: number) {
+          serverClosed.push(nextConnectionClosed());
+          const { client, agent } = agentClient(
+            port,
+            agentKeys,
+            declines,
+            true,
+          );
+          open.push(client);
+          client.once("close", () => (closedEarly += 1));
+          await agent.stalled;
+        }
+        let open: Client[] = [];
+        let serverClosed: Promise<void>[] = [];
+        let closedEarly = 0;
+        // Until the server has seen them close: their keys are charged then,
+        // and must not land in the next test's buckets.
+        afterEach(async () => {
+          for (const client of open) client.destroy();
+          await Promise.all(serverClosed);
+          open = [];
+          serverClosed = [];
+          closedEarly = 0;
+        });
+
+        it("counts keys held accepted without a signature on open connections against the address, before any closes", async () => {
+          const { lookups, agentKeys } = await startHolding(9);
+
+          // Ten accepted keys on each of six open connections: the limit.
+          for (let i = 0; i < 6; i++) await holdUnsigned(agentKeys, 9);
+          expect(lookups).toHaveBeenCalledTimes(60);
+
+          expect(await offerKeys(port, [clientKey.privateKey])).toBe(false);
+          expect(lookups).toHaveBeenCalledTimes(60);
+          expect(closedEarly).toBe(0);
+        }, 30_000);
+
+        it("stops counting a connection's declined keys once it signs in, though it stays open", async () => {
+          const { lookups, agentKeys } = await startHolding(9);
+
+          // Seven open connections, each signed in after declining nine keys:
+          // 63 such keys, past the limit if they still counted.
+          for (let i = 0; i < 7; i++) {
+            serverClosed.push(nextConnectionClosed());
+            expect(
+              await offerFromAgent(port, agentKeys, 9, (client) =>
+                open.push(client),
+              ),
+            ).toBe(true);
+          }
+          expect(lookups).toHaveBeenCalledTimes(70);
+
+          expect(await offerKeys(port, [clientKey.privateKey])).toBe(true);
+          expect(lookups).toHaveBeenCalledTimes(71);
         }, 30_000);
 
         it("lets a user whose agent signs with the last of six held keys run ten git operations a minute", async () => {

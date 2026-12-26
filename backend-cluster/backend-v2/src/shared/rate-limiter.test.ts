@@ -4,6 +4,7 @@ import {
   checkRateLimit,
   countRateLimitEntries,
   isRateLimited,
+  rateLimitCount,
 } from "./rate-limiter";
 import { logger } from "./logger";
 import { RateLimitedError } from "@/shared/errors";
@@ -420,6 +421,32 @@ describe("rate-limiter", () => {
         false,
       );
       expect(isRateLimited("other-key", opts)).toBe(false);
+    });
+  });
+
+  describe("rateLimitCount", () => {
+    const opts = { max: 3, windowMs: 1000 };
+
+    it("counts the charges in the key's window, past max too, without adding one", () => {
+      expect(rateLimitCount("count-key", opts)).toBe(0);
+      checkRateLimit("count-key", opts);
+      checkRateLimit("count-key", opts);
+      expect(rateLimitCount("count-key", opts)).toBe(2);
+      expect(rateLimitCount("count-key", opts)).toBe(2);
+
+      checkRateLimit("count-key", opts);
+      expect(() => checkRateLimit("count-key", opts)).toThrow(RateLimitedError);
+      expect(rateLimitCount("count-key", opts)).toBe(4);
+    });
+
+    it("is zero once the window has passed, and for another bucket", () => {
+      checkRateLimit("count-reset-key", opts);
+      expect(
+        rateLimitCount("count-reset-key", { max: 4, windowMs: 1000 }),
+      ).toBe(0);
+
+      jest.advanceTimersByTime(1001);
+      expect(rateLimitCount("count-reset-key", opts)).toBe(0);
     });
   });
 

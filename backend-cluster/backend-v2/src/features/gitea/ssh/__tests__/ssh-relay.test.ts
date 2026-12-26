@@ -10,7 +10,7 @@ import { Client } from "ssh2";
 import type { ClientChannel, Connection } from "ssh2";
 import { TTL } from "@/shared/cache";
 import { RequestSplitter } from "../git-http-bridge";
-import { startProxy, type Harness } from "./proxy-harness";
+import { connectClient, startProxy, type Harness } from "./proxy-harness";
 import { buildRejectionReport } from "@/features/gitea/api/git-proxy-handler";
 
 jest.mock("@/shared/logger", () => ({
@@ -93,27 +93,6 @@ async function startFakeGitea(): Promise<FakeGitea> {
   state.port = (server.address() as { port: number }).port;
   state.close = () => new Promise((r) => server.close(() => r()));
   return state as FakeGitea;
-}
-
-/** Signs in once, for tests that open several channels on one connection. */
-async function connectClient(harness: Harness): Promise<Client> {
-  const client = new Client();
-  await new Promise<void>((resolve, reject) => {
-    client.once("error", reject);
-    client.once("ready", () => {
-      client.removeListener("error", reject);
-      client.on("error", () => {});
-      resolve();
-    });
-    client.connect({
-      host: "127.0.0.1",
-      port: harness.port,
-      username: "git",
-      privateKey: harness.clientKey.privateKey,
-      readyTimeout: 5000,
-    });
-  });
-  return client;
 }
 
 const UPLOAD = "git-upload-pack '/alice/ledger.git'";
@@ -839,6 +818,54 @@ describe("SSH to HTTP bridge", () => {
       expect(stdout.toString()).toMatch(/first,last$/);
       expect(closed).toBe(false);
       client.end();
+    });
+  });
+
+  describe("a signed-in connection with no session open", () => {
+    // Long enough that a loaded runner opens a session well inside it.
+    const IDLE = 500;
+
+    beforeEach(async () => {
+      await proxy.close();
+      proxy = await startProxy(gitea.port, { idleMs: IDLE });
+    });
+
+    it("is closed once the idle period passes", async () => {
+      const client = await connectClient(proxy);
+      await new Promise<void>((resolve) =>
+        client.once("close", () => resolve()),
+      );
+    });
+
+    it("is never closed while a session is open, however long it runs, and is once it closes", async () => {
+      let reply: ServerResponse | null = null;
+      gitea.onPost = (req, res) => {
+        req.resume();
+        res.writeHead(200);
+        res.write("first,");
+        reply = res;
+      };
+      const client = await connectClient(proxy);
+      let closed = false;
+      const connectionClosed = new Promise<void>((resolve) =>
+        client.once("close", () => {
+          closed = true;
+          resolve();
+        }),
+      );
+      const channel = await openExec(client);
+      const result = outcome(channel);
+      channel.end(pkt("want cafe\n") + "0000" + pkt("done\n"));
+      await until(() => result.live().endsWith("first,"));
+
+      // Three idle periods into the transfer.
+      await new Promise((resolve) => setTimeout(resolve, 3 * IDLE));
+      expect(closed).toBe(false);
+      reply!.end("last");
+      const { code, stdout } = await result.done;
+      expect(code).toBe(0);
+      expect(stdout.toString()).toMatch(/first,last$/);
+      await connectionClosed;
     });
   });
 

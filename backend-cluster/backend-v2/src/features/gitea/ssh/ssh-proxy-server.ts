@@ -1,8 +1,17 @@
-import type { Socket } from "node:net";
+import {
+  createServer,
+  type AddressInfo,
+  type Server as NetServer,
+  type Socket,
+} from "node:net";
 import { Server, utils } from "ssh2";
 import type { Connection, ServerChannel, AuthContext } from "ssh2";
 import { logger } from "@/shared/logger";
-import { checkRateLimit, isRateLimited } from "@/shared/rate-limiter";
+import {
+  checkRateLimit,
+  isRateLimited,
+  rateLimitCount,
+} from "@/shared/rate-limiter";
 import {
   rateLimitAddress,
   UNKNOWN_CLIENT_ADDRESS,
@@ -95,6 +104,57 @@ const KEEPALIVE_INTERVAL_MS = 15_000;
 const KEEPALIVE_COUNT_MAX = 2;
 
 /**
+ * What the proxy lets a connection hold before and after it signs in. ssh2
+ * bounds none of it: it accepts every socket, never times out a handshake or
+ * a sign-in, and keeps a signed-in connection with nothing open for as long
+ * as its client answers keepalives. This process also serves GraphQL, REST
+ * and MCP, so a flood on the SSH port must not be able to hold its sockets,
+ * memory or event loop. Tests shorten these through `SshProxyOptions.limits`.
+ */
+const CONNECTION_LIMITS = {
+  /**
+   * Connections from one address ({@link rateLimitAddress}) that have not
+   * signed in yet, at once. Past this, a new one is closed before ssh2 sees
+   * it. A real client signs in within a second or two, so twenty leaves room
+   * for a burst from many users behind one NAT, or behind Docker's userland
+   * proxy on a self-hosted install, where every client shares one address.
+   */
+  unauthenticatedPerAddress: 20,
+  /**
+   * Connections from every address that have not signed in yet, at once,
+   * so a flood spread over many addresses still holds a bounded number of
+   * sockets and handshakes. A signed-in connection no longer counts.
+   */
+  unauthenticated: 500,
+  /**
+   * New connections one address may open per window, counted as they are
+   * handed to ssh2. Past this, the next is closed before the key exchange,
+   * which is what a connection costs in CPU (about 2 ms, so a few hundred a
+   * second from one source would take the event loop). One git operation is
+   * one connection. 120 a minute is twice either key budget below, so those
+   * still decide when an address stops costing Gitea lookups, with the same
+   * shared-address headroom.
+   */
+  connectionRate: { max: 120, windowMs: TTL.MIN_1 },
+  /**
+   * How long a connection has to sign in, from when it is accepted: OpenSSH's
+   * `LoginGraceTime`. Keepalive starts only at sign-in, so without it a socket
+   * that sends nothing, or only its version line, is held forever.
+   */
+  loginGraceMs: 2 * TTL.MIN_1,
+  /**
+   * How long a signed-in connection may go with no session open before it is
+   * closed. A git operation opens its session as soon as it signs in, so only
+   * a connection kept for later (OpenSSH's `ControlPersist`) waits this long,
+   * and it reconnects on its next use. Never while a session is open, so no
+   * transfer is cut, however long it runs.
+   */
+  idleMs: TTL.MIN_5,
+};
+
+export type SshConnectionLimits = typeof CONNECTION_LIMITS;
+
+/**
  * Refused attempts one connection may make before the server hangs up. This is
  * the server's `MaxAuthTries`, which ssh2 does not provide, and the main guard
  * on SSH auth, because it works whatever address the connection appears to
@@ -108,11 +168,11 @@ const MAX_REFUSALS_PER_CONNECTION = 10;
  * the next new key closes the connection before its lookup, whether or not it
  * would have signed in.
  *
- * The address budget for unsigned keys cannot bound one connection: it is
- * charged only once the connection has closed, and never if it signs in. A
- * real client offers each key in its agent at most once and signs with the
- * first one the agent will sign with, so only keys Gitea holds that the agent
- * declines to sign with count here. Ten, matching the refusal cap, so an agent
+ * The address budget for unsigned keys does not bound one connection on its
+ * own: a connection that signs in is never charged for them. A real client
+ * offers each key in its agent at most once and signs with the first one the
+ * agent will sign with, so only keys Gitea holds that the agent declines to
+ * sign with count here. Ten, matching the refusal cap, so an agent
  * holding many of them still reaches the one it signs with. Together the two
  * caps bound the lookups one connection causes to twenty.
  */
@@ -132,8 +192,9 @@ const ADDRESS_REFUSAL_LIMIT = { max: 60, windowMs: TTL.MIN_1 };
 
 /**
  * Keys one source address may have accepted without a signature, on
- * connections that then closed without signing in, per window. Past this,
- * further keys from that address are refused before the Gitea lookup.
+ * connections that closed without signing in this window or that are still
+ * open and have not signed in. Past this, further keys from that address are
+ * refused before the Gitea lookup.
  *
  * Telling a client that a key is acceptable costs a lookup and proves nothing,
  * since a public key is no secret; only the signature that should follow does.
@@ -183,8 +244,9 @@ interface AuthAttempts {
   readonly identified: Map<string, SshIdentity>;
   /**
    * Keys accepted on this connection without a signature, by key blob, whose
-   * signed request has not arrived. Each cost one lookup; they are charged to
-   * the address if the connection closes without signing in.
+   * signed request has not arrived. Each cost one lookup; they count against
+   * the address while the connection is open and has not signed in, and are
+   * charged to it if the connection closes that way.
    */
   readonly unsigned: Set<string>;
   /**
@@ -195,6 +257,16 @@ interface AuthAttempts {
   authenticated: SshIdentity | null;
   /** Set once the connection has closed. */
   closed: boolean;
+}
+
+/** A connection that has not signed in yet. */
+interface Pending {
+  /** Its address, as {@link rateLimitAddress} spells it. */
+  readonly address: string;
+  /** Closes it once `limits.loginGraceMs` has passed. */
+  readonly grace: NodeJS.Timeout;
+  /** Its authentication, once ssh2 has read its version line. */
+  attempts?: AuthAttempts;
 }
 
 /** One exec channel's git request, as each step of serving it needs it. */
@@ -217,6 +289,8 @@ export interface SshProxyOptions {
   gitea: { host: string; port: number };
   /** ledger-v2's base URL, which the directive-limit gate asks for the count. */
   ledgerApiBaseUrl: string;
+  /** Overrides of {@link CONNECTION_LIMITS}, which tests shorten. */
+  limits?: Partial<SshConnectionLimits>;
 }
 
 /**
@@ -237,18 +311,30 @@ export interface SshProxyOptions {
  * This class is the adapter that feeds them.
  */
 export class SshProxyServer {
+  /** The ssh2 server. It never listens: `admit` hands it each socket. */
   private server: Server | null = null;
+  /** The socket the port is bound to. */
+  private listener: NetServer | null = null;
+  private readonly limits: SshConnectionLimits;
   /** Open sessions per account, across its connections. */
   private readonly sessionsByAccount = new Map<string, number>();
+  /** Connections that have not signed in, by socket and by address. */
+  private readonly pending = new Map<Socket, Pending>();
+  private readonly pendingByAddress = new Map<string, Set<Pending>>();
+  /** When each reason for refusing a socket was last logged. */
+  private readonly refusalLoggedAt = new Map<string, number>();
 
   constructor(
     private readonly options: SshProxyOptions,
     private readonly authenticator: SshAuthenticator,
     /** What the directive-limit gate needs to resolve an owner's allowance. */
     private readonly limitDeps: LedgerLimitsLookupDeps,
-  ) {}
+  ) {
+    this.limits = { ...CONNECTION_LIMITS, ...options.limits };
+  }
 
-  async listen(): Promise<void> {
+  /** Binds the port, and resolves to it: what a port of 0 was given. */
+  async listen(): Promise<number> {
     const server = new Server(
       {
         hostKeys: this.options.hostKeys,
@@ -257,23 +343,111 @@ export class SshProxyServer {
       },
       (client, info) => this.onClient(client, info.ip),
     );
+    // ssh2 offers no hook between accepting a socket and starting its
+    // handshake, so the port is ours and ssh2 gets only what `admit` passes.
+    const listener = createServer((socket) => this.admit(socket));
     this.server = server;
+    this.listener = listener;
 
     await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(this.options.port, "0.0.0.0", () => {
-        server.removeListener("error", reject);
+      listener.once("error", reject);
+      listener.listen(this.options.port, "0.0.0.0", () => {
+        listener.removeListener("error", reject);
         resolve();
       });
     });
-    log.info("ssh proxy listening", { port: this.options.port });
+    // A failed accept (out of file descriptors, say) is emitted here, and
+    // unheard it would end the process and every API it serves.
+    listener.on("error", (err) => {
+      log.error("ssh proxy could not accept a connection", {
+        err: err.message,
+      });
+    });
+    const { port } = listener.address() as AddressInfo;
+    log.info("ssh proxy listening", { port });
+    return port;
   }
 
   async close(): Promise<void> {
-    const server = this.server;
-    if (!server) return;
+    const listener = this.listener;
+    if (!listener) return;
+    this.listener = null;
     this.server = null;
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => listener.close(() => resolve()));
+  }
+
+  /**
+   * Hands a new socket to ssh2, or closes it at once: when its address opened
+   * too many this minute, or when it or everyone already holds as many
+   * connections that have not signed in as `limits` allows. A refused socket
+   * costs an accept and a close; ssh2 never sends it a byte.
+   */
+  private admit(socket: Socket): void {
+    const ssh = this.server;
+    if (!ssh) {
+      socket.destroy();
+      return;
+    }
+    const address = rateLimitAddress(
+      socket.remoteAddress ?? UNKNOWN_CLIENT_ADDRESS,
+    );
+    const here = this.pendingByAddress.get(address) ?? new Set<Pending>();
+    const rateKey = `ssh-connect:${address}`;
+    const { connectionRate } = this.limits;
+    const refusal =
+      this.pending.size >= this.limits.unauthenticated
+        ? "too many connections have not signed in"
+        : here.size >= this.limits.unauthenticatedPerAddress
+          ? "address holds too many connections that have not signed in"
+          : isRateLimited(rateKey, connectionRate)
+            ? "address over its connection rate"
+            : null;
+    if (refusal) {
+      socket.destroy();
+      this.logRefusal(refusal, address);
+      return;
+    }
+    // Under the limit, as just checked, so this only counts.
+    checkRateLimit(rateKey, connectionRate);
+
+    const pending: Pending = {
+      address,
+      grace: setTimeout(() => {
+        log.debug("closed an ssh connection that did not sign in in time", {
+          remote: address,
+        });
+        socket.destroy();
+      }, this.limits.loginGraceMs),
+    };
+    this.pending.set(socket, pending);
+    this.pendingByAddress.set(address, here.add(pending));
+    // Before ssh2's own listener, so a connection that closes has left the
+    // count of keys on open connections by the time ssh2 reports the close
+    // and its keys are charged.
+    socket.once("close", () => this.settle(socket));
+    ssh.injectSocket(socket);
+  }
+
+  /** Stops holding a connection to the limits on those that have not signed in. */
+  private settle(socket: Socket): void {
+    const pending = this.pending.get(socket);
+    if (!pending) return;
+    this.pending.delete(socket);
+    clearTimeout(pending.grace);
+    const here = this.pendingByAddress.get(pending.address);
+    here?.delete(pending);
+    if (here?.size === 0) this.pendingByAddress.delete(pending.address);
+  }
+
+  /**
+   * Logs a refused socket, at most once a minute for each reason: refusing a
+   * flood is the point, and a line per socket would pass it on to the log.
+   */
+  private logRefusal(why: string, remote: string): void {
+    const now = Date.now();
+    if (now < (this.refusalLoggedAt.get(why) ?? -Infinity) + TTL.MIN_1) return;
+    this.refusalLoggedAt.set(why, now);
+    log.warn("refused ssh connections", { why, remote });
   }
 
   private onClient(client: Connection, remote: string | undefined): void {
@@ -286,6 +460,9 @@ export class SshProxyServer {
       authenticated: null,
       closed: false,
     };
+    const socket = socketOf(client);
+    const pending = socket && this.pending.get(socket);
+    if (pending) pending.attempts = attempts;
 
     client.on("authentication", (ctx: AuthContext) => {
       // Every path must answer the context. An unanswered auth request leaves
@@ -309,6 +486,11 @@ export class SshProxyServer {
     const sessions = new Set<() => void>();
     let refusedSession = false;
 
+    // Closes a signed-in connection once `limits.idleMs` has passed with no
+    // session open. Armed at sign-in and again when the last session closes;
+    // firing while one is open does nothing.
+    let idle: NodeJS.Timeout | undefined;
+
     client.on("close", () => {
       // By the time a connection closes it has either signed in or never will,
       // so this is where its keys accepted without a signature are charged.
@@ -316,9 +498,22 @@ export class SshProxyServer {
       this.chargeUnsignedProbes(attempts);
       // ssh2 tells no session that the connection under it went away.
       for (const release of [...sessions]) release();
+      clearTimeout(idle);
     });
 
     client.on("ready", () => {
+      // Signed in: past the limits on connections that have not, and never
+      // charged for the keys it offered first.
+      if (socket) this.settle(socket);
+      idle = setTimeout(() => {
+        if (sessions.size > 0) return;
+        log.info("closed an ssh connection that held no session", {
+          remote,
+          userId: attempts.authenticated?.userId,
+        });
+        destroySocket(client);
+      }, this.limits.idleMs);
+
       client.on("session", (accept, reject) => {
         const identity = attempts.authenticated;
         // ssh2 opens no session before sign-in. Refusing one anyway means
@@ -355,6 +550,7 @@ export class SshProxyServer {
           const left = (this.sessionsByAccount.get(identity.userId) ?? 1) - 1;
           if (left > 0) this.sessionsByAccount.set(identity.userId, left);
           else this.sessionsByAccount.delete(identity.userId);
+          if (sessions.size === 0) idle?.refresh();
         };
         sessions.add(release);
         const session = accept();
@@ -443,26 +639,13 @@ export class SshProxyServer {
       return;
     }
 
-    // Checked before the lookup, so an address past either limit stops costing
-    // Gitea an admin API call per key. The edge cannot help here (Cloudflare
+    // This and the unsigned-probe budget below are checked before the lookup,
+    // so an address past either stops costing Gitea an admin API call per
+    // key. The edge cannot help here (Cloudflare
     // does not carry this port), and the per-connection cap does not limit a
     // client that opens a new connection for every key.
     if (isRateLimited(addressBucket(attempts.remote), ADDRESS_REFUSAL_LIMIT)) {
       return this.hangUp(ctx, client, attempts, "address over its limit");
-    }
-    if (
-      isRateLimited(
-        unsignedProbeBucket(attempts.remote),
-        ADDRESS_UNSIGNED_PROBE_LIMIT,
-      )
-    ) {
-      return this.hangUp(
-        ctx,
-        client,
-        attempts,
-        "address over its unsigned-probe limit",
-        TOO_MANY_UNSIGNED_PROBES,
-      );
     }
 
     // ssh2 asks twice: once to check the key is acceptable, then again with a
@@ -470,19 +653,29 @@ export class SshProxyServer {
     // reuses the first one's lookup; only the signature is new.
     const keyBlob = Buffer.from(ctx.key.data);
     const keyId = keyBlob.toString("base64");
-    // Only a new key costs a lookup, so only a new key meets the cap: the
+    // Only a new key costs a lookup, so only a new key meets these two: the
     // signed request for a key already accepted is always answered.
-    if (
-      !attempts.identified.has(keyId) &&
-      attempts.identified.size >= MAX_ACCEPTED_KEYS_PER_CONNECTION
-    ) {
-      return this.hangUp(
-        ctx,
-        client,
-        attempts,
-        "too many accepted keys",
-        TOO_MANY_ACCEPTED_KEYS,
-      );
+    if (!attempts.identified.has(keyId)) {
+      if (
+        this.unsignedProbes(attempts.remote) >= ADDRESS_UNSIGNED_PROBE_LIMIT.max
+      ) {
+        return this.hangUp(
+          ctx,
+          client,
+          attempts,
+          "address over its unsigned-probe limit",
+          TOO_MANY_UNSIGNED_PROBES,
+        );
+      }
+      if (attempts.identified.size >= MAX_ACCEPTED_KEYS_PER_CONNECTION) {
+        return this.hangUp(
+          ctx,
+          client,
+          attempts,
+          "too many accepted keys",
+          TOO_MANY_ACCEPTED_KEYS,
+        );
+      }
     }
     const identity =
       attempts.identified.get(keyId) ??
@@ -517,6 +710,20 @@ export class SshProxyServer {
 
     attempts.authenticated = identity;
     ctx.accept();
+  }
+
+  /** What `ADDRESS_UNSIGNED_PROBE_LIMIT` counts for this address. */
+  private unsignedProbes(remote: string | undefined): number {
+    const address = rateLimitAddress(remote ?? UNKNOWN_CLIENT_ADDRESS);
+    let open = 0;
+    for (const pending of this.pendingByAddress.get(address) ?? [])
+      open += pending.attempts?.unsigned.size ?? 0;
+    return (
+      rateLimitCount(
+        unsignedProbeBucket(remote),
+        ADDRESS_UNSIGNED_PROBE_LIMIT,
+      ) + open
+    );
   }
 
   /**
@@ -969,10 +1176,17 @@ function unsignedProbeBucket(remote: string | undefined): string {
 }
 
 /**
- * Closes a connection at once, without waiting for the client. ssh2 keeps its
- * socket private and offers only `end()`, which waits for the client to close
- * too; the keepalive tests prove this still reaches the socket.
+ * The socket under an ssh2 connection, which ssh2 keeps private. The
+ * keepalive and connection-limit tests prove this still reaches it.
+ */
+function socketOf(client: Connection): Socket | undefined {
+  return (client as unknown as { _sock?: Socket })._sock;
+}
+
+/**
+ * Closes a connection at once, without waiting for the client. ssh2 offers
+ * only `end()`, which waits for the client to close too.
  */
 function destroySocket(client: Connection): void {
-  (client as unknown as { _sock?: Socket })._sock?.destroy();
+  socketOf(client)?.destroy();
 }
