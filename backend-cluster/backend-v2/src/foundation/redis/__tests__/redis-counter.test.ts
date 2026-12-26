@@ -1,4 +1,4 @@
-import { incrementInWindow } from "../redis-counter";
+import { addToRollingWindow, incrementInWindow } from "../redis-counter";
 import { getRedisClient } from "../redis-utils";
 import { logger } from "@/shared/logger";
 
@@ -84,4 +84,62 @@ describe("incrementInWindow", () => {
       expect(redis.eval).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("addToRollingWindow", () => {
+  it("reports an unavailable window when Redis is not initialized", async () => {
+    clientMock.mockReturnValue(null);
+    await expect(
+      addToRollingWindow("k", 5, 60_000, 1_000),
+    ).resolves.toBeUndefined();
+  });
+
+  it("adds and sums in one command, at the current slot unless one is given", async () => {
+    const redis = { eval: jest.fn().mockResolvedValue([12, 494]) };
+    clientMock.mockReturnValue(redis);
+
+    await expect(addToRollingWindow("k", 5, 60_000, 1_000)).resolves.toEqual({
+      total: 12,
+      slot: 494,
+    });
+    expect(redis.eval).toHaveBeenLastCalledWith(
+      expect.stringContaining("HINCRBY"),
+      { keys: ["k"], arguments: ["5", "60000", "1000", ""] },
+    );
+
+    await addToRollingWindow("k", -5, 60_000, 1_000, 494);
+    expect(redis.eval).toHaveBeenLastCalledWith(expect.any(String), {
+      keys: ["k"],
+      arguments: ["-5", "60000", "1000", "494"],
+    });
+    expect(redis.eval).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["a fractional amount", 1.5, 60_000, 1_000, undefined],
+    ["a slot longer than the window", 1, 1_000, 60_000, undefined],
+    ["no slot length", 1, 60_000, 0, undefined],
+    ["a fractional slot", 1, 60_000, 1_000, 2.5],
+  ])("sends nothing for %s", async (_case, by, windowMs, slotMs, slot) => {
+    const redis = { eval: jest.fn() };
+    clientMock.mockReturnValue(redis);
+    await expect(
+      addToRollingWindow("k", by, windowMs, slotMs, slot),
+    ).resolves.toBeUndefined();
+    expect(redis.eval).not.toHaveBeenCalled();
+  });
+
+  it("reports an unavailable window without logging what Redis said", async () => {
+    const redis = {
+      eval: jest.fn().mockRejectedValue(new Error("EVAL secret-owner-key")),
+    };
+    clientMock.mockReturnValue(redis);
+    await expect(
+      addToRollingWindow("secret-owner-key", 1, 60_000, 1_000),
+    ).resolves.toBeUndefined();
+    const calls = jest.mocked(logger.child({ module: "test" }).error).mock
+      .calls;
+    expect(calls.at(-1)).toEqual(["Redis counter unavailable"]);
+    expect(JSON.stringify(calls)).not.toContain("secret-owner-key");
+  });
 });

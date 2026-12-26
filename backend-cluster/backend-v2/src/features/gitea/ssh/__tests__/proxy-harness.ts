@@ -1,4 +1,6 @@
+import { chmod, writeFile } from "node:fs/promises";
 import type { Server as NetServer, Socket } from "node:net";
+import path from "node:path";
 import { Client, type Server } from "ssh2";
 import { clearRateLimitStores } from "@/shared/rate-limiter";
 import { SshAuthenticator, sshFingerprint } from "../ssh-authenticator";
@@ -22,10 +24,17 @@ export interface Harness {
  * A listening proxy in front of the git smart-HTTP server on `giteaPort`,
  * with a stand-in Gitea that holds one client key. The per-address limits are
  * module state that outlives a proxy, so each one starts with none charged.
+ *
+ * No user owns the pushed ledger unless `ledgerOwnerId` names one, and then
+ * every ledger is theirs; their limits come from whatever the test makes
+ * `getUserTierLimits` answer.
  */
 export async function startProxy(
   giteaPort: number,
-  limits?: Partial<SshConnectionLimits>,
+  {
+    limits,
+    ledgerOwnerId,
+  }: { limits?: Partial<SshConnectionLimits>; ledgerOwnerId?: string } = {},
 ): Promise<Harness> {
   clearRateLimitStores();
   const clientKey = generateTestKeyPair("client");
@@ -67,11 +76,16 @@ export async function startProxy(
       userModel as never,
       {} as never,
     ),
-    // No user matches the repo owner, so the shadow directive-limit check fails
-    // open on every push here. Deliberate: these tests assert the transport, and
-    // a verdict must never be able to change whether a push is forwarded.
+    // Without `ledgerOwnerId` no user matches the repo owner, so the push
+    // limits fail open on every push here. Deliberate: the tests that leave it
+    // out assert the transport, which no verdict may change.
     {
-      models: { user: { getUserByUsername: async () => null } },
+      models: {
+        user: {
+          getUserByUsername: async () =>
+            ledgerOwnerId ? { id: ledgerOwnerId } : null,
+        },
+      },
       db: {},
       stripe: {},
       stores: {},
@@ -121,4 +135,28 @@ export async function connectClient(harness: Harness): Promise<Client> {
     });
   });
   return client;
+}
+
+/**
+ * The `GIT_SSH_COMMAND` for real git through `harness`: OpenSSH signing in
+ * with the key the stand-in Gitea holds, written into `dir`, and no host or
+ * user configuration of this machine.
+ */
+export async function sshCommandFor(
+  harness: Harness,
+  dir: string,
+): Promise<string> {
+  const keyFile = path.join(dir, "id_client");
+  await writeFile(keyFile, harness.clientKey.privateKey);
+  await chmod(keyFile, 0o600);
+  return [
+    "ssh",
+    "-F /dev/null",
+    `-i ${keyFile}`,
+    "-o IdentitiesOnly=yes",
+    "-o BatchMode=yes",
+    "-o StrictHostKeyChecking=no",
+    "-o UserKnownHostsFile=/dev/null",
+    "-o LogLevel=ERROR",
+  ].join(" ");
 }

@@ -9,7 +9,7 @@ import {
   createRedisCache,
   getRedisClient,
 } from "../redis-utils";
-import { incrementInWindow } from "../redis-counter";
+import { addToRollingWindow, incrementInWindow } from "../redis-counter";
 import { redisIdempotencyStore } from "../redis-idempotency";
 import { consumeSlidingWindows } from "../redis-admission";
 import { issueSignInRecoveryProof } from "@/features/auth/operations/sign-in-recovery-proof";
@@ -176,6 +176,31 @@ it("increments atomically under concurrency, preserves an existing expiry, and r
     count: 1,
     resetInMs: 200,
   });
+});
+
+it("sums a rolling window under concurrency, takes an addition back from its slot, and drops slots that leave the window", async () => {
+  const window = { ms: 900, slotMs: 300 };
+  const add = (by: number, slot?: number) =>
+    addToRollingWindow("pushed", by, window.ms, window.slotMs, slot);
+
+  const first = await add(0);
+  const results = await Promise.all(
+    Array.from({ length: 50 }, () => add(3, first!.slot)),
+  );
+  expect(results.map((result) => result!.total).sort((a, b) => a - b)).toEqual(
+    Array.from({ length: 50 }, (_, i) => 3 * (i + 1)),
+  );
+  expect(await control.pTTL("pushed")).toBeGreaterThan(0);
+
+  await expect(add(-3, first!.slot)).resolves.toEqual({
+    total: 147,
+    slot: first!.slot,
+  });
+
+  // The slot leaves the window; adding to it then counts for nothing.
+  await until(async () => (await add(0))!.total === 0);
+  await expect(add(5, first!.slot)).resolves.toMatchObject({ total: 0 });
+  await until(async () => (await control.exists("pushed")) === 0);
 });
 
 it("lets exactly one concurrent claim win an idempotency key and replays the finished record", async () => {

@@ -11,9 +11,12 @@
  */
 export const fakeRedisCounterState = {
   counters: new Map<string, number>(),
+  /** Each rolling window's slots, by key. */
+  windows: new Map<string, Map<number, number>>(),
   down: false,
   reset(): void {
     this.counters.clear();
+    this.windows.clear();
     this.down = false;
   },
 };
@@ -26,6 +29,28 @@ export const fakeRedisCounter = {
     const count = (fakeRedisCounterState.counters.get(key) ?? 0) + by;
     fakeRedisCounterState.counters.set(key, count);
     return { count, resetInMs: RESET_IN_MS };
+  },
+  /** `addToRollingWindow`, on `Date.now()`, so fake timers move it on. */
+  addToRollingWindow: async (
+    key: string,
+    by: number,
+    windowMs: number,
+    slotMs: number,
+    slot?: number,
+  ) => {
+    if (fakeRedisCounterState.down) return undefined;
+    const current = Math.floor(Date.now() / slotMs);
+    const oldest = current - Math.floor(windowMs / slotMs) + 1;
+    const at = slot ?? current;
+    const slots = fakeRedisCounterState.windows.get(key) ?? new Map();
+    fakeRedisCounterState.windows.set(key, slots);
+    if (by !== 0 && at >= oldest) slots.set(at, (slots.get(at) ?? 0) + by);
+    let total = 0;
+    for (const [s, added] of slots) {
+      if (s < oldest) slots.delete(s);
+      else total += added;
+    }
+    return { total, slot: at };
   },
 };
 

@@ -827,7 +827,7 @@ describe("SSH to HTTP bridge", () => {
 
     beforeEach(async () => {
       await proxy.close();
-      proxy = await startProxy(gitea.port, { idleMs: IDLE });
+      proxy = await startProxy(gitea.port, { limits: { idleMs: IDLE } });
     });
 
     it("is closed once the idle period passes", async () => {

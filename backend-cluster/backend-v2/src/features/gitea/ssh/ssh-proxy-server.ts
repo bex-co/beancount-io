@@ -27,14 +27,12 @@ import { createFavaApiWithAuthorization } from "@/foundation/fava";
 import { invalidateUserFeed, TTL } from "@/shared/cache";
 import type { LedgerLimitsLookupDeps } from "@/features/ledger/operations/ledger-limits-lookup";
 import {
-  evaluateDirectiveLimit,
   logPushObservation,
-  directiveLimitRefusal,
-  directiveLimitExplanation,
   GATE_TIMEOUT_MS,
   HookResponseScanner,
   type DirectiveLimitVerdict,
 } from "@/features/gitea/policy/directive-limit-gate";
+import { checkPushLimits } from "@/features/gitea/policy/push-allowance";
 import {
   advanceCommandListScan,
   disallowedRefs,
@@ -909,27 +907,13 @@ export class SshProxyServer {
   }
 
   /**
-   * Is this ledger already over its owner's directive limit?
-   *
-   * Always worked out and always logged; an already-over ledger is refused
-   * before the push reaches Gitea.
+   * Answers a push with a refusal in the protocol, which git prints beside
+   * each ref, and ends the channel.
    */
-  private async directiveLimitVerdict(
-    request: GitExecRequest,
-    headers: Record<string, string>,
-  ): Promise<DirectiveLimitVerdict> {
-    return evaluateDirectiveLimit(
-      {
-        ...this.limitDeps,
-        ledgerClient: createFavaApiWithAuthorization(
-          this.options.ledgerApiBaseUrl,
-          headers.Authorization,
-          GATE_TIMEOUT_MS,
-        ),
-      },
-      request.owner,
-      request.repo,
-    );
+  private rejectPush(stream: ServerChannel, report: Buffer): void {
+    stream.write(report);
+    stream.exit(0);
+    stream.end();
   }
 
   /** Ends the channel with a failure. */
@@ -1049,10 +1033,10 @@ export class SshProxyServer {
     if (rejected.length > 0) {
       // Answered in the protocol so git prints the reason beside each ref,
       // identically to the HTTP path — the wording is shared code.
-      stream.write(buildRejectionReport(rejected, scan.capabilities));
-      stream.exit(0);
-      stream.end();
-      return;
+      return this.rejectPush(
+        stream,
+        buildRejectionReport(rejected, scan.capabilities),
+      );
     }
 
     // After the ref policy, before forwarding — the same position the HTTP
@@ -1061,57 +1045,63 @@ export class SshProxyServer {
     // after the command list without waiting; nothing reads the input while
     // this runs, so the stream holds it back at its high-water mark, and
     // `GATE_TIMEOUT_MS` bounds how long that lasts.
-    const verdict = await this.directiveLimitVerdict(
-      request,
-      exchange.headers,
-    ).catch((err: Error) => {
-      // A gate that throws must not stop a push: an over-limit user's only
-      // way back under is the app write path, and refusing on our own bug
-      // would take that away too.
-      log.warn("directive limit: check threw", {
-        owner: request.owner,
-        repo: request.repo,
-        err: err.message,
-      });
-      return null;
-    });
+    const { verdict, meter, refusal } = await checkPushLimits(
+      this.limitDeps,
+      () =>
+        createFavaApiWithAuthorization(
+          this.options.ledgerApiBaseUrl,
+          exchange.headers.Authorization,
+          GATE_TIMEOUT_MS,
+        ),
+      { owner: request.owner, repo: request.repo, transport: "ssh" },
+    );
 
     // Refused before forwarding, so the push never reaches Gitea and the
     // hook never sees it — which is why the user reads our wording. Same
     // position as the HTTP path, using the same report builder.
-    if (verdict?.decision === "over") {
-      log.info("directive limit: refused a push", {
-        owner: request.owner,
-        repo: request.repo,
-        count: verdict.count,
-        limit: verdict.limit,
-      });
-      stream.write(
+    if (refusal) {
+      return this.rejectPush(
+        stream,
         buildRejectionReport(
           scan.refs.map((r) => r.ref),
           scan.capabilities,
-          directiveLimitRefusal(verdict.count, verdict.limit),
-          directiveLimitExplanation(verdict.count, verdict.limit),
+          refusal.reason,
+          refusal.explanation,
         ),
       );
-      stream.exit(0);
-      stream.end();
-      return;
     }
 
     // A push carries its pack after the command list, so the rest of the
     // channel is the body. It is read only as the request to Gitea takes it,
     // so a slow upstream holds the client back instead of filling memory; it
     // ends when ssh2 ends the input, including when the client goes away.
+    // Each chunk is counted before it is passed on, so the one that takes the
+    // push past its limit never reaches Gitea: erroring the body aborts the
+    // request, and git discards the partial pack.
     const queued = packStart ? [commands, packStart] : [commands];
     const body = new ReadableStream<Uint8Array>({
       async pull(controller) {
         const chunk = queued.shift() ?? (await input.next());
-        if (chunk === null) controller.close();
+        if (chunk === null) {
+          await meter?.close();
+          controller.close();
+          return;
+        }
+        const cut = await meter?.count(chunk.length);
+        if (cut) controller.error(new Error(cut.reason));
         else controller.enqueue(chunk);
       },
     });
-    await this.forward(exchange, body, verdict);
+    try {
+      await this.forward(exchange, body, verdict);
+    } catch (err) {
+      if (!meter?.refusal) throw err;
+      // Mid-pack the client is still sending and not reading a report, so
+      // the refusal goes where git prints it at once: the channel's stderr.
+      this.fail(stream, meter.refusal.explanation);
+    } finally {
+      await meter?.close();
+    }
   }
 
   /** POST one request body and stream Gitea's response back to the client. */

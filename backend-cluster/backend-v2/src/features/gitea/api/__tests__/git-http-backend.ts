@@ -73,6 +73,11 @@ export function gitHttpBackend(
       },
     });
     req.pipe(child.stdin);
+    // A request cut off mid-body never ends the CGI's input; like Gitea, give
+    // up on it rather than leave git waiting for the rest.
+    req.once("close", () => {
+      if (!req.complete) child.kill();
+    });
     let head = Buffer.alloc(0);
     let headersDone = false;
     child.stdout.on("data", (chunk: Buffer) => {

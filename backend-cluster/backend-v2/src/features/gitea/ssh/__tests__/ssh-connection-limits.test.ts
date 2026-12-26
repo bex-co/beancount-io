@@ -57,7 +57,7 @@ describe("SSH proxy connections that have not signed in", () => {
 
   /** A proxy with these limits; no test here reaches Gitea. */
   async function start(limits: Partial<SshConnectionLimits> = {}) {
-    proxy = await startProxy(1, limits);
+    proxy = await startProxy(1, { limits });
   }
 
   /** Opens a socket that sends `hello`, if anything, and then nothing. */

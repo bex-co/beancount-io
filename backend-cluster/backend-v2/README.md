@@ -767,6 +767,29 @@ deletes files, and deleting always has to work. App writes are measured by
 ledger-v2 before they commit, and pull request merges by
 `src/features/gitea/policy/ledger-size-gate.ts`.
 
+#### Push limits (ADR 001 D2, amended 2026-12-26)
+
+Both proxies count the bytes of each push as they forward it
+(`src/features/gitea/policy/push-allowance.ts`), against **3 times the ledger
+owner's size limit** (Free 300 MB, Premium 3 GB, Growth 15 GB, Organization
+60 GB; Enterprise and self-hosted installs are unlimited):
+
+- one push may carry at most that much;
+- so may all pushes to the owner's ledgers over a rolling 24 hours, counted in
+  hourly steps in Redis (`git:pushed_bytes:owner:<id>`), so HTTPS, SSH and
+  every instance share it;
+- once that day is spent, a push of up to 1/100 of the size limit (Free: 1 MB),
+  such as one that only deletes files, still lands, until such pushes take the
+  day to 1.1 times its budget.
+
+A push past a limit is cut before the chunk that crosses it reaches Gitea, so
+none of it lands and it is not charged to the day. Git prints why: over HTTPS
+as a `report-status` refusal with `remote:` lines (the proxy reads and drops
+the rest of the upload, since git reads the answer only once it has sent it
+all), and over SSH on the channel's stderr. A failed limits lookup lets the push
+through uncounted, and an unreachable Redis lets the daily limit fail open
+while each push stays held to its own.
+
 `SSH_PROXY_HOST_KEY` should hold **Gitea's existing** host private key.
 Presenting a new one on a port clients have used before produces
 `REMOTE HOST IDENTIFICATION HAS CHANGED` — indistinguishable from an attack —

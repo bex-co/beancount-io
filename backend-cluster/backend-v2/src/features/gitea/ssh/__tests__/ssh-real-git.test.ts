@@ -11,7 +11,7 @@ jest.mock("@/shared/logger", () => ({
 
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -22,7 +22,7 @@ import {
   seedRepos,
 } from "@/features/gitea/api/__tests__/git-http-backend";
 import { describeWithSsh } from "./openssh-available";
-import { startProxy, type Harness } from "./proxy-harness";
+import { sshCommandFor, startProxy, type Harness } from "./proxy-harness";
 
 /**
  * Git over SSH as users run it: real `git` and OpenSSH through the proxy, in
@@ -74,21 +74,8 @@ describeWithSsh("Git over SSH with real git and OpenSSH", () => {
     gitea = http.createServer(gitHttpBackend(root));
     await new Promise<void>((resolve) => gitea.listen(0, "127.0.0.1", resolve));
     proxy = await startProxy((gitea.address() as { port: number }).port);
-
-    const keyFile = path.join(root, "id_client");
-    await writeFile(keyFile, proxy.clientKey.privateKey);
-    await chmod(keyFile, 0o600);
     remote = `ssh://git@127.0.0.1:${proxy.port}/alice/book.git`;
-    sshCommand = [
-      "ssh",
-      "-F /dev/null",
-      `-i ${keyFile}`,
-      "-o IdentitiesOnly=yes",
-      "-o BatchMode=yes",
-      "-o StrictHostKeyChecking=no",
-      "-o UserKnownHostsFile=/dev/null",
-      "-o LogLevel=ERROR",
-    ].join(" ");
+    sshCommand = await sshCommandFor(proxy, root);
   });
 
   afterAll(async () => {
