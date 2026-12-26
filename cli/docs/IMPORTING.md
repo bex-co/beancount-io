@@ -162,9 +162,17 @@ constant must be a commodity the ledger already knows (declared with
 and the preview notes that every row posts in it; a value that differs from a
 header only by case (`currency=CURRENCY` for a `Currency` column) is refused
 with the header it probably meant, as is any other mistyped column. A
-currency cell must be exactly one commodity name (`USD`, `VFIAX`, `NT.TO`);
-anything else — a space, a comma, a line break — is refused naming the row and
-column before the preview, and nothing is written. A cell
+currency cell must be exactly one commodity name (`USD`, `VFIAX`, `NT.TO`),
+in any case when the ledger or ISO 4217 knows it (Stripe's `usd` posts as
+`USD`, with a note); anything else — a space, a comma, a line break, a
+`points` that neither knows — is refused naming the row and column before the
+preview, and nothing is written. A mapping that leaves the file's currency
+column out posts every row in the account's currency, and a note counts the
+rows for which that column names another one. bea cannot tell the currency of
+the amounts from that of a purchase the card settled in your own, so the note
+has a line for each: `currency=` naming the column, or `currency=USD` to keep
+the rows in USD. A column that names other money (`Original Currency`,
+`Local currency`) is not counted. A cell
 carrying a symbol that names exactly one commodity (`€`, `₹`, …) or an ISO
 4217 code (`EUR`), and contradicting the resolved currency, is refused naming
 the row and the symbol or code, rather than relabelled; `$` and `¥` name

@@ -225,6 +225,47 @@ def _header_currency(header: str, known: Collection[str]) -> tuple[str, tuple[st
     return None
 
 
+#: Words by which a header says that its column holds currencies: the names the
+#: frontend reads `currency=` from (`cli.csv_mapper._HEADER_SYNONYMS`), folded
+#: as `_header_words` folds them. A test keeps the two equal (w1/757).
+_CURRENCY_WORDS = frozenset(
+    {
+        "currency",
+        "ccy",
+        "wahrung",
+        "waehrung",
+        "moneda",
+        "divisa",
+        "devise",
+        "monnaie",
+        "munt",
+        "moeda",
+        "mena",
+        "валюта",
+        "通貨",
+        "货币",
+        "币种",
+        "통화",
+        "ارز",
+    }
+)
+#: What a header says of money other than the amount a row settles in: Monzo's
+#: `Local currency`, N26's `Original Currency`, a `Fee Currency`.
+_OTHER_MONEY = re.compile(r"orig|foreign|fremd|local|lokal|converted|merchant|fee")
+
+
+def _header_words(header: str) -> set[str]:
+    """A header's words without case, accents or `_`: `customer_facing_currency` has three."""
+    plain = "".join(
+        char for char in unicodedata.normalize("NFKD", header.casefold()) if not unicodedata.combining(char)
+    )
+    return set(re.findall(r"[^\W_]+", unicodedata.normalize("NFC", plain)))
+
+
+def _sampled(values: Sequence[object], limit: int) -> str:
+    return ", ".join(map(str, values[:limit])) + (", …" if len(values) > limit else "")
+
+
 def _or_listing(currencies: Sequence[str]) -> str:
     """`GBP or GIP`, `GBP, GIP, FKP, SHP, or EGP`: the commodities a symbol may mean."""
     if len(currencies) <= 2:
@@ -1854,6 +1895,10 @@ class CsvImporter:
         # Set by _check_columns when the currency mapping names a commodity
         # rather than a column the file has.
         self._constant_currency: str | None = None
+        # Currency cells read as a commodity they spell in another case, for one note (w1/757).
+        self._recased: dict[str, str] = {}
+        # What the preview says of how the rows' commodities were read, once extraction ran.
+        self.currency_notes: list[str] = []
         self._decimal_comma = False
         # Each amount column's own convention when it is inferred: a debit
         # column's `1,234` is thousands whatever the credit column's `0,50` is (w5/895).
@@ -1885,11 +1930,6 @@ class CsvImporter:
         # Rows written with no payee and no narration, by number, for the
         # caller to count once (w1/616).
         self.textless_rows: list[int] = []
-
-    @property
-    def constant_currency(self) -> str | None:
-        """The commodity `currency=CODE` fixed for every row, once extraction ran."""
-        return self._constant_currency
 
     def identify(self, filepath: str) -> bool:
         return True
@@ -2220,6 +2260,119 @@ class CsvImporter:
             f"{account} with {self.other_account(first)}. Nothing was written."
         )
 
+    def _known_code(self, cell: str) -> str | None:
+        """The commodity a cell names in any case, if the ledger or ISO 4217 knows it.
+
+        Stripe's reports write `usd`. No commodity has a lowercase letter, so
+        the cell can mean no other one; but `points` may be a word, so a code
+        nobody knows is not made up from it (w1/757).
+        """
+        text = cell.strip()
+        code = text.upper()
+        known = code in _iso_currencies() or code in (self._known_currencies or ())
+        return code if known and text.isascii() else None
+
+    def _unread_cell_remedy(self, cell: str, column: str, numbered: list[tuple[int, int, dict[str, str]]]) -> str:
+        """What to do about a currency cell that names no commodity."""
+        code = cell.upper()
+        if cell.isascii() and is_commodity(code):
+            return (
+                f"Did you mean {code!r}? Neither this ledger nor ISO 4217 knows it, so bea does not guess. If it is "
+                f"your commodity, declare it with {self._bea} add commodity --date YYYY-MM-DD --currency {code}, "
+                f"and bea reads {cell!r} as it. Otherwise {self.naming(None)}."
+            )
+        naming = self.naming(None)
+        advice = f"{naming[0].upper()}{naming[1:]}"
+        if len({text for _, _, row in numbered if (text := row.get(column, "").strip())}) == 1:
+            # The same words on every row: a bank writes them again next month.
+            advice += f", or, if every row is in one commodity, pass {self._same_account('CODE')}"
+        return f"{advice}."
+
+    def _unread_currency_columns(
+        self, headers: list[str], rows: Sequence[dict[str, str]], amount_columns: Sequence[str]
+    ) -> list[str]:
+        """The columns the mapping leaves out that say what currency its amounts are in.
+
+        A column counts when its header has a word for currency and a cell is
+        a code, or when every row has an ISO 4217 code in it, which is all
+        there is to go by in a file with no header row. Of several, the one
+        whose header goes with the amount's is meant: `Converted Currency` for
+        `Converted Amount`, and for `Amount` the plain `Currency`. One that
+        names other money (`Local currency` beside `Amount`) is not.
+        """
+        mapped = self._mapping.columns.values()
+        if self._constant_currency is None and "currency" in self._mapping.columns:
+            return []
+        amount_words = set().union(*(_header_words(column) for column in amount_columns))
+        amount_money = set(_OTHER_MONEY.findall(" ".join(amount_words)))
+        ranks: dict[str, tuple[int, int]] = {}
+        for header in headers:
+            # A blank name is one no `--csv` line can give.
+            if not header or header in mapped:
+                continue
+            cells = [row.get(header, "").strip() for row in rows]
+            words = _header_words(header)
+            if words.isdisjoint(_CURRENCY_WORDS):
+                cased = all(map(str.isupper, cells)) or all(map(str.islower, cells))
+                holds_codes = cased and all(cell.upper() in _iso_currencies() for cell in cells)
+            else:
+                holds_codes = any(map(self._known_code, cells))
+            if holds_codes and set(_OTHER_MONEY.findall(" ".join(words))) <= amount_money:
+                words -= _CURRENCY_WORDS
+                ranks[header] = (-len(words & amount_words), len(words - amount_words))
+        best = min(ranks.values(), default=None)
+        return [header for header, rank in ranks.items() if rank == best]
+
+    def _note_currencies(
+        self,
+        source: Path,
+        headers: list[str],
+        numbered: list[tuple[int, int, dict[str, str]]],
+        entries: list[Any],
+        unread: list[str],
+    ) -> None:
+        """Collect what the preview says of how the rows' commodities were read.
+
+        A mapping without the file's currency column booked a `eur` sale of
+        38.59 as 38.59 USD without a word (w1/757). It stays a note, where an
+        amount cell with a `€` is refused: that sign is about that amount,
+        but a card's `Currency` is as often the purchase's, beside an amount
+        settled in the account's own, and no cell says which. `currency=USD`
+        answers it for good, and its note then counts the rows in.
+        """
+        if self._recased:
+            read = _sampled([f"{cell!r} as {code}" for cell, code in self._recased.items()], 3)
+            self.currency_notes.append(
+                f"Read {read} in column {self._row_currency_column!r}: commodities are written in capitals."
+            )
+        said: dict[str, str] = {}
+        rows: list[int] = []
+        for (number, _line, row), entry in zip(numbered, entries, strict=True):
+            codes = {code: column for column in unread if (code := self._known_code(row.get(column, "")))}
+            # An amount that states its own currency was held against the row already.
+            if codes and entry.postings[0].units.currency not in codes and "_csv_currency_column" not in entry.meta:
+                said.update(codes)
+                rows.append(number)
+        constant = self._constant_currency
+        if constant is None and not rows:
+            return
+        column = next(iter(said.values()), "")
+        listed = f"row{'s' if len(rows) > 1 else ''} {_sampled(rows, 5)}"
+        if constant is not None:
+            beside = f", {listed} included, where column {column!r} says {_sampled([*said], 3)}" if rows else ""
+            self.currency_notes.append(
+                f"currency={constant} names no column of {source.name}, so every row posts in {constant}{beside}."
+            )
+            return
+        # A repeated name (`Amount,Currency,Fee,Currency`) maps no column until it is changed.
+        first = "rename the other column of that name, then " if headers.count(column) > 1 else ""
+        self.currency_notes.append(
+            f"{len(rows)} row(s) post in {self._currency}, but column {column!r}, which the --csv mapping leaves "
+            f"out, says {_sampled([*said], 3)} there ({listed}). If that is the currency of the amounts, {first}pass "
+            f"{self._same_account(_spec_column(column))}. If they are in {self._currency}, as on a card that writes "
+            f"a purchase's own currency beside the settled amount, pass currency={self._currency} in its place."
+        )
+
     def _check_stated_currencies(
         self,
         row: dict[str, str],
@@ -2487,6 +2640,7 @@ class CsvImporter:
                 self._check_pair_signs(numbered)
             elif "direction" not in columns:
                 self._refuse_unmapped_direction(source, headers, numbered, category_header)
+            unread_currency = self._unread_currency_columns(headers, [row for _, _, row in numbered], amount_columns)
             for row_number, line, row in numbered:
                 where = _at(row_number, line)
                 date_column = columns["date"]
@@ -2525,12 +2679,21 @@ class CsvImporter:
                 if self._mapping.sign == "ledger":
                     number = _negated(number)
                 cell_currency = "" if self._constant_currency else self._cell(row, where, "currency")
+                if not is_commodity(cell_currency) and (code := self._known_code(cell_currency)) is not None:
+                    self._recased[cell_currency] = code
+                    cell_currency = code
                 currency = self._constant_currency or cell_currency or self._currency
                 if not currency and self._row_currency_column is not None:
                     raise UsageError(
                         f"{where}: column {self._row_currency_column!r} is blank, and neither the source account nor "
                         "the ledger's operating currency names one commodity for the row. Write its commodity in that "
                         "cell of the export. Nothing was written."
+                    )
+                if not currency and unread_currency:
+                    raise UsageError(
+                        f"{where}: the --csv mapping leaves out column {unread_currency[0]!r}, and neither the source "
+                        "account nor the ledger's operating currency names one commodity for the row. Pass "
+                        f"{self._same_account(_spec_column(unread_currency[0]))}. Nothing was written."
                     )
                 if not currency and self._known_currencies is not None and not self._known_currencies:
                     # `currency=CODE` is refused on a ledger that knows no
@@ -2562,12 +2725,13 @@ class CsvImporter:
                 except ValueError as exc:
                     # Name where the value came from: the fallback has no
                     # column, and "column None" named nothing (w5/328).
+                    if cell_currency:
+                        remedy = self._unread_cell_remedy(cell_currency, columns["currency"], numbered)
+                        raise UsageError(
+                            f"{where}, column {columns['currency']!r}: {exc} {remedy} Nothing was written."
+                        ) from None
                     origin = (
-                        f"column {columns['currency']!r}"
-                        if columns.get("currency") and not self._constant_currency
-                        else f"--csv currency={currency}"
-                        if self._constant_currency
-                        else "the ledger's operating_currency"
+                        f"--csv currency={currency}" if self._constant_currency else "the ledger's operating_currency"
                     )
                     raise UsageError(f"{where}, {origin}: {exc} Nothing was written.") from None
                 stating = self._check_stated_currencies(row, where, currency, amount_columns, headed)
@@ -2612,6 +2776,7 @@ class CsvImporter:
                     Posting(counter, Amount(_negated(number), currency), None, None, None, None),
                 ]
                 rows.append(Transaction(meta, day, flag, payee, narration, frozenset(), frozenset(), postings))
+            self._note_currencies(source, headers, numbered, rows, unread_currency)
         return rows
 
     def _categorize(

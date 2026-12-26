@@ -410,11 +410,7 @@ def answer(
                 f"charge that posts at another amount is then booked twice. Add status={column} to the --csv "
                 "mapping to leave pending rows out until they post."
             )
-        if importer.constant_currency is not None:
-            notes.append(
-                f"currency={importer.constant_currency} names no column of {source.name}, so every row "
-                f"posts in {importer.constant_currency}."
-            )
+        notes += importer.currency_notes
         if importer.ambiguous_dot_amounts is not None:
             notes.append(importer.ambiguous_dot_amounts)
         if importer.skipped_repeated_headers:

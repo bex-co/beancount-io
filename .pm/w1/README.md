@@ -88,7 +88,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 ## Inbox
 
 - [756](./756.md) — After Stripe and PayPal are imported, the bank's own first deposit is refused with advice to record it on a provider and change a payout; re-dating the printed `open`, which helps, is not named; a regression of w1/751 (A1; routine cli-qa, 2026-12-25)
-- [757](./757.md) — Stripe's reports write the currency as `usd`: the `--csv` line that bea offers is refused with no way on, and leaving the column out books `eur` sales as USD (A1; routine cli-qa, 2026-12-25)
 - [758](./758.md) — Equal sales of one day with different transaction IDs are possible duplicates of each other, so beside a payout that the bank already brought neither `skip` nor `include` is right (A1; routine cli-qa, 2026-12-25)
 - [759](./759.md) — PayPal's `Memo` rows, which move no money, are booked as income, or refuse the file once `direction=Balance Impact` is mapped as bea asked (A1; routine cli-qa, 2026-12-25)
 - [634](./blocked/634.md) — Hosted capital gains (REST, GraphQL, MCP) share the same-commodity `offsetInEntry` rule; mirror whatever 633 settles (A1; routine cli-qa, 2026-12-21; hosted half of 633, read from code) — **blocked:** fixed in `ae8fa8bbd`; the live MCP/REST/GraphQL check waits on a backend-v2 deploy
