@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { CloseAccountDialog } from "../close-account-dialog";
@@ -154,6 +155,47 @@ describe("CloseAccountDialog", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     resolveMutation({ data: { bulkEntries: { success: true } } });
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it("retries under one id though closed meanwhile, and gives a later opening its own (w23-routine/553)", async () => {
+    mockMutation
+      .mockRejectedValueOnce(
+        new CombinedGraphQLErrors({
+          errors: [
+            {
+              message: "still in progress",
+              extensions: { code: "CONFLICT", requestInProgress: true },
+            },
+          ],
+        }),
+      )
+      .mockRejectedValue(new Error("offline"));
+    const close = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Close Account" }));
+    const { rerender } = render(<CloseAccountDialog {...defaultProps} />);
+    close();
+    await waitFor(() => expect(mockMutation).toHaveBeenCalledTimes(1));
+    // As the Accounts page does: the dialog stays mounted without an account.
+    rerender(
+      <CloseAccountDialog {...defaultProps} open={false} account={null} />,
+    );
+    await waitFor(() => expect(mockMutation).toHaveBeenCalledTimes(2), {
+      timeout: 3000,
+    });
+
+    rerender(<CloseAccountDialog {...defaultProps} />);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Close Account" }),
+      ).toBeEnabled(),
+    );
+    close();
+    await waitFor(() => expect(mockMutation).toHaveBeenCalledTimes(3));
+    const [first, retry, reopened] = mockMutation.mock.calls.map(
+      ([{ variables }]) => variables.requestId as string,
+    );
+    expect(retry).toBe(first);
+    expect(reopened).not.toBe(first);
   });
 
   it("shows error message when mutation returns failure", async () => {

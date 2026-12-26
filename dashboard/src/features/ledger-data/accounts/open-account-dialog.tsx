@@ -55,7 +55,7 @@ export function OpenAccountDialog({
   const { t } = useTranslations();
   const formatError = useErrorMessage();
   const [addEntryOpen] = useMutation(BulkEntriesDocument);
-  const entryWrite = useEntryWrite();
+  const entryWrite = useEntryWrite(open);
   const [error, setError] = useState<string | null>(null);
 
   const { accountPrefixes, schema } = useOpenAccountSchema(ledgerId);
@@ -90,19 +90,16 @@ export function OpenAccountDialog({
     const submittedFrom = opening.current;
     const before = writeOutcome.snapshot();
     try {
-      const result = await entryWrite.send(() =>
-        addEntryOpen({
-          variables: entryWrite.withRequestId({
-            ledgerId,
-            entries: [
-              {
-                type: LedgerEntryType.Open,
-                open: openAccountInput(data),
-              },
-            ],
-          }),
-        }),
-      );
+      const variables = entryWrite.withRequestId({
+        ledgerId,
+        entries: [
+          {
+            type: LedgerEntryType.Open,
+            open: openAccountInput(data),
+          },
+        ],
+      });
+      const result = await entryWrite.send(() => addEntryOpen({ variables }));
 
       if (result.data?.bulkEntries.success) {
         onSuccess?.();

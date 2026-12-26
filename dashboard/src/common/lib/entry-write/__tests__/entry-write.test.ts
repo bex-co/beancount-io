@@ -132,14 +132,20 @@ describe("useEntryWrite", () => {
     expect(refetchQueries).not.toHaveBeenCalled();
   });
 
-  it("refreshes the active queries when a save may already have landed", async () => {
+  it("keeps the id of a save that may still land, so the next attempt cannot write it twice (w23-routine/553)", async () => {
     vi.useFakeTimers();
     try {
       const { result } = renderHook(() => useEntryWrite());
-      const pending = result.current.send(async () => {
+      const sent: string[] = [];
+      const save = (entry: typeof rent, answer: () => Promise<unknown>) =>
+        result.current.send(() => {
+          sent.push(result.current.withRequestId(entry).requestId);
+          return answer();
+        });
+      const stillWriting = async () => {
         throw inProgress();
-      });
-      const settled = expect(pending).rejects.toBeInstanceOf(
+      };
+      const settled = expect(save(rent, stillWriting)).rejects.toBeInstanceOf(
         EntryWriteMaybeSavedError,
       );
       await vi.runAllTimersAsync();
@@ -148,6 +154,16 @@ describe("useEntryWrite", () => {
       expect(getErrorMessageKey(new EntryWriteMaybeSavedError())).toBe(
         "common.errors.entryMaybeSaved",
       );
+
+      const edited = { ...rent, entries: [{ amount: "2100.00" }] };
+      expect(sent).not.toContain(
+        result.current.withRequestId(edited).requestId,
+      );
+
+      await save(rent, async () => ({ ok: true }));
+      expect(sent).toHaveLength(5);
+      expect(new Set(sent).size).toBe(1);
+      expect(sent).not.toContain(result.current.withRequestId(rent).requestId);
     } finally {
       vi.useRealTimers();
     }

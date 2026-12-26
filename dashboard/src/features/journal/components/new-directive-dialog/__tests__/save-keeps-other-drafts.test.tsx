@@ -406,3 +406,48 @@ describe("a New Entry save keeps the other tabs' drafts (w5/1301)", () => {
     expect(window.location.pathname + window.location.search).toBe(journalPath);
   });
 });
+
+/**
+ * A save the server still holds as in progress is refused until its id runs
+ * out, so closing New Entry and opening it again must give the entry a new one
+ * (w23-routine/553).
+ */
+it("gives an entry a new id once New Entry was closed and opened again", async () => {
+  const ids: string[] = [];
+  vi.mocked(useMutation).mockReturnValue([
+    async ({ variables }: { variables: { requestId: string } }) => {
+      ids.push(variables.requestId);
+      throw new Error("offline");
+    },
+    { loading: false },
+  ] as unknown as ReturnType<typeof useMutation>);
+  const { user } = await renderJournal();
+  const saveNote = async () => {
+    await showTab(user, "Note");
+    const noteForm = within(panel("Note"));
+    fireEvent.change(noteForm.getByLabelText("Posting account"), {
+      target: { value: "Assets:Cash" },
+    });
+    fireEvent.change(noteForm.getByRole("textbox", { name: "Note content" }), {
+      target: { value: "same note" },
+    });
+    const create = noteForm.getByRole("button", { name: "Create Note Entry" });
+    await waitFor(() => expect(create).toBeEnabled());
+    await user.click(create);
+    await waitFor(() => expect(create).toBeEnabled());
+  };
+
+  await saveNote();
+  await saveNote();
+  await user.keyboard("{Escape}");
+  await user.click(await screen.findByRole("button", { name: "Discard" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await user.click(screen.getByRole("link", { name: "New Entry" }));
+  await screen.findByRole("dialog", { name: "New Entry" });
+  await saveNote();
+
+  const [first, resent, reopened] = ids;
+  expect(resent).toBe(first);
+  expect(reopened).toEqual(expect.any(String));
+  expect(reopened).not.toBe(first);
+});

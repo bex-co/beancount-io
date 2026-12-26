@@ -172,7 +172,7 @@ export function AddBudgetDialog({
     intervalOptions.some((option) => option.value === value);
   const refreshAfterWrite = useLedgerWriteRefresh();
   const [addEntryBudget] = useMutation(BulkEntriesDocument);
-  const entryWrite = useEntryWrite();
+  const entryWrite = useEntryWrite(open);
   const [error, setError] = useState<string | null>(null);
   const [currencyWasEdited, setCurrencyWasEdited] = useState(false);
   const initialCurrency = lockedCurrency ?? defaultCurrency;
@@ -230,31 +230,28 @@ export function AddBudgetDialog({
     setError(null);
     const submittedFrom = opening.current;
     try {
-      const result = await entryWrite.send(() =>
-        addEntryBudget({
-          variables: entryWrite.withRequestId({
-            ledgerId,
-            entries: [
-              {
-                type: LedgerEntryType.Budget,
-                budget: {
-                  date: data.date,
-                  account: data.account,
-                  interval: selectedInterval,
-                  amount: {
-                    number: budgetAmountForAccount(
-                      data.number,
-                      data.account,
-                      incomeRoot,
-                    ),
-                    currency: data.currency,
-                  },
-                },
+      const variables = entryWrite.withRequestId({
+        ledgerId,
+        entries: [
+          {
+            type: LedgerEntryType.Budget,
+            budget: {
+              date: data.date,
+              account: data.account,
+              interval: selectedInterval,
+              amount: {
+                number: budgetAmountForAccount(
+                  data.number,
+                  data.account,
+                  incomeRoot,
+                ),
+                currency: data.currency,
               },
-            ],
-          }),
-        }),
-      );
+            },
+          },
+        ],
+      });
+      const result = await entryWrite.send(() => addEntryBudget({ variables }));
 
       if (result.data?.bulkEntries.success) {
         onSuccess?.({ account: data.account, currency: data.currency });

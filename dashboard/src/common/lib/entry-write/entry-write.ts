@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useApolloClient } from "@apollo/client/react";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 
@@ -11,7 +11,9 @@ import { CombinedGraphQLErrors } from "@apollo/client/errors";
  * double submit or a retry of the same entry reuses it, while editing the entry
  * mints a new one. The nonce is renewed after a save and whenever the form is
  * opened again, so two genuinely identical entries saved one after the other
- * (two coffees at the same price) stay two entries.
+ * (two coffees at the same price) stay two entries. A save that throws keeps
+ * it, one still in progress after every retry above all: the server may be
+ * about to write that one (w23-routine/553).
  */
 
 /** Waits before retrying a write the server reports as still in progress. */
@@ -90,12 +92,19 @@ export function newRequestId(): string {
  * The form's retry-safe write: `withRequestId(variables)` names a save, `send`
  * runs it with in-progress retries, and a save that may already have landed
  * refreshes the active queries (the journal among them) before it is shown.
- * The nonce renews after every save. The returned object is stable, so it can
- * sit in a callback's dependencies.
+ * The nonce renews once a save is answered, not when one throws. The returned
+ * object is stable, so it can sit in a callback's dependencies.
+ *
+ * A dialog that stays mounted while it is closed passes `open`, so that each
+ * opening has a nonce of its own. It names the save before `send`, not inside
+ * it: a retry after the dialog closed would otherwise carry another id.
  */
-export function useEntryWrite() {
+export function useEntryWrite(open = true) {
   const client = useApolloClient();
   const nonce = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open) nonce.current = null;
+  }, [open]);
   const withRequestId = useCallback(
     <V extends object>(variables: V): V & { requestId: string } => {
       nonce.current ??= newRequestId();
@@ -114,7 +123,6 @@ export function useEntryWrite() {
         return result;
       } catch (error) {
         if (error instanceof EntryWriteMaybeSavedError) {
-          nonce.current = null;
           await client.refetchQueries({ include: "active" }).catch(() => {});
         }
         throw error;

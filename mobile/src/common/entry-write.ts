@@ -12,7 +12,10 @@ import { fnv1a32, newRequestId } from "./request-id";
  * The id is this screen's nonce plus a fingerprint of what is being saved, so
  * a double tap or a retry of the same entry reuses it, while editing the entry
  * mints a new one. The nonce is renewed after a save, so two genuinely
- * identical entries saved one after the other stay two entries.
+ * identical entries saved one after the other stay two entries. A save that
+ * throws keeps it, one still in progress after every retry above all: the
+ * server may be about to write that one (w23-routine/553). The nonce ends with
+ * the screen, so a form opened again starts a new one.
  */
 
 /** Waits before retrying a write the server reports as still in progress. */
@@ -69,9 +72,9 @@ export function fingerprint(content: unknown): string {
 /**
  * The screen's retry-safe write: `withRequestId(variables)` names a save,
  * `send` runs it with in-progress retries, and a save that may already have
- * landed refreshes the ledger's data before it is reported. The nonce renews
- * after every save. The returned object is stable, so it can sit in a
- * callback's dependencies.
+ * landed refreshes the ledger's data as it is reported. The nonce renews once
+ * a save is answered, not when one throws. The returned object is stable, so it
+ * can sit in a callback's dependencies.
  */
 export function useEntryWrite() {
   const client = useApolloClient();
@@ -94,7 +97,6 @@ export function useEntryWrite() {
         return result;
       } catch (error) {
         if (error instanceof EntryWriteMaybeSavedError) {
-          nonce.current = null;
           // Not awaited: the form is held until this throws, and a read has no
           // time limit.
           void invalidateLedgerData(client, "entries");
