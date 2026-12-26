@@ -56,6 +56,13 @@ const generatedDirectives = new WeakSet<DirectiveJson>();
  * groups, and so does the snapshot (w31-routine/201).
  */
 const unbookedDirectives = new WeakSet<DirectiveJson>();
+/**
+ * The ones of them Beancount does not list at all: it refuses two blank
+ * amounts before it books anything. Only BQL's stream reads this, in the
+ * thread that parsed the ledger, so the mark is not carried over a worker's
+ * clone.
+ */
+const droppedDirectives = new WeakSet<DirectiveJson>();
 
 /** Record where the source writes a directive that has no source ID. */
 export function locateDirective(
@@ -94,6 +101,7 @@ export function inheritDirectiveSourceId(
   if (generatedDirectives.has(source)) generatedDirectives.add(output);
   // And one of a transaction that is not booked is not booked either.
   if (unbookedDirectives.has(source)) unbookedDirectives.add(output);
+  if (droppedDirectives.has(source)) droppedDirectives.add(output);
 }
 
 /** Record that `output` was generated from the directive it inherited its source from. */
@@ -131,6 +139,16 @@ export function markUnbookedDirective(directive: DirectiveJson): void {
 /** Whether a transaction failed booking and is not part of any balance. */
 export function isUnbookedDirective(directive: DirectiveJson): boolean {
   return unbookedDirectives.has(directive);
+}
+
+/** Record that Beancount does not list this unbooked transaction. */
+export function markDroppedDirective(directive: DirectiveJson): void {
+  droppedDirectives.add(directive);
+}
+
+/** Whether Beancount does not list this transaction at all. */
+export function isDroppedDirective(directive: DirectiveJson): boolean {
+  return droppedDirectives.has(directive);
 }
 
 /**

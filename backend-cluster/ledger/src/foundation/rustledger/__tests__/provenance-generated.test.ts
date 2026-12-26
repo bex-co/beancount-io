@@ -2,8 +2,10 @@ import type { DirectiveJson } from "@rustledger/wasm";
 import {
   captureGeneratedDirectives,
   inheritDirectiveSourceId,
+  isDroppedDirective,
   isGeneratedDirective,
   isUnbookedDirective,
+  markDroppedDirective,
   markGeneratedDirective,
   markUnbookedDirective,
   restoreGeneratedDirectives,
@@ -36,6 +38,12 @@ describe("generated directive marks", () => {
     const rewritten = directive("refused+link");
     inheritDirectiveSourceId(refused, rewritten);
     expect(isUnbookedDirective(rewritten)).toBe(true);
+    expect(isDroppedDirective(rewritten)).toBe(false);
+
+    markDroppedDirective(refused);
+    const dropped = directive("refused+tag");
+    inheritDirectiveSourceId(refused, dropped);
+    expect(isDroppedDirective(dropped)).toBe(true);
 
     const booked = directive("booked+link");
     inheritDirectiveSourceId(directive("booked"), booked);

@@ -230,6 +230,183 @@ async function verifyPadsBesideARefusal(): Promise<void> {
   }
 }
 
+const broker = (entry: string) => entry.replace(' * "', ' * "Broker" "');
+const [BOUGHT, REFUSED] = [broker(BUY), broker(SELL)];
+/** The refused sale with every amount written, so only its error tells. */
+const inFull = (narration: string) =>
+  REFUSED.replace("sell more than held", narration).replace(
+    "Income:Gains",
+    "Income:Gains  -50.00 USD",
+  );
+const refusedLegs = (...legs: string[]) =>
+  `2026-11-05 * "Broker" "refused"\n${legs.map((leg) => `  ${leg}\n`).join("")}`;
+
+/**
+ * Ledgers with a transaction the engine could not book (w23-routine/540), each
+ * with what stock Beancount 3.2.3 and beanquery 0.2.0 count: the entries, the
+ * postings, and what the app's Merchants asks for, a payee's transactions with
+ * its first and last day.
+ */
+const REFUSED_ENTRIES: Array<
+  [string, string | FileMap, number, number, [number, string, string]]
+> = [
+  [
+    "a sale of more than held",
+    BOUGHT + REFUSED,
+    7,
+    4,
+    [2, "2026-10-05", "2026-11-05"],
+  ],
+  ["a payee's only transaction", REFUSED, 6, 2, [1, "2026-11-05", "2026-11-05"]],
+  [
+    "two sales of one name and day",
+    BOUGHT + REFUSED + REFUSED,
+    8,
+    4,
+    [3, "2026-10-05", "2026-11-05"],
+  ],
+  [
+    "a cost no lot has",
+    BOUGHT +
+      refusedLegs("Assets:Stock  -1 ACME {99.00 USD}", "Assets:Cash  99.00 USD"),
+    7,
+    4,
+    [2, "2026-10-05", "2026-11-05"],
+  ],
+  [
+    "a sale of one of two lots",
+    BOUGHT +
+      BOUGHT.replace("40.00", "41.00") +
+      refusedLegs("Assets:Stock  -1 ACME {}", "Assets:Cash"),
+    8,
+    6,
+    [3, "2026-10-05", "2026-11-05"],
+  ],
+  [
+    "two amounts without a number",
+    refusedLegs("Assets:Cash  USD", "Income:Gains  USD", "Equity:Opening  1 USD"),
+    6,
+    2,
+    [1, "2026-11-05", "2026-11-05"],
+  ],
+  ...["two\nlines", "a\\\\b", "a\tb", 'a \\"b\\"', "(2026-10-05, \\\"buy\\\")"].map(
+    (narration): (typeof REFUSED_ENTRIES)[number] => [
+      `the narration ${JSON.stringify(narration)}`,
+      BOUGHT + inFull(narration),
+      7,
+      4,
+      [2, "2026-10-05", "2026-11-05"],
+    ],
+  ),
+  [
+    "a Fava plugin that copies every entry",
+    `plugin "fava.plugins.link_documents"\n${BOUGHT}${REFUSED}`,
+    7,
+    4,
+    [2, "2026-10-05", "2026-11-05"],
+  ],
+  [
+    "an included file",
+    {
+      "main.bean": `include "trades.bean"\n${PADDED}`,
+      "trades.bean": BOUGHT + REFUSED,
+    },
+    7,
+    4,
+    [2, "2026-10-05", "2026-11-05"],
+  ],
+  // Stock does not list a transaction with two blank amounts.
+  [
+    "two blank amounts",
+    BOUGHT + refusedLegs("Assets:Cash  1 USD", "Income:Gains", "Equity:Opening"),
+    6,
+    4,
+    [1, "2026-10-05", "2026-10-05"],
+  ],
+  [
+    "two blank amounts over two currencies",
+    BOUGHT + broker(BLANKS),
+    6,
+    4,
+    [1, "2026-10-05", "2026-10-05"],
+  ],
+  [
+    "two blank amounts in a refused sale",
+    BOUGHT + REFUSED + REFUSED.replace(/$/u, "  Equity:Opening\n"),
+    7,
+    4,
+    [2, "2026-10-05", "2026-11-05"],
+  ],
+  [
+    "two blank amounts, with a Fava plugin",
+    `plugin "fava.plugins.link_documents"\n${BOUGHT}${broker(BLANKS)}`,
+    6,
+    4,
+    [1, "2026-10-05", "2026-10-05"],
+  ],
+];
+
+/** Every field of a header, as `PRINT` and `#entries` give them back. */
+const FULL_HEADER = [
+  String.raw`2026-11-05 ! "Broker" "sell \"more\"" #tag-a #tag-b ^link`,
+  '  ref: "00123"',
+  "  lots: 12.50",
+  "  settled: 2026-11-07",
+].join("\n");
+
+async function verifyRefusedAreListed(): Promise<void> {
+  const ask = async (files: FileMap, query: string) => {
+    const { rows, errors } = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      query,
+    );
+    deepStrictEqual(errors, [], query);
+    return rows;
+  };
+  for (const [name, ledger, entries, postings, payee] of REFUSED_ENTRIES) {
+    const files =
+      typeof ledger === "string" ? { "main.bean": PADDED + ledger } : ledger;
+    const counts = async (query: string) => (await ask(files, query))[0];
+    deepStrictEqual(
+      [
+        await counts("SELECT count(*) FROM #entries"),
+        await counts("SELECT count(*)"),
+        await counts(
+          "SELECT count(*), min(date), max(date) FROM #entries WHERE payee = 'Broker'",
+        ),
+        [(await ask(files, "PRINT")).length],
+      ],
+      [[entries], [postings], payee, [entries]],
+      `${name}: the entries, the postings and the payee's transactions`,
+    );
+  }
+  const files = {
+    "main.bean": `${PADDED}${BOUGHT}${REFUSED.replace(/^.*$/mu, FULL_HEADER)}`,
+  };
+  const printed = (await ask(files, "PRINT")).at(-1)?.[0];
+  deepStrictEqual(String(printed).trim(), FULL_HEADER, "a refused sale, printed");
+  deepStrictEqual(
+    await ask(
+      files,
+      "SELECT date, flag, payee, narration, tags, links, accounts, meta['ref'] FROM #entries WHERE flag = '!'",
+    ),
+    [
+      [
+        "2026-11-05",
+        "!",
+        "Broker",
+        'sell "more"',
+        ["tag-a", "tag-b"],
+        ["link"],
+        [],
+        "00123",
+      ],
+    ],
+    "a refused sale, by its fields",
+  );
+}
+
 const TRADED = ["Assets:Broker", "Assets:Bank", "Income:Gains"];
 const opensWith = (booking = "") =>
   TRADED.map(
@@ -706,6 +883,7 @@ export async function verifyKeptBehaviour(): Promise<void> {
     ],
   );
   await verifyPadsBesideARefusal();
+  await verifyRefusedAreListed();
   await verifySameDayTrades();
   await verifyReopenedAccounts();
   await verifyErrorPlaces();

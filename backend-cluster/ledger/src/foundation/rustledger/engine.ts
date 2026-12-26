@@ -61,9 +61,11 @@ import {
   getDirectiveSourceLocation,
   HANDLED_PLUGIN_NAMES,
   inheritDirectiveSourceId,
+  isDroppedDirective,
   isUnbookedDirective,
   localTodayStr,
   locateDirective,
+  markDroppedDirective,
   markGeneratedDirective,
   markUnbookedDirective,
   restoreDirectiveSourceIds,
@@ -72,6 +74,7 @@ import {
   restoreUnbookedDirectives,
   seedDirectiveSourceIds,
   skippedPluginError,
+  stockKeptEntries,
   type DirectiveSourceLocation,
 } from "./plugins";
 import { withCustomStringsRead } from "./custom-strings";
@@ -266,7 +269,7 @@ async function bookedLedger(files: FileMap, entryPoint: string) {
     return {
       raw,
       placed,
-      unbooked: unbookedEntries(placed, raw.errors),
+      ...unbookedEntries(placed, raw.errors),
       order,
     };
   };
@@ -617,7 +620,7 @@ async function parseLedgerFilesUncached(
   const hasHandledPlugin = favaPlugins.some(({ name }) =>
     HANDLED_PLUGIN_NAMES.has(name),
   );
-  const { raw, placed, unbooked, order } = await bookedLedger(
+  const { raw, placed, unbooked, dropped, order } = await bookedLedger(
     files,
     entryPoint,
   );
@@ -630,6 +633,7 @@ async function parseLedgerFilesUncached(
     ),
   };
   unbooked.forEach(markUnbookedDirective);
+  dropped.forEach(markDroppedDirective);
   // A document's path is relative to the file that names it.
   for (const directive of placed.directives) {
     const at = placed.positions.get(directive);
@@ -825,10 +829,13 @@ function queryStreamOf(
   let stream = queryStreams.get(snapshot);
   if (stream === undefined) {
     stream = materializeDirectives(
-      // The padding is written out, so a pad would pad again.
-      snapshot.directives.filter(
-        (directive) =>
-          directive.type !== "pad" && !isUnbookedDirective(directive),
+      // The padding is written out, so a pad would pad again. A transaction
+      // that is not booked is its header, as Beancount lists it.
+      stockKeptEntries(
+        snapshot.directives.filter(
+          (directive) =>
+            directive.type !== "pad" && !isDroppedDirective(directive),
+        ),
       ),
       files[entryPoint],
       quotedMetaInSource(files, entryPoint),

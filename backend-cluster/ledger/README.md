@@ -562,11 +562,18 @@ after the window and an unpadded window date (`CLOSE ON 2027-1-1`), which
 stock refuses as syntax errors. On a ledger with a `pad` it prints
 the `pad` line and its padding transaction, as stock does. As text it is laid
 out as plain `PRINT` is.
-A transaction whose sale fails to book is printed by its header line, with
+A transaction the ledger could not book is printed by its header line, with
 its tags, links and metadata and without its postings, as stock's booking
-leaves it, and `#entries` counts it; one stock cannot categorize (two elided
-postings in one currency, `Failed to categorize posting`) is left out, as
-stock drops it (`withoutUnbookedTransactions`, w6/m14).
+leaves it, and `#entries` counts it, so a payee's transactions number the same
+as in the journal, which marks it not booked (`stockKeptEntries` in
+`queryStreamOf`, w23-routine/540). No posting of it is in any sum. One with two
+elided amounts is left out, as stock drops it.
+Two counts can still differ from stock's. A transaction refused for an amount
+written without its currency is listed too; stock books it in the one currency
+the amount's account holds, and drops it where that is none or several. And an
+elided amount beside one with only a currency (`Assets:Cash  USD`) is left out,
+since the engine reports the two as elided amounts.
+`scripts/kept-behaviour.ts` pins stock's counts.
 
 ## BQL `cost` column is refused
 

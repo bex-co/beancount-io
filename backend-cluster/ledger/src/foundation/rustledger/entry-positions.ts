@@ -140,26 +140,31 @@ const BOOKING_CODES: ReadonlySet<string> = new Set([
 export const isBookingError = ({ code }: BeancountError): boolean =>
   code != null && BOOKING_CODES.has(code);
 
-/** The date and narration a booking error's message ends with. */
-const NAMED_ENTRY = /\((\d{4}-\d\d-\d\d), ("(?:[^"\\]|\\.)*")\)$/su;
+/** The engine's words for two blank amounts, which it may have filled in. */
+const TWO_BLANK = /has no currency to interpolate in$/u;
+
+/** The date and narration a booking error's message ends with, unescaped. */
+const NAMED_ENTRY = /\((\d{4}-\d\d-\d\d), "(.*)"\)$/su;
 
 /**
  * The transactions the engine could not book: those its errors are placed in,
  * or name where they have no position, and any it left a posting of without an
- * amount. It lists them, so no report may count them.
+ * amount. It lists them, so no report may count them. `dropped` are the ones
+ * with two blank amounts, which Beancount leaves out of its entries.
  */
 export function unbookedEntries(
   { directives, positions }: PlacedEntries,
   errors: readonly BeancountError[],
-): Set<DirectiveJson> {
+): { unbooked: Set<DirectiveJson>; dropped: Set<DirectiveJson> } {
   const unbooked = new Set<DirectiveJson>();
+  const dropped = new Set<DirectiveJson>();
   const transactions = directives.filter(
     (directive) => directive.type === "transaction",
   );
   for (const transaction of transactions) {
-    if (transaction.postings.some(({ units }) => units == null)) {
-      unbooked.add(transaction);
-    }
+    const blank = transaction.postings.filter(({ units }) => units == null);
+    if (blank.length > 0) unbooked.add(transaction);
+    if (blank.length > 1) dropped.add(transaction);
   }
   const byFile = Map.groupBy(
     transactions.filter((entry) => positions.has(entry)),
@@ -178,19 +183,23 @@ export function unbookedEntries(
         found = entry;
       }
     }
+    const refuse = (entry: DirectiveJson) => {
+      unbooked.add(entry);
+      if (TWO_BLANK.test(error.message)) dropped.add(entry);
+    };
     const named = NAMED_ENTRY.exec(error.message);
     if (named === null) {
-      if (found !== undefined) unbooked.add(found);
+      if (found !== undefined) refuse(found);
       continue;
     }
     const names = (entry: DirectiveJson) =>
       entry.type === "transaction" &&
       entry.date === named[1] &&
-      JSON.stringify(entry.narration ?? "") === named[2];
-    if (found !== undefined && names(found)) unbooked.add(found);
-    else transactions.filter(names).forEach((entry) => unbooked.add(entry));
+      (entry.narration ?? "") === named[2];
+    if (found !== undefined && names(found)) refuse(found);
+    else transactions.filter(names).forEach(refuse);
   }
-  return unbooked;
+  return { unbooked, dropped };
 }
 
 /**
