@@ -27,7 +27,10 @@ import {
 } from "@/common/theme";
 import { AmountText } from "@/components/amount-text";
 import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
-import { AccountTypeIcon } from "@/components/account-type-icon";
+import {
+  AccountTypeIcon,
+  ROW_ICON_SPACE,
+} from "@/components/account-type-icon";
 import { ColorTheme } from "@/types/theme-props";
 import {
   JournalDirectiveType,
@@ -121,6 +124,15 @@ const getStyles = (theme: ColorTheme) =>
       fontSize: fontSizes.xs,
       fontWeight: fontWeights.medium,
       color: theme.black90,
+    },
+    // Under the name, or under the amount where that has a line of its own.
+    badgeLine: {
+      alignSelf: "flex-start",
+      marginTop: 4,
+      marginStart: ROW_ICON_SPACE,
+    },
+    badgeLineStacked: {
+      marginStart: 0,
     },
     typeLabel: {
       fontSize: fontSizes.xs,
@@ -270,6 +282,11 @@ export const EntryRow: React.FC<EntryRowProps> = ({
   const badge = isJournalTransaction(entry)
     ? entryFlagBadge(entry.flag, entry.not_booked === true)
     : null;
+  // "Not booked, not counted" is a sentence, not a mark: beside the name it
+  // left a refused sale with no payee and no narration (w23-routine/543). That
+  // row is laid out as if it had no badge, and the sentence gets a line of its
+  // own below, as wide as the row, where it fits in every language.
+  const notBooked = badge?.kind === "notBooked";
   const badgeText =
     badge === null
       ? null
@@ -288,6 +305,21 @@ export const EntryRow: React.FC<EntryRowProps> = ({
   const brandText = isJournalTransaction(entry)
     ? entryRowTitle(entry)
     : undefined;
+
+  const neutralBadge =
+    badge && badge.kind !== "pending" ? (
+      <View
+        style={[
+          styles.neutralBadge,
+          notBooked && styles.badgeLine,
+          notBooked && stacked && styles.badgeLineStacked,
+        ]}
+      >
+        <Text key={`flag-${fontScale}`} style={styles.neutralBadgeText}>
+          {badgeText}
+        </Text>
+      </View>
+    ) : null;
 
   const leading = (
     <>
@@ -325,13 +357,7 @@ export const EntryRow: React.FC<EntryRowProps> = ({
             </Text>
           </View>
         )}
-        {badge && badge.kind !== "pending" && (
-          <View style={styles.neutralBadge}>
-            <Text key={`flag-${fontScale}`} style={styles.neutralBadgeText}>
-              {badgeText}
-            </Text>
-          </View>
-        )}
+        {notBooked ? null : neutralBadge}
       </View>
     </>
   );
@@ -371,10 +397,20 @@ export const EntryRow: React.FC<EntryRowProps> = ({
     </>
   );
 
+  const body = notBooked ? (
+    <>
+      <View style={!stacked && styles.stackedMain}>{content}</View>
+      {neutralBadge}
+    </>
+  ) : (
+    content
+  );
+  const rowStyle = [styles.row, (stacked || notBooked) && styles.rowStacked];
+
   if (onPress) {
     return (
       <TouchableOpacity
-        style={[styles.row, stacked && styles.rowStacked]}
+        style={rowStyle}
         onLayout={onRowLayout}
         onPress={onPress}
         activeOpacity={0.7}
@@ -386,17 +422,14 @@ export const EntryRow: React.FC<EntryRowProps> = ({
           flagLabel,
         })}
       >
-        {content}
+        {body}
       </TouchableOpacity>
     );
   }
 
   return (
-    <View
-      style={[styles.row, stacked && styles.rowStacked]}
-      onLayout={onRowLayout}
-    >
-      {content}
+    <View style={rowStyle} onLayout={onRowLayout}>
+      {body}
     </View>
   );
 };

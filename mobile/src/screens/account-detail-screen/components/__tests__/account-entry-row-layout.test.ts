@@ -86,7 +86,10 @@ function load(
     },
     "@/components/amount-text": { AmountText: "AmountText" },
     "@/components/amount-text/hero-amount-fit": { HERO_AMOUNT_FIT },
-    "@/components/account-type-icon": { AccountTypeIcon: "AccountTypeIcon" },
+    "@/components/account-type-icon": {
+      AccountTypeIcon: "AccountTypeIcon",
+      ROW_ICON_SPACE: 52,
+    },
     "@/common/hooks/use-theme-style": { useThemeStyle: (fn: any) => fn({}) },
     "@/common/hooks/use-translations": {
       useTranslations: () => ({
@@ -408,6 +411,73 @@ describe("AccountEntryRow for a planned entry", () => {
       today: "2026-10-23",
     });
     expect(texts(row).includes("entryUpcoming · Statement")).toBe(true);
+  });
+});
+
+// "Not booked, not counted" beside the name cut "Broker" to "Br…"
+// (w23-routine/543).
+describe("AccountEntryRow for a transaction that is not booked", () => {
+  const sale = {
+    ...transfer,
+    title: "Broker",
+    flag: "*",
+    change: 0,
+    balance: -80,
+    detail: { kind: "narration", text: "sell more than held" },
+  };
+  const draw = (row: object) => {
+    slots = [];
+    return AccountEntryRow({ row, currency: "USD", onPress() {}, today: "" });
+  };
+  /** What the row draws, inside its touchable. */
+  const drawn = (row: Node) =>
+    row.children.flatMap((child) =>
+      // `react` here has no Fragment, so a fragment has no type.
+      (child as Node).type === undefined ? (child as Node).children : [child],
+    ) as Node[];
+
+  afterEach(() => {
+    fontScale = 1;
+    slots = [];
+  });
+
+  it("is the booked row with the words on a line of their own below it", () => {
+    for (const scale of [1, 1.353, 1.786]) {
+      fontScale = scale;
+      const booked = draw(sale);
+      const row = draw({ ...sale, notBooked: true });
+      const [line, words, ...rest] = drawn(row);
+
+      expect(rest.length).toBe(0);
+      expect(flat(row.props.style).flexDirection).toBe("column");
+      expect(textOf(words)).toBe("entryNotBooked");
+      expect(flat(words.props.style).marginStart).toBe(scale < 1.5 ? 52 : 0);
+      expect(JSON.stringify(drawn(line))).toBe(JSON.stringify(drawn(booked)));
+      expect(flat(line.props.style).flexDirection).toBe(
+        scale < 1.5 ? "row" : undefined,
+      );
+      expect(row.props.accessibilityLabel).toBe(
+        `${booked.props.accessibilityLabel}, entryNotBooked`,
+      );
+    }
+  });
+
+  it("leaves the short marks beside the name", () => {
+    for (const [flag, label] of [
+      ["!", "!"],
+      ["#", "entryForecast"],
+      ["P", "pad"],
+      ["R", "R"],
+    ]) {
+      const row = draw({ ...sale, flag });
+      expect(flat(row.props.style).flexDirection).toBe("row");
+      expect(
+        findAll(
+          row,
+          (node) => node.type === "View" && textOf(node) === `Broker${label}`,
+        ).length,
+      ).toBe(1);
+    }
   });
 });
 

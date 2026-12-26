@@ -100,7 +100,10 @@ function load(): (props: Record<string, unknown>) => Node {
     },
     "@/components/amount-text": { AmountText: "AmountText" },
     "@/components/amount-text/hero-amount-fit": { HERO_AMOUNT_FIT },
-    "@/components/account-type-icon": { AccountTypeIcon: "AccountTypeIcon" },
+    "@/components/account-type-icon": {
+      AccountTypeIcon: "AccountTypeIcon",
+      ROW_ICON_SPACE: 52,
+    },
     "../types": types,
     "../utils/entry-utils": { getEntryPostings: () => [] },
     "@/common/rtl": { LEADING_TEXT_ALIGN: "left" },
@@ -310,6 +313,99 @@ describe("EntryRow with an amount wider than half the row", () => {
     cursor = 0;
     const row = EntryRow({ entry: QUOTIENT, dateToday: "2026-12-10" });
     expect(flat(row.props.style).flexDirection).toBe("row");
+  });
+});
+
+// "Not booked, not counted" beside "Multiple postings" filled the row, and a
+// refused sale showed neither its payee nor its narration (w23-routine/543).
+describe("EntryRow for a transaction that is not booked", () => {
+  const SALE = transaction("Broker", "sell more than held", [
+    ["Assets:Stock", "-5", "ACME"],
+    ["Assets:Cash", "250.00", "USD"],
+    // The leg the ledger could not work out.
+    ["Income:Gains", "", ""],
+  ]);
+  const refused = (entry: types.JournalTransaction) => ({
+    ...entry,
+    not_booked: true,
+  });
+  /** What the row draws, inside its touchable. */
+  const drawn = (row: Node) =>
+    row.children.flatMap((child) =>
+      (child as Node).type === "Fragment" ? (child as Node).children : [child],
+    ) as Node[];
+  const SIZES = [0.823, 1, 1.118, 1.235, 1.353, 1.786];
+
+  it("is the booked row with the words on a line of their own below it", () => {
+    const bare = { ...SALE, payee: "", narration: "" };
+    const entries = [
+      SALE,
+      STAKING,
+      { ...SALE, payee: "" },
+      { ...SALE, narration: "" },
+      bare,
+    ];
+    for (const entry of entries) {
+      for (const scale of SIZES) {
+        for (const width of [HOME_ROW, LIST_ROW]) {
+          const booked = layOut(entry, scale, width);
+          const row = layOut(refused(entry), scale, width).row;
+          const [line, words, ...rest] = drawn(row);
+
+          expect(rest.length).toBe(0);
+          expect(flat(row.props.style).flexDirection).toBe("column");
+          expect(textOf(words)).toBe("entryNotBooked");
+          expect(JSON.stringify(drawn(line))).toBe(
+            JSON.stringify(drawn(booked.row)),
+          );
+          expect(flat(line.props.style).flexDirection === "row").toBe(
+            !booked.stacked,
+          );
+        }
+      }
+    }
+  });
+
+  it("starts the words under the name, or under an amount on its own line", () => {
+    const words = (entry: types.JournalTransaction, scale: number) =>
+      flat(drawn(layOut(refused(entry), scale, LIST_ROW).row)[1].props.style);
+    expect(words(SALE, 1).alignSelf).toBe("flex-start");
+    expect(words(SALE, 1).marginStart).toBe(52);
+    expect(words(STAKING, 1).marginStart).toBe(0);
+    expect(words(SALE, 1.786).marginStart).toBe(0);
+  });
+
+  it("leaves the short marks beside the name", () => {
+    for (const [flag, label] of [
+      ["!", "!"],
+      ["#", "entryForecast"],
+      ["P", "pad"],
+      ["R", "R"],
+    ]) {
+      const { row } = layOut({ ...SALE, flag }, 1, LIST_ROW);
+      expect(flat(row.props.style).flexDirection).toBe("row");
+      const [middle] = findAll(
+        row,
+        (node) =>
+          node.type === "View" &&
+          node.children.some(
+            (child) =>
+              typeof child === "object" && textOf(child as Node) === label,
+          ),
+      );
+      expect(textOf(middle)).toBe(
+        `BrokerSep 11, 2026 · sell more than held${label}`,
+      );
+      const chip = flat((middle.children[1] as Node).props.style);
+      expect("marginStart" in chip || "alignSelf" in chip).toBe(false);
+    }
+  });
+
+  it("keeps the VoiceOver label", () => {
+    const { row } = layOut(refused(SALE), 1, LIST_ROW, () => {});
+    expect(row.props.accessibilityLabel).toBe(
+      "Broker, Sep 11, 2026 · sell more than held, multiplePostings, entryNotBooked",
+    );
   });
 });
 
