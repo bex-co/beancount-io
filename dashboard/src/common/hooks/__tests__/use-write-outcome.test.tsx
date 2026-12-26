@@ -307,6 +307,166 @@ describe("useWriteOutcome (w3-routine/640)", () => {
         matches: true,
       },
       {
+        rule: "the average cost a sale is compared with",
+        before:
+          "Cost basis on reducing posting is too far from the average cost (20 vs. 10)",
+        after:
+          "Cost basis on reducing posting is too far from the average cost (20 vs. 11)",
+        matches: true,
+      },
+      {
+        rule: "a sale at another cost than the average",
+        before:
+          "Cost basis on reducing posting is too far from the average cost (20 vs. 10)",
+        after:
+          "Cost basis on reducing posting is too far from the average cost (21 vs. 11)",
+        matches: false,
+      },
+      {
+        rule: "a long or a negative average cost",
+        before:
+          "Cost basis on reducing posting is too far from the average cost (-20.123456789 vs. -10)",
+        after:
+          "Cost basis on reducing posting is too far from the average cost (-20.123456789 vs. 10.66857142857142857142857143)",
+        matches: true,
+      },
+      {
+        rule: "what an AVERAGE pool costs per unit",
+        before:
+          'Assets:Broker: AVERAGE pool of ACME costs 10 USD per unit, not the 20 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+        after:
+          'Assets:Broker: AVERAGE pool of ACME costs 11 USD per unit, not the 20 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+        matches: true,
+      },
+      {
+        rule: "a sale at another cost than its AVERAGE pool",
+        before:
+          'Assets:Broker: AVERAGE pool of ACME costs 10 USD per unit, not the 20 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+        after:
+          'Assets:Broker: AVERAGE pool of ACME costs 11 USD per unit, not the 21 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+        matches: false,
+      },
+      {
+        rule: "what units of an AVERAGE pool cost in all",
+        before:
+          "Assets:Broker: AVERAGE pool of ACME: the reduced units cost 30.00 USD at the pool's average, not the total 2000.50 USD the cost spec states; write the pool's cost or leave the spec empty (2026-05-01, \"Sell\")",
+        after:
+          "Assets:Broker: AVERAGE pool of ACME: the reduced units cost 33.65 USD at the pool's average, not the total 2000.50 USD the cost spec states; write the pool's cost or leave the spec empty (2026-05-01, \"Sell\")",
+        matches: true,
+      },
+      {
+        rule: "what a {*} merge costs per unit",
+        before:
+          'Assets:Broker: {*} merge of ACME: the merged pool costs 10 USD per unit, not the 20 USD the cost spec states (2026-05-01, "Sell")',
+        after:
+          'Assets:Broker: {*} merge of ACME: the merged pool costs 11 USD per unit, not the 20 USD the cost spec states (2026-05-01, "Sell")',
+        matches: true,
+      },
+      {
+        rule: "a {*} merge at another cost",
+        before:
+          'Assets:Broker: {*} merge of ACME: the merged pool costs 10 USD per unit, not the 20 USD the cost spec states (2026-05-01, "Sell")',
+        after:
+          'Assets:Broker: {*} merge of ACME: the merged pool costs 11 USD per unit, not the 21 USD the cost spec states (2026-05-01, "Sell")',
+        matches: false,
+      },
+      {
+        rule: "what units of a {*} merge cost in all",
+        before:
+          'Assets:Broker: {*} merge of ACME: the reduced units cost 50 USD at the merged pool\'s price, not the total 100 USD the cost spec states (2026-05-01, "Sell")',
+        after:
+          'Assets:Broker: {*} merge of ACME: the reduced units cost 55 USD at the merged pool\'s price, not the total 100 USD the cost spec states (2026-05-01, "Sell")',
+        matches: true,
+      },
+      {
+        rule: "the proceeds a sale's lots leave",
+        before:
+          "Invalid price vs. proceeds/gains: (75 USD) vs. (40 USD); difference: (35 USD)",
+        after:
+          "Invalid price vs. proceeds/gains: (75 USD) vs. (46 USD); difference: (29 USD)",
+        matches: true,
+      },
+      {
+        rule: "the proceeds of a sale at another price",
+        before:
+          "Invalid price vs. proceeds/gains: (75 USD) vs. (40 USD); difference: (35 USD)",
+        after:
+          "Invalid price vs. proceeds/gains: (80 USD) vs. (46 USD); difference: (34 USD)",
+        matches: false,
+      },
+      {
+        rule: "a cost that follows the lot sold",
+        before:
+          'interpolation failed: inferred cost for USD posting is negative (-12 per unit); a lot cannot be acquired at a negative cost (2026-05-01, "Sell")',
+        after:
+          'interpolation failed: inferred cost for USD posting is negative (-10.8 per unit); a lot cannot be acquired at a negative cost (2026-05-01, "Sell")',
+        matches: true,
+      },
+      {
+        rule: "a price that follows the lot sold",
+        before:
+          'interpolation failed: the price of the Income:Gains posting would have to be -12 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+        after:
+          'interpolation failed: the price of the Income:Gains posting would have to be -10.8 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+        matches: true,
+      },
+      {
+        rule: "a price that follows the lot sold, on another account",
+        before:
+          'interpolation failed: the price of the Income:Gains posting would have to be -12 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+        after:
+          'interpolation failed: the price of the Income:Other posting would have to be -12 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+        matches: false,
+      },
+      {
+        rule: "how many expired contracts remain open",
+        before:
+          "AAPL260619P00150000 expired 2026-06-19 but -2 contract(s) remain open in Assets:Options",
+        after:
+          "AAPL260619P00150000 expired 2026-06-19 but -5 contract(s) remain open in Assets:Options",
+        matches: true,
+      },
+      {
+        rule: "expired contracts in another account",
+        before:
+          "AAPL260619P00150000 expired 2026-06-19 but -2 contract(s) remain open in Assets:Options",
+        after:
+          "AAPL260619P00150000 expired 2026-06-19 but -2 contract(s) remain open in Assets:Other",
+        matches: false,
+      },
+      {
+        rule: "the basis an assigned option's premium gives",
+        before:
+          "AAPL260619P00150000 assignment: AAPL basis 15000.00 USD, expected 14700.00 USD (strike 150 × 100 − premium 300.00)",
+        after:
+          "AAPL260619P00150000 assignment: AAPL basis 15000.00 USD, expected 14690.00 USD (strike 150 × 100 − premium 310.00)",
+        matches: true,
+      },
+      {
+        rule: "an assignment at another basis",
+        before:
+          "AAPL260619P00150000 assignment: AAPL basis 15000.00 USD, expected 14700.00 USD (strike 150 × 100 − premium 300.00)",
+        after:
+          "AAPL260619P00150000 assignment: AAPL basis 14900.00 USD, expected 14690.00 USD (strike 150 × 100 − premium 310.00)",
+        matches: false,
+      },
+      {
+        rule: "the basis an assigned purchase lacks",
+        before:
+          "AAPL260619P00150000 assignment: AAPL purchase has no cost; expected basis 14700.00 USD",
+        after:
+          "AAPL260619P00150000 assignment: AAPL purchase has no cost; expected basis 14690.00 USD",
+        matches: true,
+      },
+      {
+        rule: "the cost an assigned option closes at",
+        before:
+          "AAPL260619P00150000 assignment: option leg priced at 0.00 USD, not its cost 300.00 USD; close it at cost and fold the premium into the AAPL leg",
+        after:
+          "AAPL260619P00150000 assignment: option leg priced at 0.00 USD, not its cost 310.00 USD; close it at cost and fold the premium into the AAPL leg",
+        matches: true,
+      },
+      {
         rule: "the account an undeclared currency names",
         before:
           "Missing Commodity directive for 'USD' in 'Assets:US:BofA:Checking'",
@@ -384,6 +544,25 @@ describe("useWriteOutcome (w3-routine/640)", () => {
 
       expect(await writeAndReport()).toBe(!row.matches);
     });
+
+    it.each(["20", "25"])(
+      "warns about a second sale at a wrong cost, %s (w23-routine/546)",
+      async (cost) => {
+        const sale = (at: string, average: string) =>
+          `Cost basis on reducing posting is too far from the average cost (${at} vs. ${average})`;
+        state.before = [{ message: sale("20", "10") }];
+        state.after = [
+          { message: sale("20", "11") },
+          { message: sale(cost, "11") },
+        ];
+
+        expect(await writeAndReport()).toBe(true);
+        expect(toast.warning).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(toast.warning).mock.lastCall?.[0]).toContain(
+          sale(cost, "11"),
+        );
+      },
+    );
 
     it("keeps the warning while a write only moves its error's figure", async () => {
       state.after = [{ message: failedBalance("100.00") }];

@@ -134,6 +134,23 @@ describe("firstNewLedgerError, for an error whose figure a save moved", () => {
     }
   });
 
+  it("names a second sale at a wrong cost, not the one whose average moved", () => {
+    const sale = (cost: string, average: string, lineno: number) =>
+      at(
+        `Cost basis on reducing posting is too far from the average cost (${cost} vs. ${average})`,
+        "main.bean",
+        lineno,
+      );
+    const known = [sale("20", "10", 12)];
+    const moved = sale("20", "11", 16);
+    expect(firstNewLedgerError(known, [moved])).toBe(null);
+    const other = sale("25", "11", 20);
+    expect(firstNewLedgerError(known, [moved, other])).toBe(other);
+    expect(firstNewLedgerError(known, [other])).toBe(other);
+    const alike = sale("20", "11", 20);
+    expect(firstNewLedgerError(known, [moved, alike])).toBe(alike);
+  });
+
   it("names a refused sale of other units, and a second one", () => {
     const sale = refused(50, 14, SELL);
     const other = refused(60, 14, SELL);
@@ -181,6 +198,72 @@ const SAME_ERROR: [string, string, string][] = [
     "More than one cost currency in account 'A:B': USD,EUR",
     "More than one cost currency in account 'A:B': EUR,USD",
     "More than one currency in account 'A:B': EUR,USD",
+  ],
+  // A sale's own figure beside one that earlier purchases set (w23-routine/546).
+  [
+    "Cost basis on reducing posting is too far from the average cost (20 vs. 10)",
+    "Cost basis on reducing posting is too far from the average cost (20 vs. 11)",
+    "Cost basis on reducing posting is too far from the average cost (21 vs. 11)",
+  ],
+  [
+    "Cost basis on reducing posting is too far from the average cost (-20.123456789 vs. -10)",
+    "Cost basis on reducing posting is too far from the average cost (-20.123456789 vs. 10.66857142857142857142857143)",
+    "Cost basis on reducing posting is too far from the average cost (20.123456789 vs. -10)",
+  ],
+  [
+    'Assets:Broker: AVERAGE pool of ACME costs 10 USD per unit, not the 20 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+    'Assets:Broker: AVERAGE pool of ACME costs 11 USD per unit, not the 20 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+    'Assets:Broker: AVERAGE pool of ACME costs 11 USD per unit, not the 21 USD the cost spec states; write the pool\'s cost or leave the spec empty (2026-05-01, "Sell")',
+  ],
+  [
+    "Assets:Broker: AVERAGE pool of ACME: the reduced units cost 30.00 USD at the pool's average, not the total 2000.50 USD the cost spec states; write the pool's cost or leave the spec empty (2026-05-01, \"Sell\")",
+    "Assets:Broker: AVERAGE pool of ACME: the reduced units cost 33.65 USD at the pool's average, not the total 2000.50 USD the cost spec states; write the pool's cost or leave the spec empty (2026-05-01, \"Sell\")",
+    "Assets:Broker: AVERAGE pool of ACME: the reduced units cost 33.65 USD at the pool's average, not the total 2000.00 USD the cost spec states; write the pool's cost or leave the spec empty (2026-05-01, \"Sell\")",
+  ],
+  [
+    'Assets:Broker: {*} merge of ACME: the merged pool costs 10 USD per unit, not the 20 USD the cost spec states (2026-05-01, "Sell")',
+    'Assets:Broker: {*} merge of ACME: the merged pool costs 11 USD per unit, not the 20 USD the cost spec states (2026-05-01, "Sell")',
+    'Assets:Broker: {*} merge of ACME: the merged pool costs 11 USD per unit, not the 21 USD the cost spec states (2026-05-01, "Sell")',
+  ],
+  [
+    'Assets:Broker: {*} merge of ACME: the reduced units cost 50 USD at the merged pool\'s price, not the total 100 USD the cost spec states (2026-05-01, "Sell")',
+    'Assets:Broker: {*} merge of ACME: the reduced units cost 55 USD at the merged pool\'s price, not the total 100 USD the cost spec states (2026-05-01, "Sell")',
+    'Assets:Broker: {*} merge of ACME: the reduced units cost 55 USD at the merged pool\'s price, not the total 101 USD the cost spec states (2026-05-01, "Sell")',
+  ],
+  [
+    "Invalid price vs. proceeds/gains: (75 USD) vs. (40 USD); difference: (35 USD)",
+    "Invalid price vs. proceeds/gains: (75 USD) vs. (46 USD); difference: (29 USD)",
+    "Invalid price vs. proceeds/gains: (80 USD) vs. (46 USD); difference: (34 USD)",
+  ],
+  [
+    'interpolation failed: inferred cost for USD posting is negative (-12 per unit); a lot cannot be acquired at a negative cost (2026-05-01, "Sell")',
+    'interpolation failed: inferred cost for USD posting is negative (-10.8 per unit); a lot cannot be acquired at a negative cost (2026-05-01, "Sell")',
+    'interpolation failed: inferred cost for EUR posting is negative (-12 per unit); a lot cannot be acquired at a negative cost (2026-05-01, "Sell")',
+  ],
+  [
+    'interpolation failed: the price of the Income:Gains posting would have to be -12 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+    'interpolation failed: the price of the Income:Gains posting would have to be -10.8 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+    'interpolation failed: the price of the Income:Other posting would have to be -12 USD to balance this transaction, and a negative price is not meaningful; check the signs of the other postings (2026-05-01, "Sell")',
+  ],
+  [
+    "AAPL260619P00150000 expired 2026-06-19 but -2 contract(s) remain open in Assets:Options",
+    "AAPL260619P00150000 expired 2026-06-19 but -5 contract(s) remain open in Assets:Options",
+    "AAPL260619P00150000 expired 2026-06-19 but -2 contract(s) remain open in Assets:Other",
+  ],
+  [
+    "AAPL260619P00150000 assignment: AAPL basis 15000.00 USD, expected 14700.00 USD (strike 150 × 100 − premium 300.00)",
+    "AAPL260619P00150000 assignment: AAPL basis 15000.00 USD, expected 14690.00 USD (strike 150 × 100 − premium 310.00)",
+    "AAPL260619P00150000 assignment: AAPL basis 14900.00 USD, expected 14690.00 USD (strike 150 × 100 − premium 310.00)",
+  ],
+  [
+    "AAPL260619P00150000 assignment: AAPL purchase has no cost; expected basis 14700.00 USD",
+    "AAPL260619P00150000 assignment: AAPL purchase has no cost; expected basis 14690.00 USD",
+    "AAPL260619P00150000 assignment: MSFT purchase has no cost; expected basis 14700.00 USD",
+  ],
+  [
+    "AAPL260619P00150000 assignment: option leg priced at 0.00 USD, not its cost 300.00 USD; close it at cost and fold the premium into the AAPL leg",
+    "AAPL260619P00150000 assignment: option leg priced at 0.00 USD, not its cost 310.00 USD; close it at cost and fold the premium into the AAPL leg",
+    "AAPL260619P00150000 assignment: option leg priced at 1.00 USD, not its cost 310.00 USD; close it at cost and fold the premium into the AAPL leg",
   ],
   // The words of a server older than the app.
   [

@@ -132,6 +132,16 @@ const placedAcrossFiles = (message: string) =>
  * account 'A': USD,EUR" lists the currencies in the order they were first
  * used, so an earlier entry in the other one reversed the list. Matching
  * sorts them.
+ *
+ * An error about a sale's cost quotes the sale's own figure beside one that
+ * earlier purchases set, so a right purchase dated before the sale read as a
+ * new error (w23-routine/546). `check_average_cost` ends "(20 vs. 11)", an
+ * `AVERAGE` pool or a `{*}` merge "costs 11 USD per unit, not the 20 USD the
+ * cost spec states", and `sellgains` "(75 USD) vs. (46 USD); difference: …".
+ * A cost or price that a sale of `{}` leaves to be worked out follows the lot
+ * it takes, and the option plugins count the contracts still open and work
+ * out what an assigned leg should cost. Matching keeps what the entry states
+ * and ignores the rest.
  */
 function withoutEntryTag(message: string): string {
   return message
@@ -156,6 +166,24 @@ function withoutEntryTag(message: string): string {
     )
     .replace(/^(Ambiguous lot match for [^:]+: )\d+ (lots match in )/, "$1$2")
     .replace(/^(Ambiguous match: )\d+ (lots match for )/, "$1$2")
+    .replace(
+      /^(Cost basis on reducing posting is too far from the average cost \(\S+) vs\. .*$/s,
+      "$1",
+    )
+    .replace(
+      /^(\S+: (?:AVERAGE pool|\{\*\} merge) of .*? costs? )[^,]*(, not the )/s,
+      "$1$2",
+    )
+    .replace(/^(Invalid price vs\. proceeds\/gains: \([^)]*\)) vs\. .*$/s, "$1")
+    .replace(
+      /^(interpolation failed: (?:inferred cost for \S+ posting is negative|the price of the \S+ posting would have to be)) .*$/s,
+      "$1",
+    )
+    .replace(
+      /^(\S+ expired \S+ but )\S+ (contract\(s\) remain open in )/,
+      "$1$2",
+    )
+    .replace(/^(\S+ assignment: .*?[,;] (?:expected|not its cost)) .*$/s, "$1")
     .replace(/^(Missing Commodity directive for '[^']*') in '.*'$/s, "$1")
     .replace(
       MIXED_ACCOUNT,
@@ -201,6 +229,9 @@ export interface MovedLines {
  * both packages' `__tests__/matching-messages.ts`, which are kept identical:
  * the pad, lot and duplicate-balance rules landed here alone, and backend-v2
  * refused a valid write over an error the ledger already had (w31-routine/208).
+ * The dashboard's `matchingMessage` (`dashboard/src/common/hooks/
+ * use-write-outcome.ts`) and the mobile app's (`mobile/src/common/
+ * new-ledger-error.ts`) restate it too, for the errors a save left behind.
  */
 export function newLedgerErrors(
   before: readonly BeancountErrorPublic[],

@@ -29,7 +29,8 @@ const MIXED_ACCOUNT =
 /**
  * The part of an error's message that says which error it is. Some messages
  * quote a figure that any entry above them changes: a failing balance's "got
- * 75.00 USD", the units a refused sale found. Others end with the entry's date
+ * 75.00 USD", the units a refused sale found, the average cost a sale is
+ * compared with (w23-routine/546). Others end with the entry's date
  * and narration. Compared in full, the error a ledger already had read as new
  * after every save that moved its figure without closing the gap.
  *
@@ -65,6 +66,24 @@ function matchingMessage(message: string): string {
     )
     .replace(/^(Ambiguous lot match for [^:]+: )\d+ (lots match in )/, "$1$2")
     .replace(/^(Ambiguous match: )\d+ (lots match for )/, "$1$2")
+    .replace(
+      /^(Cost basis on reducing posting is too far from the average cost \(\S+) vs\. .*$/s,
+      "$1",
+    )
+    .replace(
+      /^(\S+: (?:AVERAGE pool|\{\*\} merge) of .*? costs? )[^,]*(, not the )/s,
+      "$1$2",
+    )
+    .replace(/^(Invalid price vs\. proceeds\/gains: \([^)]*\)) vs\. .*$/s, "$1")
+    .replace(
+      /^(interpolation failed: (?:inferred cost for \S+ posting is negative|the price of the \S+ posting would have to be)) .*$/s,
+      "$1",
+    )
+    .replace(
+      /^(\S+ expired \S+ but )\S+ (contract\(s\) remain open in )/,
+      "$1$2",
+    )
+    .replace(/^(\S+ assignment: .*?[,;] (?:expected|not its cost)) .*$/s, "$1")
     .replace(/^(Missing Commodity directive for '[^']*') in '.*'$/s, "$1")
     .replace(
       MIXED_ACCOUNT,

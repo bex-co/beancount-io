@@ -521,6 +521,28 @@ describe("newLedgerErrors on the matching table shared with backend-v2", () => {
   });
 });
 
+// w23-routine/546: the message quotes the average, which every earlier
+// purchase moves, so a right purchase was refused for a sale already reported.
+describe("newLedgerErrors over a sale check_average_cost reports", () => {
+  const sale = (cost: string, average: string, line: number) =>
+    at(
+      `Cost basis on reducing posting is too far from the average cost (${cost} vs. ${average})`,
+      "main.bean",
+      line,
+    );
+  const known = [sale("20", "10", 11)];
+  const moved = sale("20", "11", 15);
+
+  it("knows the sale when a purchase moves the average", () => {
+    expect(newLedgerErrors(known, [moved])).toEqual([]);
+  });
+
+  it.each(["20", "25"])("counts a second sale at a wrong cost, %s", (cost) => {
+    const second = sale(cost, "11", 20);
+    expect(newLedgerErrors(known, [moved, second])).toEqual([second]);
+  });
+});
+
 // w31-routine/315: an engine error the ledger cannot place among same-day twins
 // gains or loses its place when a write adds or removes a twin.
 describe("newLedgerErrors over an error with no file", () => {
