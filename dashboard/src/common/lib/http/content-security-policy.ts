@@ -18,8 +18,8 @@ export const CSP_REPORT_PATH = "/csp-report";
  *   connect anywhere either.
  * - `img-src`, `font-src`, `default-src`: not needed to stop script.
  * - `frame-ancestors`: owners embed public ledgers on their own sites (Embed
- *   Code). The consent pages send their own `frame-ancestors 'none'`
- *   (`frame-headers.ts`).
+ *   Code). The consent, sign-in and settings pages send their own
+ *   `frame-ancestors 'none'` (`frame-headers.ts`).
  */
 export function contentSecurityPolicy(nonce: string): string {
   return [

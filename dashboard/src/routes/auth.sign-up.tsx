@@ -6,6 +6,7 @@ import {
   searchString,
 } from "@/common/lib/search-params/tolerant";
 import { registerBeforeLoad } from "@/features/auth/pages/register/loader";
+import { denyFramingHeaders } from "@/common/lib/http/frame-headers";
 
 const signUpSearchSchema = z.object({
   withDefaultLedger: searchBoolean(),
@@ -19,6 +20,7 @@ const signUpSearchSchema = z.object({
 export const Route = createFileRoute("/auth/sign-up")({
   component: RegisterFlow,
   staticData: { pageOwnsTitle: true },
+  headers: denyFramingHeaders,
   beforeLoad: registerBeforeLoad,
   validateSearch: (search) => signUpSearchSchema.parse(search),
 });
