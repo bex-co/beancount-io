@@ -202,6 +202,55 @@ async function mayUseClientMetadataDocument(
   return stored?.clientId === clientId;
 }
 
+/** How many refused documents one process names in its log. */
+export const MAX_LOGGED_REFUSED_DOCUMENTS = 50;
+
+/**
+ * Log the metadata documents refused because their publisher is not listed
+ * (ADR 019 D6), so the operator can see which products to review.
+ *
+ * Anyone can send a `client_id` without signing in. Each document is therefore
+ * logged once, up to a cap, and only as its parsed host and path: the URL
+ * parser percent-encodes control characters, and the query may carry a secret.
+ */
+function logRefusedClientDocuments(provider: Provider): void {
+  const seen = new Set<string>();
+  const logRefusal =
+    (event: string) =>
+    (ctx: KoaContextWithOIDC, { error }: errors.OIDCProviderError): void => {
+      const clientId = ctx.oidc.params?.client_id;
+      if (error !== "invalid_client" || typeof clientId !== "string") return;
+      const url = URL.parse(clientId);
+      if (url?.protocol !== "https:") return;
+      if (isReviewedClientMetadataDocument(clientId)) return;
+
+      const document = `${url.host}${url.pathname}`.slice(0, 200);
+      if (seen.has(document) || seen.size > MAX_LOGGED_REFUSED_DOCUMENTS) {
+        return;
+      }
+      seen.add(document);
+      if (seen.size > MAX_LOGGED_REFUSED_DOCUMENTS) {
+        oidcLogger.warn(
+          "refused client document limit reached; no more are logged until restart",
+          { limit: MAX_LOGGED_REFUSED_DOCUMENTS },
+        );
+        return;
+      }
+      oidcLogger.warn(
+        "refused a client whose metadata document is not listed",
+        { event, document },
+      );
+    };
+  // One call per event: the typed overloads take no union of event names.
+  provider.on("authorization.error", logRefusal("authorization.error"));
+  provider.on(
+    "pushed_authorization_request.error",
+    logRefusal("pushed_authorization_request.error"),
+  );
+  provider.on("grant.error", logRefusal("grant.error"));
+  provider.on("revocation.error", logRefusal("revocation.error"));
+}
+
 /**
  * The domain publishing a CIMD client's metadata, or null for any other client.
  * oidc-provider marks every client it builds from a metadata document with a
@@ -641,6 +690,8 @@ export function setOidcRoutes(
       }),
     );
   });
+
+  logRefusedClientDocuments(provider);
 
   // ADR 019 D5: oidc-provider follows OIDC and drops `offline_access` from an
   // authorization request whose `prompt` lacks `consent`, and then issues no

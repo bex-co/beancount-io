@@ -31,11 +31,13 @@ import {
 import {
   CIMD_DRAFT,
   CLIENT_FETCH_BODY_LIMITS,
+  MAX_LOGGED_REFUSED_DOCUMENTS,
   oauthWellKnownPath,
   selectOAuthResource,
   setOidcRoutes,
 } from "../oidc-route";
 import { MemoryAdapter } from "../../data/memory-adapter";
+import { logger } from "@/shared/logger";
 import { AUTHORIZATION_ACTIONS } from "@/server/api/authorization";
 import { OPENCLAW_CLIENT_METADATA } from "../../utils/openclaw-client-metadata";
 import { ledgerIdOf } from "../../utils/ledger-pin-claims";
@@ -47,17 +49,15 @@ const EVERY_HOLDER_READS = {
 
 // Mock logger to avoid winston-loki dependency issues (same pattern as
 // git-proxy-handler.test.ts).
-jest.mock("@/shared/logger", () => ({
-  logger: {
-    child: () => ({
-      debug: jest.fn(),
-      info: jest.fn(),
-      warn: jest.fn(),
-      error: jest.fn(),
-    }),
+jest.mock("@/shared/logger", () => {
+  const child = {
+    debug: jest.fn(),
+    info: jest.fn(),
     warn: jest.fn(),
-  },
-}));
+    error: jest.fn(),
+  };
+  return { logger: { child: () => child, warn: jest.fn() } };
+});
 
 // Isolate this from real ledger-access logic — this suite tests OIDC routing/claims,
 // not ledger permission checks (covered elsewhere). Any ledgerId succeeds.
@@ -4668,6 +4668,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
       } = await connectUnlisted());
       startProvider();
       documentRequests = [];
+      jest.mocked(logger.child({ module: "oidc-provider" }).warn).mockClear();
     });
     afterEach(() => jest.restoreAllMocks());
 
@@ -4728,6 +4729,30 @@ describe("oidc-route: unified MCP + identity provider", () => {
       expect(documentRequests).toEqual([clientId]);
     });
 
+    it("logs a refused refresh, and not one that keeps its connection", async () => {
+      const held = await refresh(clientId, refreshToken);
+      expect(held.status).toBe(200);
+      const { refresh_token: rotated } = (await held.json()) as {
+        refresh_token: string;
+      };
+      const revoked = await post("revoke", {
+        client_id: clientId,
+        token: rotated,
+      });
+      expect(revoked.status).toBe(200);
+      expect(refusalLog()).toEqual([]);
+
+      const other = await connectThirdParty();
+      await expectInvalidClient(await refresh(clientId, other.refreshToken));
+      await expectInvalidClient(await refresh(clientId, "not-a-token"));
+      expect(refusalLog()).toEqual([
+        {
+          event: "grant.error",
+          document: clientId.slice("https://".length),
+        },
+      ]);
+    });
+
     it("revokes its connection", async () => {
       const res = await post("revoke", {
         client_id: clientId,
@@ -4777,6 +4802,122 @@ describe("oidc-route: unified MCP + identity provider", () => {
       expect((await refresh(other.clientId, other.refreshToken)).status).toBe(
         200,
       );
+    });
+  });
+
+  /** What the log says about refused client documents, in order. */
+  function refusalLog(): unknown[] {
+    return jest
+      .mocked(logger.child({ module: "oidc-provider" }).warn)
+      .mock.calls.filter(([message]) => message.startsWith("refused"))
+      .map(([, meta]) => meta);
+  }
+
+  describe("refused client documents are logged for the operator", () => {
+    const redirectUri = "http://localhost:51999/callback";
+
+    beforeEach(() => {
+      jest.mocked(logger.child({ module: "oidc-provider" }).warn).mockClear();
+      startProvider();
+    });
+
+    async function authorize(clientId: string) {
+      const res = await fetch(authUrlFor(clientId, redirectUri), {
+        redirect: "manual",
+      });
+      return { status: res.status, body: await res.text() };
+    }
+
+    function post(path: string, body: Record<string, string>) {
+      return fetch(`${ISSUER}/api-gateway/oauth/${path}`, {
+        method: "POST",
+        body: new URLSearchParams(body),
+      });
+    }
+
+    it("logs each document once, with the event that refused it", async () => {
+      const id = (name: string) => `https://${name}.example.test/client.json`;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        expect((await authorize(id("auth"))).body).toContain("invalid_client");
+        const pushed = authUrlFor(id("pushed"), redirectUri).searchParams;
+        await post("request", Object.fromEntries(pushed));
+        await refresh(id("refresh"), "not-a-token");
+        await post("revoke", { client_id: id("revoke"), token: "not-a-token" });
+        // The same document on another endpoint is not news either.
+        await refresh(id("auth"), "not-a-token");
+      }
+      expect(refusalLog()).toEqual([
+        {
+          event: "authorization.error",
+          document: "auth.example.test/client.json",
+        },
+        {
+          event: "pushed_authorization_request.error",
+          document: "pushed.example.test/client.json",
+        },
+        { event: "grant.error", document: "refresh.example.test/client.json" },
+        {
+          event: "revocation.error",
+          document: "revoke.example.test/client.json",
+        },
+      ]);
+    });
+
+    it("logs only a printable host and path, capped in length", async () => {
+      await authorize(
+        "https://user:hunter2@evil.example.test/a\r\nb\u001b[31m\u0085\u2028c?token=hunter2#hunter2",
+      );
+      await authorize(
+        `https://long.example.test/${"x".repeat(1000)}?token=hunter2`,
+      );
+      const logged = refusalLog() as { document: string }[];
+      expect(logged).toHaveLength(2);
+      expect(logged[0].document).toMatch(/^evil\.example\.test\/ab%1B/);
+      expect(logged[1].document).toHaveLength(200);
+      for (const { document } of logged) {
+        expect(document).toMatch(/^[\x21-\x7e]+$/);
+      }
+      expect(JSON.stringify(logged)).not.toContain("hunter2");
+    });
+
+    it("stops after the cap, however many documents are tried", async () => {
+      for (let batch = 0; batch < 20; batch++) {
+        await Promise.all(
+          Array.from({ length: 50 }, (_, i) =>
+            refresh(
+              `https://h${batch}-${i}.example.test/c.json`,
+              "not-a-token",
+            ),
+          ),
+        );
+      }
+      const logged = refusalLog();
+      expect(logged).toHaveLength(MAX_LOGGED_REFUSED_DOCUMENTS + 1);
+      expect(logged.at(-1)).toEqual({ limit: MAX_LOGGED_REFUSED_DOCUMENTS });
+    });
+
+    it("logs nothing for a listed document, an id that is no document or a known client's error", async () => {
+      // A listed publisher whose document cannot be fetched is still listed.
+      const realFetch = globalThis.fetch;
+      const listed = `https://${OAUTH_CONFIG.clientMetadataDocuments.hosts[0]}/missing.json`;
+      const fetchMock = jest
+        .spyOn(globalThis, "fetch")
+        .mockImplementation((input, init) =>
+          (input instanceof Request ? input.url : String(input)) === listed
+            ? Promise.resolve(new Response(null, { status: 404 }))
+            : realFetch(input, init),
+        );
+      try {
+        expect((await authorize(listed)).body).toContain("invalid_client");
+      } finally {
+        fetchMock.mockRestore();
+      }
+      for (const id of ["unknown-client", "http://plain.example.test/c.json"]) {
+        expect((await authorize(id)).body).toContain("invalid_client");
+      }
+      const badToken = await refresh("codex", "not-a-token");
+      expect(await badToken.json()).toMatchObject({ error: "invalid_grant" });
+      expect(refusalLog()).toEqual([]);
     });
   });
 

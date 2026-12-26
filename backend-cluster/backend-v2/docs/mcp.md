@@ -118,7 +118,9 @@ client's authorization flow:
   from the publishers listed in `OAUTH_CONFIG.clientMetadataDocuments`
   ([`config.ts`](../src/features/oauth/data/config.ts)). Any other document is
   refused with `invalid_client`, except that a connection made while its
-  document was accepted keeps refreshing until it expires or is revoked.
+  document was accepted keeps refreshing until it expires or is revoked. The
+  server logs a warning with the host and path of each document it refuses, once
+  per process and for at most 50 documents.
 - **By a fixed client id** you enter in the client's configuration: `cursor`,
   `cline`, `claude`, `codex` or `pi`. There is no secret. Cursor and Cline need
   theirs. The other three are for a version that does not use its document.
