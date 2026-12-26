@@ -230,6 +230,33 @@ describe("server URL utilities", () => {
     }
   });
 
+  // w23-routine/561: one request goes on after a timeout, so that iOS notices a
+  // dead connection. Its late answer must not take the test any further.
+  it("asks nothing more once the test has timed out", async () => {
+    const originalFetch = global.fetch;
+    const asked: { signal: AbortSignal; answer: () => void }[] = [];
+    global.fetch = ((_url: string | URL | Request, options?: RequestInit) =>
+      new Promise<Response>((resolve, reject) => {
+        const signal = options!.signal!;
+        signal.addEventListener("abort", () => reject(new Error("aborted")));
+        asked.push({
+          signal,
+          answer: () => resolve(new Response('{"data":{"health":"OK"}}')),
+        });
+      })) as typeof fetch;
+    try {
+      const url = "https://ledger.example.com/";
+      expect(await testServerConnection(url, 5)).toEqual({ kind: "timeout" });
+      expect(asked.map(({ signal }) => signal.aborted)).toEqual([false, true]);
+      asked[0].answer();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(asked.length).toBe(2);
+      expect(asked[0].signal.aborted).toBe(true);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   // w21/593: "Connected" for a server whose schema lacks what the app selects.
   describe("the schema probe", () => {
     const current = {

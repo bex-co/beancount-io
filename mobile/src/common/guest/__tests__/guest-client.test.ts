@@ -386,6 +386,75 @@ describe("guest read isolation", () => {
     });
   });
 
+  // w23-routine/561: over an HTTP/2 connection that went dead every retry
+  // failed, because iOS never saw a request wait long enough on it.
+  describe("a server that does not answer within 15 seconds", () => {
+    const { pass } = installAppClock();
+    const originalSetTimeout = globalThis.setTimeout;
+    let giveUp: (() => void)[];
+    let signals: AbortSignal[];
+
+    beforeEach(() => {
+      giveUp = [];
+      signals = [];
+      globalThis.setTimeout = ((run: () => void, ms?: number) =>
+        ms === 15_000
+          ? giveUp.push(run)
+          : originalSetTimeout(run, ms)) as unknown as typeof setTimeout;
+      globalThis.fetch = (_url, options) =>
+        new Promise((_resolve, reject) => {
+          const signal = options!.signal!;
+          signals.push(signal);
+          signal.addEventListener("abort", () => reject(new Error("aborted")));
+        });
+    });
+    afterEach(() => {
+      globalThis.setTimeout = originalSetTimeout;
+    });
+
+    const read = () => {
+      const seen = { failed: false };
+      client
+        .query({ query, variables, fetchPolicy: "network-only" })
+        .catch(() => (seen.failed = true));
+      return seen;
+    };
+    const aborted = () => signals.map((signal) => signal.aborted);
+
+    it("fails the read, leaves it running, and reads again on a retry", async () => {
+      const first = read();
+      await settle();
+      expect(first.failed).toBe(false);
+      giveUp[0]();
+      await settle();
+      expect(first.failed).toBe(true);
+      expect(failures).toEqual(["connection"]);
+      expect(aborted()).toEqual([false]);
+
+      // The retry is a request of its own, not joined to the first.
+      const second = read();
+      await settle();
+      expect(aborted()).toEqual([true, false]);
+      giveUp[1]();
+      await settle();
+      expect(second.failed).toBe(true);
+
+      await pass(65);
+      expect(aborted()).toEqual([true, true]);
+    });
+
+    it("leaves it running when the page is left", async () => {
+      read();
+      await settle();
+      giveUp[0]();
+      await settle();
+      client.stop();
+      await settle();
+      expect(aborted()).toEqual([false]);
+      await pass(65);
+    });
+  });
+
   it("cannot populate a replacement client with a late old response", async () => {
     let release!: (response: Response) => void;
     globalThis.fetch = () =>

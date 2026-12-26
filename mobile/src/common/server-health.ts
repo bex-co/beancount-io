@@ -4,7 +4,7 @@ import { endpointFor } from "./server-url-validation";
 export function askServerHealth(
   serverUrl: string,
   fetcher: typeof fetch,
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<Response> {
   return fetcher(endpointFor(serverUrl, "api-gateway/"), {
     method: "POST",
