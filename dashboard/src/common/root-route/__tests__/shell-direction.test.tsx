@@ -27,6 +27,7 @@ vi.mock("react-i18next", () => ({
 vi.mock("@tanstack/react-router", () => ({
   HeadContent: () => null,
   Scripts: () => null,
+  useRouter: () => ({ options: {} }),
 }));
 vi.mock("@/common/components/document/theme-script", () => ({
   ThemeScript: () => null,

@@ -1,22 +1,11 @@
 import { hasAuthSessionCookie } from "@/common/lib/auth/session-cookie";
+import { isHtmlResponse, withHeaders } from "./response-headers";
 
 /** Where Vite emits hashed build assets (`build.assetsDir`). */
 const BUILD_ASSETS_PREFIX = "/lgassets/";
 
 function withCacheControl(response: Response, value: string): Response {
-  try {
-    response.headers.set("Cache-Control", value);
-    return response;
-  } catch {
-    // Some responses (redirects built by the platform) have immutable headers.
-    const headers = new Headers(response.headers);
-    headers.set("Cache-Control", value);
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    });
-  }
+  return withHeaders(response, { "Cache-Control": value });
 }
 
 /**
@@ -44,10 +33,7 @@ export function applyCacheHeaders(
 
   if (response.headers.has("Cache-Control")) return response;
 
-  const isHtml = response.headers
-    .get("Content-Type")
-    ?.toLowerCase()
-    .includes("text/html");
+  const isHtml = isHtmlResponse(response);
   const isRedirect =
     response.status >= 300 &&
     response.status < 400 &&
