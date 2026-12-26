@@ -40,6 +40,17 @@ describe("makeAccountMatcher with a colon at either end", () => {
     expect(makeAccountMatcher("strasse")("Assets:Strassen:Cash")).toBe(false);
   });
 
+  // A pattern keeps Python `re`'s reading: ß matches ẞ, but never "ss"
+  // (the ledger folds the pair to one letter with its `iu` flags; the `i`
+  // flag here folds neither spelling to the other, so both sides fold
+  // ẞ to ß).
+  it("reads ß and ẞ as one letter in a pattern filter, never as ss", () => {
+    expect(makeAccountMatcher("^Assets:Straße$")("Assets:STRAẞE")).toBe(true);
+    expect(makeAccountMatcher("^Assets:STRAẞE$")("Assets:Straße")).toBe(true);
+    expect(makeAccountMatcher("^Assets:Straße$")("Assets:Strasse")).toBe(false);
+    expect(makeAccountMatcher("^Assets:Strasse$")("Assets:Straße")).toBe(false);
+  });
+
   it("leaves whole names as they were", () => {
     expect(makeAccountMatcher("Assets:Bank")("Assets:Bank:Checking")).toBe(
       true,
