@@ -6,6 +6,11 @@ import * as names from "../ledger-name";
 import * as currency from "../ledger-currency";
 import * as freeText from "../../../common/clean-free-text";
 import * as unsupported from "../../../common/graphql-unsupported";
+import {
+  editorLockModules,
+  pass,
+  reset,
+} from "../../../components/code-editor/__tests__/fixtures/editor-harness";
 import { setNumberLocale } from "../../../common/number-locale";
 import * as numberUtils from "../../../common/number-utils";
 
@@ -26,6 +31,8 @@ function screen(
     // sheet is offered for it.
     refusal = undefined as unknown,
     offered = false,
+    // The directory's read gets no answer.
+    refreshHangs = false,
   } = {},
 ) {
   const events: string[] = [];
@@ -183,6 +190,8 @@ function screen(
         if (id === "@/common/hooks/use-current-user")
           return { useSavedDefaultCurrency: () => null };
         if (id === "./ledger-currency") return currency;
+        if (id in editorLockModules)
+          return editorLockModules[id as keyof typeof editorLockModules];
         if (id === "@/common/ledger-directory/ledger-directory-provider")
           return {
             useLedgerDirectory: () => ({
@@ -191,6 +200,7 @@ function screen(
               refresh: async (value: unknown) => {
                 expect(value).toEqual(created);
                 events.push("refresh-start");
+                if (refreshHangs) await new Promise(() => undefined);
                 await Promise.resolve();
                 events.push("refresh-settled");
                 if (refreshFails) throw new Error("offline");
@@ -293,6 +303,32 @@ describe("ledger creation directory refresh", () => {
       ]);
     });
   }
+
+  // w23-routine/556: the ledger exists, but the read of the list never came
+  // back, and the form took neither Create nor Back again.
+  it("opens the new ledger at the limit when the refresh gets no answer", async () => {
+    reset();
+    const { submit, events, savedAtNavigate } = screen(false, true, {
+      refreshHangs: true,
+    });
+    const created = submit();
+    await pass(9_900);
+    expect(events).toEqual(["created", "refresh-start"]);
+    await pass(200);
+    await created;
+    expect(events.slice(2)).toEqual(["select", "navigate"]);
+    expect(savedAtNavigate()).toBe(true);
+  });
+
+  // A sign-out takes the screen away while the refresh waits.
+  it("opens nothing at the limit when the user has left", async () => {
+    reset();
+    const { submit, events } = screen(false, false, { refreshHangs: true });
+    const created = submit();
+    await pass(10_100);
+    await created;
+    expect(events.slice(2)).toEqual(["toast"]);
+  });
 
   // w21/579: the user went Back while the create ran. The ledger exists, and
   // that is all the toast says; nothing is switched and nothing is popped.

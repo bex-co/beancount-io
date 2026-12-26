@@ -471,6 +471,7 @@ export const fa: Translations = {
     "سرور حذف را تأیید نکرد. پیش از تلاش دوباره بررسی کنید.",
   ledgerWriteRateLimited:
     "تغییرات زیادی هم‌زمان انجام شد. کمی صبر کنید و دوباره امتحان کنید.",
+  savedListUpdating: "تغییر ذخیره شد. فهرست هنوز در حال به‌روزرسانی است.",
   ledgerInvalidAccount: "\u200F{{value}} نام حساب معتبری نیست.",
   ledgerInvalidCurrency: "\u200F{{value}} واحد پول معتبری نیست.",
   ledgerInvalidTag:

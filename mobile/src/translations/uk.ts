@@ -484,6 +484,7 @@ export const uk: Translations = {
     "Сервер не підтвердив видалення. Перевірте, перш ніж повторювати спробу.",
   ledgerWriteRateLimited:
     "Забагато змін одночасно. Зачекайте трохи й спробуйте ще раз.",
+  savedListUpdating: "Зміну збережено. Список ще оновлюється.",
   ledgerInvalidAccount: "{{value}} — недійсна назва рахунку.",
   ledgerInvalidCurrency: "{{value}} — недійсна валюта.",
   ledgerInvalidTag:

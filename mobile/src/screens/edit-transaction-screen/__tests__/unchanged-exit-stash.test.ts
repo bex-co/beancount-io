@@ -72,16 +72,15 @@ describe("an unchanged-hash exit reads the entry again before going back", () =>
 
   it("refetches the entry context from the network, then goes back", () => {
     const read = branch.indexOf(
-      'awaitclient.query({query:GetLedgerEntryContextDocument,variables:{entryHash:targetEntryHash,ledgerId},fetchPolicy:"network-only",}).catch(()=>undefined);',
+      'awaitwaitForReadBack(client.query({query:GetLedgerEntryContextDocument,variables:{entryHash:targetEntryHash,ledgerId},fetchPolicy:"network-only",}),);',
     );
     const back = branch.indexOf("router.back()");
     expect(read > -1 && back > read).toBe(true);
   });
 
   it("goes back only if the user is still on the screen after the read", () => {
-    const afterRead = branch.slice(branch.indexOf(".catch(()=>undefined);"));
-    expect(afterRead.startsWith(".catch(()=>undefined);if(isHere()){")).toBe(
-      true,
-    );
+    const read = 'fetchPolicy:"network-only",}),);';
+    const afterRead = branch.slice(branch.indexOf(read) + read.length);
+    expect(afterRead.startsWith("if(isHere()){")).toBe(true);
   });
 });

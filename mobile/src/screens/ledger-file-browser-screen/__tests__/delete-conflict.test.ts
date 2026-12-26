@@ -38,7 +38,9 @@ describe("deleting a file that changed elsewhere", () => {
       true,
     );
     expect(
-      src.includes('if(changed)awaitinvalidateLedgerData(client,"file");'),
+      src.includes(
+        'if(changed){awaitwaitForReadBack(invalidateLedgerData(client,"file"));}',
+      ),
     ).toBe(true);
     expect(src.includes('t("ledgerDeleteFileChanged")')).toBe(true);
   });

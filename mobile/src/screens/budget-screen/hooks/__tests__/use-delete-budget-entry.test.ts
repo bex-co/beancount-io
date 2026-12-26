@@ -6,6 +6,7 @@ import {
   createEntrySourceWrite,
   isEntrySourceUnsettled,
 } from "../../../../common/entry-source-write";
+import { waitForReadBack } from "../../../../common/settle-within";
 import { classifyStaleDelete } from "../../../transaction-detail-screen/delete-transaction";
 
 /**
@@ -54,6 +55,12 @@ function load(
         refreshed.push(scope);
       },
     },
+    "@/common/hooks/use-read-back": {
+      useReadBack: () => async () => {
+        refreshed.push("entries");
+      },
+    },
+    "@/common/settle-within": { waitForReadBack },
     "@/common/hooks/use-ledger-access": {
       useLedgerAccess: () => ({ canWrite: true }),
     },

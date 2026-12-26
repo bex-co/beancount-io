@@ -200,6 +200,8 @@ export function load(
   other: (id: string) => unknown,
 ): any {
   const { outputText } = ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    // A `<T>(` in a .ts file is a type parameter, not a tag.
+    fileName: file,
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,

@@ -14,6 +14,8 @@ import {
   useEntrySourceWrite,
 } from "@/common/entry-source-write";
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
+import { useReadBack } from "@/common/hooks/use-read-back";
+import { waitForReadBack } from "@/common/settle-within";
 import { classifyStaleDelete } from "@/screens/transaction-detail-screen/delete-transaction";
 import { type BudgetMutationResult } from "@/screens/budget-screen/hooks/use-budget-groups";
 
@@ -28,6 +30,7 @@ export function useDeleteBudgetEntry(ledgerId: string) {
   const { canWrite } = useLedgerAccess();
   const [deleteSlice] = useDeleteLedgerEntrySourceSliceMutation();
   const writeSource = useEntrySourceWrite();
+  const readBack = useReadBack(ledgerId);
   // The checksum of each delete that may have landed. Read again, the hash
   // finds nothing, or a second budget with the same text (w23-routine/549).
   const unsettled = useRef(new Map<string, string>()).current;
@@ -74,7 +77,7 @@ export function useDeleteBudgetEntry(ledgerId: string) {
         );
         unsettled.delete(entryHash);
 
-        await invalidateLedgerData(client, "entries");
+        await readBack();
         return { ok: true };
       } catch (caught) {
         if (!isEntrySourceUnsettled(caught)) unsettled.delete(entryHash);
@@ -83,7 +86,7 @@ export function useDeleteBudgetEntry(ledgerId: string) {
         // Refresh the history and say so (w21/393, as w21/250 for a
         // transaction).
         if (classifyStaleDelete(caught) !== null) {
-          await invalidateLedgerData(client, "entries");
+          await waitForReadBack(invalidateLedgerData(client, "entries"));
           return { ok: false, message: i18n.t("budgetDeleteChanged") };
         }
         return {
@@ -100,7 +103,7 @@ export function useDeleteBudgetEntry(ledgerId: string) {
         setDeleting(false);
       }
     },
-    [canWrite, client, deleteSlice, ledgerId, unsettled, writeSource],
+    [canWrite, client, deleteSlice, ledgerId, readBack, unsettled, writeSource],
   );
 
   return { deleteBudgetEntry, deleting };

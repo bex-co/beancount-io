@@ -472,6 +472,7 @@ export const en = {
     "The server didn't confirm the delete. Check before trying again.",
   ledgerWriteRateLimited:
     "Too many changes at once. Wait a moment and try again.",
+  savedListUpdating: "Change saved. The list is still updating.",
   ledgerInvalidAccount: "{{value}} isn't a valid account name.",
   ledgerInvalidCurrency: "{{value}} isn't a valid currency.",
   ledgerInvalidTag:

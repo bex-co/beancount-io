@@ -44,6 +44,7 @@ import {
   LedgerOpening,
   useLedgerGuard,
 } from "@/components/ledger-guard";
+import { waitForReadBack } from "@/common/settle-within";
 import { useDeleteLedgerEntrySourceSliceMutation } from "@/generated-graphql/graphql";
 import {
   invalidateLedgerData,
@@ -675,7 +676,7 @@ const TransactionDetailImpl = ({
               // instead of failing the same way again (w21/250).
               onStale: async () => {
                 void invalidateLedgerData(client, "entries");
-                await refetchContext().catch(() => undefined);
+                await waitForReadBack(refetchContext());
               },
             }),
           ),

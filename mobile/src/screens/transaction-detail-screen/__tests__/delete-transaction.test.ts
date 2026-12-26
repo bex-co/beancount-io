@@ -269,7 +269,7 @@ describe("deleting an entry that changed elsewhere", () => {
       )
       .replace(/\s+/g, "");
     expect(source.includes("onStale:async()=>{")).toBe(true);
-    expect(source.includes("awaitrefetchContext().catch(()=>undefined);")).toBe(
+    expect(source.includes("awaitwaitForReadBack(refetchContext());")).toBe(
       true,
     );
     expect(source.includes('changed:t("deleteTransactionChanged")')).toBe(true);

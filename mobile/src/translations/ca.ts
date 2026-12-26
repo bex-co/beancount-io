@@ -490,6 +490,7 @@ export const ca: Translations = {
     "El servidor no ha confirmat la supressió. Comproveu-ho abans de tornar-ho a provar.",
   ledgerWriteRateLimited:
     "Massa canvis alhora. Espereu un moment i torneu-ho a provar.",
+  savedListUpdating: "Canvi desat. La llista encara s'està actualitzant.",
   ledgerInvalidAccount: "{{value}} no és un nom de compte vàlid.",
   ledgerInvalidCurrency: "{{value}} no és una moneda vàlida.",
   ledgerInvalidTag:

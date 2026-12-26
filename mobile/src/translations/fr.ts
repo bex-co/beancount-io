@@ -487,6 +487,7 @@ export const fr: Translations = {
     "Le serveur n'a pas confirmé la suppression. Vérifiez avant de réessayer.",
   ledgerWriteRateLimited:
     "Trop de modifications à la fois. Patientez un instant et réessayez.",
+  savedListUpdating: "Modification enregistrée. La liste se met encore à jour.",
   ledgerInvalidAccount: "{{value}} n'est pas un nom de compte valide.",
   ledgerInvalidCurrency: "{{value}} n'est pas une devise valide.",
   ledgerInvalidTag:

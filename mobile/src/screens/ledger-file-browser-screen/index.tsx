@@ -64,7 +64,7 @@ import { invalidateLedgerData } from "@/common/apollo/invalidate-ledger";
 import { MAY_LAND_FOR_MS } from "@/common/apollo/unconfirmed-writes";
 import { LONGEST_WRITE_MS } from "@/common/apollo/write-limit";
 import { haptics } from "@/common/haptics";
-import { settleWithin } from "@/common/settle-within";
+import { settleWithin, waitForReadBack } from "@/common/settle-within";
 import { CONNECTION_TIMEOUT_MS } from "@/common/oauth/discovery";
 import { encodeLedgerFileContent } from "@/common/ledger-file-content";
 import { FolderList } from "./folder-list";
@@ -985,8 +985,9 @@ export function LedgerFileBrowserScreen(): JSX.Element {
           updatePathStack((stack) => popPathStackFrom(stack, tappedIn));
         }
         // Awaited: the delete buttons stay disabled until the row is actually
-        // gone, so a second tap can't resend the sha we just spent.
-        await invalidateLedgerData(client, "file");
+        // gone, so a second tap can't resend the sha we just spent. After the
+        // limit the server refuses that sha.
+        await waitForReadBack(invalidateLedgerData(client, "file"));
         return undefined;
       } catch (deleteError: unknown) {
         haptics.error();
@@ -1000,7 +1001,9 @@ export function LedgerFileBrowserScreen(): JSX.Element {
         // retry would send it again: refresh the list and say so, instead of
         // the server's "sha does not match [given: …]" (w21/380).
         const changed = isConflictFailure(deleteError);
-        if (changed) await invalidateLedgerData(client, "file");
+        if (changed) {
+          await waitForReadBack(invalidateLedgerData(client, "file"));
+        }
         const message = changed
           ? t("ledgerDeleteFileChanged")
           : (ledgerWriteFailureMessage(

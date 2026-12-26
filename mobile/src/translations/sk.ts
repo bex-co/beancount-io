@@ -486,6 +486,7 @@ export const sk: Translations = {
     "Server nepotvrdil odstránenie. Skontrolujte to skôr, než to skúsite znova.",
   ledgerWriteRateLimited:
     "Príliš veľa zmien naraz. Chvíľu počkajte a skúste to znova.",
+  savedListUpdating: "Zmena je uložená. Zoznam sa ešte aktualizuje.",
   ledgerInvalidAccount: "{{value}} nie je platný názov účtu.",
   ledgerInvalidCurrency: "{{value}} nie je platná mena.",
   ledgerInvalidTag:

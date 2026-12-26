@@ -486,6 +486,7 @@ export const ru: Translations = {
     "Сервер не подтвердил удаление. Проверьте, прежде чем повторять попытку.",
   ledgerWriteRateLimited:
     "Слишком много изменений сразу. Подождите немного и повторите попытку.",
+  savedListUpdating: "Изменение сохранено. Список ещё обновляется.",
   ledgerInvalidAccount: "{{value}} — недопустимое имя счёта.",
   ledgerInvalidCurrency: "{{value}} — недопустимая валюта.",
   ledgerInvalidTag:

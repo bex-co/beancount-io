@@ -478,6 +478,7 @@ export const bg: Translations = {
     "Сървърът не потвърди изтриването. Проверете, преди да опитате отново.",
   ledgerWriteRateLimited:
     "Твърде много промени наведнъж. Изчакайте малко и опитайте отново.",
+  savedListUpdating: "Промяната е запазена. Списъкът още се обновява.",
   ledgerInvalidAccount: "{{value}} не е валидно име на сметка.",
   ledgerInvalidCurrency: "{{value}} не е валидна валута.",
   ledgerInvalidTag:

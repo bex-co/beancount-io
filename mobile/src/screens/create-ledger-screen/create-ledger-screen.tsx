@@ -28,6 +28,7 @@ import {
   useCreateLedgerMutation,
 } from "@/generated-graphql/graphql";
 import { useSavedDefaultCurrency } from "@/common/hooks/use-current-user";
+import { waitForReadBack } from "@/common/settle-within";
 import { cleanFreeText } from "@/common/clean-free-text";
 import { isUnsupportedDocumentError } from "@/common/graphql-unsupported";
 import { useFocusedFieldInView } from "@/common/hooks/use-focused-field-in-view";
@@ -372,9 +373,10 @@ export function CreateLedgerScreen(): JSX.Element {
         setError("root", { message: t("createLedgerGenericError") });
         return;
       }
-      // The creation already succeeded. A failed list refresh must not invite
-      // another submission; the directory retains the confirmed new ledger.
-      await refresh(result.data!.createLedger).catch(() => {});
+      // The creation already succeeded. A list refresh that fails, or gets no
+      // answer, must not invite another submission or hold the form; the
+      // directory retains the confirmed new ledger.
+      await waitForReadBack(refresh(result.data!.createLedger));
       // Left meanwhile (Back waits for the create, but a sign-out still takes
       // the screen away): the ledger exists, and that is all the toast says. Switching it or popping to the tabs now
       // would change the ledger under, and close, whatever screen the user is

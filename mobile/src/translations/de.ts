@@ -492,6 +492,7 @@ export const de: Translations = {
     "Der Server hat das Löschen nicht bestätigt. Prüfen Sie nach, bevor Sie es erneut versuchen.",
   ledgerWriteRateLimited:
     "Zu viele Änderungen auf einmal. Warten Sie kurz und versuchen Sie es erneut.",
+  savedListUpdating: "Änderung gespeichert. Die Liste wird noch aktualisiert.",
   ledgerInvalidAccount: "{{value}} ist kein gültiger Kontoname.",
   ledgerInvalidCurrency: "{{value}} ist keine gültige Währung.",
   ledgerInvalidTag:

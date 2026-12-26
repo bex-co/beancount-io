@@ -68,7 +68,7 @@ import {
   RELOAD_TIMEOUT_MS,
   useEditorLock,
 } from "@/components/code-editor/use-editor-lock";
-import { settleWithin } from "@/common/settle-within";
+import { settleWithin, waitForReadBack } from "@/common/settle-within";
 import { applySavedIdentity, resolveSaveExit } from "./save-exit";
 import { reloadOutcome } from "./reload-outcome";
 import { saveToastMessage, selectOutcomeFailure } from "./save-failure";
@@ -591,13 +591,13 @@ const EditTransactionBody = ({
             // entry is read again here first: the detail screen watches this
             // cache entry and paints what was saved on return (w21/251,
             // w21/472).
-            await client
-              .query({
+            await waitForReadBack(
+              client.query({
                 query: GetLedgerEntryContextDocument,
                 variables: { entryHash: targetEntryHash, ledgerId },
                 fetchPolicy: "network-only",
-              })
-              .catch(() => undefined);
+              }),
+            );
             if (isHere()) {
               if (router.canGoBack()) router.back();
               else router.dismiss(2);

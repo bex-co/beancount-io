@@ -479,6 +479,7 @@ export const nl: Translations = {
     "De server heeft het verwijderen niet bevestigd. Controleer het voordat je het opnieuw probeert.",
   ledgerWriteRateLimited:
     "Te veel wijzigingen tegelijk. Wacht even en probeer het opnieuw.",
+  savedListUpdating: "Wijziging opgeslagen. De lijst wordt nog bijgewerkt.",
   ledgerInvalidAccount: "{{value}} is geen geldige accountnaam.",
   ledgerInvalidCurrency: "{{value}} is geen geldige valuta.",
   ledgerInvalidTag:
