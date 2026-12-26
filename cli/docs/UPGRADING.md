@@ -22,3 +22,11 @@ Everything else that changed is in the
 - **`bea ingest` without `--config`.** It now looks for `ingest.py` only beside
   your main ledger file, not in the folder you run it from. If yours is
   somewhere else, name it: `bea ingest extract --config ingest.py downloads/`.
+- **Imports with an `id=` column.** Two rows of one file whose IDs differ are now
+  two transactions, even with the same date, text and amount. bea used to stop and
+  ask for `--duplicates`, and now writes both. So `id=` has to name the bank's own
+  reference: if yours is a line number or a running count, take `id=` out of the
+  `--csv` mapping. If the file lists pending charges beside posted ones, add
+  `status=` with that column's name. Python importers that set `bank_id` need the
+  same check. See
+  [Duplicate decisions](https://github.com/bex-co/beancount-io/blob/main/cli/docs/IMPORTING.md#duplicate-decisions).

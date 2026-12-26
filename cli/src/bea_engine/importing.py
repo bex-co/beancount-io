@@ -415,7 +415,7 @@ def answer(
             column, count = importer.pending_column
             notes.append(
                 f"Column {column!r} marks {count} row(s) pending, and they are imported as they are: a pending "
-                f"charge that posts at another amount is then booked twice. Add status={column} to the --csv "
+                f"charge that is listed again when it posts is then booked twice. Add status={column} to the --csv "
                 "mapping to leave pending rows out until they post."
             )
         notes += importer.currency_notes
@@ -691,6 +691,9 @@ def answer(
     # so the full tuples never meet and the partial-overlap guard below stayed
     # shut for CSV/OFX references against hand-written ledger entries.
     reused_spellings = {(name, value) for name, _, value in reused_here}
+    identified = _identified_rows(entries, account, keys)
+    # Rows without such an ID that one row with an ID was asked about already, by `id()`.
+    asked_about: set[int] = set()
 
     def opened_by(opened: Any) -> str | None:
         """The plugin that dated this `open`, or None for one a ledger file or a row of this import holds.
@@ -955,6 +958,10 @@ def answer(
                 days is not None and found.date not in days
             )
 
+        def answered(found: Any) -> bool:
+            # The rows with IDs are as many transactions, so one row without an ID can be one of them (w1/758).
+            return index in identified and id(found) in asked_about
+
         other_side = _transfer_side(ids, transfer_ids, entry, account, fingerprint, owns=reserved_for(index))
         if other_side is not None:
             (_, _, shared_id), transfer = other_side
@@ -963,8 +970,20 @@ def answer(
                 f"dated {_relative_days(transfer.date, entry.date)}, for the same amount; a bank that shares one "
                 "reference across both legs makes this that transfer."
             )
-        twin = _possible_twin(fingerprints, entry, account, fingerprint, owners, index, met, skip=taken)
+        twin = _possible_twin(
+            fingerprints,
+            entry,
+            account,
+            fingerprint,
+            owners,
+            index,
+            met,
+            skip=lambda found: taken(found) or answered(found),
+            identified=index in identified,
+        )
         if twin is not None:
+            if index in identified and id(twin) in batch_rows:
+                asked_about.add(id(twin))
             return twin, _twin_reason(entry, twin, batch_rows.get(id(twin)), keys=keys)
         counterpart = _transfer_counterpart(counterparts, entry, account, fingerprint, paired, index)
         if counterpart is not None:
@@ -1176,7 +1195,7 @@ def answer(
                 for identity in ids:
                     identities[identity] = entry
                     dated.setdefault(identity, []).append(entry)
-                _index_twin(fingerprints, entry, account, ledger=False)
+                _index_twin(fingerprints, entry, account, ledger=False, distinct=index in identified or status != "new")
             # Held back or not, a later row that lists it again names it.
             batch_rows[id(entry)] = index + 1
             met.add(id(match))
@@ -3081,9 +3100,12 @@ def _twin_reason(
     (w1/545) or the ledger entry's (w1/548), so both dates are named.
     """
     ours, theirs = _carries_bank_id(entry.meta or {}, keys), _carries_bank_id(twin.meta or {}, keys)
-    if shared := _issued_ids(entry, keys) & _issued_ids(twin, keys):
+    if shared := _issued_ids(entry, keys).keys() & _issued_ids(twin, keys).keys():
         # Such as a transfer whose issuer's reference another row took (w1/727).
         ids = f"both carry the bank ID {min(shared)}"
+    elif ours and theirs and earlier is not None:
+        # IDs that no other transaction shares tell two rows of one import apart (w1/758).
+        ids = "their bank IDs differ, but another transaction of this import has one of them too"
     elif ours and theirs:
         ids = "their bank IDs differ, which does not rule out a duplicate"
     elif ours or theirs:
@@ -3119,14 +3141,17 @@ def _carries_bank_id(meta: dict[str, Any], keys: list[str]) -> bool:
     )
 
 
-def _issued_ids(entry: Any, keys: list[str]) -> set[str]:
-    """The IDs from a bank or an importer that an entry carries, as issued: `T1` for a `bank_id` and for `bank:T1`."""
+def _issued_ids(entry: Any, keys: list[str]) -> dict[str, str]:
+    """The IDs from a bank or an importer that an entry carries, as issued and as spelled.
+
+    `T1` for a `bank_id` and for `bank:T1`, both spelled `bank:T1`.
+    """
     kinds = {*_IDENTITY_KINDS.values(), *(_IDENTITY_KINDS.get(key, key) for key in keys)}
-    issued = set()
+    issued = {}
     for identity in _identities(entry, "", keys):
         if _is_native_identity(identity):
             kind, _, value = identity[2].partition(":")
-            issued.add(value if kind in kinds and value else identity[2])
+            issued[value if kind in kinds and value else identity[2]] = identity[2]
     return issued
 
 
@@ -4646,6 +4671,29 @@ def _reused_references(entries: list[Any], account: str, keys: list[str]) -> set
     return {key for key, found in dates.items() if len(found) > 1}
 
 
+def _identified_rows(entries: list[Any], account: str, keys: list[str]) -> set[int]:
+    """The rows of this import, by index, whose ID from the bank or the importer names one transaction (w1/758).
+
+    Two of them are two transactions, however equal they are. An ID that rows
+    of other dates or amounts carry too is a branch, a type or a day's
+    counter, and does not tell its row from an equal one. Nor does one that
+    rows carry under two keys, such as `bank_id` and `fitid`.
+    """
+    from beancount.core.data import Transaction
+
+    issued: dict[int, dict[str, str]] = {}
+    named: dict[str, set[tuple[Any, ...]]] = {}
+    for index, raw in enumerate(entries):
+        entry = normalize_entry_strings(raw)
+        if not isinstance(entry, Transaction) or not _source_legs(entry, account):
+            continue
+        issued[index] = _issued_ids(entry, keys)
+        for value, spelled in issued[index].items():
+            amounts = _blind_key(_fingerprint(entry, account)[3])
+            named.setdefault(value, set()).add((entry.date, amounts, spelled))
+    return {index for index, ids in issued.items() if any(len(named[value]) == 1 for value in ids)}
+
+
 def _listed_again(
     entries: list[Any], account: str, keys: list[str], transfer_ids: dict[tuple[str, str, str], list[Any]]
 ) -> dict[int, int]:
@@ -5705,6 +5753,7 @@ def _index_twin(
     *,
     ledger: bool,
     day: datetime.date | None = None,
+    distinct: bool = False,
 ) -> None:
     """File an entry under who was paid, and a ledger entry also under its narration.
 
@@ -5714,10 +5763,13 @@ def _index_twin(
     row is filed as "listed", apart from the entries. A ledger entry with
     neither text is filed under its date and amounts alone too (`_blank_key`).
     `day` files the entry under that date instead of its own, still as itself.
+    A `distinct` row of the import cannot be another row that has an ID of its
+    own: it has one too, or it is asked about as something else.
     """
     keyed = entry if day is None else entry._replace(date=day)
     if not ledger:
-        fingerprints.setdefault(("listed", *_candidate_key(keyed, account)), []).append(entry)
+        kind = "distinct" if distinct else "listed"
+        fingerprints.setdefault((kind, *_candidate_key(keyed, account)), []).append(entry)
     else:
         fingerprints.setdefault(_candidate_key(keyed, account), []).append(entry)
         fingerprints.setdefault(_narration_key(keyed, account), []).append(entry)
@@ -5754,6 +5806,7 @@ def _twins(
     fingerprint: tuple[Any, ...],
     owners: dict[_Spot, int],
     index: int,
+    identified: bool = False,
 ) -> list[Any]:
     """The entries sharing the row's candidate key whose lots agree with it, the latest first.
 
@@ -5766,7 +5819,9 @@ def _twins(
     as payee + statement text was booked again (w5/602). A ledger entry with
     neither text meets any row on its date and amounts, last (w1/574). An
     entry another row of this import owns by its id is that row's, not this
-    one's twin.
+    one's twin. An `identified` row has an ID of its own, so an earlier row
+    that has one too is another transaction: equal sales of one day were asked
+    about, and `skip` lost all but the first (w1/758).
     """
     by_narration = [
         found
@@ -5777,7 +5832,8 @@ def _twins(
         found for found in fingerprints.get(_blank_key(entry, account), []) if owners.get(_spot(found), index) == index
     ]
     key = _candidate_key(entry, account)
-    listed = reversed(fingerprints.get(("listed", *key), []))
+    kinds = ("listed",) if identified else ("distinct", "listed")
+    listed = [found for kind in kinds for found in reversed(fingerprints.get((kind, *key), []))]
     agreeing = [found for found in listed if _legs_agree(fingerprint[3], _fingerprint(found, account)[3])]
     valued: list[Any] = []
     for found in [*reversed(fingerprints.get(key, [])), *reversed(by_narration), *reversed(blank)]:
@@ -5799,9 +5855,11 @@ def _possible_twin(
     met: Collection[int],
     *,
     skip: Callable[[Any], bool],
+    identified: bool = False,
 ) -> Any:
     """The latest of the row's `_twins` that `skip` lets stand, if any, and one no earlier row `met` first."""
-    twins = [found for found in _twins(fingerprints, entry, account, fingerprint, owners, index) if not skip(found)]
+    twins = _twins(fingerprints, entry, account, fingerprint, owners, index, identified)
+    twins = [found for found in twins if not skip(found)]
     return next((found for found in twins if id(found) not in met), twins[0] if twins else None)
 
 

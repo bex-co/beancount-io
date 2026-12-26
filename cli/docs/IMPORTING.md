@@ -1380,8 +1380,13 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   a single description is a possible duplicate of an entry that has it divided
   into a payee and a narration, because you may have done that.
 - Date, normalized payee, and signed source amount/currency identify a *possible*
-  duplicate even when bank IDs or narration differ, whatever price or cost the
-  booked posting has if the row states none. An OFX row whose `DTUSER`
+  duplicate of a ledger entry even when bank IDs or narration differ, whatever
+  price or cost the booked posting has if the row states none, because a bank
+  can give a row a new ID. Two rows of one import are another matter: when each
+  has an ID from the bank and the IDs differ, they are two transactions, and
+  neither is a possible duplicate of the other. So the equal sales of a shop
+  with one price, or two equal fares on a card, are all new (see "Equal rows
+  with different IDs" below). An OFX row whose `DTUSER`
   purchase date differs from its `DTPOSTED` is also compared on the purchase
   date against the ledger's entries, and a ledger entry recording a `dtuser`
   purchase date is also compared on that date against every import's rows
@@ -1409,7 +1414,27 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   identical transaction whatever you choose here. The refusal names the row or
   the ledger line it repeats; to keep both purchases, give one row another
   description in the export, or skip it and add it yourself with
-  `bea add transaction` and another narration.
+  `bea add transaction` and another narration. Rows that their own IDs tell
+  apart are no possible duplicates, so `skip` does not leave the second one out:
+  give it another description.
+- Equal rows with different IDs: one import is everything one `bea import` run
+  reads, also when a Python importer reads several files. An ID counts when it
+  comes from the `id=` column, an OFX `FITID`, or a `bank_id` or an `import-id`
+  of the importer's own, and when no row of the import with another date or
+  amount has it too. A generated `csv:sha256:` id, a blank cell, a branch number
+  and a counter that starts again each day tell no rows apart, and equal rows
+  with these stay possible duplicates. When some of the equal rows have no ID,
+  each of those is one question, whatever the order: `T1`, `T2` and a blank cell
+  are two transactions and one possible duplicate. An entry in the ledger is
+  asked about as before: a row equal to an entry with another ID is a possible
+  duplicate, also when another row of the import is that entry by its ID. So in
+  an export that starts or ends inside a day, look at the rows of that day before
+  you choose `--duplicates skip`. Map `id=` to the bank's own reference, never to
+  a line number or a number the download counts up. Those make every equal row
+  another transaction, and the next download gives the same rows other numbers,
+  or other rows the same ones. A charge that one file lists as pending and as
+  posted, on one day with two IDs, is two rows as well: `status=Column` leaves
+  the pending one out.
 - The other side of a transfer is a possible duplicate too, whatever each bank
   calls it. A transfer written by importing another balance-sheet account (its
   first posting) that posts this row's amount to `--account` within three days

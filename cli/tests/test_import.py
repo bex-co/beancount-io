@@ -91,7 +91,7 @@ def test_reused_bank_id_with_changed_amount_is_a_conflict(book: Path) -> None:
 
 def test_in_batch_duplicate_names_the_import_row(book: Path) -> None:
     source = book.parent / "bank.csv"
-    source.write_text(HEADER + ROW + ROW.replace("bank-001", "bank-002"))
+    source.write_text(HEADER + ROW + ROW.replace("bank-001", ""))
     result = run(book, source)
 
     assert result.exit_code == 0, result.output
@@ -106,11 +106,10 @@ def test_distinct_bank_ids_preserve_identical_real_purchases(book: Path) -> None
     source = book.parent / "bank.csv"
     source.write_text(HEADER + ROW + ROW.replace("bank-001", "bank-002"))
     result = run(book, source, "--apply")
-    assert result.exit_code == 4, result.output
-    assert json.loads(result.stderr)["error"]["result"]["possible_duplicates"] == 1
-    result = run(book, source, "--apply", "--duplicates", "include")
+    # Two IDs of one import are two transactions, so there is nothing to choose (w1/758).
     assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout)["data"]["written"] == 2
+    data = json.loads(result.stdout)["data"]
+    assert (data["written"], data["possible_duplicates"]) == (2, 0)
 
 
 def test_content_identical_reimport_is_an_exact_duplicate(book: Path) -> None:
