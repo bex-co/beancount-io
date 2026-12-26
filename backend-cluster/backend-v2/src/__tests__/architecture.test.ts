@@ -138,16 +138,7 @@ const IMPORT_RULES: ImportRule[] = [
     fix: "declare the domain type beside the service or workflow and let the adapter map it to its DTO.",
     from: (f) => inLayer(f, "service", "workflow", "operations"),
     forbids: isFeatureApi,
-    allow: [
-      "src/features/gitea/commits/service/commits-service.ts -> src/features/gitea/commits/api/commits-resolver.types",
-      "src/features/gitea/feed/service/activity-transformer.ts -> src/features/gitea/feed/api/feed-resolver.types",
-      "src/features/gitea/feed/service/feed-service.ts -> src/features/gitea/feed/api/feed-resolver.types",
-      "src/features/gitea/user-profile/service/user-profile-service.ts -> src/features/gitea/user-profile/api/user-profile-resolver.types",
-      "src/features/ledger/operations/create-ledger.ts -> src/features/ledger/api/resolvers/ledger-resolver.types",
-      "src/features/plaid/service/plaid-item-service.ts -> src/features/llm/api/ai-categorization-resolver.types",
-      "src/features/plaid/service/plaid-item-service.ts -> src/features/plaid/api/resolvers/plaid-resolver.types",
-      "src/features/plaid/service/plaid-webhook-service.ts -> src/features/plaid/api/rest/plaid-webhook-schemas",
-    ],
+    allow: [],
   },
   {
     name: "domain layers import no transport package",
@@ -168,9 +159,7 @@ const IMPORT_RULES: ImportRule[] = [
         ["service", "workflow", "operations", "api"].some((layer) =>
           segments(target).includes(layer),
         )),
-    allow: [
-      "src/features/store-billing/data/store-subscription-model/schema.ts -> src/features/stripe/service/stripe",
-    ],
+    allow: [],
   },
   {
     name: "application caches go through CacheHelper",

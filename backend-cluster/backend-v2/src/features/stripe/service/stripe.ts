@@ -3,6 +3,9 @@
  */
 
 import { config } from "@/config/config";
+import { SubscriptionTier, type BillingInterval } from "../subscription-tier";
+
+export { SubscriptionTier, type BillingInterval };
 
 /**
  * Payment type enum to distinguish between subscription and one-time payments
@@ -10,18 +13,6 @@ import { config } from "@/config/config";
 export enum PaymentType {
   RECURRING = "subscription",
   ONE_OFF = "payment",
-}
-
-/**
- * Subscription tier enum
- * Defines the available subscription tiers for users
- */
-export enum SubscriptionTier {
-  FREE = "FREE",
-  PREMIUM = "PREMIUM",
-  GROWTH = "GROWTH",
-  ORGANIZATION = "ORGANIZATION",
-  ENTERPRISE = "ENTERPRISE",
 }
 
 /** Each tier's plan name, as people read it in a message. */
@@ -99,8 +90,6 @@ export type TierLimits = {
 export function getTierLimits(tier: SubscriptionTier): TierLimits {
   return TIER_LIMITS[tier];
 }
-
-export type BillingInterval = "month" | "year";
 
 /**
  * Interface for plan configuration

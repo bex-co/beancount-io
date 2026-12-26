@@ -1,4 +1,4 @@
-import { PlaidWebhookRequestSchema } from "../api/rest/plaid-webhook-schemas";
+import { PlaidWebhookRequestSchema } from "./plaid-webhook-schemas";
 import { logger } from "@/shared/logger";
 
 const parserLogger = logger.child({ module: "plaid-webhook-parser" });

@@ -1,10 +1,5 @@
 import Parser from "rss-parser";
-import {
-  FeedItem,
-  FeedResponse,
-  GetFeedArgs,
-  FeedSource,
-} from "../api/feed-resolver.types";
+import { FeedItem, FeedResponse, GetFeedArgs, FeedSource } from "./feed-types";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IModels } from "@/foundation/models";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";

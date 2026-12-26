@@ -41,9 +41,10 @@ import {
   withAssistedQuota,
   type AssistedAiAllowance,
 } from "@/features/llm/service/assisted-ai-quota";
-import type { CategorySuggestion } from "@/features/llm/api/ai-categorization-resolver.types";
-import type { BankAccountToMap } from "@/features/llm/types";
-import type { PlaidAccountMappingSuggestion } from "../api/resolvers/plaid-resolver.types";
+import type {
+  BankAccountMappingSuggestion,
+  BankAccountToMap,
+} from "@/features/llm/types";
 import type { PlaidTransaction } from "../data/plaid-transaction-model/types";
 import type { PlaidAccount } from "../data/plaid-account-model/types";
 import type { PlaidItem } from "../data/plaid-item-model/types";
@@ -139,6 +140,21 @@ export interface PlaidTransactionResult {
   ledgerAccount?: string;
 }
 
+/**
+ * One staged row's suggested ledger account, paired with the row by its
+ * Plaid `transactionId` (the staging queue can change between reads, so
+ * `rowIndex` alone does not name the row on a later read). `source` is
+ * `"ai"` for every row this service suggests.
+ */
+export interface PlaidCategorySuggestionResult {
+  rowIndex: number;
+  transactionId?: string | null;
+  targetAccount: string;
+  confidence: number;
+  source: string;
+  reasoning?: string;
+}
+
 export interface PlaidAccountReconcileResult {
   success: boolean;
   addedCount: number;
@@ -226,12 +242,12 @@ export interface IPlaidItemService {
     identity: Identity,
     ledgerId: string,
     accountId?: string | null,
-  ): Promise<CategorySuggestion[]>;
+  ): Promise<PlaidCategorySuggestionResult[]>;
   suggestAccountMapping(
     identity: Identity,
     ledgerId: string,
     itemId: string,
-  ): Promise<PlaidAccountMappingSuggestion[]>;
+  ): Promise<BankAccountMappingSuggestion[]>;
   createLinkToken(
     identity: Identity,
     ledgerId: string,
@@ -692,7 +708,7 @@ export class PlaidItemService implements IPlaidItemService {
     identity: Identity,
     ledgerId: string,
     accountId?: string | null,
-  ): Promise<CategorySuggestion[]> {
+  ): Promise<PlaidCategorySuggestionResult[]> {
     const { userId } = identity;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
@@ -726,7 +742,7 @@ export class PlaidItemService implements IPlaidItemService {
     // One prompt per MAX_SUGGEST_TRANSACTIONS rows, in turn, each held against
     // the allowance and settled on its own: a first sync's thousands of rows
     // are not one oversized prompt, and a spent allowance stops the next batch.
-    const suggestions: CategorySuggestion[] = [];
+    const suggestions: PlaidCategorySuggestionResult[] = [];
     for (
       let start = 0;
       start < rows.length;
@@ -775,7 +791,7 @@ export class PlaidItemService implements IPlaidItemService {
     identity: Identity,
     ledgerId: string,
     itemId: string,
-  ): Promise<PlaidAccountMappingSuggestion[]> {
+  ): Promise<BankAccountMappingSuggestion[]> {
     const { userId } = identity;
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
 
