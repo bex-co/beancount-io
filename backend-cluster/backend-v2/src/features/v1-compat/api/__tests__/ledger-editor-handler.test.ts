@@ -8,6 +8,7 @@ import {
   CLI_SESSION_TTL_MINS,
   JwtPostgresModel,
 } from "@/features/auth/data/jwt-model";
+import { AuthService } from "@/features/auth/service/auth-service";
 import { restErrorMiddleware } from "@/server/rest/error-middleware";
 import { COOKIE_NAME } from "@/shared/cookie-utils";
 import { base64UrlEncode } from "@/shared/str";
@@ -22,11 +23,13 @@ const BROWSER_TTL_MINS = 365 * 24 * 60;
 const sessions: Record<string, object> = {
   [bearer.authorization]: {
     userId: "user-1",
+    tokenId: "session-1",
     issuedAt: 1,
     expiresAt: 1 + BROWSER_TTL_MINS * 60,
   },
   [cliBearer.authorization]: {
     userId: "user-1",
+    tokenId: "session-2",
     issuedAt: 1,
     expiresAt: 1 + CLI_SESSION_TTL_MINS * 60,
   },
@@ -35,31 +38,42 @@ const cookie = { cookie: `${COOKIE_NAME}=${SESSION}` };
 
 describe("GET /ledger/editor/", () => {
   const verify = jest.fn();
-  const getById = jest.fn();
+  const exists = jest.fn();
+  const getByIdForUpdate = jest.fn();
   const regenerateToken = jest.fn();
   const jwt = Object.assign(
     new JwtPostgresModel({
       secret: "synthetic-editor-link-secret",
       expMins: BROWSER_TTL_MINS,
     }),
-    { verify },
+    { verify, exists },
   );
   let server: http.Server;
 
   beforeAll(async () => {
+    const db = { transaction: (run: (tx: unknown) => unknown) => run(db) };
+    const models = {
+      jwt,
+      user: { getByIdForUpdate },
+      magicLinkToken: { regenerateToken },
+    };
     const router = new Router();
     // As the composition root installs it, ahead of every route.
     router.use(restErrorMiddleware());
     setV1CompatRedirectRoutes(
       router,
       {
-        database: {
-          db: {},
-          models: {
-            jwt,
-            user: { getById },
-            magicLinkToken: { regenerateToken },
-          },
+        database: { db, models },
+        services: {
+          auth: new AuthService(
+            models as never,
+            db as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            async () => false,
+          ),
         },
       } as unknown as AppLayers,
       { dashboard: { url: DASHBOARD } } as AppConfig,
@@ -78,7 +92,8 @@ describe("GET /ledger/editor/", () => {
       .mockImplementation(
         async (_db, token) => sessions[`Bearer ${token}`] ?? null,
       );
-    getById.mockReset().mockResolvedValue({ id: "user-1" });
+    exists.mockReset().mockResolvedValue(true);
+    getByIdForUpdate.mockReset().mockResolvedValue({ id: "user-1" });
     regenerateToken.mockReset().mockResolvedValue({ id: "once" });
   });
 
@@ -153,10 +168,21 @@ describe("GET /ledger/editor/", () => {
     },
   );
 
-  it("answers 401 when the bearer's user is gone", async () => {
-    getById.mockResolvedValue(null);
+  it.each(["", "?ledgerId=alice/books"])(
+    "answers 401 when the bearer's user is gone: %s",
+    async (query) => {
+      getByIdForUpdate.mockResolvedValue(null);
+      const response = await open(query, bearer);
+      expect(response.status).toBe(401);
+      expect(regenerateToken).not.toHaveBeenCalled();
+    },
+  );
+
+  it("answers 401 when the session ended before the link was made", async () => {
+    exists.mockResolvedValue(false);
     const response = await open("?ledgerId=alice/books", bearer);
     expect(response.status).toBe(401);
+    expect(response.headers.get("location")).toBeNull();
     expect(regenerateToken).not.toHaveBeenCalled();
   });
 

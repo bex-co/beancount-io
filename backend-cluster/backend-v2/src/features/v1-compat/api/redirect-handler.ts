@@ -2,13 +2,10 @@ import Router from "@koa/router";
 import { type AppLayers } from "@/foundation/composition";
 import { getTokenFromCtx } from "@/features/auth/utils/auth";
 import { AppConfig } from "@/config/config";
+import { resolveSessionIdentity } from "@/server/api/identity";
 import { registerRoute } from "@/server/rest/openapi-registry";
 import { getAuthCookieFromCtx } from "@/shared/cookie-utils";
-import {
-  BadUserInputError,
-  ForbiddenError,
-  UnauthenticatedError,
-} from "@/shared/errors";
+import { BadUserInputError, UnauthenticatedError } from "@/shared/errors";
 import { parseLedgerId, base64UrlDecode } from "@/shared/str";
 import {
   ledgerEditorRedirectSchema,
@@ -59,8 +56,6 @@ export function setV1CompatRedirectRoutes(
   layers: AppLayers,
   config: AppConfig,
 ): void {
-  const { db, models } = layers.database;
-
   router.get("/ledger/editor/", async (ctx) => {
     ctx.set("Cache-Control", "no-store");
     const ledgerId = ctx.query.ledgerId as string | undefined;
@@ -80,26 +75,19 @@ export function setV1CompatRedirectRoutes(
       return;
     }
 
-    const session = await models.jwt.verify(db, getTokenFromCtx(ctx) ?? "");
-    if (!session) {
+    const identity = await resolveSessionIdentity(
+      getTokenFromCtx(ctx) ?? "",
+      layers.database,
+    );
+    if (!identity) {
       throw new UnauthenticatedError("Invalid or expired token");
     }
-    // The same rule as createOneTimeToken.
-    if (models.jwt.isCliSession(session)) {
-      throw new ForbiddenError(
-        "A CLI sign-in cannot open the editor. Sign in from a browser instead.",
-      );
-    }
+    const next = ledgerId ? ledgerEditorPath(ledgerId) : undefined;
 
-    let next: string | undefined;
-    if (ledgerId) {
-      if (!(await models.user.getById(db, session.userId))) {
-        throw new UnauthenticatedError("User not found");
-      }
-      next = ledgerEditorPath(ledgerId);
-    }
-
-    const { id } = await models.magicLinkToken.regenerateToken(session.userId);
+    // Refuses a CLI sign-in, and mints under the account's row lock only while
+    // the session stands, so a password reset racing this request ends the
+    // link with the session.
+    const { id } = await layers.services.auth.createOneTimeToken(identity);
     const callbackUrl = new URL(`${config.dashboard.url}/auth/callback`);
     callbackUrl.searchParams.set("oneTimeToken", id);
     if (next) callbackUrl.searchParams.set("next", next);

@@ -1,5 +1,11 @@
 import "reflect-metadata";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import Router from "@koa/router";
 import { createCache } from "cache-manager";
+import Koa from "koa";
+import type { AppConfig } from "@/config/config";
+import type { AppLayers } from "@/foundation/composition";
 import {
   fakeRedisAdmission as mockFakeRedisAdmission,
   fakeRedisAdmissionState,
@@ -9,7 +15,9 @@ import {
 import { CliAuthSessionRedisModel } from "@/features/auth/data/cli-auth-session-model/redis-impl";
 import { MagicLinkTokenRedisModel } from "@/features/auth/data/magic-link-token-model";
 import { signJwt, verifyJwt } from "@/features/auth/utils/jwt-crypto-utils";
+import { setV1CompatRedirectRoutes } from "@/features/v1-compat/api/redirect-handler";
 import type { Identity } from "@/server/api/identity";
+import { restErrorMiddleware } from "@/server/rest/error-middleware";
 import { BadUserInputError, UnauthenticatedError } from "@/shared/errors";
 import { AuthService } from "../auth-service";
 import { CliAuthService } from "../cli-auth-service";
@@ -18,8 +26,9 @@ jest.mock("@/foundation/redis/redis-admission", () => mockFakeRedisAdmission);
 jest.mock("@/foundation/redis/redis-counter", () => mockFakeRedisCounter);
 
 // A password reset ends every session. A refresh, a one-time sign-in, a
-// one-time link or a CLI approval that races it must not leave a credential
-// behind, and a refreshed token is spent once.
+// one-time link (the legacy editor redirect's included) or a CLI approval that
+// races it must not leave a credential behind, and a refreshed token is spent
+// once.
 
 function latch() {
   let open!: () => void;
@@ -62,6 +71,7 @@ function createStore() {
   const sessions = new Set<string>();
   let serial = 0;
   let queue = Promise.resolve();
+  const atVerify = checkpoint();
   const atUserRead = checkpoint();
   const atInsert = checkpoint();
   const atLinkMint = checkpoint();
@@ -115,6 +125,18 @@ function createStore() {
   };
   const jwt = {
     isCliSession: () => false,
+    // Reads the committed row, then returns: `atVerify` pauses after the read.
+    async verify(_executor: unknown, token: string) {
+      const claims = await verifyJwt(token, secret);
+      if (!claims || !sessions.has(claims.jti)) return null;
+      await atVerify.pass();
+      return {
+        userId: claims.sub,
+        tokenId: claims.jti,
+        issuedAt: claims.iat,
+        expiresAt: claims.exp,
+      };
+    },
     async create(executor: unknown, id: string) {
       await atInsert.pass();
       const jti = `session-${++serial}`;
@@ -191,6 +213,15 @@ function createStore() {
     service,
     cliAuth,
     identity,
+    /**
+     * The layers the legacy editor redirect reads, with every model it could
+     * mint through, so a mint that skipped the service fails on the race.
+     */
+    layers: {
+      database: { db, models: { user, jwt, magicLinkToken } },
+      services: { auth: service },
+    } as unknown as AppLayers,
+    atVerify,
     atUserRead,
     atInsert,
     atLinkMint,
@@ -345,6 +376,71 @@ describe("createOneTimeToken", () => {
 
     await expect(
       store.service.signInWithMagicLinkToken({ token: link.id }),
+    ).rejects.toBeInstanceOf(BadUserInputError);
+    expect(store.sessions.size).toBe(0);
+  });
+});
+
+/** `GET /ledger/editor/` as an old mobile build sends it, served over `layers`. */
+async function openEditor(layers: AppLayers, token: string): Promise<Response> {
+  const router = new Router();
+  router.use(restErrorMiddleware());
+  setV1CompatRedirectRoutes(router, layers, {
+    dashboard: { url: "https://dashboard.example.test" },
+  } as AppConfig);
+  const app = new Koa();
+  app.use(router.routes());
+  const server = http.createServer(app.callback());
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  try {
+    const { port } = server.address() as AddressInfo;
+    return await fetch(`http://127.0.0.1:${port}/ledger/editor/`, {
+      headers: { authorization: `Bearer ${token}` },
+      redirect: "manual",
+    });
+  } finally {
+    await new Promise((done) => server.close(done));
+  }
+}
+
+describe("the legacy editor redirect (GET /ledger/editor/)", () => {
+  it("refuses a session a reset ended between the verify and the mint", async () => {
+    const store = createStore();
+    const token = await store.signIn();
+    store.atVerify.arm();
+    const response = openEditor(store.layers, token);
+    await store.atVerify.reached;
+
+    await store.reset();
+    store.atVerify.resume();
+
+    const { status, headers } = await response;
+    expect(status).toBe(401);
+    expect(headers.get("location")).toBeNull();
+    expect(store.sessions.size).toBe(0);
+  });
+
+  it("makes a reset wait for the link, then purges it", async () => {
+    const store = createStore();
+    const token = await store.signIn();
+    store.atLinkMint.arm();
+    const response = openEditor(store.layers, token);
+    await store.atLinkMint.reached;
+    const reset = store.reset();
+    await store.resetWaitingForLock.promise;
+    await drain();
+
+    store.atLinkMint.resume();
+    const [{ status, headers }] = await Promise.all([response, reset]);
+
+    // Still the redirect old mobile builds follow, but to a link already gone.
+    expect(status).toBe(302);
+    const callback = new URL(headers.get("location") ?? "");
+    expect(callback.pathname).toBe("/auth/callback");
+    const link = callback.searchParams.get("oneTimeToken");
+    expect(link).toEqual(expect.any(String));
+    await expect(
+      store.service.signInWithMagicLinkToken({ token: link ?? "" }),
     ).rejects.toBeInstanceOf(BadUserInputError);
     expect(store.sessions.size).toBe(0);
   });
