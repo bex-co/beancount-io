@@ -23,8 +23,9 @@ Everything else that changed is in the
   your main ledger file, not in the folder you run it from. If yours is
   somewhere else, name it: `bea ingest extract --config ingest.py downloads/`.
 - **Imports with an `id=` column.** Two rows of one file whose IDs differ are now
-  two transactions, even with the same date, text and amount. bea used to stop and
-  ask for `--duplicates`, and now writes both. So `id=` has to name the bank's own
+  two transactions, even with the same date, text and amount, and also when your
+  ledger already has one of them. bea used to stop and ask for `--duplicates`, and
+  now writes both, or the one that is missing. So `id=` has to name the bank's own
   reference: if yours is a line number or a running count, take `id=` out of the
   `--csv` mapping. If the file lists pending charges beside posted ones, add
   `status=` with that column's name. Python importers that set `bank_id` need the

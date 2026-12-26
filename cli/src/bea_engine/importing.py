@@ -832,13 +832,15 @@ def answer(
         roots[:2],
     )
 
-    def answered_rows() -> tuple[dict[_Spot, set[datetime.date]], dict[int, _OpenById]]:
+    def answered_rows() -> tuple[dict[_Spot, set[datetime.date]], dict[_Spot, set[str]], dict[int, _OpenById]]:
         """Each entry that is a row by its ID or its hash, with the dates of its rows, and the rows that have none.
 
-        Read before the preview accepts any row, so every id found here is the
-        ledger's.
+        Between them, the entries that are a row by an ID that names one
+        transaction, with every such ID of theirs. Read before the preview
+        accepts any row, so every id found here is the ledger's.
         """
         settled: dict[_Spot, set[datetime.date]] = {}
+        named: dict[_Spot, set[str]] = {}
         open_rows: dict[int, _OpenById] = {}
         for index, raw in enumerate(entries):
             entry = normalize_entry_strings(raw)
@@ -866,15 +868,18 @@ def answer(
                     holders = [] if reused else [*holders, found]
             if index in by_hash:
                 holders = [by_hash[index].entry]
+            exact = index in identified and all(same for _, _, same in hits)
             for found in holders:
                 settled.setdefault(_spot(found), set()).add(entry.date)
+                if exact and identified[index] & (issued := _issued_ids(found, keys).keys()):
+                    named.setdefault(_spot(found), set()).update(identified[index], issued)
             if not holders and index not in again:
                 # A line listed again is its first row, so it is no second
                 # candidate: it took the next transfer from that one's own row.
                 open_rows[index] = entry, fingerprint, looked.ids, resembled
-        return settled, open_rows
+        return settled, named, open_rows
 
-    settled_at, open_by_id = answered_rows()
+    settled_at, settled_ids, open_by_id = answered_rows()
 
     def unanswered_rows() -> dict[int, _OpenRow]:
         """The rows the ledger does not settle by an ID of theirs, and the entries each may be.
@@ -951,12 +956,15 @@ def answer(
             return old_rows.held[index].found, old_rows.reason(index)
 
         def taken(found: Any) -> bool:
-            # One entry was one row, so it is not a second one that has an ID of its own. Nor is one that was re-dated,
-            # and is another row by its ID, an equal row of its new day, which `skip` then left out (w1/754).
-            days = settled_at.get(_spot(found))
-            return (index in banked and owners.get(_spot(found), index) != index) or (
-                days is not None and found.date not in days
-            )
+            # One entry was one row, so it is not a second one that has an ID of its own: an export that started inside
+            # the day the last one ended in had a new sale held as the one before it, and `skip` lost it (w1/760). Nor
+            # is one that was re-dated, and is another row by its ID, an equal row of its new day (w1/754).
+            spot = _spot(found)
+            if index in banked and owners.get(spot, index) != index:
+                return True
+            if index in identified and spot in settled_ids and not identified[index] & settled_ids[spot]:
+                return True
+            return spot in settled_at and found.date not in settled_at[spot]
 
         def answered(found: Any) -> bool:
             # The rows with IDs are as many transactions, so one row without an ID can be one of them (w1/758).
@@ -4671,10 +4679,11 @@ def _reused_references(entries: list[Any], account: str, keys: list[str]) -> set
     return {key for key, found in dates.items() if len(found) > 1}
 
 
-def _identified_rows(entries: list[Any], account: str, keys: list[str]) -> set[int]:
-    """The rows of this import, by index, whose ID from the bank or the importer names one transaction (w1/758).
+def _identified_rows(entries: list[Any], account: str, keys: list[str]) -> dict[int, set[str]]:
+    """The rows of this import, by index, with their IDs from the bank or the importer that name one transaction.
 
-    Two of them are two transactions, however equal they are. An ID that rows
+    Two of them are two transactions, however equal they are (w1/758), and an
+    entry that one of them is by such an ID is not the other. An ID that rows
     of other dates or amounts carry too is a branch, a type or a day's
     counter, and does not tell its row from an equal one. Nor does one that
     rows carry under two keys, such as `bank_id` and `fitid`.
@@ -4691,7 +4700,8 @@ def _identified_rows(entries: list[Any], account: str, keys: list[str]) -> set[i
         for value, spelled in issued[index].items():
             amounts = _blind_key(_fingerprint(entry, account)[3])
             named.setdefault(value, set()).add((entry.date, amounts, spelled))
-    return {index for index, ids in issued.items() if any(len(named[value]) == 1 for value in ids)}
+    telling = {index: {value for value in ids if len(named[value]) == 1} for index, ids in issued.items()}
+    return {index: values for index, values in telling.items() if values}
 
 
 def _listed_again(

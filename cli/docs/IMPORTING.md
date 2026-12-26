@@ -1384,11 +1384,12 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   price or cost the booked posting has if the row states none, because a bank
   can give a row a new ID. Two rows of one import are another matter: when each
   has an ID from the bank and the IDs differ, they are two transactions, and
-  neither is a possible duplicate of the other. So the equal sales of a shop
-  with one price, or two equal fares on a card, are all new (see "Equal rows
-  with different IDs" below). An OFX row whose `DTUSER`
-  purchase date differs from its `DTPOSTED` is also compared on the purchase
-  date against the ledger's entries, and a ledger entry recording a `dtuser`
+  neither is a possible duplicate of the other, nor of the entry that the other
+  one is by its ID. So the equal sales of a shop with one price, or two equal
+  fares on a card, are all new (see "Equal rows with different IDs" below). An
+  OFX row whose `DTUSER` purchase date differs from its `DTPOSTED` is also
+  compared on the purchase date against the ledger's entries, and a ledger entry
+  recording a `dtuser`
   purchase date is also compared on that date against every import's rows
   ([OFX without an importer](#ofx-without-an-importer---ofx)). A row with no payee (the
   one-description mapping) is compared by its normalized narration instead, so
@@ -1425,11 +1426,15 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   and a counter that starts again each day tell no rows apart, and equal rows
   with these stay possible duplicates. When some of the equal rows have no ID,
   each of those is one question, whatever the order: `T1`, `T2` and a blank cell
-  are two transactions and one possible duplicate. An entry in the ledger is
-  asked about as before: a row equal to an entry with another ID is a possible
-  duplicate, also when another row of the import is that entry by its ID. So in
-  an export that starts or ends inside a day, look at the rows of that day before
-  you choose `--duplicates skip`. Map `id=` to the bank's own reference, never to
+  are two transactions and one possible duplicate. An entry in the ledger that
+  one of the rows is by its ID is that row, so no other row with an ID is asked
+  about it. A download ends at the hour it is made. If the last one ended with
+  `T1`, and the next one lists that day again with `T1` and `T2`, `T2` is new. A
+  row equal to an entry whose ID no row of the import has is still a possible
+  duplicate. So start each download with the day the last one ended in, or
+  earlier. Before you choose `--duplicates skip`, look at equal rows that have no
+  ID, and at those of a download that starts later in that day: `skip` leaves out
+  every row that is asked about. Map `id=` to the bank's own reference, never to
   a line number or a number the download counts up. Those make every equal row
   another transaction, and the next download gives the same rows other numbers,
   or other rows the same ones. A charge that one file lists as pending and as

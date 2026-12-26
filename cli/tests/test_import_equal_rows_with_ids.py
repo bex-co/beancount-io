@@ -218,23 +218,19 @@ def test_an_id_listed_again_still_names_one_transaction(tmp_path: Path) -> None:
     ("meta", "says"),
     [
         ('  import-id: "bank:T9"\n  bank_id: "T9"\n', DIFFER),
-        ('  import-id: "bank:T1"\n  bank_id: "T1"\n', DIFFER),
         ("", "only one of them carries a bank ID."),
     ],
-    ids=["another ID", "the ID of a row", "no ID"],
+    ids=["another ID", "no ID"],
 )
-def test_a_row_equal_to_a_ledger_entry_is_asked_about_as_before(
+def test_a_row_equal_to_an_entry_that_is_no_row_is_asked_about_as_before(
     tmp_path: Path, meta: str, says: str, choice: str
 ) -> None:
     ledger, source = _files(tmp_path, _entry(meta), [_sale("T1"), _sale("T2"), _sale("T3")])
 
     rows = _answer(ledger, source, duplicates=choice)["rows"]
 
-    known = "T1" in meta
-    assert [row["status"] for row in rows] == ["duplicate" if known else "possible_duplicate"] + [
-        "possible_duplicate"
-    ] * 2
-    for row in rows[known:]:
+    assert [row["status"] for row in rows] == ["possible_duplicate"] * 3
+    for row in rows:
         assert row["reason"] == f"Date, narration and source amount match; {says}"
         assert row["match"]["row"] is None
 

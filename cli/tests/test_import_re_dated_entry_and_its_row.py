@@ -221,14 +221,14 @@ def test_a_transfer_with_the_ids_of_both_accounts(book: Book, dated: str) -> Non
 
 
 def test_an_entry_with_the_ids_of_two_rows(book: Book) -> None:
-    """A person made one entry of a pending and a posted row. It has the day of one of them, so a third is asked."""
+    """A person made one entry of a pending and a posted row: a third is asked about only when it has no ID (w1/760)."""
     write_entry(book, "Bus fare", "-2.75", 'import-id: "bank:T1"', 'import-id-2: "bank:T2"', day="2026-02-02")
-    rows = [f"{row},{ref}" for row, ref in [(JANUARY, "T1"), (FEBRUARY, "T2"), (FEBRUARY, "T3")]]
+    rows = [f"{row},{ref}" for row, ref in [(JANUARY, "T1"), (FEBRUARY, "T2"), (FEBRUARY, "T3"), (FEBRUARY, "")]]
 
     found = book.rows(book.export("feb.csv", *rows, header=IDS), "--account", CHECKING)
 
-    assert statuses(found) == ["duplicate", "duplicate", "possible_duplicate"]
-    assert found[2]["match"]["lineno"] == found[0]["match"]["lineno"]
+    assert statuses(found) == ["duplicate", "duplicate", "new", "possible_duplicate"]
+    assert (found[2]["match"], found[3]["match"]["row"]) == (None, 3)
 
 
 @pytest.mark.parametrize("day", ["2026-01-30", "2026-02-02"])
