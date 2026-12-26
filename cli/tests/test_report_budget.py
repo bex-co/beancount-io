@@ -478,6 +478,45 @@ def test_a_quoted_account_name_still_budgets_that_account(tmp_path: Path) -> Non
     assert rows[("Expenses:Food:中餐", "USD")]["budget"] == "31.00"
 
 
+@pytest.mark.parametrize(
+    ("options", "income", "expenses"),
+    [
+        ("", "Income", "Expenses"),
+        ('option "name_income" "Доходы"\noption "name_expenses" "Расходы"\n', "Доходы", "Расходы"),
+    ],
+)
+def test_a_quoted_root_budgets_everything_under_it(tmp_path: Path, options: str, income: str, expenses: str) -> None:
+    """The app writes a budget on all spending as `"Expenses"`, which no account token can spell (w23-routine/535).
+
+    The root's row counts every account under it once, beside a budget on one
+    of them, and only the ledger's own root names count as roots.
+    """
+    text = f"""\
+{options}option "operating_currency" "USD"
+2026-01-01 open Assets:Bank USD
+2026-01-01 open {income}:Salary USD
+2026-01-01 open {expenses}:Food USD
+2026-01-01 open {expenses}:Rent USD
+2026-01-01 custom "budget" "{expenses}" "monthly" 3200 USD
+2026-01-01 custom "budget" {expenses}:Food "monthly" 300 USD
+2026-01-01 custom "budget" "{income}" "monthly" -5000 USD
+2026-01-01 custom "budget" "Gastos" "monthly" 1 USD
+2026-01-05 * "Month"
+  {expenses}:Food  120.00 USD
+  {expenses}:Rent  1000.00 USD
+  {income}:Salary  -4000.00 USD
+  Assets:Bank
+"""
+    data = _report(["-t", "2026-01"], tmp_path, text)
+    assert {key[0]: (row["status"], row["budget"], row["actual"]) for key, row in _rows(data).items()} == {
+        expenses: ("budgeted", "3200.00", "1120.00"),
+        f"{expenses}:Food": ("budgeted", "300.00", "120.00"),
+        income: ("budgeted", "5000.00", "4000.00"),
+    }
+    (ignored,) = data["budget_errors"]
+    assert 'first value "Gastos" is not an account' in ignored
+
+
 def test_text_labels_the_gaps(tmp_path: Path) -> None:
     ledger = write_ledger(tmp_path, LEDGER)
     run = bea(["-f", str(ledger), "report", "budget", "-t", "2026-01"], tmp_path)

@@ -9,6 +9,7 @@ import {
   visibleAccountSections,
 } from "../picker-sections";
 import { filterAccounts } from "../../../common/account-search";
+import { buildBudgetEntry } from "../../budget-screen/build-budget-entry";
 import type { AccountUsage } from "../../../common/account-frecency";
 
 /** The screen groups once and passes the result in; mirror that here. */
@@ -535,6 +536,45 @@ describe("pickerAccounts for a budget", () => {
     expect(list.slice(0, 2)).toEqual(["Expenses", "Income"]);
     expect(list.includes("Expenses:Food")).toBe(true);
     expect(filterAccounts("Expenses", list)[0]).toBe("Expenses");
+  });
+
+  // w23-routine/535: a root is no account token, so every budget saved on one
+  // was refused. The gateway writes one in quotes when its name is the
+  // ledger's `name_income` or `name_expenses`, so those are the only single
+  // words to offer, and they are sent as they are.
+  it("offers only roots the gateway writes, and sends them by name", () => {
+    for (const [income, expenses] of [
+      ["Income", "Expenses"],
+      ["Einnahmen", "Ausgaben"],
+      ["Доходы", "Расходы"],
+    ] as const) {
+      const ledger = [
+        "Assets:Savings",
+        `${income}:Salary`,
+        `${expenses}:Food`,
+        `${expenses}:Food:Groceries`,
+      ];
+      const roots = pickerAccounts("budget", ledger, "2026-10-20", none, {
+        income,
+        expenses,
+      }).filter((account) => !account.includes(":"));
+      expect(roots).toEqual([income, expenses]);
+      const sent = roots.map((account) => {
+        const { budget } = buildBudgetEntry({
+          account,
+          interval: "monthly",
+          number: "3200",
+          currency: "USD",
+          date: new Date(2026, 11, 1),
+          incomeRoot: income,
+        });
+        return [budget?.account, budget?.amount.number];
+      });
+      expect(sent).toEqual([
+        [income, "-3200"],
+        [expenses, "3200"],
+      ]);
+    }
   });
 
   it("leaves a root the ledger opened itself as one row", () => {

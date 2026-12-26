@@ -157,6 +157,22 @@ def test_a_budget_the_report_reads_is_written_and_read(tmp_path: Path, account: 
     assert row in _cells(report.stdout)
 
 
+def test_a_budget_on_a_whole_root_is_written_quoted_and_read(tmp_path: Path) -> None:
+    """`Expenses` alone is no account token, so it is given as text, as the app writes it (w23-routine/535)."""
+    ledger = write_ledger(tmp_path, LEDGER)
+
+    written = _add(ledger, ["text:Expenses", "text:monthly", "amount:300.00 USD"])
+
+    assert written.returncode == 0, written.stderr
+    assert ledger.read_text() == LEDGER + '\n2026-01-01 custom "budget" "Expenses" "monthly" 300.00 USD\n'
+    report = _report(ledger)
+    assert report.returncode == 0, report.stderr
+    assert report.stderr == ""
+    assert "Expenses  300.00 USD  120.00 USD  -180.00 USD" in [
+        "  ".join(re.split(r"\s{2,}", line.strip())) for line in report.stdout.splitlines()
+    ]
+
+
 def test_only_the_exact_type_budget_is_judged(tmp_path: Path) -> None:
     """Fava reads no other type as a budget, so `Budget` takes any values, as before."""
     ledger = write_ledger(tmp_path, LEDGER)

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   createLedgerEntryWriter,
   LedgerEntryService,
@@ -27,6 +29,7 @@ const mockGetLedgerFile = jest.fn();
 const mockCreateLedgerFile = jest.fn();
 const mockGetLedgerBcioOptions = jest.fn();
 const mockGetLedgerAccounts = jest.fn();
+const mockGetLedgerOptions = jest.fn();
 const mockGetJournal = jest.fn();
 
 const mockFavaApiClient = {
@@ -39,6 +42,7 @@ const mockFavaApiClient = {
   reports: {
     getLedgerBcioOptions: mockGetLedgerBcioOptions,
     getLedgerAccounts: mockGetLedgerAccounts,
+    getLedgerOptions: mockGetLedgerOptions,
   },
 };
 
@@ -50,6 +54,23 @@ const mockCacheHelper = {
   get: jest.fn(),
   set: jest.fn(),
 };
+
+// __tests__ → service → ledger → features → src → backend-v2 → backend-cluster
+const ROOT_BUDGETS = JSON.parse(
+  readFileSync(
+    resolve(
+      __dirname,
+      "../../../../../../ledger/src/foundation/rustledger/__tests__/root-budgets.json",
+    ),
+    "utf8",
+  ),
+) as {
+  line: string;
+  options: Record<string, string>;
+  item: {
+    values: { value?: string; number?: string; currency?: string }[];
+  };
+}[];
 
 const okResponse = { data: { success: true, data: null } };
 const failResponse = { data: { success: false } };
@@ -96,6 +117,12 @@ describe("LedgerEntryService", () => {
           "Expenses:Food:Groceries": {},
           "Expenses:Food:Restaurant": {},
         },
+      },
+    });
+    mockGetLedgerOptions.mockResolvedValue({
+      data: {
+        success: true,
+        data: { name_income: "Income", name_expenses: "Expenses" },
       },
     });
     (authorizeLedger as jest.Mock).mockResolvedValue({
@@ -558,6 +585,93 @@ describe("LedgerEntryService", () => {
             { kind: "amount", number: "500.00", currency: "USD" },
           ],
         },
+      });
+    });
+
+    // w23-routine/535: the app offers a budget on the whole Expenses or Income
+    // root, which is no account token, so the ledger refused every one of them.
+    // The ledger package's `entry-build.test.ts` renders these very rows.
+    describe("a budget on a whole root", () => {
+      const add = (
+        account: string,
+        amount = { number: "1", currency: "USD" },
+      ) =>
+        service.addBulkEntries(
+          IDENTITY,
+          "testuser",
+          "test-ledger",
+          [
+            {
+              type: "budget",
+              entry: {
+                date: "2026-12-01",
+                account,
+                interval: "monthly",
+                amount,
+              },
+            },
+          ],
+          "mobile",
+        );
+      const opens = (accounts: string[], names: Record<string, string>) => {
+        mockGetLedgerAccounts.mockResolvedValue({
+          data: {
+            success: true,
+            data: Object.fromEntries(accounts.map((name) => [name, {}])),
+          },
+        });
+        mockGetLedgerOptions.mockResolvedValue({
+          data: { success: true, data: names },
+        });
+      };
+      const accountValue = () => firstItem().item.values[0];
+
+      it.each(ROOT_BUDGETS)(
+        "is written as $line",
+        async ({ options, item }) => {
+          const [account, , amount] = item.values;
+          opens([`${account.value}:Food`], options);
+          await add(account.value!, {
+            number: amount.number!,
+            currency: amount.currency!,
+          });
+          expect(firstItem()).toEqual({
+            type: "custom",
+            filename: "main.bean",
+            item,
+          });
+        },
+      );
+
+      it.each([
+        ["a root budgets do not cover", "Assets"],
+        ["the English name of a renamed root", "Expenses"],
+      ])(
+        "stays an account token, which the ledger refuses, on %s",
+        async (_, account) => {
+          opens([`${account}:Food`], {
+            name_income: "Einnahmen",
+            name_expenses: "Ausgaben",
+          });
+          await add(account);
+          expect(accountValue()).toEqual({ kind: "account", value: account });
+        },
+      );
+
+      it("is refused on a word the ledger knows no account under", async () => {
+        await expect(add("Food")).rejects.toThrow(
+          "entry 0: budget account Food is not opened in this ledger",
+        );
+        expect(mockAddBulkEntries).not.toHaveBeenCalled();
+      });
+
+      it("costs a budget on an account under it no options read", async () => {
+        await add("Expenses:Food");
+        expect(accountValue()).toEqual({
+          kind: "account",
+          value: "Expenses:Food",
+        });
+        expect(mockGetLedgerOptions).not.toHaveBeenCalled();
       });
     });
 

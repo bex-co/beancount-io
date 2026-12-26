@@ -316,6 +316,8 @@ async function fixture(
         getLedgerBcioOptions: getBcioOptions,
         getLedgerFavaOptions: async () =>
           envelope({ fiscal_year_end: state.fiscalYearEnd }),
+        getLedgerOptions: async () =>
+          envelope({ name_income: "Income", name_expenses: "Expenses" }),
         getLedgerAccounts: async () =>
           envelope(
             Object.fromEntries(state.accounts.map((account) => [account, {}])),
@@ -1393,11 +1395,19 @@ describe.each(["rest", "gql", "mcp"])(
         await f.close();
       }
     });
-    it.each(["Expenses:Food", "Expenses"])("accepts %s", async (account) => {
+    // A whole root is no account token, so it is sent as text (w23-routine/535).
+    it.each([
+      ["Expenses:Food", "account"],
+      ["Expenses", "text"],
+    ])("accepts %s, sent as %s", async (account, kind) => {
       const f = await fixture();
       try {
         expect((await f.call(surface, [budget(account)])).success).toBe(true);
         expect(f.write).toHaveBeenCalledTimes(1);
+        expect(f.write.mock.calls[0][2].entries[0].item.values[0]).toEqual({
+          kind,
+          value: account,
+        });
       } finally {
         await f.close();
       }

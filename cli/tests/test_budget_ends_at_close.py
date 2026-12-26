@@ -164,14 +164,21 @@ def test_a_forced_close_names_the_budget_it_ends_too(tmp_path: Path) -> None:
     assert warning.startswith(f"The budget on Expenses:Dining at {ledger}:{BUDGET_LINE} ends at its close on")
 
 
-def test_add_close_names_a_parents_budget_only_when_it_closes_the_last_open_child(tmp_path: Path) -> None:
-    ledger = write_ledger(tmp_path, HOME)
+@pytest.mark.parametrize(
+    ("account", "written"),
+    # A whole root is budgeted in quotes (w23-routine/535).
+    [("Expenses:Home", "Expenses:Home"), ("Expenses", '"Expenses"')],
+)
+def test_add_close_names_a_parents_budget_only_when_it_closes_the_last_open_child(
+    tmp_path: Path, account: str, written: str
+) -> None:
+    ledger = write_ledger(tmp_path, HOME.replace('Expenses:Home "monthly"', f'{written} "monthly"'))
 
     assert _warnings(_close(ledger, "Expenses:Home:Rent", "2026-02-15")) == []
     (warning,) = _warnings(_close(ledger, "Expenses:Home:Power", "2026-03-15"))
 
     assert warning == (
-        f"The budget on Expenses:Home at {ledger}:5 ends on 2026-03-15, when the last account opened at or "
+        f"The budget on {account} at {ledger}:5 ends on 2026-03-15, when the last account opened at or "
         "under it closes: bea report budget counts it through that day and shows no row for it after, since "
         "Beancount refuses every posting to a closed account."
     )

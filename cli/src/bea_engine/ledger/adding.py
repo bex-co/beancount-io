@@ -53,6 +53,7 @@ from bea_engine.ledger.text import (
     checked_operating_currencies,
     folder_document_refusal,
     is_commodity,
+    ledger_roots,
     outside_ledger_tree,
     pads_fill_assertions,
     parse_account,
@@ -526,8 +527,9 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
     entry = writer.custom_entry(directive)
     customs = _budget_customs(file, entry)
     year_end = _fiscal_year_end_of(customs)
+    roots = root_names_of(file)
     # Fava registers Beancount's Custom as its own abstract Custom at runtime only.
-    budgets, errors = parse_budgets([cast(Any, entry)], year_end)
+    budgets, errors = parse_budgets([cast(Any, entry)], year_end, roots)
     if errors:
         subject, why = budget_refusal(errors[0], year_end, customs)
         raise protocol.UsageError(
@@ -535,7 +537,7 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
             "Nothing was written."
         )
     ((account, (budget,)),) = budgets.items()
-    _, _, _, income_root, _ = root_names_of(file)
+    _, _, _, income_root, _ = roots
     directive, resigned = _signed_budget(directive, budget, income_root)
     if resigned:
         entry = writer.custom_entry(directive)
@@ -1085,7 +1087,7 @@ def _funded_close_refusal(funded: list[_FUNDED], closing: str) -> protocol.Ledge
     return protocol.LedgerError(f"{subject} {remedy} Nothing was written.")
 
 
-def _ended_budgets(before: list[Any], after: list[Any], staged: dict[Path, Path]) -> list[str]:
+def _ended_budgets(before: list[Any], after: list[Any], staged: dict[Path, Path], options: dict[str, Any]) -> list[str]:
     """A note for each budgeted account whose budget the write ends, naming its lines dated before that end (w1/469).
 
     `bea report budget` counts a budget only through the close of its account
@@ -1108,11 +1110,11 @@ def _ended_budgets(before: list[Any], after: list[Any], staged: dict[Path, Path]
         return lambda account: budget_end(account, opens, closes)
 
     lines: dict[str, list[Any]] = {}
-    year_end = _fiscal_year_end_of(after)
+    year_end, roots = _fiscal_year_end_of(after), ledger_roots(options)
     for entry in after:
         if isinstance(entry, Custom) and entry.type == "budget":
             # Fava registers Beancount's Custom as its own abstract Custom at runtime only.
-            budgets, _ = parse_budgets([cast(Any, entry)], year_end)
+            budgets, _ = parse_budgets([cast(Any, entry)], year_end, roots)
             for account in budgets:
                 lines.setdefault(account, []).append(entry)
     then, now = ends(before), ends(after)
@@ -1204,10 +1206,10 @@ def _close(
     # Forced or not, the close is written, and a budget it ends is named (w1/469).
     ended: list[str] = []
 
-    def inspect(candidate: list[Any], staged: dict[Path, Path], _options: dict[str, Any]) -> None:
+    def inspect(candidate: list[Any], staged: dict[Path, Path], options: dict[str, Any]) -> None:
         if not force and not declared:
             judge(candidate, staged)
-        ended[:] = _ended_budgets(entries, candidate, staged)
+        ended[:] = _ended_budgets(entries, candidate, staged, options)
 
     text = writer.retry_safe_text(directive)
     validated = write.validate_append(
@@ -2004,7 +2006,6 @@ def _padded_sign_warning(
     in credit. A pad that inserts nothing (`padded` off) is told only the sign.
     An import's preview has written nothing yet: there the account `is` padded.
     """
-    from bea_engine.ledger.text import ledger_roots
 
     account, number, currency = balance.account, balance.amount.number, balance.amount.currency
     note = write.unsigned_credit_note(

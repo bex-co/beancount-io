@@ -3988,6 +3988,12 @@ bea add custom --date 2026-01-01 -t budget \
   -v account:Expenses:Food -v text:monthly -v 'amount:300.00 USD'
 ```
 
+A budget on a whole root, such as all spending, names it in quotes, since an
+account in Beancount has at least two parts: `-v text:Expenses` writes
+`custom "budget" "Expenses" "monthly" 3200.00 USD`, the line the app writes for
+it. The name is the ledger's own (`"Gastos"` under `option "name_expenses"
+"Gastos"`). `bea` 0.5.0 and older ignore such a line, and the report says so.
+
 It refuses (exit **2**, nothing written), in the words the report would use for
 the line, a budget the report would ignore: a first value that is not an
 account, an interval other than daily, weekly, monthly, quarterly or yearly

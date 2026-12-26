@@ -7,7 +7,9 @@ import {
   directivesStockDrops,
   stockSyntaxErrors,
 } from "@/foundation/rustledger/stock-syntax-errors";
+import { assertEntryTokens } from "@/features/ledger/utils/entry-tokens";
 import golden from "./entry-build.golden.json";
+import rootBudgets from "./root-budgets.json";
 
 /**
  * GOLDEN parity test. `entry-build.golden.json` is captured verbatim from the
@@ -301,6 +303,22 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     });
 
     expect(fromWire).toBe(goldenText.budget);
+  });
+
+  // w23-routine/535: the app offers a budget on a whole root, which is no
+  // account token. The gateway sends it as text, and backend-v2's
+  // `ledger-entry-service.test.ts` checks that it sends these very rows.
+  it.each(rootBudgets)("writes the gateway's root budget as $line", (row) => {
+    const entry = row.item as Extract<
+      LedgerEntryInput,
+      { type: "custom" }
+    >["entry"];
+    expect(() =>
+      assertEntryTokens([{ type: "custom", item: entry }]),
+    ).not.toThrow();
+    const text = entryInputToText({ type: "custom", entry });
+    expect(text).toBe(`${row.line}\n\n`);
+    expect(stockSyntaxErrors({ "main.bean": text }, "main.bean")).toEqual([]);
   });
 
   it("maps every custom value kind onto its beancount rendering", () => {

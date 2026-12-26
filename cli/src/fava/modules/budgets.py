@@ -17,7 +17,7 @@ from fava.util.date import days_in_daterange, get_interval
 
 if TYPE_CHECKING:  # pragma: no cover
     import datetime
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Collection, Mapping, Sequence
 
     from fava.beans.abc import Custom
     from fava.ledger import FavaLedger
@@ -55,6 +55,7 @@ class BudgetModule:
         self._budget_entries, self.errors = parse_budgets(
             self.ledger.all_entries_by_type.Custom,
             self.ledger.fava_options.fiscal_year_end,
+            self.ledger.root_accounts,
         )
 
     @property
@@ -113,6 +114,7 @@ class BudgetModule:
 def parse_budgets(
     custom_entries: Sequence[Custom],
     fye: FiscalYearEnd,
+    roots: Collection[str],
 ) -> tuple[BudgetDict, Sequence[BudgetError]]:
     """Parse budget directives from custom entries.
 
@@ -120,6 +122,8 @@ def parse_budgets(
         custom_entries: the Custom entries to parse budgets from.
         fye: the ledger's fiscal year end, under which `fiscal_year` and
             `fiscal_quarter` are budget intervals, as in Fava 1.31.
+        roots: the ledger's five root account names, any of which a quoted
+            budget may name whole (Beancount.io change).
 
     Returns:
         A dict of accounts to lists of budgets.
@@ -135,7 +139,7 @@ def parse_budgets(
             # Beancount.io: custom syntax permits any value first, but a
             # budget's row is keyed by it. A number, date or amount there
             # crashed the report's sort; a quoted `"Food"` became a row.
-            if not _names_account(entry.values[0]):
+            if not _names_account(entry.values[0], roots):
                 errors.append(
                     BudgetError(
                         entry.meta,
@@ -182,12 +186,14 @@ def parse_budgets(
     return budgets, errors
 
 
-def _names_account(value: Any) -> bool:
+def _names_account(value: Any, roots: Collection[str]) -> bool:
     """Whether a custom value names an account (Beancount.io change, w1/301).
 
     An unquoted account is one the loader already read as such. A quoted
     string counts when it is spelled as one the loader would read, including
-    a CJK or Thai leaf `is_valid` refuses (w5/829).
+    a CJK or Thai leaf `is_valid` refuses (w5/829), or is one of the ledger's
+    `roots`: `"Expenses"` budgets all spending, and only quoted, since an
+    account token has two parts at least (w23-routine/535).
     """
     if value.dtype == ACCOUNT_TYPE:
         return True
@@ -196,7 +202,7 @@ def _names_account(value: Any) -> bool:
         return False
     from bea_engine.ledger.text import _loads_as_account
 
-    return is_valid_account(name) or _loads_as_account(name)
+    return name in roots or is_valid_account(name) or _loads_as_account(name)
 
 
 def _matching_budgets(

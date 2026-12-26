@@ -3654,7 +3654,11 @@ An account written as a quoted string (`custom "budget" "Expenses:Food" …`)
 is the budget's account too, since Fava reads it so, and every check here
 judges its text, with Beancount's escapes read, as it judges an unquoted
 account; a string that spells no opened account or parent of one is refused
-as unopened (w31-routine/450). The writes
+as unopened (w31-routine/450). A budget on the ledger's whole income or expense
+root must be written so, since an account token has at least two parts:
+`addLedgerEntries` given the account `Expenses` writes
+`custom "budget" "Expenses" …`, by the ledger's own `name_income` and
+`name_expenses`, and any other single word is refused (w23-routine/535). The writes
 treat a budget's currency the same way, by the rule `bea add custom` applies
 (w1/443): when every account opened at or under the budget's account names its
 currencies and none is the budget's (`300.00 USDD` on an account opened for USD

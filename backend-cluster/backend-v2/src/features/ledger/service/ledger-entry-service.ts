@@ -861,6 +861,11 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       ledgerOwner,
       ledgerName,
     );
+    const budgetRoots = inputs.some(
+      (input) => input.type === "budget" && !input.entry.account.includes(":"),
+    )
+      ? await this.fetchBudgetRoots(favaApiClient, ledgerOwner, ledgerName)
+      : [];
 
     const routes = inputs.map((input, index) =>
       bcioData
@@ -868,7 +873,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
         : undefined,
     );
     const entries: BulkEntries = inputs.map((input, index) =>
-      this.buildEntry(input, routes[index]?.path),
+      this.buildEntry(input, routes[index]?.path, budgetRoots),
     );
 
     // Each distinct target file must exist before committing; a dry run
@@ -967,6 +972,8 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
   private buildEntry(
     input: CanonicalLedgerEntryInput,
     filename: string | undefined,
+    /** The roots a budget is written on as text; see `fetchBudgetRoots`. */
+    budgetRoots: readonly string[],
   ): BulkEntry {
     switch (input.type) {
       case "transaction": {
@@ -1095,7 +1102,10 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
             date: entry.date,
             type: "budget",
             values: [
-              { kind: "account", value: entry.account },
+              {
+                kind: budgetRoots.includes(entry.account) ? "text" : "account",
+                value: entry.account,
+              },
               { kind: "text", value: entry.interval },
               {
                 kind: "amount",
@@ -1132,6 +1142,28 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
         return { type: "event", item, filename };
       }
     }
+  }
+
+  /**
+   * The ledger's own income and expense roots, on which a budget is written
+   * as text: `custom "budget" "Expenses" "monthly" 3200 USD`. An account token
+   * has two parts at least, so stock Beancount cannot read a bare `Expenses`
+   * and the ledger refuses to write one, while Fava 1.31, `bea` and the Budget
+   * pages key a budget by its first value's text, quoted or not
+   * (w31-routine/450). Any other single word stays a token and is refused:
+   * budgets cover income and expenses (w21/304), and a renamed root
+   * (`option "name_expenses" "Gastos"`) replaces the English one.
+   */
+  private async fetchBudgetRoots(
+    favaApiClient: LedgerEntryFavaClient,
+    ledgerOwner: string,
+    ledgerName: string,
+  ): Promise<string[]> {
+    const { name_income, name_expenses } = await unwrapFavaResponse(
+      favaApiClient.reports.getLedgerOptions(ledgerOwner, ledgerName),
+      "get ledger options",
+    );
+    return [name_income, name_expenses];
   }
 
   private async fetchBcioOptions(
