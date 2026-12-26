@@ -309,6 +309,32 @@ export function isRetryableQueryError(error: unknown): boolean {
   );
 }
 
+/**
+ * Whether a write that failed may have been made, or may still be: the
+ * connection dropped, a proxy answered for the API (a 502 or 504, or a page
+ * that is not JSON), or the API itself had no answer from the ledger service,
+ * which it waits 90 seconds for and which may go on writing. Any other answer
+ * is a refusal, given before anything was written, and so is a feature the
+ * deployment lacks, though its status is a 503 too.
+ *
+ * This is about one request. A repeat under the same `requestId` also has to
+ * settle the earlier one: `isEntrySourceUnsettled`.
+ */
+export function mayHaveBeenWritten(error: unknown): boolean {
+  if (getConfigurationError(error)) return false;
+  if (CombinedGraphQLErrors.is(error)) {
+    return error.errors.some(
+      ({ extensions }) =>
+        extensions?.code === "SERVICE_UNAVAILABLE" ||
+        extensions?.code === "INTERNAL_SERVER_ERROR",
+    );
+  }
+  if (ServerError.is(error) || ServerParseError.is(error)) {
+    return error.statusCode < 400 || error.statusCode >= 500;
+  }
+  return getErrorMessageKey(error) === "common.errors.network";
+}
+
 /** Whether a refusal is a limit the ledger owner's plan sets. */
 export function isOwnerLimitError(error: unknown): boolean {
   return (

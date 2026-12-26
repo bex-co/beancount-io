@@ -4,12 +4,14 @@ import {
   GetLedgerSourceFilesDocument,
   UpdateLedgerFileDocument,
 } from "@/graphql/definitions";
+import { mayHaveBeenWritten } from "@/common/lib/errors/error-message";
 import {
   base64Decode,
   base64Encode,
   hasUtf8Bom,
   isStrictUtf8,
 } from "@/common/lib/utils/encode";
+import { FileWriteUnconfirmedError } from "../shared/lib/file-write";
 
 export const ENTRY_POINT = "main.bean";
 
@@ -58,7 +60,10 @@ export async function isFileIncluded(
   return data?.getLedgerSourceFiles.includes(path);
 }
 
-/** Add a direct include only when the new file isn't already loaded. */
+/**
+ * Add a direct include only when the new file isn't already loaded. Throws
+ * `FileWriteUnconfirmedError` when the line was sent and may be there.
+ */
 export async function includeNewFile({
   client,
   ledgerId,
@@ -98,16 +103,20 @@ export async function includeNewFile({
   if (content === null) return false;
 
   const bom = hasUtf8Bom(root.content) ? "\uFEFF" : "";
-  const result = await client.mutate({
-    mutation: UpdateLedgerFileDocument,
-    variables: {
-      ledgerId,
-      path: ENTRY_POINT,
-      sha: root.sha,
-      content: base64Encode(bom + content),
-      message,
-    },
-  });
+  const result = await client
+    .mutate({
+      mutation: UpdateLedgerFileDocument,
+      variables: {
+        ledgerId,
+        path: ENTRY_POINT,
+        sha: root.sha,
+        content: base64Encode(bom + content),
+        message,
+      },
+    })
+    .catch((error: unknown) => {
+      throw mayHaveBeenWritten(error) ? new FileWriteUnconfirmedError() : error;
+    });
   if (!result.data?.updateLedgerFile) {
     throw new Error("The entry point update returned no revision");
   }

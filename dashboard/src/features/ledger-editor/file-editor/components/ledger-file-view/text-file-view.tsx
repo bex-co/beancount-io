@@ -9,7 +9,10 @@ import { base64Decode } from "@/common/lib/utils/encode";
 import { cn } from "@/common/lib/utils/utils";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
-import { useErrorMessage } from "@/common/lib/errors/error-message";
+import {
+  mayHaveBeenWritten,
+  useErrorMessage,
+} from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import {
   isPlatformShortcut,
@@ -47,7 +50,6 @@ import { isFileGone, isSaveConflict } from "./save-conflict";
 import {
   encodeFileEdit,
   FileWriteUnconfirmedError,
-  isFileWriteWithoutReply,
   verifyFileWrite,
   type FileWriteCheck,
 } from "../../../shared/lib/file-write";
@@ -301,12 +303,16 @@ export const TextFileView = ({
         const saved = await write(content, base).catch((error: unknown) => {
           if (
             !onLoadLatest ||
-            !(isSaveConflict(error) || isFileWriteWithoutReply(error))
+            !(isSaveConflict(error) || mayHaveBeenWritten(error))
           ) {
             throw error;
           }
           return verifyFileWrite(
-            { content: encodeFileEdit(content, base.content), error },
+            {
+              content: encodeFileEdit(content, base.content),
+              base: base.sha,
+              error,
+            },
             onLoadLatest,
           );
         });

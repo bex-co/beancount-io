@@ -213,7 +213,10 @@ async function setup({
           } else if (operation.operationName === "GetLedgerSourceFiles") {
             observer.next({
               data: {
-                getLedgerSourceFiles: ["main.bean", mutations.at(-1)?.path],
+                getLedgerSourceFiles: [
+                  "main.bean",
+                  ...(failInclude ? [] : [mutations.at(-1)?.path]),
+                ],
               },
             });
           } else if (operation.operationName === "GetLedgerFile") {

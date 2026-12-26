@@ -71,7 +71,8 @@ vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock("@/common/lib/errors/error-message", () => ({
+vi.mock("@/common/lib/errors/error-message", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useErrorMessage: () => (error: unknown) => String(error),
 }));
 

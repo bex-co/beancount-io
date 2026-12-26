@@ -40,6 +40,8 @@ const REFRESHED_BY_OPENER: Record<string, string> = {
     "features/ledger-data/accounts/index.tsx",
   "features/ledger-editor/create-file/include-new-file.ts":
     "features/ledger-editor/create-file/index.tsx",
+  "features/ledger-editor/create-file/recover-created-file.ts":
+    "features/ledger-editor/create-file/index.tsx",
 };
 
 const SRC = join(__dirname, "../../..");
