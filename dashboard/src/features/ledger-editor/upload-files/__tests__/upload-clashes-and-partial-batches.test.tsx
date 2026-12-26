@@ -44,7 +44,8 @@ vi.mock("@apollo/client/react", () => ({
   }),
 }));
 
-vi.mock("@/common/lib/errors/error-message", () => ({
+vi.mock("@/common/lib/errors/error-message", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useErrorMessage: () => () => "the server refused it",
 }));
 

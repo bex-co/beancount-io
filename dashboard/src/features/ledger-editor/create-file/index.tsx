@@ -66,8 +66,9 @@ import {
   includeNewFile,
   isFileIncluded,
 } from "./include-new-file";
-import { FileNameTakenError, recoverCreatedFile } from "./recover-created-file";
+import { recoverCreatedFile } from "./recover-created-file";
 import { FileWriteUnconfirmedError } from "../shared/lib/file-write";
+import { FileNameTakenError } from "../shared/lib/find-created-file";
 import {
   filePathIssueMessage,
   filePathRefusalMessage,

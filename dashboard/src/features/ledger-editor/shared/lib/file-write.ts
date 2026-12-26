@@ -6,7 +6,7 @@ import {
 import { mayHaveBeenWritten } from "@/common/lib/errors/error-message";
 import { base64Encode, hasUtf8Bom } from "@/common/lib/utils/encode";
 
-type FileRevision = NonNullable<GetLedgerFileQuery["getLedgerFile"]>;
+export type FileRevision = NonNullable<GetLedgerFileQuery["getLedgerFile"]>;
 
 export type FileWriteCheck = {
   /** What was sent. */
@@ -35,11 +35,14 @@ export function encodeFileEdit(
   );
 }
 
+/** Whether the file holds the base64 bytes that were sent. */
 export function matchesFileWrite(
   revision: FileRevision | null | undefined,
   content: string,
 ): revision is FileRevision {
-  return revision?.content === content;
+  // The API answers null for the content of an empty file.
+  const held = revision?.content ?? (revision?.size === 0 ? "" : undefined);
+  return held === content;
 }
 
 export async function readFileForVerification(

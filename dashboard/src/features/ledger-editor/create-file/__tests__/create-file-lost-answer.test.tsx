@@ -19,9 +19,18 @@ import {
 } from "@tanstack/react-router";
 import type { EditorProps } from "@monaco-editor/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { base64Decode, base64Encode } from "@/common/lib/utils/encode";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
+import {
+  DROPPED,
+  htmlPage,
+  type Instead,
+  json,
+  ledgerService,
+  LOST,
+  MAIN,
+  refusal,
+} from "../../shared/__tests__/lost-answer-service";
 import CreateFilePage from "../index";
 
 vi.mock("sonner", () => ({
@@ -65,170 +74,7 @@ vi.mock("@/common/components/monaco-editor", () => ({
  *
  * The real page and the real HTTP link, over a made-up ledger service.
  */
-type Answer = { data?: unknown; errors?: unknown[] };
-/** What the page gets in place of the service's answer. */
-type Instead = () => Response;
-interface Rule {
-  op: string;
-  instead: Instead;
-  /** When the service does its work: at once, never, or on `land()`. */
-  runs?: "never" | "later";
-}
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  });
-const refusal = (code: string, message = code, extensions = {}): Answer => ({
-  errors: [{ message, extensions: { code, ...extensions } }],
-});
-const htmlPage = (status: number) =>
-  new Response("<html><body>Gateway</body></html>", {
-    status,
-    headers: { "content-type": "text/html" },
-  });
-
-const LOST: [string, Instead][] = [
-  [
-    "a dropped connection",
-    () => {
-      throw new TypeError("Failed to fetch");
-    },
-  ],
-  ["a 504 from a proxy", () => htmlPage(504)],
-  ["a page in place of the answer", () => htmlPage(200)],
-  ["SERVICE_UNAVAILABLE", () => json(refusal("SERVICE_UNAVAILABLE"))],
-  ["INTERNAL_SERVER_ERROR", () => json(refusal("INTERNAL_SERVER_ERROR"))],
-];
-const DROPPED = LOST[0]![1];
-
-const MAIN = 'include "opening.bean"\n';
 const ENTRY = '2026-12-26 * "Hotel"\n  Expenses:Food  90 USD\n  Assets:Cash\n';
-
-function ledgerService() {
-  const files = new Map<string, string>([
-    ["main.bean", MAIN],
-    ["opening.bean", ""],
-  ]);
-  const committed = new Map<string, string>();
-  const commit = (path: string, content: string) => {
-    files.set(path, base64Decode(content));
-    committed.set(path, new Date().toISOString());
-  };
-  const rules: Rule[] = [];
-  const resent: string[] = [];
-  const requests: { op: string; path?: string }[] = [];
-  const waiting: (() => void)[] = [];
-  const revision = (path: string, withContent = false) => ({
-    __typename: "LedgerFileContent",
-    name: path.split("/").at(-1),
-    path,
-    sha: `sha of ${files.get(path)}`,
-    size: atob(base64Encode(files.get(path)!)).length,
-    type: "file",
-    encoding: "base64",
-    ...(withContent && { content: base64Encode(files.get(path)!) }),
-    lastCommitSha: "synthetic-commit",
-    lastAuthorDate: null,
-    // Whatever this page did not write is from before it was opened.
-    lastCommitterDate: committed.get(path) ?? "2026-01-01T09:00:00+01:00",
-  });
-  const loaded = () => [
-    "main.bean",
-    ...[...files.get("main.bean")!.matchAll(/^include "(.*)"$/gm)].map(
-      (match) => match[1]!,
-    ),
-  ];
-  const notLoaded = (path: string) =>
-    path.endsWith(".bean") && !loaded().includes(path) ? [path] : null;
-
-  const answer = (
-    op: string,
-    variables: Record<string, string>,
-  ): Answer | undefined => {
-    const { path = "", content = "", sha } = variables;
-    switch (op) {
-      case "GetLedgerErrors":
-        return { data: { getLedgerErrors: [] } };
-      case "GetLedgerDirContent":
-        return {
-          data: {
-            getLedgerDirContent: [...files.keys()].map((name) => ({
-              ...revision(name),
-              content: null,
-            })),
-          },
-        };
-      case "GetLedgerFile":
-        return {
-          data: {
-            getLedgerFile: files.has(path) ? revision(path, true) : null,
-          },
-        };
-      case "GetLedgerSourceFiles":
-        return { data: { getLedgerSourceFiles: loaded() } };
-      case "CreateLedgerFile":
-        if (files.has(path)) {
-          return refusal("CONFLICT", `File conflict: ${path} already exists`);
-        }
-        commit(path, content);
-        return {
-          data: {
-            createLedgerFile: { ...revision(path), notLoaded: notLoaded(path) },
-          },
-        };
-      case "UpdateLedgerFile":
-        if (sha !== revision(path).sha) {
-          return refusal("CONFLICT", "Ledger file conflict: stale sha");
-        }
-        commit(path, content);
-        return {
-          data: {
-            updateLedgerFile: { ...revision(path), notLoaded: notLoaded(path) },
-          },
-        };
-    }
-  };
-
-  return {
-    files,
-    requests,
-    /** Counts the requests of one kind, for one path when it is given. */
-    sent: (op: string, path?: string) =>
-      requests.filter(
-        (request) =>
-          request.op === op && (path === undefined || request.path === path),
-      ).length,
-    /** The next request of this kind gets `instead`. */
-    lose: (op: string, instead: Instead, runs?: Rule["runs"]) =>
-      rules.push({ op, instead, runs }),
-    /**
-     * The next request of this kind is sent twice: when a kept connection
-     * drops, Chrome repeats the request and hands over the second answer only.
-     */
-    resend: (op: string) => resent.push(op),
-    /** The writes held back reach the files now. */
-    land: () => waiting.splice(0).forEach((run) => run()),
-    fetch: async (_url: unknown, init?: RequestInit) => {
-      const { operationName: op, variables } = JSON.parse(
-        String(init?.body),
-      ) as { operationName: string; variables: Record<string, string> };
-      requests.push({ op, path: variables.path });
-      if (resent.includes(op)) {
-        resent.splice(resent.indexOf(op), 1);
-        answer(op, variables);
-      }
-      const at = rules.findIndex((rule) => rule.op === op);
-      const [rule] = at < 0 ? [] : rules.splice(at, 1);
-      if (rule?.runs === "later") waiting.push(() => answer(op, variables));
-      if (rule?.runs) return rule.instead();
-      const done = answer(op, variables);
-      if (!done) throw new Error(`Unexpected operation: ${op}`);
-      return rule ? rule.instead() : json(done);
-    },
-  };
-}
 
 const clients: ApolloClient[] = [];
 beforeEach(() => {
