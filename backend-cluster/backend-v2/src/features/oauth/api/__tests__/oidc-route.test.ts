@@ -474,6 +474,15 @@ describe("oidc-route: unified MCP + identity provider", () => {
   beforeAll(async () => {
     server = http.createServer();
     ISSUER = await listenOnFreePort(server);
+    startProvider();
+  });
+
+  /**
+   * Serves from a new provider instance, as a deploy does: the stored clients,
+   * grants and tokens carry over, and nothing is cached in memory.
+   */
+  function startProvider() {
+    server.removeAllListeners("request");
     const app = new Koa();
     // Mirrors server/start-server.ts's guard: oidc-provider's core routes parse
     // their own body from the raw stream; only /interaction/* needs koa-bodyparser
@@ -603,7 +612,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
     app.use(router.allowedMethods());
 
     server.on("request", app.callback());
-  });
+  }
 
   afterAll(async () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -4574,6 +4583,199 @@ describe("oidc-route: unified MCP + identity provider", () => {
           authUrlFor(clientId, redirectUri, "openid offline_access"),
         ),
         redirectUri,
+      );
+    });
+  });
+
+  describe("a CIMD client that is not listed keeps the connection it has", () => {
+    const realFetch = globalThis.fetch;
+    const redirectUri = "http://localhost:51999/callback";
+    const reviewed = OAUTH_CONFIG.clientMetadataDocuments.hosts;
+    let clientId: string;
+    let refreshToken: string;
+    let grantId: string;
+    let documentRequests: string[];
+
+    /** Signs an unlisted client in while its publisher is still accepted. */
+    async function connectUnlisted() {
+      const host = `${crypto.randomBytes(6).toString("hex")}.example.test`;
+      const id = `https://${host}/oauth/client.json`;
+      const listing = jest.replaceProperty(
+        OAUTH_CONFIG.clientMetadataDocuments,
+        "hosts",
+        [...reviewed, host] as never,
+      );
+      const resource = `${ISSUER}/api-gateway/mcp`;
+      const signIn = await driveAuthorizationCode({
+        clientId: id,
+        clientAuth: "",
+        scope: "openid offline_access ledger.read",
+        redirectUri,
+        resource,
+        loginBody: { ledgerId: "ada/personal" },
+      });
+      const tokens = await exchangeToken({
+        ...signIn,
+        clientId: id,
+        redirectUri,
+        resource,
+      });
+      // A second approval whose code is still waiting to be exchanged.
+      const pending = await driveAuthorizationCode({
+        clientId: id,
+        clientAuth: "",
+        scope: "openid offline_access ledger.read",
+        redirectUri,
+        resource,
+        loginBody: { ledgerId: "ada/personal" },
+      });
+      listing.restore();
+      const token = tokens.refresh_token as string;
+      const stored = await new MemoryAdapter("RefreshToken").find(token);
+      return { id, token, grantId: stored?.grantId as string, pending };
+    }
+
+    let pending: { code: string; verifier: string };
+
+    beforeEach(async () => {
+      documentRequests = [];
+      jest
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(
+          (input: string | URL | Request, init?: RequestInit) => {
+            const url = input instanceof Request ? input.url : String(input);
+            if (!new URL(url).hostname.endsWith(".example.test")) {
+              return realFetch(input, init);
+            }
+            documentRequests.push(url);
+            return Promise.resolve(
+              Response.json({
+                client_id: url,
+                client_name: "Unlisted",
+                redirect_uris: [redirectUri],
+                grant_types: ["authorization_code", "refresh_token"],
+                response_types: ["code"],
+                token_endpoint_auth_method: "none",
+              }),
+            );
+          },
+        );
+      ({
+        id: clientId,
+        token: refreshToken,
+        grantId,
+        pending,
+      } = await connectUnlisted());
+      startProvider();
+      documentRequests = [];
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    function post(path: string, body: Record<string, string>) {
+      return fetch(`${ISSUER}/api-gateway/oauth/${path}`, {
+        method: "POST",
+        body: new URLSearchParams(body),
+      });
+    }
+
+    async function expectInvalidClient(res: Response) {
+      expect(res.status).toBe(400);
+      expect(res.headers.get("location")).toBeNull();
+      expect(await res.text()).toContain("invalid_client");
+    }
+
+    /** Everything that would start a new connection, carrying a live token. */
+    async function expectNoNewConnection(liveToken: string) {
+      const authorization = authUrlFor(clientId, redirectUri);
+      authorization.searchParams.set("grant_type", "refresh_token");
+      authorization.searchParams.set("refresh_token", liveToken);
+      authorization.searchParams.set("token", liveToken);
+      await expectInvalidClient(
+        await fetch(authorization, { redirect: "manual" }),
+      );
+      await expectInvalidClient(
+        await post("request", Object.fromEntries(authorization.searchParams)),
+      );
+      await expectInvalidClient(
+        await post("token", {
+          grant_type: "authorization_code",
+          code: pending.code,
+          code_verifier: pending.verifier,
+          redirect_uri: redirectUri,
+          client_id: clientId,
+          refresh_token: liveToken,
+          token: liveToken,
+        }),
+      );
+    }
+
+    it("refreshes and rotates, and still cannot start a new connection", async () => {
+      await expectNoNewConnection(refreshToken);
+      expect(documentRequests).toEqual([]);
+
+      const first = await refresh(clientId, refreshToken);
+      expect(first.status).toBe(200);
+      const rotated = ((await first.json()) as { refresh_token: string })
+        .refresh_token;
+      expect(rotated).toEqual(expect.any(String));
+      expect(rotated).not.toBe(refreshToken);
+      expect(documentRequests).toEqual([clientId]);
+
+      // The document is cached now, which skips the check made before a fetch.
+      await expectNoNewConnection(rotated);
+      await expectInvalidClient(await refresh(clientId, "not-a-token"));
+      expect((await refresh(clientId, rotated)).status).toBe(200);
+      expect(documentRequests).toEqual([clientId]);
+    });
+
+    it("revokes its connection", async () => {
+      const res = await post("revoke", {
+        client_id: clientId,
+        token: refreshToken,
+      });
+      expect(res.status).toBe(200);
+      expect(
+        await new MemoryAdapter("RefreshToken").find(refreshToken),
+      ).toBeUndefined();
+      expect(await new MemoryAdapter("Grant").find(grantId)).toBeUndefined();
+      await expectInvalidClient(await refresh(clientId, refreshToken));
+    });
+
+    it("ends the connection when a rotated token is used again", async () => {
+      const first = await refresh(clientId, refreshToken);
+      const { refresh_token: rotated } = (await first.json()) as {
+        refresh_token: string;
+      };
+      startProvider();
+      const reuse = await refresh(clientId, refreshToken);
+      expect(reuse.status).toBe(400);
+      expect(await reuse.json()).toMatchObject({ error: "invalid_grant" });
+      await expectInvalidClient(await refresh(clientId, rotated));
+    });
+
+    it("requests no document for a token it does not hold", async () => {
+      const other = await connectThirdParty();
+      const expired = "expired-refresh-token";
+      const rows = new MemoryAdapter("RefreshToken");
+      await rows.upsert(
+        expired,
+        {
+          ...(await rows.find(refreshToken))!,
+          jti: expired,
+          exp: epoch() - 60,
+        },
+        DAY_SECONDS,
+      );
+      for (const token of ["not-a-token", other.refreshToken, expired]) {
+        await expectInvalidClient(await refresh(clientId, token));
+        await expectInvalidClient(
+          await post("revoke", { client_id: clientId, token }),
+        );
+      }
+      expect(documentRequests).toEqual([]);
+      // The other client's connection is untouched.
+      expect((await refresh(other.clientId, other.refreshToken)).status).toBe(
+        200,
       );
     });
   });

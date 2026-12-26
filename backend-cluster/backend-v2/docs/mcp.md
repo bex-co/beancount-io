@@ -117,7 +117,8 @@ client's authorization flow:
   and use it by themselves: give them the endpoint URL and nothing else. The server fetches documents only
   from the publishers listed in `OAUTH_CONFIG.clientMetadataDocuments`
   ([`config.ts`](../src/features/oauth/data/config.ts)). Any other document is
-  refused with `invalid_client`.
+  refused with `invalid_client`, except that a connection made while its
+  document was accepted keeps refreshing until it expires or is revoked.
 - **By a fixed client id** you enter in the client's configuration: `cursor`,
   `cline`, `claude`, `codex` or `pi`. There is no secret. Cursor and Cline need
   theirs. The other three are for a version that does not use its document.

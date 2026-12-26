@@ -137,7 +137,7 @@ Why: the specification prefers CIMD and deprecates DCR; Claude and ChatGPT both 
 
 **The order is the decision.** With CIMD on and the current `web` default, Claude Code's own published document is refused at authorization (see the probe), and Claude Code chooses CIMD as soon as the metadata advertises it. Enabling CIMD first would break a host that registers successfully today. D4 comes first because the display requirement is written for CIMD.
 
-What needs no change: `resourceForClient` (`oidc-route.ts:100–106`) already binds every non-static client to the MCP audience, and oidc-provider fetches metadata documents through a dispatcher that refuses special-use addresses, with a 2.5-second timeout and a bounded cache (`lib/helpers/fetch_request.js:207–239`). What it reads of a body is bounded too, counted after decoding: 5 KiB of a metadata document, 64 KiB of a `jwks_uri` key set and 16 KiB of a `sector_identifier_uri` document (`CLIENT_FETCH_BODY_LIMITS` in `oidc-route.ts`; oidc-provider's own defaults cap only the first). DCR stays enabled for every host that does not do CIMD. `allowFetch` was permissive until the [2026-12-23 amendment](#2026-12-23--agents-get-fixed-client-ids-and-only-reviewed-metadata-documents-are-fetched), which limits it to reviewed publishers and adds fixed client ids.
+What needs no change: `resourceForClient` (`oidc-route.ts:100–106`) already binds every non-static client to the MCP audience, and oidc-provider fetches metadata documents through a dispatcher that refuses special-use addresses, with a 2.5-second timeout and a bounded cache (`lib/helpers/fetch_request.js:207–239`). What it reads of a body is bounded too, counted after decoding: 5 KiB of a metadata document, 64 KiB of a `jwks_uri` key set and 16 KiB of a `sector_identifier_uri` document (`CLIENT_FETCH_BODY_LIMITS` in `oidc-route.ts`; oidc-provider's own defaults cap only the first). DCR stays enabled for every host that does not do CIMD. `allowFetch` was permissive until the [2026-12-23 amendment](#2026-12-23--agents-get-fixed-client-ids-and-only-reviewed-metadata-documents-are-fetched), which limits it to reviewed publishers and adds fixed client ids; the [2026-12-26 amendment](#2026-12-26--an-unlisted-client-keeps-the-connection-it-already-has) lets connections made before it run out.
 
 ### D7 — Tools are the surface every host can reach, and an identifier a tool needs must come from a tool
 
@@ -314,12 +314,24 @@ Ledger scope is settled in ADR 0007: [every credential reaches all the ledgers i
 
 ## Amendments
 
+### 2026-12-26 — An unlisted client keeps the connection it already has
+
+The 2026-12-23 amendment limits D6 to reviewed metadata documents. Applied to every request, it would also end the connections that unlisted clients made before it, at their next refresh.
+
+**Decision.** Those connections run until they expire. A client that is not listed is accepted only on a request that presents its own refresh token: the `refresh_token` grant, or a revocation. The token must be stored, unexpired and issued to that `client_id`. Everything that starts a connection (authorization, a pushed authorization request, a code exchange) still needs a listed document. The D5 lifetimes do not change, so an unlisted connection ends after 45 idle days, and at the latest one year after its approval.
+
+- **The token is the proof, not the client.** Client ids are public. A rule such as "this client has some live connection" would let anyone cause a fetch, so the check is one primary-key lookup of the token presented.
+- **The rule runs twice.** oidc-provider asks `allowFetch` only before it requests a document and `allowClient` on every use, cached or not. Both apply the same rule, so a refresh that caches a document does not let a new authorization through.
+- **A rotated token counts.** oidc-provider then sees the reuse and revokes the connection, as it does for every other client.
+
+**Where.** `mayUseClientMetadataDocument` in `src/features/oauth/api/oidc-route.ts`, with tests in `oidc-route.test.ts`.
+
 ### 2026-12-23 — Agents get fixed client ids, and only reviewed metadata documents are fetched
 
 **Decision (owner, 2026-12-22).** D6 changes in two ways. DCR stays on, and D3, D4 and D5 apply to every client below exactly as they do to a registered one.
 
 1. **Fixed client ids.** `claude`, `codex`, `cursor`, `pi` and `cline` are public PKCE clients in `OAUTH_CONFIG.agentClients`. They are native, so a loopback redirect matches on any port. They are third parties: MCP audience, consent on every authorization, the 45-day idle window and the yearly ceiling. This is the pre-registration the MCP specification ranks first, and it needs no secret. A fixed id does not prove which program is asking, because any local program can use a loopback redirect. The consent page therefore keeps labelling the name as the app's own claim.
-2. **Reviewed metadata documents.** `allowFetch` accepts only the publishers in `OAUTH_CONFIG.clientMetadataDocuments`. Any other `client_id` URL is `invalid_client`, and no request leaves the server.
+2. **Reviewed metadata documents.** `allowFetch` accepts only the publishers in `OAUTH_CONFIG.clientMetadataDocuments`. Any other `client_id` URL is `invalid_client`, and no request leaves the server. The [2026-12-26 amendment](#2026-12-26--an-unlisted-client-keeps-the-connection-it-already-has) excepts connections made earlier.
 
 | Listed | How | Why |
 | --- | --- | --- |

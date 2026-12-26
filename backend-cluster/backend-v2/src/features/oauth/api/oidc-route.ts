@@ -171,6 +171,37 @@ export const CLIENT_FETCH_BODY_LIMITS = {
   sector_identifier_uri: 16 * 1024,
 } as const;
 
+/** The refresh token a request presents to be exchanged or revoked, if any. */
+function presentedRefreshToken(ctx: KoaContextWithOIDC): unknown {
+  const { route, params } = ctx.oidc;
+  if (route === "revocation") return params?.token;
+  if (route === "token" && params?.grant_type === "refresh_token") {
+    return params.refresh_token;
+  }
+  return undefined;
+}
+
+/**
+ * Whether a client may be identified by its metadata document on this request
+ * (ADR 019 D6): a reviewed publisher always, any other only to refresh or
+ * revoke a connection it already holds. The proof is the stored refresh token
+ * itself, because client ids are public. A rotated token still counts, so
+ * oidc-provider sees its reuse and ends the connection.
+ *
+ * `ctx` is undefined outside oidc-provider's own routes.
+ */
+async function mayUseClientMetadataDocument(
+  ctx: KoaContextWithOIDC | undefined,
+  clientId: string,
+): Promise<boolean> {
+  if (isReviewedClientMetadataDocument(clientId)) return true;
+  if (!ctx) return false;
+  const presented = presentedRefreshToken(ctx);
+  if (typeof presented !== "string") return false;
+  const stored = await ctx.oidc.provider.RefreshToken.find(presented);
+  return stored?.clientId === clientId;
+}
+
 /**
  * The domain publishing a CIMD client's metadata, or null for any other client.
  * oidc-provider marks every client it builds from a metadata document with a
@@ -336,13 +367,16 @@ export function setOidcRoutes(
       // document states no application_type and needs any-port loopback.
       // oidc-provider ships it as experimental; when an upgrade moves the
       // draft, construction fails until this ack is re-reviewed. Only reviewed
-      // publishers' documents are fetched; any other id is `invalid_client`
-      // with no outbound request.
+      // publishers' documents are fetched, and an unlisted one's for a
+      // connection it already holds; any other id is `invalid_client` with no
+      // outbound request. A cached document skips `allowFetch`, so
+      // `allowClient` applies the same rule on every use.
       clientIdMetadataDocument: {
         enabled: true,
         ack: CIMD_DRAFT,
-        allowFetch: async (_ctx, clientId) =>
-          isReviewedClientMetadataDocument(clientId),
+        allowFetch: mayUseClientMetadataDocument,
+        allowClient: (ctx, client) =>
+          mayUseClientMetadataDocument(ctx, client.clientId),
       },
       resourceIndicators: {
         enabled: true,

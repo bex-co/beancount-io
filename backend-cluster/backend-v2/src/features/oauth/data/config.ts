@@ -222,7 +222,7 @@ export const isThirdPartyOAuthClient = (clientId: unknown): boolean =>
   !isMobileOAuthClient(clientId) &&
   !isIdentityOAuthClient(clientId);
 
-/** Whether a client metadata document may be fetched (ADR 019 D6). */
+/** Whether a client metadata document's publisher is reviewed (ADR 019 D6). */
 export function isReviewedClientMetadataDocument(clientId: string): boolean {
   const { hosts, urls } = OAUTH_CONFIG.clientMetadataDocuments;
   const url = URL.parse(clientId);
