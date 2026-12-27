@@ -37,6 +37,25 @@ const SORT_ORDER: Partial<Record<DirectiveJson["type"], number>> = {
 const normalize = (path: string) =>
   posix.normalize(path).replace(/^\/+/u, "").replace(/\/+$/u, "");
 
+/**
+ * The most dated files discovery reads for one ledger, each a document or a
+ * refused date. No real receipts folder comes near it; past it, discovery
+ * stops with one error on the option line it stopped in.
+ */
+export const MAX_DISCOVERED_DOCUMENTS = 100_000;
+
+/** The index of the first of the sorted `paths` that is not before `key`. */
+function firstFrom(paths: readonly string[], key: string): number {
+  let low = 0;
+  let high = paths.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (paths[middle]! < key) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
 /** Python's `str` order: by code point, where `<` compares UTF-16 units. */
 function byCodePoint(left: string, right: string): number {
   const length = Math.min(left.length, right.length);
@@ -104,6 +123,11 @@ function walkOrder(left: readonly string[], right: readonly string[]): number {
  * mistyped root found nothing and said nothing (w31-routine/021). A Git repository
  * holds no empty folder, so a root exists when it is a path or some path lies
  * under it.
+ *
+ * A root named twice, however it is spelled, is walked once, on its first
+ * option line. Stock walks it again and files each of its documents twice;
+ * here a repeated line would multiply the work and the documents without
+ * bound. Every root's dated files share {@link MAX_DISCOVERED_DOCUMENTS}.
  */
 export function discoverDocuments(
   directives: readonly DirectiveJson[],
@@ -115,12 +139,14 @@ export function discoverDocuments(
   errors: BeancountError[];
   reported: ReadonlySet<string>;
 } {
-  const roots = documentsOptions(entryPointSource).map(({ value, line }) => ({
-    root: normalize(posix.join(posix.dirname(entryPoint), value)),
-    line,
-  }));
+  // Each root by repository path, on the first line that names it.
+  const roots = new Map<string, number>();
+  for (const { value, line } of documentsOptions(entryPointSource)) {
+    const root = normalize(posix.join(posix.dirname(entryPoint), value));
+    if (!roots.has(root)) roots.set(root, line);
+  }
   const reported = new Set<string>();
-  if (roots.length === 0 || repoPaths === undefined) {
+  if (roots.size === 0 || repoPaths === undefined) {
     return { documents: [], errors: [], reported };
   }
   const accounts = new Set(directives.flatMap(directiveAccounts));
@@ -130,12 +156,23 @@ export function discoverDocuments(
       openedOn.set(directive.account, directive.date);
     }
   }
-  const paths = repoPaths.map(normalize);
+  // Sorted, a root's paths lie together: each root reads only its own.
+  const paths = repoPaths.map(normalize).sort();
   const found: DirectiveJson[] = [];
   const errors: BeancountError[] = [];
-  for (const { root, line } of roots) {
+  let left = MAX_DISCOVERED_DOCUMENTS;
+  for (const [root, line] of roots) {
+    if (left < 0) break;
     const prefix = root === "." || root === "" ? "" : `${root}/`;
-    if (!paths.some((path) => path === root || path.startsWith(prefix))) {
+    const under: string[] = [];
+    for (
+      let at = firstFrom(paths, prefix);
+      paths[at]?.startsWith(prefix) === true;
+      at += 1
+    ) {
+      under.push(paths[at]!);
+    }
+    if (under.length === 0 && paths[firstFrom(paths, root)] !== root) {
       errors.push({
         ...pluginError(`Document root '${root}' does not exist`, {
           code: "E7006",
@@ -146,8 +183,7 @@ export function discoverDocuments(
       });
       continue;
     }
-    const dated = paths.flatMap((path) => {
-      if (!path.startsWith(prefix)) return [];
+    const dated = under.flatMap((path) => {
       const parts = path.slice(prefix.length).split("/");
       const file = parts.at(-1)!;
       const account = parts.slice(0, -1).join(":").normalize("NFKC");
@@ -158,6 +194,17 @@ export function discoverDocuments(
     });
     dated.sort((a, b) => walkOrder(a.parts, b.parts));
     for (const { path, file, account, date } of dated) {
+      left -= 1;
+      if (left < 0) {
+        errors.push({
+          ...pluginError(
+            `Document discovery stopped at '${path}': it reads at most ${MAX_DISCOVERED_DOCUMENTS} dated files for one ledger.`,
+            { code: "TS_DOCUMENT_DISCOVERY_LIMIT", file: entryPoint, line },
+          ),
+          column: 1,
+        });
+        break;
+      }
       const [year, month, day] = [date[1]!, date[2]!, date[3]!].map(
         decimalValue,
       );

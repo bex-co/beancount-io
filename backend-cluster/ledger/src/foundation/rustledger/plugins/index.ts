@@ -109,6 +109,14 @@ export function localTodayStr(): string {
 export const MAX_PLUGIN_ERRORS = 10_000;
 
 /**
+ * The most plugin passes one ledger runs. A ledger names each plugin once, or
+ * a few times where one pass feeds the next; each pass reads and sorts the
+ * whole stream, so a run of repeated `plugin` lines would cost without bound.
+ * The passes past it are not run, and one error counts them.
+ */
+export const MAX_PLUGIN_PASSES = 20;
+
+/**
  * Apply the registered TS plugins to the parsed directive stream, in the order
  * the plugins were declared (beancount runs plugins ordered, threading each
  * output into the next). Declared names not in the registry are skipped here
@@ -123,6 +131,7 @@ export const MAX_PLUGIN_ERRORS = 10_000;
  *
  * The passes share one {@link newCopyBudget}: a copy one pass generates can be
  * the source of the next one's, so a limit per pass would not bound the ledger.
+ * At most {@link MAX_PLUGIN_PASSES} of them run.
  */
 export function applyPlugins(
   declared: string[],
@@ -134,6 +143,7 @@ export function applyPlugins(
   let current = directives;
   const errors: BeancountError[] = [];
   let unlisted = 0;
+  let passes = 0;
   const report = (found: BeancountError[]): void => {
     const listed = found.slice(0, MAX_PLUGIN_ERRORS - errors.length);
     errors.push(...listed);
@@ -143,6 +153,8 @@ export function applyPlugins(
   declared.forEach((name) => {
     const fn = Object.hasOwn(registry, name) ? registry[name] : undefined;
     if (fn === undefined) return;
+    passes += 1;
+    if (passes > MAX_PLUGIN_PASSES) return;
     try {
       const result = fn(current, options, ledgerCtx);
       current = sortPluginOutput(current, result.directives);
@@ -157,6 +169,14 @@ export function applyPlugins(
       ]);
     }
   });
+  if (passes > MAX_PLUGIN_PASSES) {
+    errors.push(
+      pluginError(
+        `Plugin passes not run: ${passes - MAX_PLUGIN_PASSES}. A ledger runs at most ${MAX_PLUGIN_PASSES} plugin passes.`,
+        { code: "TS_PLUGIN_PASSES_LIMIT" },
+      ),
+    );
+  }
   if (unlisted > 0) {
     errors.push(
       pluginError(`Plugin errors not listed: ${unlisted}.`, {

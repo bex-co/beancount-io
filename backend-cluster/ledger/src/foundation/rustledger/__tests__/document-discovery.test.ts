@@ -2,6 +2,7 @@ import type { DirectiveJson } from "@rustledger/wasm";
 import {
   discoverDocuments,
   hasDocumentsOption,
+  MAX_DISCOVERED_DOCUMENTS,
   mergeDiscoveredDocuments,
 } from "../document-discovery";
 import { entryDocumentFiles } from "../document-files";
@@ -562,5 +563,85 @@ describe("option documents spacing, escapes, and multiline strings (w31-routine/
     expect(discover(["main.beancount"], undefined, inString).errors).toEqual(
       [],
     );
+  });
+});
+
+// One walk per root, and one limit for every root's dated files.
+describe("a documents root named more than once, or a folder past the limit", () => {
+  const checking = "Assets/Bank/Checking";
+  const paths = (documents: DirectiveJson[]) =>
+    documents.map((document) =>
+      document.type === "document" ? document.path : undefined,
+    );
+  const statements = (root: string, count: number, day = "2024-02-01") =>
+    Array.from(
+      { length: count },
+      (_, at) =>
+        `${root === "." ? "" : `${root}/`}${checking}/${day}.statement-${at}.pdf`,
+    );
+
+  it("walks a root once, however often it is named", () => {
+    const started = performance.now();
+    const { documents, errors } = discover(
+      ["main.beancount", ...statements(".", 1_000)],
+      undefined,
+      'option "documents" "."\n'.repeat(10_000),
+    );
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(errors).toEqual([]);
+    expect(documents).toHaveLength(1_000);
+    expect(new Set(paths(documents)).size).toBe(1_000);
+  });
+
+  it("takes a root's first line, whatever its spelling", () => {
+    const { documents, errors } = discover(
+      ["main.beancount", ...statements("documents", 2)],
+      undefined,
+      [
+        'option "documents" "missing"',
+        'option "documents" "documents"',
+        'option "documents" "./missing/"',
+        'option "documents" "documents/"',
+        "",
+      ].join("\n"),
+    );
+    expect(errors.map((error) => [error.line, error.message])).toEqual([
+      [1, "Document root 'missing' does not exist"],
+    ]);
+    expect(paths(documents)).toEqual(statements("documents", 2));
+  });
+
+  it("stops at the limit, with one error on the option line it stopped in", () => {
+    const scans = statements("scans", 2, "2024-03-01");
+    const { documents, errors } = discover(
+      [
+        "main.beancount",
+        ...statements("documents", MAX_DISCOVERED_DOCUMENTS),
+        ...scans,
+      ],
+      undefined,
+      'option "documents" "documents"\noption "documents" "scans"\n',
+    );
+    expect(documents).toHaveLength(MAX_DISCOVERED_DOCUMENTS);
+    expect(paths(documents).some((path) => path?.startsWith("scans/"))).toBe(
+      false,
+    );
+    expect(
+      errors.map((error) => [
+        error.code,
+        error.file,
+        error.line,
+        error.column,
+        error.message,
+      ]),
+    ).toEqual([
+      [
+        "TS_DOCUMENT_DISCOVERY_LIMIT",
+        "main.beancount",
+        2,
+        1,
+        `Document discovery stopped at '${scans[0]}': it reads at most ${MAX_DISCOVERED_DOCUMENTS} dated files for one ledger.`,
+      ],
+    ]);
   });
 });
