@@ -82,6 +82,8 @@ const SHADOWED_LINE = "; shadowed by a ledger-authored price for the same date";
 // `DATED_HEADER_TOKEN` read the keyword.
 // The amount is any number expression (`90000 * 1`, `(90000 + 0)`), so it
 // runs up to the quote commodity rather than to the first space (w5/378).
+// One blank opens it, not a run: the amount's class takes any blanks after
+// it, so the scan reads a run of them once.
 // A price may be indented: stock and the engine both keep it as a Price
 // directive (with a syntax error beside it), so it still names the ledger's
 // own price and shadows the feed. Only spaces and tabs indent — any other
@@ -89,7 +91,7 @@ const SHADOWED_LINE = "; shadowed by a ledger-authored price for the same date";
 const LEDGER_COMMODITY = String.raw`[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
 const LEDGER_PRICE_RE = withStockLines(
   new RegExp(
-    String.raw`^[ \t]*(${SOURCE_DATE})[ \t]*price[ \t]*(${LEDGER_COMMODITY})[ \t]+[-+*/(),.0-9 \t]+?(${LEDGER_COMMODITY})(?![A-Za-z0-9'._-])`,
+    String.raw`^[ \t]*(${SOURCE_DATE})[ \t]*price[ \t]*(${LEDGER_COMMODITY})[ \t][-+*/(),.0-9 \t]+?(${LEDGER_COMMODITY})(?![A-Za-z0-9'._-])`,
     "gmu",
   ),
 );

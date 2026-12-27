@@ -343,6 +343,23 @@ describe("precedence helpers", () => {
     },
   );
 
+  // Blanks may follow the base or sit in the amount; a long run of them is
+  // still read once, so a ledger's own scan costs what its length does.
+  it("reads a long run of blanks after the base in linear time", () => {
+    const started = performance.now();
+    const pairs = collectLedgerPricePairs(
+      {
+        "a.bean": `2026-01-01 price ABC${" ".repeat(100_000)}x\n2026-01-02 price ABC  USD 5\n2026-01-03 price ABC \t 1 \t EUR\n`,
+      },
+      ["a.bean"],
+    );
+    expect(performance.now() - started).toBeLessThan(50);
+    expect([...pairs].sort()).toEqual([
+      "2026-01-02\0ABC\0USD",
+      "2026-01-03\0ABC\0EUR",
+    ]);
+  });
+
   it.each([
     [
       "a price-shaped line inside a multi-line string",
