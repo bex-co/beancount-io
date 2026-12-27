@@ -63,6 +63,7 @@ import {
 } from "@/screens/budget-screen/selectors/budget-selectors";
 import { DatePickerModal } from "@/components/date-picker-modal";
 import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import { FormLedgerName } from "@/components/form-ledger-name";
 import { LoadingTile } from "@/components/loading-tile";
 import { Picker } from "@/components/picker";
 import type { ColorTheme } from "@/types/theme-props";
@@ -646,6 +647,7 @@ function AddBudgetScreenImpl(): JSX.Element {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
       >
+        <FormLedgerName />
         <View style={styles.card}>
           <FormRow
             first

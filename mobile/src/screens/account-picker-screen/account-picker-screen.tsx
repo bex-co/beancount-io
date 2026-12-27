@@ -560,6 +560,7 @@ function AccountPickerScreenComponent(): JSX.Element {
       return;
     }
     pushOpenAccount(router, {
+      ledgerId,
       prefill: capitalizeAccountPrefill(trimmedQuery),
       prefillRoot: createFallbackRoot,
       openDate: entryDate,
@@ -570,6 +571,7 @@ function AccountPickerScreenComponent(): JSX.Element {
     });
   }, [
     canWrite,
+    ledgerId,
     trimmedQuery,
     createFallbackRoot,
     entryDate,

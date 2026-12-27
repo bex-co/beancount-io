@@ -234,6 +234,7 @@ function BudgetScreenImpl(): JSX.Element {
         pathname: "/add-budget",
         params: group
           ? {
+              ledger: ledgerId,
               account: group.account,
               // As the directive spells it: the form decides how, or whether,
               // the schema can write it (w23-routine/314).
@@ -247,7 +248,7 @@ function BudgetScreenImpl(): JSX.Element {
           : {},
       });
     },
-    [router],
+    [router, ledgerId],
   );
 
   // An account budgeted in two currencies: each card's spending in the other

@@ -140,6 +140,7 @@ describe("a search in a budget's picker for an account it leaves out", () => {
     picker.empty().press();
     expect(pushed.map(({ params }) => params)).toEqual([
       {
+        ledger: "alice/books",
         prefill: "Savings",
         prefillRoot: "Expenses",
         openDate: "2026-12-25",

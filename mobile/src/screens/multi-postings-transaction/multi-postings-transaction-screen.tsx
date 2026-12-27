@@ -59,6 +59,7 @@ import { formatMoneyWithCurrency } from "@/common/number-utils";
 import { prefilledCurrency } from "@/screens/receipt-capture-screen/receipt-utils";
 import { ColorTheme } from "@/types/theme-props";
 import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
+import { FormLedgerName } from "@/components/form-ledger-name";
 import { LoadingTile } from "@/components/loading-tile";
 import { FadeInView } from "@/components/crossfade";
 import { SelectedNarration, SelectedPayee } from "@/common/globalFnFactory";
@@ -145,6 +146,10 @@ const getStyles = (theme: ColorTheme) =>
       // Capped centered column on iPad; a no-op on phones (w21/1005).
       ...contentColumn,
       paddingTop: 12,
+    },
+    ledgerName: {
+      marginHorizontal: 16,
+      marginBottom: 12,
     },
     card: {
       marginHorizontal: 16,
@@ -1043,6 +1048,7 @@ const MultiPostingsTransactionScreenComponent = () => {
         keyboardDismissMode="interactive"
         contentContainerStyle={styles.scrollContent}
       >
+        <FormLedgerName style={styles.ledgerName} />
         <View style={styles.card}>
           <ListItem
             title={t("date").toUpperCase()}

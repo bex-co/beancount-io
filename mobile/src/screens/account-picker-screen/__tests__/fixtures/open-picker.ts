@@ -99,6 +99,10 @@ export function openPicker({
         recordAccountUsage: () => undefined,
       },
       "@/common/account-frecency": { usageFor: () => usage },
+      "@/components": {
+        LedgerGuard: "LedgerGuard",
+        useLedgerGuard: () => "alice/books",
+      },
       "@/components/search-bar": {
         SearchBar: "SearchBar",
         searchFieldHeight: () => 40,

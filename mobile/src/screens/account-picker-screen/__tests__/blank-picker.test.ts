@@ -159,6 +159,7 @@ describe("a budget's picker with nothing to offer", () => {
       {
         pathname: "/(app)/open-account",
         params: {
+          ledger: "alice/books",
           prefill: "",
           prefillRoot: "Expenses",
           openDate: "2027-01-01",

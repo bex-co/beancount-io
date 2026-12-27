@@ -44,6 +44,7 @@ import {
 import { contentColumn } from "@/common/content-column";
 import { DatePickerModal } from "@/components/date-picker-modal";
 import { useLedgerGuard } from "@/components/ledger-guard";
+import { FormLedgerName } from "@/components/form-ledger-name";
 import { LoadingTile } from "@/components/loading-tile";
 import { Picker } from "@/components/picker";
 import { TextInputModal } from "@/components/text-input-modal";
@@ -538,6 +539,7 @@ export function OpenAccountScreenComponent(): JSX.Element {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
       >
+        <FormLedgerName />
         <View style={styles.card}>
           <View style={styles.accountField}>
             <Text key={`account-${fontScale}`} style={styles.fieldLabel}>
