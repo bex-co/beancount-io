@@ -1,3 +1,4 @@
+import { Script } from "node:vm";
 import { BadUserInputError } from "@/shared/errors";
 import {
   accountPredicate,
@@ -15,7 +16,7 @@ const matchesAccountPattern = (
   pattern: string | undefined,
   name: string,
   roots: readonly string[],
-): boolean => accountPredicate(pattern, roots)(name);
+): boolean => accountPredicate(pattern, roots, [name])(name);
 
 describe("isAccountSpelling", () => {
   it.each([
@@ -102,7 +103,7 @@ describe("accountPredicate", () => {
   });
 
   it("refuses a pattern Python's re refuses instead of comparing it as text", () => {
-    expect(() => accountPredicate("([", ROOTS)).toThrow(BadUserInputError);
+    expect(() => accountPredicate("([", ROOTS, [])).toThrow(BadUserInputError);
   });
 
   // w31-routine/280: a value that is no account name is searched as `bea report`'s
@@ -149,7 +150,60 @@ describe("accountPredicate", () => {
       ],
     ],
   ])("searches %j as Python's re does", (pattern, expected) => {
-    expect(NAMES.filter(accountPredicate(pattern, ROOTS))).toEqual(expected);
+    expect(NAMES.filter(accountPredicate(pattern, ROOTS, NAMES))).toEqual(
+      expected,
+    );
+  });
+
+  describe("the time a read spends matching", () => {
+    const names = Array.from(
+      { length: 5000 },
+      (_, at) => `${ROOTS[at % ROOTS.length]}:Group${at % 50}:Account${at}`,
+    );
+    let run: jest.SpyInstance;
+    beforeEach(() => {
+      run = jest.spyOn(Script.prototype, "runInNewContext");
+    });
+    afterEach(() => run.mockRestore());
+
+    it("matches every name of a large ledger in one timed run", () => {
+      const pattern = "^(Assets|Expenses):.*7$";
+      const inScope = accountPredicate(pattern, ROOTS, [...names, ...names]);
+      expect(names.filter(inScope)).toEqual(
+        names.filter((name) => new RegExp(pattern, "iu").test(name)),
+      );
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(run.mock.calls[0][0].names).toHaveLength(names.length);
+      expect(run.mock.calls[0][1].timeout).toBeGreaterThan(0);
+    });
+
+    it("compares an account name without a timed run", () => {
+      const inScope = accountPredicate("Assets:Group0", ROOTS, names);
+      expect(names.filter(inScope)).toEqual(
+        names.filter((name) => name.startsWith("Assets:Group0:")),
+      );
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    it("refuses only a run that timed out as bad input", () => {
+      const fail = (error: Error) => {
+        run.mockImplementation(() => {
+          throw error;
+        });
+        return () => accountPredicate("broker", ROOTS, names);
+      };
+      const timeout = Object.assign(new Error("timed out"), {
+        code: "ERR_SCRIPT_EXECUTION_TIMEOUT",
+      });
+      expect(fail(timeout)).toThrow(
+        expect.objectContaining({
+          constructor: BadUserInputError,
+          metadata: { field: "account" },
+        }),
+      );
+      const other = new RangeError("other");
+      expect(fail(other)).toThrow(other);
+    });
   });
 });
 
@@ -262,7 +316,7 @@ describe("assertValidAccountPattern", () => {
         message: words,
         metadata: { field: "account" },
       });
-      expect(() => accountPredicate(pattern, ROOTS)).toThrow(words);
+      expect(() => accountPredicate(pattern, ROOTS, [])).toThrow(words);
     },
   );
 

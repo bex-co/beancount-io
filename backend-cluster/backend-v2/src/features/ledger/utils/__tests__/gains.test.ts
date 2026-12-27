@@ -51,7 +51,7 @@ const buy = (
 
 const base = {
   window: null,
-  account: undefined,
+  inScope: () => true,
   roots: ROOTS,
   start: null as string | null,
   end: null as string | null,
@@ -258,7 +258,7 @@ describe("composeGains", () => {
     const filtered = composeGains({
       ...base,
       transactions: [sale, buy("10", cost)],
-      account: "Assets:IRA",
+      inScope: (name) => name === "Assets:IRA",
     });
     expect(filtered.rows).toEqual([]);
   });
@@ -872,7 +872,10 @@ describe("composeGains", () => {
     it.each([
       ["a to-date before it", { end: "2024-03-10" }],
       ["a window without it", { window: new Set(["h-2024-03-10"]) }],
-      ["another account", { account: "Assets:Broker2" }],
+      [
+        "another account",
+        { inScope: (name: string) => name === "Assets:Broker2" },
+      ],
     ])("narrows the list like the rows under %s", (_, narrowing) => {
       const result = composeGains({
         ...base,
@@ -1607,7 +1610,7 @@ describe("composeGains", () => {
           unevenTotalEntries({
             ...base,
             transactions,
-            account: "Assets:Other",
+            inScope: (name) => name === "Assets:Other",
           }),
         ).toEqual([]);
       });
@@ -2654,7 +2657,7 @@ describe("composeGains", () => {
         { start: "2025-07-02" },
         { end: "2025-06-30" },
         { window: new Set<string>(["h-2025-06-01"]) },
-        { account: "Assets:Cash" },
+        { inScope: (name: string) => name === "Assets:Cash" },
       ]) {
         const result = composeGains({ ...base, transactions, ...narrowed });
         expect(result.rows).toEqual([]);

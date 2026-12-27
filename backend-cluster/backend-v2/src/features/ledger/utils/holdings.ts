@@ -593,10 +593,16 @@ export function composeHoldings(params: {
 }): HoldingsResult {
   const { columns, rows, groupBy, account, roots, conversionTarget, asOf } =
     params;
-  const inScope = accountPredicate(account, roots);
   const prices = params.prices ?? [];
   const operating = params.operatingCurrencies ?? [];
   const at = (name: HoldingsColumn): number => columns.indexOf(name);
+  const inScope = accountPredicate(
+    account,
+    roots,
+    rows
+      .map((row) => row[at("account")])
+      .filter((name): name is string => typeof name === "string"),
+  );
   const lookup = priceLookup(prices, asOf);
   const money = moneyCurrencies(
     rows,

@@ -1,6 +1,7 @@
 import { DirectiveType } from "@/foundation/fava";
 import type { JournalTransactionPublic } from "@/foundation/fava";
-import { composeGains } from "../gains";
+import { accountPredicate } from "../account-matcher";
+import { composeGains, costedAccounts } from "../gains";
 
 /**
  * w1/733. An entry that puts units back into a lot the account sold them
@@ -75,21 +76,30 @@ const sell = trade(1);
 const undo = trade(-1);
 const sold = sell("2026-08-01", 0.03, 80000);
 
+const ROOTS = ["Assets", "Liabilities", "Equity", "Income", "Expenses"];
+
 /** The report of entries given oldest first, each entry's hash its place. */
 const report = (
   entries: JournalTransactionPublic[],
   options: { account?: string; start?: string; end?: string } = {},
-) =>
-  composeGains({
+) => {
+  const accounts = costedAccounts(entries);
+  const matches = accountPredicate(options.account, ROOTS, accounts);
+  return composeGains({
     transactions: entries
       .map((one, place) => ({ ...one, entry_hash: `h${place}` }))
       .reverse(),
     window: null,
-    account: options.account,
-    roots: ["Assets", "Liabilities", "Equity", "Income", "Expenses"],
+    // The filter was matched against these accounts only.
+    inScope: (name) => {
+      expect(accounts).toContain(name);
+      return matches(name);
+    },
+    roots: ROOTS,
     start: options.start ?? null,
     end: options.end ?? null,
   });
+};
 
 type Figures = [sold: string, quantity: string, gain: string, held: number];
 const figures = (answer: ReturnType<typeof report>): Figures[] =>

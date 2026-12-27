@@ -24,14 +24,21 @@
  * - more than {@link MAX_OVERLAPPING_REPEATS} repeats in a row that can read
  *   the same text, which makes it a higher power: `.*.*.*`, `\w+\w+\w+`;
  * - a pattern that, without looping, can read one text in more than
- *   2^{@link MAX_SPLIT_BITS} ways: `(.|.){32}`, `a?a?a?…aaa…`.
+ *   {@link MAX_SPLIT_WAYS} ways: `(.|.){32}`, `a?a?a?…aaa…`;
+ * - a pattern that makes too many checks which read nothing, such as `\b` or
+ *   `(?!a)`, for the ways it can match ({@link MAX_WORK}).
+ *
+ * A lookaround runs again on each way the pattern reaches it, so its body is
+ * a branch of the automaton there, one that ends where the body does. One of
+ * small, fixed cost, such as `(?=Food)`, counts as that many checks instead.
  *
  * It errs toward refusing: a larger repeat is read as unbounded, a
  * backreference as any text, and a pattern it cannot judge within
- * {@link MAX_STEPS} is refused too. Lookaround bodies are judged as patterns
- * of their own. It reads the text the engine compiled (after any rewriting)
- * with the flags it compiled it with, so it sees the same syntax the engine
- * does, and a Unicode property such as `\p{L}` as the characters it holds.
+ * {@link MAX_STEPS} is refused too. A lookbehind of larger or open cost reads
+ * the text again, backwards, so with one every character is read as any other.
+ * The check reads the text the engine compiled (after any rewriting) with the
+ * flags it compiled it with, so it sees the same syntax the engine does, and a
+ * Unicode property such as `\p{L}` as the characters it holds.
  *
  * Four packages run such patterns, and packages share no code, so each keeps
  * this file, byte for byte: the ledger service
@@ -55,12 +62,21 @@ const MAX_OVERLAPPING_REPEATS = 2;
 const MAX_UNROLLED_REPEAT = 32;
 /** States in one automaton, after unrolling. */
 const MAX_POSITIONS = 1024;
-/** Ways to read one text, as a power of two, outside any loop. */
-const MAX_SPLIT_BITS = 6;
+/** Ways to read one text, outside any loop. */
+const MAX_SPLIT_WAYS = 64;
+/** The cost up to which a lookaround counts as checks, not as a branch. */
+const MAX_FIXED_COST = 64;
+/** What reading a character costs, in checks that read nothing. */
+const READ_COST = 8;
+/**
+ * The most a pattern may cost at one place in the text: its ways to match,
+ * times the checks it makes on each. Less with two repeats in a row, which
+ * come to that place many times over.
+ */
+const MAX_WORK = 2048;
+const MAX_WORK_OVERLAPPING = 256;
 /** Work the check may do before it refuses a pattern as too complex. */
 const MAX_STEPS = 50_000;
-
-const TOO_COMPLEX_TO_CHECK = "too complex to check";
 
 /**
  * Why the pattern `source`, compiled with `flags`, is refused, as a phrase
@@ -79,13 +95,24 @@ export function patternRefusal(
     return `longer than ${MAX_PATTERN_LENGTH} characters`;
   }
   const parser = new PatternParser(source, flags);
-  const roots = [parser.parse(), ...parser.lookarounds];
-  const budget = { steps: 0 };
-  for (const root of roots) {
-    const refusal = automatonRefusal(root, parser.ignoresCase, budget);
-    if (refusal !== undefined) return refusal;
+  try {
+    return automatonRefusal(parser.parse(), parser, new Budget());
+  } catch (error) {
+    if (error instanceof OverBudget) return "too complex to check";
+    throw error;
   }
-  return undefined;
+}
+
+class OverBudget extends Error {}
+
+/** Counts the check's own work, and ends it at {@link MAX_STEPS}. */
+class Budget {
+  private steps = 0;
+
+  public spend(steps = 1): void {
+    this.steps += steps;
+    if (this.steps > MAX_STEPS) throw new OverBudget();
+  }
 }
 
 // ── Character sets ──────────────────────────────────────────────────────────
@@ -174,44 +201,67 @@ function overlaps(a: CharSet, b: CharSet): boolean {
   return false;
 }
 
-/** Sets already folded: a class read many times is folded once. */
-const foldedSets = new WeakMap<CharSet, CharSet>();
+/**
+ * Every character a case-insensitive match reads as another, in order, with
+ * those others: `k` with `K` and the Kelvin sign.
+ */
+let caseMates: (readonly [number, readonly number[]])[] | undefined;
 
-/** The set with each letter's other case, as a case-insensitive match reads it. */
-function foldCase(set: CharSet): CharSet {
-  let folded = foldedSets.get(set);
+function readCaseMates(): (readonly [number, readonly number[]])[] {
+  const groups = new Map<string, number[]>();
+  // No character past 0x1ffff has a case. Most blocks of 256 hold none.
+  for (let start = 0; start < 0x20000; start += 0x100) {
+    const codes = Array.from({ length: 0x100 }, (_, i) => start + i);
+    const block = String.fromCodePoint(...codes);
+    if (block.toLowerCase() === block && block.toUpperCase() === block) {
+      continue;
+    }
+    for (const code of codes) {
+      // Lower first: some capitals (ẞ, ϴ) are not their small letter's.
+      const key = String.fromCodePoint(code).toLowerCase().toUpperCase();
+      const group = groups.get(key);
+      if (group === undefined) groups.set(key, [code]);
+      else group.push(code);
+    }
+  }
+  return [...groups.values()]
+    .filter((group) => group.length > 1)
+    .flatMap((group) => group.map((code) => [code, group] as const))
+    .sort(([a], [b]) => a - b);
+}
+
+/** Sets already folded, by the `u` flag: a class read many times folds once. */
+const foldedSets = {
+  unicode: new WeakMap<CharSet, CharSet>(),
+  legacy: new WeakMap<CharSet, CharSet>(),
+};
+
+/** The set with each letter's other cases, as a case-insensitive match reads it. */
+function foldCase(set: CharSet, unicode: boolean): CharSet {
+  const known = foldedSets[unicode ? "unicode" : "legacy"];
+  let folded = known.get(set);
   if (folded === undefined) {
-    folded = foldEachCase(set);
-    foldedSets.set(set, folded);
+    folded = foldEachCase(set, unicode);
+    known.set(set, folded);
   }
   return folded;
 }
 
-function foldEachCase(set: CharSet): CharSet {
+function foldEachCase(set: CharSet, unicode: boolean): CharSet {
+  caseMates ??= readCaseMates();
   const extra: [number, number][] = [];
-  for (const [lo, hi] of rangesOf(set)) {
-    for (const [from, to, shift] of [
-      [0x41, 0x5a, 0x20],
-      [0x61, 0x7a, -0x20],
-    ] as const) {
-      const start = Math.max(lo, from);
-      const end = Math.min(hi, to);
-      if (start <= end) extra.push([start + shift, end + shift]);
-    }
-    // Each letter of a short non-ASCII run; a wide range already spans most.
-    if (hi - lo < 256) {
-      for (let code = Math.max(lo, 0x80); code <= hi; code += 1) {
-        const char = String.fromCodePoint(code);
-        for (const other of [char.toLowerCase(), char.toUpperCase()]) {
-          const otherCode = other.codePointAt(0)!;
-          if (other.length === String.fromCodePoint(otherCode).length) {
-            extra.push([otherCode, otherCode]);
-          }
-        }
-      }
+  let i = 0;
+  for (const [code, mates] of caseMates) {
+    while (i < set.length && set[i + 1]! < code) i += 2;
+    if (i >= set.length) break;
+    if (set[i]! > code) continue;
+    for (const mate of mates) {
+      // Without the `u` flag, no ASCII letter matches one outside ASCII.
+      if (!unicode && code < 0x80 !== mate < 0x80) continue;
+      if (mate < set[i]! || mate > set[i + 1]!) extra.push([mate, mate]);
     }
   }
-  return union(set, normalize(extra));
+  return extra.length === 0 ? set : normalize([...rangesOf(set), ...extra]);
 }
 
 const propertySets = new Map<string, CharSet>();
@@ -269,8 +319,12 @@ type PatternNode =
   | { kind: "seq"; items: PatternNode[] }
   | { kind: "alt"; branches: PatternNode[] }
   | { kind: "repeat"; body: PatternNode; min: number; max: number }
+  /** A lookaround: its body in the order it is read, and what it costs. */
+  | { kind: "look"; body: PatternNode; cost: number }
   | { kind: "empty" };
 
+/** Ends the pattern and each lookaround: reads a character no text holds. */
+const END: PatternNode = { kind: "char", set: [-1, -1] };
 const EMPTY_NODE: PatternNode = { kind: "empty" };
 /** A backreference reads text the check cannot know: any, of any length. */
 const BACKREFERENCE: PatternNode = {
@@ -279,6 +333,83 @@ const BACKREFERENCE: PatternNode = {
   min: 0,
   max: Infinity,
 };
+
+/**
+ * The most tries `node` takes at one place in the text, and its ways to match
+ * there; the cost is `Infinity` when it is over {@link MAX_FIXED_COST}.
+ */
+function fixedCost(node: PatternNode): { cost: number; ways: number } {
+  let cost = 0;
+  let ways = 1;
+  /** `part` runs again on each way through the parts before it. */
+  const then = (part: { cost: number; ways: number }) => {
+    cost += ways * part.cost;
+    ways *= part.ways;
+  };
+  switch (node.kind) {
+    case "empty":
+    case "char":
+      cost = 1;
+      break;
+    case "look":
+      cost = node.cost;
+      break;
+    case "seq":
+      cost = 1;
+      for (const item of node.items) then(fixedCost(item));
+      break;
+    case "alt": {
+      const branches = node.branches.map(fixedCost);
+      cost = branches.reduce((sum, branch) => sum + branch.cost, 0);
+      ways = branches.reduce((sum, branch) => sum + branch.ways, 0);
+      break;
+    }
+    case "repeat": {
+      cost = 1;
+      const body = fixedCost(node.body);
+      let stops = node.min === 0 ? 1 : 0;
+      for (let pass = 1; pass <= node.max; pass += 1) {
+        then(body);
+        if (cost > MAX_FIXED_COST) break;
+        if (pass >= node.min) stops += ways;
+      }
+      ways = stops;
+      break;
+    }
+  }
+  return cost > MAX_FIXED_COST ? { cost: Infinity, ways: 1 } : { cost, ways };
+}
+
+/** Whether `node` can match without reading a character. */
+function canReadNothing(node: PatternNode): boolean {
+  switch (node.kind) {
+    case "char":
+      return false;
+    case "empty":
+    case "look":
+      return true;
+    case "seq":
+      return node.items.every(canReadNothing);
+    case "alt":
+      return node.branches.some(canReadNothing);
+    case "repeat":
+      return node.min === 0 || canReadNothing(node.body);
+  }
+}
+
+/** `node` as a lookbehind reads it, from right to left. */
+function reversed(node: PatternNode): PatternNode {
+  switch (node.kind) {
+    case "seq":
+      return { kind: "seq", items: node.items.map(reversed).reverse() };
+    case "alt":
+      return { kind: "alt", branches: node.branches.map(reversed) };
+    case "repeat":
+      return { ...node, body: reversed(node.body) };
+    default:
+      return node;
+  }
+}
 
 const QUANTIFIER = /^\{(\d+)(,(\d*))?\}/u;
 const HEX = /^[0-9A-Fa-f]+$/u;
@@ -290,11 +421,11 @@ const HEX = /^[0-9A-Fa-f]+$/u;
  * as one character of any value.
  */
 class PatternParser {
-  /** Lookaround bodies, judged separately: they consume nothing outside. */
-  public readonly lookarounds: PatternNode[] = [];
   public ignoresCase: boolean;
+  /** Whether a lookbehind costs more than {@link MAX_FIXED_COST}. */
+  public rereads = false;
+  public readonly unicode: boolean;
   private index = 0;
-  private readonly unicode: boolean;
   private readonly unicodeSets: boolean;
   private readonly captureGroups: number;
   private readonly namedGroups: boolean;
@@ -413,12 +544,14 @@ class PatternParser {
   private group(): PatternNode {
     const rest = this.source.slice(this.index);
     let lookaround = false;
+    let behind = false;
     if (rest.startsWith("(?=") || rest.startsWith("(?!")) {
       this.index += 3;
       lookaround = true;
     } else if (rest.startsWith("(?<=") || rest.startsWith("(?<!")) {
       this.index += 4;
       lookaround = true;
+      behind = true;
     } else if (rest.startsWith("(?<")) {
       const close = this.source.indexOf(">", this.index);
       this.index = close < 0 ? this.index + 3 : close + 1;
@@ -433,8 +566,10 @@ class PatternParser {
     const body = this.alternation();
     if (this.source[this.index] === ")") this.index += 1;
     if (lookaround) {
-      this.lookarounds.push(body);
-      return EMPTY_NODE;
+      const read = behind ? reversed(body) : body;
+      const { cost } = fixedCost(read);
+      if (behind && cost === Infinity) this.rereads = true;
+      return { kind: "look", body: read, cost };
     }
     return body;
   }
@@ -631,7 +766,9 @@ const EMPTY_FRAGMENT: Fragment = {
   empty: 1,
 };
 
-/** Counts past this read as this; only their logarithm is ever used. */
+/** Entries of {@link Ways} copied in about the time of one step. */
+const COPIES_PER_STEP = 16;
+/** Counts past this read as this; every limit is far below it. */
 const MAX_COUNT = 2 ** 30;
 const bounded = (count: number) => Math.min(MAX_COUNT, count);
 
@@ -648,31 +785,33 @@ class PositionAutomaton {
   public readonly sets: CharSet[] = [];
   /** `next[p]`: the states that can read the character after state `p`. */
   public readonly next: Map<number, number>[] = [];
-  public overflowed = false;
-  private builds = 0;
+  /** Checks that read nothing, in the whole pattern as unrolled. */
+  public checks = 0;
 
-  public constructor(private readonly ignoresCase: boolean) {}
+  public constructor(
+    private readonly syntax: Pick<
+      PatternParser,
+      "ignoresCase" | "rereads" | "unicode"
+    >,
+    private readonly budget: Budget,
+  ) {}
 
   public build(node: PatternNode): Fragment {
-    // Unrolling multiplies nested repeats; stop once either bound is passed.
-    this.builds += 1;
-    if (this.builds > MAX_STEPS) this.overflowed = true;
-    if (this.overflowed) return EMPTY_FRAGMENT;
+    // Unrolling multiplies nested repeats, so each copy is counted.
+    this.budget.spend();
     switch (node.kind) {
       case "empty":
-        return EMPTY_FRAGMENT;
+        return this.check(1);
       case "char": {
-        if (this.sets.length >= MAX_POSITIONS) {
-          this.overflowed = true;
-          return EMPTY_FRAGMENT;
-        }
+        if (this.sets.length >= MAX_POSITIONS) throw new OverBudget();
         const state = this.sets.length;
-        this.sets.push(this.ignoresCase ? foldCase(node.set) : node.set);
+        this.sets.push(this.setOf(node));
         this.next.push(new Map());
         const ways = new Map([[state, 1]]);
         return { first: ways, last: ways, empty: 0 };
       }
       case "seq":
+        if (node.items.length === 0) return this.check(1);
         return this.sequence(node.items.map((item) => () => this.build(item)));
       case "alt":
         return node.branches
@@ -684,11 +823,29 @@ class PositionAutomaton {
           }));
       case "repeat":
         return this.repeat(node.body, node.min, node.max);
+      case "look": {
+        if (node.cost <= MAX_FIXED_COST) return this.check(node.cost);
+        this.check(1);
+        const body = this.build({ kind: "seq", items: [node.body, END] });
+        return { first: body.first, last: new Map(), empty: 1 };
+      }
     }
   }
 
+  private check(cost: number): Fragment {
+    this.checks += cost;
+    return EMPTY_FRAGMENT;
+  }
+
+  private setOf(node: PatternNode & { kind: "char" }): CharSet {
+    if (node === END) return node.set;
+    const { ignoresCase, rereads, unicode } = this.syntax;
+    if (rereads) return ANY;
+    return ignoresCase ? foldCase(node.set, unicode) : node.set;
+  }
+
   private repeat(body: PatternNode, min: number, max: number): Fragment {
-    if (max === 0) return EMPTY_FRAGMENT;
+    if (max === 0) return this.check(1);
     const copy = () => this.build(body);
     if (max <= MAX_UNROLLED_REPEAT) {
       // `a{2,4}` as `aa(a(a)?)?`: each further copy only after the one before.
@@ -702,13 +859,19 @@ class PositionAutomaton {
         () => optional(max - min),
       ]);
     }
-    // Unbounded, or too large to unroll: `a{3,}` as `aa(a)+`.
-    const leading = min >= 2 && min - 1 <= MAX_UNROLLED_REPEAT ? min - 1 : 0;
+    // Unbounded, or too large to unroll: `a{3,}` as `aa(a)+`, and `(a?){3,}`
+    // as `(a?)(a?)(a?)(a)*`. The engine runs `min` passes even when they read
+    // nothing, and stops at a later one that does.
+    const optional = min === 0 || canReadNothing(body);
+    let leading = optional ? min : min - 1;
+    if (leading > MAX_UNROLLED_REPEAT) {
+      if (optional) throw new OverBudget();
+      leading = 0;
+    }
     const loop = (): Fragment => {
       const fragment = this.build(body);
       this.link(fragment.last, fragment.first);
-      // The engine stops a loop whose pass reads nothing, so no empty passes.
-      return min === 0 ? { ...fragment, empty: 1 } : fragment;
+      return optional ? { ...fragment, empty: 1 } : fragment;
     };
     return this.sequence([
       ...Array.from({ length: leading }, () => copy),
@@ -721,6 +884,10 @@ class PositionAutomaton {
     let result = EMPTY_FRAGMENT;
     for (const part of parts) {
       const fragment = part();
+      // What copying the ways below takes.
+      this.budget.spend(
+        Math.ceil((result.first.size + result.last.size) / COPIES_PER_STEP),
+      );
       this.link(result.last, fragment.first);
       result = {
         first: addWays(result.first, fragment.first, result.empty),
@@ -732,6 +899,7 @@ class PositionAutomaton {
   }
 
   private link(from: Ways, to: Ways): void {
+    this.budget.spend(Math.ceil((from.size * to.size) / COPIES_PER_STEP));
     for (const [source, sourceWays] of from) {
       const edges = this.next[source]!;
       for (const [target, targetWays] of to) {
@@ -746,44 +914,35 @@ class PositionAutomaton {
 
 // ── Judging the automaton ───────────────────────────────────────────────────
 
-class OverBudget extends Error {}
-
-type Step = () => void;
-
 function automatonRefusal(
   root: PatternNode,
-  ignoresCase: boolean,
-  budget: { steps: number },
+  syntax: PatternParser,
+  budget: Budget,
 ): string | undefined {
-  const automaton = new PositionAutomaton(ignoresCase);
-  const whole = automaton.build(root);
-  if (automaton.overflowed) return TOO_COMPLEX_TO_CHECK;
-  const step = () => {
-    budget.steps += 1;
-    if (budget.steps > MAX_STEPS) throw new OverBudget();
-  };
-  try {
-    const components = stronglyConnected(automaton.next);
-    const loops = components.filter(
-      (states) =>
-        states.length > 1 || automaton.next[states[0]!]!.has(states[0]!),
-    );
-    if (loops.some((states) => readsOneTextTwoWays(automaton, states, step))) {
-      return "too complex: a repeated part can match the same text in more than one way, as in (a+)+ or (a|a)*";
-    }
-    if (
-      longestOverlappingRun(automaton, loops, step) > MAX_OVERLAPPING_REPEATS
-    ) {
-      return `too complex: more than ${MAX_OVERLAPPING_REPEATS} repeats in a row can match the same text, as in .*.*.*`;
-    }
-    if (splitBits(automaton, whole.first, components, step) > MAX_SPLIT_BITS) {
-      return `too complex: it can match the same text in more than ${2 ** MAX_SPLIT_BITS} ways`;
-    }
-    return undefined;
-  } catch (error) {
-    if (error instanceof OverBudget) return TOO_COMPLEX_TO_CHECK;
-    throw error;
+  const automaton = new PositionAutomaton(syntax, budget);
+  // The last state is after the pattern, so its ways to finish count too.
+  const whole = automaton.build({ kind: "seq", items: [root, END] });
+  const components = stronglyConnected(automaton.next);
+  const loops = components.filter(
+    (states) =>
+      states.length > 1 || automaton.next[states[0]!]!.has(states[0]!),
+  );
+  if (loops.some((states) => readsOneTextTwoWays(automaton, states, budget))) {
+    return "too complex: a repeated part can match the same text in more than one way, as in (a+)+ or (a|a)*";
   }
+  const repeats = longestOverlappingRun(automaton, loops, budget);
+  if (repeats > MAX_OVERLAPPING_REPEATS) {
+    return `too complex: more than ${MAX_OVERLAPPING_REPEATS} repeats in a row can match the same text, as in .*.*.*`;
+  }
+  const ways = splitWays(automaton, whole.first, components, budget);
+  if (ways > MAX_SPLIT_WAYS) {
+    return `too complex: it can match the same text in more than ${MAX_SPLIT_WAYS} ways`;
+  }
+  const work = ways * (READ_COST + automaton.checks);
+  if (work > (repeats < 2 ? MAX_WORK : MAX_WORK_OVERLAPPING)) {
+    return "too complex: it makes too many checks such as \\b or (?=a), or has too many ways to match";
+  }
+  return undefined;
 }
 
 /**
@@ -837,7 +996,7 @@ function rejoiningPairs(
   automaton: PositionAutomaton,
   starts: readonly (readonly [number, number])[],
   allowed: (state: number) => boolean,
-  step: Step,
+  budget: Budget,
 ): Set<string> {
   const successors = (state: number) =>
     [...automaton.next[state]!.keys()].filter(allowed);
@@ -845,7 +1004,7 @@ function rejoiningPairs(
     const pairs: [number, number][] = [];
     for (const x of successors(a)) {
       for (const y of successors(b)) {
-        step();
+        budget.spend();
         if (overlaps(automaton.sets[x]!, automaton.sets[y]!))
           pairs.push([x, y]);
       }
@@ -895,7 +1054,7 @@ function rejoiningPairs(
 function readsOneTextTwoWays(
   automaton: PositionAutomaton,
   states: number[],
-  step: Step,
+  budget: Budget,
 ): boolean {
   const inLoop = new Set(states);
   for (const state of states) {
@@ -905,7 +1064,7 @@ function readsOneTextTwoWays(
   }
   const diagonal = states.map((state) => [state, state] as const);
   return (
-    rejoiningPairs(automaton, diagonal, (state) => inLoop.has(state), step)
+    rejoiningPairs(automaton, diagonal, (state) => inLoop.has(state), budget)
       .size > 0
   );
 }
@@ -918,7 +1077,7 @@ function readsOneTextTwoWays(
 function longestOverlappingRun(
   automaton: PositionAutomaton,
   loops: number[][],
-  step: Step,
+  budget: Budget,
 ): number {
   const loopSets = loops.map((states) =>
     union(...states.map((state) => automaton.sets[state]!)),
@@ -931,7 +1090,7 @@ function longestOverlappingRun(
     const queue = [...loops[from]!];
     for (let i = 0; i < queue.length; i += 1) {
       for (const state of automaton.next[queue[i]!]!.keys()) {
-        step();
+        budget.spend();
         if (seen.has(state) || !overlaps(automaton.sets[state]!, shared)) {
           continue;
         }
@@ -956,16 +1115,16 @@ function longestOverlappingRun(
 }
 
 /**
- * How many ways one text can be read along a single path through the
- * pattern, as a power of two: each state where two paths part and later meet
- * again doubles it, and an edge the syntax reaches `n` ways multiplies it by
- * `n`. `(a|a)(a|a)` reads `aa` four ways; `.{0,9}Z` reads any text one way.
+ * How many ways one text can be read along a single path through the pattern:
+ * a state where `n` paths part on one character and later meet again
+ * multiplies it by `n`, and so does an edge the syntax reaches `n` ways.
+ * `(a|a)(a|a)` reads `aa` four ways; `.{0,9}Z` reads any text one way.
  */
-function splitBits(
+function splitWays(
   automaton: PositionAutomaton,
   first: Ways,
   components: number[][],
-  step: Step,
+  budget: Budget,
 ): number {
   const START = -1;
   const edgesOf = (state: number): Ways =>
@@ -975,7 +1134,7 @@ function splitBits(
     const forks: [number, number][] = [];
     for (let i = 0; i < targets.length; i += 1) {
       for (let j = i + 1; j < targets.length; j += 1) {
-        step();
+        budget.spend();
         const [x, y] = [targets[i]!, targets[j]!];
         if (overlaps(automaton.sets[x]!, automaton.sets[y]!))
           forks.push([x, y]);
@@ -989,30 +1148,61 @@ function splitBits(
     automaton,
     [...forks.values()].flat(),
     () => true,
-    step,
+    budget,
   );
-  const bits = (state: number) =>
-    Math.log2(Math.max(1, ...edgesOf(state).values())) +
-    (forks.get(state)!.some(([x, y]) => rejoining.has(pairKey(x, y))) ? 1 : 0);
+  /**
+   * The most ways out of `state` on one character that can meet again, each
+   * weighing what `weight` gives its target.
+   */
+  const branching = (state: number, weight: (target: number) => number) => {
+    const meeting = new Set(
+      forks
+        .get(state)!
+        .filter(([x, y]) => rejoining.has(pairKey(x, y)))
+        .flat(),
+    );
+    let most = 1;
+    /** Where the characters of each target start and stop, and its weight. */
+    const bounds: [number, number][] = [];
+    for (const [target, ways] of edgesOf(state)) {
+      const total = bounded(ways * weight(target));
+      most = Math.max(most, total);
+      if (!meeting.has(target)) continue;
+      for (const [lo, hi] of rangesOf(automaton.sets[target]!)) {
+        bounds.push([lo, total], [hi + 1, -total]);
+      }
+    }
+    budget.spend(Math.ceil(bounds.length / COPIES_PER_STEP));
+    bounds.sort(([a, x], [b, y]) => a - b || x - y);
+    let open = 0;
+    for (const [, change] of bounds) {
+      open += change;
+      most = Math.max(most, open);
+    }
+    return bounded(most);
+  };
   const componentOf = new Array<number>(automaton.sets.length);
   components.forEach((members, index) =>
     members.forEach((state) => (componentOf[state] = index)),
   );
   // Components come after everything they reach.
   const best: number[] = [];
-  const after = (state: number, own: number) => {
-    let most = 0;
-    for (const target of edgesOf(state).keys()) {
-      const component = componentOf[target]!;
-      if (component !== own) most = Math.max(most, best[component]!);
-    }
-    return most;
-  };
+  const after = (target: number) => best[componentOf[target]!]!;
   components.forEach((members, index) => {
-    const own = members.reduce((sum, state) => sum + bits(state), 0);
-    best.push(
-      own + Math.max(0, ...members.map((state) => after(state, index))),
-    );
+    const [only] = members;
+    if (members.length === 1 && !automaton.next[only!]!.has(only!)) {
+      best.push(branching(only!, after));
+      return;
+    }
+    let ways = 1;
+    let most = 1;
+    for (const state of members) {
+      ways = bounded(ways * branching(state, () => 1));
+      for (const target of edgesOf(state).keys()) {
+        if (componentOf[target] !== index) most = Math.max(most, after(target));
+      }
+    }
+    best.push(bounded(ways * most));
   });
-  return bits(START) + after(START, -1);
+  return branching(START, after);
 }

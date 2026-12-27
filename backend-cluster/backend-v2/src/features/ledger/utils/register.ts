@@ -183,7 +183,11 @@ export function selectRegisterRoot(
   entryAccounts: readonly string[],
   roots: readonly string[],
 ): string | null {
-  const matches = accountPredicate(pattern, roots);
+  const matches = accountPredicate(pattern, roots, [
+    ...postingAccounts,
+    ...balanceAccounts,
+    ...entryAccounts,
+  ]);
   const active = [...new Set([...postingAccounts, ...balanceAccounts])]
     .filter((name) => matches(name))
     .sort();

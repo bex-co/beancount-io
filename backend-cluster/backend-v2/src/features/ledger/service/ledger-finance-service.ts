@@ -29,12 +29,16 @@ import {
 import type { RegisterResult } from "@/features/ledger/utils/register";
 import {
   composeGains,
+  costedAccounts,
   refuseBoundsOutsideTime,
   resolveGainsBounds,
   unevenTotalEntries,
 } from "@/features/ledger/utils/gains";
 import type { GainsResult } from "@/features/ledger/utils/gains";
-import { assertValidAccountPattern } from "@/features/ledger/utils/account-matcher";
+import {
+  accountPredicate,
+  assertValidAccountPattern,
+} from "@/features/ledger/utils/account-matcher";
 import { BadUserInputError, echoValue } from "@/shared/errors";
 import type {
   OverviewPublic,
@@ -729,14 +733,15 @@ export class LedgerFinanceService
     if (windowed?.dateRange) {
       refuseBoundsOutsideTime(windowed.dateRange, { start, end });
     }
+    const roots = this.rootsOf(options);
     const gains = {
       transactions,
       window:
         windowed === null
           ? null
           : new Set(windowed.transactions.map((entry) => entry.entry_hash)),
-      account,
-      roots: this.rootsOf(options),
+      inScope: accountPredicate(account, roots, costedAccounts(transactions)),
+      roots,
       start,
       end,
     };

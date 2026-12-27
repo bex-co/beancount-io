@@ -1,7 +1,6 @@
 import BigNumber from "bignumber.js";
 import { BadUserInputError, echoValue } from "@/shared/errors";
 import { toCalendarDate } from "./directive-date";
-import { accountPredicate } from "./account-matcher";
 import {
   decimal,
   inPythonContext,
@@ -275,13 +274,29 @@ function namedLot(
 type GainsParams = {
   transactions: readonly JournalTransactionPublic[];
   window: ReadonlySet<string> | null;
-  account: string | undefined;
+  /** Whether the report covers an account, asked only of {@link costedAccounts}. */
+  inScope: (account: string) => boolean;
+  /** The ledger's root accounts, by which {@link SoldLots} tells an undone sale. */
   roots: readonly string[];
   start: string | null;
   end: string | null;
   /** Source text by entry hash, for {@link unevenTotalEntries}' entries. */
   sources?: ReadonlyMap<string, string>;
 };
+
+/** The accounts that hold lots: the postings with a cost, in booked entries. */
+export function costedAccounts(
+  transactions: readonly JournalTransactionPublic[],
+): Set<string> {
+  const accounts = new Set<string>();
+  for (const entry of transactions) {
+    if (entry.not_booked === true) continue;
+    for (const posting of entry.postings) {
+      if (posting.cost) accounts.add(posting.account);
+    }
+  }
+  return accounts;
+}
 
 /** Whether the report lists `entry`'s rows: in the window and the sale-date bounds. */
 function isReported(
@@ -299,12 +314,11 @@ function isReported(
  * Closed lots, oldest sale first. `transactions` is the whole journal,
  * newest-first, and is read back to front so every lot is known before
  * it is reduced. `window` holds the entry hashes the `time` filter keeps,
- * or null without one; like `start`/`end` and `account`, it narrows the
+ * or null without one; like `start`/`end` and `inScope`, it narrows the
  * rows and never the inventory.
  */
 export function composeGains(params: GainsParams): GainsResult {
-  const { transactions, window, account, roots, start, end, sources } = params;
-  const inScope = accountPredicate(account, roots);
+  const { transactions, window, inScope, roots, start, end, sources } = params;
   // Each row beside the place of its posting: an entry can take back a sale
   // its day loads after it.
   const rows: Placed<GainsRow>[] = [];
@@ -779,10 +793,9 @@ function totalShare(
  * booking ({@link atCostPlaces}).
  */
 export function unevenTotalEntries(
-  params: Omit<GainsParams, "sources">,
+  params: Omit<GainsParams, "sources" | "roots">,
 ): string[] {
-  const { transactions, window, account, roots, start, end } = params;
-  const inScope = accountPredicate(account, roots);
+  const { transactions, window, inScope, start, end } = params;
   return transactions
     .filter(
       (entry) =>

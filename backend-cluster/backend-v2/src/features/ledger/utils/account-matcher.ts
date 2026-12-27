@@ -1,3 +1,4 @@
+import { Script } from "node:vm";
 import { BadUserInputError, echoValue } from "@/shared/errors";
 import { MAX_PATTERN_LENGTH, patternRefusal } from "./pattern-complexity";
 import {
@@ -34,7 +35,17 @@ import {
  * and refused in their words: longer than 256 characters, before it is
  * translated, or one whose repeats can read a name more than one way, such as
  * `(.|.)*Z`, whose time doubled with each character of a name (w31-routine/387).
+ * One within them has {@link MATCH_BUDGET_MS} for all the names of a read.
  */
+
+/** How long one read may spend matching its accounts against a pattern. */
+const MATCH_BUDGET_MS = 100;
+
+/**
+ * Run through `node:vm` only for its timeout, which interrupts a regular
+ * expression; the pattern and the names are values, never script source.
+ */
+const MATCH_NAMES = new Script("names.filter((name) => search.test(name))");
 
 const TYPE = "[\\p{Lu}][\\p{L}\\p{Nd}\\-]*";
 const NAME = "[\\p{Lu}\\p{Nd}][\\p{L}\\p{Nd}\\-]*";
@@ -218,13 +229,34 @@ export function assertValidAccountPattern(pattern: string): void {
   accountSearch(pattern);
 }
 
+/** The `names` that `search` finds, within one {@link MATCH_BUDGET_MS}. */
+function searchNames(search: RegExp, names: readonly string[]): string[] {
+  try {
+    return MATCH_NAMES.runInNewContext(
+      { search, names },
+      { timeout: MATCH_BUDGET_MS },
+    ) as string[];
+  } catch (error) {
+    // By code: the error may belong to another realm than this module's.
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    if (code !== "ERR_SCRIPT_EXECUTION_TIMEOUT") throw error;
+    throw new BadUserInputError(
+      "Account filter takes too long to match this ledger's accounts. Pass a parent account such as Expenses:Food, or a simpler regular expression.",
+      "account",
+    );
+  }
+}
+
 /**
- * `account_predicate`: whether one account name satisfies an `--account`
- * filter, compiled once for every name a read checks.
+ * `account_predicate`: whether an account name satisfies an `--account`
+ * filter. `names` holds every name the read will ask about, and a pattern is
+ * matched against them here, once: call this once per read and share the
+ * result, so the read has one time budget.
  */
 export function accountPredicate(
   pattern: string | undefined,
   roots: readonly string[],
+  names: Iterable<string>,
 ): (name: string) => boolean {
   if (!pattern) return () => true;
   const search = accountSearch(pattern);
@@ -232,5 +264,6 @@ export function accountPredicate(
     const prefix = `${pattern}:`;
     return (name) => name === pattern || name.startsWith(prefix);
   }
-  return (name) => search.test(name);
+  const found = new Set(searchNames(search, [...new Set(names)]));
+  return (name) => found.has(name);
 }
