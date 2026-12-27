@@ -4,7 +4,8 @@ import vm from "vm";
 import ts from "typescript";
 import * as accountUtil from "../../account-util";
 
-const ZWSP = String.fromCharCode(0x200b);
+/** What `breakableAccount` adds to an account: line breaks and word joiners. */
+const ADDED = /[\u200b\u2060]/;
 
 type CreateElement = (type: unknown, props: any, ...children: unknown[]) => any;
 
@@ -80,9 +81,9 @@ const textOf = (node: unknown): string =>
 
 /**
  * Every place in a rendered tree where assistive tech would get the zero-width
- * breaks: a label, a value or an announcement holding U+200B, or a Text that
- * draws them with no label of its own (iOS then reads the drawn string). An
- * accessible ancestor's own label covers the Texts under it. Empty when the
+ * breaks or joiners: a label, a value or an announcement holding one, or a Text
+ * that draws them with no label of its own (iOS then reads the drawn string).
+ * An accessible ancestor's own label covers the Texts under it. Empty when the
  * tree reads plain (w23-routine/414).
  */
 export function brokenLabels(tree: unknown, covered = false): string[] {
@@ -95,7 +96,7 @@ export function brokenLabels(tree: unknown, covered = false): string[] {
     props.accessibilityLabel,
     props.accessibilityValue?.text,
   ]) {
-    if (typeof spoken === "string" && spoken.includes(ZWSP)) {
+    if (typeof spoken === "string" && ADDED.test(spoken)) {
       found.push(`label: ${spoken}`);
     }
   }
@@ -106,7 +107,7 @@ export function brokenLabels(tree: unknown, covered = false): string[] {
     (typeof node.type === "string" && /Touchable|Pressable/.test(node.type));
   const labelled =
     covered || (element && typeof props.accessibilityLabel === "string");
-  if (node.type === "Text" && !labelled && textOf(node).includes(ZWSP)) {
+  if (node.type === "Text" && !labelled && ADDED.test(textOf(node))) {
     found.push(`drawn, unlabelled: ${textOf(node)}`);
   }
   return found.concat(

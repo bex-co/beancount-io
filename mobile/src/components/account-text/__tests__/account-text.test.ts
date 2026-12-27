@@ -38,6 +38,19 @@ describe("AccountText", () => {
     expect(brokenLabels(text)).toEqual([]);
   });
 
+  it("labels a Korean account without the joiners that hold it together", () => {
+    const text = AccountText({ account: "Expenses:Food:카페" }) as Node;
+    expect(drawnText(text)).toBe(`Expenses:${ZWSP}Food:${ZWSP}카\u2060페`);
+    expect(text.props.accessibilityLabel).toBe("Expenses:Food:카페");
+    expect(brokenLabels(text)).toEqual([]);
+    // One component alone, as an Accounts row draws it, has no break to find.
+    const row = AccountText({ account: "카페" }) as Node;
+    expect(brokenLabels(row)).toEqual([]);
+    expect(
+      brokenLabels(createElement("Text", {}, ...(row.children as string[]))),
+    ).toEqual(["drawn, unlabelled: 카\u2060페"]);
+  });
+
   it("formats the drawing and the label alike", () => {
     const text = AccountText({
       account: "Expenses:Entertainment",

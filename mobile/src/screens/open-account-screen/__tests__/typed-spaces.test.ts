@@ -6,8 +6,9 @@ import { openForm } from "./fixtures/open-form";
 // left `VisXin`, and 信用卡 was never offered. The field now keeps what was
 // typed, and only the account's name is joined.
 const PREVIEW = "Will be created as ";
+// The name without what only its drawing holds (`breakableAccount`).
 const plain = (texts: string[]) =>
-  texts.map((text) => text.replace(/\u200b/g, ""));
+  texts.map((text) => text.replace(/[\u200b\u2060]/g, ""));
 
 describe("a word typed after a space in Open Account", () => {
   // What the field reports for each key, and for the word chosen at the end.
