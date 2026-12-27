@@ -123,6 +123,8 @@ export const OAUTH_CONFIG = {
       "https://grok.com/oauth/mcp-client.json",
       "https://www.perplexity.ai/.well-known/mcp-client.json",
       "https://zed.dev/oauth/client-metadata.json",
+      "https://opencode.ai/oauth/opencode/client.json",
+      "https://goose-docs.ai/oauth/client-metadata.json",
       OPENCLAW_CLIENT_METADATA.client_id,
     ],
   },

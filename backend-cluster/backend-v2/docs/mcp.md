@@ -113,10 +113,11 @@ client's authorization flow:
 #### How a client identifies itself
 
 - **By its own metadata document (CIMD).** Claude, Claude Code, ChatGPT, Codex,
-  VS Code, Hermes Agent, LobeHub, Glama, Grok, Perplexity and Zed publish one
-  and use it by themselves: give them the endpoint URL and nothing else. So does
-  the Grok Build terminal app, with Grok's or Cursor's document. The server fetches documents only
-  from the publishers listed in `OAUTH_CONFIG.clientMetadataDocuments`
+  VS Code, Hermes Agent, LobeHub, Glama, Grok, Perplexity, Zed, opencode and
+  goose publish one and use it by themselves: give them the endpoint URL and
+  nothing else. So does the Grok Build terminal app, with Grok's or Cursor's
+  document. The server fetches documents only from the publishers listed in
+  `OAUTH_CONFIG.clientMetadataDocuments`
   ([`config.ts`](../src/features/oauth/data/config.ts)). Any other document is
   refused with `invalid_client`, except that a connection made while its
   document was accepted keeps refreshing until it expires or is revoked. The

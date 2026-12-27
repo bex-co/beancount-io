@@ -4421,6 +4421,35 @@ describe("oidc-route: unified MCP + identity provider", () => {
       response_types: ["code"],
       token_endpoint_auth_method: "none",
     },
+    "https://opencode.ai/oauth/opencode/client.json": {
+      client_id: "https://opencode.ai/oauth/opencode/client.json",
+      client_name: "opencode",
+      client_uri: "https://opencode.ai",
+      logo_uri: "https://opencode.ai/web-app-manifest-512x512.png",
+      application_type: "native",
+      redirect_uris: [
+        "http://127.0.0.1/callback",
+        "http://localhost/callback",
+        "http://127.0.0.1/mcp/oauth/callback",
+      ],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+      token_endpoint_auth_methods_supported: ["none"],
+    },
+    "https://goose-docs.ai/oauth/client-metadata.json": {
+      client_id: "https://goose-docs.ai/oauth/client-metadata.json",
+      client_name: "goose",
+      logo_uri: "https://goose-docs.ai/img/logo_light.png",
+      redirect_uris: [
+        "http://127.0.0.1/oauth_callback",
+        "http://[::1]/oauth_callback",
+      ],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+      code_challenge_methods_supported: ["S256"],
+    },
   };
 
   describe("CIMD hosts reach consent without registering", () => {
@@ -4680,6 +4709,27 @@ describe("oidc-route: unified MCP + identity provider", () => {
         "https://zed.dev/oauth/client-metadata.json",
         "http://127.0.0.1:50123/callback",
         "zed.dev",
+        true,
+      ],
+      [
+        "opencode (any loopback port)",
+        "https://opencode.ai/oauth/opencode/client.json",
+        "http://127.0.0.1:50124/callback",
+        "opencode.ai",
+        true,
+      ],
+      [
+        "opencode (the callback of older versions)",
+        "https://opencode.ai/oauth/opencode/client.json",
+        "http://127.0.0.1:19876/mcp/oauth/callback",
+        "opencode.ai",
+        true,
+      ],
+      [
+        "goose (any loopback port)",
+        "https://goose-docs.ai/oauth/client-metadata.json",
+        "http://127.0.0.1:50125/oauth_callback",
+        "goose-docs.ai",
         true,
       ],
       [

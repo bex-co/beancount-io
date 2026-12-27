@@ -338,10 +338,10 @@ The 2026-12-23 amendment limits D6 to reviewed metadata documents. Applied to ev
 | `claude.ai` | Host | Claude has three documents: `/oauth/claude-code-client-metadata`, `/oauth/mcp-oauth-client-metadata`, and the latter's `/confidential_client`, which it may choose because discovery lists `private_key_jwt`. |
 | `chatgpt.com` | Host | ChatGPT (`/oauth/client.json`) and Codex (`/oauth/codex/client.json`). |
 | `vscode.dev`, `insiders.vscode.dev` | Host | VS Code and VS Code Insiders each publish their own. |
-| Hermes Agent, LobeHub, Glama (Inspector and chat), Cursor, Muse, Grok, Perplexity, Zed | Exact URL | One document each per product. Hermes Agent's is on `github.io`, where anyone can publish. |
+| Hermes Agent, LobeHub, Glama (Inspector and chat), Cursor, Muse, Grok, Perplexity, Zed, opencode, goose | Exact URL | One document each per product. Hermes Agent's is on `github.io`, where anyone can publish. |
 | OpenClaw | Exact URL | OpenClaw publishes no document and has no client id setting, but it accepts a document URL. Beancount.io serves one at `/.well-known/openclaw-client-metadata.json` that lists its CLI's loopback callback. |
 
-Each document was fetched and read on 2026-12-23, and those of Grok, Perplexity and Zed, added by the owner, on 2026-12-24. Two facts recorded earlier are out of date. Cursor publishes a document (`https://cursor.com/oauth/mcp-client.json`), and so does Muse (`https://muse.ai/oauth/client.json`), whose callback is `https://muse.ai/api/hatch/oauth/callback`.
+Each document was fetched and read on 2026-12-23, and those of Grok, Perplexity and Zed, added by the owner, on 2026-12-24. The owner added opencode and goose on 2026-12-26, once their documents were read and compared with the callback each client's source sends. Two facts recorded earlier are out of date. Cursor publishes a document (`https://cursor.com/oauth/mcp-client.json`), and so does Muse (`https://muse.ai/oauth/client.json`), whose callback is `https://muse.ai/api/hatch/oauth/callback`.
 
 **Fact, 2026-12-26.** Cursor became the Grok Build desktop app on 2026-11-30 and still uses the id `cursor`. The separate terminal app, `grok`, needs no entry of its own: with registration off, 1.0.99 and 1.0.116 signed in with Grok's document (`http://127.0.0.1:8787/callback`) and 2.0.25 with Cursor's (`http://localhost:8787/callback`). The decision does not change.
 
