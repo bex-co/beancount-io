@@ -499,7 +499,8 @@ def test_a_purchase_behind_a_short_position_is_not_blamed(tmp_path: Path) -> Non
 
     message, details, result = _refused(_ledger(tmp_path), rows)
 
-    assert message == f"{INVALID} Pass --partial to append the 1 valid row."
+    # Without the short position rows 3 and 4 book, so `--partial` writes more than the one row that no error names.
+    assert message == f"{INVALID} Pass --partial to append the rows that validate."
     assert result["rejected_rows"] == [0]
     assert [line.partition(" Correct ")[0] for line in details[1:]] == ["Rows 2 and 4 fail only because of row 1."]
 

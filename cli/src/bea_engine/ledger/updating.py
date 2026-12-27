@@ -1976,8 +1976,7 @@ def _judge_rows(
     """One file's rows that write beside `earlier`, the rows kept before it; each other row gets its reason.
 
     Trying every row alone cost a ledger load per row, so one bad row among
-    500 cost 500 loads (w1/374). The rows are judged as `add transactions
-    --partial` judges its rows instead: the rows whose lines the combined
+    500 cost 500 loads (w1/374). Instead, the rows whose lines the combined
     refusal locates are tried alone and the rest retried together (w5/123);
     what remains is scanned forward, keeping every leading run that loads and
     refusing the row that breaks it, found by halving the rows in order

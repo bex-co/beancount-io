@@ -2980,16 +2980,31 @@ sale only it could fill is refused, naming it (see split ledgers above). When
 that order does not book, a same-day order is built row by row,
 backing up when an early row (a transfer or sale that opens a short) would
 strand the rest, so a newest-first custody chain or a split listed after its
-sale still books whole. Partial
-recovery tries rows in input order and validates each accepted subset. Rows
-the failure names are dropped first; what remains is scanned forward, keeping
-every leading run that loads and refusing the row that breaks it, judging the
-rest in order once bisection would cost more than row-by-row trials. The kept
-rows always load together, and which rows are kept is deterministic for a given
-row order — but around a balance assertion a kept row can fail on its own when
-a later kept row offsets it, so reorder the rows when a surprising row is
-refused. When the ledger already fails on its own, `--partial` reports that
-failure once instead of judging rows. When some rows are written, the JSON error includes `result.written`, `written_rows`,
+sale still books whole. Beside a row that no order can book, the order that
+refuses the fewest rows is used.
+
+`--partial` leaves rows out in rounds: those the ledger refuses, then those it
+refuses without them, until it takes the rest. A file that lists the newest row
+first therefore gives the same result as one that lists the oldest first, except
+where rows of one date compete for a lot, and one wrong row costs a few loads of
+the ledger, not one for each row. A row that the ledger would take is left out
+too where it may book another lot than it does beside the corrected row: under
+`FIFO`, a `{}` sale takes the next lot, at another cost, when the purchase before
+it is missing. The line for it is `Row 4 may take another lot without row 2, so
+it is left out too. Correct row 2, and send both again.` A sale that names its
+cost and date in full is still written, as long as that lot has enough units for
+it and for the earlier sales that are left out.
+
+Where a balance assertion holds only with a row that is left out, the last rows
+it counts are left out with it, as `Row 5 fails only without row 7: … Balance
+failed for …`. Where the batch breaks an assertion by itself, or a plugin
+refuses it without naming a row, the rows are tried by date: every leading run
+that loads is kept and the row that breaks it is refused, one row at a time once
+halving would cost more. The kept rows always load together, but there one can
+fail on its own when a later one offsets it. When the ledger already fails on
+its own, `--partial` reports that failure once instead of judging rows.
+
+When some rows are written, the JSON error includes `result.written`, `written_rows`,
 and `rejected_rows` (zero-based indexes); a failed atomic batch reports zero
 written and `unwritten_rows` when the failure concerns the combined ledger.
 This command appends supplied transactions and does not deduplicate them. Use
