@@ -36,6 +36,7 @@ describe("completionTarget", () => {
     ["  ! us:boa|", "account:us:boa"],
     ["  Expenses:Fo|od  1 USD", "account:Expenses:Fo+od"],
     ["  ! Assets:C|", "account:Assets:C"],
+    ["  P Assets:C|", "account:Assets:C"],
     ["2026-11-30 open Assets:|", "account:Assets:"],
     ["2026-11-30 balance Ass|", "account:Ass"],
     ["2026-11-30 pad Assets:Cash Equi|", "account:Equi"],

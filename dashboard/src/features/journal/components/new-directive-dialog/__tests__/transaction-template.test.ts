@@ -100,6 +100,41 @@ describe("postingsFromTemplate (w5/1270)", () => {
     },
   );
 
+  // A posting flag other than * or ! (the ledger's grammar also reads a
+  // capital letter such as P, and & ? %), as in the last line of w23-routine/584.
+  it.each(["P", "&", "?", "%", "#"])(
+    "keeps the total cost of a source purchase whose posting is flagged %s",
+    (flag) => {
+      const draft = postingsFromJournalTemplate(
+        {
+          entry_hash: "fixture-purchase",
+          directive_type: DirectiveType.TRANSACTION,
+          date: "2026-04-04",
+          flag: "*",
+          tags: [],
+          links: [],
+          source: {
+            text: `2026-04-04 * "Purchase"\n  ${flag} Assets:Broker  10 HOOL {{1500 USD}}\n  Assets:Cash  -1500 USD`,
+          },
+          postings: [
+            {
+              account: "Assets:Broker",
+              units: { number: "10", currency: "HOOL" },
+              cost: { number: "150", currency: "USD", date: "2026-04-04" },
+            },
+            {
+              account: "Assets:Cash",
+              units: { number: "-1500", currency: "USD" },
+            },
+          ],
+        },
+        "USD",
+        () => true,
+      );
+      expect(draft[0]?.amount).toBe("10 HOOL {{1500 USD}}");
+    },
+  );
+
   it("copies a split that balances in each currency", () => {
     expect(
       postingsFromTemplate(
