@@ -26,12 +26,14 @@ const sessions: Record<string, object> = {
     tokenId: "session-1",
     issuedAt: 1,
     expiresAt: 1 + BROWSER_TTL_MINS * 60,
+    cli: false,
   },
   [cliBearer.authorization]: {
     userId: "user-1",
     tokenId: "session-2",
     issuedAt: 1,
     expiresAt: 1 + CLI_SESSION_TTL_MINS * 60,
+    cli: true,
   },
 };
 const cookie = { cookie: `${COOKIE_NAME}=${SESSION}` };

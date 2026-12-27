@@ -9,6 +9,8 @@ export interface JwtPayload {
   sub: string;
   exp: number;
   iat: number;
+  /** Whether the session token was minted for the CLI. */
+  cli?: boolean;
 }
 
 /**

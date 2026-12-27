@@ -229,18 +229,18 @@ describe("CliAuthService", () => {
   });
 
   describe("authorizeSession", () => {
-    it("issues a short-lived JWT and stores it against the session", async () => {
+    // The model gives a CLI sign-in its month and signs its claim into the
+    // token (session-lifetime.test.ts).
+    it("issues a CLI sign-in's JWT and stores it against the session", async () => {
       const expireAt = new Date("2026-01-31T00:00:00.000Z");
       mockCliAuthSession.findByUserCode.mockResolvedValue(session());
       mockJwt.create.mockResolvedValue({ token: "jwt-token", expireAt });
 
       await service.authorizeSession(USER_CODE, browserIdentity);
 
-      expect(mockJwt.create).toHaveBeenCalledWith(
-        mockTx,
-        "user-1",
-        30 * 24 * 60,
-      );
+      expect(mockJwt.create).toHaveBeenCalledWith(mockTx, "user-1", {
+        cli: true,
+      });
       expect(mockCliAuthSession.authorize).toHaveBeenCalledWith(
         "clis_1",
         "jwt-token",

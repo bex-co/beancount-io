@@ -1,6 +1,5 @@
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { IModels } from "@/foundation/models";
-import { CLI_SESSION_TTL_MINS } from "@/features/auth/data/jwt-model";
 import type {
   CliAuthClientInfo,
   CliAuthSession,
@@ -178,11 +177,7 @@ export class CliAuthService implements ICliAuthService {
           "CLI authorization",
         );
 
-        return this.models.jwt.create(
-          tx,
-          identity.userId,
-          CLI_SESSION_TTL_MINS,
-        );
+        return this.models.jwt.create(tx, identity.userId, { cli: true });
       },
     );
 

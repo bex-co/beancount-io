@@ -490,11 +490,10 @@ export class AuthService implements IAuthService {
   ): Promise<AuthResponse> => {
     const { userId, expiresAt } = identity;
     // A browser session renews for its full life; a CLI sign-in is replaced by
-    // one that ends when it would have.
-    const notAfter =
-      expiresAt !== undefined && this.models.jwt.isCliSession(identity)
-        ? new Date(expiresAt * 1000)
-        : undefined;
+    // another CLI sign-in that ends when it would have.
+    const cli =
+      expiresAt !== undefined && this.models.jwt.isCliSession(identity);
+    const notAfter = cli ? new Date(expiresAt * 1000) : undefined;
 
     // A password reset locks this row while it ends every session. Under the
     // same lock, a token that a reset, a logout or another refresh has already
@@ -510,7 +509,7 @@ export class AuthService implements IAuthService {
       if (!(await this.models.jwt.revoke(tx, currentToken))) {
         throw new UnauthenticatedError("This session has ended");
       }
-      return this.models.jwt.create(tx, userId, undefined, notAfter);
+      return this.models.jwt.create(tx, userId, { cli, notAfter });
     });
   };
 

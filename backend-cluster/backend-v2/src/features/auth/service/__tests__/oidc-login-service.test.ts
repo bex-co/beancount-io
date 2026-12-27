@@ -11,7 +11,7 @@ const DASHBOARD = "https://money.example.com";
 
 const DAY_SECONDS = 24 * 60 * 60;
 /** A session of `days` for `userId`, with the claims it resolves with. */
-const session = (userId: string, days: number): Identity => {
+const session = (userId: string, days: number, cli: boolean): Identity => {
   const issuedAt = Math.floor(Date.now() / 1000);
   return {
     userId,
@@ -19,10 +19,11 @@ const session = (userId: string, days: number): Identity => {
     scopes: new Set(),
     issuedAt,
     expiresAt: issuedAt + days * DAY_SECONDS,
+    cli,
   };
 };
 /** Signed in from a browser, which keeps a session for a year. */
-const browser = (userId: string) => session(userId, 365);
+const browser = (userId: string) => session(userId, 365, false);
 
 let keys: Awaited<ReturnType<typeof generateKeyPair>>;
 let otherKeys: Awaited<ReturnType<typeof generateKeyPair>>;
@@ -566,7 +567,7 @@ describe("OidcLoginService", () => {
   });
 
   it.each([
-    ["a CLI sign-in", session("user-1", 30)],
+    ["a CLI sign-in", session("user-1", 30, true)],
     [
       "an API key",
       { userId: "user-1", method: "apikey", scopes: new Set(["ledger.admin"]) },

@@ -8,13 +8,14 @@ import { setOidcLoginRoutes } from "../oidc-login-routes";
 
 const DAY_SECONDS = 24 * 60 * 60;
 /** A session identity of `days`, with the claims it resolves with. */
-const session = (days: number) => {
+const session = (days: number, cli = false) => {
   const issuedAt = Math.floor(Date.now() / 1000);
   return {
     userId: "user-1",
     method: "session",
     issuedAt,
     expiresAt: issuedAt + days * DAY_SECONDS,
+    cli,
   };
 };
 
@@ -117,7 +118,7 @@ describe("setOidcLoginRoutes", () => {
       undefined,
     ],
     // A `bea` sign-in: the same account, but no browser to link from.
-    ["no account for a CLI sign-in", session(30), undefined],
+    ["no account for a CLI sign-in", session(30, true), undefined],
   ])("starts and finishes with %s", async (_case, identity, sessionUserId) => {
     const { oidc, handler, ctx } = setup();
     await handler(OIDC_START_PATH)(ctx({ link: "ticket" }, { identity }));

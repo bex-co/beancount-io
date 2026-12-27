@@ -203,6 +203,13 @@ export interface Identity {
    */
   issuedAt?: number;
   expiresAt?: number;
+  /**
+   * For a session, whether its token was minted for the CLI (a `bea` sign-in)
+   * rather than a browser, from the token's signed claim. Absent for other
+   * credentials and for session tokens minted before the claim existed; read
+   * it through `IJwtModel.isCliSession`, which also covers those tokens.
+   */
+  cli?: boolean;
 }
 
 /** `Date` → seconds since the Unix epoch, the unit every claim here uses. */
@@ -359,8 +366,8 @@ export function assertSessionIdentity(
  * Whether the caller is a person's browser sign-in: a full session that is not
  * a CLI one.
  *
- * A `bea` sign-in resolves as a session too, told apart only by its shorter
- * life (`IJwtModel.isCliSession`). It may do what a session does except the
+ * A `bea` sign-in resolves as a session too, told apart by its token's signed
+ * claim (`IJwtModel.isCliSession`). It may do what a session does except the
  * ceremonies a person performs in a browser: approving an OAuth grant or
  * another CLI sign-in, vouching for a provider sign-on, linking or unlinking a
  * sign-in provider. Approving and linking would turn a token that ends within
@@ -713,6 +720,7 @@ export async function resolveSessionIdentity(
     tokenId: session.tokenId,
     issuedAt: session.issuedAt,
     expiresAt: session.expiresAt,
+    cli: session.cli,
   };
 }
 

@@ -5,6 +5,7 @@ import {
   CLI_SESSION_TTL_MINS,
   IJwtModel,
   SessionJwtVerification,
+  SessionTokenOptions,
 } from "./types";
 import { jwts } from "./schema";
 import { logger } from "@/shared/logger";
@@ -37,17 +38,13 @@ export class JwtPostgresModel implements IJwtModel {
   public async create(
     db: DbExecutor,
     userId: string,
-    expiresInMins?: number,
-    notAfter?: Date,
+    { cli = false, notAfter }: SessionTokenOptions = {},
   ): Promise<{ token: string; expireAt: Date }> {
-    // A caller may only shorten the configured life, never extend it: the
-    // narrowing exists for credentials that should live less than a browser
-    // session, and an argument that could widen it would be a way to mint a
-    // longer-lived token than the deployment configured.
-    const lifetimeMins =
-      expiresInMins === undefined
-        ? this.expMins
-        : Math.min(expiresInMins, this.expMins);
+    // A CLI sign-in only ever shortens the configured life, never extends it:
+    // a deployment that gives browsers less than a month gives the CLI no more.
+    const lifetimeMins = cli
+      ? Math.min(CLI_SESSION_TTL_MINS, this.expMins)
+      : this.expMins;
     const expireAt = new Date(
       Math.min(getExpireEpoch(lifetimeMins), notAfter?.getTime() ?? Infinity),
     );
@@ -76,6 +73,7 @@ export class JwtPostgresModel implements IJwtModel {
         sub: userId,
         exp: Math.floor(expireAt.getTime() / 1000),
         iat: Math.floor(createAt.getTime() / 1000),
+        cli,
       },
       this.secret,
     );
@@ -84,12 +82,23 @@ export class JwtPostgresModel implements IJwtModel {
   }
 
   public isCliSession({
+    cli,
     issuedAt,
     expiresAt,
   }: {
+    cli?: boolean;
     issuedAt?: number;
     expiresAt?: number;
   }): boolean {
+    if (cli !== undefined) return cli;
+    // A token minted before the `cli` claim existed (2026-12-27) is told by its
+    // life: at most CLI_SESSION_TTL_MINS, and less than this deployment gives a
+    // browser. That misreads a CLI sign-in where browsers live a month or less,
+    // and a browser one after the configured life is raised. Delete this
+    // fallback 30 days after the release that added the claim is deployed:
+    // every CLI token minted without it has expired by then, so a token
+    // without the claim is a browser session.
+    //
     // Every resolved session carries both claims; only other identities do not.
     if (issuedAt === undefined || expiresAt === undefined) return false;
     const lifetime = expiresAt - issuedAt;
@@ -140,6 +149,7 @@ export class JwtPostgresModel implements IJwtModel {
       tokenId: decoded.jti,
       issuedAt: decoded.iat,
       expiresAt: decoded.exp,
+      cli: typeof decoded.cli === "boolean" ? decoded.cli : undefined,
     };
   }
 

@@ -113,9 +113,13 @@ async function setUp() {
     isCliSession: () => false,
     revoke: jwt.revoke.bind(jwt),
     exists: jwt.exists.bind(jwt),
-    async create(db: never, id: string, expiresInMins?: number) {
+    async create(
+      db: never,
+      id: string,
+      options?: Parameters<typeof jwt.create>[2],
+    ) {
       await beforeInsert.pass();
-      return jwt.create(db, id, expiresInMins);
+      return jwt.create(db, id, options);
     },
     async deleteByUserId(db: never, id: string) {
       await jwt.deleteByUserId(db, id);

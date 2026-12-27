@@ -81,6 +81,7 @@ it("keeps a verified session id stable across requests and distinct between sess
     tokenId: signed!.jti,
     issuedAt: signed!.iat,
     expiresAt: signed!.exp,
+    cli: false,
   });
   expect(verifiedFirst).toEqual(repeated);
   expect(rows.has(verifiedFirst!.tokenId)).toBe(true);
@@ -95,6 +96,7 @@ it("keeps a verified session id stable across requests and distinct between sess
     assurance: { type: "interactive" },
     issuedAt: signed!.iat,
     expiresAt: signed!.exp,
+    cli: false,
   });
   expect(identity!.scopes.size).toBe(0);
   expect([...identity!.capabilities!].sort()).toEqual([

@@ -18,7 +18,10 @@ import {
 } from "@/server/api/identity";
 import { assertLedgerAccess } from "@/features/ledger/utils/ledger-access-check";
 import { AccountService } from "@/features/auth/service/account-service";
-import { JwtPostgresModel } from "@/features/auth/data/jwt-model";
+import {
+  CLI_SESSION_TTL_MINS,
+  JwtPostgresModel,
+} from "@/features/auth/data/jwt-model";
 import { gqlOpId, requireScopeClass } from "@/server/api/op-class";
 import {
   DISCOURSE_CLIENT_ID,
@@ -132,15 +135,19 @@ const OTHER_USER = { ...TEST_USER, id: "user_other456", ledger_username: "bo" };
 const CLI_TOKEN = "cli-bearer-token";
 const CLI_SESSION_ID = "jwt_cli";
 
+const YEAR_MINS = 525600;
 /** Tells a CLI sign-in from a browser one, as production does. */
-const SESSIONS = new JwtPostgresModel({
-  secret: "test-jwt-secret",
-  expMins: 525600,
-});
-/** The claims a session minted now for `days` resolves with. */
-const sessionClaims = (days: number) => {
+const sessionModel = (expMins = YEAR_MINS) =>
+  new JwtPostgresModel({ secret: "test-jwt-secret", expMins });
+const SESSIONS = sessionModel();
+/**
+ * The claims a session minted now resolves with, on a deployment whose
+ * sessions last `expMins`: a CLI sign-in lives a month at most.
+ */
+const sessionClaims = (cli: boolean, expMins = YEAR_MINS) => {
   const issuedAt = Math.floor(Date.now() / 1000);
-  return { issuedAt, expiresAt: issuedAt + days * DAY_SECONDS };
+  const mins = cli ? Math.min(CLI_SESSION_TTL_MINS, expMins) : expMins;
+  return { issuedAt, expiresAt: issuedAt + mins * 60, cli };
 };
 
 describe("OAuth well-known URL derivation", () => {
@@ -510,9 +517,10 @@ describe("oidc-route: unified MCP + identity provider", () => {
 
   /**
    * Serves from a new provider instance, as a deploy does: the stored clients,
-   * grants and tokens carry over, and nothing is cached in memory.
+   * grants and tokens carry over, and nothing is cached in memory. `sessionMins`
+   * is the deployment's `AUTH_JWT_EXP_MINUTES`.
    */
-  function startProvider() {
+  function startProvider(sessionMins = YEAR_MINS) {
     server.removeAllListeners("request");
     const app = new Koa();
     // Mirrors server/start-server.ts's guard: oidc-provider's core routes parse
@@ -538,7 +546,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
           method: "session",
           scopes: new Set(),
           tokenId: TEST_SESSION_ID,
-          ...sessionClaims(365),
+          ...sessionClaims(false, sessionMins),
         };
       } else if (ctx.headers.authorization === `Bearer ${CLI_TOKEN}`) {
         ctx.state.identity = {
@@ -546,7 +554,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
           method: "session",
           scopes: new Set(),
           tokenId: CLI_SESSION_ID,
-          ...sessionClaims(30),
+          ...sessionClaims(true, sessionMins),
         };
       } else if (ctx.headers.authorization === `Bearer ${OTHER_TOKEN}`) {
         ctx.state.identity = {
@@ -589,13 +597,15 @@ describe("oidc-route: unified MCP + identity provider", () => {
         exists: jest.fn(
           async (_db: unknown, tokenId: string) => tokenId !== ENDED_SESSION_ID,
         ),
-        isCliSession: jest.fn(SESSIONS.isCliSession.bind(SESSIONS)),
+        isCliSession: jest.fn((session: Identity) =>
+          sessionModel(sessionMins).isCliSession(session),
+        ),
       },
     };
 
     const config = {
       env: "test",
-      jwt: { secret: "test-jwt-secret", expMins: 525600 },
+      jwt: { secret: "test-jwt-secret", expMins: sessionMins },
       oauth: {
         issuer: ISSUER,
         interactionUrl: ISSUER,
@@ -2912,8 +2922,21 @@ describe("oidc-route: unified MCP + identity provider", () => {
 
   // A `bea` sign-in is a session, but one that ends within a month and at
   // logout. A grant it approved would outlive both by a year, sliding forward
-  // on every refresh.
-  it("consent: a CLI sign-in cannot approve a grant that a browser session can", async () => {
+  // on every refresh. That holds where sessions last a week too, when a CLI
+  // sign-in lives as long as a browser one.
+  it.each([YEAR_MINS, 7 * 24 * 60])(
+    "consent: a CLI sign-in cannot approve a grant that a browser session can, where sessions last %d minutes",
+    async (sessionMins) => {
+      startProvider(sessionMins);
+      try {
+        await cliCannotApproveConsent();
+      } finally {
+        startProvider();
+      }
+    },
+  );
+
+  async function cliCannotApproveConsent() {
     const { jar, uid, scope } = await startAuthorization();
     const upsert = jest.spyOn(MemoryAdapter.prototype, "upsert");
 
@@ -2941,7 +2964,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
     });
     expect(approved.status).toBe(303);
     expect(approved.headers.get("location")).toBeTruthy();
-  });
+  }
 
   it("consent: an unauthenticated approval is refused, not treated as a bad form", async () => {
     const { jar, uid } = await startAuthorization();
@@ -5563,7 +5586,7 @@ describe("oidc-route: path-prefixed public issuer", () => {
           method: "session",
           scopes: new Set(),
           tokenId: TEST_SESSION_ID,
-          ...sessionClaims(365),
+          ...sessionClaims(false),
         };
       } else if (ctx.headers.authorization === `Bearer ${TEST_SCOPED_TOKEN}`) {
         ctx.state.identity = {
