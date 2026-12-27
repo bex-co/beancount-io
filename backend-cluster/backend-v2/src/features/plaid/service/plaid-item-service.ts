@@ -214,9 +214,9 @@ export interface IPlaidItemService {
   getItems(identity: Identity, ledgerId: string): Promise<PlaidItemResult[]>;
   /**
    * One bank connection. With `ledgerId` (REST and MCP name it in the path)
-   * the item must belong to that ledger; without it (GraphQL) its own ledger
-   * is resolved. Either way a missing or foreign item is the concealed
-   * "Bank connection not found".
+   * the item must belong to that ledger; without it (GraphQL) the ledger is a
+   * pinned credential's pin, else the caller's own item's. Either way a
+   * missing or foreign item is the concealed "Bank connection not found".
    */
   getItem(
     identity: Identity,
@@ -436,6 +436,26 @@ export class PlaidItemService implements IPlaidItemService {
     return { account, item, ledgerRepoId };
   }
 
+  /**
+   * The ledger of one of the caller's own connections, for a read that names
+   * none. Another user's connection is missing to this caller, exactly as an
+   * id that names nothing is.
+   */
+  private async ownItemLedgerId(
+    identity: Identity,
+    id: string,
+  ): Promise<string> {
+    const item = await this.models.plaidItem.getById(this.db, id);
+    if (!item || item.userId !== identity.userId) {
+      throw new NotFoundError(
+        "Bank connection",
+        undefined,
+        BANK_NOT_FOUND_HINT,
+      );
+    }
+    return this.resolveLedgerId(item.ledgerRepoId);
+  }
+
   async getItems(
     identity: Identity,
     ledgerId: string,
@@ -460,19 +480,13 @@ export class PlaidItemService implements IPlaidItemService {
   ): Promise<PlaidItemResult> {
     // Authorization runs before any lookup when the path names the ledger, so
     // a credential without bank authority is refused the same way whether or
-    // not the id exists (w23-routine/004).
+    // not the id exists (w23-routine/004). GraphQL names none, so a pinned
+    // credential is authorized against its pin the same way.
     assertBankId(id, "itemId");
-    let targetLedgerId = ledgerId;
-    if (targetLedgerId === undefined) {
-      const located = await this.models.plaidItem.getById(this.db, id);
-      if (!located)
-        throw new NotFoundError(
-          "Bank connection",
-          undefined,
-          BANK_NOT_FOUND_HINT,
-        );
-      targetLedgerId = await this.resolveLedgerId(located.ledgerRepoId);
-    }
+    const targetLedgerId =
+      ledgerId ??
+      identity.ledgerScope ??
+      (await this.ownItemLedgerId(identity, id));
     // The PDP checks the item belongs to the caller and to this ledger, and
     // conceals a mismatch as "Bank connection not found".
     const { ledgerRepoId } = await this.authorizeBankAction(

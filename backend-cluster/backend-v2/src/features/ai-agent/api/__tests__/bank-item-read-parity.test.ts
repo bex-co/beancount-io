@@ -4,6 +4,7 @@ import { graphql } from "graphql";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { PlaidItemService } from "@/features/plaid/service/plaid-item-service";
+import { PlaidSyncService } from "@/features/plaid/service/plaid-sync-service";
 import { PlaidQueryResolver } from "@/features/plaid/api/resolvers/plaid-resolver.query";
 import { PlaidMutationResolver } from "@/features/plaid/api/resolvers/plaid-resolver.mutation";
 import {
@@ -28,12 +29,17 @@ import type { McpRequestContext } from "../mcp-context";
  * ledger's bank was returned under this ledger's URI.
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
-const REPOS: Record<string, number> = { "alice/main": 1, "alice/other": 2 };
+const REPOS: Record<string, number> = {
+  "alice/main": 1,
+  "alice/other": 2,
+  "bob/private": 3,
+};
 const ITEMS = {
   pitm_main: { userId: "usr_alice", ledgerRepoId: 1 },
   pitm_fresh: { userId: "usr_alice", ledgerRepoId: 1 },
   pitm_other: { userId: "usr_alice", ledgerRepoId: 2 },
   pitm_bob: { userId: "usr_bob", ledgerRepoId: 1 },
+  pitm_elsewhere: { userId: "usr_bob", ledgerRepoId: 3 },
 } as const;
 /**
  * The newest sync log per connection, as the sync service writes them: a
@@ -201,8 +207,16 @@ async function fixture(identity: Identity) {
     authorization,
     {} as never,
   );
+  // Plaid itself is never reached: every case here is refused first.
+  const sync = new PlaidSyncService(
+    {} as never,
+    fava as never,
+    models as never,
+    {} as never,
+    authorization,
+  );
   currentResolver = new PlaidQueryResolver(service);
-  currentMutation = new PlaidMutationResolver(service, {} as never);
+  currentMutation = new PlaidMutationResolver(service, sync);
   const rest = await startV1TestServer(
     { services: { plaidItem: service } } as unknown as AppLayers,
     config,
@@ -483,6 +497,14 @@ async function fixture(identity: Identity) {
       });
       return result;
     },
+    /** GraphQL's sync, with the ledger it requires sent blank. */
+    gqlSyncBlankLedger: (itemId: string) =>
+      graphql({
+        schema,
+        source: `mutation($itemId: String!) { syncPlaidTransactions(itemId: $itemId, ledgerId: "") { success } }`,
+        variableValues: { itemId },
+        contextValue: { identity, getCurrentIdentity: () => identity },
+      }),
     close: async () => {
       await client.close();
       await server.close();
@@ -500,6 +522,12 @@ const gqlHint = (result: Awaited<ReturnType<typeof graphql>>) => {
   const error = result.errors?.[0];
   if (!error) throw new Error("Expected a GraphQL error");
   return formatError(error.toJSON(), error).extensions?.hint;
+};
+/** The error as a GraphQL client receives it. */
+const gqlFormatted = (result: Awaited<ReturnType<typeof graphql>>) => {
+  const error = result.errors?.[0];
+  if (!error) throw new Error("Expected a GraphQL error");
+  return JSON.parse(JSON.stringify(formatError(error.toJSON(), error)));
 };
 
 /**
@@ -629,8 +657,111 @@ describe("one linked bank on REST, MCP and GraphQL", () => {
         await expect(f.mcp(id)).rejects.toMatchObject({
           data: { code: "FORBIDDEN" },
         });
+        // GraphQL names no ledger; a pinned credential is held to its pin.
+        expect(gqlCode(await f.gql(id))).toBe("FORBIDDEN");
       }
       expect(f.getById).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
+});
+
+/**
+ * GraphQL `getPlaidItem` names no ledger. For every caller a missing id and
+ * another user's bank answer alike, naming neither that user nor their
+ * ledger, and a pinned key is held to its pin. So does its sync when the
+ * ledger is sent blank.
+ */
+describe("a bank id on GraphQL, which names no ledger", () => {
+  const session: Identity = {
+    userId: "usr_alice",
+    method: "session",
+    scopes: new Set(),
+    tokenId: "tok_session",
+  };
+  const unpinnedKey: Identity = {
+    userId: "usr_alice",
+    method: "apikey",
+    scopes: new Set(["ledger.read", "ledger.write", "ledger.admin"]),
+    tokenId: "tok_key",
+  };
+  const pinnedKey: Identity = {
+    ...unpinnedKey,
+    tokenId: "tok_pinned",
+    ledgerScope: "alice/main",
+  };
+  const CALLERS = [
+    ["a session", session],
+    ["an unpinned key", unpinnedKey],
+    ["a pinned key", pinnedKey],
+  ] as const;
+  // Another user's bank on the caller's ledger, and on that user's own.
+  const FOREIGN = ["pitm_bob", "pitm_elsewhere"];
+  const NAMES_FOREIGN_OWNER = /usr_bob|bob(\/|%2F)private/i;
+
+  it.each(CALLERS)(
+    "answers %s the same for a missing id and another user's bank",
+    async (_caller, identity) => {
+      const f = await fixture(identity);
+      try {
+        const missing = gqlFormatted(await f.gql("pitm_missing"));
+        expect(missing).toMatchObject({
+          message: "Bank connection not found",
+          extensions: { code: "NOT_FOUND", hint: BANK_NOT_FOUND_HINT },
+        });
+        for (const id of FOREIGN) {
+          const foreign = gqlFormatted(await f.gql(id));
+          expect(foreign).toEqual(missing);
+          expect(JSON.stringify(foreign)).not.toMatch(NAMES_FOREIGN_OWNER);
+        }
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it.each(CALLERS)(
+    "syncs nothing for %s with a blank ledger, answering a missing id and another user's bank alike",
+    async (_caller, identity) => {
+      const f = await fixture(identity);
+      try {
+        const missing = gqlFormatted(
+          await f.gqlSyncBlankLedger("pitm_missing"),
+        );
+        expect(missing.extensions.code).toBe("NOT_FOUND");
+        for (const id of FOREIGN) {
+          const foreign = gqlFormatted(await f.gqlSyncBlankLedger(id));
+          expect(foreign).toEqual(missing);
+          expect(JSON.stringify(foreign)).not.toMatch(NAMES_FOREIGN_OWNER);
+        }
+        expect(f.getById).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it("still returns the caller's own bank on any of its ledgers", async () => {
+    for (const identity of [session, unpinnedKey]) {
+      const f = await fixture(identity);
+      try {
+        for (const id of ["pitm_main", "pitm_other"]) {
+          expect((await f.gql(id)).data).toEqual({ getPlaidItem: { id } });
+        }
+      } finally {
+        await f.close();
+      }
+    }
+    const f = await fixture(pinnedKey);
+    try {
+      expect((await f.gql("pitm_main")).data).toEqual({
+        getPlaidItem: { id: "pitm_main" },
+      });
+      // Its own bank on a ledger the pin does not reach reads as missing.
+      expect(gqlFormatted(await f.gql("pitm_other"))).toEqual(
+        gqlFormatted(await f.gql("pitm_missing")),
+      );
     } finally {
       await f.close();
     }

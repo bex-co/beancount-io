@@ -105,7 +105,7 @@ export interface IPlaidSyncService {
     identity: Identity,
     itemId: string,
     syncType: "manual",
-    ledgerId?: string,
+    ledgerId: string,
     dryRun?: boolean,
   ): Promise<PlaidSyncResult>;
   syncItemTransactionsInBackground(
@@ -297,23 +297,16 @@ export class PlaidSyncService implements IPlaidSyncService {
     identity: Identity,
     itemId: string,
     syncType: "manual",
-    ledgerId?: string,
+    ledgerId: string,
     dryRun = false,
   ): Promise<PlaidSyncResult> {
     assertBankId(itemId, "itemId"); // w23-routine/218, w1/189
-    let authorizedLedgerId = ledgerId;
-    if (!authorizedLedgerId) {
-      const item = await this.models.plaidItem.getById(this.db, itemId);
-      if (!item) throw new BadUserInputError("Plaid Item not found");
-      if (item.userId !== identity.userId) {
-        throw new BadUserInputError("Unauthorized access to Plaid Item");
-      }
-      authorizedLedgerId = await this.resolveLedgerId(item.ledgerRepoId);
-    }
+    // Authorized against the ledger the caller names, before any lookup, as
+    // every other bank operation is.
     const { ledgerRepoId } = await this.authorizeBankAction(
       identity,
       AUTHORIZATION_ACTIONS.BANK_TRANSACTIONS_SYNC,
-      authorizedLedgerId,
+      ledgerId,
       itemId,
     );
     const lockKey = LOCK_KEYS.PLAID.syncTransactions(itemId);

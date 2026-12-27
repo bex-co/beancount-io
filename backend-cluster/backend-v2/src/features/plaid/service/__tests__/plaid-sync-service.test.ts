@@ -291,6 +291,7 @@ describe("PlaidSyncService", () => {
         systemIdentity(userId),
         itemId,
         "manual",
+        "owner/ledger",
       );
 
       expect(mockPlaidAccountModel.create).toHaveBeenCalledWith(
@@ -319,6 +320,7 @@ describe("PlaidSyncService", () => {
         systemIdentity(userId),
         itemId,
         "manual",
+        "owner/ledger",
       );
 
       expect(result.success).toBe(true);
@@ -380,6 +382,7 @@ describe("PlaidSyncService", () => {
         systemIdentity(userId),
         itemId,
         "manual",
+        "owner/ledger",
       );
 
       expect(result.success).toBe(true);
@@ -402,7 +405,12 @@ describe("PlaidSyncService", () => {
       mockPlaidSyncLogModel.create.mockResolvedValue({ id: "log_1" });
 
       await expect(
-        service.syncItemTransactions(systemIdentity(userId), itemId, "manual"),
+        service.syncItemTransactions(
+          systemIdentity(userId),
+          itemId,
+          "manual",
+          "owner/ledger",
+        ),
       ).rejects.toThrow("Plaid Item not found");
     });
 
@@ -440,23 +448,11 @@ describe("PlaidSyncService", () => {
           systemIdentity(userId),
           itemId,
           "manual",
-          undefined,
+          "owner/ledger",
           true,
         ),
       ).rejects.toBeInstanceOf(BankLoginRequiredError);
       expect(mockPlaidSyncLogModel.create).not.toHaveBeenCalled();
-    });
-
-    it("should throw when user is unauthorized", async () => {
-      mockPlaidItemModel.getById.mockResolvedValue({
-        ...mockItem,
-        userId: "other-user",
-      });
-      mockPlaidSyncLogModel.create.mockResolvedValue({ id: "log_1" });
-
-      await expect(
-        service.syncItemTransactions(systemIdentity(userId), itemId, "manual"),
-      ).rejects.toThrow("Unauthorized access to Plaid Item");
     });
 
     it("should throw when item is not active", async () => {
@@ -467,7 +463,12 @@ describe("PlaidSyncService", () => {
       mockPlaidSyncLogModel.create.mockResolvedValue({ id: "log_1" });
 
       const refusal = await service
-        .syncItemTransactions(systemIdentity(userId), itemId, "manual")
+        .syncItemTransactions(
+          systemIdentity(userId),
+          itemId,
+          "manual",
+          "owner/ledger",
+        )
         .catch((error: unknown) => error);
       expect(refusal).toBeInstanceOf(BadUserInputError);
       expect(refusal).not.toBeInstanceOf(BankLoginRequiredError);
@@ -484,7 +485,12 @@ describe("PlaidSyncService", () => {
       mockPlaidSyncLogModel.create.mockResolvedValue({ id: "log_1" });
 
       await expect(
-        service.syncItemTransactions(systemIdentity(userId), itemId, "manual"),
+        service.syncItemTransactions(
+          systemIdentity(userId),
+          itemId,
+          "manual",
+          "owner/ledger",
+        ),
       ).rejects.toMatchObject({
         category: "BAD_USER_INPUT",
         metadata: { reasonCode: "BANK_LOGIN_REQUIRED" },

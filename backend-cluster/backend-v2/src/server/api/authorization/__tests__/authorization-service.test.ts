@@ -18,6 +18,7 @@ import {
   tempAssetResource,
   type AuthorizationAction,
   type AuthorizationResource,
+  type AuthorizationTarget,
   type IRelationshipEvaluator,
   type RelationshipCheck,
   plaidBackgroundPrincipal,
@@ -1944,6 +1945,70 @@ describe("AuthorizationService", () => {
       category: ErrorCategory.NOT_FOUND,
       message: "Bank connection not found",
       metadata: { hint: BANK_NOT_FOUND_HINT },
+    });
+  });
+
+  // A concealed refusal reads exactly as the miss it stands in for.
+  it.each<[string, AuthorizationAction, AuthorizationTarget, unknown]>([
+    [
+      "ledger",
+      AUTHORIZATION_ACTIONS.LEDGER_METADATA_READ,
+      ledgerResource("bob/private"),
+      undefined,
+    ],
+    [
+      "bank connection",
+      AUTHORIZATION_ACTIONS.BANK_CONNECTION_READ,
+      bankConnectionResource("bob/private", "pitm_1"),
+      { hint: BANK_NOT_FOUND_HINT },
+    ],
+    [
+      "temporary asset",
+      AUTHORIZATION_ACTIONS.ASSISTED_RECEIPT_PARSE,
+      [
+        tempAssetResource("tmp/usr_bob/receipt.pdf"),
+        ledgerResource("alice/main"),
+      ],
+      { hint: TEMP_ASSET_NOT_FOUND_HINT },
+    ],
+  ])(
+    "carries nothing but its hint when it conceals a %s",
+    async (_type, action, resource, metadata) => {
+      const denied = await new AuthorizationService({
+        check: async () => false,
+      })
+        .authorizeOrThrow({
+          principal: identity("oauth", "usr_alice", [
+            "ledger.read",
+            "ledger.write",
+            "ledger.admin",
+          ]),
+          action,
+          resource,
+        })
+        .catch((error: unknown) => error);
+      expect(denied).toBeInstanceOf(AuthorizationDeniedError);
+      expect(denied).toMatchObject({ category: ErrorCategory.NOT_FOUND });
+      expect((denied as AuthorizationDeniedError).metadata).toEqual(metadata);
+    },
+  );
+
+  it("still says why when it refuses openly", async () => {
+    const denied = await new AuthorizationService({ check: async () => false })
+      .authorizeOrThrow({
+        principal: identity("oauth", "usr_alice", ["ledger.read"]),
+        action: AUTHORIZATION_ACTIONS.USER_PROFILE_READ,
+        resource: userResource("usr_bob"),
+      })
+      .catch((error: unknown) => error);
+    expect(denied).toMatchObject({
+      category: ErrorCategory.FORBIDDEN,
+      metadata: {
+        action: AUTHORIZATION_ACTIONS.USER_PROFILE_READ,
+        resource: userResource("usr_bob"),
+        reason: "relationship_denied",
+        resourceType: "user",
+      },
     });
   });
 

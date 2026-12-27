@@ -404,18 +404,16 @@ describe("ledger metadata when the owner account is missing", () => {
     try {
       const rest = await f.rest("alice/main");
       expect(rest.status).toBe(404);
-      expect(await rest.json()).toMatchObject({
-        error: {
-          code: "NOT_FOUND",
-          metadata: { reason: "relationship_denied" },
-        },
+      // Exactly the miss it stands in for.
+      expect(await rest.json()).toEqual({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "Ledger not found" },
       });
       const gql = await f.gql('getLedger(ledgerId: "alice/main")');
       const error = gql.errors?.[0];
       expect(error).toBeDefined();
-      expect(formatError(error!.toJSON(), error!).extensions).toMatchObject({
+      expect(formatError(error!.toJSON(), error!).extensions).toEqual({
         code: "NOT_FOUND",
-        reason: "relationship_denied",
       });
       await expect(
         f.client.readResource({ uri: "beancount://alice/main/metadata" }),

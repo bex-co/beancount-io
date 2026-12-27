@@ -1093,22 +1093,27 @@ export class AuthorizationDeniedError extends DomainError {
       typeof decision.resource === "string"
         ? parseAuthorizationResource(decision.resource)
         : undefined;
+    const hint = hintFor(decision, concealed);
     super(
       concealed?.category ?? ErrorCategory.FORBIDDEN,
       concealed?.message ?? decision.message,
-      {
-        action: decision.action,
-        ...(parsedResource?.type !== "temp_asset" && parsedResource
-          ? { resource: decision.resource }
-          : {}),
-        reason: decision.reason,
-        ...(decision.failedResourceType && {
-          resourceType: decision.failedResourceType,
-        }),
-        ...(hintFor(decision, concealed) !== undefined && {
-          hint: hintFor(decision, concealed),
-        }),
-      },
+      // A concealed refusal reads exactly as the miss it stands in for, so it
+      // carries nothing but its hint.
+      concealed
+        ? hint !== undefined
+          ? { hint }
+          : undefined
+        : {
+            action: decision.action,
+            ...(parsedResource?.type !== "temp_asset" && parsedResource
+              ? { resource: decision.resource }
+              : {}),
+            reason: decision.reason,
+            ...(decision.failedResourceType && {
+              resourceType: decision.failedResourceType,
+            }),
+            ...(hint !== undefined && { hint }),
+          },
     );
   }
 }
