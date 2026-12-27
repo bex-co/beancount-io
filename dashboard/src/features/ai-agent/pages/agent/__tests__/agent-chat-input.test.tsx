@@ -42,6 +42,29 @@ describe("AgentChatInput type-to-focus", () => {
     );
   });
 
+  it("grows with its draft and stops at 120px", () => {
+    const scrollHeight = vi
+      .spyOn(Element.prototype, "scrollHeight", "get")
+      .mockImplementation(function (this: Element) {
+        return this instanceof HTMLTextAreaElement
+          ? 24 * this.value.split("\n").length
+          : 0;
+      });
+    try {
+      render(<AgentChatInputHarness />);
+      const textarea = screen.getByPlaceholderText("Ask anything");
+      expect(textarea.style.height).toBe("24px");
+
+      fireEvent.change(textarea, { target: { value: "a\nb\nc" } });
+      expect(textarea.style.height).toBe("72px");
+
+      fireEvent.change(textarea, { target: { value: "a\n".repeat(9) } });
+      expect(textarea.style.height).toBe("120px");
+    } finally {
+      scrollHeight.mockRestore();
+    }
+  });
+
   it("autofocuses the composer on mount", () => {
     render(<AgentChatInputHarness />);
 

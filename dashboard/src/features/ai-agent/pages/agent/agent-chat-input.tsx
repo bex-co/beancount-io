@@ -173,7 +173,7 @@ export function AgentChatInput({
         120,
       )}px`;
     }
-  }, [value]);
+  }, [textareaRef, value]);
 
   useEffect(() => {
     const handleGlobalTyping = (event: KeyboardEvent) => {
