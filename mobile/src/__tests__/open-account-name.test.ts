@@ -367,7 +367,7 @@ describe("typedSubPathIssue", () => {
     ).toBe(true);
     expect(source.includes("openAccountSubmitState({")).toBe(true);
     expect(source.includes("openAccounts: meta?.accounts,")).toBe(true);
-    expect(source.includes("busy: loading,")).toBe(true);
+    expect(source.includes("busy: loading || saved,")).toBe(true);
     expect(source.includes("onSubmitEditing={handleSubmit}")).toBe(true);
     expect(source.includes("const showsPreview = nameOk && !alreadyOpen")).toBe(
       true,
@@ -435,10 +435,14 @@ describe("openAccountSubmitState", () => {
       canSubmit: false,
       alreadyOpen: false,
     });
-    expect(state("Assets:Bank:Savings", { busy: true })).toEqual({
-      canSubmit: false,
-      alreadyOpen: false,
-    });
+    // Listed by now or not: the new account is read back before the form
+    // closes (w23-routine/562).
+    for (const account of ["Assets:Bank:Savings", "Assets:Bank:Checking"]) {
+      expect(state(account, { busy: true })).toEqual({
+        canSubmit: false,
+        alreadyOpen: false,
+      });
+    }
   });
 });
 

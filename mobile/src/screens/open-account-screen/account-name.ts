@@ -308,7 +308,8 @@ export function ledgerSpelling(
  * the ledger ("Duplicate open directive"), so the ledger's accounts must be
  * known first: until they load, a new name cannot be told from an existing
  * one. Beancount account names are case-sensitive, so only an exact match is
- * a duplicate (w0/037).
+ * a duplicate (w0/037). While the form is busy a match is its own new account,
+ * read back before the form closes, not a duplicate (w23-routine/562).
  */
 export function openAccountSubmitState(input: {
   /** The composed name, as "Will be created as" shows it. */
@@ -322,6 +323,7 @@ export function openAccountSubmitState(input: {
 }): { canSubmit: boolean; alreadyOpen: boolean } {
   const alreadyOpen =
     input.nameOk &&
+    !input.busy &&
     ledgerSpelling(input.account, input.openAccounts) !== undefined;
   return {
     alreadyOpen,

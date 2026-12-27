@@ -376,7 +376,7 @@ export function OpenAccountScreenComponent(): JSX.Element {
     account,
     nameOk,
     openAccounts: meta?.accounts,
-    busy: loading,
+    busy: loading || saved,
   });
   const { alreadyOpen } = submitState;
   const closeDates = useAccountCloseDates(ledgerId);

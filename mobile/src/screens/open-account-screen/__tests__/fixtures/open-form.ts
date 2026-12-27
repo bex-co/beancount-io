@@ -2,6 +2,7 @@ import { I18n } from "i18n-js";
 import type { RootNames } from "../../../../common/account-root";
 import type { AccountLine } from "../../../../common/account-util";
 import {
+  heldWrite,
   loadScreen,
   type Node,
 } from "../../../../common/__tests__/fixtures/render-screen";
@@ -10,7 +11,7 @@ import { en } from "../../../../translations/en";
 /**
  * Runs the real Open Account screen on a prefilled name, in a ledger that has
  * `accounts`, with any other route `params`. A save is recorded in `sent` and
- * refused, so the form stays.
+ * refused, so the form stays, unless the test holds it (`holdSave`).
  */
 export function openForm(
   prefill: string,
@@ -24,6 +25,8 @@ export function openForm(
   i18n.locale = "en";
   const sent: { account: string }[] = [];
   let asksBeforeBack = false;
+  const held = heldWrite<{ ok: boolean; message?: string }>();
+  let holdsSave = false;
   const screen = loadScreen({
     file: "screens/open-account-screen/open-account-screen.tsx",
     component: "OpenAccountScreenComponent",
@@ -60,9 +63,9 @@ export function openForm(
         useSingleEntryWrite: () => ({
           writeEntry: async (input: { account: string }) => {
             sent.push(input);
-            return { ok: false, message: "Refused" };
+            return holdsSave ? held.run() : { ok: false, message: "Refused" };
           },
-          loading: false,
+          loading: held.writing,
         }),
       },
       "@/common/hooks/use-unsaved-changes-guard": {
@@ -188,5 +191,10 @@ export function openForm(
     tree: () => screen.render(),
     canSubmit: () => !done().props.disabled,
     pressDone: () => done().props.onPress() as Promise<void>,
+    /** Leaves the next save on its way until the test settles it. */
+    holdSave: () => {
+      holdsSave = true;
+      return held;
+    },
   };
 }
