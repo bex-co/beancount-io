@@ -327,6 +327,12 @@ const ENGINE_GAPS: ReadonlyArray<{ match: RegExp; supported: string }> = [
     match: /ROOT second arg must be a non-negative integer/,
     supported: `Stock drops that many components from the end. Nest parent() once for each component to drop.`,
   },
+  {
+    // In a row, then in HAVING (w31-routine/651).
+    match: /negation requires numeric value|Cannot negate non-numeric value/,
+    supported:
+      "A minus takes only a number here, and refuses the whole query where one row reads NULL (cost_number without a cost, number(price) without a price) or holds an amount, position or inventory. neg(x) answers all of these, NULL as NULL: write neg(cost_number) for -cost_number.",
+  },
 ];
 
 /** Each failing balance assertion's difference, by its discrepancy key. */

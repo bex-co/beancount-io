@@ -706,37 +706,14 @@ once the raw engine answers NULL itself; then this section goes.
 
 Stock beanquery reads `-x` as NULL on a row where `x` is NULL. Without a cost
 or a price, `cost_number`, `number(price)` and the numbers computed from them
-read NULL, so `SELECT -cost_number` answers NULL on each cash posting beside
-the lots. The pinned engine refuses the whole query at the first such row
+read NULL. The engine refuses the whole query at the first such row
 (`type error: negation requires numeric value`, in `HAVING` `Cannot negate
-non-numeric value`), while its `neg()` reads NULL as NULL and answers every
-number as its minus does: an integer stays an integer, and a zero keeps the
-sign the minus gives it. So a text the engine refuses for a minus runs again
-with each unary minus of a name, a call or a parenthesized expression as
-`neg(…)`, in every clause, with the other rewrites kept and the column names
-of the query as written (`stock-null-negation.ts`, w31-routine/651):
-
-- A minus binds before `*`, `/` and `%` on both engines, so `-cost_number * 2`
-  runs as `neg(cost_number) * 2` and `--x` as `neg(neg(x))`.
-- Only a text the engine refuses runs again. Its minus reads an alias in
-  `HAVING` (`HAVING -s > 0`), where stock refuses the alias, and `neg(s)` does
-  not, so a query it answers keeps its text.
-- A minus of a literal (a number, a string, NULL, TRUE, FALSE) stays as
-  written, and so does one the scan cannot place (a keyword or `+` after the
-  sign, a subquery, an operand followed by `.`, `[` or `(`, more than eight
-  signs in a row). TRUE and FALSE stay refused, where stock reads `-1` and
-  `0`.
-- When the text it runs again is refused too, the query reports that refusal
-  (`UPPER expects a string`), not the minus.
-
-`neg()` also negates an amount, a position and an inventory, which stock's
-minus refuses (`operator "neg(amount)" not supported`), so
-`-units(position)` answers here: a superset of stock, allowlisted as
-`null-negation-amount`. `sum(-cost_number)` of a group whose values are all
-NULL reads `0`, as in stock (see "BQL `sum()` of NULLs"). The BQL oracle
-pins the answers (`source: w31-routine/651`), and `yarn verify:rustledger`
-fails its "minus of NULL" check once the raw engine reads a minus of NULL as
-NULL itself; then this section goes.
+non-numeric value`), and does the same for a minus of an amount, a position or
+an inventory, which stock refuses too. Its `neg()` answers all of these, NULL
+as NULL, so the refusal names it (`ENGINE_GAPS` in `ledger-shell-service.ts`,
+w31-routine/651): write `neg(cost_number)` for `-cost_number`. The service does
+not rewrite the query. `yarn verify:rustledger` fails once the engine reads a
+minus of NULL as NULL itself; then the entry and this section go.
 
 ## BQL `sum()` of NULLs
 

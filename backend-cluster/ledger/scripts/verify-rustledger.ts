@@ -8409,6 +8409,62 @@ async function verifyStrictNullArguments(): Promise<void> {
   }
 }
 
+/**
+ * The engine refuses a query for a minus of a NULL or of an amount, a position
+ * or an inventory; the refusal names `neg()` (`ENGINE_GAPS`, w31-routine/651).
+ * Red once it reads a minus of NULL as NULL, as stock does: drop that entry.
+ */
+async function verifyRefusedMinus(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Assets:Broker",
+      '2026-01-02 * "Buy"',
+      "  Assets:Broker  2 QAVT {100.00 USD}",
+      "  Assets:Cash  -200.00 USD",
+      "",
+    ].join("\n"),
+  };
+  const ask = async (query: string) => {
+    const answer = await queryLedgerFilesResult(files, "main.bean", query);
+    return answer.errors.length > 0
+      ? answer.errors.map(({ message }) => message)
+      : (JSON.parse(JSON.stringify(answer.rows)) as unknown);
+  };
+  const having = (minus: string) =>
+    `SELECT account GROUP BY account HAVING ${minus} < 0 ORDER BY account`;
+  for (const [minus, neg, refused, rows] of [
+    [
+      "SELECT -cost_number ORDER BY account",
+      "SELECT neg(cost_number) ORDER BY account",
+      "negation requires numeric value",
+      [["-100.00"], [null]],
+    ],
+    [
+      "SELECT -units(position) ORDER BY account",
+      "SELECT neg(units(position)) ORDER BY account",
+      "negation requires numeric value",
+      [
+        [{ number: "-2", currency: "QAVT" }],
+        [{ number: "200.00", currency: "USD" }],
+      ],
+    ],
+    [
+      having("-max(cost_number)"),
+      having("neg(max(cost_number))"),
+      "Cannot negate non-numeric value",
+      [["Assets:Broker"]],
+    ],
+  ] as const) {
+    deepStrictEqual(
+      await ask(minus),
+      [`Query execution error: type error: ${refused}`],
+      `the engine no longer refuses "${minus}" in the words ENGINE_GAPS matches, so that entry may be removable`,
+    );
+    deepStrictEqual(await ask(neg), rows, `"${neg}" answers`);
+  }
+}
+
 async function verifyEntryTolerances(): Promise<void> {
   // w21/648: the entries precheck balances a transaction as the engine does,
   // on the cases where Beancount and rustledger agree.
@@ -8799,6 +8855,7 @@ const CHECKS: Check[] = [
   verifyInventoryArguments,
   verifyQualifiedPluginNames,
   verifyStrictNullArguments,
+  verifyRefusedMinus,
   verifyEntryTolerances,
   verifyRoutedToleranceDefaults,
   verifyHeadingQuotes,

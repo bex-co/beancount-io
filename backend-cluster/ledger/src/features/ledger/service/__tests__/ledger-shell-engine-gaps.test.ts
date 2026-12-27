@@ -68,6 +68,15 @@ beforeEach(() => {
 });
 
 describe("refusals for BQL forms this engine does not accept", () => {
+  it.each([
+    "Query execution error: type error: negation requires numeric value",
+    "Query execution error: type error: Cannot negate non-numeric value",
+  ])("names neg() for a minus it refuses: %s", async (engineMessage) => {
+    const message = await refusal(engineMessage);
+    expect(message).toContain(engineMessage);
+    expect(message).toContain("write neg(cost_number) for -cost_number");
+  });
+
   it("leaves any other refusal as the engine wrote it", async () => {
     expect(await refusal("syntax error at SELEKT")).toBe(
       "Invalid BQL query: syntax error at SELEKT",
