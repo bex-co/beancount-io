@@ -108,12 +108,13 @@ jobs:
 
       - name: Verify the sdist carries the lock
         # The Homebrew formula installs from this file; an sdist without it
-        # would publish fine and then fail every brew install.
+        # would publish fine and then fail every brew install. tar itself fails
+        # for a file that is not there; a pipe into `grep -q` could fail for one
+        # that is, once the shell has pipefail.
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          tar -tzf "dist/beancount_io-$VERSION.tar.gz" \
-            | grep -qx "beancount_io-$VERSION/requirements.lock" || {
+          tar -tzf "dist/beancount_io-$VERSION.tar.gz" "beancount_io-$VERSION/requirements.lock" || {
             echo "::error::requirements.lock is missing from the sdist"
             exit 1
           }

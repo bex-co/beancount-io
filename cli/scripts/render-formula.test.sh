@@ -89,13 +89,15 @@ fi
 
 # The steps are serialised when the formula loads, so `Formula[...]` lookups are
 # unavailable there; dependencies have to be reached through their opt paths.
+# The body is not piped into grep: `grep -q` leaves at the first match, and with
+# pipefail the writer's SIGPIPE would then count as "not found".
 steps_body="$(awk '/post_install_steps do/,/^  end$/' "$formula" | grep -v '^[[:space:]]*#')"
-if printf '%s' "$steps_body" | grep -q 'Formula\['; then
+if grep -q 'Formula\[' <<<"$steps_body"; then
   fail "post_install_steps cannot resolve Formula[...] at run time"
 else
   pass "post_install_steps addresses dependencies without Formula[...]"
 fi
-if printf '%s' "$steps_body" | grep -q '{{HOMEBREW_PREFIX}}/opt/uv/bin/uv'; then
+if grep -q '{{HOMEBREW_PREFIX}}/opt/uv/bin/uv' <<<"$steps_body"; then
   pass "post_install_steps runs uv from its opt path"
 else
   fail "post_install_steps must run uv from {{HOMEBREW_PREFIX}}/opt/uv/bin/uv"
