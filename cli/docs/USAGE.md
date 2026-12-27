@@ -2413,6 +2413,28 @@ assertion day's own postings bring are not missing: a closing balance beside
 lots is refused for its date (exit **2**), as one in cash is, and `--force` then
 gives the `add transaction` for units the account did hold before that day. A
 currency held without cost, such as cash in a brokerage account, pads as usual.
+
+A balance assertion in a currency counts only that currency, not what else the
+account holds. A retirement or brokerage statement leads with a total in money,
+and `922.50 USD` asserted on an account that holds 20.500 VFIFX and no cash is
+`922.50 too little`. When the amount is what the account's units are worth, alone
+or together with its cash, the failure says so and gives the `add balance` to run
+instead, one for each commodity in each account that holds it, such as
+`--amount '20.500 VFIFX'`. A pad would put that amount of cash beside the units
+and count their value twice, so `--pad-from`, and a pad already in the ledger,
+refuse it (exit **2**) with the same commands, unless you pass `--force`. The
+units are valued as the reports value them, at the latest price by the
+assertion's day or the day before it, or at cost, and the amount may be off by
+the rounding of each holding to the cent or by the assertion's own tolerance.
+When the ledger has no price for the statement's day and the amount gives one, an
+`add price` command follows. A pad to any other amount is written. If the account
+held units and none of that currency before, a warning says so, with the
+assertions to write if the amount is what the statement says the units are worth;
+a failed assertion says it too, before the usual advice. A currency is not a
+holding here, with a cost (`100 EUR {1.10 USD}`) or without one, and units with
+neither a cost nor a price are left out. `bea import` judges a `balance` by the
+same rule.
+
 Under `--json` every `add balance` answer has one layout: `directive` is the
 assertion and `pad` the inserted pad (or `null` when none was written), each in
 the shape `list balance` and `list pad` return, beside `written`, `duplicate`

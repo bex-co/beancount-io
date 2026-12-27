@@ -354,8 +354,8 @@ def add_balance(
         typer.Option(
             "--force",
             help="Record the day's existing number again at another precision or tolerance (a different number "
-            "means correcting the existing assertion), or pad to an amount whose sign is refused or that the "
-            "assertion day's own transactions reach",
+            "means correcting the existing assertion), or pad to an amount whose sign is refused, that the "
+            "assertion day's own transactions reach, or that is what the account's holdings are worth",
         ),
     ] = False,
     pad_from: Annotated[

@@ -3984,13 +3984,15 @@ def _misstated_balances(
     it hold: one the importer returns beside it, or one waiting in the ledger.
     Then 520.00 owed was padded by 1,040.00 and counted toward net worth, or
     the closing day's own transactions were counted twice, exit 0. The rows are
-    judged as `add balance` judges its figure (`misstated_balances`).
+    judged as `add balance` judges its figure (`misstated_balances`), which may
+    also be what the account's holdings are worth, not cash (w1/766).
 
     The balance is read from the ledger as the import would leave it. That
     load is made only for a row a pad may fill that is a positive figure
-    on a liability or income account, or whose account a transaction moves on
-    the assertion's own day. A pad row left with nothing to fill is refused
-    with the balance it was for.
+    on a liability or income account, whose account a transaction moves on
+    the assertion's own day, or is an asset account that another commodity was
+    posted to. A pad row left with nothing to fill is refused with the balance
+    it was for.
     """
     from beancount.core.data import Balance, Pad, Transaction
 
@@ -4014,14 +4016,27 @@ def _misstated_balances(
         if isinstance(entry, Transaction) and entry.date in days
         for name, currency in _entry_accounts(entry)
     ]
+    assets = f"{ledger_roots(options)[0]}:"
+    held = {
+        (f"{name}:", currency)
+        for entry in (before if judged else ())
+        if isinstance(entry, Transaction)
+        for name, currency in _entry_accounts(entry)
+        if name.startswith(assets)
+    }
 
     def suspect(balance: Any) -> bool:
         currency = balance.amount.currency
-        return ledger_write.unsigned_credit_note(
-            balance.account, balance.amount.number, Decimal(0), currency, balance.tolerance, options
-        ) is not None or any(
-            day == balance.date and name.startswith(f"{balance.account}:") and moved in (None, currency)
-            for day, name, moved in moves
+        return (
+            ledger_write.unsigned_credit_note(
+                balance.account, balance.amount.number, Decimal(0), currency, balance.tolerance, options
+            )
+            is not None
+            or any(
+                day == balance.date and name.startswith(f"{balance.account}:") and moved in (None, currency)
+                for day, name, moved in moves
+            )
+            or any(name.startswith(f"{balance.account}:") and unit not in (None, currency) for name, unit in held)
         )
 
     if not any(map(suspect, judged.values())):
@@ -4063,7 +4078,9 @@ def _misstated_reason(item: MisstatedBalance, staged: bool, *, ledger: Path) -> 
     pad_row = _import_row(pad)
     where = f"in row {pad_row}" if pad_row is not None else f"at {pad.meta.get('filename')}:{pad.meta.get('lineno')}"
     remedy = f"Have the importer return {figure.amount}"
-    if figure.date != balance.date:
+    if figure.beside is not None:
+        remedy = f"Have the importer return {figure.beside.directives()} instead"
+    elif figure.date != balance.date:
         remedy += f" dated {figure.date} (the following day)"
     forced = ["--date", balance.date.isoformat(), "--account", balance.account, "--amount", item.asserted]
     left_out = "this row"

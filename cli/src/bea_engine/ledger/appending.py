@@ -232,10 +232,10 @@ class _PaddedBalances:
 
         figure, own_pad = item.figure, id(item.pad) in self._added_pads
         path, line = self._place(item.pad)
-        remedy = (
-            f"Propose the text again with `{figure.date} balance {figure.balance.account} {figure.amount}` "
-            "in place of that balance"
-        )
+        met = f"`{figure.date} balance {figure.balance.account} {figure.amount}`"
+        if figure.beside is not None:
+            met = figure.beside.directives()
+        remedy = f"Propose the text again with {met} in place of that balance"
         if item.unused and own_pad:
             remedy += f" and without that pad: {PAD_LEFT_UNUSED}"
         elif item.unused:

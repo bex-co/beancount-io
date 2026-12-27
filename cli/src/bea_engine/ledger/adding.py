@@ -50,6 +50,7 @@ from bea_engine.amounts import (
 from bea_engine.include_glob import typed_backslash
 from bea_engine.ledger import unheld_lots, write, writer
 from bea_engine.ledger.text import (
+    bea_command,
     checked_operating_currencies,
     folder_document_refusal,
     is_commodity,
@@ -1393,6 +1394,14 @@ def _balance(
             if at_cost is not None:
                 raise at_cost
         if not request.get("force"):
+            if cover is not None and pads_fill_assertions(before_options):
+                # Before the used pad's refusal, which leads to --pad-from (w1/766).
+                _refuse_unless_refused(
+                    _holdings_figure_refusal(
+                        before, asserted, held, before_options, file, into, cover=cover, staged=staged_pad
+                    ),
+                    asserted,
+                )
             _refuse_used_pad_fill(before, date, account, number, currency, tolerance, before_options, cover)
         if (
             cover is not None
@@ -1408,7 +1417,9 @@ def _balance(
                     or _closing_day_refusal(before, asserted, held, before_options, cover=cover, staged=staged_pad),
                     asserted,
                 )
-            flipped = _padded_sign_warning(asserted, held, before_options)
+            flipped = _padded_sign_warning(asserted, held, before_options) or _padded_beside_warning(
+                before, asserted, held, before_options, bea_command(file), str(into or "")
+            )
         unchecked = _unchecked_assertion_warning(before, before_options, asserted, cover)
         # The snapshot the checks above read: a writer that landed since then
         # is a conflict, not a second assertion appended beside it (w5/115).
@@ -1451,7 +1462,9 @@ def _balance(
         same_day = _closing_day_refusal(before, entries[1], held, before_options)
         if same_day is not None:
             raise same_day
-        unsigned = _unsigned_figure_refusal(before, entries[1], held, before_options)
+        unsigned = _unsigned_figure_refusal(before, entries[1], held, before_options) or _holdings_figure_refusal(
+            before, entries[1], held, before_options, file, into
+        )
     _refuse_unpadded_check(entries[1], held, before_options)
     unpadded = raw_skips(before_options, "beancount.ops.pad")
     alone = _raw_pad_unneeded(before, before_options, entries[0], entries[1], held) if unpadded else None
@@ -1553,7 +1566,9 @@ def _balance(
         if unsigned is not None:
             raise unsigned from None
         inserting = _padding(difference, currency, [*loaded, entries[1]], options)
-        flipped = _padded_sign_warning(entries[1], book, options)
+        flipped = _padded_sign_warning(entries[1], book, options) or _padded_beside_warning(
+            loaded, entries[1], book, options, bea_command(file), str(into or "")
+        )
         return _wrote_assertion_alone(
             f"The existing pad at {pad_at} ({cover.date} from {cover.source_account}) fills this assertion, "
             f"inserting {inserting} {currency}; omitted the pad from --pad-from and wrote the assertion alone.",
@@ -1581,6 +1596,8 @@ def _balance(
     # sign (w5/827). So did a debt whose statement differs from the books (w1/713).
     # A pad that inserts nothing padded nothing: only the sign is said (w1/638).
     flipped = _padded_sign_warning(entries[1], held, before_options, padded=not unpadded, empty_equity=True)
+    if flipped is None and not unpadded:
+        flipped = _padded_beside_warning(before, entries[1], held, before_options, bea_command(file), str(into or ""))
     if flipped is not None:
         warnings = [*warnings, flipped]
     return {
@@ -1815,12 +1832,15 @@ class MetAssertion:
 
     `why` says what is wrong with the figure as asserted: its sign (w1/713), or
     its day (w1/339). `postings` are those of the assertion's day, when they
-    reach the figure.
+    reach the figure. `beside` is set when the figure is what the account's
+    holdings are worth instead (w1/766): `balance` is then the first of the
+    assertions that count them.
     """
 
     why: str
     balance: Any
     postings: list[str]
+    beside: write.HoldingsBeside | None = None
 
     @property
     def amount(self) -> str:
@@ -1992,6 +2012,80 @@ def _unsigned_figure_refusal(
     return protocol.UsageError(f"{sign} Nothing was written.", details=details)
 
 
+def holdings_figure(entries: list[Any], balance: Any, held: Decimal, options: dict[str, Any]) -> MetAssertion | None:
+    """The units to assert when `balance` gives what the account's holdings are worth in money; or None (w1/766).
+
+    `add balance` and `misstated_balances` refuse by it. `entries` and `held`
+    leave out what the pad in question inserts.
+    """
+    if abs(balance.amount.number - held) <= _balance_tolerance(balance, options):
+        return None
+    beside = write.LedgerHoldings(entries, options).beside(balance)
+    if beside is None or beside.worth is None:
+        return None
+    return MetAssertion(beside.why, beside.balances()[0], [], beside)
+
+
+def _holdings_figure_refusal(
+    entries: list[Any],
+    balance: Any,
+    held: Decimal,
+    options: dict[str, Any],
+    file: Path,
+    into: Path | None,
+    *,
+    cover: Any | None = None,
+    staged: bool = False,
+) -> protocol.UsageError | None:
+    """Why a pad must not fill, unforced, a balance that is what the account's holdings are worth; or None (w1/766).
+
+    `cover` is a pad already in the books, which fills a plain assertion the
+    same way. The units asserted instead leave a `staged` one nothing to fill,
+    so that pad is deleted first.
+    """
+    figure = holdings_figure(entries, balance, held, options)
+    if figure is None or figure.beside is None:
+        return None
+    number, currency = balance.amount.number, balance.amount.currency
+    asserted = _balance_amount(number, currency, balance.tolerance)
+    effect = f"insert {_plain(number - held)} {currency} of cash, and {balance.account} would be worth "
+    effect += figure.beside.doubled
+    why, *details = figure.beside.steps(bea_command(file), None if into is None else str(into))
+    if cover is not None:
+        pad_at = f"{cover.meta.get('filename')}:{cover.meta.get('lineno')}"
+        why += f" The pad at {pad_at} ({cover.date} from {cover.source_account}) would {effect}."
+        why += " Pass --force to assert it anyway."
+        if staged:
+            details.insert(0, f"Before asserting the units, delete the pad at {pad_at}: {PAD_LEFT_UNUSED}.")
+    elif pads_fill_assertions(options):
+        why += f" Padding to {asserted} would {effect}. Pass --force to pad anyway."
+    elif not raw_checks_unpadded(options):
+        why += f" Pass --force to assert {asserted} anyway."
+    return protocol.UsageError(f"{why} Nothing was written.", details=details)
+
+
+def _padded_beside_warning(
+    entries: list[Any], balance: Any, held: Decimal, options: dict[str, Any], bea: str | None = None, into: str = ""
+) -> str | None:
+    """What a pad did that put money in an asset account which held only other units before; or None (w1/766).
+
+    The figure may be what a statement says those units are worth, at a price
+    the ledger does not have. An account that held the currency before is an
+    ordinary brokerage account and is told nothing. `bea` leads the commands;
+    without it the assertions are given as directives, as an importer returns them.
+    """
+    beside = write.LedgerHoldings(entries, options).beside(balance)
+    if beside is None or beside.cash_before:
+        return None
+    currency = balance.amount.currency
+    instead = f"{beside.directives()}." if bea is None else "; ".join(beside.commands(bea, into or None))
+    return (
+        f"The pad puts {_plain(balance.amount.number - held)} {currency} of cash beside {beside.listed}: "
+        f"{balance.account} held no {currency} before {balance.date}. If {beside.asserted} is what the statement says "
+        f"those units are worth, take out the pad and this balance, and assert the units instead: {instead}"
+    )
+
+
 def _padded_sign_warning(
     balance: Any,
     held: Decimal,
@@ -2045,6 +2139,8 @@ class MisstatedBalance:
     def why(self, pad: str) -> str:
         """What is wrong with the figure, and what `pad`, as the caller names it, would insert to reach it."""
         pads = f"{pad} ({self.pad.date} from {self.pad.source_account}) would insert {self.inserts}"
+        if (beside := self.figure.beside) is not None:
+            return f"{self.figure.why} The {pads} of cash, and {self.balance.account} would be worth {beside.doubled}."
         if self.figure.amount == self.asserted:
             # The figure is right and its day is wrong (w1/725).
             return f"{self.figure.why}, so the {pads} to reach {self.asserted} and count them twice."
@@ -2054,6 +2150,7 @@ class MisstatedBalance:
     def claim(self) -> str:
         """What is true if the figure is right all the same: `Assets:Bank really holds 480.00 USD …`."""
         when = f" at the start of {self.balance.date}" if self.figure.amount == self.asserted else ""
+        when = " as cash" if self.figure.beside is not None else when
         return f"{self.balance.account} really holds {self.asserted}{when}"
 
     def recorded(self, bea: str = "bea") -> str:
@@ -2082,7 +2179,7 @@ def misstated_balances(
     it is what the write holds next, and the pad is spent on it.
     """
     from beancount.core.amount import Amount
-    from beancount.core.data import Balance, Pad, Posting, Transaction
+    from beancount.core.data import Balance, Open, Pad, Posting, Price, Transaction
     from beancount.core.getters import get_entry_accounts
 
     from bea_engine.query import is_padding, padding_locations
@@ -2090,13 +2187,16 @@ def misstated_balances(
     balances: list[Any] = [entry for entry in entries if isinstance(entry, Balance) and judged(entry)]
     if not balances or not pads_fill_assertions(options):
         return [], []
-    # Read once for each balance below, so only what touches their accounts is kept.
+    # Read once for each balance below, so only what touches their accounts is kept, and the prices.
     prefixes = tuple({f"{balance.account}:" for balance in balances})
     entries = [
         entry
         for entry in entries
-        if isinstance(entry, Balance | Pad | Transaction)
-        and any(f"{name}:".startswith(prefixes) for name in get_entry_accounts(entry))
+        if isinstance(entry, Price)
+        or (
+            isinstance(entry, Balance | Open | Pad | Transaction)
+            and any(f"{name}:".startswith(prefixes) for name in get_entry_accounts(entry))
+        )
     ]
 
     def without(pad: Any, currency: str | None = None) -> list[Any]:
@@ -2121,7 +2221,11 @@ def misstated_balances(
         if abs(gap) <= _balance_tolerance(balance, options):
             entries = unpadded
             continue
-        figure = unsigned_figure(unpadded, balance, held, options) or closing_figure(unpadded, balance, held, options)
+        figure = (
+            unsigned_figure(unpadded, balance, held, options)
+            or closing_figure(unpadded, balance, held, options)
+            or holdings_figure(unpadded, balance, held, options)
+        )
         if figure is not None and not _ledger_needs_pad(entries, added, balance, pad, options):
             refused.append((balance, figure, pad, held, bool(_lots_at_cost(unpadded, account, balance.date, currency))))
             entries = [figure.balance if entry is balance else entry for entry in unpadded]
@@ -2134,7 +2238,10 @@ def misstated_balances(
             ]
             padding = Transaction(pad.meta, pad.date, "P", None, "", frozenset(), frozenset(), legs)
             entries = [*unpadded, padding]
-        if (warning := _padded_sign_warning(balance, held, options, verb="is")) is not None:
+        warning = _padded_sign_warning(balance, held, options, verb="is")
+        if warning is None:
+            warning = _padded_beside_warning(unpadded, balance, held, options)
+        if warning is not None:
             warned.append((balance, warning))
     misstated = [
         MisstatedBalance(balance, figure, pad, held, at_cost, unused=len(without(pad)) == len(entries))
