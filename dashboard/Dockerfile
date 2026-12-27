@@ -48,6 +48,9 @@ ENV PORT=3000
 # Copy built output
 COPY --from=builder /app/.output ./.output
 
+# Serve as the image's unprivileged user; the server only reads .output.
+USER node
+
 EXPOSE 3000
 
 CMD ["node", ".output/server/index.mjs"]

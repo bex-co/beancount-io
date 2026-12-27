@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard the Docker targets' sign-in, CORS and Git wiring, published ports, Redis's peers, migrations and price relay.
+"""Guard the Docker targets' sign-in, CORS and Git wiring, ports, Redis's peers, migrations, price relay and image users.
 
 `deploy/docker` and `deploy/docker-single-psql` are what a self-hoster follows
 step by step, and two settings in them decide whether the mobile app, OAuth
@@ -67,6 +67,14 @@ volume a PostgreSQL service keeps its data in and Gitea's `/data` volume. Each
 (refused on a new install, a warning on one that has stored it); the four that
 backend-v2 itself refuses in production are env-only.
 
+The images every target builds (backend-v2, the ledger and the dashboard,
+checked in the default run) run Node as the base image's unprivileged `node`
+user: the last `USER` of each Dockerfile's final stage is `node`. A final stage
+that runs `corepack enable` sets `COREPACK_HOME` outside `/root` first, so the
+Yarn the build downloads is where `node` looks for it; otherwise the ledger
+tries to download Yarn when it starts, and on the Docker targets it has no
+route out, so it never becomes healthy.
+
     python3 scripts/check-docker-targets.py [target directory ...]
 
 It reads the files as text (the standard library has no YAML parser) and
@@ -84,6 +92,9 @@ PRODUCTION_TARGETS = [ROOT / "deploy" / "docker", ROOT / "deploy" / "docker-sing
 LOCAL_TARGET = ROOT / "deploy" / "docker-mac"
 DEFAULT_TARGETS = [*PRODUCTION_TARGETS, LOCAL_TARGET]
 BLUEPRINT = ROOT / "bex.yaml"
+# The images the targets build, each running Node as the base image's `node` user (uid 1000).
+NODE_IMAGES = ["backend-cluster/backend-v2/Dockerfile", "backend-cluster/ledger/Dockerfile", "dashboard/Dockerfile"]
+RUNTIME_USER = "node"
 NO_BACKEND = "docker-compose.yml: no `environment:` found for the backend-v2 service"
 
 # Caddy reaches Gitea only for its avatar images, on the host its ROOT_URL names.
@@ -523,6 +534,66 @@ def blueprint_problems(blueprint: str) -> list[str]:
     return problems
 
 
+def dockerfile_instructions(dockerfile: str) -> list[tuple[str, str]]:
+    """Each instruction as (KEYWORD, arguments), continuation lines joined and comments dropped."""
+    found: list[tuple[str, str]] = []
+    pending = ""
+    for raw in dockerfile.splitlines():
+        line = raw.strip()
+        if line.startswith("#"):
+            continue
+        pending = f"{pending} {line}".strip()
+        if pending.endswith("\\"):
+            pending = pending[:-1]
+            continue
+        if pending:
+            keyword, _, arguments = pending.partition(" ")
+            found.append((keyword.upper(), arguments.strip()))
+        pending = ""
+    return found
+
+
+def env_pairs(arguments: str) -> dict[str, str]:
+    """An `ENV` instruction's variables: `KEY=value ...`, or the legacy `KEY value`."""
+    words = arguments.split()
+    if words and "=" not in words[0]:
+        return {words[0]: " ".join(words[1:]).strip("'\"")}
+    return {key: value.strip("'\"") for key, _, value in (word.partition("=") for word in words)}
+
+
+def dockerfile_problems(dockerfile: str, name: str) -> list[str]:
+    """The final stage runs as `node`, and sets COREPACK_HOME outside /root before it enables corepack."""
+    stage: list[tuple[str, str]] = []
+    for keyword, arguments in dockerfile_instructions(dockerfile):
+        stage = [] if keyword == "FROM" else [*stage, (keyword, arguments)]
+    user = next((arguments.split(":")[0] for keyword, arguments in reversed(stage) if keyword == "USER"), "root")
+    problems: list[str] = []
+    if user != RUNTIME_USER:
+        problems.append(
+            f"{name}: the final stage runs as {user}; add `USER {RUNTIME_USER}` after "
+            "its last step that needs root, so the service runs as the base image's unprivileged user (uid 1000), "
+            "and `chown node:node` only what it writes"
+        )
+    corepack_home: str | None = None
+    for keyword, arguments in stage:
+        if keyword == "ENV":
+            corepack_home = env_pairs(arguments).get("COREPACK_HOME", corepack_home)
+        elif keyword == "RUN" and "corepack enable" in arguments:
+            if not corepack_home or corepack_home == "/root" or corepack_home.startswith("/root/"):
+                problems.append(
+                    f"{name}: set `ENV COREPACK_HOME` to a path outside /root before `corepack enable` "
+                    f"(found: {corepack_home or 'unset'}); otherwise the Yarn the build downloads is in root's "
+                    f"home, `{RUNTIME_USER}` downloads it again at start, and a service with no route out never "
+                    "starts"
+                )
+            break
+    return problems
+
+
+def node_image_problems() -> list[str]:
+    return [problem for name in NODE_IMAGES for problem in dockerfile_problems((ROOT / name).read_text(), name)]
+
+
 def caddy_lines(caddyfile: str) -> list[tuple[tuple[str, ...], list[str], bool]]:
     """Each comment-free Caddyfile line: the headers of the blocks around it, its tokens, and whether it opens a block.
 
@@ -715,6 +786,13 @@ def main(argv: list[str]) -> int:
                 print(f"  {problem}", file=sys.stderr)
         else:
             print(f"OK: {BLUEPRINT.name} migrates before the API serves and keeps the ledger's price relay off")
+        if problems := node_image_problems():
+            failed = True
+            print(f"Dockerfiles: {len(problems)} problem(s)", file=sys.stderr)
+            for problem in problems:
+                print(f"  {problem}", file=sys.stderr)
+        else:
+            print(f"OK: the backend-v2, ledger and dashboard images run as `{RUNTIME_USER}`")
     for target in targets:
         compose = (target / "docker-compose.yml").read_text()
         env_example = (target / ".env.example").read_text()

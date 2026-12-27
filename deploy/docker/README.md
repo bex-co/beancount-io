@@ -176,6 +176,11 @@ network, `cache`, that only backend-v2 also joins;
 network with Redis. Gitea's SSH listener is also internal unless you
 explicitly enable the policy-enforcing SSH overlay.
 
+Dashboard, backend-v2 and the ledger run as their images' unprivileged `node`
+user (uid 1000) and mount no volume, so rebuilding changes no file ownership;
+`scripts/check-docker-targets.py` fails when one of their Dockerfiles stops
+doing so.
+
 Caddy's one route to Gitea is `/avatars/*` on `GIT_DOMAIN`. Gitea links the
 avatar images it stores from its `ROOT_URL`, `https://<GIT_DOMAIN>/`, and
 backend-v2 hands those links to the dashboard and the app, so the pictures load

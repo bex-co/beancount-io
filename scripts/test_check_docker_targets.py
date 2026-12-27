@@ -10,7 +10,9 @@ can start before its migrations (Compose or bex.yaml) have run, a Caddyfile
 that routes anything but Gitea's avatar images to Gitea, a ledger, in any
 target or on bex, that does not set `MANAGED_PRICE_GATED_HOST` to "", and a
 service that can start before the placeholder preflight, or a preflight that
-misses a placeholder or a data volume.
+misses a placeholder or a data volume. So does a backend-v2, ledger or
+dashboard image whose final stage runs as anyone but `node`, or that enables
+corepack with its Yarn left in root's home.
 
 It also runs each production target's `preflight.sh` with that target's
 variables against fake data volumes (every `sh`, `dash` and `bash` on PATH),
@@ -661,6 +663,85 @@ class BexMigratesBeforeServing(unittest.TestCase):
             with unittest.mock.patch.object(guard, "BLUEPRINT", broken):
                 self.assertEqual(guard.main(["check-docker-targets.py"]), 1)
                 self.assertEqual(guard.main(["check-docker-targets.py", str(LOCAL)]), 0)
+
+
+class NodeImagesRunAsNode(unittest.TestCase):
+    """The final stage of each image the targets build runs as `node`, with corepack's Yarn where `node` finds it."""
+
+    USER = "USER node\n"
+    COREPACK = "ENV COREPACK_HOME=/usr/local/share/corepack\n"
+
+    def setUp(self) -> None:
+        self.images = {name: (guard.ROOT / name).read_text() for name in guard.NODE_IMAGES}
+
+    def assert_one_problem(self, dockerfile: str, needle: str) -> None:
+        found = guard.dockerfile_problems(dockerfile, "Dockerfile")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn(needle, found[0])
+
+    def without_user(self, dockerfile: str) -> str:
+        """DOCKERFILE without its one `USER node` line, whatever its indentation."""
+        lines = [line for line in dockerfile.splitlines(keepends=True) if line.strip() == self.USER.strip()]
+        self.assertEqual(len(lines), 1, lines)
+        return replaced(dockerfile, lines[0], "")
+
+    def test_every_image_passes(self) -> None:
+        for name, dockerfile in self.images.items():
+            with self.subTest(name=name):
+                self.assertEqual(guard.dockerfile_problems(dockerfile, name), [])
+
+    def test_dropping_the_user_fails(self) -> None:
+        for name, dockerfile in self.images.items():
+            with self.subTest(name=name):
+                self.assert_one_problem(self.without_user(dockerfile), "the final stage runs as root")
+
+    def test_switching_back_to_root_or_to_another_user_fails(self) -> None:
+        for name, dockerfile in self.images.items():
+            for user in ("root", "0", "app"):
+                with self.subTest(name=name, user=user):
+                    switched = replaced(dockerfile, 'CMD ["', f'USER {user}\nCMD ["')
+                    self.assert_one_problem(switched, f"the final stage runs as {user};")
+
+    def test_the_user_only_in_a_comment_or_the_build_stage_fails(self) -> None:
+        dashboard = self.images["dashboard/Dockerfile"]
+        self.assert_one_problem(replaced(dashboard, self.USER, "# " + self.USER), "runs as root")
+        in_builder = replaced(self.without_user(dashboard), " AS builder\n", " AS builder\n" + self.USER)
+        self.assert_one_problem(in_builder, "runs as root")
+
+    def test_a_group_lowercase_keyword_or_continuation_still_counts(self) -> None:
+        ledger = self.images["backend-cluster/ledger/Dockerfile"]
+        for new in ("USER node:node\n", "user node\n", "  USER \\\n    node\n"):
+            with self.subTest(new=new):
+                self.assertEqual(guard.dockerfile_problems(replaced(ledger, self.USER, new), "Dockerfile"), [])
+
+    def test_corepack_with_its_yarn_in_roots_home_fails(self) -> None:
+        ledger = self.images["backend-cluster/ledger/Dockerfile"]
+        for new, found in (
+            ("", "unset"),
+            ("ENV COREPACK_HOME=/root/.cache/node/corepack\n", "/root/.cache/node/corepack"),
+            ("ENV COREPACK_HOME /root\n", "/root"),
+        ):
+            with self.subTest(new=new):
+                self.assert_one_problem(replaced(ledger, self.COREPACK, new), f"(found: {found})")
+
+    def test_corepack_home_set_only_after_corepack_enable_fails(self) -> None:
+        ledger = replaced(self.images["backend-cluster/ledger/Dockerfile"], self.COREPACK, "")
+        late = replaced(ledger, "RUN corepack enable\n", "RUN corepack enable\n" + self.COREPACK)
+        self.assert_one_problem(late, "before `corepack enable`")
+
+    def test_the_default_run_checks_every_image(self) -> None:
+        for broken_name in self.images:
+            with self.subTest(name=broken_name), tempfile.TemporaryDirectory() as scratch:
+                root = pathlib.Path(scratch)
+                for name, dockerfile in self.images.items():
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).write_text(self.without_user(dockerfile) if name == broken_name else dockerfile)
+                with unittest.mock.patch.object(guard, "ROOT", root):
+                    found = guard.node_image_problems()
+                    self.assertEqual(len(found), 1, found)
+                    self.assertTrue(found[0].startswith(f"{broken_name}: "), found)
+                    self.assertEqual(guard.main(["check-docker-targets.py"]), 1)
+                    self.assertEqual(guard.main(["check-docker-targets.py", str(LOCAL)]), 0)
 
 
 class CommandLine(unittest.TestCase):

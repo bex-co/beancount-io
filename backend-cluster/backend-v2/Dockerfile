@@ -21,6 +21,12 @@
  # Copy source code
  COPY . .
 
+ # Run as the image's unprivileged `node` user. The code and packages stay
+ # root-owned, so the app cannot change them; the sitemap cache in .cache is
+ # the one path it writes.
+ RUN mkdir -p .cache && chown node:node .cache
+ USER node
+
  # Expose port
  EXPOSE 4104
 
