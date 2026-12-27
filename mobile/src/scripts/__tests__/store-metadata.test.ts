@@ -179,6 +179,67 @@ describe("localized screenshot contract", () => {
     );
   });
 
+  function errorsAfter(
+    change: (screenshots: ReturnType<typeof loadScreenshotManifest>) => void,
+  ): string[] {
+    const screenshots = loadScreenshotManifest(root);
+    change(screenshots);
+    return validateScreenshotManifest(
+      root,
+      loadStoreLocaleManifest(root),
+      screenshots,
+    );
+  }
+
+  for (const caption of ["@home", "100% clear", "Clear\\nbooks"]) {
+    it(`rejects the caption ${JSON.stringify(caption)}, which would not render literally`, () => {
+      expect(
+        errorsAfter((screenshots) => {
+          screenshots.captions["en-US"][0] = caption;
+        }),
+      ).toEqual([
+        "en-US has a screenshot caption that starts with @ or contains % or a backslash",
+      ]);
+    });
+  }
+
+  it("accepts an @ after the start of a caption", () => {
+    expect(
+      errorsAfter((screenshots) => {
+        screenshots.captions["en-US"][0] = "Books @ home";
+      }),
+    ).toEqual([]);
+  });
+
+  for (const id of ["", "Overview", "../overview", "a/b", "overview\n"]) {
+    it(`rejects the story id ${JSON.stringify(id)}`, () => {
+      expect(
+        errorsAfter((screenshots) => {
+          screenshots.stories[0].id = id;
+        }),
+      ).toEqual([
+        `screenshot story id must use only a-z, 0-9 and hyphens: ${id}`,
+      ]);
+    });
+  }
+
+  for (const source of [
+    "package.json",
+    "docs/marketing-showcase",
+    "docs/marketing-showcase/../../package.json",
+    "../mobile/package.json",
+  ]) {
+    it(`rejects the source ${source} outside the showcase folder`, () => {
+      expect(
+        errorsAfter((screenshots) => {
+          screenshots.stories[0].source = source;
+        }),
+      ).toEqual([
+        `screenshot source must be inside docs/marketing-showcase: ${source}`,
+      ]);
+    });
+  }
+
   it("pins upstream-compatible aliases to the declared display type", () => {
     const entries = [
       {
