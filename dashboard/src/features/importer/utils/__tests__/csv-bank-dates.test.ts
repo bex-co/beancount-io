@@ -55,6 +55,21 @@ describe("readBankDate", () => {
     expect(readBankDate(cell, "dmy")).toBe(iso);
   });
 
+  // `bea import --csv auto` reads compact dates with `%Y%m%d`, whose month
+  // and day take one or two digits as `strptime` allows: `2026825` is
+  // 2026-08-25, not a refused spelling.
+  it.each([
+    ["20260825", "2026-08-25"],
+    ["2026825", "2026-08-25"],
+    ["2026802", "2026-08-02"],
+    ["202682", "2026-08-02"],
+    ["2026111", "2026-11-01"],
+    ["2026311", "2026-03-11"],
+  ])("reads the compact date %s as %s, as %Y%m%d does", (cell, iso) => {
+    expect(readBankDate(cell, "mdy")).toBe(iso);
+    expect(readBankDate(cell, "dmy")).toBe(iso);
+  });
+
   it("reads one cell both ways by order", () => {
     expect(readBankDate("03/04/2026", "mdy")).toBe("2026-03-04");
     expect(readBankDate("03/04/2026", "dmy")).toBe("2026-04-03");

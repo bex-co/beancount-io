@@ -65,7 +65,32 @@ function fullYear(twoDigits: number): number {
 
 const YEAR_FIRST =
   /^(?<year>\d{4})(?<sep>[-/])(?<month>\d{1,2})\k<sep>(?<day>\d{1,2})$/;
-const YEAR_FIRST_COMPACT = /^(?<year>\d{4})(?<month>\d{2})(?<day>\d{2})$/;
+/**
+ * A compact year-first date as `bea` reads it with `%Y%m%d`: the month
+ * takes two digits when they spell a month (01–12), else one, and the day
+ * takes the rest, so `2026825` is 2026-08-25 and `2026111` is 2026-11-01,
+ * as `strptime` splits them. Eight digits keep the two-and-two split
+ * whatever the month, so an off-calendar month still comes back in ISO
+ * form to be named a calendar mistake.
+ */
+function compactYearFirst(
+  cell: string,
+): { year: number; month: number; day: number } | null {
+  if (!/^\d{6,8}$/.test(cell)) return null;
+  const year = Number(cell.slice(0, 4));
+  const rest = cell.slice(4);
+  for (const monthLength of [2, 1]) {
+    const dayLength = rest.length - monthLength;
+    if (dayLength < 1 || dayLength > 2) continue;
+    const month = Number(rest.slice(0, monthLength));
+    if (month >= 1 && month <= 12) {
+      return { year, month, day: Number(rest.slice(monthLength)) };
+    }
+  }
+  return rest.length === 4
+    ? { year, month: Number(rest.slice(0, 2)), day: Number(rest.slice(2)) }
+    : null;
+}
 const DAY_MONTH_YEAR = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})$/;
 const DAY_MONTH_SHORT_YEAR = /^(\d{1,2})([/.])(\d{1,2})\2(\d{2})$/;
 const DAY_NAMED_MONTH =
@@ -130,7 +155,8 @@ function readsTimeOfDay(match: RegExpExecArray): boolean {
 /**
  * Read one date cell in the spellings `bea import --csv auto` reads
  * (`cli/src/cli/csv_mapper.py` `_DATE_FORMATS`), plus one-digit month and
- * day in year-first dates as `strptime` allows (`2026-8-3`, `2026/08/02`).
+ * day in year-first dates as `strptime` allows (`2026-8-3`, `2026/08/02`,
+ * compact `2026825`).
  * A time of day after the date is read apart and left behind, as `bea`
  * reads it (w1/415): the row books on the date written. Null when no
  * accepted spelling reads it.
@@ -139,11 +165,17 @@ function readDateCell(value: string): DateCell | null {
   let cell = value.trim();
   const clock = TIME_OF_DAY.exec(cell);
   if (clock && readsTimeOfDay(clock)) cell = cell.slice(0, clock.index);
-  const yearFirst = (YEAR_FIRST.exec(cell) ?? YEAR_FIRST_COMPACT.exec(cell))
-    ?.groups;
+  const yearFirst = YEAR_FIRST.exec(cell)?.groups;
   if (yearFirst) {
     const { year, month, day } = yearFirst;
     return { kind: "fixed", iso: isoDateOf(+year, +month, +day) };
+  }
+  const compact = compactYearFirst(cell);
+  if (compact) {
+    return {
+      kind: "fixed",
+      iso: isoDateOf(compact.year, compact.month, compact.day),
+    };
   }
   let match = DAY_MONTH_YEAR.exec(cell);
   if (match) {
