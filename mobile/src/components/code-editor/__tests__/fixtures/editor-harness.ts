@@ -193,13 +193,21 @@ export const IPHONE = {
   userAgent: "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148",
 };
 
-/** Runs a module from its source, on this React and this clock. */
+/**
+ * Runs a module from its source, on this React and this clock. `internals` are
+ * names the module keeps to itself and the test needs.
+ */
 export function load(
   file: string,
   modules: Record<string, unknown>,
   other: (id: string) => unknown,
+  internals: string[] = [],
 ): any {
-  const { outputText } = ts.transpileModule(fs.readFileSync(file, "utf8"), {
+  const source = [
+    fs.readFileSync(file, "utf8"),
+    ...internals.map((name) => `exports.${name} = ${name};`),
+  ].join("\n");
+  const { outputText } = ts.transpileModule(source, {
     // A `<T>(` in a .ts file is a type parameter, not a tag.
     fileName: file,
     compilerOptions: {
