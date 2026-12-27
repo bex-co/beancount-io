@@ -72,6 +72,10 @@ export function gitHttpBackend(
         REMOTE_ADDR: "127.0.0.1",
       },
     });
+    // git may stop reading before the body ends (it refused the push, or the
+    // kill below): the write still in flight then fails with EPIPE, which would
+    // crash the test process. What git made of the request is in its answer.
+    child.stdin.on("error", () => {});
     req.pipe(child.stdin);
     // A request cut off mid-body never ends the CGI's input; like Gitea, give
     // up on it rather than leave git waiting for the rest.
