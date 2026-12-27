@@ -586,7 +586,10 @@ export function OpenAccountScreenComponent(): JSX.Element {
                   const typed = peelTypedRoot(value, rootPrefix, roots);
                   setRootPrefix(typed.rootPrefix);
                   setSubPath(typed.subPath);
-                  setSubmitError(null);
+                  // The same text again is no edit: the lock on Done closes
+                  // the keyboard, and iOS may then send it once more, just
+                  // after an offline save has failed (w23-routine/563).
+                  if (value !== subPath) setSubmitError(null);
                 }}
                 style={styles.input}
                 placeholder={t("openAccountNamePlaceholder")}
