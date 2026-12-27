@@ -941,9 +941,10 @@ grants they hold pinned to that ledger; adding them back restores none of them.
 }
 ```
 
-With OAuth, Claude, Claude Code, ChatGPT, Codex and VS Code need only the URL.
-Cursor also needs `"auth": { "CLIENT_ID": "cursor" }`, and Cline the client id
-`cline`; see [per-host notes](./docs/mcp.md#per-host-notes).
+With OAuth, Claude, Claude Code, ChatGPT, Codex, VS Code and the Grok Build
+terminal app (`grok`) need only the URL. Cursor, now the Grok Build desktop app,
+also needs `"auth": { "CLIENT_ID": "cursor" }`, and Cline the client id `cline`;
+see [per-host notes](./docs/mcp.md#per-host-notes).
 
 Beancount.io's hosted endpoint is listed on the official MCP Registry as
 `io.beancount/beancount`, so registry-aware clients add it from a list and sign

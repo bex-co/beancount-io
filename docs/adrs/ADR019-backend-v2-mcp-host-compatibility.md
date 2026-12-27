@@ -343,6 +343,8 @@ The 2026-12-23 amendment limits D6 to reviewed metadata documents. Applied to ev
 
 Each document was fetched and read on 2026-12-23, and those of Grok, Perplexity and Zed, added by the owner, on 2026-12-24. Two facts recorded earlier are out of date. Cursor publishes a document (`https://cursor.com/oauth/mcp-client.json`), and so does Muse (`https://muse.ai/oauth/client.json`), whose callback is `https://muse.ai/api/hatch/oauth/callback`.
 
+**Fact, 2026-12-26.** Cursor became the Grok Build desktop app on 2026-11-30 and still uses the id `cursor`. The separate terminal app, `grok`, needs no entry of its own: with registration off, 1.0.99 and 1.0.116 signed in with Grok's document (`http://127.0.0.1:8787/callback`) and 2.0.25 with Cursor's (`http://localhost:8787/callback`). The decision does not change.
+
 **What this does not cover.** OpenClaw's Control UI and per-person gateways return to the operator's own address, which no fixed list can hold. They need a personal API key.
 
 **The cost.** A host chooses CIMD because discovery advertises it, not because registration failed, so a host that is not listed fails instead of falling back to DCR. Its user can connect with a personal API key until its document is reviewed and listed.

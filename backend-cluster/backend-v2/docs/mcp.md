@@ -114,7 +114,8 @@ client's authorization flow:
 
 - **By its own metadata document (CIMD).** Claude, Claude Code, ChatGPT, Codex,
   VS Code, Hermes Agent, LobeHub, Glama, Grok, Perplexity and Zed publish one
-  and use it by themselves: give them the endpoint URL and nothing else. The server fetches documents only
+  and use it by themselves: give them the endpoint URL and nothing else. So does
+  the Grok Build terminal app, with Grok's or Cursor's document. The server fetches documents only
   from the publishers listed in `OAUTH_CONFIG.clientMetadataDocuments`
   ([`config.ts`](../src/features/oauth/data/config.ts)). Any other document is
   refused with `invalid_client`, except that a connection made while its
@@ -122,8 +123,9 @@ client's authorization flow:
   server logs a warning with the host and path of each document it refuses, once
   per process and for at most 50 documents.
 - **By a fixed client id** you enter in the client's configuration: `cursor`,
-  `cline`, `claude`, `codex` or `pi`. There is no secret. Cursor and Cline need
-  theirs. The other three are for a version that does not use its document.
+  `cline`, `claude`, `codex` or `pi`. There is no secret. Cursor (now the Grok
+  Build desktop app) and Cline need theirs. The other three are for a version
+  that does not use its document.
 
 A client that can do neither connects with a
 [personal API key](#personal-api-key). Do not rely on dynamic client
@@ -199,7 +201,8 @@ default callback port occupied remains unverified. See the
 | Claude Code                         | Its CIMD document                                                | Loopback on an ephemeral port                                                                                                          | `claude mcp add --transport http beancount <endpoint>`, then sign in from `/mcp`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ChatGPT                             | Its CIMD document                                                | `https://chatgpt.com/connector_platform_oauth_redirect`                                                                                | Calls tools only. Every id a tool argument needs is returned by another tool. ChatGPT cannot send an API key.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Codex                               | Its CIMD document (`chatgpt.com`)                                | Loopback on an ephemeral port                                                                                                          | `codex mcp add beancount --url <endpoint>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Cursor                              | The fixed client id `cursor`                                     | `http://localhost:8787/callback`, `https://www.cursor.com/agents/mcp/oauth/callback` or `cursor://anysphere.cursor-mcp/oauth/callback` | See [Cursor](#cursor).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Cursor (Grok Build desktop)         | The fixed client id `cursor`                                     | `http://localhost:8787/callback`, `https://www.cursor.com/agents/mcp/oauth/callback` or `cursor://anysphere.cursor-mcp/oauth/callback` | See [Cursor](#cursor).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Grok Build (terminal, `grok`)       | Grok's CIMD document on 1.x, Cursor's on 2.x                     | `http://127.0.0.1:8787/callback` on 1.x, `http://localhost:8787/callback` on 2.x                                                       | See [Grok Build (terminal)](#grok-build-terminal).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | GitHub Copilot in VS Code           | Its CIMD document                                                | `http://127.0.0.1:33418/`, or any loopback port when 33418 is busy                                                                     | Add the endpoint as an `http` server in `mcp.json`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | OpenClaw                            | The CIMD document Beancount.io publishes for it (`beancount.io`) | `http://127.0.0.1:8989/oauth/callback`                                                                                                 | `openclaw mcp add beancount --url <endpoint> --transport streamable-http --auth oauth --oauth-client-metadata-url https://beancount.io/.well-known/openclaw-client-metadata.json`, then `openclaw mcp login beancount`. Keep `--transport`: without it OpenClaw uses SSE. Signing in from its Control UI or a per-person gateway returns to that gateway's own address, which the document cannot list: use a [personal API key](#personal-api-key) there. Resources and prompts arrive as `beancount__resources_*` and `beancount__prompts_*` tools. |
 | Cline (CLI and VS Code)             | The fixed client id `cline`                                      | `http://127.0.0.1:1456/mcp/oauth/callback`, or the next free port                                                                      | See [Cline](#cline).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -212,6 +215,11 @@ repository on or after 2026-12-23. An older one answers `invalid_client`: leave
 the client id or document URL out there.
 
 #### Cursor
+
+Cursor became the Grok Build desktop app on 2026-11-30. Its configuration file
+and the client id `cursor` are
+[unchanged](https://docs.grok.com/build/agents-window/mcp). For the `grok`
+command, see [Grok Build (terminal)](#grok-build-terminal).
 
 In `mcp.json`, put the client id beside the URL:
 
@@ -229,6 +237,27 @@ In `mcp.json`, put the client id beside the URL:
 An entry installed from a link or an older listing may have only the URL. If
 sign-in fails there, add the `auth` line. A connection that already works needs
 no change.
+
+#### Grok Build (terminal)
+
+The terminal app needs only the URL, and version 1.0.99 or newer (`grok update`):
+
+```bash
+grok mcp add --transport http beancount https://beancount.io/api-gateway/mcp
+```
+
+Then sign in:
+
+- **2.x:** open `/mcps` in `grok`, select **beancount** and press `i`. The
+  consent page may say "Cursor", because 2.x identifies itself as Cursor.
+- **1.x:** run `grok mcp login beancount`.
+
+Sign-in returns to port 8787 on your computer and can fail while another
+program uses that port. 2.x then names the port; `grok mcp login` on 1.x says
+only that the sign-in "did not finish". Stop that program and sign in again.
+
+`grok` also reads Cursor's `mcp.json`. It ignores the `auth` line there, so one
+file works for both apps.
 
 #### Cline
 
@@ -252,14 +281,17 @@ secret empty. Cline for VS Code reads the same setting from
 
 #### Client versions checked
 
-Each of these completed sign-in on 2026-12-23 against this repository's OAuth
-routes running locally with dynamic client registration turned off:
+Each of these completed sign-in against this repository's OAuth routes running
+locally with dynamic client registration turned off, Grok Build on 2026-12-26
+and the others on 2026-12-23:
 
 | Client | Version | Signed in with |
 | --- | --- | --- |
 | Claude Code | 2.1.354 | The endpoint URL alone |
 | Codex CLI | 0.177.4 | The endpoint URL alone |
 | Cursor CLI | 2026.09.18 | Client id `cursor`; with the URL alone it needs registration |
+| Grok Build (terminal) | 1.0.99, 1.0.116 | The endpoint URL alone. 1.0.98 fails: it needs registration. |
+| Grok Build (terminal) | 2.0.25 | The endpoint URL alone |
 | Cline CLI | 3.0.77 | Client id `cline` |
 | Cline for VS Code | 4.1.30 | Client id `cline`, through the `@cline/core` sign-in call the extension makes. The extension window itself was not driven. |
 | OpenClaw | 2026.12.18 | Beancount.io's document for it |

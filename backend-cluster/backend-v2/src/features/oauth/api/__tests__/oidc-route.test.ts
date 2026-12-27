@@ -4606,7 +4606,7 @@ describe("oidc-route: unified MCP + identity provider", () => {
         true,
       ],
       [
-        "Cursor (desktop)",
+        "Cursor (desktop) and Grok Build (terminal, 2.x)",
         "https://cursor.com/oauth/mcp-client.json",
         "http://localhost:8787/callback",
         "cursor.com",
@@ -4658,6 +4658,13 @@ describe("oidc-route: unified MCP + identity provider", () => {
         "Grok",
         "https://grok.com/oauth/mcp-client.json",
         "https://grok.com/connectors-oauth-exchange-code/",
+        "grok.com",
+        false,
+      ],
+      [
+        "Grok Build (terminal, 1.x)",
+        "https://grok.com/oauth/mcp-client.json",
+        "http://127.0.0.1:8787/callback",
         "grok.com",
         false,
       ],
