@@ -57,7 +57,10 @@ import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard
 import { isDraftDirty } from "@/common/draft-dirty";
 import { updateBudgetDates } from "./update-date";
 import { useBudgetGroups } from "@/screens/budget-screen/hooks/use-budget-groups";
-import { budgetInEffectDate } from "@/screens/budget-screen/selectors/budget-selectors";
+import {
+  budgetInEffectDate,
+  type BudgetGroup,
+} from "@/screens/budget-screen/selectors/budget-selectors";
 import { DatePickerModal } from "@/components/date-picker-modal";
 import { LedgerGuard, useLedgerGuard } from "@/components/ledger-guard";
 import { LoadingTile } from "@/components/loading-tile";
@@ -449,12 +452,18 @@ function AddBudgetScreenImpl(): JSX.Element {
   // Update by another road: it keeps the Update's earliest date, shows the
   // current amount, and says it replaces it (w21/947).
   const { groups: budgets } = useBudgetGroups(isUpdate ? undefined : ledgerId);
+  // Held from Done on: the ledger is read again before the form closes, and
+  // the new budget in it replaces nothing. A failed save lets go of it
+  // (w23-routine/564).
+  const [atDone, setAtDone] = useState<{ existing?: BudgetGroup } | null>(null);
   const existing = isUpdate
     ? undefined
-    : budgets.find(
-        (group) =>
-          group.account === account.trim() && group.currency === currency,
-      );
+    : atDone
+      ? atDone.existing
+      : budgets.find(
+          (group) =>
+            group.account === account.trim() && group.currency === currency,
+        );
   const existingDates = existing
     ? updateBudgetDates(budgetInEffectDate(existing), new Date())
     : null;
@@ -530,6 +539,7 @@ function AddBudgetScreenImpl(): JSX.Element {
       return;
     }
     setSubmitError(null);
+    setAtDone({ existing });
 
     const result = await saveBudget({
       account,
@@ -568,6 +578,7 @@ function AddBudgetScreenImpl(): JSX.Element {
     }
 
     haptics.error();
+    setAtDone(null);
     // A server older than fiscal budget writes refused the cadence before
     // running anything: from here the form offers only the calendar ones, and
     // the Interval row's explanation, not a failed save, says why.

@@ -4,23 +4,44 @@ import {
   type Node,
 } from "../../../../common/__tests__/fixtures/render-screen";
 import type { RootNames } from "../../../../common/account-root";
+import { getFormatDate } from "../../../../common/format-util";
+import type { BudgetGroup } from "../../../budget-screen/selectors/budget-selectors";
+
+/** A budget in effect since `date`. */
+export const budgetSince = (account: string, date: string, currency = "USD") =>
+  ({
+    account,
+    currency,
+    amount: "500.00",
+    entry_hash: date,
+    budgetHistory: [{ date, entry_hash: date }],
+  }) as unknown as BudgetGroup;
 
 /** The Add Budget form's own screen, its account picked through the picker. */
 export function openForm({
   roots = {},
   metaWaiting = false,
+  budgets = [],
+  onlyCurrency = () => undefined,
 }: {
   roots?: RootNames;
   /** Whether the ledger's currencies are still being read. */
   metaWaiting?: boolean;
+  /** What the ledger's budgets read holds; push to it for a later answer. */
+  budgets?: BudgetGroup[];
+  /** The one currency the account holds, once the balances are read. */
+  onlyCurrency?: () => string | undefined;
 } = {}) {
   const write = heldWrite<{ ok: boolean; message?: string }>();
+  /** The date of each budget sent. */
+  const sent: string[] = [];
   const guard: { writing?: boolean } = {};
   let pick: ((account: string) => void) | undefined;
   const screen = loadScreen({
     file: "screens/add-budget-screen/add-budget-screen.tsx",
     component: "AddBudgetScreenImpl",
     expand: ["FormRow"],
+    effects: true,
     real: [
       "./currency-options",
       "./interval-choice",
@@ -32,6 +53,7 @@ export function openForm({
       "@/screens/open-account-screen/account-name",
       "@/screens/budget-screen/build-budget-entry",
       "@/screens/budget-screen/selectors/budget-labels",
+      "@/screens/budget-screen/selectors/budget-selectors",
     ],
     modules: {
       "react-native": {
@@ -64,7 +86,10 @@ export function openForm({
       },
       "@/common/hooks/use-single-entry-write": {
         useSingleEntryWrite: () => ({
-          writeEntry: write.run,
+          writeEntry: (input: { date: Date }) => {
+            sent.push(getFormatDate(input.date));
+            return write.run();
+          },
           loading: write.writing,
         }),
       },
@@ -103,6 +128,7 @@ export function openForm({
       "@/common/bidi": { isolateAccountPath: (name: string) => name },
       "@/components/inline-error": { InlineError: "InlineError" },
       "@/components/loading-tile": { LoadingTile: "LoadingTile" },
+      "@/components/date-picker-modal": { DatePickerModal: "DatePickerModal" },
       "@/screens/account-picker-screen/push-account-picker": {
         pushAccountPicker: (
           _router: unknown,
@@ -123,14 +149,14 @@ export function openForm({
       },
       "@/common/account-currencies": { refusesCurrency: () => false },
       "@/components/account-list/held-currencies": {
-        accountOnlyCurrency: () => undefined,
+        accountOnlyCurrency: onlyCurrency,
         heldCurrenciesOf: () => new Map(),
       },
       "@/screens/accounts-screen/hooks/use-trial-balance": {
         useTrialBalance: () => ({ data: undefined }),
       },
       "@/screens/budget-screen/hooks/use-budget-groups": {
-        useBudgetGroups: () => ({ groups: [] }),
+        useBudgetGroups: () => ({ groups: [...budgets] }),
       },
       "@/generated-graphql/graphql": {
         useLedgerFiscalYearEndQuery: () => ({ data: undefined }),
@@ -151,6 +177,7 @@ export function openForm({
 
   return {
     write,
+    sent,
     guard,
     render: screen.render,
     /** The account the form shows, or its prompt. */
@@ -172,6 +199,15 @@ export function openForm({
       pick?.(account);
       screen.render();
     },
+    pickDate: (date: Date) => {
+      screen.find((el) => el.type === "DatePickerModal").props.onConfirm(date);
+      screen.render();
+    },
+    date: () => row("date").props.accessibilityValue.text as string,
+    /** Whether the form says that it replaces the account's current budget. */
+    saysReplaces: () =>
+      screen.findAll((el) => el.children.includes("budgetReplacesCurrent"))
+        .length > 0,
     typeAmount: (text: string) => {
       amount().props.onChangeText(text);
       screen.render();
