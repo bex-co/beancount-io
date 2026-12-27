@@ -23,7 +23,7 @@ from cli.engine import launch
 from cli.errors import BeaError, UsageError
 from cli.paths import find_program, program_to_start
 from cli.servers import LOOPBACK_HOSTS
-from cli.utils import ledger_name, owner_and_name, single_line, snake_keys
+from cli.utils import existing_ledger_name, owner_and_name, single_line, snake_keys
 
 # Cap captured Git diagnostics so a noisy clone failure cannot flood JSON stderr.
 _MAX_GIT_DIAGNOSTIC = 500
@@ -295,7 +295,7 @@ def check_clone_url(git_remote_url: str) -> str:
 def default_clone_dir(name: str) -> Path:
     """`./<name>` for a server-supplied ledger name, only when it is a valid ledger slug."""
     try:
-        return Path.cwd() / ledger_name(name)
+        return Path.cwd() / existing_ledger_name(name)
     except UsageError:
         raise UnsafeCloneSource(
             f"Unexpected server response: the ledger name {single_line(name)!r} is not a valid ledger name; "
