@@ -27,6 +27,7 @@ import {
   wholeProgressPercent,
 } from "@/common/number-utils";
 import { AmountText, DashboardCard, StaleDataBanner } from "@/components";
+import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
 import { LoadingTile } from "@/components/loading-tile";
 import {
   BudgetBarChartD3,
@@ -159,24 +160,32 @@ const getStyles = (theme: ColorTheme) =>
       fontWeight: fontWeights.medium,
       color: theme.text01,
     },
+    // An amount that does not fit beside the others takes a new line, at its full
+    // size. In fixed thirds a million dollars broke at the default size
+    // ("$1,250,000.0" / "0"), and shrunk to a third, a billion rupiah would be
+    // drawn smaller than its label (w23-routine/586).
     stats: {
       flexDirection: "row",
+      flexWrap: "wrap",
+      rowGap: space.sm,
       paddingHorizontal: gutter,
       marginBottom: space.md,
     },
+    // As wide as its amount and a gap need; small amounts share the card in
+    // equal thirds. Never `flex: 1` here: such a stat has no width of its own to
+    // wrap by, and Yoga caches its basis, so after a live AX2 → large change a
+    // Variance mounted later (LY → 1Y) was squeezed (w23-routine/419).
     stat: {
-      flex: 1,
+      flexGrow: 1,
+      minWidth: "25%",
+      paddingEnd: space.sm,
     },
-    // From the stacking threshold the three columns would each be a third of the
-    // card, and a long label ("Abweichung", "Отклонение") broke by character
-    // there (w22/034): the stats take a line each instead, label above amount.
+    // From the stacking threshold a long label ("Abweichung", "Отклонение")
+    // needs the card's whole width (w22/034): the stats take a line each, label
+    // above amount.
     statsStacked: {
       flexDirection: "column",
-      gap: space.sm,
-    },
-    // A flex: 1 stat would collapse to nothing in the column.
-    statStacked: {
-      flex: 0,
+      flexWrap: "nowrap",
     },
     statLabel: {
       fontSize: fontSizes.xs,
@@ -439,48 +448,46 @@ export function BudgetGroupCard({
         </View>
       </View>
 
-      <View
-        // New stats when the size crosses the stacking threshold. Laid out in
-        // the column, a stat caches its height as its flex basis, and React
-        // Native restyles it to `flex: 1` without clearing that cache. After
-        // AX2 → large the kept Budget and Actual held 60 pt bases, so a
-        // Variance mounted later (LY → 1Y) got 68 pt and wrapped
-        // (w23-routine/419).
-        key={stacked ? "stats-stacked" : "stats-row"}
-        style={[styles.stats, stacked && styles.statsStacked]}
-      >
+      <View style={[styles.stats, stacked && styles.statsStacked]}>
         <View
-          style={[styles.stat, stacked && styles.statStacked]}
+          style={styles.stat}
           accessible
           accessibilityLabel={statLabel(t("budget"), budgetText)}
         >
           <Text key={`budget-${fontScale}`} style={styles.statLabel}>
             {t("budget")}
           </Text>
-          <AmountText style={styles.statValue}>{budgetText}</AmountText>
+          <AmountText style={styles.statValue} {...HERO_AMOUNT_FIT}>
+            {budgetText}
+          </AmountText>
         </View>
         {actualText !== null && (
           <View
-            style={[styles.stat, stacked && styles.statStacked]}
+            style={styles.stat}
             accessible
             accessibilityLabel={statLabel(t("budgetActual"), actualText)}
           >
             <Text key={`actual-${fontScale}`} style={styles.statLabel}>
               {t("budgetActual")}
             </Text>
-            <AmountText style={styles.statValue}>{actualText}</AmountText>
+            <AmountText style={styles.statValue} {...HERO_AMOUNT_FIT}>
+              {actualText}
+            </AmountText>
           </View>
         )}
         {varianceText !== null && (
           <View
-            style={[styles.stat, stacked && styles.statStacked]}
+            style={styles.stat}
             accessible
             accessibilityLabel={statLabel(t("budgetVariance"), varianceText)}
           >
             <Text key={`variance-${fontScale}`} style={styles.statLabel}>
               {t("budgetVariance")}
             </Text>
-            <AmountText style={[styles.statValue, { color: statusColor }]}>
+            <AmountText
+              style={[styles.statValue, { color: statusColor }]}
+              {...HERO_AMOUNT_FIT}
+            >
               {varianceText}
             </AmountText>
           </View>

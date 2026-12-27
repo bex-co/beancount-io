@@ -28,6 +28,7 @@ import {
 } from "@/common/number-utils";
 import { AccountText } from "@/components/account-text";
 import { AmountText } from "@/components/amount-text";
+import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
 import { DashboardCard } from "@/components/dashboard-card";
 import { LoadingTile } from "@/components/loading-tile";
 import { AccountNode } from "@/components/account-list/select-account-list";
@@ -445,7 +446,7 @@ export function CategoryBreakdown({
         <Text key={`label-${fontScale}`} style={styles.label}>
           {label}
         </Text>
-        <AmountText style={styles.headline}>
+        <AmountText style={styles.headline} {...HERO_AMOUNT_FIT}>
           {formatSignedMoneyWithCurrency(total, currency, false)}
         </AmountText>
         {note ? (

@@ -7305,13 +7305,15 @@ describe("BudgetGroupCard live font-scale remeasurement", () => {
     expect(restored.props.key).toEqual(atLarge.props.key);
   });
 
-  // w23-routine/419: Yoga caches a stat's flex basis, and React Native
-  // restyles a kept node without clearing it. Laid out in the AX2 column, a
-  // stat came back to the row with its height (about 60 pt) as its basis
-  // instead of 0. After a live AX2 → large change the kept Budget and Actual
-  // took 128 pt each, and a Variance mounted later (LY → 1Y) got 68 pt and
-  // read "-" over "$100.00" until the app was relaunched.
-  it("gives the stats new nodes when the size crosses the stacking threshold, and only then", () => {
+  // w23-routine/419: Yoga caches the basis of a stat whose style fixes it
+  // (`flex: 1` means 0), and React Native restyles a kept node without clearing
+  // it. Laid out in the AX2 column, a stat came back to the row with its height
+  // (about 60 pt) as its basis. After a live AX2 → large change the kept Budget
+  // and Actual took 128 pt each, and a Variance mounted later (LY → 1Y) got 68
+  // pt and read "-" over "$100.00" until the app was relaunched. A stat sized
+  // by its content is measured again at every layout (w23-routine/586), so the
+  // kept nodes are safe as long as no size gives them a basis.
+  it("sizes the stats by their content at every size, and keeps their nodes", () => {
     const props = { group: sampleGroup, ledgerId: "qa/mcp-agent-eval" };
     // The row whose stats hold the Variance label.
     const statsRow = (tree: Node) =>
@@ -7325,19 +7327,26 @@ describe("BudgetGroupCard live font-scale remeasurement", () => {
             ),
         ),
       )!;
-    const [large, xxxl, ax1, ax2, restored] = [1, 1.353, 1.786, 2.143, 1].map(
-      (scale) => {
-        fontScale = scale;
-        return statsRow(render(BudgetGroupCard, props)).props.key;
-      },
-    );
-
-    expect(typeof large).toBe("string");
-    expect(ax1).not.toEqual(xxxl);
-    expect(restored).toBe(large);
-    // Inside a band the stats stay; only their labels remount.
-    expect(xxxl).toBe(large);
-    expect(ax2).toBe(ax1);
+    const styleOf = (node: Node) =>
+      Object.assign({}, ...[node.props.style].flat().filter(Boolean));
+    for (const [scale, direction] of [
+      [1, "row"],
+      [1.353, "row"],
+      [1.786, "column"],
+      [2.143, "column"],
+      [1, "row"],
+    ] as const) {
+      fontScale = scale;
+      const row = statsRow(render(BudgetGroupCard, props));
+      expect(styleOf(row).flexDirection).toBe(direction);
+      expect(row.props.key).toBe(undefined);
+      expect(row.children.length).toBe(3);
+      for (const stat of row.children as Node[]) {
+        expect(styleOf(stat).flex).toBe(undefined);
+        expect(styleOf(stat).flexBasis).toBe(undefined);
+        expect(stat.props.key).toBe(undefined);
+      }
+    }
   });
 
   // w23-routine/382: one middle-ellipsized line at the default size, and two

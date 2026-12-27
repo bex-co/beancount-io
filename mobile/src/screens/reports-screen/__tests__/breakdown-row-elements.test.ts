@@ -59,6 +59,7 @@ const breakdown = loadScreen({
       directionalIcon: (name: string) => name,
     },
     "@/components/amount-text": { AmountText: "AmountText" },
+    "@/components/amount-text/hero-amount-fit": { HERO_AMOUNT_FIT: {} },
   },
 });
 

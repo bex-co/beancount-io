@@ -92,6 +92,7 @@ function renderCard(
       DashboardCard: "DashboardCard",
       StaleDataBanner: "StaleDataBanner",
     },
+    "@/components/amount-text/hero-amount-fit": { HERO_AMOUNT_FIT: {} },
     "@/components/loading-tile": { LoadingTile: "LoadingTile" },
     "@/common/d3/budget-bar-chart-d3": {
       BudgetBarChartD3: "BudgetBarChartD3",
@@ -177,7 +178,11 @@ const spoken = (tree: Node): string[] =>
   );
 
 const statsOf = (tree: Node): Node =>
-  findAll(tree, (node) => String(node.props.key).startsWith("stats-"))[0];
+  findAll(tree, (node) =>
+    node.children.some((child) =>
+      (child as Node).props?.accessibilityLabel?.startsWith("Budget, "),
+    ),
+  )[0];
 
 const progressRowOf = (tree: Node): Node | undefined =>
   findAll(
@@ -271,7 +276,12 @@ describe("the Budget card's stats, as assistive tech reads them", () => {
         fontScale: 2,
       },
     );
-    expect(statsOf(tree).props.key).toBe("stats-stacked");
+    expect(
+      statsOf(tree).props.style.some(
+        (style: { flexDirection?: string } | false) =>
+          style && style.flexDirection === "column",
+      ),
+    ).toBe(true);
     expect(spoken(tree)).toEqual([
       "Budget, $40.00",
       "Actual, $10.00",
