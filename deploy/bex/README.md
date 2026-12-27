@@ -169,7 +169,7 @@ Environment tab (an environment variable you add there is kept across syncs):
 |---|---|
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | AI features; with neither, they fail with "LLM is not configured". `LLM_MODEL` / `LLM_FALLBACK_MODEL` override the models. Never set `ANTHROPIC_BASE_URL` or `OPENAI_BASE_URL` to an empty string |
 | `OPENAI_API_KEY` (and optionally `OPENAI_BASE_URL`) | `bea ask`: its model proxy forwards to OpenAI with this key. With none it answers "Model proxy is not configured. Set OPENAI_API_KEY." |
-| `TEMP_ASSETS_AWS_S3_*`, `PERM_ASSETS_AWS_S3_*` (`BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`) | receipt and attachment uploads |
+| `TEMP_ASSETS_AWS_S3_*`, `PERM_ASSETS_AWS_S3_*` (`BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`) | receipt and attachment uploads. Uploads land under `tmp/` in the `TEMP_ASSETS` bucket and stay until a receipt records them: add a lifecycle rule expiring objects under `tmp/` after about a day, and only there, since recorded receipts are kept under `assets/` in the same bucket. After the expiry, a receipt left unsaved must be uploaded again, and the assistant no longer reads an older attachment until it is attached again |
 | `SEND_GRID_API_KEY` | mail: password recovery and, if you turn `SELF_HOST` off, sign-up codes |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (and optionally `OIDC_NAME`, `OIDC_LINK_BY_EMAIL`, `OIDC_ALLOWED_EMAILS`) | sign-in with your own identity provider, and more accounts; see [More accounts](#more-accounts-your-own-identity-provider) |
 
