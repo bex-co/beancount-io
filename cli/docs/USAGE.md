@@ -5030,8 +5030,9 @@ prints no table: stderr says `No ledgers on page 99.`, or on page 1
 `No ledgers yet; create one with bea cloud ledger create NAME.`, and the
 command still exits 0.
 
-A ledger name uses lowercase letters, digits, hyphens and underscores, at most
-100 characters — the service's own rule. `create` checks it before touching
+A ledger name uses lowercase letters, digits and underscores joined by single
+hyphens, with at least one letter or digit, at most 100 characters — the
+service's own rule for a new ledger. `create` checks it before touching
 credentials, so a malformed name exits **2** naming the rule and a slugified
 suggestion rather than exiting **3** with "Not logged in", which would say
 nothing about the name.

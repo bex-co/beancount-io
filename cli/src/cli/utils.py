@@ -272,27 +272,57 @@ def owner_and_name(full_name: str) -> tuple[str, str]:
 
 # The server accepts exactly these, in REST v1 and in GraphQL alike (the v1
 # spec's `owner`/`name` path patterns). Keep them in step: a stricter rule here
-# would refuse a name the service would have taken.
+# would refuse a name the service would have taken. These name a ledger that
+# already exists (`owner_and_name`, `existing_ledger_name`).
 _LEDGER_OWNER = re.compile(r"^[A-Za-z0-9_.-]+$")
 _LEDGER_NAME = re.compile(r"^[a-z0-9_-]+$")
 _LEDGER_NAME_MAX = 100
 
+# A name a new ledger can be created with: backend-v2's
+# `NEW_LEDGER_NAME_PATTERN`, the regex on the REST create schema — lowercase
+# letters, digits and underscores joined by single hyphens, with at least one
+# letter or digit. Stricter than `_LEDGER_NAME`: `___`, `-foo`, `foo-` and
+# `a--b` name no ledger the service would create, so `create` refuses them
+# here instead of after credentials, at the service.
+_NEW_LEDGER_NAME = re.compile(r"(?=[a-z0-9_-]*[a-z0-9])[a-z0-9_]+(?:-[a-z0-9_]+)*")
+
+
+def existing_ledger_name(name: str) -> str:
+    """A ledger name as the service addresses one that already exists.
+
+    The wider path pattern above, for a server-supplied name (a clone's
+    default directory): its job is keeping the name one safe path segment,
+    not judging whether it could be created today.
+    """
+    if _LEDGER_NAME.fullmatch(name) and len(name) <= _LEDGER_NAME_MAX:
+        return name
+    raise UsageError(
+        f"'{name}' is not a valid ledger name. "
+        f"Ledger names use lowercase letters, digits, hyphens and underscores, at most {_LEDGER_NAME_MAX} characters."
+    )
+
 
 def ledger_name(name: str) -> str:
-    """A hosted ledger name, checked against the service's own slug rule.
+    """A new ledger's name, checked against the service's own slug rule.
 
     Checked locally so a malformed name is a usage error with the rule in it,
     rather than an authentication failure that never mentions the name — the
     same reason `owner_and_name` runs before credentials are touched.
     """
-    if _LEDGER_NAME.fullmatch(name) and len(name) <= _LEDGER_NAME_MAX:
+    if len(name) <= _LEDGER_NAME_MAX and _NEW_LEDGER_NAME.fullmatch(name):
         return name
     rule = (
-        f"Ledger names use lowercase letters, digits, hyphens and underscores, at most {_LEDGER_NAME_MAX} characters."
+        f"Ledger names use lowercase letters, digits and underscores joined by single hyphens, "
+        f"with at least one letter or digit, at most {_LEDGER_NAME_MAX} characters."
     )
-    suggestion = re.sub(r"^[-_]+|[-_]+$", "", re.sub(r"[^a-z0-9_-]+", "-", name.lower()))[:_LEDGER_NAME_MAX]
-    if suggestion and suggestion != name:
-        rule += f" Try '{suggestion}'."
+    # The service's slugify, restated (backend-v2's `newLedgerNameRule`):
+    # lowercase, spaces to hyphens, drop the rest, collapse and trim hyphens,
+    # cut to the limit and trim a hyphen the cut lands on. Offered only when
+    # it is itself a name the service would create.
+    slug = re.sub(r"-+", "-", re.sub(r"[^a-z0-9_-]", "", name.lower().replace(" ", "-"))).strip("-")
+    slug = slug[:_LEDGER_NAME_MAX].rstrip("-")
+    if slug and slug != name and _NEW_LEDGER_NAME.fullmatch(slug):
+        rule += f" Try '{slug}'."
     raise UsageError(f"'{name}' is not a valid ledger name. {rule}")
 
 
