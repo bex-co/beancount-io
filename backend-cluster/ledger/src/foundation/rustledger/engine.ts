@@ -53,6 +53,7 @@ import {
 import { orderMetaAsWritten } from "./meta-order";
 import { orderByLookupError } from "./order-by-lookups";
 import { ordinalRangeError } from "./ordinal-range-guard";
+import { withPluginDeclarationsCapped } from "./plugin-declarations";
 import {
   applyPlugins,
   bookedPlaceOf,
@@ -222,7 +223,12 @@ export interface QueryLedgerOptions {
   repoPaths?: readonly string[];
 }
 
-/** The one way in: every read of a ledger loads the same files. */
+/**
+ * The one way in: every read of a ledger loads the same files. Each task that
+ * reads a ledger hands over its files with the `plugin` declarations past the
+ * limits emptied (`withPluginDeclarationsCapped`), and what it derives from
+ * them holds no more.
+ */
 function openLedger(
   mod: Awaited<ReturnType<typeof loadRustledger>>,
   files: FileMap,
@@ -701,10 +707,16 @@ const isFavaPluginError = (error: BeancountError): boolean =>
   error.code === "E8005" && error.message.includes('"fava.plugins.');
 
 async function parseLedgerFilesUncached(
-  files: FileMap,
+  given: FileMap,
   entryPoint: string,
   options: ParseLedgerOptions = {},
 ): Promise<LedgerSnapshot> {
+  // The engine runs the declarations these files keep, and the Fava plugins
+  // below the ones of their entry point.
+  const { files, error: pluginLimitError } = withPluginDeclarationsCapped(
+    given,
+    entryPoint,
+  );
   const favaPlugins =
     options.applyTsPlugins === false
       ? []
@@ -770,6 +782,7 @@ async function parseLedgerFilesUncached(
     ).filter(
       (error) => options.applyTsPlugins === false || !isFavaPluginError(error),
     ),
+    ...(pluginLimitError === undefined ? [] : [pluginLimitError]),
     ...discovered.errors,
   ];
 
@@ -984,16 +997,18 @@ function queryStreamOf(
 
 /** Worker-local implementation; request-path callers use queryLedgerFilesResult. */
 export async function queryLedgerFilesResultInProcess(
-  files: FileMap,
+  given: FileMap,
   entryPoint: string,
   query: string,
   options: QueryLedgerOptions = {},
 ): Promise<QueryResult> {
   const { repoPaths } = options;
+  const { files } = withPluginDeclarationsCapped(given, entryPoint);
   let parsed: Promise<LedgerSnapshot> | undefined;
+  // From the files as given, so a parse request's snapshot answers it.
   const snapshot = () =>
     (parsed ??= parseLedgerFilesInProcess(
-      files,
+      given,
       entryPoint,
       repoPaths === undefined ? {} : { repoPaths },
     ));
@@ -1296,7 +1311,11 @@ export function countLedgerDirectivesInProcess(
   files: FileMap,
   entryPoint: string,
 ): Promise<number> {
-  return withLedger(files, entryPoint, (ledger) => ledger.directiveCount());
+  return withLedger(
+    withPluginDeclarationsCapped(files, entryPoint).files,
+    entryPoint,
+    (ledger) => ledger.directiveCount(),
+  );
 }
 
 /**

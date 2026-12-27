@@ -1,7 +1,6 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 import {
   applyPlugins,
-  MAX_PLUGIN_PASSES,
   pluginError,
   skippedPluginError,
   type PluginFn,
@@ -165,7 +164,8 @@ describe("applyPlugins — per-plugin fault isolation", () => {
 
 describe("applyPlugins — repeated plugin lines", () => {
   const COUNTING = "fava.plugins.__test_counting__";
-  const counted = () => {
+
+  it("runs each pass of a plugin named a few times", () => {
     const calls = { count: 0 };
     const registry = registryWith({
       [COUNTING]: (directives) => {
@@ -173,11 +173,6 @@ describe("applyPlugins — repeated plugin lines", () => {
         return { directives, errors: [] };
       },
     });
-    return { calls, registry };
-  };
-
-  it("runs each pass of a plugin named a few times", () => {
-    const { calls, registry } = counted();
     const { errors } = applyPlugins(
       [COUNTING, COUNTING, COUNTING],
       [OPEN],
@@ -187,32 +182,6 @@ describe("applyPlugins — repeated plugin lines", () => {
     );
     expect(calls.count).toBe(3);
     expect(errors).toEqual([]);
-  });
-
-  it("runs at most the pass limit and counts the rest in one error", () => {
-    const { calls, registry } = counted();
-    const declared = Array.from({ length: MAX_PLUGIN_PASSES + 5 }, () => [
-      COUNTING,
-      "beancount.plugins.auto_accounts",
-    ]).flat();
-    const { directives, errors } = applyPlugins(
-      declared,
-      [OPEN],
-      OPTS,
-      CTX,
-      registry,
-    );
-    // A name with nothing registered here is no pass.
-    expect(calls.count).toBe(MAX_PLUGIN_PASSES);
-    expect(directives).toEqual([OPEN]);
-    expect(errors).toEqual([
-      expect.objectContaining({
-        code: "TS_PLUGIN_PASSES_LIMIT",
-        phase: "plugin",
-        severity: "error",
-        message: `Plugin passes not run: 5. A ledger runs at most ${MAX_PLUGIN_PASSES} plugin passes.`,
-      }),
-    ]);
   });
 });
 

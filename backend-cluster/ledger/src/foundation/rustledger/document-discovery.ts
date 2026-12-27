@@ -3,6 +3,7 @@ import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { directiveAccounts } from "./directive-accounts";
 import { decimalValue } from "./decimal-value";
 import { scanDirectives } from "./plugins/collect-plugins";
+import { errorBudget } from "./plugins";
 import { markGeneratedDirective } from "./plugins/provenance";
 import { pluginError } from "./plugins/types";
 import { stockDateRefusal } from "./refused-dates";
@@ -43,6 +44,13 @@ const normalize = (path: string) =>
  * stops with one error on the option line it stopped in.
  */
 export const MAX_DISCOVERED_DOCUMENTS = 100_000;
+
+/**
+ * The most `option "documents"` declarations discovery reads. A ledger names
+ * a folder or two; each declaration is walked, the same folder again too, as
+ * stock walks it. The ones past it are not read, and one error counts them.
+ */
+export const MAX_DOCUMENTS_ROOTS = 64;
 
 /** The index of the first of the sorted `paths` that is not before `key`. */
 function firstFrom(paths: readonly string[], key: string): number {
@@ -124,10 +132,12 @@ function walkOrder(left: readonly string[], right: readonly string[]): number {
  * holds no empty folder, so a root exists when it is a path or some path lies
  * under it.
  *
- * A root named twice, however it is spelled, is walked once, on its first
- * option line. Stock walks it again and files each of its documents twice;
- * here a repeated line would multiply the work and the documents without
- * bound. Every root's dated files share {@link MAX_DISCOVERED_DOCUMENTS}.
+ * A root named twice is walked twice, and its documents are filed twice, as
+ * stock files them. At most {@link MAX_DOCUMENTS_ROOTS} declarations are read,
+ * their dated files share {@link MAX_DISCOVERED_DOCUMENTS}, and their errors
+ * are listed as the plugin passes list theirs ({@link errorBudget}): repeated
+ * or nested roots would otherwise multiply the documents and errors without
+ * bound.
  */
 export function discoverDocuments(
   directives: readonly DirectiveJson[],
@@ -139,16 +149,17 @@ export function discoverDocuments(
   errors: BeancountError[];
   reported: ReadonlySet<string>;
 } {
-  // Each root by repository path, on the first line that names it.
-  const roots = new Map<string, number>();
-  for (const { value, line } of documentsOptions(entryPointSource)) {
-    const root = normalize(posix.join(posix.dirname(entryPoint), value));
-    if (!roots.has(root)) roots.set(root, line);
-  }
+  const declared = documentsOptions(entryPointSource);
   const reported = new Set<string>();
-  if (roots.size === 0 || repoPaths === undefined) {
+  if (declared.length === 0 || repoPaths === undefined) {
     return { documents: [], errors: [], reported };
   }
+  const roots = declared
+    .slice(0, MAX_DOCUMENTS_ROOTS)
+    .map(({ value, line }) => ({
+      root: normalize(posix.join(posix.dirname(entryPoint), value)),
+      line,
+    }));
   const accounts = new Set(directives.flatMap(directiveAccounts));
   const openedOn = new Map<string, string>();
   for (const directive of directives) {
@@ -159,44 +170,36 @@ export function discoverDocuments(
   // Sorted, a root's paths lie together: each root reads only its own.
   const paths = repoPaths.map(normalize).sort();
   const found: DirectiveJson[] = [];
-  const errors: BeancountError[] = [];
+  const errors = errorBudget();
+  // Listed whatever the budget: each says where discovery stopped.
+  const limits: BeancountError[] = [];
+  // A root named again is walked again, from the files the first walk found.
+  const walked = new Map<string, ReturnType<typeof datedFiles>>();
   let left = MAX_DISCOVERED_DOCUMENTS;
-  for (const [root, line] of roots) {
+  for (const { root, line } of roots) {
     if (left < 0) break;
-    const prefix = root === "." || root === "" ? "" : `${root}/`;
-    const under: string[] = [];
-    for (
-      let at = firstFrom(paths, prefix);
-      paths[at]?.startsWith(prefix) === true;
-      at += 1
-    ) {
-      under.push(paths[at]!);
+    let dated = walked.get(root);
+    if (dated === undefined) {
+      dated = datedFiles(root, paths, accounts);
+      walked.set(root, dated);
     }
-    if (under.length === 0 && paths[firstFrom(paths, root)] !== root) {
-      errors.push({
-        ...pluginError(`Document root '${root}' does not exist`, {
-          code: "E7006",
-          file: entryPoint,
-          line,
-        }),
-        column: 1,
-      });
+    if (dated === null) {
+      errors.report([
+        {
+          ...pluginError(`Document root '${root}' does not exist`, {
+            code: "E7006",
+            file: entryPoint,
+            line,
+          }),
+          column: 1,
+        },
+      ]);
       continue;
     }
-    const dated = under.flatMap((path) => {
-      const parts = path.slice(prefix.length).split("/");
-      const file = parts.at(-1)!;
-      const account = parts.slice(0, -1).join(":").normalize("NFKC");
-      const date = DATED.exec(file);
-      return date !== null && accounts.has(account)
-        ? [{ path, parts, file, account, date }]
-        : [];
-    });
-    dated.sort((a, b) => walkOrder(a.parts, b.parts));
     for (const { path, file, account, date } of dated) {
       left -= 1;
       if (left < 0) {
-        errors.push({
+        limits.push({
           ...pluginError(
             `Document discovery stopped at '${path}': it reads at most ${MAX_DISCOVERED_DOCUMENTS} dated files for one ledger.`,
             { code: "TS_DOCUMENT_DISCOVERY_LIMIT", file: entryPoint, line },
@@ -210,11 +213,11 @@ export function discoverDocuments(
       );
       const invalid = stockDateRefusal(year, month, day);
       if (invalid !== undefined) {
-        errors.push(
+        errors.report([
           pluginError(`Invalid date on document file '${file}': ${invalid}`, {
             file: entryPoint,
           }),
-        );
+        ]);
         continue;
       }
       const document: DirectiveJson = {
@@ -233,18 +236,73 @@ export function discoverDocuments(
       if (opened === undefined || document.date < opened) {
         reported.add(account);
         const state = opened === undefined ? "unknown" : "inactive";
-        errors.push({
-          ...pluginError(
-            `Invalid reference to ${state} account '${account}' (document "${path}")`,
-            { code: "E1001", file: entryPoint, line },
-          ),
-          column: 1,
-        });
+        errors.report([
+          {
+            ...pluginError(
+              `Invalid reference to ${state} account '${account}' (document "${path}")`,
+              { code: "E1001", file: entryPoint, line },
+            ),
+            column: 1,
+          },
+        ]);
       }
     }
   }
+  const unread = declared.length - roots.length;
+  if (unread > 0) {
+    limits.push({
+      ...pluginError(
+        `Document roots not read: ${unread}. A ledger reads at most ${MAX_DOCUMENTS_ROOTS} \`option "documents"\` declarations.`,
+        {
+          code: "TS_DOCUMENTS_ROOTS_LIMIT",
+          file: entryPoint,
+          line: declared[MAX_DOCUMENTS_ROOTS]!.line,
+        },
+      ),
+      column: 1,
+    });
+  }
   found.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  return { documents: found, errors, reported };
+  return {
+    documents: found,
+    errors: [...errors.listed("Document discovery errors"), ...limits],
+    reported,
+  };
+}
+
+/**
+ * The dated files under `root` that name an account of `accounts`, in the
+ * order `account.walk` finds them, or `null` when no path is or lies under
+ * `root`.
+ */
+function datedFiles(
+  root: string,
+  paths: readonly string[],
+  accounts: ReadonlySet<string>,
+) {
+  const prefix = root === "." || root === "" ? "" : `${root}/`;
+  const under: string[] = [];
+  for (
+    let at = firstFrom(paths, prefix);
+    paths[at]?.startsWith(prefix) === true;
+    at += 1
+  ) {
+    under.push(paths[at]!);
+  }
+  if (under.length === 0 && paths[firstFrom(paths, root)] !== root) {
+    return null;
+  }
+  const dated = under.flatMap((path) => {
+    const parts = path.slice(prefix.length).split("/");
+    const file = parts.at(-1)!;
+    const account = parts.slice(0, -1).join(":").normalize("NFKC");
+    const date = DATED.exec(file);
+    return date !== null && accounts.has(account)
+      ? [{ path, parts, file, account, date }]
+      : [];
+  });
+  dated.sort((a, b) => walkOrder(a.parts, b.parts));
+  return dated;
 }
 
 /**
@@ -270,6 +328,7 @@ export function mergeDiscoveredDocuments(
     }
     merged.push(directive);
   }
-  merged.push(...found.slice(next));
+  // One push each: spread, 200,000 arguments overflow the stack.
+  while (next < found.length) merged.push(found[next++]!);
   return merged;
 }

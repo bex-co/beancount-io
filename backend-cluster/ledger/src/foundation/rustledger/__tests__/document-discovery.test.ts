@@ -3,8 +3,10 @@ import {
   discoverDocuments,
   hasDocumentsOption,
   MAX_DISCOVERED_DOCUMENTS,
+  MAX_DOCUMENTS_ROOTS,
   mergeDiscoveredDocuments,
 } from "../document-discovery";
+import { MAX_PLUGIN_ERRORS } from "../plugins";
 import { entryDocumentFiles } from "../document-files";
 import { isGeneratedDirective } from "../plugins/provenance";
 
@@ -399,6 +401,21 @@ describe("mergeDiscoveredDocuments", () => {
     ]);
     expect(merged[2]).toBe(documents[0]);
   });
+
+  it("appends 200,000 documents after the last entry", () => {
+    const found = Array.from({ length: 200_000 }, (): DirectiveJson => ({
+      type: "document",
+      date: "2025-01-01",
+      account: "Assets:Bank:Checking",
+      path: "receipt.pdf",
+    }));
+    const merged = mergeDiscoveredDocuments(
+      [open("Assets:Bank:Checking")],
+      found,
+    );
+    expect(merged).toHaveLength(200_001);
+    expect(merged.at(-1)).toBe(found.at(-1));
+  });
 });
 
 // w21/758: discovery ran after validation, so a statement dated before its
@@ -566,8 +583,9 @@ describe("option documents spacing, escapes, and multiline strings (w31-routine/
   });
 });
 
-// One walk per root, and one limit for every root's dated files.
-describe("a documents root named more than once, or a folder past the limit", () => {
+// Each declaration is walked, as stock walks it; the declarations read, the
+// dated files they find and the errors they list each stop at a limit.
+describe("a documents root named more than once, or past the limits", () => {
   const checking = "Assets/Bank/Checking";
   const paths = (documents: DirectiveJson[]) =>
     documents.map((document) =>
@@ -579,21 +597,21 @@ describe("a documents root named more than once, or a folder past the limit", ()
       (_, at) =>
         `${root === "." ? "" : `${root}/`}${checking}/${day}.statement-${at}.pdf`,
     );
+  const roots = (count: number, root = "documents") =>
+    `option "documents" "${root}"\n`.repeat(count);
 
-  it("walks a root once, however often it is named", () => {
-    const started = performance.now();
+  it("files a document once for each declaration of its root, as stock does", () => {
     const { documents, errors } = discover(
-      ["main.beancount", ...statements(".", 1_000)],
+      ["main.beancount", ...statements("documents", 10)],
       undefined,
-      'option "documents" "."\n'.repeat(10_000),
+      roots(3),
     );
-    expect(performance.now() - started).toBeLessThan(1_000);
     expect(errors).toEqual([]);
-    expect(documents).toHaveLength(1_000);
-    expect(new Set(paths(documents)).size).toBe(1_000);
+    expect(documents).toHaveLength(30);
+    expect(new Set(paths(documents)).size).toBe(10);
   });
 
-  it("takes a root's first line, whatever its spelling", () => {
+  it("walks each declaration, however its root is spelled", () => {
     const { documents, errors } = discover(
       ["main.beancount", ...statements("documents", 2)],
       undefined,
@@ -607,8 +625,80 @@ describe("a documents root named more than once, or a folder past the limit", ()
     );
     expect(errors.map((error) => [error.line, error.message])).toEqual([
       [1, "Document root 'missing' does not exist"],
+      [3, "Document root 'missing' does not exist"],
     ]);
-    expect(paths(documents)).toEqual(statements("documents", 2));
+    expect(paths(documents)).toEqual([
+      ...statements("documents", 2),
+      ...statements("documents", 2),
+    ]);
+  });
+
+  it(`reads ${MAX_DOCUMENTS_ROOTS} declarations without an error`, () => {
+    const { documents, errors } = discover(
+      ["main.beancount", ...statements("documents", 2)],
+      undefined,
+      roots(MAX_DOCUMENTS_ROOTS),
+    );
+    expect(errors).toEqual([]);
+    expect(documents).toHaveLength(2 * MAX_DOCUMENTS_ROOTS);
+  });
+
+  it("reads no declaration past the limit, and counts them in one error on the first", () => {
+    const { documents, errors } = discover(
+      ["main.beancount", ...statements("documents", 2)],
+      undefined,
+      roots(MAX_DOCUMENTS_ROOTS) +
+        roots(2_048 - MAX_DOCUMENTS_ROOTS, "missing"),
+    );
+    expect(documents).toHaveLength(2 * MAX_DOCUMENTS_ROOTS);
+    expect(
+      errors.map((error) => [
+        error.code,
+        error.file,
+        error.line,
+        error.column,
+        error.message,
+      ]),
+    ).toEqual([
+      [
+        "TS_DOCUMENTS_ROOTS_LIMIT",
+        "main.beancount",
+        MAX_DOCUMENTS_ROOTS + 1,
+        1,
+        `Document roots not read: ${2_048 - MAX_DOCUMENTS_ROOTS}. A ledger reads at most ${MAX_DOCUMENTS_ROOTS} \`option "documents"\` declarations.`,
+      ],
+    ]);
+  });
+
+  it("bounds the documents of repeated roots over many files", () => {
+    const { documents, errors } = discover(
+      ["main.beancount", ...statements(".", 1_000)],
+      undefined,
+      roots(2_048, "."),
+    );
+    expect(documents).toHaveLength(MAX_DOCUMENTS_ROOTS * 1_000);
+    expect(errors.map((error) => error.code)).toEqual([
+      "TS_DOCUMENTS_ROOTS_LIMIT",
+    ]);
+  });
+
+  it(`lists at most ${MAX_PLUGIN_ERRORS} of its errors, and counts the rest in the last`, () => {
+    const { documents, errors } = discover(
+      ["main.beancount", ...statements("documents", 400)],
+      [open("Assets:Bank:Checking", "2025-01-01")],
+      roots(MAX_DOCUMENTS_ROOTS),
+    );
+    // Each document is dated before its account opens.
+    expect(documents).toHaveLength(400 * MAX_DOCUMENTS_ROOTS);
+    expect(errors).toHaveLength(MAX_PLUGIN_ERRORS + 1);
+    expect(errors.slice(0, -1).every((error) => error.code === "E1001")).toBe(
+      true,
+    );
+    expect(errors.at(-1)).toMatchObject({
+      code: "TS_PLUGIN_ERRORS_UNLISTED",
+      phase: "plugin",
+      message: `Document discovery errors not listed: ${400 * MAX_DOCUMENTS_ROOTS - MAX_PLUGIN_ERRORS}.`,
+    });
   });
 
   it("stops at the limit, with one error on the option line it stopped in", () => {

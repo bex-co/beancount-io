@@ -109,12 +109,31 @@ export function localTodayStr(): string {
 export const MAX_PLUGIN_ERRORS = 10_000;
 
 /**
- * The most plugin passes one ledger runs. A ledger names each plugin once, or
- * a few times where one pass feeds the next; each pass reads and sorts the
- * whole stream, so a run of repeated `plugin` lines would cost without bound.
- * The passes past it are not run, and one error counts them.
+ * A list of at most {@link MAX_PLUGIN_ERRORS} errors, which counts the ones
+ * past it: `listed(label)` ends it with one error that says how many it left
+ * out, as `<label> not listed: <count>.`.
  */
-export const MAX_PLUGIN_PASSES = 20;
+export function errorBudget() {
+  const errors: BeancountError[] = [];
+  let unlisted = 0;
+  return {
+    report(found: readonly BeancountError[]): void {
+      const listed = found.slice(0, MAX_PLUGIN_ERRORS - errors.length);
+      errors.push(...listed);
+      unlisted += found.length - listed.length;
+    },
+    listed(label: string): BeancountError[] {
+      if (unlisted > 0) {
+        errors.push(
+          pluginError(`${label} not listed: ${unlisted}.`, {
+            code: "TS_PLUGIN_ERRORS_UNLISTED",
+          }),
+        );
+      }
+      return errors;
+    },
+  };
+}
 
 /**
  * Apply the registered TS plugins to the parsed directive stream, in the order
@@ -131,7 +150,8 @@ export const MAX_PLUGIN_PASSES = 20;
  *
  * The passes share one {@link newCopyBudget}: a copy one pass generates can be
  * the source of the next one's, so a limit per pass would not bound the ledger.
- * At most {@link MAX_PLUGIN_PASSES} of them run.
+ * How many run is bounded before the engine, which reads the same
+ * declarations (`withPluginDeclarationsCapped`).
  */
 export function applyPlugins(
   declared: string[],
@@ -141,27 +161,18 @@ export function applyPlugins(
   registry: Record<string, PluginFn> = PLUGIN_REGISTRY,
 ): { directives: DirectiveJson[]; errors: BeancountError[] } {
   let current = directives;
-  const errors: BeancountError[] = [];
-  let unlisted = 0;
-  let passes = 0;
-  const report = (found: BeancountError[]): void => {
-    const listed = found.slice(0, MAX_PLUGIN_ERRORS - errors.length);
-    errors.push(...listed);
-    unlisted += found.length - listed.length;
-  };
+  const errors = errorBudget();
   const ledgerCtx: PluginContext = { ...ctx, copyBudget: newCopyBudget() };
   declared.forEach((name) => {
     const fn = Object.hasOwn(registry, name) ? registry[name] : undefined;
     if (fn === undefined) return;
-    passes += 1;
-    if (passes > MAX_PLUGIN_PASSES) return;
     try {
       const result = fn(current, options, ledgerCtx);
       current = sortPluginOutput(current, result.directives);
-      report(result.errors);
+      errors.report(result.errors);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      report([
+      errors.report([
         pluginError(
           `Plugin "${name}" failed and was skipped; its effects were not applied. (${message})`,
           { code: "TS_PLUGIN_FAILED" },
@@ -169,22 +180,7 @@ export function applyPlugins(
       ]);
     }
   });
-  if (passes > MAX_PLUGIN_PASSES) {
-    errors.push(
-      pluginError(
-        `Plugin passes not run: ${passes - MAX_PLUGIN_PASSES}. A ledger runs at most ${MAX_PLUGIN_PASSES} plugin passes.`,
-        { code: "TS_PLUGIN_PASSES_LIMIT" },
-      ),
-    );
-  }
-  if (unlisted > 0) {
-    errors.push(
-      pluginError(`Plugin errors not listed: ${unlisted}.`, {
-        code: "TS_PLUGIN_ERRORS_UNLISTED",
-      }),
-    );
-  }
-  return { directives: current, errors };
+  return { directives: current, errors: errors.listed("Plugin errors") };
 }
 
 const DIRECTIVE_SORT_ORDER: Partial<Record<DirectiveJson["type"], number>> = {

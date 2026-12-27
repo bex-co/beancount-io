@@ -87,6 +87,10 @@ import { LedgerFinanceService } from "@/features/ledger/service/ledger-finance-s
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { verifyBatchDeleteScale } from "./batch-delete-scale";
 import { verifyRefusedLineScale } from "./refused-line-scale";
+import {
+  verifyRepeatedDocumentsRoots,
+  verifyRepeatedPluginLines,
+} from "./repeated-declarations";
 import { verifyWorkerHeapLimit } from "./worker-heap-limit";
 import {
   committingRepo,
@@ -8820,6 +8824,8 @@ const CHECKS: Check[] = [
   verifyServedBql,
   verifyBatchDeleteScale,
   verifyRefusedLineScale,
+  verifyRepeatedPluginLines,
+  verifyRepeatedDocumentsRoots,
   verifyEntryMove,
   verifyEntryMoveWithKnownError,
   verifyScopedEntryMove,

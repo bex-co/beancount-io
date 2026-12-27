@@ -86,6 +86,7 @@ import {
   queryLedgerFilesResult,
 } from "@/foundation/rustledger/engine";
 import { filterUsesSourceLocations } from "@/foundation/rustledger/directive-filter";
+import { MAX_PLUGIN_DECLARATIONS } from "@/foundation/rustledger/plugin-declarations";
 import * as sourceSlice from "@/foundation/rustledger/source-slice";
 
 const amortizeTxn: DirectiveJson = {
@@ -670,5 +671,55 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
     expect(materializedForBql).not.toContain('option "name_assets"');
     expect(materializedForBql).toContain('option "title" "Line 1\\nLine 2"');
     expect(materializedForBql).toContain('option "name_expenses" "Depenses"');
+  });
+});
+
+describe("parseLedgerFiles — repeated plugin lines (stubbed WASM)", () => {
+  const UNSUPPORTED = 'plugin "fava.plugins.not_here"';
+  const pluginLines = (source: string | undefined) =>
+    (source ?? "").split("\n").filter((line) => line.startsWith("plugin"));
+
+  it("hands the engine and the Fava plugins the declarations under the limit", async () => {
+    parsedDirectives = [openCash];
+    const main = [
+      ...Array.from({ length: MAX_PLUGIN_DECLARATIONS + 6 }, () => UNSUPPORTED),
+      "2017-01-01 open Assets:Cash",
+      "",
+    ].join("\n");
+    const snapshot = await parseLedgerFiles({ "main.bean": main }, "main.bean");
+    const seen = filesSeenByWasm["main.bean"]!;
+    expect(pluginLines(seen)).toHaveLength(MAX_PLUGIN_DECLARATIONS);
+    expect(seen.split("\n")).toHaveLength(main.split("\n").length);
+    // One skipped-plugin error for each declaration kept, and one for the rest.
+    expect(snapshot.errors.map(({ code, line }) => [code, line])).toEqual([
+      ["TS_PLUGIN_PASSES_LIMIT", MAX_PLUGIN_DECLARATIONS + 1],
+      ...Array.from({ length: MAX_PLUGIN_DECLARATIONS }, (_, at) => [
+        "TS_PLUGIN_SKIPPED",
+        at + 1,
+      ]),
+    ]);
+
+    await queryLedgerFilesResult(
+      { "main.bean": main },
+      "main.bean",
+      "SELECT 1",
+    );
+    expect(pluginLines(filesSeenByWasm["main.bean"])).toHaveLength(
+      MAX_PLUGIN_DECLARATIONS,
+    );
+  });
+
+  it("hands the engine a ledger under the limit as it is written", async () => {
+    parsedDirectives = [openCash];
+    const main = [
+      ...Array.from({ length: MAX_PLUGIN_DECLARATIONS }, () => UNSUPPORTED),
+      "2017-01-01 open Assets:Cash",
+      "",
+    ].join("\n");
+    const snapshot = await parseLedgerFiles({ "main.bean": main }, "main.bean");
+    expect(filesSeenByWasm["main.bean"]).toBe(main);
+    expect(
+      snapshot.errors.filter(({ code }) => code !== "TS_PLUGIN_SKIPPED"),
+    ).toEqual([]);
   });
 });
