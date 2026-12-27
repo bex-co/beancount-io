@@ -1,5 +1,12 @@
 import { utils } from "ssh2";
 
+/** Ed25519 unless a test is about another key type. */
+const GENERATORS = {
+  ed25519: () => utils.generateKeyPairSync("ed25519"),
+  rsa: () => utils.generateKeyPairSync("rsa", { bits: 2048 }),
+  ecdsa: () => utils.generateKeyPairSync("ecdsa", { bits: 256 }),
+};
+
 /**
  * Keypairs for tests — host keys and client keys.
  *
@@ -13,13 +20,15 @@ import { utils } from "ssh2";
  * and without this the SSH suite fails about once in twelve full runs, in a
  * different test each time. That flake is how the defect was found.
  */
-export function generateTestKeyPair(comment: string): {
+export function generateTestKeyPair(
+  comment: string,
+  type: keyof typeof GENERATORS = "ed25519",
+): {
   publicKey: string;
   privateKey: string;
 } {
   for (let attempt = 0; attempt < 8; attempt++) {
-    const { public: publicKey, private: privateKey } =
-      utils.generateKeyPairSync("ed25519");
+    const { public: publicKey, private: privateKey } = GENERATORS[type]();
     if (utils.parseKey(privateKey) instanceof Error) continue;
     return { publicKey: `${publicKey.trim()} ${comment}`.trim(), privateKey };
   }

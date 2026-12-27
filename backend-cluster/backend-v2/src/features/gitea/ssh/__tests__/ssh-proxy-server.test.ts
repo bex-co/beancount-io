@@ -271,6 +271,17 @@ describe("SshProxyServer", () => {
     if ("client" in result) result.client.end();
   });
 
+  it.each(["rsa", "ecdsa"] as const)(
+    "accepts a held %s key from a real client",
+    async (type) => {
+      const pair = generateTestKeyPair("client", type);
+      await start("user-1", [pair.publicKey]);
+      const result = await connect(port, pair.privateKey);
+      expect("client" in result).toBe(true);
+      if ("client" in result) result.client.end();
+    },
+  );
+
   it("refuses a key Gitea does not hold", async () => {
     // Fail closed: an unattributable key must not reach Gitea at all.
     await start(null);
@@ -451,6 +462,145 @@ describe("SshProxyServer", () => {
 
       await request(clientKey, true);
       expect(served).toEqual(["user-a"]);
+    });
+
+    describe("on a signed request", () => {
+      const SIGNED = Buffer.from("session data");
+      const rsa = generateTestKeyPair("held-rsa", "rsa");
+      const ecdsa = generateTestKeyPair("held-ecdsa", "ecdsa");
+      const parsed = (pair: { privateKey: string }) =>
+        utils.parseKey(pair.privateKey) as ParsedKey;
+
+      /**
+       * Hands a new connection one signed publickey request, shaped as ssh2
+       * passes it on once parsed, then runs a git command on that connection
+       * whatever the answer was. Resolves with whether the request was
+       * accepted.
+       */
+      async function signIn(request: {
+        algo: string;
+        data: Buffer;
+        signature: Buffer;
+        hashAlgo?: string;
+      }): Promise<boolean> {
+        const connection = new EventEmitter();
+        (
+          server as unknown as {
+            onClient(client: unknown, remote: string): void;
+          }
+        ).onClient(connection, "192.0.2.1");
+        const accepted = await new Promise<boolean>((resolve) =>
+          connection.emit("authentication", {
+            method: "publickey",
+            key: { algo: request.algo, data: request.data },
+            blob: SIGNED,
+            signature: request.signature,
+            hashAlgo: request.hashAlgo,
+            accept: () => resolve(true),
+            reject: () => resolve(false),
+          }),
+        );
+        // ssh2 announces no session after a refusal; nothing may be served
+        // even if it did.
+        connection.emit("ready");
+        const session = new EventEmitter();
+        connection.emit("session", () => session, jest.fn());
+        session.emit(
+          "exec",
+          () => ({ exit: jest.fn(), end: jest.fn() }),
+          jest.fn(),
+          { command: GIT_COMMAND },
+        );
+        connection.emit("close");
+        return accepted;
+      }
+
+      it("is none when a held key is named but another key signed", async () => {
+        await start("user-a");
+        const served = recordServed();
+        const held = parsed(clientKey);
+        const other = parsed(generateTestKeyPair("other"));
+
+        for (const algo of [
+          held.type,
+          `${held.type} ${other.getPublicSSH().toString("base64")}`,
+        ]) {
+          expect(
+            await signIn({
+              algo,
+              data: held.getPublicSSH(),
+              signature: other.sign(SIGNED),
+            }),
+          ).toBe(false);
+        }
+        expect(served).toEqual([]);
+      });
+
+      it("is none when verifying fails with an error instead of an answer", async () => {
+        await start("user-a");
+        const served = recordServed();
+        const held = parsed(clientKey);
+        // Every key ssh2 parses shares one `verify`.
+        const verify = jest
+          .spyOn(Object.getPrototypeOf(held) as ParsedKey, "verify")
+          .mockReturnValue(new Error("verification threw") as never);
+        try {
+          expect(
+            await signIn({
+              algo: held.type,
+              data: held.getPublicSSH(),
+              signature: held.sign(SIGNED),
+            }),
+          ).toBe(false);
+          expect(verify).toHaveBeenCalled();
+        } finally {
+          verify.mockRestore();
+        }
+        expect(served).toEqual([]);
+      });
+
+      it("is none when the named algorithm is not the held key's", async () => {
+        await start("user-a");
+        const served = recordServed();
+        const held = parsed(clientKey);
+
+        expect(
+          await signIn({
+            algo: "ssh-rsa",
+            data: held.getPublicSSH(),
+            signature: Buffer.alloc(64, 1),
+            hashAlgo: "sha256",
+          }),
+        ).toBe(false);
+        expect(served).toEqual([]);
+      });
+
+      // How ssh2 hands over each: rsa-sha2-256/512 arrive as ssh-rsa with
+      // `hashAlgo` set; plain ssh-rsa signs with SHA-1.
+      it.each([
+        ["rsa-sha2-512", rsa, "sha512"],
+        ["rsa-sha2-256", rsa, "sha256"],
+        ["ssh-rsa", rsa, undefined],
+        ["ecdsa-sha2-nistp256", ecdsa, undefined],
+        ["ssh-ed25519", null, undefined],
+      ] as const)(
+        "is the key's owner for a valid %s signature",
+        async (_name, pair, hashAlgo) => {
+          await start("user-a", [rsa.publicKey, ecdsa.publicKey]);
+          const served = recordServed();
+          const key = parsed(pair ?? clientKey);
+
+          expect(
+            await signIn({
+              algo: key.type,
+              data: key.getPublicSSH(),
+              signature: key.sign(SIGNED, hashAlgo),
+              hashAlgo,
+            }),
+          ).toBe(true);
+          expect(served).toEqual(["user-a"]);
+        },
+      );
     });
   });
 

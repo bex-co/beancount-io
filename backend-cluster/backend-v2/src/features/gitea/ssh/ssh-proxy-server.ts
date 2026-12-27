@@ -698,13 +698,29 @@ export class SshProxyServer {
     attempts.unsigned.delete(keyId);
 
     // Accepting the first round without verifying the second would
-    // authenticate anyone who knows a public key.
-    const parsed = utils.parseKey(`${ctx.key.algo} ${keyId}`);
-    if (parsed instanceof Error)
+    // authenticate anyone who knows a public key. The signature is checked
+    // with the key Gitea attributed to this user, parsed from the same bytes
+    // that were looked up, and with nothing else: the algorithm the client
+    // names must be that key's own type (ssh2 has already mapped
+    // rsa-sha2-256/512 to ssh-rsa and set `hashAlgo`).
+    const key = utils.parseKey(keyBlob);
+    if (
+      key instanceof Error ||
+      Array.isArray(key) ||
+      !key.getPublicSSH().equals(keyBlob)
+    )
       return this.refuse(ctx, client, attempts, "unparseable key");
-    if (!parsed.verify(ctx.blob as Buffer, ctx.signature, ctx.hashAlgo)) {
+    if (ctx.key.algo !== key.type)
+      return this.refuse(ctx, client, attempts, "algorithm is not the key's");
+    // `verify` hands back an Error, not false, when the check itself throws,
+    // so only `true` signs in.
+    const verified: unknown = key.verify(
+      ctx.blob as Buffer,
+      ctx.signature,
+      ctx.hashAlgo,
+    );
+    if (verified !== true)
       return this.refuse(ctx, client, attempts, "bad signature");
-    }
 
     attempts.authenticated = identity;
     ctx.accept();
