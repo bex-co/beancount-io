@@ -4,6 +4,8 @@
  * `monaco-beancount-completion.ts`.
  */
 
+import { ACCOUNT } from "./beancount-token-patterns";
+
 type CompletionKind =
   | "account"
   | "payee"
@@ -114,8 +116,11 @@ export interface FileVocabulary {
   link: Map<string, number>;
 }
 
-const ACCOUNT_NAME =
-  /(?<![\p{L}\p{N}:_-])\p{Lu}[\p{L}\p{N}-]*(?::[\p{Lu}\p{Lo}\p{N}][\p{L}\p{N}-]*)+/gu;
+/** An account at the start of a word, after a posting's flag at most. */
+const ACCOUNT_NAME = new RegExp(
+  String.raw`(?<=(?:^|[ \t])[*!&?%]?)${ACCOUNT}`,
+  "gu",
+);
 const AMOUNT_CURRENCY = /\d\s+([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)(?![\w'])/g;
 const STRING = /"((?:[^"\\]|\\.)*)"/g;
 
@@ -170,6 +175,9 @@ export function rankNames(
   );
 }
 
+/** A character inside a word: a vowel sign, accent or joiner starts no part. */
+const IN_WORD = /[\p{L}\p{M}\p{N}\p{Join_Control}]/u;
+
 /**
  * The names `typed` could mean, best first and otherwise in the order given:
  * a part that starts with it (`foo` in `Expenses:Food`), then it anywhere,
@@ -181,7 +189,7 @@ export function matchNames(names: readonly string[], typed: string): string[] {
   const rank = (name: string): number => {
     const text = name.toLowerCase();
     for (let at = text.indexOf(query); at >= 0; ) {
-      if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1]!)) return 0;
+      if (at === 0 || !IN_WORD.test(text[at - 1]!)) return 0;
       at = text.indexOf(query, at + 1);
     }
     if (text.includes(query)) return 1;

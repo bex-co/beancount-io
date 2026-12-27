@@ -1,14 +1,30 @@
-import type * as monaco from "monaco-editor";
 import { describe, expect, it } from "vitest";
+// Where Monaco itself breaks a line, to check the choice against.
+import { MonospaceLineBreaksComputerFactory } from "monaco-editor/esm/vs/editor/common/viewModel/monospaceLineBreaksComputer.js";
 import { choosePostingWrap, readPostingColumns } from "../posting-wrap";
 
-const columns = (lines: string[]) =>
-  readPostingColumns(
-    {
-      getVisibleColumnFromPosition: ({ column }: { column: number }) => column,
-    } as monaco.editor.IStandaloneCodeEditor,
-    lines,
+const columns = (lines: string[]) => readPostingColumns(lines, 2);
+
+/** `line` as the rows an editor of `width` columns shows, with the guard. */
+function wrapped(line: string, width: number): string[] {
+  const wrap = choosePostingWrap(width, columns([line]), 2);
+  // The break characters of `useFileEditorOptions`.
+  const computer = new MonospaceLineBreaksComputerFactory(
+    "",
+    " \t",
+  ).createLineBreaksComputer(
+    { typicalHalfwidthCharacterWidth: 1, typicalFullwidthCharacterWidth: 2 },
+    2,
+    wrap.wordWrap === "on" ? width : Math.min(width, wrap.wordWrapColumn),
+    // Monaco's `WrappingIndent`.
+    { same: 1, indent: 2, deepIndent: 3 }[wrap.wrappingIndent],
+    "normal",
+    false,
   );
+  computer.addRequest(line, null, null);
+  const ends: number[] = computer.finalize()[0]?.breakOffsets ?? [line.length];
+  return ends.map((end, row) => line.slice(ends[row - 1] ?? 0, end));
+}
 
 const pricePostings = [
   "  Assets:Investments:Brokerage:Stocks   10 VTI {231.45 USD} @ 232.10 USD",
@@ -114,6 +130,35 @@ describe("posting wrap columns", () => {
     expect(
       posting.amounts.map(({ start, end }) => line.slice(start, end)),
     ).toEqual(expected);
+  });
+
+  // w23-routine/578: a mark, a joiner or another sign hid the whole posting,
+  // and marks took no column where Monaco counts each.
+  it.each([
+    "Expenses:Travel:हिंदी-यात्रा",
+    "Expenses:Travel:เที่ยวไทย",
+    "Expenses:Travel:خانه\u200cها",
+    "Expenses:Food:Ca\u0300-phe\u0302",
+    "Expenses:Food:Col·legi",
+    "Expenses:Food:Coffee",
+    "Expenses:food",
+  ])("keeps the amount of a posting on %s whole at any width", (account) => {
+    const line = `  ${account}`.padEnd(54) + "9769.08 USD";
+    for (let width = 24; width <= 70; width += 1) {
+      const rows = wrapped(line, width);
+      expect(
+        rows.some((row) => row.includes("9769.08 USD")),
+        `${width} columns: ${JSON.stringify(rows)}`,
+      ).toBe(true);
+    }
+  });
+
+  it("counts a tab to its stop, and two columns for a wide character", () => {
+    const [posting] = columns(["\tExpenses:餐饮:🍕1\t5 USD"]);
+    expect(posting).toMatchObject({
+      indent: 2,
+      units: { start: 20, numberEnd: 21, end: 25 },
+    });
   });
 
   it("ignores text in a multiline narration, a comment or metadata", () => {

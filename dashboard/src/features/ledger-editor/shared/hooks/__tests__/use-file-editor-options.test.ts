@@ -11,7 +11,6 @@ function postingModel(lines: string[]) {
       getLinesContent: () => lines,
       getOptions: () => ({ tabSize: 2 }),
     }),
-    getVisibleColumnFromPosition: ({ column }: { column: number }) => column,
   };
 }
 

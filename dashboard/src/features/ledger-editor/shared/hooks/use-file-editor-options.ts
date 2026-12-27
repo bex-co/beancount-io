@@ -27,12 +27,9 @@ export function useFileEditorOptions(language: string) {
         const model = editor.getModel?.();
         let next = defaultPostingWrap;
         if (columns && model?.getLanguageId?.() === "beancount") {
-          postings ??= readPostingColumns(editor, model.getLinesContent());
-          next = choosePostingWrap(
-            columns,
-            postings,
-            model.getOptions().tabSize,
-          );
+          const { tabSize } = model.getOptions();
+          postings ??= readPostingColumns(model.getLinesContent(), tabSize);
+          next = choosePostingWrap(columns, postings, tabSize);
         }
         setWrap((current) =>
           current.wordWrap === next.wordWrap &&

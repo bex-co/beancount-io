@@ -1,8 +1,16 @@
-import type * as monaco from "monaco-editor";
+import {
+  ACCOUNT_CHARACTER,
+  ACCOUNT_END,
+} from "@/common/lib/editor/beancount-token-patterns";
 import { endsInsideString } from "@/common/lib/editor/monaco-beancount-actions";
 
-const POSTING_ACCOUNT =
-  /^([ \t]+)(?:[*!&#?%A-Z][ \t]+)?\p{Lu}[\p{L}\p{N}-]*(?::[\p{L}\p{N}-]+)+(?=[ \t;{}@]|$)/u;
+// Also a name the ledger refuses for how a component starts, such as one typed
+// in lowercase so far: its amount stays with its currency all the same.
+const POSTING_ACCOUNT = new RegExp(
+  String.raw`^([ \t]+)(?:[*!&#?%A-Z][ \t]+)?\p{Lu}${ACCOUNT_CHARACTER}*` +
+    `(?::${ACCOUNT_CHARACTER}+)+${ACCOUNT_END}`,
+  "u",
+);
 // Match units at the start of the suffix and costs or prices after their
 // markers. A comma can introduce an amount after a cost date or label.
 // Consume quoted labels and comments before looking for further amounts.
@@ -24,13 +32,31 @@ interface PostingColumns {
   breaks: number[];
 }
 
+/** Monaco's `isFullWidthCharacter`, or a character of two UTF-16 units. */
+const WIDE = /[\u2e80-\ud7af\uf900-\ufaff\uff01-\uff5e]|../;
+
+/**
+ * The columns `text` takes where Monaco wraps it: two for a wide character,
+ * one for any other, a mark or joiner too. The editor's own
+ * `getVisibleColumnFromPosition` counts a letter and its marks as one, and so
+ * places an amount after `हिंदी` columns before where Monaco wraps it.
+ */
+function wrapColumns(text: string, tabSize: number): number {
+  let columns = 0;
+  for (const char of text) {
+    if (char === "\t") columns += tabSize - (columns % tabSize);
+    else columns += WIDE.test(char) ? 2 : 1;
+  }
+  return columns;
+}
+
 export function readPostingColumns(
-  editor: monaco.editor.IStandaloneCodeEditor,
   lines: readonly string[],
+  tabSize: number,
 ): PostingColumns[] {
   const postings: PostingColumns[] = [];
   let insideString = false;
-  lines.forEach((line, index) => {
+  lines.forEach((line) => {
     const startsInString = insideString;
     insideString = endsInsideString(line, insideString);
     if (startsInString) return;
@@ -38,10 +64,7 @@ export function readPostingColumns(
     if (!account) return;
     const suffixStart = account[0].length;
     const column = (offset: number) =>
-      editor.getVisibleColumnFromPosition({
-        lineNumber: index + 1,
-        column: offset + 1,
-      }) - 1;
+      wrapColumns(line.slice(0, offset), tabSize);
     // Once Monaco can wrap after the currency, the rest cannot split it from
     // its amount. Include the next character so it sees that wrap point.
     const amounts: AmountColumns[] = [];

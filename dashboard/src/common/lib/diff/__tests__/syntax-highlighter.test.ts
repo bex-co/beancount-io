@@ -213,6 +213,16 @@ describe("tokenizeBeancountDiff colours", () => {
     "Assets:Café:Bank-2",
     "Assets:Épargne:2Café",
     "Assets:Υπόλοιπο:١2",
+    // The ledger reads each of these too (w23-routine/578).
+    "Expenses:Travel:हिंदी-यात्रा",
+    "Expenses:Travel:เที่ยวไทย",
+    "Expenses:Travel:خانه\u200cها",
+    "Expenses:Food:Ca\u0300-phe\u0302",
+    "Expenses:Food:Col·legi",
+    "Expenses:Food:커피전문점",
+    "Expenses:Travel:נסיעות",
+    "Assets:Cash:银行-2016-01-02",
+    "Assets:银行",
   ])("colours %s as one account name", (name) => {
     const [posting, open] = highlightAddedLines([
       `  ${name}  -1,200.50 USD`,
@@ -248,9 +258,12 @@ describe("tokenizeBeancountDiff colours", () => {
 
   it("does not end an account token inside an invalid component", () => {
     for (const line of highlightAddedLines([
-      "2026-01-01 open Assets:银行 EUR",
-      "2026-01-01 open Assets:Cash:银行 EUR",
+      "2026-01-01 open Assets:épargne EUR",
+      "2026-01-01 open Assets:🍕 EUR",
+      "2026-01-01 open Assets:Cash:cash EUR",
+      "2026-01-01 open Assets:Cash:हिंदी_2 EUR",
       "2026-01-01 open Assets:Épargne_2 EUR",
+      "2026-01-01 open Assets:R&D EUR",
     ])) {
       expect(line.some((token) => token.classes.includes("account"))).toBe(
         false,
