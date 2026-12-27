@@ -6,6 +6,7 @@ import type {
   CliAuthSessionStatus,
   CreateCliAuthSessionInput,
 } from "@/features/auth/data/cli-auth-session-model/types";
+import type { User } from "@/features/auth/data/user-model/types";
 import { deviceCodeDigest } from "@/features/auth/utils/cli-auth-codes";
 import { incrementInWindow } from "@/foundation/redis/redis-counter";
 import type { Identity } from "@/server/api/identity";
@@ -286,14 +287,18 @@ describe("CliAuthService", () => {
       },
     );
 
-    it("refuses when the account is gone", async () => {
+    it.each([
+      ["gone", null],
+      ["blocked", { id: "user-1", isBlocked: true } as User],
+    ])("refuses when the account is %s", async (_state, user) => {
       mockCliAuthSession.findByUserCode.mockResolvedValue(session());
-      mockUser.getByIdForUpdate.mockResolvedValue(null);
+      mockUser.getByIdForUpdate.mockResolvedValue(user);
 
       await expect(
         service.authorizeSession(USER_CODE, browserIdentity),
       ).rejects.toThrow(UnauthenticatedError);
       expect(mockJwt.create).not.toHaveBeenCalled();
+      expect(mockCliAuthSession.authorize).not.toHaveBeenCalled();
     });
 
     it("throws when no session answers to the code", async () => {

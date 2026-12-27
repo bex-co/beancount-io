@@ -2982,25 +2982,37 @@ describe("oidc-route: unified MCP + identity provider", () => {
   // A password reset ends every session and revokes every grant. A session
   // it ended after the request resolved it approves nothing; the
   // interleavings run against PostgreSQL in consent-reset-race.integration.
-  it("consent: a session that has ended since the request resolved it saves no grant", async () => {
-    const { jar, uid, scope } = await startAuthorization();
-    const upsert = jest.spyOn(MemoryAdapter.prototype, "upsert");
+  // An account blocked in that window approves nothing either.
+  it.each([
+    ["a session that has ended", ENDED_TOKEN, false],
+    ["an account blocked", TEST_TOKEN, true],
+  ])(
+    "consent: %s since the request resolved it saves no grant",
+    async (_case, bearer, isBlocked) => {
+      const { jar, uid, scope } = await startAuthorization();
+      const upsert = jest.spyOn(MemoryAdapter.prototype, "upsert");
+      TEST_USER.isBlocked = isBlocked;
 
-    const res = await postInteractionLogin({
-      uid,
-      jar,
-      bearer: ENDED_TOKEN,
-      body: { ledgerId: "ada/personal", scope },
-    });
-    const saved = upsert.mock.contexts.map(
-      (adapter) => (adapter as MemoryAdapter).model,
-    );
-    upsert.mockRestore();
+      try {
+        const res = await postInteractionLogin({
+          uid,
+          jar,
+          bearer,
+          body: { ledgerId: "ada/personal", scope },
+        });
+        const saved = upsert.mock.contexts.map(
+          (adapter) => (adapter as MemoryAdapter).model,
+        );
 
-    expect(res.status).toBe(401);
-    expect(saved).not.toContain("Grant");
-    expect(res.headers.get("location")).toBeNull();
-  });
+        expect(res.status).toBe(401);
+        expect(saved).not.toContain("Grant");
+        expect(res.headers.get("location")).toBeNull();
+      } finally {
+        TEST_USER.isBlocked = false;
+        upsert.mockRestore();
+      }
+    },
+  );
 
   it("MCP flow: dynamic client registration still works, and a ledger-pinned grant gets ledger-scoped claims", async () => {
     const { clientId, redirectUri } = await registerMcpClient();

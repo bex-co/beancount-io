@@ -168,15 +168,18 @@ describe("GET /ledger/editor/", () => {
     },
   );
 
-  it.each(["", "?ledgerId=alice/books"])(
-    "answers 401 when the bearer's user is gone: %s",
-    async (query) => {
-      getByIdForUpdate.mockResolvedValue(null);
+  it.each([
+    ["is gone", null],
+    ["is blocked", { id: "user-1", isBlocked: true }],
+  ])("answers 401 when the bearer's user %s", async (_state, user) => {
+    getByIdForUpdate.mockResolvedValue(user);
+    for (const query of ["", "?ledgerId=alice/books"]) {
       const response = await open(query, bearer);
       expect(response.status).toBe(401);
+      expect(response.headers.get("location")).toBeNull();
       expect(regenerateToken).not.toHaveBeenCalled();
-    },
-  );
+    }
+  });
 
   it("answers 401 when the session ended before the link was made", async () => {
     exists.mockResolvedValue(false);

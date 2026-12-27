@@ -1,6 +1,6 @@
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IModels } from "@/foundation/models";
-import type { Identity } from "@/server/api/identity";
+import { accountMayAuthenticate, type Identity } from "@/server/api/identity";
 import { UnauthenticatedError } from "@/shared/errors";
 
 /**
@@ -9,7 +9,7 @@ import { UnauthenticatedError } from "@/shared/errors";
  * every session and revokes every grant and pending link
  * (`AuthService.resetPassword`), so what `issue` creates either comes first,
  * and the reset ends it too, or is refused: a reset that came first has ended
- * the session.
+ * the session. A blocked account is refused as if its session had ended.
  */
 export function whileSessionStands<T>(
   db: DbExecutor,
@@ -20,7 +20,7 @@ export function whileSessionStands<T>(
   return db.transaction(async (tx) => {
     const user = await models.user.getByIdForUpdate(tx, identity.userId);
     if (
-      !user ||
+      !accountMayAuthenticate(user) ||
       !identity.tokenId ||
       !(await models.jwt.exists(tx, identity.tokenId))
     ) {
