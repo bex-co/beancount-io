@@ -179,10 +179,11 @@ recovery-proof keys. Never commit its real value.
 The `change-me` placeholders in `.env.example` are fine for local development
 only. With `NODE_ENV=production` the server refuses to start while
 `AUTH_SECRET`, any `COOKIE_SECRETS` entry, `ADMIN_TOKEN` or `METRICS_API_TOKEN`
-contains `change-me`; with any other or no `NODE_ENV` it logs a warning and
-starts. Give each its own random value (`openssl rand -hex 32`). Replacing
-`AUTH_SECRET` signs every user out once, OAuth clients sign in again, and Plaid
-bank links must be linked again.
+contains `change-me`, or while `AUTH_SECRET` is empty; with any other or no
+`NODE_ENV` it starts, logging a warning for a placeholder. Give each its own
+random value (`openssl rand -hex 32`). Replacing `AUTH_SECRET` signs every user
+out once, OAuth clients sign in again, and Plaid bank links must be linked
+again.
 
 A browser page may call the API with the sign-in cookie only from the
 `DASHBOARD_URL` origin, a `beancount.io` host other than the Git host when

@@ -110,13 +110,56 @@ describe("checkPlaceholderSecrets", () => {
 
     it.each([
       ["empty", ""],
+      ["whitespace", " \t\n"],
+      ["unset", undefined],
+    ])("refuses to start when AUTH_SECRET is %s", (_label, value) => {
+      const result = run({
+        ...REAL,
+        NODE_ENV: "production",
+        AUTH_SECRET: value,
+      });
+
+      expect(result.exitCode).toBe(1);
+      expect(result.errors).toBe(1);
+      expect(result.warnings).toBe(0);
+      expect(result.variables).toEqual(["AUTH_SECRET"]);
+      expect(result.message).toContain("openssl rand -hex 32");
+    });
+
+    it("reports a blank AUTH_SECRET and a placeholder together, then exits once", () => {
+      const log = { warn: jest.fn(), error: jest.fn() };
+      const exit = jest.fn();
+      checkPlaceholderSecrets({
+        env: {
+          ...REAL,
+          NODE_ENV: "production",
+          AUTH_SECRET: "",
+          ADMIN_TOKEN: "change-me",
+        },
+        log,
+        exit,
+      });
+
+      expect(log.error.mock.calls.map(([, meta]) => meta.variables)).toEqual([
+        ["AUTH_SECRET"],
+        ["ADMIN_TOKEN"],
+      ]);
+      expect(exit.mock.calls).toEqual([[1]]);
+    });
+
+    it.each([
+      ["empty", ""],
       ["unset", undefined],
     ])(
-      "leaves an %s secret to today's handling (no refusal, no warning)",
+      "starts silently when every secret but AUTH_SECRET is %s",
       (_label, value) => {
-        const env: NodeJS.ProcessEnv = { NODE_ENV: "production" };
+        const env: NodeJS.ProcessEnv = {};
         for (const name of Object.keys(REAL)) env[name] = value;
-        const result = run(env);
+        const result = run({
+          ...env,
+          NODE_ENV: "production",
+          AUTH_SECRET: REAL.AUTH_SECRET,
+        });
 
         expect(result.exitCode).toBeUndefined();
         expect(result.errors + result.warnings).toBe(0);
@@ -148,6 +191,21 @@ describe("checkPlaceholderSecrets", () => {
         expect(result.warnings).toBe(1);
         expect(result.variables).toEqual(PLACEHOLDERS.map(([name]) => name));
         expect(result.message).toContain("openssl rand -hex 32");
+      },
+    );
+
+    it.each([
+      ["development", ""],
+      ["development", undefined],
+      [undefined, ""],
+      [undefined, undefined],
+    ])(
+      "starts silently under NODE_ENV=%p with AUTH_SECRET=%p",
+      (nodeEnv, value) => {
+        const result = run({ NODE_ENV: nodeEnv, AUTH_SECRET: value });
+
+        expect(result.exitCode).toBeUndefined();
+        expect(result.errors + result.warnings).toBe(0);
       },
     );
 

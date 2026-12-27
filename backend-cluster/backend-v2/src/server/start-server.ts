@@ -36,7 +36,8 @@ const serverLogger = logger.child({ module: "start-server" });
 
 export async function startServer(): Promise<void> {
   // Before anything listens or connects: a production server whose secrets are
-  // still the public .env.example placeholders exits here (w1/m1/003).
+  // still the public .env.example placeholders (w1/m1/003), or whose
+  // AUTH_SECRET is blank, exits here.
   checkPlaceholderSecrets();
 
   const app = new Koa();
