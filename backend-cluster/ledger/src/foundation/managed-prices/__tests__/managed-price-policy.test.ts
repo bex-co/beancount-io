@@ -1,4 +1,5 @@
 import {
+  isGatedManagedPriceUrl,
   managedPriceCookieFor,
   parseManagedPriceUrl,
 } from "../managed-price-policy";
@@ -101,6 +102,18 @@ describe("parseManagedPriceUrl", () => {
   });
 });
 
+describe("isGatedManagedPriceUrl", () => {
+  it.each([
+    "https://beancount.io/prices/BTC-USD",
+    "http://beancount.io/prices/BTC-USD",
+    "https://beancount.io:8443/prices/BTC-USD",
+  ])("gates %s whatever its scheme or port", (url) => {
+    // Wider than the cookie rule below: a load with no credential must not
+    // fetch any of these and record the login redirect as a failed feed.
+    expect(isGatedManagedPriceUrl(url, "beancount.io")).toBe(true);
+  });
+});
+
 describe("managedPriceCookieFor", () => {
   const TOKEN = "header.payload.signature";
   const GATE = { host: "beancount.io", cookieName: "authSess:beancount.io" };
@@ -108,12 +121,6 @@ describe("managedPriceCookieFor", () => {
   it("presents the caller's token as the session cookie", () => {
     expect(
       managedPriceCookieFor("https://beancount.io/prices/BTC-USD", TOKEN, GATE),
-    ).toBe(`authSess:beancount.io=${TOKEN}`);
-  });
-
-  it("covers both schemes, because the gate redirects https to http", () => {
-    expect(
-      managedPriceCookieFor("http://beancount.io/prices/BTC-USD", TOKEN, GATE),
     ).toBe(`authSess:beancount.io=${TOKEN}`);
   });
 
@@ -137,6 +144,9 @@ describe("managedPriceCookieFor", () => {
     ["a non-price path", "https://beancount.io/auth/login"],
     ["the bare prices path", "https://beancount.io/prices"],
     ["a target that is not a URL", "prices/BTC-USD"],
+    ["the gated host over http", "http://beancount.io/prices/BTC-USD"],
+    ["another port", "https://beancount.io:8443/prices/BTC-USD"],
+    ["http on the https port", "http://beancount.io:443/prices/BTC-USD"],
   ])("sends nothing to %s", (_label, url) => {
     expect(managedPriceCookieFor(url, TOKEN, GATE)).toBeNull();
   });
@@ -209,16 +219,7 @@ describe("managedPriceCookieFor", () => {
     ).toBeNull();
   });
 
-  it("matches on hostname alone, so a non-default port still relays", () => {
-    // Deliberately looser than the origin allowlist: the gate answers on a
-    // development port, and it is still the same host.
-    expect(
-      managedPriceCookieFor(
-        "http://beancount.io:8080/prices/BTC-USD",
-        TOKEN,
-        GATE,
-      ),
-    ).toBe(`authSess:beancount.io=${TOKEN}`);
+  it("relays when the include spells out the default port", () => {
     expect(
       managedPriceCookieFor(
         "https://beancount.io:443/prices/BTC-USD",

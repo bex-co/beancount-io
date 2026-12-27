@@ -71,9 +71,9 @@ export function parseManagedPriceUrl(
  *
  * The path half reuses `PRICES_PATH_RE`, so this decision and the "is this a
  * managed price URL" decision cannot drift apart. The host half is matched on
- * `hostname`, deliberately looser than the origin allowlist above: the include
- * is written `https://` but the gate redirects to `http://`, so both schemes
- * must qualify.
+ * `hostname`, deliberately looser than the origin allowlist above: every scheme
+ * and port of the gate's host is behind the same login. Attaching the cookie
+ * takes more than this (`managedPriceCookieFor`).
  *
  * The scheme, credential, and query checks restate `parseManagedPriceUrl`'s,
  * which today every caller has already passed. That is deliberate rather than
@@ -110,8 +110,9 @@ export function isGatedManagedPriceUrl(url: string, gateHost: string): boolean {
  * API key, and a session JWT from this one cookie alike, so narrowing by shape
  * here would only break the cases that work.
  *
- * Only a gated URL (`isGatedManagedPriceUrl`) gets the cookie. Redirects are
- * never followed, so the credential cannot travel to another host.
+ * Only a gated URL (`isGatedManagedPriceUrl`) gets the cookie, and only over
+ * https on the default port. Redirects are never followed, so the credential
+ * cannot travel to another host.
  */
 export function managedPriceCookieFor(
   url: string,
@@ -119,5 +120,7 @@ export function managedPriceCookieFor(
   gate: { host: string; cookieName: string },
 ): string | null {
   if (!sessionToken || !isGatedManagedPriceUrl(url, gate.host)) return null;
+  const { protocol, port } = new URL(url);
+  if (protocol !== "https:" || port !== "") return null;
   return `${gate.cookieName}=${sessionToken}`;
 }
