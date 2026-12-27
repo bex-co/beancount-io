@@ -15,10 +15,12 @@ and untracked files.
 - cli: most tests start `bea` in a subprocess, so no import graph reaches the
   engine. A source file selects the tests that import it, that are named after
   it, and that past commits changed together with it. A document, or another
-  package's file, selects the tests that name it. `--stage direct` leaves out
-  the tests only history relates, `--stage history` runs just those. Locally the
-  direct tests run first and a failure there ends the run. CI runs both at once,
-  split into the jobs `--matrix` prints.
+  package's file, selects the tests that name it. So does a file in
+  `cli/scripts/`, by its own name or its `.test.sh` suite's, and history adds to
+  those but never stands in for them. `--stage direct` leaves out the tests only
+  history relates, `--stage history` runs just those. Locally the direct tests
+  run first and a failure there ends the run. CI runs both at once, split into
+  the jobs `--matrix` prints.
 - mobile: always everything. Most of its tests read source files and the whole
   suite takes two minutes.
 
@@ -66,6 +68,7 @@ UNSEEN_INPUT = re.compile(r"readFile|readdir|import\.meta\.glob|globSync|child_p
 CLI_TEST = re.compile(r"^cli/tests/(?:.*/)?test_[^/]*\.py$")
 # Shared by every CLI test, or deciding how all of them run.
 CLI_SHARED = re.compile(r"^cli/(pyproject\.toml|uv\.lock|\.python-version|tests/.*)$")
+CLI_SCRIPTS = "cli/scripts/"
 PROSE = re.compile(r"\.(md|txt)$|(^|/)LICENSE")
 # Co-change history: how far back, and the size above which a commit is a sweep that relates nothing.
 HISTORY_COMMITS = 1500
@@ -115,8 +118,16 @@ def cochanged(start: str) -> dict[str, set[str]]:
     return related
 
 
+def naming(names: set[str], tests: dict[str, str]) -> set[str]:
+    """Tests whose text holds one of the file NAMES."""
+    return {test for test, text in tests.items() if any(name in text for name in names)}
+
+
 def cli_owners(path: str, tests: dict[str, str]) -> set[str]:
-    """Tests that import the module at PATH or carry its name."""
+    """Tests that import the module at PATH or carry its name, or that name the script at PATH."""
+    if path.startswith(CLI_SCRIPTS):
+        script = Path(path)
+        return naming({script.name, f"{script.stem}.test.sh"}, tests)
     if not re.match(r"^cli/src/.*\.py$", path):
         return set()
     module = path[len("cli/src/") : -len(".py")].replace("/", ".").removesuffix(".__init__")
@@ -146,12 +157,14 @@ def select_cli(changed: list[str], tests: dict[str, str], related: dict[str, set
             selected |= {path} & tests.keys()
             continue
         if PROSE.search(path) or not path.startswith("cli/"):
-            selected |= {test for test, text in tests.items() if Path(path).name in text}
+            selected |= naming({Path(path).name}, tests)
             continue
         if CLI_SHARED.match(path):
             return None, f"{path} is shared by the whole suite"
-        found = (cli_owners(path, tests) | related.get(path, set())) & tests.keys()
-        if not found:
+        owners = cli_owners(path, tests)
+        found = (owners | related.get(path, set())) & tests.keys()
+        # Tests start a script by its file name: when none does, history alone is no proof of cover.
+        if not found or (path.startswith(CLI_SCRIPTS) and not owners):
             return None, f"no test is known to cover {path}"
         selected |= found
     return selected, f"{len(changed)} changed file(s)"

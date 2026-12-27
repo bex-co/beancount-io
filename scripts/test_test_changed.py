@@ -25,6 +25,7 @@ ADD = "cli/tests/test_add_open.py"
 ENGINE = "cli/tests/test_lots.py"
 PAST = "cli/tests/test_rounding.py"
 OTHER = "cli/tests/test_report.py"
+RELEASE = "cli/tests/test_release.py"
 TESTS = {
     ADD: "run('add')",
     ENGINE: "from bea_engine.ledger import text, adding\n",
@@ -61,6 +62,21 @@ class CliSelectionTest(unittest.TestCase):
             with self.subTest(path):
                 self.assertEqual(changed.select_cli([path], reads, {path: {PAST}})[0], {OTHER})
         self.assertEqual(self.select("cli/README.md", "mobile/app.ts"), set())
+
+    def test_a_script_selects_the_tests_that_name_it_or_its_shell_suite(self) -> None:
+        tests = {**TESTS, RELEASE: (changed.ROOT / RELEASE).read_text()}
+        for name in ("release-check.sh", "render-formula.sh", "render-formula.test.sh", "smoke-installed.py"):
+            path = f"cli/scripts/{name}"
+            with self.subTest(path):
+                self.assertTrue((changed.ROOT / path).exists())
+                self.assertEqual(changed.select_cli([path], tests, {})[0], {RELEASE})
+                self.assertEqual(changed.select_cli([path], tests, {path: {PAST}})[0], {RELEASE, PAST})
+                self.assertEqual(changed.direct_cli([path], tests), {RELEASE})
+
+    def test_a_script_no_test_names_runs_everything_whatever_its_history(self) -> None:
+        path = "cli/scripts/unnamed.sh"
+        self.assertIsNone(self.select(path))
+        self.assertIsNone(self.select(path, OTHER, related={path: {PAST}}))
 
     def test_direct_tests_leave_out_the_ones_only_history_relates(self) -> None:
         source = "cli/src/bea_engine/ledger/adding.py"
