@@ -125,7 +125,11 @@ export type JournalTemplate = JournalTransaction & {
 function sourcePostings(source: string | undefined) {
   const lines = servedEntryText(source ?? "").split(/\r?\n/);
   return lines.flatMap((line) => {
-    const match = /^\s+(?:[*!]\s+)?(\S+)(?:\s+(.*))?$/.exec(line);
+    // The flag as the ledger's grammar reads a posting head
+    // (`POSTING_HEAD`): * ! & # ? %, or one capital letter such as P.
+    const match = /^\s+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?(\S+)(?:\s+(.*))?$/.exec(
+      line,
+    );
     if (!match || !isLedgerAccountName(match[1])) return [];
     const literal =
       /^(?:[^";]|"(?:[^"\\]|\\.)*")*/.exec(match[2] ?? "")?.[0] ?? "";

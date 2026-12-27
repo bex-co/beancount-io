@@ -39,7 +39,7 @@ const TRANSACTION = new RegExp(`^${DATE}\\s+${FLAG}(?:\\s|$)`);
 /** A number (or a closed expression), a space, then a currency. */
 const AFTER_NUMBER = /(?:[\d.]|\))\s+([A-Za-z][A-Za-z0-9'._-]*)?$/;
 /** An indented account, after a posting's optional flag. */
-const POSTING = /^\s+(?:[*!&#?%]\s+)?([^\s"]*)$/;
+const POSTING = /^\s+(?:[*!&#?%]\s*|[A-Z]\s+)?([^\s"]*)$/;
 const METADATA_KEY = /^[a-z][\w-]*:/;
 const TAG_OR_LINK = /(?:^|\s)([#^])([\w\-/.]*)$/;
 
