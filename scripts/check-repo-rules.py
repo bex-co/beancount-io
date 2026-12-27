@@ -23,8 +23,8 @@ instruction. Run from anywhere: `python3 scripts/check-repo-rules.py`.
    The `.pm/` board is exempt: its closed items describe the tree of their day.
 7. Installs are locked: every package.json has a lockfile beside it, and every
    yarn, npm, pnpm or bun install in a workflow, composite action or Dockerfile
-   is frozen to it (`--frozen-lockfile`, `--immutable` or `npm ci`). The
-   exceptions are named in UNLOCKED_PACKAGES and UNFROZEN_INSTALLS.
+   is frozen to it (`--frozen-lockfile`, `--immutable` or `npm ci`), global
+   installs included. The only exceptions are the UNLOCKED_PACKAGES.
 """
 
 from __future__ import annotations
@@ -83,9 +83,6 @@ UNLOCKED_PACKAGES = (
     "backend-cluster/idl/beancount-ledger-cli",
     "backend-cluster/idl/gitea-cli",
 )
-# File -> the one unfrozen install it may run. The ClawHub publisher installs
-# its pinned CLI globally, so that CLI's own dependencies still float.
-UNFROZEN_INSTALLS = {".github/workflows/publish-clawhub.yml": "npm install --global"}
 DOCKERFILE = re.compile(r"(?:^|/)(?:Dockerfile(?:\.[^/]+)?|[^/]+\.[Dd]ockerfile)$")
 COMMAND_BREAK = re.compile(r"\n|&&|\|\||[;|]")
 # A package manager in command position: a line, a 'run:' value or a RUN
@@ -412,8 +409,7 @@ def check_locked_installs(root: Path, files: list[str], errors: list[str]) -> No
             if not found:
                 continue
             command = " ".join(found.group(1).split())
-            allowed = UNFROZEN_INSTALLS.get(path)
-            if unfrozen_install(command) and not (allowed and command.startswith(allowed)):
+            if unfrozen_install(command):
                 errors.append(
                     f"{path}: '{command}' installs without holding to a lockfile, so it resolves whatever versions "
                     "are newest. Install from the committed lockfile: 'yarn install --frozen-lockfile' (Yarn 1), "

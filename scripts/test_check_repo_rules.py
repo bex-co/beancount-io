@@ -76,8 +76,11 @@ permissions:
 jobs:
   publish:
     steps:
-      - name: Install the ClawHub CLI
-        run: npm install --global "clawhub@$CLAWHUB_VERSION"
+      - name: Install the ClawHub CLI from its lockfile
+        working-directory: scripts/skills/clawhub
+        run: |
+          npm ci --ignore-scripts
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
 """
 
 CLEAN = {
@@ -95,6 +98,8 @@ CLEAN = {
     DOCKERFILE_PATH: DOCKERFILE,
     "backend-cluster/idl/gitea-cli/package.json": json.dumps({"dependencies": {"commander": "12"}}),
     CLAWHUB_PATH: CLAWHUB,
+    "scripts/skills/clawhub/package.json": json.dumps({"dependencies": {"clawhub": "0.23.3"}}),
+    "scripts/skills/clawhub/package-lock.json": "{}",
     "docs/guide.md": "See [the doc](./other.md) and `.internal/qa-2026/` for scratch.\n",
     "docs/adrs/README.md": ADR_README,
     "docs/adrs/ADR001-cli-one.md": "# One\n\n- Status: Done\n- Status notes: shipped\n",
@@ -222,7 +227,7 @@ class RepoRulesTest(unittest.TestCase):
     def test_unfrozen_install_fails(self) -> None:
         frozen = "yarn install --frozen-lockfile"
         for command in ("yarn install", "yarn", "yarn --silent", "yarn add left-pad --frozen-lockfile", "yarn global add x",
-                        "npm install", "npm i --no-audit", "npm install --global tool@1", "pnpm install", "bun i",
+                        "npm install", "npm i --no-audit", "npm install --global tool@1", "npm i -g tool@1", "pnpm install", "bun i",
                         "cd sub && CI=1 npx yarn install --prefer-offline"):
             self.assertWorkflowFails(frozen, command, "installs without holding to a lockfile")
         for command in ("yarn install --immutable", "npm ci", "pnpm install --frozen-lockfile", "yarn test", "npx tsc"):
@@ -237,12 +242,12 @@ class RepoRulesTest(unittest.TestCase):
         continued = DOCKERFILE.replace(" --frozen-lockfile", " \\\n    --frozen-lockfile")
         self.assertEqual(rules.run(self.repo(dict(CLEAN, **{DOCKERFILE_PATH: continued}))), [])
 
-    def test_unfrozen_install_exception_is_narrow(self) -> None:
-        # The ClawHub workflow may run only its global install, and no other file may run that.
-        files = dict(CLEAN, **{CLAWHUB_PATH: CLAWHUB.replace('--global "clawhub', '"clawhub')})
-        self.assertFails(rules.run(self.repo(files)), f"{CLAWHUB_PATH}: 'npm install \"clawhub")
-        files = dict(CLEAN, **{".github/workflows/publish-other.yml": CLAWHUB})
-        self.assertFails(rules.run(self.repo(files)), "publish-other.yml: 'npm install --global")
+    def test_global_install_fails_in_every_workflow(self) -> None:
+        # No workflow is exempt: the ClawHub publisher installs from its own lockfile too.
+        for command in ('npm install --global "clawhub@0.23.3"', "npm i -g clawhub@0.23.3", "npm -g install clawhub"):
+            errors = rules.run(self.repo(dict(CLEAN, **{CLAWHUB_PATH: CLAWHUB.replace("npm ci --ignore-scripts", command)})))
+            self.assertFails(errors, f"{CLAWHUB_PATH}: '{command}' installs without holding to a lockfile")
+            self.assertEqual(len(errors), 1, errors)
 
     def heading_errors(self, files: dict[str, str]) -> list[str]:
         return rules.run(self.repo(dict(CLEAN, **files)))

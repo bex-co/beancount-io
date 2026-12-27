@@ -28,9 +28,6 @@ concurrency:
   group: clawhub-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  CLAWHUB_VERSION: "0.23.3"
-
 defaults:
   run:
     shell: bash
@@ -51,8 +48,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Install the pinned publisher
-        run: npm install --global "clawhub@$CLAWHUB_VERSION"
+      # The CLI version lives in clawhub/package.json; its dependencies are
+      # pinned by the package-lock.json beside it.
+      - name: Install the pinned publisher from its lockfile
+        working-directory: scripts/skills/clawhub
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Build the customer suite
         run: python3 beancount-skills.py suite tmp/clawhub-suite
       - name: Preview the suite without credentials
@@ -95,8 +97,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Install the pinned publisher
-        run: npm install --global "clawhub@$CLAWHUB_VERSION"
+      - name: Install the pinned publisher from its lockfile
+        working-directory: scripts/skills/clawhub
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Build the customer suite
         run: python3 beancount-skills.py suite tmp/clawhub-suite
       - name: Sign in with the environment token

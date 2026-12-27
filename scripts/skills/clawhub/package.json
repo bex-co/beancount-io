@@ -1,0 +1,8 @@
+{
+  "name": "clawhub-publisher",
+  "private": true,
+  "description": "The ClawHub CLI that publish-clawhub.yml installs with npm ci from the lockfile beside this file.",
+  "dependencies": {
+    "clawhub": "0.23.3"
+  }
+}
