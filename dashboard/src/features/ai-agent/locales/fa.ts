@@ -189,13 +189,30 @@ const faAiAgent: Record<string, TranslationEntry> = {
     message:
       "این نوع فایل خوانده نمی‌شود. یک فایل PDF، CSV، OFX، JPEG، PNG، GIF یا WebP پیوست کنید. پیش از آن، صفحه‌گسترده را با قالب CSV و تصویر با قالب دیگر را با قالب JPEG یا PNG ذخیره کنید.",
     description:
-      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+      "Reason a file is refused, before upload or once sent, because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
   },
   "aiAgent.attachmentTooLarge": {
     message:
       "پیوست‌ها حداکثر می‌توانند {limit} باشند. بازهٔ زمانی کوتاه‌تری را صادر کنید، یا اسکن یا عکس را با وضوح کمتری ذخیره کنید.",
     description:
       "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentGone": {
+    message: "فایل بارگذاری‌شده دیگر در دسترس نیست. فایل را دوباره پیوست کنید.",
+    description:
+      "Reason a sent file is refused because its upload was deleted or belongs to another account, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentsTooLarge": {
+    message:
+      "فایل‌های CSV، OFX و دیگر فایل‌های متنی در یک پیام روی هم حداکثر می‌توانند {limit} باشند. فایل‌های کمتری پیوست کنید یا بازهٔ زمانی کوتاه‌تری را صادر کنید.",
+    description:
+      "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentUndecodable": {
+    message:
+      "کدگذاری متن این فایل خوانده نمی‌شود. فایل را با کدگذاری UTF-8 ذخیره کنید و دوباره پیوست کنید.",
+    description:
+      "Reason a sent text file, such as a CSV saved as Shift_JIS, is refused because its encoding cannot be decoded, shown after '{fileName} could not be attached.'",
   },
   "aiAgent.scrollToBottom": {
     message: "پیمایش به پایین",

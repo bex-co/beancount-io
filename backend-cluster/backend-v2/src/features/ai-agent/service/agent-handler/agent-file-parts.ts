@@ -19,9 +19,13 @@ import {
   isTempAssetOwnedBy,
   S3_PREFIX_TMP,
 } from "@/features/s3/temp-asset-key";
-import { tempAssetTooLargeError } from "@/features/s3/temp-asset-size";
+import { formatTempAssetLimit } from "@/features/s3/temp-asset-size";
 import type { Identity } from "@/server/api/identity";
-import { BadUserInputError, ServiceUnavailableError } from "@/shared/errors";
+import {
+  DomainError,
+  ErrorCategory,
+  ServiceUnavailableError,
+} from "@/shared/errors";
 import { echoValue } from "@/shared/errors/bound-echoes";
 import { mediaTypeCharset, mediaTypeEssence } from "@/shared/media-type";
 import { BodyTooLargeError, readCappedBody } from "@/shared/read-capped-body";
@@ -40,70 +44,104 @@ const DOWNLOAD_TIMEOUT_MS = 30_000;
 const UPLOAD_PATH = new RegExp(`^(.*/)${S3_PREFIX_TMP}/([^/]+)/([^/]+)$`);
 
 /**
- * Why the model is not given an attached file, as the note that takes the
- * file's place tells it.
+ * Why the model is not given an attached file: the `reasonCode` of the refusal
+ * of a turn that sends it, and what the note that takes its place in an
+ * earlier message tells the model.
  */
-const UNREAD_BECAUSE = {
-  foreign: "it is not one of the user's own uploads",
-  gone: "its upload no longer exists (recording a receipt deletes its upload)",
-  tooLarge:
-    "the files in this conversation are together larger than one turn can read",
-  undecodable: "its text is in an encoding that could not be decoded",
-  unsupported: "the assistant cannot read files of its type",
+const UNREAD = {
+  foreign: {
+    reasonCode: "ATTACHMENT_NOT_OWNED",
+    note: "it is not one of the user's own uploads",
+  },
+  gone: {
+    reasonCode: "ATTACHMENT_GONE",
+    note: "its upload no longer exists (recording a receipt deletes its upload)",
+  },
+  tooLarge: {
+    reasonCode: "ATTACHMENTS_TOO_LARGE",
+    note: "the files in this conversation are together larger than one turn can read",
+  },
+  undecodable: {
+    reasonCode: "ATTACHMENT_UNDECODABLE",
+    note: "its text is in an encoding that could not be decoded",
+  },
+  unsupported: {
+    reasonCode: "ATTACHMENT_UNREADABLE",
+    note: "the assistant cannot read files of its type",
+  },
 } as const;
-type UnreadReason = keyof typeof UNREAD_BECAUSE;
+type UnreadReason = keyof typeof UNREAD;
 
-/** A file the model is not given, and the answer to a turn that sends it. */
+/** A file the model is not given, and what to do about it. */
 class UnreadFileError extends Error {
   constructor(
     readonly reason: UnreadReason,
-    readonly refusal: BadUserInputError,
+    message: string,
+    readonly hint: string,
   ) {
-    super(refusal.message);
+    super(message);
+  }
+}
+
+/**
+ * The answer to a turn that sends a file the model is not given (400
+ * `BAD_USER_INPUT`). A client tells its user which file and why from
+ * `filename` and `reasonCode`. The message is logged, so it leaves the name
+ * out.
+ */
+class AttachmentRefusedError extends DomainError {
+  constructor(
+    { reason, message, hint }: UnreadFileError,
+    { filename }: Pick<FilePart, "filename"> = {},
+  ) {
+    super(ErrorCategory.BAD_USER_INPUT, message, {
+      field: "messages",
+      reasonCode: UNREAD[reason].reasonCode,
+      ...(filename && { filename: echoValue(String(filename)) }),
+      hint,
+    });
   }
 }
 
 function foreignFileError(): UnreadFileError {
   return new UnreadFileError(
     "foreign",
-    new BadUserInputError(
-      "messages has a file URL that is not one of your uploads",
-      "messages",
-      "Upload the file and send its download URL. Only images and PDFs may be linked from elsewhere.",
-    ),
+    "messages has a file URL that is not one of your uploads",
+    "Upload the file and send its download URL. Only images and PDFs may be linked from elsewhere.",
   );
 }
 
 function unsupportedFileError(mediaType: string): UnreadFileError {
   return new UnreadFileError(
     "unsupported",
-    new BadUserInputError(
-      `messages has a file of a type the assistant cannot read: ${mediaType}`,
-      "messages",
-      "Start a new conversation and attach a CSV, OFX, QIF, PDF, JPEG, PNG, GIF or WEBP file. Save a spreadsheet as CSV first.",
-    ),
+    `messages has a file of a type the assistant cannot read: ${mediaType}`,
+    "Attach a CSV, OFX, QIF, PDF, JPEG, PNG, GIF or WEBP file instead. Save a spreadsheet as CSV first.",
   );
 }
 
 function goneFileError(): UnreadFileError {
   return new UnreadFileError(
     "gone",
-    new BadUserInputError(
-      "messages has an uploaded file that no longer exists",
-      "messages",
-      "Upload the file again, or start a new conversation.",
-    ),
+    "messages has an uploaded file that no longer exists",
+    "Upload the file again and send its new download URL.",
   );
 }
 
 function undecodableFileError(why: string): UnreadFileError {
   return new UnreadFileError(
     "undecodable",
-    new BadUserInputError(
-      `messages has a text file that cannot be read; ${why}`,
-      "messages",
-      "Start a new conversation and attach the file saved as UTF-8.",
-    ),
+    `messages has a text file that cannot be read; ${why}`,
+    "Save the file as UTF-8 and attach it again.",
+  );
+}
+
+/** The budget is the turn's, so no one file need be over it. */
+function tooLargeFilesError(maxBytes: number): UnreadFileError {
+  const limit = formatTempAssetLimit(maxBytes);
+  return new UnreadFileError(
+    "tooLarge",
+    `messages has text files that are together larger than ${limit}`,
+    `Attach at most ${limit} of text files to one message: send fewer, or export a long statement as shorter date ranges.`,
   );
 }
 
@@ -126,7 +164,7 @@ function quotedName({ filename }: FilePart): string {
 function unreadNote(part: FilePart, reason: UnreadReason): TextPart {
   return {
     type: "text",
-    text: `[The attached file ${quotedName(part)} was not read: ${UNREAD_BECAUSE[reason]}.]`,
+    text: `[The attached file ${quotedName(part)} was not read: ${UNREAD[reason].note}.]`,
   };
 }
 
@@ -292,7 +330,7 @@ class TurnDownloads {
   }
 
   private async readText(url: string): Promise<string> {
-    if (this.remainingBytes < 0) throw this.tooLargeError();
+    if (this.remainingBytes < 0) throw tooLargeFilesError(this.maxBytes);
     return this.download(url, async (response) => {
       const bytes = await this.readWithinBudget(response);
       const charset = mediaTypeCharset(
@@ -317,15 +355,8 @@ class TurnDownloads {
     } catch (error) {
       if (!(error instanceof BodyTooLargeError)) throw error;
       this.remainingBytes -= error.readBytes;
-      throw this.tooLargeError();
+      throw tooLargeFilesError(this.maxBytes);
     }
-  }
-
-  private tooLargeError(): UnreadFileError {
-    return new UnreadFileError(
-      "tooLarge",
-      tempAssetTooLargeError("messages", this.maxBytes),
-    );
   }
 
   private async download<T>(
@@ -400,7 +431,7 @@ export async function resolveFileParts(
       await step();
     } catch (error) {
       if (!(error instanceof UnreadFileError)) throw error;
-      if (justSent.has(part)) throw error.refusal;
+      if (justSent.has(part)) throw new AttachmentRefusedError(error, part);
       resolved.set(part, unreadNote(part, error.reason));
     }
   };
@@ -453,6 +484,7 @@ export const refuseDownloads: Experimental_DownloadFunction = async (
   requested,
 ) =>
   requested.map(({ isUrlSupportedByModel }) => {
-    if (!isUrlSupportedByModel) throw foreignFileError().refusal;
+    if (!isUrlSupportedByModel)
+      throw new AttachmentRefusedError(foreignFileError());
     return null;
   });

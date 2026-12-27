@@ -293,9 +293,11 @@ const promptOf = ({ messages }: ProviderRequest) =>
     .join("\n");
 
 const answered = { status: 200, body: expect.stringContaining('"Done."') };
-const refused = {
-  status: 400,
-  body: expect.stringContaining('"code":"BAD_USER_INPUT"'),
+
+/** Why a turn was refused, as its client reads it. */
+const refusalOf = ({ status, body }: { status: number; body: string }) => {
+  const { code, metadata } = JSON.parse(body).error;
+  return { status, code, ...metadata };
 };
 
 const running: (() => Promise<void>)[] = [];
@@ -421,14 +423,16 @@ describe("recording an attached receipt", () => {
 });
 
 describe("a file that is refused when it is sent", () => {
-  /** Each cause, and the message that attaches the file. */
-  const causes: [string, (f: Fixture) => Promise<Part[]>][] = [
+  /** Each cause, its `reasonCode`, and the files the message attaches. */
+  const causes: [string, string, (f: Fixture) => Promise<Part[]>][] = [
     [
       "a text file that is gone",
+      "ATTACHMENT_GONE",
       async (f) => [file(await f.link(CSV_KEY), "text/csv", "bad.csv")],
     ],
     [
       "a text file that is gone, where storage answers 403 for it",
+      "ATTACHMENT_GONE",
       async (f) => {
         f.store.answers.missing = 403;
         return [file(await f.link(CSV_KEY), "text/csv", "bad.csv")];
@@ -436,10 +440,12 @@ describe("a file that is refused when it is sent", () => {
     ],
     [
       "an image that is gone",
+      "ATTACHMENT_GONE",
       async (f) => [file(await f.link(IMAGE_KEY), "image/jpeg", "bad.csv")],
     ],
     [
       "a PDF that is gone, where storage answers 403 for it",
+      "ATTACHMENT_GONE",
       async (f) => {
         f.store.answers.missing = 403;
         return [file(await f.link(PDF_KEY), "application/pdf", "bad.csv")];
@@ -447,6 +453,7 @@ describe("a file that is refused when it is sent", () => {
     ],
     [
       "text files too large together",
+      "ATTACHMENTS_TOO_LARGE",
       async (f) => {
         f.store.put(OTHER_CSV_KEY, Buffer.from("a".repeat(600)));
         f.store.put(CSV_KEY, Buffer.from("b".repeat(600)));
@@ -458,6 +465,7 @@ describe("a file that is refused when it is sent", () => {
     ],
     [
       "a text file that cannot be decoded",
+      "ATTACHMENT_UNDECODABLE",
       async (f) => {
         // "日本" in Shift_JIS.
         f.store.put(CSV_KEY, Buffer.from([0x93, 0xfa, 0x96, 0x7b, 0x81, 0x0a]));
@@ -466,6 +474,7 @@ describe("a file that is refused when it is sent", () => {
     ],
     [
       "a file of a type the assistant cannot read",
+      "ATTACHMENT_UNREADABLE",
       async () => [
         file(
           "https://files.test/a.xlsx",
@@ -476,15 +485,18 @@ describe("a file that is refused when it is sent", () => {
     ],
     [
       "a text file hosted elsewhere",
+      "ATTACHMENT_NOT_OWNED",
       async () => [file("https://files.test/a.csv", "text/csv", "bad.csv")],
     ],
     [
       "an image no provider can fetch",
+      "ATTACHMENT_NOT_OWNED",
       async () => [file("file:///etc/hosts", "image/png", "bad.csv")],
     ],
     ...(["text/csv", "image/jpeg", "application/pdf"] as const).map(
       (mediaType): (typeof causes)[number] => [
         `another user's upload sent as ${mediaType}`,
+        "ATTACHMENT_NOT_OWNED",
         async (f) => {
           const key = "tmp/usr_bob/2026-12-01-bobsfile.csv";
           f.store.put(key, Buffer.from("bob's secret"));
@@ -496,11 +508,21 @@ describe("a file that is refused when it is sent", () => {
 
   it.each(causes)(
     "%s: the turn is refused uncharged, and the next, with only text, is answered",
-    async (_name, attach) => {
+    async (_name, reasonCode, attach) => {
       const f = await setup();
       const question = user(text("Read this"), ...(await attach(f)));
 
-      expect(await f.ask(question)).toEqual(refused);
+      const refusal = refusalOf(await f.ask(question));
+      expect(refusal).toEqual({
+        status: 400,
+        code: "BAD_USER_INPUT",
+        field: "messages",
+        reasonCode,
+        filename: "bad.csv",
+        hint: expect.any(String),
+      });
+      // The next turn below is answered in this same conversation.
+      expect(refusal.hint).not.toMatch(/new conversation/i);
       expect(f.provider).toEqual([]);
       expect(f.charged()).toBe(0);
 
@@ -559,8 +581,11 @@ it.each([
     for (const conversation of [
       [question],
       [question, user(text("Never mind. Hello?"))],
-    ])
-      expect(await f.ask(...conversation)).toMatchObject({ status: 503 });
+    ]) {
+      const refusal = refusalOf(await f.ask(...conversation));
+      expect(refusal).toMatchObject({ status: 503 });
+      expect(refusal).not.toHaveProperty("reasonCode");
+    }
 
     expect(f.provider).toEqual([]);
     expect(f.charged()).toBe(0);
@@ -602,6 +627,24 @@ describe("the byte budget of a turn", () => {
       expect(promptOf(f.provider[0])).toContain(`"${day}.csv" was not read: `);
   });
 });
+
+it.each([
+  ["a long name", "x".repeat(5_000), `${"x".repeat(120)}…`],
+  ["control characters", "a\r\u001b[2J.csv", "a\\u000d\\u001b[2J.csv"],
+  ["no name", undefined, undefined],
+])(
+  "a refusal keeps the file's name short and inert: %s",
+  async (_name, filename, named) => {
+    const f = await setup();
+
+    const reply = await f.ask(
+      user({ ...file(await f.link(CSV_KEY), "text/csv"), filename } as Part),
+    );
+
+    expect(refusalOf(reply)).toMatchObject({ reasonCode: "ATTACHMENT_GONE" });
+    expect(refusalOf(reply).filename).toBe(named);
+  },
+);
 
 describe("the name of a file the model is told about", () => {
   it.each([

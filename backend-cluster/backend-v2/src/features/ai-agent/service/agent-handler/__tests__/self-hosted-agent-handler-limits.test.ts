@@ -20,7 +20,7 @@ import {
 } from "@/features/stripe/service/stripe";
 import { AuthorizationService } from "@/server/api/authorization";
 import type { Identity } from "@/server/api/identity";
-import { BadUserInputError, RateLimitedError } from "@/shared/errors";
+import { ErrorCategory, RateLimitedError } from "@/shared/errors";
 import { estimateAgentStepTokens } from "../beancount-agent";
 import {
   ALLOWANCE_USED_UP_PART,
@@ -502,6 +502,13 @@ describe("the files a turn reads", () => {
       parts: [{ type: "text", text: "Read this" }, ...files],
     },
   ];
+  /** The one refusal of a turn for its file, and why. */
+  const refusedFor = (reasonCode: string) => [
+    expect.objectContaining({
+      category: ErrorCategory.BAD_USER_INPUT,
+      metadata: expect.objectContaining({ reasonCode, filename: "x" }),
+    }),
+  ];
   /** The storage's HTTP: every request it gets, answered with `body()`. */
   const storage = (body: () => BodyInit, init?: ResponseInit) =>
     jest
@@ -514,25 +521,32 @@ describe("the files a turn reads", () => {
     (await f.assetStorage.generateDownloadUrl(key)).downloadUrl;
 
   it.each([
-    ["an external text file", "https://x.test/a.txt", "text/plain"],
-    ["an external binary", "https://x.test/a", "application/octet-stream"],
-    ["an upload key on another host", `https://x.test/${ownKey}`, "text/plain"],
-    [
-      "an upload key in another bucket",
-      `https://storage.test/other/${ownKey}`,
-      "text/plain",
-    ],
-    ["a local file", "file:///etc/hosts", "text/plain"],
-  ])("refuses %s without a request", async (_name, url, mediaType) => {
+    ["an external text file", "https://x.test/a.txt"],
+    ["an upload key on another host", `https://x.test/${ownKey}`],
+    ["an upload key in another bucket", `https://storage.test/other/${ownKey}`],
+    ["a local file", "file:///etc/hosts"],
+  ])("refuses %s without a request", async (_name, url) => {
     const f = await setup();
     const fetched = storage(() => "secret");
 
-    await f.ask(withFiles(file(url, mediaType)));
+    await f.ask(withFiles(file(url)));
 
-    expect(f.refusals).toEqual([expect.any(BadUserInputError)]);
+    expect(f.refusals).toEqual(refusedFor("ATTACHMENT_NOT_OWNED"));
     expect(fetched).not.toHaveBeenCalled();
     expect(f.provider.bodies).toHaveLength(0);
     expect(f.count()).toBe(5_000);
+  });
+
+  it("refuses an external binary without a request", async () => {
+    const f = await setup();
+    const fetched = storage(() => "secret");
+
+    await f.ask(
+      withFiles(file("https://x.test/a", "application/octet-stream")),
+    );
+
+    expect(f.refusals).toEqual(refusedFor("ATTACHMENT_UNREADABLE"));
+    expect(fetched).not.toHaveBeenCalled();
   });
 
   it("refuses another user's upload, and reads none of the others beside it", async () => {
@@ -543,7 +557,7 @@ describe("the files a turn reads", () => {
 
     await f.ask(withFiles(file(own), file(foreign)));
 
-    expect(f.refusals).toEqual([expect.any(BadUserInputError)]);
+    expect(f.refusals).toEqual(refusedFor("ATTACHMENT_NOT_OWNED"));
     expect(fetched).not.toHaveBeenCalled();
   });
 
@@ -629,7 +643,7 @@ describe("the files a turn reads", () => {
 
     await f.ask(withFiles(file(url, mediaType)));
 
-    expect(f.refusals).toEqual([expect.any(BadUserInputError)]);
+    expect(f.refusals).toEqual(refusedFor("ATTACHMENT_UNREADABLE"));
     expect(fetched).not.toHaveBeenCalled();
     expect(f.provider.bodies).toHaveLength(0);
     expect(f.count()).toBe(5_000);
@@ -641,7 +655,7 @@ describe("the files a turn reads", () => {
 
     await f.ask(withFiles(file(await presign(f))));
 
-    expect(f.refusals).toEqual([expect.any(BadUserInputError)]);
+    expect(f.refusals).toEqual(refusedFor("ATTACHMENT_UNDECODABLE"));
     expect(f.provider.bodies).toHaveLength(0);
   });
 
@@ -696,7 +710,7 @@ describe("the files a turn reads", () => {
 
     await f.ask(withFiles(file(await presign(f))));
 
-    expect(f.refusals).toEqual([expect.any(BadUserInputError)]);
+    expect(f.refusals).toEqual(refusedFor("ATTACHMENTS_TOO_LARGE"));
     expect(sent).toBe(1_200);
     expect(f.provider.bodies).toHaveLength(0);
   });
@@ -708,7 +722,7 @@ describe("the files a turn reads", () => {
 
     await f.ask(withFiles(file(await presign(f)), file(other)));
 
-    expect(f.refusals).toEqual([expect.any(BadUserInputError)]);
+    expect(f.refusals).toEqual(refusedFor("ATTACHMENTS_TOO_LARGE"));
     expect(f.provider.bodies).toHaveLength(0);
   });
 
@@ -718,7 +732,7 @@ describe("the files a turn reads", () => {
 
     await f.ask(withFiles(file(await presign(f))));
 
-    expect(f.refusals).toEqual([expect.any(BadUserInputError)]);
+    expect(f.refusals).toEqual(refusedFor("ATTACHMENT_GONE"));
     expect(f.count()).toBe(5_000);
   });
 });

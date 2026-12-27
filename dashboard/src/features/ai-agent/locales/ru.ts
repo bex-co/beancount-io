@@ -189,13 +189,30 @@ const ruAiAgent: Record<string, TranslationEntry> = {
     message:
       "Файлы этого типа нельзя прочитать. Прикрепите файл PDF, CSV, OFX, JPEG, PNG, GIF или WebP. Таблицу сначала сохраните как CSV, а изображение в другом формате — как JPEG или PNG.",
     description:
-      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+      "Reason a file is refused, before upload or once sent, because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
   },
   "aiAgent.attachmentTooLarge": {
     message:
       "Вложения могут быть не больше {limit}. Экспортируйте более короткий период или сохраните скан или фото с меньшим разрешением.",
     description:
       "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentGone": {
+    message: "Загруженный файл больше не доступен. Прикрепите файл ещё раз.",
+    description:
+      "Reason a sent file is refused because its upload was deleted or belongs to another account, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentsTooLarge": {
+    message:
+      "Файлы CSV, OFX и другие текстовые файлы в одном сообщении могут занимать вместе не больше {limit}. Прикрепите меньше файлов или экспортируйте более короткий период.",
+    description:
+      "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentUndecodable": {
+    message:
+      "Не удаётся прочитать кодировку текста в файле. Сохраните файл в UTF-8 и прикрепите его ещё раз.",
+    description:
+      "Reason a sent text file, such as a CSV saved as Shift_JIS, is refused because its encoding cannot be decoded, shown after '{fileName} could not be attached.'",
   },
   "aiAgent.scrollToBottom": {
     message: "Прокрутить вниз",

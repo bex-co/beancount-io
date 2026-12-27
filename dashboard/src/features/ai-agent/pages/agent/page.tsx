@@ -9,7 +9,6 @@ import {
 import { useChat } from "@ai-sdk/react";
 import {
   DefaultChatTransport,
-  isTextUIPart,
   isToolUIPart,
   lastAssistantMessageIsCompleteWithApprovalResponses,
   type FileUIPart,
@@ -55,6 +54,10 @@ import {
   useAllowanceUsedUpMessage,
 } from "./allowance-used-up";
 import {
+  getAttachmentRefusal,
+  useAttachmentRefusalMessage,
+} from "./attachment-refusal";
+import {
   AlertCircle,
   ChevronDown,
   CornerDownLeft,
@@ -85,6 +88,7 @@ export function AgentPageImpl() {
   const { t, i18n } = useTranslations();
   const formatError = useErrorMessage();
   const allowanceUsedUp = useAllowanceUsedUpMessage();
+  const attachmentRefused = useAttachmentRefusalMessage();
   const { ledgerDisplayName } = useLedger();
   const { canWrite } = useLedgerPermission();
   const authStatus = useAuthStatus();
@@ -221,6 +225,10 @@ export function AgentPageImpl() {
   // The month's AI tokens are used up: the same words as a turn they stopped.
   const allowanceRefusal =
     !isLoading && error ? getAllowanceRefusal(error) : null;
+  // A file of the message just sent cannot be read. The conversation goes on:
+  // the server tells the model about the file from the next message on.
+  const attachmentRefusal =
+    !isLoading && error ? getAttachmentRefusal(error) : null;
 
   const isAwaitingApproval = useMemo(() => {
     if (messages.length === 0) return false;
@@ -388,17 +396,6 @@ export function AgentPageImpl() {
     () => messages.filter((m) => m.id !== "welcome"),
     [messages],
   );
-  const lastUserText = useMemo(() => {
-    const lastUser = [...visibleMessages]
-      .reverse()
-      .find((m) => m.role === "user");
-    if (!lastUser) return "";
-    return lastUser.parts
-      .filter(isTextUIPart)
-      .map((p) => p.text)
-      .join(" ")
-      .trim();
-  }, [visibleMessages]);
   const displayLedger = ledgerDisplayName ?? ledgerName;
   const heroSubtitleText = t("common.pageDescription.ask", {
     ledgerName: displayLedger,
@@ -409,14 +406,16 @@ export function AgentPageImpl() {
       : null;
 
   const handleRestorePrompt = () => {
-    if (!lastUserText) return;
-    setInput(lastUserText);
+    // Files sent with nothing typed carry a stand-in text, not the user's: the
+    // box, emptied when they were sent, stays as it is.
+    const typed = submittedQuestion.current ?? "";
+    if (typed) setInput(typed);
     clearError?.();
     requestAnimationFrame(() => {
       const el = composerInputRef.current;
       if (!el) return;
       el.focus();
-      el.setSelectionRange(lastUserText.length, lastUserText.length);
+      el.setSelectionRange(typed.length, typed.length);
     });
   };
 
@@ -443,7 +442,7 @@ export function AgentPageImpl() {
   );
 
   const showRetryAction = !notConfiguredError && canRetryNetworkError;
-  const showRestoreAction = hasConversation && lastUserText.length > 0;
+  const showRestoreAction = hasConversation;
 
   // Unsent input keeps the page when the session ends: the notice beside
   // the composer says so instead of going to sign-in and losing it (w5/1441).
@@ -466,7 +465,9 @@ export function AgentPageImpl() {
           <p className="break-words leading-snug text-foreground">
             {allowanceRefusal
               ? allowanceUsedUp(allowanceRefusal)
-              : formatError(error)}
+              : attachmentRefusal
+                ? attachmentRefused(attachmentRefusal)
+                : formatError(error)}
           </p>
           {showRetryAction || showRestoreAction ? (
             <div className="flex flex-wrap items-center gap-2">

@@ -190,13 +190,30 @@ const bgAiAgent: Record<string, TranslationEntry> = {
     message:
       "Този тип файл не може да бъде прочетен. Прикачете файл PDF, CSV, OFX, JPEG, PNG, GIF или WebP. Преди това запазете таблицата като CSV, а изображение в друг формат – като JPEG или PNG.",
     description:
-      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+      "Reason a file is refused, before upload or once sent, because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
   },
   "aiAgent.attachmentTooLarge": {
     message:
       "Прикачените файлове могат да бъдат до {limit}. Експортирайте по-кратък период или запазете сканираното копие или снимката с по-ниска резолюция.",
     description:
       "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentGone": {
+    message: "Каченият файл вече не е наличен. Прикачете файла отново.",
+    description:
+      "Reason a sent file is refused because its upload was deleted or belongs to another account, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentsTooLarge": {
+    message:
+      "Файловете CSV, OFX и другите текстови файлове в едно съобщение могат да бъдат общо до {limit}. Прикачете по-малко файлове или експортирайте по-кратък период.",
+    description:
+      "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentUndecodable": {
+    message:
+      "Кодировката на текста във файла не може да бъде прочетена. Запазете файла като UTF-8 и го прикачете отново.",
+    description:
+      "Reason a sent text file, such as a CSV saved as Shift_JIS, is refused because its encoding cannot be decoded, shown after '{fileName} could not be attached.'",
   },
   "aiAgent.scrollToBottom": {
     message: "Превъртане до края",

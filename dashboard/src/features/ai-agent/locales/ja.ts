@@ -186,13 +186,31 @@ const jaAiAgent: Record<string, TranslationEntry> = {
     message:
       "このファイル形式は読み取れません。PDF、CSV、OFX、JPEG、PNG、GIF、WebP のいずれかのファイルを添付してください。表計算ファイルは CSV、その他の形式の画像は JPEG または PNG として保存してから添付してください。",
     description:
-      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+      "Reason a file is refused, before upload or once sent, because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
   },
   "aiAgent.attachmentTooLarge": {
     message:
       "添付ファイルは {limit} までです。期間を短くしてエクスポートするか、スキャンや写真を低い解像度で保存してください。",
     description:
       "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentGone": {
+    message:
+      "アップロードしたファイルは利用できなくなりました。ファイルをもう一度添付してください。",
+    description:
+      "Reason a sent file is refused because its upload was deleted or belongs to another account, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentsTooLarge": {
+    message:
+      "1 件のメッセージに添付できる CSV、OFX などのテキストファイルは、合計 {limit} までです。ファイルの数を減らすか、期間を短くしてエクスポートしてください。",
+    description:
+      "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentUndecodable": {
+    message:
+      "ファイルの文字コードを読み取れません。UTF-8 で保存してから、もう一度添付してください。",
+    description:
+      "Reason a sent text file, such as a CSV saved as Shift_JIS, is refused because its encoding cannot be decoded, shown after '{fileName} could not be attached.'",
   },
   "aiAgent.scrollToBottom": {
     message: "一番下へスクロール",

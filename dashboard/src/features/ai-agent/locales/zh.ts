@@ -187,13 +187,29 @@ const zhAiAgent: Record<string, TranslationEntry> = {
     message:
       "无法读取此类型的文件。请附加 PDF、CSV、OFX、JPEG、PNG、GIF 或 WebP 文件。请先将电子表格保存为 CSV，或将其他格式的图像保存为 JPEG 或 PNG。",
     description:
-      "Reason a file is refused before upload because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
+      "Reason a file is refused, before upload or once sent, because the assistant cannot read its type, such as HEIC or Excel, shown after '{fileName} could not be attached.'",
   },
   "aiAgent.attachmentTooLarge": {
     message:
       "附件最大为 {limit}。请导出较短的日期范围，或以较低的分辨率保存扫描件或照片。",
     description:
       "Reason a file is refused before upload because it is over the size limit, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentGone": {
+    message: "上传的文件已不可用。请重新附加该文件。",
+    description:
+      "Reason a sent file is refused because its upload was deleted or belongs to another account, shown after '{fileName} could not be attached.'",
+  },
+  "aiAgent.attachmentsTooLarge": {
+    message:
+      "一条消息中的 CSV、OFX 和其他文本文件合计最大为 {limit}。请减少附加的文件，或导出较短的日期范围。",
+    description:
+      "Reason a sent file is refused because the text files of one message are over the size limit together, though each may be under it, shown after '{fileName} could not be attached.'; {limit} is the formatted limit, such as 20 MB",
+  },
+  "aiAgent.attachmentUndecodable": {
+    message: "无法读取此文件的文本编码。请将文件保存为 UTF-8，然后重新附加。",
+    description:
+      "Reason a sent text file, such as a CSV saved as Shift_JIS, is refused because its encoding cannot be decoded, shown after '{fileName} could not be attached.'",
   },
   "aiAgent.scrollToBottom": {
     message: "滚动到底部",
