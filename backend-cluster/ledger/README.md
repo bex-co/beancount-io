@@ -2809,12 +2809,15 @@ The structured writers (`addLedgerEntries`, `entry-tokens.ts`, and backend-v2's,
 the dashboard's and the app's account fields) keep a narrower rule for an
 account they open: a part starts with a letter they read (`Lu`, `Lt`, `Lo`) or
 `0-9`. In every other field `addLedgerEntries`, and backend-v2's receipt and
-bank tools, also take another script's digit, since a file may already open
-`Assets:Bank:۱۲۳۴` (w23-routine/581); a later part that starts with a lowercase
-letter or a symbol (`Assets:Bank:épargne`, `Assets:Qa:Wallet:€x`) is still
-refused in all of them. `yarn verify:rustledger`
-(`verifyUnreadableAccountParts` and the account spellings in its main body)
-fails if an engine bump cuts such an account again.
+bank tools, take what the engine reads, since a file may already open such an
+account: another script's digit at the start of any part (`Assets:Bank:۱۲۳۴`,
+w23-routine/581) and any non-ASCII character at the start of a later one
+(`Assets:Bank:épargne`, `Assets:Qa:Wallet:€x`, w23-routine/583). Spaces, and
+control, format and private-use characters other than ZWNJ and ZWJ, stay
+refused anywhere in a name. `yarn verify:rustledger`
+(`verifyUnreadableAccountParts`, `verifyUnopenedAccounts` and the account
+spellings in its main body) fails if an engine bump cuts such an account
+again.
 
 ## Validation: a futures currency with a digit after its slash
 
@@ -2844,8 +2847,8 @@ Arabic, Thai and Devanagari words do, or a titlecase one (`Expenses:食物`,
 no option names (`Foo:Bar`), is `Invalid account name: Expenses:食物` in
 `bean-check`, `bea check` and Fava on every line that writes it, though stock
 keeps the entries. `Expenses:Food:食物`, `Expenses:Ölkosten`, `Expenses:Еда`
-and `Expenses:1食物` load clean. The pinned engine starts a part at an
-uppercase, titlecase or caseless letter (upstream keeps that on purpose,
+and `Expenses:1食物` load clean. The pinned engine also starts a first
+part at a titlecase or caseless letter (upstream keeps that on purpose,
 rustledger#2908), and reports an account under an unknown root itself (`E1005`).
 
 The root options go the same way. Stock refuses a `name_*` value that is not a
@@ -2881,10 +2884,11 @@ The forms and tools open no account stock refuses, but take one a file opened
   backend-v2's ledger setup, the new name of its `renameAccount`, and the
   dashboard's and app's Open Account refuse it too.
 - For every other account `addLedgerEntries` names, and those of backend-v2's
-  receipt and bank tools, the first part follows the rule of a later one. Where
-  the account is not open, the projected check refuses the write, as for any
-  other account. It reads no budget account, so backend-v2 refuses a budget on
-  an account that is not open, whatever its name.
+  receipt and bank tools, the first part may also start with a caseless or
+  titlecase letter. Where the account is not open, the projected check refuses
+  the write, as for any other account. It reads no budget account, so
+  backend-v2 refuses a budget on an account that is not open, whatever its
+  name.
 
 `renameAccount` takes such a name as `from`, which is how a ledger gets rid of
 it. `scripts/kept-behaviour.ts` (`verifyUnopenedAccounts`) holds what the

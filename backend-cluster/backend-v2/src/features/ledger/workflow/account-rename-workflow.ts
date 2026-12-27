@@ -28,7 +28,9 @@ import {
 } from "@/features/ledger/utils/document-folders";
 import {
   ACCOUNT_NAME_RULE,
+  isLedgerAccountName,
   isValidLeaf,
+  LEDGER_ACCOUNT_NAME_RULE,
   loadsAsAccount,
   writtenAsAccount,
 } from "@/features/ledger/utils/account-matcher";
@@ -338,11 +340,13 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
         renamed.get(account),
       )
     ).filter(
-      ({ from, to }) => rootOf(from) === rootOf(to) && loadsAsAccount(to),
+      ({ from, to }) => rootOf(from) === rootOf(to) && isLedgerAccountName(to),
     );
     if (moves.length === 0) return [];
     // One edited posting reads as a rename of its account, and a file nothing
-    // includes renames none: only the loaded files say the account moved.
+    // includes renames none: only the loaded files say the account moved. They
+    // name `Assets:cash` too, which the ledger reports as an error and no
+    // mapping may hold, so its spelling is asked above.
     const names = await this.projectedAccountNames(
       ledgerId,
       identity,
@@ -613,17 +617,18 @@ function assertOptionLeaf(
  * another script's digit (w31-routine/212). `from` need only be one account token as a
  * ledger may hold it written: its root or first component may start with a
  * caseless or titlecase letter (`Expenses:日本`, which the hosted engine loads
- * and stock refuses), and a component with any decimal digit
- * (`Assets:Bank:۱۲۳۴`). Renaming either is how a ledger gets rid of it.
+ * and stock refuses), a component with any decimal digit
+ * (`Assets:Bank:۱۲۳۴`), and a later one with any non-ASCII character
+ * (`Assets:Bank:épargne`). Renaming one is how a ledger gets rid of it.
  */
 function assertRenamable(from: string, to: string): void {
-  for (const [name, value, loads] of [
-    ["from", from, writtenAsAccount],
-    ["to", to, loadsAsAccount],
+  for (const [name, value, loads, rule] of [
+    ["from", from, writtenAsAccount, LEDGER_ACCOUNT_NAME_RULE],
+    ["to", to, loadsAsAccount, ACCOUNT_NAME_RULE],
   ] as const) {
     if (!loads(value)) {
       throw new BadUserInputError(
-        `${name} ${JSON.stringify(value)} is not an account name Beancount loads. ${ACCOUNT_NAME_RULE}`,
+        `${name} ${JSON.stringify(value)} is not an account name Beancount loads. ${rule}`,
         name,
       );
     }

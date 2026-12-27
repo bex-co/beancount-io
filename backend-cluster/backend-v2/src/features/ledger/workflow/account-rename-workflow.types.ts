@@ -73,10 +73,10 @@ export interface IAccountRenameWorkflow {
    * unless every file the commit modified is exactly one account rename of
    * its parent, whatever the commit's message (w31-routine/458). Then each
    * mapping, every member's, that names an account the commit renamed goes
-   * back to its name before, provided renameAccount could make that move: the
-   * two names share a root, the name before is one Beancount loads, and once
-   * the revert's `overlays` land the loaded files name it and no longer name
-   * the other.
+   * back to its name before, provided the two names share a root, the name
+   * before is one a ledger can have open (`Expenses:食物` too, though
+   * renameAccount makes no such name, w23-routine/583), and once the revert's
+   * `overlays` land the loaded files name it and no longer name the other.
    */
   revertedBankMappings(params: {
     identity: Identity;

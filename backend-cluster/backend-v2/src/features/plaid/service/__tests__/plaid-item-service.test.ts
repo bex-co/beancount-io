@@ -1040,6 +1040,8 @@ describe("PlaidItemService", () => {
       // A ledger can have these open, though no form opens one (w23-routine/581).
       "Assets:银行",
       "Assets:Bank:۱۲۳۴",
+      "Assets:Bank:épargne",
+      "Assets:Cash:🍕",
     ])(
       "accepts valid Beancount account name %j",
       async (validLedgerAccount) => {
@@ -1071,9 +1073,9 @@ describe("PlaidItemService", () => {
       "assets:checking",
       "Assets:Bank\n",
       "Assets:Bank\x00",
-      "Assets:Bank:épargne",
-      "Assets:Bank:€",
-      "Assets:Bank:😀",
+      "Assets:épargne",
+      "Assets:€",
+      "Assets:😀",
       "Assets:Bank:Foo\u200bBar",
       // No option can name this root, so no ledger opens it (w31-routine/252).
       "资产:银行",

@@ -529,44 +529,81 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
       expect(operations[0].content).toContain("  Expenses:Food:日本  12 USD");
     });
 
+    // w23-routine/583: the rename was refused, so nothing but an edit of the
+    // file got a ledger rid of such a name.
+    it.each([
+      ["Assets:Bank:épargne", "Assets:Bank:Épargne"],
+      ["Assets:Cash:🍕", "Assets:Cash:Pizza"],
+    ])("renames out of %s, a name only a file opens", async (from, to) => {
+      const text = `2026-01-01 open ${from} USD\n2026-01-01 open ${from}2 USD\n2026-03-01 balance ${from}:A 0 USD\n`;
+      const { ledgerRepo, rename } = fixture({ files: { "main.bean": text } });
+      const result = await rename({ from, to });
+      expect(result.accounts).toEqual([
+        { from, to },
+        { from: `${from}:A`, to: `${to}:A` },
+      ]);
+      const { operations } = ledgerRepo.changeGeneratedFiles.mock.calls[0][0];
+      expect(operations[0].content).toBe(
+        `2026-01-01 open ${to} USD\n2026-01-01 open ${from}2 USD\n2026-03-01 balance ${to}:A 0 USD\n`,
+      );
+    });
+
+    const NEW_NAME =
+      /not an account name Beancount loads\. .*the first component starts with a capital letter or a digit/;
     it.each([
       [
         "a lowercase ASCII start",
         "Expenses:Food:Coffee",
         "Expenses:Food:coffee",
         "to",
+        NEW_NAME,
       ],
       [
         "a non-Latin first component",
         "Expenses:Food:日本",
         "Expenses:日本2",
         "to",
+        NEW_NAME,
+      ],
+      [
+        "a lowercase non-ASCII start",
+        "Expenses:Food:日本",
+        "Expenses:Food:épicerie",
+        "to",
+        NEW_NAME,
       ],
       [
         "a space inside a component",
         "Expenses:Food:日本",
         "Expenses:Food:日　本",
         "to",
+        NEW_NAME,
       ],
-      ["an empty component", "Expenses:Food:日本", "Expenses:Food::日本", "to"],
+      [
+        "an empty component",
+        "Expenses:Food:日本",
+        "Expenses:Food::日本",
+        "to",
+        NEW_NAME,
+      ],
       [
         "a lowercase ASCII start as from",
         "Expenses:Food:coffee",
         "Expenses:Food:Coffee",
         "from",
+        // `from` may be a name no write opens, so its rule says so.
+        /not an account name Beancount loads\. .*each later component starts with a capital letter A–Z, a digit, or any non-ASCII character/,
       ],
     ])(
       "refuses %s before reading anything, stating the rule",
-      async (_case, from, to, field) => {
+      async (_case, from, to, field, rule) => {
         const { ledgerRepo, rename } = fixture({ files });
         const refused = rename({ from, to });
         await expect(refused).rejects.toMatchObject({
           category: "BAD_USER_INPUT",
           metadata: { field },
         });
-        await expect(refused).rejects.toThrow(
-          /not an account name Beancount loads\. .*the first component starts with a capital letter or a digit/,
-        );
+        await expect(refused).rejects.toThrow(rule);
         expect(ledgerRepo.projectedSourceFiles).not.toHaveBeenCalled();
       },
     );

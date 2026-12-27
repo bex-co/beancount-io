@@ -12,8 +12,8 @@ import {
  * `bea report --account`'s matcher, mirroring Fava's `account_predicate`
  * (`cli/src/fava/core/filters.py`, Beancount.io changes included).
  *
- * A value spelled as an account name — beancount-valid, a ledger root, or
- * loader-accepted (non-Latin leaves) — matches that account and its
+ * A value spelled as an account name — a ledger root, or a name a ledger can
+ * have open (`isLedgerAccountName`) — matches that account and its
  * descendants, anchored at the start, so `Expenses:Food` never picks up
  * its prefix sibling `Expenses:FoodTruck`. Anything else is searched as
  * Python's `re.compile(value, re.IGNORECASE).search` searches, through
@@ -22,12 +22,15 @@ import {
  * ends of the name, `{,3}`, `(?i)` and `(?P<n>…)` compile, and `izmir` finds
  * `Assets:Banka:İzmir`. An absent filter matches everything.
  *
+ * `bea report` still searches for a name only the hosted engine loads, such
+ * as `Expenses:食物`: stock Beancount refuses it, so no ledger the CLI reads
+ * without an error has it open. Here a ledger can, and the search added
+ * `Expenses:食物费` to its figures (w23-routine/583).
+ *
  * A value Python's `re` refuses is the caller's bad input, as in `bea report`
  * (`_invalid_pattern`), where Fava compares it as plain text and silently
  * misses every account; so is a construct the port cannot match as Python
- * does, by name. The loader-acceptance check restates the beancount lexer's
- * account token (`lexesAsAccount`) rather than running it, refusing the
- * spaces and controls the lexer would take.
+ * does, by name.
  *
  * A pattern runs on the API process's one thread, against every account a
  * read checks, so it is held to the ledger service's limits on the journal's
@@ -50,10 +53,10 @@ const MATCH_NAMES = new Script("names.filter((name) => search.test(name))");
 const TYPE = "[\\p{Lu}][\\p{L}\\p{Nd}\\-]*";
 const NAME = "[\\p{Lu}\\p{Nd}][\\p{L}\\p{Nd}\\-]*";
 
-/** Beancount `account.ACCOUNT_RE`, fullmatched by `is_valid`. */
-const ACCOUNT_RE = new RegExp(`^(?:${TYPE})(?::${NAME})+$`, "u");
-
-/** The same pattern unanchored at the end, as the grammar matches a token. */
+/**
+ * Beancount `account.ACCOUNT_RE`, unanchored at the end, as the grammar
+ * matches a token.
+ */
 const ACCOUNT_PREFIX_RE = new RegExp(`^(?:${TYPE})(?::${NAME})+`, "u");
 
 const ROOT_RE = new RegExp(`^${TYPE}$`, "u");
@@ -97,30 +100,40 @@ export const ACCOUNT_CHAR = new RegExp(`[A-Za-z0-9-]|${WIDE}`, "u");
 
 /**
  * An account token whose root starts with an uppercase, titlecase, or caseless
- * letter (`Lu`, `Lt`, `Lo`), then one or more `:` components each starting
- * with a character of `componentStart`, each continuing with ASCII letters,
- * digits and `-` or a non-ASCII continuation character (w31-routine/081).
+ * letter (`Lu`, `Lt`, `Lo`), then a first component and any later ones, each
+ * starting as given and continuing with `ACCOUNT_CHAR`s (w31-routine/081).
  */
-const accountToken = (componentStart: string) =>
-  new RegExp(
-    `^[\\p{Lu}\\p{Lt}\\p{Lo}](?:[A-Za-z0-9-]|${WIDE})*(?::[${componentStart}](?:[A-Za-z0-9-]|${WIDE})*)+$`,
+const accountToken = (firstComponent: string, laterComponent: string) => {
+  const rest = `(?:${ACCOUNT_CHAR.source})*`;
+  return new RegExp(
+    `^[\\p{Lu}\\p{Lt}\\p{Lo}]${rest}:${firstComponent}${rest}(?::${laterComponent}${rest})*$`,
     "u",
   );
+};
 
 /**
  * The account token a write may open, whole: a component starts with `Lu`,
- * `Lt`, `Lo`, or a digit 0-9. At any other decimal digit (`١`, `۱`, `１`,
- * `२`) the engine ended the account before 0.25, so `open Assets:Bank:۱۲۳۴`
- * opened `Assets:Bank` (w31-routine/212).
+ * `Lt`, `Lo`, or a digit 0-9. At any other character the engine ended the
+ * account before 0.25, so `open Assets:Bank:۱۲۳۴` opened `Assets:Bank`
+ * (w31-routine/212).
  */
-const ACCOUNT_TOKEN_RE = accountToken("\\p{Lu}\\p{Lt}\\p{Lo}0-9");
+const ACCOUNT_TOKEN_RE = accountToken(
+  "[\\p{Lu}\\p{Lt}\\p{Lo}0-9]",
+  "[\\p{Lu}\\p{Lt}\\p{Lo}0-9]",
+);
 
 /**
- * An account token as a ledger may hold it written: a component may also
- * start with any decimal digit (`Nd`), as stock Beancount and, since 0.25, the
- * hosted engine read it.
+ * An account token as a ledger may hold it written, since the hosted engine
+ * reads it: the first component may also start with another script's digit
+ * (`Nd`), and a later one with any non-ASCII character, as in stock Beancount
+ * (`Assets:Bank:épargne`, `Assets:Cash:🍕`). `entry-tokens.ts` in the ledger
+ * service takes the same names, and its `kept-behaviour.ts` holds the engine
+ * to them (w23-routine/583).
  */
-const WRITTEN_ACCOUNT_TOKEN_RE = accountToken("\\p{Lu}\\p{Lt}\\p{Lo}\\p{Nd}");
+const WRITTEN_ACCOUNT_TOKEN_RE = accountToken(
+  "[\\p{Lu}\\p{Lt}\\p{Lo}\\p{Nd}]",
+  `(?:[A-Z0-9]|${WIDE})`,
+);
 
 const accountNameRule = (components: string) =>
   `Join a root and its components with colons (Expenses:Food:日本). The root is a capital letter followed by letters, digits or hyphens; ${components}. ASCII inside a component is limited to letters, digits and hyphens, and a name holds no spaces or control characters.`;
@@ -136,33 +149,36 @@ export const ACCOUNT_NAME_RULE = accountNameRule(
 
 /** What {@link isLedgerAccountName} asks of a name, as a refusal states it. */
 export const LEDGER_ACCOUNT_NAME_RULE = accountNameRule(
-  "each component starts with an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic), or a digit",
+  "the first component starts with an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic), or a digit; each later component starts with a capital letter A–Z, a digit, or any non-ASCII character",
 );
 
 /**
- * Whether the lexer reads `value` as one account token. The hosted engine
- * loads every such name, so a ledger can hold `Expenses:日本`, which stock
- * Beancount refuses; a write that makes an account asks {@link loadsAsAccount}.
+ * Whether `value` is one account token whose components start as a write may
+ * open them. The hosted engine loads every such name, so a ledger can hold
+ * `Expenses:日本`, which stock Beancount refuses; a write that makes an
+ * account asks {@link loadsAsAccount}.
  */
 export function lexesAsAccount(value: string): boolean {
   return !NOT_IN_A_NAME.test(value) && ACCOUNT_TOKEN_RE.test(value);
 }
 
 /**
- * Whether a ledger can hold `value` as one written account token: one the
- * lexer reads, or one with a component that starts with another script's
- * digit (`Assets:Bank:۱۲۳۴`). No write opens the second kind
- * (w31-routine/212).
+ * Whether a ledger can hold `value` as one written account token: one
+ * {@link lexesAsAccount} takes, or one with a component that starts with
+ * another script's digit (`Assets:Bank:۱۲۳۴`) or a later one that starts with
+ * any other non-ASCII character (`Assets:Bank:épargne`). No write opens the
+ * rest (w31-routine/212).
  */
 export function writtenAsAccount(value: string): boolean {
   return !NOT_IN_A_NAME.test(value) && WRITTEN_ACCOUNT_TOKEN_RE.test(value);
 }
 
 /**
- * Whether a ledger can have an account named `value`: what a write asks of an
- * account it does not open (a receipt's, a bank import's). It takes
- * `Expenses:食物`, since a ledger that opens it loads with no error
- * (w23-routine/581). Whether this ledger opens it is not known here: the
+ * Whether a ledger can have an account named `value`: what is asked of an
+ * account that is not being opened (a receipt's, a bank import's or mapping's,
+ * a read's `account`). It takes `Expenses:食物` and `Assets:Bank:épargne`,
+ * since a ledger that opens them loads with no error (w23-routine/581,
+ * w23-routine/583). Whether this ledger opens it is not known here: the
  * ledger service refuses an entry on an account that is not open, whatever
  * its name.
  */
@@ -184,16 +200,19 @@ export function loadsAsAccount(value: string): boolean {
 }
 
 /**
- * Whether the value is spelled as an account name: beancount-valid, one
- * of the ledger's roots, or loader-accepted like a non-Latin leaf.
+ * Whether the value is spelled as an account name: one of the ledger's roots,
+ * or a name a ledger can have open. The spelling alone decides, so
+ * `Expenses:食` names an account and finds no `Expenses:食物`, as
+ * `Expenses:Foo` finds no `Expenses:Food`. The names a read holds cannot
+ * decide it: an open account with no entry in the register's period, no
+ * posting (holdings) or none at a cost (capital gains) is not among them, and
+ * the value would then search and answer with another account's figures.
  */
 export function isAccountSpelling(
   value: string,
   roots: readonly string[],
 ): boolean {
-  if (ACCOUNT_RE.test(value)) return true;
-  if (roots.includes(value)) return true;
-  return loadsAsAccount(value);
+  return roots.includes(value) || isLedgerAccountName(value);
 }
 
 /**

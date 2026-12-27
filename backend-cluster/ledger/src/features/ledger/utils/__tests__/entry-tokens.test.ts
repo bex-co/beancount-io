@@ -57,7 +57,7 @@ describe("assertEntryTokens", () => {
     "Assets:Bank:خانه\u200bها",
     "Assets:Bank:خانه\u200eها",
     "Assets:Bank:خانه\u2060ها",
-    // w31-routine/082: non-ASCII component starts rustledger cannot lex intact
+    // w31-routine/082: non-ASCII characters no new name starts a part with
     // (Ll, Sc, So, Pd, Ps, Cf ZWNJ/ZWJ at start, Lm, Nl, No, Mn, non-ASCII Nd).
     "Assets:Bank:épargne",
     "Assets:épargne",
@@ -78,7 +78,7 @@ describe("assertEntryTokens", () => {
     "١:Bank",
     "€:Bank",
     "😀:Bank",
-  ])("refuses account %p", (account) => {
+  ])("refuses to open %p", (account) => {
     const call = () =>
       assertEntryTokens([
         { type: "open", item: { date: "2026-11-24", account } },
@@ -177,18 +177,67 @@ describe("assertEntryTokens", () => {
     );
   });
 
-  // The engine reads a part that starts with another script's digit as written
-  // since 0.25 (w6/m14), and so does stock Beancount.
-  it.each(["Assets:Bank:۱۲۳۴", "Assets:Bank:１２", "Assets:١٢"])(
-    "refuses to open %p and takes it in every other field",
-    (account) => {
-      expect(() => assertEntryTokens([opening(account)])).toThrow(
-        `entry 0: account ${JSON.stringify(account)} is not a valid account`,
+  // The engine reads each of these as written since 0.25 (w6/m14), and so does
+  // stock Beancount: a part that starts with another script's digit, and a
+  // later part that starts with any non-ASCII character (w23-routine/583).
+  // `kept-behaviour.ts` holds the engine to it.
+  it.each([
+    "Assets:Bank:۱۲۳۴",
+    "Assets:Bank:１２",
+    "Assets:١٢",
+    "Assets:Bank:épargne",
+    "Expenses:Food:água:ñoquis",
+    "Assets:Qa:Wallet:€x",
+    "Assets:Cash:🍕",
+    "Assets:Cash:²x",
+    "Assets:Bank:Ⅱ",
+    "Assets:Bank:ʰ",
+    "Assets:Bank:ａ",
+    "Assets:Bank:—",
+    "Assets:Bank:「Foo」",
+    "Assets:Bank:\u0301Foo",
+    "Assets:Bank:\u200cFoo",
+    "Assets:Bank:\u200dFoo",
+    "Expenses:食物:épicerie",
+  ])("refuses to open %p and takes it in every other field", (account) => {
+    expect(() => assertEntryTokens([opening(account)])).toThrow(
+      `entry 0: account ${JSON.stringify(account)} is not a valid account`,
+    );
+    for (const [row] of naming(account))
+      expect(() => assertEntryTokens([row])).not.toThrow();
+  });
+
+  // The engine loads no account so spelled, open or not, or it holds a
+  // character no write takes.
+  it.each([
+    "Assets:épargne",
+    "Assets:épargne:Bank",
+    "Assets:€",
+    "Assets:😀",
+    "Assets:²x",
+    "Assets:\u0301Foo",
+    "Assets:\u200cFoo",
+    "Expenses:Food:cafe",
+    "Expenses:Food:-x",
+    "Expenses:Food:_x",
+    "Expenses:Food:",
+    "Expenses:Food::épicerie",
+    "Expenses:Food:épi cerie",
+    "Expenses:Food:\u00a0x",
+    "Expenses:Food:\u200bx",
+    "Expenses:Food:é.x",
+  ])("refuses %p in every field", (account) => {
+    for (const [row, field] of [
+      [opening(account), "account"] as const,
+      ...naming(account),
+    ])
+      expect(() => assertEntryTokens([row])).toThrow(
+        new BadUserInputError(
+          `entry 0: ${field} ${JSON.stringify(account)} is not a valid account`,
+          field,
+        ),
       );
-      for (const [row] of naming(account))
-        expect(() => assertEntryTokens([row])).not.toThrow();
-    },
-  );
+  });
 
   // w21/652: any capital letter, not only P, S, T, C, U, R and M.
   it.each(["*", "!", "txn", "P", "A", "Z"])(

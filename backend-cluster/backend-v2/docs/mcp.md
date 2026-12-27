@@ -897,9 +897,10 @@ a digit 0–9. ASCII inside a component is limited to letters, digits and
 hyphens, and a name holds no spaces or control characters. `from` may also be a
 name no form or tool opens: one whose root or first component starts with a
 non-ASCII letter, such as `Expenses:日本`, which the hosted engine loads and
-stock Beancount refuses, or one with a component that starts with another
-script's digit, such as `Assets:Bank:۱۲۳۴`. Renaming it is how a ledger gets
-rid of it.
+stock Beancount refuses, one with a component that starts with another
+script's digit, such as `Assets:Bank:۱۲۳۴`, or one with a later component that
+starts with any other non-ASCII character, such as `Assets:Bank:épargne` or
+`Assets:Cash:🍕` (w23-routine/583). Renaming it is how a ledger gets rid of it.
 
 It refuses, writing nothing:
 
@@ -1113,8 +1114,10 @@ No structured write opens such an account: not an `open` in
 Where a file already opens it, `addLedgerEntries`, `insertReceiptTransaction`'s
 `documentAccount` and the bank tools take it like any other (w23-routine/581).
 The same goes for an account part that starts with another script's digit
-(`Assets:Bank:۱۲۳۴`), which stock loads too. A futures currency with a digit
-after its slash (`/6E`, `/6JZ26`) loads clean and is written like any other.
+(`Assets:Bank:۱۲۳۴`) and a later part that starts with any other non-ASCII
+character (`Assets:Bank:épargne`, `Assets:Cash:🍕`, w23-routine/583), which
+stock loads too. A futures currency with a digit after its slash (`/6E`,
+`/6JZ26`) loads clean and is written like any other.
 New errors are a refusal — `UNBALANCED` when a transaction does not balance —
 unless `allowInvalid` records them deliberately. `dry_run` returns the unified diff
 and the projected errors without committing, with `valid: false` when there are
@@ -1759,12 +1762,14 @@ Every read that takes an `account` argument (the journal, the statements, the
 trial balance, the register, holdings and capital gains among them) reads it as
 an account name or as a case-insensitive regular expression searched in the
 account names as Python's `re` reads it: `Expenses:Food`,
-`Expenses:(Food|Rent)`, `.*Food.*`. A value Python's `re` cannot compile, such
-as the shell glob `*Food*`, `Fo)(od` or `[`, is refused with `BAD_USER_INPUT`
-giving Python's reason and those forms, as `bea report --account` refuses it,
-rather than answered with zero totals and no rows (w31-routine/281). Inside `filter`,
-such a value (`account:"*Food*"`) is still compared as plain text, as Fava
-does.
+`Expenses:(Food|Rent)`, `.*Food.*`. An account name brings in the accounts
+under it and none that only begins with the same letters: `Expenses:食物`
+leaves `Expenses:食物费` out (w23-routine/583). A value Python's `re` cannot
+compile, such as the shell glob `*Food*`, `Fo)(od` or `[`, is refused with
+`BAD_USER_INPUT` giving Python's reason and those forms, as
+`bea report --account` refuses it, rather than answered with zero totals and no
+rows (w31-routine/281). Inside `filter`, such a value (`account:"*Food*"`) is
+still compared as plain text, as Fava does.
 Capital gains take `time` and `fromDate`/`toDate` together and report the
 sales both allow. Bounds that share no day with `time`'s period, such as
 `time=2026-11` with `fromDate=2026-12-01`, are refused with `BAD_USER_INPUT`
@@ -3688,9 +3693,9 @@ starting with a capital letter or a digit 0–9. A later part may start with a
 caseless letter, so `Expenses:Food:食物` is opened and `Expenses:食物` is
 refused with `BAD_USER_INPUT` before anything is read, a `dry_run` included,
 naming the field and the rule (w31-routine/252). Every other entry may name
-`Expenses:食物` once a file opens it, and is refused with `VALIDATION_FAILED`
-when none does, as on any account that is not open (w23-routine/581). REST and
-GraphQL answer the same way.
+`Expenses:食物` or `Assets:Bank:épargne` once a file opens it, and is refused
+with `VALIDATION_FAILED` when none does, as on any account that is not open
+(w23-routine/581, w23-routine/583). REST and GraphQL answer the same way.
 A budget's account must be one the ledger opens, a parent of one (a budget on
 `Expenses:Food` covers its children), or one the same call opens. bean-check
 never reads a `custom "budget"` account, so otherwise the budget would match no

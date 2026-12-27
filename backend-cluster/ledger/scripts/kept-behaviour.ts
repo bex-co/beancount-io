@@ -1134,10 +1134,27 @@ async function verifyTotalsBesideAPlugin(): Promise<void> {
 }
 
 /**
- * The structured writers take `Expenses:食物` and `Assets:Bank:۱۲۳۴` in every
- * entry but an `open` and leave it to this check to refuse one that is not
- * open (w23-routine/581): so it reports such an account exactly where it
- * reports `Expenses:Food`, and says nothing once it is open.
+ * Accounts the structured writers take in every entry but an `open`: a first
+ * part of a caseless letter or another script's digit (w23-routine/581), and a
+ * later part that starts with any non-ASCII character (w23-routine/583): a
+ * small letter, an emoji, a superscript, a combining mark, a joiner. None is
+ * under `Assets:Cash`, whose balance a pad from its own child leaves as it was.
+ */
+const WRITTEN_NOT_OPENED = [
+  "Expenses:食物",
+  "Assets:Bank:۱۲۳۴",
+  "Assets:Bank:épargne",
+  "Assets:Wallet:🍕",
+  "Assets:Wallet:²x",
+  "Assets:Bank:\u0301x",
+  "Assets:Bank:\u200cx",
+];
+
+/**
+ * The writers leave it to this check to refuse such an account where it is
+ * not open: so it reports one exactly where it reports `Expenses:Food`, and
+ * says nothing once it is open. A first part that starts with a small letter
+ * or a symbol is an error even then, which is why the writers refuse it.
  */
 async function verifyUnopenedAccounts(): Promise<void> {
   const cash = "2026-01-01 open Assets:Cash\n";
@@ -1157,7 +1174,7 @@ async function verifyUnopenedAccounts(): Promise<void> {
   for (const [index, entry] of naming(plain).entries()) {
     const unopened = await errorsOf(cash + entry);
     ok(unopened.length > 0, entry);
-    for (const account of ["Expenses:食物", "Assets:Bank:۱۲۳۴"]) {
+    for (const account of WRITTEN_NOT_OPENED) {
       const same = naming(account)[index]!;
       deepStrictEqual(
         await errorsOf(cash + same),
@@ -1171,6 +1188,8 @@ async function verifyUnopenedAccounts(): Promise<void> {
       );
     }
   }
+  for (const account of ["Assets:épargne", "Assets:🍕", "Assets:²x"])
+    ok((await errorsOf(`2026-01-01 open ${account}\n`)).length > 0, account);
 }
 
 /**

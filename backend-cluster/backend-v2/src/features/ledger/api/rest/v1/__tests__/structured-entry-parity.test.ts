@@ -1026,44 +1026,50 @@ describe.each(["rest", "gql", "mcp"])(
         },
       },
     ];
-    const budget: LedgerEntryInput[] = [
-      {
-        type: "budget",
-        entry: { date, account, interval: "monthly", amount },
-      },
-    ];
+    const budgetOn = (name: string): LedgerEntryInput => ({
+      type: "budget",
+      entry: { date, account: name, interval: "monthly", amount },
+    });
     const refusal = `entry 0: account ${JSON.stringify(account)} is not a valid account: stock Beancount reports it as an invalid account name, since the part after the root must start with an uppercase letter or a digit 0–9; a later part may also start with a caseless letter, as in Expenses:Food:食物`;
 
-    it("writes a transaction, balance, note and budget on one the ledger opens", async () => {
-      const f = await fixture();
-      f.state.accounts.push(account);
-      try {
-        const outcome = await f.call(surface, [
-          ...lunch(account),
-          { type: "balance", entry: { date, account, amount } },
-          { type: "note", entry: { date, account, content: "Lunch" } },
-          ...budget,
-        ]);
-        expect(outcome.success).toBe(true);
-        expect(f.committed).toMatchObject([
-          { item: { postings: [{ account: "Assets:Cash" }, { account }] } },
-          { type: "balance", item: { account } },
-          { type: "note", item: { account } },
-          {
-            type: "custom",
-            item: { values: [{ kind: "account", value: account }, {}, {}] },
-          },
-        ]);
-      } finally {
-        await f.close();
-      }
-    });
+    // Stock loads the last two; no write opens them either (w23-routine/583).
+    it.each([account, "Expenses:Food:épicerie", "Assets:Cash:🍕"])(
+      "writes a transaction, balance, note and budget on %s where the ledger opens it",
+      async (opened) => {
+        const f = await fixture();
+        f.state.accounts.push(opened);
+        try {
+          const outcome = await f.call(surface, [
+            ...lunch(opened),
+            { type: "balance", entry: { date, account: opened, amount } },
+            { type: "note", entry: { date, account: opened, content: "x" } },
+            budgetOn(opened),
+          ]);
+          expect(outcome.success).toBe(true);
+          expect(f.committed).toMatchObject([
+            {
+              item: {
+                postings: [{ account: "Assets:Cash" }, { account: opened }],
+              },
+            },
+            { type: "balance", item: { account: opened } },
+            { type: "note", item: { account: opened } },
+            {
+              type: "custom",
+              item: { values: [{ kind: "account", value: opened }, {}, {}] },
+            },
+          ]);
+        } finally {
+          await f.close();
+        }
+      },
+    );
 
     it.each([
       ["transaction", lunch(account)],
       ["balance", [{ type: "balance", entry: { date, account, amount } }]],
       ["note", [{ type: "note", entry: { date, account, content: "x" } }]],
-      ["budget", budget],
+      ["budget", [budgetOn(account)]],
     ] as [string, LedgerEntryInput[]][])(
       "refuses a %s on one the ledger does not open, as on any other account",
       async (type, batch) => {

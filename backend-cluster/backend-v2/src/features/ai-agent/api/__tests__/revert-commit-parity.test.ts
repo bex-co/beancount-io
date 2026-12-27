@@ -1614,6 +1614,53 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
       }
     });
 
+    // w23-routine/583: renameAccount makes no name such as `Expenses:食物`, so
+    // undoing a rename away from one left the mapping on the new name, which
+    // no file opened any more, and the next bank import was refused.
+    it.each([
+      ["Expenses:食物", "Expenses:Food"],
+      ["Expenses:Bank:épargne", "Expenses:Bank:Savings"],
+    ])(
+      "moves the mapping back to %s, a name only a file opens",
+      async (was, now) => {
+        const text = (account: string) =>
+          `2026-01-01 open ${account} USD\n2026-02-01 balance ${account} 0 USD\n`;
+        const bank = fakeBank(
+          MAPPINGS.map((mapping) =>
+            mapping.id === "pa_card"
+              ? { ...mapping, ledgerAccount: was }
+              : mapping,
+          ),
+        );
+        const f = await fixture([{ "main.bean": text(was) }], writer, bank);
+        try {
+          await f.rename(was, now);
+          expect(f.snapshot()).toEqual({ "main.bean": text(now) });
+          expect(bank.accounts().pa_card).toBe(now);
+
+          const moved = (updated: boolean) => [
+            { plaidAccount: "Chase Card", from: now, to: was, updated },
+          ];
+          const preview = await f.call(surface, { sha: "c1", dryRun: true });
+          expect(common(preview)).toMatchObject({
+            ok: true,
+            bankMappings: moved(false),
+          });
+          expect(bank.accounts().pa_card).toBe(now);
+
+          const undone = await f.call(surface, { sha: "c1" });
+          expect(common(undone)).toMatchObject({
+            ok: true,
+            bankMappings: moved(true),
+          });
+          expect(f.snapshot()).toEqual({ "main.bean": text(was) });
+          expect(bank.accounts().pa_card).toBe(was);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
     // A commit can read as a rename from the files it changed alone and still
     // rename no account of the ledger: the mapping then stays where it is.
     const CHECKING = "Assets:Bank:Checking";
@@ -1652,8 +1699,8 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
         { "main.bean": open(CHECKING) },
       ],
       [
-        "an account whose old name Beancount does not load",
-        { "main.bean": open("Assets:日本") },
+        "an account whose old name the ledger does not load",
+        { "main.bean": open("Assets:épargne") },
         { "main.bean": open(CHECKING) },
       ],
     ])("moves no mapping when the commit changed %s", async (_, was, now) => {

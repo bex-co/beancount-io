@@ -44,11 +44,19 @@ describe("isAccountSpelling", () => {
     expect(isAccountSpelling("Assets:Bank:Foo\u200bBar", ROOTS)).toBe(false);
   });
 
-  it("sends a name the lexer splits to the regex branch, as Fava does", () => {
-    // Each is two tokens or more to the lexer, so no account is spelled so.
+  it("accepts a name only a file can open (w23-routine/583)", () => {
+    expect(isAccountSpelling("Expenses:食物", ROOTS)).toBe(true);
+    expect(isAccountSpelling("Assets:Bank:۱۲۳۴", ROOTS)).toBe(true);
+    expect(isAccountSpelling("Assets:Bank:épargne", ROOTS)).toBe(true);
+    expect(isAccountSpelling("Assets:Bank:😀", ROOTS)).toBe(true);
+  });
+
+  it("sends a value that can name no account to the regex branch", () => {
+    // No ledger the engine loads without an error opens one spelled so.
+    expect(isAccountSpelling("食物", ROOTS)).toBe(false);
+    expect(isAccountSpelling("食物:外卖", ROOTS)).toBe(false);
+    expect(isAccountSpelling("Assets:épargne", ROOTS)).toBe(false);
     expect(isAccountSpelling("Expenses:Food:coffee", ROOTS)).toBe(false);
-    expect(isAccountSpelling("Assets:Bank:épargne", ROOTS)).toBe(false);
-    expect(isAccountSpelling("Assets:Bank:😀", ROOTS)).toBe(false);
     expect(isAccountSpelling("Expenses:Food:", ROOTS)).toBe(false);
     expect(isAccountSpelling("Expenses:Food::Bar", ROOTS)).toBe(false);
     expect(isAccountSpelling("Expenses:Food:-Bar", ROOTS)).toBe(false);
@@ -101,6 +109,44 @@ describe("accountPredicate", () => {
       ),
     ).toBe(true);
     expect(matchesAccountPattern("zzz", "Assets:Broker", ROOTS)).toBe(false);
+  });
+
+  // w23-routine/583: a name only a file can open was searched for, so the
+  // figures of its prefix sibling were added to its own.
+  describe("a name only a file can open", () => {
+    const names = [
+      "Expenses:食物",
+      "Expenses:食物:外卖",
+      "Expenses:食物费",
+      "Assets:Bank:épargne",
+      "Assets:Bank:épargne:A",
+      "Assets:Bank:épargne2",
+    ];
+    it.each([
+      ["Expenses:食物", ["Expenses:食物", "Expenses:食物:外卖"]],
+      ["Assets:Bank:épargne", ["Assets:Bank:épargne", "Assets:Bank:épargne:A"]],
+      // Part of a name, as `Expenses:Foo` is of `Expenses:Food`.
+      ["Expenses:食", []],
+      // Still searches.
+      ["食物", names.slice(0, 3)],
+      ["食物:外卖", ["Expenses:食物:外卖"]],
+      ["Expenses:食.*", names.slice(0, 3)],
+      ["Expenses:(食物|Rent)", names.slice(0, 3)],
+      ["épargne", names.slice(3)],
+    ])("%j matches %j", (pattern, expected) => {
+      expect(names.filter(accountPredicate(pattern, ROOTS, names))).toEqual(
+        expected,
+      );
+    });
+
+    it("does not become a search when the read holds no entry on it", () => {
+      const others = ["Expenses:食物费", "Assets:Bank:épargne2"];
+      for (const name of ["Expenses:食物", "Assets:Bank:épargne"]) {
+        expect(others.filter(accountPredicate(name, ROOTS, others))).toEqual(
+          [],
+        );
+      }
+    });
   });
 
   it("refuses a pattern Python's re refuses instead of comparing it as text", () => {
@@ -370,7 +416,8 @@ describe("lexesAsAccount and loadsAsAccount (w31-routine/013)", () => {
     ["Expenses:日本", true, false],
     ["日本:Food", true, false],
     ["ǅ:Bank", true, false],
-    // The lexer splits these, so neither loader reads one account (w31-routine/081).
+    // No write opens these (w31-routine/081). A later part such as `éclair`
+    // loads where a file opens it: `writtenAsAccount` below.
     ["Expenses:Food:coffee", false, false],
     ["Expenses:Food:éclair", false, false],
     ["Assets:Bank:épargne", false, false],
@@ -426,6 +473,8 @@ describe("isLedgerAccountName (w23-routine/581)", () => {
     "Expenses:ǅx",
     "Assets:Bank:۱۲۳۴",
     "Assets:१२",
+    "Assets:Bank:épargne",
+    "Assets:Cash:🍕",
   ])("takes %p", (name) => {
     expect(isLedgerAccountName(name)).toBe(true);
   });
@@ -435,7 +484,8 @@ describe("isLedgerAccountName (w23-routine/581)", () => {
     "日本:Food",
     "ǅ:Bank",
     "Assets\u200cX:Bank",
-    "Assets:Bank:épargne",
+    "日本:Bank:épargne",
+    "Assets:épargne",
     "Assets:Bank:Foo\u200bBar",
     "Expenses:食 物",
     "Expenses:食物:",
@@ -460,13 +510,37 @@ describe("writtenAsAccount (w31-routine/212)", () => {
     "Assets:Bank:२०२६",
     "Assets:١٢",
     "Assets:１Bank:Sub",
+    // A later part that starts with any other non-ASCII character, as the
+    // engine and stock read it (w23-routine/583).
+    "Assets:Bank:épargne",
+    "Expenses:日本:épicerie:água",
+    "Assets:Bank:²",
+    "Assets:Bank:€",
+    "Assets:Bank:🍕",
+    "Assets:Bank:ʰ",
+    "Assets:Bank:ａ",
+    "Assets:Bank:Ⅰ",
+    "Assets:Bank:「Foo」",
+    "Assets:Bank:\u0301",
+    "Assets:Bank:\u200cFoo",
+    "Assets:Bank:\u200dFoo",
   ])("takes %p", (name) => {
     expect(writtenAsAccount(name)).toBe(true);
   });
 
   it.each([
-    "Assets:Bank:épargne",
-    "Assets:Bank:²",
+    // The first part still starts with a letter or a digit.
+    "Assets:épargne",
+    "Assets:épargne:Bank",
+    "Assets:²",
+    "Assets:€",
+    "Assets:\u0301x",
+    "Assets:Bank:coffee",
+    "Assets:Bank:-x",
+    "Assets:Bank::épargne",
+    "Assets:Bank:é.x",
+    "Assets:Bank:\u00a0x",
+    "Assets:Bank:\u200bx",
     "Assets:Bank:",
     "١:Bank",
     "Assets:Bank:۱۲ ۳۴",

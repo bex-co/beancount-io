@@ -505,15 +505,15 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
     },
   );
 
-  // w31-routine/082: non-ASCII component starts rustledger cannot lex must be refused
-  // upfront with 400 before reading files or committing, even under dryRun or
-  // allowInvalid.
+  // w31-routine/082: an open whose part starts with a character no new name
+  // starts one with is refused upfront with 400, before reading files or
+  // committing, even under dryRun or allowInvalid.
   it.each([
     { account: "Assets:Bank:épargne", dryRun: true, allowInvalid: false },
     { account: "Assets:Bank:épargne", dryRun: false, allowInvalid: false },
     { account: "Assets:Bank:😀", dryRun: false, allowInvalid: true },
   ])(
-    "refuses non-ASCII invalid component start $account upfront (dryRun=$dryRun, allowInvalid=$allowInvalid)",
+    "refuses to open $account upfront (dryRun=$dryRun, allowInvalid=$allowInvalid)",
     async ({ account, dryRun, allowInvalid }) => {
       const response = await post({
         entries: [open(account)],

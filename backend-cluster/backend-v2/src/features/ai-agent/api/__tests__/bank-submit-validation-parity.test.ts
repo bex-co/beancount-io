@@ -369,9 +369,9 @@ describe("bank transaction submit validation across REST, MCP, and GraphQL (w31-
     "Expenses:Bad Account",
     "expenses:food",
     "Expenses",
-    "Assets:Bank:épargne",
-    "Assets:Bank:€",
-    "Assets:Bank:😀",
+    "Assets:épargne",
+    "Assets:€",
+    "Assets:😀",
     "Assets:Bank:Foo\u200bBar",
     // No option can name this root, so no ledger opens it (w31-routine/252).
     "支出:食物",
@@ -426,9 +426,9 @@ describe("bank transaction submit validation across REST, MCP, and GraphQL (w31-
     "bad account",
     "assets:checking",
     "Assets",
-    "Assets:Bank:épargne",
-    "Assets:Bank:€",
-    "Assets:Bank:😀",
+    "Assets:épargne",
+    "Assets:€",
+    "Assets:😀",
     "Assets:Bank:Foo\u200bBar",
     "资产:银行",
   ])(
@@ -532,6 +532,7 @@ describe("bank transaction submit validation across REST, MCP, and GraphQL (w31-
     // A ledger can have these open, though no form opens one (w23-routine/581).
     ["Expenses:食物", "Assets:银行"],
     ["Expenses:Food:१२", "Assets:Bank:１２"],
+    ["Expenses:Food:🍕", "Assets:Bank:épargne"],
   ])(
     "accepts %s from %s and a valid filename on every surface",
     async (targetAccount, sourceAccount) => {

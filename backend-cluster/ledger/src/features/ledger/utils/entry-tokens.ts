@@ -21,34 +21,36 @@ import { BadUserInputError } from "@/shared/errors";
  * a tag ended the entry and started directives the caller never sent, and the
  * projected bean-check passed because the smuggled text was valid Beancount.
  *
- * Non-ASCII is accepted wherever rustledger's lexer accepts it, so Unicode
- * account names keep working: a root starts with an uppercase, titlecase, or
- * caseless letter (`Lu`, `Lt`, `Lo`), each `:` sub-component starts with one
- * of those or a digit, and continuation characters allow any non-ASCII code
- * point other than whitespace or controls (w31-routine/082). A root must also
- * be one `is_valid_root` takes, as no option can name another.
+ * An account takes any non-ASCII character past the start of a part, other
+ * than whitespace and controls (w31-routine/082), and its root must be one
+ * `is_valid_root` takes, as no option can name another. How a part starts
+ * depends on the field:
  *
- * An `open` names a new account, so it takes only a name stock Beancount loads
- * too (w31-routine/252): the first part after the root starts with an
- * uppercase letter or a digit, so `Expenses:食物` is refused and
- * `Expenses:Food:食物` taken. It also takes only `0-9` as a part's first
- * digit. Every other field names an account the ledger should have already,
- * and one a file opens as `Expenses:食物` or `Assets:Bank:۱۲۳۴` loads with no
- * error, so those fields take it (w23-routine/581). One that is not open is
- * refused as an unopened `Expenses:Food` is, by the projected check.
+ * - An `open` names a new account, so it takes only a name stock Beancount
+ *   loads too (w31-routine/252): the first part after the root starts with an
+ *   uppercase letter or a digit, so `Expenses:食物` is refused and
+ *   `Expenses:Food:食物` taken. A later part starts with an uppercase,
+ *   titlecase or caseless letter (`Lu`, `Lt`, `Lo`) or `0-9`.
+ * - Every other field names an account the ledger should have already, so it
+ *   takes what the engine reads: `Expenses:食物` and `Assets:Bank:۱۲۳۴`
+ *   (w23-routine/581), and a later part that starts with any non-ASCII
+ *   character, such as `Assets:Bank:épargne` or `Assets:Cash:🍕`
+ *   (w23-routine/583). One that is not open is refused as an unopened
+ *   `Expenses:Food` is, by the projected check.
  *
  * Tags and links are ASCII in both engines' lexers (`#café` read as `#caf`,
  * `#旅行` not at all), and a quoted flag (`'X`) is not Beancount syntax, so
  * neither is accepted (w21/653).
  */
 const NON_ASCII = "[^\\x00-\\x7F]";
-const ROOT_START = "[\\p{Lu}\\p{Lt}\\p{Lo}]";
-const accountToken = (digit: string) =>
-  new RegExp(
-    `^${ROOT_START}(?:[A-Za-z0-9-]|${NON_ASCII})*` +
-      `(?::[\\p{Lu}\\p{Lt}\\p{Lo}${digit}](?:[A-Za-z0-9-]|${NON_ASCII})*)+$`,
+/** A root, a first part and any later parts, each part by how it may start. */
+const accountToken = (firstPart: string, laterPart: string) => {
+  const rest = `(?:[A-Za-z0-9-]|${NON_ASCII})*`;
+  return new RegExp(
+    `^[\\p{Lu}\\p{Lt}\\p{Lo}]${rest}:${firstPart}${rest}(?::${laterPart}${rest})*$`,
     "u",
   );
+};
 // ZWNJ and ZWJ are format characters (`\p{Cf}`) that Persian and Indic
 // words carry ("خانه‌ها"); both engines read them in an account, and the
 // app's Open Account allows them (w21/192), so they are not refused (w21/649).
@@ -77,9 +79,15 @@ const TOKEN_RULES = {
   // is `[a-z][A-Za-z0-9_-]+`, so a lone `k:` is `Invalid token` and, past this
   // guard, surfaced late as an unnamed parse error (w23-routine/237).
   "metadata key": /^(?!(?:filename|lineno)$)[a-z][A-Za-z0-9_-]+$/,
-  account: accountToken("\\p{Nd}"),
+  account: accountToken(
+    "[\\p{Lu}\\p{Lt}\\p{Lo}\\p{Nd}]",
+    `(?:[A-Z0-9]|${NON_ASCII})`,
+  ),
   /** The account of an `open`. */
-  "new account": accountToken("0-9"),
+  "new account": accountToken(
+    "[\\p{Lu}\\p{Lt}\\p{Lo}0-9]",
+    "[\\p{Lu}\\p{Lt}\\p{Lo}0-9]",
+  ),
 } as const;
 
 type TokenKind = keyof typeof TOKEN_RULES;
