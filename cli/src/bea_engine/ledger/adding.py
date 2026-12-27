@@ -4467,6 +4467,7 @@ def _transactions(
                 for number, (row, (said, edits)) in zip(sorted(refused), told.items(), strict=True)
             }
 
+        numbers = [index + 1 for index, _ in valid]
         if not partial:
             message = str(batch_error)
             details = list(batch_error.details)
@@ -4475,18 +4476,20 @@ def _transactions(
                 "written_rows": [],
                 "unwritten_rows": sorted(index for index, _ in valid),
             }
-            # The rows the hint counts as valid are known, so the rest are
-            # named here as `--partial` names them: the refusal said "the 49
-            # valid rows" and left the user to bisect for the 50th (w5/337).
-            named = _named_rows(file, batch_texts, batch_error, allow_errors=allow_errors, into=into)
-            if named is not None:
-                details = [line for lines in described(named).values() for line in lines]
-                result["rejected_rows"] = [index for number, (index, _) in enumerate(valid) if number in named]
-                recoverable = len(valid) - len(named)
-                if recoverable:
-                    noun = "row" if recoverable == 1 else "rows"
-                    message = f"{message} Pass --partial to append the {recoverable} valid {noun}."
-            elif len(valid) > 1 and not _only_preexisting(batch_error):
+            # The rows to correct are named, whether or not others fail because
+            # of them: the refusal left the user to bisect for the row (w5/337),
+            # or gave a purchase's typo no row when a sale built on it (w1/767).
+            apart = told_apart(file, batch_texts, batch_error, allow_errors=allow_errors, into=into)
+            recoverable = 0 if _only_preexisting(batch_error) else None
+            if apart is not None:
+                details = [line for lines in described(apart.at_fault).values() for line in lines]
+                details += [*apart.waiting_lines(numbers), *apart.elsewhere]
+                result["rejected_rows"] = [valid[number][0] for number in sorted(apart.at_fault)]
+                recoverable = apart.recoverable
+            if recoverable:
+                noun = "row" if recoverable == 1 else "rows"
+                message = f"{message} Pass --partial to append the {recoverable} valid {noun}."
+            elif recoverable is None and len(valid) > 1:
                 message = f"{message} Pass --partial to append the rows that validate."
             raise protocol.LedgerError(
                 message, details=details, ledger_errors=list(batch_error.ledger_errors), result=result
@@ -4505,25 +4508,22 @@ def _transactions(
                     "rejected_rows": rejected_rows,
                 },
             ) from batch_error
-        named = _named_rows(file, batch_texts, batch_error, allow_errors=allow_errors, into=into)
-        if named is None:
-            # Errors the batch error names are still dropped first when sibling
-            # errors cannot be placed; only their remainder is bisected (w5/720).
-            named = _refused_with_placed(file, batch_texts, batch_error, allow_errors=allow_errors, into=into)
-        accepted: list[tuple[int, Any]] = []
+        apart = told_apart(file, batch_texts, batch_error, allow_errors=allow_errors, into=into)
+        # Errors the batch error names are still dropped first when sibling
+        # errors cannot be placed; only their remainder is bisected (w5/720).
+        named = None if apart is None else _refused_with_placed(file, batch_texts, apart, allow_errors, into)
         # Human labels count from 1, like the schema rejections above;
         # `rejected_rows` stays a zero-based index for scripts.
         if named is None:
             refused = _refused_in_order(file, batch_texts, batch_error, allow_errors=allow_errors, into=into)
             named = {number: err.details or [str(err)] for number, err in refused.items()}
-        told = described(named)
-        for number, (index, directive) in enumerate(valid):
-            if number in told:
-                rejected.extend(told[number])
-                rejected_rows.append(index)
-            else:
-                accepted.append((index, directive))
-        valid = accepted
+        waiting = {} if apart is None else {row: causes for row, causes in apart.waiting.items() if row in named}
+        for lines in described({number: said for number, said in named.items() if number not in waiting}).values():
+            rejected.extend(lines)
+        if apart is not None:
+            rejected.extend(replace(apart, waiting=waiting, more=False).waiting_lines(numbers))
+        rejected_rows.extend(index for number, (index, _) in enumerate(valid) if number in named)
+        valid = [row for number, row in enumerate(valid) if number not in named]
 
     noted: list[tuple[int, str]] = []
     warnings = writer.write_transactions(file, [d for _, d in valid], allow_errors=allow_errors, into=into, noted=noted)
@@ -4999,28 +4999,481 @@ def _only_preexisting(batch_error: protocol.LedgerError) -> bool:
     return isinstance(batch_error, write.CandidateRejected) and batch_error.preexisting_only
 
 
-def _named_rows(
-    file: Path, texts: list[str], batch_error: protocol.LedgerError, *, allow_errors: bool, into: Path | None
-) -> dict[int, list[str]] | None:
-    """Positions in `texts` the refused batch's errors name, each with its own detail lines.
+#: Loads `told_apart` spends on the rows left over: each finds the next link of a chain of rows that build on another.
+_LOADS_FOR_THE_REST = 3
+#: How many rows a line of a refusal lists by number.
+_ROWS_LISTED = 20
 
-    The rows left over are confirmed with one more load, so `--partial` costs
-    a fixed number of loads however long the batch is, where a trial per row
-    cost a full ledger load and a re-parse of every accepted row (w5/123).
-    None means the errors could not be attributed to rows, or the rest still fail.
+
+@dataclass(frozen=True)
+class RefusedRows:
+    """A refused batch's rows by position: those to correct, and those that fail only because of them (w1/767)."""
+
+    #: Each row the batch's own errors name, with its detail lines.
+    named: dict[int, list[str]]
+    #: What the ledger refuses the other rows for, or None when they validate.
+    rest: protocol.LedgerError | None
+    #: Each row to correct, with its detail lines.
+    at_fault: dict[int, list[str]]
+    #: Each row that fails only because of others, with those of them that are to be corrected.
+    waiting: dict[int, list[int]]
+    #: Those of them that can have a fault of their own too: which lot they take hangs on what the others leave.
+    unsure: set[int]
+    #: What a plugin says of such a row, which may be its own fault: some name one row at a time.
+    said: dict[int, list[str]]
+    #: What the refusal says of the errors that no row is named for.
+    elsewhere: list[str]
+    #: How many rows `--partial` appends, or None where only its own search can tell.
+    recoverable: int | None
+    #: Whether rows that are not named here may fail for the same reason.
+    more: bool
+
+    def waiting_line(self, waiting: Sequence[int], rows: Sequence[int]) -> str:
+        """What to say of rows that wait for the same ones, by the numbers in `rows` that their user counts them by.
+
+        They get no reason of their own: told that its lot is missing, a user
+        or an agent recorded that lot by hand (w1/767). A correction can give
+        a lot another cost than such a row names, which then fails for that.
+        """
+        first, one = waiting[0], len(waiting) == 1
+        them, causes = _numbered(rows, waiting), _numbered(rows, self.waiting[first])
+        row = them[0].upper() + them[1:]
+        if first in self.said:
+            return f"{row} fails only without {causes}: {'; '.join(self.said[first])}"
+        fails = "may fail" if first in self.unsure else "fails" if one else "fail"
+        still = f"{them} only if it still fails" if one else "them only if they still fail"
+        return f"{row} {fails} only because of {causes}. Correct {causes}, and change {still} then."
+
+    def waiting_lines(self, rows: Sequence[int]) -> list[str]:
+        """`waiting_line` for all of them, one for those that wait for the same rows."""
+        together: dict[tuple[Any, ...], list[int]] = {}
+        for number, causes in self.waiting.items():
+            alone = number if number in self.said else None
+            together.setdefault((alone, number in self.unsure, *causes), []).append(number)
+        lines = [self.waiting_line(waiting, rows) for waiting in together.values()]
+        return [*lines, "Other rows may fail for the same reason."] if self.more else lines
+
+
+def _numbered(rows: Sequence[int], positions: Iterable[int]) -> str:
+    """`row 4`, or `rows 4, 9 and 12`; of many, the first ones and how many more there are."""
+    listed = [str(row) for row in sorted(rows[position] for position in positions)]
+    if len(listed) > _ROWS_LISTED:
+        listed[_ROWS_LISTED:] = [f"{len(listed) - _ROWS_LISTED} more"]
+    last = listed.pop()
+    return f"rows {', '.join(listed)} and {last}" if listed else f"row {last}"
+
+
+def told_apart(
+    file: Path, texts: list[str], batch_error: protocol.LedgerError, *, allow_errors: bool, into: Path | None
+) -> RefusedRows | None:
+    """The rows a refused batch's errors name, apart from those that fail only because of them (w1/767).
+
+    A purchase with a typo is one row to correct, though the sale of its lot
+    fails as soon as the purchase is left out. Who then corrects the sale
+    books something that never happened. The batch's own errors are read with
+    every row in the ledger, so a row that fails only once the rows they name
+    are left out has no fault of its own. One that they name as well has none
+    when all it misses is a lot that another of them would bring in, or takes
+    too many of, and may have none when another would change which lots there
+    are to choose from (`_RefusedLots`).
+
+    The rows left over are confirmed with one more load, and with another for
+    each link of a chain of rows that build on one another, up to
+    `_LOADS_FOR_THE_REST`, however long the batch is: a trial per row cost a
+    full load of the ledger each (w5/123). None means that the errors name no
+    row.
     """
     if not isinstance(batch_error, write.CandidateRejected):
         return None
-    rows, unplaced = _partitioned_rows(file, texts, batch_error, into=into)
-    if unplaced:
+    placed, unplaced = _partitioned_rows(file, texts, batch_error, into=into)
+    if not placed:
         return None
-    kept = [text for number, text in enumerate(texts) if number not in rows]
-    if kept:
-        try:
-            write.validate_append(file, kept, allow_errors=allow_errors, into=into)
-        except protocol.LedgerError:
-            return None
-    return {number: batch_error.details_at(rows[number]) for number in sorted(rows)}
+    named = {number: batch_error.details_at(placed[number]) for number in sorted(placed)}
+
+    def refusal(numbers: list[int]) -> tuple[protocol.LedgerError | None, dict[int, list[int]]]:
+        """What the ledger refuses these rows for, and the errors of each that it names."""
+        rows = [texts[number] for number in numbers]
+        error = _batch_refusal(file, rows, allow_errors=allow_errors, into=into) if rows else None
+        if not isinstance(error, write.CandidateRejected):
+            return error, {}
+        found, _ = _partitioned_rows(file, rows, error, into=into)
+        return error, {numbers[position]: errors for position, errors in found.items()}
+
+    lots = _RefusedLots(texts)
+    lots.add(batch_error, placed)
+    needs = {number: givers for number in named if (givers := lots.givers(number))}
+    unsure: set[int] = set()
+    error: protocol.LedgerError | None = None
+    still: dict[int, list[int]] = {}
+    proven = False
+    if tried := {number: others for number in named if number not in needs and (others := lots.disturbed_by(number))}:
+        # Whether they find their lots without those rows.
+        without = {other for others in tried.values() for other in others} - tried.keys()
+        error, still = refusal([number for number in range(len(texts)) if number not in without])
+        proven = error is None or getattr(error, "every_error", False)
+        if isinstance(error, write.CandidateRejected):
+            lots.add_hidden(error, {number: errors for number, errors in still.items() if number not in named})
+    for number in [number for number in named if number not in needs]:
+        others = tried.get(number, [])
+        finds = bool(others) and proven and number not in still
+        # A short position is there because of a mistake; what else took units may be right to.
+        beside_shorts = bool(others) and all(map(lots.leaves_a_short, others))
+        if finds and beside_shorts:
+            needs[number] = others
+        elif givers := lots.givers(number):
+            needs[number] = givers
+        elif finds or (others := [other for other in others if other in still and lots.leaves_a_short(other)]):
+            # Left there, a short position hides what is wrong with a later row, or makes it fail.
+            needs[number] = others
+            unsure.add(number)
+        elif others := lots.unsettled_by(number):
+            needs[number] = others
+            unsure.add(number)
+        elif beside_shorts and number in still and isinstance(error, write.CandidateRejected):
+            # Its own, and what it is shows without them: beside one, the ledger says that nothing is held.
+            named[number] = error.details_at(still[number])
+    at_fault = {number: lines for number, lines in named.items() if number not in needs}
+
+    said: dict[int, list[str]] = {}
+    left = [number for number in range(len(texts)) if number not in named]
+    error, failing = refusal(left)
+    rest, recoverable = error, len(left) if error is None else None
+    judged = batch_error.every_error
+    broken = batch_error.entries_failed()
+    for load in range(1, _LOADS_FOR_THE_REST + 1):
+        if not failing or not isinstance(error, write.CandidateRejected):
+            break
+        lots.add(error, failing)
+        for number, errors in failing.items():
+            if givers := lots.givers(number):
+                needs[number] = givers
+            elif not judged or lots.at_fault(number) or broken & error.entries_failed(errors):
+                # Its own: the batch was refused before all its errors were read, or did not book this row either,
+                # or another row had been told of the ledger entry that this one makes fail as well.
+                at_fault[number] = error.details_at(errors)
+            elif others := lots.disturbed_by(number):
+                needs[number] = others
+                unsure.add(number)
+            else:
+                needs[number] = lots.alike(number, at_fault)
+                if not lots.explained(number):
+                    said[number] = [line.removeprefix(write._NOT_WRITTEN) for line in error.details_at(errors)]
+        judged = judged or error.every_error
+        left = [number for number in left if number not in failing]
+        if not left:
+            recoverable = 0
+        if load < _LOADS_FOR_THE_REST:
+            error, failing = refusal(left)
+    if error is not None and _only_preexisting(error):
+        recoverable = 0  # The ledger refuses every write by itself.
+    waiting = lots.causes(needs)
+    for number in waiting:  # in the order they book, so that a doubt goes along the chain
+        if not unsure.isdisjoint(needs[number]):
+            unsure.add(number)
+    return RefusedRows(
+        named=named,
+        rest=rest,
+        at_fault=at_fault,
+        waiting=waiting,
+        unsure=unsure,
+        said=said,
+        elsewhere=batch_error.details_at(unplaced),
+        recoverable=recoverable,
+        more=bool(left and failing),
+    )
+
+
+#: The accounts and commodities that a refusal says a row names wrongly.
+_MISNAMED = re.compile(r"Invalid reference to \w+ account '(?P<account>[^']+)'|Invalid currency (?P<currency>\S+) for ")
+_UNBALANCED = "Transaction does not balance"
+#: What Beancount says of a sale that leaves its lot open, where the lots held are not the ones it was written for.
+_CHOOSING = ("Ambiguous matches for ", "Too many missing numbers for currency group ", _UNBALANCED)
+#: The amounts by which a transaction does not balance, and the lots of which a sale takes more units than there are.
+_MISSED_BY = re.compile(rf"^{_UNBALANCED}: \((?P<amounts>.*)\)")
+_TOO_FEW = re.compile(r'^Not enough lots to reduce ".*?": (?P<amounts>.*)')
+#: One of them, as Beancount prints it.
+_AMOUNT = re.compile(r"(?:^|, )(?P<number>-?\d[\d,]*(?:\.\d+)?(?:E[-+]?\d+)?) (?P<currency>[^\s,{]+)")
+
+
+def _amounts(said: re.Pattern[str], kinds: Iterable[str]) -> list[tuple[str, Decimal]]:
+    """Each amount, currency first, that errors of one sort list."""
+    return [
+        (amount["currency"], Decimal(amount["number"].replace(",", "")))
+        for kind in kinds
+        if (listed := said.match(kind))
+        for amount in _AMOUNT.finditer(listed["amounts"])
+    ]
+
+
+def _same(one: Decimal, other: Decimal) -> bool:
+    """Whether two amounts of money differ by no more than a statement's rounding."""
+    return abs(one - other) < Decimal("0.01")
+
+
+@dataclass(frozen=True)
+class _RefusedRow:
+    """A refused row as written, and what its errors say of it."""
+
+    entry: Any
+    kinds: list[str]
+    #: Which load says so, as a count of them.
+    load: int
+    #: Whether the errors are its own, and none is that of a ledger entry it makes fail (w1/761).
+    own: bool
+    #: What it names that its errors call wrong.
+    accounts: set[str]
+    currencies: set[str]
+    #: By how much it does not balance, by currency.
+    off: dict[str, Decimal]
+    #: How many units it finds of a lot that it takes more of.
+    held: Decimal
+    #: Its postings at cost that add units, and those that take some, each with the lot it names. A purchase that
+    #: forgot its cost is one of them, at the cost that would make it balance.
+    brings: list[tuple[Any, tuple[Any, ...]]]
+    takes: list[tuple[Any, tuple[Any, ...]]]
+
+    def misses_a_lot(self) -> bool:
+        """Whether all it is refused for is a lot that it does not find as it names it.
+
+        A sale that leaves the cost to its lot weighs what the lot does, so
+        it also fails to balance when that cost is wrong.
+        """
+        return self.own and all(
+            any(lot[0] is None for _, lot in self.takes)
+            if kind.startswith(_UNBALANCED)
+            else kind == unheld_lots.NO_LOT_HELD or write._UNBOOKED.search(kind) is not None
+            for kind in self.kinds
+        )
+
+    def moves(self) -> list[tuple[Any, tuple[Any, ...]]]:
+        return [*self.brings, *self.takes]
+
+    def booked(self) -> bool:
+        """Whether its lots move although it is refused."""
+        return all(kind.startswith(_UNBALANCED) or not write._UNBOOKED.search(kind) for kind in self.kinds)
+
+    def forgets_a_cost(self) -> bool:
+        return any(leg.cost is None for leg, _ in self.brings)
+
+
+class _RefusedLots:
+    """What a batch's refused rows bring in and take, to tell which of them fail because of another (w1/767).
+
+    Read from their text, since booking drops a row that finds no lot.
+    """
+
+    def __init__(self, texts: list[str]) -> None:
+        self._texts = texts
+        self._rows: dict[int, _RefusedRow] = {}
+        self._loads = 0
+
+    def add(self, error: write.CandidateRejected, named: Mapping[int, list[int]]) -> None:
+        """Take in the rows `error` names, each with the positions of its errors."""
+        from beancount.parser import parser
+
+        self._loads += 1
+        for number, positions in named.items():
+            entry: Any = next(iter(parser.parse_string(self._texts[number])[0]), None)
+            kinds = error.kinds_at(positions)
+            misnamed = [found for kind in kinds for found in _MISNAMED.finditer(kind)]
+            legs = [
+                (posting, posting.cost, posting.units)
+                for posting in getattr(entry, "postings", None) or []
+                if isinstance(getattr(posting.units, "number", None), Decimal)
+            ]
+            at_cost = [(leg, cost, units) for leg, cost, units in legs if cost is not None]
+            off = dict(_amounts(_MISSED_BY, kinds))
+            self._rows[number] = _RefusedRow(
+                entry,
+                kinds,
+                load=self._loads,
+                own=not any(error.causes_at(position) for position in positions),
+                accounts={found["account"] for found in misnamed if found["account"]},
+                currencies={found["currency"] for found in misnamed if found["currency"]},
+                off=off,
+                held=sum((units for _, units in _amounts(_TOO_FEW, kinds)), Decimal(0)),
+                brings=[
+                    (leg, write._cost_terms(cost, units, entry.date))
+                    for leg, cost, units in at_cost
+                    if units.number > 0
+                ]
+                + [
+                    (leg, (-paid / off[units.currency], currency, entry.date, None))
+                    for leg, cost, units in legs
+                    if cost is None and units.number > 0 and off.get(units.currency, Decimal(0)) > 0
+                    for currency, paid in off.items()
+                    if currency != units.currency
+                ],
+                takes=[(leg, write._cost_terms(cost, units)) for leg, cost, units in at_cost if units.number < 0],
+            )
+
+    def add_hidden(self, error: write.CandidateRejected, named: Mapping[int, list[int]]) -> None:
+        """Take in those of the rows only this later load names that a short position kept an error of unsaid before.
+
+        The others were accepted with every row in the ledger, so nothing failed for them.
+        """
+        self.add(error, named)
+        accepted = [
+            number
+            for number in named
+            if not any(
+                self.leaves_a_short(other)
+                for other in self._beside(number, lambda row: row.load < self._loads, lambda row: row.takes)
+            )
+        ]
+        for number in accepted:
+            del self._rows[number]
+
+    def at_fault(self, number: int) -> bool:
+        """Whether an error is its own whatever the other rows are: what it names, or its amounts."""
+        row = self._rows[number]
+        return not row.misses_a_lot() and bool(row.accounts or row.currencies or row.off)
+
+    def givers(self, number: int) -> list[int]:
+        """The rows before this one that would bring in a lot it misses, were they right; none for its own fault."""
+        row = self._rows[number]
+        if not row.misses_a_lot():
+            return []
+        return [
+            other
+            for other in self._before(number, lambda other: bool(other.brings))
+            if any(
+                self._gives(self._rows[other], *brought, row, *taken)
+                for brought in self._rows[other].brings
+                for taken in row.takes
+            )
+        ]
+
+    @staticmethod
+    def _gives(
+        giver: _RefusedRow, bought: Any, lot: tuple[Any, ...], row: _RefusedRow, sold: Any, wanted: tuple[Any, ...]
+    ) -> bool:
+        misnamed = bought.account != sold.account, bought.units.currency != sold.units.currency
+        if misnamed[0] and bought.account not in giver.accounts:
+            return False
+        if misnamed[1] and bought.units.currency not in giver.currencies:
+            return False
+        if not write._lot_matches(wanted[1:], lot[1:]):
+            return False
+        missed = row.off.get(lot[1], Decimal(0))
+        if bought.cost is None:
+            cost = lot[0] if wanted[0] is None else wanted[0]
+            return not missed and _same(cost * bought.units.number, lot[0] * bought.units.number)
+        # Where the lot was there as the purchase has it, only a mistake in its cost explains the sale's error: what
+        # its cost per unit is off by, if that is why the purchase does not balance.
+        together = giver.load == row.load
+        there = together and giver.booked() and not any(misnamed)
+        off = giver.off.get(lot[1], Decimal(0)) / bought.units.number
+        if wanted[0] is not None and lot[0] is not None:
+            return (
+                not there
+                if wanted[0] == lot[0]
+                else _same(lot[0] * bought.units.number, (off + wanted[0]) * bought.units.number)
+            )
+        if there:
+            return bool(missed) and _same(missed, sold.units.number * off)
+        return not missed or not together
+
+    def disturbed_by(self, number: int) -> list[int]:
+        """The rows before this one that take units although they are refused, on an account it misses a lot of.
+
+        One that sold what was not held leaves a short position, where a later
+        purchase does not book, and one that took too many leaves too few.
+        """
+        if not self._rows[number].misses_a_lot():
+            return []
+        return self._beside(number, _RefusedRow.booked, lambda other: other.takes)
+
+    def leaves_a_short(self, number: int) -> bool:
+        return unheld_lots.NO_LOT_HELD in self._rows[number].kinds
+
+    def unsettled_by(self, number: int) -> list[int]:
+        """The rows before this one that did not book as meant, where that decides which lot it takes, or how much.
+
+        A `{}` sale takes the one lot there is, or the first: a refused sale
+        or transfer that leaves its lot behind makes it ambiguous, or gives it
+        another cost. One that is ambiguous as well does not: each of them is
+        to name its lot. And a purchase may miss the units a sale finds too few.
+        """
+        row = self._rows[number]
+
+        def chooses(row: _RefusedRow) -> bool:
+            return all(kind.startswith(_CHOOSING) for kind in row.kinds)
+
+        if not (row.takes and row.misses_a_lot()):
+            return []
+        if chooses(row):
+            return self._beside(number, lambda other: not chooses(other) or other.forgets_a_cost(), _RefusedRow.moves)
+        return self._before(number, lambda other: self._lacks(row, other))
+
+    @staticmethod
+    def _lacks(sale: _RefusedRow, purchase: _RefusedRow) -> bool:
+        """Whether a purchase would balance with the units more that a sale of its lot finds too few."""
+        return any(
+            (bought.account, bought.units.currency) == (sold.account, sold.units.currency)
+            and lot[0] is not None
+            and write._lot_matches(wanted, lot)
+            and purchase.off.get(lot[1], Decimal(0)) - (sale.held + sold.units.number) * lot[0] < Decimal("0.01")
+            for bought, lot in purchase.brings
+            for sold, wanted in sale.takes
+        )
+
+    def _beside(
+        self, number: int, wanted: Callable[[_RefusedRow], bool], legs: Callable[[_RefusedRow], list[Any]]
+    ) -> list[int]:
+        """The `wanted` rows before this one with one of these `legs` on an account and commodity of it at cost."""
+        moved = [leg for leg, _ in self._rows[number].moves()]
+        return [
+            other
+            for other in self._before(number, wanted)
+            if any(
+                leg.units.currency == own.units.currency
+                and (leg.account == own.account or leg.account in self._rows[other].accounts)
+                for leg, _ in legs(self._rows[other])
+                for own in moved
+            )
+        ]
+
+    def alike(self, number: int, rows: Iterable[int]) -> list[int]:
+        """Those of `rows` that a row which fails without them has a commodity at cost or an account in common with.
+
+        Only the rows before it change what it finds, so a later one is given only where there is none.
+        """
+
+        def at_cost(row: _RefusedRow) -> set[str]:
+            return {posting.units.currency for posting, _ in row.moves()}
+
+        def accounts(row: _RefusedRow) -> set[str]:
+            named = (getattr(part, "account", "") for part in getattr(row.entry, "postings", None) or [row.entry])
+            return {account for account in named if account}
+
+        among = [other for other in rows if self._place(other) < self._place(number)] or list(rows)
+        for shared in (at_cost, accounts):
+            if found := [other for other in among if shared(self._rows[other]) & shared(self._rows[number])]:
+                return found
+        return among
+
+    def explained(self, number: int) -> bool:
+        """Whether its errors are what a row left out causes: no lot, too few units, or another balance."""
+        return all(
+            kind == unheld_lots.NO_LOT_HELD or kind.startswith(_UNSETTLED) or write._UNBOOKED.search(kind)
+            for kind in self._rows[number].kinds
+        )
+
+    def causes(self, needs: Mapping[int, list[int]]) -> dict[int, list[int]]:
+        """Each row that needs others, with those at the start of the chain: the ones to correct."""
+        found: dict[int, list[int]] = {}
+        for number in sorted(needs, key=self._place):
+            found[number] = sorted({cause for row in needs[number] for cause in found.get(row, [row])})
+        return found
+
+    def _place(self, number: int) -> tuple[Any, int]:
+        # Beancount books by date, and one day's rows in the order they are appended.
+        return getattr(self._rows[number].entry, "date", datetime.date.max), number
+
+    def _before(self, number: int, wanted: Callable[[_RefusedRow], bool]) -> list[int]:
+        place = self._place(number)
+        return [other for other, row in self._rows.items() if wanted(row) and self._place(other) < place]
 
 
 def rows_told(refused: Mapping[int, list[str]]) -> dict[int, tuple[list[str], list[str]]]:
@@ -5131,35 +5584,33 @@ def _refused_in_order(
 
 def _partitioned_rows(
     file: Path, texts: list[str], batch_error: write.CandidateRejected, *, into: Path | None
-) -> tuple[dict[int, list[int]], bool]:
-    """Positions in `texts` whose appended lines carry an error, and whether any error went unplaced.
+) -> tuple[dict[int, list[int]], list[int]]:
+    """Positions in `texts` whose appended lines carry an error, and the errors that went unplaced.
 
-    Each position maps to the positions of its errors in the batch error's
-    `locations`. An error of an entry in the ledger is that of the rows whose
-    lots it fails for (w1/761). An error the spans cannot place (a balance
-    assertion the batch breaks, or a location outside the appended blocks) no
-    longer sinks the placed ones: the caller drops the named rows and searches
-    only the remainder (w5/720).
+    An error is given by its position in the batch error's `locations`. That
+    of an entry in the ledger is that of the rows whose lots it fails for
+    (w1/761). One the spans cannot place (a balance assertion the batch
+    breaks, or a location outside the appended blocks) no longer sinks the
+    placed ones: the caller drops the named rows and searches only the
+    remainder (w5/720).
     """
     locations = batch_error.locations
-    if not locations:
-        return {}, True
     target = write.destination(file, into)
     try:
         original = target.read_bytes() if target.exists() else b""
         content = write.appended_content(original, texts)
     except (OSError, UnicodeDecodeError):
-        return {}, True
+        return {}, list(range(len(locations)))
     spans = _appended_spans(content, texts)
     rows: dict[int, list[int]] = {}
-    unplaced = False
+    unplaced: list[int] = []
     for position, (source, lineno) in enumerate(locations):
         lines = batch_error.causes_at(position)
         if not lines and lineno is not None and Path(source).resolve() == target:
             lines = (lineno,)
         hits = [number for number, (first, last) in enumerate(spans) if any(first <= line <= last for line in lines)]
         if not hits:
-            unplaced = True
+            unplaced.append(position)
         for number in hits:
             rows.setdefault(number, []).append(position)
     return rows, unplaced
@@ -5489,33 +5940,22 @@ def _may_cost_in_itself(directive: Any) -> bool:
 
 
 def _refused_with_placed(
-    file: Path, texts: list[str], batch_error: protocol.LedgerError, *, allow_errors: bool, into: Path | None
+    file: Path, texts: list[str], apart: RefusedRows, allow_errors: bool, into: Path | None
 ) -> dict[int, list[str]] | None:
-    """Refused positions in `texts` with detail lines, or None when no error names a row.
+    """Refused positions in `texts` with detail lines, or None when nothing is left to search beside the named rows.
 
-    The rows the batch error names are dropped and their remainder is
+    The rows the batch error names are dropped and their remainder was
     confirmed with one load; when the remainder still fails it is bisected
     with the remainder's own refusal, and the dropped rows rejoin the refused
     with the batch error's lines for them (w5/720).
     """
-    if not isinstance(batch_error, write.CandidateRejected):
-        return None
-    placed, _ = _partitioned_rows(file, texts, batch_error, into=into)
-    if not placed:
-        return None
-    kept_numbers = [number for number in range(len(texts)) if number not in placed]
-    if not kept_numbers:
-        return None
-    kept_texts = [texts[number] for number in kept_numbers]
-    try:
-        write.validate_append(file, kept_texts, allow_errors=allow_errors, into=into)
-    except protocol.LedgerError as kept_error:
-        found = _refused_in_order(file, kept_texts, kept_error, allow_errors=allow_errors, into=into)
-        merged = {number: batch_error.details_at(placed[number]) for number in sorted(placed)}
-        for number, err in found.items():
-            merged[kept_numbers[number]] = err.details or [str(err)]
-        return merged
-    return {number: batch_error.details_at(placed[number]) for number in sorted(placed)}
+    kept = [number for number in range(len(texts)) if number not in apart.named]
+    if apart.rest is None:
+        return apart.named if kept or not apart.elsewhere else None
+    found = _refused_in_order(
+        file, [texts[number] for number in kept], apart.rest, allow_errors=allow_errors, into=into
+    )
+    return apart.named | {kept[number]: err.details or [str(err)] for number, err in found.items()}
 
 
 # --------------------------------------------------------------------------- #

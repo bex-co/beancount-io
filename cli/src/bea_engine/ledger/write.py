@@ -3095,6 +3095,7 @@ class CandidateRejected(LedgerError):
         records: list[_ErrorRecord],
         ledger_errors: list[str] | None = None,
         preexisting_only: bool = False,
+        every_error: bool = False,
     ) -> None:
         super().__init__(message, details=details, ledger_errors=ledger_errors)
         self.locations = locations
@@ -3102,6 +3103,9 @@ class CandidateRejected(LedgerError):
         # True when the write adds nothing wrong and the books were already
         # broken: no row is the cause, so `--partial` cannot help (w5/725).
         self.preexisting_only = preexisting_only
+        # True when these are all the errors of the load. A refusal raised
+        # before those are read leaves out what else is wrong (w1/767).
+        self.every_error = every_error
 
     def details_at(self, positions: Iterable[int]) -> list[str]:
         """The detail lines for the errors at these positions in `locations` alone."""
@@ -3114,6 +3118,11 @@ class CandidateRejected(LedgerError):
     def causes_at(self, position: int) -> tuple[int, ...]:
         """The lines of the write's own entries that make an entry of the ledger fail at this position (w1/761)."""
         return self._records[position].causes
+
+    def entries_failed(self, positions: Iterable[int] | None = None) -> set[tuple[Path, int | None]]:
+        """Where the ledger's own entries fail, of the errors at these positions, or of all."""
+        at = range(len(self.locations)) if positions is None else positions
+        return {self.locations[n] for n in at if not self._records[n].message.startswith(_NOT_WRITTEN)}
 
 
 class RowText(str):
@@ -6078,8 +6087,8 @@ class EarlySaleRejected(CandidateRejected):
             records.append(
                 _ErrorRecord(
                     "early sale",
-                    f"Proposed append (not written): {item.source}:{item.lineno} sells {item.currency} from "
-                    f"{item.account} on {item.date} ahead of that day's purchase at "
+                    f"Proposed append (not written): The sale of {item.currency} from {item.account} on "
+                    f"{item.date} would book ahead of that day's purchase at "
                     f"{item.purchase}:{item.purchase_line}. Beancount books one day's transactions by line "
                     "number, whichever file holds them, so the sale finds too little of the lot to sell there.",
                     item.lineno,
@@ -8655,6 +8664,9 @@ def _collapse_repeats(records: list[_ErrorRecord]) -> list[str]:
     a note and a transaction naming one inactive account are told to correct
     different directives, and folding one into the other's paragraph printed
     the first one's remedy for both (w1/281).
+
+    An occurrence in the proposed text is counted, not placed: its line is one
+    of a file that was never written (w1/767).
     """
     distinct: dict[tuple[str, str, int | None, Path], _ErrorRecord] = {}
     for record in records:
@@ -8678,14 +8690,19 @@ def _collapse_repeats(records: list[_ErrorRecord]) -> list[str]:
         occurrences = grouped[key]
         message = occurrences[0].message
         first = occurrences[0].source
+        written = [record for record in occurrences[1:] if not record.message.startswith(_NOT_WRITTEN)]
+        proposed = len(occurrences) - 1 - len(written)
         others = [
             str(record.lineno) if record.source == first else f"{record.source}:{record.lineno}"
-            for record in occurrences[1:]
+            for record in written
             if record.lineno is not None
         ]
-        if len(others) == len(occurrences) - 1 and others:
+        if len(others) == len(written) and others:
             plural = "" if len(others) == 1 else "s"
             message += f" Same problem on {len(others)} more line{plural}: {', '.join(others)}."
+        if proposed:
+            plural = "" if proposed == 1 else "s"
+            message += f" Same problem in {proposed} more place{plural} of the proposed append."
         messages.append(message)
         messages.extend(occurrences[0].hints)
     for advice in dict.fromkeys(record.advice for record in records):
@@ -8694,13 +8711,13 @@ def _collapse_repeats(records: list[_ErrorRecord]) -> list[str]:
     return [escape_format_characters(message) for message in messages]
 
 
+#: What the text of an error starts with in place of a line that only the staged file has.
+_NOT_WRITTEN = "Proposed append (not written): "
+
+
 def _unlocated(record: _ErrorRecord) -> str:
     """The record's text after the location it starts with: what it says, wherever it is."""
-    for prefix in (
-        f"{record.source}:{record.lineno}: ",
-        "Proposed append (not written): ",
-        "Proposed change (not written): ",
-    ):
+    for prefix in (f"{record.source}:{record.lineno}: ", _NOT_WRITTEN, "Proposed change (not written): "):
         if record.message.startswith(prefix):
             return record.message[len(prefix) :]
     return record.message
@@ -12012,6 +12029,7 @@ def validate_candidate(
                 details=messages,
                 locations=locations,
                 records=records,
+                every_error=True,
             )
         # A refused `--allow-errors` write names what forced the refusal —
         # the introduced errors, any syntax failure, any invalid pad — and
@@ -12053,6 +12071,7 @@ def validate_candidate(
             records=[records[index] for index in blocking],
             ledger_errors=_collapse_repeats(current),
             preexisting_only=not new_records,
+            every_error=True,
         )
     noted = [(swap.entry, swap.note) for swap in swaps]
     for entry in entries if appended_costs else ():

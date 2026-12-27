@@ -87,7 +87,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [767](./767.md) — A batch refused for one bad row names no row (and no `rejected_rows`) when a later row builds on the bad one, though `--partial` names both (A1; routine cli-qa, 2026-12-26)
 - [768](./768.md) — `bea report capital-gains --account Income:Gains:Taxable` says `No sales.`, exit 0, for an account that booked 500.00 USD of gains: the filter reads only the account that held the shares (A1; routine cli-qa, 2026-12-26)
 - [771](./771.md) — The release-script suite fails now and then although the formula is right, and can pass one that it must refuse (A3; loopx, 2026-12-26)
 - [772](./772.md) — Under `FIFO` a purchase entered late changes the gain of an old `{}` sale, exit 0 and no warning (A1; loopx, 2026-12-27)

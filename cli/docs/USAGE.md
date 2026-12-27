@@ -2935,6 +2935,19 @@ two — rejects its own row, naming the field, like any other invalid row.
 
 Every row is validated before anything is written. If any row is invalid the ledger is left byte-identical and the command exits **1**, listing the rejected rows. `--partial` appends the valid rows instead — and still exits **1**, so a partial write can never look like a clean one.
 
+Each row to correct is named with its reason, and a row that fails only because
+of it is told apart: where row 2 buys for a mistyped total and row 4 sells that
+lot, the refusal says `Row 2: … Transaction does not balance: (-0.90 USD)`, then
+`Row 4 fails only because of row 2. Correct row 2, and change row 4 only if it
+still fails then.` It says `may fail` where row 4 can have a mistake of its own,
+and ends with `Other rows may fail for the same reason.` where a long chain of
+transfers was not followed to its end. In the JSON error, `rejected_rows` holds
+the rows to correct, and with `--partial` every row that was not written, those
+that wait for another included. An error that no row can be named for, such as a
+balance assertion of the ledger that the batch breaks, keeps its own line, after
+the rows. The refusal gives the number of rows that `--partial` would append
+only when it is known.
+
 A posting can also use `{"account":"Assets:Cash","amount":"-45 USD"}`.
 Omit `units`/`amount` for a balancing posting; it carries no `cost`, so a
 `cost` without `units`/`amount` rejects its row. Supplying both forms or unknown

@@ -379,8 +379,8 @@ def test_a_write_on_an_include_names_its_encrypted_root_instead_of_opening_the_a
 
     details = json.loads(as_json.stdout or as_json.stderr)["error"]["details"]
     assert [line.rpartition("unknown account ")[2] for line in details[:-1]] == [
-        "'Assets:Bank' Same problem on 1 more line: 5.",
-        "'Expenses:Food' Same problem on 1 more line: 5.",
+        "'Assets:Bank' Same problem in 1 more place of the proposed append.",
+        "'Expenses:Food' Same problem in 1 more place of the proposed append.",
     ]
     assert details[-1] == _unread(books, "2025.bean")
     for result in (refused, opening, updating):

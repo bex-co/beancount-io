@@ -78,8 +78,10 @@ def _early_sale(tmp_path: Path, error: dict[str, Any], purchase: str = "2026.bea
         "A sale would book before a purchase made the same day in another file; nothing was written."
     )
     detail = " ".join(error["details"])
-    assert f"{tmp_path / 'main.bean'}:5 sells HOOL from Assets:Broker on 2026-03-10" in detail
+    # The sale was not written, so no line is given for it (w1/767).
+    assert "The sale of HOOL from Assets:Broker on 2026-03-10 would book ahead of that day's purchase" in detail
     assert f"ahead of that day's purchase at {tmp_path / purchase}." in detail
+    assert f"{tmp_path / 'main.bean'}:" not in detail
     assert REMEDY in detail
 
 

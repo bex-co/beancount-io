@@ -1585,7 +1585,9 @@ directive (an uppercase metadata key, a `NaN` amount, a tag with a space), a
 date that is not a `datetime.date`, and a source posting with no amount; the
 sentence goes on to name the field. A row the ledger refuses once appended,
 such as one that does not balance, is shown `invalid` with Beancount's reason,
-is not counted ready, and `--apply` refuses with exit **1** naming it. Custom directive boolean/date values also
+is not counted ready, and `--apply` refuses with exit **1** naming it. A row
+that fails only because of it, such as the sale of a lot that it buys, is
+`invalid` too, and its reason names the row to correct. Custom directive boolean/date values also
 survive listing and serialization. See [the JSON reference](USAGE.md#investment-postings-and-metadata)
 for the typed metadata representation used by `bea list transaction` and
 `bea add transactions`.

@@ -151,12 +151,12 @@ def test_a_bulk_add_names_the_row_by_its_place_in_the_input(tmp_path: Path) -> N
 
 
 def test_a_batch_refused_for_an_old_line_too_still_names_the_row(tmp_path: Path) -> None:
-    """The broken assertion belongs to no row, so the details are not split by row."""
+    """The broken assertion belongs to no row, so it keeps its own line after the row's (w1/767)."""
     ledger = _books(tmp_path, NODUP + OPENS + "2026-03-01 balance Assets:Bank 0 USD\n")
 
     lines = _refused(_import, ledger, "COFFEE BAR", "COFFEE BAR")
 
-    assert lines[0] == f"{APPEND}{OF_IMPORT.format(first='the same as row 1 of this import')}"
+    assert lines[0] == f"Row 2: {OF_IMPORT.format(first='the same as row 1 of this import')}"
     assert lines[1].startswith("main.bean:4: Balance failed")
     _no_line_past_the_end(ledger, lines)
 
@@ -182,7 +182,7 @@ def test_a_repeat_the_ledger_already_had_stays_the_ledgers(tmp_path: Path, allow
         warnings = adding.answer(ledger, "note", note, allow_errors=True)["warnings"]
         assert [line.replace(f"{tmp_path}/", "") for line in warnings] == [old]
     else:
-        assert details == [old, new]
+        assert details == [f"Row 1: {new}", old]
 
 
 @pytest.mark.parametrize(

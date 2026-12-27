@@ -551,7 +551,8 @@ def test_one_missing_account_reads_as_one_problem_not_one_per_row(book: Path) ->
     details = getattr(caught.value, "details", [])
     assert len(details) == 1
     assert "unknown account 'Expenses:Nope'" in details[0]
-    assert "Same problem on 2 more lines:" in details[0]
+    # No line of the text that was not written is given (w1/767).
+    assert "Same problem in 2 more places of the proposed append." in details[0]
     assert "add open --account Expenses:Nope" in details[0]
 
 

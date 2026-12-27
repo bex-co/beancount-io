@@ -1505,22 +1505,28 @@ def answer(
         # Errors the appended rows carry are those rows', as bulk add names
         # them: an unbalanced row previewed as `new`, counted ready, and
         # `--apply` refused the import naming no row (w5/638).
-        named = _named_rows(file, texts, exc, allow_errors=allow_errors, into=into)
-        if named:
-            from bea_engine.ledger.adding import rows_told
+        # A row that fails only because of them is not ready either, and is told so (w1/767).
+        from bea_engine.ledger.adding import rows_told, told_apart
 
+        apart = told_apart(file, texts, exc, allow_errors=allow_errors, into=into)
+        if apart is not None:
             included = [row for row in rows if row["include"]]
-            told = rows_told({included[position]["row"]: _unlocated(lines) for position, lines in named.items()})
-            for row in included:
+            numbers = [row["row"] for row in included]
+            told = rows_told({numbers[position]: _unlocated(lines) for position, lines in apart.at_fault.items()})
+            for position, row in enumerate(included):
                 if row["row"] in told:
                     reason = " ".join(line.strip() for lines in told[row["row"]] for line in lines)
                     row.update(status="invalid", include=False, reason=reason)
+                elif position in apart.waiting:
+                    row.update(status="invalid", include=False, reason=apart.waiting_line([position], numbers))
             texts = [row["entry"] for row in rows if row["include"]]
+            waiting = {numbers[position] for position in apart.waiting}
             validation_errors = []
             for row in rows:
-                if row["status"] == "invalid":
+                if row["status"] == "invalid" and row["row"] not in waiting:
                     said, edits = told.get(row["row"], ([row["reason"]], []))
                     validation_errors += [f"Row {row['row']}: {' '.join(said)}", *edits]
+            validation_errors += [*apart.waiting_lines(numbers), *apart.elsewhere]
     validation_warnings = [*validation_warnings, *_raw_mode_warnings(row_entries, existing, options, file, into)]
     for row in rows:
         if row["include"] and (warning := flipped.get(row["row"])) is not None:
@@ -1764,12 +1770,6 @@ def _funded_close_advisories(candidate: list[Any], existing: list[Any]) -> list[
 def _unlocated(lines: list[str]) -> list[str]:
     """Refusal lines without the location of a row that was never written."""
     return [re.sub(r"^Proposed append \(not written\): ", "", line) for line in lines]
-
-
-def _named_rows(file: Path, texts: list[str], error: LedgerError, *, allow_errors: bool, into: Path | None) -> Any:
-    from bea_engine.ledger.adding import _named_rows as named_rows
-
-    return named_rows(file, texts, error, allow_errors=allow_errors, into=into)
 
 
 def _native_units_as_none(entry: Any) -> Any:
