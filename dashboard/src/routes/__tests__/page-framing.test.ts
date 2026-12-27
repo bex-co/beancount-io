@@ -43,6 +43,15 @@ describe("pages no other site may frame", () => {
     "/settings/danger-zone",
     "/settings/no-such-section",
     "/ledger/open_ledger/example/settings",
+    "/ledger/open_ledger/example/plaid-connections",
+    "/ledger/open_ledger/example/link",
+    "/ledger/open_ledger/example/import",
+    "/ledger/open_ledger/example/receipt",
+    // The old `/files/create` and `/files/upload` links only redirect to these
+    // two (`files-legacy-redirect.test.ts`).
+    "/ledger/open_ledger/example/files/new/main/2026",
+    "/ledger/open_ledger/example/files/upload/main/2026",
+    "/ledger/open_ledger/example/pull/1",
     "/oauth/consent",
     "/oauth/identity-consent",
     "/oauth/mobile-consent",
@@ -60,6 +69,10 @@ describe("pages owners embed", () => {
     "/ledger/open_ledger/example/journal",
     "/ledger/open_ledger/example/balance-sheet",
     "/ledger/open_ledger/example/accounts",
+    "/ledger/open_ledger/example/files/tree/main/",
+    "/ledger/open_ledger/example/files/blob/main/main.bean",
+    "/ledger/open_ledger/example/commits",
+    "/ledger/open_ledger/example/agent",
   ])("%s stays embeddable", async (path) => {
     expect(await framingHeadersOf(path)).toEqual({ csp: null, xfo: null });
   });
