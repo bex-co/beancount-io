@@ -1,8 +1,5 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { once } from "node:events";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import path from "node:path";
 import { createClient } from "@keyv/redis";
+import type { StartedRedisContainer } from "@testcontainers/redis";
 import { getRedisClient } from "../redis-utils";
 import {
   issueSignInRecoveryProof,
@@ -16,66 +13,27 @@ import {
   consumeSlidingWindows,
   reserveFailureBudget,
 } from "../redis-admission";
+import { startRedisContainer } from "./redis-container";
 
 jest.mock("../redis-utils", () => ({ getRedisClient: jest.fn() }));
 jest.mock("@/shared/logger", () => ({
   logger: { child: () => ({ error: jest.fn() }) },
 }));
 
-// Starts one isolated Redis process, with persistence and TCP disabled. Run via
-// yarn test:integration --runInBand redis-admission (requires redis-server).
-let server: ChildProcess;
-let scratch: string;
+// Starts one throwaway Redis container, with persistence disabled. Run via
+// yarn test:integration --runInBand redis-admission (needs Docker).
+let server: StartedRedisContainer;
 let client: ReturnType<typeof createClient>;
 
 beforeAll(async () => {
-  const tmp = path.join(process.cwd(), "tmp");
-  await mkdir(tmp, { recursive: true });
-  scratch = await mkdtemp(path.join(tmp, "redis-admission-"));
-  // Relative socket names stay below Unix path limits in deep checkouts.
-  const socket = path.relative(process.cwd(), path.join(scratch, "redis.sock"));
-  server = spawn(
-    "redis-server",
-    [
-      "--port",
-      "0",
-      "--unixsocket",
-      "redis.sock",
-      "--save",
-      "",
-      "--appendonly",
-      "no",
-      "--dir",
-      scratch,
-    ],
-    { cwd: scratch, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  await new Promise<void>((resolve, reject) => {
-    let output = "";
-    const timeout = setTimeout(
-      () => reject(new Error("Isolated Redis startup timed out")),
-      5000,
-    );
-    server.once("error", (error) => {
-      clearTimeout(timeout);
-      reject(error);
-    });
-    server.once("exit", (code) => {
-      clearTimeout(timeout);
-      reject(new Error(`Isolated Redis exited (${code})`));
-    });
-    server.stdout!.on("data", (chunk: Buffer) => {
-      output += chunk.toString();
-      if (output.toLowerCase().includes("ready to accept connections")) {
-        clearTimeout(timeout);
-        resolve();
-      }
-    });
+  server = await startRedisContainer();
+  client = createClient({
+    url: server.getConnectionUrl(),
+    socket: { reconnectStrategy: false },
   });
-  client = createClient({ socket: { path: socket, reconnectStrategy: false } });
   await client.connect();
   jest.mocked(getRedisClient).mockReturnValue(client);
-});
+}, 120_000);
 
 beforeEach(async () => {
   await client.flushDb();
@@ -83,13 +41,8 @@ beforeEach(async () => {
 
 afterAll(async () => {
   if (client?.isOpen) await client.quit();
-  if (server?.pid && server.exitCode === null) {
-    const exited = once(server, "exit");
-    server.kill();
-    await exited;
-  }
-  if (scratch) await rm(scratch, { recursive: true, force: true });
-});
+  await server?.stop();
+}, 60_000);
 
 async function serverNow(): Promise<number> {
   return Number(

@@ -1,9 +1,7 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { once } from "node:events";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import path from "node:path";
 import { createClient } from "@keyv/redis";
+import type { StartedRedisContainer } from "@testcontainers/redis";
 import type { Cache } from "cache-manager";
+import { startRedisContainer } from "@/foundation/redis/__tests__/redis-container";
 import { getRedisClient } from "@/foundation/redis/redis-utils";
 import { CACHE_KEYS } from "@/shared/cache";
 import { ServiceUnavailableError } from "@/shared/errors";
@@ -13,55 +11,19 @@ jest.mock("@/foundation/redis/redis-utils", () => ({
   getRedisClient: jest.fn(),
 }));
 
-let server: ChildProcess;
-let scratch: string;
+let server: StartedRedisContainer;
 let client: ReturnType<typeof createClient>;
 let model: EmailTokenRedisModel;
 const legacy = new Map<string, string>();
 
 beforeAll(async () => {
-  await mkdir(path.join(process.cwd(), "tmp"), { recursive: true });
-  scratch = await mkdtemp(path.join(process.cwd(), "tmp", "issued-token-"));
-  const socket = path.relative(process.cwd(), path.join(scratch, "r.sock"));
-  server = spawn(
-    "redis-server",
-    [
-      "--port",
-      "0",
-      "--unixsocket",
-      "r.sock",
-      "--save",
-      "",
-      "--appendonly",
-      "no",
-    ],
-    { cwd: scratch, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  await new Promise<void>((resolve, reject) => {
-    let output = "";
-    const timeout = setTimeout(
-      () => reject(new Error("Isolated Redis startup timed out")),
-      5000,
-    );
-    server.once("error", (error) => {
-      clearTimeout(timeout);
-      reject(error);
-    });
-    server.once("exit", () => {
-      clearTimeout(timeout);
-      reject(new Error("Isolated Redis exited"));
-    });
-    server.stdout!.on("data", (chunk: Buffer) => {
-      output += chunk.toString();
-      if (output.toLowerCase().includes("ready to accept connections")) {
-        clearTimeout(timeout);
-        resolve();
-      }
-    });
+  server = await startRedisContainer();
+  client = createClient({
+    url: server.getConnectionUrl(),
+    socket: { reconnectStrategy: false },
   });
-  client = createClient({ socket: { path: socket, reconnectStrategy: false } });
   await client.connect();
-});
+}, 120_000);
 
 beforeEach(async () => {
   jest.mocked(getRedisClient).mockReturnValue(client);
@@ -83,13 +45,8 @@ beforeEach(async () => {
 
 afterAll(async () => {
   if (client?.isOpen) await client.quit();
-  if (server?.pid && server.exitCode === null) {
-    const exited = once(server, "exit");
-    server.kill();
-    await exited;
-  }
-  if (scratch) await rm(scratch, { recursive: true, force: true });
-});
+  await server?.stop();
+}, 60_000);
 
 it("issues idempotently across concurrent workers, preserving earlier reset links and original expiry", async () => {
   const expires = new Date(Date.now() + 60_000);

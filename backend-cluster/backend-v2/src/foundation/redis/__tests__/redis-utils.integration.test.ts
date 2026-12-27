@@ -1,9 +1,6 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { once } from "node:events";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
-import path from "node:path";
 import KeyvRedis, { createClient } from "@keyv/redis";
+import type { StartedRedisContainer } from "@testcontainers/redis";
 import {
   closeRedisCache,
   createRedisCache,
@@ -17,16 +14,18 @@ import { MagicLinkTokenRedisModel } from "@/features/auth/data/magic-link-token-
 import { ServiceUnavailableError } from "@/shared/errors";
 import type { Cache } from "cache-manager";
 import { createCacheHelper } from "@/shared/cache";
+import { startRedisContainer } from "./redis-container";
 
 jest.mock("@/shared/logger", () => ({
   logger: { child: () => ({ error: jest.fn(), warn: jest.fn() }) },
 }));
 
 // Exercise the production Keyv connection and bounded wrapper, not an adapter.
-// Requires only redis-server; no application stack or durable data is used.
-let server: ChildProcess;
-let scratch: string;
-let port: number;
+// Needs only Docker, for a throwaway Redis; no application stack or durable
+// data is used.
+let server: StartedRedisContainer;
+let port: number | undefined;
+let url: string;
 let native: ReturnType<typeof createClient>;
 let control: ReturnType<typeof createClient>;
 let cache: Cache;
@@ -41,46 +40,17 @@ async function until(condition: () => boolean | Promise<boolean>, ms = 6000) {
   throw new Error("Isolated Redis condition timed out");
 }
 
+// A Redis started again publishes the port the first one did, as a restarted
+// server on a fixed port would, so the production client can find it.
 async function startServer() {
-  server = spawn(
-    "redis-server",
-    [
-      "--port",
-      String(port),
-      "--bind",
-      "127.0.0.1",
-      "--save",
-      "",
-      "--appendonly",
-      "no",
-      "--dir",
-      scratch,
-    ],
-    { cwd: scratch, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  await new Promise<void>((resolve, reject) => {
-    const timeout = setTimeout(
-      () => reject(new Error("Isolated Redis startup timed out")),
-      5000,
-    );
-    let output = "";
-    server.once("error", reject);
-    server.once("exit", () =>
-      reject(new Error("Isolated Redis exited before ready")),
-    );
-    server.stdout!.on("data", (chunk: Buffer) => {
-      output += chunk.toString();
-      if (output.toLowerCase().includes("ready to accept connections")) {
-        clearTimeout(timeout);
-        resolve();
-      }
-    });
-  });
+  server = await startRedisContainer(port);
+  port = server.getPort();
+  url = server.getConnectionUrl();
 }
 
 async function connectControl() {
   control = createClient({
-    url: `redis://127.0.0.1:${port}`,
+    url,
     socket: { reconnectStrategy: false },
   });
   control.on("error", () => undefined);
@@ -100,9 +70,6 @@ async function unusedPort(): Promise<number> {
 }
 
 beforeAll(async () => {
-  port = await unusedPort();
-  await mkdir(path.join(process.cwd(), "tmp"), { recursive: true });
-  scratch = await mkdtemp(path.join(process.cwd(), "tmp", "redis-bounds-"));
   const getter = Object.getOwnPropertyDescriptor(
     KeyvRedis.prototype,
     "client",
@@ -114,12 +81,9 @@ beforeAll(async () => {
     return native;
   });
   await startServer();
-  cache = await createRedisCache(
-    `redis://127.0.0.1:${port}`,
-    "isolated-bounds",
-  );
+  cache = await createRedisCache(url, "isolated-bounds");
   await connectControl();
-}, 15_000);
+}, 120_000);
 
 beforeEach(async () => {
   await control.flushDb();
@@ -128,14 +92,9 @@ beforeEach(async () => {
 afterAll(async () => {
   await closeRedisCache();
   if (control?.isOpen) control.destroy();
-  if (server?.pid && server.exitCode === null) {
-    const exited = once(server, "exit");
-    server.kill();
-    await exited;
-  }
+  await server?.stop();
   jest.restoreAllMocks();
-  if (scratch) await rm(scratch, { recursive: true, force: true });
-});
+}, 60_000);
 
 it("returns a magic link to exactly one redeemer and preserves replacement invalidation", async () => {
   const model = new MagicLinkTokenRedisModel({ cache });
@@ -331,9 +290,8 @@ it("releases stalled commands through the native socket timeout and reconnects",
 
 it("fails offline calls without buffering, keeps proof admission closed, and recovers after Redis restarts", async () => {
   const redis = getRedisClient()!;
-  const exited = once(server, "exit");
-  server.kill("SIGKILL");
-  await exited;
+  // No grace period: Docker sends SIGKILL right behind the stop signal.
+  await server.stop();
   await until(() => !native.isReady);
   await expect(cache.set("offline-write", "synthetic", 1000)).rejects.toThrow();
   const helper = createCacheHelper(cache);
@@ -384,10 +342,7 @@ it("bounds connection initialization retries and leaves no half-initialized clie
     ).rejects.toThrow("Redis connection validation failed");
     expect(getRedisClient()).toBeNull();
   } finally {
-    cache = await createRedisCache(
-      `redis://127.0.0.1:${port}`,
-      "isolated-bounds",
-    );
+    cache = await createRedisCache(url, "isolated-bounds");
   }
   await expect(
     getRedisClient()!.eval("return false", {
