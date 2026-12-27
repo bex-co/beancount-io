@@ -5,15 +5,8 @@ import {
 } from "@/foundation/redis/__tests__/fake-redis-counter";
 jest.mock("@/foundation/redis/redis-counter", () => mockFakeRedisCounter);
 
-import http from "http";
-import Koa from "koa";
-import bodyParser from "koa-bodyparser";
-import Router from "@koa/router";
 import { parse, type OperationDefinitionNode } from "graphql";
-import {
-  buildGraphqlSchema,
-  registerGraphqlTransport,
-} from "@/server/graphql/api-gateway";
+import { buildGraphqlSchema } from "@/server/graphql/api-gateway";
 import {
   INTROSPECTION_REEXPANDED,
   chargesIntrospection,
@@ -22,9 +15,8 @@ import {
   ANONYMOUS_BUDGETS,
   clearRateLimitShadows,
 } from "@/server/api/rate-limit";
-import { trustProxyHops } from "@/server/client-address";
 import { ErrorCategory } from "@/shared/errors";
-import type { AppLayers } from "@/foundation/composition";
+import { serveGraphqlTransport } from "./helpers/graphql-transport";
 
 /**
  * graphql-js answers `__schema`, `__type` and `__typename` itself, so the
@@ -36,28 +28,11 @@ import type { AppLayers } from "@/foundation/composition";
 const PROBE = "{ __schema { queryType { name } } }";
 const introspectionBudget = ANONYMOUS_BUDGETS.introspection.max;
 
-let server: http.Server;
-let base: string;
+let transport: Awaited<ReturnType<typeof serveGraphqlTransport>>;
 beforeAll(async () => {
-  const app = new Koa();
-  trustProxyHops(app, 1);
-  app.use(bodyParser());
-  const router = new Router();
-  server = http.createServer(app.callback());
-  await registerGraphqlTransport(
-    server,
-    router,
-    await buildGraphqlSchema(),
-    // No credential is presented, so identity resolution never reads it.
-    { database: {} } as unknown as AppLayers,
-  );
-  app.use(router.routes());
-  await new Promise<void>((resolve) =>
-    server.listen(0, "127.0.0.1", () => resolve()),
-  );
-  base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  transport = await serveGraphqlTransport(await buildGraphqlSchema());
 });
-afterAll(() => new Promise((resolve) => server.close(resolve)));
+afterAll(() => transport.close());
 const counts = fakeRedisCounterState.counters;
 beforeEach(() => {
   fakeRedisCounterState.reset();
@@ -65,11 +40,7 @@ beforeEach(() => {
 });
 
 function post(query: string, ip = "198.51.100.1") {
-  return fetch(`${base}/api-gateway/`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-forwarded-for": ip },
-    body: JSON.stringify({ query }),
-  });
+  return transport.post({ query }, { "x-forwarded-for": ip });
 }
 
 const introspectionCharges = () =>

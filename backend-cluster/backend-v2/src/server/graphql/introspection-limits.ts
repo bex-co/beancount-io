@@ -19,6 +19,7 @@ import {
   type FieldNode,
   type FragmentDefinitionNode,
   type GraphQLObjectType,
+  type IntrospectionOptions,
   type OperationDefinitionNode,
   type GraphQLSchema,
   type GraphQLType,
@@ -306,22 +307,23 @@ function descend(
   };
 }
 
+/** The standard introspection query at its largest: every option on. */
+export const EVERY_INTROSPECTION_OPTION: IntrospectionOptions = {
+  descriptions: true,
+  specifiedByUrl: true,
+  directiveIsRepeatable: true,
+  schemaDescription: true,
+  inputValueDeprecation: true,
+  oneOf: true,
+};
+
 const LIMITS = new WeakMap<GraphQLSchema, Limits>();
 
 function limitsFor(schema: GraphQLSchema): Limits {
   const cached = LIMITS.get(schema);
   if (cached) return cached;
   const counts = countSchema(schema);
-  const standard = parse(
-    getIntrospectionQuery({
-      descriptions: true,
-      specifiedByUrl: true,
-      directiveIsRepeatable: true,
-      schemaDescription: true,
-      inputValueDeprecation: true,
-      oneOf: true,
-    }),
-  );
+  const standard = parse(getIntrospectionQuery(EVERY_INTROSPECTION_OPTION));
   const reference = measure(
     { counts, maxCost: Infinity, maxSelections: Infinity },
     getOperationAST(standard)!,

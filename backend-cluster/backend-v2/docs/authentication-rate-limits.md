@@ -278,6 +278,25 @@ resolutions against the served schema, so aliases cannot repeat the schema.
 Refusals are `GRAPHQL_VALIDATION_FAILED` with `validationErrorCode`
 `INTROSPECTION_REEXPANDED` or `INTROSPECTION_TOO_EXPENSIVE`.
 
+Every GraphQL document has two more bounds, both checked before any resolver
+runs or any budget is charged, signed in or not:
+
+- **10,000 tokens a document** (`GRAPHQL_MAX_TOKENS` in
+  `src/server/graphql/api-gateway.ts`). Parsing stops at the cap, and the
+  refusal is HTTP 400 `GRAPHQL_PARSE_FAILED`.
+- **10 aliases an operation** (`src/server/graphql/alias-limit.ts`). Every
+  aliased field counts, root fields included, and a fragment's aliases count
+  again each time it is spread. The refusal is HTTP 400
+  `GRAPHQL_VALIDATION_FAILED` with `validationErrorCode` `TOO_MANY_ALIASES`;
+  send the rest in another request.
+
+Each alias resolves on its own, once per element of every list above it, so
+without a bound a few aliases at a few levels multiply what one small
+document asks for; root aliases count because each is a whole root query.
+The largest first-party document has 317 tokens, and first-party clients
+alias at most five root fields; `first-party-documents.test.ts` fails on a
+dashboard or mobile document that would cross either limit.
+
 REST refusals return 429 with `Retry-After`; GraphQL returns
 `extensions.code = RATE_LIMITED` and `retryAfter` in seconds. MCP domain
 refusals expose the corresponding error code and retry hint. Retry information
@@ -425,3 +444,7 @@ IP threshold alone does not address account starvation.
   [actual HTTP recovery/reset-mail contracts](../src/features/auth/api/__tests__/sign-in-recovery-contract.test.ts),
   [dual-budget regressions](../src/server/api/__tests__/rate-limit-dual-budget.test.ts),
   [isolated Redis deadline/recovery integration](../src/foundation/redis/__tests__/redis-utils.integration.test.ts).
+- [GraphQL introspection limits](../src/server/graphql/introspection-limits.ts),
+  [alias limit](../src/server/graphql/alias-limit.ts),
+  [document limits through the transport](../src/server/graphql/__tests__/document-limits.test.ts),
+  [first-party documents within them](../src/server/graphql/__tests__/first-party-documents.test.ts).

@@ -7,9 +7,12 @@ on:
       - "backend-cluster/backend-v2/**"
       # The BQL claims the served text makes are pinned here (served-bql-claims.test.ts).
       - "backend-cluster/ledger/scripts/served-bql/**"
-      # Client operations must be first-party metric labels (first-party-operations.test.ts).
+      # Client operations must be first-party metric labels (first-party-operations.test.ts)
+      # and stay within the gateway's document limits (first-party-documents.test.ts),
+      # the mobile server probe included.
       - "dashboard/src/**/*.graphql"
       - "mobile/src/common/graphql/**"
+      - "mobile/src/common/server-url.ts"
       - "cli/openapi/v1.json"
       # Generated from the agent tools' Zod schemas; a hand edit must fail too.
       - "dashboard/src/features/ai-agent/types/agent-tool-types.ts"
@@ -22,9 +25,12 @@ on:
       - "backend-cluster/backend-v2/**"
       # The BQL claims the served text makes are pinned here (served-bql-claims.test.ts).
       - "backend-cluster/ledger/scripts/served-bql/**"
-      # Client operations must be first-party metric labels (first-party-operations.test.ts).
+      # Client operations must be first-party metric labels (first-party-operations.test.ts)
+      # and stay within the gateway's document limits (first-party-documents.test.ts),
+      # the mobile server probe included.
       - "dashboard/src/**/*.graphql"
       - "mobile/src/common/graphql/**"
+      - "mobile/src/common/server-url.ts"
       - "cli/openapi/v1.json"
       # Generated from the agent tools' Zod schemas; a hand edit must fail too.
       - "dashboard/src/features/ai-agent/types/agent-tool-types.ts"

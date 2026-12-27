@@ -27,6 +27,23 @@ import {
   introspectionRateLimitPlugin,
 } from "./rate-limit-middleware";
 import { introspectionLimitsRule } from "./introspection-limits";
+import { aliasLimitRule } from "./alias-limit";
+
+/**
+ * The most tokens a document may hold. Apollo parses and validates a document
+ * before anything charges it, so its size is bounded first: past the cap,
+ * parsing stops (`docs/authentication-rate-limits.md`).
+ */
+export const GRAPHQL_MAX_TOKENS = 10_000;
+
+/**
+ * What the gateway validates beyond graphql-js's own rules, each bounding what
+ * one document can make the process compute before any budget applies.
+ */
+export const GRAPHQL_VALIDATION_RULES = [
+  introspectionLimitsRule,
+  aliasLimitRule,
+];
 
 /**
  * Build the one GraphQL schema.
@@ -84,9 +101,11 @@ export async function registerGraphqlTransport(
   const server = new ApolloServer({
     schema,
     // Introspection stays on for both codegens, GraphiQL and the mobile app's
-    // server probe; the rule bounds what one document can make it compute.
+    // server probe; introspectionLimitsRule bounds what one document can make
+    // it compute.
     introspection: true,
-    validationRules: [introspectionLimitsRule],
+    parseOptions: { maxTokens: GRAPHQL_MAX_TOKENS },
+    validationRules: GRAPHQL_VALIDATION_RULES,
     formatError,
     plugins: [
       ApolloServerPluginDrainHttpServer({ httpServer }),

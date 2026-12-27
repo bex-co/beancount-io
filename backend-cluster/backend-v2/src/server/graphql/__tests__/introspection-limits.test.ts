@@ -8,6 +8,7 @@ import {
 } from "graphql";
 import { buildGraphqlSchema } from "@/server/graphql/api-gateway";
 import {
+  EVERY_INTROSPECTION_OPTION,
   INTROSPECTION_REEXPANDED,
   INTROSPECTION_TOO_EXPENSIVE,
   introspectionLimitsRule,
@@ -38,17 +39,7 @@ describe("accepts what real clients send", () => {
   // sends `getIntrospectionQuery(options)`; GraphiQL sends the same query.
   it.each([
     ["the default", {}],
-    [
-      "every option on",
-      {
-        descriptions: true,
-        specifiedByUrl: true,
-        directiveIsRepeatable: true,
-        schemaDescription: true,
-        inputValueDeprecation: true,
-        oneOf: true,
-      },
-    ],
+    ["every option on", EVERY_INTROSPECTION_OPTION],
     ["no descriptions", { descriptions: false }],
     ["deeper type references", { typeDepth: 20 }],
   ])("the standard introspection query, %s", (_label, options) => {

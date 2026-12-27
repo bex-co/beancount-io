@@ -95,7 +95,15 @@ interface IAccountBalance {
   children: Array<IAccountBalance>;
 }
 
-@ObjectType()
+/**
+ * The account hierarchy's types resolve their fields as plain properties
+ * (`simpleResolvers`). `children` is the schema's only recursive field, and
+ * the global middlewares, which act on root fields only, gave every field of
+ * every account an async chain: 128 MB of heap for the 4-level query older
+ * app builds send, on one 5,453-account ledger. They still run once, at
+ * `accountHierarchy`.
+ */
+@ObjectType({ simpleResolvers: true })
 class AccountBalance implements IAccountBalance {
   @Field(() => String)
   account: string;
@@ -110,7 +118,8 @@ class AccountBalance implements IAccountBalance {
   children: Array<AccountBalance>;
 }
 
-@ObjectType()
+/** Resolves as {@link AccountBalance} does. */
+@ObjectType({ simpleResolvers: true })
 class LabeledHierarchyItem {
   @Field(() => String)
   type: string;
@@ -122,7 +131,8 @@ class LabeledHierarchyItem {
   data: AccountBalance;
 }
 
-@ObjectType()
+/** Resolves as {@link AccountBalance} does. */
+@ObjectType({ simpleResolvers: true })
 class AccountHierarchyResponse {
   @Field(() => [LabeledHierarchyItem])
   data: Array<LabeledHierarchyItem>;
