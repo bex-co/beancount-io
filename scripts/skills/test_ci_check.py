@@ -318,9 +318,28 @@ class TestSkillLayout(unittest.TestCase):
             ci_check.check_checkout_paths()
         self.assertEqual(self.license.read_bytes(), before)
 
-    def test_old_claude_tree_is_rejected_even_when_empty(self):
-        (self.repo / "skills/.claude").mkdir()
-        self.assert_rejected(ci_check.check_layout, "skills/", ".claude/")
+    def test_old_claude_tree_is_rejected(self):
+        for old in ("skills/.claude/skills/beancount-ask/SKILL.md", "skills/.claude/SKILL.md"):
+            with self.subTest(old):
+                path = self.write(old, "---\nname: beancount-ask\ndescription: Fixture.\n---\n")
+                subprocess.run(["git", "-C", str(self.repo), "add", old], check=True)
+                self.assert_rejected(ci_check.check_layout, f"{old}: skills/ must not hold a .claude/ folder")
+                subprocess.run(["git", "-C", str(self.repo), "rm", "-q", "--cached", old], check=True)
+                path.unlink()
+
+    def test_old_claude_symlink_is_rejected(self):
+        (self.repo / "skills/.claude").symlink_to("beancount-ask", target_is_directory=True)
+        self.assert_rejected(ci_check.check_layout, "skills/.claude: skills/ must not hold a .claude/ folder")
+
+    def test_leftovers_git_does_not_carry_pass(self):
+        leftover = self.repo / "skills/.claude/skills/beancount-ask/__pycache__"
+        leftover.mkdir(parents=True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            ci_check.check_layout()
+        self.write(".gitignore", "__pycache__/\n")
+        (leftover / "importer.cpython-314.pyc").write_bytes(b"")
+        with contextlib.redirect_stdout(io.StringIO()):
+            ci_check.check_layout()
 
     def test_stray_tracked_file_is_named(self):
         self.write("skills/tool.py", "# Stray tooling\n")

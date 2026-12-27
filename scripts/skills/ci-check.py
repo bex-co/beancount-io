@@ -112,10 +112,10 @@ def repo_files(*paths: str) -> list[str]:
 
 def check_layout() -> None:
     """`skills/` holds skill folders, README.md, AGENTS.md, and their shared LICENSE."""
-    if (SKILLS_ROOT / ".claude").exists():
-        fail("skills/ must not hold a .claude/ folder; each customer skill lives at skills/<name>/SKILL.md")
     for rel in repo_files("skills"):
         parts = Path(rel).parts
+        if parts[1] == ".claude":
+            fail(f"{rel}: skills/ must not hold a .claude/ folder; each customer skill lives at skills/<name>/SKILL.md")
         if len(parts) == 2 and parts[1] not in SKILLS_TOP_FILES:
             fail(f"{rel}: only README.md, AGENTS.md, and LICENSE sit directly in skills/; guides belong in docs/skills/, tooling in scripts/skills/")
         if len(parts) > 2 and not (SKILLS_ROOT / parts[1] / "SKILL.md").is_file():
