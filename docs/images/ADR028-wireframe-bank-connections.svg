@@ -1,13 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 820" width="1280" height="820" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 910" width="1280" height="910" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#1f2328">
   <title>ADR028 wireframe: bank connections</title>
-  <desc>Wireframe of the bank connections page. A banner asks the owner to reconnect one bank. Each bank card lists its accounts with a ledger account, a currency, and one import choice of four: don’t import, import for review, import what I’ve booked before, or import everything with AI categorizing the rest. A suggested ledger account that does not exist yet can be created on acceptance. A second login at the same bank and another bank appear as their own cards.</desc>
-  <rect width="1280" height="820" fill="#ffffff"/>
+  <desc>Wireframe of the bank connections page. A banner asks the owner to reconnect one bank. Each bank card lists its accounts with a ledger account, a currency, and one import choice of four: don’t import, import for review, import what I’ve booked before, or import everything with AI categorizing the rest. A suggested ledger account that does not exist yet can be created on acceptance. A second login at the same bank and another bank appear as their own cards. A button opens the list of merchants that history books automatically, where any merchant can be set to always ask.</desc>
+  <rect width="1280" height="910" fill="#ffffff"/>
   <text x="30" y="38" font-size="20" font-weight="600">ADR028 wireframe — Bank connections</text>
   <text x="30" y="58" fill="#57606a">Journeys J1, J2, J3, J9 and J10. Grey is the page; green notes name what is new and its decision.</text>
 
   <!-- Page frame -->
   <rect x="30" y="80" width="900" height="710" rx="8" fill="#f6f8fa" stroke="#8c959f" stroke-width="1.5"/>
   <text x="50" y="110" font-size="16" font-weight="600">Banks</text>
+  <rect x="536" y="92" width="220" height="28" rx="6" fill="#ffffff" stroke="#57606a"/>
+  <text x="646" y="110" text-anchor="middle">Merchants booked automatically (31)</text>
   <rect x="770" y="92" width="140" height="28" rx="6" fill="#ffffff" stroke="#57606a"/>
   <text x="840" y="110" text-anchor="middle" font-weight="600">+ Connect a bank</text>
 
@@ -115,8 +117,8 @@
   <g>
     <rect x="950" y="132" width="300" height="76" rx="8" fill="#eefbf1" stroke="#2f8f4e" stroke-width="1.5"/>
     <text x="966" y="154" font-weight="600">Banner and email · D8 · J9</text>
-    <text x="966" y="174">One email and this banner when a bank</text>
-    <text x="966" y="194">needs a sign-in or has new accounts.</text>
+    <text x="966" y="174">An email, reminders on day 3 and 7, and</text>
+    <text x="966" y="194">this banner; the link opens Reconnect.</text>
 
     <rect x="950" y="222" width="300" height="96" rx="8" fill="#eefbf1" stroke="#2f8f4e" stroke-width="1.5"/>
     <text x="966" y="244" font-weight="600">Confirmed mappings · D9 · J1</text>
@@ -135,7 +137,7 @@
     <text x="966" y="486" font-weight="600">Don’t import</text>
     <text x="966" y="501" fill="#57606a">Fetches nothing for this account.</text>
     <text x="966" y="521" font-weight="600">Import for review</text>
-    <text x="966" y="536" fill="#57606a">Everything waits for you to confirm.</text>
+    <text x="966" y="536" fill="#57606a">Everything waits. Switching on previews first.</text>
     <text x="966" y="556" font-weight="600">Import what I’ve booked before</text>
     <text x="966" y="571" fill="#57606a">Known merchants, and matches to a receipt</text>
     <text x="966" y="586" fill="#57606a">or a transfer, are booked. The rest waits.</text>
@@ -149,5 +151,11 @@
     <text x="966" y="724">accounts are new. A repeated account is</text>
     <text x="966" y="744">refused by name, and nothing is left at</text>
     <text x="966" y="764">Plaid (D2).</text>
+
+    <rect x="950" y="792" width="300" height="96" rx="8" fill="#eefbf1" stroke="#2f8f4e" stroke-width="1.5"/>
+    <text x="966" y="814" font-weight="600">Merchants booked automatically · D4</text>
+    <text x="966" y="834">What history has learned, with each</text>
+    <text x="966" y="854">merchant's account and priors. Always ask</text>
+    <text x="966" y="874">keeps a merchant in review.</text>
   </g>
 </svg>
