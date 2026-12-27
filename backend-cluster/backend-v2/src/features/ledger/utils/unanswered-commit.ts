@@ -65,6 +65,8 @@ export async function findCommitOf(
   name: string,
   base: string | undefined,
   files: readonly { path: string; sha: string }[],
+  /** How many of those commits to read, oldest first. */
+  most = MAX_COMMITS_READ,
 ): Promise<
   { commit: string; files: { path: string; content: string }[] } | undefined
 > {
@@ -104,7 +106,7 @@ export async function findCommitOf(
 
   // Oldest first: the write replaced the files as they were at `base`, so it
   // can only be one of the first commits after it.
-  for (const commit of commits.reverse().slice(0, MAX_COMMITS_READ)) {
+  for (const commit of commits.reverse().slice(0, most)) {
     const left = await Promise.all(
       files.map(({ path }) =>
         read(

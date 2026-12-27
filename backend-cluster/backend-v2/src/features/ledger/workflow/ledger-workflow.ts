@@ -45,7 +45,7 @@ import {
 } from "@/features/ledger/utils/ledger-template";
 import { isSupportedCurrency } from "@/features/ledger/setup";
 import { parseLedgerId } from "@/shared/str";
-import { lock, LOCK_KEYS } from "@/shared/lock";
+import { isLockTimeout, lock, LOCK_KEYS } from "@/shared/lock";
 import { directiveLimitExemptParams } from "@/features/ledger/operations/directive-limit-bypass";
 import { FavaLedgerPublic } from "@/features/ledger/types/fava-api.types";
 import {
@@ -99,6 +99,7 @@ import {
   ForbiddenError,
   InternalServerError,
   NotFoundError,
+  ResourceLimitReachedError,
   ValidationError,
 } from "@/shared/errors";
 import {
@@ -110,9 +111,14 @@ import {
 } from "@/features/ledger/setup/build-ledger";
 import {
   assertRequestId,
+  type EntryWriteRun,
   idempotencyRequestHash,
-  requestInProgressConflict,
 } from "@/features/ledger/utils/entry-write-idempotency";
+import {
+  creationInProgress,
+  isCreatedBy,
+  type UnansweredCreate,
+} from "@/features/ledger/utils/unanswered-create";
 import { CACHE_KEYS, TTL, type CacheHelper } from "@/shared/cache";
 import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
@@ -578,8 +584,10 @@ function readCatalog(
 
 interface CreateRequestRecord {
   requestHash: string;
-  status: "in-progress" | "done";
+  status: "in-progress" | "unanswered" | "done";
   ledger?: LedgerData;
+  /** The attempts nobody knows the end of; any may have made the ledger. */
+  unanswered?: UnansweredCreate[];
 }
 
 /**
@@ -903,12 +911,14 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     };
 
     const lockKey = LOCK_KEYS.LEDGER.create(userId);
-    return lock.acquire(lockKey, async () => {
+    const creation = lock.acquire(lockKey, async () => {
       // Idempotent creation (ADR026): inside the per-user lock, a repeated
       // requestId with the same request returns the original ledger, the
       // same id with a different request is a validation error, and a repeat
       // while the first attempt runs reports in-progress instead of creating
-      // a second ledger. Records expire after 24 hours.
+      // a second ledger. Records expire after 24 hours. An attempt that was
+      // sent and never answered leaves the id with what tells its ledger from
+      // any other, and a repeat looks for that ledger before it creates one.
       const store = this.createIdempotencyStore;
       const idempotency =
         input.requestId && store
@@ -921,6 +931,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
               hash: createLedgerRequestHash(input),
             }
           : null;
+      const run: EntryWriteRun<UnansweredCreate> = { unanswered: [] };
       if (idempotency) {
         const raw = await idempotency.store.getStrict<string>(idempotency.key);
         const record = raw ? (JSON.parse(raw) as CreateRequestRecord) : null;
@@ -934,11 +945,8 @@ export class LedgerWorkflow implements ILedgerWorkflow {
           if (record.status === "done" && record.ledger) {
             return record.ledger;
           }
-          throw requestInProgressConflict(
-            "Ledger creation",
-            "A creation with this requestId is still in progress",
-            "Wait a few seconds and repeat the same call with the same requestId: once the first attempt finishes it returns that ledger, or that attempt's refusal. Send a new requestId only to start a separate creation.",
-          );
+          if (record.status !== "unanswered") throw creationInProgress();
+          run.unanswered.push(...(record.unanswered ?? []));
         }
         await idempotency.store.setStrict(
           idempotency.key,
@@ -952,23 +960,55 @@ export class LedgerWorkflow implements ILedgerWorkflow {
 
       let ledger: LedgerData;
       try {
-        const { favaApiClient } =
+        const { favaApiClient, favaUser } =
           await this.favaClientFactory.getApiContext(userId);
+        const findMade = async () => {
+          if (run.unanswered.length === 0) return undefined;
+          const found = await findLedgerByName(
+            favaApiClient,
+            favaUser.username,
+            input.name,
+          );
+          if (!found) return undefined;
+          const gitea = await this.giteaClientFactory.getUserApiClient(userId);
+          if (!(await isCreatedBy(run.unanswered, found, gitea))) {
+            return undefined;
+          }
+          return mapToLedger(
+            found,
+            this.config.gitea,
+            effectiveCapabilities(identity),
+          );
+        };
 
         // Tier enforcement + Fava ledger creation lives in the cross-service
         // operation (still shared with the auth signup flow); the workflow owns
         // the lock + client provisioning around it.
-        ledger = await createLedgerOperation({
-          favaApiClient,
-          models: this.models,
-          postgresDb: this.db,
-          ...this.tiers,
-          config: this.config,
-          ledgerCreate,
-          userId,
-          platform,
-          capabilities: effectiveCapabilities(identity),
-        });
+        const create = () =>
+          createLedgerOperation({
+            favaApiClient,
+            models: this.models,
+            postgresDb: this.db,
+            ...this.tiers,
+            config: this.config,
+            ledgerCreate,
+            userId,
+            platform,
+            capabilities: effectiveCapabilities(identity),
+            run,
+          });
+        // Asked before the plan's limit, which the ledger found counts towards.
+        ledger =
+          (await findMade()) ??
+          (await create().catch(async (error: unknown) => {
+            // An earlier attempt may have made it since it was asked about.
+            const taken =
+              error instanceof ConflictError ||
+              error instanceof ResourceLimitReachedError;
+            const made = taken ? await findMade() : undefined;
+            if (!made) throw error;
+            return made;
+          }));
       } catch (error) {
         // A refused or failed attempt is finished, not in progress: release
         // the requestId so the documented retry runs again and returns its
@@ -977,9 +1017,21 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         // The attempt's own error is what the caller needs; a failed release
         // is logged by the strict store and must not replace it.
         if (idempotency) {
-          await idempotency.store
-            .delStrict(idempotency.key)
-            .catch(() => undefined);
+          const { store, key, hash } = idempotency;
+          const { unanswered } = run;
+          await (
+            unanswered.length > 0
+              ? store.setStrict(
+                  key,
+                  JSON.stringify({
+                    requestHash: hash,
+                    status: "unanswered",
+                    unanswered,
+                  }),
+                  TTL.HOUR_24,
+                )
+              : store.delStrict(key)
+          ).catch(() => undefined);
         }
         throw error;
       }
@@ -996,6 +1048,12 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         );
       }
       return ledger;
+    });
+    if (input.requestId == null) return creation;
+    // An attempt holds the lock for as long as it waits for the ledger service,
+    // which is longer than a repeat waits for the lock.
+    return creation.catch((error: unknown) => {
+      throw isLockTimeout(error) ? creationInProgress() : error;
     });
   }
 

@@ -305,10 +305,10 @@ export function ledgerNameReservedConflict(message: string): ConflictError {
  * What an agent is told when the ledger did not answer in time (w23-routine/m34). A
  * timeout is not "down": the request reached the engine, which may have acted
  * on it, so the remedy differs for a read (just ask again) and a write (check
- * first, or resend an entry write under its `requestId`).
+ * first, or resend an entry write or a creation under its `requestId`).
  */
 const TIMEOUT_HINT =
-  "The ledger did not answer before the deadline. A read is safe to retry. A write may already have committed: re-read the ledger before repeating it, or resend an entry write with the same `requestId` so nothing is applied twice.";
+  "The ledger did not answer before the deadline. A read is safe to retry. A write may already have committed: re-read the ledger before repeating it, or resend an entry write or a ledger creation with the same `requestId` so nothing is applied twice.";
 
 /**
  * An upstream 429 is the ledger service shedding load (its engine queue is

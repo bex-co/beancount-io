@@ -26,6 +26,14 @@ import {
 } from "@/features/stripe/operations/get-user-tier";
 import { countOwnedLedgers } from "@/features/ledger/operations/owned-ledgers";
 import {
+  type EntryWriteRun,
+  sendCommit,
+} from "@/features/ledger/utils/entry-write-idempotency";
+import {
+  creationEvidence,
+  type UnansweredCreate,
+} from "@/features/ledger/utils/unanswered-create";
+import {
   NotFoundError,
   ResourceLimitReachedError,
   ServiceUnavailableError,
@@ -53,6 +61,8 @@ export type CreateLedgerParams = TierDeps & {
   userId: string;
   platform?: "web" | "mobile";
   capabilities?: ReadonlySet<OperationClass>;
+  /** Keeps this creation when it is sent and gets no answer. */
+  run?: EntryWriteRun<UnansweredCreate>;
 };
 
 /**
@@ -72,6 +82,7 @@ export async function createLedger({
   userId,
   platform = "web",
   capabilities,
+  run,
 }: CreateLedgerParams): Promise<LedgerData> {
   const user = await models.user.getById(postgresDb, userId);
   if (!user) {
@@ -105,10 +116,15 @@ export async function createLedger({
     }
   }
 
-  const data = (await unwrapFavaResponse(
-    favaApiClient.ledgers.createLedger(ledgerCreate),
-    "create ledger",
-    (cause) => ledgerApiError("create ledger", cause),
+  const data = (await sendCommit(
+    run,
+    creationEvidence(ledgerCreate.files),
+    () =>
+      unwrapFavaResponse(
+        favaApiClient.ledgers.createLedger(ledgerCreate),
+        "create ledger",
+        (cause) => ledgerApiError("create ledger", cause),
+      ),
   )) as FavaLedgerPublic;
 
   const giteaUrl = generateGiteaUrl(config.gitea, data.full_name);

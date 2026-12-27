@@ -20,6 +20,7 @@ import {
   ledgerResource,
   userResource,
 } from "@/server/api/authorization";
+import { FavaApiError } from "@/foundation/fava";
 import { MAKE_PUBLIC_WARNING } from "@/features/ledger/utils/ledger-visibility";
 import { logger } from "@/shared/logger";
 
@@ -1221,11 +1222,18 @@ describe("LedgerWorkflow", () => {
         expect(mockFavaApiClient.ledgers.createLedger).toHaveBeenCalledTimes(1);
       });
 
-      it("lets the same requestId retry after an upstream failure", async () => {
+      it("lets the same requestId retry after the ledger service was not reached", async () => {
         const { withStore, records } = workflowWithStore();
         const input = { name: "setup-ledger", requestId: "req-outage" };
         mockFavaApiClient.ledgers.createLedger.mockRejectedValueOnce(
-          new Error("upstream unavailable"),
+          new FavaApiError(
+            "fetch failed",
+            undefined,
+            undefined,
+            false,
+            undefined,
+            true,
+          ),
         );
         await expect(
           withStore.createLedger({ identity: IDENTITY, input }),

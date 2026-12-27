@@ -711,7 +711,9 @@ setup specification (`setup`, ADR026, including the personal-only `modules`), a 
 `previewLedgerSetup` (REST `POST …/ledgers/preview`, GraphQL query, MCP tool) returns the files
 and accounts a specification would create, with bean-check's `validation` of those files, without
 creating anything (creation refuses a setup whose files would not load, w23-routine/048), under the same
-`LEDGER_CREATE` authority. Creation uses account authority;
+`LEDGER_CREATE` authority. A creation whose answer was lost keeps its `requestId` with when it was sent
+and its files' blob ids, and a repeat returns the ledger that dates from then and holds those files in its first
+commit (`features/ledger/utils/unanswered-create.ts`, w23-routine/567). Creation uses account authority;
 update/delete resolve an existing ledger under its pin and administrative
 relationship. Nullable command types now accurately describe GraphQL's existing
 nullable inputs. The lifecycle adapter tests exercise actual workflows, the PDP,

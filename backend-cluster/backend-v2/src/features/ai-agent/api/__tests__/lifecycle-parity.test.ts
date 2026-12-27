@@ -21,6 +21,7 @@ import {
   defaultLedgerTemplate,
   ledgerWithMultipleFilesTemplate,
 } from "@/features/ledger/utils/ledger-template";
+import { gitBlobSha } from "@/features/ledger/utils/unanswered-commit";
 import {
   AuthorizationService,
   SourceBackedRelationshipEvaluator,
@@ -240,7 +241,19 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
   };
   const getApiContext = jest.fn(async () => ({
     favaApiClient: { ledgers, reports },
+    favaUser: { username: "alice" },
   }));
+  // The Git host itself, for a creation nobody answered: one commit a ledger.
+  const gitea = {
+    repos: {
+      repoGetAllCommits: async () => ({ data: [{ sha: "first" }] }),
+      repoGetContents: async (owner: string, name: string, path: string) => {
+        const file = readFile(owner, name, path);
+        const text = Buffer.from(file.content, "base64").toString("utf8");
+        return { data: { ...file, sha: gitBlobSha(text) } };
+      },
+    },
+  };
   const getPublicApiClient = jest.fn(async () => ({ ledgers }));
   const subscriptions = jest.fn(async () => [
     {
@@ -297,7 +310,7 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
   };
   const workflow = new LedgerWorkflow(
     { getApiContext, getPublicApiClient } as never,
-    {} as never,
+    { getUserApiClient: async () => gitea } as never,
     { removeItem } as never,
     {
       stripe: { listSubscriptions: subscriptions },
@@ -1321,6 +1334,37 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
         const replayed = await f.call(surface, "create", input);
         expect(replayed.failed).toBe(false);
         expect(replayed.data).toMatchObject({ fullName: "alice/retried" });
+        expect(f.create).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+  it.each(surfaces)(
+    "returns the ledger of a creation whose answer was lost to the same requestId via %s",
+    async (surface) => {
+      // w23-routine/567: the lost answer freed the requestId, so the documented
+      // retry met its own ledger, as the plan's limit or as a taken name.
+      const f = await fixture();
+      f.subscriptions.mockResolvedValue([]);
+      f.records.clear();
+      const make = f.create.getMockImplementation()!;
+      f.create.mockImplementationOnce(async (input) => {
+        const { data } = await make(input);
+        const made = data.data as typeof seed;
+        made.created_at = new Date().toISOString();
+        throw new FavaApiError("fetch failed");
+      });
+      const input = { name: "lost", requestId: "req-lost" };
+      try {
+        const first = await f.call(surface, "create", input);
+        expect(first.failed).toBe(true);
+        expect(first.error?.code).toBe("SERVICE_UNAVAILABLE");
+        const repeated = await f.call(surface, "create", input);
+        expect(repeated.failed).toBe(false);
+        expect(repeated.data).toMatchObject({ fullName: "alice/lost" });
+        const plain = await f.call(surface, "create", { name: "lost" });
+        expect(plain.error?.code).toBe("RESOURCE_LIMIT_REACHED");
         expect(f.create).toHaveBeenCalledTimes(1);
       } finally {
         await f.close();

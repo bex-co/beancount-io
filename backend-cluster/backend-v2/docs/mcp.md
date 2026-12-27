@@ -447,7 +447,8 @@ has it, and its POST still gets its result, so a write the client cancels still
 commits, and so does one the client disconnects from. When the reply was lost,
 resend an entry write with the same `requestId`
 ([retry-safe entry writes](#retry-safe-entry-writes-requestid)) to get its first
-result, or read the latest commit from `checkLedger`.
+result, or read the latest commit from `checkLedger`. `createLedger` takes a
+`requestId` too ([ledger lifecycle](#ledger-lifecycle)).
 
 ## Tools
 
@@ -1550,9 +1551,13 @@ SAMPLE` (the demonstration ledger stays in `USD`), or with `setup` (use
   it with different inputs is a validation error, and a repeat while the first
   call is still running is a conflict carrying `requestInProgress: true` and
   `reasonCode: "REQUEST_IN_PROGRESS"`, as an entry write's does. A call that
-  fails — a plan limit, a refused name, an outage — releases its `requestId`,
-  so repeating it runs the creation again. A successful `requestId` is
-  remembered for 24 hours.
+  is refused (a plan limit, a refused name) releases its `requestId`, so
+  repeating it runs the creation again. A call whose answer was lost on the way
+  (`SERVICE_UNAVAILABLE`, or no reply) may have made the ledger. The repeat
+  looks for it first: it returns that ledger, whatever was written to it since,
+  and otherwise creates it. While that ledger has no files yet, for at most
+  three minutes after the first call, the repeat is the same conflict
+  (w23-routine/567). A successful `requestId` is remembered for 24 hours.
 - `private` controls who can read the ledger. On create, an omitted or null
   value keeps it private; `false` publishes it: its transactions, balances,
   files and full commit history, with each commit's author name and email,
@@ -3046,7 +3051,7 @@ A `NOT_FOUND` on a bank connection, pull request, commit, branch, archive or use
 | `OPERATION_NOT_ALLOWED`  | `-32003` | The ledger's current state forbids it.                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `CONFLICT`               | `-32000` | Something changed since you read it. Re-read with `getEntryContext` and resend the fresh `sha256sum`. A whole-file `updateLedgerFiles` or a `deleteLedgerFiles` takes a file `sha` instead: re-read with `readLedgerFiles` and resend its current `sha`. `addLedgerEntries`, `appendLedgerText`, `insertReceiptTransaction` and `importStagedBankTransactions` take no `sha` and retry a lost race themselves: from them it means every attempt lost, so send the same call again (with its `requestId`, where it takes one). `renameAccount` and `renameLedgerFile` take no `sha` either: from them it means another write changed a file the rename touches, nothing was renamed, and the same call sent again re-reads the files. `revertCommit` takes a commit, not a file `sha`: a `CONFLICT` naming a file a later commit changed means the undo would discard newer work, and one saying another write changed a file after the revert read it means nothing was reverted and the same call sent again re-reads the files. The entry-source edits, deletes and move also run again on a lost race: a `CONFLICT` from them whose hint says to send the same call again means every attempt lost and nothing was written. |
 | `RATE_LIMITED`           | `-32000` | Over budget, or the ledger service is busy (the hint says which). Wait `retryAfter` seconds; for a budget, batch writes rather than looping.                                                                                                                                                                                                                                                                                                                                                      |
-| `SERVICE_UNAVAILABLE`    | `-32000` | A dependency is down, or the ledger did not answer before its deadline (30 seconds for a read, 90 for a write). Retry with backoff; the request is not the problem. After a timeout a write may already have committed: re-read the ledger before repeating it, or resend an entry write with the same `requestId` ([retry-safe entry writes](#retry-safe-entry-writes-requestid)).                                                                                                               |
+| `SERVICE_UNAVAILABLE`    | `-32000` | A dependency is down, or the ledger did not answer before its deadline (30 seconds for a read, 90 for a write). Retry with backoff; the request is not the problem. After a timeout a write may already have committed: re-read the ledger before repeating it, or resend an entry write or a `createLedger` with the same `requestId` ([retry-safe entry writes](#retry-safe-entry-writes-requestid)).                                                                                           |
 | `CONFIGURATION_ERROR`    | `-32000` | The deployment is missing configuration it needs (object storage for uploads, an LLM key for AI features). Do not retry: the hint names the variables the operator must set. REST answers `503`.                                                                                                                                                                                                                                                                                                  |
 | `INTERNAL_SERVER_ERROR`  | `-32000` | Server-side failure. Retry once; changing the request will not help. In production its message is always `Internal server error`, whatever the failure said (w1/189).                                                                                                                                                                                                                                                                                                                             |
 
