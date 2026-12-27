@@ -289,7 +289,7 @@ export const TextEditor = ({
       });
     }
 
-    watchWidth(editor);
+    watchWidth(editor, monaco);
 
     // Register once on mount so the shortcuts are available in edit mode even
     // when the (persistent) editor first mounted in read-only mode. In

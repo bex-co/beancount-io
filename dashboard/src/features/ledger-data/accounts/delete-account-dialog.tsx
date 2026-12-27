@@ -36,6 +36,8 @@ const previewOptions = {
   minimap: { enabled: false },
   scrollBeyondLastLine: false,
   wordWrap: "on",
+  // Never inside a Chinese account name.
+  wordBreak: "keepAll",
   lineNumbers: "on",
   lineHeight: PREVIEW_LINE_HEIGHT,
   readOnly: true,

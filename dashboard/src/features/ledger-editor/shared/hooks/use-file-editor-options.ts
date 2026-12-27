@@ -19,8 +19,9 @@ export function useFileEditorOptions(language: string) {
   const [wrap, setWrap] = useState(defaultPostingWrap);
 
   const watchWidth = useCallback(
-    (editor: monaco.editor.IStandaloneCodeEditor) => {
+    (editor: monaco.editor.IStandaloneCodeEditor, api: typeof monaco) => {
       let postings: ReturnType<typeof readPostingColumns> | undefined;
+      let wideColumns: number | undefined;
       let frame: number | undefined;
       const measure = () => {
         const columns = editor.getLayoutInfo?.().viewportColumn;
@@ -28,7 +29,18 @@ export function useFileEditorOptions(language: string) {
         let next = defaultPostingWrap;
         if (columns && model?.getLanguageId?.() === "beancount") {
           const { tabSize } = model.getOptions();
-          postings ??= readPostingColumns(model.getLinesContent(), tabSize);
+          const font = editor.getOption(api.editor.EditorOption.fontInfo);
+          // As Monaco has it. It changes with the font size, at a phone's width.
+          const wide =
+            font.typicalFullwidthCharacterWidth /
+            font.typicalHalfwidthCharacterWidth;
+          if (wide !== wideColumns) postings = undefined;
+          wideColumns = wide;
+          postings ??= readPostingColumns(
+            model.getLinesContent(),
+            tabSize,
+            wide,
+          );
           next = choosePostingWrap(columns, postings, tabSize);
         }
         setWrap((current) =>
@@ -96,7 +108,14 @@ export function useFileEditorOptions(language: string) {
     automaticLayout: true,
     // The caret's mark in the scrollbar read as a stray dash at the end.
     hideCursorInOverviewRuler: true,
-    ...(language === "beancount" ? beancountSuggestOptions : undefined),
+    ...(language === "beancount"
+      ? {
+          ...beancountSuggestOptions,
+          // Monaco also breaks beside a Chinese character or a kana, which cut
+          // `Expenses:Food:餐饮` in two and left "USD" alone (w23-routine/580).
+          wordBreak: "keepAll",
+        }
+      : undefined),
     // A suggestion is picked with a finger, or a pointer, as any list is.
     suggestLineHeight: finePointer ? 26 : 44,
     suggestFontSize: finePointer ? 13 : 16,

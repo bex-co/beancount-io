@@ -659,10 +659,10 @@ const CreateFilePage = () => {
                 beforeMount={(monaco) => {
                   registerBeancountLanguage(monaco);
                 }}
-                onMount={(editor) => {
+                onMount={(editor, monaco) => {
                   editorRef.current = editor;
                   setMountedEditor(editor);
-                  watchWidth(editor);
+                  watchWidth(editor, monaco);
                   watchKeys(editor);
                   editor.focus();
                 }}

@@ -650,8 +650,10 @@ function EntryContextMain({
                   scrollBeyondLastLine: false,
                   wordWrap: "on",
                   // Lines wrap between words only: never inside an account
-                  // name (no colon) or an amount (no full stop).
+                  // name (no colon, nor beside a Chinese character) or an
+                  // amount (no full stop).
                   wordWrapBreakAfterCharacters: " \t})]?|/&,;",
+                  wordBreak: "keepAll",
                   // A phone's width goes to the entry, not to the gutter.
                   lineNumbers: isMobile ? "off" : "on",
                   // No overview ruler: its cursor mark read as a stray dash at

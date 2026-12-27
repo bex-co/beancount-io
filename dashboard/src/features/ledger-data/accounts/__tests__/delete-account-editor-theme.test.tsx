@@ -42,14 +42,17 @@ vi.mock("@/common/components/monaco-editor", () => ({
     ariaLabel,
     value,
     theme,
+    options,
   }: {
     ariaLabel: string;
     value: string;
     theme?: string;
+    options?: { wordBreak?: string };
   }) => (
     <textarea
       aria-label={ariaLabel}
       data-theme={theme}
+      data-word-break={options?.wordBreak}
       value={value}
       readOnly
     />
@@ -101,6 +104,9 @@ describe("DeleteAccountDialog editor theme (w5/1296)", () => {
       expect(close).toHaveValue("2024-06-30 close Assets:Checking");
       expect(open).toHaveAttribute("data-theme", theme);
       expect(close).toHaveAttribute("data-theme", theme);
+      // A Chinese account name stays on one line (w23-routine/580).
+      expect(open).toHaveAttribute("data-word-break", "keepAll");
+      expect(close).toHaveAttribute("data-word-break", "keepAll");
     },
   );
 });

@@ -117,6 +117,7 @@ vi.mock("@/common/components/monaco-editor", () => ({
     options?: {
       readOnly?: boolean;
       tabFocusMode?: boolean;
+      wordBreak?: string;
     };
     onChange?: (value: string | undefined) => void;
     theme?: string;
@@ -124,6 +125,7 @@ vi.mock("@/common/components/monaco-editor", () => ({
     <textarea
       aria-label={ariaLabel}
       data-tab-focus-mode={options?.tabFocusMode}
+      data-word-break={options?.wordBreak}
       data-theme={theme}
       value={value}
       readOnly={options?.readOnly}
@@ -336,6 +338,8 @@ describe("EntryContextPanel", () => {
     const source = screen.getByRole("textbox", { name: "journal.entrySource" });
     expect(source).toHaveAttribute("readonly");
     expect(source).toHaveAttribute("data-tab-focus-mode", "true");
+    // A Chinese account name stays on one line (w23-routine/580).
+    expect(source).toHaveAttribute("data-word-break", "keepAll");
     expect(screen.queryByText("common.delete")).not.toBeInTheDocument();
   });
 

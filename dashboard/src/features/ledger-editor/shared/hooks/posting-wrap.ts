@@ -28,31 +28,48 @@ interface PostingColumns {
   indent: number;
   units?: AmountColumns;
   amounts: AmountColumns[];
-  lineEnd: number;
   breaks: number[];
+  /** The line's `wrapStops`, up to where it can no longer split an amount. */
+  stops: number[];
 }
 
-/** Monaco's `isFullWidthCharacter`, or a character of two UTF-16 units. */
-const WIDE = /[\u2e80-\ud7af\uf900-\ufaff\uff01-\uff5e]|../;
+/** Monaco's `isFullWidthCharacter`. */
+const WIDE = /[\u2e80-\ud7af\uf900-\ufaff\uff01-\uff5e]/;
 
 /**
- * The columns `text` takes where Monaco wraps it: two for a wide character,
- * one for any other, a mark or joiner too. The editor's own
- * `getVisibleColumnFromPosition` counts a letter and its marks as one, and so
- * places an amount after `हिंदी` columns before where Monaco wraps it.
+ * The column before each UTF-16 unit of `text`, and after the last, where
+ * Monaco wraps it: `wideColumns` for a wide character, one for any other, a
+ * mark or joiner too. The editor's own `getVisibleColumnFromPosition` counts a
+ * letter and its marks as one, and so places an amount after `हिंदी` columns
+ * before where Monaco wraps it.
  */
-function wrapColumns(text: string, tabSize: number): number {
-  let columns = 0;
+function wrapStops(
+  text: string,
+  tabSize: number,
+  wideColumns: number,
+): number[] {
+  const stops = [0];
+  let column = 0;
   for (const char of text) {
-    if (char === "\t") columns += tabSize - (columns % tabSize);
-    else columns += WIDE.test(char) ? 2 : 1;
+    if (char === "\t") column += tabSize - (column % tabSize);
+    else if (char.length === 2) {
+      // Two columns in any font, and never parted.
+      column += 2;
+      stops.push(column);
+    } else column += WIDE.test(char) ? wideColumns : 1;
+    stops.push(column);
   }
-  return columns;
+  return stops;
 }
 
+/**
+ * `wideColumns` is how many columns the editor's font gives a wide character:
+ * 1.69 for Chinese beside Menlo, say, since each comes from its own font.
+ */
 export function readPostingColumns(
   lines: readonly string[],
   tabSize: number,
+  wideColumns: number,
 ): PostingColumns[] {
   const postings: PostingColumns[] = [];
   let insideString = false;
@@ -63,8 +80,7 @@ export function readPostingColumns(
     const account = POSTING_ACCOUNT.exec(line);
     if (!account) return;
     const suffixStart = account[0].length;
-    const column = (offset: number) =>
-      wrapColumns(line.slice(0, offset), tabSize);
+    const stops = wrapStops(line, tabSize, wideColumns);
     // Once Monaco can wrap after the currency, the rest cannot split it from
     // its amount. Include the next character so it sees that wrap point.
     const amounts: AmountColumns[] = [];
@@ -75,9 +91,9 @@ export function readPostingColumns(
       if (!number || !currency) continue;
       lastAmountEnd = suffixStart + currency[1];
       const amount = {
-        start: column(suffixStart + number[0]),
-        numberEnd: column(suffixStart + number[1]),
-        end: column(lastAmountEnd),
+        start: stops[suffixStart + number[0]],
+        numberEnd: stops[suffixStart + number[1]],
+        end: stops[lastAmountEnd],
       };
       if (match[1] === "") units = amount;
       amounts.push(amount);
@@ -88,14 +104,14 @@ export function readPostingColumns(
       ? lastAmountEnd + next.index + next[0].length + 1
       : line.length;
     postings.push({
-      indent: column(account[1].length),
+      indent: stops[account[1].length],
       units,
       amounts,
-      lineEnd: column(end),
       breaks: Array.from(
         line.slice(0, end).matchAll(BREAK_AFTER_PADDING),
-        (space) => column(space.index + space[0].length),
+        (space) => stops[space.index + space[0].length],
       ).reverse(),
+      stops: stops.slice(0, end + 1),
     });
   });
   return postings;
@@ -133,16 +149,24 @@ function countPostingSplits(
   let amountIndex = 0;
   let total = 0;
   let units = 0;
-  while (limit < posting.lineEnd && amountIndex < posting.amounts.length) {
-    // Monaco wraps at the last word break it can reach, or at the column
-    // itself when the run of padding offers no break that fits.
+  const { stops } = posting;
+  const last = stops.length - 1;
+  while (limit < stops[last] && amountIndex < posting.amounts.length) {
+    // The last stop the row reaches: a wide character can lie across `limit`.
+    // No character takes less than a column, so none is past that index.
+    let stop = Math.min(Math.floor(limit), last);
+    while (stops[stop] > limit) stop--;
+    // A row takes one character even if that is wider, as a tab can be.
+    if (stops[stop] <= lineStart) stop++;
+    // Monaco wraps at the last word break it can reach, or at that stop when
+    // the run of padding offers no break that fits.
     const breakAt =
       posting.breaks.find(
         (point) =>
           point > lineStart &&
           point <= limit &&
           limit - point < continuationWidth,
-      ) ?? limit;
+      ) ?? stops[stop];
     while (amountIndex < posting.amounts.length) {
       const amount = posting.amounts[amountIndex];
       if (breakAt <= amount.start) break;
@@ -175,13 +199,15 @@ export function choosePostingWrap(
     }))
     .filter((posting) => posting.amounts.length > 0);
   if (!fitting.length) return defaultPostingWrap;
-  const countSplits = (width: number, indent: Indent) => {
+  /** Stops counting past `most`: such a wrap is not taken anyway. */
+  const countSplits = (width: number, indent: Indent, most: number) => {
     let total = 0;
     let units = 0;
     for (const posting of fitting) {
       const splits = countPostingSplits(posting, width, indent, tabSize);
       total += splits.total;
       units += splits.units;
+      if (total > most) break;
     }
     return { total, units };
   };
@@ -194,13 +220,14 @@ export function choosePostingWrap(
     for (const amount of posting.amounts) {
       minFit = Math.max(minFit, requiredWidth(amount, posting.indent));
       if (amount.numberEnd <= viewportColumn && viewportColumn < amount.end) {
-        padding = Math.min(padding, amount.start - 1);
+        // Monaco takes whole columns only.
+        padding = Math.min(padding, Math.ceil(amount.start) - 1);
       }
     }
   }
   if (padding > 0 && padding < viewportColumn) {
     for (const indent of indents) {
-      if (countSplits(padding, indent).total === 0) {
+      if (countSplits(padding, indent, 0).total === 0) {
         return {
           wordWrap: "bounded",
           wordWrapColumn: padding,
@@ -214,7 +241,7 @@ export function choosePostingWrap(
   let fewest = { total: Infinity, units: Infinity };
   for (let width = viewportColumn; width >= minFit; width--) {
     for (const indent of indents) {
-      const splits = countSplits(width, indent);
+      const splits = countSplits(width, indent, fewest.total);
       if (
         splits.total > fewest.total ||
         (splits.total === fewest.total && splits.units >= fewest.units)

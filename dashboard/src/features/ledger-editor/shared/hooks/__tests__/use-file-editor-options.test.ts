@@ -4,13 +4,23 @@ import { useFileEditorOptions } from "../use-file-editor-options";
 
 const { matchMedia } = window;
 
-function postingModel(lines: string[]) {
+const monaco = { editor: { EditorOption: { fontInfo: 59 } } } as never;
+
+/** An editor on `lines`, in a font that draws a wide character `wide` px. */
+function postingModel(lines: string[], wide = () => 13) {
   return {
     getModel: () => ({
       getLanguageId: () => "beancount",
       getLinesContent: () => lines,
       getOptions: () => ({ tabSize: 2 }),
     }),
+    getOption: (option: number) =>
+      option === 59
+        ? {
+            typicalHalfwidthCharacterWidth: 8,
+            typicalFullwidthCharacterWidth: wide(),
+          }
+        : undefined,
   };
 }
 
@@ -66,7 +76,7 @@ describe("useFileEditorOptions", () => {
         relayout = listener;
       },
     };
-    act(() => result.current.watchWidth(editor as never));
+    act(() => result.current.watchWidth(editor as never, monaco));
     const wrapAt = (width: number) => {
       columns = width;
       act(() => relayout());
@@ -92,7 +102,7 @@ describe("useFileEditorOptions", () => {
       ...postingModel([line]),
       getLayoutInfo: () => ({ viewportColumn: columns }),
     };
-    act(() => result.current.watchWidth(editor as never));
+    act(() => result.current.watchWidth(editor as never, monaco));
     expect(result.current.options.wordWrap).toBe(wrap);
     if (wrap === "on") {
       expect(result.current.options.wrappingIndent).toBe("same");
@@ -110,7 +120,7 @@ describe("useFileEditorOptions", () => {
         changed = listener;
       },
     };
-    act(() => result.current.watchWidth(editor as never));
+    act(() => result.current.watchWidth(editor as never, monaco));
     expect(result.current.options.wordWrap).toBe("on");
     lines[0] = "  Assets:Cash                -60.00 USD";
     await act(async () => {
@@ -118,6 +128,31 @@ describe("useFileEditorOptions", () => {
       await new Promise(requestAnimationFrame);
     });
     expect(result.current.options.wordWrap).toBe("bounded");
+  });
+
+  it("follows the width the font gives a wide character", () => {
+    const { result } = renderHook(() => useFileEditorOptions("beancount"));
+    let wide = 16;
+    let relayout = () => {};
+    const line = "  Expenses:Food:커피전문점".padEnd(48) + "502.82 USD";
+    const editor = {
+      ...postingModel([line], () => wide),
+      getLayoutInfo: () => ({ viewportColumn: 60 }),
+      onDidLayoutChange: (listener: () => void) => {
+        relayout = listener;
+      },
+    };
+    // The number starts at column 53, then at 51.1 in the other font.
+    act(() => result.current.watchWidth(editor as never, monaco));
+    expect(result.current.options.wordWrapColumn).toBe(52);
+    wide = 13;
+    act(() => relayout());
+    expect(result.current.options.wordWrapColumn).toBe(51);
+  });
+
+  it("never wraps a ledger beside a Chinese character, but does prose", () => {
+    expect(optionsOn(390, false).wordBreak).toBe("keepAll");
+    expect(optionsOn(390, false, "markdown").wordBreak).toBeUndefined();
   });
 
   it("wraps only at spaces, so never inside an amount", () => {
