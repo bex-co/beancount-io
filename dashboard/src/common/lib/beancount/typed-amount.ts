@@ -105,12 +105,13 @@ export function parseTypedAmount(
   text: string,
   commaDecimal: boolean,
 ): TypedAmount {
-  let value = text.trim();
+  // Direction marks a right-to-left keyboard or paste leaves around the
+  // sign are not part of the number, as mobile strips them. They come out
+  // before the trim, so whitespace beside one (a paste's trailing space
+  // after the mark) is trimmed with it instead of stranding the number.
+  let value = text.replace(/[\u200e\u200f\u061c]/g, "").trim();
   if (!value) return { kind: "empty" };
   value = value
-    // Direction marks a right-to-left keyboard or paste leaves around the
-    // sign are not part of the number, as mobile strips them.
-    .replace(/[\u200e\u200f\u061c]/g, "")
     .replace(OTHER_KEYBOARD_DIGIT, (digit) => {
       const code = digit.codePointAt(0) as number;
       return String(code - DIGIT_ZEROS.find((zero) => code - zero < 10)!);
