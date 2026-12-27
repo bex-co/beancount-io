@@ -35,8 +35,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # A comment may say uses: actions/checkout@v4 or npx eas-cli@16.
+      # A comment may say uses: actions/checkout@v4, npx eas-cli@16 or yarn install.
       - uses: actions/checkout@{SHA} # v4.4.0
+      - uses: actions/setup-node@{SHA} # v7.2.0
+        with:
+          cache: yarn
+      - run: yarn install --frozen-lockfile
       - run: npm test
       - name: Tool
         run: |
@@ -54,6 +58,27 @@ jobs:
       - run: gh release create v1
 """
 WORKFLOW_PATH = ".github/workflows/ci.yml"
+DOCKERFILE = """FROM node:22-alpine
+RUN apk add --no-cache git yarn
+COPY package.json yarn.lock ./
+RUN corepack enable && yarn install --frozen-lockfile && \\
+    yarn cache clean
+CMD ["yarn", "start"]
+"""
+DOCKERFILE_PATH = "backend-cluster/backend-v2/Dockerfile"
+CLAWHUB_PATH = ".github/workflows/publish-clawhub.yml"
+CLAWHUB = """name: Publish
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    steps:
+      - name: Install the ClawHub CLI
+        run: npm install --global "clawhub@$CLAWHUB_VERSION"
+"""
 
 CLEAN = {
     WORKFLOW_PATH: WORKFLOW,
@@ -63,8 +88,13 @@ CLEAN = {
     "dashboard/src/b.ts": "export const b = 1;\n",
     "dashboard/tsconfig.json": '{\n  // comment\n  "compilerOptions": {"paths": {"@/*": ["./src/*"]}},\n  "include": ["src"],\n}\n',
     "backend-cluster/ledger/package.json": json.dumps({"dependencies": {"@rustledger/wasm": "1.0.0"}}),
+    "backend-cluster/ledger/yarn.lock": "",
     "backend-cluster/ledger/src/engine.ts": "import wasm from '@rustledger/wasm';\n",
     "backend-cluster/backend-v2/package.json": json.dumps({"dependencies": {"express": "5"}}),
+    "backend-cluster/backend-v2/yarn.lock": "",
+    DOCKERFILE_PATH: DOCKERFILE,
+    "backend-cluster/idl/gitea-cli/package.json": json.dumps({"dependencies": {"commander": "12"}}),
+    CLAWHUB_PATH: CLAWHUB,
     "docs/guide.md": "See [the doc](./other.md) and `.internal/qa-2026/` for scratch.\n",
     "docs/adrs/README.md": ADR_README,
     "docs/adrs/ADR001-cli-one.md": "# One\n\n- Status: Done\n- Status notes: shipped\n",
@@ -166,7 +196,7 @@ class RepoRulesTest(unittest.TestCase):
     def test_write_token_with_npm_code_fails(self) -> None:
         self.assertWorkflowFails("gh release create v1", "npx release-tool", "job 'tag' runs npx with a write token")
         self.assertWorkflowFails(
-            "\npermissions:\n  contents: read\n", "\npermissions:\n  contents: write\n", "job 'build' runs npm with a write token"
+            "\npermissions:\n  contents: read\n", "\npermissions:\n  contents: write\n", "job 'build' runs yarn with a write token"
         )
 
     def test_unverified_download_fails(self) -> None:
@@ -180,6 +210,39 @@ class RepoRulesTest(unittest.TestCase):
         self.assertWorkflowFails("npx eas-cli@16.32.0", "npx eas-cli@16", "eas-cli@16 floats")
         files = dict(CLEAN, **{"mobile/deploy.sh": 'EAS_CLI="eas-cli@latest"\n'})
         self.assertFails(rules.run(self.repo(files)), "mobile/deploy.sh: eas-cli@latest floats")
+
+    def test_package_without_lockfile_fails(self) -> None:
+        files = {k: v for k, v in CLEAN.items() if k != "backend-cluster/backend-v2/yarn.lock"}
+        errors = rules.run(self.repo(files))
+        self.assertFails(errors, "backend-cluster/backend-v2/package.json: has no lockfile beside it")
+        self.assertEqual(len(errors), 1, errors)
+        files = dict(CLEAN, **{"backend-cluster/idl/new-cli/package.json": "{}"})
+        self.assertFails(rules.run(self.repo(files)), "idl/new-cli/package.json: has no lockfile")
+
+    def test_unfrozen_install_fails(self) -> None:
+        frozen = "yarn install --frozen-lockfile"
+        for command in ("yarn install", "yarn", "yarn --silent", "yarn add left-pad --frozen-lockfile", "yarn global add x",
+                        "npm install", "npm i --no-audit", "npm install --global tool@1", "pnpm install", "bun i",
+                        "cd sub && CI=1 npx yarn install --prefer-offline"):
+            self.assertWorkflowFails(frozen, command, "installs without holding to a lockfile")
+        for command in ("yarn install --immutable", "npm ci", "pnpm install --frozen-lockfile", "yarn test", "npx tsc"):
+            errors = rules.run(self.repo(dict(CLEAN, **{WORKFLOW_PATH: WORKFLOW.replace(frozen, command)})))
+            self.assertEqual(errors, [], command)
+
+    def test_unfrozen_install_in_dockerfile_fails(self) -> None:
+        # A continued line is one command: the flag after the break still counts.
+        for old, new in (("yarn install --frozen-lockfile", "yarn install"), (" --frozen-lockfile", " \\\n    --network-timeout 1")):
+            files = dict(CLEAN, **{DOCKERFILE_PATH: DOCKERFILE.replace(old, new)})
+            self.assertFails(rules.run(self.repo(files)), f"{DOCKERFILE_PATH}: 'yarn install")
+        continued = DOCKERFILE.replace(" --frozen-lockfile", " \\\n    --frozen-lockfile")
+        self.assertEqual(rules.run(self.repo(dict(CLEAN, **{DOCKERFILE_PATH: continued}))), [])
+
+    def test_unfrozen_install_exception_is_narrow(self) -> None:
+        # The ClawHub workflow may run only its global install, and no other file may run that.
+        files = dict(CLEAN, **{CLAWHUB_PATH: CLAWHUB.replace('--global "clawhub', '"clawhub')})
+        self.assertFails(rules.run(self.repo(files)), f"{CLAWHUB_PATH}: 'npm install \"clawhub")
+        files = dict(CLEAN, **{".github/workflows/publish-other.yml": CLAWHUB})
+        self.assertFails(rules.run(self.repo(files)), "publish-other.yml: 'npm install --global")
 
     def heading_errors(self, files: dict[str, str]) -> list[str]:
         return rules.run(self.repo(dict(CLEAN, **files)))

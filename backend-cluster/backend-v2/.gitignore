@@ -57,9 +57,8 @@ dump.rdb
 .yarn/
 fava-client.json
 .promptfoo/
-# Lock files are intentionally NOT committed - do not add them
+# yarn.lock is committed: installs are frozen to it. Other managers' lockfiles stay out.
 package-lock.json
-yarn.lock
 pnpm-lock.yaml
 bun.lock
 bun.lockb

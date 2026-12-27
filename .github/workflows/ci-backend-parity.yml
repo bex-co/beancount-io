@@ -57,8 +57,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      # backend-v2 uses Yarn Classic and has no tracked lockfile yet.
-      - run: yarn install
+      - run: yarn install --frozen-lockfile
       - run: yarn typecheck
       # ESLint without --fix, so CI reports instead of rewriting (`yarn lint`
       # fixes). Includes the GraphQL access-decorator rule.

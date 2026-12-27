@@ -21,6 +21,10 @@ instruction. Run from anywhere: `python3 scripts/check-repo-rules.py`.
 6. Heading links resolve: a Markdown link to `#heading`, in the same file or
    another tracked one, names an anchor GitHub generates or an explicit `id`.
    The `.pm/` board is exempt: its closed items describe the tree of their day.
+7. Installs are locked: every package.json has a lockfile beside it, and every
+   yarn, npm, pnpm or bun install in a workflow, composite action or Dockerfile
+   is frozen to it (`--frozen-lockfile`, `--immutable` or `npm ci`). The
+   exceptions are named in UNLOCKED_PACKAGES and UNFROZEN_INSTALLS.
 """
 
 from __future__ import annotations
@@ -71,6 +75,26 @@ DOWNLOAD = re.compile(r"(?<![\w./-])(?:curl|wget)\s")
 UNPACK = re.compile(r"(?<![\w./-])(?:tar|unzip)\s")
 VERIFY = re.compile(r"\bsha256sum\s+(?:-c|--check)\b|\bshasum\s+-a\s*256\s+(?:-c|--check)\b|\bcosign\s+verify-blob\b")
 EAS_CLI = re.compile(r"\beas-cli@([^\s'\"]+)")
+LOCKFILES = ("yarn.lock", "package-lock.json", "pnpm-lock.yaml", "bun.lock", "bun.lockb")
+# The idl CLIs are generated clients a developer runs from a checkout; no
+# workflow or image installs them.
+UNLOCKED_PACKAGES = (
+    "backend-cluster/idl/backend-v2-admin-cli",
+    "backend-cluster/idl/beancount-ledger-cli",
+    "backend-cluster/idl/gitea-cli",
+)
+# File -> the one unfrozen install it may run. The ClawHub publisher installs
+# its pinned CLI globally, so that CLI's own dependencies still float.
+UNFROZEN_INSTALLS = {".github/workflows/publish-clawhub.yml": "npm install --global"}
+DOCKERFILE = re.compile(r"(?:^|/)(?:Dockerfile(?:\.[^/]+)?|[^/]+\.[Dd]ockerfile)$")
+COMMAND_BREAK = re.compile(r"\n|&&|\|\||[;|]")
+# A package manager in command position: a line, a 'run:' value or a RUN
+# instruction, after any VAR=value, sudo, corepack or npx.
+PACKAGE_MANAGER = re.compile(
+    r"^\s*(?:-\s+)?(?:run:\s*(?:[|>][-+]?\s*)?|RUN\s+)?(?:\w+=\S*\s+|sudo\s+|corepack\s+|npx\s+)*"
+    r"((?:npm|yarn|pnpm|bun)(?![\w.-]).*)"
+)
+FROZEN = ("--frozen-lockfile", "--immutable")
 LINK_TARGET = re.compile(r"\]\(\s*<?([^)\s>]+)")
 MARKDOWN = (".md", ".mdx")
 REPO_URL = re.compile(r"https://github\.com/bex-co/beancount-io(?:/blob/main/([^#]+))?/?(?=#)")
@@ -348,6 +372,55 @@ def check_ci_inputs(root: Path, files: list[str], errors: list[str]) -> None:
                     )
 
 
+def unfrozen_install(command: str) -> bool:
+    """Whether one shell command installs packages without holding to a lockfile."""
+    tool, _, rest = command.partition(" ")
+    args = rest.split()
+    subcommand = next((a for a in args if not a.startswith("-")), None)
+    if tool == "npm":
+        return subcommand in ("install", "i", "add")
+    if subcommand in ("add", "global"):
+        return True
+    if subcommand in ("install", "i") or (tool == "yarn" and subcommand is None):
+        return not any(a in FROZEN for a in args)
+    return False
+
+
+def check_locked_installs(root: Path, files: list[str], errors: list[str]) -> None:
+    present = set(files)
+    for path in files:
+        if os.path.basename(path) != "package.json" or "node_modules/" in path:
+            continue
+        package = os.path.dirname(path)
+        if package in UNLOCKED_PACKAGES or any(os.path.join(package, lock) in present for lock in LOCKFILES):
+            continue
+        errors.append(
+            f"{path}: has no lockfile beside it, so every install resolves whatever versions are newest. "
+            "Run the package's install and commit the lockfile it writes (yarn.lock for Yarn)."
+        )
+    for path in files:
+        if not (WORKFLOW.match(path) or os.path.basename(path) in ("action.yml", "action.yaml") or DOCKERFILE.search(path)):
+            continue
+        try:
+            text = (root / path).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        # Drop comments, then join continued lines so a command is one piece.
+        text = re.sub(r"(?:^|(?<=\s))#.*", "", text, flags=re.MULTILINE).replace("\\\n", " ")
+        for piece in COMMAND_BREAK.split(text):
+            found = PACKAGE_MANAGER.search(piece)
+            if not found:
+                continue
+            command = " ".join(found.group(1).split())
+            allowed = UNFROZEN_INSTALLS.get(path)
+            if unfrozen_install(command) and not (allowed and command.startswith(allowed)):
+                errors.append(
+                    f"{path}: '{command}' installs without holding to a lockfile, so it resolves whatever versions "
+                    "are newest. Install from the committed lockfile: 'yarn install --frozen-lockfile' (Yarn 1), "
+                    "'yarn install --immutable' (Yarn 2+) or 'npm ci'."
+                )
+
+
 def blank(match: re.Match[str]) -> str:
     """The match as spaces, so line numbers after it still hold."""
     return re.sub(r"[^\n]", " ", match.group(0))
@@ -459,6 +532,7 @@ CHECKS = (
     check_adrs,
     check_ci_inputs,
     check_heading_links,
+    check_locked_installs,
 )
 
 
@@ -476,7 +550,7 @@ def main() -> int:
         print(f"FAIL: {error}", file=sys.stderr)
     if errors:
         return 1
-    print("OK: package boundaries, GPL containment, scratch, ADR index, CI inputs, heading links")
+    print("OK: package boundaries, GPL containment, scratch, ADR index, CI inputs, heading links, locked installs")
     return 0
 
 

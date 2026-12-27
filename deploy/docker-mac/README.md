@@ -122,9 +122,6 @@ point), not in Gitea. It is off by default. To enable:
 
 ## Caveats
 
-- `backend-cluster/backend-v2` intentionally does not commit its `yarn.lock` (see its
-  `.gitignore`). A local checkout that has run `yarn install` bakes that
-  lockfile into the image; a fresh clone resolves dependencies unpinned.
 - AI features need `ANTHROPIC_API_KEY` (or `OPENAI_API_KEY`); unset, the
   server still boots and AI calls fail with a clear "LLM is not configured"
   error. The `bea ask` model proxy needs `OPENAI_API_KEY` (and honours

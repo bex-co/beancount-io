@@ -37,8 +37,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      # backend-v2 uses Yarn Classic and has no tracked lockfile yet.
-      - run: yarn install
+      - run: yarn install --frozen-lockfile
       # The suites start postgres:17-alpine and redis:7-alpine through
       # Testcontainers on the runner's Docker, and the PostgreSQL ones apply the
       # drizzle migrations themselves, so no service container or connection env

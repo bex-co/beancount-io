@@ -146,11 +146,13 @@ git clone git@github.com:bex-co/beancount-io.git
 cd beancount-io/backend-cluster/backend-v2
 ```
 
-2. Install dependencies:
+2. Install dependencies from the committed `yarn.lock` (Yarn 1):
 
 ```bash
-yarn install
+yarn install --frozen-lockfile
 ```
+
+The Docker image and CI install the same way, so a dependency change commits the `yarn.lock` that `yarn add`, `yarn upgrade` or `yarn install` writes.
 
 3. Set up environment variables:
 
