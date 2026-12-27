@@ -137,7 +137,9 @@ function walkOrder(left: readonly string[], right: readonly string[]): number {
  * their dated files share {@link MAX_DISCOVERED_DOCUMENTS}, and their errors
  * are listed as the plugin passes list theirs ({@link errorBudget}): repeated
  * or nested roots would otherwise multiply the documents and errors without
- * bound.
+ * bound. The repository's paths are read once for all roots
+ * ({@link datedFolders}): read again for each root, 64 nested roots over a
+ * large tree of files that are no root's documents took half a minute.
  */
 export function discoverDocuments(
   directives: readonly DirectiveJson[],
@@ -169,6 +171,11 @@ export function discoverDocuments(
   }
   // Sorted, a root's paths lie together: each root reads only its own.
   const paths = repoPaths.map(normalize).sort();
+  const folders = datedFolders(
+    paths,
+    accounts,
+    roots.map(({ root }) => depthOf(root)),
+  );
   const found: DirectiveJson[] = [];
   const errors = errorBudget();
   // Listed whatever the budget: each says where discovery stopped.
@@ -180,7 +187,7 @@ export function discoverDocuments(
     if (left < 0) break;
     let dated = walked.get(root);
     if (dated === undefined) {
-      dated = datedFiles(root, paths, accounts);
+      dated = datedFiles(root, paths, folders);
       walked.set(root, dated);
     }
     if (dated === null) {
@@ -270,37 +277,121 @@ export function discoverDocuments(
   };
 }
 
+/** What a path under `root` starts with: nothing under the repository's top. */
+const prefixOf = (root: string) =>
+  root === "." || root === "" ? "" : `${root}/`;
+
+/** How many folders `root` names. */
+const depthOf = (root: string) =>
+  prefixOf(root) === "" ? 0 : root.split("/").length;
+
 /**
- * The dated files under `root` that name an account of `accounts`, in the
- * order `account.walk` finds them, or `null` when no path is or lies under
- * `root`.
+ * Accounts by their names, last first, as a folder is read from its deepest
+ * name up: `named` where some account's first name is reached.
+ */
+interface AccountNames {
+  named: boolean;
+  readonly above: Map<string, AccountNames>;
+}
+
+function accountNames(accounts: ReadonlySet<string>): AccountNames {
+  const names: AccountNames = { named: false, above: new Map() };
+  for (const account of accounts) {
+    let node = names;
+    for (const name of account.split(":").reverse()) {
+      let next = node.above.get(name);
+      if (next === undefined) {
+        next = { named: false, above: new Map() };
+        node.above.set(name, next);
+      }
+      node = next;
+    }
+    node.named = true;
+  }
+  return names;
+}
+
+/**
+ * The folders of the sorted `paths` that hold dated files, read once for
+ * every root: `folders` in path order, so the ones under a root lie together;
+ * `files`, each one's dated files; and, for each root depth of `depths`,
+ * `named` marks the folders whose names from that depth down, NFKC-normalized
+ * and joined with `:`, are an account of `accounts`. A folder is normalized
+ * name by name, which reads it as normalizing the joined names would: NFKC
+ * never reaches across a `:`.
+ */
+function datedFolders(
+  paths: readonly string[],
+  accounts: ReadonlySet<string>,
+  depths: readonly number[],
+) {
+  const filesIn = new Map<string, string[]>();
+  for (const path of paths) {
+    const slash = path.lastIndexOf("/");
+    // A file outside any folder names no account.
+    if (slash < 0 || !DATED.test(path.slice(slash + 1))) continue;
+    const folder = path.slice(0, slash);
+    const files = filesIn.get(folder);
+    if (files === undefined) filesIn.set(folder, [path]);
+    else files.push(path);
+  }
+  const folders = [...filesIn.keys()].sort();
+  const named = new Map(
+    depths.map((depth) => [depth, new Uint8Array(folders.length)]),
+  );
+  const tree = accountNames(accounts);
+  folders.forEach((folder, at) => {
+    const names = folder.split("/");
+    let node: AccountNames | undefined = tree;
+    for (let depth = names.length - 1; depth >= 0; depth -= 1) {
+      for (const name of names[depth]!.normalize("NFKC").split(":").reverse()) {
+        node = node?.above.get(name);
+      }
+      if (node === undefined) break;
+      const marks = named.get(depth);
+      if (node.named && marks !== undefined) marks[at] = 1;
+    }
+  });
+  return {
+    folders,
+    files: folders.map((folder) => filesIn.get(folder)!),
+    named,
+  };
+}
+
+/**
+ * The dated files under `root` that name an account, in the order
+ * `account.walk` finds them, or `null` when no path is or lies under `root`.
  */
 function datedFiles(
   root: string,
   paths: readonly string[],
-  accounts: ReadonlySet<string>,
+  { folders, files, named }: ReturnType<typeof datedFolders>,
 ) {
-  const prefix = root === "." || root === "" ? "" : `${root}/`;
-  const under: string[] = [];
-  for (
-    let at = firstFrom(paths, prefix);
-    paths[at]?.startsWith(prefix) === true;
-    at += 1
+  const prefix = prefixOf(root);
+  if (
+    paths[firstFrom(paths, prefix)]?.startsWith(prefix) !== true &&
+    paths[firstFrom(paths, root)] !== root
   ) {
-    under.push(paths[at]!);
-  }
-  if (under.length === 0 && paths[firstFrom(paths, root)] !== root) {
     return null;
   }
-  const dated = under.flatMap((path) => {
-    const parts = path.slice(prefix.length).split("/");
-    const file = parts.at(-1)!;
-    const account = parts.slice(0, -1).join(":").normalize("NFKC");
-    const date = DATED.exec(file);
-    return date !== null && accounts.has(account)
-      ? [{ path, parts, file, account, date }]
-      : [];
-  });
+  const marks = named.get(depthOf(root))!;
+  const dated = [];
+  for (
+    let at = firstFrom(folders, prefix);
+    folders[at]?.startsWith(prefix) === true;
+    at += 1
+  ) {
+    if (marks[at] !== 1) continue;
+    const account = folders[at]!.slice(prefix.length)
+      .replaceAll("/", ":")
+      .normalize("NFKC");
+    for (const path of files[at]!) {
+      const parts = path.slice(prefix.length).split("/");
+      const file = parts.at(-1)!;
+      dated.push({ path, parts, file, account, date: DATED.exec(file)! });
+    }
+  }
   dated.sort((a, b) => walkOrder(a.parts, b.parts));
   return dated;
 }

@@ -9,6 +9,7 @@ import {
 import { MAX_PLUGIN_ERRORS } from "../plugins";
 import { entryDocumentFiles } from "../document-files";
 import { isGeneratedDirective } from "../plugins/provenance";
+import { scaled } from "./growth";
 
 /**
  * w21/738: `option "documents"` discovery never ran (the engine has no
@@ -186,6 +187,33 @@ describe("the documents folder, read as stock's find_documents reads it", () => 
         account: "Expenses:Transport",
         path: transport,
       },
+    ]);
+  });
+
+  it("files a folder under each nested root whose names below it are an account", () => {
+    const bank = "docs/Assets/Bank/2026-01-05.a.pdf";
+    const colon = "docs/Assets:Bank/2026-01-06.b.pdf";
+    const fullWidth = "docs/Assets\uFF1ABank/2026-01-07.c.pdf";
+    const { documents, errors } = discover(
+      [bank, colon, fullWidth],
+      opens("Assets:Bank", "Bank"),
+      ["docs/Assets", "docs", "."]
+        .map((root) => `option "documents" "${root}"\n`)
+        .join(""),
+    );
+    expect(errors).toEqual([]);
+    // From `.`, each folder reads `docs:…`, which no entry names; a `:` in a
+    // folder's name, or one NFKC makes of U+FF1A, divides it as `/` does.
+    expect(
+      documents.map(
+        (document) =>
+          document.type === "document" && [document.account, document.path],
+      ),
+    ).toEqual([
+      ["Bank", bank],
+      ["Assets:Bank", bank],
+      ["Assets:Bank", colon],
+      ["Assets:Bank", fullWidth],
     ]);
   });
 
@@ -680,6 +708,34 @@ describe("a documents root named more than once, or past the limits", () => {
     expect(errors.map((error) => error.code)).toEqual([
       "TS_DOCUMENTS_ROOTS_LIMIT",
     ]);
+  });
+
+  it("reads the repository once for all its roots, not once for each", async () => {
+    // `.`, `Assets`, `Assets/Assets`, …: every file lies under every root, in
+    // a folder that names no account, so none spends the document limit. Read
+    // again for each root, 16 times the roots over 16 times the files took 80
+    // to 160 times as long, and 64 roots over 100,000 files over 10 s.
+    const nested = (depth: number) =>
+      Array.from({ length: depth }, () => "Assets").join("/") || ".";
+    const deepest = nested(MAX_DOCUMENTS_ROOTS - 1);
+    const { value, ms, limit } = await scaled(100_000, (size) =>
+      discover(
+        [
+          "main.beancount",
+          ...Array.from(
+            { length: size },
+            (_, at) => `${deepest}/Folder${at % 500}/2024-01-01.file-${at}.pdf`,
+          ),
+        ],
+        undefined,
+        Array.from(
+          { length: (size * MAX_DOCUMENTS_ROOTS) / 100_000 },
+          (_, depth) => `option "documents" "${nested(depth)}"\n`,
+        ).join(""),
+      ),
+    );
+    expect(ms).toBeLessThan(limit);
+    expect(value).toEqual({ documents: [], errors: [], reported: new Set() });
   });
 
   it(`lists at most ${MAX_PLUGIN_ERRORS} of its errors, and counts the rest in the last`, () => {
