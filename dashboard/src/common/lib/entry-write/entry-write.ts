@@ -83,9 +83,9 @@ export function newRequestId(): string {
 type SentOpens = { opens: readonly AddEntryInput[]; unsettled: boolean };
 
 /**
- * The refusals an entry gets once the server has looked for the earlier try
- * under its id, so they settle that one too. Any other can come before the
- * look: an ended session, a rate limit, a proxy's 4xx.
+ * The refusals an entry or a new ledger gets once the server has looked for the
+ * earlier try under its id, so they settle that one too. Any other can come
+ * before the look: an ended session, a rate limit, a proxy's 4xx.
  */
 const SETTLING_REFUSALS: ReadonlySet<unknown> = new Set([
   "BAD_USER_INPUT",
@@ -96,20 +96,22 @@ const SETTLING_REFUSALS: ReadonlySet<unknown> = new Set([
   "VALIDATION_FAILED",
 ]);
 
+/** Whether a refused write says that no earlier try under its id was made. */
+export function settlesEarlierTry(error: unknown): boolean {
+  return (
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.some(({ extensions }) =>
+      SETTLING_REFUSALS.has(extensions?.code),
+    )
+  );
+}
+
 /** Whether a save that threw `error` may have landed, or may still. */
 function isUnsettled(error: unknown, wasUnsettled: boolean): boolean {
   if (error instanceof EntryWriteMaybeSavedError || mayHaveBeenWritten(error)) {
     return true;
   }
-  return (
-    wasUnsettled &&
-    !(
-      CombinedGraphQLErrors.is(error) &&
-      error.errors.some(({ extensions }) =>
-        SETTLING_REFUSALS.has(extensions?.code),
-      )
-    )
-  );
+  return wasUnsettled && !settlesEarlierTry(error);
 }
 
 /** What the hook knows of the entry being saved, until a save is answered. */

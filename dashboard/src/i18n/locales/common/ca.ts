@@ -1147,6 +1147,12 @@ const caCommon: Record<string, TranslationEntry> = {
     description:
       "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
+  "common.errors.ledgerCreateUnconfirmed": {
+    message:
+      "El servidor no ha confirmat el llibre nou. Torneu a triar «Crear llibre»; no es crearà dues vegades.",
+    description:
+      "Shown when no answer came back to a new ledger, which may exist: creating it again opens it. Names the button of page.dashboard.createLedger",
+  },
   "common.errors.conflict": {
     message:
       "Aquest canvi entra en conflicte amb l'estat actual. Actualitzeu la pàgina i torneu-ho a provar.",

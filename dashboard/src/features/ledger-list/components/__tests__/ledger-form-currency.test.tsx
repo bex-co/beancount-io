@@ -6,7 +6,8 @@ import { GetCurrentUserDocument, LedgerTemplate } from "@/graphql/definitions";
 import * as apolloClient from "@apollo/client/react";
 import { createMockQueryResult } from "@/test/apollo-test-utils";
 
-vi.mock("@apollo/client/react", () => ({
+vi.mock("@apollo/client/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@apollo/client/react")>()),
   useQuery: vi.fn(),
 }));
 

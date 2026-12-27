@@ -1107,6 +1107,12 @@ const koCommon: Record<string, TranslationEntry> = {
     description:
       "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
+  "common.errors.ledgerCreateUnconfirmed": {
+    message:
+      "서버에서 새 장부가 만들어졌는지 확인하지 못했습니다. “장부 만들기”를 다시 선택하세요. 두 번 만들어지지 않습니다.",
+    description:
+      "Shown when no answer came back to a new ledger, which may exist: creating it again opens it. Names the button of page.dashboard.createLedger",
+  },
   "common.errors.conflict": {
     message:
       "이 변경 사항이 현재 상태와 충돌합니다. 페이지를 새로 고친 후 다시 시도하세요.",

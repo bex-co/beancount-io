@@ -1149,6 +1149,12 @@ const frCommon: Record<string, TranslationEntry> = {
     description:
       "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
+  "common.errors.ledgerCreateUnconfirmed": {
+    message:
+      "Le serveur n’a pas confirmé le nouveau grand livre. Choisissez à nouveau « Créer un grand livre ». Il ne sera pas créé deux fois.",
+    description:
+      "Shown when no answer came back to a new ledger, which may exist: creating it again opens it. Names the button of page.dashboard.createLedger",
+  },
   "common.errors.conflict": {
     message:
       "Cette modification est en conflit avec l'état actuel. Veuillez actualiser la page et réessayer.",

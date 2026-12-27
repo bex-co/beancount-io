@@ -1129,6 +1129,12 @@ const nlCommon: Record<string, TranslationEntry> = {
     description:
       "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
+  "common.errors.ledgerCreateUnconfirmed": {
+    message:
+      "De server heeft het nieuwe grootboek niet bevestigd. Kies opnieuw ‘Grootboek aanmaken’; het wordt niet twee keer aangemaakt.",
+    description:
+      "Shown when no answer came back to a new ledger, which may exist: creating it again opens it. Names the button of page.dashboard.createLedger",
+  },
   "common.errors.conflict": {
     message:
       "Deze wijziging conflicteert met de huidige status. Vernieuw de pagina en probeer het opnieuw.",

@@ -1145,6 +1145,12 @@ const ptCommon: Record<string, TranslationEntry> = {
     description:
       "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
+  "common.errors.ledgerCreateUnconfirmed": {
+    message:
+      "O servidor não confirmou o novo livro-razão. Escolha “Criar livro-razão” novamente; ele não será criado duas vezes.",
+    description:
+      "Shown when no answer came back to a new ledger, which may exist: creating it again opens it. Names the button of page.dashboard.createLedger",
+  },
   "common.errors.conflict": {
     message:
       "Esta alteração entra em conflito com o estado atual. Atualize a página e tente novamente.",

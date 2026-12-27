@@ -2,7 +2,9 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import WelcomePage from "../index";
 
-vi.mock("@apollo/client/react", () => ({
+vi.mock("@apollo/client/react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@apollo/client/react")>()),
+  useApolloClient: vi.fn(),
   useMutation: () => [vi.fn(), { loading: false }],
   useQuery: () => ({
     data: {

@@ -1,5 +1,6 @@
 import { EntryWriteMaybeSavedError } from "@/common/lib/entry-write/entry-write-maybe-saved-error";
 import { useCallback, useContext, useEffect, useRef } from "react";
+import { LedgerCreateUnconfirmedError } from "./ledger-create-unconfirmed-error";
 import { storeCopy } from "@/common/lib/subscription/store-copy";
 import { formatLedgerSize, KB } from "@/common/lib/format/format-ledger-size";
 import {
@@ -171,6 +172,10 @@ export function getErrorMessageKey(
   // A retry-safe write still in progress after every retry (w3-routine/m61).
   if (error instanceof EntryWriteMaybeSavedError) {
     return "common.errors.entryMaybeSaved";
+  }
+
+  if (error instanceof LedgerCreateUnconfirmedError) {
+    return "common.errors.ledgerCreateUnconfirmed";
   }
 
   // A feature this deployment's operator has not set up. Its REST form

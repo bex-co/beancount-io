@@ -1086,6 +1086,11 @@ const zhCommon: Record<string, TranslationEntry> = {
     description:
       "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
+  "common.errors.ledgerCreateUnconfirmed": {
+    message: "服务器未确认新账本。请再次选择“创建账本”，不会重复创建。",
+    description:
+      "Shown when no answer came back to a new ledger, which may exist: creating it again opens it. Names the button of page.dashboard.createLedger",
+  },
   "common.errors.conflict": {
     message: "此更改与当前状态冲突，请刷新页面后重试。",
     description:
