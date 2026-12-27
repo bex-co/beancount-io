@@ -22,6 +22,11 @@ const HERO_SITES = [
     tag: "<RollingAmount",
     usage: "style={styles.headline}",
   },
+  {
+    file: "screens/receipt-capture-screen/reveal-view.tsx",
+    tag: "<Text",
+    usage: "style={styles.amount}",
+  },
 ];
 
 const read = (file: string) =>

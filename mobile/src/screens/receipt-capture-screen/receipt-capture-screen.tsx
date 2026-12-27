@@ -29,7 +29,14 @@ import { useRequesterLimitOffer } from "@/screens/plan-screen/use-plan-offer";
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: CHROME.background },
-  ledger: { position: "absolute", left: 16, right: 16, alignItems: "center" },
+  ledger: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    alignItems: "center",
+    // The least gap to a state that starts below the name.
+    paddingBottom: 12,
+  },
   ledgerName: {
     color: CHROME.pillText,
     backgroundColor: CHROME.pillFill,
@@ -63,6 +70,11 @@ const ReceiptCaptureScreenImpl = () => {
   const { t, locale } = useTranslations();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // The ledger's name stands under the camera's row of controls, in the same
+  // place over every state; a state that is all text starts below it.
+  const nameTop = insets.top + 12 + CONTROL_SIZE + 12;
+  const [nameHeight, setNameHeight] = useState(0);
+  const contentTop = nameTop + nameHeight;
   const ledgerId = useLedgerGuard();
   const { primaryCurrency } = useLedgerReadContext(ledgerId);
   const workflow = useReceiptWorkflow();
@@ -259,6 +271,7 @@ const ReceiptCaptureScreenImpl = () => {
           onCapture={handleCapture}
           onPickFromLibrary={pickFromLibrary}
           onClose={() => router.back()}
+          contentTop={contentTop}
         />
       );
     }
@@ -281,6 +294,7 @@ const ReceiptCaptureScreenImpl = () => {
       <PreviewView
         shot={shot}
         status={status}
+        contentTop={contentTop}
         errorMessage={
           phase.kind === "error" ? t(receiptErrorKey(phase.message)) : undefined
         }
@@ -317,11 +331,11 @@ const ReceiptCaptureScreenImpl = () => {
     <View style={styles.container}>
       <StatusBar style="light" />
       {renderBody()}
-      {/* Under the camera's row of controls, and in the same place over the
-          photo; taps go through to them. */}
+      {/* Taps go through to the camera's controls. */}
       <View
-        style={[styles.ledger, { top: insets.top + 12 + CONTROL_SIZE + 12 }]}
+        style={[styles.ledger, { top: nameTop }]}
         pointerEvents="none"
+        onLayout={({ nativeEvent }) => setNameHeight(nativeEvent.layout.height)}
       >
         <FormLedgerName style={styles.ledgerName} />
       </View>

@@ -5,8 +5,9 @@ import type { TextProps } from "react-native";
  * the chart headline on Home and the account drill-down, and the account
  * table balance (whose 21+ character figures wrapped mid-number at the
  * default text size — w1/034), the Money flow posting amount
- * (w23-routine/327), the transaction list row amount (w23-routine/328), and
- * the account journal row change (w23-routine/336).
+ * (w23-routine/327), the transaction list row amount (w23-routine/328), the
+ * account journal row change (w23-routine/336), and the amount read off a
+ * receipt (w23-routine/570).
  *
  * A hero amount must stay one visual unit. Left to wrap, `-$26,560,000,000.00`
  * broke after its leading minus and `$640,480,000,000.00` broke inside a digit

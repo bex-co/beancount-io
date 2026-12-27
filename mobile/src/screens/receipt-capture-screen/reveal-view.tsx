@@ -10,6 +10,8 @@ import {
   relaxLineHeights,
 } from "@/common/theme";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
+import { CenteredState, CenteredText } from "./centered-state";
 import { CHROME } from "./chrome";
 import { letterSpacing } from "@/common/rtl";
 
@@ -21,10 +23,6 @@ const baseStyles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: CHROME.scrim,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 32,
-    gap: 10,
   },
   title: {
     color: CHROME.icon,
@@ -39,6 +37,8 @@ const baseStyles = StyleSheet.create({
     fontWeight: fontWeights.medium,
     textAlign: "center",
   },
+  // The whole width, for a long amount to shrink to.
+  amountLine: { alignSelf: "stretch" },
   amount: {
     color: CHROME.icon,
     fontSize: fontSizes.hero,
@@ -86,7 +86,11 @@ export const RevealView = ({
   payee,
   amount,
   date,
-}: ReceiptReveal): JSX.Element => {
+  contentTop,
+}: ReceiptReveal & {
+  /** Where the ledger's name ends. */
+  contentTop: number;
+}): JSX.Element => {
   const { fontScale } = useWindowDimensions();
   const styles = useMemo(
     () => relaxLineHeights(baseStyles, fontScale),
@@ -99,47 +103,55 @@ export const RevealView = ({
       style={styles.scrim}
       entering={FadeIn.duration(durations.fast)}
     >
-      {/* Decorative: VoiceOver goes straight to the header (w21/639). */}
-      <Animated.View entering={FadeIn.duration(durations.base)}>
-        <Ionicons
-          name="sparkles"
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-          size={28}
-          color={CHROME.icon}
-        />
-      </Animated.View>
-      <Text
-        key={`title-${fontScale}`}
-        style={styles.title}
-        accessibilityRole="header"
-      >
-        {t("receiptRevealTitle")}
-      </Text>
-      {/* Staggered so the eye lands on the payee, then the amount, in the
-          order the fields are read back. */}
-      <Animated.View entering={FadeInDown.duration(durations.base)}>
-        {payee ? (
-          <Text key={`payee-${fontScale}`} style={styles.payee}>
-            {payee}
+      <CenteredState top={contentTop} gap={10}>
+        <CenteredText gap={10}>
+          {/* Decorative: VoiceOver goes straight to the header (w21/639). */}
+          <Animated.View entering={FadeIn.duration(durations.base)}>
+            <Ionicons
+              name="sparkles"
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+              size={28}
+              color={CHROME.icon}
+            />
+          </Animated.View>
+          <Text
+            key={`title-${fontScale}`}
+            style={styles.title}
+            accessibilityRole="header"
+          >
+            {t("receiptRevealTitle")}
           </Text>
-        ) : null}
-      </Animated.View>
-      <Animated.View entering={FadeInDown.duration(durations.slow)}>
-        <Text
-          key={`amount-${fontScale}`}
-          style={styles.amount}
-          maxFontSizeMultiplier={amountMaxFontSizeMultiplier}
-        >
-          {amount}
-        </Text>
-      </Animated.View>
-      <Text key={`date-${fontScale}`} style={styles.date}>
-        {date}
-      </Text>
-      <Text key={`hint-${fontScale}`} style={styles.hint}>
-        {t("receiptRevealHint")}
-      </Text>
+          {/* Staggered so the eye lands on the payee, then the amount, in the
+              order the fields are read back. */}
+          <Animated.View entering={FadeInDown.duration(durations.base)}>
+            {payee ? (
+              <Text key={`payee-${fontScale}`} style={styles.payee}>
+                {payee}
+              </Text>
+            ) : null}
+          </Animated.View>
+          <Animated.View
+            style={styles.amountLine}
+            entering={FadeInDown.duration(durations.slow)}
+          >
+            <Text
+              {...HERO_AMOUNT_FIT}
+              key={`amount-${fontScale}`}
+              style={styles.amount}
+              maxFontSizeMultiplier={amountMaxFontSizeMultiplier}
+            >
+              {amount}
+            </Text>
+          </Animated.View>
+          <Text key={`date-${fontScale}`} style={styles.date}>
+            {date}
+          </Text>
+          <Text key={`hint-${fontScale}`} style={styles.hint}>
+            {t("receiptRevealHint")}
+          </Text>
+        </CenteredText>
+      </CenteredState>
     </Animated.View>
   );
 };
