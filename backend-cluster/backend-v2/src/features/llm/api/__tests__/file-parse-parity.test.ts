@@ -921,6 +921,7 @@ it("answers an issued but never-uploaded key as NOT_FOUND on REST, GraphQL and M
       downloadUrlExpiration: 600,
     },
     {} as never,
+    { tempAssetMaxBytes: 20 * 1024 * 1024 },
   );
   const f = await fixture(identity, undefined, (key) =>
     storage.getObjectMetadata(key),

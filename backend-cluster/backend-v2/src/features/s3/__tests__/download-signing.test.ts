@@ -30,6 +30,7 @@ const service = () =>
   new AssetStorageService(
     config,
     new AuthorizationService({ check: async () => true }),
+    { tempAssetMaxBytes: 20 * 1024 * 1024 },
   );
 
 const notFound = Object.assign(new Error("not found"), {
@@ -201,14 +202,32 @@ it("leaves the stored type in place, with no HEAD, for a URL presigned without v
   expect(send).not.toHaveBeenCalled();
 });
 
-it("presigns a temporary asset download with view", async () => {
+it("presigns a temporary asset download with view, after the one HEAD its size check needs", async () => {
+  stored("image/png");
+  const key = "tmp/usr_1/2026-12-21-abcdefgh.svg";
   const { downloadUrl } = await service().generateTempDownloadUrl(
     identity,
-    "tmp/usr_1/2026-12-21-abcdefgh.svg",
+    key,
   );
   expect(overrides(downloadUrl)).toEqual({
     type: "application/octet-stream",
     disposition: 'attachment; filename="2026-12-21-abcdefgh.svg"',
   });
-  expect(send).not.toHaveBeenCalled();
+  expect(heads()).toEqual([key]);
+});
+
+it("gives up on a store that never answers a temporary asset's HEAD", async () => {
+  jest.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+  send.mockImplementation(
+    (_command, { abortSignal }: { abortSignal?: AbortSignal }) =>
+      abortSignal?.aborted
+        ? Promise.reject(abortSignal.reason)
+        : new Promise(() => {}),
+  );
+  await expect(
+    service().generateTempDownloadUrl(
+      identity,
+      "tmp/usr_1/2026-12-21-abcdefgh.pdf",
+    ),
+  ).rejects.toMatchObject({ category: "SERVICE_UNAVAILABLE" });
 });

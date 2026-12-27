@@ -654,6 +654,7 @@ describe("download URL discovery and authorized HTTP consumption", () => {
           downloadUrlExpiration: 600,
         } as AssetS3Config,
         new AuthorizationService({ check: async () => true }),
+        { tempAssetMaxBytes: 20 * 1024 * 1024 },
       );
       const f = await fixture(readOnlyToken, storage);
       try {

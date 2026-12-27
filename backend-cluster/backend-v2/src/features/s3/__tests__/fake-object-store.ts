@@ -38,11 +38,11 @@ export async function startObjectStore({
   const refusedCopies: string[] = [];
   /** Every key a GET asked for, in order. */
   const reads: string[] = [];
-  /** What a GET answers instead of the object, or of its absence. */
+  /** What a GET or a HEAD answers instead of the object, or of its absence. */
   const answers: {
-    get?: number;
+    read?: number;
     missing: number;
-    /** Send an object without its length. */
+    /** Send an object, and answer its HEAD, without its length. */
     chunked?: boolean;
   } = { missing: 404 };
   let copies = 0;
@@ -66,8 +66,8 @@ export async function startObjectStore({
     const copySource = request.headers["x-amz-copy-source"];
     if (request.method === "GET") {
       reads.push(key);
-      if (answers.get) {
-        response.writeHead(answers.get).end(errorXml("SlowDown"));
+      if (answers.read) {
+        response.writeHead(answers.read).end(errorXml("SlowDown"));
         return;
       }
       if (!(expiryOf(url) > Date.now())) {
@@ -93,13 +93,13 @@ export async function startObjectStore({
       return;
     }
     if (request.method === "HEAD") {
-      if (!object) {
-        response.writeHead(404).end();
+      if (answers.read || !object) {
+        response.writeHead(answers.read ?? answers.missing).end();
         return;
       }
       response
         .writeHead(200, {
-          "Content-Length": object.body.length,
+          ...(!answers.chunked && { "Content-Length": object.body.length }),
           "Content-Type": "application/pdf",
           ETag: object.etag,
         })

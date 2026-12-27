@@ -22,8 +22,10 @@ import {
 import { formatTempAssetLimit } from "@/features/s3/temp-asset-size";
 import type { Identity } from "@/server/api/identity";
 import {
+  BadUserInputError,
   DomainError,
   ErrorCategory,
+  NotFoundError,
   ServiceUnavailableError,
 } from "@/shared/errors";
 import { echoValue } from "@/shared/errors/bound-echoes";
@@ -33,7 +35,10 @@ import { BodyTooLargeError, readCappedBody } from "@/shared/read-capped-body";
 /** What a turn needs to read the caller's own uploads. */
 export interface AgentUploads {
   assetStorage: Pick<IAssetStorageService, "generateTempDownloadUrl">;
-  /** The most bytes one turn downloads, all its files together. */
+  /**
+   * The most bytes one turn downloads, all its files together: the
+   * `tempAssetMaxBytes` storage also refuses to sign one upload over.
+   */
   maxBytes: number;
 }
 
@@ -60,6 +65,10 @@ const UNREAD = {
   tooLarge: {
     reasonCode: "ATTACHMENTS_TOO_LARGE",
     note: "the files in this conversation are together larger than one turn can read",
+  },
+  oversized: {
+    reasonCode: "ATTACHMENTS_TOO_LARGE",
+    note: "it is larger than one turn can read",
   },
   undecodable: {
     reasonCode: "ATTACHMENT_UNDECODABLE",
@@ -145,6 +154,36 @@ function tooLargeFilesError(maxBytes: number): UnreadFileError {
   );
 }
 
+/** One upload over the cap, which storage does not sign. */
+function oversizedFileError(maxBytes: number): UnreadFileError {
+  const limit = formatTempAssetLimit(maxBytes);
+  return new UnreadFileError(
+    "oversized",
+    `messages has a file larger than ${limit}`,
+    `Attach a file of at most ${limit}: export a long statement as shorter date ranges, or save a scan or photo at a lower resolution.`,
+  );
+}
+
+/**
+ * Why the caller's upload of a name cannot be signed: none is stored under
+ * it (`NOT_FOUND`), or it is over the cap (`BAD_USER_INPUT`, the only input
+ * refusal a key of the issued shape gets). A URL that names another user's
+ * upload is refused as theirs either way. Anything else, such as the 503 of
+ * a storage outage, is left as it is.
+ */
+function unsignedUploadError(
+  error: unknown,
+  isOwn: boolean,
+  maxBytes: number,
+): unknown {
+  if (!(error instanceof NotFoundError || error instanceof BadUserInputError))
+    return error;
+  if (!isOwn) return foreignFileError();
+  return error instanceof NotFoundError
+    ? goneFileError()
+    : oversizedFileError(maxBytes);
+}
+
 /**
  * A file's name, quoted for text the model reads. The client chose it, so it
  * is kept to one short line that cannot leave its quotes, and one that is a
@@ -222,23 +261,26 @@ function readableMediaType(declared: string, { pathname }: URL): string {
 /**
  * A fresh download URL for the caller's own upload that `url` names, or
  * undefined for a file hosted outside this deployment's storage. Another
- * user's upload is refused. Only a key under the caller's own prefix is ever
- * signed, whichever owner the URL names, and the result tells whether the URL
- * is in this storage, so a request goes there whatever the client sent.
+ * user's upload is refused, and so is an own upload that is gone or over the
+ * cap, which storage does not sign. Only a key under the caller's own prefix
+ * is ever signed, whichever owner the URL names, and the result tells whether
+ * the URL is in this storage, so a request goes there whatever the client
+ * sent.
  */
 async function signOwnUpload(
   { origin, pathname }: URL,
   identity: Identity,
-  assetStorage: AgentUploads["assetStorage"],
+  { assetStorage, maxBytes }: AgentUploads,
 ): Promise<string | undefined> {
   const [, root, owner, name] = UPLOAD_PATH.exec(pathname) ?? [];
   const objectKey = `${S3_PREFIX_TMP}/${identity.userId}/${name}`;
   if (!name || !isTempAssetOwnedBy(objectKey, identity.userId))
     return undefined;
-  const { downloadUrl } = await assetStorage.generateTempDownloadUrl(
-    identity,
-    objectKey,
-  );
+  const { downloadUrl } = await assetStorage
+    .generateTempDownloadUrl(identity, objectKey)
+    .catch((error: unknown) => {
+      throw unsignedUploadError(error, owner === identity.userId, maxBytes);
+    });
   const own = new URL(downloadUrl);
   if (own.origin !== origin || own.pathname !== `${root}${objectKey}`)
     return undefined;
@@ -264,7 +306,7 @@ interface LocatedFile {
 async function locateFile(
   part: FilePart,
   identity: Identity,
-  assetStorage: AgentUploads["assetStorage"],
+  uploads: AgentUploads,
 ): Promise<LocatedFile> {
   if (isUnreadableImage(part.mediaType))
     throw unsupportedFileError(part.mediaType);
@@ -283,7 +325,7 @@ async function locateFile(
     };
   const isWeb = url.protocol === "https:" || url.protocol === "http:";
   const downloadUrl = isWeb
-    ? await signOwnUpload(url, identity, assetStorage)
+    ? await signOwnUpload(url, identity, uploads)
     : undefined;
   if (downloadUrl)
     return {
@@ -421,7 +463,7 @@ function replaceFileParts(
 export async function resolveFileParts(
   messages: ModelMessage[],
   identity: Identity,
-  { assetStorage, maxBytes }: AgentUploads,
+  uploads: AgentUploads,
   abortSignal: AbortSignal,
 ): Promise<ModelMessage[]> {
   const justSent = new Set(messages.slice(-1).flatMap(filePartsOf));
@@ -439,12 +481,12 @@ export async function resolveFileParts(
   const located = new Map<FilePart, LocatedFile>();
   for (const part of messages.toReversed().flatMap(filePartsOf))
     await resolve(part, async () => {
-      const file = await locateFile(part, identity, assetStorage);
+      const file = await locateFile(part, identity, uploads);
       resolved.set(part, file.part);
       located.set(part, file);
     });
 
-  const downloads = new TurnDownloads(maxBytes, abortSignal);
+  const downloads = new TurnDownloads(uploads.maxBytes, abortSignal);
   for (const [part, { isText, downloadUrl }] of located)
     await resolve(part, async () => {
       if (!downloadUrl) return;

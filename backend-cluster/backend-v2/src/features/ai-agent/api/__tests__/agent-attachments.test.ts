@@ -135,6 +135,7 @@ async function setup() {
       downloadUrlExpiration: 600,
     },
     authorization,
+    { tempAssetMaxBytes: MAX_BYTES },
   );
   const signedKeys: string[] = [];
   const sign = assetStorage.generateTempDownloadUrl.bind(assetStorage);
@@ -464,6 +465,14 @@ describe("a file that is refused when it is sent", () => {
       },
     ],
     [
+      "an image larger than storage signs",
+      "ATTACHMENTS_TOO_LARGE",
+      async (f) => {
+        f.store.put(IMAGE_KEY, Buffer.alloc(MAX_BYTES + 1));
+        return [file(await f.link(IMAGE_KEY), "image/jpeg", "bad.csv")];
+      },
+    ],
+    [
       "a text file that cannot be decoded",
       "ATTACHMENT_UNDECODABLE",
       async (f) => {
@@ -575,7 +584,7 @@ it.each([
   async (_name, key, mediaType) => {
     const f = await setup();
     f.store.put(key, Buffer.from("content"));
-    f.store.answers.get = 503;
+    f.store.answers.read = 503;
     const question = user(file(await f.link(key), mediaType));
 
     for (const conversation of [
@@ -611,7 +620,7 @@ describe("the byte budget of a turn", () => {
 
   it("is not renewed by a file cut off for its size: the older ones are not requested", async () => {
     const f = await setup();
-    // Sent without a length, so only reading it tells its size.
+    // Stored without a length, so only reading it tells its size.
     f.store.answers.chunked = true;
     const questions: UIMessage[] = [];
     for (const day of ["01", "02", "03", "04"]) {

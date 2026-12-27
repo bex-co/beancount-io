@@ -9,11 +9,13 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { extname } from "path";
 import { nanoid } from "nanoid";
-import type { AssetS3Config } from "@/config/config";
+import type { AppConfig, AssetS3Config } from "@/config/config";
 import {
   BadUserInputError,
   ConfigurationError,
+  DomainError,
   NotFoundError,
+  ServiceUnavailableError,
 } from "@/shared/errors";
 import {
   assertTempAssetKey,
@@ -23,7 +25,11 @@ import {
   TEMP_ASSET_OWNER_RE,
 } from "@/features/s3/temp-asset-key";
 import { viewResponseOverrides } from "@/features/s3/asset-view-response";
-import { tempAssetTooLargeError } from "@/features/s3/temp-asset-size";
+import {
+  assertTempAssetSize,
+  tempAssetTooLargeError,
+} from "@/features/s3/temp-asset-size";
+import { logger } from "@/shared/logger";
 import { isMediaType } from "@/shared/media-type";
 import type { Identity } from "@/server/api/identity";
 import {
@@ -36,6 +42,8 @@ import {
 
 export { S3_PREFIX_TMP } from "@/features/s3/temp-asset-key";
 
+const storageLogger = logger.child({ module: "asset-storage" });
+
 /**
  * A key that holds no object — issued but never uploaded, or already promoted
  * and deleted — is the caller's to fix, not a server fault (w1/190). S3 says
@@ -44,17 +52,47 @@ export { S3_PREFIX_TMP } from "@/features/s3/temp-asset-key";
  * already gives a foreign or unknown key, hint included.
  */
 function refuseMissingObject(error: unknown): never {
-  const status = (error as { $metadata?: { httpStatusCode?: number } })
-    ?.$metadata?.httpStatusCode;
   const name = error instanceof Error ? error.name : undefined;
-  if (name === "NotFound" || name === "NoSuchKey" || status === 404) {
-    throw new NotFoundError(
-      "Temporary asset",
-      undefined,
-      TEMP_ASSET_NOT_FOUND_HINT,
-    );
-  }
+  if (
+    name === "NotFound" ||
+    name === "NoSuchKey" ||
+    storageStatusOf(error) === 404
+  )
+    throw missingObjectError();
   throw error;
+}
+
+function missingObjectError(): NotFoundError {
+  return new NotFoundError(
+    "Temporary asset",
+    undefined,
+    TEMP_ASSET_NOT_FOUND_HINT,
+  );
+}
+
+/** The HTTP status storage refused a request with, when it answered one. */
+function storageStatusOf(error: unknown): number | undefined {
+  return (error as { $metadata?: { httpStatusCode?: number } })?.$metadata
+    ?.httpStatusCode;
+}
+
+/** How long storage may take to answer the HEAD before a temporary download. */
+const TEMP_HEAD_TIMEOUT_MS = 10_000;
+
+/**
+ * Why a temporary download is not signed when its HEAD fails. S3 answers 403
+ * for a missing object when the credentials may not list the bucket, and the
+ * link would be signed with those same credentials, so a 403 counts as
+ * missing. Any other failure of the store, or no answer in time, is a 503:
+ * the next try may succeed.
+ */
+function refuseUnreadTempAsset(error: unknown): never {
+  if (error instanceof DomainError) throw error;
+  if (storageStatusOf(error) === 403) throw missingObjectError();
+  storageLogger.warn("Failed to check a temporary asset before signing it", {
+    error,
+  });
+  throw new ServiceUnavailableError("File storage");
 }
 export const S3_PREFIX_ASSETS = "assets";
 
@@ -190,6 +228,11 @@ export interface IAssetStorageService {
    * The only presign path that accepts a caller-supplied key without a
    * ledger-authorization seam in front of it, so ownership is checked here.
    * The URL is for opening, so it is presigned with `view`.
+   *
+   * One HEAD comes first: a missing object is the concealed temp-asset miss,
+   * one over `tempAssetMaxBytes`, which no reader here takes, is refused, and
+   * a store that fails is a 503. As in `assertTempAssetSize`, this checks the
+   * object as it is now; the upload URL can replace it until it expires.
    */
   generateTempDownloadUrl(
     identity: Identity,
@@ -213,6 +256,7 @@ export class AssetStorageService implements IAssetStorageService {
   constructor(
     private config: AssetS3Config,
     private readonly authorization: IAuthorizationService,
+    private readonly limits: Pick<AppConfig, "tempAssetMaxBytes">,
   ) {
     this.s3Client = new S3Client({
       region: config.region,
@@ -426,27 +470,15 @@ export class AssetStorageService implements IAssetStorageService {
     expiresIn: number;
   }> {
     this.assertConfigured();
-    const command = new GetObjectCommand({
-      Bucket: this.config.bucket,
-      Key: objectKey,
-      // Signed into the URL as `response-content-*`, so the client cannot
-      // change them and a type off the preview list is never served.
-      ...(options.view
+    return this.presignDownload(
+      objectKey,
+      options.view
         ? await viewResponseOverrides(
             objectKey,
             async () => (await this.getObjectMetadata(objectKey)).contentType,
           )
-        : {}),
-    });
-
-    const downloadUrl = await getSignedUrl(this.s3Client, command, {
-      expiresIn: this.config.downloadUrlExpiration,
-    });
-
-    return {
-      downloadUrl,
-      expiresIn: this.config.downloadUrlExpiration,
-    };
+        : {},
+    );
   }
 
   async generateTempDownloadUrl(
@@ -462,16 +494,61 @@ export class AssetStorageService implements IAssetStorageService {
       action: AUTHORIZATION_ACTIONS.TEMP_ASSET_DOWNLOAD_READ,
       resource: tempAssetResource(objectKey),
     });
-    return this.generateDownloadUrl(objectKey, { view: true });
+    const { contentLength, contentType } = await this.getObjectMetadata(
+      objectKey,
+      AbortSignal.timeout(TEMP_HEAD_TIMEOUT_MS),
+    ).catch(refuseUnreadTempAsset);
+    assertTempAssetSize(
+      contentLength,
+      this.limits.tempAssetMaxBytes,
+      "objectKey",
+    );
+    return this.presignDownload(
+      objectKey,
+      await viewResponseOverrides(objectKey, async () => contentType),
+    );
+  }
+
+  /**
+   * Presign a GET, with the response overrides signed into the URL as
+   * `response-content-*`, so the client cannot change them and a type off
+   * the preview list is never served.
+   */
+  private async presignDownload(
+    objectKey: string,
+    overrides: {
+      ResponseContentType?: string;
+      ResponseContentDisposition?: string;
+    },
+  ): Promise<{
+    downloadUrl: string;
+    expiresIn: number;
+  }> {
+    const command = new GetObjectCommand({
+      Bucket: this.config.bucket,
+      Key: objectKey,
+      ...overrides,
+    });
+    const downloadUrl = await getSignedUrl(this.s3Client, command, {
+      expiresIn: this.config.downloadUrlExpiration,
+    });
+    return {
+      downloadUrl,
+      expiresIn: this.config.downloadUrlExpiration,
+    };
   }
 
   /**
    * Get object metadata including content type
    *
    * @param objectKey - S3 object key
+   * @param abortSignal - Ends the wait for storage
    * @returns Object metadata including contentType
    */
-  async getObjectMetadata(objectKey: string): Promise<{
+  async getObjectMetadata(
+    objectKey: string,
+    abortSignal?: AbortSignal,
+  ): Promise<{
     contentType?: string;
     contentLength?: number;
     lastModified?: Date;
@@ -484,7 +561,7 @@ export class AssetStorageService implements IAssetStorageService {
     });
 
     const response = await this.s3Client
-      .send(command)
+      .send(command, { abortSignal })
       .catch(refuseMissingObject);
 
     return {

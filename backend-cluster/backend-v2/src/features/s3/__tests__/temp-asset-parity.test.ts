@@ -15,6 +15,7 @@ import { AssetStorageService } from "../service/asset-storage-service";
 import {
   AuthorizationService,
   SourceBackedRelationshipEvaluator,
+  TEMP_ASSET_NOT_FOUND_HINT,
 } from "@/server/api/authorization";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { clearRateLimitShadows } from "@/server/api/rate-limit";
@@ -60,9 +61,12 @@ const service = new AssetStorageService(
       {} as never,
     ),
   ),
+  { tempAssetMaxBytes: appConfig.tempAssetMaxBytes },
 );
 let resolver: AssetStorageResolver;
 let schema: Awaited<ReturnType<typeof buildSchema>>;
+/** Storage's answer to the HEAD a download URL is signed after. */
+let head: jest.SpyInstance;
 beforeAll(async () => {
   schema = await buildSchema({
     resolvers: [AssetStorageResolver],
@@ -73,6 +77,9 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   clearRateLimitShadows();
+  head = jest
+    .spyOn(S3Client.prototype, "send")
+    .mockResolvedValue({ ContentLength: 1_024 } as never);
   jest.mocked(getSignedUrl).mockReset();
   jest
     .mocked(getSignedUrl)
@@ -81,6 +88,9 @@ beforeEach(() => {
         ? "https://storage.invalid/upload"
         : "https://storage.invalid/download",
     );
+});
+afterEach(() => {
+  head.mockRestore();
 });
 
 async function fixture(caller = identity, storage = service) {
@@ -397,6 +407,7 @@ it("refuses upload on unconfigured storage as CONFIGURATION_ERROR on every surfa
         {} as never,
       ),
     ),
+    { tempAssetMaxBytes: appConfig.tempAssetMaxBytes },
   );
   const hint =
     "Set TEMP_ASSETS_AWS_S3_BUCKET, TEMP_ASSETS_AWS_S3_ACCESS_KEY_ID, and TEMP_ASSETS_AWS_S3_SECRET_ACCESS_KEY (see .env.example)";
@@ -624,7 +635,8 @@ it("states the size limit the readers enforce on every surface", async () => {
 
 // w41 [6]: a temporary download is opened by a person or client, so every
 // surface signs a type from the preview list, or an attachment. Only a key
-// without an extension reads its stored type, with one HEAD per signing.
+// without an extension is served by its stored type, read from the one HEAD
+// each signing makes for its size check.
 it.each([
   [
     "tmp/usr_alice/2026-12-21-abcdefgh.pdf",
@@ -642,9 +654,10 @@ it.each([
 ])(
   "signs the download of %s with the same response type on every surface",
   async (objectKey, overrides) => {
-    const send = jest
-      .spyOn(S3Client.prototype, "send")
-      .mockResolvedValue({ ContentType: "image/png" } as never);
+    head.mockResolvedValue({
+      ContentLength: 1_024,
+      ContentType: "image/png",
+    } as never);
     const f = await fixture();
     try {
       const key = encodeURIComponent(objectKey);
@@ -663,17 +676,111 @@ it.each([
       expect(inputs).toEqual(
         Array(3).fill({ Bucket: "fixture", Key: objectKey, ...overrides }),
       );
-      const heads = send.mock.calls.map(([command]) => [
+      const heads = head.mock.calls.map(([command]) => [
         command instanceof HeadObjectCommand,
         (command as HeadObjectCommand).input,
       ]);
       expect(heads).toEqual(
-        objectKey.includes(".")
-          ? []
-          : Array(3).fill([true, { Bucket: "fixture", Key: objectKey }]),
+        Array(3).fill([true, { Bucket: "fixture", Key: objectKey }]),
       );
     } finally {
-      send.mockRestore();
+      await f.close();
+    }
+  },
+);
+
+// A download URL serves the object to whoever holds it. The upload URL signs
+// no length, and nothing reads an upload over `tempAssetMaxBytes`, so no
+// surface signs a download of one; an upload of exactly the cap still gets
+// its URL.
+it("refuses the download of an upload over the size cap on every surface, and signs one of exactly the cap", async () => {
+  const maxBytes = appConfig.tempAssetMaxBytes;
+  expect(maxBytes).toBe(20 * 1024 * 1024);
+  const objectKey = "tmp/usr_alice/2026-12-21-abcdefgh.pdf";
+  const key = encodeURIComponent(objectKey);
+  const query =
+    "query($key:String!) { generateTempAssetDownloadUrl(objectKey:$key) { downloadUrl expiresIn } }";
+  const uri = `beancount://temp-assets/download-url?objectKey=${key}`;
+  const { metadata } = tempAssetTooLargeError("objectKey", maxBytes);
+  const f = await fixture();
+  try {
+    head.mockResolvedValue({ ContentLength: maxBytes + 1 } as never);
+    const rest = await f.rest(`download-url?objectKey=${key}`);
+    expect(rest.status).toBe(400);
+    expect(await rest.json()).toMatchObject({
+      ok: false,
+      error: { code: "BAD_USER_INPUT", metadata },
+    });
+    const gql = await f.gql(query, { key: objectKey });
+    expect(gql.data).toBeNull();
+    expect(gql.errors?.[0].originalError).toMatchObject({
+      category: "BAD_USER_INPUT",
+      metadata,
+    });
+    await expect(f.client.readResource({ uri })).rejects.toMatchObject({
+      data: { code: "BAD_USER_INPUT" },
+    });
+    expect(getSignedUrl).not.toHaveBeenCalled();
+
+    head.mockResolvedValue({ ContentLength: maxBytes } as never);
+    const rd = await f.rest(`download-url?objectKey=${key}`);
+    expect(rd.status).toBe(200);
+    const gd = await f.gql(query, { key: objectKey });
+    expect(gd.errors).toBeUndefined();
+    const content = (await f.client.readResource({ uri })).contents[0];
+    if (!content || !("text" in content))
+      throw new Error("Expected text resource");
+    for (const result of [
+      await rd.json(),
+      gd.data!.generateTempAssetDownloadUrl,
+      JSON.parse(content.text),
+    ])
+      expect(result).toEqual({
+        downloadUrl: "https://storage.invalid/download",
+        expiresIn: 600,
+      });
+  } finally {
+    await f.close();
+  }
+});
+
+// Storage answers 403 for a missing object when its credentials may not list
+// the bucket, so both statuses are the concealed miss.
+it.each([
+  ["404", 404, 404, "NOT_FOUND", { hint: TEMP_ASSET_NOT_FOUND_HINT }],
+  ["403", 403, 404, "NOT_FOUND", { hint: TEMP_ASSET_NOT_FOUND_HINT }],
+  ["503", 503, 503, "SERVICE_UNAVAILABLE", { service: "File storage" }],
+  ["nothing", undefined, 503, "SERVICE_UNAVAILABLE", {}],
+])(
+  "signs no download when storage answers %s for the upload, and says why on every surface",
+  async (_name, httpStatusCode, status, code, metadata) => {
+    head.mockRejectedValue(
+      Object.assign(new Error("storage"), {
+        $metadata: { httpStatusCode },
+      }) as never,
+    );
+    const objectKey = "tmp/usr_alice/2026-12-21-abcdefgh.pdf";
+    const key = encodeURIComponent(objectKey);
+    const f = await fixture();
+    try {
+      const rest = await f.rest(`download-url?objectKey=${key}`);
+      expect(rest.status).toBe(status);
+      expect(await rest.json()).toMatchObject({ error: { code, metadata } });
+      const gql = await f.gql(
+        "query($key:String!) { generateTempAssetDownloadUrl(objectKey:$key) { downloadUrl } }",
+        { key: objectKey },
+      );
+      expect(gql.errors?.[0].originalError).toMatchObject({
+        category: code,
+        metadata,
+      });
+      await expect(
+        f.client.readResource({
+          uri: `beancount://temp-assets/download-url?objectKey=${key}`,
+        }),
+      ).rejects.toMatchObject({ data: { code } });
+      expect(getSignedUrl).not.toHaveBeenCalled();
+    } finally {
       await f.close();
     }
   },

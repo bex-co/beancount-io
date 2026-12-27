@@ -3402,7 +3402,8 @@ by its key's extension, which keeps the filename's. The URL signs no length,
 but the API takes at most 20 MiB (`tempAssetMaxBytes` in `src/config/config.ts`):
 parsing a larger upload, or inserting it as a receipt, is refused with
 `BAD_USER_INPUT` before any download, commit or charge, and each surface's
-upload-URL description says so. Then use the object key in an ingestion
+upload-URL description says so. A download URL for a larger upload is refused
+with the same `BAD_USER_INPUT`. Then use the object key in an ingestion
 operation or read `beancount://temp-assets/download-url{?objectKey,s3ObjectKey,receiptObjectKey}` to obtain a
 `downloadUrl` and its `expiresIn`.
 
@@ -3417,12 +3418,14 @@ missing.
 The existing policy requires read capability for both operations, including URL
 creation. Neither requires a ledger target. Keys are bound to the authenticated
 user; foreign, permanent, and malformed references receive a concealed denial.
-The upload tool has no preview. Issuing a URL does not upload data or establish
-that an object exists. URLs retain their configured lifetime once issued. A key
-whose object is absent — issued but never uploaded, or already consumed by a
-receipt insert, which promotes and deletes the upload — gets the same
-`NOT_FOUND` "Temporary asset not found" as an unknown key, before any model
-call or charge (w1/190).
+The upload tool has no preview. Issuing an upload URL does not upload data or
+establish that an object exists; a download URL is signed only after one HEAD
+finds the object. URLs retain their configured lifetime once issued. A key
+whose object is absent — issued but never uploaded, already consumed by a
+receipt insert, which promotes and deletes the upload, or expired by the
+operator's lifecycle rule on `tmp/` — gets the same `NOT_FOUND` "Temporary
+asset not found" as an unknown key: no download URL is signed, and an
+ingestion operation is refused before any model call or charge (w1/190).
 
 ### AI CFO usage
 

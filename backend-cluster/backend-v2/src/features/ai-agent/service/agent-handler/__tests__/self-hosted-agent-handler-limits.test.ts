@@ -3,6 +3,7 @@ import { once } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { S3Client } from "@aws-sdk/client-s3";
 import type { UIMessage } from "ai";
 import { createFakeLedger } from "@/features/ai-agent/api/__tests__/fake-ledger";
 import { AiCfoUsageService } from "@/features/feature-usage/service/ai-cfo-usage-service";
@@ -229,6 +230,9 @@ async function setup({
     return changeFiles(...args);
   });
 
+  // Storage answers the HEAD that signs an own upload's link: the upload is
+  // there, and how long it is only reading it tells.
+  jest.spyOn(S3Client.prototype, "send").mockResolvedValue({} as never);
   const assetStorage = new AssetStorageService(
     {
       endpoint: "https://storage.test",
@@ -240,6 +244,7 @@ async function setup({
       downloadUrlExpiration: 600,
     },
     authorization,
+    { tempAssetMaxBytes: maxBytes },
   );
   const handler = new SelfHostedAgentHandler(
     createAnthropic({ apiKey: "test", fetch: providerFetch })(

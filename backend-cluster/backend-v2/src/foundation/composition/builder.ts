@@ -182,6 +182,7 @@ export function buildServiceLayer(input: {
   const assetStorage = new AssetStorageService(
     input.config.tempAssetS3,
     authorization,
+    input.config,
   );
   const featureUsage = new FeatureUsageService(
     input.database.models,

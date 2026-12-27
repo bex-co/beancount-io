@@ -192,6 +192,7 @@ describe("every key the upload URL mints", () => {
         downloadUrlExpiration: 600,
       } as AssetS3Config,
       authorization,
+      { tempAssetMaxBytes: 20 * 1024 * 1024 },
     );
     const keys = new Set<string>();
     for (const owner of owners) {

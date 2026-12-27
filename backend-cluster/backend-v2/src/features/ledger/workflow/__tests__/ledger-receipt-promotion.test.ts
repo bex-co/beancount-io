@@ -47,6 +47,7 @@ async function fixture(behaviour: StoreBehaviour) {
       downloadUrlExpiration: 600,
     },
     {} as never,
+    { tempAssetMaxBytes: maxBytes },
   );
   /** Runs while the entry commits: after the size check, before the copy. */
   let duringCommit = () => {};

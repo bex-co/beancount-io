@@ -982,6 +982,7 @@ it("answers an issued but never-uploaded receipt as NOT_FOUND on REST, GraphQL a
       downloadUrlExpiration: 600,
     },
     {} as never,
+    { tempAssetMaxBytes: 20 * 1024 * 1024 },
   );
   const f = await fixture(identity, undefined, (key) =>
     storage.getObjectMetadata(key),

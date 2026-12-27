@@ -644,6 +644,7 @@ describe("the extension a stored receipt keeps", () => {
           downloadUrlExpiration: 600,
         },
         {} as never,
+        { tempAssetMaxBytes: 20 * 1024 * 1024 },
       );
       const f = await fixture(
         identity,
@@ -1389,6 +1390,7 @@ it("answers a consumed receipt key as NOT_FOUND on REST, GraphQL and MCP without
       downloadUrlExpiration: 600,
     },
     {} as never,
+    { tempAssetMaxBytes: 20 * 1024 * 1024 },
   );
   const f = await fixture(
     identity,

@@ -27,6 +27,7 @@ const service = () =>
   new AssetStorageService(
     config,
     new AuthorizationService({ check: async () => true }),
+    { tempAssetMaxBytes: 20 * 1024 * 1024 },
   );
 
 it("signs a declared mimeType and returns it as the header to send", async () => {

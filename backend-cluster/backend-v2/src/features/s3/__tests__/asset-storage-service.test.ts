@@ -63,6 +63,7 @@ describe("AssetStorageService", () => {
           return key.startsWith(prefix) && key.length > prefix.length;
         },
       }),
+      { tempAssetMaxBytes: 20 * 1024 * 1024 },
     );
   });
 
@@ -415,6 +416,9 @@ describe("AssetStorageService", () => {
 
   describe("generateTempDownloadUrl", () => {
     it("should presign a temp key owned by the caller", async () => {
+      jest
+        .spyOn(S3Client.prototype, "send")
+        .mockResolvedValue({ ContentLength: 1_024 } as never);
       const result = await s3Service.generateTempDownloadUrl(
         identity(),
         "tmp/user123/2026-01-01-abc.pdf",
@@ -457,6 +461,7 @@ describe("AssetStorageService", () => {
       unconfigured = new AssetStorageService(
         { ...mockConfig, bucket: "", accessKeyId: "", secretAccessKey: "" },
         new AuthorizationService({ check: async () => true }),
+        { tempAssetMaxBytes: 20 * 1024 * 1024 },
       );
     });
 
