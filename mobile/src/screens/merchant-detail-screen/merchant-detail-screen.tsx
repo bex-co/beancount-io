@@ -174,7 +174,8 @@ const getStyles = (theme: ColorTheme) =>
     },
     totalLine: {
       fontSize: fontSizes.lg,
-      lineHeight: 22,
+      // Not a lineHeight: it shrinks to fit (see HERO_AMOUNT_FIT).
+      minHeight: 22,
       fontWeight: fontWeights.medium,
       color: theme.black90,
     },

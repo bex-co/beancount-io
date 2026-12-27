@@ -7963,7 +7963,7 @@ const KEYED_TEXTS: [string, string[]][] = [
   [
     "screens/multi-postings-transaction/list-item.tsx",
     [
-      "{styles.title}",
+      "{[styles.title, { minHeight: CAPTION_LINE * fontScale }]}",
       // An account (`AccountText`), or the content.
       "{styles.content}",
       "{[styles.content, !value && styles.placeholder]}",

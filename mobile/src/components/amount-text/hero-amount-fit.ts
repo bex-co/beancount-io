@@ -14,6 +14,12 @@ import type { TextProps } from "react-native";
  * either — a truncated figure is also a different number — so a value too wide
  * for its row shrinks instead. The floor leaves room for the longest realistic
  * figure at the largest text size amounts allow.
+ *
+ * Never give a text that shrinks (`adjustsFontSizeToFit`) a `lineHeight`. React
+ * Native shrinks it when its line is any fraction higher than its box, which
+ * rounding to the pixel grid can cause, and no smaller font lowers a fixed line:
+ * New Transaction's "DATE" was drawn at 4 pt (w23-routine/569). To keep a row's
+ * height use `minHeight`, which also leaves the line room to spare.
  */
 export const HERO_AMOUNT_FIT = {
   numberOfLines: 1,

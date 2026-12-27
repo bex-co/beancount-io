@@ -16,7 +16,7 @@ describe("the ListItem caption", () => {
   it("is one line that shrinks to fit rather than breaking a word", () => {
     expect(
       source.includes(
-        "<Textkey={`title-${fontScale}`}style={styles.title}numberOfLines={1}adjustsFontSizeToFit",
+        "<Textkey={`title-${fontScale}`}style={[styles.title,{minHeight:CAPTION_LINE*fontScale}]}numberOfLines={1}adjustsFontSizeToFit",
       ),
     ).toBe(true);
     expect(source.includes("minimumFontScale={0.7}")).toBe(true);
