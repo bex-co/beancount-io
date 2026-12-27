@@ -165,13 +165,15 @@ export function useAppLinkHandler(): void {
 
       // Expo Router is opening the link's page, which a sheet, a dialog or the
       // drawer would cover (w23-routine/457). It stays where it is for a link
-      // that `+native-intent` hands to the browser, and so do they.
+      // that only opens the browser, and so do they.
       if (opened && !browserFallbackUrl(url)) void closeOpenOverlays();
 
       const link = resolveServerLink(url, getServerUrl());
-      // Another server's link goes to the browser; nothing to replay either.
+      // Another server's link goes to the browser; nothing to replay either. A
+      // link the app has no screen for was never stashed, and leaves the one
+      // waiting for sign-in alone.
       if (link.kind === "browser") {
-        clearPendingAppLink();
+        if (!browserFallbackUrl(url)) clearPendingAppLink();
         await RnLinking.openURL(withAppMarker(link.url)).catch(() => undefined);
         return;
       }

@@ -71,13 +71,13 @@ export function OAuthCallbackScreen(): JSX.Element {
     });
   }, [callbackUrl]);
 
-  // Opened without an authorization response (a bare URL) there is nothing to
-  // complete. Never show a sign-in that is not happening: a signed-in arrival
-  // goes back into the app, anyone else gets the failure card and its way out.
-  if (!callbackUrl && signedIn) {
+  // Opened without an authorization response (a bare URL), or with one that
+  // cannot be completed, there is no sign-in to show. A signed-in arrival goes
+  // back into the app, anyone else gets the failure card and its way out.
+  const showFailure = failed || !callbackUrl;
+  if (signedIn && showFailure) {
     return <Redirect href="/(app)/(tabs)" />;
   }
-  const showFailure = failed || !callbackUrl;
 
   return (
     <SafeAreaView style={styles.screen}>

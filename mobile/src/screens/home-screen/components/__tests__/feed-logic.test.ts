@@ -69,6 +69,34 @@ describe("feedRowAction", () => {
     expect(action?.kind === "ledger" && action.target.href).toBe("/");
   });
 
+  it("keeps the path of a server that has one", () => {
+    const action = feedRowAction(
+      "/ledger/org/books/commit/abc123",
+      "https://host.example/bc/",
+    );
+    expect(action).toEqual({
+      kind: "ledger",
+      target: {
+        ledgerFullName: "org/books",
+        href: {
+          pathname: "/commit-detail",
+          params: { sha: "abc123", ledger: "org/books" },
+        },
+      },
+      sourceUrl: "https://host.example/bc/ledger/org/books/commit/abc123",
+    });
+  });
+
+  it("opens a row on a server at a domain root", () => {
+    const action = feedRowAction(
+      "/ledger/org/books",
+      "https://books.example:8443/",
+    );
+    expect(action?.kind === "ledger" && action.sourceUrl).toBe(
+      "https://books.example:8443/ledger/org/books",
+    );
+  });
+
   it("links out for blog and release rows", () => {
     expect(feedRowAction("https://beancount.io/blog/post", server)).toEqual({
       kind: "external",
@@ -79,6 +107,9 @@ describe("feedRowAction", () => {
   it("is no action for a link that resolves to nothing", () => {
     expect(feedRowAction("/settings", server)).toBe(null);
     expect(feedRowAction("", server)).toBe(null);
+    for (const serverUrl of [server, "https://host.example/bc/"]) {
+      expect(feedRowAction("/ledger/org", serverUrl)).toBe(null);
+    }
   });
 });
 

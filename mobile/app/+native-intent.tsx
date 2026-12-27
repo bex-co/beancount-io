@@ -28,10 +28,14 @@ export function redirectSystemPath({
     // A ledger link with no screen here goes to the browser, and the app stays
     // where it is (a null path is ignored; a cold start shows the default
     // route) (w21/346). It carries the marker that keeps billing off it, as
-    // every beancount.io page the app opens does (ADR 001 D14).
+    // every beancount.io page the app opens does (ADR 001 D14). A link with no
+    // host means the selected server, which may not be loaded yet, so the link
+    // handler opens that one.
     const browserUrl = browserFallbackUrl(path);
     if (browserUrl) {
-      void Linking.openURL(withAppMarker(browserUrl)).catch(() => undefined);
+      if (/^https?:\/\//i.test(path)) {
+        void Linking.openURL(withAppMarker(browserUrl)).catch(() => undefined);
+      }
       return null;
     }
     // Prefer the URL's own origin when the system hands us an absolute link so

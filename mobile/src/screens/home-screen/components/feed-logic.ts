@@ -2,11 +2,8 @@ import { FeedSource } from "../../../generated-graphql/types";
 import { getFormatDate } from "../../../common/format-util";
 import { formatFeedDate, formatMoment } from "../../../common/date-format";
 import { isolateLtr } from "../../../common/bidi";
-import {
-  normalizeOrigin,
-  resolveAppLink,
-  type AppLinkTarget,
-} from "../../../common/app-links/resolve-app-link";
+import type { AppLinkTarget } from "../../../common/app-links/resolve-app-link";
+import { resolveServerLink } from "../../../common/app-links/server-link";
 
 export type FeedSourceLabelKey =
   "feedSourceLedger" | "feedSourceBlog" | "feedSourceRelease";
@@ -54,9 +51,10 @@ export function feedRowAction(
 ): FeedRowAction | null {
   if (/^https?:\/\//.test(link)) return { kind: "external", url: link };
   if (!link.startsWith("/ledger/")) return null;
-  const sourceUrl = `${normalizeOrigin(serverUrl)}${link}`;
-  const target = resolveAppLink(sourceUrl, { serverUrl });
-  return target ? { kind: "ledger", target, sourceUrl } : null;
+  const opened = resolveServerLink(link, serverUrl);
+  return opened.kind === "open"
+    ? { kind: "ledger", target: opened.target, sourceUrl: opened.url }
+    : null;
 }
 
 /**
