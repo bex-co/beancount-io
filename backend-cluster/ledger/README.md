@@ -931,7 +931,7 @@ looks wrong:
 | `SELECT account, date, count(*) GROUP BY account`                                                           | the first row's `date` for a column neither grouped nor aggregated  | refused            | `first(date)`, `max(date)`                                    |
 | `GROUP BY balance`, `GROUP BY units(balance)`                                                               | one group of every row                                              | refused            | `SELECT DISTINCT units(balance)`                              |
 | `GROUP BY units(position)`, `SELECT DISTINCT number` where one number is written `4.5` and `4.50`           | two rows, one for each spelling (`GROUP BY number` makes one group) | one row            |                                                               |
-| `round(12.5, 2)`, `0.00 * 2`                                                                                | `12.5`, `0`: the value without stock's places                       | `12.50`, `0.00`    |                                                               |
+| `round(12.5, 2)`, `0.00 * 2`                                                                                | `12.5`, `0`: the value without stock's places, and never `-0`       | `12.50`, `0.00`    | `round(12.5, 2) + 0.00`, a zero with the places you want      |
 | `SELECT 2026-06-31`, a date that is no calendar day                                                         | the number 1989 (`2026 - 6 - 31`)                                   | refused            | a real date                                                   |
 
 These are refused, where stock answers:

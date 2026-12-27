@@ -2564,6 +2564,10 @@ figure looks wrong. The ledger README has
   `sum(price)`). So `HAVING sum(cost_number) = 0` lists no such group. Wrap them
   in `coalesce(…, 0)`, in `HAVING` too: `coalesce(sum(cost_number), 0)`,
   `coalesce(number(only(…)), 0)`.
+- `round(x, 2)` does not pad to two places: `round(12.5, 2)` reads `12.5`, not
+  `12.50`, and `0.00 * 2` reads `0`. The value is the same, but
+  `str(round(number, 2)) = '12.50'` misses a posting written `12.5`. Add a zero
+  with the places you want: `round(sum(number), 2) + 0.00`.
 - `cost_label IS NULL` matches every posting held without a cost as well as the
   lots without a label. `WHERE cost_number IS NULL` finds the postings held
   without a cost.
