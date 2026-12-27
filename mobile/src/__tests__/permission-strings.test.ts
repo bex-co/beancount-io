@@ -1,3 +1,4 @@
+import { execFileSync } from "child_process";
 import fs from "fs";
 import path from "path";
 
@@ -55,6 +56,57 @@ describe("permission strings", () => {
   });
 });
 
+/**
+ * Read from the manifest the config plugins generate, not from app.json: Expo's
+ * template declares the overlay permission and expo-secure-store adds the
+ * backup rules, so neither is visible in app.json. The rules stay although
+ * backup is off, because Android 12 and later may still run a device-to-device
+ * transfer.
+ */
+describe("the generated Android manifest", () => {
+  type Attributes = Record<string, string>;
+  const { manifest } = JSON.parse(
+    execFileSync(
+      path.join(__dirname, "..", "..", "node_modules", ".bin", "expo"),
+      ["config", "--type", "introspect", "--json"],
+      {
+        cwd: path.join(__dirname, "..", ".."),
+        encoding: "utf8",
+        maxBuffer: 16 * 1024 * 1024,
+      },
+    ),
+  )._internal.modResults.android.manifest as {
+    manifest: {
+      application: { $: Attributes }[];
+      "uses-permission": { $: Attributes }[];
+    };
+  };
+  const application = manifest.application[0].$;
+
+  it("turns backup off and keeps secure-store's backup rules", () => {
+    expect(application["android:allowBackup"]).toBe("false");
+    expect(application["android:fullBackupContent"]).toBe(
+      "@xml/secure_store_backup_rules",
+    );
+    expect(application["android:dataExtractionRules"]).toBe(
+      "@xml/secure_store_data_extraction_rules",
+    );
+  });
+
+  it("removes the permission to draw over other apps", () => {
+    const overlay = manifest["uses-permission"]
+      .map((permission) => permission.$)
+      .filter(
+        (permission) =>
+          permission["android:name"] ===
+          "android.permission.SYSTEM_ALERT_WINDOW",
+      );
+    expect(overlay.map((permission) => permission["tools:node"])).toEqual([
+      "remove",
+    ]);
+  });
+});
+
 // w21/176: the purpose strings were set in English only, so a German prompt
 // had a German title and buttons around an English body.
 describe("localized purpose strings", () => {
@@ -92,7 +144,6 @@ describe("localized purpose strings", () => {
 // localized strings existed only in one working tree, the camera prompt stayed
 // English in builds, and this suite failed on a clean checkout.
 describe("the localized iOS permission strings are tracked", () => {
-  const { execFileSync } = require("child_process");
   const files = Object.values(app.locales ?? {});
 
   it("lists a file for each language", () => {

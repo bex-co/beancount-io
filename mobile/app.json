@@ -70,6 +70,8 @@
         "com.google.android.gms.permission.AD_ID",
         "com.android.vending.BILLING"
       ],
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
+      "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./src/assets/images/icon-adaptive-foreground.png",
         "monochromeImage": "./src/assets/images/icon-adaptive-foreground.png",
