@@ -920,6 +920,13 @@ credentials. In CI, do not check a fork's ledger under `pull_request_target` or
 in a job that holds secrets; see
 [Check a ledger with GitHub Actions](examples/ledger-check.md#ledgers-you-do-not-trust).
 
+The same holds for a ledger you share. Anyone with write access can add a
+plugin by Git push or file upload, and it runs on your computer, as you, the
+next time you check or query your copy. Give write access only to people you
+would let run code on your machine, and after a pull, before you run `bea` or
+`bean-check`, review new `plugin` and `insert_pythonpath` lines and any changed
+plugin files.
+
 `bea check` reports a `plugin` line that cannot be imported as `FILE:LINE:
 Cannot import plugin "NAME": CAUSE` followed by the next step. That step is
 to check the spelling and the installation, unless the missing module is a

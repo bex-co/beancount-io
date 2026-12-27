@@ -41,6 +41,13 @@ can therefore run any Python in the job that checks it:
   untrusted ledger on your own machine, with `bea` or the pre-commit hook. Use
   a disposable container or virtual machine without your credentials.
 
+On a ledger you share, anyone with write access can add a plugin by Git push or
+file upload. It then runs in this job, and on the computer of every member who
+checks or queries their copy, as that member. Give write access only to people
+you would let run code on your machine, and after a pull, before you run `bea`
+or `bean-check`, review new `plugin` and `insert_pythonpath` lines and any
+changed plugin files.
+
 ## Pre-commit hooks
 
 The same checks run before each commit. Install `bea` once

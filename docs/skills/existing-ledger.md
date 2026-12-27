@@ -68,6 +68,12 @@ plugin code beside it without `PYTHONPATH`, and this step loads the ledger too.
 Run `bea` only on books you trust; open someone else's in a disposable
 container or virtual machine that holds none of your credentials.
 
+If you share the ledger, anyone with write access can add a plugin by Git push
+or file upload, and it runs on your computer, as you, the next time you check or
+query your copy. Give write access only to people you would let run code on your
+machine, and after a pull, before you run `bea` or `bean-check`, review new
+`plugin` and `insert_pythonpath` lines and any changed plugin files.
+
 On your own books, the list may also name:
 
 - a plugin under `beancount.` that Beancount 3 no longer ships (Beancount 2
