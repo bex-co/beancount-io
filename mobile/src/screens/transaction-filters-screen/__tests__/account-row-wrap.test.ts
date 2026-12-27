@@ -62,7 +62,7 @@ describe("a ListItem drawing an account (w23-routine/412)", () => {
       expect(value.props.numberOfLines).toBe(3);
       expect(value.props.ellipsizeMode).toBe("head");
       expect(value.props.key).toBe(`account-${scale}`);
-      expect(value.props.style).toBe("content");
+      expect(value.props.style[0]).toBe("content");
     }
   });
 

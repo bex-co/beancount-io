@@ -75,7 +75,7 @@ describe("AccountText", () => {
     }) as Node;
     expect(text.props.numberOfLines).toBe(3);
     expect(text.props.ellipsizeMode).toBe("head");
-    expect(text.props.style).toBe("account");
+    expect(text.props.style[0]).toBe("account");
     expect(text.props.accessibilityRole).toBe("header");
     expect(text.props.accessibilityLabel).toBe("Assets:Cash");
   });
@@ -84,6 +84,68 @@ describe("AccountText", () => {
     const text = AccountText({ account: "Assets:Cash", breaks: false }) as Node;
     expect(drawnText(text)).toBe("Assets:Cash");
     expect(text.props.accessibilityLabel).toBe("Assets:Cash");
+  });
+});
+
+// w23-routine/579: Money flow drew `Expenses:Food:Eating-Out` as
+// "…es:Food:Eating-Out" over an empty line, in one row and not in the next.
+// Its frame was one pixel short of the text, and iOS leaves out a line that
+// does not fit. This is how Yoga places a text on whole pixels
+// (`PixelGrid.cpp`, in float32 as it stores them) down a page of rows.
+describe("the frame of an account far down a page", () => {
+  const f = Math.fround;
+  const NEAR = 1e-4; // Yoga's tolerance for "already a whole pixel"
+  const snap = (value: number, scale: number, up: boolean) => {
+    const part = (value * scale) % 1;
+    const whole = value * scale - part;
+    return f(
+      (part < NEAR || (part <= 1 - NEAR && !up) ? whole : whole + 1) / scale,
+    );
+  };
+  const frameHeight = (top: number, height: number, scale: number) => {
+    const px = height * scale;
+    const fraction = Math.abs(Math.round(px) - px) >= NEAR;
+    return snap(top + height, scale, fraction) - snap(top, scale, false);
+  };
+
+  /** The least a frame is taller than its text, in pixels, over many rows. */
+  const leastRoom = (padding: number, scale: number) => {
+    // Heights of one to three lines at AX2, in pixels at 3x, as measured.
+    const texts = [111, 221, 331, 311, 278, 235].map((px) =>
+      f(Math.ceil((px / 3) * scale) / scale),
+    );
+    const hairline = f(1 / scale);
+    let least = Infinity;
+    for (let header = 300 * scale; header < 500 * scale; header++) {
+      let row = hairline;
+      for (let i = 0; i < 19; i++) {
+        const text = texts[(i * 5 + header) % texts.length]!;
+        const height = f(text + f(padding));
+        const top = f(header / scale) + row + f(13 + hairline) + 34;
+        const drawn = frameHeight(top, height, scale) - f(padding);
+        least = Math.min(least, (drawn - text) * scale);
+        row = f(row + f(f(26 + hairline) + f(f(34 + height) + 32)));
+      }
+    }
+    return least;
+  };
+
+  it("can lose a pixel when the text is a whole number of pixels tall", () => {
+    expect(Math.round(leastRoom(0, 3))).toBe(-1);
+  });
+
+  it("has room for every line with the padding of AccountText", () => {
+    const text = AccountText({ account: "Assets:Cash" }) as Node;
+    const { paddingBottom = 0 } = Object.assign(
+      {},
+      ...[text.props.style].flat(),
+    );
+    for (const scale of [2, 3]) {
+      expect([scale, leastRoom(paddingBottom, scale) > 0.5]).toEqual([
+        scale,
+        true,
+      ]);
+    }
   });
 });
 
