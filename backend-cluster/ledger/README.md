@@ -2845,21 +2845,23 @@ every other such line read clean (w31-routine/251).
 
 The root options go the same way. Stock refuses a `name_*` value that is not a
 capital followed by letters, digits or hyphens (`option "name_expenses" "支出"`,
-`"ǅx"`, `"expenses"`) with `Error for option 'name_expenses': Invalid root
-account name: '支出'`, and keeps the root it had. The engine applied any value,
-so `支出:Food` read clean, `Expenses:Food` was its `E1005`, and the reports,
-which keep `Expenses` as stock does, left `支出:Food` out of every statement
-with no error. Stock refuses a leaf option value (`account_current_earnings`,
-`account_previous_*`, `account_current_conversions`,
-`account_unrealized_gains`, `account_rounding`) unless each of its parts
-starts with an uppercase letter or a digit: `Error for option
-'account_current_earnings': Invalid leaf account name: '收益'`. The engine
-checks only the first part, its own way, and its error for `收益` was dropped
-as one for a valid leaf.
+`"ǅx"`, `"expenses"`), and a leaf option value (`account_current_earnings`)
+unless each of its parts starts with an uppercase letter or a digit. The
+reports and `getLedgerOptions` refuse the same values and keep the name before.
+The engine refuses most of them too, with an error of its own (`E7008` for a
+root, `E7002` for a leaf), but takes one that starts with a caseless or
+titlecase letter: it reads and queries `支出:Food` without an error, while the
+reports leave it out. So the parse adds that error at the option's line, for
+each such option of the entry file that the reports read
+(`refusedAccountOptions`, `stock-account-names.ts`, w23-routine/565):
+`Invalid account type name: '支出' must start with a capital letter, so the
+reports keep the previous name and leave its accounts out`. A value the engine
+reports itself is not reported again. In an included file neither applies
+the option, and the engine warns that it is ignored (`E7009`). The option lines
+come from the scan the parse makes of the entry file for its plugins, so no
+ledger is read again for this. `scripts/kept-behaviour.ts` holds it.
 
-So `parseableFiles` hands the engine a root option stock refuses as a blank
-line (`stock-account-names.ts`), and the engine, the reports and
-`getLedgerOptions` keep the same root. The check reports `E1005` `Invalid
+The check reports `E1005` `Invalid
 account name: Expenses:食物` at each account stock refuses, at its column, once
 per account as stock reports it: postings, `open`, `close`, `balance`, both
 accounts of a `pad`, `note`, `document`, `custom` and metadata values, and a
@@ -2870,11 +2872,7 @@ way where the file's own roots at that line take the account (w31-routine/335): 
 included file that renames a root for itself, one that keeps Beancount's root
 where `main.bean` renames it, and an `open` above the entry point's own
 `name_*` option; `yarn verify:rustledger` (`verifyIncludedFileOptions`) fails
-once the raw engine reads an included file's roots itself. A root or leaf option stock refuses is `E7002` with
-stock's message at the option's line, in place of the engine's leaf error.
-Each file reads its own options, in order, as stock reads them: a root renamed
-below a line does not apply to it, and an included file's `name_*` options
-apply to its own lines alone. The entries stay, as in stock, and a write that
+once the raw engine reads an included file's roots itself. The entries stay, as in stock, and a write that
 adds such a line is refused unless `allowInvalid`. Accounts are read as
 stock's lexer reads them, outside strings and comments; one whose part starts
 where the engine cannot start one is the error above, and one whose root the

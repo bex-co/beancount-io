@@ -107,6 +107,10 @@ import {
   type EntrySourceDetails,
 } from "./source-slice";
 import { selectColumnError } from "./star-columns";
+import {
+  refusedAccountOptions,
+  withRefusedOptions,
+} from "./stock-account-names";
 import { isPrint } from "./stock-print";
 import {
   ledgerValueWidths,
@@ -710,6 +714,11 @@ async function parseLedgerFilesUncached(
   const hasHandledPlugin = favaPlugins.some(({ name }) =>
     HANDLED_PLUGIN_NAMES.has(name),
   );
+  // Here, as the scan above is kept only until another file is scanned.
+  const refusedOptions = refusedAccountOptions(
+    files[entryPoint] ?? "",
+    entryPoint,
+  );
   const { raw, placed, unbooked, dropped, order } = await bookedLedger(
     files,
     entryPoint,
@@ -752,7 +761,13 @@ async function parseLedgerFilesUncached(
     options.repoPaths,
   );
   let errors = [
-    ...reportUrlIncludes(withGlobIncludesRead(raw.errors, files), files).filter(
+    ...reportUrlIncludes(
+      withGlobIncludesRead(
+        withRefusedOptions(raw.errors, refusedOptions),
+        files,
+      ),
+      files,
+    ).filter(
       (error) => options.applyTsPlugins === false || !isFavaPluginError(error),
     ),
     ...discovered.errors,

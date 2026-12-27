@@ -758,6 +758,136 @@ async function verifyErrorPlaces(): Promise<void> {
   }
 }
 
+/** A ledger whose expenses root is `root`, renamed by the option lines above. */
+const spending = (root: string, ...options: string[]) =>
+  `${options.map((option) => `option ${option}\n`).join("")}2026-01-01 open Assets:Bank
+2026-01-01 open ${root}:Food
+2026-12-12 * "Dinner"
+  ${root}:Food  88 CNY
+  Assets:Bank
+`;
+const expenses = (value: string) => `"name_expenses" "${value}"`;
+const REFUSED_ROOT = "E7008 Invalid account type name: ";
+const REFUSED_LEAF = "E7002 Invalid leaf account name: ";
+/** The engine's warning, which the app does not list. */
+const SET_AGAIN = 'main.bean:2 E7003 Option "name_expenses" is set more than once';
+
+/** Name, the files, and each error's place with the start of its text. */
+const REFUSED_OPTIONS: Array<[string, string | FileMap, string[]]> = [
+  ...["支出", "비용", "نفقات", "הוצאות", "ǅx"].map(
+    (root): (typeof REFUSED_OPTIONS)[number] => [
+      root,
+      spending(root, '"operating_currency" "CNY"', expenses(root)),
+      [`main.bean:2 ${REFUSED_ROOT}'${root}' must start with a capital letter`],
+    ],
+  ),
+  ...["Ausgaben", "Расходы", "Expenses"].map(
+    (root): (typeof REFUSED_OPTIONS)[number] => [
+      root,
+      spending(root, expenses(root)),
+      [],
+    ],
+  ),
+  // The engine refuses these itself, and no value is reported twice.
+  ...["ausgaben", "ค่าใช้จ่าย", "Exp_x", ""].map(
+    (root): (typeof REFUSED_OPTIONS)[number] => [
+      root,
+      spending("Expenses", expenses(root)),
+      [`main.bean:1 ${REFUSED_ROOT}'${root}' cannot begin an account name`],
+    ],
+  ),
+  [
+    "a refused name below a valid one",
+    spending("支出", expenses("Ausgaben"), expenses("支出")),
+    [SET_AGAIN, `main.bean:2 ${REFUSED_ROOT}'支出' must`],
+  ],
+  [
+    "a valid name below a refused one",
+    spending("Ausgaben", expenses("支出"), expenses("Ausgaben")),
+    [SET_AGAIN, `main.bean:1 ${REFUSED_ROOT}'支出' must`],
+  ],
+  [
+    "a name refused twice",
+    spending("支出", expenses("支出"), expenses("支出")),
+    [
+      SET_AGAIN,
+      ...[1, 2].map((line) => `main.bean:${line} ${REFUSED_ROOT}'支出' must`),
+    ],
+  ],
+  [
+    "leaf options",
+    spending(
+      "Expenses",
+      '"account_current_earnings" "收益"',
+      '"account_previous_earnings" "Earnings:本期"',
+      '"account_previous_balances" "Opening"',
+      '"account_current_conversions" "conversions"',
+    ),
+    [
+      `main.bean:4 ${REFUSED_LEAF}'conversions'`,
+      `main.bean:1 ${REFUSED_LEAF}each part of '收益' must`,
+      `main.bean:2 ${REFUSED_LEAF}each part of 'Earnings:本期' must`,
+    ],
+  ],
+  [
+    "a leaf option nothing here reads",
+    spending("Expenses", '"account_rounding" "差额"'),
+    [],
+  ],
+  [
+    "an included file, whose options count for no report",
+    {
+      "main.bean": `${spending("Expenses")}include "a.bean"\n`,
+      "a.bean": `\noption ${expenses("支出")}\n`,
+    },
+    ['a.bean:2 E7009 Option "name_expenses" set in an included file is ignored'],
+  ],
+  [
+    "a Fava plugin, which has the entries checked again",
+    `plugin "fava.plugins.link_documents"\n${spending("支出", expenses("支出"))}`,
+    [`main.bean:2 ${REFUSED_ROOT}'支出' must`],
+  ],
+];
+
+/**
+ * The engine reads a ledger by a root that starts with a letter without case
+ * and the reports do not, so each such option is an error (w23-routine/565). A
+ * ledger that has it already can still be written to; a write that brings it
+ * in is refused, as with a value the engine refuses.
+ */
+async function verifyRefusedOptions(): Promise<void> {
+  const errorsOf = async (ledger: string | FileMap) =>
+    (
+      await parseLedgerFiles(
+        typeof ledger === "string" ? { "main.bean": ledger } : ledger,
+        "main.bean",
+      )
+    ).errors;
+  for (const [name, ledger, expected] of REFUSED_OPTIONS) {
+    deepStrictEqual(
+      (await errorsOf(ledger)).map(({ file, line, code, message }, index) =>
+        `${file}:${line} ${code} ${message}`.slice(0, expected[index]?.length),
+      ),
+      expected,
+      name,
+    );
+  }
+  const added = async (before: string, after: string) =>
+    newLedgerErrors(
+      toBeancountErrorsPublic(await errorsOf(before)),
+      toBeancountErrorsPublic(await errorsOf(after)),
+    ).map(({ source }) => source?.lineno);
+  const known = spending("支出", expenses("支出"));
+  const more = '2026-12-13 * "Rent"\n  支出:Food  5 CNY\n  Assets:Bank\n';
+  deepStrictEqual(await added(known, `; a note\n${known}${more}`), []);
+  deepStrictEqual(await added(spending("Expenses"), known), [1]);
+  for (const root of ["支出", "ausgaben"]) {
+    const unused = `option ${expenses(root)}\n`;
+    deepStrictEqual(await added("", unused), [1], root);
+    deepStrictEqual(await added(unused, unused + unused), [2], root);
+  }
+}
+
 const trade = (name: string, units: string, cash: string) =>
   `2026-12-18 * "${name}"\n  Assets:Broker  ${units}\n  Assets:Bank  ${cash} USD\n${cash.startsWith("-") ? "" : "  Income:Gains\n"}`;
 const brokerWith = (method: string) =>
@@ -1133,6 +1263,7 @@ export async function verifyKeptBehaviour(): Promise<void> {
   await verifySameDayTrades();
   await verifyReopenedAccounts();
   await verifyErrorPlaces();
+  await verifyRefusedOptions();
   await verifyBookedAgain();
   await verifyTotalsBesideAPlugin();
   console.log("✓ the behaviour this service adds to the engine holds");

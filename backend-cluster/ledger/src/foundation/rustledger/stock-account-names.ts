@@ -1,3 +1,5 @@
+import type { BeancountError } from "@rustledger/wasm";
+import { placedAt } from "./error-places";
 import { scanDirectives } from "./plugins/collect-plugins";
 
 /** Beancount's root names, by the option that renames each. */
@@ -14,15 +16,13 @@ export type RootAccountOption = keyof typeof DEFAULT_ROOTS;
 const isRootAccountOption = (name: string): name is RootAccountOption =>
   Object.hasOwn(DEFAULT_ROOTS, name);
 
-/** The options Beancount checks with `is_valid_leaf`. */
+/** The options the reports read a leaf account from, checked with `is_valid_leaf`. */
 const LEAF_OPTIONS: ReadonlySet<string> = new Set([
   "account_previous_balances",
   "account_previous_earnings",
-  "account_previous_conversions",
   "account_current_earnings",
   "account_current_conversions",
   "account_unrealized_gains",
-  "account_rounding",
 ]);
 
 /** `account.ACC_COMP_TYPE_RE`, full match: a root option's value. */
@@ -97,4 +97,51 @@ export function accountRootChanges(source: string) {
   return accountOptions(source).flatMap(({ line, name, value, valid }) =>
     valid && isRootAccountOption(name) ? [{ line: line + 1, name, value }] : [],
   );
+}
+
+/** The engine's errors for a root and for a leaf value it refuses. */
+const REFUSED_ROOT = "E7008";
+const REFUSED_LEAF = "E7002";
+
+/**
+ * An error for each root and leaf option of the entry file whose value the
+ * reports refuse, on its line. The engine takes one that starts with a letter
+ * without case (`支出`), reads and queries the ledger by it and reports
+ * nothing, while the reports keep the name before: they left every `支出:`
+ * account out without a word (w23-routine/565).
+ *
+ * The options of an included file count for neither, and the engine warns of
+ * each itself.
+ */
+export function refusedAccountOptions(
+  source: string,
+  entryPoint: string,
+): BeancountError[] {
+  return accountOptions(source).flatMap(({ line, name, value, valid }) => {
+    if (valid) return [];
+    const root = isRootAccountOption(name);
+    return {
+      message: root
+        ? `Invalid account type name: '${value}' must start with a capital letter, so the reports keep the previous name and leave its accounts out`
+        : `Invalid leaf account name: each part of '${value}' must start with a capital letter or a digit, so the reports keep the previous name`,
+      code: root ? REFUSED_ROOT : REFUSED_LEAF,
+      phase: "parse",
+      hint: null,
+      ...placedAt({ file: entryPoint, line: line + 1 }),
+      severity: "error",
+    };
+  });
+}
+
+/** The engine's `errors`, then each of `refused` it does not report itself. */
+export function withRefusedOptions(
+  errors: readonly BeancountError[],
+  refused: readonly BeancountError[],
+): BeancountError[] {
+  const isReported = ({ code, file, line }: BeancountError) =>
+    errors.some(
+      (error) =>
+        error.code === code && error.file === file && error.line === line,
+    );
+  return [...errors, ...refused.filter((option) => !isReported(option))];
 }
