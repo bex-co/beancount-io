@@ -2558,9 +2558,12 @@ figure looks wrong. The ledger README has
 - `getprice()` and `convert()` given a NULL date, such as `cost_date` on a
   posting held without a cost, read the latest price. Add
   `WHERE cost_date IS NOT NULL`.
-- `only('USD', …)` of an inventory that holds no USD, and `sum(cost_number)` of
-  a group without a cost, read NULL, not `0`. Wrap them in `coalesce(…, 0)`
-  (`coalesce(number(only(…)), 0)`).
+- `only('USD', …)` of an inventory that holds no USD, and `sum()` of a group
+  whose values are all NULL (`sum(cost_number)` without a cost, `sum(price)`
+  without a price), read NULL, where stock reads `0` (an empty inventory for
+  `sum(price)`). So `HAVING sum(cost_number) = 0` lists no such group. Wrap them
+  in `coalesce(…, 0)`, in `HAVING` too: `coalesce(sum(cost_number), 0)`,
+  `coalesce(number(only(…)), 0)`.
 - `cost_label IS NULL` matches every posting held without a cost as well as the
   lots without a label. `WHERE cost_number IS NULL` finds the postings held
   without a cost.
