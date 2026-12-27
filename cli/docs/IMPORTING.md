@@ -382,8 +382,9 @@ refuses by; a staged pad still completes as the two-step intends. Beside shares
 the account holds in lots at cost, which no pad can fill, the row is blocked
 with what `bea add balance` says for the same assertion: the pad's line, the
 `add transaction` that records the shares at cost, then the assertion (and, for
-a pad staged for that row alone, to delete the pad first). The same holds
-for the `--account` itself: a row posted against its own source cancels
+a pad staged for that row alone, to delete the pad first). When other rows of
+the import move those shares, the last step is to import the file again.
+The same holds for the `--account` itself: a row posted against its own source cancels
 out, so `--default-account` naming it exits **2**, a rule naming it is left
 out of that import with a note naming the rule (see
 [Categorization rules](#categorization-rules---rules)), and a category cell

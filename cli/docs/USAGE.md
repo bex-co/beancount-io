@@ -2409,9 +2409,17 @@ Beancount cannot pad a commodity that the account, or an account under it,
 holds in lots at cost when the assertion runs, because the padded units would
 have no cost. `--pad-from` refuses that case before writing (exit **1**, with or
 without `--force`). It lists the lots at the ledger's precision and gives the
-`add transaction` that records the missing units with their cost and acquisition
-date (or reduces a lot when the books hold more), then the `add balance` to run
-without `--pad-from`. A plain `add balance` that a pad already in the ledger
+`add transaction` that records the gap, then the `add balance` to run without
+`--pad-from`. Missing units leave their cost and acquisition date to fill in,
+which only the statement has. Units that left name the lot they reduce: the
+oldest that covers them, or the oldest in turn until they are covered. Name
+another lot if the statement does. The lot is `{}` where that is enough: the
+account has one lot, gives up all of them, or books them FIFO, LIFO or HIFO. If
+`--pad-from` is an asset account that holds the commodity too, the transaction
+transfers the lots at their cost. Both commands are tried on the ledger before
+they are printed. When it takes no such transaction, for example because a later
+assertion counts those units, its reason is printed instead of a command. A
+plain `add balance` that a pad already in the ledger
 would fill (one staged with `add pad`, or one an earlier assertion used for
 another currency) is refused the same way, naming that pad's line. When the pad
 is staged for this assertion alone, it also says to delete that pad first, since

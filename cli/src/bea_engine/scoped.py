@@ -415,10 +415,18 @@ def _is_division_artifact(number: Any) -> bool:
 
 
 def _at_ledger_precision(number: Any, currency: str, ledger_context: Any) -> Any | None:
-    """This number rounded to the ledger's usual precision for its currency, if known."""
-    from decimal import Decimal
+    """This number rounded to the ledger's usual precision for its currency, if known.
+
+    That precision is itself a division's where most amounts are copied from
+    computed ones. It then has more places than 28 digits leave the number, so
+    `quantize` raises, and there is nothing to round (w1/765).
+    """
+    from decimal import Decimal, InvalidOperation
 
     known = (getattr(ledger_context, "ccontexts", None) or {}).get(currency)
     if known is None:
         return None
-    return number.quantize(Decimal(1).scaleb(-known.get_fractional_digits_common()))
+    try:
+        return number.quantize(Decimal(1).scaleb(-known.get_fractional_digits_common()))
+    except InvalidOperation:
+        return None

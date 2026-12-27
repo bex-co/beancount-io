@@ -89,7 +89,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 - [761](./761.md) — A forgotten purchase or reinvested dividend dated before an existing `{}` sale is refused with only `main.bean:10: Ambiguous matches for "-10 VTI {}"`; say that the new lot is the reason and which lot to name in the old sale (A1; routine cli-qa, 2026-12-26)
 - [764](./764.md) — A fund purchase typed as the statement prints it (`2.190 VFIFX {45.6567 USD}` for 100.00 USD) is refused with only `Transaction does not balance: (-0.0118270 USD)`; name the total-cost form `{{100.00 USD}}` (A1; routine cli-qa, 2026-12-26)
-- [765](./765.md) — The command that `bea add balance --pad-from` prints for shares that left (`-0.123 VFIFX {}`) is refused as ambiguous when the account holds two or more lots (A1; routine cli-qa, 2026-12-26)
 - [767](./767.md) — A batch refused for one bad row names no row (and no `rejected_rows`) when a later row builds on the bad one, though `--partial` names both (A1; routine cli-qa, 2026-12-26)
 - [768](./768.md) — `bea report capital-gains --account Income:Gains:Taxable` says `No sales.`, exit 0, for an account that booked 500.00 USD of gains: the filter reads only the account that held the shares (A1; routine cli-qa, 2026-12-26)
 - [771](./771.md) — The release-script suite fails now and then although the formula is right, and can pass one that it must refuse (A3; loopx, 2026-12-26)

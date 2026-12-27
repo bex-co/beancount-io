@@ -175,7 +175,7 @@ def test_the_text_answer_names_the_day_and_no_flag(tmp_path: Path, bea_config_di
     assert "--force" not in said and "missing from the books" not in said
 
 
-def _missing(asserted: str, gap: str, lots: str, pad_at: str | None) -> tuple[str, list[str]]:
+def _missing(asserted: str, gap: str, lots: str, pad_at: str | None, bea: str) -> tuple[str, list[str]]:
     """w1/557's answer, or w1/590's where the pad at `pad_at` waits, for a gap the day does not explain."""
     who = f"The pad at {pad_at} (2026-01-30 from Equity:Opening)" if pad_at else "A pad"
     then = "Then assert the balance again" if pad_at else "Then assert the balance without --pad-from"
@@ -188,9 +188,10 @@ def _missing(asserted: str, gap: str, lots: str, pad_at: str | None) -> tuple[st
         "missing from the books with no cost beside those lots, which Beancount refuses. Nothing was written."
     ), [
         *([first] if pad_at else []),
-        "Record the missing ACME as a transaction with their cost and acquisition date: bea add transaction --date "
-        f"2026-01-30 'ACME missing from the books' -p 'Assets:Stock {gap} {{COST USD, YYYY-MM-DD}}' -p Equity:Opening",
-        f"{then}: bea add balance --date 2026-01-31 -a Assets:Stock --amount '{asserted}'",
+        "Record the missing ACME as a transaction, filling in their cost and acquisition date: "
+        f"{bea} add transaction --date 2026-01-30 'ACME missing from the books' "
+        f"-p 'Assets:Stock {gap} {{COST USD, YYYY-MM-DD}}' -p Equity:Opening",
+        f"{then}: {bea} add balance --date 2026-01-31 -a Assets:Stock --amount '{asserted}'",
     ]
 
 
@@ -217,7 +218,8 @@ def test_a_gap_the_day_does_not_explain_keeps_its_advice(
     error = _error(_add(tmp_path, asserted, *flags, *(() if pad else PAD_FROM)), 1)
 
     pad_at = f"{ledger}:{text.count(chr(10))}" if pad else None
-    assert (error["message"], error["details"]) == _missing(asserted, gap, lots, pad_at)
+    bea = f"bea --file {shlex.quote(str(ledger))}"
+    assert (error["message"], error["details"]) == _missing(asserted, gap, lots, pad_at, bea)
     assert ledger.read_text() == text
 
 

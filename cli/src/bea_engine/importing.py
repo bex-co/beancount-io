@@ -62,7 +62,7 @@ from bea_engine.query import format_errors
 
 if TYPE_CHECKING:
     from bea_engine.csv_mapper import CsvImporter, CsvRule
-    from bea_engine.ledger.adding import MisstatedBalance
+    from bea_engine.ledger.adding import MisstatedBalance, WriteTo
     from bea_engine.remembered import Remembered
 
 #: The guide a refusal points to, by its public URL: an installed bea carries no `docs/` folder.
@@ -1422,11 +1422,14 @@ def answer(
     # the assertion before the receipts it follows, and booked a stale 200 EUR
     # as true while blocking the correct 250 EUR (w5/951). So the rows the
     # second look let in count too.
+    from bea_engine.ledger.adding import WriteTo
+
+    write_to = WriteTo(file, into, snapshot, allow_errors, errors)
     included = [entry for row, entry in row_entries if row["include"]]
     for row_dict, balance in balance_rows:
         if not row_dict["include"]:
             continue
-        padded = _padded_balance_reason(balance, existing, included, errors, options, ledger=file)
+        padded = _padded_balance_reason(balance, existing, included, errors, options, write_to=write_to)
         if padded is None:
             continue
         reason, at_cost = padded
@@ -3897,7 +3900,13 @@ def _batch_repeat_fix(repeats: dict[str, bool], source: Path, *, csv: bool, ofx:
 
 
 def _padded_balance_reason(
-    balance: Any, existing: list[Any], included: list[Any], errors: list[Any], options: Any, *, ledger: Path
+    balance: Any,
+    existing: list[Any],
+    included: list[Any],
+    errors: list[Any],
+    options: Any,
+    *,
+    write_to: WriteTo,
 ) -> tuple[str, bool] | None:
     """Why a pad would fill this imported assertion's gap, and whether it is beside lots at cost; or None.
 
@@ -3911,23 +3920,26 @@ def _padded_balance_reason(
     transaction that records the gap at cost, then the assertion. The used
     pad's `--pad-from` led only to that explanation one run later (w1/592).
     A pad the ledger reports unused is to be deleted first, unless another
-    balance row of this import comes after it and may need it.
+    balance row of this import comes after it and may need it. The lots to
+    reduce are the ledger's: rows of this import that move the same units are
+    not there yet, so the balance is then left to the next import (w1/765).
 
     Where raw mode lets no pad fill an assertion there is no silent fill:
     `_raw_mode_warnings` or the balance check answers for the row (w1/643).
     """
-    from beancount.core.data import Balance
+    from beancount.core.data import Balance, Transaction
 
     from bea_engine.ledger.adding import (
         _balance_tolerance,
         _covering_pad,
         _pad_at_cost_advice,
+        _pads_beside_lots,
         _plain,
         _reported_unused,
         pad_already_used,
     )
 
-    entries = [*existing, *included]
+    ledger, entries = write_to.file, [*existing, *included]
     account, date = balance.account, balance.date
     number, currency = balance.amount.number, balance.amount.currency
     cover = _covering_pad(entries, account, date, currency)
@@ -3938,18 +3950,29 @@ def _padded_balance_reason(
         isinstance(other, Balance) and other is not balance and other.account == account and other.date > cover.date
         for other in included
     )
-    at_cost = _pad_at_cost_advice(
-        entries,
-        balance,
-        held,
-        cover.source_account,
-        cover.date,
-        options,
-        existing=cover,
-        staged=staged,
-        bea=bea_command(ledger),
-    )
-    if at_cost is not None:
+    if _pads_beside_lots(entries, balance, held, options):
+        at_cost = _pad_at_cost_advice(
+            existing,
+            balance,
+            held,
+            cover.source_account,
+            cover.date,
+            options,
+            write_to,
+            existing=cover,
+            staged=staged,
+            unread=[
+                entry
+                for entry in included
+                if isinstance(entry, Transaction)
+                and entry.date < date
+                and any(
+                    f"{name}:".startswith(f"{account}:") and moved == currency for name, moved in _entry_accounts(entry)
+                )
+            ],
+        )
+        if any(entry is cover for entry in included):
+            at_cost.append("Have the importer leave that pad out: the books then hold the balance without it.")
         return " ".join(at_cost), True
     if abs(number - held) <= _balance_tolerance(balance, options):
         return None

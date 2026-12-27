@@ -23,8 +23,8 @@ import os
 import re
 import shlex
 import unicodedata
-from collections.abc import Callable, Container, Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Container, Iterable, Iterator, Sequence
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, NoReturn, cast
@@ -860,6 +860,12 @@ def _held_before_append(
     books after the row and holds nothing for its sale, though it counts by
     the end of the day (w1/402). The target's existing lines all precede it.
     """
+    ahead = _books_ahead(date, target, start)
+    return _held_through([entry for entry in entries if ahead(entry)], account, date)
+
+
+def _books_ahead(date: datetime.date, target: Path, start: int) -> Callable[[Any], bool]:
+    """Whether an entry of the day `date` books before one appended to `target` from line `start` on."""
     resolved: dict[str, bool] = {}
 
     def ahead(entry: Any) -> bool:
@@ -870,7 +876,7 @@ def _held_before_append(
             resolved[name] = Path(name).resolve() == target
         return resolved[name] or int(entry.meta.get("lineno") or 0) < start
 
-    return _held_through([entry for entry in entries if ahead(entry)], account, date)
+    return ahead
 
 
 def _append_start(file: Path, into: Path | None) -> tuple[Path, int]:
@@ -1387,6 +1393,7 @@ def _balance(
                 cover.source_account,
                 cover.date,
                 before_options,
+                WriteTo(file, into, snapshot, allow_errors, errors),
                 cover=cover,
                 staged=staged_pad,
                 force=bool(request.get("force")),
@@ -1442,7 +1449,14 @@ def _balance(
     ]
     # Before the refusals --force passes: no flag makes Beancount pad beside a lot (w1/557).
     at_cost = _pad_at_cost_refusal(
-        before, entries[1], held, source_account, padded, before_options, force=bool(request.get("force"))
+        before,
+        entries[1],
+        held,
+        source_account,
+        padded,
+        before_options,
+        WriteTo(file, into, snapshot, allow_errors, errors),
+        force=bool(request.get("force")),
     )
     if at_cost is not None:
         raise at_cost
@@ -1618,6 +1632,7 @@ def _pad_at_cost_refusal(
     source: str,
     padded: datetime.date,
     options: dict[str, Any],
+    write_to: WriteTo,
     *,
     cover: Any | None = None,
     staged: bool = False,
@@ -1632,21 +1647,26 @@ def _pad_at_cost_refusal(
     in the books exits 1. `--force` holds the day right and gets the advice
     for a gap. `cover` is the pad already in the books that would fill it.
     """
-    advice = _pad_at_cost_advice(entries, balance, held, source, padded, options, existing=cover, staged=staged)
-    if advice is None:
+    if not _pads_beside_lots(entries, balance, held, options):
         return None
     if not force:
         same_day = _closing_day_refusal(entries, balance, held, options, cover=cover, staged=staged, at_cost=True)
         if same_day is not None:
             return same_day
+    advice = _pad_at_cost_advice(
+        entries, balance, held, source, padded, options, write_to, existing=cover, staged=staged
+    )
     return protocol.LedgerError(f"{advice[0]} Nothing was written.", details=advice[1:])
 
 
 def _lots_at_cost(entries: list[Any], account: str, date: datetime.date, currency: str) -> dict[str, list[Any]]:
-    """The `currency` lots at cost that `account` and its subaccounts hold when `date` starts, by their account."""
+    """The `currency` lots at cost that `account` and its subaccounts hold when `date` starts, by their account.
+
+    An entry an importer returns is not booked yet: a cost it gives in full is the lot's.
+    """
     from beancount.core.data import Transaction
     from beancount.core.inventory import Inventory
-    from beancount.core.position import Cost
+    from beancount.core.position import Cost, CostSpec
 
     prefix = f"{account}:"
     holdings: dict[str, Inventory] = {}
@@ -1660,12 +1680,55 @@ def _lots_at_cost(entries: list[Any], account: str, date: datetime.date, currenc
                 and posting.units.currency == currency
             ):
                 cost = posting.cost if isinstance(posting.cost, Cost) else None
+                if isinstance(posting.cost, CostSpec) and isinstance(number := posting.cost.number_per, Decimal):
+                    day = posting.cost.date or entry.date
+                    cost = Cost(number, cast(str, posting.cost.currency), day, posting.cost.label)
                 holdings.setdefault(posting.account, Inventory()).add_amount(posting.units, cost)
     return {
         holder: costed_lots
         for holder, holding in sorted(holdings.items())
         if (costed_lots := [lot for lot in holding if lot.cost is not None])
     }
+
+
+def _pads_beside_lots(entries: list[Any], balance: Any, held: Decimal, options: dict[str, Any]) -> bool:
+    """Whether a pad that fills `balance` would insert units beside lots at cost, which Beancount refuses."""
+    if raw_skips(options, "beancount.ops.pad"):
+        return False
+    if abs(balance.amount.number - held) <= _balance_tolerance(balance, options):
+        return False
+    return bool(_lots_at_cost(entries, balance.account, balance.date, balance.amount.currency))
+
+
+@dataclass(frozen=True)
+class WriteTo:
+    """The write that printed commands repeat, to try them against the ledger before they are printed (w1/765)."""
+
+    file: Path
+    into: Path | None
+    snapshot: write.LedgerSnapshot
+    allow_errors: bool
+    errors: list[Any]  # those the ledger has already
+
+    def refusal(self, texts: list[str], pad: Any | None) -> protocol.LedgerError | None:
+        """What the ledger answers to `texts`, or None where it takes them. `pad` is one to be deleted before."""
+        try:
+            write.validate_append(
+                self.file,
+                texts,
+                allow_errors=self.allow_errors or pad is not None,
+                into=self.into,
+                snapshot=self.snapshot,
+            )
+        except protocol.LedgerError as refused:
+            return refused
+        return None
+
+    def options(self, pad: Any | None) -> list[str]:
+        """The options the commands need to write as this one would, once `pad` is deleted."""
+        others = [error for error in self.errors if pad is None or not _reported_unused(pad, [error])]
+        tolerated = ["--allow-errors"] if self.allow_errors and others else []
+        return [*([] if self.into is None else ["--into", str(self.into)]), *tolerated]
 
 
 def _pad_at_cost_advice(
@@ -1675,12 +1738,13 @@ def _pad_at_cost_advice(
     source: str,
     padded: datetime.date,
     options: dict[str, Any],
+    write_to: WriteTo,
     *,
     existing: Any | None = None,
     staged: bool = False,
-    bea: str = "bea",
-) -> list[str] | None:
-    """Why a pad cannot fill an assertion held in lots at cost, then the commands that fix it; or None (w1/557).
+    unread: list[Any] | None = None,
+) -> list[str]:
+    """Why a pad cannot fill an assertion held in lots at cost, then the commands that fix it (w1/557).
 
     Beancount's pad plugin refuses to pad a currency that the account, or an
     account under it, holds at cost when the assertion runs: the padding
@@ -1688,26 +1752,28 @@ def _pad_at_cost_advice(
     "Attempt to pad an entry with cost for balance: (…)", listing every lot
     with its cost to 28 digits, and `--force` met the same line. This names
     the lots at the ledger's precision, says why, and gives the transaction
-    that records the gap at cost, then the assertion without the pad. A
-    book that already matches pads nothing, so its assertion is written alone.
+    that records the gap at cost, then the assertion without the pad.
 
     `existing` is a pad already in the books that would fill a plain
     assertion, named at its line (w1/590). A `staged` one fills nothing
     else, so once the gap is recorded Beancount reports it unused, and bea
     writes nothing while it waits: it is deleted first.
 
-    `bea import` blocks a statement's balance row with the same lines, its
-    commands led by `bea`, the `--file` that reaches the ledger (w1/592).
+    The transaction names its lots (`_LotGap`) and is tried on the ledger
+    before it is printed, with the assertion after it: `-0.123 VFIFX {}` was
+    refused as ambiguous on every account with two lots (w1/765). Where the
+    ledger refuses whatever could record the gap, as beside a later assertion
+    that counts those units, its answer is given and no command.
+
+    `bea import` blocks a statement's balance row with the same lines
+    (w1/592). `unread` are its other rows, where they move the units asserted:
+    the balance then holds only once they are imported too.
     """
     from bea_engine.scoped import _at_ledger_precision, _is_division_artifact
 
     account, date = balance.account, balance.date
     number, currency = balance.amount.number, balance.amount.currency
-    if raw_skips(options, "beancount.ops.pad") or abs(number - held) <= _balance_tolerance(balance, options):
-        return None
-    lots = _lots_at_cost(entries, account, date, currency)
-    if not lots:
-        return None
+    lots = _lots_at_cost([*entries, *(unread or ())], account, date, currency)
 
     def shown(value: Decimal, of: str) -> Decimal:
         # A cost booking divided out of a total runs to 28 digits; anything typed stays as typed.
@@ -1725,44 +1791,451 @@ def _pad_at_cost_advice(
         ("" if holder == account else f"in {holder}: ") + ", ".join(map(lot_text, held_lots))
         for holder, held_lots in lots.items()
     )
-    target = next(iter(lots)) if len(lots) == 1 else account
-    costed = min(lot.cost.currency for held_lots in lots.values() for lot in held_lots)
     gap = number - held
     if gap > 0:
         effect = f"add the {_plain(gap)} {currency} missing from the books with no cost beside those lots"
-        what = f"Record the missing {currency} as a transaction with their cost and acquisition date"
-        leg = f"{target} {_plain(gap)} {currency} {{COST {costed}, YYYY-MM-DD}}"
         title = f"{currency} missing from the books"
     else:
         effect = f"take {_plain(-gap)} {currency} out with no cost beside those lots"
-        what = f"Record the {_plain(-gap)} {currency} that left as a transaction that reduces a lot"
-        leg = f"{target} {_plain(gap)} {currency} {{}}"
         title = f"{currency} missing from the statement"
-    record = ["add", "transaction", "--date", padded.isoformat(), title, "-p", leg, "-p", source]
-    amount = _balance_amount(number, currency, balance.tolerance)
-    assertion = ["add", "balance", "--date", date.isoformat(), "-a", account, "--amount", amount]
-    if existing is None:
-        pad = "A pad"
-        first: list[str] = []
-        then = f"Then assert the balance without --pad-from: {bea} {shlex.join(assertion)}"
-    else:
+    bea = bea_command(write_to.file)
+    pad, delete = "A pad", []
+    if existing is not None:
         pad_at = f"{existing.meta.get('filename')}:{existing.meta.get('lineno')}"
         pad = f"The pad at {pad_at} ({existing.date} from {existing.source_account})"
-        first = (
-            [
+        if staged:
+            delete.append(
                 f"First delete the pad at {pad_at}: once the transaction records the {_plain(abs(gap))} "
                 f"{currency}, the pad has nothing left to fill, and Beancount reports an unused pad as an error."
-            ]
-            if staged
-            else []
-        )
+            )
+    waiting = existing if staged else None
+    more = write_to.options(waiting)
+    amount = _balance_amount(number, currency, balance.tolerance)
+    assertion = ["add", "balance", "--date", date.isoformat(), "-a", account, "--amount", amount, *more]
+    if unread:
+        then = "Then import the file again."
+    elif existing is None:
+        then = f"Then assert the balance without --pad-from: {bea} {shlex.join(assertion)}"
+    else:
         then = f"Then assert the balance again: {bea} {shlex.join(assertion)}"
+    # On the pad's day a lot bought since is not there, nor is a missing one that was.
+    before = date - datetime.timedelta(days=1)
+    days = [before] if existing is not None or padded > before else [padded, before]
+    why = f"{account} holds {currency} in lots at cost ({listed}). {pad} would {effect}, which Beancount refuses."
+    refused: protocol.LedgerError | None = None
+    assumed = ""
+    asserted = [] if unread else [writer.format_entry(balance)]
+    for record in _LotGap(entries, balance, gap, source, options, write_to, lots=lots, unread=bool(unread)).records(
+        days
+    ):
+        answer = write_to.refusal([record.text(title), *asserted], waiting)
+        if answer is None:
+            legs = [word for leg in record.legs for word in ("-p", leg)]
+            command = shlex.join(["add", "transaction", "--date", record.date.isoformat(), title, *legs, *more])
+            note = [record.note] if record.note else []
+            return [why, *delete, *note, f"{record.what}: {bea} {command}", then]
+        if refused is None:
+            refused, assumed = answer, record.assumed
+    units = f"{_plain(abs(gap))} {currency} that {'left' if gap < 0 else 'are missing from the books'}"
+    if refused is None:
+        # Every lot that could give them comes in with the import itself.
+        named = f"to be told the lot to reduce: {bea} {shlex.join(assertion)}"
+        return [why, *delete, f"Leave this row out, import the rest, then assert the balance {named}"]
     return [
-        f"{account} holds {currency} in lots at cost ({listed}). {pad} would {effect}, which Beancount refuses.",
-        *first,
-        f"{what}: {bea} {shlex.join(record)}",
-        then,
+        why,
+        f"The ledger takes no transaction that records the {units}{assumed}: correct what it reports, then try again.",
+        *(refused.details or [str(refused)]),
     ]
+
+
+@dataclass(frozen=True)
+class _LotHolder:
+    """An account's lots of one commodity, as a transaction added to the books on a day finds them (w1/765)."""
+
+    account: str
+    booking: Any
+    lots: list[Any]  # oldest first, a short's units made positive
+    spare: list[Any]  # of those lots, the units that no entry after the transaction takes
+    loose: Decimal  # units with no cost
+    mixed: bool  # its lots, of any commodity, are costed in several currencies, so `{}` finds none
+    kept: bool  # it is closed by then, or an assertion after the transaction holds only with all its units
+
+    @property
+    def total(self) -> Decimal:
+        """The units it can give up at cost."""
+        return sum((lot.units.number for lot in self.spare), Decimal(0))
+
+    @property
+    def picks(self) -> bool:
+        """Whether the account's booking picks the lots itself."""
+        from beancount.core.data import Booking
+
+        return self.booking in (Booking.FIFO, Booking.LIFO, Booking.HIFO)
+
+    def rank(self, units: Decimal = Decimal(0)) -> tuple[bool, datetime.date]:
+        """Sorts the account with the oldest lot that covers `units` first, then the one with the oldest lot."""
+        covering = [lot for lot in self.spare if lot.units.number >= units]
+        return not covering, (covering or self.spare)[0].cost.date
+
+    def give(self, units: Decimal, *, named: bool) -> list[tuple[Decimal, Any]]:
+        """What each posting that takes `units` out takes, and its lot's cost: None for the `{}` that booking fills.
+
+        The booking takes `{}` for the one lot, the whole holding, and where
+        it picks lots itself, unless they are costed in several currencies.
+        Otherwise a lot is `named`: the oldest that covers the units, or the
+        oldest in turn until they are covered (`_lots_to_sell`).
+        """
+        from beancount.core.data import Booking
+
+        empty = not (named or self.mixed)
+        whole = len(self.lots) == 1 or self.spare == self.lots
+        sized = self.booking is Booking.STRICT_WITH_SIZE and any(lot.units.number == units for lot in self.spare)
+        if empty and (self.picks or (sized and whole)):
+            return [(units, None)]
+        costs = {write._lot_spec(lot.cost): lot.cost for lot in self.lots}
+        if not self.picks:
+            legs = write._lots_to_sell(self.spare, units, self.booking)[0]
+            if legs[0][1] != "{}":
+                return [(taken, costs[spec]) for taken, spec in legs]
+            if empty and whole:
+                return [(units, None)]
+        return [(lot.units, lot.cost) for lot in write._lots_taken(self.account, self.spare, units, self.booking)]
+
+
+# What a transaction takes from one lot: how many units, and the lot's cost, None for the `{}` that booking fills.
+_Taken = tuple[_LotHolder, Decimal, Any]
+
+
+@dataclass(frozen=True)
+class _GapRecord:
+    """A transaction that records the units between a statement and lots at cost, and what a person is told of it."""
+
+    date: datetime.date
+    legs: tuple[str, ...]
+    what: str
+    tried: tuple[str, ...]  # `legs`, with a cost and a date where they leave a placeholder
+    assumed: str = ""  # that cost, in words
+    note: str = ""  # what else to know before it is added
+
+    def text(self, title: str) -> str:
+        return "\n  ".join([f'{self.date} * "{title}"', *self.tried]) + "\n"
+
+
+class _LotGap:
+    """The units between a statement and the lots at cost an account holds, and how a transaction records them (w1/765).
+
+    Units that left reduce the account's lots, and units missing where the
+    account is short cover it. What no lot takes is written with a
+    placeholder for its cost and date, which only the statement gives. The
+    source takes what the units cost, unless it is an asset account that
+    holds the commodity: a pad moves units between its two accounts, so the
+    lots themselves are transferred.
+    """
+
+    def __init__(
+        self,
+        entries: list[Any],
+        balance: Any,
+        gap: Decimal,
+        source: str,
+        options: dict[str, Any],
+        write_to: WriteTo,
+        *,
+        lots: dict[str, list[Any]],
+        unread: bool,
+    ) -> None:
+        self._entries, self._options, self._unread = entries, options, unread
+        self._account, self._date, self._currency = balance.account, balance.date, balance.amount.currency
+        self._gap, self._units, self._source = gap, abs(gap), source
+        self._target, self._start = _append_start(write_to.file, write_to.into)
+        self._lots = lots
+        # `lots` counts the rest of an import, which is not there to take.
+        self._known = _lots_at_cost(entries, balance.account, balance.date, balance.amount.currency) if unread else lots
+        self._moves = self._source_holds_units()
+
+    def records(self, days: list[datetime.date]) -> Iterator[_GapRecord]:
+        """The transactions to try on `days`, the best first.
+
+        Where an account that holds the lots is closed by then, its last day
+        is tried too. The lots taken are those that no later sale and no later
+        assertion needs; where every lot is needed, the last one shows by whom.
+        Lots that the rest of an import brings would make `{}` ambiguous, so
+        the lots are named beside it.
+        """
+        from beancount.core.data import Close
+
+        closed = {entry.date for entry in self._entries if isinstance(entry, Close) and entry.account in self._lots}
+        tries = [*dict.fromkeys([*days, *sorted((day for day in closed if day < days[-1]), reverse=True)])]
+        seen: list[_GapRecord] = []
+        for day, named, free in [
+            *((day, named, True) for day in tries for named in (self._unread, True)),
+            (days[-1], self._unread, False),
+        ]:
+            moved = self._moved(day, free=free) if self._moves else None
+            for record in (moved, self._booked(day, named=named, free=free)):
+                if record is not None and record not in seen:
+                    seen.append(record)
+                    yield record
+
+    def _source_holds_units(self) -> bool:
+        from beancount.core.data import Open, Transaction
+
+        source = self._source
+        if source.split(":", 1)[0] != ledger_roots(self._options)[0] or source.startswith(f"{self._account}:"):
+            return False
+        opened = next((entry for entry in self._entries if isinstance(entry, Open) and entry.account == source), None)
+        if opened is not None and opened.currencies:
+            return self._currency in opened.currencies
+        return any(
+            posting.account == source and posting.units is not None and posting.units.currency == self._currency
+            for entry in self._entries
+            if isinstance(entry, Transaction)
+            for posting in entry.postings
+        )
+
+    def _holders(self, day: datetime.date, owned: Callable[[str], bool], sign: int, *, free: bool) -> list[_LotHolder]:
+        """The `owned` accounts and their long (`sign` 1) or short lots, as a transaction added on `day` finds them.
+
+        Unless only `free` lots are taken, those that come in further down that same day count too.
+        """
+        from beancount.core.data import Balance, Booking, Close, Open, Transaction
+        from beancount.core.inventory import Inventory
+        from beancount.core.position import Cost
+
+        ahead = _books_ahead(day, self._target, self._start) if free else bool
+        opened: dict[str, Any] = {}
+        ended: dict[str, datetime.date] = {}
+        held: dict[str, Inventory] = {}
+        later: list[tuple[str, Any, Decimal]] = []
+        counted: list[str] = []
+        for entry in self._entries:
+            if isinstance(entry, Open) and owned(entry.account):
+                opened[entry.account] = entry
+            elif isinstance(entry, Close) and owned(entry.account):
+                ended[entry.account] = entry.date
+            elif isinstance(entry, Balance):
+                if entry.date > day and entry.amount.currency == self._currency and entry.diff_amount is None:
+                    counted.append(f"{entry.account}:")
+            elif isinstance(entry, Transaction):
+                there = entry.date < day or (entry.date == day and ahead(entry))
+                for posting in entry.postings:
+                    if posting.units is None or posting.units.number is None or not owned(posting.account):
+                        continue
+                    cost = posting.cost if isinstance(posting.cost, Cost) else None
+                    if there:
+                        held.setdefault(posting.account, Inventory()).add_amount(posting.units, cost)
+                    elif cost is not None and posting.units.currency == self._currency:
+                        later.append((posting.account, cost, sign * posting.units.number))
+        holders = []
+        for account, holding in sorted(held.items()):
+            costed = [lot for lot in holding if lot.cost is not None]
+            lots = [
+                lot._replace(units=lot.units._replace(number=sign * lot.units.number))
+                for lot in sorted(costed, key=lambda lot: cast(datetime.date, lot.cost.date))
+                if lot.units.currency == self._currency and sign * lot.units.number > 0
+            ]
+            left = {lot.cost: lot.units.number for lot in lots}
+            least = dict(left)
+            for name, cost, number in later:
+                if name == account and cost in left:
+                    left[cost] += number
+                    least[cost] = min(least[cost], left[cost])
+            opening = opened.get(account)
+            booking = (opening and opening.booking) or self._options.get("booking_method")
+            # The spec of a lot with no label matches those that have one, so STRICT finds it ambiguous while one stays.
+            stays = {
+                lot.cost._replace(label=None)
+                for lot in lots
+                if lot.cost.label
+                and least[lot.cost] < lot.units.number
+                and booking in (Booking.STRICT, Booking.STRICT_WITH_SIZE)
+            }
+            holders.append(
+                _LotHolder(
+                    account=account,
+                    booking=booking,
+                    lots=lots,
+                    spare=[
+                        lot._replace(units=lot.units._replace(number=least[lot.cost]))
+                        for lot in lots
+                        if least[lot.cost] > 0 and lot.cost not in stays
+                    ],
+                    loose=sum(
+                        (
+                            lot.units.number
+                            for lot in holding
+                            if lot.cost is None and lot.units.currency == self._currency
+                        ),
+                        Decimal(0),
+                    ),
+                    mixed=len({lot.cost.currency for lot in costed}) > 1,
+                    kept=ended.get(account, day) < day or any(f"{account}:".startswith(name) for name in counted),
+                )
+            )
+        return holders
+
+    def _taken(self, holders: list[_LotHolder], *, named: bool, free: bool) -> tuple[list[_Taken], Decimal]:
+        """The lots that `holders` give the units from, as `_LotHolder.give` has them, and how many units they lack."""
+        from beancount.core.data import Booking
+
+        if not free:
+            holders = [replace(holder, spare=holder.lots, kept=False) for holder in holders]
+        # Beancount does not implement AVERAGE: it reduces no lot under it.
+        giving = [
+            holder
+            for holder in holders
+            if holder.spare and not holder.kept and not (free and holder.booking is Booking.AVERAGE)
+        ]
+        # `{}` finds no lot in a transaction that gives up units with no cost as well.
+        named = named or sum(holder.total for holder in giving) < self._units
+        left, taken = self._units, []
+        whole = [holder for holder in giving if holder.total >= left]
+        for holder in [min(whole, key=lambda one: one.rank(left))] if whole else sorted(giving, key=_LotHolder.rank):
+            share = min(left, holder.total)
+            if share:
+                taken += [(holder, units, cost) for units, cost in holder.give(share, named=named)]
+                left -= share
+        return taken, left
+
+    def _booked(self, day: datetime.date, *, named: bool, free: bool) -> _GapRecord | None:
+        """The transaction that books what the units cost against the source; None where `day` finds other lots."""
+        out = self._gap < 0
+        sign = 1 if out else -1
+        holders = self._holders(day, self._owned, sign, free=free)
+        # A short lot is named: `{}` on units that come in reads as a purchase without its cost.
+        taken, left = self._taken(holders, named=named or not out, free=free)
+        held = [sign * lot.units.number for lots in self._known.values() for lot in lots]
+        if free and self._units - left < min(self._units, sum(number for number in held if number > 0)):
+            return None
+        legs = [self._leg(holder.account, -sign * units, cost) for holder, units, cost in taken]
+        loose = Decimal(0)
+        for holder in holders if out else ():
+            if left and holder.loose > 0 and not (free and holder.kept):
+                units = min(left, holder.loose)
+                legs.append(f"{holder.account} {_plain(-units)} {self._currency}")
+                left, loose = left - units, loose + units
+        if left and out and self._unread:
+            return None
+        tried, assumed = list(legs), ""
+        if left:
+            receiver, last = self._receiver()
+            # A short is dated the day it is sold: any other date asks for a lot held.
+            cost = f"PRICE {last.currency}" if out else f"COST {last.currency}, YYYY-MM-DD"
+            legs.append(f"{receiver} {_plain(-sign * left)} {self._currency} {{{cost}}}")
+            # Free units leave the source nothing to take, and an account that is not open goes unseen.
+            example = last._replace(number=last.number or Decimal(1), date=day, label=None)
+            tried.append(self._leg(receiver, -sign * left, example))
+            assumed = f" at, for example, {_plain(example.number)} {example.currency}"
+        # bea refuses a posting with no amount where the others leave it nothing to take.
+        costless = bool(taken) and not (left or loose) and all(cost and not cost.number for _, _, cost in taken)
+        other = f"{self._source} 0 {taken[0][2].currency}" if costless else self._source
+        return _GapRecord(
+            date=day,
+            legs=(*legs, other),
+            tried=(*tried, other),
+            what=self._what(day, taken, holders, loose, left),
+            assumed=assumed,
+            note=self._sold_for_cash() if out and taken else "",
+        )
+
+    def _moved(self, day: datetime.date, *, free: bool) -> _GapRecord | None:
+        """The transfer of the lots between the account and an asset source that holds them too, or None."""
+        out = self._gap < 0
+        holders = self._holders(day, self._owned if out else lambda name: name == self._source, 1, free=free)
+        taken, left = self._taken(holders, named=True, free=free)
+        if left:
+            return None
+        into = self._source if out else self._receiver()[0]
+        legs = tuple(
+            self._leg(name, units, cost)
+            for holder, number, cost in taken
+            for name, units in ((holder.account, -number), (into, number))
+        )
+        moved = f"that left as a transfer to {into}"
+        if not out:
+            moved = f"missing from the books as a transfer from {self._source}"
+        what = f"Record the {_plain(self._units)} {self._currency} {moved} of {self._lots_named(taken, holders)}"
+        return _GapRecord(day, legs, what, legs)
+
+    def _owned(self, name: str) -> bool:
+        return f"{name}:".startswith(f"{self._account}:")
+
+    def _leg(self, account: str, units: Decimal, cost: Any) -> str:
+        return f"{account} {_plain(units)} {self._currency} {'{}' if cost is None else write._lot_spec(cost)}"
+
+    def _receiver(self) -> tuple[str, Any]:
+        """The account to add units to, the one with the newest lot, and that lot's cost."""
+        return max(
+            ((name, lot.cost) for name, lots in self._lots.items() for lot in lots), key=lambda found: found[1].date
+        )
+
+    def _what(
+        self, day: datetime.date, taken: list[_Taken], holders: list[_LotHolder], loose: Decimal, left: Decimal
+    ) -> str:
+        """What the transaction does, and how its lots were chosen."""
+        units = f"{_plain(self._units)} {self._currency}"
+        if self._gap > 0:
+            # bea refuses a lot dated after its transaction.
+            filling = f"filling in their cost and acquisition date{self._by(day)}"
+            if taken:
+                lots = self._lots_named(taken, holders, "short ")
+                rest = f" and adds the other {_plain(left)}, {filling}" if left else ""
+                return f"Record the {units} missing from the books as a transaction that buys back {lots}{rest}"
+            account = " (name another account if the statement does)" if len(self._lots) > 1 else ""
+            return f"Record the missing {self._currency} as a transaction, {filling}{account}"
+        does = [f"reduces {self._lots_named(taken, holders)}"] if taken else []
+        if loose:
+            does.append(f"takes {_plain(loose)} held with no cost")
+        if left:
+            does.append(f"sells {_plain(left)} short, filling in their price")
+        return f"Record the {units} that left as a transaction that {' and '.join(does)}"
+
+    def _by(self, day: datetime.date) -> str:
+        return "" if day == self._date - datetime.timedelta(days=1) else f", which is {day} or earlier"
+
+    def _lots_named(self, taken: list[_Taken], holders: list[_LotHolder], kind: str = "") -> str:
+        """`a lot` of a `kind`, and why that one where the statement may name another."""
+        several = len(taken) > 1
+        holding = [holder for holder in holders if holder.lots]
+        lots = [lot for holder in holding for lot in holder.lots]
+        first, units, cost = taken[0]
+        picked = first.picks and cost is None
+        whole = cost is None and units == sum(lot.units.number for lot in first.lots)
+        # One `{}` reduces as many lots as the units take, except where the booking takes the lot of that size.
+        spans = (picked or whole) and len(write._lots_taken("", first.lots, units, first.booking)) > 1
+        what = f"the {kind}lots" if several or spans else f"a {kind}lot"
+        if len(lots) == 1 or sum(lot.units.number for lot in lots) <= self._units or (picked and len(holding) == 1):
+            return what
+        order = write._first_taken(first.booking)
+        needed = any(holder.kept or holder.spare != holder.lots for holder in holding)
+        if picked:
+            how = ""
+        elif several and any(lot.units.number >= self._units for lot in first.spare) and not first.picks:
+            how = f", {order} first, since the one that covers them has no label to tell it from one like it"
+        elif several:
+            spare = " that no later entry counts on" if needed else ""
+            how = f", {order} first" + (
+                spare and f", of those{spare}" if first.picks else f", since no one lot{spare} covers them"
+            )
+        elif spans:
+            how = f", all that {first.account} holds"
+        else:
+            sized = cost is None and not whole and len(first.lots) > 1
+            how = ", the one of that size" if sized else f", the {order} that covers them"
+            how += " and that no later entry counts on" if needed else ""
+        other = "others" if several else "another"
+        if len(holding) > 1:
+            other = "another account" if picked else "another lot or account"
+        return f"{what}{how} (name {other} if the statement does)"
+
+    def _sold_for_cash(self) -> str:
+        """What to know of units whose cost goes to an account that holds money."""
+        if self._source.split(":", 1)[0] not in ledger_roots(self._options)[:2]:
+            return ""
+        return (
+            f"The transaction books what the units cost into {self._source}, as a sale at cost would. For a fee, name "
+            "an expense account instead; for a sale, add its price, its proceeds and an income account."
+        )
 
 
 def _recorded_beside_lots(gap: Decimal, currency: str, date: datetime.date, bea: str = "bea") -> str:

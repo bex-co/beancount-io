@@ -43,7 +43,7 @@ REFUSAL = (
     "missing from the books with no cost beside those lots, which Beancount refuses. Nothing was written."
 )
 RECORD = (
-    "Record the missing VTI as a transaction with their cost and acquisition date: bea add transaction --date "
+    "Record the missing VTI as a transaction, filling in their cost and acquisition date: bea add transaction --date "
     "2025-06-30 'VTI missing from the books' -p 'Assets:Brokerage:VTI 2 VTI {COST USD, YYYY-MM-DD}' "
     "-p Equity:OpeningBalances"
 )

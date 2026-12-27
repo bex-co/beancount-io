@@ -43,10 +43,12 @@ STAGED = LEDGER + f"\n{PAD_LINE}\n"
 USED = STAGED + "2025-07-01 balance Assets:Brokerage 50.00 USD\n"
 LOTS = "Assets:Brokerage holds VTI in lots at cost (10 VTI {100.00 USD, 2025-02-03})."
 RECORD = (
-    "Record the missing VTI as a transaction with their cost and acquisition date: bea add transaction --date "
+    "Record the missing VTI as a transaction, filling in their cost and acquisition date: bea add transaction --date "
     "2025-06-30 'VTI missing from the books' -p 'Assets:Brokerage 2 VTI {COST USD, YYYY-MM-DD}' "
     "-p Equity:OpeningBalances"
 )
+# Dated the day before the assertion: on the used pad's day, shares bought in July are not there yet (w1/765).
+RECORD_IN_AUGUST = RECORD.replace("--date 2025-06-30", "--date 2025-07-31")
 
 
 def _bea(ledger: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -143,7 +145,7 @@ def test_a_used_pad_beside_a_lot_offers_neither_force_nor_pad_from(tmp_path: Pat
 
     assert result.returncode == 1, result.stderr
     message = _message(result)
-    assert f"{_refusal(ledger)} {RECORD} {_again('2025-08-01')}" in message
+    assert f"{_refusal(ledger)} {RECORD_IN_AUGUST} {_again('2025-08-01')}" in message
     assert "would silently insert" not in message
     assert "--force" not in message and "--pad-from Equity" not in message
     assert "First delete" not in message
@@ -160,7 +162,7 @@ def test_the_used_pad_refusal_in_json(tmp_path: Path) -> None:
     error: dict[str, Any] = json.loads(result.stdout or result.stderr)["error"]
     assert (error["category"], error["exit_code"]) == ("validation", 1)
     assert error["message"] == _refusal(ledger)
-    assert error["details"] == [RECORD, _again("2025-08-01")]
+    assert error["details"] == [RECORD_IN_AUGUST, _again("2025-08-01")]
     assert ledger.read_text() == USED
 
 
