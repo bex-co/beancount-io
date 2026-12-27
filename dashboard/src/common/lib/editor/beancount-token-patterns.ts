@@ -24,8 +24,8 @@ export const ACCOUNT_END = String.raw`(?=[\s;{@"]|$)`;
 /**
  * The components after the root. The first starts with a capital, titlecase or
  * caseless letter or a digit; a later one with an ASCII capital or digit or
- * anything outside ASCII. The ledger reads more names than the forms write:
- * `common/lib/beancount/account-token.ts` has their rule.
+ * anything outside ASCII. The ledger reads more names than a form may open:
+ * `common/lib/beancount/account-token.ts` has the rule for each.
  */
 const COMPONENTS =
   String.raw`:[\p{Lu}\p{Lt}\p{Lo}\p{Nd}]${ACCOUNT_CHARACTER}*` +

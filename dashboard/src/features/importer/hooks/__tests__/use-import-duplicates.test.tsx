@@ -23,11 +23,16 @@ import { useImportDuplicates } from "../use-import-duplicates";
 const SERVER_MAX_LIMIT = 1000;
 
 interface JournalRequest {
+  account: string;
   limit: number;
   offset: number;
 }
 
-function bookedTransaction(date: string, number: string) {
+function bookedTransaction(
+  date: string,
+  number: string,
+  account = "Assets:Cash",
+) {
   return {
     directive_type: "Transaction",
     date,
@@ -38,7 +43,7 @@ function bookedTransaction(date: string, number: string) {
     tags: [],
     links: [],
     postings: [
-      { account: "Assets:Cash", units: { number, currency: "USD" } },
+      { account, units: { number, currency: "USD" } },
       {
         account: "Expenses:Food",
         units: { number: number.replace(/^-/, ""), currency: "USD" },
@@ -56,6 +61,7 @@ afterEach(() => {
 function renderDuplicates(
   rows: Array<{ id: string; date: string; amountDecimal: string }>,
   journal: unknown[],
+  sourceAccount = "Assets:Cash",
 ) {
   const requests: JournalRequest[] = [];
   const client = new ApolloClient({
@@ -64,7 +70,11 @@ function renderDuplicates(
       (operation) =>
         new Observable((observer) => {
           const query = operation.variables.query as JournalRequest;
-          requests.push({ limit: query.limit, offset: query.offset ?? 0 });
+          requests.push({
+            account: query.account,
+            limit: query.limit,
+            offset: query.offset ?? 0,
+          });
           if (
             !Number.isSafeInteger(query.limit) ||
             query.limit < 1 ||
@@ -95,7 +105,7 @@ function renderDuplicates(
     <ApolloProvider client={client}>{children}</ApolloProvider>
   );
   const hook = renderHook(
-    () => useImportDuplicates("owner/ledger", rows, "Assets:Cash", "USD"),
+    () => useImportDuplicates("owner/ledger", rows, sourceAccount, "USD"),
     { wrapper },
   );
   return { ...hook, requests };
@@ -134,5 +144,44 @@ describe("useImportDuplicates stays inside the journal page bound", () => {
     await waitFor(() => expect([...result.current]).toEqual(["late"]));
     for (const { limit } of requests) expect(limit).toBeLessThanOrEqual(1000);
     expect(requests.map(({ offset }) => offset)).toEqual([0, 1000]);
+  });
+});
+
+describe("useImportDuplicates on an account no form may open (w23-routine/584)", () => {
+  const rows = [
+    { id: "coffee", date: "2026-09-02", amountDecimal: "-3.25" },
+    { id: "bus", date: "2026-09-03", amountDecimal: "-2.75" },
+  ];
+
+  it.each([
+    "Assets:银行",
+    "Assets:Bank:épargne",
+    "Assets:Cash:🍕",
+    "Assets:Bank:۱۲۳۴",
+  ])("flags the rows already booked on %s", async (account) => {
+    const { result, requests } = renderDuplicates(
+      rows,
+      [
+        bookedTransaction("2026-09-02", "-3.25", account),
+        bookedTransaction("2026-09-03", "-2.75", "Assets:Cash"),
+      ],
+      account,
+    );
+
+    await waitFor(() => expect([...result.current]).toEqual(["coffee"]));
+    expect(requests.map((request) => request.account)).toEqual([account]);
+  });
+
+  it("asks nothing about a name no ledger can have", async () => {
+    const { result, requests } = renderDuplicates(
+      rows,
+      [bookedTransaction("2026-09-02", "-3.25")],
+      "Assets:my bank",
+    );
+
+    // Longer than the wait after the last key.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(requests).toEqual([]);
+    expect(result.current.size).toBe(0);
   });
 });

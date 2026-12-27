@@ -1,5 +1,5 @@
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
-import { isCompleteAccountToken } from "@/common/lib/beancount/account-token";
+import { isLedgerAccountName } from "@/common/lib/beancount/account-token";
 import type { JournalTransaction } from "@/common/types/journal";
 import {
   parseDecimalNumber,
@@ -126,7 +126,7 @@ function sourcePostings(source: string | undefined) {
   const lines = servedEntryText(source ?? "").split(/\r?\n/);
   return lines.flatMap((line) => {
     const match = /^\s+(?:[*!]\s+)?(\S+)(?:\s+(.*))?$/.exec(line);
-    if (!match || !isCompleteAccountToken(match[1])) return [];
+    if (!match || !isLedgerAccountName(match[1])) return [];
     const literal =
       /^(?:[^";]|"(?:[^"\\]|\\.)*")*/.exec(match[2] ?? "")?.[0] ?? "";
     return [{ account: match[1], amount: parsePostingAmount(literal) }];

@@ -56,42 +56,49 @@ describe("postingsFromTemplate (w5/1270)", () => {
     },
   );
 
-  it("keeps a source purchase's total cost without reusing its booked lot date", () => {
-    const draft = postingsFromJournalTemplate(
-      {
-        entry_hash: "fixture-purchase",
-        directive_type: DirectiveType.TRANSACTION,
-        date: "2026-04-04",
-        flag: "*",
-        tags: [],
-        links: [],
-        source: {
-          text: '2026-04-04 * "Purchase"\n  Assets:Broker  10 VTI {{1800.00 EUR}}\n  Assets:Cash',
+  it.each([
+    "Assets:Broker",
+    // A file can open each of these, and no form may (w23-routine/584).
+    "Assets:银行",
+    "Assets:Bank:épargne",
+    "Expenses:食物",
+    "Assets:Cash:🍕",
+    "Assets:Bank:۱۲۳۴",
+  ])(
+    "keeps the total cost of a source purchase on %s without reusing its booked lot date",
+    (account) => {
+      const draft = postingsFromJournalTemplate(
+        {
+          entry_hash: "fixture-purchase",
+          directive_type: DirectiveType.TRANSACTION,
+          date: "2026-04-04",
+          flag: "*",
+          tags: [],
+          links: [],
+          source: {
+            text: `2026-04-04 * "Purchase"\n  ${account}  10 VTI {{1800.00 EUR}}\n  Assets:Cash`,
+          },
+          postings: [
+            {
+              account,
+              units: { number: "10", currency: "VTI" },
+              cost: { number: "180.00", currency: "EUR", date: "2026-04-04" },
+            },
+            {
+              account: "Assets:Cash",
+              units: { number: "-1800.00", currency: "EUR" },
+            },
+          ],
         },
-        postings: [
-          {
-            account: "Assets:Broker",
-            units: { number: "10", currency: "VTI" },
-            cost: { number: "180.00", currency: "EUR", date: "2026-04-04" },
-          },
-          {
-            account: "Assets:Cash",
-            units: { number: "-1800.00", currency: "EUR" },
-          },
-        ],
-      },
-      "USD",
-      () => true,
-    );
-    expect(draft).toEqual([
-      {
-        account: "Assets:Broker",
-        amount: "10 VTI {{1800.00 EUR}}",
-        currency: "VTI",
-      },
-      { account: "Assets:Cash", amount: "-1800.00", currency: "EUR" },
-    ]);
-  });
+        "USD",
+        () => true,
+      );
+      expect(draft).toEqual([
+        { account, amount: "10 VTI {{1800.00 EUR}}", currency: "VTI" },
+        { account: "Assets:Cash", amount: "-1800.00", currency: "EUR" },
+      ]);
+    },
+  );
 
   it("copies a split that balances in each currency", () => {
     expect(
