@@ -10,7 +10,7 @@ import type {
   PostingColumn,
 } from "../types";
 import { parseDecimalNumber } from "@/common/lib/beancount/decimal-number";
-import { foldAccountSearch } from "@/common/lib/beancount/account-search";
+import { foldAccents } from "@/common/lib/beancount/account-search";
 import currencyList from "@/common/lib/beancount/ledger-currencies.json";
 
 /**
@@ -929,9 +929,9 @@ type HeaderAlias = { field: ImportColumnField; rank: number };
 const GENDER_STAR = /(\p{L})\*(?:(?:innen|in)(?!\p{L})|(?=\p{L}))/gu;
 
 /**
- * A header cell as the alias tables compare it: folded as the account search
- * folds names (case, Latin accents, full-width letters, Persian's
- * zero-width non-joiner and Arabic letter forms), trimmed, with runs of
+ * A header cell as the alias tables compare it: case, Latin accents,
+ * full-width letters, Persian's zero-width non-joiner and Arabic letter
+ * forms folded, as the account search folds them, trimmed, with runs of
  * whitespace as one space, so `Descripcion`, `ＤＡＴＥ` and `تاريخ` read as
  * the names banks mean. A German gender star reads as the plain name banks
  * headed the column with before it: DKB's `Zahlungsempfänger*in` as
@@ -939,10 +939,7 @@ const GENDER_STAR = /(\p{L})\*(?:(?:innen|in)(?!\p{L})|(?=\p{L}))/gu;
  * (w1/568).
  */
 const headerName = (column: string) =>
-  foldAccountSearch(column)
-    .trim()
-    .replace(/\s+/g, " ")
-    .replace(GENDER_STAR, "$1");
+  foldAccents(column).trim().replace(/\s+/g, " ").replace(GENDER_STAR, "$1");
 
 const aliases = (field: ImportColumnField, rank: number, names: string[]) =>
   names.map((name): [string, HeaderAlias] => [

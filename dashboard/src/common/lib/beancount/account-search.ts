@@ -66,12 +66,42 @@ export function foldLedgerAccountFilter(text: string): string {
 
 const LATIN_ACCENTS = /(\p{Script=Latin})\p{Mark}+/gu;
 
-/** Match account suggestions by keyboard spelling while retaining each name's identity. */
-export function foldAccountSearch(text: string): string {
+/**
+ * Text by keyboard spelling: case, width and Latin accents folded. A letter's
+ * stroke stays, so Smart Import, which reads header names with this fold as
+ * `bea import` does, never takes a Danish `Valør` (value date) for `valor`
+ * (amount).
+ */
+export function foldAccents(text: string): string {
   return lowercaseSearchText(foldLedgerAccountFilter(text.normalize("NFC")))
     .normalize("NFD")
     .replace(LATIN_ACCENTS, "$1")
     .normalize("NFC");
+}
+
+/**
+ * Letters whose stroke belongs to the letter, so Unicode does not split it
+ * off, and the plain letter people type for them: Vietnamese and Croatian đ,
+ * Polish ł, Danish and Norwegian ø, Maltese ħ, Northern Sámi ŧ, and Icelandic
+ * ð, whose capital Ð looks the same as Đ. Mobile's `foldAccents` folds the
+ * same letters (w23-routine/574).
+ */
+const STROKED_LETTERS: Readonly<Record<string, string>> = {
+  đ: "d",
+  ð: "d",
+  ł: "l",
+  ø: "o",
+  ħ: "h",
+  ŧ: "t",
+};
+const STROKED_LETTER = /[đðłøħŧ]/gu;
+
+/** Match account suggestions by keyboard spelling while retaining each name's identity. */
+export function foldAccountSearch(text: string): string {
+  return foldAccents(text).replace(
+    STROKED_LETTER,
+    (letter) => STROKED_LETTERS[letter]!,
+  );
 }
 
 function startsAccountSegment(name: string, search: string): boolean {

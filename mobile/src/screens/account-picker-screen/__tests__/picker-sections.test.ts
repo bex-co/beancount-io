@@ -656,6 +656,46 @@ describe("accent-distinct accounts stay distinct", () => {
   });
 });
 
+// w23-routine/574: the stroke in đ, ł and ø follows the accents, so the Create
+// row shows for "dien nuoc" exactly where it does for "tien nha".
+describe("the picker's Create row across stroked letters", () => {
+  const writer = { canWrite: true, loading: false };
+  const accounts = [
+    "Expenses:Home:Tiền-nhà",
+    "Expenses:Home:Điện-nước",
+    "Expenses:Dom:Opłaty",
+    "Expenses:Mat:Brød",
+  ];
+  const offered = (query: string) => {
+    const sections = sectionsFor(accounts, query, ALL_ROOTS);
+    return (
+      showCreateAccountRow(query, sections.length, writer) ||
+      showCreateBelowResults(query, sections[0]?.data ?? [], writer)
+    );
+  };
+
+  it("offers no second account for a plain spelling", () => {
+    for (const query of [
+      "tien nha",
+      "dien nuoc",
+      "điện nước",
+      "nuoc",
+      "oplaty",
+      "opłaty",
+      "brod",
+    ]) {
+      expect([query, offered(query)]).toEqual([query, false]);
+    }
+  });
+
+  it("still offers a whole path that differs by a stroke, and a new name", () => {
+    expect(offered("Expenses:Home:Tien-nha")).toBe(true);
+    expect(offered("Expenses:Home:Dien-nuoc")).toBe(true);
+    expect(offered("Expenses:Home:Điện-nước")).toBe(false);
+    expect(offered("die")).toBe(true);
+  });
+});
+
 describe("browse order (w21/1016)", () => {
   const declared = [
     "Assets:US",

@@ -653,6 +653,18 @@ describe("csv-validator", () => {
       ).toBeNull();
     });
 
+    // The account search reads ø as o; a header must not, or a value date
+    // would fill the amount (`valor`). `bea import` keeps the stroke too.
+    it("does not read a Danish value date (Valør) as the amount", () => {
+      expect(
+        detectHeaderRow(["Date", "Valør", "Description", "Amount"]).fields,
+      ).toEqual(["date", null, "description", "amount"]);
+      const alone = (amount: string) =>
+        detectHeaderRow(["Date", "Description", amount]).supported;
+      expect(alone("Valør")).toBe(false);
+      expect(alone("Valor")).toBe(true);
+    });
+
     it("keeps a headerless first row dated in a bank spelling as data (w5/1481)", () => {
       for (const date of [
         "08/25/2026",
