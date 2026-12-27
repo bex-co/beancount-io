@@ -1722,13 +1722,14 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     (w22/m4/t001, w1/249).
 
     A reduction without a price states no proceeds, so it is never a row.
-    Splits and own-account transfers are such reductions, offset in the same
-    transaction by the same commodity coming back in, and so are ticker
-    changes and stock-for-stock mergers, whose every posting is a lot held at
-    cost (`_offset_in_entry`). Any other one, such as a sale to cash written
-    without `@`, has a leg outside the lots and may have booked a gain, so it
-    is listed in `unpriced_reductions` rather than dropped: the report says
-    what it left out instead of totalling short (w1/308, w1/633).
+    Splits and own-account transfers are such reductions, and so are ticker
+    changes and stock-for-stock mergers: they carry their basis along, which
+    `UnpricedSales` reads from the rest of the transaction. Any other one,
+    such as a sale to cash written without `@`, or units sold and bought back,
+    may have booked a gain, so it is listed in `unpriced_reductions` rather
+    than dropped: the report says what it left out instead of totalling short
+    (w1/308, w1/633, w1/763). `unpriced_kinds` says of each, in the same
+    order, how its units left, for the text to say how to price it.
 
     A lot dated after the sale that reduces it, which only a hand edit
     writes, has no holding period: a negative count filed the gain under one
@@ -1745,6 +1746,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     from beancount.core.position import Cost
 
     from bea_engine.undone_sales import Return, Sale, SoldLots, Taken
+    from bea_engine.unpriced_sales import Unpriced, UnpricedSales
 
     matches = _report_filter_match(filtered.account, filtered.ledger.root_accounts) if filtered.account else None
     start, end = bounds
@@ -1753,6 +1755,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     # its day loads after it.
     rows: list[tuple[tuple[int, int], dict[str, Any]]] = []
     unpriced: list[tuple[tuple[int, int], dict[str, Any]]] = []
+    kinds: dict[tuple[int, int], Unpriced] = {}
     # Where a listed reduction undoes a purchase: the price the text asks for
     # would report a sale that never happened.
     undone_purchases: list[str] = []
@@ -1847,6 +1850,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
     for number, entry in enumerate(filtered.ledger.all_entries):
         if not isinstance(entry, Transaction):
             continue
+        unpriced_sales = UnpricedSales(entry, filtered.ledger.options)
         for leg, posting in enumerate(entry.postings):
             units = posting.units
             cost = posting.cost
@@ -1891,8 +1895,9 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
                 continue
             price = posting.price
             if price is None:
-                if _offset_in_entry(entry.postings, units):
+                if (left_as := unpriced_sales.kind(posting)) is None:
                     continue
+                kinds[number, leg] = left_as
             # An unfinished `@ USD` in a partial read has the parser's MISSING
             # sentinel for a number, which crashed the multiplication (w5/1043).
             # A partial read also keeps a posting whose price currency the
@@ -1915,7 +1920,8 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
                 else None
             )
             sale = Sale(entry, posting, quantity, acquired, label, held, long_held)
-            undoes_purchase = price is None and sold_lots.undoes_purchase(entry, keys)
+            kind = kinds.get((number, leg))
+            undoes_purchase = kind == "sold" and sold_lots.undoes_purchase(entry, keys)
             if reported(entry, posting):
                 if price is None:
                     unpriced.append(((number, leg), unpriced_row(entry, posting, sale, quantity)))
@@ -1935,7 +1941,9 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
                             }
                         )
                     rows.append(((number, leg), row(entry, sale, quantity, *amounts(entry, posting, quantity))))
-            if price is not None or (sold_lots.books_gain(entry) and not undoes_purchase):
+            # Units sold in part are not all sold, so no later entry takes the posting back.
+            whole = kind in ("sold", "bought_back")
+            if price is not None or (whole and sold_lots.books_gain(entry) and not undoes_purchase):
                 for back, taken in sold_lots.sold(sale, keys):
                     take_back(back, taken)
     listed, left_out = ([one for _, one in sorted(found, key=lambda item: item[0])] for found in (rows, unpriced))
@@ -1967,6 +1975,8 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
         "rows": listed,
         "totals": totals,
         "unpriced_reductions": left_out,
+        # In the order of the list; an undone sale has none.
+        "unpriced_kinds": [kinds.get(place) for place, _ in sorted(unpriced, key=lambda item: item[0])],
         "undone_purchases": undone_purchases,
         "lots_dated_after_sale": dated_after,
     }
@@ -2146,7 +2156,7 @@ def _runs_against(held: Decimal, units: Decimal) -> bool:
     """Whether a posting of `units` shrinks a holding of `held`: a sale from a long one, a cover into a short one.
 
     A zero posting moves nothing either way, so it is neither, as
-    `_offset_in_entry` already holds for the same-transaction side.
+    `UnpricedSales` already holds for the same-transaction side.
     """
     return held != 0 and units != 0 and (held > 0) != (units > 0)
 
@@ -2173,34 +2183,6 @@ def _named_lot(lots: Any, units: Any, cost: Any) -> Any:
         and (cost.label is None or position.cost.label == cost.label)
     ]
     return named[0] if len(named) == 1 else None
-
-
-def _offset_in_entry(postings: Any, units: Any) -> bool:
-    """Whether the transaction carries a reduction of `units` into other lots rather than selling it.
-
-    Two shapes do, and neither books a gain:
-
-    - The same commodity moves the other way: a split reduces the old lot
-      and augments the new one, a transfer reduces one account and augments
-      another (w1/308).
-    - Every posting is a lot held at cost and one of them moves the other
-      way, in any commodity: a ticker change, a share-class conversion or a
-      stock-for-stock merger. With no leg outside the lots there is no cash
-      and no gains leg, so the transaction balances lot for lot at cost and
-      the basis carries over (w1/633). A cash or fee leg beside the lots, as
-      in a merger paid partly in cash, keeps the reduction listed.
-    """
-    from beancount.core.position import Cost
-
-    numbered = [other for other in postings if other.units is not None and isinstance(other.units.number, Decimal)]
-    back = [other for other in numbered if _runs_against(units.number, other.units.number)]
-    if any(other.units.currency == units.currency for other in back):
-        return True
-    return (
-        bool(back)
-        and len(numbered) == len(postings)
-        and all(isinstance(other.cost, Cost) and isinstance(other.cost.number, Decimal) for other in postings)
-    )
 
 
 # Cash-flow classification mirrors the dashboard statement (ADR003/ADR023):

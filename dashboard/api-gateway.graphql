@@ -1196,7 +1196,7 @@ type GainsData {
   rows: [GainsRow!]!
 
   """
-  Lot reductions without a price that the same transaction does not offset. A split or an own-account transfer takes the same commodity back in, and a ticker change or a stock-for-stock merger holds only lots at cost, so neither is listed. Any other one, such as a sale to cash or a merger paid partly in cash, has a leg outside the lots and may be a sale the rows and totals leave out because no proceeds were stated. Adding @ PRICE to the posting reports one as a sale. A negative quantity undoes a sale, which stays counted until that entry has the sale's price; an undone purchase is no sale and needs none.
+  Lot reductions without a price that may have booked a gain the rows and totals leave out, because no proceeds were stated: a sale to cash, a lot sold and bought back at another cost in one transaction, a split with cash for a fraction, a merger paid partly in cash. One that carries its basis along is not listed: a split, an own-account transfer, a return of capital, a ticker change, a stock-for-stock merger. Adding @ PRICE to the posting reports all its units as sold; where only a part was, record the split or the transfer whole and sell that part in a transaction of its own. A negative quantity undoes a sale, which stays counted until that entry has the sale's price; an undone purchase is no sale and needs none.
   """
   unpricedReductions: [GainsUnpricedReduction!]!
 

@@ -575,7 +575,9 @@ suite's minimum version no longer needs it.
   reduction without a price that is no split or own-account transfer is
   listed under `unpriced_reductions` and named after the text totals. 0.4.1
   and earlier leave it out without notice; only the booked-gains tie-out
-  shows the gap.
+  shows the gap. 0.5.0 and earlier do the same with a transaction that takes
+  the commodity back in but books a gain or a loss on it (a lot sold and bought
+  back, a split with cash for a fraction).
 - **Undone sales in `report capital-gains` (after 0.5.0).** An entry that
   puts sold units back into their lot, at the price they were sold at and with
   the gain given back, is a row with a negative quantity, proceeds, basis and

@@ -33,12 +33,16 @@ short even when that year had 366 days). Both bounds are inclusive, so the to-da
 the year's last day, where the queries below compare against the next
 year's first day (`$year_end`). A closed lot is a reducing posting that
 carries both cost and price. A reduction without a price states no proceeds,
-so it is never a row: splits and own-account transfers (the same transaction
-takes the commodity back in) stay out silently, as do ticker changes,
-share-class conversions and stock-for-stock mergers (every posting of the
+so it is never a row: splits, own-account transfers and returns of capital
+(the same transaction takes the commodity back in with the basis it had, less
+any capital paid back) stay out silently, as do ticker changes, share-class
+conversions and stock-for-stock mergers (every posting of the
 transaction is a lot held at cost, so the basis carries over and no gain is
 booked; `bea` 0.5.0 and earlier list these), and any other one is listed
-under `unpriced_reductions` with its `file` and `line`. `bea` 0.4.1 and
+under `unpriced_reductions` with its `file` and `line`. After `bea` 0.5.0 that
+includes a transaction that takes the commodity back in but books a gain or a
+loss on it, such as a lot sold and bought back or a split with cash for a
+fraction; 0.5.0 and earlier leave it out without notice. `bea` 0.4.1 and
 earlier lack that field and drop such a sale without notice, so there the
 tie-out below is the only sign of one. An account booked `"NONE"` matches
 no lot, so a sale written with the lot's cost but not its date
@@ -77,17 +81,25 @@ difference means a gain was booked somewhere the lot rows do not explain
 reports a gain that was not booked (an assigned option priced at zero).
 Never adjust a row or a total to force the tie.
 
-Each entry in `unpriced_reductions` names a transaction with a leg outside
-the lots (cash, a gains or a fee leg): name its `file:line` and read that
-transaction. Unless it is an assigned or exercised option (below), one that
-books a gain is a sale, and adding the sale price (`@ PRICE`) to that posting
-reports it. If it books none (a merger paid
-partly in cash, or a ticker change or merger that `bea` 0.5.0 and earlier
-list), adding a price would report a gain the ledger never booked: say so
-instead. An undone purchase, its postings turned round, is no sale either and
-stays as it is. An entry whose quantity is negative undoes a sale without
-naming its price, so that sale is still counted: adding the price it was sold
-at takes it back.
+Each entry in `unpriced_reductions` names a transaction that may have booked a
+gain the rows leave out: name its `file:line` and read that transaction. Unless
+it is an assigned or exercised option (below), what it did decides the way on:
+
+- **Sold whole**, to cash or bought back at another cost in the same
+  transaction: add the price it was sold at (`@ PRICE`) to the posting that
+  gives the lot up.
+- **Sold in part**, as in a split with cash for a fraction or a transfer that
+  sells some units on the way: add no price there, since it would report every
+  unit as sold. Record the split or the transfer whole, any fraction included,
+  then sell that part `@ PRICE` in a transaction of its own.
+- **Paid out above the lot's cost**, so that it comes back at `{0.00 USD}`: add
+  `@ PRICE`, the cash received per unit, to the posting that gives the lot up.
+- **No gain booked** (a merger paid partly in cash, or a ticker change or merger
+  that `bea` 0.5.0 and earlier list): a price would report a gain the ledger
+  never booked, so say so instead. An undone purchase, its postings turned
+  round, is no sale either and stays as it is.
+- **A negative quantity** undoes a sale without naming its price, so that sale
+  is still counted: adding the price it was sold at takes it back.
 
 **Options.** An option leg closed by assignment or exercise stays unpriced,
 even when its transaction books a gain: that gain is the stock leg's, whose

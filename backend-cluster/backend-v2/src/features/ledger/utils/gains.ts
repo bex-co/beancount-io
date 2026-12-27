@@ -10,6 +10,7 @@ import {
 } from "./python-decimal";
 import { lotPrice, SoldLots } from "./undone-sales";
 import type { Return, Sale, Taken } from "./undone-sales";
+import { UnpricedSales } from "./unpriced-sales";
 import type {
   JournalCostPublic,
   JournalPostingPublic,
@@ -28,13 +29,12 @@ import type {
  * negative postings alone dropped every cover and listed each short
  * opening as a zero-gain sale (w1/307, the CLI's w5/1035). A reduction
  * without a price states no proceeds, so it is never a row. Splits and
- * own-account transfers are such reductions, offset in the same transaction
- * by the same commodity coming back in, and so are ticker changes and
- * stock-for-stock mergers, whose every posting is a lot held at cost
- * ({@link offsetInEntry}). Any other one, such as a sale to cash written
- * without `@`, has a leg outside the lots and may have booked a gain, so it
- * is listed in `unpriced_reductions` by its entry hash rather than dropped
- * (w1/308, w1/634).
+ * own-account transfers are such reductions, and so are ticker changes and
+ * stock-for-stock mergers: they carry their basis along, which
+ * {@link UnpricedSales} reads from the rest of the transaction. Any other
+ * one, such as a sale to cash written without `@`, or units sold and bought
+ * back, may have booked a gain, so it is listed in `unpriced_reductions` by
+ * its entry hash rather than dropped (w1/308, w1/634, w1/763).
  * FIFO vs specific-lot is the ledger's own booking, already resolved in
  * the posting's cost — except under `"NONE"`, which resolves nothing, so a
  * posting that runs against no lot of its own key reduces the account's
@@ -235,7 +235,7 @@ type HeldLot = {
 /**
  * Whether a posting of `units` shrinks a holding of `held`: a sale from a long
  * one, a cover into a short one. A zero posting moves nothing either way, so
- * it is neither, as `offsetInEntry` already holds for the same-transaction
+ * it is neither, as {@link UnpricedSales} already holds for the same-transaction
  * side (w31-routine/599, the CLI's #334).
  */
 function runsAgainst(held: BigNumber, units: BigNumber): boolean {
@@ -417,6 +417,7 @@ export function composeGains(params: GainsParams): GainsResult {
     // only so it can be fixed).
     if (entry.not_booked === true) continue;
     const source = sources?.get(entry.entry_hash);
+    const unpricedSales = new UnpricedSales(entry, roots);
     for (const [leg, posting] of entry.postings.entries()) {
       const units = decimal(posting.units.number);
       const cost = posting.cost;
@@ -500,13 +501,11 @@ export function composeGains(params: GainsParams): GainsResult {
       // An augmentation: opening or adding to a lot, long or short.
       if (!runsAgainst(before, units)) continue;
       const price = lotPrice(posting);
-      if (posting.price) {
-        // Priced in another currency than the cost, whose difference would
-        // carry no single currency, or without a number.
-        if (price === null) continue;
-      } else if (offsetInEntry(entry.postings, currency, units)) {
-        continue;
-      }
+      // Priced in another currency than the cost, whose difference would
+      // carry no single currency, or without a number.
+      if (posting.price && price === null) continue;
+      const kind = price === null ? unpricedSales.kind(posting) : null;
+      if (price === null && kind === null) continue;
       const sale = closedLot(
         entry,
         posting,
@@ -534,7 +533,10 @@ export function composeGains(params: GainsParams): GainsResult {
           }
         }
       }
-      if (price !== null || soldLots.booksGain(entry)) {
+      // Units sold in part are not all sold, so no later entry takes the
+      // posting back.
+      const whole = kind === "sold" || kind === "bought_back";
+      if (price !== null || (whole && soldLots.booksGain(entry))) {
         for (const [back, taken] of soldLots.sold(sale, saleKeys)) {
           takeBack(back, taken);
         }
@@ -557,43 +559,6 @@ function inPlace<T>(placed: Placed<T>[]): T[] {
   return [...placed]
     .sort(({ place: a }, { place: b }) => a[0] - b[0] || a[1] - b[1])
     .map(({ row }) => row);
-}
-
-/**
- * Whether the transaction carries a reduction of `units` into other lots
- * rather than selling it, as `_offset_in_entry` decides for the CLI. Two
- * shapes do, and neither books a gain:
- *
- * - The same commodity moves the other way: a split reduces the old lot and
- *   augments the new one, a transfer reduces one account and augments
- *   another (w1/308).
- * - Every posting is a lot held at cost and one of them moves the other
- *   way, in any commodity: a ticker change, a share-class conversion or a
- *   stock-for-stock merger. With no leg outside the lots there is no cash
- *   and no gains leg, so the transaction balances lot for lot at cost and
- *   the basis carries over (w1/634, the CLI's w1/633). A cash, gains or fee
- *   leg beside the lots, as in a merger paid partly in cash, keeps the
- *   reduction listed. Cost currencies are not compared: lots alone balance
- *   per cost currency anyway.
- */
-function offsetInEntry(
-  postings: readonly JournalPostingPublic[],
-  currency: string,
-  units: BigNumber,
-): boolean {
-  const back = postings.filter((other) => {
-    const number = decimal(other.units.number);
-    return number !== null && runsAgainst(units, number);
-  });
-  if (back.some((other) => other.units.currency === currency)) return true;
-  return (
-    back.length > 0 &&
-    postings.every(
-      (other) =>
-        decimal(other.units.number) !== null &&
-        decimal(other.cost?.number) !== null,
-    )
-  );
 }
 
 /** Gains per currency, bucketed by holding period. */

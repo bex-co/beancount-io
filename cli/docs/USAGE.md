@@ -3929,8 +3929,9 @@ is mostly found soon. A cover of a short is undone the same way. An entry that
 leaves out the lot's date (`{60000.00 USD}`) on a later day buys a new lot, and
 the sale stays.
 
-A reduction without a price states no proceeds, so it is never a row. Splits and own-account transfers are such reductions, and the
-same transaction takes the commodity back in, so they stay out. So do a
+A reduction without a price states no proceeds, so it is never a row. Splits, own-account transfers and
+returns of capital are such reductions, and the same transaction takes the commodity back in
+with the basis it had, less any capital paid back, so they stay out, also beside a dividend, a fee or a cent of rounding. So do a
 ticker change, a share-class conversion and a stock-for-stock merger
 (`-10 OLDCO {100.00 USD, 2025-01-02}` beside `5 NEWCO {200.00 USD, 2025-01-02}`):
 every posting of the transaction is a lot held at cost and one runs the other
@@ -3943,6 +3944,37 @@ report it as a sale).` (never a bare `No sales.`), `--json` lists each under
 `unpriced_reductions` (date, `file`, `line`, account, commodity, acquired,
 label, quantity and per-unit `cost`), and CSV adds it as a row with empty proceeds,
 basis and gain and its location in `unpriced_at`.
+
+A transaction can also take the commodity back in and book a gain or a loss on
+it. So the report compares the cost the lots left at with the cost they come
+back at, and names the reduction, in the same three places, when income or an
+expense takes the difference. A price is not the way on for each of them, so
+text says what to do:
+
+| What the transaction did | The way on |
+| --- | --- |
+| Sold a lot and bought it back at another cost, in the same account or another one | Add `@ PRICE`, the price it was sold at, to the posting that gives it up |
+| Sold a part: a split with cash for a fraction, or a transfer that sells some units on the way | No price there, which would report every unit as sold. Record the split or the transfer whole, then sell the part `@ PRICE` in an entry of its own |
+| Paid out more than the lot cost, so that it comes back at no cost | Add `@ PRICE`, the cash received per unit, to the posting that gives it up |
+
+So a 3-for-2 split of 15 shares with 35.00 USD for the half share is:
+
+```beancount
+2025-06-02 * "3-for-2 split"
+  Assets:Broker   -15 VTI {90.00 USD, 2024-01-02}
+  Assets:Broker  22.5 VTI {60.00 USD, 2024-01-02}
+
+2025-06-02 * "Cash for half a share"
+  Assets:Broker  -0.5 VTI {60.00 USD, 2024-01-02} @ 70.00 USD
+  Assets:Bank   35.00 USD
+  Income:Gains
+```
+
+Two entries that book a gain look the same as one that carries the basis along,
+so the report does not name them: as many units back in the same lot at a lower
+cost, with cash and income, which reads as a return of capital and a dividend;
+and units bought back at exactly the cost they left at.
+
 An entry that undoes a purchase is listed there too: it posts only to lots and
 accounts of that purchase, with the signs turned round. It is no sale, and a
 price would report one that never happened, but a sale at cost is written the same

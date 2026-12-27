@@ -7,6 +7,7 @@ as ISO, and trees as ordinary dicts — nothing here imports Beancount or Fava.
 
 from __future__ import annotations
 
+import itertools
 import re
 import shlex
 from collections.abc import Iterable, Mapping
@@ -603,7 +604,14 @@ def _emit_csv(kind: str, file: Any, data: dict[str, Any], target: CsvOutput) -> 
 
 # Rendering hints for the text tables; JSON and CSV carry exact numbers.
 _TEXT_ONLY_KEYS = frozenset(
-    {"display_precision", "average_cost_precision", "cost_precision", "earnings_parts", "undone_purchases"}
+    {
+        "display_precision",
+        "average_cost_precision",
+        "cost_precision",
+        "earnings_parts",
+        "undone_purchases",
+        "unpriced_kinds",
+    }
 )
 
 
@@ -1027,7 +1035,7 @@ def capital_gains(
         # A bare "No sales." under a reduction that booked a gain without a
         # price read as nothing realized (w1/308).
         typer.echo("No priced sales." if unpriced else "No sales.")
-        _unpriced_notes(unpriced, data.get("undone_purchases") or [])
+        _unpriced_notes(unpriced, data.get("undone_purchases") or [], data.get("unpriced_kinds") or [])
         return
     output.table(
         ["SOLD", "ACCOUNT", "COMMODITY", "ACQUIRED", "HELD", "QTY", "PROCEEDS", "BASIS", "GAIN"],
@@ -1065,7 +1073,7 @@ def capital_gains(
         typer.echo("")
         typer.echo("A row with a negative QTY takes an undone sale back, and is held as long as that sale was.")
     _dated_after_note(data.get("lots_dated_after_sale") or [])
-    _unpriced_notes(unpriced, data.get("undone_purchases") or [])
+    _unpriced_notes(unpriced, data.get("undone_purchases") or [], data.get("unpriced_kinds") or [])
 
 
 def _taken_back(row: dict[str, Any]) -> bool:
@@ -1093,25 +1101,56 @@ def _dated_after_note(dated_after: list[dict[str, Any]]) -> None:
     typer.echo(note)
 
 
-def _unpriced_notes(unpriced: list[dict[str, Any]], undone_purchases: list[str]) -> None:
-    """Name each entry the totals leave out for want of a price (w1/308).
+def _unpriced_notes(unpriced: list[dict[str, Any]], undone_purchases: list[str], kinds: list[str | None]) -> None:
+    """Name each entry the totals leave out for want of a price (w1/308), with the way to price it.
 
     A sale that booked its gain needs its price, and an undone sale the price
     of the sale it takes back. An undone purchase is no sale: with a price it
     would be reported as one that never happened (w1/733). A sale at cost is
-    written the same way, so the text names both.
+    written the same way, so the text names both. Where the commodity comes
+    back in, `kinds` says what the entry did, since a price on units of which
+    most only moved would report them all as sold (w1/763).
     """
     sold: list[str] = []
     bought: list[str] = []
     undone: list[str] = []
-    for item in unpriced:
+    by_kind: dict[str | None, list[str]] = {"bought_back": [], "in_part": [], "distribution": []}
+    for item, kind in itertools.zip_longest(unpriced, kinds):
         place = f"{item['file']}:{item['line']}"
-        (undone if _taken_back(item) else bought if place in undone_purchases else sold).append(place)
+        if _taken_back(item):
+            undone.append(place)
+        elif place in undone_purchases:
+            bought.append(place)
+        else:
+            by_kind.get(kind, sold).append(place)
     for places, one, several in (
         (
             sold,
             "1 lot reduction without a price is not counted: {} (add @ PRICE to report it as a sale).",
             "{} lot reductions without a price are not counted: {} (add @ PRICE to report them as sales).",
+        ),
+        (
+            by_kind["bought_back"],
+            "1 lot reduction without a price books a gain or a loss that is not counted: {} (if the lot was sold and "
+            "bought back, add @ PRICE, the price it was sold at, to the posting that gives it up).",
+            "{} lot reductions without a price book a gain or a loss that is not counted: {} (where a lot was sold and "
+            "bought back, add @ PRICE, the price it was sold at, to the posting that gives it up).",
+        ),
+        (
+            by_kind["in_part"],
+            "1 lot reduction without a price books a gain or a loss on a part of it that is not counted: {} (a price "
+            "there would report all of it as sold: record the split or the move whole, any fraction included, then "
+            "sell that part @ PRICE in an entry of its own).",
+            "{} lot reductions without a price book a gain or a loss on a part of them that is not counted: {} (a "
+            "price there would report all of them as sold: record the split or the move whole, any fraction included, "
+            "then sell that part @ PRICE in an entry of its own).",
+        ),
+        (
+            by_kind["distribution"],
+            "1 distribution above the cost of its lot books a gain that is not counted: {} (add @ PRICE, the cash "
+            "received per unit, to the posting that gives the lot up).",
+            "{} distributions above the cost of their lots book a gain that is not counted: {} (add @ PRICE, the cash "
+            "received per unit, to each posting that gives a lot up).",
         ),
         (
             bought,
