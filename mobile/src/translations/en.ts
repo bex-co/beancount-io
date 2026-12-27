@@ -931,7 +931,8 @@ export const en = {
   createLedgerNameMaxLength: "Name must be 100 characters or fewer.",
   createLedgerDescriptionMaxLength:
     "The description can be at most 2048 characters.",
-  createLedgerNameInvalid: "Name must include at least one letter or number.",
+  createLedgerNameInvalid:
+    "Use at least one Latin letter (A–Z) or digit (0–9): the name becomes part of the ledger's web address.",
   createLedgerNameConflict: "A ledger with this name already exists.",
   createLedgerNameReserved:
     "That name belonged to a ledger that was renamed, and still redirects to it. Choose a different name.",

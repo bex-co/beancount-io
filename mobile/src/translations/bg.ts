@@ -905,7 +905,8 @@ export const bg: Translations = {
   createLedgerNameMaxLength: "Името трябва да е до 100 знака.",
   createLedgerDescriptionMaxLength:
     "Описанието може да е най-много 2048 знака.",
-  createLedgerNameInvalid: "Името трябва да съдържа поне една буква или цифра.",
+  createLedgerNameInvalid:
+    "Използвайте поне една латинска буква (A–Z) или цифра (0–9): името става част от уеб адреса на книгата.",
   createLedgerNameConflict: "Вече съществува книга с това име.",
   createLedgerNameReserved:
     "Това име е принадлежало на преименувана книга и все още пренасочва към нея. Изберете друго име.",

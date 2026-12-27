@@ -915,7 +915,7 @@ export const nl: Translations = {
   createLedgerDescriptionMaxLength:
     "De beschrijving mag maximaal 2048 tekens bevatten.",
   createLedgerNameInvalid:
-    "De naam moet minstens één letter of cijfer bevatten.",
+    "Gebruik minstens één Latijnse letter (A–Z) of één cijfer (0–9): de naam wordt onderdeel van het webadres van het grootboek.",
   createLedgerNameConflict: "Er bestaat al een grootboek met deze naam.",
   createLedgerNameReserved:
     "Die naam hoorde bij een hernoemd grootboek en verwijst er nog naar door. Kies een andere naam.",

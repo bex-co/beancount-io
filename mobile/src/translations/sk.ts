@@ -925,7 +925,7 @@ export const sk: Translations = {
   createLedgerNameMaxLength: "Názov môže mať najviac 100 znakov.",
   createLedgerDescriptionMaxLength: "Popis môže mať najviac 2048 znakov.",
   createLedgerNameInvalid:
-    "Názov musí obsahovať aspoň jedno písmeno alebo číslicu.",
+    "Použite aspoň jedno latinské písmeno (A–Z) alebo číslicu (0–9): názov sa stane súčasťou webovej adresy knihy.",
   createLedgerNameConflict: "Kniha s týmto názvom už existuje.",
   createLedgerNameReserved:
     "Tento názov patril premenovanej knihe a stále na ňu presmerúva. Vyberte iný názov.",

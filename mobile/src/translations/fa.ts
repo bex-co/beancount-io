@@ -893,7 +893,8 @@ export const fa: Translations = {
   createLedgerNameRequired: "یک نام برای دفترکل وارد کنید.",
   createLedgerNameMaxLength: "نام باید حداکثر ۱۰۰ نویسه باشد.",
   createLedgerDescriptionMaxLength: "توضیحات حداکثر می‌تواند ۲۰۴۸ نویسه باشد.",
-  createLedgerNameInvalid: "نام باید حداقل یک حرف یا عدد داشته باشد.",
+  createLedgerNameInvalid:
+    "دست‌کم یک حرف لاتین (A–Z) یا یک رقم لاتین (0 تا 9) به کار ببرید: این نام بخشی از نشانی وب دفترکل می‌شود.",
   createLedgerNameConflict: "دفترکلی با این نام از قبل وجود دارد.",
   createLedgerNameReserved:
     "این نام متعلق به دفتری بود که تغییر نام داده و هنوز به آن هدایت می‌شود. نام دیگری انتخاب کنید.",

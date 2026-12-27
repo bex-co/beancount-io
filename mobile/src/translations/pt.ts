@@ -925,7 +925,7 @@ export const pt: Translations = {
   createLedgerDescriptionMaxLength:
     "A descrição pode ter no máximo 2048 caracteres.",
   createLedgerNameInvalid:
-    "O nome deve incluir pelo menos uma letra ou um número.",
+    "Use pelo menos uma letra latina (A–Z) ou um dígito (0–9): o nome passa a fazer parte do endereço web do livro.",
   createLedgerNameConflict: "Já existe um livro com este nome.",
   createLedgerNameReserved:
     "Esse nome era de um livro renomeado e ainda redireciona para ele. Escolha outro nome.",

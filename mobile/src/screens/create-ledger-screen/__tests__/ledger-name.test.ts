@@ -198,6 +198,23 @@ describe("isNewLedgerName", () => {
       expect(isNewLedgerName(name)).toBe(server.test(slugifyLedgerName(name)));
     }
   });
+
+  // w23-routine/576: these have letters, and the last one digits as well, and
+  // were told "Name must include at least one letter or number."
+  it("refuses a name in another script, digits included", () => {
+    for (const name of ["가계부", "我的账本", "Счета", "دفتر ۱۴۰۵"]) {
+      expect(isNewLedgerName(name)).toBe(false);
+    }
+  });
+
+  it("says in every language which letters and digits count", () => {
+    for (const locale of ["en", ...translationLocales()]) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const catalog = require(`../../../translations/${locale}`)[locale];
+      const text: string = catalog.createLedgerNameInvalid;
+      expect([locale, /A–Z.*0(?:–| تا )9/.test(text)]).toEqual([locale, true]);
+    }
+  });
 });
 
 // w21/566: a renamed ledger's former name is reserved, not taken by a ledger the

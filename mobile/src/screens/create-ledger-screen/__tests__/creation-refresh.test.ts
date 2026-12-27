@@ -553,6 +553,29 @@ describe("a create without an answer", () => {
   });
 });
 
+// w23-routine/576
+describe("a ledger name that keeps nothing for the web address", () => {
+  const problems = (name: string) => {
+    const result = screen(false).schema().safeParse({
+      name,
+      description: "",
+      private: true,
+      template: "STARTER",
+      currency: "USD",
+    });
+    return result.success
+      ? []
+      : result.error.issues.map((issue: { message: string }) => issue.message);
+  };
+
+  it("is refused in the form, which blocks Create", () => {
+    for (const name of ["가계부", "我的账本", "Счета", "!!!", "___"]) {
+      expect(problems(name)).toEqual(["createLedgerNameInvalid"]);
+    }
+    expect(problems("가계부2026 우리집")).toEqual([]);
+  });
+});
+
 // w23-routine/333: maxLength counted UTF-16 units, so a paste of 1,100 emoji
 // kept 1,024 of them; the form and the server count characters up to 2,048.
 describe("a ledger description", () => {

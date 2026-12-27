@@ -820,7 +820,8 @@ export const zh: Translations = {
   createLedgerNameRequired: "请输入账本名称。",
   createLedgerNameMaxLength: "名称不能超过 100 个字符。",
   createLedgerDescriptionMaxLength: "描述最多 2048 个字符。",
-  createLedgerNameInvalid: "名称至少包含一个字母或数字。",
+  createLedgerNameInvalid:
+    "请至少使用一个拉丁字母（A–Z）或数字（0–9）：名称会成为账本网址的一部分。",
   createLedgerNameConflict: "已存在同名账本。",
   createLedgerNameReserved:
     "该名称曾属于一个已改名的账本，目前仍会跳转到它。请换一个名称。",
