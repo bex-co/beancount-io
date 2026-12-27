@@ -8,6 +8,7 @@ string that masked the price below it. The feed's point stayed in force.
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -76,6 +77,15 @@ def test_the_scan_reads_every_price_spelling_stock_reads() -> None:
 )
 def test_the_scan_reads_no_price_stock_refuses(line: str) -> None:
     assert collect_ledger_price_pairs(line + "\n") == set()
+
+
+def test_a_long_run_of_blanks_after_the_base_is_read_in_linear_time() -> None:
+    """Blanks may follow the base or sit in the amount; a long run of them is read once."""
+    text = "2026-01-01 price ABC" + " " * 100_000 + "x\n2026-01-02 price ABC  USD 5\n2026-01-03 price ABC \t 1 \t EUR\n"
+    started = time.perf_counter()
+    pairs = collect_ledger_price_pairs(text)
+    assert time.perf_counter() - started < 0.05
+    assert pairs == {("2026-01-02", "ABC", "USD"), ("2026-01-03", "ABC", "EUR")}
 
 
 def test_a_price_inside_a_string_is_still_not_one() -> None:
