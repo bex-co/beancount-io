@@ -506,7 +506,7 @@ const { default: CodeEditor } = load(
   },
   (id) =>
     require(
-      id.startsWith("./") ? path.join(SRC, "components/code-editor", id) : id,
+      id.startsWith(".") ? path.join(SRC, "components/code-editor", id) : id,
     ),
 );
 

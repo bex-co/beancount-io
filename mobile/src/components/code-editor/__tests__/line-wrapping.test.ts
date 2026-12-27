@@ -39,7 +39,7 @@ describe("code editor line wrapping", () => {
     const start = source.indexOf("const beancountLanguage: Extension = [");
     const language = source.slice(start, source.indexOf("];", start));
     expect(start === -1).toBe(false);
-    expect(/^\s*amountRunPlugin,$/mu.test(language)).toBe(true);
+    expect(/^\s*sourceMarksPlugin,$/mu.test(language)).toBe(true);
     expect(
       compact.includes(
         'EditorView.baseTheme({".cm-amount":{whiteSpace:"pre"}})',

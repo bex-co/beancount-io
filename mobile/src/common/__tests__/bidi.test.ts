@@ -7,6 +7,7 @@ import {
   isolatePath,
   isolateRtlSymbol,
   isolateSourceLine,
+  rtlSourceParts,
 } from "../bidi";
 
 // w21/095: in Persian, "مانده: -$1,234.50" rendered as `1,234.50$- :مانده`,
@@ -375,5 +376,83 @@ describe("isolatePath", () => {
         "notifications-screen.tsx",
       ).includes("{isolatePath(formatErrorLocation(err))}"),
     ).toBe(true);
+  });
+});
+
+// w23-routine/577: both editors drew `Expenses:Travel:خانه‌ها  15.00 USD` with the
+// 15.00 before the name. They isolate these parts without a character in the
+// text.
+describe("rtlSourceParts", () => {
+  const texts = (line: string, startsInString?: boolean) =>
+    rtlSourceParts(line, startsInString).map(({ from, to }) =>
+      line.slice(from, to),
+    );
+
+  it("cuts an account at its colons and leaves the amount out", () => {
+    expect(rtlSourceParts("  Assets:בנק:חיסכון  -15.00 USD")).toEqual([
+      { from: 9, to: 12, rtl: true },
+      { from: 13, to: 19, rtl: true },
+    ]);
+    // With the joiner a Persian name may hold.
+    expect(texts("  Expenses:Travel:خانه\u200cها  15.00 USD")).toEqual([
+      "خانه\u200cها",
+    ]);
+  });
+
+  it("keeps a string and a comment whole, their marks outside", () => {
+    expect(texts('2026-12-25 * "פיצה" "ארוחה 12" #סעיף ; תזכורת 7')).toEqual([
+      "פיצה",
+      "ארוחה 12",
+      "סעיף",
+      "תזכורת 7",
+    ]);
+    expect(texts('include "رسیدها/خرید.bean"')).toEqual(["رسیدها/خرید.bean"]);
+  });
+
+  it("reads each part the way of its first letter", () => {
+    const ways = (line: string) => rtlSourceParts(line).map(({ rtl }) => rtl);
+    expect(ways('* "Café בית" "בית Café" "12 בית" "۵۰"')).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it("goes on with a string from the line above", () => {
+    const line = 'שני 2.00 USD, (3) ועוד" #tag ; עוד';
+    expect(texts(line, true)).toEqual(["שני 2.00 USD, (3) ועוד", "עוד"]);
+    expect(texts('עם \\" בפנים" "בית"', true)).toEqual(['עם \\" בפנים', "בית"]);
+    expect(texts('" "בית"', true)).toEqual(["בית"]);
+  });
+
+  it("keeps the segments of an account that is still being typed apart", () => {
+    expect(texts("  Assets:בנק:")).toEqual(["בנק"]);
+    expect(texts("  Assets:בנק:חיסכון:")).toEqual(["בנק", "חיסכון"]);
+    expect(texts('2026-12-25 * "פיצה" "ארו')).toEqual(["פיצה", "ארו"]);
+  });
+
+  it("finds nothing in a line without right-to-left letters", () => {
+    expect(rtlSourceParts('2026-10-21 * "Café" ; 咖啡 5.00 USD')).toEqual([]);
+    expect(rtlSourceParts("", true)).toEqual([]);
+  });
+
+  it("cuts a line where the diff and the source card cut it", () => {
+    for (const line of [
+      "  Assets:בנק:חיסכון  -15.00 USD",
+      "2026-01-01 open Expenses:سفر:فندق USD",
+      '2026-12-25 * "פיצה" "ארוחת ערב, 12" #tag',
+      '2026-12-23 * "Café בית" "Dinner בית with 3"',
+      "  Assets:Cash  -15.00 USD @ 2 EUR ; תזכורת 7",
+      "documents/بانک/ملی",
+    ]) {
+      const isolated = Array.from(
+        isolateSourceLine(line).matchAll(/\u2068([^\u2068\u2069]*)\u2069/gu),
+        ([, text]) => text,
+      );
+      expect(texts(line)).toEqual(
+        isolated.filter((text) => rtlSourceParts(text).length > 0),
+      );
+    }
   });
 });

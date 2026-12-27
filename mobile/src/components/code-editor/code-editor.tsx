@@ -9,6 +9,7 @@ import {
 import {
   Decoration,
   type DecorationSet,
+  Direction,
   EditorView,
   keymap,
   lineNumbers,
@@ -41,6 +42,7 @@ import {
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 import type { EditorTheme } from "@/types/theme-props";
+import { rtlSourceParts } from "../../common/bidi";
 import { editorThemeSpec, isSameEditorTheme } from "./editor-theme";
 import { detectIndentUnit, INSERT_INDENT, wrapSelection } from "./indent-unit";
 import { jumpScrollTop } from "./jump-scroll";
@@ -52,6 +54,7 @@ import { type InputChange, undoPeriodShortcut } from "./period-shortcut";
 import { editorHistory, isTextReplaced, replaceText } from "./replace-text";
 import { placeAtNewSize } from "./text-size-place";
 import { composedWord } from "./composed-word";
+import { cursorSide } from "./cursor-side";
 import {
   beancountIndent,
   copyBeancountState,
@@ -154,6 +157,22 @@ const beancountStreamLanguage = StreamLanguage.define<BeancountState>({
 // highlighter's number and currency spans do not split the mark at the space.
 const amountRunMark = Decoration.mark({ class: "cm-amount" });
 
+// A Persian or Hebrew name, the spaces after it and the amount are one
+// right-to-left run, so `Expenses:בית  15.00 USD` was drawn with the 15.00
+// before the name (w23-routine/577). Each such name, string and comment is
+// isolated, as `isolateSourceLine` does for text that is only read. An outer
+// decoration too: one element around all the words of a string. CodeMirror is
+// given the direction the page has, or the cursor would stop elsewhere.
+const isolateMark = (direction: Direction) =>
+  Decoration.mark({
+    attributes: {
+      style: `direction: ${direction === Direction.RTL ? "rtl" : "ltr"}; unicode-bidi: isolate`,
+    },
+    bidiIsolate: direction,
+  });
+const rtlMark = isolateMark(Direction.RTL);
+const ltrMark = isolateMark(Direction.LTR);
+
 /** The columns one line of the editor holds, from its first line's box. */
 function editorLineColumns(view: EditorView): number {
   const line = view.contentDOM.querySelector<HTMLElement>(".cm-line");
@@ -167,8 +186,11 @@ function editorLineColumns(view: EditorView): number {
   );
 }
 
-function amountDecorations(view: EditorView, columns: number): DecorationSet {
-  const builder = new RangeSetBuilder<Decoration>();
+type SourceMarks = { amounts: DecorationSet; isolates: DecorationSet };
+
+function sourceMarks(view: EditorView, columns: number): SourceMarks {
+  const amounts = new RangeSetBuilder<Decoration>();
+  const isolates = new RangeSetBuilder<Decoration>();
   const { doc } = view.state;
   const { from, to } = view.viewport;
   // A string that opened above the viewport: its first line is a string token.
@@ -182,21 +204,24 @@ function amountDecorations(view: EditorView, columns: number): DecorationSet {
       maxLength: columns,
     });
     for (const run of runs) {
-      builder.add(line.from + run.from, line.from + run.to, amountRunMark);
+      amounts.add(line.from + run.from, line.from + run.to, amountRunMark);
+    }
+    for (const { from, to, rtl } of rtlSourceParts(line.text, inString)) {
+      isolates.add(line.from + from, line.from + to, rtl ? rtlMark : ltrMark);
     }
     inString = endsInString;
     pos = line.to + 1;
   }
-  return builder.finish();
+  return { amounts: amounts.finish(), isolates: isolates.finish() };
 }
 
-class AmountRunView {
+class SourceMarksView {
   columns: number;
-  decorations: DecorationSet;
+  marks: SourceMarks;
 
   constructor(view: EditorView) {
     this.columns = editorLineColumns(view);
-    this.decorations = amountDecorations(view, this.columns);
+    this.marks = sourceMarks(view, this.columns);
   }
 
   update(update: ViewUpdate) {
@@ -211,16 +236,21 @@ class AmountRunView {
       syntaxTree(update.state) !== syntaxTree(update.startState)
     ) {
       this.columns = columns;
-      this.decorations = amountDecorations(update.view, columns);
+      this.marks = sourceMarks(update.view, columns);
     }
   }
 }
 
-const amountRunPlugin = ViewPlugin.fromClass(AmountRunView, {
-  provide: (plugin) =>
-    EditorView.outerDecorations.of(
-      (view) => view.plugin(plugin)?.decorations ?? Decoration.none,
-    ),
+const sourceMarksPlugin = ViewPlugin.fromClass(SourceMarksView, {
+  provide: (plugin) => {
+    const marks = (kind: keyof SourceMarks) => (view: EditorView) =>
+      view.plugin(plugin)?.marks[kind] ?? Decoration.none;
+    return [
+      EditorView.outerDecorations.of(marks("amounts")),
+      EditorView.outerDecorations.of(marks("isolates")),
+      EditorView.bidiIsolatedRanges.of(marks("isolates")),
+    ];
+  },
 });
 
 // iOS's "." shortcut replaced the first of two typed spaces with a period, so
@@ -261,8 +291,9 @@ const beancountLanguage: Extension = [
   indentService.of((cx, pos) =>
     beancountIndent(cx.lineAt(pos, -1).text, cx.textAfterPos(pos), cx.unit),
   ),
-  amountRunPlugin,
+  sourceMarksPlugin,
   EditorView.baseTheme({ ".cm-amount": { whiteSpace: "pre" } }),
+  cursorSide,
   keepTypedSpaces,
 ];
 

@@ -88,6 +88,15 @@ const ACCOUNT_TOKEN = /^[^\s":]+(?::[^\s":]+)+$/u;
 const TOKEN_TEXT = /^([^\p{L}\p{N}]*)(.*?)("?)$/su;
 
 /**
+ * A token around its text. A comment's ";", a tag's "#" and a string's quotes
+ * are not part of the text: they stay where source puts them.
+ */
+function splitToken(token: string): [string, string, string] {
+  const [, marks = "", text = "", quote = ""] = TOKEN_TEXT.exec(token) ?? [];
+  return [marks, text, quote];
+}
+
+/**
  * A line of ledger source with its right-to-left words kept in place. Drawn
  * raw, "Assets:Bank:بانک:ملی      100.00 USD" let the spaces and amount join
  * the Arabic-script run, so the amount landed inside the path and the path
@@ -105,10 +114,57 @@ export function isolateSourceLine(line: string): string {
     if (token.includes("/") && !token.startsWith('"')) {
       return isolatePath(token);
     }
-    // Outside the isolate, a comment's ";", a tag's "#" and a string's quotes
-    // stay where source puts them, before and after its text.
-    const [, marks = "", text = "", quote = ""] = TOKEN_TEXT.exec(token) ?? [];
+    const [marks, text, quote] = splitToken(token);
     return `${marks}⁨${text}⁩${quote}`;
   });
   return `‎${isolated}`;
+}
+
+/** The rest of a string that opened on an earlier line. */
+const STRING_REST = /^(?:[^"\\]|\\.)*"?/u;
+
+/** A part of a source line, as offsets into it, and the way it reads. */
+export type SourcePart = { from: number; to: number; rtl: boolean };
+
+/**
+ * The parts `isolateSourceLine` isolates, for an editor, whose text can't take
+ * the isolate characters (w23-routine/577): the text of each string and comment
+ * with right-to-left letters in it, and each such segment of an account or a
+ * path. Its first letter sets a part's direction, as in a first-strong isolate.
+ * A word is cut at its colons before it is a whole account, so the segments of
+ * `Assets:בנק:חיסכון:` keep their places while the next one is typed.
+ *
+ * `startsInString`: the line goes on with a string from the line above.
+ */
+export function rtlSourceParts(
+  line: string,
+  startsInString = false,
+): SourcePart[] {
+  if (!RTL_LETTERS.test(line)) return [];
+  const parts: SourcePart[] = [];
+  const add = (token: string, at: number) => {
+    if (!RTL_LETTERS.test(token)) return;
+    const [marks, text] = splitToken(token);
+    const from = at + marks.length;
+    const letter = /\p{L}/u.exec(text)?.[0] ?? "";
+    if (text) {
+      parts.push({
+        from,
+        to: from + text.length,
+        rtl: RTL_LETTERS.test(letter),
+      });
+    }
+  };
+  const rest = startsInString ? (STRING_REST.exec(line)?.[0] ?? "") : "";
+  add(rest, 0);
+  for (const match of line.slice(rest.length).matchAll(SOURCE_TOKEN)) {
+    const [token] = match;
+    let at = rest.length + (match.index ?? 0);
+    const isText = token.startsWith('"') || token.startsWith(";");
+    for (const piece of isText ? [token] : token.split(/[:/]/)) {
+      add(piece, at);
+      at += piece.length + 1;
+    }
+  }
+  return parts;
 }
