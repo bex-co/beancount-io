@@ -40,23 +40,6 @@ live engine is verified by `scripts/verify-rustledger.ts` (run via ts-node).
 yarn ts-node -r tsconfig-paths/register --transpile-only scripts/verify-rustledger.ts
 ```
 
-### Engine version shapes (`engine-compat.ts`)
-
-`loadRustledger()` hands out the module through `compatModule`
-(`engine-compat.ts`). The stock rewrites in this folder were checked against
-what 0.24 reported, and 0.25 reports many of the same findings in other
-shapes: a parse error per bad token instead of one per file, a refused sale
-as `E4001` to `E4003` with a line instead of an unlocated `BOOK`, an error
-about a plugin's directive in the plugin's name on line 0. The shim gives the
-rewrites the shapes they read, and drops the checks 0.25 added that a rewrite
-already makes the way stock does (a duplicate balance, a pad at cost, sellgains
-and others). A query that has columns is an answer: 0.25 also lists the load's
-errors beside its columns, and those reach callers through validation, never
-as a query refusal (w6/m14).
-
-A rewrite the engine has made redundant leaves with its own check in
-`scripts/verify-rustledger.ts`, never through the shim.
-
 ## ⚠️ License
 
 `@rustledger/wasm` is **GPL-3.0-only**. Bundling it into the Node app is
@@ -65,15 +48,15 @@ aggregation) — see `NOTICE` in the service root for the containment strategy.
 
 ## Public API
 
-| Export                                     | Purpose                                                                                                                                                         |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `loadRustledger()`                         | Memoized module load + `initSync` (rarely called directly)                                                                                                      |
-| `withLedger(files, entryPoint, fn)`        | Scoped access to a live `Ledger`; frees native memory in `finally`                                                                                              |
-| `parseLedgerFiles(files, entryPoint)`      | → `LedgerSnapshot` (valid, errors, options, directives, count) — the ONE validity source (sanitized: included option/plugin neutralization + fava-plugin strip) |
-| `queryLedgerFiles(files, entryPoint, bql)` | → BQL result reshaped into column-keyed row records                                                                                                             |
-| `countDirectives(content)`                 | Directive count for a single source (reporting/compatibility)                                                                                                   |
-| `formatSource(source)`                     | Canonical alignment via rustledger's formatter                                                                                                                  |
-| `queryResultToRecords` / `formatCellValue` | Pure mappers (unit-tested)                                                                                                                                      |
+| Export                                     | Purpose                                                                                                                 |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `loadRustledger()`                         | Memoized module load + `initSync` (rarely called directly)                                                              |
+| `withLedger(files, entryPoint, fn)`        | Scoped access to a live `Ledger`; frees native memory in `finally`                                                      |
+| `parseLedgerFiles(files, entryPoint)`      | → `LedgerSnapshot` (valid, errors, options, directives, count) — the ONE validity source, with the Fava plugins applied |
+| `queryLedgerFiles(files, entryPoint, bql)` | → BQL result reshaped into column-keyed row records                                                                     |
+| `countDirectives(content)`                 | Directive count for a single source (reporting/compatibility)                                                           |
+| `formatSource(source)`                     | Canonical alignment via rustledger's formatter                                                                          |
+| `queryResultToRecords` / `formatCellValue` | Pure mappers (unit-tested)                                                                                              |
 
 `files` is a `path -> contents` map; the caller fetches it from Gitea (the same
 files the Python service loaded). `include` is resolved from `entryPoint`.

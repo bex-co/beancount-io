@@ -366,7 +366,7 @@ const PRINT_KINDS = {
   balance: "2026-05-01 balance Assets:Wallet 0.10 BTC",
 };
 
-/** The stock answers for this fixture are captured in the BQL oracle. */
+/** `yarn compare:bql-oracle` compares this fixture with stock's answers. */
 async function verifyFilteredPrint(): Promise<void> {
   const source = readFileSync(
     join(__dirname, "bql-oracle/fixtures/print-from.bean"),
@@ -446,8 +446,8 @@ async function verifyFilteredPrint(): Promise<void> {
 
 /**
  * BQL arithmetic prints Python `Decimal`'s 28 significant digits in the text
- * table as well, the digits the oracle replay checks in the structured
- * result: the engine's own quotient carries 29 (w31-routine/117).
+ * table as well, the digits `yarn compare:bql-oracle` compares in the
+ * structured result: the engine's own quotient carries 29 (w31-routine/117).
  */
 async function verifyDecimalContextText(): Promise<void> {
   const source = readFileSync(
@@ -998,9 +998,9 @@ async function verifyAmountExtrema(): Promise<void> {
  * 0.24 filled `accounts` on `#entries` for a transaction only (w31-routine/249),
  * where stock also lists the account of an open, close, balance, note and
  * document, and the query path read those from the parsed ledger. Since 0.25
- * the engine fills the column itself and the rewrite is gone (w6/m14). The
- * BQL oracle pins the answers against stock; this checks two files written
- * out of date order.
+ * the engine fills the column itself and the rewrite is gone (w6/m14).
+ * `yarn compare:bql-oracle` compares the answers with stock's; this checks
+ * two files written out of date order.
  */
 async function verifyStockEntryAccounts(): Promise<void> {
   const files = {
@@ -1079,8 +1079,8 @@ async function verifyStockEntryAccounts(): Promise<void> {
  * differs from its own, and on the default table kept one member per posting
  * (w31-routine/304), where stock leaves out this posting only and lists each
  * account once; the query path rewrote it. Since 0.25 the engine reads the
- * column as stock does and the rewrite is gone (w6/m14). The BQL oracle pins
- * the answers against stock.
+ * column as stock does and the rewrite is gone (w6/m14).
+ * `yarn compare:bql-oracle` compares the answers with stock's.
  */
 async function verifyStockOtherAccounts(): Promise<void> {
   const files = {
@@ -1192,7 +1192,7 @@ async function verifyStockOtherAccounts(): Promise<void> {
  * transaction (w31-routine/352), where stock and the engine's own `#postings`
  * list each account once; the query path dropped the repeats. Since 0.25 the
  * engine lists each account once on both tables and the rewrite is gone
- * (w6/m14). The BQL oracle pins the answers against stock.
+ * (w6/m14). `yarn compare:bql-oracle` compares the answers with stock's.
  */
 async function verifyStockPostingAccounts(): Promise<void> {
   const files = {
@@ -1289,7 +1289,8 @@ async function verifyStockPostingAccounts(): Promise<void> {
 /**
  * Since 0.25 the engine reads a posting's `entry.accounts` as stock does and
  * refuses a name stock's transaction lacks, where it read both as NULL
- * (w31-routine/631, w6/m14). The BQL oracle pins both against stock.
+ * (w31-routine/631, w6/m14). `yarn compare:bql-oracle` compares both with
+ * stock's answers.
  */
 async function verifyStockEntryAttributes(): Promise<void> {
   const files = {
@@ -1346,8 +1347,8 @@ async function verifyStockEntryAttributes(): Promise<void> {
  * 0.24's `findfirst()` matched anywhere in a value and ignored case (w6/034),
  * where stock's `re.match` starts at the beginning and keeps case, so the
  * query path anchored a literal pattern (w31-routine/253). Since 0.25 the engine
- * matches as stock does and the rewrite is gone (w6/m14). The BQL oracle pins
- * the answers against stock.
+ * matches as stock does and the rewrite is gone (w6/m14).
+ * `yarn compare:bql-oracle` compares the answers with stock's.
  */
 async function verifyStockFindfirst(): Promise<void> {
   const files = {
@@ -1506,8 +1507,8 @@ async function verifyFindfirstSets(): Promise<void> {
  * Stock's `BALANCES` lists accounts by the type the ledger's `name_*` options
  * give their roots, then by name (`ORDER BY account_sortkey(account)`). 0.24
  * listed them by name, and the query path sorted its rows (w31-routine/268); since
- * 0.25 the engine orders them as stock, and the sort is gone (w6/m14). The
- * BQL oracle pins the order against stock.
+ * 0.25 the engine orders them as stock, and the sort is gone (w6/m14).
+ * `yarn compare:bql-oracle` compares the order with stock's.
  */
 async function verifyStockBalancesOrder(): Promise<void> {
   const files = {
@@ -5646,7 +5647,7 @@ async function verifyStrArguments(): Promise<void> {
   // str() input domain (w23-routine/155): 0.24 refused positions,
   // inventories and sets. Since 0.25 the engine reads a position and an
   // inventory as stock, and a set as its members where stock prints
-  // Python's frozenset text (w6/m14; the oracle's str-tags allowlists it).
+  // Python's frozenset text (w6/m14; str-tags in `yarn compare:bql-oracle`).
   for (const [query, expected] of [
     ["SELECT str(position) AS s LIMIT 1", "3000.00 USD"],
     ["SELECT str(balance) AS s LIMIT 1", "(3000.00 USD)"],

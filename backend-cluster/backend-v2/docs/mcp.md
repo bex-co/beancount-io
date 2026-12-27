@@ -1086,21 +1086,19 @@ write would add, and for `addLedgerEntries`, on REST and GraphQL as on MCP
 (w31-routine/282). An entry that holds no quote, such as a `balance` or a `price`, is
 read below such a line and goes in as usual.
 
-Before committing, it bean-checks the projected ledger. The ledger's check is
-stock beancount's: where the pinned engine loads text stock `bean-check`
-refuses, the ledger reports stock's error itself, at its line, like any
-bean-check error. Among those constructs are an unquoted booking method
-(`open Assets:Stock ABC STRICT`, where the grammar wants `"STRICT"`), a booking
-method that is not Beancount's exact name (`option "booking_method" "fifo"`,
-`open Assets:Broker "Fifo"`), which stock refuses and does not apply, a second
+Before committing, it checks the projected ledger, as `bean-check` would, with
+the ledger engine's own words and codes. Among the text it refuses are an
+unquoted booking method (`open Assets:Stock ABC STRICT`, where the grammar wants
+`"STRICT"`), a booking method that is not Beancount's exact name
+(`option "booking_method" "fifo"`, `open Assets:Broker "Fifo"`), a second
 `commodity` directive for one currency, a metadata key repeated on one
 transaction or one posting, a negative price (`10 EUR @ -1.10 USD`) and an
-account with a colon after it (`Assets:Cash:`). The ledger lists them, with
-stock's message for each, under
-[stock errors the engine does not raise](../../ledger/README.md#validation-stock-errors-the-engine-does-not-raise).
-Stock tests a repeated key by object identity, so it accepts a repeated
-`TRUE`, a repeated one-character string or a repeated account name, and so does
-the ledger; a repeated key on an `open` or `commodity` is accepted by both.
+account with a colon after it (`Assets:Cash:`). The ledger README lists
+[what the service adds to the engine's errors](../../ledger/README.md#validation-what-the-service-adds-to-the-engines-errors)
+and [where an answer differs from stock Beancount](../../ledger/README.md#where-an-answer-differs-from-stock-beancount).
+Stock accepts a repeated key whose value is the same object (a repeated `TRUE`,
+a one-character string), where the engine refuses any; a repeated key on an
+`open` or `commodity` is accepted by both.
 An account under a root no option names is `Invalid account name` on every
 line that writes it, and a `name_*` or leaf option stock refuses
 (`option "name_expenses" "支出"`, `option "account_current_earnings" "收益"`)
@@ -2524,9 +2522,8 @@ and the structured result sum them per currency: two VTI lots of 5 and 3 read
 `8 VTI` as text and `{"VTI": "8"}` structured. A lot that a sale emptied is
 left out, as stock leaves it out: after the 5 VTI lot is sold, the cell reads
 `3 VTI`, not `0 VTI, 3 VTI`. An inventory with nothing left is blank (`{}`
-structured). Neither form shows a lot's cost, because the engine's inventory
-cell carries none, where stock lists each lot with its cost
-(`3 VTI {110.00 USD}`). For costs, select `position` per posting (each
+structured). Neither form shows a lot's cost, where stock lists each lot with
+its cost (`3 VTI {110.00 USD}`). For costs, select `position` per posting (each
 lot with its cost and date, `3 VTI {110.00 USD, 2026-01-03}`), or
 `cost(sum(position))` for the total cost (`330.00 USD`). It lists one
 amount per cost currency (`cost(balance)` of `400.00 EUR, 670.00 USD` reads
@@ -2548,71 +2545,64 @@ transaction. Filter on `payee` and `narration`, which match exactly
 (`WHERE payee = 'Shop'`). See the
 [ledger notes](../../ledger/README.md#bql-description-with-an-empty-payee-or-narration).
 
-BQL has no bare `cost` column here, as stock has none. The engine had one that
-read a sale's cost without its minus sign (`-2 VTI {100.00 USD}` read
-`200.00 USD`), so `sum(cost)` added sales to the cost basis. The query is now
-refused with a message that names `cost(position)`, which keeps the sign
-(`-200.00 USD`), and `number * cost_number` for the signed cost number.
-`cost(position)` reads a posting held without cost as its units, so add
-`WHERE cost_number IS NOT NULL` to keep only the lots. An alias named `cost`
-(`-number * cost_number AS cost`) is unaffected. See the
-[ledger notes](../../ledger/README.md#bql-cost-column-is-refused).
+The service answers as its engine does and does not rewrite a query to match
+stock beanquery. Some answers differ without an error, so check for these when a
+figure looks wrong. The ledger README has
+[the whole list](../../ledger/README.md#bql-answers-that-differ-from-stock):
 
-`parent()` and `leaf()` read as they do in stock: `parent('Assets')` is `''`,
-and `parent('')` and `leaf('')` are NULL. So
-`WHERE parent(parent(account)) = ''` finds the postings on two-component
-accounts, and a `parent()` chain groups them under `''`. The engine itself
-reverses both edges, and the query path rewrites every call in every clause.
-An unaliased call keeps its column name, and an error names the function as
-written. See the
-[ledger notes](../../ledger/README.md#bql-parent-and-leaf-at-a-root).
+- `splitcomp(account, ':', -1)` reads the first component, not the last. Write
+  `leaf(account)`.
+- `parse_date('12/31/25')` reads the year 25. Name the format:
+  `parse_date('12/31/25', '%m/%d/%y')`.
+- `getprice('eur', 'usd')` is NULL: write currencies in upper case.
+- `getprice()` and `convert()` given a NULL date, such as `cost_date` on a
+  posting held without a cost, read the latest price. Add
+  `WHERE cost_date IS NOT NULL`.
+- `only('USD', …)` of an inventory that holds no USD, and `sum(cost_number)` of
+  a group without a cost, read NULL, not `0`. Wrap them in `coalesce(…, 0)`
+  (`coalesce(number(only(…)), 0)`).
+- `cost_label IS NULL` matches every posting held without a cost as well as the
+  lots without a label. `WHERE cost_number IS NULL` finds the postings held
+  without a cost.
+- A metadata value is compared by its own type: `check: 1234` matches
+  `entry_meta('check') = 1234`, not `= '1234'`, and `due: 2026-09-15` takes
+  `< 2026-10-01`, not a quoted date.
+- A grouped query answers a column that is neither grouped nor aggregated with
+  the group's first row, and `GROUP BY balance` (or `units(balance)`) puts every
+  row in one group. Stock refuses both. Aggregate the column (`max(date)`), and
+  list inventories with `SELECT DISTINCT units(balance)`.
+- A transaction in two or more currencies lists its postings as written, a blank
+  leg's further currencies last, where stock lists one currency group at a time.
+  `LIMIT` and the running `balance` inside it can differ.
 
-An integer computed with `+`, `-` or `*` works as a `substr()` position, a
-`round()` place count or a `root()` count, as in stock:
-`substr(narration, 0, length(narration) - 3)` cuts a suffix and
-`root(account, year(date) - 2014)` counts components. The engine computes that
-arithmetic as a whole decimal and refused it there, and the query path runs
-the argument inside `int(…)`. One it cannot type, such as a subquery's column,
-is still refused with `BAD_USER_INPUT` naming `int(…)`. `root(account, -1)`
-drops the last component, as stock does (`Assets:US:BofA` for
-`Assets:US:BofA:Checking`, `''` once none is left), for a count written as a
-literal from -1 to -32; a computed negative count is refused naming
-`parent()`. See the
+These are refused with `BAD_USER_INPUT`, where stock answers: string `+`,
+`repr(x)` (write `str(x)`), `open_meta(account)` with no key (write
+`open_meta(account, 'key')`), and `date_part()` or `date_trunc()` of a field
+other than year, quarter, month, week, day and, for `date_part()`, the weekday
+and the day of the year.
+
+The `cost` column, which stock lacks, reads a sale's cost without its minus sign
+(`-2 VTI {100.00 USD}` reads `200.00 USD`), so `sum(cost)` adds sales to the cost
+basis. Use `cost(position)`, which keeps the sign (`-200.00 USD`), or
+`number * cost_number` for the signed cost number. `cost(position)` reads a
+posting held without cost as its units, so add `WHERE cost_number IS NOT NULL`
+to keep only the lots. See the
+[ledger notes](../../ledger/README.md#bql-cost-column-has-no-sign).
+
+`substr()` positions, `round()` places and a `root()` count take an integer, and
+integer arithmetic is a decimal here, so
+`substr(narration, 0, length(narration) - 3)` is refused with `BAD_USER_INPUT`
+naming `int(…)`: `substr(narration, 0, int(length(narration) - 3))` answers.
+`root(account, -1)` is refused too: `parent(account)` drops the last component.
+See the
 [ledger notes](../../ledger/README.md#bql-integer-arguments-to-substr-round-and-root).
 
-`splitcomp(account, ':', -1)` reads the last component, as stock does
-(`Checking` for `Assets:US:BofA:Checking`), for the separator `':'` and an
-index written as a literal from -1 to -8. The engine itself read a negative
-index as 0 and answered the first component. Any other index that is or may be
-negative (another separator, `0 - 1`, a subquery's column) is refused with
-`BAD_USER_INPUT` naming `leaf()` and `grep('[^,]*$', x)`. Where the text has
-fewer components the answer is NULL; stock stops with an error. See the
-[ledger notes](../../ledger/README.md#bql-splitcomp-from-the-end).
-
-`getprice('eur', 'usd')` answers as `getprice('EUR', 'USD')`, as in stock, and
-so does a currency read from a column or metadata. The engine itself read NULL
-for a lowercase currency. See the
-[ledger notes](../../ledger/README.md#bql-getprice-with-lowercase-currencies).
-
-`getprice()`, `convert()` and `value()` read the last `price` directive, as in
-stock, not a newer trade's price. Over `#prices` or `#entries` (or `prices`,
-`entries`, a subquery of either, or `PRINT FROM`), a lookup that would read
-the trade's price instead is refused with `BAD_USER_INPUT`. Look the price up
-over postings: `SELECT DISTINCT getprice('HOOL', 'USD') FROM #postings`.
-Listing either table still answers, and so does a lookup no newer trade
-affects. See the
+`getprice()`, `convert()` and `value()` take a purchase or sale newer than the
+last `price` directive as a price, where stock reads the `price` directives
+alone. To read the last quote, name its date
+(`getprice('HOOL', 'USD', 2026-08-01)`). The reports and holdings value from the
+`price` directives. See the
 [ledger notes](../../ledger/README.md#bql-market-values-and-a-newer-trade).
-
-`getprice(base, quote, date)` and `convert(<amount>, currency, date)` read
-NULL where the date is NULL, as in stock: `getprice(currency, 'USD',
-cost_date)` on a posting held without a cost, or `convert(units(position),
-'USD', close_date(account))` on an account still open. The engine read a NULL
-date as no date and answered the latest price, a figure that looked
-historical. A `convert()` of an inventory (`sum(position)`, `balance`) or of a
-subquery's column whose date reads NULL on a row it converts is refused with
-`BAD_USER_INPUT` naming the date and `WHERE <date> IS NOT NULL`; filter those
-rows out first and it answers. See the
-[ledger notes](../../ledger/README.md#bql-getprice-and-convert-at-a-null-date).
 
 A minus of a NULL is refused, where stock reads NULL: `-cost_number` over a
 posting held without a cost, `-number(price)` over one without a price, in any
@@ -2621,15 +2611,6 @@ clause. One such row refuses the whole query with `BAD_USER_INPUT`
 position or an inventory. The refusal names `neg(…)`, which answers all of
 these and reads NULL as NULL: `neg(cost_number)`. See the
 [ledger notes](../../ledger/README.md#bql-minus-of-a-null).
-
-`cost_label` reads as it does in stock: `''` on a posting held without a cost
-(cash, income, expenses), NULL on a lot without a label, and the label
-otherwise. So `WHERE cost_label IS NULL` finds the lots that have no label,
-and `WHERE cost_number IS NULL` finds the postings held without a cost. The
-engine itself reads NULL for both, and the query path rewrites the column in
-`SELECT`, `WHERE`, `GROUP BY`, `ORDER BY` and `HAVING`. It does not rewrite a
-`FROM cost_label …` filter. See the
-[ledger notes](../../ledger/README.md#bql-cost_label-without-a-cost).
 
 `accounts` on `#entries` (or `FROM entries`) reads as it does in stock: an
 `open`, `close`, `balance`, `note` or `document` lists its account, not only a
@@ -2654,37 +2635,20 @@ See the
 [ledger notes](../../ledger/README.md#bql-accounts-other_accounts-entryaccounts-and-findfirst).
 
 `GROUP BY` on a set column (`tags`, `links`, `other_accounts` or `accounts`),
-by name, alias or ordinal, is refused with `BAD_USER_INPUT`, as stock refuses
-it (`GROUP-BY a non-hashable type is not supported`). The engine itself keyed a
-set by the order its members were written in, so a transaction tagged
-`#work #trip` and one tagged `#trip #work` read as two groups with the same
-key, and `HAVING count(*) > 1` dropped them. `SELECT DISTINCT tags` lists each
-set once, and `WHERE 'trip' IN tags AND 'work' IN tags` counts and totals the
-rows that hold both. See the
-[ledger notes](../../ledger/README.md#bql-group-by-and-distinct-keys).
-
-`GROUP BY` on an inventory, the `balance` column or a call that returns one
-(`units`, `cost`, `value`, `convert` or `filter_currency` of `balance` or of
-another such call), by expression, alias or ordinal, is refused with
-`BAD_USER_INPUT`, as stock refuses it. The engine itself put every row in one
-group (`GROUP BY units(balance)` read one row of 83 on the example ledger's
-ETrade postings, where `SELECT DISTINCT units(balance)` finds 74) or split
-rows into groups that print alike. `SELECT DISTINCT units(balance)` lists each
-inventory once; `GROUP BY units(position)` and other calls over a posting's
-amount still group. See the
-[ledger notes](../../ledger/README.md#bql-group-by-and-distinct-keys).
+which stock refuses, makes one group for each set, whatever order its members
+were written in.
 
 `ORDER BY` on an amount (`units(position)`, `weight`, `cost(position)`,
 `price`, or an alias or ordinal of one) orders by currency, then number, as
 stock does, so with a `300.00 EUR` hotel and a `45.00 USD` coffee
 `ORDER BY amount DESC LIMIT 1` reads the coffee. `ORDER BY position` orders by
 stock's sort key: `USD`, `EUR`, `JPY`, `CAD`, `GBP`, `AUD`, `NZD`, `CHF` first,
-other currencies by the length of their name, then cost and units. The engine
-itself compared the numbers alone, across currencies. A grouped query and an
-inventory (`sum(position)`, `balance`) still order as the engine does: by the
-number alone, and an inventory by its first position, a settled account as
-`0` where stock puts it first. Select `only('USD', units(sum(position)))` and
-order by it to sort balances in one currency as stock. See the
+then cost and units, but it ranks other currencies by name, not by the length of
+their name. An inventory (`sum(position)`, `balance`) orders by its positions, a
+settled account first, as in stock. A call sorts by a selected column that has
+the function's name, so write `ORDER BY (currency(weight))` in parentheses beside
+`currency`. `SELECT DISTINCT payee ORDER BY date` repeats a payee for each date;
+group by `payee` and order by `max(date)` instead. See the
 [ledger notes](../../ledger/README.md#bql-order-by-on-amounts-positions-and-inventories).
 
 `findfirst(pattern, values)` matches as stock's `re.match` does: at the start
@@ -2694,96 +2658,29 @@ on a payroll deposit `findfirst('Income', other_accounts)` reads
 case and `.*` for one anywhere. See the
 [ledger notes](../../ledger/README.md#bql-accounts-other_accounts-entryaccounts-and-findfirst).
 
-`only(currency, inventory)` reads as it does in stock: `0 USD` when the
-inventory holds no USD, because the account never held it or its balance nets
-to zero, and NULL only when an argument is NULL. So a paid-off card reads
-`0 USD` (`{"USD": "0"}` in a structured result), `number(only(…))` reads `0`,
-`HAVING number(only('USD', units(sum(position)))) = 0` lists the settled
-accounts, and `ORDER BY` puts them between the negative and positive balances.
-The engine itself read NULL, and the query path fills the zero in every clause.
-An inventory that is itself NULL, such as a `sum()` over no rows on the
-default postings scope, reads a zero too; over an explicit `FROM` table
-(`FROM postings`, `FROM #postings`, `FROM #balances`, or a subquery), an
-ungrouped aggregate over no rows still reads NULL. See the
-[ledger notes](../../ledger/README.md#bql-only).
-
 `x BETWEEN low AND high` drops the rows where `x` is NULL, as stock does, so
 `WHERE cost_number BETWEEN 100 AND 200`, `WHERE cost_date BETWEEN 2025-01-01
 AND 2025-12-31` and `WHERE number(price) BETWEEN 1 AND 2` answer on a ledger
-that holds postings without a cost or a price. The engine itself refuses such
-a query (`cannot compare values`), and the query path runs a column or a call
-between two literals as `(x >= low AND x <= high)`. Selected, that reads
-`false` where stock reads NULL. An operand or bound inside a larger
-expression (`2 * x BETWEEN …`) is left as written; spell out the pair. See the
-[ledger notes](../../ledger/README.md#bql-between).
-
-`parse_date(text)` with one argument reads a short year as stock does, in the
-century within 50 years of today: `parse_date('12/31/25')` is `2025-12-31`,
-`'4/7/26'` is `2026-04-07`, and `WHERE date >= parse_date('1/1/16')` keeps the
-rows from 2016 on. The engine itself read a year before 100 (`0025-12-31`),
-with no error. A string literal written `M/D/YY`, `Mon D YY`, `D Mon YY` or
-`July 2026` reads as stock; a column or `meta()` value the engine would read
-before the year 100 is refused with `BAD_USER_INPUT` naming the two-argument
-form, `parse_date(x, '%m/%d/%y')`, which reads as stock. Day-first and dotted
-four-digit forms (`13/01/2026`, `2026.07.04`) stay refused; name their format.
-See the [ledger notes](../../ledger/README.md#bql-parse_date-with-one-argument).
-
-A metadata value compared with a string, a number or a date is converted to
-that type first, as stock does, so `check: 1234` matches
-`WHERE entry_meta('check') = '1234'` (and `!= '1234'` drops it), `due:
-2026-09-15` matches `entry_meta('due') < '2026-10-01'` and `~ '2026-09'`,
-`num: "12"` matches `entry_meta('num') > 10`, and `memo: "2026-04-01"` matches
-`entry_meta('memo') = 2026-04-01`. The engine itself compared the value's own
-type: `=` read no rows, `!=` every row, and `<` and `~` were refused. This
-covers `meta()`, `entry_meta()`, `any_meta()`, `open_meta(account, key)`,
-`commodity_meta(currency, key)`, `getitem(dict, key)`, `meta['key']` and a
-subquery column that reads one, against a literal, a column or a function of
-that type, in every clause. Against a number only a plain decimal numeral
-converts (stock also reads `1e3`, ` 12 ` and a boolean as a number), and
-against a date only `YYYY-MM-DD` text (stock also reads `2026-4-1`); anything
-else reads NULL and drops out. A boolean or NULL on the other side, two
-metadata values, `IN` and a value inside arithmetic are left as written. See
-the [ledger notes](../../ledger/README.md#bql-metadata-compared-with-a-value-of-another-type).
-
-Stock's other `date_part` fields (`isodow`, `isoweekday`, `isoyear`, `epoch`,
-`decade`, `century`, `millennium`) and `date_trunc` units (`decade`,
-`century`, `millennium`) answer as stock, and so do `has_account('pattern')`
-on `#entries` and `getitem(open_meta(account), 'key')`. Three stock forms are
-refused with `BAD_USER_INPUT` naming what to write instead: `repr(x)` (write
-`str(x)`), `getitem(dict, key, default)` (write
-`coalesce(getitem(dict, key), default)`, which also reads the default where
-the dict is NULL) and `open_meta(account)` with no key (write
-`open_meta(account, 'key')`). See the
-[ledger notes](../../ledger/README.md#bql-functions-the-engine-lacks).
+that holds postings without a cost or a price. The engine itself refuses such a
+query (`cannot compare values`), and the query path runs a column or a call
+between two literals as `(x >= low AND x <= high)`. An operand or bound inside
+a larger expression (`2 * x BETWEEN …`) is left as written; spell out the pair.
+See the [ledger notes](../../ledger/README.md#bql-between).
 
 `BALANCES` lists the accounts as stock, Fava and `bea query` do: by account
 type (Assets, Liabilities, Equity, Income, Expenses), then by name, with or
 without `AT`, `FROM` and `WHERE`. Renamed roots (`option "name_income"
-"Revenue"`) take the type their option gives them. The engine itself listed
-the rows by name, so Equity, Expenses and Income came before Liabilities. The
-column is still named `balance`, where stock prints `SUM((position))`. See the
-[ledger notes](../../ledger/README.md#bql-balances-order).
+"Revenue"`) take the type their option gives them. The column is named
+`balance`, where stock prints `SUM((position))`. See the [ledger
+notes](../../ledger/README.md#bql-balances-order).
 
-A transaction that weighs in two or more currencies lists its postings one
-currency group at a time, as stock, Fava and `bea query` do: a posting's group
-is its cost currency, else its price currency, else its units currency; the
-groups follow their first written posting; and a blank leg is filled in each
-group at its written place. So `Assets:Usd 100.00 USD`, `Assets:Eur 50.00 EUR`,
-`Equity:Opening` reads `Usd, Equity -100.00 USD, Eur, Equity -50.00 EUR` in BQL
-rows, `LIMIT`, the running `balance` column, `JOURNAL` and `PRINT`, and in the
-postings of `listLedgerEntries` and `getEntryContext`. The engine itself kept
-the written order with the blank leg's currencies at the end. A transaction in
-one currency, or one that writes each currency's postings together, reads as
-written; entry IDs do not change. A transaction the `currency_accounts` plugin
-rewrites keeps its neutralizing legs at the end. See the
-[ledger notes](../../ledger/README.md#a-transaction-in-two-currencies-posting-order).
-
-On a ledger with a `pad`, `FROM entries` has no `pad` row, where stock lists
-one with `type = 'pad'`. The padding transaction it adds (`flag = 'P'`) is
-there. Metadata and payees read as on a ledger without a pad: a quoted
-`ref: "00123"` stays the string `"00123"`, and `* "" "Rent"` keeps the payee
-`""`. See the
-[ledger notes](../../ledger/README.md#bql-on-a-ledger-with-a-pad).
+On a ledger with a `pad`, `FROM entries` lists the `pad` and the padding
+transaction it adds (`flag = 'P'`), as stock does. On one that also declares a
+Fava plugin, or holds a transaction that could not be booked, it lists the
+padding transaction alone, and `filename` and `lineno` are refused. Metadata
+and payees read as on a ledger without a pad: a quoted `ref: "00123"` stays the
+string `"00123"`, and `* "" "Rent"` keeps the payee `""`. See the [ledger
+notes](../../ledger/README.md#bql-on-a-ledger-with-a-pad).
 
 ```json
 { "ok": true, "result": "tool-specific payload" }
